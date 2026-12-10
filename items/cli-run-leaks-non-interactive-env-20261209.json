@@ -5,6 +5,7 @@
     "The pair tests/e2e/test_cli_options.py::TestTuningMode::test_tuning_tuned then tests/unit/core/test_datagen_hash_paths_medium.py::test_fresh_duckdb_run_exports_non_null_data_generation_hash passes in that order.",
     "Merged PR on develop with required CI green and hosted review SHIP."
   ],
+  "context": "2026-12-10: #4942 (head a7d1ccd78d) restores BENCHBOX_NON_INTERACTIVE with preserved_environment; new test fails on develop (both set and unset cases) and passes with the fix; the ordered pair passes. The fixture hoist already landed on develop in #4888. Cloud preflight passed; local review SHIP. Not armed: develop trunk is red at #4934.",
   "description": "## Problem\n`benchbox/cli/commands/run.py` `_validate_non_interactive` sets `BENCHBOX_NON_INTERACTIVE=true` and never restores it. In-process `CliRunner.invoke` calls in tests/e2e and tests/integration leave it set for later tests on the same worker. The unit-tier guards (`_hermetic_state`, `_owned_cli_invocations` in tests/unit/conftest.py) do not cover those tiers. The same gap let BENCHBOX_DATA_ORGANIZATION_CONFIG_JSON leak and turn develop red (fixed at its source by #4861).\n\n## Change\nRestore BENCHBOX_NON_INTERACTIVE at its source in run.py, as #4861 did for the data-organization variable. Move `_owned_cli_invocations` to tests/conftest.py so every tier restores `owned_cli_state()` after in-process CLI calls. An unverified draft of the fixture move is in ~/Developer/worktrees/BenchBox.wt-fix-medium-shard-datagen-backend-leak.\n\n## Decision gates\n- If moving the fixture changes the outcome of any e2e or integration test, stop and report which test relied on leaked state.\n- If restoring the variable changes non-interactive behaviour seen by a real CLI process, stop and report.\n\n## Guardrails\n- No test weakened or skipped to pass.\n- Linked worktree only; heavy test tiers only through make heavy-run.\n- Commits as the configured human identity; no attribution.",
   "sessions": [
     {
@@ -14,6 +15,14 @@
       "op": "create",
       "op_id": "e1d2c7f976494be5b481baaa33c16d67",
       "session_id": "86fcbb425b8c4f6c9bc188ccdd13cf07"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:25d85bc239784184333ca953",
+      "at": "2026-12-10T14:49:22Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e05d88367099413b82c76ba61b8be200",
+      "session_id": "bd5556d797f14f48a27abd9f0d537a7b"
     }
   ]
 }
