@@ -8,21 +8,25 @@ import os
 import statistics
 import subprocess
 import sys
+import time
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-DATA_PATH_PREFIXES = ("results-data/bundles/", "results-data/corpus/")
-REQUIRED_CI_CHECKS = "core explorer results-data docs tooling"
+DATA_PATH_PREFIX = "results-data/"
+CI_WORKFLOW_FILE = "ci.yml"
 FORK_PRS_PER_MONTH = 5
 FORK_CONSECUTIVE_MONTHS = 3
-RESULTS_DATA_LIMIT_BYTES = 250 * 1024 * 1024
+RESULTS_DATA_LIMIT_BYTES = 250_000_000
 BUSY_WEEK_MIN_DATA_MERGES = 3
+MIN_PRS_PER_GROUP = 5
 CI_DELAY_MIN_RATIO = 1.25
 CI_DELAY_CONSECUTIVE_MONTHS = 2
 CI_WINDOW_MONTHS = 3
 PR_LIMIT = 1000
+GH_ATTEMPTS = 3
+GH_RETRY_SECONDS = 20
 
 
 @dataclass
@@ -64,7 +68,7 @@ def week_start(day: date) -> date:
 
 
 def touches_data(pr: dict[str, Any]) -> bool:
-    return any(str(item.get("path", "")).startswith(DATA_PATH_PREFIXES) for item in pr.get("files") or [])
+    return any(str(item.get("path", "")).startswith(DATA_PATH_PREFIX) for item in pr.get("files") or [])
 
 
 def fork_data_signal(prs: list[dict[str, Any]], months: list[date]) -> Signal:
@@ -93,29 +97,32 @@ def tree_size_bytes(root: Path) -> int:
 def results_data_signal(size_bytes: int) -> Signal:
     return Signal(
         name="results_data_size",
-        threshold=f"results-data/ larger than {RESULTS_DATA_LIMIT_BYTES // (1024 * 1024)} MiB on develop",
+        threshold=f"results-data/ larger than {RESULTS_DATA_LIMIT_BYTES // 1_000_000} MB (du -sb) on develop",
         held=size_bytes > RESULTS_DATA_LIMIT_BYTES,
-        detail={"bytes": size_bytes, "mib": round(size_bytes / (1024 * 1024), 2)},
+        detail={"bytes": size_bytes, "mb": round(size_bytes / 1_000_000, 2)},
     )
 
 
-def required_gate_seconds(check_runs: list[dict[str, Any]], required: str = REQUIRED_CI_CHECKS) -> float | None:
-    starts: list[datetime] = []
-    ends: list[datetime] = []
-    for name in required.split():
-        runs = [run for run in check_runs if run.get("name") == name and run.get("started_at")]
-        if not runs:
-            continue
-        run = max(runs, key=lambda item: parse_time(item["started_at"]))
-        if run.get("status") != "completed" or run.get("conclusion") not in ("success", "skipped"):
-            return None
-        if run.get("conclusion") == "skipped" or not run.get("completed_at"):
-            continue
-        starts.append(parse_time(run["started_at"]))
-        ends.append(parse_time(run["completed_at"]))
-    if not starts:
-        return None
-    return (max(ends) - min(starts)).total_seconds()
+def ci_run_seconds(run: dict[str, Any]) -> float:
+    return (parse_time(run["updated_at"]) - parse_time(run["created_at"])).total_seconds()
+
+
+def latest_run_by_sha(runs: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    latest: dict[str, dict[str, Any]] = {}
+    for run in runs:
+        known = latest.get(run["head_sha"])
+        if known is None or parse_time(run["created_at"]) > parse_time(known["created_at"]):
+            latest[run["head_sha"]] = run
+    return latest
+
+
+def code_pr_delays(merged_prs: list[dict[str, Any]], runs: list[dict[str, Any]]) -> list[tuple[date, float]]:
+    latest = latest_run_by_sha(runs)
+    return [
+        (week_start(parse_time(pr["mergedAt"]).date()), ci_run_seconds(latest[pr["headRefOid"]]))
+        for pr in merged_prs
+        if not touches_data(pr) and pr["headRefOid"] in latest
+    ]
 
 
 def weekly_data_merges(merged_prs: list[dict[str, Any]]) -> dict[date, int]:
@@ -152,7 +159,7 @@ def month_delay_ratio(
         "ratio": None,
         "elevated": False,
     }
-    if busy and quiet and result["quiet_median_s"] > 0:
+    if len(busy) >= MIN_PRS_PER_GROUP and len(quiet) >= MIN_PRS_PER_GROUP and result["quiet_median_s"] > 0:
         result["ratio"] = round(result["busy_median_s"] / result["quiet_median_s"], 3)
         result["elevated"] = result["ratio"] >= CI_DELAY_MIN_RATIO
     return result
@@ -168,14 +175,14 @@ def ci_delay_signal(
     recent = months[-CI_DELAY_CONSECUTIVE_MONTHS:]
     held = len(recent) == CI_DELAY_CONSECUTIVE_MONTHS and all(per_month[month]["elevated"] for month in recent)
     notes = [
-        f"{month.strftime('%Y-%m')}: no verdict, needs weeks with and without data merges"
+        f"{month.strftime('%Y-%m')}: no verdict, needs {MIN_PRS_PER_GROUP} code PRs in weeks with and in weeks without data merges"
         for month in months
         if per_month[month]["ratio"] is None
     ]
     return Signal(
         name="ci_delay",
         threshold=(
-            f"median CI start to required checks at least {round((CI_DELAY_MIN_RATIO - 1) * 100)}% higher in weeks with "
+            f"median CI workflow creation to completion (required checks) at least {round((CI_DELAY_MIN_RATIO - 1) * 100)}% higher in weeks with "
             f"{BUSY_WEEK_MIN_DATA_MERGES} or more data merges than in weeks with none, "
             f"{CI_DELAY_CONSECUTIVE_MONTHS} consecutive months"
         ),
@@ -218,39 +225,83 @@ def evaluate(
     ]
 
 
+def gh_output(*args: str) -> str:
+    for attempt in range(GH_ATTEMPTS):
+        try:
+            return subprocess.run(["gh", *args], check=True, capture_output=True, text=True).stdout
+        except subprocess.CalledProcessError:
+            if attempt == GH_ATTEMPTS - 1:
+                raise
+            time.sleep(GH_RETRY_SECONDS * (attempt + 1))
+    raise AssertionError("unreachable")
+
+
 def gh_json(*args: str) -> Any:
-    output = subprocess.run(["gh", *args], check=True, capture_output=True, text=True).stdout
+    output = gh_output(*args)
     return json.loads(output) if output.strip() else None
 
 
-def list_prs(repo: str, search: str) -> list[dict[str, Any]]:
+def gh_lines(*args: str) -> list[dict[str, Any]]:
+    output = gh_output(*args)
+    return [json.loads(line) for line in output.splitlines() if line.strip()]
+
+
+def day_slices(start: date, end: date, step_days: int) -> list[str]:
+    slices: list[str] = []
+    cursor = start
+    while cursor <= end:
+        last = min(cursor + timedelta(days=step_days - 1), end)
+        slices.append(f"{cursor.isoformat()}..{last.isoformat()}")
+        cursor = last + timedelta(days=1)
+    return slices
+
+
+def list_prs(repo: str, qualifier: str, start: date, end: date) -> list[dict[str, Any]]:
     fields = "number,createdAt,mergedAt,isCrossRepository,files,headRefOid"
-    return gh_json(
-        "pr", "list", "-R", repo, "--state", "all", "--search", search, "--limit", str(PR_LIMIT), "--json", fields
-    )
+    prs: list[dict[str, Any]] = []
+    for window in day_slices(start, end, 1):
+        found = gh_json(
+            "pr",
+            "list",
+            "-R",
+            repo,
+            "--state",
+            "all",
+            "--search",
+            f"base:develop {qualifier}:{window}",
+            "--limit",
+            str(PR_LIMIT),
+            "--json",
+            fields,
+        )
+        if len(found) >= PR_LIMIT:
+            raise RuntimeError(
+                f"{qualifier} {window} reached the {PR_LIMIT} pull request limit; results would be truncated"
+            )
+        prs += found
+    return prs
 
 
-def fetch_delays(repo: str, merged_prs: list[dict[str, Any]]) -> list[tuple[date, float]]:
-    delays: list[tuple[date, float]] = []
-    for pr in merged_prs:
-        if touches_data(pr):
-            continue
-        runs = gh_json("api", f"repos/{repo}/commits/{pr['headRefOid']}/check-runs?per_page=100")
-        seconds = required_gate_seconds((runs or {}).get("check_runs", []))
-        if seconds is not None:
-            delays.append((week_start(parse_time(pr["mergedAt"]).date()), seconds))
-    return delays
+def list_ci_runs(repo: str, start: date, end: date) -> list[dict[str, Any]]:
+    runs: list[dict[str, Any]] = []
+    for window in day_slices(start, end, 1):
+        endpoint = (
+            f"repos/{repo}/actions/workflows/{CI_WORKFLOW_FILE}/runs"
+            f"?event=pull_request&status=success&created={window}&per_page=100"
+        )
+        runs += gh_lines("api", "--paginate", endpoint, "--jq", ".workflow_runs[] | {head_sha, created_at, updated_at}")
+    return runs
 
 
 def collect(repo: str, today: date, results_data: Path) -> list[Signal]:
-    since = last_complete_months(today, CI_WINDOW_MONTHS)[0] - timedelta(days=7)
-    all_prs = list_prs(repo, f"base:develop created:>={since.isoformat()}")
-    merged_prs = [pr for pr in list_prs(repo, f"base:develop merged:>={since.isoformat()}") if pr.get("mergedAt")]
+    start = last_complete_months(today, CI_WINDOW_MONTHS)[0] - timedelta(days=7)
+    all_prs = list_prs(repo, "created", start, today)
+    merged_prs = [pr for pr in list_prs(repo, "merged", start, today) if pr.get("mergedAt")]
     return evaluate(
         today=today,
         all_prs=all_prs,
         merged_prs=merged_prs,
-        delays=fetch_delays(repo, merged_prs),
+        delays=code_pr_delays(merged_prs, list_ci_runs(repo, start, today)),
         results_data_bytes=tree_size_bytes(results_data),
     )
 

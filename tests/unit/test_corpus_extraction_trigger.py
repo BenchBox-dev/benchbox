@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -48,8 +48,8 @@ def test_fork_signal_ignores_same_repo_and_non_data_prs() -> None:
     assert not trigger.fork_data_signal(prs, MONTHS).held
 
 
-def test_results_data_signal_is_strictly_over_250_mib() -> None:
-    limit = 250 * 1024 * 1024
+def test_results_data_signal_is_strictly_over_250_mb() -> None:
+    limit = 250_000_000
     assert not trigger.results_data_signal(limit).held
     assert trigger.results_data_signal(limit + 1).held
 
@@ -61,34 +61,43 @@ def test_tree_size_sums_regular_files(tmp_path: Path) -> None:
     assert trigger.tree_size_bytes(tmp_path) == 15
 
 
-def _run(name: str, start: str, end: str, conclusion: str = "success") -> dict[str, str]:
-    return {
-        "name": name,
-        "status": "completed",
-        "conclusion": conclusion,
-        "started_at": f"2026-11-02T{start}:00Z",
-        "completed_at": f"2026-11-02T{end}:00Z",
-    }
+def _ci_run(sha: str, created: str, updated: str) -> dict[str, str]:
+    return {"head_sha": sha, "created_at": f"2026-11-02T{created}:00Z", "updated_at": f"2026-11-02T{updated}:00Z"}
 
 
-def test_required_gate_spans_first_start_to_last_required_end() -> None:
-    runs = [_run("core", "10:00", "10:20"), _run("tooling", "10:05", "10:30"), _run("unrelated", "09:00", "11:00")]
-    assert trigger.required_gate_seconds(runs) == 30 * 60
+def test_ci_run_seconds_spans_creation_to_completion() -> None:
+    assert trigger.ci_run_seconds(_ci_run("a", "10:00", "10:40")) == 40 * 60
 
 
-def test_required_gate_skips_skipped_lanes_and_rejects_failures() -> None:
-    assert (
-        trigger.required_gate_seconds([_run("core", "10:00", "10:10"), _run("explorer", "10:00", "10:00", "skipped")])
-        == 600
-    )
-    assert trigger.required_gate_seconds([_run("core", "10:00", "10:10", "failure")]) is None
-    assert trigger.required_gate_seconds([_run("unrelated", "10:00", "10:10")]) is None
+def test_latest_run_per_head_wins() -> None:
+    runs = [_ci_run("a", "10:00", "10:10"), _ci_run("a", "11:00", "11:30"), _ci_run("b", "09:00", "09:05")]
+    latest = trigger.latest_run_by_sha(runs)
+    assert latest["a"]["created_at"].endswith("11:00:00Z")
+    assert set(latest) == {"a", "b"}
+
+
+def test_code_pr_delays_skip_data_prs_and_prs_without_a_run() -> None:
+    merged = [
+        {"mergedAt": "2026-11-04T08:00:00Z", "files": CODE_FILE, "headRefOid": "a"},
+        {"mergedAt": "2026-11-04T08:00:00Z", "files": DATA_FILE, "headRefOid": "b"},
+        {"mergedAt": "2026-11-05T08:00:00Z", "files": CODE_FILE, "headRefOid": "c"},
+    ]
+    runs = [_ci_run("a", "10:00", "10:20"), _ci_run("b", "10:00", "10:20")]
+    assert trigger.code_pr_delays(merged, runs) == [(date(2026, 11, 2), 1200.0)]
+
+
+def test_day_slices_cover_the_range_without_overlap() -> None:
+    assert trigger.day_slices(date(2026, 11, 1), date(2026, 11, 9), 7) == [
+        "2026-11-01..2026-11-07",
+        "2026-11-08..2026-11-09",
+    ]
 
 
 def _month_inputs(busy_s: float, quiet_s: float, month: date) -> tuple[list[tuple[date, float]], dict[date, int]]:
-    weeks = [month.replace(day=day) for day in (2, 9, 16, 23)]
-    mondays = [trigger.week_start(week) for week in weeks]
-    delays = [(mondays[0], busy_s), (mondays[1], quiet_s), (mondays[2], busy_s), (mondays[3], quiet_s)]
+    first = month + timedelta(days=(7 - month.weekday()) % 7)
+    mondays = [first + timedelta(weeks=offset) for offset in range(4)]
+    delays = [(mondays[0], busy_s)] * 3 + [(mondays[1], quiet_s)] * 3
+    delays += [(mondays[2], busy_s)] * 3 + [(mondays[3], quiet_s)] * 3
     merges = {mondays[0]: 3, mondays[1]: 0, mondays[2]: 4, mondays[3]: 0}
     return delays, merges
 
@@ -159,7 +168,8 @@ def test_main_writes_summary_and_json(tmp_path: Path, monkeypatch: pytest.Monkey
     data = tmp_path / "results-data"
     data.mkdir()
     (data / "f").write_bytes(b"z")
-    monkeypatch.setattr(trigger, "list_prs", lambda repo, search: [])
+    monkeypatch.setattr(trigger, "list_prs", lambda repo, qualifier, start, end: [])
+    monkeypatch.setattr(trigger, "list_ci_runs", lambda repo, start, end: [])
     out = tmp_path / "out"
     assert (
         trigger.main(["--repo", "o/r", "--results-data", str(data), "--out-dir", str(out), "--today", "2026-12-10"])
@@ -168,3 +178,11 @@ def test_main_writes_summary_and_json(tmp_path: Path, monkeypatch: pytest.Monkey
     payload = json.loads((out / "signals.json").read_text(encoding="utf-8"))
     assert payload["any_held"] is False
     assert (out / "summary.md").read_text(encoding="utf-8").startswith("# Corpus extraction trigger signals")
+
+
+def test_ci_delay_needs_five_code_prs_in_each_group() -> None:
+    delays, merges = _month_inputs(2000, 1000, MONTHS[2])
+    delays = delays[:4] + delays[6:10]
+    signal = trigger.ci_delay_signal(delays, merges, MONTHS, TODAY)
+    assert signal.detail["per_month"]["2026-11"]["ratio"] is None
+    assert not signal.held
