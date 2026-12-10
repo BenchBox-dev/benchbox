@@ -3,6 +3,7 @@
     "The power-test pre-generation sequence contains the same (query_id, part) pairs that execution runs, including 14a/14b, 23a/23b, 24a/24b and 39a/39b.",
     "A test fails on the old behaviour and passes after the fix."
   ],
+  "closing_note": "Fixed by PR #4943, merged as 769e2b654d. _build_query_sequence in benchbox/core/tpcds/power_test.py gated multi-part parts on validate_query_id, which only checks approved-variant files, so 23a/23b, 24a/24b and 39a/39b fell back to (id, None) and were never pre-generated. It now takes (query_id, variant) straight from the stream, which yields a/b exactly for MULTI_PART_QUERY_IDS, and the broad except Exception fallback is removed. A new test fails on the old code and passes after. Preflight passed (785 tests), the hosted review passed, and CI was green.",
   "context": "Found 2026-12-09 by an adversarial review of TPC-DS approved-variant use (finding V6). Not a 0.6.0 blocker.",
   "description": "benchbox/core/tpcds/power_test.py (about lines 419-431) builds the pre-generation sequence by checking f'{query_id}{variant}' with validate_query_id. validate_query_id (query_templates.py) only looks for files in query_variants/, so it returns False for real multi-part parts such as 23a, 23b, 24a and 39a (and True for 14a only because an approved variant file query14a.tpl exists). The preflight therefore pre-generates (23, None) and similar keys and never checks the actual parts, which execution regenerates later. The names also collide: _parse_query_id treats '14a' as part a of multi-part query 14, so the approved variant template query14a.tpl can never be reached by id.",
   "sessions": [
@@ -21,6 +22,15 @@
       "generation": "d4fdefea58994dd1a11ad243ba8e8312",
       "op": "take",
       "op_id": "3fc69eaa4e042207e33c4335a3c5ea30",
+      "session_id": "bb4225bcb1ad4a3e98f7e1626dfd4c03"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c76a2e5d1341e3b4b8217b58",
+      "at": "2026-12-10T22:02:25Z",
+      "client": "omp-coding-agent",
+      "generation": "d4fdefea58994dd1a11ad243ba8e8312",
+      "op": "finish",
+      "op_id": "207ae0c3f2fabf4ded8367ddbf87185a",
       "session_id": "bb4225bcb1ad4a3e98f7e1626dfd4c03"
     }
   ]

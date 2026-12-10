@@ -64969,15 +64969,10 @@
       "title": "Extend the TPC-DS platform identity check to SF 1 refresh sets"
     },
     "tpcds-power-preflight-multipart-parts-not-generated-20261209": {
-      "claim": {
-        "expires_at": "2026-12-11T22:02:21Z",
-        "generation": "d4fdefea58994dd1a11ad243ba8e8312",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c76a2e5d1341e3b4b8217b58"
-      },
+      "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "TPC-DS power preflight pre-generates base ids instead of multi-part query parts"
     },
     "tpcds-pyspark-compatibility": {
