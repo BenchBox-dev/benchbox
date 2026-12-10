@@ -35804,7 +35804,7 @@
         "datagen-p3-tpc-default-cutover"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Prove TPC-DS fractional scales below 0.01 or surface an actionable limit"
     },
     "datagen-bb-tpcds-obt-native-switch": {
