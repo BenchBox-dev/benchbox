@@ -438,7 +438,7 @@ sweep and health jobs. Steps:
    failed the pull request gets an ordinary full review. The required
    `results-data` job attests them. Besides the structure and consistency checks
    (inventory, `validate_corpus.py`, mirror parity, results tests), it lists the added files
-   the entry covers (`scripts/seed_addition_guard.py`, counting a renamed-in file as added)
+   the entry covers (`scripts/seed_addition_guard.py`; a byte-identical move of an existing bundle is not counted as added)
    and fails unless every added bundle has a sibling manifest recording the producer `ci` or
    `manual`. A manifest claiming `ci` also needs the `verify` job of
    `.github/workflows/verify-seed-intake.yml` (a `pull_request_target` run for that head on a
