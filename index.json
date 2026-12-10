@@ -28793,15 +28793,10 @@
       "title": "Verify CedarDB TPC-DS post-maintenance row-count parity against DuckDB"
     },
     "cedardb-tpcds-qualification-mismatches-20261209": {
-      "claim": {
-        "expires_at": "2026-12-10T21:51:12Z",
-        "generation": "3658b94c706849f0b97f6f04b7992309",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:938f1c4bd6c337953d2ae5a9"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "CedarDB fails TPC-DS SF 1 qualification on 13 statements (decimal division scale, CHAR padding and NULL order, rollup rows)"
     },
     "centralize-ddl-translation-phase": {
