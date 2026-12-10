@@ -4,6 +4,7 @@
     "Affected canonical historical and incremental statements render with unsupported constructs as errors and no semantic changes; do not alter canonical or appendix files or substitute approximations.",
     "Fork change passes review/CI, merges, and the delivered wheel is adopted in BenchBox develop before member 19 is qualified."
   ],
+  "closing_note": "Done on actual DataFusion 55.0.0 with the adopted fork (develop now pins benchbox-sqlglot 30.38.0.10, which contains #221; adopted first in #4855 at 30.38.0.8). Line 1: translate_sql_query with (\"exact_decimal_quotients\", {\"decimal_scaled_integers\": True}) matched exact decimal references (ROUND_HALF_UP) for all division cases at DECIMAL(10,2)/(18,4)/(38,6): positive/negative ties (1.71/6 -> 0.29, -1.71/6 -> -0.29), odd quotients, NULL operand -> NULL, zero divisor -> NULL, high input precision, and 10^29/10^28 into DECIMAL(10,2) -> 10.00; operands too wide for the scaled DECIMAL(38,0) raise an arithmetic overflow error, never a silent value. Seven chained IS [NOT] DISTINCT FROM predicates passed 729/729 three-valued truth cases; the translator groups each predicate explicitly. Line 2: every historical and incremental step renders for datafusion; canonical and appendix files unchanged; golden tests 33 passed (other dialects preserved). Without the option the rewrite emits INT128, which DataFusion 55 rejects as an error. BenchBox wiring: the DataFusion TPC-DI profile (member tpcdi-19, sql_compat/rules/query_adapter/datafusion_tpcdi_rewrites.py) must pass {\"decimal_scaled_integers\": True}; develop render_step still uses the exact rewrite only for duckdb, so DataFusion stays unadmitted until member 19 qualifies with that option.",
   "context": "Check representable 10^29 / 10^28 => DECIMAL(10,2) 10.00 in DataFusion, not merely scaled input fit. Use exact intermediate or enforce a proven operand domain without silent overflow or approximation. Preserve null-safe grouping. Land reviewed #222 before version introduction where possible; otherwise ship a distinct version containing both. Verify the delivered wheel at its adopted pin; no repeat of slow baseline.\n\nAt exact PR #221 head 0ed8d76ab2 the 30-minute gh watcher expired. All non-review gates passed or skipped; review-gate failed solely on unavailable provider quota, review-verdict pending. No manual substitute; await the supported hourly sweep.\n\n2026-12-09 tracker sync: fork PR #221 merged 2026-12-08T13:29:36Z (e9236442); core PR #4855 merged 2026-12-09T14:18:53Z and adopted benchbox-sqlglot 30.38.0.8 (fork commit ddf52543, 8 commits after the #221 merge commit per the GitHub compare, so it contains #221), above the earlier 30.38.0.6 pin. The third acceptance line (wheel adopted in develop) is therefore met. The first two lines (exact DataFusion 55 values and canonical statement rendering on the adopted wheel) have not been shown on actual DataFusion at the adopted pin; do that before finishing. Item stays open and ready; it is the unmet need of tpcdi-19-platform-datafusion-20261120.",
   "description": "DataFusion 55 rejects INT128 emitted by exact_decimal_quotients on adopted SQLGlot 30.38.0.5 (historical/incremental market history). It also misparses a chain of null-safe DISTINCT predicates without explicit grouping (incremental customer and prospect). Use the smallest fork AST/generator change that preserves canonical SQL and exact arithmetic; deliver and adopt the fixed wheel before qualifying DataFusion. The full Appendix A timing probe remains a separate member qualification, not a confirmed third fork defect.",
   "sessions": [
@@ -46,6 +47,15 @@
       "generation": "c9cec0c854c74f618fb8afe667a3e291",
       "op": "take",
       "op_id": "125ca4ab791b4d14b118068ec1185693",
+      "session_id": "2b78068b513d465a8fea2af957c8aa83"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f3b81ba96a07287f8c114f4c",
+      "at": "2026-12-10T11:35:51Z",
+      "client": "omp-coding-agent",
+      "generation": "c9cec0c854c74f618fb8afe667a3e291",
+      "op": "finish",
+      "op_id": "a20746b7acf04cd293109b2407f06ff2",
       "session_id": "2b78068b513d465a8fea2af957c8aa83"
     }
   ]
