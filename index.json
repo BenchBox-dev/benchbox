@@ -28562,10 +28562,15 @@
       "title": "Add a way to exclude queries from a BenchBox run"
     },
     "benchbox-compare-missing-failed-query-20261210": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-11T19:42:45Z",
+        "generation": "5f478ded61cf41df8ed2196628ea364d",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:74f1411892d85189d4c2ad91"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Fail benchbox compare --fail-on-regression when a baseline query is missing or FAILED"
     },
     "benchbox-embedded-audited-scope-rule-update-20260801": {
