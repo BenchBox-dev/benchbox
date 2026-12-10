@@ -33930,17 +33930,12 @@
       "title": "Add a continuous whole-corpus privacy gate, not just a changed-files scan"
     },
     "corpus-resource-fields-historical-correction": {
-      "claim": {
-        "expires_at": "2026-12-11T12:46:07Z",
-        "generation": "b8b31610d2c747c4a6540b915968ff28",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:da35d91393835ee53593cae9"
-      },
+      "claim": null,
       "needs": [
         "platform-config-records-unapplied-defaults"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Flag historical thread_limit and memory_limit fields as recorded-not-applied in the Explorer and exports"
     },
     "corpus-rule-fast-tier-test-cost-20261126": {
