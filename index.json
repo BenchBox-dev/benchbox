@@ -56234,18 +56234,13 @@
       "title": "Add schedule-only issue reporting and review weekly cadence for secondary scheduled workflows"
     },
     "scheduled-workflows-consolidate-and-throttle-20261209": {
-      "claim": {
-        "expires_at": "2026-12-11T03:45:16Z",
-        "generation": "41ea63a79886458d9bfed1f5b635e9a2",
-        "renewals": 0,
-        "worker": "mcp:antigravity-client:joe@joe-mac-mini.local:a06ce85407731d8ca43a002b"
-      },
+      "claim": null,
       "needs": [
         "nightly-testing-remediation-umbrella-20261209",
         "nightly-v2-retire-perf-and-dead-jobs-20261209"
       ],
       "priority": "medium-high",
-      "status": "active",
+      "status": "done",
       "title": "Consolidate duplicate scheduled workflows into single owners and throttle trunk-coverage.yml"
     },
     "scheduled-workflows-shift-crons-off-peak-20261209": {
