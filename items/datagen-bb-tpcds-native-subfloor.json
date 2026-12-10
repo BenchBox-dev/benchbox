@@ -4,7 +4,7 @@
     "Every verified working scale remains supported with parity or the item stays open. If the approved no-working-case rule applies, explicit and default errors name the last working BenchBox version; tests cover both sides of the boundary. Merge with required CI and hosted review.",
     "Compare both generators below and at the floor, including a near-boundary scale, complete data and query parameter domains; one SF0.001 timeout cannot establish that no scale works."
   ],
-  "context": "Guarded follow-through: queued the existing bounded released 0.3.0/C oracle harness in a fresh scratch root, with 15-minute documented admission wait. Probe cases: native SF0.01/0.009/0.001, direct legacy SF0.009, prior legacy SF0.001 timeout. Do not infer unsupported status, capability loss, or parity from admission failure.\n\nThe 15-minute documented admission window ended with Error 76: Mac memory pressure 2 persisted even with 5-minute load 2.21 and ~109 GiB scratch free. No native or legacy process ran. This is a host block, not evidence to use the approved subscale error. Resume the same bounded released-wheel/C probes when heavy-work admission is available.",
+  "context": "Guarded follow-through: queued the existing bounded released 0.3.0/C oracle harness in a fresh scratch root, with 15-minute documented admission wait. Probe cases: native SF0.01/0.009/0.001, direct legacy SF0.009, prior legacy SF0.001 timeout. Do not infer unsupported status, capability loss, or parity from admission failure.\n\nThe 15-minute documented admission window ended with Error 76: Mac memory pressure 2 persisted even with 5-minute load 2.21 and ~109 GiB scratch free. No native or legacy process ran. This is a host block, not evidence to use the approved subscale error. Resume the same bounded released-wheel/C probes when heavy-work admission is available.\n\n2026-12-10 triage: the only blocker was host heavy-work admission (Error 76 at memory pressure 2, no probe ran); admission passes intermittently now, so moved back to open. Acceptance requires the released-wheel and C oracle behaviour under the Mac heavy-work lock; a hosted run is a measurement aid only.",
   "description": "Legacy SF 0.001 timed out; prior probes did not produce native evidence. Run bounded probes on both backends at the boundary and below it using pinned artifacts. Prefer native parity at every verified working scale. Decision gate from the 2026-12-07 choice dialog: an actionable limit is allowed only if bounded probes find no working case; if a verified working legacy scale would be lost, stop and keep C retirement blocked. A timeout alone is not a parity result. Use a linked BenchBox worktree and agent-write-preflight. Use the shared heavy-work lock with admission, disk reserve and quiet-host requirements. Never waive CI, hosted review, correctness, or memory policy. Bind evidence to exact heads and released-wheel hashes; no user data removal or unapproved cloud spend.",
   "sessions": [
     {
@@ -38,6 +38,14 @@
       "op": "update",
       "op_id": "c9752135977e4b1dad2cae597c132143",
       "session_id": "86fcbb425b8c4f6c9bc188ccdd13cf07"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:25d85bc239784184333ca953",
+      "at": "2026-12-10T13:23:23Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "449892e842af4c44ac9ec1d23a04a42e",
+      "session_id": "bd5556d797f14f48a27abd9f0d537a7b"
     }
   ]
 }
