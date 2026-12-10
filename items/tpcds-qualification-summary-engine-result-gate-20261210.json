@@ -1,0 +1,26 @@
+{
+  "acceptance": [
+    "benchbox/core/tpcds/qualification/summary.py reads engine_result events from summary.jsonl (when present) and fails the reported gate whenever any engine has status != \"match\" or completed fewer than the expected 103 statements, while also surfacing incomplete or failed engine outcomes clearly in the rendered Markdown summary.",
+    "Existing summary unit tests remain green, and a new unit test built from the 2026-12-06 memory_limit kill shape (polars 103/103 match, datafusion 103/103 match, pandas 5/103 with engine_result status=failure completed=5 and memory_limit event) asserts gate == \"fail\" and rendered output shows FAIL with pandas failure detail.",
+    ".github/workflows/tpcds-official-qualification.yml keeps --max-rss-gib 9 untouched per owner decision D2 so Sunday 2026-12-13 12:00 UTC yields pandas' real measurement without manual dispatch.",
+    "make comment-policy-check, make pr-preflight, hosted review, and required CI pass and the PR merges before 2026-12-13T12:00:00Z."
+  ],
+  "context": "Owner decision D2 (2026-12-10, choice dialog): \"(Recommended) Keep --max-rss-gib 9 through Sunday Dec 13's natural scheduled run (after landing the summary fix) to measure pandas' actual peak, then decide between a time-boxed cap vs marking pandas not verified\". Runner emits {\"event\": \"engine_result\", \"engine\": engine, \"status\": \"failure\" if result else \"match\", \"completed\": len(completed)} at benchbox/core/tpcds/qualification/runner.py:404-411.",
+  "description": "## Problem\n`benchbox/core/tpcds/qualification/summary.py` builds its report exclusively from `event == \"query_result\"` records in `<engine>.jsonl`. When the runner kills a worker on `memory_limit` (e.g., pandas Q6 on 2026-12-06 after matching Q1-Q5) or `timeout`, all recorded `query_result` rows passed and `statements > 0`, so `summary.py` prints `## TPC-DS SF 1 qualification: PASS` and `Gate failures: none` even though `runner.py` exited non-zero and emitted `{\"event\": \"engine_result\", \"engine\": \"pandas\", \"status\": \"failure\", \"completed\": 5}` in `summary.jsonl`.\n\n## Expected outcome\nUpdate `benchbox/core/tpcds/qualification/summary.py` to incorporate `engine_result` events from `summary.jsonl` (and expected statement count `len(STATEMENTS)`) so any engine with `status != \"match\"` or incomplete statement execution fails the rendered gate and displays the failure cleanly in the Markdown summary, verified by a unit test reproducing the 2026-12-06 memory-limit kill shape.\n\n## Decision gates\n- Owner decision D2 (2026-12-10): leave `--max-rss-gib 9` in `.github/workflows/tpcds-official-qualification.yml` unchanged until the natural Sunday 2026-12-13 12:00 UTC run completes; do NOT run `workflow_dispatch`.\n- Preserve compatibility with existing `summary.py` unit tests that pass fixtures without `summary.jsonl` (e.g., `build_report(load_results(...))` callers), while ensuring `main()` / directory-based rendering reads `summary.jsonl` when present (and also detects worker-level error events such as `memory_limit`/`timeout` if `summary.jsonl` is absent).\n\n## Verification rubric\n- `uv run -- python -m pytest tests/unit/core/tpcds/test_qualification_runner.py -q` passes, including the new Dec 6 `memory_limit` shape test (both `build_report` / `render` and CLI invocation against a fixture directory with `summary.jsonl` + `<engine>.jsonl`).\n- `make comment-policy-check`, `make pr-preflight`, and required CI pass before Sunday 2026-12-13 12:00 UTC.\n\n## Guardrails\n- Linked worktree only (`make worktree-create`, `make agent-write-preflight`); never edit `/Users/joe/Developer/BenchBox`.\n- Do not change `.github/workflows/tpcds-official-qualification.yml` `--max-rss-gib 9` or relax any qualification assertion.\n- Do not trigger `workflow_dispatch` on `tpcds-official-qualification.yml`.\n- Zero explanatory comments/docstrings (`make comment-policy-check`), human commit identity, durable PR/commit prose.",
+  "links": [
+    "benchbox/core/tpcds/qualification/summary.py",
+    "benchbox/core/tpcds/qualification/runner.py",
+    "tests/unit/core/tpcds/test_qualification_runner.py",
+    ".github/workflows/tpcds-official-qualification.yml"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:a06ce85407731d8ca43a002b",
+      "at": "2026-12-10T12:49:16Z",
+      "client": "antigravity-client",
+      "op": "create",
+      "op_id": "20261210000000000000000000000002",
+      "session_id": "45f5a047cec04990ba49359736428528"
+    }
+  ]
+}

@@ -64862,6 +64862,13 @@
       "status": "done",
       "title": "Prove the cause of the Q85 and Q93 differences from the official TPC-DS SF1 answers"
     },
+    "tpcds-qualification-summary-engine-result-gate-20261210": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Fail TPC-DS qualification summary on incomplete or failed engine_result events"
+    },
     "tpcds-rebuild-generator-scaling-dst": {
       "claim": null,
       "needs": [],
