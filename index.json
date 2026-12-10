@@ -63564,10 +63564,15 @@
       "title": "TPC-DI step 26: validator, publish admission, results database and corpus rules for TPC-DI"
     },
     "tpcdi-verified-native-version-040-20261210": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-11T08:42:14Z",
+        "generation": "91be21559f654e6f8653384c50aff2f5",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:25d85bc239784184333ca953"
+      },
       "needs": [],
       "priority": "critical",
-      "status": "open",
+      "status": "active",
       "title": "Accept benchbox-datagen 0.4.0 as verified TPC-DI source evidence, and keep the verified set in step with the pin"
     },
     "tpcdi-visibility-label-and-boundary-checks-20261204": {
