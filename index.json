@@ -57308,7 +57308,7 @@
         "seed-corpus-validated-review-policy-20261202"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "dropped",
       "title": "Seed intake: let a verified seed batch reach a review it can read"
     },
     "seed-intake-scheduled-hosted-proof": {
