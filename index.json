@@ -63808,10 +63808,15 @@
       "title": "Rerun the six published TPC-DS OBT SF1 results with correct queries and restore their rankings"
     },
     "tpcds-obt-sf001-peak-rss-explanation-20261209": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-11T04:47:23Z",
+        "generation": "e0c89d77e94f404d833ca6cd8e8b3a45",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:25d85bc239784184333ca953"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Explain or close the 2.2-2.4 GiB peak RSS of tpcds_obt at SF 0.01 in a cloud sandbox"
     },
     "tpcds-obt-sf001-platform-restoration": {
