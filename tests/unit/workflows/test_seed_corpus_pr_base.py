@@ -575,7 +575,7 @@ GIT_IDENTITY = {
 }
 
 
-def _run_check_step(tmp_path: Path, *, stage_bundle: bool) -> tuple[dict[str, str], str]:
+def _run_check_step(tmp_path: Path, *, stage_bundle: bool, statuses: bool = True) -> tuple[dict[str, str], str]:
     git = ["git", "-C", str(tmp_path)]
     subprocess.run([*git, "init", "-q"], check=True)
     for name in (
@@ -600,10 +600,11 @@ def _run_check_step(tmp_path: Path, *, stage_bundle: bool) -> tuple[dict[str, st
         bundle.parent.mkdir(parents=True)
         bundle.write_text("{}", encoding="utf-8")
     status = tmp_path / "seed-status"
-    status.mkdir()
-    (status / "a.txt").write_text(
-        "tpch--duckdb--sf1\teligible\ntpcds--duckdb--sf1\tineligible: failed\n", encoding="utf-8"
-    )
+    if statuses:
+        status.mkdir()
+        (status / "a.txt").write_text(
+            "tpch--duckdb--sf1\teligible\ntpcds--duckdb--sf1\tineligible: failed\n", encoding="utf-8"
+        )
     output, summary = tmp_path / "output", tmp_path / "summary"
     output.touch()
     summary.touch()
@@ -627,6 +628,13 @@ def test_seed_corpus_opens_no_pr_when_no_bundle_was_staged(tmp_path: Path) -> No
         check=True,
     ).stdout
     assert staged == ""
+
+
+def test_seed_corpus_opens_no_pr_when_no_cell_status_was_downloaded(tmp_path: Path) -> None:
+    outputs, summary = _run_check_step(tmp_path, stage_bundle=False, statuses=False)
+
+    assert outputs["no_changes"] == "true"
+    assert "No bundle was staged" in summary
 
 
 def test_seed_corpus_opens_a_pr_when_a_bundle_was_staged(tmp_path: Path) -> None:

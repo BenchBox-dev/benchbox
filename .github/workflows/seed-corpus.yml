@@ -380,8 +380,10 @@ jobs:
               echo
               echo 'No pull request was opened because no cell produced a bundle.'
               echo
-              find seed-status -type f -name '*.txt' -exec cat {} + 2>/dev/null | LC_ALL=C sort \
-                | awk -F '\t' '$2 != "eligible" {print "- `" $1 "`: `" $2 "`"}'
+              if [ -d seed-status ]; then
+                find seed-status -type f -name '*.txt' -exec cat {} + | LC_ALL=C sort \
+                  | awk -F '\t' '$2 != "eligible" {print "- `" $1 "`: `" $2 "`"}'
+              fi
             } >> "$GITHUB_STEP_SUMMARY"
             echo "no_changes=true" >> "$GITHUB_OUTPUT"
           else
