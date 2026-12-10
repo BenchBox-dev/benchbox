@@ -439,12 +439,15 @@ sweep and health jobs. Steps:
    `results-data` job attests them. Besides the structure and consistency checks
    (inventory, `validate_corpus.py`, mirror parity, results tests), it lists the added files
    the entry covers (`scripts/seed_addition_guard.py`, counting a renamed-in file as added)
-   and fails unless the `verify` job of `.github/workflows/verify-seed-intake.yml` (a
-   `pull_request_target` run for that head on a `chore/seed-corpus-*` branch) succeeded,
-   having matched every added file, plans included, byte for byte with the artifacts of the
-   scheduled `seed-corpus.yml` run; it waits up to 15 minutes for that run. So only a
-   scheduled seed intake branch can add such files. The check proves where the files came
-   from, not that the measurements are right; they are not reproduced. Any other change,
+   and fails unless every added bundle has a sibling manifest recording the producer `ci` or
+   `manual`. A manifest claiming `ci` also needs the `verify` job of
+   `.github/workflows/verify-seed-intake.yml` (a `pull_request_target` run for that head on a
+   `chore/seed-corpus-*` branch) to have succeeded, having matched every added file, plans
+   included, byte for byte with the artifacts of a `seed-corpus.yml` run on `develop`, from
+   the schedule or a dispatch and on any attempt; the guard waits up to 15 minutes for it.
+   A `manual` bundle needs no proof, and its data is attested by the structural validators
+   alone (the data review policy in `adr-develop-corpus-archive.md`). The check proves where
+   a `ci` claim came from, not that the measurements are right; they are not reproduced. Any other change,
    including a modified or renamed bundle, an `.override.json`,
    `.manifest.json`, `.tuning.json` or `.applied.json` companion, a bundle in any other
    subtree (such as `vendor/` or `duckdb-version-matrix/`), or a bundle matching a

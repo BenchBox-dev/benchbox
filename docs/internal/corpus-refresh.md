@@ -49,7 +49,7 @@ The staging step stamps `producer: ci` in each bundle's manifest (`--producer ci
 The seed PR's `results-data` job passes only after `verify-seed-intake.yml` matched the head with that
 run's producer artifacts. The verifier accepts a run on `develop` from the schedule or a dispatch and
 from any run attempt, and gates nothing but `ci` claims; the PR branch is `chore/seed-corpus-<date>-<run number>`.
-A seed PR is reviewed on its metadata only; see [Bundle producer](../agent/maintainer-bundles.md#bundle-producer).
+A seed PR whose files the review policy's `validated_additions` entry covers is reviewed on its metadata only; any other file in it gets a full review. See [Bundle producer](../agent/maintainer-bundles.md#bundle-producer).
 
 After the develop PR merges, nothing else needs to run: `develop:results-data/` is
 the only accepted corpus.
