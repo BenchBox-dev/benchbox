@@ -42003,6 +42003,13 @@
       "status": "dropped",
       "title": "Re-evaluate can_approve_pull_request_reviews once review enforcement is live"
     },
+    "github-wait-conditional-requests-20261209": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Make agent waits on GitHub cheap: conditional requests and one shared wait command for PR merge and trunk"
+    },
     "gizmosql-test-order-dependence-cli-platform-20261117": {
       "claim": null,
       "needs": [],
