@@ -6,6 +6,7 @@
     "pytest tests/unit/scripts/test_cloud_handoff.py passes with existing exit-code tests unchanged",
     "PR merged with hosted review SHIP"
   ],
+  "closing_note": "Fixed in BenchBox-dev/benchbox#4891 (merge 7abb68afd5). cloud-handoff reads the remote branch head before pushing; a rebased branch is pushed with --force-with-lease pinned to that head and prints the rewrite; an unknown remote head is fetched first and otherwise refused; any failed push returns 2 before a session starts, so ACTION=wait never stalls. tests/unit/scripts/test_cloud_handoff.py: 42 passed; hosted review SHIP.",
   "context": "Observed 2026-12-08 and 2026-12-09 while handing off the Polars publication slices. The separate footer defect (the Claude cloud proxy appends an attribution footer to PR bodies, making ACTION=wait fail its attribution check) was resolved by develop commit 8a41441b25 (#4834) and its done item cloud-handoff-attribution-footer-still-appended-20261208, which accept exactly that footer at the end of a body; no new item is needed for it.\n\nOwner decisions 2026-12-09 recorded on crr-00-corpus-rule-remediation-plan (numbers cited below refer to that list). Decision 7 chose force-with-lease pinned to the read head plus an explicit rewrite message. Ready.",
   "description": "## Problem\nmake cloud-handoff pushes the head with a plain git push. After a rebase of an already-pushed branch the push is rejected as non-fast-forward, then ACTION=wait waits 90 minutes for a report branch that no session started and exits 3 as if the session had stalled.\n\n## Design (owner decision 7, 2026-12-09)\nPush with --force-with-lease pinned to the remote head the tool read for that branch (explicit expected value, never a bare --force), and print that it rewrote the branch (old and new head). If the push still fails, exit non-zero at once with the git error and do not start ACTION=wait.\n\n## Decision gates\n- None open. Separate items: cloud-handoff-errored-report-branch-blocks-retry-20261205 and cloud-handoff-progress-heartbeat-20261208; do not widen into them.\n\n## Guardrails\n- Never plain --force; never delete a pending report branch; exit codes 0, 1 and 3 for existing wait outcomes unchanged; unit tests must not call GitHub or start a cloud session.\n- One PR for this defect.",
   "links": [
@@ -36,6 +37,15 @@
       "generation": "354ef92db823459aaa69afe4ea419a74",
       "op": "take",
       "op_id": "e7fe90e40d87415d91375a360e0d9473",
+      "session_id": "8c7c78b7a2af4e559d66deeb2df9d205"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:da35d91393835ee53593cae9",
+      "at": "2026-12-10T02:39:35Z",
+      "client": "omp-coding-agent",
+      "generation": "354ef92db823459aaa69afe4ea419a74",
+      "op": "finish",
+      "op_id": "cc4ee3e1efeb42a696ca413de4e4a444",
       "session_id": "8c7c78b7a2af4e559d66deeb2df9d205"
     }
   ]
