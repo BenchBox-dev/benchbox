@@ -33765,7 +33765,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "blocked",
+      "status": "dropped",
       "title": "Decide whether the shallow-cohort gate must fail when a documented shallow cohort disappears"
     },
     "corpus-container-server-engines-execution-class": {

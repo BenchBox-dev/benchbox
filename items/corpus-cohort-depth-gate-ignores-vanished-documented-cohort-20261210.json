@@ -6,6 +6,7 @@
   ],
   "context": "Filed 2026-12-10 from the #4892 review record. Drop candidate if the owner prefers to keep as is.\n\n2026-12-10: blocked on the owner decision stated under Decision gate; no work until answered.",
   "description": "## Problem\n#4892 merged with an accepted Medium finding: the shallow-cohort gate in tests/unit/scripts/test_corpus_cohort_depth.py asserts only DOCUMENTED_SHALLOW_COHORTS == KNOWN_DEFECTIVE_SHALLOW_COHORTS, so it no longer fails if a documented shallow cohort disappears.\n\n## Decision gate (owner, open question)\nKeep as is (a cohort gaining depth is fine; close with that reason) or assert every documented cohort still exists in the corpus. Blocked until answered. If asserting, use a fixture-independent check that does not pin live counts (see corpus-tests-pinning-live-membership-audit-20261209, done).\n\n## Verification\nIf asserting: a seeded removal of a documented cohort fails the test; pytest tests/unit/scripts/test_corpus_cohort_depth.py passes on develop.\n## Guardrails\nNo secrets in any output; no stored-bundle edits; no lock, admission or review overrides; one PR per defect; hosted review SHIP before merge.",
+  "drop_reason": "Owner decided 2026-12-10 to keep the #4892 behaviour: a documented shallow cohort gaining depth or disappearing is an improvement, and DOCUMENTED_SHALLOW_COHORTS == KNOWN_DEFECTIVE_SHALLOW_COHORTS is still asserted.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:da35d91393835ee53593cae9",
@@ -21,6 +22,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "d8010322fdfa472f874585268ea9e83f",
+      "session_id": "8c7c78b7a2af4e559d66deeb2df9d205"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:da35d91393835ee53593cae9",
+      "at": "2026-12-10T16:41:56Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "7e22cbe2680a48828eb701e508bed594",
       "session_id": "8c7c78b7a2af4e559d66deeb2df9d205"
     }
   ]
