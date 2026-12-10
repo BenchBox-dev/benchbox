@@ -176,20 +176,24 @@ seeded or not, and SSB at every scale with a reference. A scale with no recorded
 ## Acceptance bar for corpus-data pull requests
 
 A pull request that adds or changes files under `results-data/bundles/` is
-accepted when it shows these five points, and a review applies exactly these
-points: it does not add a bar of its own, and it never asks for a corpus note
-(point 4 keeps limitations out of the corpus notes).
+accepted when it shows these five points. They are the minimum evidence: a
+review checks each one rather than inventing a different bar, and it still
+reports any other correctness, provenance or privacy defect it finds. It never
+asks for a corpus note; point 4 keeps limitations out of the corpus notes.
 
 1. **Byte-identical to the canonical staging.** Every bundle, manifest and
    companion in the diff equals the file in the canonical staging directory
-   that the measurement archive pins. Compare each file:
+   that the measurement archive pins for the run. Compare each file, then
+   check each file against the SHA-256 digest the archive records for it:
 
    ```bash
    cmp <staging dir>/<file> results-data/bundles/<file>
+   shasum -a 256 results-data/bundles/<file>
    ```
 
-   The PR body names the staging directory and the comparison result. A
-   published bundle is never edited to fit the PR.
+   The PR body names the staging directory, the archive entry that pins it, and
+   one line per file with the digest and the `cmp` result. A published bundle is
+   never edited to fit the PR.
 2. **Derived files regenerated, every corpus check green.** Regenerate the
    inventory, the rule data, the compliance snapshot and the ledger seed, then
    run the checks:
@@ -221,8 +225,10 @@ points: it does not add a bar of its own, and it never asks for a corpus note
    (for example a recorded setting that is not what the run used). The bundle
    is never edited to correct it, and the text is not added to the corpus
    notes.
-5. **Run-manifest exclusions.** Every attempt in the run manifest that is not
-   published is listed with the reason it was excluded.
+5. **Run-manifest exclusions.** The PR body lists every attempt in the run
+   manifest that is not published, by attempt id, with the reason it was
+   excluded; published plus excluded attempts equal the attempts in the
+   manifest. A manifest with no exclusions says so.
 
 ## Guard refusals
 
