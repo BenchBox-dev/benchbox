@@ -314,6 +314,7 @@ jobs:
         with:
           ref: ${{ env.RELEASE_CANARY_REF }}
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Record checked ref
         id: drift-ref

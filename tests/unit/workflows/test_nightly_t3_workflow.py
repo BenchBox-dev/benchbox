@@ -480,12 +480,6 @@ def test_quarantine_detect_step_gates_environment_setup(tmp_path: Path, has_mark
         assert "steps.detect.outputs.has_tests == 'true'" in str(step.get("if", ""))
 
 
-def test_security_domain_shares_ci_pip_audit_ignore_list() -> None:
-    ci_ignore = _load(WORKFLOWS_DIR / "ci.yml")["jobs"]["dependency-audit"]["env"]["PIP_AUDIT_IGNORE_VULNS"]
-    nightly_ignore = _load()["jobs"]["security"]["env"]["PIP_AUDIT_IGNORE_VULNS"]
-    assert nightly_ignore == ci_ignore
-
-
 def test_every_domain_job_uploads_artifacts() -> None:
     jobs = _load()["jobs"]
     without = [

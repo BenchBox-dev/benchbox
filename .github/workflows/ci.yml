@@ -2016,8 +2016,6 @@ jobs:
     needs: ci-paths
     if: ${{ needs.ci-paths.outputs.packaging-needed == 'true' }}
     runs-on: ubuntu-latest
-    env:
-      PIP_AUDIT_IGNORE_VULNS: "PYSEC-2026-3696,PYSEC-2026-3697,PYSEC-2026-3698,PYSEC-2026-3699,PYSEC-2026-3923,PYSEC-2026-3447"
     steps:
       - name: Checkout code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -2037,13 +2035,7 @@ jobs:
           uv sync --group dev
 
       - name: Run security audit
-        run: |
-          if [ -n "${PIP_AUDIT_IGNORE_VULNS}" ]; then
-            IGNORE_ARGS=$(printf '%s' "${PIP_AUDIT_IGNORE_VULNS}" | tr ',' '\n' | sed '/^$/d;s/^[[:space:]]*//;s/[[:space:]]*$//;/^$/d;s/^/--ignore-vuln /' | tr '\n' ' ')
-            uv run --with pip-audit -- pip-audit ${IGNORE_ARGS}
-          else
-            uv run --with pip-audit -- pip-audit
-          fi
+        run: make security-audit
 
   parity-check:
     name: parity-check

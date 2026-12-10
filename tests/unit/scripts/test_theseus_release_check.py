@@ -3,6 +3,7 @@ from __future__ import annotations
 import io
 import json
 import urllib.error
+import urllib.parse
 from pathlib import Path
 from typing import Any
 
@@ -28,12 +29,20 @@ GREEN = runs(*((name, "success") for name in check.REQUIRED_CHECKS))
 EMPTY: dict[str, Any] = {"check_runs": []}
 
 
+def named(payload: dict[str, Any], path: str) -> dict[str, Any]:
+    names = urllib.parse.parse_qs(urllib.parse.urlsplit(path).query).get("check_name")
+    if not names:
+        return {"check_runs": payload["check_runs"][:100]}
+    return {"check_runs": [run for run in payload["check_runs"] if run["name"] == names[0]]}
+
+
 def api(routes: dict[str, Any]):
     seen: list[str] = []
 
     def fetch(path: str) -> Any:
         seen.append(path)
-        return routes[path.split("?")[0]]
+        payload = routes[path.split("?")[0]]
+        return named(payload, path) if "/check-runs" in path else payload
 
     fetch.seen = seen
     return fetch
@@ -290,6 +299,13 @@ def test_a_locked_commit_with_no_readable_tree_refuses_the_pull_fallback() -> No
     assert check.verify(LOCK, fetch) != []
 
 
+def test_required_checks_past_the_first_hundred_check_runs_are_found() -> None:
+    noise = runs(*(("review-gate", "success") for _ in range(100)))["check_runs"]
+    crowded = {"check_runs": noise + runs(*((n, "success") for n in check.REQUIRED_CHECKS), start=101)["check_runs"]}
+
+    assert check.verify(LOCK, api(routes(direct=crowded))) == []
+
+
 class Clock:
     def __init__(self) -> None:
         self.now = 1000.0
@@ -305,17 +321,18 @@ class Clock:
 
 def sequenced(first: dict[str, Any], *later: dict[str, Any]) -> Any:
     payloads = [first, *later]
-    calls = {"n": 0}
+    rounds: dict[str, int] = {}
     base = api(routes())
 
     def fetch(path: str) -> Any:
         if "/check-runs" in path:
-            payload = payloads[min(calls["n"], len(payloads) - 1)]
-            calls["n"] += 1
-            return payload
+            name = urllib.parse.parse_qs(urllib.parse.urlsplit(path).query)["check_name"][0]
+            index = rounds.get(name, 0)
+            rounds[name] = index + 1
+            return named(payloads[min(index, len(payloads) - 1)], path)
         return base(path)
 
-    fetch.calls = calls
+    fetch.rounds = rounds
     return fetch
 
 
@@ -327,7 +344,7 @@ def test_a_check_in_progress_that_then_succeeds_passes_after_waiting() -> None:
     fetch = sequenced(PENDING, PENDING, GREEN)
 
     assert check.verify(LOCK, fetch, clock.sleep, clock) == []
-    assert fetch.calls["n"] == 3
+    assert set(fetch.rounds.values()) == {3}
     assert clock.sleeps == [check.PENDING_POLL_SECONDS] * 2
 
 

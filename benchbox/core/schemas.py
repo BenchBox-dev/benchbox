@@ -237,6 +237,7 @@ class BenchmarkConfig(BaseModel):
     capture_plans: bool = False
     analyze_plans: bool | None = None
     strict_plan_capture: bool = False
+    plan_capture_scope: Literal["all", "power"] = "all"
     stats_reset: Optional[bool] = None
     stats_per_table_timing: bool = False
     options: dict[str, Any] = Field(default_factory=dict)

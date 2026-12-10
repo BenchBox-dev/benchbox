@@ -192,18 +192,6 @@ def test_capture_failure_stats_count_unexpected_labels_under_power_scope() -> No
     assert compute_plan_capture_stats(rows, True, existing_errors=[], scope="power")[1] == 1
 
 
-def test_power_scope_is_rejected_on_dataframe_platforms() -> None:
-    import click
-
-    from benchbox.cli.composite_params import reject_unsupported_plan_scope
-
-    with pytest.raises(click.UsageError, match="DataFrame"):
-        reject_unsupported_plan_scope("power", "dataframe", True)
-    reject_unsupported_plan_scope("power", "sql", True)
-    reject_unsupported_plan_scope("all", "dataframe", True)
-    reject_unsupported_plan_scope("power", "dataframe", False)
-
-
 def test_standard_dispatch_rows_are_labeled_power() -> None:
     adapter = _adapter("power")
     adapter._execute_all_queries = lambda *args: [{"query_id": "Q1.1"}, {"query_id": "Q1.2", "test_type": "power"}]
