@@ -68397,7 +68397,9 @@
       "claim": null,
       "needs": [
         "tpcds-sf1-seed-cells-insufficient-query-coverage-20261202",
-        "seed-tpcds-sf1-clickhouse-cedardb-duckdb-cells-fail-20261206"
+        "seed-tpcds-sf1-clickhouse-cedardb-duckdb-cells-fail-20261206",
+        "seed-review-rerun-on-results-data-success-20261210",
+        "data-pr-metadata-only-review-all-producers-20261210"
       ],
       "priority": "high",
       "status": "open",
