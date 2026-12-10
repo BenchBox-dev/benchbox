@@ -59702,10 +59702,15 @@
       "title": "Adopt the newest benchbox-sqlglot: 30.36.0.3 (#4628, blocked by the v30.37.0 freshness gate) or its 30.37.0.x successor"
     },
     "sqlglot-adopt-30-39-0-1-20261210": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-11T13:02:55Z",
+        "generation": "1ee705bffeec44f1a2e64d899d18d544",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:9e73ed15d62556cefcc39ce3"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Adopt benchbox-sqlglot 30.39.0.1 before the v30.39.0 freshness grace ends (2026-12-11 17:13 UTC)"
     },
     "sqlglot-adopt-wheel-local-questdb-prerequisite-20261203": {
