@@ -38,7 +38,6 @@ VIEW_FIELDS = (
 BASELINE_DIRECTORY = "tests/fixtures/fast_tier_baseline"
 VERDICT_ARTIFACT_PREFIX = "fast-duration-verdict"
 VERDICT_FILE = "fast-duration-verdict.json"
-WOULD_BLOCK_PHRASE = "reported would-block for "
 PROCEEDING_VERDICTS = frozenset({"pass", "neutral", "not-applicable"})
 PRODUCER_CHECK = "core"
 WAITING_MARKERS = (
@@ -226,6 +225,17 @@ def _waiting_full_run(runs: Sequence[CiRun], url: str, now: datetime, refresh: S
     return _placeholder_refresh_pending(failed, full_runs, refresh, now)
 
 
+class RerunClearable(str):
+    pass
+
+
+def with_rerun_step(reasons: Sequence[str], number: int) -> list[str]:
+    return [
+        f"{reason}; run make pr-rerun PR={number}" if isinstance(reason, RerunClearable) else reason
+        for reason in reasons
+    ]
+
+
 def _waiting_reason(name: str, run_id: int, kind: str) -> str:
     if kind == PLACEHOLDER_BEHIND_FULL_RUN:
         return (
@@ -308,7 +318,8 @@ def suite_refusals(run: Runner, repo: str, branch: str, head: str) -> list[str]:
         remaining[name] = pr_landing.check_suites.NameEvaluation(
             name, tuple(suite for suite in item.suites if suite not in waits), item.passing
         )
-    return [*waiting, *pr_landing.check_suites.hidden_failure_reasons(remaining, remedy="")]
+    hidden = pr_landing.check_suites.hidden_failure_reasons(remaining, remedy="")
+    return [*waiting, *map(RerunClearable, hidden)]
 
 
 def visible_refusals(run: Runner, repo: str, branch: str, head: str) -> list[str]:
@@ -384,10 +395,12 @@ def duration_verdict_refusals(run: Runner, repo: str, number: int, head: str, la
         )
         return []
     return [
-        f"verify-fast-duration {WOULD_BLOCK_PHRASE}{head[:9]}: normalized summed-time ratio "
-        f"{_ratio(report.get('sum_ratio'))}, median per-test ratio {_ratio(report.get('median_test_ratio'))}. "
-        f"The duration gate blocks `core` on a would-block verdict, and arming refuses it unless the PR changes "
-        f"{BASELINE_DIRECTORY}; a slow runner alone can cause this"
+        RerunClearable(
+            f"verify-fast-duration reported would-block for {head[:9]}: normalized summed-time ratio "
+            f"{_ratio(report.get('sum_ratio'))}, median per-test ratio {_ratio(report.get('median_test_ratio'))}. "
+            f"The duration gate blocks `core` on a would-block verdict, and arming refuses it unless the PR changes "
+            f"{BASELINE_DIRECTORY}; a slow runner alone can cause this"
+        )
     ]
 
 
@@ -733,10 +746,6 @@ def _conflict_outcome(view: dict, base: str) -> int:
     )
 
 
-def _rerun_clears(reason: str) -> bool:
-    return pr_landing.check_suites.HIDDEN_FAILURE_PHRASE in reason or WOULD_BLOCK_PHRASE in reason
-
-
 def _blocked(number: object, reasons: Sequence[str], head: str, wait_on_pending_review: bool, refused: str) -> int:
     for reason in reasons:
         print(f"pr-arm: refusing to arm PR #{number}: {reason}", file=sys.stderr)
@@ -746,7 +755,7 @@ def _blocked(number: object, reasons: Sequence[str], head: str, wait_on_pending_
     kind = "waiting" if _held(reasons, head, wait_on_pending_review) else "refused"
     text = refused if kind == "refused" else "is not armed yet"
     line = f"{kind}: PR #{number} {text}: {' | '.join(reasons)}"
-    if kind == "refused" and all(_rerun_clears(reason) for reason in reasons):
+    if kind == "refused" and all(isinstance(reason, RerunClearable) for reason in reasons):
         line += f" | next step: make pr-rerun PR={number}"
     return _outcome(line, 2)
 

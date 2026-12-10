@@ -461,37 +461,49 @@ def test_a_would_block_outcome_ends_with_the_one_rerun_step(capsys: pytest.Captu
 
 
 def test_a_hidden_failure_outcome_ends_with_the_one_rerun_step(capsys: pytest.CaptureFixture[str]) -> None:
-    gh = FakeGh()
-    records = [
-        {
-            "name": "core",
-            "status": "completed",
-            "conclusion": "failure",
-            "check_suite": {"id": 1},
-            "started_at": "2026-10-24T09:00:00Z",
-            "html_url": "https://github.com/o/r/actions/runs/501/job/1",
-            "id": 1,
-        },
-        {
-            "name": "core",
-            "status": "completed",
-            "conclusion": "success",
-            "check_suite": {"id": 2},
-            "started_at": "2026-10-24T10:00:00Z",
-            "html_url": "https://github.com/o/r/actions/runs/502/job/2",
-            "id": 2,
-        },
-    ]
-    check_suites = pr_arm.pr_landing.check_suites
-    reason = check_suites.hidden_failure_reasons(check_suites.evaluate(records, ["core"]), remedy="")
-    assert len(reason) == 1
-    assert "make pr-rerun" not in reason[0]
-    assert _arm(gh, hidden=reason) == 2
+    class Hidden(FakeGh):
+        def _check_runs(self) -> str:
+            base = {"name": "core", "status": "completed", "head_sha": self.local_head}
+            return "\n".join(
+                json.dumps(record)
+                for record in (
+                    {
+                        **base,
+                        "id": 1,
+                        "conclusion": "failure",
+                        "check_suite": {"id": 1},
+                        "started_at": "2026-10-24T09:00:00Z",
+                    }
+                    | {"details_url": "https://github.com/o/r/actions/runs/501/job/1"},
+                    {
+                        **base,
+                        "id": 2,
+                        "conclusion": "success",
+                        "check_suite": {"id": 2},
+                        "started_at": "2026-10-24T10:00:00Z",
+                    }
+                    | {"details_url": "https://github.com/o/r/actions/runs/502/job/2"},
+                )
+            )
+
+    gh = Hidden(verdict={"verdict": "pass"}, rules=["core"])
+    assert _arm_live(gh) == 2
+    assert gh.merged() == []
     outcome = [line for line in capsys.readouterr().out.splitlines() if line.startswith("pr-arm: outcome:")]
     assert len(outcome) == 1
     assert "is hidden behind a newer success" in outcome[0]
     assert outcome[0].endswith(" | next step: make pr-rerun PR=7")
     assert outcome[0].count("make pr-rerun") == 1
+    assert not any(call[:3] == ["gh", "run", "rerun"] for call in map(list, gh.calls))
+
+
+def test_a_would_block_reason_quoting_the_phrase_but_unclearable_gets_no_rerun_step(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    quoted = {"verdict": "rejected", "reason": "reported would-block for x; is hidden behind a newer success"}
+    gh = FakeGh(verdict=quoted)
+    assert _arm(gh) == 2
+    assert "next step" not in capsys.readouterr().out
 
 
 def test_a_rerun_clearable_refusal_next_to_another_refusal_gets_no_rerun_step(
