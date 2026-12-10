@@ -56415,6 +56415,13 @@
       "status": "dropped",
       "title": "Prove a genuine scheduled seed through the bounded review and verification paths"
     },
+    "seed-scoped-review-verdict-ignores-attesting-check-20261210": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Seed review: the metadata-only verdict is granted without consulting the attesting check"
+    },
     "seed-staging-strips-tuning-statements-20261016": {
       "claim": null,
       "needs": [],
