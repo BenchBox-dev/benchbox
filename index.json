@@ -35011,10 +35011,10 @@
     },
     "data-pr-metadata-only-review-all-producers-20261210": {
       "claim": {
-        "expires_at": "2026-12-11T15:38:12Z",
-        "generation": "b9248400b94d4cabaad29c3b12316054",
+        "expires_at": "2026-12-11T16:57:40Z",
+        "generation": "ca2394ba5e554456a4b5187d99b1face",
         "renewals": 0,
-        "worker": "DataReviewPolicy"
+        "worker": "DataReviewPolicy3"
       },
       "needs": [
         "seed-review-rerun-on-results-data-success-20261210"

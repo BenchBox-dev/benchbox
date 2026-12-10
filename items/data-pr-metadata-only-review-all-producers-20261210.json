@@ -65,6 +65,17 @@
       "op": "take",
       "op_id": "b629c02b293b4a658d94fe801b9655f3",
       "session_id": "b84dfa8e849a48f89e95b5b120a82adb"
+    },
+    {
+      "actor": "DataReviewPolicy3",
+      "at": "2026-12-10T16:57:40Z",
+      "client": "omp-coding-agent",
+      "displaced": "DataReviewPolicy",
+      "generation": "ca2394ba5e554456a4b5187d99b1face",
+      "op": "takeover",
+      "op_id": "cb7599352f1e441c9a42741be103c031",
+      "reason": "previous workers stopped for good; Main instructed takeover",
+      "session_id": "998c9819dd4d46808ceb6c1e6d371eb8"
     }
   ]
 }
