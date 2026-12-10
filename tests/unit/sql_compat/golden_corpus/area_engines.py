@@ -546,9 +546,20 @@ def _shadowed_columns_qualified(legacy: str, fork: str) -> bool:
     return "SUM(x.jan_sales)" in fork and "SUM(x.jan_sales)" not in legacy and "WITH channel_sales" in legacy
 
 
+def _sample_aggregates_guarded(legacy: str, fork: str) -> bool:
+    return "THEN STDDEV_SAMP(" in fork and "CASE WHEN COUNT(" in fork and "CASE WHEN COUNT(" not in legacy
+
+
 _FORMAT_ONLY = "Only spacing, keyword case or the NULLIF spelling differs; ClickHouse accepts both spellings."
 
 CLASSIFICATIONS: list[tuple[str, str, str, Callable[[str, str], bool]]] = [
+    (
+        r"tpcds_interval\.q(5|77|80)\.clickhouse",
+        "legacy-bug",
+        "The legacy output kept GROUP BY ROLLUP, which ClickHouse answers with no row over empty input; "
+        "the runtime writes GROUPING SETS, which returns the grand-total row.",
+        lambda legacy, fork: "ROLLUP" in legacy and "GROUPING SETS" in fork and "ROLLUP" not in fork,
+    ),
     (
         r"clickhouse\.fix_type_casts\.(coalesce_zero|else_zero|q6_between|then_else_zero|zero_arithmetic)",
         "equivalent",
@@ -597,6 +608,13 @@ CLASSIFICATIONS: list[tuple[str, str, str, Callable[[str, str], bool]]] = [
         "and the production pipeline had already moved to the runtime's safe_division; the runtime wraps every "
         "non-literal divisor as nullIf(divisor, 0).",
         _divisor_guarded,
+    ),
+    (
+        r"clickhouse\.pipeline\.tpcds_q35",
+        "legacy-bug",
+        "The legacy pipeline left STDDEV_SAMP bare, and ClickHouse returns nan over a group with fewer than two "
+        "non-NULL values where SQL returns NULL; the runtime returns NULL below two values.",
+        _sample_aggregates_guarded,
     ),
     (
         r"clickhouse\.add_query_settings\.existing_settings",

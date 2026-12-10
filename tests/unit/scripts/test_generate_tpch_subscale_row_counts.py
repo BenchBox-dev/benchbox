@@ -7,9 +7,12 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+import zstandard
 
 from benchbox.core.expected_results import row_count_references as references
 from benchbox.core.expected_results.query_generation import current_query_generation_hash
+from benchbox.utils.datagen_backend import DatagenBackendSelection, manifest_backend_name
+from benchbox.utils.datagen_version import current_datagen_stamp
 
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPTS = ROOT / "_project/scripts"
@@ -110,6 +113,184 @@ def _manifest(directory: Path, shards: dict[str, list[tuple[str, bytes]]], extra
             (directory / name).write_bytes(content)
         tables[table] = {"formats": {"tbl": [{"path": name} for name, _ in files]}}
     (directory / gen.MANIFEST_NAME).write_text(json.dumps({"tables": tables, **(extra or {})}), encoding="utf-8")
+
+
+@pytest.mark.parametrize("native", [False, True])
+@pytest.mark.parametrize(
+    ("stale", "platform"),
+    [(stale, "duckdb") for stale in ("backend", "scale", "generator-version", "engine-version", "data", "inventory")]
+    + [
+        ("database", "duckdb"),
+        ("database", "datafusion"),
+        ("wal", "duckdb"),
+        ("receipt", "duckdb"),
+        ("loader", "duckdb"),
+        ("zstd", "duckdb"),
+    ],
+)
+def test_ssb_reference_load_rebuilds_stale_data(tmp_path, monkeypatch, native, stale, platform) -> None:
+    backend = "native" if native else "legacy"
+    manifest_backend = manifest_backend_name(backend) if native else None
+    engine_version = "1"
+    generator_version = "1" if native else None
+    binary_digest = None if native else "a" * 64
+    monkeypatch.setattr(gen, "generator_binary_digest", lambda benchmark: binary_digest)
+    import benchbox
+
+    package = tmp_path / "package"
+    package.mkdir()
+    schema = package / "schema_specs.yaml"
+    schema.write_text("columns: [original]", encoding="utf-8")
+    monkeypatch.setattr(benchbox, "__file__", str(package / "__init__.py"))
+    shard = "date.tbl.zst" if stale == "zstd" else "date.tbl"
+    source = b"date|\n"
+    if stale == "zstd":
+        source = zstandard.ZstdCompressor().compress(source)
+    monkeypatch.setattr(gen, "engine_versions", lambda: {platform: engine_version})
+    monkeypatch.setattr(
+        gen,
+        "resolve_datagen_backend",
+        lambda benchmark, requested, scale_factor: DatagenBackendSelection(
+            benchmark, requested, "explicit", backend_version=generator_version
+        ),
+    )
+
+    def run(command, root, env):
+        option = command.index("--datagen-backend")
+        assert command[option + 1] == backend
+        assert env["BENCHBOX_OUTPUT_DIR"] == str(root)
+        artifact = database_file(root)
+        artifact.parent.mkdir(parents=True)
+        artifact.write_bytes(b"loaded date\n")
+        datagen = root / "datagen" / "ssb"
+        datagen.mkdir(parents=True)
+        _manifest(
+            datagen,
+            {"date": [(shard, source)]},
+            {
+                "benchmark": "ssb",
+                "scale_factor": 0.01,
+                **current_datagen_stamp("ssb", backend=manifest_backend, backend_version=generator_version),
+                "generator_binary_sha256": binary_digest,
+            },
+        )
+        return SimpleNamespace(returncode=0)
+
+    def database_file(root):
+        database = root / "databases" / "ssb" / f"ssb.{platform}"
+        return database / "date.parquet" if platform == "datafusion" else database
+
+    monkeypatch.setattr(gen, "_run_load", run)
+    original = gen.load_engine(tmp_path, platform, "ssb", 0.01, backend=backend)
+    assert gen.load_engine(tmp_path, platform, "ssb", 0.01, backend=backend) == original
+
+    datagen = gen.datagen_directory(original)
+    manifest_path = datagen / gen.MANIFEST_NAME
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if stale == "backend":
+        manifest["generator_backend"] = "legacy" if native else references.NATIVE_REFERENCE_BACKEND
+    elif stale == "scale":
+        manifest["scale_factor"] = 1
+    elif stale == "generator-version":
+        if native:
+            generator_version = "2"
+        else:
+            binary_digest = "b" * 64
+    elif stale == "engine-version":
+        engine_version = "2"
+    elif stale == "inventory":
+        del manifest["tables"]
+    elif stale == "database":
+        database_file(original).write_bytes(b"stale loaded date\n")
+    elif stale == "wal":
+        database_file(original).with_suffix(".duckdb.wal").write_bytes(b"uncheckpointed")
+    elif stale == "receipt":
+        (original.parent / "reference-load.json").write_bytes(b"\xff")
+    elif stale == "loader":
+        schema.write_text("columns: [replacement]", encoding="utf-8")
+    else:
+        (datagen / shard).write_bytes(b"stale|\n")
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    rebuilt = gen.load_engine(tmp_path, platform, "ssb", 0.01, backend=backend)
+    assert rebuilt != original
+    assert gen.load_engine(tmp_path, platform, "ssb", 0.01, backend=backend) == rebuilt
+
+
+@pytest.mark.parametrize("producer", [tpch_generator, tpcds_generator])
+def test_tpc_reference_reruns_stream_and_sample_evidence_after_rebuilding(tmp_path, monkeypatch, producer) -> None:
+    from benchbox.core.tpcds.benchmark import runner as tpcds
+    from benchbox.core.tpch import benchmark as tpch
+
+    loader = producer.gen
+    sample = producer.sample
+    root = tmp_path / "load-original"
+    observed = 2
+    benchmark = SimpleNamespace(get_query=lambda *args, **kwargs: "stream")
+    draw = SimpleNamespace(group="seedless", label="draw", seed=42, stream=0)
+    monkeypatch.setattr(tpch, "TPCHBenchmark", lambda **kwargs: benchmark)
+    monkeypatch.setattr(tpcds, "TPCDSBenchmark", lambda **kwargs: benchmark)
+    monkeypatch.setattr(producer, "QUERY_IDS", {producer.BENCHMARK: ("1",)})
+    monkeypatch.setattr(sample, "QUERY_IDS", producer.QUERY_IDS)
+    monkeypatch.setattr(sample, "sample_groups", lambda benchmark: [])
+    monkeypatch.setattr(sample, "draws_of", lambda groups: [draw])
+    monkeypatch.setattr(sample, "agreement_subset", lambda draws: draws)
+    monkeypatch.setattr(sample, "sql_factory", lambda *args: lambda draw: lambda *args: "sample")
+    monkeypatch.setattr(sample, "structural_bound", lambda *args: None)
+    monkeypatch.setattr(loader, "REFERENCE_ENGINES", ("duckdb",))
+
+    def load(*args, backend):
+        assert backend == "legacy"
+        return root
+
+    monkeypatch.setattr(loader, "load_engine", load)
+    monkeypatch.setattr(loader, "datagen_directory", lambda root: root)
+    monkeypatch.setattr(loader, "data_checksum", lambda path: {"sha256": "same-source"})
+    monkeypatch.setattr(loader, "open_counters", lambda roots: ({"duckdb": lambda sql: observed}, lambda: None))
+    monkeypatch.setattr(loader, "engine_versions", lambda: {"duckdb": "1"})
+    monkeypatch.setattr(loader, "generator_identity", lambda *args: {"data_stamp": {}, "query_generation": {}})
+    monkeypatch.setattr(loader, "build_payload", lambda **kwargs: kwargs)
+    monkeypatch.setattr(loader, "write", lambda payload: payload)
+
+    first = producer.generate(0.01, [0], tmp_path)
+    observed = 3
+    assert producer.generate(0.01, [0], tmp_path)["streams"] == first["streams"]
+    root = tmp_path / "load-rebuilt"
+    rebuilt = producer.generate(0.01, [0], tmp_path)
+
+    assert rebuilt["streams"][0]["row_counts"] == {"1": 3}
+    assert rebuilt["integrity"]["invariant_counts"] == {"1": 3}
+    if producer is tpcds_generator:
+        assert rebuilt["streams"][1]["row_counts"] == {"1": 3}
+
+
+def test_ssb_recomputes_row_counts_and_digests_for_a_replacement_load(tmp_path, monkeypatch) -> None:
+    from benchbox.core.ssb import benchmark as ssb
+
+    producer = ssb_generator
+    loader = producer.gen
+    root = tmp_path / "load-original"
+    rows = [(1,)]
+    benchmark = SimpleNamespace(get_queries=lambda engine: {"Q1.1": "SELECT 1"})
+    monkeypatch.setattr(ssb, "SSBBenchmark", lambda **kwargs: benchmark)
+    monkeypatch.setattr(producer, "QUERY_IDS", {"ssb": ("1.1",)})
+    monkeypatch.setattr(loader, "REFERENCE_ENGINES", ("duckdb",))
+    monkeypatch.setattr(loader, "load_engine", lambda *args, **kwargs: root)
+    monkeypatch.setattr(loader, "datagen_directory", lambda root: root)
+    monkeypatch.setattr(loader, "data_checksum", lambda path: {"sha256": "same-source"})
+    monkeypatch.setattr(loader, "generator_stamp", lambda path: {})
+    monkeypatch.setattr(loader, "open_fetchers", lambda roots: ({"duckdb": lambda sql: rows}, lambda: None))
+    monkeypatch.setattr(loader, "engine_versions", lambda: {"duckdb": "1"})
+    monkeypatch.setattr(loader, "build_payload", lambda **kwargs: kwargs)
+    monkeypatch.setattr(loader, "write", lambda payload: payload)
+
+    original = producer.generate(0.01, tmp_path)
+    root = tmp_path / "load-rebuilt"
+    rows = [(2,), (3,)]
+    rebuilt = producer.generate(0.01, tmp_path)
+
+    assert rebuilt["streams"][0]["row_counts"] == {"1.1": 2}
+    assert rebuilt["agreement"]["result_digests"] != original["agreement"]["result_digests"]
 
 
 def test_the_data_checksum_is_stable_across_shard_listing_order_and_ignores_the_generation_time(tmp_path) -> None:
@@ -214,7 +395,7 @@ def test_tpcds_sparse_streams_do_not_overwrite_power_streams(tmp_path, monkeypat
     sample = module.sample
     draws = [SimpleNamespace(group="seedless", label=f"draw{i}", seed=42, stream=i) for i in range(5)]
     monkeypatch.setattr(runner, "TPCDSBenchmark", lambda **kwargs: object())
-    monkeypatch.setattr(generator, "load_engine", lambda *args: tmp_path)
+    monkeypatch.setattr(generator, "load_engine", lambda *args, **kwargs: tmp_path)
     monkeypatch.setattr(generator, "datagen_directory", lambda root: root)
     monkeypatch.setattr(generator, "data_checksum", lambda root: {"sha256": "a" * 64})
     monkeypatch.setattr(generator, "open_counters", lambda roots: ({}, lambda: None))

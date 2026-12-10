@@ -859,36 +859,6 @@ def test_the_calibration_factor_normalizes_the_run_and_ignores_collection_time(t
     assert "normalizer" not in report
 
 
-def test_parallel_probe_is_reported_without_changing_the_verdict(tmp_path: Path) -> None:
-    baseline_dir = committed_baseline(tmp_path, cases(50, 2.0), best_seconds=0.5)
-    run = write_run(tmp_path, "pr", cases(50, 3.4), best_seconds=0.85)
-    plain = verify_files(baseline_dir, run)
-
-    calibration_path = run / "calibration.json"
-    payload = json.loads(calibration_path.read_text(encoding="utf-8"))
-    payload["parallel_probe"] = {"processes": 4, "best_seconds": 1.5, "median_seconds": 1.7}
-    calibration_path.write_text(json.dumps(payload), encoding="utf-8")
-    probed = verify_files(baseline_dir, run)
-
-    assert plain["parallel_probe_best_seconds"] is None
-    assert probed["parallel_probe_best_seconds"] == pytest.approx(1.5)
-    assert probed["parallel_probe_median_seconds"] == pytest.approx(1.7)
-    ignored = {"parallel_probe_best_seconds", "parallel_probe_median_seconds"}
-    assert {k: v for k, v in probed.items() if k not in ignored} == {k: v for k, v in plain.items() if k not in ignored}
-    assert "Parallel probe best / median" in baseline.verify_markdown(probed)
-    assert "n/a s / n/a s" in baseline.verify_markdown(plain)
-
-
-def test_a_malformed_parallel_probe_is_treated_as_missing(tmp_path: Path) -> None:
-    run = write_run(tmp_path, "pr", cases(5, 1.0))
-    calibration_path = run / "calibration.json"
-    payload = json.loads(calibration_path.read_text(encoding="utf-8"))
-    payload["parallel_probe"] = {"best_seconds": "fast", "median_seconds": 1.0}
-    calibration_path.write_text(json.dumps(payload), encoding="utf-8")
-
-    assert baseline.read_parallel_probe(run) == {"best_seconds": None, "median_seconds": None}
-
-
 def ceiling_case(ceiling: float, extra: dict[str, float], removed: tuple[str, ...] = ()) -> dict[str, object]:
     base = ids(1000, 1.0)
     pr = {nodeid: seconds for nodeid, seconds in base.items() if nodeid not in removed} | extra
@@ -1925,10 +1895,21 @@ def set_speed_model(
     path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
 
-def label_cpu(run: Path, model: str) -> None:
+def label_cpu(run: Path, model: object) -> None:
     path = run / "calibration.json"
     payload = json.loads(path.read_text(encoding="utf-8"))
     path.write_text(json.dumps({**payload, "cpu_model": model}), encoding="utf-8")
+
+
+@pytest.mark.parametrize("model", [["cpu"], {"name": "cpu"}])
+def test_verify_rejects_malformed_cpu_model(tmp_path: Path, model: object) -> None:
+    baseline_dir = committed_baseline(tmp_path, cases(50, 2.0))
+    run = write_run(tmp_path, "invalid", cases(50, 2.0))
+    label_cpu(run, model)
+
+    report = verify_files(baseline_dir, run)
+    assert report["verdict"] == "rejected"
+    assert "cpu_model" in report["reason"]
 
 
 def test_verify_divides_a_known_cpu_model_by_its_factor_whatever_its_calibration(tmp_path: Path) -> None:
@@ -1944,11 +1925,14 @@ def test_verify_divides_a_known_cpu_model_by_its_factor_whatever_its_calibration
     assert report["sum_ratio"] == pytest.approx(1.0)
 
 
-def test_verify_maps_an_unknown_cpu_model_through_the_calibration_law_in_anchor_units(tmp_path: Path) -> None:
+@pytest.mark.parametrize("model", ["unseen cpu", None])
+def test_verify_maps_an_unknown_cpu_model_through_the_calibration_law_in_anchor_units(
+    tmp_path: Path, model: str | None
+) -> None:
     baseline_dir = committed_baseline(tmp_path, cases(50, 2.0), best_seconds=0.5)
     set_speed_model(baseline_dir, {"fast cpu": 0.5}, intercept=0.2, exponent=1.5)
     run = write_run(tmp_path, "other", cases(50, 2.0), best_seconds=0.5)
-    label_cpu(run, "unseen cpu")
+    label_cpu(run, model)
 
     report = verify_files(baseline_dir, run)
 

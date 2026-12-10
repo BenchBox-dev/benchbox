@@ -60,7 +60,7 @@ class TestAIPrimitivesBenchmark:
     def test_generate_data_preserves_sharded_tpch_table_mapping(self, monkeypatch, tmp_path):
 
         class FakeTPCHBenchmark:
-            def __init__(self, scale_factor, output_dir):
+            def __init__(self, scale_factor, output_dir, **kwargs):
                 assert scale_factor == 0.01
                 assert output_dir == tmp_path
                 self.tables = {}

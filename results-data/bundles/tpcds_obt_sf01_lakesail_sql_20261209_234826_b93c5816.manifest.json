@@ -1,0 +1,9 @@
+{
+  "bundle_file": "tpcds_obt_sf01_lakesail_sql_20261209_234826_b93c5816.json",
+  "bundle_hash": "adb3bc7ba31cf6f6fbc9e991d5f443bbc2c8747e30c012a76afd202899235431",
+  "companion_hashes": {},
+  "funding": "unspecified",
+  "manifest_version": "1.0",
+  "result_source": "internal",
+  "submitted_by": "maintainer"
+}

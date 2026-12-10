@@ -18,7 +18,7 @@ from benchbox.core.results.anonymization import (
     resolve_public_pseudonym_salt,
 )
 from benchbox.core.results.canonical_json import canonical_json_text
-from benchbox.core.results.corpus_rule import sidecar_known_defects
+from benchbox.core.results.corpus_rule import sidecar_known_defects, tpcdi_public_refusal
 from benchbox.validation.bundle import (
     KNOWN_DEFECT_IDS,
     export_anonymized_errors,
@@ -122,7 +122,10 @@ def stage_seed_bundle(result_file: Path, destination: Path, *, internal_manifest
         return False
 
     manager = _anonymization_manager()
-    staged = {result_file.name: anonymize_bundle(payload, manager)}
+    public = anonymize_bundle(payload, manager)
+    if refusal := tpcdi_public_refusal(public):
+        raise StagingError(f"Anonymized bundle is not eligible: {refusal}")
+    staged = {result_file.name: public}
     stem = result_file.with_suffix("")
     for suffix in (PLANS_SUFFIX, TUNING_SUFFIX):
         companion = Path(f"{stem}{suffix}")

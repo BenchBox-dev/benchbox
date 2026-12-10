@@ -2,38 +2,45 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Union
 
 from benchbox.base import BaseBenchmark
 from benchbox.core.tpcds.compliance import validate_tpcds_scale
-from benchbox.core.tpcds.generator import TPCDSDataGenerator
-from benchbox.core.tpcds_obt.etl.transformer import SUPPORTED_CHANNELS, TPCDSOBTTransformer
 from benchbox.core.tpcds_obt.queries import TPCDSOBTQueryManager
-from benchbox.core.tpcds_obt.schema import OBT_TABLE_NAME, get_obt_columns
+from benchbox.core.tpcds_obt.schema import (
+    CHANNELS as SUPPORTED_CHANNELS,
+    OBT_TABLE_NAME,
+    get_coverage,
+    get_obt_columns,
+    get_schema_version,
+)
 from benchbox.utils.cloud_storage import normalize_output_dir
-from benchbox.utils.datagen_backend import resolve_backend_output_dir, resolve_bound_backend
+from benchbox.utils.datagen_backend import (
+    LAST_RELEASE_WITH_SOURCE_BUILD,
+    NATIVE_BACKEND_NAME,
+    BoundDatagenBackend,
+    require_native_only_backend,
+    resolve_backend_output_dir,
+    resolve_bound_backend,
+)
+from benchbox.utils.datagen_version import compute_obt_identity_hash
 from benchbox.utils.generation_marker import generation_in_progress
-from benchbox.utils.native_datagen import bind_default_datagen_backend, inherit_datagen_binding
+from benchbox.utils.native_datagen import (
+    PARQUET_ROW_GROUP_ROWS,
+    NativeObtGeneration,
+    bind_default_datagen_backend,
+    data_organization_in_effect,
+    inherit_datagen_binding,
+    read_parquet_writer,
+    write_native_obt,
+)
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 
 logger = logging.getLogger(__name__)
-
-
-@dataclass(frozen=True)
-class _SourceProvenance:
-    loaded: bool = False
-    backend: str | None = None
-    backend_version: str | None = None
-    binary_sha256: str | None = None
-    identity: str | None = None
-
-
-def _stripped(value: Any) -> str | None:
-    return value.strip() if isinstance(value, str) and value.strip() else None
 
 
 _DERIVED_TABLE_ALIAS_DIALECTS = frozenset({"doris", "starrocks"})
@@ -54,6 +61,20 @@ _CLICKHOUSE_OBT_REWRITES = {
 _ALTERNATE_FORMAT: dict[str, str] = {"parquet": "dat", "dat": "parquet"}
 
 
+class OBTCoverageError(RuntimeError):
+    pass
+
+
+def _reject_source_dir(value: Any) -> None:
+    if value is None:
+        return
+    raise ValueError(
+        "tpcds_source_dir is no longer supported: tpcds_obt is generated directly by benchbox-datagen and never "
+        "reads TPC-DS source files. Use output_dir to choose where the OBT is written. "
+        f"The last BenchBox release that accepts tpcds_source_dir is {LAST_RELEASE_WITH_SOURCE_BUILD}."
+    )
+
+
 class TPCDSOBTBenchmark(BaseBenchmark):
     GENERATES_OWN_OUTPUT = True
     REQUIRED_LOADED_TABLES = ("tpcds_sales_returns_obt",)
@@ -63,7 +84,6 @@ class TPCDSOBTBenchmark(BaseBenchmark):
         scale_factor: float = 1.0,
         output_dir: Union[str, Path] | None = None,
         tpcds_source_dir: Union[str, Path] | None = None,
-        parallel: int = 1,
         force_regenerate: bool = False,
         dimension_mode: str = "full",
         channels: list[str] | None = None,
@@ -73,9 +93,10 @@ class TPCDSOBTBenchmark(BaseBenchmark):
         super().__init__(scale_factor=scale_factor, **kwargs)
 
         validate_tpcds_scale(scale_factor)
+        _reject_source_dir(tpcds_source_dir)
 
         self._name = "TPC-DS One Big Table Benchmark"
-        self._version = "0.2"
+        self._version = "0.3"
         self._description = (
             "TPC-DS benchmark adapted to a single wide One Big Table with sales + returns merged across channels."
         )
@@ -83,26 +104,24 @@ class TPCDSOBTBenchmark(BaseBenchmark):
         self._default_output_dir: str | None = None
         self.output_dir = normalize_output_dir(output_dir) if output_dir else None
 
-        self._tpcds_source_dir: Any = normalize_output_dir(tpcds_source_dir) if tpcds_source_dir else None
-
-        self.parallel = parallel
         self.force_regenerate = force_regenerate
         self.dimension_mode = dimension_mode
         self.channels = channels or list(SUPPORTED_CHANNELS)
         self.output_format = output_format
+        self._data_organization_config = kwargs.get("data_organization")
 
-        self._compression_kwargs = {
-            k: v for k, v in kwargs.items() if k in ("compress_data", "compression_type", "compression_level")
-        }
-
-        self._data_generator: TPCDSDataGenerator | None = None
-        self._obt_transformer: TPCDSOBTTransformer | None = None
         self._query_manager: TPCDSOBTQueryManager | None = None
-        self.tables: dict[str, Path] = {}
+        self.tables: dict[str, list[Path]] = {}
         self.manifest: Path | None = None
         self._effective_output_format: str | None = None
 
-        bind_default_datagen_backend(self, "tpcds_obt", compression=bool(self._compression_kwargs.get("compress_data")))
+        require_native_only_backend(
+            "tpcds_obt",
+            scale_factor=scale_factor,
+            data_organization=data_organization_in_effect(self),
+            compression=bool(kwargs.get("compress_data")),
+        )
+        bind_default_datagen_backend(self, "tpcds_obt")
         self._resolve_default_output_dir()
 
     def _resolve_default_output_dir(self) -> None:
@@ -111,7 +130,7 @@ class TPCDSOBTBenchmark(BaseBenchmark):
         bound_backend = resolve_bound_backend(self)
         self.output_dir = resolve_backend_output_dir(
             get_benchmark_runs_datagen_path("tpcds_obt", self.scale_factor),
-            "tpcds",
+            "tpcds_obt",
             backend=bound_backend.name,
             scale_factor=self.scale_factor,
             backend_version=bound_backend.version,
@@ -119,40 +138,12 @@ class TPCDSOBTBenchmark(BaseBenchmark):
         self._default_output_dir = str(self.output_dir)
 
     @property
-    def tpcds_source_dir(self) -> Any:
-        if self._tpcds_source_dir is not None:
-            return self._tpcds_source_dir
-        bound_backend = resolve_bound_backend(self)
-        return resolve_backend_output_dir(
-            get_benchmark_runs_datagen_path("tpcds", self.scale_factor),
-            "tpcds",
-            backend=bound_backend.name,
-            scale_factor=self.scale_factor,
-            backend_version=bound_backend.version,
-        )
+    def tpcds_source_dir(self) -> None:
+        return None
 
     @tpcds_source_dir.setter
     def tpcds_source_dir(self, value: Any) -> None:
-        self._tpcds_source_dir = value
-
-    @property
-    def data_generator(self) -> TPCDSDataGenerator:
-        if self._data_generator is None:
-            self._data_generator = TPCDSDataGenerator(
-                scale_factor=self.scale_factor,
-                output_dir=self.tpcds_source_dir,
-                parallel=self.parallel,
-                force_regenerate=self.force_regenerate,
-                **self._compression_kwargs,
-            )
-            inherit_datagen_binding(self._data_generator, self)
-        return self._data_generator
-
-    @property
-    def obt_transformer(self) -> TPCDSOBTTransformer:
-        if self._obt_transformer is None:
-            self._obt_transformer = TPCDSOBTTransformer()
-        return self._obt_transformer
+        _reject_source_dir(value)
 
     @property
     def query_manager(self) -> TPCDSOBTQueryManager:
@@ -163,6 +154,15 @@ class TPCDSOBTBenchmark(BaseBenchmark):
     def get_data_source_benchmark(self) -> str:
         return "tpcds"
 
+    def _require_native_backend(self) -> None:
+        bound = resolve_bound_backend(self)
+        require_native_only_backend(
+            "tpcds_obt",
+            requested="legacy" if bound.name is not None and not bound.is_native else None,
+            scale_factor=self.scale_factor,
+            data_organization=data_organization_in_effect(self),
+        )
+
     def generate_data(
         self,
         tables: list[str] | None = None,
@@ -171,6 +171,7 @@ class TPCDSOBTBenchmark(BaseBenchmark):
         if tables is not None:
             logger.warning("TPC-DS-OBT ignores table selection and always emits a single OBT table.")
 
+        self._require_native_backend()
         self._resolve_default_output_dir()
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -178,96 +179,97 @@ class TPCDSOBTBenchmark(BaseBenchmark):
 
         if not self.force_regenerate and self._existing_obt(obt_output_format):
             self._effective_output_format = obt_output_format
-            logger.info("Reusing existing OBT output at %s", self.tables.get("tpcds_sales_returns_obt"))
-            return {"table": self.tables.get("tpcds_sales_returns_obt"), "manifest": self.manifest}
+            logger.info("Reusing existing OBT output in %s", self.output_dir)
+            return self._generation_result()
 
         logger.info(
-            "Generating base TPC-DS data (scale factor %s) in %s...",
+            "Generating %s with benchbox-datagen (scale factor %s) in %s...",
+            OBT_TABLE_NAME,
             self.scale_factor,
-            self.tpcds_source_dir,
-        )
-        self.data_generator.generate()
-
-        logger.info(
-            "Transforming TPC-DS data from %s into OBT at %s...",
-            self.tpcds_source_dir,
             self.output_dir,
         )
-        result = self.obt_transformer.transform(
-            tpcds_dir=self.tpcds_source_dir,
-            output_dir=self.output_dir,
-            mode=self.dimension_mode,
-            channels=self.channels,
-            output_format=obt_output_format,
-            scale_factor=self.scale_factor,
+        self._remove_previous_output(obt_output_format)
+        generation = write_native_obt(
+            self.scale_factor,
+            Path(os.fspath(self.output_dir)),
+            dimension_mode=self.dimension_mode.lower(),
+            channels=[str(channel).lower() for channel in self.channels],
+            table_format=obt_output_format.lower(),
         )
-
-        self.tables["tpcds_sales_returns_obt"] = Path(result["table"])
-        self.manifest = Path(result["manifest"])
-        self._write_datagen_manifest(self.tables["tpcds_sales_returns_obt"], self.manifest, obt_output_format)
+        self.manifest = generation.manifest
+        self._enforce_coverage(generation.manifest)
+        self._write_datagen_manifest(generation, obt_output_format)
+        self.tables[OBT_TABLE_NAME] = [file.path for file in generation.files]
+        self.datagen_binding = BoundDatagenBackend(NATIVE_BACKEND_NAME, generation.version)
         self._effective_output_format = obt_output_format
+        return self._generation_result()
 
-        return result
+    def _generation_result(self) -> dict[str, Any]:
+        return {"output_files": list(self.tables[OBT_TABLE_NAME]), "manifest": self.manifest}
 
-    def _write_datagen_manifest(self, table_path: Path, obt_manifest_path: Path, output_format: str) -> None:
-        from benchbox.utils.datagen_manifest import DataGenerationManifest
-        from benchbox.utils.datagen_version import DUCKDB_COPY_PARQUET_WRITER, compute_datagen_identity_hash
+    def _remove_previous_output(self, output_format: str) -> None:
+        output_dir = Path(os.fspath(self.output_dir))
+        for pattern in (f"{OBT_TABLE_NAME}.{output_format}", f"{OBT_TABLE_NAME}.{output_format}.*"):
+            for stale in output_dir.glob(pattern):
+                stale.unlink()
+        for name in (f"{OBT_TABLE_NAME}_manifest.json", "_datagen_manifest.json"):
+            (output_dir / name).unlink(missing_ok=True)
 
-        rows_total = 0
-        try:
-            obt_manifest = json.loads(obt_manifest_path.read_text(encoding="utf-8"))
-            if isinstance(obt_manifest, dict):
-                rows_total = int(obt_manifest.get("rows_total", 0) or 0)
-        except (OSError, ValueError, TypeError):
-            rows_total = 0
-
-        source = self._source_provenance()
-        is_parquet = output_format.lower() == "parquet"
-        parquet_writer = DUCKDB_COPY_PARQUET_WRITER if is_parquet else None
-        parquet_row_group_size = 122880 if is_parquet else None
-        base_identity = self._current_source_identity(source)
-        obt_identity_hash = compute_datagen_identity_hash(
-            "tpcds_obt",
-            configuration={
-                "source_identity": base_identity,
-                "dimension_mode": self.dimension_mode.lower(),
-                "channels": sorted(str(channel).lower() for channel in self.channels),
-                "output_format": output_format.lower(),
-            },
+    def _identity_hash(
+        self,
+        output_format: str,
+        backend_version: str | None,
+        parquet_writer: str | None = None,
+        parquet_row_group_size: int | None = None,
+    ) -> str:
+        return compute_obt_identity_hash(
+            scale_factor=self.scale_factor,
+            dimension_mode=self.dimension_mode,
+            channels=self.channels,
+            output_format=output_format,
+            obt_schema_version=get_schema_version(),
+            backend_version=backend_version,
             parquet_writer=parquet_writer,
             parquet_row_group_size=parquet_row_group_size,
-            scale_factor=self.scale_factor,
+        )
+
+    def _write_datagen_manifest(self, generation: NativeObtGeneration, output_format: str) -> None:
+        from benchbox.utils.datagen_manifest import DataGenerationManifest
+
+        is_parquet = output_format.lower() == "parquet"
+        parquet_writer = read_parquet_writer(generation.files[0].path) if is_parquet else None
+        identity_hash = self._identity_hash(
+            output_format, generation.version, parquet_writer, PARQUET_ROW_GROUP_ROWS if is_parquet else None
         )
         extra_metadata: dict[str, Any] = {
             "dimension_mode": self.dimension_mode,
             "channels": list(self.channels),
             "output_format": output_format,
-            "source_identity": base_identity,
-            "data_generation_identity_hash": obt_identity_hash,
+            "obt_schema_version": get_schema_version(),
+            "data_generation_identity_hash": identity_hash,
         }
         if is_parquet:
-            extra_metadata["parquet_data_generation_identity_hash"] = obt_identity_hash
-        if source.loaded:
-            extra_metadata["generator_binary_sha256"] = source.binary_sha256
+            extra_metadata["parquet_data_generation_identity_hash"] = identity_hash
 
         manifest = DataGenerationManifest(
             output_dir=self.output_dir,
             benchmark="tpcds_obt",
             scale_factor=self.scale_factor,
-            parallel=self.parallel,
             formats=[output_format],
-            generator_backend=source.backend,
-            generator_backend_version=source.backend_version,
+            generator_backend=NATIVE_BACKEND_NAME,
+            generator_backend_version=generation.version,
             parquet_writer=parquet_writer,
-            parquet_row_group_size=parquet_row_group_size,
+            parquet_row_group_size=PARQUET_ROW_GROUP_ROWS if is_parquet else None,
             extra_metadata=extra_metadata,
         )
-        manifest.add_entry(
-            OBT_TABLE_NAME,
-            table_path,
-            row_count=rows_total,
-            format=output_format,
-        )
+        for file in generation.files:
+            manifest.add_entry(
+                OBT_TABLE_NAME,
+                file.path,
+                row_count=file.rows,
+                size_bytes=file.size_bytes,
+                format=output_format,
+            )
         manifest.write()
 
     def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
@@ -283,7 +285,7 @@ class TPCDSOBTBenchmark(BaseBenchmark):
         expected_format = self._effective_output_format or self.output_format
         if str(manifest.get("output_format", "")).lower() != expected_format.lower():
             return False
-        obt_manifest_path = self.output_dir / "tpcds_sales_returns_obt_manifest.json"
+        obt_manifest_path = self.output_dir / f"{OBT_TABLE_NAME}_manifest.json"
         return obt_manifest_path.exists() and self._manifest_matches_model(obt_manifest_path)
 
     def _datagen_manifest_is_valid(self, output_format: str) -> bool:
@@ -301,57 +303,27 @@ class TPCDSOBTBenchmark(BaseBenchmark):
         recorded_format = manifest.get("output_format")
         if isinstance(recorded_format, str) and recorded_format.lower() != output_format.lower():
             return False
-        scale_factor = getattr(self, "scale_factor", None)
-        if scale_factor is not None:
-            try:
-                if float(manifest.get("scale_factor", -1)) != float(scale_factor):
-                    return False
-            except (TypeError, ValueError):
+        try:
+            if float(manifest.get("scale_factor", -1)) != float(self.scale_factor):
                 return False
-        if manifest.get("source_identity") != self._current_source_identity(self._source_provenance()):
+        except (TypeError, ValueError):
+            return False
+        bound_backend = resolve_bound_backend(self)
+        recorded_writer = manifest.get("parquet_writer")
+        recorded_row_groups = manifest.get("parquet_row_group_size")
+        if manifest.get("data_generation_identity_hash") != self._identity_hash(
+            output_format, bound_backend.version, recorded_writer, recorded_row_groups
+        ):
+            return False
+        if output_format.lower() == "parquet" and recorded_row_groups != PARQUET_ROW_GROUP_ROWS:
             return False
         from benchbox.utils.datagen_version import manifest_datagen_is_current
 
-        bound_backend = resolve_bound_backend(self)
         return manifest_datagen_is_current(
             manifest,
             benchmark="tpcds_obt",
             expected_backend=bound_backend.name,
-            expected_backend_version=bound_backend.version,
             expected_table_format=output_format,
-        )
-
-    def _source_provenance(self) -> _SourceProvenance:
-        manifest_path = self.tpcds_source_dir / "_datagen_manifest.json"
-        if not manifest_path.exists():
-            return _SourceProvenance()
-        try:
-            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return _SourceProvenance()
-        if not isinstance(manifest, dict):
-            return _SourceProvenance()
-        backend = _stripped(manifest.get("generator_backend"))
-        return _SourceProvenance(
-            loaded=True,
-            backend=backend.lower() if backend else None,
-            backend_version=_stripped(manifest.get("generator_backend_version")),
-            binary_sha256=_stripped(manifest.get("generator_binary_sha256")),
-            identity=_stripped(manifest.get("data_generation_identity_hash") or manifest.get("data_generation_hash")),
-        )
-
-    def _current_source_identity(self, source: _SourceProvenance) -> str:
-        from benchbox.utils.datagen_version import compute_datagen_identity_hash
-
-        if source.identity:
-            return source.identity
-        if source.loaded:
-            backend, backend_version = source.backend, source.backend_version
-        else:
-            bound_backend = resolve_bound_backend(self)
-            backend, backend_version = bound_backend.name, bound_backend.version
-        return compute_datagen_identity_hash(
-            "tpcds", backend=backend, backend_version=backend_version, scale_factor=self.scale_factor
         )
 
     def _manifest_matches_model(self, manifest_path: Path) -> bool:
@@ -368,11 +340,50 @@ class TPCDSOBTBenchmark(BaseBenchmark):
             and "coverage" in manifest
         )
 
+    def _enforce_coverage(self, manifest_path: Path) -> None:
+        coverage_spec = get_coverage()
+        recorded = json.loads(manifest_path.read_text(encoding="utf-8")).get("coverage")
+        if not isinstance(recorded, dict):
+            raise OBTCoverageError(f"{manifest_path} has no coverage record")
+        enforced = (
+            {str(channel).lower() for channel in self.channels} == set(SUPPORTED_CHANNELS)
+            and self.dimension_mode.lower() == "full"
+            and self.scale_factor >= 1.0
+        )
+        if bool(recorded.get("enforced")) != enforced:
+            raise OBTCoverageError(
+                f"{manifest_path} records coverage enforced={recorded.get('enforced')} but this build "
+                f"requires enforced={enforced}"
+            )
+        missing_dates = int(recorded.get("missing_sold_dates") or 0)
+        missing_items = int(recorded.get("missing_items") or 0) if coverage_spec.every_item_sold else 0
+        if enforced and (missing_dates or missing_items):
+            raise OBTCoverageError(
+                f"{OBT_TABLE_NAME} breaks the coverage the TPC-DS OBT queries rely on: {missing_dates} calendar days "
+                f"between {coverage_spec.sold_date_from} and {coverage_spec.sold_date_to} have no sale and "
+                f"{missing_items} items never appear"
+            )
+
+    def _recorded_output_files(self, manifest_path: Path) -> list[Path] | None:
+        try:
+            listed = json.loads(manifest_path.read_text(encoding="utf-8")).get("output_files")
+        except (OSError, ValueError, AttributeError):
+            return None
+        if not isinstance(listed, list) or not listed:
+            return None
+        files: list[Path] = []
+        for entry in listed:
+            path = self.output_dir / str(entry.get("file", ""))
+            if not path.is_file() or path.stat().st_size != entry.get("bytes"):
+                return None
+            files.append(path)
+        return files
+
     def _existing_obt(self, output_format: str) -> bool:
         if generation_in_progress(self.output_dir):
             return False
-        existing_path = self.output_dir / f"tpcds_sales_returns_obt.{output_format}"
-        manifest_path = self.output_dir / "tpcds_sales_returns_obt_manifest.json"
+        existing_path = self.output_dir / f"{OBT_TABLE_NAME}.{output_format}"
+        manifest_path = self.output_dir / f"{OBT_TABLE_NAME}_manifest.json"
         if existing_path.exists() and manifest_path.exists():
             if not self._manifest_matches_model(manifest_path):
                 logger.info(
@@ -387,13 +398,24 @@ class TPCDSOBTBenchmark(BaseBenchmark):
                     existing_path,
                 )
                 return False
-            self.tables["tpcds_sales_returns_obt"] = existing_path
+            files = self._recorded_output_files(manifest_path)
+            if files is None:
+                logger.info("Existing OBT output at %s is incomplete. Regenerating.", existing_path)
+                return False
+            try:
+                self._enforce_coverage(manifest_path)
+            except OBTCoverageError as error:
+                logger.info(
+                    "Existing OBT output at %s fails the coverage check (%s). Regenerating.", existing_path, error
+                )
+                return False
+            self.tables[OBT_TABLE_NAME] = files
             self.manifest = manifest_path
             return True
         other_format = _ALTERNATE_FORMAT.get(output_format)
         if other_format is None:
             return False
-        other_path = self.output_dir / f"tpcds_sales_returns_obt.{other_format}"
+        other_path = self.output_dir / f"{OBT_TABLE_NAME}.{other_format}"
         if other_path.exists():
             if output_format == "parquet":
                 logger.info(
@@ -587,7 +609,7 @@ BenchmarkHookRegistry.register_option_specs(
     "tpcds_obt",
     BenchmarkOptionSpec(
         name="tpcds_source_dir",
-        help="Directory containing TPC-DS source data",
+        help="Removed: tpcds_obt no longer reads TPC-DS source files; use the output directory instead",
         aliases=("tpcds-source-dir",),
     ),
     BenchmarkOptionSpec(

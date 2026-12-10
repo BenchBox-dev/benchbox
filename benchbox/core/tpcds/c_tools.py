@@ -12,6 +12,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, Callable, Optional, Union
 
+from benchbox.core.tpc_spec import generator_seed
 from benchbox.core.tpcds.parameter_log import TemplateParameters, parse_dsqgen_parameter_log
 from benchbox.core.tpcds.query_templates import QueryTemplateCatalog, TPCDSError
 from benchbox.utils.run_deadline import current_run_deadline, run_child
@@ -316,7 +317,7 @@ class DSQGenBinary(QueryTemplateCatalog):
         cmd.extend([f"{_opt}DIALECT", dialect])
         cmd.extend([f"{_opt}SCALE", str(scale_factor)])
         if seed is not None:
-            cmd.extend([f"{_opt}RNGSEED", str(seed)])
+            cmd.extend([f"{_opt}RNGSEED", str(generator_seed(seed))])
         cmd.extend([f"{_opt}FILTER", "Y"])
         cmd.extend([f"{_opt}VERBOSE", "N"])
         if streams is not None:

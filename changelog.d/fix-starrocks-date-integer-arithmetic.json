@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "StarRocks now adds days to date columns with DATE_ADD. TPC-DS query 72 compared `d3.d_date > d1.d_date + 5`, which StarRocks evaluates as the number YYYYMMDD plus 5, so it returned an extra group at scale factor 0.1.",
+      "platforms": ["starrocks"]
+    }
+  ]
+}

@@ -145,7 +145,7 @@ def _build_rows(bundle_paths: Sequence[Path]) -> list[_RollupRow]:
         warnings = result.warnings
         advisory = []
         unexpected = warnings
-        if platform.lower() in {"trino", "presto"} and benchmark == "clickbench" and scale == "0.01":
+        if benchmark == "clickbench" and scale == "0.01":
             for index, warning in enumerate(warnings):
                 if warning.startswith("nonstandard-scale: "):
                     advisory = [warning]

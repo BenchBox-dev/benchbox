@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
@@ -15,12 +16,15 @@ if str(CHECKOUT_ROOT) not in sys.path:
 from benchbox.core.benchmark_registry import get_benchmark_support_status, get_scale_factor_rule, list_benchmark_ids
 from benchbox.core.expected_results import has_row_count_reference
 from benchbox.core.expected_results.row_count_references import REFERENCE_BENCHMARKS, reference_scales
+from benchbox.core.results.tpcdi_audit import TPCDI_AUDIT_ROLE_EXPORT, TPCDI_AUDIT_ROLE_SUT
 from benchbox.core.schemas import MIN_THROUGHPUT_STREAMS
 from benchbox.core.tpc_spec import min_streams_for_scale
-from benchbox.core.tpcdi.appendix import stored_sha256
+from benchbox.core.tpcdi.appendix import load_appendix_sql
 from benchbox.core.tpcdi.audit import APPROVED_AUDIT_MODIFICATIONS, audit_inventory
 from benchbox.core.tpcdi.reference_counts import REFERENCE_SOURCES
-from benchbox.core.tpcdi.sources.digen import PROVIDER as DIGEN_PROVIDER
+from benchbox.core.tpcdi.result_block import _etl_evidence
+from benchbox.core.tpcdi.sources.digen import NATIVE_PROVIDER, PROVIDER as DIGEN_PROVIDER
+from benchbox.core.tpcdi.sources.recount import CLAUSES, DATA_SET
 from benchbox.core.tpcdi.tools import TOOLS_ARCHIVE_SHA256, TOOLS_DIGEN_VERSION, TOOLS_PDGF_VERSION
 from benchbox.core.tpcdi.visibility import ALLOWED_LATENESS_SECONDS, VISIBILITY_INTERVAL_SECONDS
 
@@ -59,6 +63,7 @@ def build_data() -> dict[str, Any]:
             if minimum is not None:
                 minima[_scale_key(scale)] = minimum
         stream_minimum[benchmark_id] = minima
+    audit_appendix = load_appendix_sql("audit")
     return {
         "schema_version": SCHEMA_VERSION,
         "min_throughput_streams": MIN_THROUGHPUT_STREAMS,
@@ -70,14 +75,24 @@ def build_data() -> dict[str, Any]:
         },
         "tpc_benchmarks": list(TPC_BENCHMARKS),
         "tpc_derived_benchmarks": dict(sorted(TPC_DERIVED_BENCHMARKS.items())),
+        "tpcdi_answer_key": {
+            "data_set": DATA_SET,
+            "clauses": {str(batch): clauses for batch, clauses in CLAUSES.items()},
+        },
         "tpcdi_audit": {
             "approved_modifications": list(APPROVED_AUDIT_MODIFICATIONS),
-            "sql_sha256": stored_sha256("audit"),
+            "roles_by_mode": {"sql": TPCDI_AUDIT_ROLE_SUT, "dataframe": TPCDI_AUDIT_ROLE_EXPORT},
+            "sql_sha256": audit_appendix.stored_sha256,
+            "substitutions": [asdict(step) for step in audit_appendix.pre_steps],
             "tests": audit_inventory(),
         },
+        "tpcdi_etl": _etl_evidence(),
         "tpcdi_source": {
-            "providers": [DIGEN_PROVIDER],
-            "references": {_scale_key(scale): reference for scale, reference in sorted(REFERENCE_SOURCES.items())},
+            "providers": [DIGEN_PROVIDER, NATIVE_PROVIDER],
+            "references": {
+                provider: {_scale_key(scale): reference for scale, reference in sorted(references.items())}
+                for provider, references in sorted(REFERENCE_SOURCES.items())
+            },
             "tools": {
                 "provider": DIGEN_PROVIDER,
                 "digen_version": TOOLS_DIGEN_VERSION,
@@ -101,9 +116,7 @@ def drift(path: Path = DATA_PATH) -> str | None:
     if not path.exists():
         return f"{path} does not exist. Run: {REGENERATE_COMMAND}"
     if path.read_text(encoding="utf-8") != expected:
-        return (
-            f"{path} differs from the scale registry, tpc_spec.py and the TPC-DI audit SQL. Run: {REGENERATE_COMMAND}"
-        )
+        return f"{path} differs from the scale registry, tpc_spec.py or TPC-DI provenance inputs. Run: {REGENERATE_COMMAND}"
     return None
 
 
@@ -127,7 +140,7 @@ def main(argv: list[str] | None = None) -> int:
     if problem:
         print(f"FAIL: {problem}", file=sys.stderr)
         return 1
-    print(f"OK: {DATA_PATH.name} matches the scale registry, tpc_spec.py and the TPC-DI audit SQL")
+    print(f"OK: {DATA_PATH.name} matches the scale registry, tpc_spec.py and TPC-DI provenance inputs")
     return 0
 
 

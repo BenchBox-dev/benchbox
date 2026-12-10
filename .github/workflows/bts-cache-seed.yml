@@ -1,0 +1,61 @@
+name: BTS cache seed
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bts-cache-seed
+  cancel-in-progress: false
+
+jobs:
+  seed:
+    name: Seed the pinned BTS archive cache
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - name: Name the cache key
+        id: key
+        run: echo "key=bts-zips-v1-${{ hashFiles('benchbox/core/flightdata/downloader_specs.yaml') }}" >> "$GITHUB_OUTPUT"
+
+      - name: Look up the pinned BTS archives
+        id: lookup
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/bts-zips
+          key: ${{ steps.key.outputs.key }}
+          restore-keys: ${{ steps.key.outputs.key }}-partial-
+
+      - name: Install uv
+        if: ${{ steps.lookup.outputs.cache-hit != 'true' }}
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+
+      - name: Download the pinned BTS archives
+        id: fill
+        if: ${{ steps.lookup.outputs.cache-hit != 'true' }}
+        timeout-minutes: 60
+        env:
+          BENCHBOX_BTS_ZIP_CACHE_DIR: ${{ runner.temp }}/bts-zips
+        run: |
+          set -euo pipefail
+          uv run --no-dev -- python -m benchbox.core.flightdata.prefetch
+
+      - name: Save the pinned BTS archives
+        if: ${{ steps.fill.outcome == 'success' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/bts-zips
+          key: ${{ steps.key.outputs.key }}
+
+      - name: Save the partial BTS archives
+        if: ${{ !cancelled() && steps.fill.outcome == 'failure' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/bts-zips
+          key: ${{ steps.key.outputs.key }}-partial-${{ github.run_id }}-${{ github.run_attempt }}

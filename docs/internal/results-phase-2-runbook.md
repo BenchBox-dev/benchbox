@@ -4,7 +4,7 @@ Phase 2 is the PR-based community submission flow for the BenchBox public result
 corpus. The product boundary and launch rationale live in
 [`docs/internal/benchbox-results-platform-strategy.md`](benchbox-results-platform-strategy.md).
 This runbook documents the current operating model only: contributor PRs target
-`published-results`, CI validates them, maintainers review them, and the
+`develop`, CI validates them, maintainers review them, and the
 `BenchBox-dev/benchbox-site` deploy, fed by the core bundle, is the normal path that
 rebuilds and deploys the static Explorer; no hosted API is involved.
 
@@ -30,7 +30,7 @@ not live deployment. Only an attested live receipt proves publication.
 1. Contributor runs `benchbox run ...` and `benchbox submit --output ./submission`.
 2. Contributor copies the bundle files plus the generated `<result>.manifest.json` into `results-data/bundles/`.
 3. Contributor regenerates `results-data/corpus-inventory.json`.
-4. Contributor opens a PR against `published-results`.
+4. Contributor opens a PR against `develop`.
 5. `Validate Submission` checks schema, hash integrity, timing sanity, and inventory drift.
 6. Maintainer reviews, requests fixes if needed, and merges.
 
@@ -135,8 +135,8 @@ and artifact-access suppression procedure below.
 
 Maintainer and seed additions to the public archive land on `develop` first,
 then sync through the mirror — never via a hand-opened maintainer PR that
-adds or replaces bundles. Community submissions remain hand-opened PRs against
-`published-results` as in §1.1. For maintainer/seed content, run:
+adds or replaces bundles. Community submissions are hand-opened PRs against
+`develop` as in §1.1. For maintainer/seed content, run:
 
 ```bash
 gh workflow run sync-results-data-to-published.yml
@@ -185,6 +185,15 @@ bundles listed in `results-data/CORPUS_NOTES.md`, on `develop` and on `published
 says, and amend the runbook in the same PR to say this release exists". The release covers
 only those 33 bundles and their sidecars. Every other path stays under the restrictions
 above, and the rest of this runbook is unchanged.
+
+On 2026-12-09 the owner released the A0 deletion restriction for one more TPC-DI bundle, the
+superseded DuckDB scale factor 5 result
+`results-data/bundles/tpcdi/duckdb/sf5/tpcdi_sf5_duckdb_20261208_042229_3b8904ad.json` and its
+`.manifest.json`, on `develop` and on `published-results`: "I release the A0 deletion
+restriction for this one bundle and its manifest: keep the develop deletion, open the
+deletion-only published-results PR, and amend the runbook to record this release (as for the
+33)". The `develop` deletion had already landed with the CustomerMgmt XPath fix, before the
+release was given. This release covers only that bundle and its manifest.
 
 If the workflow's heuristics ever miss a path (or a one-off mirror is
 needed outside the trigger conditions), trigger it manually via
@@ -407,7 +416,7 @@ dispatching a deploy.
 
 ## 7. Data Locations
 
-- Target branch: `published-results`
+- Target branch: `develop`
 - Corpus root: `results-data/`
 - Bundles: `results-data/bundles/`
 - Inventory: `results-data/corpus-inventory.json`

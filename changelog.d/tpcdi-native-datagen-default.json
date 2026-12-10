@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "TPC-DI source data uses the pinned benchbox-datagen 0.3.0 library by default and no longer needs Java 8. Generation stops at the run timeout; retrying starts generation again rather than reusing partial staging. Native staging manifests and result bundles identify the library and version without Java or PDGF fields. The explicit --datagen-backend legacy option still uses DIGen and requires Java 8."
+    }
+  ]
+}

@@ -66,7 +66,7 @@ def test_schedule_runs_the_full_matrix() -> None:
     assert "github.event_name == 'schedule'" in selected
 
 
-def test_supported_matrix_has_at_least_three_local_identities_per_cohort() -> None:
+def test_supported_matrix_has_at_least_three_local_identities_per_ranked_cohort() -> None:
     entries = _workflow()["jobs"]["generate-seed-corpus"]["strategy"]["matrix"]["include"]
     cohorts: dict[tuple[str, str], set[str]] = {}
     cells = set()
@@ -83,14 +83,23 @@ def test_supported_matrix_has_at_least_three_local_identities_per_cohort() -> No
         ("tpcds", "1"): {"duckdb", "clickhouse-local", "cedardb"},
         ("ssb", "0.01"): {"duckdb", "datafusion", "polars-df", "trino"},
         ("ssb", "0.1"): {"duckdb", "datafusion", "polars-df"},
+        ("tpcdi", "5"): {"duckdb"},
     }
-    assert all(len(platforms) >= 3 for platforms in cohorts.values())
-    assert len(entries) == len(cells) == 20
+    assert all(len(platforms) >= 3 for key, platforms in cohorts.items() if key[0] != "tpcdi")
+    assert len(entries) == len(cells) == 21
 
 
-def test_seed_matrix_has_no_tpcdi_cell() -> None:
-    entries = _workflow()["jobs"]["generate-seed-corpus"]["strategy"]["matrix"]["include"]
-    assert [entry for entry in entries if entry["benchmark"] == "tpcdi"] == []
+def test_tpcdi_cell_runs_the_gated_duckdb_workload_without_java() -> None:
+    from benchbox.core.tpcdi.run_gate import tpcdi_refusal
+
+    job = _workflow()["jobs"]["generate-seed-corpus"]
+    (cell,) = [entry for entry in job["strategy"]["matrix"]["include"] if entry["benchmark"] == "tpcdi"]
+    phases = cell.get("phases", "generate,load,power")
+    assert tpcdi_refusal(platform=cell["platform"], phases=phases, official=cell["official"]) is None
+    assert not [step for step in job["steps"] if "setup-java" in step.get("uses", "")]
+    (run,) = [step for step in job["steps"] if step.get("name") == "Run benchmark"]
+    assert '"${{ matrix.benchmark }}" = "tpcdi"' in run["run"]
+    assert "allow_third_party_extensions=true" in run["run"]
 
 
 def _stage_bundle(

@@ -280,9 +280,11 @@ happened to #3264 and #3319 (`review` runs from `synchronize` and
   `not-applicable` verdict arms; a `rejected`, unknown or field-less verdict
   refuses, and a `would-block` verdict refuses unless the PR updates the
   baseline. PRs where no fast-tier tests ran upload a `not-applicable` verdict.
-  A would-block refusal names two remedies: `make pr-rerun PR=<n>` when the
-  change does not slow the fast tier (slow-runner noise alone can cause it),
-  and removing the slowdown or regenerating the baseline when it does.
+  A refusal that a full rerun clears (a would-block verdict, or a required
+  check hidden behind a newer success) ends its outcome line with one next
+  step, `make pr-rerun PR=<n>`; `make pr-arm` never starts the rerun itself.
+  When the rerun reproduces a would-block verdict, remove the slowdown or
+  regenerate the baseline.
 - `make pr-rerun` re-runs the failed jobs of the newest CI run and of every
   Actions run behind a failed required suite (a cancelled suite re-runs the
   whole run). A failed run whose recorded duration verdict is would-block is

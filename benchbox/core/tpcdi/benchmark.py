@@ -31,9 +31,16 @@ from benchbox.core.tpcdi.schema import (
     TABLES,
     get_all_create_table_sql,
 )
-from benchbox.core.tpcdi.sources.digen import DigenResult, generate as generate_digen_sources
+from benchbox.core.tpcdi.sources.digen import DigenResult, generate as generate_digen_sources, staging_source_identity
 from benchbox.core.tpcdi.validity import Validity, combined_status, evaluate_validity
 from benchbox.core.tpcdi.visibility import VisibilityRunner
+from benchbox.utils.datagen_backend import (
+    NATIVE_BACKEND_NAME,
+    BoundDatagenBackend,
+    get_default_datagen_backend,
+    resolve_bound_backend,
+    resolve_installed_package_version,
+)
 from benchbox.utils.run_deadline import enter_run_phase, own_run_deadline
 
 DIGEN_SOURCE_DIRECTORY = "digen"
@@ -83,6 +90,8 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
             tuple[PhaseRecord, tuple[PhaseRecord, PhaseRecord, PhaseRecord], VisibilityRunner] | None
         ) = None
         self._power_evidence: tuple[dict[str, Any], dict[str, float | int] | None, str] | None = None
+        if get_default_datagen_backend("tpcdi", scale_factor=self.scale_factor) == "native":
+            self.datagen_binding = BoundDatagenBackend("native", resolve_installed_package_version(NATIVE_BACKEND_NAME))
 
     def _sync_output_dir_to_generators(self, path: Any) -> None:
         super()._sync_output_dir_to_generators(path)
@@ -188,6 +197,7 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         applied_status: Optional[str] = None
         power_evidence, self._power_evidence = self._power_evidence, None
         if power_evidence is not None:
+            execution_metadata = {"mode": "sql", **(execution_metadata or {})}
             status = power_evidence[2]
             incoming = normalize_validation_status(kwargs.get("validation_status"))
             if incoming not in CLI_FAILURE_VALIDATION_STATUSES and (
@@ -209,9 +219,14 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         if power_evidence is not None:
             manifest = self._staging_manifest
             assert manifest is not None
-            result.tpcdi, result.tpcdi_metrics = power_evidence[0], power_evidence[1]
             result.data_generation_version = manifest["source"]["data_generation_version"]
             result.data_generation_hash = manifest["manifest_hash"]
+            identity = staging_source_identity(manifest)
+            native = identity["provider"] == NATIVE_BACKEND_NAME
+            result.data_generator_backend = NATIVE_BACKEND_NAME if native else "legacy"
+            result.data_generator_backend_version = identity["library_version"] if native else None
+            result.manifest_hash = manifest["manifest_hash"]
+            result.tpcdi, result.tpcdi_metrics = power_evidence[0], power_evidence[1]
             if applied_status is not None:
                 result.validation_status = applied_status
         return result
@@ -266,4 +281,8 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
     def generate_digen_source_data(self, timeout_seconds: Optional[int] = None) -> DigenResult:
         with own_run_deadline(timeout_seconds):
             enter_run_phase("generate")
-            return generate_digen_sources(self.scale_factor, self.config.source_dir / DIGEN_SOURCE_DIRECTORY)
+            return generate_digen_sources(
+                self.scale_factor,
+                self.config.source_dir / DIGEN_SOURCE_DIRECTORY,
+                backend=resolve_bound_backend(self).name,
+            )

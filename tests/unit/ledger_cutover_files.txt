@@ -38,7 +38,6 @@ tests/unit/scripts/test_check_make_targets.py
 tests/unit/scripts/test_check_project_references.py
 tests/unit/scripts/test_check_rerun_shard_retention.py
 tests/unit/scripts/test_check_sqlglot_repro_retirement.py
-tests/unit/scripts/test_check_submission_validator_sync.py
 tests/unit/scripts/test_check_uv_lock_revision.py
 tests/unit/scripts/test_changelog_fragments.py
 tests/unit/scripts/test_check_windows_antipatterns.py
@@ -70,7 +69,6 @@ tests/unit/scripts/test_host_lock.py
 tests/unit/scripts/test_migrate_clickhouse_labels.py
 tests/unit/scripts/test_mirror_partial_validation_policy.py
 tests/unit/scripts/test_path_filter_decision.py
-tests/unit/scripts/test_perf_smoke_baseline.py
 tests/unit/scripts/test_pr_arm.py
 tests/unit/scripts/test_pr_landing.py
 tests/unit/scripts/test_pr_ready_make.py

@@ -14,8 +14,8 @@ from https://github.com/abroniewski/TPC-DI-MS-SQL-Benchmark at commit
 18eca39b128f5fcc86cbc9c1e53e30ed0e685fa7 (Helpers/Scripts). The shannon-barrow/databricks-tpc-di
 repository holds identical copies of the audit, validation and visibility_2 files; its visibility_1
 file differs from the shipped one in whitespace and line breaks only. The TPC site offers no separate
-Appendix download. The official archive is being sought and a tracked follow-up will replace this
-copy. SHA-256:
+Appendix download. BenchBox ships this shared copy and will compare it with a TPC archive
+if available. SHA-256:
   32eb0f55a08b8cf5a906d4aff563539d42c873c72d6dc662798218b2bc3107fc  tpcdi_audit.sql
   9ee9ef8144c7f53bb6fb0d4ac489dda2379e7aa1b8e24d7a12df1539b7f86c02  tpcdi_validation.sql
   209454549598d8147a2a0eb9ced8bd86eb3548f32fc90c1765975b0076e8bde7  tpcdi_visibility_1.sql

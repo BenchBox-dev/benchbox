@@ -59,6 +59,7 @@ from benchbox.core.results.schema_policy import (
     supports_run_timeout_marker,
     supports_stream_checks,
     supports_tpcdi_block,
+    tpcdi_source_version_problem,
     two_run_field_problem,
 )
 from benchbox.core.results.subscale_policy import (
@@ -79,6 +80,7 @@ from benchbox.core.results.timing_fields import (
     required_timing_problems,
     run_timing_problems,
 )
+from benchbox.core.results.tpcdi_audit import is_tpcdi_id
 from benchbox.validation.bundle import REQUIRED_TOP_KEYS
 
 if TYPE_CHECKING:
@@ -265,6 +267,9 @@ def _validate_capture_and_vendor_fields(payload: Mapping[str, Any], version: Any
     benchmark = payload.get("benchmark")
     if isinstance(benchmark, Mapping) and "tpcdi" in benchmark and not supports_tpcdi_block(version):
         raise SchemaV2ValidationError("benchmark.tpcdi requires schema version 2.10 or later")
+    source_problem = tpcdi_source_version_problem(benchmark, version)
+    if source_problem:
+        raise SchemaV2ValidationError(source_problem)
     two_run_problem = two_run_field_problem(payload, version)
     if two_run_problem:
         raise SchemaV2ValidationError(two_run_problem)
@@ -1973,7 +1978,7 @@ def _build_tpc_metrics(
             metrics["qphds_unavailable"] = list(result.qphds_unavailable)
 
     tpcdi_metrics = getattr(result, "tpcdi_metrics", None)
-    if getattr(result, "benchmark_id", None) == "tpcdi" and tpcdi_metrics is not None:
+    if tpcdi_metrics is not None and is_tpcdi_id(getattr(result, "benchmark_id", None)):
         metrics.update(tpcdi_metrics)
 
     if getattr(result, "test_execution_type", None) == "combined":

@@ -408,7 +408,7 @@ def test_primary_clone_write_guard_hook_is_allowed_and_any_variation_fails(tmp_p
         assert any("contains executable hooks" in error for error in errors), variant
 
 
-HARNESS_SURFACES = [".codex/hooks.json", ".gemini/settings.json", ".omp/hooks/pre/primary-clone-write-guard.ts"]
+HARNESS_SURFACES = [".codex/hooks.json", ".omp/hooks/pre/primary-clone-write-guard.ts"]
 
 
 def _harness_candidate(tmp_path: Path) -> Path:
@@ -427,7 +427,16 @@ def test_approved_harness_hook_surfaces_pass(tmp_path: Path) -> None:
     assert _hook_errors(_harness_candidate(tmp_path)) == []
 
 
-@pytest.mark.parametrize("relative", [".codex/hooks.json", ".gemini/settings.json"])
+def test_a_re_added_gemini_adapter_fails_the_audit(tmp_path: Path) -> None:
+    project = _harness_candidate(tmp_path)
+    (project / "GEMINI.md").write_text("Read AGENTS.md.\n", encoding="utf-8")
+
+    _, errors = audit(project, CORPUS)
+
+    assert any("GEMINI.md is a retired agent adapter" in error for error in errors)
+
+
+@pytest.mark.parametrize("relative", [".codex/hooks.json"])
 def test_json_harness_hook_variations_fail(tmp_path: Path, relative: str) -> None:
     project = _harness_candidate(tmp_path)
     target = project / relative
@@ -485,8 +494,8 @@ def test_pinned_omp_hook_digest_matches_the_tracked_file() -> None:
         ".omp/extensions/evil.ts",
         ".codex/config.toml",
         ".codex/hooks/extra.py",
-        ".gemini/hooks/extra.sh",
-        ".gemini/extensions/x/gemini-extension.json",
+        ".gemini/settings.json",
+        ".gemini/extensions/hook.js",
     ],
 )
 def test_extra_files_in_harness_hook_locations_fail(tmp_path: Path, extra: str) -> None:
