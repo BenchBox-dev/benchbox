@@ -236,3 +236,16 @@ def test_a_failed_download_still_saves_its_partial_progress_under_a_prefix_later
     lookup = _step(cache_job, "Look up the pinned BTS archives")
     assert lookup["with"]["restore-keys"] == "${{ steps.key.outputs.key }}-partial-"
     assert partial["with"]["key"].startswith(lookup["with"]["restore-keys"])
+
+
+def test_the_seed_workflow_fills_and_saves_the_cache_the_trunk_uat_stages_restore():
+    seed = _load(WORKFLOWS / "bts-cache-seed.yml")
+    assert set(seed[True]) == {"workflow_dispatch"}
+    steps = seed["jobs"]["seed"]["steps"]
+    by_name = {step.get("name"): step for step in steps}
+    trunk_key = _cache_steps(_jobs()["uat-stage1"])[0]["with"]["key"]
+    assert by_name["Name the cache key"]["run"].split('"')[1] == "key=" + trunk_key
+    assert by_name["Save the pinned BTS archives"]["with"]["key"] == "${{ steps.key.outputs.key }}"
+    assert by_name["Save the partial BTS archives"]["if"] == "${{ !cancelled() && steps.fill.outcome == 'failure' }}"
+    assert by_name["Download the pinned BTS archives"]["timeout-minutes"] < seed["jobs"]["seed"]["timeout-minutes"]
+    assert "benchbox.core.flightdata.prefetch" in by_name["Download the pinned BTS archives"]["run"]
