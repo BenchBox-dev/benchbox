@@ -168,8 +168,9 @@ class TestPublishLabelIntegration:
 
     def test_provenance_labels_lead_the_publish_vocabulary(self) -> None:
 
-        source_labels = tuple(p.SOURCE_TO_TRUST_LABEL.values())
+        source_labels = tuple(dict.fromkeys(p.SOURCE_TO_TRUST_LABEL.values()))
         assert VALID_LABELS[: len(source_labels)] == source_labels
+        assert len(set(VALID_LABELS)) == len(VALID_LABELS)
 
     def test_workflow_only_labels_remain(self) -> None:
         for label in ("ci", "local", "unofficial-research"):
