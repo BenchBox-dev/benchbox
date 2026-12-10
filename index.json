@@ -34930,10 +34930,10 @@
     },
     "datagen-bb-tpcds-obt-native-switch": {
       "claim": {
-        "expires_at": "2026-12-09T19:55:59Z",
-        "generation": "2e5d517a16f74d1dbfeb041f2b534c26",
+        "expires_at": "2026-12-11T03:00:09Z",
+        "generation": "03bd03f094dc4b0a93fb814401a57964",
         "renewals": 0,
-        "worker": "omp-datagen-core-org-20261207"
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:25d85bc239784184333ca953"
       },
       "needs": [
         "datagen-lib-release-040",
