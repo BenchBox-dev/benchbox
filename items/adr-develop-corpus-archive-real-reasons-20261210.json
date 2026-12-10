@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "ADR amended and merged; it cites the review report findings by substance, not by session.",
+    "The extraction trigger is stated measurably, with how each signal is measured."
+  ],
+  "context": "Owner decision 2026-12-10 (choice dialog), after an adversarial review of the corpus location (findings F1-F10): (1) keep the results corpus in BenchBox core, no move to benchbox-site or a new repository; (2) add-only data PRs get a metadata-only review for every producer, attested by the required results-data job (replaces the 2026-12-09 option (b)); (3) provenance becomes a verified label: a bundle claiming result_source 'ci' must match a seed-corpus.yml run on develop (schedule or dispatch, any attempt) or results-data fails; other bundles are labelled 'maintainer' and the Explorer shows the origin; (4) the next real data PR or a dispatch on develop may prove the policy, the 1 January scheduled run is a natural proof but not the only one; (5) the ADR records an extraction trigger: five fork submissions a month for three months, a corpus over 250 MB, or data merges measurably delaying code CI.\n\nGuardrails: modified or deleted bundles, .override.json, vendor/, mixed code and data PRs and fork PRs keep full review; no change to the 200-file limit, the deterministic validators, the privacy invariant, required checks or rulesets; no stand-in reviews. Work only in a linked worktree; normal preflight or cloud handoff, exact-head hosted review, make pr-arm. No explanatory comments or docstrings; no agent attribution.",
+  "description": "adr-develop-corpus-archive.md gives 'without reducing review load' as a reason against a separate repository, which held the review policy fixed (review finding F6). Amend it: the real reasons for staying in core (the corpus is the rule engine's regression fixture read by 74 test files; outcome changes must appear in the same commit's outcome snapshot; site deploys check core-commit ancestry); the data threat model (unapproved, malformed, private, rule-violating or falsely labelled data) and which control covers each; the data review policy (metadata-only for add-only data, verified 'ci' label, full review for everything else) citing adr-independent-publication-authorities.md:123-125; and the extraction trigger the owner approved. Note that fork intake is frozen until real submissions arrive.",
+  "sessions": [
+    {
+      "actor": "coreclose",
+      "at": "2026-12-10T14:05:34Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "258ff2edba934533a1f45899ca99ae37",
+      "session_id": "7891106e25cb433f9eeb0eac4e06757a"
+    }
+  ]
+}

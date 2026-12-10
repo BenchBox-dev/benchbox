@@ -26615,6 +26615,13 @@
       "status": "dropped",
       "title": "Adopt todo-db >= 0.3 so items can be amended (update is standalone-only)"
     },
+    "adr-develop-corpus-archive-real-reasons-20261210": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Amend the develop corpus archive ADR with its real reasons, the data threat model and an extraction trigger"
+    },
     "advanced-cost-analysis-framework-multi-region-pricing-models": {
       "claim": null,
       "needs": [],
