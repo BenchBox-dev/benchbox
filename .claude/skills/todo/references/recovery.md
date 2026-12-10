@@ -31,6 +31,31 @@ planning item (pass `to_item` to link an existing one instead), and
 `dismiss_deferral(id=<item>, deferral_id=<n>, reason=...)` drops it with a
 recorded reason. Then retry `finish`.
 
+## Open questions, size caps, and credentials (tractable 1.4.0+)
+
+- **`E_OPEN_QUESTIONS`**: `finish` refused because the task has unanswered
+  questions (listed as `open_questions` in `show_item`). Read `decisions`, get
+  the owner's decision, call `record_decision(id=..., kind="decision",
+  text=..., source=..., answers=<id>)`, then retry `finish`.
+- **`E_ITEM_TOO_LARGE`**: the write would grow item text past the 8 KiB
+  writable cap or 16 KiB detail cap (excluding system-written `sessions`,
+  `batch`, `prepared`, `final_evidence`, and `legacy`). Move long material into
+  a linked document and keep a concise summary on the item.
+- **`E_SECRET`**: newly supplied text matched a credential pattern (the error
+  names the field and pattern kind without echoing the value). Remove the
+  credential and reference its storage location instead.
+- **Blocked task**: `take` refuses a `blocked` task with `E_STATE`, quoting
+  `blocked_reason`. Either unblock it with `update_item(id=..., status="open")`
+  or take it deliberately with `take(id=..., override_blocked=true)` (which
+  clears `blocked_reason`).
+
+## Remote branch rewind (tractable 1.4.0+)
+
+Online reads reconcile intentional remote ancestor rewinds automatically. For
+explicit recovery or a divergent force-push on the state branch, ask a human to
+run `tractable cache sync [--maintain]` to resync the local store tip with the
+authoritative remote under the exclusive lock.
+
 ## Schema errors on a batch call
 
 `E_SCHEMA` on a batch call (the store is below schema 4, or a legacy receipt is

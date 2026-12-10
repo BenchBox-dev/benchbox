@@ -41,7 +41,8 @@ Disposition every finding with
 Close members per `references/batch.md`, Finish. Never close solely because a
 receipt exists, a branch is an ancestor, or the PR is green.
 
-1. If you hold the claim, call `finish(id=..., generation=...)`.
+1. If you hold the claim, call `finish(id=..., generation=..., closing_note=...)`
+   recording the merged PR, commit, and checks in `closing_note`.
 2. To close externally merged work without a live claim, `take` the item, then
    `finish`. If another worker holds the claim, inspect it with `show_item`; use
    `takeover` only when that session cannot resume (SKILL.md); otherwise ask the
