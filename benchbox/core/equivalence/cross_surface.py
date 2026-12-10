@@ -230,6 +230,9 @@ def _resolve_output_column(
     return candidates[0] if len(candidates) == 1 else None
 
 
+_OUTPUT_COLUMN_PLACEHOLDER = re.compile(r"__c\d+")
+
+
 def _rewrite_order_term(
     target: Any, names: Sequence[str], projections: Sequence[Any] | None, lone_qualifier: str | None
 ) -> Any:
@@ -242,9 +245,18 @@ def _rewrite_order_term(
         return exp.column(f"__c{ordinal - 1}")
     if target.find(exp.Subquery, exp.Select):
         return "an ORDER BY term contains a subquery"
+    if projections is not None and len(projections) == len(names):
+        replacements = {}
+        for index, projection in enumerate(projections):
+            inner = projection.this if isinstance(projection, exp.Alias) else projection
+            if not isinstance(inner, exp.Column):
+                replacements.setdefault(inner, exp.column(f"__c{index}"))
+        target = target.transform(lambda node: replacements[node].copy() if node in replacements else node)
     if not target.find(exp.Column):
         return "an ORDER BY term has no column reference"
     for column in list(target.find_all(exp.Column)):
+        if _OUTPUT_COLUMN_PLACEHOLDER.fullmatch(column.name):
+            continue
         position = _resolve_output_column(column, names, projections, lone_qualifier)
         if position is None:
             return f"ORDER BY column {column.sql(dialect='duckdb')} is not a unique output column"

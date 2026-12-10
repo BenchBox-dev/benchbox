@@ -325,16 +325,18 @@ class TestAggregateStateSourceConversion:
 
     def test_resolve_aggregate_source_path_uses_actual_gzip_match_and_duckdb_infers_compression(self, wp, tmp_path):
         wp.scale_factor = 0.01
-        datagen_root = tmp_path.parent / "datagen" / "tpch_sf001"
+        output_dir = tmp_path / "run"
+        output_dir.mkdir()
+        datagen_root = tmp_path / "datagen" / "tpch_sf001"
         datagen_root.mkdir(parents=True)
         gz_file = datagen_root / "lineitem.tbl.1.gz"
         gz_file.write_bytes(b"not read by mocked duckdb")
         conn = MagicMock()
 
         with patch("duckdb.connect", return_value=conn):
-            result = wp._resolve_aggregate_source_path("lineitem", adapter=None, output_dir=tmp_path, spark=None)
+            result = wp._resolve_aggregate_source_path("lineitem", adapter=None, output_dir=output_dir, spark=None)
 
-        assert result == tmp_path / "_aggregate_state_sources" / "lineitem"
+        assert result == output_dir / "_aggregate_state_sources" / "lineitem"
         sql = conn.execute.call_args.args[0]
         assert "read_csv([" in sql
         assert "lineitem.tbl.1.gz" in sql
