@@ -65747,7 +65747,7 @@
         "nightly-cleanup-post-merge-verification-20261209"
       ],
       "priority": "low",
-      "status": "open",
+      "status": "dropped",
       "title": "Evaluate idle-day SHA-skip optimization for trunk-coverage.yml after verifying staleness and artifact retention"
     },
     "trunk-coverage-workflow-map-v2-20261021": {
