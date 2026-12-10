@@ -184,6 +184,26 @@ def test_tsbs_overrides_stay_on_legacy_and_are_refused_on_explicit_native(overri
     assert resolve_datagen_backend("tsbs_devops", scale_factor=0.01, benchmark_options=options).backend == "legacy"
 
 
+def test_tsbs_native_data_follows_the_requested_seed_through_parquet_conversion(tmp_path: Path) -> None:
+    digests = {}
+    for seed in (7, 8):
+        directory = tmp_path / str(seed)
+        benchmark = TSBSDevOpsBenchmark(scale_factor=0.01, output_dir=directory, seed=seed)
+        benchmark.generate_data()
+        assert _manifest(directory)["native_seed"] == seed
+        digests[seed] = _digest(directory / "cpu.csv")
+        FormatConversionOrchestrator().convert_benchmark_tables(
+            directory / MANIFEST_FILENAME, directory, "parquet", benchmark.get_schema()
+        )
+        assert pq.read_metadata(directory / "cpu.parquet").num_rows == 172_800
+        parquet_user = pq.read_table(directory / "cpu.parquet", columns=["usage_user"]).column(0).to_pylist()[:50]
+        with (directory / "cpu.csv").open(encoding="utf-8") as stream:
+            next(stream)
+            csv_user = [float(line.split(",")[2]) for line, _ in zip(stream, range(50), strict=False)]
+        assert parquet_user == csv_user
+    assert digests[7] != digests[8]
+
+
 def test_tsbs_default_interval_is_supported_natively() -> None:
     selection = resolve_datagen_backend("tsbs_devops", scale_factor=0.01, benchmark_options={"interval_seconds": 10})
     assert selection.backend == "native"

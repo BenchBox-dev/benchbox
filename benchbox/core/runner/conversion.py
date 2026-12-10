@@ -274,6 +274,7 @@ class FormatConversionOrchestrator:
             table_format="parquet",
             compression=options.compression or "none",
             options=manifest.extra_fields.get("native_options"),
+            seed=manifest.extra_fields.get("native_seed"),
         )
         results: dict[str, ConversionResult] = {}
         for table_name, table_file in generation.files.items():

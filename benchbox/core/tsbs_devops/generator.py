@@ -181,6 +181,7 @@ class TSBSDevOpsDataGenerator(NativeDatagenMixin, CompressionMixin, VerbosityMix
             label="TSBS DevOps",
             all_tables=TABLE_ORDER,
             expected_rows=expected_rows,
+            seed=self.seed,
             entry_metadata={
                 "csv_delimiter": ",",
                 "csv_has_header": True,
@@ -212,6 +213,8 @@ class TSBSDevOpsDataGenerator(NativeDatagenMixin, CompressionMixin, VerbosityMix
         except (TypeError, ValueError):
             return False
         bound = resolve_bound_backend(self)
+        if self.uses_native_datagen and manifest.get("native_seed") != self.seed:
+            return False
         if not manifest_datagen_is_current(
             manifest, benchmark="tsbs_devops", expected_backend=bound.name, expected_backend_version=bound.version
         ):
