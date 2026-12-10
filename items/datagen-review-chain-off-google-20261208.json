@@ -4,7 +4,7 @@
     "Lock and pin match BenchBox core.",
     "One hosted review on the PR completes."
   ],
-  "context": "2026-12-10: benchbox-datagen #50 is held only by D4 (High), which the reviewer kept after two disputes: a lock bump is reviewed on hashes, and Theseus's promotion proof accepted a stand-in gate pass as proof the pinned code was reviewed. The owner chose to fix this in Theseus rather than withdraw D4. Fix: Theseus #168 (independent review SHIP, owner review waived). Next: release Theseus 0.3.5 with #165 and #168, move #50's lock to 0.3.5, then re-review #50 and merge. The datagen omp pin to 19.4.8 follows. datagen's current chain still calls google-antigravity (degraded) until #50 merges.",
+  "context": "2026-12-10: benchbox-datagen #50 is held only by D4 (High), which the reviewer kept after two disputes: a lock bump is reviewed on hashes, and Theseus's promotion proof accepted a stand-in gate pass as proof the pinned code was reviewed. The owner chose to fix this in Theseus rather than withdraw D4. Fix: Theseus #168 (independent review SHIP, owner review waived). Next: release Theseus 0.3.5 with #165 and #168, move #50's lock to 0.3.5, then re-review #50 and merge. The datagen omp pin to 19.4.8 follows. datagen's current chain still calls google-antigravity (degraded) until #50 merges.\n\n2026-12-10: owner chose to split datagen #50. It now changes only .github/review-omp-config.yml (no Google models, GPT-6.2 fallbacks) under datagen's current Theseus 0.2.20 gate. The lock upgrade moved to datagen-theseus-lock-0-3-7-20261210.",
   "description": "benchbox-datagen main .github/review-omp-config.yml still lists six google-antigravity fallbacks, gpt-6.1-sol, Theseus lock 0.2.20 and omp 18.20.0. Apply the same chain as BenchBox core, then bump its Theseus lock and omp pin through its normal gates. Guardrails: no weakening or bypass of status/review/hold rules; no new secrets; no stand-in or adjudication by an agent; commit as Joe Harris <joeharris76@gmail.com> with no agent trailers; explicit-path staging; never use Google/Antigravity/Gemini in any form.",
   "sessions": [
     {
@@ -21,6 +21,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "727af506da5b43a8b5396483e5117c4c",
+      "session_id": "f59c1f3659d14dc59ffc9efb470d1aa8"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1b1a98ae0e45d278774b61ee",
+      "at": "2026-12-10T23:27:17Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ded59fd838654e4984e639f4fe3a135c",
       "session_id": "f59c1f3659d14dc59ffc9efb470d1aa8"
     }
   ]
