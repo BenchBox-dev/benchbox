@@ -34573,8 +34573,6 @@
         "pvm-p3-run-and-publish-tpch",
         "pvm-p4-run-and-publish-tpcds",
         "pvm-p5-post-and-findings-from-published-runs",
-        "pvm-p6-post-tpch-from-published-run",
-        "pvm-p7-post-tpcds-from-published-run",
         "crr-v0-reference-reader-and-generator",
         "crr-v1-row-evidence-roll-up",
         "crr-v2-measured-stream-integrity-checks",
