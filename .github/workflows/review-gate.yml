@@ -37,10 +37,10 @@ jobs:
       actions: write
       contents: read
       pull-requests: read
-    uses: joeharris76/theseus/.github/workflows/gate.yml@4d27931aa678a24bf3f96c1a405871f7d328ba05
+    uses: joeharris76/theseus/.github/workflows/gate.yml@977df117127ac366aeea3e38328ee9744b711516
     with:
       environment: review
-      theseus_ref: 4d27931aa678a24bf3f96c1a405871f7d328ba05
+      theseus_ref: 977df117127ac366aeea3e38328ee9744b711516
       gated_base: "develop,release/*"
       policy_path: .github/review.yml
     secrets:

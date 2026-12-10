@@ -21,7 +21,7 @@ def _shard_job() -> dict:
     return _workflow()["jobs"]["medium-test"]
 
 
-PRODUCER_CRON = "17 19 * * *"
+PRODUCER_CRON = "17 1,5,9,13,17,21 * * *"
 MONITOR_CRON = "47 7 * * *"
 
 
@@ -35,15 +35,16 @@ def test_produces_maps_on_a_schedule_and_on_demand_but_not_on_push() -> None:
     assert len(triggers["schedule"]) == 2
 
 
-def test_daily_producer_run_and_a_monitor_separated_from_it() -> None:
+def test_six_daily_producer_slots_and_a_monitor_separated_from_them() -> None:
     minute, hours, *_ = PRODUCER_CRON.split()
     produced = [int(hour) for hour in hours.split(",")]
-    assert len(produced) == 1
+    assert len(produced) == 6
     monitor_minute, monitor_hour, *_ = MONITOR_CRON.split()
     monitor = int(monitor_hour) * 60 + int(monitor_minute)
-    producer = produced[0] * 60 + int(minute)
-    gap = min(abs(producer - monitor), 1440 - abs(producer - monitor))
-    assert gap >= 90
+    for hour in produced:
+        producer = hour * 60 + int(minute)
+        gap = min(abs(producer - monitor), 1440 - abs(producer - monitor))
+        assert gap >= 90
 
 
 def test_scheduled_producers_and_monitor_do_not_cancel_each_other() -> None:

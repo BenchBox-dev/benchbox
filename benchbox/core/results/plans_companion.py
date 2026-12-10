@@ -12,6 +12,10 @@ NON_POWER_PHASES = frozenset({"throughput", "maintenance"})
 REQUIRED_EMPTY_PLAN_FIELDS = frozenset({"optimization_hints"})
 
 
+def plan_capture_in_scope(scope: str | None, phase: str | None) -> bool:
+    return scope != PLAN_CAPTURE_SCOPE_POWER or phase == "power"
+
+
 def _is_empty(value: Any) -> bool:
     return value is None or (isinstance(value, str | list | dict) and len(value) == 0)
 
