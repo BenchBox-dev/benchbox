@@ -423,7 +423,7 @@ class TestDirectHandleResult:
 
         with (
             patch.object(_run_module, "_export_orchestrated_result") as export,
-            patch.object(_run_module, "_save_failed_run_artifact", return_value=None),
+            patch.object(_run_module, "report_failed_run_artifact"),
             pytest.raises(SystemExit),
         ):
             _run_module._direct_handle_result(settings, result, MagicMock(), MagicMock())
