@@ -22,7 +22,7 @@ from .store import PublicationRecord, PublicationStore, build_reference
 
 logger = logging.getLogger(__name__)
 
-VALID_LABELS = (*SOURCE_TO_TRUST_LABEL.values(), "ci", "local", "unofficial-research")
+VALID_LABELS = tuple(dict.fromkeys((*SOURCE_TO_TRUST_LABEL.values(), "ci", "local", "unofficial-research")))
 
 
 @dataclass
