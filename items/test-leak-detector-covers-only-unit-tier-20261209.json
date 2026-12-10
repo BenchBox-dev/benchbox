@@ -5,6 +5,7 @@
     "The six candidate modules above pass under the detector with no leak, each leak found fixed at its source in the PR",
     "Hosted CI green on the PR and the PR is merged with hosted review SHIP"
   ],
+  "closing_note": "Fixed in BenchBox-dev/benchbox#4888 (merge 2d8772d868). tests/utilities/leak_detector.py now snapshots, restores and fails leaks in every test tier; the partial restore_global fallback was removed. Leakers it exposed were fixed at their source (shared CliRunner state wrapper moved to tests/conftest.py, polars tuning env in execution-engine recording, MCP quiet flag, PySpark socket env). New tests in tests/unit/test_leak_detector.py prove a non-unit test that leaks BENCHBOX_DATA_ORGANIZATION_CONFIG_JSON fails at teardown and the next test sees it restored (33 passed); hosted CI green.",
   "context": "Filed 2026-12-09 after the data-organization environment leak. Related and done: dlv2-12-hermeticity-leak-detector (unit tier only).\n\nOwner decisions 2026-12-09 recorded on crr-00-corpus-rule-remediation-plan (numbers cited below refer to that list). Decision 6 chosen design: restore and fail in non-unit tiers, fix leakers in the same PR. Ready, runs in parallel with publication.",
   "description": "## Problem\ntests/utilities/leak_detector.py (_hermetic_state) restores and checks os.environ, cwd and registered globals only for tests under tests/unit or marked unit. Tests in tests/integration, tests/e2e, tests/uat and tests/examples run in the same worker processes in the medium tier but can leak state unchecked. On 2026-12-09 a tuned CLI run left BENCHBOX_DATA_ORGANIZATION_CONFIG_JSON set and a later unit test recorded the wrong data-generation hash (develop-trunk-red-data-organization-env-leak-20261209, done; source fix #4861).\n\n## Design (owner decision 6, 2026-12-09)\nApply the same detector to the non-unit tiers in restore-and-fail mode: state is restored after the test and the leaking test fails, exactly as in the unit tier. Every leaker the detector exposes is fixed at its source in the same PR (candidates: tests/integration/test_execution_engine_recording.py, tests/uat/test_cli_dispatch.py, tests/uat/test_tuning_coverage.py, tests/integration/platforms/test_chdb_engine_load.py, tests/examples/test_unified_runner_smoke.py, tests/e2e/test_cli_options.py).\n\n## Decision gates\n- None open. If a non-unit test needs a variable set for the whole session, set it before collection or allowlist it with a documented reason (precedent: test-arrow-memory-pool-env-leak-cloud-extras); no silent allowlisting.\n\n## Guardrails\n- No variable-specific or platform-named exceptions in the detector; do not mark tests unit to gain coverage; do not weaken the unit-tier behaviour.\n- No BENCHBOX_SKIP_TEST_LOCK; run only the affected modules while developing; hosted CI is the full run.\n- One PR for this defect; no other defect work in it.",
   "links": [
@@ -35,6 +36,15 @@
       "generation": "768ae5f530f0454e94619d8e79eb64e8",
       "op": "take",
       "op_id": "9ea19159bb69450b8e70ef4a64ab39cd",
+      "session_id": "8c7c78b7a2af4e559d66deeb2df9d205"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:da35d91393835ee53593cae9",
+      "at": "2026-12-10T05:30:08Z",
+      "client": "omp-coding-agent",
+      "generation": "768ae5f530f0454e94619d8e79eb64e8",
+      "op": "finish",
+      "op_id": "e29becc0ab1a49749aef2babba371c54",
       "session_id": "8c7c78b7a2af4e559d66deeb2df9d205"
     }
   ]
