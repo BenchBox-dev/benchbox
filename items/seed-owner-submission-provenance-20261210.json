@@ -5,6 +5,7 @@
     "#4924 is either merged under the chosen design or closed with the reason, and seed-corpus-tpcdi-without-java-20261209 is updated to match."
   ],
   "description": "## Problem\nSeed bundles enter results-data only from a verified scheduled seed run: verify-seed-intake.yml accepts only schedule-event producers, and the required results-data check (scripts/seed_addition_guard.py) refuses additions the review leaves unread unless that verifier matched the head. The native TPC-DI SF5 bundle from dispatched seed run 48507159263 (develop e5f5867703, benchbox-datagen 0.4.0, bundle tpcdi_sf5_duckdb_sql_20261210_094202_db3b513d.json) is staged in #4924 and passes validate_submission --require-manifest, but the guard refuses it.\n\nThe owner chose an owner-submission exemption (2026-12-10 \"owner_exemption\"). The built design (branch chore/owner-seed-exemption, head ac36a28573, pushed, no PR) accepts bundles with a maintainer-authored internal manifest from same-repository PRs by OWNER/MEMBER/COLLABORATOR authors, with validate_submission run inside the guard; 58 unit tests. Local review refused it three times, last DO NOT SHIP (seed_addition_guard.py:221-235): a self-written manifest and bundle_hash replace a byte-for-byte provenance match, so validation proves only that the bundle matches its own manifest.\n\nOwner 2026-12-10: \"stop all work on this issue for now.\" Options put to the owner: (a) bind each exempt bundle to a recorded workflow_dispatch seed-corpus.yml run on develop started by an owner-allowlisted account, verified through the GitHub API, with bundle bytes equal to that run's artifact; (b) keep the self-attested design and dispute the finding; (c) drop the exemption and let the 2027-01-01 scheduled run carry the bundle.\n\n## Decision gates\n- Gate 1 (owner, blocking dialog): choose a design. No work before the answer is recorded here.\n- Any design must keep the scheduled verification path unchanged and must not accept bytes whose origin is only self-asserted unless the owner chooses that explicitly.\n\n## Guardrails\n- Linked worktree only; the primary clone is read-only.\n- No gate, budget or baseline edits without a recorded owner decision; no stand-in approvals or hold-label changes.\n- Commits as Joe Harris <joeharris76@gmail.com>; no attribution; durable text carries no item ids or process words.",
+  "drop_reason": "Superseded by the owner decision of 2026-12-10 (choice dialog): #4924 waits for the new data review policy (data-pr-metadata-only-review-all-producers-20261210) and merges as a producer 'manual' bundle; no interim owner-submission exemption is built. The pushed branch chore/owner-seed-exemption (ac36a28573) should be deleted by its owner.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:25d85bc239784184333ca953",
@@ -21,6 +22,14 @@
       "op": "update",
       "op_id": "3d1109f69cec45d3a8ad92325cc2d153",
       "session_id": "bd5556d797f14f48a27abd9f0d537a7b"
+    },
+    {
+      "actor": "coreclose",
+      "at": "2026-12-10T15:21:34Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "fdfb1b30c5d64269960f9c8b89677520",
+      "session_id": "7891106e25cb433f9eeb0eac4e06757a"
     }
   ]
 }

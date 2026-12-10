@@ -57379,7 +57379,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "blocked",
+      "status": "dropped",
       "title": "Decide how an owner-submitted seed bundle proves its provenance to the seed-addition guard"
     },
     "seed-review-rerun-on-results-data-success-20261210": {
