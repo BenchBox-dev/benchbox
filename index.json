@@ -63168,12 +63168,7 @@
       "title": "Explain the TPC-DI FactMarketHistory row count difference from the specification"
     },
     "tpcdi-first-publication-20261121": {
-      "claim": {
-        "expires_at": "2026-12-11T11:29:05Z",
-        "generation": "b0a3e8de8e9444c28a5eb12d10acfca0",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f3b81ba96a07287f8c114f4c"
-      },
+      "claim": null,
       "needs": [
         "tpcdi-32-core-docs-and-adr-20261120",
         "tpcdi-34-explorer-display-20261120",
@@ -63186,7 +63181,7 @@
         "tpcdi-compliance-snapshot-rps-20261208"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "TPC-DI step 32: first publication of a DuckDB TPC-DI result"
     },
     "tpcdi-fixture-status-override-removal-20261204": {
