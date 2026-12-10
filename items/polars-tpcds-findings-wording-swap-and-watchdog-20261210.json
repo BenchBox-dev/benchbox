@@ -4,6 +4,7 @@
     "findings.md names the heavy-work watchdog for the four outside stops",
     "test_committed_analysis_matches_the_replayed_digests passes; analysis JSONs unchanged"
   ],
+  "closing_note": "Merged in BenchBox-dev/benchbox#4956 (merge 4c7b5cff): the committed TPC-DS findings attribute the five exclusions to host swap pressure and the four stopped runs to the heavy-work watchdog, matching the post wording; the replay test confirms the committed analysis still matches its regenerated form.",
   "context": "Owner decisions 2026-12-10 (choice dialog): (1) post_edits = apply_now: the three TPC-DS sentence edits are applied to site PR #340 now (wording only; figures, charts and TL;DR unchanged); the post item stays blocked on owner review of #340. (2) handoff_findings = report_lines: the cloud-handoff report lists each local-review finding's id, severity, file:line and title, never log bodies; secret rules unchanged. (3) site_inputs = newest_head_only: a site-inputs run skips (success, no artifact, clear log line) when develop has moved past its commit and a newer site-inputs run is queued; deploy ordering and certified-bundle gates unchanged. (4) cohort_gate = keep: dropping the item; the #4892 behaviour stays. (5) reviewer_binding = decision_binding: the hosted reviewer treats an owner decision recorded in the repository as binding and may raise only findings that contradict the evidence; chat-only decisions do not bind. (6) Scope of this delivery: the PRs listed in the items below, each its own PR in its own repo; tractable-finish-refuses-relative-path-when-evidence-omitted-20261209 (upstream), the swap supplement and the 2.2.0 study are not in scope. In scope; ready; wording must stay consistent with the three TPC-DS edits applied to site #340.",
   "description": "## Problem\n_project/analysis/polars-version-matrix/findings.md on develop (merged in #4813, 021d737b4a) misattributes two TPC-DS outcomes. Line 19 says every TPC-DS cell other than 2.0.0 default had a round stopped at the memory limit, stopped outside the runner, or crashed; the 2.0.0 streaming and 1.44.2 streaming cells had none of those: their runs peaked at 6.9-7.8 GiB and were set aside because host swap passed the 1 GiB limit or the host safety monitor stopped them (manifest polars-version-matrix-tpcds-20261205-quiet: peak_footprint_gib, swap_out_growth_gib, host_safety_abort). Line 204 says four runs were stopped by something outside the runner without a recorded cause; each matches a watchdog_kill record (exit 143) in ~/.benchbox/heavy-runs.jsonl at the run's start time.\n\n## Change\nAdd the swap clause to line 19 and name the heavy-work watchdog on line 204. Text only.\n\n## Decision gates\nNone.\n\n## Guardrails\nDo not change any number, analysis JSON or replay digest; test_committed_analysis_matches_the_replayed_digests must still pass. No stored bundle edits.",
   "sessions": [
@@ -30,6 +31,15 @@
       "generation": "8d56cf6ae58d45248f4159dc389f3075",
       "op": "take",
       "op_id": "22eabf0102994ac4b4f1cb123f832889",
+      "session_id": "8c7c78b7a2af4e559d66deeb2df9d205"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:da35d91393835ee53593cae9",
+      "at": "2026-12-10T23:15:06Z",
+      "client": "omp-coding-agent",
+      "generation": "8d56cf6ae58d45248f4159dc389f3075",
+      "op": "finish",
+      "op_id": "2cd69ac8288c406987333b04be90a213",
       "session_id": "8c7c78b7a2af4e559d66deeb2df9d205"
     }
   ]
