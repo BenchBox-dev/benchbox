@@ -322,7 +322,20 @@ def generate_native_benchmark_tables(
         extra_metadata={
             "row_counts_source": "measured",
             **({"native_options": dict(options)} if options else {}),
-            **({"native_seed": seed} if seed is not None else {}),
+            **(
+                {
+                    "native_seed": seed,
+                    "data_generation_identity_hash": compute_datagen_identity_hash(
+                        benchmark,
+                        {"seed": seed},
+                        backend=NATIVE_BACKEND_NAME,
+                        backend_version=generation.version,
+                        scale_factor=generator.scale_factor,
+                    ),
+                }
+                if seed is not None
+                else {}
+            ),
         },
         generator_backend=NATIVE_BACKEND_NAME,
         generator_backend_version=generation.version,

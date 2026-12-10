@@ -29,7 +29,7 @@ from benchbox.utils.datagen_backend import (
     resolve_datagen_backend,
 )
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
-from benchbox.utils.datagen_version import compute_datagen_identity_hash
+from benchbox.utils.datagen_version import compute_datagen_identity_hash, resolve_manifest_datagen_hash
 
 if os.environ.get("BENCHBOX_REQUIRE_NATIVE_DATAGEN") == "1":
     import benchbox_datagen
@@ -186,14 +186,20 @@ def test_tsbs_overrides_stay_on_legacy_and_are_refused_on_explicit_native(overri
 
 def test_tsbs_native_data_follows_the_requested_seed_through_parquet_conversion(tmp_path: Path) -> None:
     digests = {}
+    identities = {}
     for seed in (7, 8):
         directory = tmp_path / str(seed)
         benchmark = TSBSDevOpsBenchmark(scale_factor=0.01, output_dir=directory, seed=seed)
         benchmark.generate_data()
         assert _manifest(directory)["native_seed"] == seed
         digests[seed] = _digest(directory / "cpu.csv")
+        source_identity = resolve_manifest_datagen_hash(_manifest(directory), table_format="tbl")
         FormatConversionOrchestrator().convert_benchmark_tables(
             directory / MANIFEST_FILENAME, directory, "parquet", benchmark.get_schema()
+        )
+        identities[seed] = (
+            source_identity,
+            resolve_manifest_datagen_hash(_manifest(directory), table_format="parquet"),
         )
         assert pq.read_metadata(directory / "cpu.parquet").num_rows == 172_800
         parquet_user = pq.read_table(directory / "cpu.parquet", columns=["usage_user"]).column(0).to_pylist()[:50]
@@ -202,6 +208,8 @@ def test_tsbs_native_data_follows_the_requested_seed_through_parquet_conversion(
             csv_user = [float(line.split(",")[2]) for line, _ in zip(stream, range(50), strict=False)]
         assert parquet_user == csv_user
     assert digests[7] != digests[8]
+    assert identities[7][0] != identities[8][0]
+    assert identities[7][1] != identities[8][1]
 
 
 def test_tsbs_default_interval_is_supported_natively() -> None:

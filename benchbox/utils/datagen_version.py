@@ -545,7 +545,12 @@ def resolve_manifest_datagen_hash(
     scale_raw = manifest.get("scale_factor")
     scale_factor = float(scale_raw) if isinstance(scale_raw, (int, float)) and not isinstance(scale_raw, bool) else None
     configuration_raw = manifest.get("skew_configuration")
-    configuration = configuration_raw if isinstance(configuration_raw, Mapping) else None
+    native_seed = manifest.get("native_seed")
+    configuration = (
+        configuration_raw
+        if isinstance(configuration_raw, Mapping)
+        else ({"seed": native_seed} if native_seed is not None else None)
+    )
 
     use_parquet_identity = (table_format is not None and str(table_format).strip().lower() == "parquet") or (
         table_format is None and _manifest_is_parquet_only(manifest)
