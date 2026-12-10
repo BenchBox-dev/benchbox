@@ -20,6 +20,9 @@ LEGACY_QUERY_REVISIONS: dict[str, dict[str, str]] = {
     },
 }
 
+DATAGEN_COHORT_BENCHMARKS = frozenset({"tpcds_obt"})
+DATAGEN_COHORT_HASH_LENGTH = 8
+
 _TRANSITION_NOTES: dict[tuple[str, str], str] = {
     (CLICKBENCH_BENCHMARK_ID, CLICKBENCH_Q43_QUERY_ID): (
         "ClickBench Q43 added LIMIT 10 OFFSET 1000 to match upstream; "
@@ -129,10 +132,24 @@ def query_workload_cohort_tag(benchmark_id: str | None, revisions: Mapping[str, 
     return "+".join(changed) if changed else None
 
 
+def datagen_cohort_tag(benchmark_id: str | None, data_generation_hash: object) -> str | None:
+    if _normalize_benchmark_id(benchmark_id) not in DATAGEN_COHORT_BENCHMARKS:
+        return None
+    if not isinstance(data_generation_hash, str) or not data_generation_hash:
+        return None
+    return f"datagen-{data_generation_hash[:DATAGEN_COHORT_HASH_LENGTH]}"
+
+
 def bundle_query_workload_tag(bundle: Mapping[str, Any]) -> str | None:
     benchmark_id = _benchmark_id_from_bundle(bundle)
     revisions, _ = effective_query_revisions(bundle)
-    return query_workload_cohort_tag(benchmark_id, revisions)
+    benchmark = bundle.get("benchmark")
+    data_generation_hash = benchmark.get("data_generation_hash") if isinstance(benchmark, Mapping) else None
+    tags = (
+        query_workload_cohort_tag(benchmark_id, revisions),
+        datagen_cohort_tag(benchmark_id, data_generation_hash),
+    )
+    return "+".join(tag for tag in tags if tag) or None
 
 
 def stored_query_workload_tag(benchmark_id: str | None, metadata: Mapping[str, Any]) -> str | None:
