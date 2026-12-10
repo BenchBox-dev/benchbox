@@ -181,7 +181,8 @@ result; not comparable to TPC Benchmark Results."
   the scale. It keeps every foreign key closed, the audit's rare cases and, only
   where the sample still lacks them, customers for enough local tax rates to
   reach 301, so the full audit still passes. The staging manifest records
-  target, kept and forced counts for trades, cash transactions and watch pairs. Test-scale data is not DIGen
+  target, sampled and kept counts for trades, cash transactions and watch pairs,
+  and the forced counts for trades. Test-scale data is not DIGen
   output and is not conformant to any TPC-DI scale factor. A test-scale result
   carries the label "Subscale" (compliance class `unofficial_subscale`), ranks
   only in the subscale lane and is never published. The staging manifest records

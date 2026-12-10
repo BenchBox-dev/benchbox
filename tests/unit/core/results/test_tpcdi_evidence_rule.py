@@ -1411,3 +1411,17 @@ def test_the_rankings_command_names_stored_tpcdi_rows_whatever_benchmark_it_rank
     flat = " ".join(output.split())
     assert "never ranked in the local results database" in flat
     assert "https://benchbox.dev/results/" in flat
+
+
+@pytest.mark.parametrize("scale", [0.01, 0.1, 1.0])
+def test_a_test_scale_is_still_subscale_and_not_nonstandard_when_the_rule_data_is_unreadable(
+    scale: float, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def unreadable(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
+        raise RuntimeError("the corpus rule data cannot be read")
+
+    monkeypatch.setattr(subscale_policy._corpus_rule, "load_data", unreadable)
+
+    assert subscale_policy.effective_compliance_class("tpcdi", scale, None) == "unofficial_subscale"
+    assert not subscale_policy.is_nonstandard_scale("tpcdi", scale)
+    assert subscale_policy.is_nonstandard_scale("tpcdi", 2.0)
