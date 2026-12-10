@@ -257,49 +257,6 @@ def test_ai_alias_rejects_cache_from_a_different_source_layout(tmp_path, monkeyp
     assert unorganized.tables["region"].read_text(encoding="utf-8").splitlines() == ROWS
 
 
-def test_obt_reader_consumes_same_rows_and_raw_identity_across_source_layouts(tmp_path, monkeypatch):
-    import duckdb
-
-    _install_input(monkeypatch, "reason")
-    source_dir = tmp_path / "source"
-    output_dir = tmp_path / "obt"
-    config = {"table_configs": {"reason": [{"name": "r_reason_sk", "order": "desc"}]}}
-
-    def create_obt(organization):
-        obt = TPCDSOBTBenchmark(
-            scale_factor=0.01, output_dir=output_dir, tpcds_source_dir=source_dir, data_organization=organization
-        )
-        bind_datagen_backend(obt, "native", "0.3.0")
-        obt.data_generator.validator.table_expectations.clear()
-        return obt
-
-    def load_rows(obt):
-        transformer = obt.obt_transformer
-        source = transformer._resolve_source_path(source_dir, "reason")
-        with duckdb.connect() as conn:
-            conn.execute(transformer._read_csv_sql(source, "reason", ["key", "reason_id", "description"]))
-            return conn.execute("SELECT key, reason_id, description FROM reason ORDER BY key").fetchall()
-
-    plain = create_obt(None)
-    plain.data_generator.generate()
-    plain_identity = plain._current_source_identity(plain._source_provenance())
-    expected = [(1, "B", "first"), (2, "A", "second"), (2, "A", "second"), (3, "B", None)]
-    assert load_rows(plain) == expected
-
-    sorted_obt = create_obt(config)
-    assert not sorted_obt._source_layout_is_current()
-    (organized,) = sorted_obt.data_generator.generate()["reason"]
-    assert sorted_obt._source_layout_is_current()
-    assert pq.read_table(organized).column("r_reason_sk").to_pylist() == [3, 2, 2, 1]
-    assert load_rows(sorted_obt) == expected
-    assert sorted_obt._current_source_identity(sorted_obt._source_provenance()) == plain_identity
-    assert not plain._source_layout_is_current()
-
-    direct = create_obt({"table_configs": {OBT_TABLE_NAME: [{"name": "sold_date_sk"}]}})
-    with pytest.raises(DatagenBackendError, match="derived OBT output is not supported"):
-        direct.generate_data()
-
-
 def test_legacy_data_vault_consumes_raw_peer_of_organized_input(tmp_path):
     import duckdb
 

@@ -132,7 +132,7 @@ def test_derived_consumers_resolve_the_cli_default_on_the_python_api(benchmark_c
     assert resolve_bound_backend(api._impl).is_native
 
 
-@pytest.mark.parametrize(("benchmark_class", "name", "scale"), DERIVED)
+@pytest.mark.parametrize(("benchmark_class", "name", "scale"), [row for row in DERIVED if row[1] != "tpcds_obt"])
 def test_derived_consumers_stay_legacy_with_compression_like_the_cli(benchmark_class, name: str, scale: float) -> None:
     compressed = benchmark_class(scale_factor=scale, compress_data=True, compression_type="zstd")
     assert not resolve_bound_backend(compressed).is_native

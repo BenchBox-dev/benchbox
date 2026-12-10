@@ -179,7 +179,7 @@ def generate_datasets(scale: float, benchmarks: list[str], scratch: Path) -> dic
             },
         )
     if OBT_BENCHMARK in benchmarks:
-        datasets[OBT_BENCHMARK] = build_obt_dataset(OBT_BENCHMARK, datasets["tpcds"], scale, scratch)
+        datasets[OBT_BENCHMARK] = build_obt_dataset(OBT_BENCHMARK, scale, scratch)
     return datasets
 
 
@@ -578,10 +578,9 @@ def run(args: argparse.Namespace) -> int:
             datasets[augmentation.AUGMENTED] = augmentation.augment(
                 datasets[augmentation.BASE], augmented_queries, scratch
             )
-            if OBT_BENCHMARK in datasets and sides["candidate"]["queries"].get(OBT_AUGMENTED):
-                datasets[OBT_AUGMENTED] = build_obt_dataset(
-                    OBT_AUGMENTED, datasets[augmentation.AUGMENTED], args.scale, scratch
-                )
+        obt_augmented = sides["candidate"]["queries"].get(OBT_AUGMENTED)
+        if OBT_BENCHMARK in datasets and obt_augmented:
+            datasets[OBT_AUGMENTED] = build_obt_dataset(OBT_AUGMENTED, args.scale, scratch, obt_augmented)
         results, versions, seconds = run_engines(engine_classes, datasets, sides, args.timeout, scratch)
         selected = [
             engine.name for engine in engine_classes if not args.engines or engine.name in args.engines.split(",")

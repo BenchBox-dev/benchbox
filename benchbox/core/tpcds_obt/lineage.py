@@ -15,7 +15,7 @@ from benchbox.core.tpcds_obt.schema import (
 
 HEADER = f"""# TPC-DS OBT column lineage
 
-This page is generated from `benchbox/core/tpcds_obt/model.yaml`, the declarative model that drives the ETL, the
+This page is generated from `benchbox/core/tpcds_obt/model.yaml`, the declarative model that drives the
 `CREATE TABLE` statement and this page. Regenerate it with
 `uv run -- python -m benchbox.core.tpcds_obt.lineage`; the site publishes the output at
 https://benchbox.dev/docs/benchmarks/tpc-ds-obt-lineage.html.
@@ -66,7 +66,7 @@ def render_lineage_markdown() -> str:
         f"also add `<prefix>ib_lower_bound` and `<prefix>ib_upper_bound` from `{INCOME_BAND_TABLE}`. A role that joins "
         "through another role reads its key from that role's columns, so it needs no key on the fact row.\n\n"
         + "\n".join(_role_rows()),
-        "## Coverage\n\nThe ETL fails when a full-width build at scale factor 1 or above breaks the coverage the "
+        "## Coverage\n\nGeneration fails when a full-width build at scale factor 1 or above breaks the coverage the "
         f"queries rely on: every calendar day from {coverage.sold_date_from} to {coverage.sold_date_to} has a sale "
         "and every item appears in at least one row.",
     ]
