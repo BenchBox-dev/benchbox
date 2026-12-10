@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+import json
 import os
 import shutil
-from collections.abc import Iterable, Iterator
+from collections.abc import Collection, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -24,7 +25,16 @@ from benchbox.utils.datagen_backend import (
 from benchbox.utils.datagen_manifest import DataGenerationManifest, compute_entry_size
 from benchbox.utils.datagen_version import compute_datagen_identity_hash
 
-DELIMITED_EXTENSIONS: dict[str, str] = {"tpch": ".tbl", "tpcds": ".dat", "ssb": ".tbl", "tpch_skew": ".tbl"}
+DELIMITED_EXTENSIONS: dict[str, str] = {
+    "tpch": ".tbl",
+    "tpcds": ".dat",
+    "ssb": ".tbl",
+    "tpch_skew": ".tbl",
+    "h2odb": ".tbl",
+    "vector_search": ".csv",
+}
+
+OBT_TABLE = "tpcds_sales_returns_obt"
 
 PARQUET_WRITER_METADATA_KEY = b"benchbox.parquet_writer"
 NATIVE_ORGANIZATION_VERSION = 2
@@ -65,11 +75,13 @@ def write_native_tables(
     table_format: str = "tbl",
     compression: str | None = None,
     threads: int | None = None,
+    options: Mapping[str, bool | float | int | str] | None = None,
 ) -> NativeGeneration:
     benchmark_key = benchmark.strip().lower()
     validate_native_scale(benchmark_key, scale_factor)
     module = load_benchbox_datagen()
     output_dir.mkdir(parents=True, exist_ok=True)
+    library_options = {"options": dict(options)} if options else {}
     stats = module.write_tables(
         benchmark_key,
         float(scale_factor),
@@ -77,6 +89,7 @@ def write_native_tables(
         format=table_format,
         compression=compression,
         threads=threads,
+        **library_options,
     )
     files: dict[str, NativeTableFile] = {}
     for stat in stats:
@@ -87,6 +100,41 @@ def write_native_tables(
                 path = path.replace(target)
         files[stat.table] = NativeTableFile(path=path, rows=stat.rows, size_bytes=stat.bytes)
     return NativeGeneration(version=str(module.__version__), files=files)
+
+
+@dataclass(frozen=True)
+class NativeObtGeneration:
+    version: str
+    files: list[NativeTableFile]
+    manifest: Path
+
+
+def write_native_obt(
+    scale_factor: float,
+    output_dir: Path,
+    *,
+    dimension_mode: str,
+    channels: list[str],
+    table_format: str,
+    threads: int | None = None,
+) -> NativeObtGeneration:
+    validate_native_scale("tpcds_obt", scale_factor)
+    module = load_benchbox_datagen()
+    output_dir.mkdir(parents=True, exist_ok=True)
+    stats = module.write_source_files(
+        "tpcds_obt",
+        float(scale_factor),
+        output_dir,
+        threads,
+        {"dimension_mode": dimension_mode, "channels": channels, "format": table_format},
+    )
+    manifest_path = next(Path(stat.path) for stat in stats if stat.table == f"{OBT_TABLE}_manifest")
+    listed = json.loads(manifest_path.read_text(encoding="utf-8"))["output_files"]
+    files = [
+        NativeTableFile(path=output_dir / entry["file"], rows=int(entry["rows"]), size_bytes=int(entry["bytes"]))
+        for entry in listed
+    ]
+    return NativeObtGeneration(version=str(module.__version__), files=files, manifest=manifest_path)
 
 
 def read_parquet_writer(path: Path) -> str:
@@ -262,7 +310,7 @@ def bind_datagen_backend(benchmark: Any, backend: str, version: str | None) -> N
     if manifest_backend_name(backend) == NATIVE_BACKEND_NAME:
         for target in (benchmark, implementation):
             benchmark_name = getattr(target, "_get_benchmark_name", None)
-            if callable(benchmark_name) and _data_organization_in_effect(target):
+            if callable(benchmark_name) and data_organization_in_effect(target):
                 require_native_organization_support(benchmark_name())
             generator = _instance_component(target, "data_generator")
             check_options = getattr(generator, "require_native_compatible_options", None)
@@ -281,7 +329,7 @@ def _environment_data_organization_in_effect() -> bool:
     return bool(os.getenv(DATA_ORGANIZATION_ENV))
 
 
-def _data_organization_in_effect(benchmark: Any) -> bool:
+def data_organization_in_effect(benchmark: Any) -> bool:
     generator = _instance_component(benchmark, "data_generator")
     components = (
         benchmark,
@@ -295,12 +343,21 @@ def _data_organization_in_effect(benchmark: Any) -> bool:
     return _environment_data_organization_in_effect()
 
 
+def settle_default_datagen_binding(
+    benchmark: Any, generator: Any, generated: Collection[str], expected_tables: Collection[str]
+) -> None:
+    requested = resolve_bound_backend(generator)
+    if requested.is_default:
+        complete = set(generated) == set(expected_tables)
+        benchmark.datagen_binding = requested if complete else BoundDatagenBackend("legacy")
+
+
 def bind_default_datagen_backend(benchmark: Any, benchmark_key: str, *, compression: bool | None = None) -> None:
     generator = _instance_component(benchmark, "data_generator")
     backend = get_default_datagen_backend(
         benchmark_key,
         scale_factor=getattr(benchmark, "scale_factor", None),
-        data_organization=_data_organization_in_effect(benchmark),
+        data_organization=data_organization_in_effect(benchmark),
         compression=(
             compression
             if compression is not None
@@ -320,14 +377,18 @@ __all__ = [
     "DatagenBackendBinding",
     "bind_datagen_backend",
     "bind_default_datagen_backend",
+    "data_organization_in_effect",
     "inherit_datagen_binding",
     "DELIMITED_EXTENSIONS",
     "PARQUET_ROW_GROUP_ROWS",
     "PARQUET_WRITER_METADATA_KEY",
     "NativeDatagenMixin",
     "NativeGeneration",
+    "NativeObtGeneration",
     "NativeTableFile",
     "load_benchbox_datagen",
     "read_parquet_writer",
+    "write_native_obt",
+    "settle_default_datagen_binding",
     "write_native_tables",
 ]

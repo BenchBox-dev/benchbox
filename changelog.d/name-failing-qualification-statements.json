@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "A failed official qualification now names the failing statements, with their verdict and detail, in the CLI failure summary instead of only reporting 'qualification failed'."
+    }
+  ]
+}

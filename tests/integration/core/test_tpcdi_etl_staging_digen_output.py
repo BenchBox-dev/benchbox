@@ -12,7 +12,7 @@ import pytest
 from benchbox.core.tpcdi.etl import staging
 from benchbox.core.tpcdi.etl.staging import INGEST_STEPS, ThirdPartyExtensionRequired
 from benchbox.core.tpcdi.schema import TPCDISchemaManager
-from tests.integration._tpcdi_digen_outputs import OUTPUTS_ENV, digen_outputs
+from tests.integration._tpcdi_staging_outputs import OUTPUTS_ENV, staging_outputs
 
 pytestmark = [
     pytest.mark.integration,
@@ -51,9 +51,9 @@ FILE_LINE_COUNTS = {
 FINWIRE_ATTRIBUTES = ("FW_CMP", "FW_SEC", "FW_FIN")
 
 
-OUTPUTS = digen_outputs()
+OUTPUTS = staging_outputs()
 
-requires_output = pytest.mark.skipif(not OUTPUTS, reason=f"{OUTPUTS_ENV} lists no DIGen output")
+requires_output = pytest.mark.skipif(not OUTPUTS, reason=f"{OUTPUTS_ENV} lists no TPC-DI staging output")
 
 
 def audit_total(path: Path, attributes: tuple[str, ...]) -> int:
@@ -128,7 +128,7 @@ def staging_digests(source_dir: Path) -> dict[str, str]:
 @pytest.fixture(scope="module", params=sorted(OUTPUTS) or [None])
 def loaded(request):
     if request.param is None:
-        pytest.skip(f"{OUTPUTS_ENV} lists no DIGen output")
+        pytest.skip(f"{OUTPUTS_ENV} lists no TPC-DI staging output")
     source_dir = OUTPUTS[request.param]
     before = staging_digests(source_dir)
     connection = duckdb.connect()

@@ -63,10 +63,8 @@ class TestBenchmarkConstructorsPreserveHandlers:
         from benchbox.core.tpcds_obt.benchmark import TPCDSOBTBenchmark
 
         staging = self._staging()
-        source = CloudStagingPath("/tmp/tpcds", "s3://bucket/tpcds")
-        benchmark = TPCDSOBTBenchmark(scale_factor=1.0, output_dir=staging, tpcds_source_dir=source)
+        benchmark = TPCDSOBTBenchmark(scale_factor=1.0, output_dir=staging)
         assert benchmark.output_dir is staging
-        assert benchmark.tpcds_source_dir is source
 
     def test_transaction_primitives(self):
         from benchbox.core.transaction_primitives.benchmark import TransactionPrimitivesBenchmark

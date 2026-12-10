@@ -444,7 +444,7 @@ jobs:
           if grep -qE '^(benchbox/core/(vector_search/(generator\.py|generator_specs\.yaml|benchmark\.py)|(amplab|h2odb|coffeeshop|tsbs_devops|joinorder_synthetic|write_primitives|transaction_primitives)/generator(\.py|_specs\.yaml)|tsbs_devops/schema\.py|joinorder/schema\.py|primitives/generator_base\.py)|benchbox/data/coffeeshop/.*|benchbox/utils/coffeeshop_seed_loader\.py|tests/unit/generators/sf1_size_baseline\.json)$' .ci-paths/trunk-lane-changed.txt; then generator_volume=true; fi
           echo "generator-volume-needed=$generator_volume" >> "$GITHUB_OUTPUT"
           native_datagen_parity=false
-          if grep -qE '^(benchbox/core/(ssb|tpch|tpcds|tpcdi|tpchavoc|read_primitives|write_primitives|transaction_primitives|primitives|datavault|tpcds_obt|ai_primitives|tpch_skew)/|benchbox/tpch_skew\.py|benchbox/core/validation/|benchbox/core/dataframe/query_resolution\.py|benchbox/_binaries/(tpc-h|tpc-ds)/|_sources/(tpc-h|tpc-ds)/|benchbox/utils/(datagen_backend|datagen_manifest|datagen_version|native_datagen|query_generation|data_validation)\.py|benchbox/utils/format_converters/|benchbox/core/runner/conversion\.py|benchbox/cli/orchestrator\.py|_project/scripts/capture_tpc_query_(corpus|replay)\.py$|tests/integration/test_native_(datagen_backend|ssb_backend|tpch_skew_backend|query_generation|derived_consumers)\.py|tests/integration/test_tpch_skew_duckdb\.py|tests/integration/core/(test_tpcdi_native_staging_parity\.py|tpcdi_digen_file_sha256\.json)|tests/native_parity_scales\.py|tests/fixtures/tpc_query_(corpus|replay)/|pyproject\.toml$|uv\.lock$)' .ci-paths/changed.txt; then native_datagen_parity=true; fi
+          if grep -qE '^(benchbox/core/(ssb|tpch|tpcds|tpcdi|tpchavoc|read_primitives|write_primitives|transaction_primitives|primitives|datavault|tpcds_obt|ai_primitives|tpch_skew|h2odb|vector_search)/|benchbox/(tpch_skew|h2odb|vector_search)\.py|benchbox/core/validation/|benchbox/core/dataframe/query_resolution\.py|benchbox/_binaries/(tpc-h|tpc-ds)/|_sources/(tpc-h|tpc-ds)/|benchbox/utils/(datagen_backend|datagen_manifest|datagen_version|native_datagen|query_generation|data_validation)\.py|benchbox/utils/format_converters/|benchbox/core/runner/conversion\.py|benchbox/cli/orchestrator\.py|_project/scripts/capture_tpc_query_(corpus|replay)\.py$|tests/integration/test_native_(datagen_backend|ssb_backend|tpch_skew_backend|h2odb_vector_search_backend|query_generation|derived_consumers)\.py|tests/integration/test_tpch_skew_duckdb\.py|tests/integration/core/(test_tpcdi_native_staging_parity\.py|tpcdi_digen_file_sha256\.json)|tests/native_parity_scales\.py|tests/fixtures/tpc_query_(corpus|replay)/|pyproject\.toml$|uv\.lock$)' .ci-paths/changed.txt; then native_datagen_parity=true; fi
           echo "native-datagen-parity-needed=$native_datagen_parity" >> "$GITHUB_OUTPUT"
           native_datagen_pin=false
           if grep -qxE 'pyproject\.toml|uv\.lock' .ci-paths/changed.txt; then
@@ -1779,7 +1779,7 @@ jobs:
       - name: Install dependencies
         run: uv sync --group dev --extra duckdb
 
-      - name: Verify native datagen parity, SSB and TPC-H Skew golden hashes and the query corpus replay
+      - name: Verify native datagen parity, SSB, TPC-H Skew, H2ODB and Vector Search golden hashes and the query corpus replay
         env:
           BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
           BENCHBOX_NATIVE_PARITY_SCALES: '0.01,0.05,0.1,0.25,0.5,1'
@@ -1788,6 +1788,7 @@ jobs:
           tests/integration/test_native_datagen_backend.py
           tests/integration/test_native_ssb_backend.py
           tests/integration/test_native_tpch_skew_backend.py
+          tests/integration/test_native_h2odb_vector_search_backend.py
           tests/integration/test_tpch_skew_duckdb.py
           tests/integration/test_native_query_generation.py
 
@@ -1809,7 +1810,7 @@ jobs:
           tests/integration/test_write_primitives_duckdb.py
           tests/integration/test_transaction_primitives_duckdb.py
           tests/integration/test_datavault_duckdb.py
-          tests/integration/test_tpcds_obt_etl.py
+          tests/integration/test_tpcds_obt_native_generation.py
 
       - name: Generate and dry-run ai_primitives without a query generator
         run: |

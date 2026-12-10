@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "ClickHouse sample standard deviation and variance (STDDEV_SAMP, VAR_SAMP, STDDEV, VARIANCE) now return NULL over a group with fewer than two non-NULL values instead of nan, which clears the TPC-DS Q17 qualification mismatch on clickhouse-local. The bundled SQLGlot runtime moves from 30.38.0.9 to 30.38.0.10."
+    }
+  ]
+}

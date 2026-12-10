@@ -1,5 +1,24 @@
 # Corpus Generation Notes - 2026-04-03
 
+## TPC-DI DuckDB scale factor 5 replacement, December 2026
+
+The CustomerMgmt.xml ingest step now selects actions with `/*/*[local-name()='Action']`
+instead of `//*[local-name()='Action']`. The old path visits every element, and at scale
+factor 100 the 14.1-million-element file exceeds libxml2's 10-million-node limit. The new path
+returns the same rows in the same order at scale factors 3, 5 and 10, but it changes the
+ETL SQL hash the TPC-DI evidence rule checks, so the earlier scale factor 5 bundle no longer
+validates.
+
+| cell | scale | replaced bundle | replacement bundle |
+|---|---|---|---|
+| DuckDB TPC-DI | 5 | `3b8904ad` | `76f52b33` |
+
+The replacement is a native `benchbox-datagen` run under the corrected ETL: 258 of 258 audit
+tests OK and validation PASSED. The replaced bundle is removed from `results-data/bundles`, the
+corpus inventory and the compliance snapshot. It must also be removed from `published-results`
+by a deletion-only PR, because the mirror's union overlay does not carry develop-side deletions;
+until then the ledger seed lists it as `published_only`.
+
 ## Polars SSB at scale factor 10, December 2026
 
 The December 4 study ran 39 SSB invocations on an Apple M4 with 16 GiB

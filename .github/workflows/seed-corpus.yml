@@ -171,13 +171,6 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Set up Java 8 for DIGen
-        if: env.SELECTED == 'true' && matrix.benchmark == 'tpcdi'
-        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
-        with:
-          distribution: temurin
-          java-version: '8'
-
       - name: Install uv
         if: env.SELECTED == 'true'
         uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78

@@ -260,7 +260,6 @@ def _unknown_path(path: str) -> bool:
     if path in {
         "AGENTS.md",
         "CLAUDE.md",
-        "GEMINI.md",
         "Makefile",
         "README.md",
         "pyproject.toml",
