@@ -186,3 +186,8 @@ def test_ci_delay_needs_five_code_prs_in_each_group() -> None:
     signal = trigger.ci_delay_signal(delays, merges, MONTHS, TODAY)
     assert signal.detail["per_month"]["2026-11"]["ratio"] is None
     assert not signal.held
+
+
+def test_tree_size_refuses_a_missing_directory(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError):
+        trigger.tree_size_bytes(tmp_path / "absent")

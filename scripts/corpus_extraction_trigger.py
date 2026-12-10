@@ -91,6 +91,8 @@ def fork_data_signal(prs: list[dict[str, Any]], months: list[date]) -> Signal:
 
 
 def tree_size_bytes(root: Path) -> int:
+    if not root.is_dir():
+        raise FileNotFoundError(f"{root} is not a directory")
     return sum(path.stat().st_size for path in root.rglob("*") if path.is_file() and not path.is_symlink())
 
 
