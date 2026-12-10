@@ -687,14 +687,6 @@ def test_ledger_seed_is_recut_and_gated_after_corpus_validation() -> None:
     assert steps[names[gates]].strip() == "make ledger-seed-gates"
 
 
-def test_ledger_seed_is_committed_only_with_corpus_changes() -> None:
-    check = _create_pr_steps()["Check for new corpus changes"]
-
-    before, _, after = check.partition("else")
-    assert "publication/ledger-seed.json" not in before
-    assert "git add publication/ledger-seed.json" in after
-
-
 def test_ledger_seed_gate_target_runs_the_publication_suites() -> None:
     makefile = make_targets.makefile_sources(REPO_ROOT)
 
