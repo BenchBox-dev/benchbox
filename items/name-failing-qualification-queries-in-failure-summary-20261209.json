@@ -5,6 +5,7 @@
     "Qualification, row-count, scoring and corpus rules are unchanged."
   ],
   "closing_note": "Merged in PR #4876 (45496a6). validation_failure_summary now names up to three failing qualification statements from the receipt, with verdict and the receipt's detail text (error verdicts included) and a total count, e.g. \"qualification failed: Q17 mismatch (unclassified_printed_mismatch)\". It covers TPC-DS and TPC-H receipt shapes; a receipt with no statements still reads \"qualification failed\". Pass/fail decision, comparison, scoring and exit codes are unchanged. Evidence: tests/unit/cli/test_run_command_branches.py 143 passed (new cases: TPC-DS mismatch, error, more than three, no failing statement, missing statements); ruff check/format and ty clean; cloud pr-preflight passed; CI green at merge. Not done: expected/observed row counts are not printed (the receipt detail already carries the cause), and no real SF 1 heavy run was repeated to record the names on the seed item.",
+  "context": "Follow-up merged in PR #4883 (57e9e45): each failing qualification statement in validation_failure_summary now shows 'expected N rows, observed M' when the receipt records rows and expected_rows, including failures beyond the three named (listed as '+K more: Qn (expected N rows, observed M), ...'). Tests: tests/unit/cli/test_run_command_branches.py 145 passed; ruff and ty clean; review SHIP; CI green at merge.",
   "description": "## Problem\nWhen the official qualification check fails, the CLI prints only \"Benchmark failed: FAILED: qualification failed\" (benchbox/core/results/status.py, validation_failure_summary). A local official TPC-DS SF 1 run on clickhouse-local reached power 103/103, throughput 2x4 streams 103/103 and maintenance 22/22, then ended with that line, so neither the operator nor the seed log can say which qualification query, expected value or observed value failed. The structured qualification receipt already carries the per-query outcome; the summary does not use it. This is the qualification counterpart of report-seed-non-query-validation-failure-20261207 (merged as #4825 for failed validation stages and row-count checks).\n\n## Change\nName the failing qualification queries (query id, and expected versus observed row count or the receipt's own error text when present), cap the list at a small fixed number and state how many failed in total. Read only fields already present in the qualification receipt on BenchmarkResults.\n\n## Decision gates\nNone for the reporting change. Whether a failed run should also write its receipt to disk is a separate owner decision in failed-official-runs-save-no-qualification-receipt-20261209.\n\n## Verification rubric\n- A unit test builds a result whose qualification receipt has two failed queries (one with expected=None and an error text) and asserts the summary names both query ids, the failed total, and the values only when present.\n- A test proves a result whose qualification passed, and a result with no qualification receipt, are unchanged.\n- Ordinary and quiet CLI paths still exit 1, still publish nothing, and print the named queries.\n- A real local official TPC-DS SF 1 run on clickhouse-local (via make heavy-run) prints the names; record them on seed-tpcds-sf1-clickhouse-cedardb-duckdb-cells-fail-20261206.\n\n## Guardrails\n- Do not change qualification comparison, row-count rules, scoring, status, exit codes or corpus thresholds, and do not relax any check to make a run pass.\n- Do not print arbitrary receipt content or answer-set rows; only query ids, counts and the receipt's own short error text.\n- Heavy work only through make heavy-run; no cloud spend. Normal preflight or cloud handoff, exact-head hosted review, make pr-arm. No explanatory comments or docstrings (make comment-policy-check).",
   "links": [
     "benchbox/core/results/status.py",
@@ -49,6 +50,14 @@
       "generation": "a50c7513ab824b298e2336546ca209e0",
       "op": "finish",
       "op_id": "8ce911deb3f441648f80271588f6e4d2",
+      "session_id": "23d79cd930c74f739470a2939ae729fb"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:938f1c4bd6c337953d2ae5a9",
+      "at": "2026-12-10T05:28:05Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "0ad0826affe74ccbac7cc81281723edc",
       "session_id": "23d79cd930c74f739470a2939ae729fb"
     }
   ]
