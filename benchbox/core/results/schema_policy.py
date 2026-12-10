@@ -193,7 +193,7 @@ def tpcdi_source_version_problem(benchmark: Any, version: Any) -> str | None:
     source = block.get("source") if isinstance(block, Mapping) else None
     if (
         isinstance(source, Mapping)
-        and source.get("provider") == "benchbox-datagen"
+        and source.get("provider") in ("benchbox-datagen", "benchbox-datagen-downsampled")
         and not supports_native_tpcdi_source(version)
     ):
         return "The native TPC-DI source requires result schema version 2.11 or later."
