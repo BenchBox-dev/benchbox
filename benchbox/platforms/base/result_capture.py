@@ -850,7 +850,9 @@ class ResultCaptureMixin:
         return plan, capture_time_ms
 
     def _plan_capture_in_scope(self) -> bool:
-        return plan_capture_in_scope(getattr(self, "plan_capture_scope", None), getattr(self, "_plan_capture_phase", None))
+        return plan_capture_in_scope(
+            getattr(self, "plan_capture_scope", None), getattr(self, "_plan_capture_phase", None)
+        )
 
     @excluded_from_query_timer
     def _merge_plan_capture_into_result(
