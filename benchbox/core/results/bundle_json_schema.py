@@ -705,17 +705,14 @@ def _tpcdi_schema() -> dict[str, Any]:
             "answer_key": record(
                 {"defects": items(record(difference)), "corrections": items(record({**difference, "applied": flag}))}
             ),
-            "etl": _object(
-                ("base", "canonical_dialect", "sql_sha256", "strategies", "departures_kept"),
+            "etl": record(
                 {
                     "base": text,
                     "canonical_dialect": text,
                     "sql_sha256": digest,
-                    "platform": text,
                     "strategies": record(dict.fromkeys(("ingest", "xml", "apply", "boolean"), text)),
                     "departures_kept": items(text),
-                },
-                closed=True,
+                }
             ),
             "audit": _tpcdi_audit_schema(),
             "visibility": _tpcdi_visibility_schema(),
