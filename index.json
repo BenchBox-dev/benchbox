@@ -66376,6 +66376,13 @@
       "status": "open",
       "title": "Present the first UAT rubric drop list to the owner before any cell stops gating"
     },
+    "uat-flightdata-bts-outage-cache-20261209": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "UAT flightdata must not depend on transtats.bts.gov being up"
+    },
     "uat-framework-review-followups": {
       "claim": null,
       "needs": [],

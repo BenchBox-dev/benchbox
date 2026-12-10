@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "PR #4882 is merged.",
+    "A scheduled trunk UAT run passes its flightdata cells, and a cache miss during a BTS outage behaves as documented."
+  ],
+  "context": "0.6.0 release blocker: a BTS outage breaks the green UAT streak. Owned by the Robustness agent.",
+  "description": "Scheduled trunk UAT run 48322031923 failed every flightdata cell at SF0.1 and SF1.0, on every platform, with 'BTS download failed for 2024-12 (RemoteDisconnected)' from benchbox/core/flightdata/downloader.py, during a transtats.bts.gov outage. The downloads are pinned by sha256 in downloader_specs.yaml, so a verified cache is safe. PR #4882 serves flightdata from a verified cache of the pinned BTS archives.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/pull/4882"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c76a2e5d1341e3b4b8217b58",
+      "at": "2026-12-10T04:33:48Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "60122e2255de0f5cb261420daafaf712",
+      "session_id": "bb4225bcb1ad4a3e98f7e1626dfd4c03"
+    }
+  ]
+}
