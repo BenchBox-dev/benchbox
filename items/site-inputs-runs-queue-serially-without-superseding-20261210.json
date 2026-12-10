@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "Two develop pushes in quick succession produce one built bundle for the newer head (run ids recorded)",
+    "Deploy still refuses an older bundle (test or observed run)",
+    "The owner's choice is recorded here"
+  ],
+  "context": "Filed 2026-12-10 from the TPC-DS deploy delay.",
+  "description": "## Problem\nsite-inputs runs queue serially and do not supersede older pending runs. On 2026-12-10 nine runs waited behind run 48451902416 for hours, delaying the TPC-DS deploy by about five hours.\n\n## Decision gate (owner, open question)\nChoose: (a) cancel superseded pending runs, (b) build only the newest develop head, or (c) leave as is. Blocked until answered. If (c), record the accepted delay and close.\n\n## Verification\nTwo quick develop pushes yield one built bundle for the newer head; deploy ordering still refuses older bundles; the certified-bundle gate runs on every bundle that is built.\n## Guardrails\nNo secrets in any output; no stored-bundle edits; no lock, admission or review overrides; one PR per defect; hosted review SHIP before merge.\nNever skip a certified-bundle gate; keep deploy ordering safe.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:da35d91393835ee53593cae9",
+      "at": "2026-12-10T15:44:54Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "5735e25e97bf4529badb818a5a587e97",
+      "session_id": "8c7c78b7a2af4e559d66deeb2df9d205"
+    }
+  ]
+}
