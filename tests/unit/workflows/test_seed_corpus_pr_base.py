@@ -795,3 +795,47 @@ def test_staging_refuses_an_unknown_producer(tmp_path: Path) -> None:
     process, _ = _stage_bundle(tmp_path, _local_run_payload(), producer="maintainer")
 
     assert process.returncode != 0
+
+
+def _status_scope_filter() -> str:
+    text = (REPO_ROOT / ".github" / "workflows" / "verify-seed-intake.yml").read_text(encoding="utf-8")
+    start = text.index('[.[] | select(.name | startswith("seed-status--")) | .name] as $have')
+    end = text.index("')", start)
+    return text[start:end]
+
+
+def _scoped(tmp_path: Path, statuses: list[str], artifacts: list[str]) -> bool:
+    import json
+    import shutil
+    import subprocess
+
+    if shutil.which("jq") is None:
+        pytest.skip("the status scope filter runs under jq")
+    document = json.dumps([{"name": name} for name in artifacts])
+    program_file = tmp_path / "scope.jq"
+    program_file.write_text(json.dumps(statuses) + " as $statuses | " + _status_scope_filter(), encoding="utf-8")
+    result = subprocess.run(
+        ["bash", "-c", 'jq -e -f "$1"', "bash", str(program_file)],
+        input=document,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return result.returncode == 0
+
+
+ALL_CELLS = ["seed-status--tpch--duckdb--sf1", "seed-status--tpcdi--duckdb--sf5", "seed-status--ssb--duckdb--sf1"]
+
+
+def test_a_benchmark_filtered_dispatch_is_verified_against_only_the_cells_it_selected(tmp_path: Path) -> None:
+    assert _scoped(tmp_path, ALL_CELLS, ["seed-status--tpcdi--duckdb--sf5", "seed-bundle--tpcdi--duckdb--sf5"])
+
+
+def test_a_selected_benchmark_missing_one_of_its_cells_is_not_verified(tmp_path: Path) -> None:
+    cells = [*ALL_CELLS, "seed-status--tpcdi--duckdb--sf10"]
+
+    assert not _scoped(tmp_path, cells, ["seed-status--tpcdi--duckdb--sf5"])
+
+
+def test_a_run_with_no_status_artifact_is_not_verified(tmp_path: Path) -> None:
+    assert not _scoped(tmp_path, ALL_CELLS, [])

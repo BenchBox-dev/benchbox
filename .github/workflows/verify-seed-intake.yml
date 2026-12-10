@@ -69,7 +69,9 @@ jobs:
                 (.name | test("^seed-(bundle|status)--[A-Za-z0-9][A-Za-z0-9._-]*$")) and
                 (.id | tostring | test("^[1-9][0-9]*$")))) |
               select(length == (unique_by(.name) | length) and length == (unique_by(.id) | length)) |
-              select([.[] | select(.name | startswith("seed-status--")) | .name] | sort == $statuses)')
+              [.[] | select(.name | startswith("seed-status--")) | .name] as $have |
+              ($have | map(split("--")[1]) | unique) as $selected |
+              select(($have | length) > 0 and ($have | sort) == ($statuses | map(select(split("--")[1] as $b | any($selected[]; . == $b))) | sort))')
           mkdir "$RUNNER_TEMP/seed-artifacts"
           printf '%s\n' "$artifacts" | jq -r '.[] | [.id, .name, .digest] | @tsv' |
             while IFS=$'\t' read -r artifact_id name digest; do

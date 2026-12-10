@@ -125,6 +125,16 @@ class Findings:
     irregular: list[str]
 
 
+def orphan_companions(unread: Iterable[str], added: Iterable[str]) -> list[str]:
+    present = set(added)
+    orphans = []
+    for path in unread:
+        suffix = next((suffix for suffix in COMPANION_SUFFIXES if path.endswith(suffix)), None)
+        if suffix is not None and path.removesuffix(suffix) + ".json" not in present:
+            orphans.append(path)
+    return orphans
+
+
 def _name(path: str) -> str:
     return path.rpartition("/")[2]
 
@@ -249,6 +259,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     found = producer_findings(Path.cwd(), args.base, args.head)
     left_unread = unread_additions(found.added, added_globs(policy, args.check))
     print(f"{len(left_unread)} added files are left unread by the review policy and attested by {args.check}.")
+    orphans = orphan_companions(left_unread, found.added)
+    if orphans:
+        print("\n".join(orphans))
+        print(
+            "::error::These companion files are added without their bundle in the same pull request, so the bundle that vouches for them is not in this change."
+        )
+        return 1
     if found.irregular:
         print("\n".join(found.irregular))
         print(

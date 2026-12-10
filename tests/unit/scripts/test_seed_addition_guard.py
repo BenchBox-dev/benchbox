@@ -400,3 +400,40 @@ def test_a_directory_level_submission_manifest_claiming_ci_is_reported(tmp_path:
     head = _seed(repo, {manifest: _manifest("ci")})
 
     assert guard.producer_findings(repo, base, head).claims_ci == [manifest]
+
+
+def _main_with(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, base_files: dict[str, str], new_files: dict[str, str]
+) -> int:
+    repo, base = _repo(tmp_path, base_files)
+    head = _seed(repo, new_files)
+    policy = tmp_path / "review.yml"
+    policy.write_text(
+        "evidence:\n  validated_additions:\n    - name: x\n      added:\n"
+        "        - results-data/bundles/tpch/*/*/*_[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].json\n"
+        "        - results-data/bundles/tpch/*/*/*_[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].plans.json\n"
+        "      attested_by: results-data\n",
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(repo)
+    return guard.main(
+        ["--policy", str(policy), "--check", "results-data", "--base", base, "--head", head, "--repository", "o/r"]
+    )
+
+
+def test_a_plans_file_added_alone_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert _main_with(tmp_path, monkeypatch, {}, {f"{BUNDLE}.plans.json": "{}\n"}) == 1
+
+
+def test_a_plans_file_added_for_an_existing_bundle_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    existing = {f"{BUNDLE}.json": '{"run": 1}\n', _sibling(BUNDLE + ".json"): _manifest("manual")}
+
+    assert _main_with(tmp_path, monkeypatch, existing, {f"{BUNDLE}.plans.json": "{}\n"}) == 1
+
+
+def test_a_bundle_added_with_its_plans_and_a_recorded_producer_passes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    files = {**_added(f"{BUNDLE}.json", "manual"), f"{BUNDLE}.plans.json": "{}\n"}
+
+    assert _main_with(tmp_path, monkeypatch, {}, files) == 0
