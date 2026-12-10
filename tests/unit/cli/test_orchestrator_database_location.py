@@ -5,7 +5,9 @@ from pathlib import Path
 import pytest
 
 from benchbox.cli.orchestrator import BenchmarkOrchestrator
+from benchbox.core.deployment import DEPLOYMENT_SELECTOR_OPTION
 from benchbox.core.schemas import DatabaseConfig
+from benchbox.platforms.clickhouse import ClickHouseAdapter
 from benchbox.platforms.duckdb import DuckDBAdapter
 from benchbox.utils.output_path import normalize_output_root
 
@@ -67,3 +69,23 @@ def test_a_cloud_output_does_not_redirect_local_databases(tmp_path: Path) -> Non
     )
 
     assert "output_dir" not in platform_config
+
+
+@pytest.mark.parametrize("with_output", [False, True], ids=["shared-root", "explicit-output"])
+def test_chdb_local_follows_the_same_database_location_rule(
+    tmp_path: Path, shared_root: Path, with_output: bool
+) -> None:
+    orchestrator = BenchmarkOrchestrator(base_dir=str(tmp_path))
+    output = tmp_path / "my_run" / "ssb_sf001"
+    if with_output:
+        orchestrator.set_custom_output_dir(str(output))
+    database_config = DatabaseConfig(
+        type="clickhouse", name="clickhouse", options={DEPLOYMENT_SELECTOR_OPTION: "local"}
+    )
+    platform_config = orchestrator._get_platform_config(database_config, None, benchmark_name="ssb", scale_factor=0.01)
+
+    database_path = Path(ClickHouseAdapter.from_config(platform_config).database_path)
+
+    expected_root = output / "databases" if with_output else shared_root / "databases"
+    assert database_path.is_relative_to(expected_root)
+    assert database_path.suffix == ".chdb"
