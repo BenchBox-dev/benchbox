@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "Reproduced first with a real local official run (heavy-run, DuckDB, TPC-H and TPC-DS SF 0.01, --capture-plans --plan-config scope:power): companion key counts per test type recorded before the fix.",
+    "After the fix the same runs produce only ':power' entries, with throughput and maintenance capturing nothing; default (no scope) capture is unchanged; tests drive the real throughput stream path, not only stand-ins.",
+    "scripts/verify_seed_intake.py check_plans accepts the post-fix companion; the measurement is then re-dispatched and recorded on enable-sf1-power-plan-capture-in-scheduled-seed-20261209."
+  ],
+  "context": "Guardrails: no change to official timing, phase semantics, the 2,000,000-byte cap, the verifier's refusal of non-power entries, or default capture; no filtering of entries after the fact as a substitute for not capturing them (capture cost must also stop). Run BASE_REF complexity-check and the stand-in test files before handoff.",
+  "description": "In official combined runs with --capture-plans --plan-config scope:power, the companion still holds a plan for every throughput-stream query (measurement run 48540608032: TPC-H power=22 throughput=88; TPC-DS power=103 throughput=824, 11 capture failures). #4860 gates capture on _plan_capture_in_scope (benchbox/platforms/base/result_capture.py) and the phase set in execution.py, but the throughput streams capture through a path that does not consult it (candidates: the stream workers' connection adapters and cursor recording, _phase_recorded_queries, _capture_recorded_plans/run_plan_capture_phase, or a phase value that stays 'power' or None while streams run). The intake verifier refuses non-power entries under power scope, so no seed cell can enable capture until this is fixed.",
+  "sessions": [
+    {
+      "actor": "coreclose",
+      "at": "2026-12-10T12:11:21Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "24c5e9a5fec74564adbb1d4a36032342",
+      "session_id": "7891106e25cb433f9eeb0eac4e06757a"
+    }
+  ]
+}

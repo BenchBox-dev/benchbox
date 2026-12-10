@@ -49868,6 +49868,13 @@
       "status": "done",
       "title": "Plan-capture robustness: explicit phase-eligibility, bounded timeout-thread leak, per-result plan identity, comparable-subset honesty"
     },
+    "plan-capture-scope-power-captures-throughput-20261210": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "scope:power still captures plans for throughput streams in official runs"
+    },
     "plan-path-detector-root-and-drive-coverage-20261108": {
       "claim": null,
       "needs": [],
