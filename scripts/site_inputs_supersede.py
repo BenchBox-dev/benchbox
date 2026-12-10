@@ -56,13 +56,21 @@ def queued_trunk_run_ids(repo: str, api_fn: Callable[[Sequence[str]], str] = sit
     return ids
 
 
+def head_will_build(
+    repo: str, head: str, trunk_runs_fn: Callable[..., list[dict]] = site_inputs_parent.recent_trunk_runs
+) -> bool:
+    return any(row.get("headSha") == head for row in trunk_runs_fn(repo, commit=head))
+
+
 def newer_queued_run(run_id: int, queued_ids: Sequence[int]) -> int | None:
     newer = [queued for queued in queued_ids if queued > run_id]
     return max(newer) if newer else None
 
 
-def decide_skip(core_sha: str, run_id: int, head: str, queued_ids: Sequence[int]) -> str | None:
-    if head == core_sha:
+def decide_skip(
+    core_sha: str, run_id: int, head: str, queued_ids: Sequence[int], head_builds: bool = True
+) -> str | None:
+    if head == core_sha or not head_builds:
         return None
     newer = newer_queued_run(run_id, queued_ids)
     if newer is None:
@@ -85,7 +93,13 @@ def main(argv: Sequence[str] | None = None, environ: dict[str, str] | None = Non
         return 1
     try:
         head = trunk_head(args.repo)
-        message = decide_skip(args.core_sha, args.run_id, head, queued_trunk_run_ids(args.repo))
+        message = decide_skip(
+            args.core_sha,
+            args.run_id,
+            head,
+            queued_trunk_run_ids(args.repo),
+            head_will_build(args.repo, head),
+        )
     except site_inputs_parent.ParentResolutionError as error:
         print(str(error), file=sys.stderr)
         return 1

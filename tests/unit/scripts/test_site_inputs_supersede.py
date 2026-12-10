@@ -40,6 +40,15 @@ def test_run_behind_develop_builds_when_no_newer_run_is_queued() -> None:
     assert supersede.decide_skip(OLD, RUN, NEW, []) is None
 
 
+def test_run_builds_when_develop_head_has_no_successful_trunk_run_to_build_from() -> None:
+    assert supersede.decide_skip(OLD, RUN, NEW, [RUN + 1], head_builds=False) is None
+
+
+def test_head_builds_only_with_a_successful_trunk_push_run_for_that_commit() -> None:
+    assert supersede.head_will_build("o/r", NEW, lambda repo, commit: [{"headSha": NEW}])
+    assert not supersede.head_will_build("o/r", NEW, lambda repo, commit: [])
+
+
 def test_queued_ids_merge_queued_and_pending_runs() -> None:
     def api(args: Sequence[str]) -> str:
         status = args[args.index("--status") + 1]
@@ -59,6 +68,7 @@ def test_main_writes_skip_output(
     out = tmp_path / "out"
     monkeypatch.setattr(supersede, "trunk_head", lambda repo: NEW)
     monkeypatch.setattr(supersede, "queued_trunk_run_ids", lambda repo: [RUN + 1])
+    monkeypatch.setattr(supersede, "head_will_build", lambda repo, head: True)
     code = supersede.main(["--core-sha", OLD, "--run-id", str(RUN), "--repo", "o/r"], {"GITHUB_OUTPUT": str(out)})
     assert code == 0
     assert out.read_text(encoding="utf-8") == "skip=true\n"

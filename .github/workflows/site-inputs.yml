@@ -66,7 +66,7 @@ jobs:
     timeout-minutes: 60
     needs: gate
     if: >
-      needs.gate.result == 'success' &&
+      !cancelled() &&
       needs.gate.outputs.skip != 'true' &&
       (github.event_name == 'workflow_dispatch' ||
        (github.event.workflow_run.event == 'push' &&

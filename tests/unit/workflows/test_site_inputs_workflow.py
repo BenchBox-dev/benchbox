@@ -131,7 +131,7 @@ def test_build_waits_for_the_supersede_gate_and_runs_only_when_it_does_not_skip(
     jobs = _jobs()
     assert jobs["build"]["needs"] == "gate"
     condition = " ".join(jobs["build"]["if"].split())
-    assert "needs.gate.result == 'success'" in condition
+    assert "!cancelled()" in condition
     assert "needs.gate.outputs.skip != 'true'" in condition
     assert jobs["gate"]["outputs"]["skip"] == "${{ steps.supersede.outputs.skip }}"
 
