@@ -123,16 +123,26 @@ class Findings:
     claims_ci: list[str]
     added: list[str]
     irregular: list[str]
+    fresh: list[str]
+    moved: list[str]
 
 
-def orphan_companions(unread: Iterable[str], added: Iterable[str]) -> list[str]:
-    present = set(added)
+def orphan_companions(unread: Iterable[str], owners: Iterable[str], moved: Iterable[str]) -> list[str]:
+    present = set(owners)
+    relocated = set(moved)
     orphans = []
     for path in unread:
         suffix = next((suffix for suffix in COMPANION_SUFFIXES if path.endswith(suffix)), None)
-        if suffix is not None and path.removesuffix(suffix) + ".json" not in present:
+        if suffix is not None and path not in relocated and path.removesuffix(suffix) + ".json" not in present:
             orphans.append(path)
     return orphans
+
+
+def _in_commit(repo: Path, commit: str, path: str) -> bool:
+    return (
+        subprocess.run(["git", "-C", str(repo), "cat-file", "-e", f"{commit}:{path}"], capture_output=True).returncode
+        == 0
+    )
 
 
 def _name(path: str) -> str:
@@ -141,10 +151,29 @@ def _name(path: str) -> str:
 
 def producer_findings(repo: Path, base: str, head: str) -> Findings:
     diff = changes(repo, base, head)
+    merge_base = subprocess.run(
+        ["git", "-C", str(repo), "merge-base", base, head], check=True, capture_output=True, encoding="utf-8"
+    ).stdout.strip()
     deleted = {(_name(change.path), change.old_blob) for change in diff if change.status == "D"}
+    deleted_paths = {change.path: change.old_blob for change in diff if change.status == "D"}
+    arrived = {(_name(change.path), change.new_blob) for change in diff if change.status == "A"}
+
+    def moved_with_manifest(old: str) -> bool:
+        manifest = manifest_path(old)
+        if not _in_commit(repo, merge_base, manifest):
+            return True
+        return manifest in deleted_paths and (_name(manifest), deleted_paths[manifest]) in arrived
 
     def relocated(change: Change) -> bool:
-        return (_name(change.path), change.new_blob) in deleted
+        if (_name(change.path), change.new_blob) not in deleted:
+            return False
+        if not is_primary_bundle(change.path):
+            return True
+        return any(
+            moved_with_manifest(old)
+            for old, blob in deleted_paths.items()
+            if _name(old) == _name(change.path) and blob == change.new_blob
+        )
 
     added_primaries = {
         change.path: change for change in diff if change.status == "A" and is_primary_bundle(change.path)
@@ -182,7 +211,15 @@ def producer_findings(repo: Path, base: str, head: str) -> Findings:
             (sibling := manifests.get(manifest_path(path))) is not None and producers[sibling.new_blob] in PRODUCERS
         )
     )
-    return Findings(unrecorded, claims_ci, [change.path for change in diff if change.status == "A"], irregular)
+    added = [change.path for change in diff if change.status == "A"]
+    return Findings(
+        unrecorded,
+        claims_ci,
+        added,
+        irregular,
+        fresh,
+        [change.path for change in diff if change.status == "A" and relocated(change)],
+    )
 
 
 VERIFIER_WORKFLOW = ".github/workflows/verify-seed-intake.yml"
@@ -259,7 +296,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     found = producer_findings(Path.cwd(), args.base, args.head)
     left_unread = unread_additions(found.added, added_globs(policy, args.check))
     print(f"{len(left_unread)} added files are left unread by the review policy and attested by {args.check}.")
-    orphans = orphan_companions(left_unread, found.added)
+    orphans = orphan_companions(left_unread, found.fresh, found.moved)
     if orphans:
         print("\n".join(orphans))
         print(

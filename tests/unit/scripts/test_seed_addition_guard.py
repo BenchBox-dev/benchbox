@@ -437,3 +437,50 @@ def test_a_bundle_added_with_its_plans_and_a_recorded_producer_passes(
     files = {**_added(f"{BUNDLE}.json", "manual"), f"{BUNDLE}.plans.json": "{}\n"}
 
     assert _main_with(tmp_path, monkeypatch, {}, files) == 0
+
+
+FLAT = "results-data/bundles/tpch_sf1_duckdb_sql_20261206_064641_a110d817.json"
+
+
+def test_a_bundle_moved_without_its_manifest_is_a_fresh_unrecorded_bundle(tmp_path: Path) -> None:
+    repo, base = _repo(tmp_path, {FLAT: '{"run": 1}\n', _sibling(FLAT): _manifest("manual")})
+    (repo / BUNDLE).parent.mkdir(parents=True)
+    (repo / FLAT).rename(repo / f"{BUNDLE}.json")
+    head = _commit(repo, "move")
+
+    assert guard.producer_findings(repo, base, head).unrecorded == [f"{BUNDLE}.json"]
+
+
+def test_a_bundle_moved_with_its_manifest_needs_no_new_producer(tmp_path: Path) -> None:
+    repo, base = _repo(tmp_path, {FLAT: '{"run": 1}\n', _sibling(FLAT): _manifest("manual")})
+    (repo / BUNDLE).parent.mkdir(parents=True)
+    (repo / FLAT).rename(repo / f"{BUNDLE}.json")
+    (repo / _sibling(FLAT)).rename(repo / _sibling(f"{BUNDLE}.json"))
+    head = _commit(repo, "move")
+
+    assert guard.producer_findings(repo, base, head).unrecorded == []
+
+
+def test_a_plans_file_added_beside_a_relocated_bundle_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, base = _repo(tmp_path, {FLAT: '{"run": 1}\n'})
+    (repo / BUNDLE).parent.mkdir(parents=True)
+    (repo / FLAT).rename(repo / f"{BUNDLE}.json")
+    (repo / f"{BUNDLE}.plans.json").write_text("{}\n", encoding="utf-8")
+    head = _commit(repo, "move and add")
+    policy = tmp_path / "review.yml"
+    policy.write_text(
+        "evidence:\n  validated_additions:\n    - name: x\n      added:\n"
+        "        - results-data/bundles/tpch/*/*/*_[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].plans.json\n"
+        "      attested_by: results-data\n",
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(repo)
+
+    assert (
+        guard.main(
+            ["--policy", str(policy), "--check", "results-data", "--base", base, "--head", head, "--repository", "o/r"]
+        )
+        == 1
+    )
