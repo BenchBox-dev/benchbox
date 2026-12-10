@@ -1,0 +1,9 @@
+{
+  "bundle_file": "tpcds_obt_sf1_clickhouse_local_sql_20261209_233641_26e2c5ec.json",
+  "bundle_hash": "72ecb8d146cc251aecc827ebc24e43c135efb0d5fb69e82bf71ad193f32b9321",
+  "companion_hashes": {},
+  "funding": "unspecified",
+  "manifest_version": "1.0",
+  "result_source": "internal",
+  "submitted_by": "maintainer"
+}
