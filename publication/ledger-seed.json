@@ -1,12 +1,12 @@
 {
   "schema_version": 2,
-  "generated_at": "2026-12-10T10:42:26.227472+00:00",
-  "source": "4dbda240b59be60ab285aaf3fc2b4e2eb0346e7e",
-  "source_ref": "origin/published-results",
-  "source_resolved_at": "2026-12-10T10:42:26.227472+00:00",
-  "source_resolved_from": "origin/published-results",
+  "generated_at": "2026-12-10T13:07:13.621598+00:00",
+  "source": "827850f68d9a67e20c764748aa843a89197cd7ca",
+  "source_ref": "origin/develop",
+  "source_resolved_at": "2026-12-10T13:07:13.621598+00:00",
+  "source_resolved_from": "origin/develop",
   "main_source": "working-tree",
-  "bidirectional": false,
+  "bidirectional": true,
   "union": [
     "results-data/bundles/amplab_sf001_clickhouse_local_sql_20260825_175441_e89a4de7.json",
     "results-data/bundles/amplab_sf001_datafusion_sql_20260826_111320_d8167419.json",
@@ -1009,7 +1009,7 @@
     "results-data/bundles/ssb_sf1_snowflake_sql_20260919_225814_ec4b3865.json": "accepted",
     "results-data/bundles/ssb_sf1_sqlite_sql_20260826_173350_a6b8db82.json": "accepted",
     "results-data/bundles/tpcdi/duckdb/sf5/tpcdi_sf5_duckdb_sql_20261208_155953_76f52b33.json": "accepted",
-    "results-data/bundles/tpcdi_sf5_duckdb_sql_20261210_085202_e3271b43.json": "legacy_overlay",
+    "results-data/bundles/tpcdi_sf5_duckdb_sql_20261210_085202_e3271b43.json": "accepted",
     "results-data/bundles/tpcds/clickhouse-local/sf1/tpcds_sf1_clickhouse_local_sql_20261001_142742_4eb148cf.json": "accepted",
     "results-data/bundles/tpcds/datafusion/sf1/tpcds_sf1_datafusion_sql_20260901_123155_6bed4cfc.json": "accepted",
     "results-data/bundles/tpcds/datafusion/sf1/tpcds_sf1_datafusion_sql_20261001_142302_754e0bfc.json": "accepted",
@@ -1868,8 +1868,6 @@
     "results-data/bundles/write_primitives_sf1_snowflake_sql_20261001_083039_3c313d6f.json": "ef408a5198ea75118a64138e4e6e34b0b1581be097744a4a283f45dc3bdd6862"
   },
   "published_only": [],
-  "legacy_overlay": [
-    "results-data/bundles/tpcdi_sf5_duckdb_sql_20261210_085202_e3271b43.json"
-  ],
+  "legacy_overlay": [],
   "count": 618
 }
