@@ -1,6 +1,6 @@
 {
   "schema_version": "2.4",
-  "generated_at": "2026-12-09T19:48:17.892705+00:00",
+  "generated_at": "2026-12-09T23:48:37.697055+00:00",
   "bundles": [
     {
       "file": "amplab_sf01_bigquery_sql_20260920_000055_35490af7.json",
@@ -5043,19 +5043,19 @@
       "bundle_sha256": "ffc734f2e2ca63d3fedbcb4409077fe1fd767d9aec2bee423a7f98d3d30bf9ed"
     },
     {
-      "file": "tpcdi/duckdb/sf5/tpcdi_sf5_duckdb_20261208_042229_3b8904ad.json",
+      "file": "tpcdi/duckdb/sf5/tpcdi_sf5_duckdb_sql_20261208_155953_76f52b33.json",
       "benchmark": "tpcdi",
       "benchmark_name": "TPC-DI",
       "platform": "DuckDB",
       "comparison_version": "2.0.1",
       "version_is_release": true,
-      "scale_factor": 5,
+      "scale_factor": 5.0,
       "phase": "power",
-      "timestamp": "2026-12-08T04:22:29.380131",
+      "timestamp": "2026-12-08T15:59:53.252231",
       "query_count": 3,
       "trust_label": "maintainer-run",
       "funding": "unspecified",
-      "bundle_sha256": "16fe0a7fc2e23d1a5d8dddf0c3ac323743ba68f69f45c455bea85a52b06f4f61"
+      "bundle_sha256": "d8bd50cebb57da14a15637f6e10d31210354e846cfd3d716818b4412e8c77c87"
     },
     {
       "file": "tpcds_sf01_bigquery_sql_20260920_015238_a9f40f37.json",
@@ -9297,7 +9297,7 @@
       "Polars",
       "Snowflake"
     ],
-    "tpcdi@sf5": [
+    "tpcdi@sf5.0": [
       "DuckDB"
     ],
     "tpcds@sf0.1": [

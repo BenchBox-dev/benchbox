@@ -1,10 +1,13 @@
 {
   "benchmark": {
-    "data_generation_hash": "1d96eb6d977c101ca7e8d8669181e81e096b80a96f37a04e56ddbefb11e20ed2",
+    "data_generation_hash": "d35faac67fdca6bb92913123df5657a3f34cd7c528f5bacf09aa913c7b1f4510",
     "data_generation_version": 1,
+    "data_generator_backend": "benchbox-datagen",
+    "data_generator_backend_version": "0.3.0",
     "id": "tpcdi",
+    "manifest_hash": "d35faac67fdca6bb92913123df5657a3f34cd7c528f5bacf09aa913c7b1f4510",
     "name": "TPC-DI",
-    "scale_factor": 5,
+    "scale_factor": 5.0,
     "test_type": "power",
     "tpcdi": {
       "answer_key": {
@@ -1877,7 +1880,7 @@
           "fact-lookups-at-trade-creation",
           "prospect-batchid-of-last-change"
         ],
-        "sql_sha256": "549c8a5c867f06446c5851793ac7ff36d7db32bb6fae5f05a8f054fcbaf53645",
+        "sql_sha256": "7ddf0e04e38138a70a391be38cbb585b10374f837d56ba7481b30153e18f71d9",
         "strategies": {
           "apply": "update_insert_transaction",
           "boolean": "schema_emit",
@@ -1892,31 +1895,27 @@
         "ri2": 33455
       },
       "source": {
-        "digen_version": "1.1.0",
-        "java_major": 8,
-        "licence_notice_shown": true,
-        "pdgf_version": "PDGF v2.5_#1343_b4177",
-        "provider": "digen",
-        "report_sha256": "473a7b6ebf037b6fb4c790e5cb09a080b791220ae4533430ecb6354da6e528b8",
-        "staging_unchanged": true,
-        "tools_sha256": "d9c10de5dafa781ddd4df72453f50af2f0c9c7ccfa0cbae99ed0be70a2ede22b"
+        "library_version": "0.3.0",
+        "provider": "benchbox-datagen",
+        "report_sha256": "a49079dd49f34ae6ac416217a8caba4d9710f5e56da3c464921cd4e3461c7117",
+        "staging_unchanged": true
       },
       "timing": {
         "below_1800_seconds": true,
         "completion_records": {
-          "ct0": "2026-12-08T04:22:18.509574",
-          "ct1": "2026-12-08T04:22:26.342962",
-          "ct2": "2026-12-08T04:22:27.013662",
-          "ct3": "2026-12-08T04:22:27.694360"
+          "ct0": "2026-12-08T15:59:42.372411",
+          "ct1": "2026-12-08T15:59:50.263715",
+          "ct2": "2026-12-08T15:59:50.970195",
+          "ct3": "2026-12-08T15:59:51.592344"
         },
         "monotonic_seconds": {
-          "eh": 7.833450333040673,
-          "ei1": 0.6706728329882026,
-          "ei2": 0.680742583994288
+          "eh": 7.891302958014421,
+          "ei1": 0.7063929589930922,
+          "ei2": 0.6222409160109237
         },
         "reported_seconds": {
           "eh": 7.9,
-          "ei1": 0.7,
+          "ei1": 0.8,
           "ei2": 0.7
         }
       },
@@ -1925,14 +1924,14 @@
           {
             "batch_id": 2,
             "below_1800_seconds": true,
-            "elapsed_seconds": 0.6706728329882026,
+            "elapsed_seconds": 0.7063929589930922,
             "over_limit": false,
-            "reported_seconds": 0.7
+            "reported_seconds": 0.8
           },
           {
             "batch_id": 3,
             "below_1800_seconds": true,
-            "elapsed_seconds": 0.680742583994288,
+            "elapsed_seconds": 0.6222409160109237,
             "over_limit": false,
             "reported_seconds": 0.7
           }
@@ -1944,33 +1943,33 @@
         "allowed_lateness_seconds": 5.0,
         "executions": [
           {
-            "end_monotonic_seconds": 381436.865967541,
+            "end_monotonic_seconds": 423280.827629166,
             "error": null,
             "kind": "Visibility_1",
             "retried": false,
-            "seconds": 0.02049241599161178,
-            "start_monotonic_seconds": 381436.845475125,
-            "started_at": "2026-12-08T09:22:26.353327+00:00",
+            "seconds": 0.021175291039980948,
+            "start_monotonic_seconds": 423280.806453875,
+            "started_at": "2026-12-08T20:59:50.275485+00:00",
             "trigger": "phase_start"
           },
           {
-            "end_monotonic_seconds": 381437.509768916,
+            "end_monotonic_seconds": 423281.510680916,
             "error": null,
             "kind": "Visibility_2",
             "retried": false,
-            "seconds": 0.0023742910125292838,
-            "start_monotonic_seconds": 381437.507394625,
-            "started_at": "2026-12-08T09:22:27.015223+00:00",
+            "seconds": 0.00797004101332277,
+            "start_monotonic_seconds": 423281.502710875,
+            "started_at": "2026-12-08T20:59:50.971730+00:00",
             "trigger": "boundary"
           },
           {
-            "end_monotonic_seconds": 381438.2054325,
+            "end_monotonic_seconds": 423282.142938458,
             "error": null,
             "kind": "Visibility_1",
             "retried": false,
-            "seconds": 0.01748224999755621,
-            "start_monotonic_seconds": 381438.18795025,
-            "started_at": "2026-12-08T09:22:27.695778+00:00",
+            "seconds": 0.018010875035542995,
+            "start_monotonic_seconds": 423282.124927583,
+            "started_at": "2026-12-08T20:59:51.593940+00:00",
             "trigger": "audit"
           }
         ],
@@ -1978,19 +1977,19 @@
           {
             "from": "incremental update 1 start",
             "late": false,
-            "seconds": 0.009838416997808963,
+            "seconds": 0.011223458976019174,
             "to": "Visibility_1 #1 (phase_start)"
           },
           {
             "from": "Visibility_1 #1 (phase_start)",
             "late": false,
-            "seconds": 0.6619194999802858,
+            "seconds": 0.6962570000323467,
             "to": "Visibility_2 #1 (boundary)"
           },
           {
             "from": "Visibility_2 #1 (boundary)",
             "late": false,
-            "seconds": 0.6796575000043958,
+            "seconds": 0.62115341599565,
             "to": "incremental update 2 end"
           }
         ],
@@ -2001,8 +2000,35 @@
     }
   },
   "config": {
+    "compression": {
+      "level": null,
+      "type": "none"
+    },
     "execution_engine": "default",
-    "mode": "sql"
+    "mode": "sql",
+    "phases": [
+      "generate",
+      "load",
+      "power"
+    ],
+    "platform_option_sources": {
+      "allow_third_party_extensions": "cli_option",
+      "force_recreate": "applied_defaults",
+      "force_upload": "applied_defaults",
+      "memory_limit": "applied_defaults",
+      "normalize_plan_literals": "applied_defaults",
+      "show_query_plans": "applied_defaults",
+      "tuning_source": "applied_defaults"
+    },
+    "platform_options": {
+      "allow_third_party_extensions": true,
+      "force_recreate": false,
+      "force_upload": false,
+      "memory_limit": "8GB",
+      "normalize_plan_literals": false,
+      "show_query_plans": false,
+      "tuning_source": "baseline"
+    }
   },
   "cost": {
     "model": "actual",
@@ -2024,11 +2050,11 @@
     },
     "client_link": {
       "collection_status": "partial",
-      "probed_at": "2026-12-08T09:22:29.277993+00:00",
+      "probed_at": "2026-12-08T20:59:53.139866+00:00",
       "source": "unavailable",
       "statement_overhead_ms": {
-        "median": 0.077,
-        "min": 0.057,
+        "median": 0.076,
+        "min": 0.063,
         "samples": 5
       }
     },
@@ -2042,26 +2068,26 @@
       "end": {
         "cpu_frequency_mhz": null,
         "load_average": [
-          7.75,
-          6.04,
-          4.49
+          6.29,
+          11.65,
+          11.68
         ],
-        "memory_available_mb": 3683.41,
-        "sampled_at": "2026-12-08T04:22:29.376953",
-        "swap_percent": 88.3,
-        "swap_used_mb": 7232.81
+        "memory_available_mb": 3855.39,
+        "sampled_at": "2026-12-08T15:59:53.248643",
+        "swap_percent": 88.5,
+        "swap_used_mb": 10870.0
       },
       "start": {
         "cpu_frequency_mhz": null,
         "load_average": [
-          8.44,
-          6.1,
-          4.49
+          7.06,
+          12.06,
+          11.82
         ],
-        "memory_available_mb": 4134.88,
-        "sampled_at": "2026-12-08T04:22:16.905940",
-        "swap_percent": 88.3,
-        "swap_used_mb": 7232.81
+        "memory_available_mb": 4437.53,
+        "sampled_at": "2026-12-08T15:59:40.844021",
+        "swap_percent": 88.5,
+        "swap_used_mb": 10878.0
       }
     },
     "memory_gb": 16.0,
@@ -2074,13 +2100,128 @@
     "python": "3.12.15"
   },
   "execution": {
+    "capture_plans": true,
     "config_capture": 1,
-    "mode": "sql"
+    "driver_package": "duckdb",
+    "driver_runtime_strategy": "current-process",
+    "driver_version_actual": "2.0.1",
+    "driver_version_resolved": "2.0.1",
+    "entry_point": "cli",
+    "mode": "sql",
+    "phases": [
+      "generate",
+      "load",
+      "power"
+    ],
+    "timestamp": "2026-12-08T15:59:34.854464",
+    "translation": {
+      "attempt_count": 192,
+      "failed_count": 0,
+      "fallback_count": 0,
+      "outcomes": [
+        {
+          "calls": 124,
+          "count": 124,
+          "normalized_source_dialect": "duckdb",
+          "normalized_target_dialect": "duckdb",
+          "parser_grammar": "duckdb",
+          "scope": "workload_query",
+          "source_dialect": "duckdb",
+          "status": "success",
+          "strict_mode": true,
+          "target_dialect": "duckdb",
+          "translator": "sqlglot",
+          "unique_queries": 63
+        },
+        {
+          "calls": 30,
+          "count": 30,
+          "normalized_source_dialect": "postgres",
+          "normalized_target_dialect": "duckdb",
+          "parser_grammar": "postgres",
+          "scope": "schema_ddl",
+          "source_dialect": "postgres",
+          "status": "success",
+          "strict_mode": false,
+          "target_dialect": "duckdb",
+          "translator": "sqlglot",
+          "unique_queries": 30
+        },
+        {
+          "calls": 7,
+          "count": 7,
+          "normalized_source_dialect": "postgres",
+          "normalized_target_dialect": "duckdb",
+          "parser_grammar": "postgres",
+          "scope": "workload_query",
+          "source_dialect": "postgres",
+          "status": "success",
+          "strict_mode": true,
+          "target_dialect": "duckdb",
+          "translator": "sqlglot",
+          "unique_queries": 4
+        },
+        {
+          "calls": 30,
+          "count": 30,
+          "normalized_source_dialect": "postgres",
+          "normalized_target_dialect": "postgres",
+          "parser_grammar": "postgres",
+          "scope": "schema_ddl",
+          "source_dialect": "postgres",
+          "status": "success",
+          "strict_mode": false,
+          "target_dialect": "postgres",
+          "translator": "sqlglot",
+          "unique_queries": 30
+        },
+        {
+          "calls": 1,
+          "count": 1,
+          "normalized_source_dialect": "postgres",
+          "normalized_target_dialect": "duckdb",
+          "parser_grammar": "postgres",
+          "scope": "schema_ddl",
+          "source_dialect": "standard",
+          "status": "success",
+          "strict_mode": false,
+          "target_dialect": "duckdb",
+          "translator": "sqlglot",
+          "unique_queries": 1
+        }
+      ],
+      "runtime": {
+        "distribution": "benchbox-sqlglot",
+        "fork_sha": "f978cd139c6bc7c7e47151e28e845dd4983006f7",
+        "upstream_sha": "647920df8d0d0529a05e8b0d308c89bca743a9f7",
+        "version": "30.38.0.5",
+        "wheel_sha256": "2d6cc134697caf74e3a96d062c705af7ec556c4c3680ea89d9c5f5431329b25f"
+      },
+      "schema_statements_translated": 61,
+      "source_dialects": [
+        "duckdb",
+        "postgres",
+        "standard"
+      ],
+      "status": "success",
+      "strict_mode": false,
+      "success_count": 192,
+      "target_dialects": [
+        "duckdb",
+        "postgres"
+      ],
+      "total_transpilation_calls": 192,
+      "translators": [
+        "sqlglot"
+      ],
+      "unique_queries_translated": 67
+    },
+    "tuning_mode": "notuning"
   },
   "export": {
     "anonymized": true,
     "benchbox_version": "0.5.1",
-    "timestamp": "2026-12-08T04:22:29.393084",
+    "timestamp": "2026-12-08T15:59:53.270300",
     "tool": "benchbox-exporter"
   },
   "normalized_cost": {
@@ -2113,14 +2254,14 @@
       "status": "SKIPPED"
     },
     "power_test": {
-      "duration_ms": 9184,
-      "geometric_mean_time": 3.061621916674388,
+      "duration_ms": 9219,
+      "geometric_mean_time": 3.0733122776728123,
       "power_at_size": 0.0,
       "query_count": 3,
       "status": "COMPLETED"
     },
     "schema_creation": {
-      "duration_ms": 598,
+      "duration_ms": 581,
       "status": "SUCCESS"
     },
     "throughput_test": {
@@ -2145,13 +2286,17 @@
     "config": {
       "allow_third_party_extensions": true,
       "connection_mode": "file",
+      "driver_package": "duckdb",
+      "driver_runtime_strategy": "current-process",
       "driver_version_actual": "2.0.1",
+      "driver_version_resolved": "2.0.1",
       "enable_progress_bar": false,
       "engine_version": "2.0.1",
       "engine_version_source": "sql_query",
       "execution_mode": "sql",
-      "memory_limit": "4GB",
-      "result_cache_enabled": false
+      "memory_limit": "8GB",
+      "result_cache_enabled": false,
+      "thread_limit": 8
     },
     "deployment": {
       "collection_status": "partial",
@@ -2160,20 +2305,38 @@
       "endpoint_class": "embedded_process",
       "metadata_source": "inferred"
     },
+    "driver_actual_version": "2.0.1",
+    "driver_package": "duckdb",
+    "driver_resolved_version": "2.0.1",
+    "driver_runtime_strategy": "current-process",
     "engine_version": "2.0.1",
     "engine_version_source": "sql_query",
+    "execution_engine": {
+      "applied": null,
+      "applied_class": null,
+      "observed": "not_captured",
+      "observed_source": "none",
+      "requested": "default",
+      "resolution": "platform_default"
+    },
     "name": "DuckDB",
     "raw_config": {
       "allow_third_party_extensions": true,
       "enable_progress_bar": false,
-      "memory_limit": "4GB",
-      "result_cache_enabled": false
+      "force_recreate": false,
+      "memory_limit": "8GB",
+      "result_cache_enabled": false,
+      "thread_limit": 8,
+      "tuning_source": "baseline",
+      "type": "duckdb"
     },
     "storage": {
       "collection_status": "unavailable",
       "source": "unavailable"
     },
     "tuning": {
+      "source": "auto",
+      "tuning_source": "baseline",
       "validation_status": "not_applicable"
     },
     "variant": "duckdb",
@@ -2183,7 +2346,7 @@
     {
       "id": "TDI_HISTORICAL",
       "iter": 1,
-      "ms": 7833.45,
+      "ms": 7891.303,
       "rows": 13480889,
       "run_type": "measurement",
       "status": "SUCCESS",
@@ -2193,7 +2356,7 @@
     {
       "id": "TDI_INCREMENTAL_1",
       "iter": 1,
-      "ms": 670.6728,
+      "ms": 706.393,
       "rows": 40653,
       "run_type": "measurement",
       "status": "SUCCESS",
@@ -2203,7 +2366,7 @@
     {
       "id": "TDI_INCREMENTAL_2",
       "iter": 1,
-      "ms": 680.7426,
+      "ms": 622.2409,
       "rows": 40779,
       "run_type": "measurement",
       "status": "SUCCESS",
@@ -2211,16 +2374,16 @@
       "test_type": "power"
     }
   ],
-  "result_schema_version": "2.10",
+  "result_schema_version": "2.11",
   "run": {
-    "id": "3b8904ad",
+    "id": "76f52b33",
     "iterations": 1,
     "net_estimate_status": "embedded",
-    "query_time_ms": 9185,
+    "query_time_ms": 9220,
     "streams": 1,
-    "timestamp": "2026-12-08T04:22:29.380131",
+    "timestamp": "2026-12-08T15:59:53.252231",
     "timing_method": 1,
-    "total_duration_ms": 12390
+    "total_duration_ms": 12326
   },
   "summary": {
     "data": {
@@ -2232,12 +2395,12 @@
       "total": 3
     },
     "timing": {
-      "avg_ms": 3061.6,
-      "geometric_mean_ms": 1529.3,
-      "max_ms": 7833.5,
-      "min_ms": 670.7,
-      "stdev_ms": 4132.5,
-      "total_ms": 9184.9
+      "avg_ms": 3073.3,
+      "geometric_mean_ms": 1513.7,
+      "max_ms": 7891.3,
+      "min_ms": 622.2,
+      "stdev_ms": 4172.7,
+      "total_ms": 9219.9
     },
     "tpc_metrics": {
       "th": 987912.5316455696,
@@ -2339,5 +2502,5 @@
       "rows": 0
     }
   },
-  "version": "2.10"
+  "version": "2.11"
 }
