@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from benchbox.base import BaseBenchmark, GeneratorOutputDirMixin
-from benchbox.core.benchmark_mixins import duckdb_insert_from_csv
+from benchbox.core.benchmark_mixins import duckdb_insert_from_csv, order_available_tables
 from benchbox.core.coffeeshop.generator import CoffeeShopDataGenerator
 from benchbox.core.coffeeshop.queries import CoffeeShopQueryManager
 from benchbox.core.coffeeshop.schema import TABLES, get_all_create_table_sql
@@ -201,17 +201,9 @@ class CoffeeShopBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseB
         return TABLES
 
     def get_table_loading_order(self, available_tables: list[str]) -> list[str]:
-
         from benchbox.core.coffeeshop.schema import get_table_loading_order as _schema_table_loading_order
 
-        full_order = _schema_table_loading_order()
-        available_set = set(available_tables)
-
-        ordered_tables = [t for t in full_order if t in available_set]
-        remaining_tables = [t for t in available_tables if t not in ordered_tables]
-        ordered_tables.extend(remaining_tables)
-
-        return ordered_tables
+        return order_available_tables(_schema_table_loading_order(), available_tables)
 
     def get_create_tables_sql(
         self,

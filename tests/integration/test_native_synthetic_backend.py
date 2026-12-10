@@ -18,7 +18,7 @@ from benchbox.core.clickbench.benchmark import ClickBenchBenchmark
 from benchbox.core.coffeeshop.benchmark import CoffeeShopBenchmark
 from benchbox.core.joinorder_synthetic.benchmark import JoinOrderSyntheticBenchmark
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
-from benchbox.core.runner.runner import LifecyclePhases, run_benchmark_lifecycle
+from benchbox.core.runner.runner import LifecyclePhases, _validate_manifest_if_present, run_benchmark_lifecycle
 from benchbox.core.schemas import BenchmarkConfig, DatabaseConfig
 from benchbox.core.tsbs_devops.benchmark import TSBSDevOpsBenchmark
 from benchbox.utils.datagen_backend import (
@@ -119,15 +119,33 @@ def test_native_default_loads_and_answers_every_query_on_duckdb(benchmark_name: 
     )
 
 
+def _runner_accepts_cached_data(benchmark: Any, benchmark_name: str) -> bool:
+    config = BenchmarkConfig(name=benchmark_name, display_name=benchmark_name, scale_factor=0.01)
+    return _validate_manifest_if_present(benchmark, config, quiet=True)[0]
+
+
 @pytest.mark.parametrize("benchmark_name", NATIVE_SYNTHETIC_BENCHMARKS)
-def test_api_does_not_reuse_incompatible_backend_data(benchmark_name: str, tmp_path: Path) -> None:
+def test_runner_does_not_reuse_data_from_another_backend(benchmark_name: str, tmp_path: Path) -> None:
     cls = BENCHMARK_CLASSES[benchmark_name]
-    cls(scale_factor=0.01, output_dir=tmp_path, datagen_backend="legacy").generate_data()
+    legacy = cls(scale_factor=0.01, output_dir=tmp_path, datagen_backend="legacy")
+    native = cls(scale_factor=0.01, output_dir=tmp_path)
+    legacy.generate_data()
     assert _manifest(tmp_path).get("generator_backend", "legacy") == "legacy"
-    cls(scale_factor=0.01, output_dir=tmp_path, force_regenerate=True).generate_data()
+    assert not _runner_accepts_cached_data(native, benchmark_name)
+    native.generate_data()
     assert _manifest(tmp_path)["generator_backend"] == NATIVE_BACKEND_NAME
-    cls(scale_factor=0.01, output_dir=tmp_path, datagen_backend="legacy", force_regenerate=True).generate_data()
-    assert _manifest(tmp_path).get("generator_backend", "legacy") == "legacy"
+    assert _runner_accepts_cached_data(native, benchmark_name)
+    assert not _runner_accepts_cached_data(legacy, benchmark_name)
+
+
+def test_runner_does_not_reuse_tsbs_data_generated_from_another_seed(tmp_path: Path) -> None:
+    TSBSDevOpsBenchmark(scale_factor=0.01, output_dir=tmp_path, seed=7).generate_data()
+    assert _runner_accepts_cached_data(
+        TSBSDevOpsBenchmark(scale_factor=0.01, output_dir=tmp_path, seed=7), "tsbs_devops"
+    )
+    other = TSBSDevOpsBenchmark(scale_factor=0.01, output_dir=tmp_path, seed=8)
+    assert not _runner_accepts_cached_data(other, "tsbs_devops")
+    assert not other.data_generator._check_existing_data()
 
 
 @pytest.mark.parametrize("benchmark_name", NATIVE_SYNTHETIC_BENCHMARKS)

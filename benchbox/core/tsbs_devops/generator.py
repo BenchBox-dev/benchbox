@@ -7,7 +7,7 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Union
+from typing import Any, Union
 
 import numpy as np
 import yaml
@@ -165,6 +165,11 @@ class TSBSDevOpsDataGenerator(NativeDatagenMixin, CompressionMixin, VerbosityMix
             )
         super().require_native_compatible_options()
 
+    def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
+        if self.uses_native_datagen and manifest.get("native_seed") != self.seed:
+            return False
+        return super().manifest_matches_datagen_identity(manifest)
+
     def _generate_native(self) -> dict[str, Path]:
         timestamps = self.duration_days * 24 * 60 * 60 // self.interval_seconds
         expected_rows = {
@@ -213,11 +218,11 @@ class TSBSDevOpsDataGenerator(NativeDatagenMixin, CompressionMixin, VerbosityMix
         except (TypeError, ValueError):
             return False
         bound = resolve_bound_backend(self)
-        if self.uses_native_datagen and manifest.get("native_seed") != self.seed:
-            return False
         if not manifest_datagen_is_current(
             manifest, benchmark="tsbs_devops", expected_backend=bound.name, expected_backend_version=bound.version
         ):
+            return False
+        if not self.manifest_matches_datagen_identity(manifest):
             return False
         for table in TABLE_ORDER:
             filename = self.get_compressed_filename(f"{table}.csv")
