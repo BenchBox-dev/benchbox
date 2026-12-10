@@ -1,0 +1,1 @@
+{"schema": 1, "internal": "Promote Theseus 0.3.5: after a decisive verdict, the local and hosted review summaries say the next slot did not run and why (for example `slot 2: not run; decided fail (small: did not clear the change)`) instead of `slot 2: fail`, and a pending slot names its reason."}
