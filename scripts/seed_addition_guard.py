@@ -48,6 +48,7 @@ def added_paths(repo: Path, base: str, head: str) -> list[str]:
 BUNDLE_ROOT = "results-data/bundles/"
 MANIFEST_SUFFIX = ".manifest.json"
 COMPANION_SUFFIXES = (".plans.json", ".tuning.json", ".applied.json", ".override.json", MANIFEST_SUFFIX)
+MAINTAINER_ASSOCIATIONS = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
 VALIDATOR_TREE_PATHS = ("pyproject.toml", "uv.lock", "README.md", "LICENSE", "scripts", "benchbox")
 
 Validator = Callable[[Mapping[str, bytes]], bool]
@@ -217,10 +218,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     print("\n".join(unread))
     owner_bundles = owner_submission_bundles(unread, added)
-    same_repository = os.environ.get("HEAD_REPOSITORY", "").lower() == args.repository.lower()
+    maintainer_submission = (
+        os.environ.get("HEAD_REPOSITORY", "").lower() == args.repository.lower()
+        and os.environ.get("AUTHOR_ASSOCIATION") in MAINTAINER_ASSOCIATIONS
+    )
     internal = (
         internal_submission_files(repo, args.head, owner_bundles)
-        if owner_bundles is not None and same_repository
+        if owner_bundles is not None and maintainer_submission
         else None
     )
     if internal is not None:
