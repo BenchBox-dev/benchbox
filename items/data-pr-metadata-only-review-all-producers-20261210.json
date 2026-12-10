@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "Tests pin: an add-only maintainer data PR gets the scoped plan; modified or deleted bundles, overrides, vendor/, mixed and fork PRs get full review (including a test that vendor/ is not matched by Theseus's matcher); a false 'ci' claim fails results-data; an honest 'maintainer' bundle passes.",
+    "The next real add-only data PR merges with a 'metadata reviewed · data attested by results-data, not read' verdict, no stand-in and no slicing; PR number recorded.",
+    "The Explorer shows the provenance label (benchbox-site change tracked here if needed, since it spans both repositories).",
+    "docs/internal/review-v2.md, docs/agent/maintainer-bundles.md and the seed docs describe the policy."
+  ],
+  "context": "Owner decision 2026-12-10 (choice dialog), after an adversarial review of the corpus location (findings F1-F10): (1) keep the results corpus in BenchBox core, no move to benchbox-site or a new repository; (2) add-only data PRs get a metadata-only review for every producer, attested by the required results-data job (replaces the 2026-12-09 option (b)); (3) provenance becomes a verified label: a bundle claiming result_source 'ci' must match a seed-corpus.yml run on develop (schedule or dispatch, any attempt) or results-data fails; other bundles are labelled 'maintainer' and the Explorer shows the origin; (4) the next real data PR or a dispatch on develop may prove the policy, the 1 January scheduled run is a natural proof but not the only one; (5) the ADR records an extraction trigger: five fork submissions a month for three months, a corpus over 250 MB, or data merges measurably delaying code CI.\n\nGuardrails: modified or deleted bundles, .override.json, vendor/, mixed code and data PRs and fork PRs keep full review; no change to the 200-file limit, the deterministic validators, the privacy invariant, required checks or rulesets; no stand-in reviews. Work only in a linked worktree; normal preflight or cloud handoff, exact-head hosted review, make pr-arm. No explanatory comments or docstrings; no agent attribution. Decision gate: if Theseus's matcher cannot express the add-only scope or the vendor/ exclusion without a Theseus change, implement it in Theseus under that repository's rules and adopt the release; ask the owner only if a ruleset or required-check change would be needed.",
+  "description": "Implement the owner's 2026-12-10 data review policy in core: (a) widen .github/review.yml evidence.validated_additions to all add-only bundle, .plans.json, .tuning.json and manifest files under results-data/bundles/<benchmark>/<platform>/<scale>/ for every benchmark, attested by results-data; (b) move results-data/corpus-inventory.json and publication/ledger-seed.json to evidence.derived_paths attested by results-data (keep results-data/compliance-classes.json as a reviewed path, it is the outcome snapshot); (c) turn scripts/seed_addition_guard.py into a provenance-label verifier: bundles with result_source 'ci' must match a seed-corpus.yml run on develop (schedule or dispatch, any attempt) or results-data fails; seed-corpus.yml stamps 'ci'; benchbox run without --result-source records 'maintainer'; the label is carried into the inventory and the Explorer read model; (d) verify-seed-intake.yml remains only to prove 'ci' claims and gates nothing else; drop the scheduled-only and first-attempt conditions.",
+  "sessions": [
+    {
+      "actor": "coreclose",
+      "at": "2026-12-10T14:05:29Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "76097842e7544d10a11bdfbba4d4787c",
+      "session_id": "7891106e25cb433f9eeb0eac4e06757a"
+    }
+  ]
+}
