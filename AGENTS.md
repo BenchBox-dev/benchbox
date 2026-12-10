@@ -139,7 +139,7 @@ Apple/macOS: correctness-gate digests are Linux-generated; use `make ci-linux`. 
 
 ## Skills and generated mirrors
 
-Skill sources are local catalog checkouts named in `skill-sync.conf`, copied by `tools/skill-sync`; only `.claude/skills` is tracked, and `.agents/skills` is the gitignored copy for Codex, Gemini and Antigravity. Regenerate mirrors with `make skill-sync` in a write worktree; never hand-edit one. `scripts/check_untracked_skill_mirrors.sh` guards tracking state.
+Skill sources are local catalog checkouts named in `skill-sync.conf`, copied by `tools/skill-sync`; only `.claude/skills` is tracked, and `.agents/skills` is the gitignored copy for Codex. Regenerate mirrors with `make skill-sync` in a write worktree; never hand-edit one. `scripts/check_untracked_skill_mirrors.sh` guards tracking state.
 
 ## Operational references
 

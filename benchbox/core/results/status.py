@@ -3,7 +3,12 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from benchbox.core.results.query_status import bundle_failed_query_count, has_failed_query_validation, int_or_none
+from benchbox.core.results.query_status import (
+    bundle_failed_query_count,
+    has_failed_query_validation,
+    int_or_none,
+    qualification_failed,
+)
 
 NON_CLEAN_VALIDATION_STATUSES: frozenset[str] = frozenset(
     {"failed", "interrupted", "timed_out", "partial", "error", "not_run", "not_validated", "uncertain", "unknown"}
@@ -136,3 +141,93 @@ def _bundle_translation_status(data: dict[str, Any]) -> str | None:
     if not isinstance(execution, dict):
         return None
     return normalize_translation_status(execution.get("translation"))
+
+
+def _stage_failed(stage: Any) -> bool:
+    return isinstance(stage, dict) and stage.get("status") == "FAILED" and isinstance(stage.get("stage"), str)
+
+
+def _failed_stage_cause(stage: dict[str, Any]) -> str:
+    cause = f"{stage['stage'].replace('_', ' ')} validation failed"
+    errors = [str(error) for error in stage.get("errors") or ()]
+    return f"{cause}: {'; '.join(errors[:3])}" if errors else cause
+
+
+def _failed_row_evidence(query: Any) -> dict[str, Any] | None:
+    evidence = query.get("row_count_validation") if isinstance(query, dict) else None
+    if isinstance(evidence, dict) and str(evidence.get("status") or "").upper() == "FAILED":
+        return evidence
+    return None
+
+
+def _failed_query_validation_cause(query_results: Any) -> str | None:
+    if not has_failed_query_validation(query_results):
+        return None
+    failed = [(query, evidence) for query in query_results if (evidence := _failed_row_evidence(query)) is not None]
+    if not failed:
+        return "query validation failed"
+    query, evidence = failed[0]
+    parts = []
+    if query.get("stream_id") is not None:
+        parts.append(f"stream {query['stream_id']}")
+    if query.get("query_id") is not None:
+        parts.append(f"query {query['query_id']}")
+    if evidence.get("expected") is not None:
+        parts.append(f"expected {evidence['expected']} rows")
+    if evidence.get("actual") is not None:
+        parts.append(f"observed {evidence['actual']}")
+    if evidence.get("error"):
+        parts.append(str(evidence["error"]))
+    cause = "query validation failed" if len(failed) == 1 else f"query validation failed in {len(failed)} queries"
+    return f"{cause}: {', '.join(parts)}" if parts else cause
+
+
+QUALIFICATION_SUMMARY_STATEMENTS = 3
+QUALIFICATION_SUMMARY_DETAIL_CHARS = 160
+
+
+def _failing_qualification_statement(entry: Any) -> str | None:
+    if not isinstance(entry, Mapping):
+        return None
+    verdict = str(entry.get("verdict") or "").strip().lower()
+    if verdict in {"", "match"} or verdict.startswith("classified:"):
+        return None
+    text = f"Q{entry.get('statement') or '?'} {verdict}"
+    detail = " ".join(str(entry.get("detail") or "").split())
+    if detail:
+        if len(detail) > QUALIFICATION_SUMMARY_DETAIL_CHARS:
+            detail = detail[: QUALIFICATION_SUMMARY_DETAIL_CHARS - 3] + "..."
+        text += f" ({detail})"
+    return text
+
+
+def _qualification_failure_cause(details: Any) -> str:
+    receipt = details.get("qualification") if isinstance(details, Mapping) else None
+    statements = receipt.get("statements") if isinstance(receipt, Mapping) else None
+    if not isinstance(statements, (list, tuple)):
+        return "qualification failed"
+    failing = [text for entry in statements if (text := _failing_qualification_statement(entry))]
+    if not failing:
+        return "qualification failed"
+    shown = failing[:QUALIFICATION_SUMMARY_STATEMENTS]
+    if len(failing) == 1:
+        return f"qualification failed: {shown[0]}"
+    hidden = len(failing) - len(shown)
+    tail = f"; +{hidden} more" if hidden else ""
+    return f"qualification failed in {len(failing)} statements: {'; '.join(shown)}{tail}"
+
+
+def validation_failure_summary(result: Any) -> str:
+    details = getattr(result, "validation_details", None)
+    cause = details.get("error") if isinstance(details, dict) else None
+    if not cause and qualification_failed(details):
+        cause = _qualification_failure_cause(details)
+    if not cause and isinstance(details, dict):
+        cause = next(
+            (_failed_stage_cause(stage) for stage in details.get("stages") or () if _stage_failed(stage)),
+            None,
+        )
+    if not cause:
+        cause = _failed_query_validation_cause(getattr(result, "query_results", None))
+    summary = f"Benchmark failed: {result.validation_status}"
+    return f"{summary}: {cause}" if cause else summary

@@ -287,7 +287,7 @@ class TestFileSystemEdgeCases:
 @pytest.mark.unit
 class TestResourceExhaustionScenarios:
     def test_file_descriptor_exhaustion(self, temp_dir):
-        benchmark = H2ODB(scale_factor=0.01, output_dir=temp_dir)
+        benchmark = H2ODB(scale_factor=0.01, output_dir=temp_dir, datagen_backend="legacy")
 
         with patch("builtins.open", side_effect=OSError(24, "Too many open files")):
             with pytest.raises((OSError, Exception)) as excinfo:

@@ -4,7 +4,8 @@ import functools
 import logging
 import os
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from typing import IO, Any
 
 import click
@@ -30,6 +31,18 @@ RUN_TIMEOUT_HELP = (
     "Stop the whole run (generate, load and execute) after this many seconds; exits with code 124 and keeps a "
     "partial result marked timed_out. 0 means no limit. Default: no limit, or execution.timeout_seconds."
 )
+
+
+@contextmanager
+def preserved_environment(key: str) -> Iterator[None]:
+    before = os.environ.get(key)
+    try:
+        yield
+    finally:
+        if before is None:
+            os.environ.pop(key, None)
+        else:
+            os.environ[key] = before
 
 
 def timeout_option(help_text: str) -> Callable[[Any], Any]:

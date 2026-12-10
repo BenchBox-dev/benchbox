@@ -11,6 +11,7 @@ import pytest
 from click.testing import CliRunner
 
 from benchbox.cli.run_resolution import ResolvedRunPlan, RunRequest
+from benchbox.core.results.status import validation_failure_summary
 
 __import__("benchbox.cli.commands.run")
 _run_module = _sys.modules["benchbox.cli.commands.run"]
@@ -398,6 +399,119 @@ class TestRenderPostRunCharts:
 
 
 class TestDirectHandleResult:
+    @pytest.mark.parametrize("quiet", [False, True])
+    @pytest.mark.parametrize(
+        ("details", "expected"),
+        [
+            ({"qualification": {"status": "failed"}}, "Benchmark failed: FAILED: qualification failed"),
+            (
+                {"stages": [{"stage": "pre_run", "status": "PASSED"}, {"stage": "post_load", "status": "FAILED"}]},
+                "Benchmark failed: FAILED: post load validation failed",
+            ),
+            (
+                {"stages": [{"stage": "post_load", "status": "FAILED", "errors": ["store_sales is empty"]}]},
+                "Benchmark failed: FAILED: post load validation failed: store_sales is empty",
+            ),
+            ({}, "Benchmark failed: FAILED"),
+        ],
+    )
+    def test_failed_validation_reports_its_cause_without_publishing(self, quiet, details, expected, capsys):
+        ctx = MagicMock()
+        ctx.exit.side_effect = SystemExit
+        settings = SimpleNamespace(ctx=ctx, quiet=quiet, publish=True)
+        result = SimpleNamespace(validation_status="FAILED", validation_details=details, failed_queries=0)
+
+        with patch.object(_run_module, "_export_orchestrated_result") as export, pytest.raises(SystemExit):
+            _run_module._direct_handle_result(settings, result, MagicMock(), MagicMock())
+
+        ctx.exit.assert_called_once_with(1)
+        export.assert_not_called()
+        output = capsys.readouterr()
+        stream = output.err if quiet else output.out
+        assert stream.strip().removeprefix("❌ ") == expected
+
+    def test_failed_query_row_validation_names_stream_query_and_counts(self):
+        result = SimpleNamespace(
+            validation_status="FAILED",
+            validation_details={},
+            query_results=[
+                {"query_id": "1", "stream_id": 0, "row_count_validation": {"status": "PASSED"}},
+                {
+                    "query_id": "42",
+                    "stream_id": 3,
+                    "row_count_validation": {"status": "FAILED", "expected": 100, "actual": 7},
+                },
+            ],
+        )
+
+        assert validation_failure_summary(result) == (
+            "Benchmark failed: FAILED: query validation failed: stream 3, query 42, expected 100 rows, observed 7"
+        )
+
+    @pytest.mark.parametrize(
+        ("statements", "expected"),
+        [
+            (
+                [
+                    {"statement": "16", "verdict": "match", "detail": None},
+                    {"statement": "17", "verdict": "mismatch", "detail": "unclassified_printed_mismatch"},
+                    {"statement": "18", "verdict": "classified:float_noise", "detail": None},
+                ],
+                "qualification failed: Q17 mismatch (unclassified_printed_mismatch)",
+            ),
+            (
+                [{"statement": "5", "verdict": "error", "detail": "connection\nlost"}],
+                "qualification failed: Q5 error (connection lost)",
+            ),
+            (
+                [{"statement": str(n), "verdict": "mismatch", "detail": "wrong rows"} for n in range(1, 6)],
+                "qualification failed in 5 statements: Q1 mismatch (wrong rows); Q2 mismatch (wrong rows); "
+                "Q3 mismatch (wrong rows); +2 more",
+            ),
+            (
+                [
+                    {
+                        "statement": "17",
+                        "sql_sha256": "ab",
+                        "rows": 3,
+                        "expected_rows": 4,
+                        "verdict": "mismatch",
+                        "elapsed_seconds": 0.1,
+                        "detail": "Q17: 3 rows, expected 4",
+                    }
+                ],
+                "qualification failed: Q17 mismatch (Q17: 3 rows, expected 4)",
+            ),
+            ([{"statement": "1", "verdict": "match"}], "qualification failed"),
+            (None, "qualification failed"),
+        ],
+    )
+    def test_qualification_failure_names_failing_statements(self, statements, expected):
+        receipt = {"status": "failed"} if statements is None else {"status": "failed", "statements": statements}
+        result = SimpleNamespace(validation_status="FAILED", validation_details={"qualification": receipt})
+
+        assert validation_failure_summary(result) == f"Benchmark failed: FAILED: {expected}"
+
+    def test_failed_stream_check_reports_its_error_and_count_of_failed_queries(self):
+        failed = {"status": "FAILED", "expected": None, "actual": None, "error": "stream 2 returned 0 rows, bound 1"}
+        result = SimpleNamespace(
+            validation_status="FAILED",
+            validation_details={},
+            query_results=[
+                {"query_id": "7", "stream_id": 2, "row_count_validation": failed},
+                {
+                    "query_id": "9",
+                    "stream_id": 2,
+                    "row_count_validation": {"status": "FAILED", "expected": 5, "actual": 4},
+                },
+            ],
+        )
+
+        assert validation_failure_summary(result) == (
+            "Benchmark failed: FAILED: query validation failed in 2 queries: "
+            "stream 2, query 7, stream 2 returned 0 rows, bound 1"
+        )
+
     def test_partial_query_failure_exports_but_exits_and_skips_publish(self):
         from benchbox.cli.commands.run import _direct_handle_result
 

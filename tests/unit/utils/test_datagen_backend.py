@@ -53,12 +53,15 @@ def test_tpc_default_backend_is_native_on_wheel_platforms_and_ignores_installed_
     assert dict(DEFAULT_DATAGEN_BACKENDS) == {
         "tpch": "native",
         "tpcds": "native",
+        "tpcdi": "native",
         "ssb": "native",
         "tpch_skew": "native",
+        "h2odb": "native",
+        "vector_search": "native",
         **dict.fromkeys(DERIVED_TPC_BENCHMARKS, "native"),
     }
     checker = MagicMock(side_effect=AssertionError("default resolution must not probe installed extras"))
-    for benchmark in ("tpch", "tpcds", "ssb", "tpch_skew"):
+    for benchmark in ("tpch", "tpcds", "ssb", "tpch_skew", "h2odb", "vector_search"):
         for system, machine in (("Darwin", "arm64"), ("Linux", "x86_64"), ("Windows", "AMD64")):
             assert get_default_datagen_backend(benchmark, platform_system=system, platform_machine=machine) == "native"
             selection = resolve_datagen_backend(
@@ -72,7 +75,7 @@ def test_tpc_default_backend_is_native_on_wheel_platforms_and_ignores_installed_
             )
             assert selection.backend == "native"
             assert selection.source == "default"
-    for benchmark in ("h2odb", "clickbench", "unknown_bench"):
+    for benchmark in ("clickbench", "unknown_bench"):
         assert get_default_datagen_backend(benchmark) == "legacy"
         selection = resolve_datagen_backend(benchmark, requested=None, scale_factor=1.0, extra_checker=checker)
         assert selection.backend == "legacy"
@@ -82,7 +85,7 @@ def test_tpc_default_backend_is_native_on_wheel_platforms_and_ignores_installed_
 
 def test_default_backend_stays_legacy_where_no_wheel_exists_and_explicit_native_fails() -> None:
     for system, machine in (("FreeBSD", "arm64"), ("Linux", "riscv64"), ("Linux", "ppc64le"), ("Windows", "x86")):
-        for benchmark in ("tpch", "tpcds", "ssb", "tpch_skew"):
+        for benchmark in ("tpch", "tpcds", "ssb", "tpch_skew", "h2odb", "vector_search"):
             assert get_default_datagen_backend(benchmark, platform_system=system, platform_machine=machine) == "legacy"
             selection = resolve_datagen_backend(
                 benchmark,
@@ -126,6 +129,34 @@ def test_core_tpc_backend_stays_native_with_data_organization() -> None:
             **kwargs,
         )
         assert (selection.backend, selection.source) == ("native", "default")
+
+
+def test_compression_keeps_legacy_except_where_the_spec_ignores_it() -> None:
+    kwargs = {"platform_system": "Linux", "platform_machine": "x86_64"}
+    for benchmark in ("tpch", "tpcds"):
+        assert get_default_datagen_backend(benchmark, compression=True, **kwargs) == "legacy"
+    assert get_default_datagen_backend("tpcdi", compression=True, **kwargs) == "native"
+    assert get_default_datagen_backend("tpcdi", data_organization=True, **kwargs) == "legacy"
+    selection = resolve_datagen_backend(
+        "tpcdi",
+        requested=None,
+        scale_factor=5,
+        compression=True,
+        extra_checker=lambda _: True,
+        version_resolver=lambda _: "0.3.0",
+        **kwargs,
+    )
+    assert (selection.backend, selection.source) == ("native", "default")
+    with pytest.raises(DatagenBackendError, match="does not support delimited compression"):
+        resolve_datagen_backend(
+            "tpch",
+            requested="native",
+            scale_factor=1.0,
+            compression=True,
+            extra_checker=lambda _: True,
+            version_resolver=lambda _: "0.3.0",
+            **kwargs,
+        )
 
 
 def test_official_follows_the_same_default_and_accepts_either_explicit_backend() -> None:
@@ -191,7 +222,7 @@ def test_explicit_native_fails_loudly_for_unsupported_benchmark() -> None:
     with pytest.raises(
         DatagenBackendError, match="does not support --datagen-backend native.*--datagen-backend legacy"
     ):
-        resolve_datagen_backend("h2odb", requested="native", scale_factor=1.0)
+        resolve_datagen_backend("clickbench", requested="native", scale_factor=1.0)
 
 
 def test_explicit_native_accepts_tpcds_subscales_down_to_the_floor() -> None:
@@ -259,6 +290,16 @@ def test_explicit_native_fails_loudly_on_a_platform_with_a_windows_system_and_li
             platform_machine="aarch64",
             extra_checker=lambda _: True,
         )
+
+
+def test_tpcdi_defaults_to_native_and_keeps_legacy_explicit() -> None:
+    for system, machine in (("Darwin", "arm64"), ("Linux", "x86_64"), ("Windows", "AMD64")):
+        assert get_default_datagen_backend("tpcdi", platform_system=system, platform_machine=machine) == "native"
+    assert get_default_datagen_backend("tpcdi", platform_system="Windows", platform_machine="aarch64") == "legacy"
+    spec = NATIVE_BACKEND_SPECS["tpcdi"]
+    assert spec.implemented is True and spec.required_package == "benchbox-datagen"
+    selection = resolve_datagen_backend("tpcdi", requested="legacy", scale_factor=3)
+    assert (selection.backend, selection.source) == ("legacy", "explicit")
 
 
 def test_unimplemented_adapter_errors_before_suggesting_a_reinstall(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -361,6 +402,7 @@ def test_resolve_backend_output_dir_isolates_non_identical_backends(tmp_path: Pa
         ("tpch", 1.0, "0.1.0", "benchbox-duckdb-streaming+benchbox-pyarrow-streaming", True),
         ("tpch", 1.0, "0.1.0", "benchbox-datagen-0", False),
         ("tpch", 1.0, "0.2.0", None, False),
+        ("tpch", 1.0, "0.3.0", None, True),
         ("tpch", 10.0, "0.1.0", None, True),
         ("tpch", 100.0, "0.1.0", None, False),
         ("tpch", 0.015, "0.1.0", None, False),
@@ -500,7 +542,7 @@ def test_cli_run_rejects_unsupported_native_backend() -> None:
         [
             "run",
             "--benchmark",
-            "h2odb",
+            "clickbench",
             "--scale",
             "0.01",
             "--phases",
