@@ -408,3 +408,129 @@ def test_dry_run_refuses_uncommitted_work(tmp_path: Path) -> None:
 
     assert result.returncode == 2
     assert "uncommitted or untracked files" in result.stderr
+
+
+REVIEW_OUTPUT = (
+    "Local review: reviewer omp, decision DO NOT SHIP.\n"
+    "Summary text with [High] mentions.\n"
+    "  [Critical] C1-F1 benchbox/core/a.py:12 Unbounded read of input\n"
+    "      The body quotes TOKEN=abcd1234 and https://gw.example.ts.net/v1 and says more.\n"
+    "  [High] C1-F2 scripts/b.py:7 Lock leaked on error path\n"
+    "      Body detail two.\n"
+    "  [Medium] tests/c.py:3 Missing assertion\n"
+    "      Body detail three.\n"
+    "Refusing to open the PR: the local review decided DO NOT SHIP.\n"
+)
+
+
+def test_findings_report_has_one_line_per_finding_without_bodies() -> None:
+    lines = handoff.review_finding_lines(REVIEW_OUTPUT)
+    assert lines == [
+        "note: Local review: reviewer omp, decision DO NOT SHIP.",
+        "C1-F1 Critical benchbox/core/a.py:12 Unbounded read of input",
+        "C1-F2 High scripts/b.py:7 Lock leaked on error path",
+        "- Medium tests/c.py:3 Missing assertion",
+        "note: Refusing to open the PR: the local review decided DO NOT SHIP.",
+    ]
+
+
+def test_findings_report_redacts_secret_shaped_titles() -> None:
+    output = (
+        "  [High] C1-F1 a.py:1 Leaks token=sk-live-123 to https://gw.internal.ts.net/x via 100.64.0.5\n"
+        f"  [High] C1-F2 a.py:2 Echoes {'A' * 40}\n"
+    )
+    report = "\n".join(handoff.review_finding_lines(output))
+    for leaked in ("sk-live-123", "gw.internal", "100.64.0.5", "A" * 40):
+        assert leaked not in report
+    assert len(report.splitlines()) == 2
+
+
+def test_findings_command_prints_only_finding_lines(tmp_path: Path, capsys) -> None:
+    log = tmp_path / "pr-open.log"
+    log.write_text(REVIEW_OUTPUT, encoding="utf-8")
+    assert handoff.main(["findings", str(log)]) == 0
+    printed = capsys.readouterr().out.splitlines()
+    assert len(printed) == 5
+    assert "body" not in "".join(printed).lower()
+
+
+def test_findings_command_refuses_an_unreadable_log(tmp_path: Path, capsys) -> None:
+    assert handoff.main(["findings", str(tmp_path / "missing.log")]) == 2
+
+
+def test_prompt_reports_findings_through_the_extractor_not_the_log() -> None:
+    prompt = handoff.render_prompt("BenchBox-dev/benchbox", "ci/fast-gate-own-tests", SHA)
+    assert "scripts/cloud_handoff.py findings /tmp/cloud-handoff-pr-open.log" in prompt
+    assert "> /tmp/cloud-handoff-pr-open.log 2>&1" in prompt
+
+
+def test_findings_report_surfaces_the_verdict_and_medium_findings_of_a_zero_exit_review() -> None:
+    output = (
+        "Local review (advisory; it may differ from the CI review and posts nothing to GitHub): "
+        "reviewer omp, decision SHIP WITH FIXES.\n"
+        "  [Medium] C1-F1 scripts/a.py:4 Narrow the retry\n"
+        "      Body.\n"
+        "Local review: no Critical or High findings; pr-open may proceed.\n"
+    )
+    lines = handoff.review_finding_lines(output)
+    assert lines[0].startswith("note: Local review (advisory")
+    assert "decision SHIP WITH FIXES" in lines[0]
+    assert "C1-F1 Medium scripts/a.py:4 Narrow the retry" in lines
+    assert lines[-1] == "note: Local review: no Critical or High findings; pr-open may proceed."
+    assert not any("Body" in line for line in lines)
+
+
+def test_findings_report_surfaces_refusal_lines_redacted_and_bounded() -> None:
+    output = (
+        "Refusing to open PR: no gateway at https://gw.example.ts.net:4000/v1 (100.64.0.9).\n"
+        f"Refusing to open PR: {'x' * 600}\n"
+        "unrelated gh noise\n"
+    )
+    lines = handoff.review_finding_lines(output)
+    assert len(lines) == 2
+    assert "gw.example" not in lines[0] and "100.64.0.9" not in lines[0]
+    assert all(len(line) <= len("note: ") + handoff.NOTE_LIMIT for line in lines)
+
+
+@pytest.mark.parametrize(
+    "leak",
+    ["build-7.corp.example.com", "box.lan", "fd7a:115c:a1e0::1", "[2001:db8::1]", "host.local:8443", "10.1.2.3:4000"],
+)
+def test_findings_report_redacts_hosts_in_every_field(leak: str) -> None:
+    output = f"  [High] {leak}-id {leak}:9 {leak}\n" if ":" not in leak else f"  [High] id-1 {leak}:9 {leak}\n"
+    output += f"  [High] C1-F1 dir/{leak}:3 Title mentions {leak}\n"
+    report = "\n".join(handoff.review_finding_lines(output))
+    assert leak not in report
+    assert len(report.splitlines()) == 2
+
+
+def test_findings_report_keeps_ordinary_paths_and_ids() -> None:
+    lines = handoff.review_finding_lines("  [Low] C2-F3 tests/unit/test_a.b.py:10 Plain title\n")
+    assert lines == ["C2-F3 Low tests/unit/test_a.b.py:10 Plain title"]
+
+
+def test_findings_report_keeps_a_long_path_intact() -> None:
+    path = "tests/unit/scripts/test_cloud_handoff_report_review_findings_long_name.py"
+    lines = handoff.review_finding_lines(f"  [Low] C1-F1 {path}:4 Plain title\n")
+    assert lines == [f"C1-F1 Low {path[:120]}:4 Plain title"]
+    assert "<redacted>" not in lines[0]
+
+
+@pytest.mark.parametrize(
+    "refusal",
+    [
+        "pr-open: the findings record file cannot be read: boom",
+        "PR_BODY_FILE does not exist: /tmp/x.md",
+        "REPO must be a GitHub owner/name identity",
+        "origin remote is not a GitHub owner/name",
+        "Could not resolve the origin remote",
+        "Push failed for fix/x - aborting before opening a PR",
+    ],
+)
+def test_findings_report_surfaces_pr_open_failure_lines(refusal: str) -> None:
+    assert handoff.review_finding_lines(f"noise\n{refusal}\n") == [f"note: {refusal}"]
+
+
+def test_findings_report_redacts_a_host_in_a_pr_open_failure_line() -> None:
+    lines = handoff.review_finding_lines("pr-open: gh failed against https://api.example.com/x via 10.0.0.1\n")
+    assert len(lines) == 1 and "example.com" not in lines[0] and "10.0.0.1" not in lines[0]
