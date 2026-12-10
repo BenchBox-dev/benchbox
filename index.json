@@ -57187,18 +57187,13 @@
       "title": "Close Seed Corpus proof against the latest successful post-fix dispatch"
     },
     "seed-corpus-sf1-viewable-plans-20261127": {
-      "claim": {
-        "expires_at": "2026-12-11T11:58:20Z",
-        "generation": "5915339dbccd4aa6a3e1a9a68eb16cd1",
-        "renewals": 0,
-        "worker": "coreclose"
-      },
+      "claim": null,
       "needs": [
         "measure-official-sf1-seed-plan-capture-20261207",
         "tpcds-sf1-seed-cells-insufficient-query-coverage-20261202"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Publish viewable query plans for the official SF 1 seed-corpus cells"
     },
     "seed-corpus-tpcdi-records-seed-and-engine-version-20261120": {
