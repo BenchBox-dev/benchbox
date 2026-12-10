@@ -17904,22 +17904,6 @@
     "p50_seconds": 0.050994
   },
   {
-    "id": "tests/unit/scripts/test_corpus_drift.py::test_develop_ahead_new_path_is_aged_from_its_first_commit",
-    "p50_seconds": 0.203691
-  },
-  {
-    "id": "tests/unit/scripts/test_corpus_drift.py::test_failing_or_missing_validate_status_fails[failure]",
-    "p50_seconds": 0.17519
-  },
-  {
-    "id": "tests/unit/scripts/test_corpus_drift.py::test_mirror_with_different_content_for_a_path_fails",
-    "p50_seconds": 0.17692
-  },
-  {
-    "id": "tests/unit/scripts/test_corpus_drift_canary.py::test_mirror_recommendation_only_for_stale_not_published_only",
-    "p50_seconds": 0.025446
-  },
-  {
     "id": "tests/unit/scripts/test_corpus_empty_evidence.py::test_query_empty_in_only_some_results_is_not_flagged",
     "p50_seconds": 0.03695
   },
@@ -18206,14 +18190,6 @@
   {
     "id": "tests/unit/scripts/test_migrate_clickhouse_labels.py::test_migrate_refuses_to_overwrite_existing_bundle",
     "p50_seconds": 0.037304
-  },
-  {
-    "id": "tests/unit/scripts/test_mirror_partial_validation_policy.py::test_partial_waiver_accepts_exact_bot_created_same_repo_mirror",
-    "p50_seconds": 0.059
-  },
-  {
-    "id": "tests/unit/scripts/test_mirror_partial_validation_policy.py::test_partial_waiver_missing_base_fails_closed",
-    "p50_seconds": 0.058515
   },
   {
     "id": "tests/unit/scripts/test_path_filter_decision.py::test_docs_control_files_run_code_ci[docs/agent/README.md]",
@@ -21792,10 +21768,6 @@
     "p50_seconds": 0.078774
   },
   {
-    "id": "tests/unit/workflows/test_published_results_base_ci.py::test_published_results_base_mirror_validation_runs_before_the_pr_is_opened",
-    "p50_seconds": 0.055615
-  },
-  {
     "id": "tests/unit/workflows/test_release_v2_probe.py::test_a_failing_gate_stops_the_probe_before_the_dry_run[release-uat]",
     "p50_seconds": 0.135685
   },
@@ -22106,14 +22078,6 @@
   {
     "id": "tests/unit/workflows/test_validate_submission_trusted_checkout.py::test_validator_dispatch_is_trusted_base_with_merge_payload",
     "p50_seconds": 0.059051
-  },
-  {
-    "id": "tests/unit/workflows/test_validate_submission_workflow_guard_mirror.py::test_trusted_mirror_pr_touching_guarded_files_passes",
-    "p50_seconds": 0.062
-  },
-  {
-    "id": "tests/unit/workflows/test_validate_submission_workflow_guard_mirror.py::test_untrusted_shapes_touching_guarded_files_are_still_rejected[non-matching-branch]",
-    "p50_seconds": 0.063859
   },
   {
     "id": "tests/unit/workflows/test_windows_fast_workflow.py::test_windows_fast_workflow_runs_the_same_suite_as_the_nightly_windows_domain",

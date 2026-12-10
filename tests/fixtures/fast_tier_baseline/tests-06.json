@@ -16996,26 +16996,6 @@
     "p50_seconds": 0.044851
   },
   {
-    "id": "tests/unit/scripts/test_corpus_drift.py::test_fully_covered_fresh_drift_passes_and_names_the_pr",
-    "p50_seconds": 0.193298
-  },
-  {
-    "id": "tests/unit/scripts/test_corpus_drift.py::test_pr_not_created_by_the_sync_workflow_is_ignored[override0]",
-    "p50_seconds": 0.16133
-  },
-  {
-    "id": "tests/unit/scripts/test_corpus_drift.py::test_shallow_boundary_commit_is_not_trusted_as_the_origin_of_a_path",
-    "p50_seconds": 0.361111
-  },
-  {
-    "id": "tests/unit/scripts/test_corpus_drift_canary.py::test_workflow_fetches_develop_history_for_the_age_check",
-    "p50_seconds": 0.03
-  },
-  {
-    "id": "tests/unit/scripts/test_corpus_drift_canary.py::test_workflow_requests_only_read_scopes_for_the_mirror_lookup",
-    "p50_seconds": 0.032
-  },
-  {
     "id": "tests/unit/scripts/test_corpus_empty_evidence.py::test_all_zero_validator_is_flagged",
     "p50_seconds": 0.038275
   },
@@ -17306,10 +17286,6 @@
   {
     "id": "tests/unit/scripts/test_migrate_clickhouse_labels.py::test_conflicting_slug_and_first_class_label_is_skipped",
     "p50_seconds": 0.037792
-  },
-  {
-    "id": "tests/unit/scripts/test_mirror_partial_validation_policy.py::test_partial_waiver_rejects_untrusted_mirror_shapes[false-published-results-feature/community-result-github-actions[bot]]",
-    "p50_seconds": 0.058845
   },
   {
     "id": "tests/unit/scripts/test_path_filter_decision.py::test_framing_inputs_trigger_the_cross_platform_framing_job[_benchbox_pytest_xdist_safety.py]",
@@ -20976,14 +20952,6 @@
     "p50_seconds": 0.033731
   },
   {
-    "id": "tests/unit/workflows/test_published_results_base_ci.py::test_published_results_base_guard_still_has_no_branch_filter",
-    "p50_seconds": 0.269869
-  },
-  {
-    "id": "tests/unit/workflows/test_published_results_base_ci.py::test_submission_self_green_guard_covers_shared_schema_policy",
-    "p50_seconds": 0.06122
-  },
-  {
     "id": "tests/unit/workflows/test_release_v2_probe.py::test_a_probe_still_runs_the_canary_freshness_check_through_the_real_script",
     "p50_seconds": 0.139908
   },
@@ -21206,18 +21174,6 @@
   {
     "id": "tests/unit/workflows/test_validate_submission_trusted_checkout.py::test_head_ref_fetched_fail_closed_for_parity",
     "p50_seconds": 0.029173
-  },
-  {
-    "id": "tests/unit/workflows/test_validate_submission_vendor_gate.py::test_vendor_gate_allows_trusted_same_repo_mirror",
-    "p50_seconds": 0.0595
-  },
-  {
-    "id": "tests/unit/workflows/test_validate_submission_vendor_gate.py::test_vendor_waiver_rejects_untrusted_mirror_shapes[false-published-results-feature/community-result-github-actions[bot]]",
-    "p50_seconds": 0.0645
-  },
-  {
-    "id": "tests/unit/workflows/test_validate_submission_workflow_guard_mirror.py::test_non_mirror_pr_touching_guarded_files_is_rejected_even_without_bot_signals",
-    "p50_seconds": 0.064442
   },
   {
     "id": "tests/unit/workflows/test_workflow_context_availability.py::test_job_level_if_references_only_available_contexts[cross-surface-baseline-autodetect.yml]",

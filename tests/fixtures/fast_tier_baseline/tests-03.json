@@ -17212,38 +17212,6 @@
     "p50_seconds": 0.350417
   },
   {
-    "id": "tests/unit/scripts/test_corpus_drift.py::test_failing_or_missing_validate_status_fails[None]",
-    "p50_seconds": 0.17383
-  },
-  {
-    "id": "tests/unit/scripts/test_corpus_drift.py::test_failing_or_missing_validate_status_fails[error]",
-    "p50_seconds": 0.174853
-  },
-  {
-    "id": "tests/unit/scripts/test_corpus_drift.py::test_no_drift_passes_without_github_lookup[nightly]",
-    "p50_seconds": 0.092607
-  },
-  {
-    "id": "tests/unit/scripts/test_corpus_drift.py::test_pr_not_created_by_the_sync_workflow_is_ignored[override3]",
-    "p50_seconds": 0.158914
-  },
-  {
-    "id": "tests/unit/scripts/test_corpus_drift.py::test_uncovered_stale_path_fails",
-    "p50_seconds": 0.18451
-  },
-  {
-    "id": "tests/unit/scripts/test_corpus_drift_canary.py::test_classifier_mixed_develop_ahead_and_published_only",
-    "p50_seconds": 0.138095
-  },
-  {
-    "id": "tests/unit/scripts/test_corpus_drift_canary.py::test_workflow_delegates_the_comparison_to_the_shared_script",
-    "p50_seconds": 0.037476
-  },
-  {
-    "id": "tests/unit/scripts/test_corpus_drift_canary.py::test_workflow_includes_published_tip_privacy_scan",
-    "p50_seconds": 0.031036
-  },
-  {
     "id": "tests/unit/scripts/test_corpus_empty_evidence.py::test_failed_run_does_not_hide_an_empty_successful_run",
     "p50_seconds": 0.03695
   },
@@ -17522,10 +17490,6 @@
   {
     "id": "tests/unit/scripts/test_local_review.py::test_the_environment_does_not_leak_into_the_caller",
     "p50_seconds": 0.026038
-  },
-  {
-    "id": "tests/unit/scripts/test_mirror_partial_validation_policy.py::test_mirror_workflow_allows_partial_validation",
-    "p50_seconds": 0.02643
   },
   {
     "id": "tests/unit/scripts/test_path_filter_decision.py::test_docs_control_files_run_code_ci[docs/internal/nightly-t3.md]",
@@ -21182,10 +21146,6 @@
   {
     "id": "tests/unit/workflows/test_validate_submission_vendor_gate.py::test_vendor_gate_uses_author_association_not_pr_content",
     "p50_seconds": 0.059
-  },
-  {
-    "id": "tests/unit/workflows/test_validate_submission_workflow_guard_mirror.py::test_untrusted_shapes_touching_guarded_files_are_still_rejected[non-bot-author]",
-    "p50_seconds": 0.063258
   },
   {
     "id": "tests/unit/workflows/test_workflow_context_availability.py::TestGuardDetectsTheRegression::test_does_not_flag_legitimate_job_conditions[inputs.benchmark == '']",

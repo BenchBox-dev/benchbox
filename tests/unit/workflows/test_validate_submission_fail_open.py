@@ -14,7 +14,7 @@ WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "validate-submission.yml"
 
 _VALIDATOR_CALL = (
     "xargs -d '\\n' uv run -- python scripts/validate_submission.py "
-    "$REQUIRE_MANIFEST $ALLOW_PARTIAL_VALIDATION --pr-comment /tmp/pr_comment.md < /tmp/changed_bundles.txt"
+    "--require-manifest --pr-comment /tmp/pr_comment.md < /tmp/changed_bundles.txt"
 )
 
 
@@ -34,7 +34,7 @@ def _run_step_with_validator_exiting(status: int, tmp_path: Path):
         'uv run -- python scripts/publication/validator_parity.py --base-sha "$_BASE_SHA" '
         '--merge-sha "$_MERGE_SHA" --head-sha "$_HEAD_SHA" '
         '--corpus-changed-paths "${CORPUS_SUBTREE_PATHS_FILE:-/tmp/corpus_subtree_paths.txt}" '
-        "$REQUIRE_MANIFEST $ALLOW_PARTIAL_VALIDATION"
+        "--require-manifest"
     )
     assert _PARITY_CALL in script, (
         "the validator_parity invocation in validate-submission.yml no longer matches what this "
@@ -47,9 +47,6 @@ def _run_step_with_validator_exiting(status: int, tmp_path: Path):
         text=True,
         cwd=tmp_path,
         env={
-            "IS_FORK": "false",
-            "HEAD_REF": "auto/results-mirror-deadbeef",
-            "PR_AUTHOR": "github-actions[bot]",
             "PATH": "/usr/bin:/bin:/usr/local/bin",
         },
     )
@@ -64,7 +61,7 @@ def test_failing_validator_fails_the_step(tmp_path: Path) -> None:
         "the Validate bundles step exited 0 with a FAILING validator -- the submission gate is "
         "fail-open. The validator's status is being swallowed by the `| tee` pipeline (GitHub's "
         "default shell is `bash -e`, without `-o pipefail`), so bad bundles reach "
-        "published-results with a green check. See PR #1629."
+        "develop with a green check. See PR #1629."
     )
 
 

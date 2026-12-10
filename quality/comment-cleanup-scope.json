@@ -2145,7 +2145,7 @@
       "priority": 30,
       "selectors": [
         {
-          "path": "tests/unit/scripts/test_mirror_partial_validation_policy.py"
+          "path": "tests/unit/scripts/test_community_validation_strict.py"
         },
         {
           "path": "tests/unit/test_release_infrastructure.py"
@@ -2531,7 +2531,7 @@
       "id": "corpus-validator-files",
       "owner": "comment-cleanup-publication-tooling",
       "state": "blocked",
-      "blocking_disposition": "results-data/validate_corpus.py is run by ci.yml, corpus-drift-check.yml, nightly-v2.yml and the results sync workflow, so it belongs with publication tooling. The task description names other publication helpers but not this path, so it needs adding there before any edit; the directory's .gitignore has real comments and goes with it.",
+      "blocking_disposition": "results-data/validate_corpus.py is run by ci.yml and nightly-v2.yml, so it belongs with publication tooling. The task description names other publication helpers but not this path, so it needs adding there before any edit; the directory's .gitignore has real comments and goes with it.",
       "priority": 30,
       "selectors": [
         {

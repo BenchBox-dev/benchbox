@@ -17692,38 +17692,6 @@
     "p50_seconds": 0.240804
   },
   {
-    "id": "tests/unit/scripts/test_corpus_drift.py::test_mirror_on_a_stale_published_base_fails",
-    "p50_seconds": 0.205666
-  },
-  {
-    "id": "tests/unit/scripts/test_corpus_drift.py::test_missing_published_results_tree_exits_two",
-    "p50_seconds": 0.075061
-  },
-  {
-    "id": "tests/unit/scripts/test_corpus_drift.py::test_pr_not_created_by_the_sync_workflow_is_ignored[override1]",
-    "p50_seconds": 0.172488
-  },
-  {
-    "id": "tests/unit/scripts/test_corpus_drift.py::test_published_only_paths_are_a_notice_not_a_failure",
-    "p50_seconds": 0.114792
-  },
-  {
-    "id": "tests/unit/scripts/test_corpus_drift.py::test_second_mirror_pr_can_cover_when_the_first_does_not",
-    "p50_seconds": 0.2115
-  },
-  {
-    "id": "tests/unit/scripts/test_corpus_drift.py::test_status_under_another_context_does_not_count",
-    "p50_seconds": 0.184518
-  },
-  {
-    "id": "tests/unit/scripts/test_corpus_drift.py::test_superseding_mirror_does_not_reset_the_clock",
-    "p50_seconds": 0.19154
-  },
-  {
-    "id": "tests/unit/scripts/test_corpus_drift_canary.py::test_canary_mixed_drift_does_not_recommend_wipe_based_full_mirror",
-    "p50_seconds": 0.02627
-  },
-  {
     "id": "tests/unit/scripts/test_corpus_empty_evidence.py::test_malformed_exemptions_are_rejected[document1]",
     "p50_seconds": 0.038793
   },
@@ -21344,10 +21312,6 @@
     "p50_seconds": 0.064001
   },
   {
-    "id": "tests/unit/workflows/test_published_results_base_ci.py::test_published_results_base_mirror_stays_a_corpus_check_not_develops_matrix",
-    "p50_seconds": 0.055734
-  },
-  {
     "id": "tests/unit/workflows/test_release_v2_probe.py::test_a_failing_gate_stops_the_probe_before_the_dry_run[install-matrix]",
     "p50_seconds": 0.140684
   },
@@ -21546,22 +21510,6 @@
   {
     "id": "tests/unit/workflows/test_validate_submission_vendor_gate.py::test_vendor_gate_fails_the_pr",
     "p50_seconds": 0.058051
-  },
-  {
-    "id": "tests/unit/workflows/test_validate_submission_vendor_gate.py::test_vendor_waiver_rejects_untrusted_mirror_shapes[false-develop-auto/results-mirror-deadbeef-github-actions[bot]]",
-    "p50_seconds": 0.065027
-  },
-  {
-    "id": "tests/unit/workflows/test_validate_submission_vendor_gate.py::test_workflow_targets_published_results_submission_prs",
-    "p50_seconds": 0.062143
-  },
-  {
-    "id": "tests/unit/workflows/test_validate_submission_workflow_guard_mirror.py::test_guard_step_still_covers_all_six_files",
-    "p50_seconds": 0.0595
-  },
-  {
-    "id": "tests/unit/workflows/test_validate_submission_workflow_guard_mirror.py::test_untrusted_shapes_touching_guarded_files_are_still_rejected[wrong-base]",
-    "p50_seconds": 0.0625
   },
   {
     "id": "tests/unit/workflows/test_workflow_context_availability.py::TestGuardDetectsTheRegression::test_does_not_flag_legitimate_job_conditions[github.ref == 'refs/heads/develop']",

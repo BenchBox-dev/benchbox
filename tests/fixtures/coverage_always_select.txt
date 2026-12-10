@@ -189,7 +189,6 @@ tests/unit/test_self_binding_detector.py
 tests/unit/test_session_isolation.py
 tests/unit/test_sqlglot_generator_nightly_contract.py
 tests/unit/test_standardized_test_commands.py
-tests/unit/test_sync_results_workflow.py
 tests/unit/test_vm_admission_sizing.py
 tests/unit/test_worktree_identity.py
 tests/unit/test_xdist_safety.py

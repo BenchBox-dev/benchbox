@@ -17332,42 +17332,6 @@
     "p50_seconds": 0.243393
   },
   {
-    "id": "tests/unit/scripts/test_corpus_drift.py::test_canary_profile_keeps_its_failure_text",
-    "p50_seconds": 0.122824
-  },
-  {
-    "id": "tests/unit/scripts/test_corpus_drift.py::test_failing_or_missing_validate_status_fails[pending]",
-    "p50_seconds": 0.172083
-  },
-  {
-    "id": "tests/unit/scripts/test_corpus_drift.py::test_lookup_error_fails_closed",
-    "p50_seconds": 0.160131
-  },
-  {
-    "id": "tests/unit/scripts/test_corpus_drift.py::test_no_drift_passes_without_github_lookup[canary]",
-    "p50_seconds": 0.093919
-  },
-  {
-    "id": "tests/unit/scripts/test_corpus_drift.py::test_no_open_mirror_pr_fails",
-    "p50_seconds": 0.124523
-  },
-  {
-    "id": "tests/unit/scripts/test_corpus_drift.py::test_pr_not_created_by_the_sync_workflow_is_ignored[override2]",
-    "p50_seconds": 0.159362
-  },
-  {
-    "id": "tests/unit/scripts/test_corpus_drift.py::test_pr_not_created_by_the_sync_workflow_is_ignored[override4]",
-    "p50_seconds": 0.158
-  },
-  {
-    "id": "tests/unit/scripts/test_corpus_drift_canary.py::test_classifier_in_sync_when_trees_match",
-    "p50_seconds": 0.086929
-  },
-  {
-    "id": "tests/unit/scripts/test_corpus_drift_canary.py::test_script_diff_filters_and_messages_are_direction_aware",
-    "p50_seconds": 0.024583
-  },
-  {
     "id": "tests/unit/scripts/test_corpus_empty_evidence.py::test_categories_reconcile_with_the_denominators",
     "p50_seconds": 0.037792
   },
@@ -17654,18 +17618,6 @@
   {
     "id": "tests/unit/scripts/test_migrate_clickhouse_labels.py::test_migrate_rewrites_label_slug_and_sidecar",
     "p50_seconds": 0.037
-  },
-  {
-    "id": "tests/unit/scripts/test_mirror_partial_validation_policy.py::test_community_validate_submission_defaults_strict",
-    "p50_seconds": 0.054099
-  },
-  {
-    "id": "tests/unit/scripts/test_mirror_partial_validation_policy.py::test_partial_waiver_rejects_untrusted_mirror_shapes[false-develop-auto/results-mirror-deadbeef-github-actions[bot]]",
-    "p50_seconds": 0.058845
-  },
-  {
-    "id": "tests/unit/scripts/test_mirror_partial_validation_policy.py::test_partial_waiver_rejects_untrusted_mirror_shapes[false-published-results-auto/results-mirror-deadbeef-maintainer]",
-    "p50_seconds": 0.057205
   },
   {
     "id": "tests/unit/scripts/test_path_filter_decision.py::test_dependency_audit_inventory_runs_code_ci",
@@ -21180,18 +21132,6 @@
     "p50_seconds": 0.061439
   },
   {
-    "id": "tests/unit/workflows/test_published_results_base_ci.py::test_published_results_base_mirror_pr_status_condition_matches_pr_creation",
-    "p50_seconds": 0.084
-  },
-  {
-    "id": "tests/unit/workflows/test_published_results_base_ci.py::test_published_results_base_mirror_run_is_red_unless_validation_passed",
-    "p50_seconds": 0.057852
-  },
-  {
-    "id": "tests/unit/workflows/test_published_results_base_ci.py::test_submission_self_green_guard_covers_shared_query_status_policy",
-    "p50_seconds": 0.0595
-  },
-  {
     "id": "tests/unit/workflows/test_release_v2_probe.py::test_every_probe_variant_reaches_the_dry_run_with_real_jobs_and_never_the_real_publish[test-pypi-false-fallback]",
     "p50_seconds": 0.142666
   },
@@ -21442,10 +21382,6 @@
   {
     "id": "tests/unit/workflows/test_validate_submission_override_approval.py::test_no_change_message_covers_associated_case",
     "p50_seconds": 0.057982
-  },
-  {
-    "id": "tests/unit/workflows/test_validate_submission_workflow_guard_mirror.py::test_untrusted_shapes_touching_guarded_files_are_still_rejected[fork-pr]",
-    "p50_seconds": 0.063258
   },
   {
     "id": "tests/unit/workflows/test_workflow_context_availability.py::TestGuardDetectsTheRegression::test_flags_each_forbidden_context[matrix['os'] == 'ubuntu-latest']",

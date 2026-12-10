@@ -34,7 +34,6 @@ CHECK_STEPS = {
         "results-install",
         "results-inventory",
         "results-corpus",
-        "results-mirror-parity",
         "results-tests",
     ],
     "example-validation": ["docs-python", "docs-install", "docs-validate", "docs-urls", "docs-generate"],

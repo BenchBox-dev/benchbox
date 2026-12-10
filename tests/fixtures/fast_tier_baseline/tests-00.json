@@ -18004,18 +18004,6 @@
     "p50_seconds": 0.044049
   },
   {
-    "id": "tests/unit/scripts/test_corpus_drift.py::test_nightly_profile_keeps_its_notice_and_failure_text",
-    "p50_seconds": 0.126396
-  },
-  {
-    "id": "tests/unit/scripts/test_corpus_drift.py::test_unfetchable_mirror_head_fails_closed",
-    "p50_seconds": 0.131916
-  },
-  {
-    "id": "tests/unit/scripts/test_corpus_drift_canary.py::test_workflow_is_scheduled_and_report_only",
-    "p50_seconds": 0.040463
-  },
-  {
     "id": "tests/unit/scripts/test_corpus_empty_evidence.py::test_exempted_query_and_wildcard_are_reported_as_exempt",
     "p50_seconds": 0.037592
   },
@@ -18326,14 +18314,6 @@
   {
     "id": "tests/unit/scripts/test_migrate_clickhouse_labels.py::test_discovers_nested_bundles",
     "p50_seconds": 0.037976
-  },
-  {
-    "id": "tests/unit/scripts/test_mirror_partial_validation_policy.py::test_partial_waiver_binds_to_published_results_base",
-    "p50_seconds": 0.052503
-  },
-  {
-    "id": "tests/unit/scripts/test_mirror_partial_validation_policy.py::test_partial_waiver_rejects_untrusted_mirror_shapes[true-published-results-auto/results-mirror-deadbeef-github-actions[bot]]",
-    "p50_seconds": 0.06147
   },
   {
     "id": "tests/unit/scripts/test_path_filter_decision.py::test_classify_does_not_treat_deleted_code_as_safe",
@@ -21748,18 +21728,6 @@
     "p50_seconds": 0.034
   },
   {
-    "id": "tests/unit/workflows/test_published_results_base_ci.py::test_published_results_base_and_pr_validation_share_trusted_partial_policy",
-    "p50_seconds": 0.0865
-  },
-  {
-    "id": "tests/unit/workflows/test_published_results_base_ci.py::test_published_results_base_mirror_pr_reports_a_commit_status",
-    "p50_seconds": 0.0845
-  },
-  {
-    "id": "tests/unit/workflows/test_published_results_base_ci.py::test_published_results_base_mirror_pr_status_reflects_real_validation",
-    "p50_seconds": 0.084172
-  },
-  {
     "id": "tests/unit/workflows/test_release_v2_probe.py::test_the_concurrency_group_keeps_a_probe_apart_from_a_release_of_any_tag",
     "p50_seconds": 0.136411
   },
@@ -21974,14 +21942,6 @@
   {
     "id": "tests/unit/workflows/test_validate_submission_trusted_checkout.py::test_shas_resolved_via_event_and_fetch_head_fallback",
     "p50_seconds": 0.03
-  },
-  {
-    "id": "tests/unit/workflows/test_validate_submission_vendor_gate.py::test_vendor_waiver_rejects_untrusted_mirror_shapes[false-published-results-auto/results-mirror-deadbeef-maintainer]",
-    "p50_seconds": 0.062822
-  },
-  {
-    "id": "tests/unit/workflows/test_validate_submission_workflow_guard_mirror.py::test_guard_step_binds_the_same_trust_signals_as_the_vendor_gate",
-    "p50_seconds": 0.060525
   },
   {
     "id": "tests/unit/workflows/test_windows_fast_workflow.py::test_windows_fast_workflow_checks_out_the_optional_ref_without_persisting_credentials",
