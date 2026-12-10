@@ -34998,12 +34998,17 @@
       "title": "Data lake query support (S3 Parquet/Iceberg reads via pg_duckdb)"
     },
     "data-pr-metadata-only-review-all-producers-20261210": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-11T15:38:12Z",
+        "generation": "b9248400b94d4cabaad29c3b12316054",
+        "renewals": 0,
+        "worker": "DataReviewPolicy"
+      },
       "needs": [
         "seed-review-rerun-on-results-data-success-20261210"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Metadata-only review for every add-only data PR, with verified provenance labels"
     },
     "database-management-boundaries": {
