@@ -10,6 +10,7 @@ from benchbox.core.schemas import DatabaseConfig
 from benchbox.platforms.clickhouse import ClickHouseAdapter
 from benchbox.platforms.duckdb import DuckDBAdapter
 from benchbox.utils.output_path import normalize_output_root
+from tests.utilities.optional_engines import chdb_skip_reason, chdb_usable
 
 pytestmark = [
     pytest.mark.unit,
@@ -71,6 +72,7 @@ def test_a_cloud_output_does_not_redirect_local_databases(tmp_path: Path) -> Non
     assert "output_dir" not in platform_config
 
 
+@pytest.mark.skipif(not chdb_usable(), reason=chdb_skip_reason() or "chDB is usable")
 @pytest.mark.parametrize("with_output", [False, True], ids=["shared-root", "explicit-output"])
 def test_chdb_local_follows_the_same_database_location_rule(
     tmp_path: Path, shared_root: Path, with_output: bool
