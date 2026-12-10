@@ -82,9 +82,12 @@ BenchBox keeps the consumer side:
   `success` on that commit or, when it has none, on the head of its merged pull
   request, and only when that pull request head's git tree sha equals the locked commit's
   tree sha (`GET /git/commits/{sha}` -> `tree.sha` for both); a head whose tree differs is
-  refused. This keeps Theseus's own deterministic suite gating every promotion,
-  since BenchBox no longer runs it. A byte-identity test compares the installed
-  `theseus_reviewer/soundness_paths.py` with the vendored matcher and the lock hash.
+  refused. It requests each required check by name (`check_name`), because review
+  workflows add many check runs to every Theseus commit and an unfiltered first page
+  of 100 can miss the required ones. This keeps Theseus's own deterministic suite
+  gating every promotion, since BenchBox no longer runs it. A byte-identity test
+  compares the installed `theseus_reviewer/soundness_paths.py` with the vendored
+  matcher and the lock hash.
 - Policy and manifests (`.github/review.yml` with its `consumer:` and
   `promotion:` sections, `.github/review-omp-config.yml`, `.github/soundness-paths.txt`,
   `.github/inert-paths.txt`), the thin caller workflows `review-verdict.yml`,
