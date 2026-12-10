@@ -238,3 +238,14 @@ def test_the_registered_profile_records_the_decorrelation_it_applied_to_the_appe
     appendix = load_appendix_sql("audit", profile=TPCDI_PROFILE)
     assert appendix.modifications == TPCDI_PROFILE.appendix_modifications
     assert "aggregate_correlated_scalar_subqueries" in appendix.modifications
+
+
+def test_the_registered_profiles_rendered_audit_executes_on_an_initialized_warehouse():
+    datafusion = pytest.importorskip("datafusion")
+    connection = DataFusionConnectionCompat(datafusion.SessionContext())
+    runtime = TPCDIRuntime(TPCDI_PROFILE, DataFusionAdapter().tpcdi_hooks())
+    run_initialization(connection, runtime=runtime)
+    appendix = load_appendix_sql("audit", profile=TPCDI_PROFILE)
+    assert appendix.modifications[-1] == "decorrelate_aggregate_scalar_subqueries"
+    for statement in appendix.statements():
+        runtime.hooks.execute(connection, statement).fetchall()

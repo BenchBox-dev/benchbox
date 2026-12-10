@@ -319,6 +319,7 @@
   "tpcdi_audit": {
     "approved_modifications": [
       "aggregate_correlated_scalar_subqueries",
+      "decorrelate_aggregate_scalar_subqueries",
       "flag_comparisons_to_boolean",
       "lowercase_identifiers"
     ],

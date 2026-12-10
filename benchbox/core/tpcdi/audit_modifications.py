@@ -46,6 +46,12 @@ AUDIT_MODIFICATIONS: Mapping[str, AuditModification] = {
             arguments=dict,
         ),
         AuditModification(
+            id="decorrelate_aggregate_scalar_subqueries",
+            rewrite="decorrelate_aggregate_scalar_subqueries",
+            description="Rewrite aggregate correlated scalar subqueries as joins where the platform cannot plan them",
+            arguments=dict,
+        ),
+        AuditModification(
             id="lowercase_identifiers",
             rewrite="lowercase_identifiers",
             description="Lowercase identifiers where the platform's names are case-sensitive",

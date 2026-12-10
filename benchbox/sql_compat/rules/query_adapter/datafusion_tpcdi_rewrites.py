@@ -26,5 +26,9 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
             },
         ),
     ),
-    appendix_modifications=("flag_comparisons_to_boolean", "aggregate_correlated_scalar_subqueries"),
+    appendix_modifications=(
+        "flag_comparisons_to_boolean",
+        "aggregate_correlated_scalar_subqueries",
+        "decorrelate_aggregate_scalar_subqueries",
+    ),
 )
