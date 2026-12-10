@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "The owner records one option; any implementation passes local and hosted review without an open High finding."
+  ],
+  "context": "Draft branch feat/seed-dispatch-intake, commit b2cdd9a2f5, worktree ~/Developer/worktrees/BenchBox.wt-feat-seed-dispatch-intake; not pushed. It adds dispatch admission, the single-run rule and a not_selected status for unselected cells.",
+  "description": "Develop (#4900) lets a seed PR skip reading added bundles only when verify-seed-intake.yml matched them with a scheduled seed-corpus.yml run. A manual dispatch, for example of one benchmark, does not qualify. Admitting dispatch makes the producer repeatable. The draft rule 'the only seed-corpus run at its commit' was refused by local review: c1-D1 (High) deletion of earlier runs or waiting for develop to move lets a maintainer choose the run whose numbers they like; c1-D2 (Medium) the docs claimed otherwise. Options: verify dispatched runs but review their PRs in full; harden with run-number gap detection and newest-run-since-last-intake; or keep schedule only. The owner chose to take no action for now (2026-12-10).",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1b1a98ae0e45d278774b61ee",
+      "at": "2026-12-10T14:11:40Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "00ca6f7503b94cd0aebd733bbe8b35f5",
+      "session_id": "f59c1f3659d14dc59ffc9efb470d1aa8"
+    }
+  ]
+}
