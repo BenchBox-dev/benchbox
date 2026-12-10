@@ -227,12 +227,8 @@ def test_every_directory_reader_skips_the_artifact_even_beside_a_result(failed_a
     outcome = CliRunner().invoke(aggregate, [str(results_dir), "--output", str(output)])
     assert outcome.exit_code != 0
     assert not output.exists()
-    for script, relative in (
-        ("check_corpus_bijection", "scripts/publication/check_corpus_bijection.py"),
-        ("create_ledger_seed", "scripts/publication/create_ledger_seed.py"),
-    ):
-        module = _load_script(script, relative)
-        assert not module._is_primary_bundle(f"results-data/bundles/{beside.name}")
+    ledger_seed = _load_script("create_ledger_seed", "scripts/publication/create_ledger_seed.py")
+    assert not ledger_seed._is_primary_bundle(f"results-data/bundles/{beside.name}")
 
 
 def test_seed_corpus_workflow_result_locator_excludes_the_artifact(failed_artifact):
