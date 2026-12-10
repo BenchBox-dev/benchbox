@@ -159,6 +159,39 @@ def test_a_byte_identical_move_of_a_ci_bundle_and_its_manifest_needs_no_new_proo
     assert findings.claims_ci == [] and findings.unrecorded == []
 
 
+def test_a_ci_manifest_moved_beside_an_existing_bundle_is_still_a_ci_claim(tmp_path: Path) -> None:
+    old = "results-data/bundles/tpch_sf1_duckdb_sql_20261206_064641_a110d817"
+    repo, base = _repo(
+        tmp_path,
+        {f"{old}.manifest.json": _manifest("ci"), f"{BUNDLE}.json": '{"run": 2}\n'},
+    )
+    (repo / f"{old}.manifest.json").rename(repo / f"{BUNDLE}.manifest.json")
+    head = _commit(repo, "adopt an existing bundle")
+
+    assert guard.producer_findings(repo, base, head).claims_ci == [f"{BUNDLE}.manifest.json"]
+
+
+def test_a_ci_submission_manifest_moved_into_a_directory_is_still_a_ci_claim(tmp_path: Path) -> None:
+    name = "submission-manifest.json"
+    flat = f"results-data/bundles/{name}"
+    nested = f"results-data/bundles/tpch/duckdb/sf1.0/{name}"
+    repo, base = _repo(tmp_path, {flat: _manifest("ci"), f"{BUNDLE}.json": '{"run": 2}\n'})
+    (repo / nested).parent.mkdir(parents=True, exist_ok=True)
+    (repo / flat).rename(repo / nested)
+    head = _commit(repo, "move")
+
+    assert guard.producer_findings(repo, base, head).claims_ci == [nested]
+
+
+def test_a_manifest_added_as_a_symlink_is_refused(tmp_path: Path) -> None:
+    repo, base = _repo(tmp_path, {f"{BUNDLE}.json": '{"run": 2}\n', "elsewhere.manifest.json": _manifest("ci")})
+    link = repo / f"{BUNDLE}.manifest.json"
+    link.symlink_to(repo / "elsewhere.manifest.json")
+    head = _commit(repo, "link")
+
+    assert guard.producer_findings(repo, base, head).irregular == [f"{BUNDLE}.manifest.json"]
+
+
 def test_a_modified_manifest_that_claims_ci_is_reported_and_a_modified_manual_one_is_not(tmp_path: Path) -> None:
     other = _other("d440ab4a")
     repo, base = _repo(

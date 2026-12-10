@@ -41,6 +41,7 @@ PRODUCERS = ("ci", "manual")
 CI_PRODUCER = "ci"
 ZERO_BLOB = "0" * 40
 BLOB_BATCH = 25
+REGULAR_MODES = ("100644", "100755")
 
 
 @dataclass(frozen=True)
@@ -49,6 +50,7 @@ class Change:
     old_blob: str
     new_blob: str
     path: str
+    new_mode: str
 
 
 def is_primary_bundle(path: str) -> bool:
@@ -78,8 +80,8 @@ def changes(repo: Path, base: str, head: str) -> list[Change]:
     fields = listed.split("\0")
     parsed: list[Change] = []
     for header, path in zip(fields[0::2], fields[1::2]):
-        _, _, old_blob, new_blob, status = header.lstrip(":").split(" ")
-        parsed.append(Change(status[0], old_blob, new_blob, path))
+        _, new_mode, old_blob, new_blob, status = header.lstrip(":").split(" ")
+        parsed.append(Change(status[0], old_blob, new_blob, path, new_mode))
     return parsed
 
 
@@ -120,6 +122,7 @@ class Findings:
     unrecorded: list[str]
     claims_ci: list[str]
     added: list[str]
+    irregular: list[str]
 
 
 def _name(path: str) -> str:
@@ -137,20 +140,24 @@ def producer_findings(repo: Path, base: str, head: str) -> Findings:
         change.path: change for change in diff if change.status == "A" and is_primary_bundle(change.path)
     }
     fresh = [path for path, change in added_primaries.items() if not relocated(change)]
+    irregular = sorted(
+        change.path
+        for change in diff
+        if change.path.startswith(BUNDLES_PREFIX)
+        and change.status in ("A", "M", "T")
+        and change.new_mode not in REGULAR_MODES
+    )
 
     def relocated_manifest(change: Change) -> bool:
         if not relocated(change):
             return False
-        if _name(change.path) == SUBMISSION_MANIFEST:
-            directory = change.path.rpartition("/")[0]
-            return not any(path.rpartition("/")[0] == directory for path in fresh)
         sibling = added_primaries.get(change.path.removesuffix(MANIFEST_SUFFIX) + ".json")
-        return sibling is None or relocated(sibling)
+        return _name(change.path) != SUBMISSION_MANIFEST and sibling is not None and relocated(sibling)
 
     manifests = {
         change.path: change
         for change in diff
-        if change.status in ("A", "M") and is_bundle_manifest(change.path) and change.new_blob != ZERO_BLOB
+        if change.status in ("A", "M", "T") and is_bundle_manifest(change.path) and change.new_blob != ZERO_BLOB
     }
     producers = blob_producers(repo, [change.new_blob for change in manifests.values()])
     claims_ci = sorted(
@@ -165,7 +172,7 @@ def producer_findings(repo: Path, base: str, head: str) -> Findings:
             (sibling := manifests.get(manifest_path(path))) is not None and producers[sibling.new_blob] in PRODUCERS
         )
     )
-    return Findings(unrecorded, claims_ci, [change.path for change in diff if change.status == "A"])
+    return Findings(unrecorded, claims_ci, [change.path for change in diff if change.status == "A"], irregular)
 
 
 VERIFIER_WORKFLOW = ".github/workflows/verify-seed-intake.yml"
@@ -242,6 +249,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     found = producer_findings(Path.cwd(), args.base, args.head)
     left_unread = unread_additions(found.added, added_globs(policy, args.check))
     print(f"{len(left_unread)} added files are left unread by the review policy and attested by {args.check}.")
+    if found.irregular:
+        print("\n".join(found.irregular))
+        print(
+            "::error::These files under results-data/bundles are not regular files; links and submodules are refused."
+        )
+        return 1
     if found.unrecorded:
         print("\n".join(found.unrecorded))
         print(
