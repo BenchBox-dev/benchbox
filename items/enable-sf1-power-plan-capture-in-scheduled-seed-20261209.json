@@ -1,7 +1,7 @@
 {
   "acceptance": [
     "Measurement run id and per-sample numbers (3 paired on/off samples per cell) recorded on this item.",
-    "Each cell's verdict against median added wall <= 10%, companion <= 2,000,000 B and zero capture failures is recorded; failing cells stay off with a stated reason.",
+    "Each cell's verdict against median added wall <= 10%, companion <= 2,000,000 B and zero capture failures is recorded; a passing cell is enabled without asking; each miss, by any margin, is put to the owner through the choice dialog with its three samples, and the owner's answer is recorded and applied.",
     "Follow-up PR enabling only passing cells merged through normal review; verifier replay of a measurement companion passes."
   ],
   "context": "Owner decision 2026-12-09 (choice dialog): any cell that misses the gate (median added wall time over 10%, companion over 2,000,000 bytes, or any capture failure), by any margin, goes to the owner through the choice dialog with the three paired samples before a decision; it is not enabled, re-measured or dropped without that answer. Cells that pass enable without asking.\n\nMeasurement run 48540608032 (develop ad7a772796, after #4860), 3 paired samples per cell, workflow command includes --capture-plans --no-analyze-plans --plan-config scope:power.\n- TPC-H DuckDB SF 1: wall off [77.000, 77.155, 76.640] s, on [82.865, 77.397, 77.830] s; added per sample [7.62, 0.31, 1.55]%, median 1.55%; companion 1,543,490 B; 0 capture failures; 110 plans.\n- TPC-DS DuckDB SF 1: wall off [113.833, 116.047, 117.888] s, on [130.044, 121.886, 121.567] s; added per sample [14.24, 5.03, 3.12]%, median 5.03%; companion 13,501,625 B (raw_explain_omitted true); 11 capture failures; 927 plans.\nINVALID as a power-only measurement: both companions hold throughput entries despite scope:power (TPC-H keys power=22 throughput=88; TPC-DS power=103 throughput=824). The intake verifier would refuse these companions. No gate verdict is drawn and no cell is enabled; re-measure after plan-capture-scope-power-captures-throughput-20261210 is fixed. Artifacts: ~/Developer/benchmark_runs/measure-48540608032.\n\nOwner decisions 2026-12-10 (choice dialog, third round): (1) the origin label is a new bundle field `producer` with values `ci` (proven against a seed-corpus.yml run on develop, schedule or dispatch, any attempt) or `manual`; `result_source` (internal, community, vendor) is unchanged; the Explorer combines them: 'Produced by CI' (producer ci), 'Submitted by maintainer' (internal + manual), 'Community submission' (community), 'Vendor submission' (vendor), 'Origin not recorded' (producer absent, which covers every bundle accepted before the field existed); (2) a dispatch on develop may prove the review policy, the SF 1 seed-cell confirmation and the live plan-viewer links; the scheduled run still runs and is observed but is not required; (3) #4924 waits for the new data review policy and merges under it, with no interim exemption; (4) the CI-delay extraction signal holds when the median time from a code PR's CI start to its required checks finishing is at least 25% higher in weeks with three or more data merges than in weeks with none, for two consecutive months.",
@@ -44,6 +44,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "5b49096d571a4a60b7ccb352d8ff70bf",
+      "session_id": "7891106e25cb433f9eeb0eac4e06757a"
+    },
+    {
+      "actor": "coreclose",
+      "at": "2026-12-10T15:20:53Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f5c12a14ded14f5291fab3e397f98be8",
       "session_id": "7891106e25cb433f9eeb0eac4e06757a"
     }
   ]
