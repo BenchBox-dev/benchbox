@@ -423,14 +423,16 @@ sweep and health jobs. Steps:
    set to the head; a model SHIP on that review clears `review-gate` like any other
    review, so a fork PR no longer needs an owner stand-in. The sweep retries a fork only
    when a maintainer-requested review covers its current head. The owner accepted this
-   behaviour. `evidence.validated_additions` (Theseus 0.3.3) declares one entry,
+   behaviour. `evidence.validated_additions` (Theseus 0.3.4) declares one entry,
    `results-seed-bundles`: a pull request that only adds result bundles
    (`*_<8 hex>.json`) and their `.plans.json` files under
    `results-data/bundles/<benchmark>/<platform>/<scale>/`, for the seeded benchmarks
    `tpch`, `tpcds`, `tpcdi` and `ssb` only, and changes the corpus
    inventory, the compliance classes and `publication/ledger-seed.json` is reviewed on
    those three files, with the added bundle diffs left out of the brief and the status
-   reading "metadata reviewed · data attested by results-data, not read". The required
+   reading "metadata reviewed · data attested by results-data, not read", only when the
+   `results-data` Actions job succeeded for the exact head; with that job missing, pending or
+   failed the pull request gets an ordinary full review. The required
    `results-data` job attests them. Besides the structure and consistency checks
    (inventory, `validate_corpus.py`, mirror parity, results tests), it lists the added files
    the entry covers (`scripts/seed_addition_guard.py`, counting a renamed-in file as added)
