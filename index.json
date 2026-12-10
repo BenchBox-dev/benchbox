@@ -19814,9 +19814,9 @@
         "tpcdi-20-platform-clickhouse-local-20261120",
         "tpcdi-21-platform-postgresql-20261120"
       ],
-      "owner": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566",
-      "owner_epoch": 1,
-      "owner_generation": "ddea7d4215391f75ed1cf7a5c2644a01",
+      "owner": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f3b81ba96a07287f8c114f4c",
+      "owner_epoch": 2,
+      "owner_generation": "9ab0be363c1f456280ce4b977a5a19df",
       "project_id": "tpcdi-correction-plan-20261120",
       "recoveries": [
         {
@@ -19828,6 +19828,16 @@
           "previous_owner": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0291758b28734f2438aa84c6",
           "reason": "The previous leader was this task before the required tracker runtime restart. Its tracker worker and eval kernel are gone; the registered integration checkout and head are unchanged.",
           "session_id": "c99c0b620db9457d9f3654433ed3d80b"
+        },
+        {
+          "at": "2026-12-10T11:35:30Z",
+          "client": "omp-coding-agent",
+          "epoch": 2,
+          "new_owner": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f3b81ba96a07287f8c114f4c",
+          "op_id": "f5c70586ff024da4a597b8cdfc11ace0",
+          "previous_owner": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566",
+          "reason": "The previous leader was this task before an OMP process restart; its tracker worker 72196cb0 is gone and cannot resume. The registered integration checkout and head ff7830a8c3 are unchanged.",
+          "session_id": "2b78068b513d465a8fea2af957c8aa83"
         }
       ],
       "repository": "https://github.com/BenchBox-dev/BenchBox.git",
