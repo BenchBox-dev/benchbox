@@ -220,3 +220,9 @@ def test_run_flags_carry_the_scope_and_restore_it() -> None:
 
     assert adapter.plan_capture_scope == "power"
     assert snapshot["plan_capture_scope"] == "all"
+    PlatformAdapter._restore_strict_and_scope(adapter, snapshot)
+    assert adapter.plan_capture_scope == "all"
+
+    adapter.plan_capture_scope = "power"
+    PlatformAdapter._apply_run_plan_flags(adapter, {"capture_plans": True, "plan_capture_scope": None})
+    assert adapter.plan_capture_scope == "power"
