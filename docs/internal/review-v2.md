@@ -440,7 +440,8 @@ sweep and health jobs. Steps:
    scheduled `seed-corpus.yml` run; it waits up to 15 minutes for that run. So only a
    scheduled seed intake branch can add such files. The one exception is an owner submission: when every unread added file is a result bundle under
    `results-data/bundles/` whose `.manifest.json` sidecar is added beside it and declares
-   `result_source: internal` for that bundle (staged with `stage_seed_corpus_bundle.py --internal-manifest`),
+   `result_source: internal` and `submitted_by: maintainer` for that bundle, on a pull request whose head branch lives in
+   this repository rather than a fork (staged with `stage_seed_corpus_bundle.py --internal-manifest`),
    the guard instead runs the base commit's `validate_submission.py --require-manifest` on each bundle with its
    manifest and passes only if that succeeds. Any other unread addition (a `.plans.json`, a bundle without a
    matching internal manifest) still needs the scheduled seed verification. The check proves where the files came

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import tarfile
@@ -86,6 +87,7 @@ def declares_internal_source(bundle: str, manifest: bytes) -> bool:
     return (
         isinstance(declared, dict)
         and declared.get("result_source") == "internal"
+        and declared.get("submitted_by") == "maintainer"
         and declared.get("bundle_file") == Path(bundle).name
     )
 
@@ -215,7 +217,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     print("\n".join(unread))
     owner_bundles = owner_submission_bundles(unread, added)
-    internal = None if owner_bundles is None else internal_submission_files(repo, args.head, owner_bundles)
+    same_repository = os.environ.get("HEAD_REPOSITORY", "").lower() == args.repository.lower()
+    internal = (
+        internal_submission_files(repo, args.head, owner_bundles)
+        if owner_bundles is not None and same_repository
+        else None
+    )
     if internal is not None:
         if base_validator(repo, args.base)(internal):
             print("Every added file is an internally staged bundle that passed validation against its manifest.")

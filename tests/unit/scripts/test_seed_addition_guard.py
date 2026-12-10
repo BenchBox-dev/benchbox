@@ -177,6 +177,7 @@ def _owner_submission(
     plans: bool = False,
     scheduled_verified: bool = False,
     validator_accepts: bool = True,
+    head_repository: str = REPO,
 ) -> tuple[int, list[dict[str, bytes]]]:
     _git(tmp_path, "init", "-q")
     (tmp_path / "README").write_text("x\n", encoding="utf-8")
@@ -204,6 +205,7 @@ def _owner_submission(
         return validator_accepts
 
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("HEAD_REPOSITORY", head_repository)
     monkeypatch.setattr(guard, "base_validator", lambda *_: validate)
     monkeypatch.setattr(guard, "await_verifier", lambda *_: scheduled_verified)
     argv = ["--policy", str(policy), "--check", "results-data", "--base", base, "--head", head, "--repository", REPO]
@@ -271,6 +273,21 @@ def test_a_bundle_beside_another_unread_file_is_refused(tmp_path: Path, monkeypa
 
     assert code == 1
     assert validated == []
+
+
+def test_a_fork_head_or_a_manifest_not_submitted_by_a_maintainer_gets_no_exemption(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    code, validated = _owner_submission(
+        tmp_path, monkeypatch, manifest=_internal_manifest(), head_repository="fork/BenchBox"
+    )
+    assert (code, validated) == (1, [])
+
+    (tmp_path / "b").mkdir()
+    code, validated = _owner_submission(
+        tmp_path / "b", monkeypatch, manifest=_internal_manifest(submitted_by="community")
+    )
+    assert (code, validated) == (1, [])
 
 
 def test_the_scheduled_path_still_accepts_a_verified_branch_without_validating_a_manifest(
