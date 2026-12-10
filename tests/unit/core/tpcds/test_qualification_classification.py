@@ -335,6 +335,81 @@ def test_summary_fails_when_an_engine_produced_no_results(tmp_path):
     assert report["engines"]["pandas"]["statements"] == 0
 
 
+def test_summary_fails_when_engine_result_reports_failure_or_incomplete_statements(tmp_path, capsys):
+    for engine in ("polars", "datafusion"):
+        lines = [json.dumps({"event": "query_result", "query": query, **_record()}) for query in library.STATEMENTS]
+        (tmp_path / f"{engine}.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    pandas_lines = [
+        json.dumps({"event": "query_result", "query": query, **_record()}) for query in library.STATEMENTS[:5]
+    ] + [json.dumps({"event": "memory_limit", "status": "error", "rss_bytes": 6547615744})]
+    (tmp_path / "pandas.jsonl").write_text("\n".join(pandas_lines) + "\n", encoding="utf-8")
+    summary_lines = [
+        json.dumps(
+            {"event": "engine_result", "engine": "polars", "status": "match", "completed": len(library.STATEMENTS)}
+        ),
+        json.dumps({"event": "engine_result", "engine": "pandas", "status": "failure", "completed": 5}),
+        json.dumps(
+            {"event": "engine_result", "engine": "datafusion", "status": "match", "completed": len(library.STATEMENTS)}
+        ),
+    ]
+    (tmp_path / "summary.jsonl").write_text("\n".join(summary_lines) + "\n", encoding="utf-8")
+    json_out = tmp_path / "report.json"
+
+    assert summary.main([str(tmp_path), "--json", str(json_out)]) == 0
+    rendered = capsys.readouterr().out
+    report = json.loads(json_out.read_text(encoding="utf-8"))
+    assert report["gate"] == "fail"
+    assert (
+        report["engines"]["pandas"]["engine_failure"]
+        == f"engine_result failure (5/{len(library.STATEMENTS)} statements)"
+    )
+    assert report["engines"]["polars"]["engine_failure"] is None
+    assert "## TPC-DS SF 1 qualification: FAIL" in rendered
+    assert f"- pandas: engine_result failure (5/{len(library.STATEMENTS)} statements)" in rendered
+
+    incomplete_lines = [
+        json.dumps(
+            {"event": "engine_result", "engine": "polars", "status": "match", "completed": len(library.STATEMENTS)}
+        ),
+        json.dumps({"event": "engine_result", "engine": "pandas", "status": "match", "completed": 5}),
+        json.dumps(
+            {"event": "engine_result", "engine": "datafusion", "status": "match", "completed": len(library.STATEMENTS)}
+        ),
+    ]
+    (tmp_path / "summary.jsonl").write_text("\n".join(incomplete_lines) + "\n", encoding="utf-8")
+    incomplete_report = summary.build_report(summary.load_results(tmp_path), summary.load_engine_results(tmp_path))
+    assert incomplete_report["gate"] == "fail"
+    assert (
+        incomplete_report["engines"]["pandas"]["engine_failure"]
+        == f"incomplete (5/{len(library.STATEMENTS)} statements)"
+    )
+
+    missing_lines = [
+        json.dumps(
+            {"event": "engine_result", "engine": "polars", "status": "match", "completed": len(library.STATEMENTS)}
+        ),
+        json.dumps(
+            {"event": "engine_result", "engine": "datafusion", "status": "match", "completed": len(library.STATEMENTS)}
+        ),
+    ]
+    (tmp_path / "summary.jsonl").write_text("\n".join(missing_lines) + "\n", encoding="utf-8")
+    missing_report = summary.build_report(summary.load_results(tmp_path), summary.load_engine_results(tmp_path))
+    assert missing_report["gate"] == "fail"
+    assert missing_report["engines"]["pandas"]["engine_failure"] == "missing engine_result"
+
+    (tmp_path / "summary.jsonl").unlink()
+    absent_json = tmp_path / "absent.json"
+    assert summary.main([str(tmp_path), "--json", str(absent_json)]) == 0
+    absent_rendered = capsys.readouterr().out
+    absent_report = json.loads(absent_json.read_text(encoding="utf-8"))
+    assert absent_report["gate"] == "fail"
+    assert all(
+        absent_report["engines"][engine]["engine_failure"] == "missing engine_result" for engine in summary.ENGINES
+    )
+    assert "## TPC-DS SF 1 qualification: FAIL" in absent_rendered
+    assert "- polars: missing engine_result" in absent_rendered
+
+
 def _worker_job(tmp_path, monkeypatch, official_rows, store_returns):
     import polars as pl
 

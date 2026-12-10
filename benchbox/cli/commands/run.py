@@ -28,7 +28,6 @@ from benchbox.cli.composite_params import (
     PlanCaptureConfig,
     TableFormatConfig,
     ValidationConfig,
-    reject_unsupported_plan_scope,
 )
 from benchbox.cli.database import DatabaseManager
 from benchbox.cli.exceptions import (
@@ -552,7 +551,6 @@ def _strict_translation_config_entry(s: types.SimpleNamespace) -> dict[str, Any]
 
 def _plan_capture_override_entries(s: types.SimpleNamespace) -> dict[str, Any]:
     scope = getattr(s, "plan_capture_scope", PLAN_CAPTURE_SCOPE_ALL)
-    reject_unsupported_plan_scope(scope, s.resolved_mode, s.capture_plans)
     return {
         "capture_plans": s.capture_plans,
         "strict_plan_capture": s.strict_plan_capture,
@@ -1094,6 +1092,7 @@ def _build_benchmark_config(
         capture_plans=s.capture_plans,
         analyze_plans=s.analyze_plans,
         strict_plan_capture=s.strict_plan_capture,
+        plan_capture_scope=getattr(s, "plan_capture_scope", PLAN_CAPTURE_SCOPE_ALL),
         stats_reset=s.stats_reset,
         stats_per_table_timing=s.stats_per_table_timing,
         official=s.official,
@@ -1762,8 +1761,10 @@ def _data_or_load_handle_result(
     "--output",
     type=str,
     help=(
-        "Directory for generated data and databases; works for local paths and is how a run with its own "
-        "BENCHBOX_OUTPUT_DIR reuses shared generated data. Required for cloud platforms (s3://, gs://, abfss://, "
+        "Directory for generated data and local database files; works for local paths and is how a run with its own "
+        "BENCHBOX_OUTPUT_DIR reuses shared generated data. Without --output, local database files go to the shared "
+        "databases directory under $BENCHBOX_OUTPUT_DIR (default benchmark_runs) and later runs reuse them. "
+        "Required for cloud platforms (s3://, gs://, abfss://, "
         "dbfs:/Volumes/). Result JSON is not written here: it goes to $BENCHBOX_RESULTS_DIR when set, "
         "else $BENCHBOX_OUTPUT_DIR/results, else the default benchmark_runs/results directory. "
         "The absolute result path is printed when the run finishes."
@@ -2233,7 +2234,11 @@ def run(
         acknowledge_billable_platform=acknowledge_billable_platform,
         datagen_backend=datagen_backend,
     )
-    with run_time_limit.preserved_environment(DATA_ORGANIZATION_ENV), replay_quiet_output_on_failure(bool(s.quiet)):
+    with (
+        run_time_limit.preserved_environment(DATA_ORGANIZATION_ENV),
+        run_time_limit.preserved_environment("BENCHBOX_NON_INTERACTIVE"),
+        replay_quiet_output_on_failure(bool(s.quiet)),
+    ):
         try:
             _prepare_run_state(s)
 

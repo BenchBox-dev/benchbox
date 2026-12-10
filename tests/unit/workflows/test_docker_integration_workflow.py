@@ -45,6 +45,14 @@ def test_all_service_jobs_including_postgres17_and_schedule_report_are_present()
     assert "timeout:${job}" in jobs["report"]["steps"][0]["run"]
     assert jobs["mirror-postgres17"]["with"]["images"] == '["postgres17"]'
     assert "mirror-postgres17" in jobs["postgres17"]["needs"]
+    ci_workflow = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
+    nightly_workflow = yaml.safe_load(
+        (REPO_ROOT / ".github" / "workflows" / "nightly-v2.yml").read_text(encoding="utf-8")
+    )
+    expected_pg17 = ci_workflow["jobs"]["sql-execution-evidence"]["services"]["postgres"]["image"]
+    assert expected_pg17 == nightly_workflow["jobs"]["sql-execution-gate-obt"]["services"]["postgres"]["image"]
+    assert re.fullmatch(r"ghcr\.io/benchbox-dev/postgres:17@sha256:[0-9a-f]{64}", expected_pg17)
+    assert jobs["postgres17"]["env"]["POSTGRES_IMAGE"] == expected_pg17
 
 
 def test_dispatch_input_validated_with_exact_tokens() -> None:
