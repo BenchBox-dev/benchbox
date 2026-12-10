@@ -21,6 +21,7 @@ from benchbox.core.schemas import MIN_THROUGHPUT_STREAMS
 from benchbox.core.tpc_spec import min_streams_for_scale
 from benchbox.core.tpcdi.appendix import load_appendix_sql
 from benchbox.core.tpcdi.audit import APPROVED_AUDIT_MODIFICATIONS, audit_inventory
+from benchbox.core.tpcdi.platform_profile import profile_for
 from benchbox.core.tpcdi.reference_counts import REFERENCE_SOURCES
 from benchbox.core.tpcdi.result_block import _etl_evidence
 from benchbox.core.tpcdi.sources.digen import NATIVE_PROVIDER, PROVIDER as DIGEN_PROVIDER
@@ -86,7 +87,7 @@ def build_data() -> dict[str, Any]:
             "substitutions": [asdict(step) for step in audit_appendix.pre_steps],
             "tests": audit_inventory(),
         },
-        "tpcdi_etl": _etl_evidence(),
+        "tpcdi_etl": _etl_evidence(profile_for("duckdb")),
         "tpcdi_source": {
             "providers": [DIGEN_PROVIDER, NATIVE_PROVIDER],
             "references": {

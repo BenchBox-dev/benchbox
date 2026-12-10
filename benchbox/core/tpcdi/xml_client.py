@@ -7,8 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from benchbox._vendor import sqlglot
-from benchbox.utils.dialect_utils import sql_expressions
+from benchbox.utils.dialect_utils import parse_sql_statements, sql_expressions
 
 SOURCE_DIALECT = "duckdb"
 TEXT_FUNCTION = "xml_extract_text"
@@ -78,7 +77,7 @@ def compile_selector(path: str) -> Selector:
 
 def field_spec(sql: str) -> XmlFieldSpec:
     exp = sql_expressions()
-    tree = sqlglot.parse_one(sql, read=SOURCE_DIALECT)
+    tree = parse_sql_statements(sql, SOURCE_DIALECT)[0]
     elements = [
         call
         for call in tree.find_all(exp.Anonymous)

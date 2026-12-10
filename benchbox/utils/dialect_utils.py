@@ -831,6 +831,12 @@ def sql_expressions():
     return exp
 
 
+def parse_sql_statements(sql: str, dialect: str) -> list[Any]:
+    from benchbox._vendor import sqlglot
+
+    return [statement for statement in sqlglot.parse(sql, read=resolve_sql_dialect(dialect)) if statement is not None]
+
+
 def rewrite_sql_tree(
     sql: str,
     dialect: str,

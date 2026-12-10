@@ -3,11 +3,10 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
-from benchbox._vendor import sqlglot
 from benchbox.core.tpcdi.etl.render import SOURCE_DIALECT, execute_statements, render_sql
 from benchbox.core.tpcdi.hooks import TPCDIRuntime
 from benchbox.core.tpcdi.platform_profile import APPLY_SHADOW_SWAP, APPLY_TRANSACTION
-from benchbox.utils.dialect_utils import sql_expressions
+from benchbox.utils.dialect_utils import parse_sql_statements, sql_expressions
 
 TRANSACTION_BEGIN = "BEGIN TRANSACTION"
 TRANSACTION_COMMIT = "COMMIT"
@@ -20,7 +19,7 @@ def written_tables(sql: str, shared_append_tables: Iterable[str] = ()) -> list[s
     exp = sql_expressions()
     shared = {name.lower() for name in shared_append_tables}
     tables: list[str] = []
-    for statement in sqlglot.parse(sql, read=SOURCE_DIALECT):
+    for statement in parse_sql_statements(sql, SOURCE_DIALECT):
         if not isinstance(statement, (exp.Insert, exp.Update, exp.Delete, exp.Create)):
             continue
         if isinstance(statement, exp.Create) and statement.find(exp.TemporaryProperty) is not None:

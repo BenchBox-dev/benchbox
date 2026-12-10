@@ -6,8 +6,7 @@ from dataclasses import dataclass
 from functools import cache
 from typing import Any
 
-from benchbox._vendor import sqlglot
-from benchbox.utils.dialect_utils import sql_expressions
+from benchbox.utils.dialect_utils import parse_sql_statements, sql_expressions
 
 SOURCE_DIALECT = "duckdb"
 DEFAULT_DELIMITER = ","
@@ -56,7 +55,7 @@ def _columns(node: Any) -> tuple[tuple[str, str], ...]:
 @cache
 def parse_ingest_spec(sql: str) -> IngestSpec | None:
     exp = sql_expressions()
-    calls = list(sqlglot.parse_one(sql, read=SOURCE_DIALECT).find_all(exp.ReadCSV))
+    calls = list(parse_sql_statements(sql, SOURCE_DIALECT)[0].find_all(exp.ReadCSV))
     if not calls:
         return None
     if len(calls) > 1:
