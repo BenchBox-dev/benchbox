@@ -16,6 +16,15 @@
       "op": "create",
       "op_id": "940b86d40af8435dade651a852072916",
       "session_id": "7891106e25cb433f9eeb0eac4e06757a"
+    },
+    {
+      "actor": "CorpusAdr",
+      "at": "2026-12-10T18:18:04Z",
+      "client": "omp-coding-agent",
+      "generation": "44906dfd53034bceb25bed1e4640e898",
+      "op": "take",
+      "op_id": "4efb2455b2414e1786a0f526207b39de",
+      "session_id": "40169000be6a4bccb9e0ac10c232c722"
     }
   ]
 }
