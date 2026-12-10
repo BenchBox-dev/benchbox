@@ -56244,6 +56244,15 @@
       "status": "done",
       "title": "Confirm the scheduled drift and nightly runs after the 2026-10-26 fixes"
     },
+    "scheduled-secondary-workflows-reporting-and-cadence-20261209": {
+      "claim": null,
+      "needs": [
+        "nightly-cleanup-post-merge-verification-20261209"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Add schedule-only issue reporting and review weekly cadence for secondary scheduled workflows"
+    },
     "scheduled-workflows-consolidate-and-throttle-20261209": {
       "claim": null,
       "needs": [
