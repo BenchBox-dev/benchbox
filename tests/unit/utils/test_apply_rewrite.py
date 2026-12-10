@@ -72,6 +72,7 @@ ENGINE_REWRITES = (
     "add_derived_table_aliases",
     "qualify_order_by_columns",
     "exact_decimal_quotients",
+    "null_for_single_row_sample_aggregates",
 )
 LIST_AND_RUNNER_REWRITES = (
     "reduce_list_aggregates",
