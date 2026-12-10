@@ -1,11 +1,12 @@
 {
   "acceptance": [
-    "A forced DO NOT SHIP cloud handoff report or artifact lists each finding id, severity and file:line, and no log body or secret",
-    "Unit tests for the new report format pass and existing cloud_handoff tests are unchanged",
-    "The owner's choice (a) or (b) is recorded here"
+    "pytest tests/unit/scripts/test_cloud_handoff.py passes with a new test: a DO NOT SHIP review with N findings yields a report with exactly N lines of id, severity, file:line and title",
+    "A test proves a log body or secret-shaped text in a finding is not printed (existing redaction rules unchanged)",
+    "Existing exit codes 0, 1 and 3 unchanged",
+    "PR merged with hosted review SHIP"
   ],
-  "context": "Filed 2026-12-10. Owner decision 3 (2026-12-09) says retry once, then stop and report; that rule exists because findings are invisible.\n\n2026-12-10: blocked on the owner decision stated under Decision gate; no work until answered.",
-  "description": "## Problem\nA cloud-handoff local review can return DO NOT SHIP without its findings being visible (TPC-H slice first handoff 2026-12-09). The handoff prompt forbids printing log bodies, and a second review slot printed 'fail' with 'isolation prerequisite not met'. The local session cannot act on findings and can only retry.\n\n## Decision gate (owner, open question)\nWhere should findings go: (a) printed in the handoff report as finding id, severity and file:line (no secrets, no log bodies), or (b) stored in a retrievable artifact the local session fetches? Blocked until answered. Outcome (a): change the prompt and report format. Outcome (b): add the artifact and a fetch step. Related: cloud-local-review-runs-without-ptrace-isolation-20261208 (isolation prerequisite); do not duplicate it.\n\n## Verification\nA forced DO NOT SHIP handoff whose report (a) or artifact (b) lists every finding id and severity; scripts/cloud_handoff tests cover it; existing exit codes unchanged.\n## Guardrails\nNo secrets in any output; no stored-bundle edits; no lock, admission or review overrides; one PR per defect; hosted review SHIP before merge.",
+  "context": "Filed 2026-12-10. Owner decision 3 (2026-12-09) says retry once, then stop and report; that rule exists because findings are invisible.\n\n2026-12-10: blocked on the owner decision stated under Decision gate; no work until answered.\n\nOwner decisions 2026-12-10 (choice dialog): (1) post_edits = apply_now: the three TPC-DS sentence edits are applied to site PR #340 now (wording only; figures, charts and TL;DR unchanged); the post item stays blocked on owner review of #340. (2) handoff_findings = report_lines: the cloud-handoff report lists each local-review finding's id, severity, file:line and title, never log bodies; secret rules unchanged. (3) site_inputs = newest_head_only: a site-inputs run skips (success, no artifact, clear log line) when develop has moved past its commit and a newer site-inputs run is queued; deploy ordering and certified-bundle gates unchanged. (4) cohort_gate = keep: dropping the item; the #4892 behaviour stays. (5) reviewer_binding = decision_binding: the hosted reviewer treats an owner decision recorded in the repository as binding and may raise only findings that contradict the evidence; chat-only decisions do not bind. (6) Scope of this delivery: the PRs listed in the items below, each its own PR in its own repo; tractable-finish-refuses-relative-path-when-evidence-omitted-20261209 (upstream), the swap supplement and the 2.2.0 study are not in scope. Unblocked: gate (2) resolved.",
+  "description": "## Problem\nA cloud-handoff local review can return DO NOT SHIP without its findings being visible (TPC-H slice first handoff 2026-12-09). The handoff prompt forbids printing log bodies, and a second review slot printed 'fail' with 'isolation prerequisite not met'. The local session cannot act on findings and can only retry.\n\n## Decision (owner, 2026-12-10: report_lines)\nThe handoff report lists each local-review finding as one line with its id, severity, file:line and title. Log bodies are never printed and the existing secret-handling rules stay enforced. Related and separate: cloud-local-review-runs-without-ptrace-isolation-20261208 (the isolation prerequisite); do not widen into it.\n\n## Verification\nUnit tests of the report builder and the prompt contract (scripts/cloud_handoff.py, scripts/cloud_handoff_prompt.txt), or a forced DO NOT SHIP handoff, show one line per finding.\n\n## Guardrails\nNo platform-named exceptions; no review, lock, admission or ruleset bypass; no secrets; plain-English durable text; commit as Joe Harris with no agent attribution; one PR in its own repository; hosted review SHIP before merge.",
   "links": [
     "scripts/cloud_handoff.py",
     "scripts/cloud_handoff_prompt.txt"
@@ -25,6 +26,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "b5563f098a1941af973581504678f197",
+      "session_id": "8c7c78b7a2af4e559d66deeb2df9d205"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:da35d91393835ee53593cae9",
+      "at": "2026-12-10T16:41:40Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "148fdfc8236e4306973a664b7059c8ae",
       "session_id": "8c7c78b7a2af4e559d66deeb2df9d205"
     }
   ]
