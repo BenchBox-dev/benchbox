@@ -26616,15 +26616,10 @@
       "title": "Adopt todo-db >= 0.3 so items can be amended (update is standalone-only)"
     },
     "adr-develop-corpus-archive-corrections-20261210": {
-      "claim": {
-        "expires_at": "2026-12-11T18:18:04Z",
-        "generation": "44906dfd53034bceb25bed1e4640e898",
-        "renewals": 0,
-        "worker": "CorpusAdr"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Correct the develop corpus archive ADR: producer field, CI-delay threshold, residual risks, old trigger document"
     },
     "adr-develop-corpus-archive-real-reasons-20261210": {

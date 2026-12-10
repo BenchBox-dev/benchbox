@@ -6,6 +6,7 @@
     "_project/analysis/results-data-extraction-trigger.md is removed or marked superseded with a pointer to the ADR, and the ADR states its answer to the May 2026 objection.",
     "Merged; a re-read of the merged text against each point is recorded in the closing note."
   ],
+  "closing_note": "PR #4960 merged as 7d2032fe2d678781a23473cd976cff142085be3a. Merged text on develop re-read against all four points: (1) producer field (ci|manual) with result_source unchanged, five Explorer wordings and absent-first precedence, ADR lines 114-129; (2) CI-delay row at line 154: at least 25%, weeks with three or more data merges vs none, two consecutive months; (3) both residual risks (choice of dispatch run, fabricated manual bundles under owner identity) with controls, lines 89-90; (4) section 'Answer to the May 2026 objection' at line 164, and results-data-extraction-trigger.md carries a superseded banner pointing to the ADR.",
   "context": "Guardrails: documentation only; no policy changes beyond aligning the text with recorded owner decisions. Work only in a linked worktree; normal preflight or cloud handoff, exact-head hosted review, make pr-arm. No session or tracker labels in durable text; no agent attribution.",
   "description": "The amendment merged as #4946 (6226670b8a) was closed before its expanded acceptance was checked, and it contradicts owner decisions recorded on adr-develop-corpus-archive-real-reasons-20261210: (1) it says result_source takes ci or maintainer, but the owner chose a new `producer` field (ci or manual) in the sidecar manifest with result_source (internal, community, vendor) unchanged, and the Explorer wording 'Produced by CI', 'Submitted by maintainer', 'Community submission', 'Vendor submission', 'Origin not recorded' with producer-absent first; (2) its CI-delay signal is 20% over a calendar month in weeks with at least one results-data merge, but the owner set at least 25% higher median CI-start-to-required-checks time for code PRs in weeks with three or more data merges than in weeks with none, for two consecutive months; (3) it omits the two residual risks: choosing which dispatch run to publish, and an agent adding fabricated bundles labelled manual under the owner's identity, each with its control; (4) it leaves _project/analysis/results-data-extraction-trigger.md live and does not explicitly answer the May 2026 objection in adr-published-results-slim-corpus-branch.md that develop's CI is too heavy for the corpus.",
   "sessions": [
@@ -24,6 +25,15 @@
       "generation": "44906dfd53034bceb25bed1e4640e898",
       "op": "take",
       "op_id": "4efb2455b2414e1786a0f526207b39de",
+      "session_id": "40169000be6a4bccb9e0ac10c232c722"
+    },
+    {
+      "actor": "CorpusAdr",
+      "at": "2026-12-10T21:44:53Z",
+      "client": "omp-coding-agent",
+      "generation": "44906dfd53034bceb25bed1e4640e898",
+      "op": "finish",
+      "op_id": "3d2fd91e55ff4248bb99b9b649e7e987",
       "session_id": "40169000be6a4bccb9e0ac10c232c722"
     }
   ]
