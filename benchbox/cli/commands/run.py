@@ -38,6 +38,7 @@ from benchbox.cli.exceptions import (
     create_error_handler,
 )
 from benchbox.cli.exit_codes import ExitCode
+from benchbox.cli.failed_run_report import report_failed_run_artifact
 from benchbox.cli.help import BenchBoxCommand, advanced_option
 from benchbox.cli.host_lock_optin import host_guarded
 from benchbox.cli.logo import rich_logo
@@ -1543,6 +1544,7 @@ def _direct_handle_result(
             fatal(summary)
         else:
             console.print(f"\n[red]❌ {escape(summary)}[/red]")
+        report_failed_run_artifact(s, result, orchestrator)
         s.ctx.exit(1)
 
 

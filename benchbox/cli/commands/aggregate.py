@@ -9,6 +9,7 @@ import click
 
 from benchbox.cli.shared import console
 from benchbox.core.results.metrics import geometric_mean_ms, percentile_ms
+from benchbox.validation.bundle import NON_RESULT_SUFFIXES
 
 
 @click.command(
@@ -70,7 +71,7 @@ def aggregate(ctx, input_dir, output_file, benchmark, platform):
     input_path = Path(input_dir)
     output_path = Path(output_file)
 
-    result_files = list(input_path.glob("**/*.json"))
+    result_files = [path for path in input_path.glob("**/*.json") if not path.name.endswith(NON_RESULT_SUFFIXES)]
 
     if not result_files:
         console.print(f"[yellow]No JSON result files found in {input_dir}[/yellow]")

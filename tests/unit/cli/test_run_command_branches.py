@@ -421,7 +421,11 @@ class TestDirectHandleResult:
         settings = SimpleNamespace(ctx=ctx, quiet=quiet, publish=True)
         result = SimpleNamespace(validation_status="FAILED", validation_details=details, failed_queries=0)
 
-        with patch.object(_run_module, "_export_orchestrated_result") as export, pytest.raises(SystemExit):
+        with (
+            patch.object(_run_module, "_export_orchestrated_result") as export,
+            patch.object(_run_module, "report_failed_run_artifact"),
+            pytest.raises(SystemExit),
+        ):
             _run_module._direct_handle_result(settings, result, MagicMock(), MagicMock())
 
         ctx.exit.assert_called_once_with(1)
