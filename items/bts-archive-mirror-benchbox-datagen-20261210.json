@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "The owner chooses the shape (URL download, or the [bts] extra).",
+    "Release assets are published and match every pinned sha256.",
+    "The BenchBox downloader falls back from cache to mirror to BTS, verifying sha256, with tests."
+  ],
+  "context": "Deferred by the owner 2026-12-10; not a 0.6.0 blocker.",
+  "description": "transtats.bts.gov went down on 2026-12-09/10 for GitHub runners and the dev host, failing every flightdata UAT cell. The verified cache (#4882) and its seed workflow (#4926) cannot fill while BTS is down. The owner approved a mirror hosted with benchbox-datagen, then deferred all build-out on 2026-12-10. Findings so far: benchbox-datagen is a Rust/PyO3 package on PyPI with no extras and no GitHub releases. PyPI's 100 MB per-file limit rules out shipping the ~1 GB of archives (estimated from row counts) inside a package. The workable shape is GitHub release assets on BenchBox-dev/benchbox-datagen, one per pinned month, verified against the sha256 pins in benchbox/core/flightdata/downloader_specs.yaml. Either BenchBox downloads them by URL, or a benchbox-datagen[bts] extra adds a fetch helper (owner to choose). The downloader order would be cache, then mirror, then BTS. BTS data is a US government work (https://www.usa.gov/government-works).",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c76a2e5d1341e3b4b8217b58",
+      "at": "2026-12-10T13:37:48Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "d6d184d286c99571d9674153cababfb5",
+      "session_id": "bb4225bcb1ad4a3e98f7e1626dfd4c03"
+    }
+  ]
+}
