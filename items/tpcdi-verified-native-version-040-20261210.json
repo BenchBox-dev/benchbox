@@ -5,6 +5,7 @@
     "A guard test fails when the pinned benchbox-datagen version is missing from TPCDI_VERIFIED_NATIVE_VERSIONS or the TPC verified query-generator set (shown failing on develop at 608678e46f).",
     "Merged PR on develop with required CI green and hosted review SHIP."
   ],
+  "closing_note": "#4914 merged into develop as 465ff3c2e7 (head 5e1f2a856e, required CI green, hosted review passed). TPCDI_VERIFIED_NATIVE_VERSIONS is {0.3.0, 0.4.0}; no per-version source references exist (NATIVE_SOURCE_REFERENCES is keyed by scale), so no rule-data regeneration was needed. Evidence: test_released_native_staging_matches_the_recorded_source[3] and [5] passed on the released 0.4.0 wheel under make heavy-run with 0 SHA-256 differences; 0.4.0 report SHA-256 equals the recorded references (SF 3 61c7be53..., SF 5 a49079dd...). A default TPC-DI DuckDB SF 3 run on the branch has no tpcdi_evidence_problems; the same result on develop before the fix reported 'The native TPC-DI library version has no verified source evidence.' Guard: tests/unit/core/results/test_datagen_pin_verified.py asserts the pinned benchbox-datagen version is in TPCDI_VERIFIED_NATIVE_VERSIONS, VERIFIED_QUERY_GENERATOR_VERSIONS and the TPC-H/TPC-DS byte-identical backends; it failed on develop before the fix. Changelog fragment fix-tpcdi-verified-native-040.json.",
   "description": "## Problem\n#4854 (c614ad310a) moved BenchBox's benchbox-datagen pin from 0.3.0 to 0.4.0 but left `TPCDI_VERIFIED_NATIVE_VERSIONS = frozenset({\"0.3.0\"})` in benchbox/core/results/corpus_rule.py. On develop every default TPC-DI result is therefore NOT_VALIDATED (\"The native TPC-DI library version has no verified source evidence\"); reproduced on develop 608678e46f, and seed run 48455107909 skipped tpcdi/duckdb/sf5 as `validation_not_clean`. No test ties the pinned library version to the TPC-DI verified set, so the pin bump passed CI.\n\n## Change\n1. Produce source evidence for 0.4.0 the same way 0.3.0 was accepted: native SF 3 and SF 5 staging from the released 0.4.0 wheel equals the pinned DIGen oracle file for file (SHA-256, 475 data files each, normalised report equal), and record the 0.4.0 report SHA-256 per scale.\n2. Add \"0.4.0\" to TPCDI_VERIFIED_NATIVE_VERSIONS and any recorded per-version source references, and regenerate corpus rule data through its generator script.\n3. Add a guard test: the benchbox-datagen version pinned in pyproject.toml is in TPCDI_VERIFIED_NATIVE_VERSIONS (and in the TPC-H/TPC-DS verified query-generator set), so a future pin bump without evidence fails CI.\n\n## Decision gates\n- If 0.4.0 staging differs from the DIGen oracle at SF 3 or SF 5 in any file, stop and report to the owner; do not add 0.4.0.\n- Do not pin TPC-DI back to 0.3.0 as a workaround.\n\n## Guardrails\n- Linked worktree only; heavy work through make heavy-run (hosted Linux fallback after 2 hours of refused admission, owner 2026-12-09).\n- Corpus rule data changes only through scripts/generate_corpus_rule_data.py; this is a soundness path: hosted review must pass on the head.\n- No comments or docstrings in first-party code; identity Joe Harris <joeharris76@gmail.com>; no attribution; durable text carries no item ids or process words.",
   "sessions": [
     {
@@ -22,6 +23,15 @@
       "generation": "91be21559f654e6f8653384c50aff2f5",
       "op": "take",
       "op_id": "c6bbcf50131145f7acd574c7a8908d6f",
+      "session_id": "bd5556d797f14f48a27abd9f0d537a7b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:25d85bc239784184333ca953",
+      "at": "2026-12-10T08:42:18Z",
+      "client": "omp-coding-agent",
+      "generation": "91be21559f654e6f8653384c50aff2f5",
+      "op": "finish",
+      "op_id": "645f3bd320434e82bc6aa80c0b8954e6",
       "session_id": "bd5556d797f14f48a27abd9f0d537a7b"
     }
   ]
