@@ -54606,6 +54606,13 @@
       "status": "open",
       "title": "Re-enable TPC-Havoc 5_v1 on DuckDB once DuckDB fixes the 2.0.1 decorrelation regression"
     },
+    "restore-uat-flightdata-cells-after-bts-seed-20261210": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Restore the flightdata UAT cells once the BTS cache is seeded"
+    },
     "restrict-primary-foreign-key-configuration-to-tuning-yaml-only": {
       "claim": null,
       "needs": [],

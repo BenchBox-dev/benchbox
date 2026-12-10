@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "bts-cache-seed.yml has saved every pinned archive under the cache key, or the benchbox-datagen mirror serves them.",
+    "The flightdata prune is removed from tests/uat/compatibility.py, and a scheduled trunk UAT run passes the flightdata cells."
+  ],
+  "context": "Owner decision 2026-12-10: temporary prune so the 0.6.0 green streak can start; mirror approved as a benchbox-datagen asset.",
+  "description": "The flightdata cells were pruned from the trunk UAT gate on 2026-12-10 under the owner's 11-24 rule, because transtats.bts.gov was down for GitHub runners and the dev host, and the verified BTS cache (#4882, seed workflow #4926) could not be filled.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/pull/4882",
+    "https://github.com/BenchBox-dev/benchbox/pull/4926"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c76a2e5d1341e3b4b8217b58",
+      "at": "2026-12-10T12:13:49Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "479a376cbfedd66a18d0399ef0199a3f",
+      "session_id": "bb4225bcb1ad4a3e98f7e1626dfd4c03"
+    }
+  ]
+}
