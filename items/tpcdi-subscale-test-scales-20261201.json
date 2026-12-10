@@ -27,7 +27,9 @@
       "from_item": "tpcdi-subscale-test-scales-20261201",
       "id": 1,
       "reason": "Matters only if UAT runs TPC-DI cells in parallel; serial runs are safe. Fix (per-run copy or file lock) only if parallel TPC-DI UAT is planned.",
-      "resolution": "open",
+      "resolution": "dismissed",
+      "resolved_at": "2026-12-10T12:38:22Z",
+      "resolved_reason": "Fixed in #4874 (827850f68d): generation takes a cross-process lock on the shared SF 3 source directory and re-checks after acquiring it; a test runs three concurrent cold preparations and builds once.",
       "summary": "Concurrent 0.01/0.1/1 runs can race on the shared native SF3 source directory"
     },
     {
@@ -280,6 +282,14 @@
       "generation": "9d43a87a014b44949dbec327060163e7",
       "op": "take",
       "op_id": "1ab47e3251674c7bae4e0c626e24ea7b",
+      "session_id": "bd5556d797f14f48a27abd9f0d537a7b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:25d85bc239784184333ca953",
+      "at": "2026-12-10T12:38:22Z",
+      "client": "omp-coding-agent",
+      "op": "dismiss",
+      "op_id": "3cbe4a44c40046438590dc7a053532ef",
       "session_id": "bd5556d797f14f48a27abd9f0d537a7b"
     }
   ]
