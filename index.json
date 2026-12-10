@@ -57519,6 +57519,15 @@
       "status": "done",
       "title": "Bring shared primitives loader's validation_query parsing up to write_primitives parity"
     },
+    "shared-scheduled-incident-reporter-20261210": {
+      "claim": null,
+      "needs": [
+        "nightly-workflow-followups-security-pg17-canary-docs-20261210"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Consolidate scheduled incident reporters with cause-bearing signatures, job-ID timeouts, reopen, and assignee"
+    },
     "ship-discoverable-templates-with-the-installed-package-packa": {
       "claim": null,
       "needs": [],
