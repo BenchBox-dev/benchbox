@@ -42017,6 +42017,16 @@
       "status": "open",
       "title": "Make agent waits on GitHub cheap: conditional requests and one shared wait command for PR merge and trunk"
     },
+    "github-wait-on-forwarded-events-20261209": {
+      "claim": null,
+      "needs": [
+        "github-wait-conditional-requests-20261209",
+        "github-event-forwarder-service-20261209"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Let make pr-arm WAIT and make gh-wait wake on forwarded GitHub events, with polling only as fallback"
+    },
     "gizmosql-test-order-dependence-cli-platform-20261117": {
       "claim": null,
       "needs": [],

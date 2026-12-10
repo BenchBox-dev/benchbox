@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "With a live forwarder, a pending-to-success transition wakes pr-arm within 60 seconds of the event (test with a fake event log).",
+    "With no forwarder, behaviour equals github-wait-conditional-requests-20261209 (test).",
+    "A safety-net fresh read happens at least every 10 minutes even with a live forwarder (test).",
+    "Merged PR on develop with required CI green and hosted review SHIP."
+  ],
+  "description": "## Problem\nEven with conditional requests, pr-arm WAIT and gh-wait sleep on fixed intervals. With the local event log they can wake as soon as GitHub reports a relevant change.\n\n## Change\nWhen `make gh-events-status` reports a live forwarder, pr-arm WAIT and gh-wait block on new matching events in the event log (PR number, head SHA, or trunk SHA) and do one fresh read on each wake; without a live forwarder they keep the conditional-request polling.\n\n## Decision gates\n- Every arming decision still comes from a fresh read; an event only triggers the read (test).\n- If the event log misses a transition the poller would have seen within one interval, keep the poller as a safety net with a long interval (at least 10 minutes) and report the miss.\n\n## Guardrails\n- Linked worktree only (make worktree-create, make agent-write-preflight); the primary clone is read-only.\n- No change to what pr-arm checks before arming: events and caches only replace how it waits and reads, never a gate decision on stale data.\n- No secrets in Git or logs; webhook secrets and tokens come from the environment or the keychain.\n- No comments or docstrings in first-party code; identity Joe Harris <joeharris76@gmail.com>; no attribution; durable text carries no item ids or process words.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:25d85bc239784184333ca953",
+      "at": "2026-12-10T00:20:49Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "b8a5aa6629374242b64e6d7ebb67f8b2",
+      "session_id": "bd5556d797f14f48a27abd9f0d537a7b"
+    }
+  ]
+}
