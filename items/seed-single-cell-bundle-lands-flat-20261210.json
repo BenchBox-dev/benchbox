@@ -2,9 +2,9 @@
   "acceptance": [
     "A single-cell and a multi-cell dispatch both open PRs whose bundles sit at bundles/<benchmark>/<platform>/sf<scale>/; run IDs recorded.",
     "A failing move fails the workflow; a test pins the staging layout logic.",
-    "The flat #4923 bundle is relocated with its ledger and inventory entries consistent, or the reason it must stay is recorded."
+    "The flat #4923 bundle is moved to its nested path in one fully reviewed PR with byte-identical content (digest unchanged), and the ledger seed, corpus inventory, outcome snapshot and Explorer result link stay consistent; corpus validators and the bijection check pass."
   ],
-  "context": "Owner decision 2026-12-10 (choice dialog), after an adversarial review of the corpus location (findings F1-F10): (1) keep the results corpus in BenchBox core, no move to benchbox-site or a new repository; (2) add-only data PRs get a metadata-only review for every producer, attested by the required results-data job (replaces the 2026-12-09 option (b)); (3) provenance becomes a verified label: a bundle claiming result_source 'ci' must match a seed-corpus.yml run on develop (schedule or dispatch, any attempt) or results-data fails; other bundles are labelled 'maintainer' and the Explorer shows the origin; (4) the next real data PR or a dispatch on develop may prove the policy, the 1 January scheduled run is a natural proof but not the only one; (5) the ADR records an extraction trigger: five fork submissions a month for three months, a corpus over 250 MB, or data merges measurably delaying code CI.\n\nGuardrails: modified or deleted bundles, .override.json, vendor/, mixed code and data PRs and fork PRs keep full review; no change to the 200-file limit, the deterministic validators, the privacy invariant, required checks or rulesets; no stand-in reviews. Work only in a linked worktree; normal preflight or cloud handoff, exact-head hosted review, make pr-arm. No explanatory comments or docstrings; no agent attribution.",
+  "context": "Owner decision 2026-12-10 (choice dialog), after an adversarial review of the corpus location (findings F1-F10): (1) keep the results corpus in BenchBox core, no move to benchbox-site or a new repository; (2) add-only data PRs get a metadata-only review for every producer, attested by the required results-data job (replaces the 2026-12-09 option (b)); (3) provenance becomes a verified label: a bundle claiming result_source 'ci' must match a seed-corpus.yml run on develop (schedule or dispatch, any attempt) or results-data fails; other bundles are labelled 'maintainer' and the Explorer shows the origin; (4) the next real data PR or a dispatch on develop may prove the policy, the 1 January scheduled run is a natural proof but not the only one; (5) the ADR records an extraction trigger: five fork submissions a month for three months, a corpus over 250 MB, or data merges measurably delaying code CI.\n\nGuardrails: modified or deleted bundles, .override.json, vendor/, mixed code and data PRs and fork PRs keep full review; no change to the 200-file limit, the deterministic validators, the privacy invariant, required checks or rulesets; no stand-in reviews. Work only in a linked worktree; normal preflight or cloud handoff, exact-head hosted review, make pr-arm. No explanatory comments or docstrings; no agent attribution.\n\nOwner decisions 2026-12-10 (choice dialog, second round): (1) the 618 existing bundles keep their bytes untouched and show as 'origin not recorded' in the inventory and Explorer; no rewrite and no inferred labels; (2) move the flat TPC-DI bundle from #4923 to the nested layout in one fully reviewed PR, bytes unchanged, ledger and inventory updated; (3) the Explorer shows a small origin label on each result's detail page: 'Produced by CI', 'Submitted by maintainer' or 'Origin not recorded'; no list filter; (4) publish the contributor docs that point submissions at develop now, while fork intake stays frozen for further development; (5) the extraction trigger is checked by a scheduled workflow that computes and posts the three signals monthly. For this item: move the flat TPC-DI bundle; the reason-to-stay alternative in the acceptance no longer applies.",
   "description": "#4923 (dispatch run 3106, one TPC-DI cell) landed results-data/bundles/tpcdi_sf5_duckdb_sql_20261210_085202_e3271b43.json instead of the nested bundles/<benchmark>/<platform>/sf<scale>/ layout. The flatten step in seed-corpus.yml uses 'mv … || true', so a failed move is silent; inferred cause: download-artifact with one matching artifact extracts without a subdirectory. Make every seed run, single-cell or not, stage the nested layout, make a failed move fail the run, and relocate the existing flat TPC-DI bundle if the corpus rules allow a move.",
   "sessions": [
     {
@@ -13,6 +13,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "df7d42cac738403bac876e9bcfb89a44",
+      "session_id": "7891106e25cb433f9eeb0eac4e06757a"
+    },
+    {
+      "actor": "coreclose",
+      "at": "2026-12-10T14:12:45Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d24b9db893554dd3b66a2cd029701b2e",
       "session_id": "7891106e25cb433f9eeb0eac4e06757a"
     }
   ]
