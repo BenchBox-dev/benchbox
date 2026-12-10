@@ -109,21 +109,21 @@ def ci_run_seconds(run: dict[str, Any]) -> float:
     return (parse_time(run["updated_at"]) - parse_time(run["created_at"])).total_seconds()
 
 
-def latest_run_by_sha(runs: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
-    latest: dict[str, dict[str, Any]] = {}
+def first_run_by_sha(runs: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    first: dict[str, dict[str, Any]] = {}
     for run in runs:
-        known = latest.get(run["head_sha"])
-        if known is None or parse_time(run["created_at"]) > parse_time(known["created_at"]):
-            latest[run["head_sha"]] = run
-    return latest
+        known = first.get(run["head_sha"])
+        if known is None or parse_time(run["created_at"]) < parse_time(known["created_at"]):
+            first[run["head_sha"]] = run
+    return first
 
 
 def code_pr_delays(merged_prs: list[dict[str, Any]], runs: list[dict[str, Any]]) -> list[tuple[date, float]]:
-    latest = latest_run_by_sha(runs)
+    first = first_run_by_sha(runs)
     return [
-        (week_start(parse_time(pr["mergedAt"]).date()), ci_run_seconds(latest[pr["headRefOid"]]))
+        (week_start(parse_time(pr["mergedAt"]).date()), ci_run_seconds(first[pr["headRefOid"]]))
         for pr in merged_prs
-        if not touches_data(pr) and pr["headRefOid"] in latest
+        if not touches_data(pr) and pr["headRefOid"] in first
     ]
 
 

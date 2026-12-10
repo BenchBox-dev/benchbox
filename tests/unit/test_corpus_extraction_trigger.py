@@ -69,11 +69,11 @@ def test_ci_run_seconds_spans_creation_to_completion() -> None:
     assert trigger.ci_run_seconds(_ci_run("a", "10:00", "10:40")) == 40 * 60
 
 
-def test_latest_run_per_head_wins() -> None:
+def test_first_run_per_head_wins_so_a_later_text_edit_run_cannot_replace_it() -> None:
     runs = [_ci_run("a", "10:00", "10:10"), _ci_run("a", "11:00", "11:30"), _ci_run("b", "09:00", "09:05")]
-    latest = trigger.latest_run_by_sha(runs)
-    assert latest["a"]["created_at"].endswith("11:00:00Z")
-    assert set(latest) == {"a", "b"}
+    first = trigger.first_run_by_sha(runs)
+    assert first["a"]["created_at"].endswith("10:00:00Z")
+    assert set(first) == {"a", "b"}
 
 
 def test_code_pr_delays_skip_data_prs_and_prs_without_a_run() -> None:
