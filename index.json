@@ -63169,10 +63169,10 @@
     },
     "tpcdi-first-publication-20261121": {
       "claim": {
-        "expires_at": "2026-12-09T11:11:27Z",
-        "generation": "947bf19c87fc49db9a6651259e477bcd",
+        "expires_at": "2026-12-11T11:29:05Z",
+        "generation": "b0a3e8de8e9444c28a5eb12d10acfca0",
         "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566"
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f3b81ba96a07287f8c114f4c"
       },
       "needs": [
         "tpcdi-32-core-docs-and-adr-20261120",
