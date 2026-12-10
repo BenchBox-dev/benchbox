@@ -51,7 +51,7 @@ BENCHMARK_CLASSES = {
     "tsbs_devops": TSBSDevOpsBenchmark,
 }
 GOLDEN_SCALES = [0.01, 0.1]
-SUBSET_BENCHMARKS = {"coffeeshop": ["dim_products"], "amplab": ["rankings"]}
+SUBSET_SELECTIONS = {"coffeeshop": (CoffeeShopBenchmark, ["dim_products"]), "amplab": (AMPLabBenchmark, ["rankings"])}
 
 
 def _manifest(directory: Path) -> dict[str, Any]:
@@ -138,12 +138,11 @@ def test_api_rejects_compression_on_explicit_native_and_defaults_to_legacy(bench
     assert _manifest(tmp_path / "default").get("generator_backend", "legacy") == "legacy"
 
 
-@pytest.mark.parametrize("benchmark_name", sorted(SUBSET_BENCHMARKS))
+@pytest.mark.parametrize("benchmark_name", sorted(SUBSET_SELECTIONS))
 def test_partial_table_selection_stays_on_legacy_and_is_refused_on_explicit_native(
     benchmark_name: str, tmp_path: Path
 ) -> None:
-    cls = BENCHMARK_CLASSES[benchmark_name]
-    tables = SUBSET_BENCHMARKS[benchmark_name]
+    cls, tables = SUBSET_SELECTIONS[benchmark_name]
     cls(scale_factor=0.01, output_dir=tmp_path / "default").generate_data(tables)
     assert _manifest(tmp_path / "default").get("generator_backend", "legacy") == "legacy"
     with pytest.raises(DatagenBackendError, match="all .* tables together.*--datagen-backend legacy"):
