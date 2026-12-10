@@ -56,8 +56,25 @@ INVENTORY_PATH = "results-data/corpus-inventory.json"
 COMPLIANCE_PATH = "results-data/compliance-classes.json"
 LEDGER_PATH = "publication/ledger-seed.json"
 DERIVED_ROLES = {INVENTORY_PATH: "inventory", COMPLIANCE_PATH: "compliance", LEDGER_PATH: "ledger"}
-CONTROL_SUFFIXES = (".manifest.json", ".applied.json", ".override.json", ".tuning.json")
+CONTROL_SUFFIXES = (".applied.json", ".override.json", ".tuning.json")
 PLANS_SUFFIX = ".plans.json"
+MANIFEST_SUFFIX = ".manifest.json"
+CI_PRODUCER = "ci"
+MANIFEST_KEYS = frozenset(
+    {
+        "bundle_file",
+        "bundle_hash",
+        "companion_hashes",
+        "funding",
+        "known_defects",
+        "manifest_version",
+        "producer",
+        "result_source",
+        "submitted_by",
+    }
+)
+MANIFEST_ATTRIBUTION = {"funding": "unspecified", "result_source": "internal", "submitted_by": "maintainer"}
+MANIFEST_VERSION = "1.0"
 REGULAR_MODE = "100644"
 COMMIT_RE = re.compile(r"[0-9a-f]{40}")
 RUN_ID_RE = re.compile(r"[a-f0-9]{8}")
@@ -71,7 +88,6 @@ ELIGIBLE = "eligible"
 LEDGER_FREE_FIELDS = ("generated_at", "source_resolved_at")
 LEDGER_MAIN_SOURCE = "working-tree"
 SEED_WORKFLOW = ".github/workflows/seed-corpus.yml"
-CI_ORIGIN = "ci"
 
 
 class Refusal(Exception):
@@ -294,22 +310,37 @@ def file_role(name: str) -> str | None:
         return None
     if name.endswith(PLANS_SUFFIX):
         return "plans"
+    if name.lower().endswith(MANIFEST_SUFFIX) and name.lower() != "submission-manifest.json":
+        return "manifest" if name.endswith(MANIFEST_SUFFIX) else None
     if name.lower() == "submission-manifest.json" or name.lower().endswith((*CONTROL_SUFFIXES, PLANS_SUFFIX)):
         return None
     return "primary"
 
 
 def primary_name(name: str) -> str:
-    return name.removesuffix(PLANS_SUFFIX) + ".json"
+    return name.removesuffix(PLANS_SUFFIX).removesuffix(MANIFEST_SUFFIX) + ".json"
+
+
+def check_manifest(manifest: dict[str, Any], owner: str, files: dict[str, bytes]) -> None:
+    if set(manifest) - MANIFEST_KEYS:
+        raise Refusal(f"manifest keys {sorted(set(manifest) - MANIFEST_KEYS)} are not produced by the seed workflow")
+    if manifest.get("producer") != CI_PRODUCER:
+        raise Refusal(f"a seed-corpus manifest must record producer {CI_PRODUCER!r}")
+    if {key: manifest.get(key) for key in MANIFEST_ATTRIBUTION} != MANIFEST_ATTRIBUTION:
+        raise Refusal("manifest does not carry the maintainer attribution the stager writes")
+    if manifest.get("manifest_version") != MANIFEST_VERSION or manifest.get("bundle_file") != owner:
+        raise Refusal(f"manifest does not describe {owner}")
+    companions = {
+        name: sha256_hex(data) for name, data in files.items() if name != owner and file_role(name) != "manifest"
+    }
+    if manifest.get("bundle_hash") != sha256_hex(files[owner]) or manifest.get("companion_hashes") != companions:
+        raise Refusal("manifest hashes differ from the staged bytes")
 
 
 def check_primary(cell: Cell, name: str, payload: dict[str, Any], corpus: Any) -> None:
     run_id = payload["run"]["id"]
     if not isinstance(run_id, str) or not RUN_ID_RE.fullmatch(run_id) or not name.endswith(f"_{run_id}.json"):
         raise Refusal(f"run.id {run_id!r} does not match the file name run ID")
-    provenance = payload.get("provenance")
-    if not isinstance(provenance, dict) or provenance.get("source") != CI_ORIGIN:
-        raise Refusal(f"a seed-corpus bundle must record provenance.source {CI_ORIGIN!r}")
     benchmark = payload["benchmark"]
     scale = benchmark["scale_factor"]
     config = payload["config"]
@@ -666,6 +697,20 @@ def _official_cells(workflow: bytes) -> set[tuple[str, str, str]]:
     }
 
 
+def check_cell_manifests(cell: Cell, primaries: dict[str, dict[str, Any]], errors: list[str]) -> None:
+    for name in cell.files:
+        if file_role(name) == "manifest" and primary_name(name) not in primaries:
+            errors.append(f"{cell.prefix + name}: manifest has no primary {primary_name(name)} in the same cell")
+    for owner in primaries:
+        manifest_name = owner.removesuffix(".json") + MANIFEST_SUFFIX
+        try:
+            if manifest_name not in cell.files:
+                raise Refusal(f"missing manifest recording producer {CI_PRODUCER!r}")
+            check_manifest(json_object(cell.files[manifest_name], cell.prefix + manifest_name), owner, cell.files)
+        except (Refusal, ValueError, TypeError, KeyError, AttributeError) as exc:
+            errors.append(f"{cell.prefix + manifest_name}: {exc}")
+
+
 def collect_new_files(cells: list[Cell], errors: list[str], git: Git, source: str) -> dict[str, bytes]:
     corpus = load_repo_module("results-data/validate_corpus.py")
     new_files: dict[str, bytes] = {}
@@ -715,6 +760,7 @@ def collect_new_files(cells: list[Cell], errors: list[str], git: Git, source: st
                 errors.append(f"{path}: {exc}")
         if len(primaries) != 1:
             errors.append(f"{cell.label}: eligible cell must contribute exactly one valid primary file")
+        check_cell_manifests(cell, primaries, errors)
         for name, data in cell.files.items():
             if file_role(name) != "plans":
                 continue

@@ -66,7 +66,7 @@ class TestGenerateInventory:
             "by_benchmark": {},
             "by_platform": {},
             "by_trust_label": {},
-            "by_result_source": {},
+            "by_producer": {},
             "by_funding": {},
             "by_phase": {},
         }
@@ -183,29 +183,32 @@ class TestGenerateInventory:
         assert inventory["bundles"][0]["funding"] == "free-trial"
 
     @pytest.mark.parametrize(
-        ("provenance", "expected"),
+        ("manifest", "expected"),
         [
-            ({"source": "ci"}, "ci"),
-            ({"source": " Maintainer "}, "maintainer"),
+            ({"producer": "ci"}, "ci"),
+            ({"producer": "manual"}, "manual"),
+            ({"result_source": "internal"}, "not_recorded"),
+            ({"producer": "maintainer"}, "not_recorded"),
             (None, "not_recorded"),
-            ({"funding": "employer"}, "not_recorded"),
-            ({"source": "internal"}, "not_recorded"),
-            ({"source": "community"}, "not_recorded"),
-            ({"source": ""}, "not_recorded"),
         ],
     )
-    def test_result_source_is_the_recorded_origin_and_never_inferred(
-        self, tmp_path: Path, provenance: dict | None, expected: str
+    def test_producer_is_the_manifest_value_and_never_inferred(
+        self, tmp_path: Path, manifest: dict | None, expected: str
     ) -> None:
-        _write_bundle(tmp_path / "result.json", provenance=provenance)
+        _write_bundle(tmp_path / "result.json")
+        if manifest is not None:
+            (tmp_path / "result.manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
         inventory = script.generate_inventory(tmp_path)
 
-        assert inventory["bundles"][0]["result_source"] == expected
-        assert inventory["summary"]["by_result_source"] == {expected: 1}
+        assert inventory["bundles"][0]["producer"] == expected
+        assert inventory["summary"]["by_producer"] == {expected: 1}
 
-    def test_result_source_does_not_change_the_trust_label(self, tmp_path: Path) -> None:
-        _write_bundle(tmp_path / "result.json", provenance={"source": "ci"})
+    def test_producer_does_not_change_the_trust_label(self, tmp_path: Path) -> None:
+        _write_bundle(tmp_path / "result.json")
+        (tmp_path / "result.manifest.json").write_text(
+            json.dumps({"producer": "ci", "result_source": "internal"}), encoding="utf-8"
+        )
 
         assert script.generate_inventory(tmp_path)["bundles"][0]["trust_label"] == "maintainer-run"
 

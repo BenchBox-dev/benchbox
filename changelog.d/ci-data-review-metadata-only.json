@@ -4,7 +4,7 @@
     {
       "category": "added",
       "breaking": false,
-      "text": "benchbox run records provenance.source maintainer unless --result-source says otherwise, and the corpus inventory reports each bundle's recorded origin (ci, maintainer or not_recorded)."
+      "text": "Staged bundle manifests and benchbox submit manifests record a producer (ci or manual), and the corpus inventory reports each bundle's producer, or not_recorded when none was recorded."
     }
   ]
 }

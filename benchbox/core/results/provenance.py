@@ -1,18 +1,14 @@
 from __future__ import annotations
 
-RESULT_SOURCES: tuple[str, ...] = ("ci", "maintainer", "internal", "community", "vendor")
-
-RESULT_ORIGINS: tuple[str, ...] = ("ci", "maintainer")
-
-ORIGIN_NOT_RECORDED = "not_recorded"
+RESULT_SOURCES: tuple[str, ...] = ("internal", "community", "vendor")
 
 DEFAULT_RESULT_SOURCE = "internal"
 
-DEFAULT_RECORDED_SOURCE = "maintainer"
+PRODUCERS: tuple[str, ...] = ("ci", "manual")
+
+PRODUCER_NOT_RECORDED = "not_recorded"
 
 SOURCE_TO_TRUST_LABEL: dict[str, str] = {
-    "ci": "maintainer-run",
-    "maintainer": "maintainer-run",
     "internal": "maintainer-run",
     "community": "community-submission",
     "vendor": "vendor-supplied",
@@ -79,10 +75,9 @@ def is_valid_source(value: object) -> bool:
     return _normalize_token(value) in SOURCE_TO_TRUST_LABEL
 
 
-def result_origin(payload: object) -> str:
-    provenance = payload.get("provenance") if isinstance(payload, dict) else None
-    source = _normalize_token(provenance.get("source")) if isinstance(provenance, dict) else ""
-    return source if source in RESULT_ORIGINS else ORIGIN_NOT_RECORDED
+def manifest_producer(manifest: object) -> str:
+    recorded = _normalize_token(manifest.get("producer")) if isinstance(manifest, dict) else ""
+    return recorded if recorded in PRODUCERS else PRODUCER_NOT_RECORDED
 
 
 def normalize_funding(value: object) -> str:
@@ -114,11 +109,10 @@ def is_ranking_eligible_visibility(visibility: object) -> bool:
 
 __all__ = [
     "RESULT_SOURCES",
-    "RESULT_ORIGINS",
-    "ORIGIN_NOT_RECORDED",
-    "result_origin",
     "DEFAULT_RESULT_SOURCE",
-    "DEFAULT_RECORDED_SOURCE",
+    "PRODUCERS",
+    "PRODUCER_NOT_RECORDED",
+    "manifest_producer",
     "SOURCE_TO_TRUST_LABEL",
     "TRUST_LABELS",
     "TRUST_LABEL_DISPLAY",

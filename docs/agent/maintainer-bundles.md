@@ -48,7 +48,7 @@ uv run -- python scripts/validate_submission.py --require-manifest --trust-inter
 ```
 
 `make corpus-stage-local` wraps
-`scripts/stage_seed_corpus_bundle.py --internal-manifest`. It writes the
+`scripts/stage_seed_corpus_bundle.py`. It writes the
 anonymized bundle and an internal manifest into `OUT`. With `--capture-plans`
 it also sanitizes the `<run>.plans.json` companion (local paths redacted,
 `raw_explain_output` cleared, operator `platform_metadata` emptied), re-scans
@@ -230,26 +230,26 @@ asks for a corpus note; point 4 keeps limitations out of the corpus notes.
    excluded; published plus excluded attempts equal the attempts in the
    manifest. A manifest with no exclusions says so.
 
-## Result origin
+## Bundle producer
 
-Every bundle added under `results-data/bundles/<benchmark>/<platform>/<scale>/` records its
-origin in `provenance.source`:
+Every added bundle has a sibling `<stem>.manifest.json` that records `producer`:
 
-- `ci` is written by the `seed-corpus.yml` lane (`benchbox run --result-source ci`). A `ci`
-  claim passes the required `results-data` job only when the `verify` job of
+- `ci` is stamped only by the `seed-corpus.yml` staging step (`stage_seed_corpus_bundle.py --producer ci`).
+  A `ci` claim passes the required `results-data` job only when the `verify` job of
   `.github/workflows/verify-seed-intake.yml` matched the head with the producer artifacts of a
   `seed-corpus.yml` run on `develop`, from the schedule or a dispatch and from any run attempt.
-  Any added or modified bundle claiming `ci` without that proof fails `results-data`.
-- `maintainer` is what `benchbox run` records when `--result-source` is not given, so a bundle
-  staged from a local run needs no extra step. It needs no proof.
-- A new bundle at that depth that records neither fails `results-data`. A byte-identical move of
-  an existing bundle to the nested layout is not a new bundle and needs no origin.
-- The 618 bundles accepted before origins were recorded keep their bytes. The inventory
-  (`result_source` per bundle and `summary.by_result_source`) and the Explorer read model report
-  them as `not_recorded`; nothing is inferred and no bundle is rewritten.
+  Any added or modified manifest claiming `ci` without that proof fails `results-data`.
+- `manual` is what every other staging path stamps: `stage_seed_corpus_bundle.py` without
+  `--producer` (including `make corpus-stage-local`) and `benchbox submit`. It needs no proof.
+  `benchbox run` stamps nothing, because nothing reaches the corpus without staging.
+- An added bundle with no manifest, or a manifest without a valid `producer`, fails `results-data`.
+  A byte-identical move of an existing bundle (the same blob deleted and added) is not an added bundle.
+- Existing manifests are not edited. The inventory (`producer` per bundle and `summary.by_producer`)
+  and the Explorer read model report a bundle with no recorded producer as `not_recorded`;
+  nothing is inferred.
 
-The label is separate from `trust_label` (`maintainer-run`, `community-submission`,
-`vendor-supplied`), which still comes from the manifest sidecar.
+`producer` is separate from `result_source` (`internal`, `community`, `vendor`) and the trust label
+derived from it; neither changes.
 
 ## Guard refusals
 

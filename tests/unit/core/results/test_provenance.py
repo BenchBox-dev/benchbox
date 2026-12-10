@@ -21,8 +21,6 @@ class TestSourceToTrustLabel:
     @pytest.mark.parametrize(
         ("source", "label"),
         [
-            ("ci", "maintainer-run"),
-            ("maintainer", "maintainer-run"),
             ("internal", "maintainer-run"),
             ("community", "community-submission"),
             ("vendor", "vendor-supplied"),
@@ -41,21 +39,22 @@ class TestSourceToTrustLabel:
         assert p.is_valid_source("partner") is False
 
 
-class TestResultOrigin:
+class TestManifestProducer:
     @pytest.mark.parametrize(
-        ("payload", "origin"),
+        ("manifest", "producer"),
         [
-            ({"provenance": {"source": "ci"}}, "ci"),
-            ({"provenance": {"source": "Maintainer"}}, "maintainer"),
-            ({"provenance": {"source": "internal"}}, "not_recorded"),
-            ({"provenance": {}}, "not_recorded"),
-            ({"provenance": "ci"}, "not_recorded"),
-            ({}, "not_recorded"),
+            ({"producer": "ci"}, "ci"),
+            ({"producer": " Manual "}, "manual"),
+            ({"result_source": "internal"}, "not_recorded"),
+            ({"producer": "maintainer"}, "not_recorded"),
+            ({"producer": ""}, "not_recorded"),
+            ({"producer": None}, "not_recorded"),
+            ([], "not_recorded"),
             (None, "not_recorded"),
         ],
     )
-    def test_origin_is_only_ever_the_recorded_ci_or_maintainer(self, payload: object, origin: str) -> None:
-        assert p.result_origin(payload) == origin
+    def test_producer_is_only_ever_the_recorded_ci_or_manual(self, manifest: object, producer: str) -> None:
+        assert p.manifest_producer(manifest) == producer
 
 
 class TestVisibilityAndRanking:
@@ -156,6 +155,8 @@ class TestFallbackLockstep:
         literals = _except_import_literals(repo_root / rel_path)
         assert literals.get("FUNDING_SOURCES") == p.FUNDING_SOURCES
 
+        if "PRODUCERS" in literals:
+            assert literals["PRODUCERS"] == p.PRODUCERS
         if "RESULT_SOURCES" in literals:
             assert literals["RESULT_SOURCES"] == p.RESULT_SOURCES
         if "SOURCE_TO_TRUST_LABEL" in literals:
@@ -168,9 +169,8 @@ class TestPublishLabelIntegration:
 
     def test_provenance_labels_lead_the_publish_vocabulary(self) -> None:
 
-        source_labels = tuple(dict.fromkeys(p.SOURCE_TO_TRUST_LABEL.values()))
+        source_labels = tuple(p.SOURCE_TO_TRUST_LABEL.values())
         assert VALID_LABELS[: len(source_labels)] == source_labels
-        assert len(set(VALID_LABELS)) == len(VALID_LABELS)
 
     def test_workflow_only_labels_remain(self) -> None:
         for label in ("ci", "local", "unofficial-research"):

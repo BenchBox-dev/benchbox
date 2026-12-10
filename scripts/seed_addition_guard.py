@@ -34,11 +34,13 @@ def unread_additions(paths: Iterable[str], globs: Sequence[str]) -> list[str]:
 
 
 BUNDLES_PREFIX = "results-data/bundles/"
-COMPANION_SUFFIXES = (".plans.json", ".tuning.json", ".manifest.json", ".override.json", ".applied.json")
+MANIFEST_SUFFIX = ".manifest.json"
+COMPANION_SUFFIXES = (".plans.json", ".tuning.json", MANIFEST_SUFFIX, ".override.json", ".applied.json")
 SUBMISSION_MANIFEST = "submission-manifest.json"
-RECORDED_ORIGINS = ("ci", "maintainer")
-CI_ORIGIN = "ci"
+PRODUCERS = ("ci", "manual")
+CI_PRODUCER = "ci"
 ZERO_BLOB = "0" * 40
+BLOB_BATCH = 25
 
 
 @dataclass(frozen=True)
@@ -59,6 +61,14 @@ def is_primary_bundle(path: str) -> bool:
     )
 
 
+def is_bundle_manifest(path: str) -> bool:
+    return path.startswith(BUNDLES_PREFIX) and path.endswith(MANIFEST_SUFFIX)
+
+
+def manifest_path(bundle: str) -> str:
+    return bundle.removesuffix(".json") + MANIFEST_SUFFIX
+
+
 def changes(repo: Path, base: str, head: str) -> list[Change]:
     listed = subprocess.run(
         ["git", "-C", str(repo), "diff", "--no-renames", "--raw", "--no-abbrev", "-z", f"{base}...{head}"],
@@ -73,12 +83,9 @@ def changes(repo: Path, base: str, head: str) -> list[Change]:
     return parsed
 
 
-BLOB_BATCH = 25
-
-
-def blob_origins(repo: Path, blobs: Iterable[str]) -> dict[str, str | None]:
+def blob_producers(repo: Path, blobs: Iterable[str]) -> dict[str, str | None]:
     unique = sorted(set(blobs))
-    origins: dict[str, str | None] = {}
+    producers: dict[str, str | None] = {}
     for first in range(0, len(unique), BLOB_BATCH):
         batch = unique[first : first + BLOB_BATCH]
         out = subprocess.run(
@@ -94,50 +101,53 @@ def blob_origins(repo: Path, blobs: Iterable[str]) -> dict[str, str | None]:
             if kind != "blob":
                 raise ValueError(f"{blob} is a {kind}, not a blob")
             start = newline + 1
-            origins[blob] = recorded_origin(out[start : start + int(size)])
+            producers[blob] = recorded_producer(out[start : start + int(size)])
             offset = start + int(size) + 1
-    return origins
+    return producers
 
 
-def recorded_origin(content: bytes) -> str | None:
+def recorded_producer(content: bytes) -> str | None:
     try:
-        payload = json.loads(content)
+        manifest = json.loads(content)
     except ValueError:
         return None
-    provenance = payload.get("provenance") if isinstance(payload, dict) else None
-    source = provenance.get("source") if isinstance(provenance, dict) else None
-    return str(source).strip().lower() if source is not None else None
+    producer = manifest.get("producer") if isinstance(manifest, dict) else None
+    return producer.strip().lower() if isinstance(producer, str) else None
 
 
 @dataclass(frozen=True)
 class Findings:
     unrecorded: list[str]
     claims_ci: list[str]
+    added: list[str]
 
 
-def origin_findings(repo: Path, base: str, head: str, globs: Sequence[str]) -> Findings:
+def producer_findings(repo: Path, base: str, head: str) -> Findings:
     diff = changes(repo, base, head)
     moved = {change.old_blob for change in diff if change.status == "D"}
-    candidates = [
-        change
+    manifests = {
+        change.path: change
         for change in diff
-        if change.status in ("A", "M") and is_primary_bundle(change.path) and change.new_blob != ZERO_BLOB
-    ]
-    origins = blob_origins(repo, [change.new_blob for change in candidates])
-    unrecorded: list[str] = []
-    claims_ci: list[str] = []
-    for change in candidates:
-        origin = origins[change.new_blob]
-        if origin == CI_ORIGIN:
-            claims_ci.append(change.path)
-        elif (
-            change.status == "A"
-            and origin not in RECORDED_ORIGINS
-            and change.new_blob not in moved
-            and unread_additions([change.path], globs)
-        ):
-            unrecorded.append(change.path)
-    return Findings(sorted(unrecorded), sorted(claims_ci))
+        if change.status in ("A", "M") and is_bundle_manifest(change.path) and change.new_blob != ZERO_BLOB
+    }
+    producers = blob_producers(repo, [change.new_blob for change in manifests.values()])
+    claims_ci = sorted(
+        path
+        for path, change in manifests.items()
+        if producers[change.new_blob] == CI_PRODUCER and change.new_blob not in moved
+    )
+    unrecorded = sorted(
+        change.path
+        for change in diff
+        if change.status == "A"
+        and is_primary_bundle(change.path)
+        and change.new_blob not in moved
+        and not (
+            (sibling := manifests.get(manifest_path(change.path))) is not None
+            and producers[sibling.new_blob] in PRODUCERS
+        )
+    )
+    return Findings(unrecorded, claims_ci, [change.path for change in diff if change.status == "A"])
 
 
 VERIFIER_WORKFLOW = ".github/workflows/verify-seed-intake.yml"
@@ -201,7 +211,7 @@ def await_verifier(
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Prove result_source ci claims against a seed-corpus run and require new bundles to record their origin."
+        description="Require every added bundle to record its producer and prove producer ci claims against a seed-corpus run."
     )
     parser.add_argument("--policy", type=Path, default=Path(".github/review.yml"))
     parser.add_argument("--check", required=True, help="the attested_by check name")
@@ -211,24 +221,26 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     policy = yaml.safe_load(args.policy.read_text(encoding="utf-8"))
-    found = origin_findings(Path.cwd(), args.base, args.head, added_globs(policy, args.check))
+    found = producer_findings(Path.cwd(), args.base, args.head)
+    left_unread = unread_additions(found.added, added_globs(policy, args.check))
+    print(f"{len(left_unread)} added files are left unread by the review policy and attested by {args.check}.")
     if found.unrecorded:
         print("\n".join(found.unrecorded))
         print(
-            "::error::These new bundles record no provenance.source of ci or maintainer. Produce them with "
-            "benchbox run (maintainer by default) or add the origin to the bundle's provenance block."
+            "::error::These added bundles have no sibling manifest that records producer ci or manual. Stage them "
+            "with scripts/stage_seed_corpus_bundle.py, which stamps manual unless the seed workflow stamps ci."
         )
         return 1
     if not found.claims_ci:
-        print("No bundle claims the ci origin; maintainer and unrecorded origins need no proof.")
+        print("No manifest claims producer ci; manual and unrecorded producers need no proof.")
         return 0
     print("\n".join(found.claims_ci))
     if await_verifier(args.repository, args.head):
         print("The seed intake verifier matched every ci claim with the producer artifacts of a seed-corpus run.")
         return 0
     print(
-        "::error::These bundles claim the ci origin, but the seed intake verifier did not match this head with "
-        "a seed-corpus run on develop. Only a verified seed branch may claim ci; maintainer bundles record maintainer."
+        "::error::These manifests claim producer ci, but the seed intake verifier did not match this head with "
+        "a seed-corpus run on develop. Only a verified seed branch may claim ci; staged bundles record manual."
     )
     return 1
 

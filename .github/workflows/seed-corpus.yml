@@ -210,7 +210,6 @@ jobs:
             --benchmark "${{ matrix.benchmark }}" \
             --scale "${{ matrix.scale_factor }}" \
             --phases "$SEED_PHASES" \
-            --result-source ci \
             --compression zstd:9)
           if [ "${{ matrix.official }}" = "true" ]; then
             command+=(--official)
@@ -263,7 +262,7 @@ jobs:
         run: |
           DEST="$(mktemp -d "$RUNNER_TEMP/seed-bundle.XXXXXX")"
           echo "stage_dir=$DEST" >> "$GITHUB_OUTPUT"
-          uv run -- python scripts/stage_seed_corpus_bundle.py "$RESULT_FILE" "$DEST"
+          uv run -- python scripts/stage_seed_corpus_bundle.py --producer ci "$RESULT_FILE" "$DEST"
         id: stage
 
       - name: Record a failed cell

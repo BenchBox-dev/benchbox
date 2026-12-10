@@ -20,6 +20,7 @@ CELL_PREFIX = verifier.BUNDLES_PREFIX + CELL_REL
 LEGACY = "tpch_sf001_duckdb_sql_20261202_041649_ba3331c2.json"
 NEW = "tpch_sf001_duckdb_sql_20260201_000000_bbbbbbbb.json"
 NEW_PLANS = NEW[: -len(".json")] + ".plans.json"
+NEW_MANIFEST = NEW[: -len(".json")] + ".manifest.json"
 SUFFIX = "tpch--duckdb--sf0.01"
 CELL_LABEL = "tpch / duckdb / sf0.01"
 FIXTURE = (
@@ -45,19 +46,36 @@ def canon(payload: Any) -> bytes:
     return (json.dumps(payload, indent=1, sort_keys=True) + "\n").encode()
 
 
-def primary_bytes(run_id: str, origin: str | None = "ci") -> bytes:
+def primary_bytes(run_id: str) -> bytes:
     payload = json.loads(FIXTURE.read_bytes())
     payload["run"]["id"] = run_id
-    payload.pop("provenance", None)
-    if origin is not None:
-        payload["provenance"] = {"source": origin}
     return canon(payload)
+
+
+def manifest_for(files: dict[str, bytes], **over: Any) -> bytes:
+    manifest = {
+        "bundle_file": NEW,
+        "bundle_hash": sha(files[NEW]),
+        "companion_hashes": {
+            name: sha(data)
+            for name, data in files.items()
+            if name not in (NEW, NEW_MANIFEST) and name.endswith(".plans.json")
+        },
+        "manifest_version": "1.0",
+        "producer": "ci",
+        "funding": "unspecified",
+        "result_source": "internal",
+        "submitted_by": "maintainer",
+    }
+    return canon({**manifest, **over})
 
 
 def new_files() -> dict[str, bytes]:
     plans = json.loads(FIXTURE.with_suffix(".plans.json").read_bytes())
     plans["run_id"] = "bbbbbbbb"
-    return {NEW: primary_bytes("bbbbbbbb"), NEW_PLANS: canon(plans)}
+    files = {NEW: primary_bytes("bbbbbbbb"), NEW_PLANS: canon(plans)}
+    files[NEW_MANIFEST] = manifest_for(files)
+    return files
 
 
 def git(repo: Path, *args: str) -> str:
@@ -153,7 +171,10 @@ class World:
             self.advance_pub()
         added = new_files()
         if files_tweak:
+            stamped = added[NEW_MANIFEST]
             files_tweak(added)
+            if added.get(NEW_MANIFEST) == stamped:
+                added[NEW_MANIFEST] = manifest_for(added)
         base_docs = self.docs(seed_commit)
         if precut_ledger:
             write(self.repo, CELL_PREFIX + NEW, added[NEW])
@@ -234,6 +255,7 @@ def test_clean_candidate_passes_with_bounded_report(tmp_path: Path, monkeypatch:
     assert report["roles"] == {
         CELL_PREFIX + NEW: "primary",
         CELL_PREFIX + NEW_PLANS: "plans",
+        CELL_PREFIX + NEW_MANIFEST: "manifest",
         verifier.INVENTORY_PATH: "inventory",
         verifier.COMPLIANCE_PATH: "compliance",
         verifier.LEDGER_PATH: "ledger",
@@ -293,16 +315,57 @@ def test_primary_run_id_must_match_file_name(tmp_path: Path) -> None:
     failing(world, "does not match the file name run ID")
 
 
-@pytest.mark.parametrize("origin", [None, "maintainer", "community", "internal"])
-def test_a_seed_bundle_must_record_the_ci_origin(tmp_path: Path, origin: str | None) -> None:
+@pytest.mark.parametrize("producer", [None, "manual", "maintainer", "CI"])
+def test_a_seed_manifest_must_record_producer_ci(tmp_path: Path, producer: str | None) -> None:
+    def tweak(files: dict[str, bytes]) -> None:
+        manifest = json.loads(manifest_for(files))
+        manifest.pop("producer")
+        if producer is not None:
+            manifest["producer"] = producer
+        files[NEW_MANIFEST] = canon(manifest)
+
     world = World(tmp_path)
-    world.build(files_tweak=lambda files: files.update({NEW: primary_bytes("bbbbbbbb", origin)}))
-    failing(world, "must record provenance.source 'ci'")
+    world.build(files_tweak=tweak)
+    failing(world, "must record producer 'ci'")
+
+
+def test_a_seed_bundle_without_a_manifest_is_refused(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    world.build(files_tweak=lambda files: files.pop(NEW_MANIFEST))
+    failing(world, "missing manifest recording producer 'ci'")
 
 
 @pytest.mark.parametrize(
-    "suffix", [".manifest.json", ".applied.json", ".override.json", ".tuning.json", ".MANIFEST.json"]
+    "over",
+    [
+        {"bundle_hash": "0" * 64},
+        {"companion_hashes": {}},
+        {"bundle_file": "other.json"},
+        {"manifest_version": "9.9"},
+        {"result_source": "community"},
+        {"submitted_by": "someone"},
+        {"unexpected": True},
+    ],
 )
+def test_a_seed_manifest_must_describe_exactly_the_staged_files(tmp_path: Path, over: dict) -> None:
+    world = World(tmp_path)
+    world.build(files_tweak=lambda files: files.update({NEW_MANIFEST: manifest_for(files, **over)}))
+    code, report = world.run()
+    assert code == 1 and any(NEW_MANIFEST in error for error in report["errors"]), report["errors"]
+
+
+def test_a_manifest_name_that_differs_only_in_case_is_not_a_manifest() -> None:
+    assert verifier.file_role(NEW.replace(".json", ".MANIFEST.json")) is None
+
+
+def test_a_manifest_without_its_primary_in_the_cell_is_refused(tmp_path: Path) -> None:
+    stray = NEW.replace("bbbbbbbb", "cccccccc").replace(".json", ".manifest.json")
+    world = World(tmp_path)
+    world.build(files_tweak=lambda files: files.update({stray: manifest_for(files)}))
+    failing(world, "manifest has no primary")
+
+
+@pytest.mark.parametrize("suffix", [".applied.json", ".override.json", ".tuning.json"])
 def test_manifest_and_override_files_are_refused(tmp_path: Path, suffix: str) -> None:
     name = NEW[: -len(".json")] + suffix
     world = World(tmp_path)
@@ -767,16 +830,28 @@ def test_official_cell_can_publish_its_primary_without_a_plan(tmp_path: Path) ->
     world = World(tmp_path)
     world.build()
     path = FIXTURE.parent.parent / "sf1.0/tpch_sf1_duckdb_sql_20261206_064720_7fffccbc.json"
-    stamped = canon({**json.loads(path.read_bytes()), "provenance": {"source": "ci"}})
+    manifest = canon(
+        {
+            "bundle_file": path.name,
+            "bundle_hash": sha(path.read_bytes()),
+            "companion_hashes": {},
+            "manifest_version": "1.0",
+            "producer": "ci",
+            "funding": "unspecified",
+            "result_source": "internal",
+            "submitted_by": "maintainer",
+        }
+    )
+    manifest_name = path.name.replace(".json", ".manifest.json")
     cell = verifier.Cell(
         "tpch--duckdb--sf1.0",
-        {path.name: stamped},
+        {path.name: path.read_bytes(), manifest_name: manifest},
         {"tpch--duckdb--sf1.0.txt": b"tpch / duckdb / sf1.0\teligible\n"},
     )
     errors: list[str] = []
     files = verifier.collect_new_files([cell], errors, verifier.Git(world.repo), "main")
     assert errors == []
-    assert files == {cell.prefix + path.name: cell.files[path.name]}
+    assert files == {cell.prefix + name: data for name, data in cell.files.items()}
     primary = json.loads(cell.files[path.name])
     known = next(row for row in primary["queries"] if row.get("status") == "SUCCESS")
     known["plan_capture_error"] = "Plan capture timed out"

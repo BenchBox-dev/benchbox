@@ -40,15 +40,19 @@ def _commit(repo: Path, message: str) -> str:
     return _git(repo, "rev-parse", "HEAD")
 
 
-def _bundle(origin: str | None, run: int = 1) -> str:
-    payload: dict = {"run": run}
-    if origin is not None:
-        payload["provenance"] = {"source": origin}
+def _manifest(producer: str | None, run: int = 1) -> str:
+    payload: dict = {"bundle_file": "x.json", "manifest_version": "1.0", "run": run}
+    if producer is not None:
+        payload["producer"] = producer
     return json.dumps(payload) + "\n"
 
 
 def _other(run_id: str) -> str:
     return f"{BUNDLE.replace('a110d817', run_id)}.json"
+
+
+def _sibling(bundle: str) -> str:
+    return bundle.removesuffix(".json") + ".manifest.json"
 
 
 def _seed(repo: Path, files: dict[str, str]) -> str:
@@ -65,78 +69,100 @@ def _repo(tmp_path: Path, base_files: dict[str, str] | None = None) -> tuple[Pat
     return tmp_path, base
 
 
-GLOBS = guard.added_globs(POLICY, "results-data")
+def _added(bundle: str, producer: str | bool | None) -> dict[str, str]:
+    files = {bundle: '{"run": 1}\n'}
+    if producer is not False:
+        files[_sibling(bundle)] = _manifest(producer)
+    return files
 
 
-def test_a_maintainer_bundle_needs_no_proof_and_a_ci_claim_is_reported(tmp_path: Path) -> None:
+def test_a_manual_bundle_needs_no_proof_and_a_ci_claim_is_reported(tmp_path: Path) -> None:
     repo, base = _repo(tmp_path)
-    head = _seed(repo, {f"{BUNDLE}.json": _bundle("maintainer"), _other("d440ab4a"): _bundle("ci")})
+    head = _seed(
+        repo,
+        {**_added(f"{BUNDLE}.json", "manual"), **_added(_other("d440ab4a"), "ci")},
+    )
 
-    found = guard.origin_findings(repo, base, head, GLOBS)
+    found = guard.producer_findings(repo, base, head)
 
-    assert found.claims_ci == [_other("d440ab4a")]
+    assert found.claims_ci == [_sibling(_other("d440ab4a"))]
     assert found.unrecorded == []
 
 
-@pytest.mark.parametrize("origin", [None, "internal", "community", "bogus", ""])
-def test_a_new_scoped_bundle_must_record_ci_or_maintainer(tmp_path: Path, origin: str | None) -> None:
+@pytest.mark.parametrize("producer", [None, "maintainer", "internal", "", "CI2"])
+def test_an_added_bundle_whose_manifest_records_no_valid_producer_is_refused(
+    tmp_path: Path, producer: str | None
+) -> None:
     repo, base = _repo(tmp_path)
-    head = _seed(repo, {f"{BUNDLE}.json": _bundle(origin)})
+    head = _seed(repo, _added(f"{BUNDLE}.json", producer))
 
-    assert guard.origin_findings(repo, base, head, GLOBS).unrecorded == [f"{BUNDLE}.json"]
+    assert guard.producer_findings(repo, base, head).unrecorded == [f"{BUNDLE}.json"]
 
 
-def test_a_bundle_outside_the_scoped_globs_is_not_required_to_record_an_origin(tmp_path: Path) -> None:
+def test_an_added_bundle_with_no_manifest_is_refused(tmp_path: Path) -> None:
     repo, base = _repo(tmp_path)
-    head = _seed(repo, {"results-data/bundles/flat_20261206_064641_a110d817.json": _bundle(None)})
+    head = _seed(repo, _added(f"{BUNDLE}.json", False))
 
-    found = guard.origin_findings(repo, base, head, GLOBS)
-
-    assert found.unrecorded == [] and found.claims_ci == []
+    assert guard.producer_findings(repo, base, head).unrecorded == [f"{BUNDLE}.json"]
 
 
-def test_a_pure_move_keeps_the_bytes_and_needs_no_recorded_origin(tmp_path: Path) -> None:
+def test_a_flat_layout_bundle_is_held_to_the_same_rule(tmp_path: Path) -> None:
+    repo, base = _repo(tmp_path)
+    head = _seed(repo, _added("results-data/bundles/flat_20261206_064641_a110d817.json", False))
+
+    assert guard.producer_findings(repo, base, head).unrecorded == [
+        "results-data/bundles/flat_20261206_064641_a110d817.json"
+    ]
+
+
+def test_a_byte_identical_move_needs_no_new_producer(tmp_path: Path) -> None:
     flat = "results-data/bundles/tpch_sf1_duckdb_sql_20261206_064641_a110d817.json"
-    repo, base = _repo(tmp_path, {flat: _bundle(None)})
+    repo, base = _repo(tmp_path, {flat: '{"run": 1}\n'})
     (repo / BUNDLE).parent.mkdir(parents=True)
     (repo / flat).rename(repo / f"{BUNDLE}.json")
     head = _commit(repo, "move")
 
-    assert guard.origin_findings(repo, base, head, GLOBS).unrecorded == []
+    assert guard.producer_findings(repo, base, head).unrecorded == []
 
 
-def test_a_copy_of_unrecorded_bytes_is_not_a_move(tmp_path: Path) -> None:
+def test_a_copy_of_existing_bytes_is_not_a_move(tmp_path: Path) -> None:
     flat = "results-data/bundles/tpch_sf1_duckdb_sql_20261206_064641_a110d817.json"
-    repo, base = _repo(tmp_path, {flat: _bundle(None)})
-    head = _seed(repo, {f"{BUNDLE}.json": _bundle(None)})
+    repo, base = _repo(tmp_path, {flat: '{"run": 1}\n'})
+    head = _seed(repo, {f"{BUNDLE}.json": '{"run": 1}\n'})
 
-    assert guard.origin_findings(repo, base, head, GLOBS).unrecorded == [f"{BUNDLE}.json"]
+    assert guard.producer_findings(repo, base, head).unrecorded == [f"{BUNDLE}.json"]
 
 
-def test_a_modified_bundle_that_claims_ci_is_reported_and_a_modified_maintainer_bundle_is_not(tmp_path: Path) -> None:
-    repo, base = _repo(tmp_path, {f"{BUNDLE}.json": _bundle(None), _other("d440ab4a"): _bundle(None)})
-    head = _seed(repo, {f"{BUNDLE}.json": _bundle("ci", 2), _other("d440ab4a"): _bundle("maintainer", 2)})
+def test_a_modified_manifest_that_claims_ci_is_reported_and_a_modified_manual_one_is_not(tmp_path: Path) -> None:
+    other = _other("d440ab4a")
+    repo, base = _repo(
+        tmp_path,
+        {f"{BUNDLE}.json": "{}\n", _sibling(f"{BUNDLE}.json"): _manifest(None), _sibling(other): _manifest(None)},
+    )
+    head = _seed(repo, {_sibling(f"{BUNDLE}.json"): _manifest("ci", 2), _sibling(other): _manifest("manual", 2)})
 
-    found = guard.origin_findings(repo, base, head, GLOBS)
+    found = guard.producer_findings(repo, base, head)
 
-    assert found.claims_ci == [f"{BUNDLE}.json"]
+    assert found.claims_ci == [_sibling(f"{BUNDLE}.json")]
     assert found.unrecorded == []
 
 
-def test_companions_and_unparseable_files_are_not_bundles(tmp_path: Path) -> None:
-    repo, base = _repo(tmp_path)
+def test_companions_and_existing_bundles_are_not_new_bundles(tmp_path: Path) -> None:
+    repo, base = _repo(tmp_path, {f"{BUNDLE}.json": "{}\n"})
     head = _seed(
-        repo,
-        {
-            f"{BUNDLE}.plans.json": _bundle("ci"),
-            f"{BUNDLE}.manifest.json": _bundle("ci"),
-            _other("d440ab4a"): "not json\n",
-        },
+        repo, {f"{BUNDLE}.plans.json": "{}\n", f"{BUNDLE}.override.json": "{}\n", f"{BUNDLE}.json": '{"run": 2}\n'}
     )
 
-    found = guard.origin_findings(repo, base, head, GLOBS)
+    assert guard.producer_findings(repo, base, head).unrecorded == []
 
-    assert found.claims_ci == [] and found.unrecorded == [_other("d440ab4a")]
+
+def test_unparseable_manifest_is_not_a_producer(tmp_path: Path) -> None:
+    repo, base = _repo(tmp_path)
+    head = _seed(repo, {f"{BUNDLE}.json": "{}\n", _sibling(f"{BUNDLE}.json"): "not json\n"})
+
+    found = guard.producer_findings(repo, base, head)
+
+    assert found.unrecorded == [f"{BUNDLE}.json"] and found.claims_ci == []
 
 
 def test_a_recursive_glob_is_refused_rather_than_matched_differently_from_the_reviewer() -> None:
@@ -224,7 +250,7 @@ def test_main_fails_a_ci_claim_without_a_verified_run_and_passes_with_one(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     repo, base = _repo(tmp_path)
-    head = _seed(repo, {f"{BUNDLE}.json": _bundle("ci")})
+    head = _seed(repo, _added(f"{BUNDLE}.json", "ci"))
     monkeypatch.chdir(repo)
     argv = _main_argv(repo, base, head)
 
@@ -236,23 +262,23 @@ def test_main_fails_a_ci_claim_without_a_verified_run_and_passes_with_one(
 
     monkeypatch.setattr(guard, "gh_runs", lambda *_: {"workflow_runs": [_run(head_sha=head, conclusion="failure")]})
     assert guard.main(argv) == 1
-    assert f"{BUNDLE}.json" in capsys.readouterr().out
+    assert _sibling(f"{BUNDLE}.json") in capsys.readouterr().out
 
 
-def test_main_passes_an_honest_maintainer_bundle_without_asking_for_a_verifier(
+def test_main_passes_an_honest_manual_bundle_without_asking_for_a_verifier(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     repo, base = _repo(tmp_path)
-    head = _seed(repo, {f"{BUNDLE}.json": _bundle("maintainer")})
+    head = _seed(repo, _added(f"{BUNDLE}.json", "manual"))
     monkeypatch.chdir(repo)
-    monkeypatch.setattr(guard, "await_verifier", lambda *_: pytest.fail("a maintainer bundle needs no verifier"))
+    monkeypatch.setattr(guard, "await_verifier", lambda *_: pytest.fail("a manual bundle needs no verifier"))
 
     assert guard.main(_main_argv(repo, base, head)) == 0
 
 
-def test_main_fails_a_new_bundle_that_records_no_origin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_main_fails_an_added_bundle_without_a_producer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo, base = _repo(tmp_path)
-    head = _seed(repo, {f"{BUNDLE}.json": _bundle(None)})
+    head = _seed(repo, _added(f"{BUNDLE}.json", False))
     monkeypatch.chdir(repo)
     monkeypatch.setattr(guard, "await_verifier", lambda *_: pytest.fail("no claim to prove"))
 
