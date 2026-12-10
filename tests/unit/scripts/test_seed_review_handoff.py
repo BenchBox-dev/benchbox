@@ -112,6 +112,25 @@ def test_no_dispatch_for_a_foreign_run(run: dict[str, Any]) -> None:
     assert not _decide(run=run)
 
 
+@pytest.mark.parametrize("status", ["renamed", "copied"])
+def test_a_rename_or_copy_into_a_policy_path_counts_as_an_addition(status: str) -> None:
+    assert _decide(files=_files((status, BUNDLE)))
+
+
+def test_a_rename_out_of_a_policy_path_is_not_an_addition() -> None:
+    assert not _decide(files=_files(("removed", BUNDLE), ("added", "scripts/new_tool.py")))
+
+
+def test_a_truncated_file_listing_fails_closed() -> None:
+    pull = _pull() | {"changed_files": 3001}
+    assert _decide(pull=pull, files=_files(("modified", "scripts/a.py")))
+
+
+def test_a_complete_listing_without_attested_additions_does_not_dispatch() -> None:
+    pull = _pull() | {"changed_files": 1}
+    assert not _decide(pull=pull, files=_files(("modified", "scripts/a.py")))
+
+
 def test_no_dispatch_when_the_pull_request_adds_no_attested_data() -> None:
     assert not _decide(files=_files(("modified", BUNDLE), ("added", "scripts/new_tool.py")))
 

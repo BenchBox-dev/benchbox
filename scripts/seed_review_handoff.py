@@ -36,8 +36,13 @@ def current(run: Mapping[str, Any], repository_id: int, pull: Mapping[str, Any])
     )
 
 
-def adds_attested_data(files: Sequence[Mapping[str, Any]], globs: Sequence[str]) -> bool:
-    return bool(unread_additions([f["filename"] for f in files if f.get("status") == "added"], globs))
+ADDING_STATUSES = frozenset({"added", "renamed", "copied"})
+
+
+def adds_attested_data(pull: Mapping[str, Any], files: Sequence[Mapping[str, Any]], globs: Sequence[str]) -> bool:
+    if len(files) < pull.get("changed_files", len(files)):
+        return True
+    return bool(unread_additions([f["filename"] for f in files if f.get("status") in ADDING_STATUSES], globs))
 
 
 def should_request_review(
@@ -48,7 +53,11 @@ def should_request_review(
     files: Sequence[Mapping[str, Any]],
     globs: Sequence[str],
 ) -> bool:
-    return attested(run, repository_id, jobs) and current(run, repository_id, pull) and adds_attested_data(files, globs)
+    return (
+        attested(run, repository_id, jobs)
+        and current(run, repository_id, pull)
+        and adds_attested_data(pull, files, globs)
+    )
 
 
 def gh_json(path: str, paginate: bool = False) -> Any:
