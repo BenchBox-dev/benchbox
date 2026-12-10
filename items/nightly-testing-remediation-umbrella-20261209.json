@@ -1,6 +1,6 @@
 {
   "acceptance": [
-    "All five implementation member items (nightly-v2-fix-windows-security-reporter-20261209, nightly-v2-retire-perf-and-dead-jobs-20261209, scheduled-workflows-consolidate-and-throttle-20261209, trunk-uat-and-tpcds-qual-cadence-reporting-20261209, scheduled-workflows-shift-crons-off-peak-20261209) and uat-nightly-config-stale-workflow-comment-20261017 are implemented on one feature branch feat/nightly-testing-remediation with scoped tests and comment-policy checks passing.",
+    "All five implementation member items (nightly-v2-fix-windows-security-reporter-20261209, nightly-v2-retire-perf-and-dead-jobs-20261209, scheduled-workflows-consolidate-and-throttle-20261209, trunk-uat-and-tpcds-qual-cadence-reporting-20261209, scheduled-workflows-shift-crons-off-peak-20261209) are implemented on one feature branch feat/nightly-testing-remediation with scoped tests and comment-policy checks passing (uat-nightly-config-stale-workflow-comment-20261017 was unbundled to its own PR due to strict comment-policy notice-text gating).",
     "Single feature PR against develop passes pr-preflight, self-review, hosted benchbox-review (soundness path), and required CI checks, and squash-merges cleanly to develop.",
     "After merge, this umbrella and all implemented member items are finished with merge SHA and verification evidence; post-merge scheduled verification remains open in nightly-cleanup-post-merge-verification-20261209."
   ],
@@ -40,6 +40,14 @@
       "client": "antigravity-client",
       "op": "update",
       "op_id": "20261209000000000000000000000050",
+      "session_id": "45f5a047cec04990ba49359736428528"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:a06ce85407731d8ca43a002b",
+      "at": "2026-12-10T00:50:36Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "20261209000000000000000000000078",
       "session_id": "45f5a047cec04990ba49359736428528"
     }
   ]
