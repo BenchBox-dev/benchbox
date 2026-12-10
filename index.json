@@ -51297,17 +51297,12 @@
       "title": "Measure Polars performance across 1.x and 2.0 with a reproducible version matrix"
     },
     "pvm-publication-closeout-cleanup-20261209": {
-      "claim": {
-        "expires_at": "2026-12-11T11:23:12Z",
-        "generation": "4b31fa3cba274da5ab5dd2376898e22a",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:da35d91393835ee53593cae9"
-      },
+      "claim": null,
       "needs": [
         "pvm-p5-post-and-findings-from-published-runs"
       ],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Clean up Polars publication worktrees and scratch after the publication receipt passes"
     },
     "pvm-replay-december-sanitized-evidence": {
