@@ -2,7 +2,7 @@
   "acceptance": [
     "The owner answer (verbatim) and the resulting required-check state, read live from branch protection, are recorded here; if declined, the reason is recorded and the audit item notes it."
   ],
-  "context": "2026-12-09: created by tracker sync; blocked until the audit item's CI evidence exists. Not an agent action.\n\n2026-12-09 owner decision (canary_required): \"require-after-ci-proof\" - Yes, after the PR merges and CI has shown once that broken staging fails the job (the owner changes the required-check setting).",
+  "context": "2026-12-09: created by tracker sync; blocked until the audit item's CI evidence exists. Not an agent action.\n\n2026-12-09 owner decision (canary_required): \"require-after-ci-proof\" - Yes, after the PR merges and CI has shown once that broken staging fails the job (the owner changes the required-check setting).\n\n2026-12-09 owner decision (broken_staging_proof): \"negative-controls\" - Accept the passing negative-control tests as the proof; close the item and unblock the required-check action. Evidence: release canary run 48413172200 on develop 45496a6acc, success, 16/16 audit tests run with no skip.",
   "description": "## Problem\nThe release canary now generates native SF3 data and runs the full TPC-DI audit check without Java (see tpcdi-dedicated-audit-check-automatic-20261204). Making that canary job a required status check is a repository setting and is owner-only; no agent changes it.\n\n## Owner decision needed\nWhether the release canary job running the TPC-DI audit check is added to the required checks, once it has run green in CI and the broken-staging demonstration on that item is recorded. The owner answers through the blocking question dialog; the answer is recorded here and on the audit item.\n\n## Guardrails\n- Owner decisions on tpcdi-correction-plan-20261120 apply verbatim, newest last. No TPC-DI scale floor anywhere; never ask about it.\n- BenchBox work only in a linked worktree after make agent-write-preflight; absolute worktree paths with every file tool; edit tool only.\n- No comments or docstrings in code (make comment-policy-check). Commit messages, PR text and code carry no item ids or process words. Human identity; no attribution trailers.\n- Heavy work only through make heavy-run after make heavy-status; never wrap make pr-preflight; never override the lock, watchdog or memory budgets; no live cloud runs; no publication or release.\n- Never stand-in reviews, close/reopen a PR, force-push, --no-verify, lift no-auto-merge, run own CI loops (make pr-arm WAIT=120) or make pr-rerun for a failed test.\n- A failed gate is reported, never re-scoped by the agent. Report only results observed on the named head or artifact.",
   "sessions": [
     {
@@ -28,6 +28,14 @@
       "op": "update",
       "op_id": "eb3ae7338f2c4a6c8a90082c14dd7e5d",
       "session_id": "c99c0b620db9457d9f3654433ed3d80b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f3b81ba96a07287f8c114f4c",
+      "at": "2026-12-10T00:18:28Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "8359c74759fb44be809b0b86267f6334",
+      "session_id": "2b78068b513d465a8fea2af957c8aa83"
     }
   ]
 }
