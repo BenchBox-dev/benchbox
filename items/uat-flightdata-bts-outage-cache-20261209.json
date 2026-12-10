@@ -3,7 +3,7 @@
     "PR #4882 is merged.",
     "A scheduled trunk UAT run passes its flightdata cells, and a cache miss during a BTS outage behaves as documented."
   ],
-  "context": "0.6.0 release blocker: a BTS outage breaks the green UAT streak. Owned by the Robustness agent.",
+  "context": "0.6.0 release blocker: a BTS outage breaks the green UAT streak. Owned by the Robustness agent.\n\n2026-12-10 owner decisions:\n- (1) Mirror approved. Host the sha256-pinned BTS zips with benchbox-datagen (\"add the asset as an extra in benchbox-datagen\"), published once BTS answers. The downloader then tries the cache, then the mirror, then BTS.\n- (2) Temporarily prune the flightdata cells from the trunk UAT gate under the 11-24 rule, so the green streak can start. Restore them when the BTS cache is seeded.\nEvidence for the prune: transtats.bts.gov resets connections from GitHub runners (seed runs 48533503407 and 48541607603) and from the dev host, and every flightdata cell failed in UAT run 48322031923.\nAlready merged: #4882 (a2c9bad0, verified cache) and #4926 (937a6d4a, seed workflow).\n",
   "description": "Scheduled trunk UAT run 48322031923 failed every flightdata cell at SF0.1 and SF1.0, on every platform, with 'BTS download failed for 2024-12 (RemoteDisconnected)' from benchbox/core/flightdata/downloader.py, during a transtats.bts.gov outage. The downloads are pinned by sha256 in downloader_specs.yaml, so a verified cache is safe. PR #4882 serves flightdata from a verified cache of the pinned BTS archives.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/pull/4882"
@@ -15,6 +15,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "60122e2255de0f5cb261420daafaf712",
+      "session_id": "bb4225bcb1ad4a3e98f7e1626dfd4c03"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c76a2e5d1341e3b4b8217b58",
+      "at": "2026-12-10T12:13:46Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ee2db97a8ee668be76a35fe81c1ff910",
       "session_id": "bb4225bcb1ad4a3e98f7e1626dfd4c03"
     }
   ]
