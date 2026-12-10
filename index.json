@@ -49687,10 +49687,15 @@
       "title": "Make the pr-arm duration-verdict message say whether the pull request was armed"
     },
     "pr-arm-one-actionable-next-step-for-refusals-20261209": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-11T05:42:52Z",
+        "generation": "97e804b0b9f14bdc9dc84572f3341f6e",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:da35d91393835ee53593cae9"
+      },
       "needs": [],
       "priority": "medium-high",
-      "status": "open",
+      "status": "active",
       "title": "Make make pr-arm end each refusal with one correct next command, including when a rerun is needed"
     },
     "pr-arm-placeholder-refresh-gap-misread-as-hidden-failure-20261111": {
