@@ -113,7 +113,7 @@ def test_no_dispatch_for_a_foreign_run(run: dict[str, Any]) -> None:
 
 
 def test_no_dispatch_when_the_pull_request_adds_no_attested_data() -> None:
-    assert not _decide(files=_files(("modified", BUNDLE), ("added", "docs/new.md")))
+    assert not _decide(files=_files(("modified", BUNDLE), ("added", "scripts/new_tool.py")))
 
 
 def test_main_dispatches_review_for_the_attested_head(tmp_path: Path) -> None:
