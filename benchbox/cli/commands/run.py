@@ -2233,7 +2233,11 @@ def run(
         acknowledge_billable_platform=acknowledge_billable_platform,
         datagen_backend=datagen_backend,
     )
-    with run_time_limit.preserved_environment(DATA_ORGANIZATION_ENV), replay_quiet_output_on_failure(bool(s.quiet)):
+    with (
+        run_time_limit.preserved_environment(DATA_ORGANIZATION_ENV),
+        run_time_limit.preserved_environment("BENCHBOX_NON_INTERACTIVE"),
+        replay_quiet_output_on_failure(bool(s.quiet)),
+    ):
         try:
             _prepare_run_state(s)
 
