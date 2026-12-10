@@ -36,6 +36,7 @@ def _etl_evidence(profile: TPCDIPlatformProfile) -> dict[str, Any]:
         "base": f"{provenance['project'].rsplit('/', 1)[-1]}@{provenance['commit'][:7]}",
         "canonical_dialect": SOURCE_DIALECT,
         "sql_sha256": digest.hexdigest(),
+        "platform": profile.platform,
         "strategies": profile.strategy_labels(),
         "departures_kept": [row["id"] for row in departures if row["kind"] == "kept"],
     }

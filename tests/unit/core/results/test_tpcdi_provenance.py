@@ -82,24 +82,49 @@ def test_etl_profile_rejects_a_substituted_strategy(strategy: str) -> None:
     assert any("ETL provenance" in problem for problem in tpcdi_evidence_problems(payload))
 
 
-def _datafusion_payload(strategies: dict[str, str]) -> dict[str, Any]:
+def _payload(*, name: str | None, platform: str | None, strategies: dict[str, str] | None = None) -> dict[str, Any]:
     payload = complete_payload()
-    payload["platform"]["name"] = "DataFusion"
-    payload["benchmark"]["tpcdi"]["etl"]["strategies"] = strategies
+    etl = payload["benchmark"]["tpcdi"]["etl"]
+    if platform is None:
+        etl.pop("platform", None)
+    else:
+        etl["platform"] = platform
+    if strategies is not None:
+        etl["strategies"] = strategies
+    if name is None:
+        payload["platform"].pop("name", None)
+    else:
+        payload["platform"]["name"] = name
     return payload
+
+
+def _provenance_refused(payload: dict[str, Any]) -> bool:
+    return any("ETL provenance" in problem for problem in tpcdi_evidence_problems(payload))
 
 
 def test_a_result_is_checked_against_the_strategies_of_its_own_platform() -> None:
     own = profile_for("datafusion").strategy_labels()
-    assert not any("ETL provenance" in problem for problem in tpcdi_evidence_problems(_datafusion_payload(own)))
+    assert not _provenance_refused(_payload(name="DataFusion", platform="datafusion", strategies=own))
 
 
 def test_a_result_claiming_another_platforms_strategies_is_rejected() -> None:
     claimed = profile_for("duckdb").strategy_labels()
-    assert any("ETL provenance" in problem for problem in tpcdi_evidence_problems(_datafusion_payload(claimed)))
+    assert _provenance_refused(_payload(name="DataFusion", platform="datafusion", strategies=claimed))
 
 
-def test_a_result_from_a_platform_without_shipped_strategies_is_rejected() -> None:
-    payload = complete_payload()
-    payload["platform"]["name"] = "SomeOtherEngine"
-    assert any("ETL provenance" in problem for problem in tpcdi_evidence_problems(payload))
+def test_a_recorded_platform_that_disagrees_with_the_result_platform_is_rejected() -> None:
+    claimed = profile_for("duckdb").strategy_labels()
+    assert _provenance_refused(_payload(name="DataFusion", platform="duckdb", strategies=claimed))
+
+
+def test_a_bundle_recorded_before_the_platform_was_named_falls_back_to_the_result_platform() -> None:
+    assert complete_payload()["benchmark"]["tpcdi"]["etl"]["platform"] == "duckdb"
+    assert not _provenance_refused(_payload(name="DuckDB", platform=None))
+
+
+def test_a_result_that_names_no_platform_anywhere_is_rejected() -> None:
+    assert _provenance_refused(_payload(name=None, platform=None))
+
+
+def test_a_platform_without_shipped_strategies_is_rejected() -> None:
+    assert _provenance_refused(_payload(name="SomeOtherEngine", platform="someotherengine"))

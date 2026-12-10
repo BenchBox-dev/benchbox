@@ -36,12 +36,15 @@ TPC_BENCHMARKS = ("tpch", "tpcds")
 TPC_DERIVED_BENCHMARKS = {"datavault": "tpch", "tpch_skew": "tpch", "tpchavoc": "tpch", "tpcds_obt": "tpcds"}
 
 
+PER_PLATFORM_ETL_KEYS = ("platform", "strategies")
+
+
 def _shipped_etl_evidence() -> dict[str, object]:
     platforms = sorted(admitted_platforms())
     evidence = {platform: _etl_evidence(profile_for(platform)) for platform in platforms}
-    shared = {key: value for key, value in evidence[platforms[0]].items() if key != "strategies"}
+    shared = {key: value for key, value in evidence[platforms[0]].items() if key not in PER_PLATFORM_ETL_KEYS}
     for platform, row in evidence.items():
-        assert {key: value for key, value in row.items() if key != "strategies"} == shared, platform
+        assert {key: value for key, value in row.items() if key not in PER_PLATFORM_ETL_KEYS} == shared, platform
     return {**shared, "strategies": {platform: row["strategies"] for platform, row in evidence.items()}}
 
 

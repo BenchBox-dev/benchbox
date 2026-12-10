@@ -946,7 +946,9 @@ def _tpcdi_provenance_problems(block: Mapping[str, Any], rule: Mapping[str, Any]
     etl = _mapping(block.get("etl"))
     profile = _mapping(rule.get("tpcdi_etl"))
     shipped = {_platform_key(key): value for key, value in _mapping(profile.get("strategies")).items()}
-    expected = _mapping(shipped.get(_platform_key(platform)))
+    recorded, named = _platform_key(etl.get("platform")), _platform_key(platform)
+    agreed = not (recorded and named and recorded != named)
+    expected = _mapping(shipped.get(recorded or named)) if agreed else {}
     strategies = _mapping(etl.get("strategies"))
     departures = etl.get("departures_kept")
     digest = etl.get("sql_sha256")
