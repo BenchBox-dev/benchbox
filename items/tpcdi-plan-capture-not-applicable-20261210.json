@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "A scale-3 DuckDB TPC-DI run with --capture-plans reports no plan-capture failures, validation PASSED and empty tpcdi_evidence_problems.",
+    "Unit tests in tests/unit/core/results/test_plan_capture_stats.py fail without the schema change and pass with it; merged PR."
+  ],
+  "context": "Fix committed f2ed7c659d on fix/tpcdi-plan-capture; PR via cloud handoff.",
+  "description": "## Problem\nWith --capture-plans (always passed by the seed corpus), TPC-DI on DuckDB reports \"Query plans: 0/3 captured, 3 failed\". The three power rows (TDI_HISTORICAL, TDI_INCREMENTAL_1, TDI_INCREMENTAL_2; benchbox/core/tpcdi/platform_power.py timed_row) each time a whole multi-statement ETL phase and carry no single SQL text, and compute_plan_capture_stats (benchbox/core/results/schema.py) counts every successful row without a plan as a failure.\n\n## Change\nMark those rows plan_capture_not_applicable and skip them in compute_plan_capture_stats, following the NON_POWER_PHASES exemption in the same function; keep the flag out of the result schema.\n\n## Decision gates\nIf capturing real per-statement plans for TPC-DI is wanted later, that is a separate item; this one only stops false failures.\n\n## Guardrails\nNo canonical ETL or appendix SQL change; DuckDB TPC-DI validation stays PASSED with empty evidence problems; no TPC-DI scale floor.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f3b81ba96a07287f8c114f4c",
+      "at": "2026-12-10T13:20:14Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "b256d89d2a4c48ffa27ff56734b058e0",
+      "session_id": "2b78068b513d465a8fea2af957c8aa83"
+    }
+  ]
+}
