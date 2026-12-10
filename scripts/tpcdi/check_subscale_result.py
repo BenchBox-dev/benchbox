@@ -17,7 +17,8 @@ def main(output_dir: str) -> int:
     assert block["source"]["provider"] == "benchbox-datagen-downsampled"
     assert audit["tests_ok"] == audit["tests_total"] and not audit["excluded"] and not audit["failed"]
     assert block["validity"]["valid"] is True
-    assert corpus_rule.tpcdi_evidence_problems(data) == ()
+    problems = corpus_rule.tpcdi_evidence_problems(data)
+    assert problems == (), problems
     outcome = corpus_rule.derive_outcome(corpus_rule.facts_from_result(data))
     assert outcome.class_name == corpus_rule.CLASS_SUBSCALE
     assert outcome.lanes == (corpus_rule.LANE_SUBSCALE,)
