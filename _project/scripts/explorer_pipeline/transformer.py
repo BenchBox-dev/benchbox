@@ -1779,7 +1779,11 @@ def _to_finite_float_or_none(value: Any) -> float | None:
 
 
 def _resource_settings(platform: str, bundle_data: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
-    return resource_settings(_platform_id(platform), _mapping(bundle_data.get("platform")).get("raw_config"))
+    return resource_settings(
+        _platform_id(platform),
+        _mapping(bundle_data.get("platform")).get("raw_config"),
+        _mapping(bundle_data.get("run")).get("timestamp"),
+    )
 
 
 def _detail_environment(

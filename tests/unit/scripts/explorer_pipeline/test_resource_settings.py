@@ -17,9 +17,11 @@ pytestmark = [pytest.mark.unit, pytest.mark.medium]
 RAW_CONFIG = {"thread_limit": 8, "memory_limit": "12GB", "tuning_source": "baseline"}
 
 
-def _bundle(run_id: str, platform: str, raw_config: dict | None) -> dict:
+def _bundle(run_id: str, platform: str, raw_config: dict | None, timestamp: str | None = None) -> dict:
     payload = copy.deepcopy(MINIMAL_BUNDLE)
     payload["run"]["id"] = run_id
+    if timestamp is not None:
+        payload["run"]["timestamp"] = timestamp
     payload["platform"]["name"] = platform
     if raw_config is not None:
         payload["platform"]["raw_config"] = raw_config
@@ -73,13 +75,22 @@ def test_each_field_follows_its_own_capability(built: tuple[Path, dict[str, byte
     assert row == ("4", False, RECORDED_NOT_APPLIED_NOTE, "12GB", True, None)
 
 
-def test_effective_value_reported_by_the_writer_is_applied(tmp_path: Path) -> None:
+def _polars_row(tmp_path: Path, raw_config: dict, timestamp: str) -> tuple:
     data = tmp_path / "data" / "bundles"
     data.mkdir(parents=True)
-    bundle = _bundle("effective", "Polars", {"thread_limit": 10, "tuning_source": "baseline"})
-    (data / "b.json").write_text(json.dumps(bundle), encoding="utf-8")
+    (data / "b.json").write_text(json.dumps(_bundle("polars", "Polars", raw_config, timestamp)), encoding="utf-8")
     ExplorerPipeline().run(data.parent, tmp_path / "out", bundle_url_prefix="/b")
-    assert _rows(tmp_path / "out" / "results.duckdb")["Polars"] == ("10", True, None, None, None, None)
+    return _rows(tmp_path / "out" / "results.duckdb")["Polars"]
+
+
+def test_effective_value_from_a_current_writer_is_applied_even_with_an_explicit_memory_limit(tmp_path: Path) -> None:
+    row = _polars_row(tmp_path, {"thread_limit": 10, "memory_limit": "4GB"}, "2026-12-10T09:00:00.000000")
+    assert row == ("10", True, None, "4GB", False, RECORDED_NOT_APPLIED_NOTE)
+
+
+def test_same_values_from_an_earlier_writer_are_flagged(tmp_path: Path) -> None:
+    row = _polars_row(tmp_path, {"thread_limit": 8}, "2026-08-26T20:44:07.155260")
+    assert row == ("8", False, RECORDED_NOT_APPLIED_NOTE, None, None, None)
 
 
 def test_result_without_recorded_values_has_no_settings_row(built: tuple[Path, dict[str, bytes]]) -> None:
