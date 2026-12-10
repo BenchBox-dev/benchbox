@@ -531,10 +531,10 @@ does not defend against it.
 ## 7. Nightly Run
 
 `.github/workflows/nightly-v2.yml` (Nightly T3) runs daily and on dispatch. It
-runs the slow and scheduled checks no required check covers, plus the advisory
-ruleset drift check, which is also run by hand after a settings change and no
-longer runs in `ci.yml` (it ran only in merge groups). A nightly failure never
-blocks a merge.
+runs the slow and scheduled checks no required check covers. Scheduled ruleset
+drift verification lives in `.github/workflows/release-canary.yml` (and can be
+run by hand after a settings change); it no longer runs in `ci.yml` or
+`nightly-v2.yml`. A nightly failure never blocks a merge.
 
 ---
 

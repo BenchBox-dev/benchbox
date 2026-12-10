@@ -10,7 +10,8 @@ repository only when the user opts in via
 `--platform-option allow_third_party_extensions=true`. Context and Option C
 below describe the DuckDB 1.x community-extension behavior at decision time.)*
 
-**Maintenance protocol**: Re-review if `extension-smoke.yml` catches
+**Maintenance protocol**: Re-review if the daily `t3:extension` job in
+`.github/workflows/nightly-v2.yml` (which replaced `extension-smoke.yml`) catches
 new family drift more than once per quarter, if the upstream extension
 version changes while `theta` / `frequent_items` are still absent, or if
 the upstream community-extensions repo formally drops a family BenchBox
@@ -32,9 +33,9 @@ the extension resolves to is opaque (commit hash only), and the build
 pipeline upstream is owned by duckdb-community-extensions, not BenchBox.
 
 `scripts/duckdb_datasketches_smoke.py` and the `extension-smoke.yml`
-CI workflow now probe one representative function per family on every
-relevant primitive/script/workflow/dependency PR plus a daily cron, so
-future drift is caught at PR or within 24h rather than at benchmark time.
+CI workflow (later consolidated into `.github/workflows/nightly-v2.yml`'s
+`t3:extension` job) probe one representative function per family on a daily cron
+so future drift is caught within 24h rather than at benchmark time.
 The current `2e38607` missing-family state is an explicit known-drift
 allowance, not a permanent blanket exemption: new missing families, a
 different extension version with the same missing families, or a
