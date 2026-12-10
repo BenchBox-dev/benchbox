@@ -57079,18 +57079,13 @@
       "title": "Correct site documentation that contradicts current CLI and MCP behaviour"
     },
     "site-docs-corpus-target-develop-20261124": {
-      "claim": {
-        "expires_at": "2026-12-11T02:53:51Z",
-        "generation": "0f4ea83f9c9549c4a9e322caa62a12c2",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d9c386da8029fefd5d80b0fd"
-      },
+      "claim": null,
       "needs": [
         "submit-cli-target-develop-20261124",
         "verify-fork-submission-on-develop-20261124"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Step 4 (benchbox-site next): update contributing-results and five site pages from published-results to develop"
     },
     "site-duckdb-file-format-note-review-20261117": {
