@@ -3,7 +3,6 @@ glob	*.md
 glob	_project/todo-db-export/**
 except	AGENTS.md
 except	CLAUDE.md
-except	GEMINI.md
 except	README.md
 except	docs/README.md
 except	docs/agent/**

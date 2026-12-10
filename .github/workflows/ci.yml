@@ -1829,7 +1829,7 @@ jobs:
           tests/integration/test_write_primitives_duckdb.py
           tests/integration/test_transaction_primitives_duckdb.py
           tests/integration/test_datavault_duckdb.py
-          tests/integration/test_tpcds_obt_etl.py
+          tests/integration/test_tpcds_obt_native_generation.py
 
       - name: Generate and dry-run ai_primitives without a query generator
         run: |

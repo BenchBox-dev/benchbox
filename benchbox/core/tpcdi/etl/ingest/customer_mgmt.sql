@@ -1,6 +1,6 @@
 CREATE OR REPLACE TABLE CustomerMgmtRaw AS
 WITH actions AS (
-  SELECT unnest(xml_extract_elements(xml, '//*[local-name()=''Action'']')) AS node
+  SELECT unnest(xml_extract_elements(xml, '/*/*[local-name()=''Action'']')) AS node
   FROM read_xml_objects($customer_mgmt_path, maximum_file_size => 2000000000)
 ),
 fields AS (

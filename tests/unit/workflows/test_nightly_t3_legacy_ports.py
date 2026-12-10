@@ -74,6 +74,12 @@ def test_security_domain_runs_an_existing_make_target() -> None:
     assert job["name"].startswith("t3:security")
     assert "make security-audit" in _run_text(job)
     assert "security-audit" in _make_targets()
+    makefile = make_targets.makefile_sources(REPO_ROOT)
+    security_body = makefile.split("security-audit:", 1)[1].split(".PHONY:", 1)[0]
+    assert "uv run --with pip-audit -- pip-audit" in security_body
+    assert "uvx pip-audit" not in security_body
+    ci_ignore = _load(WORKFLOWS_DIR / "ci.yml")["jobs"]["dependency-audit"]["env"]["PIP_AUDIT_IGNORE_VULNS"]
+    assert job["env"]["PIP_AUDIT_IGNORE_VULNS"] == ci_ignore
 
 
 def test_integration_smoke_runs_the_make_target_marker_on_ubuntu_and_windows() -> None:

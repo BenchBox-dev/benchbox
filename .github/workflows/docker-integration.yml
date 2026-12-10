@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       services:
-        description: 'Comma-separated subset to run (default: all). Choices: postgres,clickhouse,trino,presto,singlestore,firebolt,cedardb'
+        description: 'Comma-separated subset to run (default: all). Choices: postgres,postgres17,clickhouse,trino,presto,singlestore,firebolt,cedardb'
         required: false
         default: 'all'
   pull_request:
@@ -49,7 +49,7 @@ on:
       - 'tests/integration/platforms/test_clickhouse_live.py'
       - 'tests/integration/test_plan_capture_synthetic_parsers_live.py'
   schedule:
-    - cron: '0 7 * * *'
+    - cron: '0 20 * * *'
 
 concurrency:
   group: docker-integration-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
@@ -63,6 +63,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       run_postgres: ${{ steps.select.outputs.run_postgres }}
+      run_postgres17: ${{ steps.select.outputs.run_postgres17 }}
       run_clickhouse: ${{ steps.select.outputs.run_clickhouse }}
       run_trino: ${{ steps.select.outputs.run_trino }}
       run_presto: ${{ steps.select.outputs.run_presto }}
@@ -77,7 +78,7 @@ jobs:
           SERVICES: ${{ inputs.services }}
         run: |
           set -euo pipefail
-          SERVICE_NAMES=(postgres clickhouse trino presto singlestore firebolt cedardb)
+          SERVICE_NAMES=(postgres postgres17 clickhouse trino presto singlestore firebolt cedardb)
           PULL_REQUEST_SERVICES=(clickhouse trino presto singlestore firebolt cedardb)
           declare -A selected
           for name in "${SERVICE_NAMES[@]}"; do selected[$name]=false; done
@@ -104,13 +105,13 @@ jobs:
             t="$(echo "$tok" | tr -d '[:space:]')"
             case "$t" in
               all) for name in "${SERVICE_NAMES[@]}"; do selected[$name]=true; done ;;
-              postgres|clickhouse|trino|presto|singlestore|firebolt|cedardb) selected[$t]=true ;;
+              postgres|postgres17|clickhouse|trino|presto|singlestore|firebolt|cedardb) selected[$t]=true ;;
               '')
                 echo "::error::Empty service token in services input '$SERVICES'."
                 exit 1
                 ;;
               *)
-                echo "::error::Unknown service '$t'. Choices: postgres,clickhouse,trino,presto,singlestore,firebolt,cedardb (or all)."
+                echo "::error::Unknown service '$t'. Choices: postgres,postgres17,clickhouse,trino,presto,singlestore,firebolt,cedardb (or all)."
                 exit 1
                 ;;
             esac
@@ -165,6 +166,16 @@ jobs:
     with:
       images: '["postgres"]'
 
+  mirror-postgres17:
+    needs: validate-input
+    if: ${{ needs.validate-input.outputs.run_postgres17 == 'true' }}
+    uses: ./.github/workflows/mirror-ci-images.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      images: '["postgres17"]'
+
   postgres:
     needs: [validate-input, mirror-postgres]
     if: ${{ needs.validate-input.outputs.run_postgres == 'true' }}
@@ -209,6 +220,56 @@ jobs:
             | tee /tmp/pg_docker_output.txt
           if ! grep -Eq '[0-9]+ passed' /tmp/pg_docker_output.txt; then
             echo "::error::PostgreSQL Docker integration produced no passing tests."
+            exit 1
+          fi
+
+      - name: Tear down compose stack
+        if: always()
+        run: docker compose -f docker/postgresql/docker-compose.yml down -v
+
+  postgres17:
+    needs: [validate-input, mirror-postgres17]
+    if: ${{ needs.validate-input.outputs.run_postgres17 == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    env:
+      POSTGRES_IMAGE: ghcr.io/benchbox-dev/postgres:17@sha256:2d2b8998d31037bf721cfdf764d76ba74171b4fab3431b7f72c27c56ddbdf9e3
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+        with:
+          save-cache: ${{ github.event_name != 'pull_request' }}
+
+      - name: Install dependencies
+        run: uv sync --group dev
+
+      - name: Authenticate to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
+
+      - name: Bring up PostgreSQL 17 compose stack
+        run: docker compose -f docker/postgresql/docker-compose.yml up -d --wait
+
+      - name: Run PostgreSQL 17 live integration tests
+        run: |
+          set -o pipefail
+          uv run -- python -m pytest tests/integration/platforms/test_postgresql_live.py \
+            -m "live_postgresql" --tb=short -v -p no:cacheprovider \
+            | tee /tmp/pg17_docker_output.txt
+          if ! grep -Eq '[0-9]+ passed' /tmp/pg17_docker_output.txt; then
+            echo "::error::PostgreSQL 17 Docker integration produced no passing tests."
             exit 1
           fi
 
@@ -574,3 +635,75 @@ jobs:
       - name: Tear down compose stack
         if: always()
         run: docker compose -f docker/firebolt/docker-compose.yml down -v
+
+  report:
+    name: Report scheduled Docker integration result
+    needs: [validate-input, mirror-clickhouse, mirror-trino, mirror-presto, mirror-postgres, mirror-postgres17, mirror-cedardb, postgres, postgres17, clickhouse, trino, presto, singlestore, cedardb, firebolt]
+    if: ${{ always() && !cancelled() && github.event_name == 'schedule' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NEEDS_JSON: ${{ toJSON(needs) }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Open, update, or close Docker integration incident issue
+        shell: bash
+        run: |
+          set -euo pipefail
+          label="incident:docker-integration-red"
+          failed_lines="$(printf '%s' "$NEEDS_JSON" | jq -r 'to_entries[] | select(.value.result == "failure") | .key')"
+          cancelled_lines="$(printf '%s' "$NEEDS_JSON" | jq -r 'to_entries[] | select(.value.result == "cancelled") | .key')"
+          queue_cancelled=""
+          if [ -n "$cancelled_lines" ]; then
+            if raw_jobs="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/jobs?per_page=100" --jq '.jobs' 2>/dev/null)"; then
+              run_jobs_json="$(printf '%s\n' "$raw_jobs" | jq -s 'add // []')"
+            else
+              run_jobs_json='[]'
+            fi
+            while IFS= read -r job; do
+              [ -n "$job" ] || continue
+              if printf '%s' "$run_jobs_json" | jq -e --arg j "$job" \
+                'any(.[]; .conclusion == "cancelled" and (.name == $j or (.name | startswith($j + " / "))) and ((.steps // []) | length) > 0)' >/dev/null 2>&1; then
+                failed_lines="${failed_lines}"$'\n'"timeout:${job}"
+              else
+                queue_cancelled="${queue_cancelled}"$'\n'"${job}"
+              fi
+            done <<< "$cancelled_lines"
+          fi
+          failed_jobs="$(printf '%s\n' "$failed_lines" | sed '/^$/d' | LC_ALL=C sort | paste -sd, -)"
+          queue_cancelled="$(printf '%s\n' "$queue_cancelled" | sed '/^$/d' | LC_ALL=C sort | paste -sd, -)"
+          existing="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --label "$label" \
+            --limit 1 --json number --jq '.[0].number // empty')"
+          if [ -n "$failed_jobs" ]; then
+            marker="<!-- docker-integration-signature: ${failed_jobs} -->"
+            comment="Scheduled Docker integration run ${GITHUB_RUN_ID} failed on $(date -u +%F): ${RUN_URL}. Failed jobs: ${failed_jobs}.
+          ${marker}"
+            if [ -n "$existing" ]; then
+              recorded="$(gh issue view "$existing" --repo "$GITHUB_REPOSITORY" --json body,comments \
+                --jq '[.body, (.comments[].body)] | map(select(contains("<!-- docker-integration-signature:"))) | last // ""' \
+                | sed -n 's/.*<!-- docker-integration-signature: \(.*\) -->.*/\1/p' | tail -n 1)"
+              if [ "$recorded" != "$failed_jobs" ]; then
+                gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "$comment"
+              fi
+            else
+              gh label create "$label" --repo "$GITHUB_REPOSITORY" \
+                --description "Scheduled Docker integration suite is red" --color B60205 >/dev/null 2>&1 || true
+              body="Scheduled Docker integration failed.
+
+          - Run: ${RUN_URL}
+          - Commit: ${GITHUB_SHA}
+          - Failed jobs: ${failed_jobs}
+          ${marker}"
+              gh issue create --repo "$GITHUB_REPOSITORY" --label "$label" \
+                --title "Scheduled Docker integration failing" --body "$body"
+            fi
+          elif [ -z "$queue_cancelled" ] && [ -n "$existing" ]; then
+            gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" \
+              --body "Scheduled Docker integration run ${GITHUB_RUN_ID} passed: ${RUN_URL}"
+            gh issue close "$existing" --repo "$GITHUB_REPOSITORY" --reason completed
+          fi
