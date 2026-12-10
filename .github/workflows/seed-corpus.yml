@@ -296,6 +296,7 @@ jobs:
     needs: generate-seed-corpus
     if: always() && github.event.inputs.plan_capture_measurement != 'true'
     permissions:
+      actions: read
       contents: write
       pull-requests: write
 
@@ -314,12 +315,10 @@ jobs:
         with:
           token: ${{ secrets.CROSS_SURFACE_BASELINE_PR_TOKEN }}
 
-      - name: Download all bundle artifacts
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
-        with:
-          pattern: seed-bundle--*
-          path: results-data/bundles/
-          merge-multiple: false
+      - name: Stage bundle artifacts in the nested corpus layout
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/stage_seed_bundles.py --repository "$GITHUB_REPOSITORY" --run-id "$GITHUB_RUN_ID"
 
       - name: Download cell statuses
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
@@ -327,23 +326,6 @@ jobs:
           pattern: seed-status--*
           path: seed-status/
           merge-multiple: true
-
-      - name: Flatten artifact subdirectories
-        shell: bash
-        run: |
-          shopt -s nullglob
-          for artifact_dir in results-data/bundles/seed-bundle--*/; do
-            name=$(basename "$artifact_dir")
-            rest="${name#seed-bundle--}"
-            benchmark="${rest%%--*}"; rest="${rest#*--}"
-            platform="${rest%%--*}"; rest="${rest#*--}"
-            scale="${rest#sf}"
-
-            dest="results-data/bundles/${benchmark}/${platform}/sf${scale}"
-            mkdir -p "$dest"
-            mv "$artifact_dir"* "$dest/" 2>/dev/null || true
-            rmdir "$artifact_dir" 2>/dev/null || true
-          done
 
       - name: Install uv
         uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
