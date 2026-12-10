@@ -63047,9 +63047,9 @@
     },
     "tpcdi-dedicated-audit-check-automatic-20261204": {
       "claim": {
-        "expires_at": "2026-12-11T00:18:41Z",
-        "generation": "f1123e0fc3c24cea865ffb19af637a14",
-        "renewals": 0,
+        "expires_at": "2026-12-11T00:18:51Z",
+        "generation": "7055d1e79d624682a7142256af39fc28",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f3b81ba96a07287f8c114f4c"
       },
       "needs": [
