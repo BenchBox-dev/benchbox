@@ -15,7 +15,7 @@ import pytest
 
 from benchbox.core.tpcdi.sources import answer_key, answer_key_compare, digen, downsample, recount
 
-pytestmark = [pytest.mark.unit, pytest.mark.fast]
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 CRLF = "\r\n"
 MANIFEST = "_datagen_manifest.json"
@@ -983,7 +983,7 @@ def test_concurrent_cold_runs_build_the_shared_source_and_the_sample_once(
             state["active"] += 1
             state["builds"] += 1
             state["peak"] = max(state["peak"], state["active"])
-        time.sleep(0.3)
+        time.sleep(0.05)
         with guard:
             state["active"] -= 1
         return digen.result_from_manifest(source, digen.verify_staging(source), 0.0, reused=True)
