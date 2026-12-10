@@ -63252,13 +63252,18 @@
       "title": "TPC-DI step 23: incremental updates, trade and fact tables"
     },
     "tpcdi-interval-visibility-real-evidence-20261204": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-11T07:19:39Z",
+        "generation": "653b33cf835241a5a142affcedc3dae2",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f3b81ba96a07287f8c114f4c"
+      },
       "needs": [
         "datagen-bb-tpcdi-native-switch",
         "tpcdi-reference-counts-sf10-sf100-20261204"
       ],
       "priority": "low",
-      "status": "open",
+      "status": "active",
       "title": "Record a real TPC-DI run whose incremental updates trigger interval visibility queries"
     },
     "tpcdi-memory-test-delta-refactor": {
