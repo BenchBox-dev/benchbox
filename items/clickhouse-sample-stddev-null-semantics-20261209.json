@@ -36,6 +36,17 @@
       "op": "update",
       "op_id": "20261209000000000000000000000075",
       "session_id": "45f5a047cec04990ba49359736428528"
+    },
+    {
+      "actor": "coreclose",
+      "at": "2026-12-10T03:05:00Z",
+      "client": "omp-coding-agent",
+      "displaced": "mcp:omp-corpus-diagnostics:C9AC4DF5-CBB6-456A-9124-2DBD65525D74",
+      "generation": "9f4da74984e645ae8933212473aa7962",
+      "op": "takeover",
+      "op_id": "c47039e213224a7a88e8e0e18b67a58c",
+      "reason": "The corpusdiag MCP server that holds this claim is no longer mounted after a host restart; the same agent (ChStddevFix) finished the work and needs to close the item.",
+      "session_id": "7891106e25cb433f9eeb0eac4e06757a"
     }
   ]
 }

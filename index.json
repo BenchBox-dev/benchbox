@@ -30398,10 +30398,10 @@
     },
     "clickhouse-sample-stddev-null-semantics-20261209": {
       "claim": {
-        "expires_at": "2026-12-10T16:49:14Z",
-        "generation": "6fd3ba17d4464a96bcccd865492c78ab",
+        "expires_at": "2026-12-11T03:05:00Z",
+        "generation": "9f4da74984e645ae8933212473aa7962",
         "renewals": 0,
-        "worker": "mcp:omp-corpus-diagnostics:C9AC4DF5-CBB6-456A-9124-2DBD65525D74"
+        "worker": "coreclose"
       },
       "needs": [],
       "priority": "high",
