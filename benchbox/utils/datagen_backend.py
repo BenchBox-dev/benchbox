@@ -69,6 +69,18 @@ NATIVE_ONLY_BENCHMARKS: frozenset[str] = frozenset({"tpcds_obt"})
 
 LAST_RELEASE_WITH_SOURCE_BUILD = "0.5.1"
 
+NATIVE_SYNTHETIC_BENCHMARKS: tuple[str, ...] = (
+    "coffeeshop",
+    "clickbench",
+    "joinorder_synthetic",
+    "amplab",
+    "tsbs_devops",
+)
+
+TSBS_NATIVE_UNSUPPORTED_OPTIONS: tuple[str, ...] = ("num_hosts", "duration_days", "start_time")
+
+TSBS_NATIVE_INTERVAL_SECONDS = 10
+
 DEFAULT_DATAGEN_BACKENDS: Mapping[str, DatagenBackend] = MappingProxyType(
     {
         "tpch": "native",
@@ -78,6 +90,7 @@ DEFAULT_DATAGEN_BACKENDS: Mapping[str, DatagenBackend] = MappingProxyType(
         "tpch_skew": "native",
         "h2odb": "native",
         "vector_search": "native",
+        **dict.fromkeys(NATIVE_SYNTHETIC_BENCHMARKS, "native"),
         **dict.fromkeys(TPCH_DERIVED_BENCHMARKS, "native"),
         **dict.fromkeys(TPCDS_DERIVED_BENCHMARKS, "native"),
     }
@@ -137,11 +150,23 @@ NATIVE_BACKEND_SPECS: Mapping[str, NativeBackendSpec] = MappingProxyType(
         "tpch_skew": replace(_TPCH_SPEC, benchmark="tpch_skew"),
         "h2odb": replace(_TPCH_SPEC, benchmark="h2odb"),
         "vector_search": replace(_TPCH_SPEC, benchmark="vector_search"),
+        **{name: replace(_TPCH_SPEC, benchmark=name) for name in NATIVE_SYNTHETIC_BENCHMARKS},
     }
 )
 
 
+def tsbs_overrides_unsupported_natively(options: Mapping[str, Any] | None) -> list[str]:
+    values = options or {}
+    unsupported = [name for name in TSBS_NATIVE_UNSUPPORTED_OPTIONS if values.get(name) is not None]
+    interval = values.get("interval_seconds")
+    if interval is not None and interval != TSBS_NATIVE_INTERVAL_SECONDS:
+        unsupported.append("interval_seconds")
+    return unsupported
+
+
 def native_benchmark_options_supported(benchmark: str | None, options: Mapping[str, Any] | None) -> bool:
+    if benchmark == "tsbs_devops":
+        return not tsbs_overrides_unsupported_natively(options)
     if benchmark != "vector_search":
         return True
     dimensions = (options or {}).get("dimensions")

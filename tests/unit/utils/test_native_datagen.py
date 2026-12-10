@@ -10,6 +10,7 @@ import pyarrow.parquet as pq
 import pytest
 
 from benchbox import TPCDS, TPCH
+from benchbox.core.clickbench.generator import ClickBenchDataGenerator
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
 from benchbox.core.tpcds.generator.manager import TPCDSDataGenerator
 from benchbox.core.tpch.generator import TPCHDataGenerator
@@ -74,8 +75,19 @@ def test_unsupported_requests_raise_before_the_library_is_touched(
     with pytest.raises(DatagenBackendError, match="scale_factor >= 0.01"):
         write_native_tables("tpcds", 0.005, tmp_path)
     with pytest.raises(DatagenBackendError, match="does not support --datagen-backend native"):
-        write_native_tables("clickbench", 1.0, tmp_path)
+        write_native_tables("nyctaxi", 1.0, tmp_path)
     assert calls == []
+
+
+def test_a_library_row_count_the_benchmark_does_not_expect_is_refused_without_a_manifest(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _fake_library(monkeypatch, {"hits": 5})
+    generator = ClickBenchDataGenerator(scale_factor=0.01, output_dir=tmp_path)
+    bind_datagen_backend(generator, "native", "0.1.0")
+    with pytest.raises(DatagenBackendError, match=r"row counts \{'hits': 5\}.*10000"):
+        generator.generate_data()
+    assert not (tmp_path / "_datagen_manifest.json").exists()
 
 
 def test_tpcds_delimited_files_use_the_dat_extension(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -497,7 +509,7 @@ def test_ci_parity_jobs_cover_the_verified_scales() -> None:
     verified = {scale for key, scales in VERIFIED_BYTE_IDENTICAL_BACKENDS.items() for scale in scales}
     per_pr = parity_scales(
         "native-datagen-parity",
-        "Verify native datagen parity, SSB, TPC-H Skew, H2ODB and Vector Search golden hashes and the query corpus replay",
+        "Verify native datagen parity, SSB, TPC-H Skew and synthetic benchmark golden hashes and the query corpus replay",
     )
     assert per_pr == {scale for scale in verified if scale <= 1.0}
     pin = parity_scales(

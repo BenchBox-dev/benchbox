@@ -20,7 +20,13 @@ from benchbox.core.tsbs_devops.schema import (
 from benchbox.utils.arrow_rows import ArrowRowWriter
 from benchbox.utils.cloud_storage import normalize_output_dir
 from benchbox.utils.compression_mixin import CompressionMixin
+from benchbox.utils.datagen_backend import (
+    DatagenBackendError,
+    resolve_bound_backend,
+    tsbs_overrides_unsupported_natively,
+)
 from benchbox.utils.generation_marker import generation_in_progress
+from benchbox.utils.native_datagen import NativeDatagenMixin, generate_native_benchmark_tables
 from benchbox.utils.verbosity import VerbosityMixin, compute_verbosity
 
 DEFAULT_HOSTS = 100
@@ -44,7 +50,7 @@ SERVICES = list(_GENERATOR_SPECS["services"])
 ENVIRONMENTS = list(_GENERATOR_SPECS["environments"])
 
 
-class TSBSDevOpsDataGenerator(CompressionMixin, VerbosityMixin):
+class TSBSDevOpsDataGenerator(NativeDatagenMixin, CompressionMixin, VerbosityMixin):
     def __init__(
         self,
         scale_factor: float = 1.0,
@@ -63,6 +69,15 @@ class TSBSDevOpsDataGenerator(CompressionMixin, VerbosityMixin):
 
         self.scale_factor = scale_factor
         self.output_dir = normalize_output_dir(output_dir) or Path.cwd() / "tsbs_devops_data"
+
+        self.native_unsupported_options = tsbs_overrides_unsupported_natively(
+            {
+                "num_hosts": num_hosts,
+                "duration_days": duration_days,
+                "interval_seconds": interval_seconds,
+                "start_time": start_time,
+            }
+        )
 
         self.num_hosts = num_hosts or max(10, int(DEFAULT_HOSTS * scale_factor))
         self.duration_days = duration_days or DEFAULT_DURATION_DAYS
@@ -104,6 +119,9 @@ class TSBSDevOpsDataGenerator(CompressionMixin, VerbosityMixin):
             self.log_verbose("Valid TSBS DevOps data found, skipping generation")
             return self._collect_table_files()
 
+        if self.uses_native_datagen:
+            return self._generate_native()
+
         self.log_verbose("Generating TSBS DevOps data:")
         self.log_verbose(f"  Hosts: {self.num_hosts}")
         self.log_verbose(f"  Duration: {self.duration_days} days")
@@ -139,6 +157,40 @@ class TSBSDevOpsDataGenerator(CompressionMixin, VerbosityMixin):
         self.log_verbose("TSBS DevOps data generation complete")
         return table_files
 
+    def require_native_compatible_options(self) -> None:
+        if self.native_unsupported_options:
+            raise DatagenBackendError(
+                "--datagen-backend native does not support the TSBS DevOps option(s) "
+                f"{', '.join(self.native_unsupported_options)}; remove them or pass --datagen-backend legacy."
+            )
+        super().require_native_compatible_options()
+
+    def _generate_native(self) -> dict[str, Path]:
+        timestamps = self.duration_days * 24 * 60 * 60 // self.interval_seconds
+        expected_rows = {
+            "tags": self.num_hosts,
+            "cpu": self.num_hosts * timestamps,
+            "mem": self.num_hosts * timestamps,
+            "disk": 2 * self.num_hosts * timestamps,
+            "net": 2 * self.num_hosts * timestamps,
+        }
+        files = generate_native_benchmark_tables(
+            self,
+            "tsbs_devops",
+            self.output_dir,
+            label="TSBS DevOps",
+            all_tables=TABLE_ORDER,
+            expected_rows=expected_rows,
+            entry_metadata={
+                "csv_delimiter": ",",
+                "csv_has_header": True,
+                "csv_null_marker": None,
+                "csv_normalize_booleans": False,
+            },
+        )
+        self._table_row_counts = expected_rows
+        return {table: files[table] for table in TABLE_ORDER}
+
     def _check_existing_data(self) -> bool:
         if generation_in_progress(self.output_dir):
             return False
@@ -159,7 +211,10 @@ class TSBSDevOpsDataGenerator(CompressionMixin, VerbosityMixin):
                 return False
         except (TypeError, ValueError):
             return False
-        if not manifest_datagen_is_current(manifest, benchmark="tsbs_devops"):
+        bound = resolve_bound_backend(self)
+        if not manifest_datagen_is_current(
+            manifest, benchmark="tsbs_devops", expected_backend=bound.name, expected_backend_version=bound.version
+        ):
             return False
         for table in TABLE_ORDER:
             filename = self.get_compressed_filename(f"{table}.csv")

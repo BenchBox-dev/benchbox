@@ -1,0 +1,204 @@
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+import pyarrow.parquet as pq
+import pytest
+from click.testing import CliRunner
+
+from benchbox import AMPLab, ClickBench, CoffeeShop, TSBSDevOps
+from benchbox.cli.main import cli
+from benchbox.core.amplab.benchmark import AMPLabBenchmark
+from benchbox.core.clickbench.benchmark import ClickBenchBenchmark
+from benchbox.core.coffeeshop.benchmark import CoffeeShopBenchmark
+from benchbox.core.joinorder_synthetic.benchmark import JoinOrderSyntheticBenchmark
+from benchbox.core.runner.conversion import FormatConversionOrchestrator
+from benchbox.core.runner.runner import LifecyclePhases, run_benchmark_lifecycle
+from benchbox.core.schemas import BenchmarkConfig, DatabaseConfig
+from benchbox.core.tsbs_devops.benchmark import TSBSDevOpsBenchmark
+from benchbox.utils.datagen_backend import (
+    NATIVE_BACKEND_NAME,
+    NATIVE_SYNTHETIC_BENCHMARKS,
+    DatagenBackendError,
+    resolve_datagen_backend,
+)
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
+from benchbox.utils.datagen_version import compute_datagen_identity_hash
+
+if os.environ.get("BENCHBOX_REQUIRE_NATIVE_DATAGEN") == "1":
+    import benchbox_datagen
+else:
+    benchbox_datagen = pytest.importorskip("benchbox_datagen")
+
+pytestmark = [pytest.mark.integration, pytest.mark.slow, pytest.mark.data_generation]
+
+DATAGEN_RELEASE = "0.4.0"
+GOLDENS: dict[str, dict[str, Any]] = json.loads(
+    (Path(__file__).resolve().parents[1] / "fixtures" / "golden" / "native_synthetic_hashes.json").read_text(
+        encoding="utf-8"
+    )
+)
+BENCHMARK_CLASSES = {
+    "coffeeshop": CoffeeShopBenchmark,
+    "clickbench": ClickBenchBenchmark,
+    "joinorder_synthetic": JoinOrderSyntheticBenchmark,
+    "amplab": AMPLabBenchmark,
+    "tsbs_devops": TSBSDevOpsBenchmark,
+}
+GOLDEN_SCALES = [0.01, 0.1]
+SUBSET_BENCHMARKS = {"coffeeshop": ["dim_products"], "amplab": ["rankings"]}
+
+
+def _manifest(directory: Path) -> dict[str, Any]:
+    return json.loads((directory / MANIFEST_FILENAME).read_text(encoding="utf-8"))
+
+
+def _digest(path: Path) -> str:
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def _assert_native_manifest(directory: Path, rows: dict[str, int]) -> dict[str, Any]:
+    manifest = _manifest(directory)
+    assert manifest["generator_backend"] == NATIVE_BACKEND_NAME
+    assert manifest["generator_backend_version"] == DATAGEN_RELEASE
+    assert manifest["benchmark_datagen_version"] == 2
+    assert manifest["row_counts_source"] == "measured"
+    assert {table: entry["formats"]["tbl"][0]["row_count"] for table, entry in manifest["tables"].items()} == rows
+    return manifest
+
+
+@pytest.mark.parametrize("benchmark_name", NATIVE_SYNTHETIC_BENCHMARKS)
+@pytest.mark.parametrize("scale", GOLDEN_SCALES)
+def test_default_matches_release_goldens(benchmark_name: str, scale: float, tmp_path: Path) -> None:
+    golden = GOLDENS[f"{benchmark_name}@{scale}"]
+    benchmark = BENCHMARK_CLASSES[benchmark_name](scale_factor=scale, output_dir=tmp_path)
+    benchmark.generate_data()
+    manifest = _assert_native_manifest(tmp_path, golden["rows"])
+    assert dict(benchbox_datagen.row_counts(benchmark_name, scale)) == golden["rows"]
+    for table, digest in golden["tbl"].items():
+        assert _digest(tmp_path / golden["files"][table]) == digest, table
+    if benchmark_name == "tsbs_devops":
+        assert manifest["tables"]["cpu"]["formats"]["tbl"][0]["metadata"]["csv_has_header"] is True
+    FormatConversionOrchestrator().convert_benchmark_tables(
+        tmp_path / MANIFEST_FILENAME, tmp_path, "parquet", benchmark.get_schema()
+    )
+    for table, digest in golden["parquet"].items():
+        path = tmp_path / f"{table}.parquet"
+        assert _digest(path) == digest, table
+        assert pq.read_metadata(path).num_rows == golden["rows"][table], table
+
+
+@pytest.mark.parametrize("benchmark_name", NATIVE_SYNTHETIC_BENCHMARKS)
+def test_native_default_loads_and_answers_every_query_on_duckdb(benchmark_name: str, tmp_path: Path) -> None:
+    pytest.importorskip("duckdb")
+    result = run_benchmark_lifecycle(
+        benchmark_config=BenchmarkConfig(
+            name=benchmark_name,
+            display_name=benchmark_name,
+            scale_factor=0.01,
+            options={"power_iterations": 1, "power_warmup_iterations": 0},
+        ),
+        database_config=DatabaseConfig(type="duckdb", name="duckdb"),
+        system_profile=None,
+        platform_config={"database_path": str(tmp_path / "run.duckdb"), "force_recreate": True},
+        phases=LifecyclePhases(generate=True, load=True, execute=True),
+        output_root=str(tmp_path / "data"),
+        enable_resource_monitoring=False,
+    )
+    assert result.total_queries > 0
+    assert result.successful_queries == result.total_queries
+    assert result.data_generation_hash == compute_datagen_identity_hash(
+        benchmark_name, backend=NATIVE_BACKEND_NAME, backend_version=DATAGEN_RELEASE, scale_factor=0.01
+    )
+
+
+@pytest.mark.parametrize("benchmark_name", NATIVE_SYNTHETIC_BENCHMARKS)
+def test_api_does_not_reuse_incompatible_backend_data(benchmark_name: str, tmp_path: Path) -> None:
+    cls = BENCHMARK_CLASSES[benchmark_name]
+    cls(scale_factor=0.01, output_dir=tmp_path, datagen_backend="legacy").generate_data()
+    assert _manifest(tmp_path).get("generator_backend", "legacy") == "legacy"
+    cls(scale_factor=0.01, output_dir=tmp_path, force_regenerate=True).generate_data()
+    assert _manifest(tmp_path)["generator_backend"] == NATIVE_BACKEND_NAME
+    cls(scale_factor=0.01, output_dir=tmp_path, datagen_backend="legacy", force_regenerate=True).generate_data()
+    assert _manifest(tmp_path).get("generator_backend", "legacy") == "legacy"
+
+
+@pytest.mark.parametrize("benchmark_name", NATIVE_SYNTHETIC_BENCHMARKS)
+def test_api_rejects_compression_on_explicit_native_and_defaults_to_legacy(benchmark_name: str, tmp_path: Path) -> None:
+    cls = BENCHMARK_CLASSES[benchmark_name]
+    with pytest.raises(DatagenBackendError, match="uncompressed.*--datagen-backend legacy"):
+        cls(scale_factor=0.01, output_dir=tmp_path / "native", compress_data=True, datagen_backend="native")
+    cls(scale_factor=0.01, output_dir=tmp_path / "default", compress_data=True).generate_data()
+    assert _manifest(tmp_path / "default").get("generator_backend", "legacy") == "legacy"
+
+
+@pytest.mark.parametrize("benchmark_name", sorted(SUBSET_BENCHMARKS))
+def test_partial_table_selection_stays_on_legacy_and_is_refused_on_explicit_native(
+    benchmark_name: str, tmp_path: Path
+) -> None:
+    cls = BENCHMARK_CLASSES[benchmark_name]
+    tables = SUBSET_BENCHMARKS[benchmark_name]
+    cls(scale_factor=0.01, output_dir=tmp_path / "default").generate_data(tables)
+    assert _manifest(tmp_path / "default").get("generator_backend", "legacy") == "legacy"
+    with pytest.raises(DatagenBackendError, match="all .* tables together.*--datagen-backend legacy"):
+        cls(scale_factor=0.01, output_dir=tmp_path / "native", datagen_backend="native").generate_data(tables)
+
+
+def test_top_level_apis_accept_the_backend_choice(tmp_path: Path) -> None:
+    for name, cls, scale in (
+        ("coffeeshop", CoffeeShop, 0.01),
+        ("clickbench", ClickBench, 0.01),
+        ("amplab", AMPLab, 0.01),
+        ("tsbs_devops", TSBSDevOps, 0.01),
+    ):
+        default_dir, legacy_dir = tmp_path / name / "default", tmp_path / name / "legacy"
+        cls(scale_factor=scale, output_dir=default_dir).generate_data()
+        assert _manifest(default_dir)["generator_backend"] == NATIVE_BACKEND_NAME
+        cls(scale_factor=scale, output_dir=legacy_dir, datagen_backend="legacy").generate_data()
+        assert _manifest(legacy_dir).get("generator_backend", "legacy") == "legacy"
+
+
+TSBS_OVERRIDES = {
+    "num_hosts": {"num_hosts": 12, "duration_days": 1, "interval_seconds": 3600},
+    "duration_days": {"duration_days": 1},
+    "interval_seconds": {"duration_days": 1, "interval_seconds": 3600},
+    "start_time": {"start_time": datetime(2024, 2, 1), "duration_days": 1, "interval_seconds": 3600},
+}
+
+
+@pytest.mark.parametrize("override", TSBS_OVERRIDES)
+def test_tsbs_overrides_stay_on_legacy_and_are_refused_on_explicit_native(override: str, tmp_path: Path) -> None:
+    options = TSBS_OVERRIDES[override]
+    TSBSDevOpsBenchmark(scale_factor=0.01, output_dir=tmp_path / "default", **options).generate_data()
+    assert _manifest(tmp_path / "default").get("generator_backend", "legacy") == "legacy"
+    with pytest.raises(DatagenBackendError, match=rf"TSBS DevOps option\(s\).*{override}.*--datagen-backend legacy"):
+        TSBSDevOpsBenchmark(scale_factor=0.01, output_dir=tmp_path / "native", datagen_backend="native", **options)
+    assert resolve_datagen_backend("tsbs_devops", scale_factor=0.01, benchmark_options=options).backend == "legacy"
+
+
+def test_tsbs_default_interval_is_supported_natively() -> None:
+    selection = resolve_datagen_backend("tsbs_devops", scale_factor=0.01, benchmark_options={"interval_seconds": 10})
+    assert selection.backend == "native"
+
+
+def test_cli_default_and_legacy_use_separate_caches(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("BENCHBOX_OUTPUT_DIR", str(tmp_path))
+    runner = CliRunner()
+    for benchmark in NATIVE_SYNTHETIC_BENCHMARKS:
+        args = ["--benchmark", benchmark, "--scale", "0.01"]
+        default = runner.invoke(cli, ["datagen", *args], catch_exceptions=False)
+        assert default.exit_code == 0, default.output
+        legacy = runner.invoke(cli, ["datagen", *args, "--datagen-backend", "legacy"], catch_exceptions=False)
+        assert legacy.exit_code == 0, legacy.output
+        manifests = list((tmp_path / "datagen").glob(f"{benchmark}*/{MANIFEST_FILENAME}"))
+        backends = {_manifest(path.parent).get("generator_backend", "legacy") for path in manifests}
+        assert backends == {NATIVE_BACKEND_NAME, "legacy"}, benchmark

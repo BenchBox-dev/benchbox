@@ -159,16 +159,17 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
     (
         "ci.yml",
         "native-datagen-parity",
-        "Verify native datagen parity, SSB, TPC-H Skew, H2ODB and Vector Search golden hashes and the query corpus replay",
+        "Verify native datagen parity, SSB, TPC-H Skew and synthetic benchmark golden hashes and the query corpus replay",
     ): (
         "Compares the pinned benchbox-datagen wheel's TPC-H and TPC-DS output with the bundled dbgen and dsdgen at "
         "every verified scale up to SF 1 (the step sets BENCHBOX_NATIVE_PARITY_SCALES; the pin-change job adds SF 10), "
-        "checks SSB, TPC-H Skew, H2ODB and Vector Search per-table hashes and row counts, and replays the frozen query corpus and the "
+        "checks SSB, TPC-H Skew, H2ODB, Vector Search, CoffeeShop, ClickBench, JoinOrder, AMPLab and TSBS per-table hashes and row counts, and replays the frozen query corpus and the "
         "published bundles' recorded parameters, so it has no Make target (the target count is capped); run it "
         "locally with make heavy-run CMD='BENCHBOX_REQUIRE_NATIVE_DATAGEN=1 uv run -- python -m pytest -m slow -n 0 "
         "tests/integration/test_native_datagen_backend.py tests/integration/test_native_ssb_backend.py "
         "tests/integration/test_native_tpch_skew_backend.py tests/integration/test_tpch_skew_duckdb.py "
         "tests/integration/test_native_h2odb_vector_search_backend.py "
+        "tests/integration/test_native_synthetic_backend.py "
         "tests/integration/test_native_query_generation.py'."
     ),
     (

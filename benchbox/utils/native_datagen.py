@@ -22,7 +22,12 @@ from benchbox.utils.datagen_backend import (
     resolve_installed_package_version,
     validate_native_scale,
 )
-from benchbox.utils.datagen_manifest import DataGenerationManifest, compute_entry_size
+from benchbox.utils.datagen_manifest import (
+    DataGenerationManifest,
+    compute_entry_size,
+    require_manifest_files,
+    resolve_compression_metadata,
+)
 from benchbox.utils.datagen_version import compute_datagen_identity_hash
 
 DELIMITED_EXTENSIONS: dict[str, str] = {
@@ -32,6 +37,11 @@ DELIMITED_EXTENSIONS: dict[str, str] = {
     "tpch_skew": ".tbl",
     "h2odb": ".tbl",
     "vector_search": ".csv",
+    "coffeeshop": ".csv",
+    "clickbench": ".csv",
+    "joinorder_synthetic": ".csv",
+    "amplab": ".tbl",
+    "tsbs_devops": ".csv",
 }
 
 OBT_TABLE = "tpcds_sales_returns_obt"
@@ -274,6 +284,60 @@ class NativeDatagenMixin(DatagenBackendBinding):
             )
 
 
+def native_generation_applies(generator: Any, tables: Collection[str] | None, all_tables: Collection[str]) -> bool:
+    if not generator.uses_native_datagen:
+        return False
+    is_subset = tables is not None and set(tables) != set(all_tables)
+    return not (is_subset and resolve_bound_backend(generator).is_default)
+
+
+def generate_native_benchmark_tables(
+    generator: Any,
+    benchmark: str,
+    output_dir: Path,
+    *,
+    label: str,
+    all_tables: Collection[str],
+    expected_rows: Mapping[str, int],
+    tables: Collection[str] | None = None,
+    options: Mapping[str, bool | float | int | str] | None = None,
+    entry_metadata: Mapping[str, Any] | None = None,
+) -> dict[str, Path]:
+    generator.require_native_compatible_options()
+    if tables is not None and set(tables) != set(all_tables):
+        raise DatagenBackendError(
+            f"--datagen-backend native generates all {label} tables together; "
+            "remove the table selection or pass --datagen-backend legacy."
+        )
+    generation = write_native_tables(benchmark, generator.scale_factor, output_dir, options=options)
+    manifest = DataGenerationManifest(
+        output_dir=output_dir,
+        benchmark=benchmark,
+        scale_factor=generator.scale_factor,
+        compression=resolve_compression_metadata(generator),
+        extra_metadata={"row_counts_source": "measured", **({"native_options": dict(options)} if options else {})},
+        generator_backend=NATIVE_BACKEND_NAME,
+        generator_backend_version=generation.version,
+    )
+    for table, table_file in generation.files.items():
+        manifest.add_entry(
+            table,
+            table_file.path,
+            row_count=table_file.rows,
+            size_bytes=table_file.size_bytes,
+            metadata=dict(entry_metadata) if entry_metadata else None,
+        )
+    require_manifest_files(manifest.file_counts()[1], label=label, output_dir=output_dir)
+    generated = {table: table_file.rows for table, table_file in generation.files.items()}
+    if generated != dict(expected_rows):
+        raise DatagenBackendError(
+            f"benchbox-datagen produced {label} row counts {generated} but the benchmark requires "
+            f"{dict(expected_rows)} at scale factor {generator.scale_factor:g}"
+        )
+    manifest.write()
+    return {table: table_file.path for table, table_file in generation.files.items()}
+
+
 _BINDING_COMPONENTS = (
     "data_generator",
     "query_manager",
@@ -390,5 +454,7 @@ __all__ = [
     "read_parquet_writer",
     "write_native_obt",
     "settle_default_datagen_binding",
+    "generate_native_benchmark_tables",
+    "native_generation_applies",
     "write_native_tables",
 ]

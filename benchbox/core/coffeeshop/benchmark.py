@@ -11,6 +11,12 @@ from benchbox.core.coffeeshop.queries import CoffeeShopQueryManager
 from benchbox.core.coffeeshop.schema import TABLES, get_all_create_table_sql
 from benchbox.core.query_catalog_base import TranslatableQueryMixin
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.datagen_backend import resolve_datagen_backend
+from benchbox.utils.native_datagen import (
+    bind_datagen_backend,
+    bind_default_datagen_backend,
+    settle_default_datagen_binding,
+)
 
 if TYPE_CHECKING:
     from benchbox.core.tuning.interface import UnifiedTuningConfiguration
@@ -64,6 +70,9 @@ class CoffeeShopBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseB
 
         validate_scale_factor("coffeeshop", scale_factor)
 
+        config = dict(config)
+        datagen_backend = config.pop("datagen_backend", None)
+
         super().__init__(scale_factor, output_dir=output_dir, **config)
 
         self._name = "CoffeeShop Benchmark"
@@ -81,6 +90,10 @@ class CoffeeShopBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseB
         )
 
         self.tables: dict[str, str] = {}
+        bind_default_datagen_backend(self, "coffeeshop")
+        if datagen_backend is not None:
+            selection = resolve_datagen_backend("coffeeshop", datagen_backend, scale_factor=scale_factor)
+            bind_datagen_backend(self, selection.backend, selection.backend_version)
 
     def generate_data(
         self,
@@ -98,6 +111,7 @@ class CoffeeShopBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseB
             raise ValueError(f"Invalid table names: {sorted(unknown_tables)}")
 
         generated = self.data_generator.generate_data(sorted(requested))
+        settle_default_datagen_binding(self, self.data_generator, generated, TABLES)
         self.tables = generated
         return generated
 

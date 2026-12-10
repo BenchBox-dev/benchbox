@@ -10,7 +10,17 @@ DATA_GENERATION_VERSION = 1
 
 BENCHMARK_DATAGEN_VERSIONS: dict[str, int] = {}
 
-NATIVE_BENCHMARK_DATAGEN_VERSIONS: dict[str, int] = {"ssb": 2, "tpch_skew": 2, "h2odb": 2, "vector_search": 2}
+NATIVE_BENCHMARK_DATAGEN_VERSIONS: dict[str, int] = {
+    "ssb": 2,
+    "tpch_skew": 2,
+    "h2odb": 2,
+    "vector_search": 2,
+    "coffeeshop": 2,
+    "clickbench": 2,
+    "joinorder_synthetic": 2,
+    "amplab": 2,
+    "tsbs_devops": 2,
+}
 
 VERIFIED_BYTE_IDENTICAL_BACKENDS: Mapping[tuple[str, str], frozenset[float]] = MappingProxyType(
     {
