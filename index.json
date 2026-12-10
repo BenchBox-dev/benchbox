@@ -63425,18 +63425,13 @@
       "title": "Check that local TPC-DI result listing follows decision R1 beyond rankings"
     },
     "tpcdi-reference-counts-sf10-sf100-20261204": {
-      "claim": {
-        "expires_at": "2026-12-11T07:19:32Z",
-        "generation": "4a6a4651234a45569d4367ed2a947bad",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f3b81ba96a07287f8c114f4c"
-      },
+      "claim": null,
       "needs": [
         "datagen-bb-tpcdi-native-switch",
         "tpcdi-customermgmt-xpath-sf100-fix-20261209"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Add measured TPC-DI source and row-count references at scale factors 10 and 100"
     },
     "tpcdi-reference-counts-sf10-sf100-20261204-deferral-1": {
