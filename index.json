@@ -49861,7 +49861,7 @@
     "pip-audit-remove-ignored-cves-sqlparse-setuptools-20261209": {
       "claim": null,
       "needs": [
-        "nightly-v2-fix-windows-security-reporter-20261209"
+        "nightly-workflow-followups-security-pg17-canary-docs-20261210"
       ],
       "priority": "medium",
       "status": "open",
