@@ -46405,15 +46405,10 @@
       "title": "Evaluate post-shift t3:matrix macOS 0-step queue cancellations and add streak threshold if persistent"
     },
     "nightly-testing-remediation-umbrella-20261209": {
-      "claim": {
-        "expires_at": "2026-12-11T03:44:04Z",
-        "generation": "6cf1cea51a68484eb603e9507a3a4d86",
-        "renewals": 0,
-        "worker": "mcp:antigravity-client:joe@joe-mac-mini.local:a06ce85407731d8ca43a002b"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Umbrella: remediate nightly and scheduled testing per 2026-12-09 adversarial review"
     },
     "nightly-throughput-gate-restoration": {
