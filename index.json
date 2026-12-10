@@ -47251,7 +47251,7 @@
         "nightly-testing-remediation-umbrella-20261209"
       ],
       "priority": "low",
-      "status": "open",
+      "status": "dropped",
       "title": "Audit t3:integration and t3:integration-smoke nodeid overlap against trunk.yml and ci.yml before trimming"
     },
     "nightly-t3-matrix-macos-queue-cancellations-20261209": {
