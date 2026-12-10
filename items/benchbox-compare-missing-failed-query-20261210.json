@@ -1,0 +1,24 @@
+{
+  "acceptance": [
+    "benchbox/core/results/exporter.py comparison logic does not silently skip queries present in baseline but missing from current, nor coerce FAILED or missing-duration queries to 0 ms as an apparent improvement.",
+    "benchbox compare --fail-on-regression exits non-zero and clearly names missing or failed queries in both text and JSON output when a query present in baseline is absent or FAILED in current (while respecting deliberate incomparable_queries transitions).",
+    "Unit tests cover: (a) query present in baseline, missing in current -> fails --fail-on-regression; (b) query FAILED in current with execution_time_ms=None or 0 -> fails --fail-on-regression rather than reporting 100% improvement; (c) valid query transitions in incomparable_queries remain handled without false failure; (d) normal passing comparisons remain green.",
+    "A changelog.d/ fragment is added (user-facing CLI bug fix), make comment-policy-check, make pr-preflight, and required CI pass."
+  ],
+  "context": "Re-homed from dropped nightly-perf-gate-sensitivity-review-20261010 and deleted docs/internal/nightly-perf-gate-review.md (Finding 6 of 2026-12-10 adversarial review). Verified at develop 608678e46f: benchbox/core/results/exporter.py:788-790 skips missing current queries (`if not current_query: continue`), and exporter.py:951 coerces `q.execution_time_ms or 0` without checking query status, so a FAILED or missing query can pass `benchbox compare --fail-on-regression` (or even look like a 100% speedup). Independent of retired t3:perf.",
+  "description": "## Problem\nIn `benchbox/core/results/exporter.py:788-790`, result comparison silently skips any baseline query missing from the current result (`if not current_query: continue`), and `_extract_query_map` (`exporter.py:945-955`) sets `\"execution_time_ms\": q.execution_time_ms or 0` without inspecting query execution status (`FAILED`/`ERROR`/etc.). As a result, `benchbox compare --fail-on-regression` can exit 0 (passing regression detection — or reporting a 100% speedup!) when a query crashes, fails, or disappears from the current run.\n\n## Expected outcome\nFail closed in `benchbox/core/results/exporter.py` and the `benchbox compare --fail-on-regression` CLI path whenever a baseline query is missing from current (outside registered `incomparable_queries` transitions) or has a non-success/failed status in current, reporting the missing/failed queries explicitly in comparison output and returning a non-zero exit code under `--fail-on-regression`.\n\n## Decision gates\n- Inspect all callers of `ResultExporter.compare_results` (and CLI `benchbox/cli/commands/compare.py`) before changing return shapes so existing comparison JSON/text consumers and `incomparable_queries` transition handling stay intact.\n- Do not break valid cross-revision transitions already handled via `match_query_transition` / `incomparable_queries`.\n- User-facing CLI fix: include a `changelog.d/` fragment (`[CHANGELOG-001]`).\n\n## Verification rubric\n- `uv run -- python -m pytest tests/unit/core/results/ tests/unit/cli/ -k compare -q` passes, including new regression tests for missing query, `FAILED` query with `execution_time_ms=None/0`, and valid `incomparable_queries` transitions.\n- `make changelog-check`, `make comment-policy-check`, `make pr-preflight`, and required CI pass.\n\n## Guardrails\n- Linked worktree only (`make worktree-create`, `make agent-write-preflight`); never edit `/Users/joe/Developer/BenchBox`.\n- Fix the product comparison path in `benchbox/core/results/exporter.py` and CLI caller; do not add a separate comparison engine.\n- Never edit `CHANGELOG.md` directly (use `changelog.d/`).\n- Zero explanatory comments/docstrings (`make comment-policy-check`), human commit identity, durable PR/commit prose.",
+  "links": [
+    "benchbox/core/results/exporter.py",
+    "benchbox/cli/commands/compare.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:a06ce85407731d8ca43a002b",
+      "at": "2026-12-10T12:50:13Z",
+      "client": "antigravity-client",
+      "op": "create",
+      "op_id": "20261210000000000000000000000005",
+      "session_id": "45f5a047cec04990ba49359736428528"
+    }
+  ]
+}
