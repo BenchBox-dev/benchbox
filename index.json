@@ -57331,7 +57331,9 @@
     },
     "seed-scoped-review-verdict-ignores-attesting-check-20261210": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "seed-review-rerun-on-results-data-success-20261210"
+      ],
       "priority": "medium",
       "status": "open",
       "title": "Seed review: the metadata-only verdict is granted without consulting the attesting check"
