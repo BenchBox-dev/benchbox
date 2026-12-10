@@ -30706,10 +30706,15 @@
       "title": "Support cloud updates to an already-reviewed pull request"
     },
     "cloud-handoff-plain-push-rejected-after-rebase-then-wait-stalls-20261209": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-11T02:39:31Z",
+        "generation": "354ef92db823459aaa69afe4ea419a74",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:da35d91393835ee53593cae9"
+      },
       "needs": [],
       "priority": "medium-high",
-      "status": "open",
+      "status": "active",
       "title": "Make make cloud-handoff push safely after a rebase and fail fast when no session started"
     },
     "cloud-handoff-pr-body-attribution-footer-20261205": {
