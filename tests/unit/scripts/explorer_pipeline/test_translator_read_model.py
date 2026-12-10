@@ -179,8 +179,8 @@ def test_read_model_21_leaves_every_other_column_unchanged(tmp_path: Path) -> No
 
 
 def test_an_unsupported_read_model_is_refused(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match="unsupported read model version 25"):
-        ExplorerPipeline().run(_corpus(tmp_path), tmp_path / "out", read_model_version=25)
+    with pytest.raises(ValueError, match="unsupported read model version 26"):
+        ExplorerPipeline().run(_corpus(tmp_path), tmp_path / "out", read_model_version=26)
 
 
 def test_the_build_command_selects_the_read_model(tmp_path: Path) -> None:
