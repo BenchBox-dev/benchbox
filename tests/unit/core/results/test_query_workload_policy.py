@@ -20,8 +20,10 @@ from benchbox.core.results.query_workload_policy import (
     CLICKBENCH_Q43_QUERY_ID,
     CLICKBENCH_Q43_REVISION_LIMIT_OFFSET,
     CLICKBENCH_Q43_REVISION_UNPAGINATED,
+    bundle_query_workload_tag,
     current_query_revisions,
     effective_query_revisions,
+    stored_query_workload_tag,
 )
 from benchbox.core.results.schema import build_result_payload
 from benchbox.core.runner.runner import _attach_query_revisions
@@ -423,3 +425,30 @@ def test_detect_regressions_separates_transitioned_q43(tmp_path: Path):
     assert len(result["separated_queries"]) == 1
     assert result["separated_queries"][0]["baseline_revision"] == CLICKBENCH_Q43_REVISION_UNPAGINATED
     assert result["separated_queries"][0]["current_revision"] == CLICKBENCH_Q43_REVISION_LIMIT_OFFSET
+
+
+NATIVE = "benchbox-datagen"
+
+
+@pytest.mark.parametrize(
+    ("benchmark_id", "benchmark_extra", "expected"),
+    [
+        ("tpcds_obt", {}, None),
+        ("tpcds_obt", {"data_generation_hash": "6c2327e5" + "0" * 56}, None),
+        (
+            "tpcds_obt",
+            {"data_generator_backend": NATIVE, "data_generation_hash": "4b78e7f3" + "0" * 56},
+            "datagen-4b78e7f3",
+        ),
+        (
+            "tpcds_obt",
+            {"data_generator_backend": NATIVE, "data_generation_hash": "90ee6521" + "0" * 56},
+            "datagen-90ee6521",
+        ),
+        ("tpcds", {"data_generator_backend": NATIVE, "data_generation_hash": "4b78e7f3" + "0" * 56}, None),
+    ],
+)
+def test_obt_cohort_tag_separates_native_data_generation_hashes(benchmark_id, benchmark_extra, expected):
+    bundle = {"benchmark": {"id": benchmark_id, **benchmark_extra}}
+    assert bundle_query_workload_tag(bundle) == expected
+    assert stored_query_workload_tag(benchmark_id, benchmark_extra) == expected
