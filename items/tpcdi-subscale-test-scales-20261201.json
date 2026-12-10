@@ -37,7 +37,9 @@
       "from_item": "tpcdi-subscale-test-scales-20261201",
       "id": 2,
       "reason": "Standard SF3 runs generate their own staging; sharing is an efficiency gain only, not needed for correctness or the subscale acceptance.",
-      "resolution": "open",
+      "resolution": "dismissed",
+      "resolved_at": "2026-12-10T12:38:27Z",
+      "resolved_reason": "Efficiency only: a --scale 3 run generating its own staging is correct, and native SF 3 generation takes about 3 s, so sharing would save little. Not needed for any acceptance line.",
       "summary": "A --scale 3 run does not share the shared native SF3 source"
     }
   ],
@@ -290,6 +292,14 @@
       "client": "omp-coding-agent",
       "op": "dismiss",
       "op_id": "3cbe4a44c40046438590dc7a053532ef",
+      "session_id": "bd5556d797f14f48a27abd9f0d537a7b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:25d85bc239784184333ca953",
+      "at": "2026-12-10T12:38:27Z",
+      "client": "omp-coding-agent",
+      "op": "dismiss",
+      "op_id": "33791dca13f649d194274e7df3216d91",
       "session_id": "bd5556d797f14f48a27abd9f0d537a7b"
     }
   ]
