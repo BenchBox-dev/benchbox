@@ -51244,7 +51244,12 @@
       "title": "Publish the 26 completed Polars TPC-H quiet-host runs to the corpus by the maintainer path"
     },
     "pvm-p4-run-and-publish-tpcds": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-11T05:30:11Z",
+        "generation": "bf24a138ed454d27aa7e009f6d74f48a",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:da35d91393835ee53593cae9"
+      },
       "needs": [
         "crr-c2-row-count-references-tpc-and-ssb",
         "crr-v2-measured-stream-integrity-checks",
@@ -51253,7 +51258,7 @@
         "tpcds-expression-q41-row-count-differs-from-sql"
       ],
       "priority": "medium-high",
-      "status": "open",
+      "status": "active",
       "title": "Publish the 4 completed Polars TPC-DS quiet-host runs to the corpus by the maintainer path"
     },
     "pvm-p5-post-and-findings-from-published-runs": {
