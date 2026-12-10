@@ -56377,7 +56377,9 @@
     },
     "seed-corpus-tpcdi-without-java-20261209": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "tpcdi-verified-native-version-040-20261210"
+      ],
       "priority": "medium-high",
       "status": "open",
       "title": "Seed corpus generates TPC-DI natively without Java and the tpcdi/duckdb/sf5 cell is re-dispatched"
