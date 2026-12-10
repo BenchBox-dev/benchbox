@@ -64798,7 +64798,8 @@
     "tpcds-obt-published-hash-rebaseline": {
       "claim": null,
       "needs": [
-        "datagen-bb-tpcds-obt-native-switch"
+        "datagen-bb-tpcds-obt-native-switch",
+        "tpcds-obt-row-count-reference-20261210"
       ],
       "priority": "medium",
       "status": "open",
