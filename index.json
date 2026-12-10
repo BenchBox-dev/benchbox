@@ -46406,6 +46406,15 @@
       "status": "dropped",
       "title": "Nightly slow-tier test failures are recorded as durations and reported as success"
     },
+    "nightly-t3-integration-overlap-audit-20261209": {
+      "claim": null,
+      "needs": [
+        "nightly-testing-remediation-umbrella-20261209"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Audit t3:integration and t3:integration-smoke nodeid overlap against trunk.yml and ci.yml before trimming"
+    },
     "nightly-testing-remediation-umbrella-20261209": {
       "claim": {
         "expires_at": "2026-12-10T16:10:54Z",

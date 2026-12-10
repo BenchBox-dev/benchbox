@@ -1,0 +1,26 @@
+{
+  "acceptance": [
+    "An explicit `pytest --collect-only -q` nodeid diff and OS/extra coverage matrix across `t3:integration` (`core` + `table-formats`), `t3:integration-smoke` (Ubuntu + Windows), `trunk.yml` `medium-test`, and `ci.yml` is recorded in context.",
+    "Zero unique test nodeids, OS coverage (`windows-latest`), or marker coverage (`requires_table_formats` / `resource_heavy`, `platform_smoke`) are silently dropped; any job or leg trimmed has explicit owner approval recorded first.",
+    "If any workflow edit is approved and made, updated `tests/unit/workflows/test_nightly_t3_workflow.py`, `test_nightly_t3_legacy_ports.py`, `docs/internal/nightly-t3.md`, `make comment-policy-check`, and hosted review pass."
+  ],
+  "context": "Follow-up from the 2026-12-09 nightly testing adversarial review (not addressed in PR #4878). Code inspection note: `tests/integration/core/data_organization/test_presorted_generation.py` carries `pytest.mark.resource_heavy`, so `trunk.yml`'s `-m \"medium and not (slow or stress or resource_heavy or live_integration)\"` excludes it, meaning `t3:integration` (`table-formats` leg) has distinct coverage. Any overlap claim for `t3:integration` (`core`), `t3:integration-smoke` (Ubuntu/Windows), or `t3:parity` (already path-gated in `ci.yml`) must be proven with exact `--collect-only` nodeid diffs before proposing retirement.",
+  "description": "## Problem\n`nightly-v2.yml` runs `t3:integration` (`core` + `table-formats`, 8.5m/run) and `t3:integration-smoke` (Ubuntu + Windows, 2.9m/run), while `trunk.yml` runs a 4-shard medium suite on every push to `develop` and `ci.yml` runs fast/parity/selected Windows tests on PRs. Without an exact `pytest --collect-only` nodeid diff, it is unknown which tests or OS/extra combinations are genuinely redundant versus uniquely covered (for example, `tests/integration/core/data_organization/test_presorted_generation.py` is marked `resource_heavy`, which `trunk.yml` excludes, and `t3:integration-smoke` tests Windows).\n\n## Expected outcome\nCompute and record an exact nodeid, marker, and OS/Python coverage diff across `t3:integration`, `t3:integration-smoke`, `trunk.yml` `medium-collect`, and `ci.yml`, then either close with documented unique coverage or propose trimming only proven 100%-redundant legs with owner approval.\n\n## Decision gates\n- Run `pytest --collect-only -q` under identical `BENCHBOX_TEST_TIER` and marker expressions for:\n  1. `t3:integration` (`core` and `table-formats`),\n  2. `t3:integration-smoke` (Ubuntu `make test-integration-smoke` and Windows expression),\n  3. `trunk.yml` `medium-collect` (`-m \"medium and not (slow or stress or resource_heavy or live_integration)\"`),\n  4. `ci.yml` unconditional fast/integration selections.\n- Do NOT propose retiring or narrowing any job or leg unless 100% of its nodeids AND OS/Python/dependency coverage run unconditionally on `develop` in `trunk.yml` or `ci.yml`.\n- Any retirement or narrowing of a `t3:*` domain requires an explicit owner decision before editing `.github/workflows/nightly-v2.yml`.\n\n## Verification rubric\n- Recorded table of exact collected counts, set intersections, and unique nodeids (`comm` / Python set diff) plus OS and marker matrix in context.\n- If no safe retirement exists, close with the evidence table; if an owner-approved trim lands, `tests/unit/workflows/test_nightly_t3_workflow.py`, `test_nightly_t3_legacy_ports.py`, `docs/internal/nightly-t3.md`, `make comment-policy-check`, `make pr-preflight`, and hosted review pass.\n\n## Guardrails\n- Never judge test overlap by marker names or directory paths alone; require exact `--collect-only` nodeid diffs.\n- Preserve `windows-latest` smoke and `requires_table_formats` (`resource_heavy`) coverage.\n- `.github/workflows/nightly-v2.yml` is a soundness path: any approved edit goes through a linked worktree (`make worktree-create`, `make agent-write-preflight`), `make pr-open`, and hosted review.",
+  "links": [
+    ".github/workflows/nightly-v2.yml",
+    ".github/workflows/trunk.yml",
+    ".github/workflows/ci.yml",
+    "tests/integration/core/data_organization/test_presorted_generation.py",
+    "tests/unit/workflows/test_nightly_t3_workflow.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:a06ce85407731d8ca43a002b",
+      "at": "2026-12-10T00:49:54Z",
+      "client": "antigravity-client",
+      "op": "create",
+      "op_id": "20261209000000000000000000000071",
+      "session_id": "45f5a047cec04990ba49359736428528"
+    }
+  ]
+}
