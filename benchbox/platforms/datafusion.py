@@ -126,11 +126,12 @@ class DataFusionConnectionCompat:
     @staticmethod
     def _strip_leading_comments(query: str) -> str:
         statement = query.lstrip()
-        while statement.startswith("--"):
-            newline_pos = statement.find("\n")
-            if newline_pos == -1:
+        while statement.startswith(("--", "/*")):
+            terminator = "\n" if statement.startswith("--") else "*/"
+            end = statement.find(terminator)
+            if end == -1:
                 return ""
-            statement = statement[newline_pos + 1 :].lstrip()
+            statement = statement[end + len(terminator) :].lstrip()
         return statement
 
     @classmethod

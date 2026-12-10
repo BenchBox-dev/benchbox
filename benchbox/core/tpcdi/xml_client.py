@@ -14,7 +14,7 @@ SOURCE_DIALECT = "duckdb"
 TEXT_FUNCTION = "xml_extract_text"
 ELEMENTS_FUNCTION = "xml_extract_elements"
 
-_ACTION_PATH = re.compile(r"^//\*\[local-name\(\)='(\w+)'\]$")
+_ACTION_PATH = re.compile(r"^(//|/\*/)\*\[local-name\(\)='(\w+)'\]$")
 _ROOT_ATTRIBUTE_PATH = re.compile(r"^/\*/@(\w+)$")
 _DESCENDANT_ATTRIBUTE_PATH = re.compile(r"^//(\w+)/@(\w+)$")
 _DESCENDANT_CHILD_PATH = re.compile(r"^//(\w+)/(\w+)$")
@@ -30,6 +30,7 @@ class XmlPathError(ValueError):
 class XmlFieldSpec:
     action: str
     fields: tuple[tuple[str, Selector], ...]
+    root_children_only: bool = False
 
     @property
     def columns(self) -> tuple[str, ...]:
@@ -97,13 +98,18 @@ def field_spec(sql: str) -> XmlFieldSpec:
             fields.append((alias.alias, compile_selector(call.expressions[1].name)))
     if not fields:
         raise XmlPathError("no xml_extract_text fields to parse")
-    return XmlFieldSpec(action.group(1), tuple(fields))
+    return XmlFieldSpec(action.group(2), tuple(fields), root_children_only=action.group(1) == "/*/")
 
 
 def parse_rows(spec: XmlFieldSpec, path: str | Path) -> Iterator[tuple[str | None, ...]]:
+    depth = 0
     with Path(path).open("rb") as handle:
-        for _, element in ElementTree.iterparse(handle, events=("end",)):
-            if _local(element.tag) != spec.action:
+        for event, element in ElementTree.iterparse(handle, events=("start", "end")):
+            if event == "start":
+                depth += 1
+                continue
+            depth -= 1
+            if _local(element.tag) != spec.action or (spec.root_children_only and depth != 1):
                 continue
             yield tuple(select(element) for _, select in spec.fields)
             element.clear()

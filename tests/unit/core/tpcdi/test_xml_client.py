@@ -96,6 +96,17 @@ def test_a_document_without_actions_gives_an_empty_table(tmp_path):
     assert table.num_rows == 0 and table.num_columns == 36
 
 
+def test_only_the_roots_children_are_actions_when_the_path_says_so(spec, tmp_path):
+    assert spec.root_children_only
+    path = tmp_path / "nested.xml"
+    path.write_text(
+        "<Actions><Action ActionType='NEW'><Action ActionType='NESTED'/></Action></Actions>",
+        encoding="utf-8",
+    )
+
+    assert [row[0] for row in xml_client.parse_rows(spec, path)] == ["NEW"]
+
+
 @pytest.mark.parametrize("path", ["//Customer[@C_ID='1']/@C_ID", "//Customer//C_ID", "/Actions/Action", "count(//a)"])
 def test_xpath_forms_outside_the_allowed_set_are_refused(path):
     with pytest.raises(xml_client.XmlPathError, match="unsupported XPath"):

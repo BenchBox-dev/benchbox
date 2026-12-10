@@ -14,7 +14,7 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
         "boolean": "boolean",
     },
     etl_rewrites=(
-        ("exact_decimal_quotients", {}),
+        ("exact_decimal_quotients", {"decimal_scaled_integers": True}),
         ("deduplicate_output_aliases", {}),
         (
             "update_to_rebuild",

@@ -8,10 +8,13 @@ from threading import Event
 import pytest
 
 from benchbox.core.tpcdi import audit
+from benchbox.core.tpcdi.appendix import load_appendix_sql
 from benchbox.core.tpcdi.etl import apply, staging
 from benchbox.core.tpcdi.etl.incremental import INCREMENTAL_INGEST_STEPS
-from benchbox.core.tpcdi.etl.render import execute_sql
+from benchbox.core.tpcdi.etl.render import execute_sql, render_sql
+from benchbox.core.tpcdi.etl.staging import ETL_DIR
 from benchbox.core.tpcdi.hooks import TPCDIRuntime
+from benchbox.core.tpcdi.platform_profile import profile_for
 from benchbox.core.tpcdi.schema import TPCDISchemaManager
 from benchbox.platforms.datafusion import DataFusionAdapter, DataFusionConnectionCompat
 from benchbox.sql_compat.rules.query_adapter.datafusion_tpcdi_rewrites import TPCDI_PROFILE
@@ -176,3 +179,41 @@ def test_visibility_query_cannot_plan_in_the_middle_of_publication(warehouse, mo
         apply.shadow_swap(connection, sql, runtime, {"batch_id": 2})
         assert reader.result(timeout=3) == [(2, 2)]
     visible.close()
+
+
+@pytest.mark.parametrize("directory", ["historical", "incremental"])
+def test_registered_profile_renders_market_history_with_exact_decimal_arithmetic(directory):
+    sql = (ETL_DIR / directory / "fact_market_history.sql").read_text(encoding="utf-8")
+    profile = profile_for("datafusion")
+    assert profile is TPCDI_PROFILE
+    rendered = "\n".join(render_sql(sql, profile)).upper()
+    assert "INT128" not in rendered
+    assert "DOUBLE PRECISION" not in rendered
+    assert "FLOAT" not in rendered
+
+
+def test_the_commented_phase_complete_insert_has_run_when_execute_returns(warehouse):
+    connection, runtime = warehouse
+    insert = load_appendix_sql("validation", profile=TPCDI_PROFILE).statements()[1]
+    assert not insert.upper().startswith("INSERT")
+    runtime.hooks.execute(connection, insert)
+    assert connection.execute("SELECT MessageType, MessageText FROM DImessages").fetchall() == [
+        ("PCR", "Batch Complete")
+    ]
+
+
+def test_every_rendered_appendix_insert_is_classified_as_eager():
+    statements = [
+        statement
+        for name in ("audit", "validation", "visibility_1", "visibility_2")
+        for statement in load_appendix_sql(name, profile=TPCDI_PROFILE).statements()
+        if "INSERT INTO" in statement.upper()
+    ]
+    assert statements
+    assert all(DataFusionConnectionCompat._requires_eager_execution(statement) for statement in statements)
+
+
+def test_the_registered_profile_records_the_decorrelation_it_applied_to_the_appendix():
+    appendix = load_appendix_sql("audit", profile=TPCDI_PROFILE)
+    assert appendix.modifications == TPCDI_PROFILE.appendix_modifications
+    assert "aggregate_correlated_scalar_subqueries" in appendix.modifications

@@ -148,12 +148,11 @@ def test_the_audit_modification_proof_reports_original_and_modified_outcomes(tmp
     assert all(set(row) >= {"original", "modified"} for row in proof["rows"])
 
 
-def test_an_unregistered_or_unavailable_modification_is_refused_with_exit_two(tmp_path, capsys):
+def test_an_unregistered_modification_is_refused_with_exit_two(tmp_path, capsys):
     database = build_warehouse(tmp_path / "left.duckdb")
 
-    for name in ("not_a_modification", "aggregate_correlated_scalar_subqueries"):
-        assert harness.main([str(database), "--audit-only", "--audit-modifications", name]) == 2
-        assert "error:" in capsys.readouterr().err
+    assert harness.main([str(database), "--audit-only", "--audit-modifications", "not_a_modification"]) == 2
+    assert "error:" in capsys.readouterr().err
 
 
 def test_modifications_need_audit_only(tmp_path):
