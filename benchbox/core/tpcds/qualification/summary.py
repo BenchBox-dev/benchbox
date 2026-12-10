@@ -22,10 +22,10 @@ def load_results(directory: Path) -> dict[str, dict[str, dict[str, Any]]]:
     return results
 
 
-def load_engine_results(directory: Path) -> dict[str, dict[str, Any]] | None:
+def load_engine_results(directory: Path) -> dict[str, dict[str, Any]]:
     path = directory / "summary.jsonl"
     if not path.exists():
-        return None
+        return {}
     records = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
     return {record["engine"]: record for record in records if record.get("event") == "engine_result"}
 

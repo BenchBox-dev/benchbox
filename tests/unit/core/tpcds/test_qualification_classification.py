@@ -397,6 +397,18 @@ def test_summary_fails_when_engine_result_reports_failure_or_incomplete_statemen
     assert missing_report["gate"] == "fail"
     assert missing_report["engines"]["pandas"]["engine_failure"] == "missing engine_result"
 
+    (tmp_path / "summary.jsonl").unlink()
+    absent_json = tmp_path / "absent.json"
+    assert summary.main([str(tmp_path), "--json", str(absent_json)]) == 0
+    absent_rendered = capsys.readouterr().out
+    absent_report = json.loads(absent_json.read_text(encoding="utf-8"))
+    assert absent_report["gate"] == "fail"
+    assert all(
+        absent_report["engines"][engine]["engine_failure"] == "missing engine_result" for engine in summary.ENGINES
+    )
+    assert "## TPC-DS SF 1 qualification: FAIL" in absent_rendered
+    assert "- polars: missing engine_result" in absent_rendered
+
 
 def _worker_job(tmp_path, monkeypatch, official_rows, store_returns):
     import polars as pl
