@@ -114,6 +114,7 @@ def staging_is_unchanged(staging_dir: Path, manifest: dict[str, Any]) -> bool:
 def run_initialization(connection: Any, *, runtime: TPCDIRuntime | None = None) -> PhaseRecord:
     runtime = runtime or default_runtime()
     enter_run_phase(INITIALIZATION_PHASE)
+    runtime.hooks.prepare_session(connection)
     for step in (*INGEST_STEPS, *INCREMENTAL_INGEST_STEPS):
         if not step.loads_into_existing_table:
             execute_sql(connection, f"DROP TABLE IF EXISTS {step.table}", runtime)

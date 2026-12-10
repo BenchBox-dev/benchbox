@@ -14,6 +14,7 @@ from benchbox.core.tpcdi.etl.incremental import INCREMENTAL_INGEST_STEPS
 from benchbox.core.tpcdi.etl.render import execute_sql, render_sql
 from benchbox.core.tpcdi.etl.staging import ETL_DIR
 from benchbox.core.tpcdi.hooks import TPCDIRuntime
+from benchbox.core.tpcdi.phases import run_initialization
 from benchbox.core.tpcdi.platform_profile import profile_for
 from benchbox.core.tpcdi.schema import TPCDISchemaManager
 from benchbox.platforms.datafusion import DataFusionAdapter, DataFusionConnectionCompat
@@ -28,8 +29,17 @@ def warehouse():
     context = datafusion.SessionContext(datafusion.SessionConfig().with_target_partitions(1))
     connection = DataFusionConnectionCompat(context)
     runtime = TPCDIRuntime(TPCDI_PROFILE, DataFusionAdapter().tpcdi_hooks(), visibility_active=True)
+    runtime.hooks.prepare_session(connection)
     TPCDISchemaManager().create_schema(connection, runtime.dialect)
     return connection, runtime
+
+
+def test_initialization_creates_the_warehouse_with_plain_string_columns():
+    datafusion = pytest.importorskip("datafusion")
+    connection = DataFusionConnectionCompat(datafusion.SessionContext())
+    runtime = TPCDIRuntime(TPCDI_PROFILE, DataFusionAdapter().tpcdi_hooks())
+    run_initialization(connection, runtime=runtime)
+    assert str(connection.table("statustype").schema().field("st_name").type) == "string"
 
 
 def test_incremental_trade_reader_preserves_cdc_and_typed_nullable_fields(warehouse, tmp_path):

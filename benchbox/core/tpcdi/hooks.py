@@ -15,6 +15,9 @@ DEFAULT_PLATFORM = "duckdb"
 class TPCDIHooks:
     platform: str = DEFAULT_PLATFORM
 
+    def prepare_session(self, connection: Any) -> None:
+        return None
+
     def prepare_xml(self, connection: Any) -> None:
         raise NotImplementedError(f"{self.platform} prepares no native XML reader")
 
