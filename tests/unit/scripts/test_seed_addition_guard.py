@@ -180,5 +180,34 @@ def test_every_validated_addition_is_attested_by_the_results_data_job_that_runs_
         assert entry["attested_by"] == "results-data"
         assert jobs["results-data"]["name"].endswith("&& 'results-data (text edit)' || 'results-data' }}")
         assert f"--check {entry['attested_by']}" in guard_step["run"]
+        assert 'git show "$BASE_SHA:scripts/seed_addition_guard.py"' in guard_step["run"]
         assert steps.index(guard_step) < steps.index(aggregate)
         assert "results-data/**" in units["results-data"]
+
+
+@pytest.mark.parametrize("variant", ["", ".plans", ".override", ".manifest", ".tuning", ".applied"])
+@pytest.mark.parametrize(
+    "directory",
+    [
+        "tpch/duckdb/sf1.0",
+        "ssb/datafusion/sf0.01",
+        "tpch/duckdb",
+        "tpch/duckdb/sf1.0/x",
+        "vendor/duckdb/sf1.0",
+        "duckdb-version-matrix/duckdb/sf1.0",
+    ],
+)
+def test_the_guard_leaves_unread_exactly_what_the_reviewer_leaves_unread(
+    theseus_engine, variant: str, directory: str
+) -> None:
+    import importlib
+
+    glob_match = importlib.import_module("theseus_reviewer.globs").glob_match
+    policy = yaml.safe_load((ROOT / ".github" / "review.yml").read_text(encoding="utf-8"))
+    entries = policy["evidence"]["validated_additions"]
+    path = f"results-data/bundles/{directory}/tpch_sf1_duckdb_sql_20261206_064641_a110d817{variant}.json"
+
+    reviewer = any(glob_match(path, glob) for entry in entries for glob in entry["added"])
+    guarded = bool(guard.unread_additions([path], guard.added_globs(policy, "results-data")))
+
+    assert guarded is reviewer

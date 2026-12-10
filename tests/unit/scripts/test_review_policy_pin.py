@@ -346,19 +346,7 @@ def test_the_code_that_attests_validated_additions_is_a_gate_path() -> None:
 
     for path in (
         ".github/workflows/verify-seed-intake.yml",
-        "scripts/seed_addition_guard.py",
-        "scripts/verify_seed_intake.py",
-        "tests/unit/scripts/test_seed_addition_guard.py",
-    ):
-        assert path in gate_paths
-
-
-def test_the_code_that_attests_validated_additions_is_a_gate_path() -> None:
-    _validated_additions()
-    gate_paths = POLICY["classifier"]["gate_paths"]
-
-    for path in (
-        ".github/workflows/verify-seed-intake.yml",
+        ".github/workflows/seed-corpus.yml",
         "scripts/seed_addition_guard.py",
         "scripts/verify_seed_intake.py",
         "tests/unit/scripts/test_seed_addition_guard.py",
