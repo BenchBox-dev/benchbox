@@ -6,7 +6,7 @@ from benchbox.core.tpcdi.schema import CORE_TABLES
 TPCDI_PROFILE = TPCDIPlatformProfile(
     platform="datafusion",
     dialect="datafusion",
-    admitted=False,
+    admitted=True,
     strategies={
         "ingest": "datafusion_csv",
         "xml": XML_CLIENT,
