@@ -117,6 +117,7 @@ tests/unit/test_release_canary_incident.py
 tests/unit/test_release_canary_sharding.py
 tests/unit/test_release_infrastructure.py
 tests/unit/workflows/test_comment_policy_nightly_workflow.py
+tests/unit/workflows/test_corpus_extraction_trigger_workflow.py
 tests/unit/workflows/test_corpus_trust_boundary.py
 tests/unit/workflows/test_docker_integration_workflow.py
 tests/unit/workflows/test_nightly_t3_workflow.py
