@@ -6,6 +6,7 @@
     "docs/agent states that armed PRs need no polling and that agents use make gh-wait, never their own loops.",
     "Merged PR on develop with required CI green and hosted review SHIP."
   ],
+  "context": "2026-12-10: PR #4945 (head 2a93714ba8, preflight passed, earlier review findings fixed) adds scripts/gh_conditional.py (If-None-Match on single-page REST reads, per-process ETag cache, 304 reuses body; GraphQL, paginated, writes and rate_limit never conditional), REST trunk-run reads, conditional pr-arm wait probes with arming always on fresh reads, and wait modes folded into existing targets because of the 192-target ceiling: make pr-status PR=<n> FOR=merged|closed [WAIT=m] and make trunk-status SHA=<sha> FOR=completed [WAIT=m], last line 'gh-wait: state=... target=... sha=... conclusion=...', backoff via gh_transient. Measured side by side for 5 wait cycles: before 57 counted requests, after 45 counted plus 11 not-counted 304s (21% lower). Not armed: develop trunk red at #4934 (owner fixing in #4951).",
   "description": "## Problem\nOn 2026-12-09 the account hit GitHub's REST rate limit (HTTP 403, 5,000 requests/hour) while several agents each ran their own `gh run list` / `gh pr view` loops alongside `make pr-arm WAIT=`. Agents write ad-hoc loops because no repository command waits for 'this PR merged' or 'trunk run on SHA X completed'. Each read costs a full request, although GitHub does not count conditional requests answered 304 Not Modified against the limit.\n\n## Change\n1. Send ETag/If-None-Match conditional requests in the GitHub read helpers pr_arm.py and the trunk tooling use, caching ETag and body per URL for the process lifetime; a 304 reuses the cached body.\n2. Add one wait command, for example `make gh-wait PR=<n> FOR=merged|closed` and `make gh-wait TRUNK_SHA=<sha> FOR=completed`, built on those helpers, with the same backoff on 403/429/5xx as pr-arm, a WAIT=<min> bound, and a machine-readable last line (state, SHA, conclusion).\n3. docs/agent: after `make pr-arm` arms a PR, GitHub auto-merge needs no polling; agents use `make gh-wait` for merge SHAs and trunk results and never write their own loops.\n\n## Decision gates\n- If GitHub returns no ETag for an endpoint the waits need, use the cheapest alternative (for example the check-suites endpoint) and list it in the PR; do not fall back to unconditional polling silently.\n- If conditional requests would let pr-arm arm on a cached state, stop and report: arming must read fresh state.\n\n## Guardrails\n- Linked worktree only (make worktree-create, make agent-write-preflight); the primary clone is read-only.\n- No change to what pr-arm checks before arming: events and caches only replace how it waits and reads, never a gate decision on stale data.\n- No secrets in Git or logs; webhook secrets and tokens come from the environment or the keychain.\n- No comments or docstrings in first-party code; identity Joe Harris <joeharris76@gmail.com>; no attribution; durable text carries no item ids or process words.",
   "sessions": [
     {
@@ -14,6 +15,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "4ac8b585f6314eabb1f080f1fdf48e64",
+      "session_id": "bd5556d797f14f48a27abd9f0d537a7b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:25d85bc239784184333ca953",
+      "at": "2026-12-10T15:50:48Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b67a38a33c824183b6ac8339ba1be2ef",
       "session_id": "bd5556d797f14f48a27abd9f0d537a7b"
     }
   ]
