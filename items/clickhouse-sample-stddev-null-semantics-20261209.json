@@ -4,8 +4,13 @@
     "BenchBox: dependency adoption plus the rewrite in rewrite_query_for_clickhouse; a test proving the translated ClickHouse SQL returns NULL for a one-row group under real clickhouse-local execution.",
     "Evidence: a local SF 1 official TPC-DS clickhouse-local run (heavy-run) whose qualification receipt shows Q17 as match and status passed; before/after recorded on seed-tpcds-sf1-clickhouse-cedardb-duckdb-cells-fail-20261206."
   ],
-  "context": "Guardrails: no Q17 classification, tolerance or answer-set edit; no text replacement or per-platform SQL strings (translator gaps are named fork rewrites through apply_rewrite); do not relax any qualification, stream or coverage check. Decision gate: if the fork's rules make a release an owner-only step, stop at the merged fork PR and ask the owner through the blocking question tool. Evidence 2026-12-09: receipt totals 103 statements, 73 match, 29 classified, 1 mismatch (Q17 columns 5, 6, 9, 10, 13, 14: expected None, ClickHouse nan).",
+  "context": "Guardrails: no Q17 classification, tolerance or answer-set edit; no text replacement or per-platform SQL strings (translator gaps are named fork rewrites through apply_rewrite); do not relax any qualification, stream or coverage check. Decision gate: if the fork's rules make a release an owner-only step, stop at the merged fork PR and ask the owner through the blocking question tool. Evidence 2026-12-09: receipt totals 103 statements, 73 match, 29 classified, 1 mismatch (Q17 columns 5, 6, 9, 10, 13, 14: expected None, ClickHouse nan).\n\n2026-12-09 nightly audit: Also owns open GitHub issue #4387 (t3:fullspec-chdb in nightly-v2.yml). PR #4827 fixed the Dec 8 TPC-DS seed overflow (merged 2026-12-09T00:20Z), leaving Q17 stddevSamp NaN-vs-NULL as the remaining SF 1 qualification failure keeping #4387 red. Post-merge scheduled confirmation of #4387 is tracked in nightly-cleanup-post-merge-verification-20261209.",
   "description": "TPC-DS SF 1 official qualification on clickhouse-local fails only on Q17: stddev_samp over a one-row group returns nan in ClickHouse, while standard SQL (and the TPC-DS answer set) gives NULL. Close the translation gap with a named fork rewrite in BenchBox-dev/benchbox-sqlglot (sqlglot/benchbox/engine_rewrites.py) that gives sample aggregates (STDDEV_SAMP, VAR_SAMP and their STDDEV/VARIANCE aliases) standard NULL-below-two-rows semantics on ClickHouse, then adopt the fork release in BenchBox and add the rewrite to benchbox/platforms/clickhouse/query_rewrites.py.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/issues/4387",
+    ".github/workflows/nightly-v2.yml",
+    "seed-tpcds-sf1-clickhouse-cedardb-duckdb-cells-fail-20261206"
+  ],
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2f76c7b50ba4c29aa744cdc6",
@@ -23,6 +28,14 @@
       "op": "take",
       "op_id": "0d9a74b85c9f482ebff5c23987fcebd4",
       "session_id": "42d4047234254b45b99ba42fb95c5eed"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:a06ce85407731d8ca43a002b",
+      "at": "2026-12-10T00:50:25Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "20261209000000000000000000000075",
+      "session_id": "45f5a047cec04990ba49359736428528"
     }
   ]
 }
