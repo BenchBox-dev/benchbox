@@ -63434,6 +63434,13 @@
       "status": "open",
       "title": "Add measured TPC-DI source and row-count references at scale factors 10 and 100"
     },
+    "tpcdi-reference-counts-sf10-sf100-20261204-deferral-1": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Measure TPC-DI SF100 DuckDB warehouse row counts on a host with a larger heavy-work budget"
+    },
     "tpcdi-remaining-spec-differences-20261112": {
       "claim": null,
       "needs": [
