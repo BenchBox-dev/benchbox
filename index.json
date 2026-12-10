@@ -46454,18 +46454,13 @@
       "title": "Port the scheduled-workflow-liveness check to nightly-v2 before nightly.yml is retired"
     },
     "nightly-v2-retire-perf-and-dead-jobs-20261209": {
-      "claim": {
-        "expires_at": "2026-12-11T03:44:54Z",
-        "generation": "56739d5d25c44941abb7bef1c93a6530",
-        "renewals": 0,
-        "worker": "mcp:antigravity-client:joe@joe-mac-mini.local:a06ce85407731d8ca43a002b"
-      },
+      "claim": null,
       "needs": [
         "nightly-testing-remediation-umbrella-20261209",
         "nightly-v2-fix-windows-security-reporter-20261209"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Retire t3:perf, t3:durations, t3:cloud, t3:ruleset-drift, t3:install and guard t3:quarantine in nightly-v2.yml"
     },
     "nightly-v2-throughput-uat-port-20261009": {
