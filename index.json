@@ -39780,7 +39780,7 @@
     "enable-sf1-power-plan-capture-in-scheduled-seed-20261209": {
       "claim": null,
       "needs": [
-        "seed-corpus-sf1-viewable-plans-20261127"
+        "plan-capture-scope-power-captures-throughput-20261210"
       ],
       "priority": "medium",
       "status": "open",
