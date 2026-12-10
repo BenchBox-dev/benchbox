@@ -46771,8 +46771,8 @@
     "migrate-ledger-seed-source-to-develop-20261208": {
       "claim": null,
       "needs": [
-        "verify-tpcds-sf1-scheduled-seed-20261207",
-        "retire-published-results-mirror-and-freeze-20261124"
+        "retire-published-results-mirror-and-freeze-20261124",
+        "data-pr-metadata-only-review-all-producers-20261210"
       ],
       "priority": "medium",
       "status": "open",
