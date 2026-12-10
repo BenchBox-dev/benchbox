@@ -4,6 +4,7 @@
     "A test with representative log lines pins the redaction.",
     "The failure reason stays useful for diagnosis."
   ],
+  "closing_note": "Cause: when tailscaled failed to start, scripts/cloud_gateway.sh printed the last 20 lines of its log verbatim, which can carry tailnet host names, addresses and key material into session transcripts. Fix merged in #4893 (merge 70e1700bb27d55219c48e7058ed87920cc6d65b6): a redacted_daemon_log filter replaces the gateway URL, gateway host, TS_AUTHKEY and REVIEW_CLOUD_GATEWAY_TOKEN values (any length), tskey- strings, nodekey/mkey/discokey and similar hex keys, *.ts.net host names, IPv4 addresses other than a whole 127.0.0.1, and IPv6 addresses with placeholders; timestamps and the error text stay, so the failure reason remains readable. No owner decision was needed: placeholder redaction keeps the diagnosis. docs/agent/cloud-builder.md describes it. Rubric: test_gateway_failed_daemon_start_prints_the_log_without_tailnet_details (two cases, including a short gateway host) feeds a log with a ts.net host, 100.x addresses, an IPv6 address, a tskey- string, a node key and the gateway credentials, and asserts none appear while the 127.0.0.1:1055 bind error does; the pre-fix filter was shown to leak the two cases added after local review. Checks: tests/unit/test_cloud_builder_scripts.py 45 passed; ruff, comment-policy, docs-reference-inventory; manual run under sh and dash; cloud pr-preflight exit 0; local review SHIP after fixing two Medium findings (loopback substring exemption, short-value guard); hosted review SHIP, full CI success.",
   "description": "## Problem\nWhen tailscaled fails to start, `scripts/cloud_gateway.sh` runs `tail -n 20 \"$state_dir/tailscaled.log\"` and prints it (origin/develop line ~218). Those lines can carry tailnet host names and addresses, which the hand-off prompt forbids sessions from reporting. The output lands in session transcripts and PR receipts.\n\n## Change\nReplace host names, tailnet and IP addresses and any key material with placeholders (for example `<host>`, `<addr>`) before printing, or print only a fixed failure category. Reuse an existing redaction helper if one exists.\n\n## Decision gate\nIf redaction would remove the only useful diagnosis, ask the owner (choice dialog) between a fixed failure category and a placeholder-redacted tail; never fall back to raw lines.\n\n## Verification rubric\nPass: a test feeds a log with a tailnet host, a 100.x address, an IPv6 address and a `tskey-` string and asserts none appear in the output while the failure reason remains. Fail: any raw line printed.\n\n## Guardrails\n- Follow BenchBox AGENTS.md: linked worktree only (`make worktree-create`, `make agent-write-preflight`); the primary clone is read-only. Commit as the pinned human identity, no agent attribution, stage named paths only.\n- Heavy work only through lock-taking entry points or `make heavy-run`.\n- No CI waivers, skipped or xfailed tests, threshold changes or forced dispatches.\n- Land through `make cloud-handoff` or `make pr-open`, then `make pr-arm`; finish only after merge.\n",
   "sessions": [
     {
@@ -29,6 +30,15 @@
       "generation": "30a9bc48bbe7475b9fba3ae87e1dad38",
       "op": "take",
       "op_id": "c463949203179c8cd2679b9aab2cc8bb",
+      "session_id": "78655e5c50fe4f3ab74daf8c2927db85"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:af70767d6678da5c4662ca47",
+      "at": "2026-12-10T03:26:46Z",
+      "client": "omp-coding-agent",
+      "generation": "30a9bc48bbe7475b9fba3ae87e1dad38",
+      "op": "finish",
+      "op_id": "e5363963c3bdf8d5e98ee96fe7200291",
       "session_id": "78655e5c50fe4f3ab74daf8c2927db85"
     }
   ]
