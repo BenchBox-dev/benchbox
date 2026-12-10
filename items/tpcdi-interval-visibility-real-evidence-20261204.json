@@ -3,6 +3,7 @@
     "A real DuckDB TPC-DI bundle with at least one interval-triggered Visibility_2 during an incremental update passes the evidence rule unchanged, with command, head and artifact hash recorded.",
     "Or, per owner decision source-only (2026-12-08): the measured update times are recorded with commands and show no scale this host can run within its 8 GiB budget reaches 60 s (SF5 0.71/0.62 s; SF10 1.41/1.16 s and 1.24/1.08 s, no interval Visibility_2), and SF100 is recorded as over this host's budget (watchdog kill at 8.65 GiB), not as a measured update time."
   ],
+  "closing_note": "Done per owner decision source-only. Real interval timings: SF5 0.71/0.62 s; SF10 1.41/1.16 s and 1.24/1.08 s (two native DuckDB runs); no interval Visibility_2 occurred. SF100 is recorded as over this host budget (watchdog at 8.65 GiB vs 8 GiB), not as a measured time. References merged in #4905 (60717c66ac).",
   "context": "2026-12-05 OWNER DECISION 5: keep. Runs after the native switch (existing need); gates nothing else in the sequence.\n\n2026-12-08 measured update times (native DuckDB, this host, JAVA absent, make heavy-run, command: benchbox run --platform duckdb --benchmark tpcdi --scale N --phases generate,load,power --platform-option allow_third_party_extensions=true). SF5 (fix head 374b2182f9): 0.71 s / 0.62 s. SF10 run A (bc35b258fd, bundle sha256 222ef6da...560c73): 1.41 s / 1.16 s; run B (bundle 478afc65...ca64d0): 1.24 s / 1.08 s. Every run had only phase_start/boundary/audit visibility queries; no interval Visibility_2. SF100: first attempt failed on the libxml2 10-million-node limit (fixed by narrowing the CustomerMgmt XPath, commit 374b2182f9); second attempt was killed by the heavy-work watchdog at 8.65 GiB against the 8 GiB budget during the historical load. Per OWNER DECISION \"source-only\" (2026-12-08, umbrella), the budget stays; this item closes on the measured SF10 times (no scale this host can run within budget reaches 60 s).\n\n2026-12-09 tracker sync: owner decision source-only says close this item on the measured SF10 times. Acceptance line 2 now states that basis. It needs the references PR merged (tpcdi-reference-counts-sf10-sf100-20261204, which sits on the XPath fix) so the SF5/SF10 timings are tied to a merged head; added to needs. #4690 merged as 418f5e88de.",
   "description": "## Problem\nRetained SF3/SF5 runs finish each incremental update in under 2 s, so no interval-triggered Visibility_2 ever ran. The admission checks for interval schedules are proven only by constructed fixtures.\n\n## Change\nThrough make heavy-run, run DuckDB TPC-DI at the smallest native scale whose updates exceed 60 s (expected SF100; measure SF10 first), and check the unchanged bundle through the evidence rule. No publication.\n\n## Decision gates\nIf no scale on this host produces an update over 60 s within the heavy-work memory budget, stop and report the measured update times; do not slow the run artificially.\n\n## Verification rubric\nPass: a retained bundle with at least one interval Visibility_2 inside an update, valid, PASSED, accepted unchanged by bundle validator, integrity validator and publish admission; command, head and artifact hash recorded on this item.\n## Guardrails\n- Owner decisions on tpcdi-correction-plan-20261120 apply verbatim, newest last. No TPC-DI scale floor anywhere; never ask about it.\n- BenchBox work only in a linked worktree after make agent-write-preflight; absolute worktree paths with every file tool; edit tool only.\n- No comments or docstrings in code (make comment-policy-check). Commit messages, PR text and code carry no item ids or process words. Human identity; no attribution trailers.\n- Heavy work only through make heavy-run after make heavy-status; never wrap make pr-preflight; no live cloud runs; no publication or release.\n- Never stand-in reviews, close/reopen a PR, force-push, --no-verify, lift no-auto-merge, run own CI loops (make pr-arm WAIT=120) or make pr-rerun for a failed test.\n- A blocked step stops this item; no workaround. A failed gate is reported, never re-scoped by the agent. Report only results observed on the named head or artifact.\n",
   "sessions": [
@@ -45,6 +46,15 @@
       "generation": "653b33cf835241a5a142affcedc3dae2",
       "op": "take",
       "op_id": "e17ee1d92c644eb0b717de50f1945a47",
+      "session_id": "2b78068b513d465a8fea2af957c8aa83"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f3b81ba96a07287f8c114f4c",
+      "at": "2026-12-10T07:19:43Z",
+      "client": "omp-coding-agent",
+      "generation": "653b33cf835241a5a142affcedc3dae2",
+      "op": "finish",
+      "op_id": "338127bc8dd54c868bd17a9ea7edae46",
       "session_id": "2b78068b513d465a8fea2af957c8aa83"
     }
   ]
