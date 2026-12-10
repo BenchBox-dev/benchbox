@@ -133,6 +133,32 @@ def test_a_copy_of_existing_bytes_is_not_a_move(tmp_path: Path) -> None:
     assert guard.producer_findings(repo, base, head).unrecorded == [f"{BUNDLE}.json"]
 
 
+def test_a_proven_ci_manifest_renamed_next_to_a_new_bundle_is_still_a_ci_claim(tmp_path: Path) -> None:
+    old = "results-data/bundles/tpch_sf1_duckdb_sql_20261206_064641_a110d817"
+    repo, base = _repo(tmp_path, {f"{old}.json": '{"run": 1}\n', f"{old}.manifest.json": _manifest("ci")})
+    (repo / BUNDLE).parent.mkdir(parents=True, exist_ok=True)
+    (repo / f"{old}.manifest.json").rename(repo / f"{BUNDLE}.manifest.json")
+    (repo / f"{BUNDLE}.json").write_text('{"run": 2}\n', encoding="utf-8")
+    head = _commit(repo, "rename manifest beside a new bundle")
+
+    findings = guard.producer_findings(repo, base, head)
+
+    assert findings.claims_ci == [f"{BUNDLE}.manifest.json"]
+
+
+def test_a_byte_identical_move_of_a_ci_bundle_and_its_manifest_needs_no_new_proof(tmp_path: Path) -> None:
+    old = "results-data/bundles/tpch_sf1_duckdb_sql_20261206_064641_a110d817"
+    repo, base = _repo(tmp_path, {f"{old}.json": '{"run": 1}\n', f"{old}.manifest.json": _manifest("ci")})
+    (repo / BUNDLE).parent.mkdir(parents=True, exist_ok=True)
+    (repo / f"{old}.json").rename(repo / f"{BUNDLE}.json")
+    (repo / f"{old}.manifest.json").rename(repo / f"{BUNDLE}.manifest.json")
+    head = _commit(repo, "move")
+
+    findings = guard.producer_findings(repo, base, head)
+
+    assert findings.claims_ci == [] and findings.unrecorded == []
+
+
 def test_a_modified_manifest_that_claims_ci_is_reported_and_a_modified_manual_one_is_not(tmp_path: Path) -> None:
     other = _other("d440ab4a")
     repo, base = _repo(

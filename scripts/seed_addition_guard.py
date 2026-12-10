@@ -122,9 +122,31 @@ class Findings:
     added: list[str]
 
 
+def _name(path: str) -> str:
+    return path.rpartition("/")[2]
+
+
 def producer_findings(repo: Path, base: str, head: str) -> Findings:
     diff = changes(repo, base, head)
-    moved = {change.old_blob for change in diff if change.status == "D"}
+    deleted = {(_name(change.path), change.old_blob) for change in diff if change.status == "D"}
+
+    def relocated(change: Change) -> bool:
+        return (_name(change.path), change.new_blob) in deleted
+
+    added_primaries = {
+        change.path: change for change in diff if change.status == "A" and is_primary_bundle(change.path)
+    }
+    fresh = [path for path, change in added_primaries.items() if not relocated(change)]
+
+    def relocated_manifest(change: Change) -> bool:
+        if not relocated(change):
+            return False
+        if _name(change.path) == SUBMISSION_MANIFEST:
+            directory = change.path.rpartition("/")[0]
+            return not any(path.rpartition("/")[0] == directory for path in fresh)
+        sibling = added_primaries.get(change.path.removesuffix(MANIFEST_SUFFIX) + ".json")
+        return sibling is None or relocated(sibling)
+
     manifests = {
         change.path: change
         for change in diff
@@ -134,17 +156,13 @@ def producer_findings(repo: Path, base: str, head: str) -> Findings:
     claims_ci = sorted(
         path
         for path, change in manifests.items()
-        if producers[change.new_blob] == CI_PRODUCER and change.new_blob not in moved
+        if producers[change.new_blob] == CI_PRODUCER and not relocated_manifest(change)
     )
     unrecorded = sorted(
-        change.path
-        for change in diff
-        if change.status == "A"
-        and is_primary_bundle(change.path)
-        and change.new_blob not in moved
-        and not (
-            (sibling := manifests.get(manifest_path(change.path))) is not None
-            and producers[sibling.new_blob] in PRODUCERS
+        path
+        for path in fresh
+        if not (
+            (sibling := manifests.get(manifest_path(path))) is not None and producers[sibling.new_blob] in PRODUCERS
         )
     )
     return Findings(unrecorded, claims_ci, [change.path for change in diff if change.status == "A"])
