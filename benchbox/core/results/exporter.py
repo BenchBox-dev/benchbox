@@ -32,7 +32,7 @@ from benchbox.core.results.anonymization import (
 from benchbox.core.results.canonical_json import canonical_json_text
 from benchbox.core.results.comparison_modes import IncomparableModesError, bundle_mode_differences
 from benchbox.core.results.models import BenchmarkResults
-from benchbox.core.results.normalizer import get_query_map, normalize_result_dict
+from benchbox.core.results.normalizer import normalize_result_dict
 from benchbox.core.results.plans_companion import plans_companion_text
 from benchbox.core.results.platform_options import REDACTED_VALUE, _is_username_key
 from benchbox.core.results.result_outcome import outcome_for_result, outcome_words
@@ -733,12 +733,23 @@ class ResultExporter:
         return outcome
 
     @staticmethod
+    def _is_failed_query_status(status: str | None) -> bool:
+        normalized = str(status or "").strip().upper()
+        return bool(normalized) and normalized not in {"SUCCESS", "UNKNOWN"}
+
+    @staticmethod
     def _compare_query_maps(
         baseline_data: dict[str, Any],
         current_data: dict[str, Any],
         baseline_queries: dict[str, dict[str, Any]],
         current_queries: dict[str, dict[str, Any]],
-    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, dict[str, Any]]]:
+    ) -> tuple[
+        list[dict[str, Any]],
+        list[dict[str, Any]],
+        list[dict[str, Any]],
+        list[dict[str, Any]],
+        dict[str, dict[str, Any]],
+    ]:
         from benchbox.core.results.query_workload_policy import (
             canonical_query_revision_key,
             find_query_revision_transitions,
@@ -759,6 +770,8 @@ class ResultExporter:
         )
         query_comparisons: list[dict[str, Any]] = []
         incomparable_queries: list[dict[str, Any]] = []
+        missing_queries: list[dict[str, Any]] = []
+        failed_queries: list[dict[str, Any]] = []
         handled_transition_keys: set[str] = set()
         baseline_by_canonical = {
             canonical_query_revision_key(benchmark_id, qid): (qid, q) for qid, q in baseline_queries.items()
@@ -788,11 +801,36 @@ class ResultExporter:
                 continue
 
             current_query = current_queries.get(query_id)
-            if not current_query:
+            if current_query is None:
+                missing_queries.append(
+                    {
+                        "query_id": query_id,
+                        "baseline_time_ms": baseline_query.get("execution_time_ms"),
+                        "baseline_status": baseline_query.get("status"),
+                    }
+                )
+                continue
+
+            current_status = current_query.get("status")
+            current_time = current_query.get("execution_time_ms")
+            if ResultExporter._is_failed_query_status(current_status) or current_time is None:
+                reason = (
+                    f"status={current_status}"
+                    if ResultExporter._is_failed_query_status(current_status)
+                    else "missing_execution_time"
+                )
+                failed_queries.append(
+                    {
+                        "query_id": query_id,
+                        "baseline_time_ms": baseline_query.get("execution_time_ms"),
+                        "current_time_ms": current_time,
+                        "status": current_status,
+                        "reason": reason,
+                    }
+                )
                 continue
 
             baseline_time = baseline_query.get("execution_time_ms") or 0
-            current_time = current_query.get("execution_time_ms") or 0
             change = ((current_time - baseline_time) / baseline_time * 100) if baseline_time else 0
             query_comparisons.append(
                 {
@@ -806,27 +844,41 @@ class ResultExporter:
 
         for query_id, current_query in current_queries.items():
             transition = match_query_transition(transitions, benchmark_id, query_id)
-            if transition is None:
+            if transition is not None:
+                canonical_key = canonical_query_revision_key(benchmark_id, query_id)
+                if canonical_key in handled_transition_keys:
+                    continue
+                handled_transition_keys.add(canonical_key)
+                matched_baseline = baseline_by_canonical.get(canonical_key)
+                incomparable_queries.append(
+                    {
+                        "query_id": query_id,
+                        "baseline_revision": transition["baseline_revision"],
+                        "current_revision": transition["current_revision"],
+                        "baseline_time_ms": (matched_baseline[1].get("execution_time_ms") or 0)
+                        if matched_baseline is not None
+                        else None,
+                        "current_time_ms": current_query.get("execution_time_ms") or 0,
+                        "reason": transition["reason"],
+                    }
+                )
                 continue
-            canonical_key = canonical_query_revision_key(benchmark_id, query_id)
-            if canonical_key in handled_transition_keys:
-                continue
-            handled_transition_keys.add(canonical_key)
-            matched_baseline = baseline_by_canonical.get(canonical_key)
-            incomparable_queries.append(
-                {
-                    "query_id": query_id,
-                    "baseline_revision": transition["baseline_revision"],
-                    "current_revision": transition["current_revision"],
-                    "baseline_time_ms": (matched_baseline[1].get("execution_time_ms") or 0)
-                    if matched_baseline is not None
-                    else None,
-                    "current_time_ms": current_query.get("execution_time_ms") or 0,
-                    "reason": transition["reason"],
-                }
-            )
 
-        return query_comparisons, incomparable_queries, transitions
+            if query_id in baseline_queries:
+                continue
+            current_status = current_query.get("status")
+            if ResultExporter._is_failed_query_status(current_status):
+                failed_queries.append(
+                    {
+                        "query_id": query_id,
+                        "baseline_time_ms": None,
+                        "current_time_ms": current_query.get("execution_time_ms"),
+                        "status": current_status,
+                        "reason": f"status={current_status}",
+                    }
+                )
+
+        return query_comparisons, incomparable_queries, missing_queries, failed_queries, transitions
 
     def compare_results(self, baseline_path: Path, current_path: Path) -> dict[str, Any]:
         baseline_result = self.load_result_from_file(baseline_path)
@@ -886,10 +938,14 @@ class ResultExporter:
 
         baseline_queries = self._extract_query_map(baseline_data)
         current_queries = self._extract_query_map(current_data)
-        query_comparisons, incomparable_queries, transitions = self._compare_query_maps(
-            baseline_data, current_data, baseline_queries, current_queries
+        query_comparisons, incomparable_queries, missing_queries, failed_queries, transitions = (
+            self._compare_query_maps(baseline_data, current_data, baseline_queries, current_queries)
         )
         comparison["query_comparisons"] = query_comparisons
+        if missing_queries:
+            comparison["missing_queries"] = missing_queries
+        if failed_queries:
+            comparison["failed_queries"] = failed_queries
 
         if transitions:
             if incomparable_queries:
@@ -914,7 +970,7 @@ class ResultExporter:
             else:
                 comparison["performance_changes"] = {}
 
-        if comparison["query_comparisons"] or incomparable_queries:
+        if comparison["query_comparisons"] or incomparable_queries or missing_queries or failed_queries:
             improved = len([q for q in comparison["query_comparisons"] if q["improved"]])
             regressed = len(
                 [q for q in comparison["query_comparisons"] if not q["improved"] and q["change_percent"] > 0]
@@ -928,6 +984,10 @@ class ResultExporter:
             }
             if incomparable_queries:
                 summary["separated_queries"] = len(incomparable_queries)
+            if missing_queries:
+                summary["missing_queries"] = len(missing_queries)
+            if failed_queries:
+                summary["failed_queries"] = len(failed_queries)
             comparison["summary"] = summary
 
         return comparison
@@ -944,15 +1004,18 @@ class ResultExporter:
 
     def _extract_query_map(self, data: dict[str, Any]) -> dict[str, dict[str, Any]]:
         normalized = normalize_result_dict(data)
-        query_map = get_query_map(normalized)
-        return {
-            query_id: {
-                "query_id": query_id,
-                "execution_time_ms": q.execution_time_ms or 0,
+        extracted: dict[str, dict[str, Any]] = {}
+        for q in normalized.queries:
+            existing = extracted.get(q.query_id)
+            if existing is not None and self._is_failed_query_status(existing.get("status")):
+                continue
+            extracted[q.query_id] = {
+                "query_id": q.query_id,
+                "execution_time_ms": q.execution_time_ms,
                 "rows_returned": q.rows_returned,
+                "status": q.status,
             }
-            for query_id, q in query_map.items()
-        }
+        return extracted
 
     def _assess_performance_change(self, performance_changes: dict[str, Any]) -> str:
         if not performance_changes:

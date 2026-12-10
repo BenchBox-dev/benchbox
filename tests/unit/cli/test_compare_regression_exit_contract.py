@@ -414,3 +414,166 @@ class TestMinRegressionDeltaCommand:
             )
 
         platform_comparison.assert_not_called()
+
+
+def _write_custom_result(
+    path: Path,
+    queries: list[dict[str, Any]],
+    *,
+    benchmark_id: str = "tpch",
+    benchmark_name: str = "TPC-H",
+    query_revisions: dict[str, str] | None = None,
+) -> str:
+    payload = make_v2_result_dict(
+        benchmark_id=benchmark_id,
+        benchmark_name=benchmark_name,
+        queries=queries,
+        total_ms=1000,
+    )
+    if query_revisions is not None:
+        payload["benchmark"]["query_revisions"] = dict(query_revisions)
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    return str(path)
+
+
+class TestMissingAndFailedQueriesFailClosed:
+    def test_missing_baseline_query_fails_regression_gate_and_reports_in_text_and_json(self, tmp_path: Path):
+        baseline = _write_result(tmp_path / "baseline.json", {"Q1": 50.0, "Q2": 100.0})
+        current = _write_result(tmp_path / "current.json", {"Q1": 50.0})
+
+        text_result = CliRunner().invoke(cli, ["compare", baseline, current, "--fail-on-regression", "10%"])
+        assert text_result.exit_code == ExitCode.REGRESSION, text_result.output
+        assert "MISSING OR FAILED QUERIES" in text_result.output
+        assert "Q2" in text_result.output
+
+        json_out = tmp_path / "comparison.json"
+        json_result = CliRunner().invoke(
+            cli,
+            ["compare", baseline, current, "--format", "json", "-o", str(json_out), "--fail-on-regression", "10%"],
+        )
+        assert json_result.exit_code == ExitCode.REGRESSION, json_result.output
+        payload = json.loads(json_out.read_text(encoding="utf-8"))
+        assert [q["query_id"] for q in payload["missing_queries"]] == ["Q2"]
+        assert payload["summary"]["missing_queries"] == 1
+
+    @pytest.mark.parametrize("failed_ms", [None, 0.0, 15.0])
+    def test_failed_current_query_fails_regression_gate_instead_of_reporting_speedup(
+        self, tmp_path: Path, failed_ms: float | None
+    ):
+        baseline = _write_result(tmp_path / "baseline.json", {"Q1": 50.0, "Q2": 100.0})
+        current = _write_custom_result(
+            tmp_path / "current.json",
+            [
+                {
+                    "id": "Q1",
+                    "ms": 50.0,
+                    "rows": 1,
+                    "iter": 1,
+                    "stream": 0,
+                    "run_type": "measurement",
+                    "status": "SUCCESS",
+                },
+                {
+                    "id": "Q2",
+                    "ms": failed_ms,
+                    "rows": 0,
+                    "iter": 1,
+                    "stream": 0,
+                    "run_type": "measurement",
+                    "status": "FAILED",
+                },
+            ],
+        )
+
+        text_result = CliRunner().invoke(cli, ["compare", baseline, current, "--fail-on-regression", "10%"])
+        assert text_result.exit_code == ExitCode.REGRESSION, text_result.output
+        assert "Q2" in text_result.output
+        assert "FAILED" in text_result.output
+
+        json_out = tmp_path / "comparison.json"
+        json_result = CliRunner().invoke(
+            cli,
+            ["compare", baseline, current, "--format", "json", "-o", str(json_out), "--fail-on-regression", "10%"],
+        )
+        assert json_result.exit_code == ExitCode.REGRESSION, json_result.output
+        payload = json.loads(json_out.read_text(encoding="utf-8"))
+        assert [q["query_id"] for q in payload["query_comparisons"]] == ["Q1"]
+        assert [q["query_id"] for q in payload["failed_queries"]] == ["Q2"]
+        assert payload["failed_queries"][0]["status"] == "FAILED"
+        assert payload["summary"]["failed_queries"] == 1
+
+    def test_valid_incomparable_query_transition_does_not_false_fail_when_absent_on_one_side(self, tmp_path: Path):
+        from benchbox.core.results.query_workload_policy import (
+            CLICKBENCH_Q43_QUERY_ID,
+            CLICKBENCH_Q43_REVISION_LIMIT_OFFSET,
+        )
+
+        baseline = _write_custom_result(
+            tmp_path / "baseline.json",
+            [
+                {
+                    "id": "1",
+                    "ms": 10.0,
+                    "rows": 1,
+                    "iter": 1,
+                    "stream": 0,
+                    "run_type": "measurement",
+                    "status": "SUCCESS",
+                },
+                {
+                    "id": "43",
+                    "ms": 200.0,
+                    "rows": 22,
+                    "iter": 1,
+                    "stream": 0,
+                    "run_type": "measurement",
+                    "status": "SUCCESS",
+                },
+            ],
+            benchmark_id="clickbench",
+            benchmark_name="ClickBench",
+            query_revisions=None,
+        )
+        current = _write_custom_result(
+            tmp_path / "current.json",
+            [
+                {
+                    "id": "1",
+                    "ms": 10.0,
+                    "rows": 1,
+                    "iter": 1,
+                    "stream": 0,
+                    "run_type": "measurement",
+                    "status": "SUCCESS",
+                }
+            ],
+            benchmark_id="clickbench",
+            benchmark_name="ClickBench",
+            query_revisions={CLICKBENCH_Q43_QUERY_ID: CLICKBENCH_Q43_REVISION_LIMIT_OFFSET},
+        )
+
+        json_out = tmp_path / "comparison.json"
+        result = CliRunner().invoke(
+            cli,
+            ["compare", baseline, current, "--format", "json", "-o", str(json_out), "--fail-on-regression", "10%"],
+        )
+        assert result.exit_code == ExitCode.SUCCESS, result.output
+        payload = json.loads(json_out.read_text(encoding="utf-8"))
+        assert "missing_queries" not in payload
+        assert "failed_queries" not in payload
+        assert [q["query_id"] for q in payload["incomparable_queries"]] == ["43"]
+
+    def test_passing_comparison_remains_green_without_missing_or_failed_keys(self, tmp_path: Path):
+        baseline = _write_result(tmp_path / "baseline.json", {"Q1": 50.0, "Q2": 100.0})
+        current = _write_result(tmp_path / "current.json", {"Q1": 49.0, "Q2": 102.0})
+
+        json_out = tmp_path / "comparison.json"
+        result = CliRunner().invoke(
+            cli,
+            ["compare", baseline, current, "--format", "json", "-o", str(json_out), "--fail-on-regression", "10%"],
+        )
+        assert result.exit_code == ExitCode.SUCCESS, result.output
+        payload = json.loads(json_out.read_text(encoding="utf-8"))
+        assert "missing_queries" not in payload
+        assert "failed_queries" not in payload
+        assert payload["summary"]["total_queries_compared"] == 2

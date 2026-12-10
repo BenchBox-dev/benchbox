@@ -1397,8 +1397,18 @@ def _check_regression_threshold(
         criteria += f", minimum query slowdown: {min_delta_ms:g} ms"
     if min_aggregate_delta_ms is not None:
         criteria += f", minimum aggregate slowdown: {min_aggregate_delta_ms:g} ms"
+    missing_queries = comparison.get("missing_queries", [])
+    failed_queries = comparison.get("failed_queries", [])
     has_regression = _check_regression(comparison, regression_threshold, min_delta_ms, min_aggregate_delta_ms)
     if has_regression:
+        if missing_queries:
+            missing_ids = ", ".join(str(q["query_id"]) for q in missing_queries)
+            console.print(f"\n[bold red]❌ Missing baseline queries in current run: {escape(missing_ids)}[/bold red]")
+        if failed_queries:
+            failed_desc = ", ".join(
+                f"{q['query_id']} ({q.get('reason') or q.get('status') or 'failed'})" for q in failed_queries
+            )
+            console.print(f"\n[bold red]❌ Failed queries in current run: {escape(failed_desc)}[/bold red]")
         console.print(f"\n[bold red]❌ Performance regression detected ({criteria})[/bold red]")
         sys.exit(ExitCode.REGRESSION)
     else:
@@ -1547,6 +1557,9 @@ def _check_regression(
     min_delta_ms: float | None = None,
     min_aggregate_delta_ms: float | None = None,
 ) -> bool:
+    if comparison.get("missing_queries") or comparison.get("failed_queries"):
+        return True
+
     threshold_percent = threshold * 100
 
     perf_changes = comparison.get("performance_changes", {})
@@ -1570,6 +1583,27 @@ def _check_regression(
 
 def _markdown_cell(value: Any) -> str:
     return str(value).replace("\\", "\\\\").replace("|", "\\|").replace("\n", " ")
+
+
+def _append_markdown_missing_and_failed_queries(lines: list[str], comparison: dict[str, Any]) -> None:
+    missing_queries = comparison.get("missing_queries", [])
+    failed_queries = comparison.get("failed_queries", [])
+    if not missing_queries and not failed_queries:
+        return
+    lines.extend(
+        [
+            "## Missing or Failed Queries",
+            "",
+            "| Query | Kind | Detail |",
+            "| --- | --- | --- |",
+        ]
+    )
+    for query in missing_queries:
+        lines.append(f"| {_markdown_cell(query['query_id'])} | missing | absent from current run |")
+    for query in failed_queries:
+        detail = query.get("reason") or query.get("status") or "failed"
+        lines.append(f"| {_markdown_cell(query['query_id'])} | failed | {_markdown_cell(detail)} |")
+    lines.append("")
 
 
 def _format_markdown_comparison(comparison: dict[str, Any], baseline: Any, current: Any, show_all: bool) -> str:
@@ -1646,6 +1680,8 @@ def _format_markdown_comparison(comparison: dict[str, Any], baseline: Any, curre
                 f"{query['current_time_ms']:.2f} | {change_str} | {_markdown_cell(severity)} |"
             )
         lines.append("")
+
+    _append_markdown_missing_and_failed_queries(lines, comparison)
 
     incomparable_queries = comparison.get("incomparable_queries", [])
     if incomparable_queries:
@@ -1740,6 +1776,9 @@ def _format_text_comparison(comparison: dict[str, Any], baseline: Any, current: 
     query_comparisons = comparison.get("query_comparisons", [])
     _format_geometric_mean_section(lines, query_comparisons)
     _format_query_details_section(lines, query_comparisons, show_all)
+    _format_missing_and_failed_queries_section(
+        lines, comparison.get("missing_queries", []), comparison.get("failed_queries", [])
+    )
     _format_incomparable_queries_section(lines, comparison.get("incomparable_queries", []))
     _format_plan_analysis_section(lines, comparison)
 
@@ -1773,6 +1812,10 @@ def _format_summary_section(lines: list[str], comparison: dict[str, Any]) -> Non
     lines.append(f"  Improved:  {summary.get('improved_queries', 0)}")
     lines.append(f"  Regressed: {summary.get('regressed_queries', 0)}")
     lines.append(f"  Unchanged: {summary.get('unchanged_queries', 0)}")
+    if summary.get("missing_queries"):
+        lines.append(f"  Missing:   {summary['missing_queries']}")
+    if summary.get("failed_queries"):
+        lines.append(f"  Failed:    {summary['failed_queries']}")
     lines.append(f"Assessment: {summary.get('overall_assessment', 'unknown').upper()}")
     lines.append("")
 
@@ -1894,6 +1937,22 @@ def _query_severity_and_change(improved: bool, change_pct: float) -> tuple[str, 
     return "⚪ SAME", "0.00%"
 
 
+def _format_missing_and_failed_queries_section(
+    lines: list[str], missing_queries: list[dict[str, Any]], failed_queries: list[dict[str, Any]]
+) -> None:
+    if not missing_queries and not failed_queries:
+        return
+    lines.append("-" * 80)
+    lines.append("MISSING OR FAILED QUERIES")
+    lines.append("-" * 80)
+    for query in missing_queries:
+        lines.append(f"  {query['query_id']}: missing from current run")
+    for query in failed_queries:
+        detail = query.get("reason") or query.get("status") or "failed"
+        lines.append(f"  {query['query_id']}: failed ({detail})")
+    lines.append("")
+
+
 def _format_incomparable_queries_section(lines: list[str], incomparable_queries: list[dict[str, Any]]) -> None:
     if not incomparable_queries:
         return
@@ -2007,6 +2066,7 @@ def _format_html_comparison(comparison: dict[str, Any], baseline: Any, current: 
     _append_html_generation_section(html, comparison)
     _append_html_summary_table(html, comparison)
     _append_html_query_comparison(html, comparison)
+    _append_html_missing_and_failed_queries(html, comparison)
     _append_html_incomparable_queries(html, comparison)
     _append_html_plan_section(html, comparison)
     html.append("</body>")
@@ -2098,6 +2158,28 @@ def _append_html_query_comparison(html: list[str], comparison: dict[str, Any]) -
         html.append(f"<td>{severity}</td>")
         html.append("</tr>")
 
+    html.append("</table>")
+
+
+def _append_html_missing_and_failed_queries(html: list[str], comparison: dict[str, Any]) -> None:
+    missing_queries = comparison.get("missing_queries", [])
+    failed_queries = comparison.get("failed_queries", [])
+    if not missing_queries and not failed_queries:
+        return
+    html.append("<h2>Missing or Failed Queries</h2>")
+    html.append("<table>")
+    html.append("<tr><th>Query</th><th>Kind</th><th>Detail</th></tr>")
+    for query in missing_queries:
+        html.append(
+            f"<tr class='critical'><td>{_escape_html(query['query_id'])}</td>"
+            "<td>missing</td><td>absent from current run</td></tr>"
+        )
+    for query in failed_queries:
+        detail = query.get("reason") or query.get("status") or "failed"
+        html.append(
+            f"<tr class='critical'><td>{_escape_html(query['query_id'])}</td>"
+            f"<td>failed</td><td>{_escape_html(detail)}</td></tr>"
+        )
     html.append("</table>")
 
 
