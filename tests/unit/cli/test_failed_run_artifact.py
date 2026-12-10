@@ -31,6 +31,12 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
+@pytest.fixture(autouse=True)
+def _private_results_root(monkeypatch):
+    monkeypatch.delenv("BENCHBOX_RESULTS_DIR", raising=False)
+    monkeypatch.delenv("BENCHBOX_OUTPUT_DIR", raising=False)
+
+
 def _failed_qualification_result(**extras):
     return make_benchmark_results(
         benchmark_id="tpch",
