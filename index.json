@@ -41689,17 +41689,12 @@
       "title": "Runs without a load phase (the CLI default) record an empty data stamp, so row-count validation is skipped and benchbox submit refuses the result"
     },
     "fresh-ssb-run-picks-legacy-datagen-on-linux-ci-20261208": {
-      "claim": {
-        "expires_at": "2026-12-10T20:58:25Z",
-        "generation": "638233f7c124467db2966e7e41e88843",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d9c386da8029fefd5d80b0fd"
-      },
+      "claim": null,
       "needs": [
         "develop-trunk-red-data-organization-env-leak-20261209"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Restore the native-hash assertion that #4863 weakened and stop the datagen resolver reading run-mutated process state"
     },
     "full-public-site-visual-regression-suite": {
