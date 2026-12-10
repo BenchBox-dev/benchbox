@@ -333,3 +333,11 @@ def test_the_guard_leaves_unread_exactly_what_the_reviewer_leaves_unread(
     guarded = bool(guard.unread_additions([path], guard.added_globs(policy, "results-data")))
 
     assert guarded is reviewer
+
+
+def test_a_directory_level_submission_manifest_claiming_ci_is_reported(tmp_path: Path) -> None:
+    repo, base = _repo(tmp_path)
+    manifest = "results-data/bundles/tpch/duckdb/sf1.0/submission-manifest.json"
+    head = _seed(repo, {manifest: _manifest("ci")})
+
+    assert guard.producer_findings(repo, base, head).claims_ci == [manifest]

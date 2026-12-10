@@ -62,7 +62,7 @@ def is_primary_bundle(path: str) -> bool:
 
 
 def is_bundle_manifest(path: str) -> bool:
-    return path.startswith(BUNDLES_PREFIX) and path.endswith(MANIFEST_SUFFIX)
+    return path.startswith(BUNDLES_PREFIX) and path.endswith((MANIFEST_SUFFIX, SUBMISSION_MANIFEST))
 
 
 def manifest_path(bundle: str) -> str:

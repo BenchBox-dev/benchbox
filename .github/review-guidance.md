@@ -26,3 +26,4 @@ A pull request whose only change is the omp version and build pin in `.github/re
 - Formatting, import order, line length and type-hint style that Ruff or the pre-commit hooks already enforce.
 - Commit author, committer or attribution trailers. Hooks and CI check actual commits.
 - PR size, branch layout, stack depth or tracker state.
+- That an added bundle recording producer `manual` passes `results-data` without a producer proof, or that the seed intake verifier accepts a producer `ci` claim from any attempt of a `seed-corpus.yml` run on `develop`, from the schedule or a dispatch. Both are the owner's 2026-12-10 data review policy: add-only data pull requests are reviewed on their metadata, the required `results-data` job attests the data through the deterministic corpus validators, and only a `ci` claim needs proof. Still flag a change that lets an unproven `ci` claim, or an added bundle with no recorded producer, pass.

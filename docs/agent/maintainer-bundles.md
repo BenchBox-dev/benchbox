@@ -245,8 +245,8 @@ Every added bundle has a sibling `<stem>.manifest.json` that records `producer`:
 - An added bundle with no manifest, or a manifest without a valid `producer`, fails `results-data`.
   A byte-identical move of an existing bundle (the same blob deleted and added) is not an added bundle.
 - Existing manifests are not edited. The inventory (`producer` per bundle and `summary.by_producer`)
-  and the Explorer read model report a bundle with no recorded producer as `not_recorded`;
-  nothing is inferred.
+  report a bundle with no recorded producer as `not_recorded`; nothing is inferred. The Explorer read
+  model carries the same value in a follow-up change.
 
 `producer` is separate from `result_source` (`internal`, `community`, `vendor`) and the trust label
 derived from it; neither changes.
