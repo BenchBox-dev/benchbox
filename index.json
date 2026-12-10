@@ -63536,7 +63536,8 @@
       "claim": null,
       "needs": [
         "tpcdi-32-core-docs-and-adr-20261120",
-        "datagen-bb-tpcdi-native-switch"
+        "datagen-bb-tpcdi-native-switch",
+        "tpcdi-verified-native-version-040-20261210"
       ],
       "priority": "high",
       "status": "open",
