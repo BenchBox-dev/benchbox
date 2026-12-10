@@ -1064,9 +1064,7 @@ def tpcdi_evidence_problems(data: Mapping[str, Any], rule_data: Mapping[str, Any
         return tuple(problems)
     if not _SCHEMA_POLICY.supports_tpcdi_block(_SCHEMA_POLICY.result_schema_version_value(data)):
         problems.append("The benchmark.tpcdi block requires result schema version 2.10 or later.")
-    source_problem = _SCHEMA_POLICY.tpcdi_source_version_problem(
-        benchmark, _SCHEMA_POLICY.result_schema_version_value(data)
-    )
+    source_problem = _SCHEMA_POLICY.tpcdi_version_problem(benchmark, _SCHEMA_POLICY.result_schema_version_value(data))
     if source_problem:
         problems.append(source_problem)
     rule = rule_data if rule_data is not None else load_data()

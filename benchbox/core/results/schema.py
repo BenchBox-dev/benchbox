@@ -60,7 +60,7 @@ from benchbox.core.results.schema_policy import (
     supports_run_timeout_marker,
     supports_stream_checks,
     supports_tpcdi_block,
-    tpcdi_source_version_problem,
+    tpcdi_version_problem,
     two_run_field_problem,
 )
 from benchbox.core.results.subscale_policy import (
@@ -269,7 +269,7 @@ def _validate_capture_and_vendor_fields(payload: Mapping[str, Any], version: Any
     benchmark = payload.get("benchmark")
     if isinstance(benchmark, Mapping) and "tpcdi" in benchmark and not supports_tpcdi_block(version):
         raise SchemaV2ValidationError("benchmark.tpcdi requires schema version 2.10 or later")
-    source_problem = tpcdi_source_version_problem(benchmark, version)
+    source_problem = tpcdi_version_problem(benchmark, version)
     if source_problem:
         raise SchemaV2ValidationError(source_problem)
     two_run_problem = two_run_field_problem(payload, version)

@@ -4,7 +4,7 @@
     {
       "category": "changed",
       "breaking": false,
-      "text": "The result-bundle schema accepts an optional platform field in the TPC-DI ETL evidence, so a result can name the platform whose shipped strategies it ran."
+      "text": "Result schema 2.12 adds an optional platform field to the TPC-DI ETL evidence, so a result can name the platform whose shipped strategies it ran. Earlier schema versions refuse the field."
     }
   ]
 }

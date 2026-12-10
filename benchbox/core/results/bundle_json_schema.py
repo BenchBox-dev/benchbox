@@ -39,6 +39,7 @@ from benchbox.core.results.schema_policy import (
     supports_run_timeout_marker,
     supports_stream_checks,
     supports_tpcdi_block,
+    supports_tpcdi_etl_platform,
     supports_two_run_tpch,
 )
 from benchbox.core.results.timing_fields import (
@@ -368,6 +369,14 @@ def _tpcdi_version_gates() -> list[dict[str, Any]]:
         *_unsupported_gate(supports_tpcdi_block, {"properties": {"benchmark": _forbid_keys(("tpcdi",))}}),
         *_unsupported_gate(
             supports_native_tpcdi_source, {"properties": {"benchmark": {"properties": {"tpcdi": digen_only}}}}
+        ),
+        *_unsupported_gate(
+            supports_tpcdi_etl_platform,
+            {
+                "properties": {
+                    "benchmark": {"properties": {"tpcdi": {"properties": {"etl": _forbid_keys(("platform",))}}}}
+                }
+            },
         ),
     ]
 
