@@ -41925,6 +41925,13 @@
       "status": "open",
       "title": "GitHub Archive Benchmark - Developer Activity Analytics Workload"
     },
+    "github-event-forwarder-service-20261209": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Run one local GitHub event forwarder so agents react to webhooks instead of polling"
+    },
     "github-org-transfer-00-decision-and-runbook": {
       "claim": null,
       "needs": [],

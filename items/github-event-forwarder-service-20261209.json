@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "The owner's Gate 1 answer is recorded verbatim on this item.",
+    "One forwarder runs as a supervised service; `make gh-events-status` reports live/last-event time; a killed forwarder restarts and reconnects (test or recorded drill).",
+    "A PR open/merge and a workflow_run completion on BenchBox-dev/BenchBox each appear in the event log within 60 seconds (recorded evidence).",
+    "Setup, start, stop and failure modes are documented in docs/agent.",
+    "Merged PR on develop with required CI green and hosted review SHIP."
+  ],
+  "description": "## Problem\nGitHub can push PR, check-suite and workflow-run events, but this workstation has no endpoint, so every agent polls. One forwarder shared by all agents would make waits cost no API requests.\n\n## Change\n1. Owner decision first (Gate 1): install the cli/gh-webhook extension (`gh webhook forward`, outbound websocket, no public URL; needs repo admin; preview; one forwarder per repo) or choose another transport.\n2. Run one supervised forwarder for BenchBox-dev/BenchBox and BenchBox-dev/benchbox-datagen with events pull_request, check_suite, check_run, workflow_run, delivered to a local listener that appends normalised events to a local event log (for example ~/.benchbox/gh-events.jsonl, rotated).\n3. A `make gh-events-status` command reports whether the forwarder is live and the last event time.\n\n## Decision gates\n- Gate 1 (owner, blocking dialog): extension install and repo scope. No install before the answer is recorded here.\n- If the extension cannot run reliably (disconnects not recovered within 5 minutes), stop and report with the measured reconnect behaviour.\n\n## Guardrails\n- Linked worktree only (make worktree-create, make agent-write-preflight); the primary clone is read-only.\n- No change to what pr-arm checks before arming: events and caches only replace how it waits and reads, never a gate decision on stale data.\n- No secrets in Git or logs; webhook secrets and tokens come from the environment or the keychain.\n- No comments or docstrings in first-party code; identity Joe Harris <joeharris76@gmail.com>; no attribution; durable text carries no item ids or process words.\n- Never register a permanent repository webhook or expose a public URL without owner approval.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:25d85bc239784184333ca953",
+      "at": "2026-12-10T00:20:45Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "455b0428e50d40bf889c5459aaa9dc74",
+      "session_id": "bd5556d797f14f48a27abd9f0d537a7b"
+    }
+  ]
+}
