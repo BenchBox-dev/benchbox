@@ -30,6 +30,15 @@
       "op": "update",
       "op_id": "77ffcb6b16a947f6845431333a299c0f",
       "session_id": "7891106e25cb433f9eeb0eac4e06757a"
+    },
+    {
+      "actor": "ExtractionTriggerWorkflow",
+      "at": "2026-12-10T23:32:48Z",
+      "client": "omp-coding-agent",
+      "generation": "05a4c5178ceb40678a546f12639a702d",
+      "op": "take",
+      "op_id": "fb33d1e01e4d4b63b7eed18c968e19d4",
+      "session_id": "6da61512b1e24addb264f24c50a46bb3"
     }
   ]
 }
