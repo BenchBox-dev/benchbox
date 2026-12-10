@@ -64396,19 +64396,14 @@
       "title": "Revisit TPC-DI standard scale factors, registry estimates and UAT settings now that one unit is 5,000 customers"
     },
     "tpcdi-subscale-test-scales-20261201": {
-      "claim": {
-        "expires_at": "2026-12-11T12:38:00Z",
-        "generation": "9d43a87a014b44949dbec327060163e7",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:25d85bc239784184333ca953"
-      },
+      "claim": null,
       "needs": [
         "tpcdi-32-core-docs-and-adr-20261120",
         "datagen-bb-tpcdi-native-switch",
         "tpcdi-verified-native-version-040-20261210"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "TPC-DI test scales 0.01, 0.1 and 1 from downsampled native SF 3 data, with the TPC-H/TPC-DS subscale designation"
     },
     "tpcdi-test-scale-audit-profile-20261209": {
