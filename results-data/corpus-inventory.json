@@ -1,6 +1,6 @@
 {
   "schema_version": "2.4",
-  "generated_at": "2026-12-10T08:44:31.636528+00:00",
+  "generated_at": "2026-12-10T10:14:31.695587+00:00",
   "bundles": [
     {
       "file": "amplab_sf01_bigquery_sql_20260920_000055_35490af7.json",
@@ -5703,6 +5703,21 @@
       "bundle_sha256": "fd611edc990353388abb63a3acaf772c680af671fd5fec08fd3a11edc74c3cfd"
     },
     {
+      "file": "tpcds_obt_sf001_doris_sql_20261209_234123_0203cebd.json",
+      "benchmark": "tpcds_obt",
+      "benchmark_name": "TPC-DS One Big Table",
+      "platform": "Apache Doris",
+      "comparison_version": "4.0.3-rc03",
+      "version_is_release": false,
+      "scale_factor": 0.01,
+      "phase": "power",
+      "timestamp": "2026-12-09T23:41:23.655159",
+      "query_count": 279,
+      "trust_label": "maintainer-run",
+      "funding": "unspecified",
+      "bundle_sha256": "9b98ee78a23fa9012eab8fe1539978c442562a5c26b51764fcbb4b90fd82e589"
+    },
+    {
       "file": "tpcds_obt_sf01_doris_sql_20261111_110240_9315b4c2.json",
       "benchmark": "tpcds_obt",
       "benchmark_name": "TPC-DS One Big Table",
@@ -5731,6 +5746,21 @@
       "trust_label": "maintainer-run",
       "funding": "unspecified",
       "bundle_sha256": "8510a80fee835f9f64df42aa7aacf3aab76923e259c4beeb11884c1a6b03349f"
+    },
+    {
+      "file": "tpcds_obt_sf01_doris_sql_20261209_234206_79f9f9a0.json",
+      "benchmark": "tpcds_obt",
+      "benchmark_name": "TPC-DS One Big Table",
+      "platform": "Apache Doris",
+      "comparison_version": "4.0.3-rc03",
+      "version_is_release": false,
+      "scale_factor": 0.1,
+      "phase": "power",
+      "timestamp": "2026-12-09T23:42:06.304423",
+      "query_count": 279,
+      "trust_label": "maintainer-run",
+      "funding": "unspecified",
+      "bundle_sha256": "d882e09d89c76b0b62a6648ec96cb957852324b167931f6df5d6faac3fb59658"
     },
     {
       "file": "tpcds_obt_sf1_bigquery_sql_20260923_152357_480ffcea.json",
@@ -5778,6 +5808,21 @@
       "bundle_sha256": "e899de37f91a2f6edc4063c8610643d5352cc039350bcdd9e25d41bedcbea6d6"
     },
     {
+      "file": "tpcds_obt_sf1_clickhouse_local_sql_20261209_233641_26e2c5ec.json",
+      "benchmark": "tpcds_obt",
+      "benchmark_name": "TPC-DS One Big Table",
+      "platform": "ClickHouse Local",
+      "comparison_version": "4.5.0",
+      "version_is_release": true,
+      "scale_factor": 1.0,
+      "phase": "power",
+      "timestamp": "2026-12-09T23:36:41.642762",
+      "query_count": 279,
+      "trust_label": "maintainer-run",
+      "funding": "unspecified",
+      "bundle_sha256": "72ecb8d146cc251aecc827ebc24e43c135efb0d5fb69e82bf71ad193f32b9321"
+    },
+    {
       "file": "tpcds_obt_sf001_datafusion_sql_20261111_110035_78695483.json",
       "benchmark": "tpcds_obt",
       "benchmark_name": "TPC-DS One Big Table",
@@ -5793,6 +5838,21 @@
       "bundle_sha256": "1db5dde7b3961176b7e72e0baa2c009e01a1515d35b8c38e1aaaf38e2e9acb76"
     },
     {
+      "file": "tpcds_obt_sf001_datafusion_sql_20261209_233031_7f6b042f.json",
+      "benchmark": "tpcds_obt",
+      "benchmark_name": "TPC-DS One Big Table",
+      "platform": "DataFusion",
+      "comparison_version": "55.0.0",
+      "version_is_release": true,
+      "scale_factor": 0.01,
+      "phase": "power",
+      "timestamp": "2026-12-09T23:30:31.356061",
+      "query_count": 279,
+      "trust_label": "maintainer-run",
+      "funding": "unspecified",
+      "bundle_sha256": "8fbc80ee7fa306c1880ee75ee66f50b4c2945476d0870b92989b16b7b54243cd"
+    },
+    {
       "file": "tpcds_obt_sf01_datafusion_sql_20261111_110045_4a0d3139.json",
       "benchmark": "tpcds_obt",
       "benchmark_name": "TPC-DS One Big Table",
@@ -5806,6 +5866,21 @@
       "trust_label": "maintainer-run",
       "funding": "unspecified",
       "bundle_sha256": "975ae9de2c3dc3414e6b4523eab64c8717603a2a019263406b5c2e7d2a3aa699"
+    },
+    {
+      "file": "tpcds_obt_sf01_datafusion_sql_20261209_233100_7d3f9d43.json",
+      "benchmark": "tpcds_obt",
+      "benchmark_name": "TPC-DS One Big Table",
+      "platform": "DataFusion",
+      "comparison_version": "55.0.0",
+      "version_is_release": true,
+      "scale_factor": 0.1,
+      "phase": "power",
+      "timestamp": "2026-12-09T23:31:00.842411",
+      "query_count": 279,
+      "trust_label": "maintainer-run",
+      "funding": "unspecified",
+      "bundle_sha256": "d3f4b4a195f493e4f1d349df2f64b67fb9cf99c2689f4b67e63dca32f48d2be7"
     },
     {
       "file": "tpcds_obt_sf1_datafusion_sql_20260826_164619_4e6d3fff.json",
@@ -5838,6 +5913,21 @@
       "bundle_sha256": "5c5bd7e9110abbeac17fe46ff32f03b70f1617109ea787fc2324099854aa0672"
     },
     {
+      "file": "tpcds_obt_sf1_datafusion_sql_20261209_233339_7da1a284.json",
+      "benchmark": "tpcds_obt",
+      "benchmark_name": "TPC-DS One Big Table",
+      "platform": "DataFusion",
+      "comparison_version": "55.0.0",
+      "version_is_release": true,
+      "scale_factor": 1.0,
+      "phase": "power",
+      "timestamp": "2026-12-09T23:33:39.347083",
+      "query_count": 279,
+      "trust_label": "maintainer-run",
+      "funding": "unspecified",
+      "bundle_sha256": "89a50cae2b8e0abea46e4c2463c8512aceb0d5cef602e3ad7f6d0c930eb9912e"
+    },
+    {
       "file": "tpcds_obt_sf1_databricks_sql_20261001_192224_d11b3297.json",
       "benchmark": "tpcds_obt",
       "benchmark_name": "TPC-DS One Big Table",
@@ -5868,6 +5958,21 @@
       "bundle_sha256": "3d85d617491d7fe29a87133d28eeef76b119306b81665d17feb83fb5709e6e43"
     },
     {
+      "file": "tpcds_obt_sf001_duckdb_sql_20261209_233020_53769ac5.json",
+      "benchmark": "tpcds_obt",
+      "benchmark_name": "TPC-DS One Big Table",
+      "platform": "DuckDB",
+      "comparison_version": "2.0.1",
+      "version_is_release": true,
+      "scale_factor": 0.01,
+      "phase": "power",
+      "timestamp": "2026-12-09T23:30:20.103701",
+      "query_count": 279,
+      "trust_label": "maintainer-run",
+      "funding": "unspecified",
+      "bundle_sha256": "d504e0fdf6249a41c67c05c750fb74431b5f56cb683c3c0e81b15454933c1031"
+    },
+    {
       "file": "tpcds_obt_sf01_duckdb_sql_20261111_110025_688df8f3.json",
       "benchmark": "tpcds_obt",
       "benchmark_name": "TPC-DS One Big Table",
@@ -5881,6 +5986,21 @@
       "trust_label": "maintainer-run",
       "funding": "unspecified",
       "bundle_sha256": "e51d0e3ac88055f7a684dadcbd8462c64b7b7ea4226efe8723fdf7d9b88f98e4"
+    },
+    {
+      "file": "tpcds_obt_sf01_duckdb_sql_20261209_233045_8c92700d.json",
+      "benchmark": "tpcds_obt",
+      "benchmark_name": "TPC-DS One Big Table",
+      "platform": "DuckDB",
+      "comparison_version": "2.0.1",
+      "version_is_release": true,
+      "scale_factor": 0.1,
+      "phase": "power",
+      "timestamp": "2026-12-09T23:30:45.841024",
+      "query_count": 279,
+      "trust_label": "maintainer-run",
+      "funding": "unspecified",
+      "bundle_sha256": "223daf978cfc3efbdc0153a4012c8410fad2f66159ad58b70231b168edaad2e9"
     },
     {
       "file": "tpcds_obt_sf1_duckdb_sql_20260826_162433_2a6932b1.json",
@@ -5913,6 +6033,21 @@
       "bundle_sha256": "bb6279ad3bc72769a22da3ed54a77a312a5bbae13bfe053efb91ba542fdc1a78"
     },
     {
+      "file": "tpcds_obt_sf1_duckdb_sql_20261209_233245_9409db48.json",
+      "benchmark": "tpcds_obt",
+      "benchmark_name": "TPC-DS One Big Table",
+      "platform": "DuckDB",
+      "comparison_version": "2.0.1",
+      "version_is_release": true,
+      "scale_factor": 1.0,
+      "phase": "power",
+      "timestamp": "2026-12-09T23:32:45.295589",
+      "query_count": 279,
+      "trust_label": "maintainer-run",
+      "funding": "unspecified",
+      "bundle_sha256": "40c5aab2a03656d5aecb10e5e02a7102071f1a4c3a7a12edc9652f781fc4aabe"
+    },
+    {
       "file": "tpcds_obt_sf001_lakesail_sql_20261111_110322_a1896614.json",
       "benchmark": "tpcds_obt",
       "benchmark_name": "TPC-DS One Big Table",
@@ -5928,6 +6063,21 @@
       "bundle_sha256": "afd5024329a0768cdad6db690cd69565428cc841db8a5001ca7d68246b905097"
     },
     {
+      "file": "tpcds_obt_sf001_lakesail_sql_20261209_234747_07386ab2.json",
+      "benchmark": "tpcds_obt",
+      "benchmark_name": "TPC-DS One Big Table",
+      "platform": "LakeSail",
+      "comparison_version": "4.2.0",
+      "version_is_release": true,
+      "scale_factor": 0.01,
+      "phase": "power",
+      "timestamp": "2026-12-09T23:47:47.732441",
+      "query_count": 279,
+      "trust_label": "maintainer-run",
+      "funding": "unspecified",
+      "bundle_sha256": "dd70fde9976a057c8d09170304d9dda39804a85382c616862c0ce4e5bcc8ce76"
+    },
+    {
       "file": "tpcds_obt_sf01_lakesail_sql_20261117_201241_312e8b59.json",
       "benchmark": "tpcds_obt",
       "benchmark_name": "TPC-DS One Big Table",
@@ -5941,6 +6091,21 @@
       "trust_label": "maintainer-run",
       "funding": "unspecified",
       "bundle_sha256": "72f9a09f9557829e94513672984c07be4f1f4c9694ba962173475ccea4b1e514"
+    },
+    {
+      "file": "tpcds_obt_sf01_lakesail_sql_20261209_234826_b93c5816.json",
+      "benchmark": "tpcds_obt",
+      "benchmark_name": "TPC-DS One Big Table",
+      "platform": "LakeSail",
+      "comparison_version": "4.2.0",
+      "version_is_release": true,
+      "scale_factor": 0.1,
+      "phase": "power",
+      "timestamp": "2026-12-09T23:48:26.281175",
+      "query_count": 279,
+      "trust_label": "maintainer-run",
+      "funding": "unspecified",
+      "bundle_sha256": "adb3bc7ba31cf6f6fbc9e991d5f443bbc2c8747e30c012a76afd202899235431"
     },
     {
       "file": "tpcds_obt_sf1_snowflake_sql_20261001_173028_d35974f6.json",
@@ -9568,7 +9733,7 @@
     ]
   },
   "summary": {
-    "total_bundles": 606,
+    "total_bundles": 617,
     "by_benchmark": {
       "amplab": 25,
       "clickbench": 64,
@@ -9583,7 +9748,7 @@
       "ssb": 93,
       "tpcdi": 1,
       "tpcds": 41,
-      "tpcds_obt": 19,
+      "tpcds_obt": 30,
       "tpch": 125,
       "tpch_skew": 33,
       "tpchavoc": 24,
@@ -9592,16 +9757,16 @@
       "write_primitives": 9
     },
     "by_platform": {
-      "Apache Doris": 5,
+      "Apache Doris": 7,
       "BigQuery": 48,
       "CedarDB": 3,
-      "ClickHouse Local": 66,
+      "ClickHouse Local": 67,
       "ClickHouse Server": 1,
-      "DataFusion": 76,
+      "DataFusion": 79,
       "Databricks": 47,
-      "DuckDB": 100,
+      "DuckDB": 103,
       "DuckLake": 1,
-      "LakeSail": 3,
+      "LakeSail": 5,
       "Pandas": 17,
       "Polars": 145,
       "PySpark": 2,
@@ -9612,14 +9777,14 @@
       "Trino": 2
     },
     "by_trust_label": {
-      "maintainer-run": 606
+      "maintainer-run": 617
     },
     "by_funding": {
-      "unspecified": 606
+      "unspecified": 617
     },
     "by_phase": {
       "combined": 6,
-      "power": 597,
+      "power": 608,
       "throughput": 3
     }
   }
