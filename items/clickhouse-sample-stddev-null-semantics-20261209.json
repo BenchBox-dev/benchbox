@@ -4,6 +4,7 @@
     "BenchBox: dependency adoption plus the rewrite in rewrite_query_for_clickhouse; a test proving the translated ClickHouse SQL returns NULL for a one-row group under real clickhouse-local execution.",
     "Evidence: a local SF 1 official TPC-DS clickhouse-local run (heavy-run) whose qualification receipt shows Q17 as match and status passed; before/after recorded on seed-tpcds-sf1-clickhouse-cedardb-duckdb-cells-fail-20261206."
   ],
+  "closing_note": "Fork BenchBox-dev/benchbox-sqlglot: PR #228 (merge 0778bbb77bc4) added null_for_single_row_sample_aggregates; its 30.38.0.9 version collided with #227, so PR #230 (merge 56290814e703) released 30.38.0.10 (wheel sha256 3965afeb130c6383dccb6299abd4fbeeaf125d322492f4ffe1aa2b4cfa961f51). BenchBox PR #4898 (merge 76311a75838a) adopts 30.38.0.10, adds the rewrite to rewrite_query_for_clickhouse, a real-chDB test (one row, two rows, all NULL, grouped), registry and golden-corpus updates (Q35 classified legacy-bug). Evidence: official SF 1 clickhouse-local run via heavy-run: Benchmark PASSED; qualification 103 statements, 74 match, 29 classified, 0 mismatch, Q17 match (before: 73 match, 1 mismatch). Before/after recorded on seed-tpcds-sf1-clickhouse-cedardb-duckdb-cells-fail-20261206.",
   "context": "Guardrails: no Q17 classification, tolerance or answer-set edit; no text replacement or per-platform SQL strings (translator gaps are named fork rewrites through apply_rewrite); do not relax any qualification, stream or coverage check. Decision gate: if the fork's rules make a release an owner-only step, stop at the merged fork PR and ask the owner through the blocking question tool. Evidence 2026-12-09: receipt totals 103 statements, 73 match, 29 classified, 1 mismatch (Q17 columns 5, 6, 9, 10, 13, 14: expected None, ClickHouse nan).\n\n2026-12-09 nightly audit: Also owns open GitHub issue #4387 (t3:fullspec-chdb in nightly-v2.yml). PR #4827 fixed the Dec 8 TPC-DS seed overflow (merged 2026-12-09T00:20Z), leaving Q17 stddevSamp NaN-vs-NULL as the remaining SF 1 qualification failure keeping #4387 red. Post-merge scheduled confirmation of #4387 is tracked in nightly-cleanup-post-merge-verification-20261209.",
   "description": "TPC-DS SF 1 official qualification on clickhouse-local fails only on Q17: stddev_samp over a one-row group returns nan in ClickHouse, while standard SQL (and the TPC-DS answer set) gives NULL. Close the translation gap with a named fork rewrite in BenchBox-dev/benchbox-sqlglot (sqlglot/benchbox/engine_rewrites.py) that gives sample aggregates (STDDEV_SAMP, VAR_SAMP and their STDDEV/VARIANCE aliases) standard NULL-below-two-rows semantics on ClickHouse, then adopt the fork release in BenchBox and add the rewrite to benchbox/platforms/clickhouse/query_rewrites.py.",
   "links": [
@@ -46,6 +47,15 @@
       "op": "takeover",
       "op_id": "c47039e213224a7a88e8e0e18b67a58c",
       "reason": "The corpusdiag MCP server that holds this claim is no longer mounted after a host restart; the same agent (ChStddevFix) finished the work and needs to close the item.",
+      "session_id": "7891106e25cb433f9eeb0eac4e06757a"
+    },
+    {
+      "actor": "coreclose",
+      "at": "2026-12-10T03:05:08Z",
+      "client": "omp-coding-agent",
+      "generation": "9f4da74984e645ae8933212473aa7962",
+      "op": "finish",
+      "op_id": "d6f5a286048c41dea67b1c8db41fea98",
       "session_id": "7891106e25cb433f9eeb0eac4e06757a"
     }
   ]
