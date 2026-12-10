@@ -47116,11 +47116,14 @@
         "nightly-v2-retire-perf-and-dead-jobs-20261209",
         "scheduled-workflows-consolidate-and-throttle-20261209",
         "trunk-uat-and-tpcds-qual-cadence-reporting-20261209",
-        "scheduled-workflows-shift-crons-off-peak-20261209"
+        "scheduled-workflows-shift-crons-off-peak-20261209",
+        "trunk-coverage-restore-six-slot-cadence-20261210",
+        "tpcds-qualification-summary-engine-result-gate-20261210",
+        "nightly-workflow-followups-security-pg17-canary-docs-20261210"
       ],
       "priority": "medium",
       "status": "open",
-      "title": "Verify post-merge scheduled nightly runs, #4387/#4388, and 14-day off-peak cron timing"
+      "title": "Verify first naturally scheduled post-merge runs, Sunday pandas peak, and trunk-uat cell mapping"
     },
     "nightly-liveness-diagnose-harden-20261008": {
       "claim": null,
