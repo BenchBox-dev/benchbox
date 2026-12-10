@@ -1,11 +1,13 @@
 {
   "acceptance": [
-    "Two develop pushes in quick succession produce one built bundle for the newer head (run ids recorded)",
-    "Deploy still refuses an older bundle (test or observed run)",
-    "The owner's choice is recorded here"
+    "Test: a run whose commit is behind develop with a newer site-inputs run queued skips with success, no artifact and a log line naming the newer head",
+    "Test: a run on the newest head, or with no newer run queued, builds as before",
+    "Two rapid develop pushes produce one built bundle for the newer head (run ids recorded)",
+    "Deploy still refuses an older bundle and the certified-bundle gate still runs on built bundles",
+    "PR merged with hosted review SHIP"
   ],
-  "context": "Filed 2026-12-10 from the TPC-DS deploy delay.\n\n2026-12-10: blocked on the owner decision stated under Decision gate; no work until answered.",
-  "description": "## Problem\nsite-inputs runs queue serially and do not supersede older pending runs. On 2026-12-10 nine runs waited behind run 48451902416 for hours, delaying the TPC-DS deploy by about five hours.\n\n## Decision gate (owner, open question)\nChoose: (a) cancel superseded pending runs, (b) build only the newest develop head, or (c) leave as is. Blocked until answered. If (c), record the accepted delay and close.\n\n## Verification\nTwo quick develop pushes yield one built bundle for the newer head; deploy ordering still refuses older bundles; the certified-bundle gate runs on every bundle that is built.\n## Guardrails\nNo secrets in any output; no stored-bundle edits; no lock, admission or review overrides; one PR per defect; hosted review SHIP before merge.\nNever skip a certified-bundle gate; keep deploy ordering safe.",
+  "context": "Filed 2026-12-10 from the TPC-DS deploy delay.\n\n2026-12-10: blocked on the owner decision stated under Decision gate; no work until answered.\n\nOwner decisions 2026-12-10 (choice dialog): (1) post_edits = apply_now: the three TPC-DS sentence edits are applied to site PR #340 now (wording only; figures, charts and TL;DR unchanged); the post item stays blocked on owner review of #340. (2) handoff_findings = report_lines: the cloud-handoff report lists each local-review finding's id, severity, file:line and title, never log bodies; secret rules unchanged. (3) site_inputs = newest_head_only: a site-inputs run skips (success, no artifact, clear log line) when develop has moved past its commit and a newer site-inputs run is queued; deploy ordering and certified-bundle gates unchanged. (4) cohort_gate = keep: dropping the item; the #4892 behaviour stays. (5) reviewer_binding = decision_binding: the hosted reviewer treats an owner decision recorded in the repository as binding and may raise only findings that contradict the evidence; chat-only decisions do not bind. (6) Scope of this delivery: the PRs listed in the items below, each its own PR in its own repo; tractable-finish-refuses-relative-path-when-evidence-omitted-20261209 (upstream), the swap supplement and the 2.2.0 study are not in scope. Unblocked: gate (3) resolved.",
+  "description": "## Problem\nsite-inputs runs queue serially and do not supersede older pending runs. On 2026-12-10 nine runs waited behind run 48451902416 for hours, delaying the TPC-DS deploy by about five hours.\n\n## Decision (owner, 2026-12-10: newest_head_only)\nWhen a site-inputs run starts, it skips (conclusion success, no artifact, a clear log line naming the newer head) if develop has moved past its commit and a newer site-inputs run is queued. Deploy ordering (a deploy refuses older bundles) and the certified-bundle gates are unchanged, and every bundle that is built still passes them.\n\n## Verification\nWorkflow or script unit test for skip and no-skip; two rapid develop pushes yield one built bundle for the newer head (run ids recorded).\n\n## Guardrails\nNo platform-named exceptions; no review, lock, admission or ruleset bypass; no secrets; plain-English durable text; commit as Joe Harris with no agent attribution; one PR in its own repository; hosted review SHIP before merge.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:da35d91393835ee53593cae9",
@@ -21,6 +23,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "db0af1bed94143f1a540791d0519618e",
+      "session_id": "8c7c78b7a2af4e559d66deeb2df9d205"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:da35d91393835ee53593cae9",
+      "at": "2026-12-10T16:41:44Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "2caae3202f3b475abbc2154189d9d556",
       "session_id": "8c7c78b7a2af4e559d66deeb2df9d205"
     }
   ]
