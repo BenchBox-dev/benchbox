@@ -57322,6 +57322,13 @@
       "status": "open",
       "title": "Seed review: the metadata-only verdict is granted without consulting the attesting check"
     },
+    "seed-single-cell-bundle-lands-flat-20261210": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Single-cell seed runs stage bundles at a flat path and the flatten step swallows errors"
+    },
     "seed-staging-strips-tuning-statements-20261016": {
       "claim": null,
       "needs": [],
