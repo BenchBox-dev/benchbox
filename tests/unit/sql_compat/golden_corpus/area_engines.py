@@ -554,6 +554,13 @@ _FORMAT_ONLY = "Only spacing, keyword case or the NULLIF spelling differs; Click
 
 CLASSIFICATIONS: list[tuple[str, str, str, Callable[[str, str], bool]]] = [
     (
+        r"tpcds_interval\.q(5|77|80)\.clickhouse",
+        "legacy-bug",
+        "The legacy output kept GROUP BY ROLLUP, which ClickHouse answers with no row over empty input; "
+        "the runtime writes GROUPING SETS, which returns the grand-total row.",
+        lambda legacy, fork: "ROLLUP" in legacy and "GROUPING SETS" in fork and "ROLLUP" not in fork,
+    ),
+    (
         r"clickhouse\.fix_type_casts\.(coalesce_zero|else_zero|q6_between|then_else_zero|zero_arithmetic)",
         "equivalent",
         _FORMAT_ONLY,
