@@ -1,0 +1,4 @@
+{
+  "schema": 1,
+  "internal": "Added wait modes for make pr-status and make trunk-status and conditional GitHub reads for pr-arm waits, agent tooling that ships in no package"
+}

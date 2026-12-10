@@ -567,6 +567,91 @@ def test_seed_corpus_pr_regenerates_and_stages_inventory() -> None:
     assert "results-data/corpus-inventory.json" in stage_script
 
 
+GIT_IDENTITY = {
+    "GIT_AUTHOR_NAME": "t",
+    "GIT_AUTHOR_EMAIL": "t@t",
+    "GIT_COMMITTER_NAME": "t",
+    "GIT_COMMITTER_EMAIL": "t@t",
+}
+
+
+def _run_check_step(tmp_path: Path, *, stage_bundle: bool, statuses: bool = True) -> tuple[dict[str, str], str]:
+    git = ["git", "-C", str(tmp_path)]
+    subprocess.run([*git, "init", "-q"], check=True)
+    for name in (
+        "results-data/bundles/.gitkeep",
+        "results-data/corpus-inventory.json",
+        "results-data/compliance-classes.json",
+        "publication/ledger-seed.json",
+    ):
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("{}", encoding="utf-8")
+    subprocess.run([*git, "add", "-A"], check=True)
+    subprocess.run([*git, "commit", "-qm", "base"], check=True, env={**os.environ, **GIT_IDENTITY})
+    for name in (
+        "results-data/corpus-inventory.json",
+        "results-data/compliance-classes.json",
+        "publication/ledger-seed.json",
+    ):
+        (tmp_path / name).write_text('{"regenerated": true}', encoding="utf-8")
+    if stage_bundle:
+        bundle = tmp_path / "results-data/bundles/tpch/duckdb/sf1/tpch_sf1_duckdb_sql_20261210_000000_abcdef01.json"
+        bundle.parent.mkdir(parents=True)
+        bundle.write_text("{}", encoding="utf-8")
+    status = tmp_path / "seed-status"
+    if statuses:
+        status.mkdir()
+        (status / "a.txt").write_text(
+            "tpch--duckdb--sf1\teligible\ntpcds--duckdb--sf1\tineligible: failed\n", encoding="utf-8"
+        )
+    output, summary = tmp_path / "output", tmp_path / "summary"
+    output.touch()
+    summary.touch()
+    script = _create_pr_steps()["Check for new corpus changes"]
+    env = {**os.environ, "GITHUB_OUTPUT": str(output), "GITHUB_STEP_SUMMARY": str(summary)}
+    subprocess.run(["bash", "-euo", "pipefail", "-c", script], cwd=tmp_path, env=env, check=True)
+    result = dict(line.split("=", 1) for line in output.read_text(encoding="utf-8").splitlines())
+    return result, summary.read_text(encoding="utf-8")
+
+
+def test_seed_corpus_opens_no_pr_when_no_bundle_was_staged(tmp_path: Path) -> None:
+    outputs, summary = _run_check_step(tmp_path, stage_bundle=False)
+
+    assert outputs["no_changes"] == "true"
+    assert "tpcds--duckdb--sf1" in summary
+    assert "tpch--duckdb--sf1" not in summary
+    staged = subprocess.run(
+        ["git", "-C", str(tmp_path), "diff", "--cached", "--name-only"],
+        capture_output=True,
+        encoding="utf-8",
+        check=True,
+    ).stdout
+    assert staged == ""
+
+
+def test_seed_corpus_opens_no_pr_when_no_cell_status_was_downloaded(tmp_path: Path) -> None:
+    outputs, summary = _run_check_step(tmp_path, stage_bundle=False, statuses=False)
+
+    assert outputs["no_changes"] == "true"
+    assert "No bundle was staged" in summary
+
+
+def test_seed_corpus_opens_a_pr_when_a_bundle_was_staged(tmp_path: Path) -> None:
+    outputs, _ = _run_check_step(tmp_path, stage_bundle=True)
+
+    assert outputs["no_changes"] == "false"
+    staged = subprocess.run(
+        ["git", "-C", str(tmp_path), "diff", "--cached", "--name-only"],
+        capture_output=True,
+        encoding="utf-8",
+        check=True,
+    ).stdout.split()
+    assert "publication/ledger-seed.json" in staged
+    assert "results-data/corpus-inventory.json" in staged
+    assert any(path.startswith("results-data/bundles/tpch/") for path in staged)
+
+
 def test_seed_corpus_head_branch_can_never_target_the_release_branch() -> None:
     steps = _create_pr_steps()
     head = _rendered_head_branch(steps["Create PR branch and commit"])
@@ -608,14 +693,6 @@ def test_ledger_seed_is_recut_and_gated_after_corpus_validation() -> None:
     assert "git fetch --no-tags origin published-results:refs/remotes/origin/published-results" in steps[names[recut]]
     assert "scripts/publication/create_ledger_seed.py --accepted-ref origin/published-results" in steps[names[recut]]
     assert steps[names[gates]].strip() == "make ledger-seed-gates"
-
-
-def test_ledger_seed_is_committed_only_with_corpus_changes() -> None:
-    check = _create_pr_steps()["Check for new corpus changes"]
-
-    before, _, after = check.partition("else")
-    assert "publication/ledger-seed.json" not in before
-    assert "git add publication/ledger-seed.json" in after
 
 
 def test_ledger_seed_gate_target_runs_the_publication_suites() -> None:

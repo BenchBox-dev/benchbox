@@ -416,19 +416,7 @@ class TPCDSPowerTest:
         )
         streams = stream_manager.generate_streams()
         stream_queries = streams.get(0, [])
-        sequence: list[tuple] = []
-        for sq in stream_queries:
-            if sq.variant is None:
-                sequence.append((sq.query_id, None))
-            else:
-                try:
-                    composite_id = f"{sq.query_id}{sq.variant}"
-                    if hasattr(query_manager, "validate_query_id") and query_manager.validate_query_id(composite_id):
-                        sequence.append((sq.query_id, sq.variant))
-                    else:
-                        sequence.append((sq.query_id, None))
-                except Exception:
-                    sequence.append((sq.query_id, None))
+        sequence: list[tuple] = [(sq.query_id, sq.variant) for sq in stream_queries]
         return sequence
 
     def _generate_query(self, query_id: Any, variant: Any, stream_param_seed: int) -> str:
