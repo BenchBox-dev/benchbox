@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "FlightData reads and fills a verified cache of the pinned BTS archives when BENCHBOX_BTS_ZIP_CACHE_DIR names a directory. Each cached archive is keyed and checked by its pinned SHA-256, so a corrupt or republished file is discarded and fetched again. `python -m benchbox.core.flightdata.prefetch` fills the cache for every pinned month."
+    }
+  ]
+}
