@@ -56470,9 +56470,9 @@
     },
     "run-output-does-not-hold-local-databases-20261208": {
       "claim": {
-        "expires_at": "2026-12-11T22:37:06Z",
-        "generation": "c11e580571fd406096c461124b20cf30",
-        "renewals": 0,
+        "expires_at": "2026-12-11T22:37:21Z",
+        "generation": "fdb279c15ea647d49b3e3d55c2493d41",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d9c386da8029fefd5d80b0fd"
       },
       "needs": [],
