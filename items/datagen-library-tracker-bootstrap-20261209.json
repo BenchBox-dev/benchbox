@@ -5,7 +5,7 @@
     "The owner's decision on moving or leaving the pre-split library items listed above is recorded here, and each is moved or left accordingly.",
     "Negative check: no library implementation item was created in the BenchBox tracker, and no state-branch file was edited by hand."
   ],
-  "context": "Filed 2026-12-09. Owner-only first step; indexed in human-action-required. Dependent BenchBox items: datagen-bb-nyctaxi-flightdata-native (0.4.1 bounded-writer fix), datagen-bb-native-tpc-compression (compressed-text writer).\n\nStatus blocked: owner-only action; nothing an agent can do until the owner runs the bootstrap.",
+  "context": "Filed 2026-12-09. Owner-only first step; indexed in human-action-required. Dependent BenchBox items: datagen-bb-nyctaxi-flightdata-native (0.4.1 bounded-writer fix), datagen-bb-native-tpc-compression (compressed-text writer).\n\nStatus blocked: owner-only action; nothing an agent can do until the owner runs the bootstrap.\n\nLibrary spec 4 (2026-12-10, for the benchbox-datagen tracker once it exists): bound OBT generation memory on many-core hosts. Problem: with the released 0.4.0 wheel, tpcds_obt peak RSS at SF 1 grows about 20-50 MiB per worker; the default uses available_parallelism, so hosts reporting 16-32+ CPUs reach 1.4-2.1 GiB (2,147 MiB at 32 workers on a 4-CPU runner) against the approved 1,536 MiB SF 1 row. Change: cap the default worker count for OBT generation, or bound per-worker buffers so peak memory is independent of worker count. Gates: stop if golden hashes change; budget rows are not changed. Acceptance: released-wheel N=3 SF 1 peak RSS at or below 1,536 MiB with default settings on a hosted runner reporting at least 16 CPUs and with forced 32 workers on a 4-CPU runner; SF 10 wall budget still met. BenchBox consumer: none required unless BenchBox passes threads explicitly.",
   "description": "## Problem\nBenchBox-dev/benchbox-datagen has no tractable tracker (no todo-state branch). Library implementation work is not filed in the BenchBox tracker (recorded on datagen-bb-tpcdi-native-switch: \"Never file library implementation here.\"), so library follow-ups cannot be recorded where they belong: the native compressed-text writer that datagen-bb-native-tpc-compression waits for, the 0.4.1 bounded-writer memory fix that datagen-bb-nyctaxi-flightdata-native waits for, and the library-side items that were filed here before the split (datagen-lib-review-gate-and-publishing-setup, datagen-lib-tpcdi-digen-port, datagen-lib-tpcdi-sf100-throughput, datagen-review-chain-off-google-20261208, datagen-lib-remove-carried-scaling-patch, datagen-upstream-contributions-followup).\n\n## Outcome\nThe library has a verified tracker, and each pending library item exists there with its gates; BenchBox items that depend on library work name the library item.\n\n## Change (owner-only)\nThe owner runs: tractable bootstrap --state-remote https://github.com/BenchBox-dev/benchbox-datagen.git --state-branch todo-state (writing config only if the owner wants it). Afterwards an agent files the library items from the specs delivered with this reconciliation and records the library item ids on the dependent BenchBox items.\n\n## Decision gates\n- Owner-only: no agent creates, pushes or edits the library state branch or its config.\n- The library-side items already in this tracker are moved or re-filed only after the owner says so; until then they stay here unchanged.\n- If tractable validate reports a problem on the new branch, stop and report; do not hand-edit state-branch files.\n\n## Guardrails\n- Never write tracker state into repository files. Use MCP tools only for tracker writes.\n- Pass expect_store BenchBox-dev/benchbox-datagen on the first library tracker call and write nothing if it is refused.\n- No library implementation is tracked in the BenchBox tracker after this point.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox-datagen",
@@ -35,6 +35,14 @@
       "op": "update",
       "op_id": "1f35ee83c8e64e24947ffe7a94336d9c",
       "session_id": "86fcbb425b8c4f6c9bc188ccdd13cf07"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:25d85bc239784184333ca953",
+      "at": "2026-12-10T04:47:30Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "fbce8bdf395b4effbaed242c51bfa1f2",
+      "session_id": "bd5556d797f14f48a27abd9f0d537a7b"
     }
   ]
 }
