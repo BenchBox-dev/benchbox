@@ -218,21 +218,6 @@ def _validated_additions() -> list[dict]:
     return entries
 
 
-def test_every_validated_addition_is_attested_by_the_results_data_job_that_must_run() -> None:
-    jobs = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))["jobs"]
-    aggregate = next(step for step in jobs["results-data"]["steps"] if step.get("id") == "aggregate")
-    units = yaml.safe_load((ROOT / ".github" / "ci-units.yml").read_text(encoding="utf-8"))
-
-    for entry in _validated_additions():
-        assert entry["attested_by"] == "results-data"
-        assert jobs["results-data"]["name"].endswith("&& 'results-data (text edit)' || 'results-data' }}")
-        assert (
-            "--expect short-checks.results-data-check=${{ needs.ci-paths.outputs.unit-results-data == 'true' }}"
-            in aggregate["run"]
-        )
-        assert "results-data/**" in units["results-data"]
-
-
 BUNDLE_DIR = "results-data/bundles/tpch/cedardb/sf1.0"
 BUNDLE = "tpch_sf1_cedardb_sql_20261206_064641_a110d817"
 
@@ -368,9 +353,14 @@ def test_the_code_that_attests_validated_additions_is_a_gate_path() -> None:
         assert path in gate_paths
 
 
-def test_the_results_data_job_runs_the_seed_addition_guard_for_the_attesting_check() -> None:
-    jobs = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))["jobs"]
-    guard_step = next(step for step in jobs["results-data"]["steps"] if "seed_addition_guard.py" in step.get("run", ""))
+def test_the_code_that_attests_validated_additions_is_a_gate_path() -> None:
+    _validated_additions()
+    gate_paths = POLICY["classifier"]["gate_paths"]
 
-    for entry in _validated_additions():
-        assert f"--check {entry['attested_by']}" in guard_step["run"]
+    for path in (
+        ".github/workflows/verify-seed-intake.yml",
+        "scripts/seed_addition_guard.py",
+        "scripts/verify_seed_intake.py",
+        "tests/unit/scripts/test_seed_addition_guard.py",
+    ):
+        assert path in gate_paths

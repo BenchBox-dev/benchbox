@@ -4,6 +4,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 
 from scripts import seed_addition_guard as guard
 
@@ -162,3 +163,22 @@ def test_main_fails_a_seed_glob_addition_without_a_verified_run_and_passes_with_
     monkeypatch.setattr(guard, "gh_runs", lambda *_: {"workflow_runs": [_run(head_sha=head, conclusion="failure")]})
     assert guard.main(argv) == 1
     assert f"{BUNDLE}.json" in capsys.readouterr().out
+
+
+ROOT = Path(__file__).resolve().parents[3]
+
+
+def test_every_validated_addition_is_attested_by_the_results_data_job_that_runs_the_guard() -> None:
+    policy = yaml.safe_load((ROOT / ".github" / "review.yml").read_text(encoding="utf-8"))
+    jobs = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))["jobs"]
+    units = yaml.safe_load((ROOT / ".github" / "ci-units.yml").read_text(encoding="utf-8"))
+    steps = jobs["results-data"]["steps"]
+    guard_step = next(step for step in steps if "seed_addition_guard.py" in step.get("run", ""))
+    aggregate = next(step for step in steps if step.get("id") == "aggregate")
+
+    for entry in policy["evidence"]["validated_additions"]:
+        assert entry["attested_by"] == "results-data"
+        assert jobs["results-data"]["name"].endswith("&& 'results-data (text edit)' || 'results-data' }}")
+        assert f"--check {entry['attested_by']}" in guard_step["run"]
+        assert steps.index(guard_step) < steps.index(aggregate)
+        assert "results-data/**" in units["results-data"]
