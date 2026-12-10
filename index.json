@@ -36492,7 +36492,7 @@
       "claim": null,
       "needs": [],
       "priority": "critical",
-      "status": "open",
+      "status": "blocked",
       "title": "Remove Google from benchbox-datagen reviewer chain and move to GPT-6.2"
     },
     "datagen-ssb-synthetic-reference-rebaseline": {
