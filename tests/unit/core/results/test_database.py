@@ -23,6 +23,7 @@ from benchbox.core.results.database import (
     StoredResult,
     _validate_backup_table_name,
 )
+from benchbox.core.results.loader import load_result_file
 from benchbox.core.results.models import (
     BenchmarkResults,
     ExecutionPhases,
@@ -32,6 +33,7 @@ from benchbox.core.results.models import (
 )
 from benchbox.core.results.result_outcome import facts_from_json, facts_to_json, outcome_from_stored_facts
 from tests.fixtures.result_dict_fixtures import make_benchmark_results, make_power_only_phases, make_v2_result_dict
+from tests.fixtures.tpcdi_result import complete_payload, open_tpcdi_status
 
 pytestmark = [
     pytest.mark.unit,
@@ -708,6 +710,40 @@ def _rank(db: ResultDatabase, benchmark: str, scale: float, include_unofficial: 
     return sorted(
         {r.platform for r in db.calculate_rankings(benchmark, scale, config, include_unofficial=include_unofficial)}
     )
+
+
+def test_tpcdi_uses_stored_canonical_identity_not_display_name(tmp_path, monkeypatch):
+    open_tpcdi_status(monkeypatch)
+    payload = complete_payload()
+    payload["benchmark"].update(id="tpc_di", name="ClickBench")
+    timestamp = datetime.now(timezone.utc) - timedelta(days=5)
+    payload["run"]["timestamp"] = timestamp.isoformat()
+    path = tmp_path / "bundle.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    result, data = load_result_file(path)
+    result.geometric_mean_execution_time = 0.001
+
+    db = ResultDatabase(tmp_path / "test.db")
+    db.store_result(result, data=data)
+    db.store_result(
+        create_test_result(
+            platform="ClickEngine", benchmark="ClickBench", scale_factor=result.scale_factor, timestamp=timestamp
+        )
+    )
+
+    stored = db.get_result(result.execution_id)
+    assert stored is not None and stored.validation_status == "PASSED"
+    assert db.count_tpcdi_results() == 1
+    assert _rank(db, "ClickBench", result.scale_factor, include_unofficial=True) == ["ClickEngine"]
+    assert db.get_performance_trends(result.platform, "ClickBench", result.scale_factor) == []
+
+    with sqlite3.connect(db.db_path) as conn:
+        conn.execute(
+            "UPDATE results SET facts_json = json_remove(facts_json, '$.tpcdi_problems_v2') WHERE execution_id = ?",
+            (result.execution_id,),
+        )
+    legacy = db.get_result(result.execution_id)
+    assert legacy is not None and legacy.validation_status == "NOT_VALIDATED"
 
 
 class TestRankingsComplianceFilter:

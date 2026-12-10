@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed default TPC-DI results being marked not validated because the benchbox-datagen 0.4.0 library had no verified source evidence."
+    }
+  ]
+}

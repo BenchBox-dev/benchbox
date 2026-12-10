@@ -192,6 +192,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
     plan_capture_phase_eligible = True
     ledger_execute_verbs = ("sql",)
     default_fetch_mode = FETCH_MODE_ARROW
+    applied_system_defaults = frozenset({"memory_limit"})
 
     _process_working_dir_lock_depth: dict[str, int] = {}
     _process_working_dir_lock_guard = threading.Lock()

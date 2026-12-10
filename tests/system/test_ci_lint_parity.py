@@ -147,15 +147,26 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
     (
         "ci.yml",
         "native-datagen-parity",
-        "Verify native datagen parity, SSB golden hashes and the query corpus replay",
+        "Verify native datagen parity, SSB, TPC-H Skew, H2ODB and Vector Search golden hashes and the query corpus replay",
     ): (
         "Compares the pinned benchbox-datagen wheel's TPC-H and TPC-DS output with the bundled dbgen and dsdgen at "
         "every verified scale up to SF 1 (the step sets BENCHBOX_NATIVE_PARITY_SCALES; the pin-change job adds SF 10), "
-        "checks SSB per-table hashes, specification row counts and recorded DuckDB row counts, and replays the frozen "
-        "query corpus and the published bundles' recorded parameters, so it has no Make target (the target count is "
-        "capped); run it locally with make heavy-run CMD='BENCHBOX_REQUIRE_NATIVE_DATAGEN=1 uv run -- python -m "
-        "pytest -m slow -n 0 tests/integration/test_native_datagen_backend.py "
-        "tests/integration/test_native_ssb_backend.py tests/integration/test_native_query_generation.py'."
+        "checks SSB, TPC-H Skew, H2ODB and Vector Search per-table hashes and row counts, and replays the frozen query corpus and the "
+        "published bundles' recorded parameters, so it has no Make target (the target count is capped); run it "
+        "locally with make heavy-run CMD='BENCHBOX_REQUIRE_NATIVE_DATAGEN=1 uv run -- python -m pytest -m slow -n 0 "
+        "tests/integration/test_native_datagen_backend.py tests/integration/test_native_ssb_backend.py "
+        "tests/integration/test_native_tpch_skew_backend.py tests/integration/test_tpch_skew_duckdb.py "
+        "tests/integration/test_native_h2odb_vector_search_backend.py "
+        "tests/integration/test_native_query_generation.py'."
+    ),
+    (
+        "ci.yml",
+        "native-datagen-parity",
+        "Compare released native TPC-DI files against pinned DIGen hashes without Java",
+    ): (
+        "Generates TPC-DI staging at SF 3 and 5 and checks source counts, the report, and pinned DIGen file hashes. "
+        "Run locally with make heavy-run CMD='uv run -- python -m pytest -m resource_heavy -n 0 "
+        "tests/integration/core/test_tpcdi_native_staging_parity.py -k released_native_staging'."
     ),
     (
         "ci.yml",
@@ -329,9 +340,6 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
     ),
     ("ci.yml", "short-checks", "Mirror and develop validators agree on the stored corpus"): (
         "Covered by the local unit test that compares both validators across the stored corpus."
-    ),
-    ("ci.yml", "short-checks", "Submission validator stays in sync"): (
-        "Hosted branch-copy comparison against published-results; the checker logic is covered by its unit tests."
     ),
     ("ci.yml", "short-checks", "Corpus, submission, and explorer-pipeline contract tests"): (
         "Covered by the local unit test lane running the same test files."

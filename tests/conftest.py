@@ -47,6 +47,7 @@ for _make_key in ("MAKEFLAGS", "MFLAGS", "MAKELEVEL", "MAKEOVERRIDES"):
 import sys
 import time
 import warnings
+from functools import wraps
 from pathlib import Path
 from typing import Any
 
@@ -54,13 +55,13 @@ import pytest
 
 pytest.register_assert_rewrite("tests.utilities.leak_detector")
 import benchbox.utils as _benchbox_utils
-from tests.utilities.leak_detector import restore_global
 from tests.utilities.optional_engines import (
     chdb_loaded,
     chdb_open_connection_error,
     chdb_open_count,
     install_chdb_open_counter,
 )
+from tests.utilities.owned_cli_state import owned_cli_state
 from tests.utilities.session_isolation import active as isolated_session_active, host_lock, warn_lock_bypass
 
 _benchbox_utils.host_lock = host_lock
@@ -284,9 +285,17 @@ def pytest_collection_finish(session) -> None:
 
 
 @pytest.fixture(autouse=True)
-def _reset_global_quiet_state(request, _hermetic_state):
-    yield
-    restore_global(request.node, "benchbox.utils.printing", "_QUIET", False)
+def _owned_cli_invocations(_hermetic_state, monkeypatch: pytest.MonkeyPatch) -> None:
+    from click.testing import CliRunner
+
+    invoke = CliRunner.invoke
+
+    @wraps(invoke)
+    def invoke_owned(*args, **kwargs):
+        with owned_cli_state():
+            return invoke(*args, **kwargs)
+
+    monkeypatch.setattr(CliRunner, "invoke", invoke_owned)
 
 
 def _benchbox_loggers() -> dict[str, logging.Logger]:
@@ -350,12 +359,6 @@ def _pinned_sqlite_engine_version():
 
     with pinned_sqlite_engine_version():
         yield
-
-
-@pytest.fixture(autouse=True)
-def _reset_global_config_provider(request, _hermetic_state):
-    yield
-    restore_global(request.node, "benchbox.utils.config_interface", "_config_provider", None)
 
 
 @pytest.fixture(autouse=True)

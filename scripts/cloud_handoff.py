@@ -17,7 +17,7 @@ from pathlib import Path
 from string import Template
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pr_open_rest import prohibited_attribution_line
+from pr_open_rest import published_attribution_line, without_cloud_proxy_footer
 
 REPORT_REF = "refs/heads/cloud-handoff/{sha}"
 PROMPT = Path(__file__).resolve().parent / "cloud_handoff_prompt.txt"
@@ -197,6 +197,41 @@ def create_session(command: Sequence[str], cwd: Path, timeout: float = CREATE_TI
     raise HandoffError(f"claude --cloud printed no session id within {timeout:.0f}s; last output: {tail}")
 
 
+def remote_head(ref: str) -> str | None:
+    listed = _run(["git", "ls-remote", "origin", ref]).split()
+    return listed[0] if listed else None
+
+
+def is_ancestor(old: str, new: str) -> bool:
+    def probe() -> int:
+        return subprocess.run(
+            ["git", "merge-base", "--is-ancestor", old, new], capture_output=True, check=False
+        ).returncode
+
+    code = probe()
+    if code > 1:
+        _run(["git", "fetch", "--quiet", "--no-tags", "origin", old])
+        code = probe()
+    if code > 1:
+        raise HandoffError(f"cannot compare the remote head {old[:12]} with {new[:12]}")
+    return code == 0
+
+
+def push_branch(branch: str, sha: str) -> None:
+    ref = f"refs/heads/{branch}"
+    read = remote_head(ref)
+    command = ["git", "push", "--quiet", "--set-upstream"]
+    rewrite = read is not None and not is_ancestor(read, sha)
+    if rewrite:
+        command.append(f"--force-with-lease={ref}:{read}")
+    try:
+        _run([*command, "origin", f"HEAD:{ref}"])
+    except HandoffError as exc:
+        raise HandoffError(f"could not push {ref}: {exc}") from exc
+    if rewrite:
+        print(f"cloud-handoff: rewrote {branch} on origin from {read} to {sha}")
+
+
 def start(dry_run: bool, model: str = "", effort: str = "") -> int:
     branch = _run(["git", "branch", "--show-current"])
     check_publishable(branch, _run(["git", "status", "--porcelain"]))
@@ -206,7 +241,7 @@ def start(dry_run: bool, model: str = "", effort: str = "") -> int:
     if dry_run:
         print(prompt)
         return 0
-    _run(["git", "push", "--quiet", "--set-upstream", "origin", f"HEAD:refs/heads/{branch}"])
+    push_branch(branch, sha)
     remote = _run(["git", "ls-remote", "origin", f"refs/heads/{branch}"]).split()
     if not remote or remote[0] != sha:
         raise HandoffError(f"origin/{branch} is not at {sha[:12]} after the push")
@@ -241,8 +276,14 @@ def opened_pr_problem(description: str, sha: str, branch: str) -> str | None:
             f"PR #{number} is {head_branch or 'an unknown branch'} at {head[:12] or 'an unknown head'}, "
             f"not the handed-off {branch} at {sha[:12]}"
         )
-    line = prohibited_attribution_line(title, body)
+    line = published_attribution_line(title, body)
     if line is None:
+        if without_cloud_proxy_footer(body) != body.replace("\r\n", "\n"):
+            print(
+                f"cloud-handoff: warning: PR #{number} ends with the footer the Claude cloud proxy appends; "
+                "it is exempt (anthropics/claude-code#111636)",
+                flush=True,
+            )
         return None
     return f"PR #{number} carries a prohibited agent or service attribution (AGENTS.md [COMMIT-IDENTITY-001]): {line}"
 

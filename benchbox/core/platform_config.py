@@ -8,6 +8,7 @@ import logging
 from typing import Any
 
 from benchbox.core.hooks.platform_hooks import PlatformHookRegistry
+from benchbox.core.platform_registry import PlatformRegistry
 from benchbox.core.schemas import DatabaseConfig, SystemProfile
 
 logger = logging.getLogger(__name__)
@@ -44,6 +45,18 @@ def lift_explicit_options(platform: str, options: dict[str, Any], platform_confi
             platform_config[key] = value
 
 
+def adapter_capability(platform: str, attribute: str) -> frozenset[str]:
+    try:
+        adapter_class = PlatformRegistry.get_adapter_class(platform)
+    except ValueError:
+        return frozenset()
+    return frozenset(getattr(adapter_class, attribute, ()))
+
+
+def applied_system_defaults(platform: str) -> frozenset[str]:
+    return adapter_capability(platform, "applied_system_defaults")
+
+
 def get_platform_config(
     database_config: DatabaseConfig,
     system_profile: SystemProfile | None,
@@ -78,6 +91,7 @@ def get_platform_config(
         )
 
     if system_profile:
+        applied_defaults = applied_system_defaults(database_config.type)
         total_memory_gb = getattr(system_profile, "memory_total_gb", 4)
         try:
             total_memory_gb_val = float(total_memory_gb)
@@ -90,7 +104,7 @@ def get_platform_config(
             configured_memory_limit = options.get("memory_limit")
         if configured_memory_limit is not None:
             platform_config["memory_limit"] = configured_memory_limit
-        else:
+        elif "memory_limit" in applied_defaults:
             max_memory_limit = options.get("max_memory_limit_gb", 16)
             platform_config["memory_limit"] = f"{min(int(total_memory_gb_val * 0.8), max_memory_limit)}GB"
 
@@ -99,7 +113,7 @@ def get_platform_config(
             cpu_cores_val = int(cpu_cores)
         except Exception:
             cpu_cores_val = 2
-        if platform_config.get("thread_limit") is None:
+        if "thread_limit" in applied_defaults and platform_config.get("thread_limit") is None:
             platform_config["thread_limit"] = min(cpu_cores_val, 8)
 
     return platform_config

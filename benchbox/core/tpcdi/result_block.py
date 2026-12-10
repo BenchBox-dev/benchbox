@@ -15,7 +15,7 @@ from benchbox.core.tpcdi.etl.staging import ETL_DIR
 from benchbox.core.tpcdi.metric import compute_metric
 from benchbox.core.tpcdi.phases import PhaseRecord
 from benchbox.core.tpcdi.platform_profile import TPCDIPlatformProfile
-from benchbox.core.tpcdi.sources.digen import REPORT_NAME
+from benchbox.core.tpcdi.sources.digen import NATIVE_PROVIDER, REPORT_NAME
 from benchbox.core.tpcdi.validity import Validity
 from benchbox.utils.clock import elapsed_seconds
 
@@ -27,7 +27,7 @@ def _etl_evidence(profile: TPCDIPlatformProfile) -> dict[str, Any]:
     provenance = json.loads((ETL_DIR / "PROVENANCE.json").read_bytes())["base"]
     departures = yaml.safe_load((ETL_DIR / "DEPARTURES.yaml").read_bytes())["departures"]
     digest = hashlib.sha256()
-    for path in sorted(ETL_DIR.rglob("*.sql")):
+    for path in sorted(ETL_DIR.rglob("*.sql"), key=lambda entry: entry.parts):
         digest.update(path.relative_to(ETL_DIR).as_posix().encode())
         digest.update(b"\0")
         digest.update(path.read_bytes())
@@ -44,6 +44,13 @@ def _etl_evidence(profile: TPCDIPlatformProfile) -> dict[str, Any]:
 def _source_evidence(manifest: Mapping[str, Any], staging_unchanged: bool) -> dict[str, Any]:
     source = manifest["source"]
     (report,) = manifest["tables"][REPORT_NAME.removesuffix(".txt")]["formats"]["txt"]
+    if source["provider"] == NATIVE_PROVIDER:
+        return {
+            "provider": source["provider"],
+            "library_version": source["library_version"],
+            "report_sha256": report["checksum"],
+            "staging_unchanged": staging_unchanged,
+        }
     return {
         "provider": source["provider"],
         "digen_version": source["digen_version"],

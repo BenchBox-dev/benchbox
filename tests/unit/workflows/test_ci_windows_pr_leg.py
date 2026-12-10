@@ -45,9 +45,11 @@ def test_windows_leg_uses_the_nightly_windows_python_and_marker() -> None:
     nightly = _jobs("nightly-v2.yml")["windows"]
 
     ours = _step(job, "Run the selected and changed test files on Windows")["run"]
-    theirs = _step(nightly, "Run fast tests")["run"]
+    theirs_step = _step(nightly, "Run fast tests")
+    theirs = theirs_step["run"]
     assert _marker(ours) == _marker(theirs)
     assert "--timeout=120" in ours and "--timeout=120" in theirs
+    assert theirs_step["env"]["BENCHBOX_MAX_XDIST_WORKERS"] == "4"
     assert _step(job, "Set up Python 3.12")["with"]["python-version"] == "3.12"
     assert job["timeout-minutes"] < nightly["timeout-minutes"]
 

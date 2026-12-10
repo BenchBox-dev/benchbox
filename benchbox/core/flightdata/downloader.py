@@ -27,6 +27,7 @@ from typing import Any
 import yaml
 
 from benchbox.core.data_fetch.errors import ChecksumMismatchError
+from benchbox.core.flightdata import zip_cache
 from benchbox.utils import tls
 from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.datagen_manifest import (
@@ -139,6 +140,7 @@ BTS_FETCH_ATTEMPTS = 6
 BTS_FETCH_BACKOFF_BASE_S = 4.0
 BTS_FETCH_BACKOFF_MIN_JITTER = 0.5
 _sleep = time.sleep
+_monotonic = time.monotonic
 _jitter = random.uniform
 
 
@@ -150,6 +152,54 @@ def _is_transient_fetch_error(exc: BaseException) -> bool:
 
 def _fetch_backoff_s(attempt: int) -> float:
     return BTS_FETCH_BACKOFF_BASE_S * 2 ** (attempt - 1) * _jitter(BTS_FETCH_BACKOFF_MIN_JITTER, 1.0)
+
+
+class FetchDeadlineExceeded(Exception):
+    pass
+
+
+def _read_before(response: Any, deadline: float | None) -> bytes:
+    if deadline is None:
+        return response.read()
+    chunks = []
+    while True:
+        if _monotonic() >= deadline:
+            raise FetchDeadlineExceeded("fetch deadline reached")
+        chunk = response.read(1 << 20)
+        if not chunk:
+            return b"".join(chunks)
+        chunks.append(chunk)
+
+
+def fetch_bts_zip(url: str, deadline: float | None = None) -> bytes:
+    expected_sha256 = PINNED_SOURCE_SHA256.get(url)
+    cached = zip_cache.read_verified(expected_sha256)
+    if cached is not None:
+        return cached
+    req = urllib.request.Request(url, headers={"User-Agent": "BenchBox/1.0 (https://github.com/BenchBox-dev/BenchBox)"})
+    for attempt in range(1, BTS_FETCH_ATTEMPTS + 1):
+        try:
+            with tls.urlopen(req, timeout=120) as response:
+                zip_bytes = _read_before(response, deadline)
+                declared = getattr(response, "headers", None) and response.headers.get("Content-Length")
+            if declared is not None and int(declared) != len(zip_bytes):
+                raise ValueError(f"size mismatch for {url}: expected {declared} bytes, received {len(zip_bytes)}")
+            break
+        except Exception as exc:
+            if (
+                attempt == BTS_FETCH_ATTEMPTS
+                or not _is_transient_fetch_error(exc)
+                or (deadline is not None and _monotonic() >= deadline)
+            ):
+                raise
+            logger.warning(f"BTS fetch {url} failed (attempt {attempt}/{BTS_FETCH_ATTEMPTS}): {exc}; retrying")
+            _sleep(_fetch_backoff_s(attempt))
+    if expected_sha256 is not None:
+        actual_sha256 = hashlib.sha256(zip_bytes).hexdigest()
+        if actual_sha256 != expected_sha256:
+            raise ChecksumMismatchError(path=url, expected_sha256=expected_sha256, actual_sha256=actual_sha256)
+        zip_cache.store_verified(expected_sha256, zip_bytes)
+    return zip_bytes
 
 
 class _ZipPrefetcher:
@@ -769,28 +819,7 @@ class FlightDataDownloader(CompressionMixin, VerbosityMixin):
             return rows
 
     def _fetch_bts_zip(self, url: str) -> bytes:
-        req = urllib.request.Request(
-            url, headers={"User-Agent": "BenchBox/1.0 (https://github.com/BenchBox-dev/BenchBox)"}
-        )
-        for attempt in range(1, BTS_FETCH_ATTEMPTS + 1):
-            try:
-                with tls.urlopen(req, timeout=120) as response:
-                    zip_bytes = response.read()
-                    declared = getattr(response, "headers", None) and response.headers.get("Content-Length")
-                if declared is not None and int(declared) != len(zip_bytes):
-                    raise ValueError(f"size mismatch for {url}: expected {declared} bytes, received {len(zip_bytes)}")
-                break
-            except Exception as exc:
-                if attempt == BTS_FETCH_ATTEMPTS or not _is_transient_fetch_error(exc):
-                    raise
-                logger.warning(f"BTS fetch {url} failed (attempt {attempt}/{BTS_FETCH_ATTEMPTS}): {exc}; retrying")
-                _sleep(_fetch_backoff_s(attempt))
-        expected_sha256 = PINNED_SOURCE_SHA256.get(url)
-        if expected_sha256 is not None:
-            actual_sha256 = hashlib.sha256(zip_bytes).hexdigest()
-            if actual_sha256 != expected_sha256:
-                raise ChecksumMismatchError(path=url, expected_sha256=expected_sha256, actual_sha256=actual_sha256)
-        return zip_bytes
+        return fetch_bts_zip(url)
 
     @contextlib.contextmanager
     def _prefetching_months(self) -> Iterator[None]:

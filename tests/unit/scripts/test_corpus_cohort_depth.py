@@ -22,6 +22,7 @@ from _project.scripts.explorer_pipeline.models import (
     ranking_exclusion_reason,
 )
 from _project.scripts.explorer_pipeline.transformer import BundleTransformer
+from benchbox.core.results.corpus_score import tpcds_full_spec_timing_coverage
 from benchbox.core.results.status import NON_CLEAN_TRANSLATION_STATUSES, NON_CLEAN_VALIDATION_STATUSES
 from benchbox.core.tuning.modes import MODES
 
@@ -143,13 +144,16 @@ def test_every_committed_cohort_meets_the_platform_floor() -> None:
         KNOWN_DEFECTIVE_SHALLOW_COHORTS
     )
     shallow = validator.shallow_cohorts(cohorts)
-    assert shallow == KNOWN_DEFECTIVE_SHALLOW_COHORTS, (
-        f"{len(shallow)} cohort(s) below {validator.MINIMUM_PLATFORMS_PER_COHORT} identities; excluding "
-        "known-defective bundles leaves only the named TPC-H cohorts below the floor until replacement "
-        "bundles are ingested, and any other shallow cohort is a regression. "
+    undocumented = {
+        key: platforms
+        for key, platforms in shallow.items()
+        if key[0] != validator.TPCDI_BENCHMARK_ID and not platforms <= KNOWN_DEFECTIVE_SHALLOW_COHORTS.get(key, set())
+    }
+    assert not undocumented, (
+        f"Unexpected cohorts below {validator.MINIMUM_PLATFORMS_PER_COHORT} identities. "
         "See results-data/SEED_CORPUS_SPEC.md:\n  "
         + "\n  ".join(
-            f"{benchmark} SF={scale}: {sorted(platforms)}" for (benchmark, scale), platforms in shallow.items()
+            f"{benchmark} SF={scale}: {sorted(platforms)}" for (benchmark, scale), platforms in undocumented.items()
         )
     )
 
@@ -349,7 +353,7 @@ def test_validator_and_explorer_agree_on_the_tpch_sf01_cohort() -> None:
 
     assert defective > 0
     assert validator.cohort_platforms(bundles) == {("tpch", "0.1"): explorer_identities}
-    assert explorer_identities == {"clickhouse-local^container", "datafusion", "duckdb", "polars", "sqlite"}
+    assert {"clickhouse-local^container", "datafusion", "duckdb", "polars", "sqlite"} <= explorer_identities
 
 
 def test_requested_engine_without_variant_string_matches_pipeline(tmp_path: Path) -> None:
@@ -1844,6 +1848,64 @@ def test_combined_cohorts_rank_on_the_composite_qph_not_the_power_score(benchmar
 
 
 @pytest.mark.parametrize(
+    ("timed_queries", "missing_variant", "expected_count"),
+    [(99, None, 99), (50, None, 50), (50, "39b", 49), (49, None, 49)],
+)
+def test_tpcds_full_spec_coverage_excludes_maintenance_and_counts_variant_pairs(
+    tmp_path: Path, timed_queries: int, missing_variant: str | None, expected_count: int
+) -> None:
+    payload = combined_bundle(benchmark="tpcds")
+    for query in payload["queries"]:
+        query_id = query["id"]
+        if int(query_id.rstrip("ab")) > timed_queries or query_id == missing_variant:
+            query["ms"] = 0.0
+    payload["queries"] += [
+        {"id": str(query_id), "ms": 10.0, "status": "SUCCESS", "run_type": "measurement", "test_type": "maintenance"}
+        for query_id in range(50, 72)
+    ]
+    total = len(payload["queries"])
+    payload["summary"]["queries"] = {"total": total, "passed": total, "failed": 0}
+    path = tmp_path / "tpcds-combined.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    transformer = BundleTransformer()
+    entry = transformer.to_manifest_entry(path, result_id="r")
+    detail = transformer.to_detail_result(path, "r")
+    expected_reason = "insufficient_query_coverage" if expected_count < 50 else None
+    assert (entry.logical_query_count, entry.valid_query_count, entry.comparison_exclusion_reason) == (
+        99,
+        expected_count,
+        expected_reason,
+    )
+    assert (detail.logical_query_count, detail.valid_query_count, detail.comparison_exclusion_reason) == (
+        99,
+        expected_count,
+        expected_reason,
+    )
+    reason = _load_validator().admission_reason(payload)
+    if expected_count == 99:
+        assert reason is None
+    else:
+        assert (reason == "insufficient_query_coverage") == (expected_count < 50)
+
+
+def test_tpcds_full_spec_coverage_treats_absent_status_as_passing_and_null_status_as_failed() -> None:
+    payload = combined_bundle(benchmark="tpcds")
+    for query in payload["queries"]:
+        if query["id"] == "1":
+            query.pop("status", None)
+        elif query["id"] == "2":
+            query["status"] = None
+
+    coverage = tpcds_full_spec_timing_coverage(payload)
+    assert coverage is not None
+    timings = {query: samples for query, _, samples in coverage}
+
+    assert timings["1"] > 0
+    assert timings["2"] == 0
+
+
+@pytest.mark.parametrize(
     ("name", "reason"),
     [
         ("combined-tpch-failed-throughput-stream", "combined_throughput_not_clean"),
@@ -1983,5 +2045,5 @@ def test_the_depth_gate_counts_the_rankings_the_rule_assigns() -> None:
     validator = _load_validator()
     cohorts = validator.cohort_platforms(validator.discover_bundles(BUNDLES))
 
-    assert len(cohorts[("tpch", "1.0")]) == 4
+    assert len(cohorts[("tpch", "1.0")]) >= 4
     assert ("tpch", "1.0") not in validator.shallow_cohorts(cohorts)

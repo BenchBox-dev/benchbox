@@ -35,7 +35,7 @@ from benchbox.core.results.regression_policy import is_regression
 from benchbox.core.results.schema_policy import is_loader_supported_result_schema
 from benchbox.core.results.tpcdi_audit import LEGACY_TPCDI_REFUSAL, legacy_tpcdi_note
 from benchbox.core.runtime_paths import resolve_results_dir_from_env
-from benchbox.validation.bundle import COMPANION_SUFFIXES
+from benchbox.validation.bundle import NON_RESULT_SUFFIXES
 
 COMPARE_EXIT_CODES = (
     ExitCode.SUCCESS,
@@ -108,7 +108,7 @@ def _discover_result_files_with_metadata(
             continue
 
         json_files = sorted(
-            (f for f in search_dir.glob("**/*.json") if not f.name.endswith(COMPANION_SUFFIXES)),
+            (f for f in search_dir.glob("**/*.json") if not f.name.endswith(NON_RESULT_SUFFIXES)),
             key=lambda p: p.stat().st_mtime,
             reverse=True,
         )

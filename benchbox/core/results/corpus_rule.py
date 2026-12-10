@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import math
+import re
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -63,7 +64,7 @@ SCORE_TPC_DI_RPS = "tpc_di_rps"
 HELD_NO_TIMED_PHASE = "no_timed_phase"
 HELD_GATEWAY_ROUTED = "gateway_routed"
 HELD_UNVERIFIED_NATIVE_QUERY_GENERATOR = "unverified_native_query_generator"
-VERIFIED_QUERY_GENERATOR_VERSIONS = frozenset({"0.1.0", "0.3.0"})
+VERIFIED_QUERY_GENERATOR_VERSIONS = frozenset({"0.1.0", "0.3.0", "0.4.0"})
 HELD_KNOWN_DEFECT = "known_defect"
 HELD_FAILED_VALIDATION = "failed_validation"
 
@@ -89,6 +90,7 @@ TPCDI_CLOSED_REFUSAL = "TPC-DI results are not accepted until BenchBox reopens T
 TPCDI_BUNDLE_REFUSAL = "TPC-DI bundles are not accepted while BenchBox reworks TPC-DI."
 TPCDI_CLOSED_STATUS = "document_only"
 TPCDI_UPDATE_LIMIT_SECONDS = 3600
+TPCDI_VERIFIED_NATIVE_VERSIONS = frozenset({"0.3.0", "0.4.0"})
 TPCDI_INCREMENTAL_TARGET_SECONDS = 1800
 TPCDI_TENTHS_PER_SECOND = 10
 TPCDI_ELAPSED_KEYS = ("eh", "ei1", "ei2")
@@ -417,10 +419,20 @@ def _undetermined(missing: tuple[str, ...], row: str | None = None) -> Outcome:
     return Outcome(CLASS_UNDETERMINED, False, False, (), None, (), None, missing, row)
 
 
+def carries_tpcdi_evidence(benchmark: Any) -> bool:
+    return isinstance(benchmark, Mapping) and (
+        "tpcdi" in benchmark
+        or normalize_benchmark_id(benchmark.get("id")) == "tpcdi"
+        or normalize_benchmark_id(benchmark.get("name")) == "tpcdi"
+    )
+
+
 def _tpcdi_scale_problem(data: Mapping[str, Any]) -> str | None:
     benchmark = data.get("benchmark")
     scale = _scale_value(benchmark.get("scale_factor")) if isinstance(benchmark, Mapping) else None
-    return TPCDI_SCALE_MISSING if scale is None else None
+    if scale is None:
+        return TPCDI_SCALE_MISSING
+    return None if math.isfinite(scale) and scale > 0 else "The scale factor must be finite and positive."
 
 
 def _mapping(value: Any) -> Mapping[str, Any]:
@@ -478,6 +490,49 @@ def _audit_row_order(key: tuple[str, int | None]) -> tuple[str, int]:
 def _named_sample(keys: Sequence[tuple[str, int | None]]) -> str:
     shown = ", ".join(_audit_row_label(key) for key in sorted(keys, key=_audit_row_order)[:5])
     return shown + (f" and {len(keys) - 5} more" if len(keys) > 5 else "")
+
+
+def tpcdi_execution_mode(data: Mapping[str, Any]) -> str | None:
+    config = _mapping(data.get("config"))
+    execution = _mapping(data.get("execution"))
+    platform = _mapping(_mapping(data.get("platform")).get("config"))
+    return consistent_tpcdi_mode(
+        config.get("mode"),
+        execution.get("mode"),
+        config.get("execution_mode"),
+        execution.get("execution_mode"),
+        platform.get("execution_mode"),
+    )
+
+
+def consistent_tpcdi_mode(*declarations: Any) -> str | None:
+    mode = None
+    for value in declarations:
+        if value is not None:
+            if value not in ("sql", "dataframe") or (mode is not None and value != mode):
+                return None
+            mode = value
+    return mode
+
+
+def _tpcdi_audit_receipt_problems(
+    data: Mapping[str, Any], audit: Mapping[str, Any], inventory: Mapping[str, Any]
+) -> list[str]:
+    problems: list[str] = []
+    roles = _mapping(inventory.get("roles_by_mode"))
+    role = audit.get("engine")
+    if role not in roles.values():
+        problems.append("The audit engine is not a known TPC-DI audit role.")
+    elif roles.get(tpcdi_execution_mode(data)) != role:
+        problems.append("The audit engine role does not match the run mode.")
+    substitutions = audit.get("substitutions")
+    if (
+        not isinstance(substitutions, list)
+        or substitutions != inventory.get("substitutions")
+        or any(type(_mapping(step).get("occurrences")) is not int for step in substitutions)
+    ):
+        problems.append("The audit substitutions do not match the shipped TPC-DI audit SQL pre-steps.")
+    return problems
 
 
 def _tpcdi_audit_detail_problems(audit: Mapping[str, Any], inventory: Mapping[str, Any]) -> list[str]:
@@ -571,6 +626,8 @@ def _tpcdi_visibility_problems(visibility: Mapping[str, Any]) -> list[str]:
     else:
         for gap in gaps:
             seconds = _number(_mapping(gap).get("seconds"))
+            if seconds is not None and seconds < 0:
+                problems.append("A visibility gap has a negative duration.")
             if seconds is None or seconds > interval + lateness:
                 problems.append(
                     f"The visibility gap from {_mapping(gap).get('from')} to {_mapping(gap).get('to')} "
@@ -601,6 +658,31 @@ def _tpcdi_visibility_constant_problems(visibility: Mapping[str, Any], reference
     return problems
 
 
+def _tpcdi_visibility_window_problems(
+    window: Sequence[tuple[str, str, float, float, bool]], gaps: Sequence[Any]
+) -> list[str]:
+    problems: list[str] = []
+    if sum(execution[:2] == ("Visibility_1", "phase_start") for execution in window) != 1:
+        problems.append("The visibility evidence does not show exactly one phase-start Visibility_1 query.")
+    elif window[0][:2] != ("Visibility_1", "phase_start"):
+        problems.append("The first visibility query must be the phase-start Visibility_1 query.")
+    if not any(execution[0] == "Visibility_2" for execution in window):
+        problems.append("No Visibility_2 query ran during the incremental updates.")
+    previous_label = "incremental update 1 start"
+    counters: dict[str, int] = {}
+    for index, ((kind, trigger, *_timing), raw_gap) in enumerate(zip(window, gaps), start=1):
+        counters[kind] = counters.get(kind, 0) + 1
+        label = f"{kind} #{counters[kind]} ({trigger})"
+        gap = _mapping(raw_gap)
+        if (gap.get("from"), gap.get("to")) != (previous_label, label):
+            problems.append(f"The visibility gap {index} labels do not match the recorded executions.")
+        previous_label = label
+    gap = _mapping(gaps[-1])
+    if (gap.get("from"), gap.get("to")) != (previous_label, "incremental update 2 end"):
+        problems.append("The last visibility gap labels do not match the recorded executions.")
+    return problems
+
+
 def _tpcdi_visibility_schedule_problems(visibility: Mapping[str, Any], timing: Mapping[str, Any]) -> list[str]:
     raw, raw_gaps = visibility.get("executions"), visibility.get("gaps")
     if not isinstance(raw, list) or not isinstance(raw_gaps, list):
@@ -622,12 +704,21 @@ def _tpcdi_visibility_schedule_problems(visibility: Mapping[str, Any], timing: M
         executions.append((str(pair[0]), str(pair[1]), start, end, entry.get("error") is None))
     if any(after[2] < before[2] for before, after in zip(executions, executions[1:])):
         problems.append("The visibility executions are not in start order.")
+    interval = _number(visibility.get("interval_seconds"))
+    if interval is not None and any(
+        after[1] == "interval" and after[2] < before[2] + interval - TPCDI_MONOTONIC_SLACK_SECONDS
+        for before, after in zip(executions, executions[1:])
+    ):
+        problems.append("An interval visibility query started before the next interval was due.")
     gaps = [_number(_mapping(gap).get("seconds")) for gap in raw_gaps]
     in_updates = [execution for execution in executions if execution[1] != "audit" and execution[4]]
+    if not any(execution[:2] == ("Visibility_2", "boundary") for execution in in_updates):
+        problems.append("The visibility evidence has no successful boundary Visibility_2 query.")
     count = len(gaps) - 1
     if None in gaps or count < 1 or count > len(in_updates):
         return [*problems, "The visibility gaps do not match the recorded executions."]
     window = in_updates[:count]
+    problems.extend(_tpcdi_visibility_window_problems(window, raw_gaps))
     for index in range(1, count):
         if gaps[index] != window[index][2] - window[index - 1][2]:
             problems.append(f"The visibility gap {index + 1} does not match the execution start times.")
@@ -635,6 +726,11 @@ def _tpcdi_visibility_schedule_problems(visibility: Mapping[str, Any], timing: M
     update_start = window[0][2] - gaps[0]
     measured = _mapping(timing.get("monotonic_seconds"))
     first, second = _number(measured.get("ei1")), _number(measured.get("ei2"))
+    if first is not None and any(
+        execution[1] == "boundary" and execution[2] < update_start + first - TPCDI_MONOTONIC_SLACK_SECONDS
+        for execution in in_updates
+    ):
+        problems.append("A boundary visibility query started before the first incremental update ended.")
     if (
         first is not None
         and second is not None
@@ -705,33 +801,56 @@ def _tpcdi_source_problems(
     if not isinstance(providers, list) or not isinstance(references, Mapping) or not tools:
         return ["The expected TPC-DI source references are missing from the rule data."]
     source = _mapping(block.get("source"))
-    if source.get("provider") not in providers:
-        return [f"The data source provider {source.get('provider')!r} is not one BenchBox accepts."]
-    if source.get("provider") != tools.get("provider"):
-        return []
+    provider = source.get("provider")
+    if provider not in providers:
+        return [f"The data source provider {provider!r} is not one BenchBox accepts."]
+    provider_references = _mapping(references.get(provider))
+    if not provider_references:
+        return ["The expected TPC-DI source references are missing from the rule data."]
+    benchmark = _mapping(data.get("benchmark"))
+    legacy = provider == tools.get("provider")
+    label = "DIGen" if legacy else "native"
     problems: list[str] = []
-    if (source.get("tools_sha256"), source.get("digen_version"), source.get("pdgf_version")) != (
+    digest = source.get("report_sha256")
+    if not isinstance(digest, str) or re.fullmatch("[0-9a-f]{64}", digest) is None:
+        problems.append(f"The {label} report SHA-256 digest is missing or malformed.")
+    if legacy and (source.get("tools_sha256"), source.get("digen_version"), source.get("pdgf_version")) != (
         tools.get("sha256"),
         tools.get("digen_version"),
         tools.get("pdgf_version"),
     ):
         problems.append("The DIGen tools hash and versions do not match the reference.")
+    if legacy:
+        if (
+            benchmark.get("data_generator_backend") not in (None, "legacy")
+            or benchmark.get("data_generator_backend_version") is not None
+        ):
+            problems.append("The benchmark generator does not match the DIGen source provider.")
+    else:
+        version = source.get("library_version")
+        if not isinstance(version, str) or version not in TPCDI_VERIFIED_NATIVE_VERSIONS:
+            problems.append("The native TPC-DI library version has no verified source evidence.")
+        if (
+            benchmark.get("data_generator_backend") != provider
+            or benchmark.get("data_generator_backend_version") != version
+        ):
+            problems.append("The benchmark generator does not match the native TPC-DI source provider and version.")
     counts = _mapping(block.get("row_counts"))
     shown = {key: counts.get(key) for key in TPCDI_ROW_COUNT_KEYS}
-    scale = _scale_value(_mapping(data.get("benchmark")).get("scale_factor"))
+    scale = _scale_value(benchmark.get("scale_factor"))
     own = repr(float(scale)) if scale is not None else None
-    for key, entry in references.items():
+    for key, entry in provider_references.items():
         expected = _mapping(entry)
         same = source.get("report_sha256") == expected.get("report_sha256"), shown == expected.get("row_counts")
         if key == own:
             if not same[0]:
-                problems.append(f"The DIGen report hash does not match the reference for scale factor {key}.")
+                problems.append(f"The {label} report hash does not match the reference for scale factor {key}.")
             if not same[1]:
                 problems.append(f"The source row counts do not match the reference for scale factor {key}.")
         else:
             if same[0]:
                 problems.append(
-                    f"The DIGen report hash is the reference for scale factor {key}, not this scale factor."
+                    f"The {label} report hash is the reference for scale factor {key}, not this scale factor."
                 )
             if same[1]:
                 problems.append(
@@ -796,8 +915,65 @@ def _tpcdi_metric_problems(data: Mapping[str, Any], block: Mapping[str, Any]) ->
     return problems or _tpcdi_recomputed_metric_problems(metrics, block)
 
 
+def _tpcdi_answer_key_rows(
+    value: list[Any], targets: Mapping[str, Any], *, corrections: bool
+) -> dict[tuple[int, str], tuple[int, int]] | None:
+    rows = {}
+    for row in value:
+        if not isinstance(row, Mapping) or row.get("data_set") != targets.get("data_set"):
+            return None
+        batch, attribute = row.get("batch"), row.get("attribute")
+        if type(batch) is not int or not isinstance(attribute, str):
+            return None
+        clause = _mapping(_mapping(targets.get("clauses")).get(str(batch))).get(attribute)
+        if clause is None or row.get("clause") != clause or (batch, attribute) in rows:
+            return None
+        digen, recount = row.get("digen_value"), row.get("recount_value")
+        if type(digen) is not int or type(recount) is not int or recount < 0 or digen == recount:
+            return None
+        if corrections and row.get("applied") is not True:
+            return None
+        rows[batch, attribute] = digen, recount
+    return rows
+
+
+def _tpcdi_provenance_problems(block: Mapping[str, Any], rule: Mapping[str, Any]) -> list[str]:
+    problems = []
+    etl = _mapping(block.get("etl"))
+    profile = _mapping(rule.get("tpcdi_etl"))
+    strategies = _mapping(etl.get("strategies"))
+    departures = etl.get("departures_kept")
+    digest = etl.get("sql_sha256")
+    if not isinstance(digest, str) or re.fullmatch("[0-9a-f]{64}", digest) is None:
+        problems.append("The ETL provenance is missing or incomplete.")
+    elif not (
+        profile
+        and all(etl.get(key) == profile[key] for key in ("base", "canonical_dialect", "sql_sha256"))
+        and all(strategies.get(key) == value for key, value in profile["strategies"].items())
+        and isinstance(departures, list)
+        and all(isinstance(departure, str) for departure in departures)
+        and sorted(departures) == sorted(profile["departures_kept"])
+    ):
+        problems.append("The ETL provenance does not match the shipped TPC-DI profile.")
+    key = _mapping(block.get("answer_key"))
+    recorded_defects, recorded_corrections = key.get("defects"), key.get("corrections")
+    if not isinstance(recorded_defects, list) or not isinstance(recorded_corrections, list):
+        problems.append("The answer-key defects or corrections are missing or incomplete.")
+        return problems
+    targets = _mapping(rule.get("tpcdi_answer_key"))
+    defects = _tpcdi_answer_key_rows(recorded_defects, targets, corrections=False)
+    corrections = _tpcdi_answer_key_rows(recorded_corrections, targets, corrections=True)
+    if defects is None or defects != corrections:
+        problems.append("The answer-key defects and applied corrections do not match one-to-one on approved targets.")
+    return problems
+
+
 def tpcdi_evidence_problems(data: Mapping[str, Any], rule_data: Mapping[str, Any] | None = None) -> tuple[str, ...]:
     problems: list[str] = []
+    if normalize_benchmark_id(_mapping(data.get("benchmark")).get("id")) != "tpcdi":
+        problems.append("The benchmark ID does not identify the TPC-DI evidence.")
+    if problem := validation_phase_problem(data):
+        problems.append(problem)
     scale = _tpcdi_scale_problem(data)
     if scale is not None:
         problems.append(scale)
@@ -808,12 +984,19 @@ def tpcdi_evidence_problems(data: Mapping[str, Any], rule_data: Mapping[str, Any
         return tuple(problems)
     if not _SCHEMA_POLICY.supports_tpcdi_block(_SCHEMA_POLICY.result_schema_version_value(data)):
         problems.append("The benchmark.tpcdi block requires result schema version 2.10 or later.")
-    audit = _mapping(block.get("audit"))
+    source_problem = _SCHEMA_POLICY.tpcdi_source_version_problem(
+        benchmark, _SCHEMA_POLICY.result_schema_version_value(data)
+    )
+    if source_problem:
+        problems.append(source_problem)
     rule = rule_data if rule_data is not None else load_data()
+    problems.extend(_tpcdi_provenance_problems(block, rule))
+    audit = _mapping(block.get("audit"))
     inventory = _mapping(rule.get("tpcdi_audit"))
     audit_problems = [*_tpcdi_audit_problems(audit), *_tpcdi_audit_detail_problems(audit, inventory)]
     problems.extend(audit_problems)
     problems.extend(_tpcdi_approved_modification_problems(audit, inventory))
+    problems.extend(_tpcdi_audit_receipt_problems(data, audit, inventory))
     problems.extend(_tpcdi_update_problems(block))
     visibility = _mapping(block.get("visibility"))
     problems.extend(_tpcdi_visibility_problems(visibility))
@@ -826,6 +1009,16 @@ def tpcdi_evidence_problems(data: Mapping[str, Any], rule_data: Mapping[str, Any
     generation_hash = benchmark.get("data_generation_hash")
     if not isinstance(generation_hash, str) or not generation_hash:
         problems.append("The data generation hash is missing.")
+    if _mapping(block.get("source")).get("provider") == "benchbox-datagen":
+        if (
+            isinstance(generation_hash, str)
+            and generation_hash
+            and (len(generation_hash) != 64 or any(char not in "0123456789abcdef" for char in generation_hash))
+        ):
+            problems.append("The native data generation hash is not a SHA-256 digest.")
+        manifest_hash = benchmark.get("manifest_hash")
+        if manifest_hash is not None and manifest_hash != generation_hash:
+            problems.append("The staging manifest hash does not match the data generation hash.")
     validity = _mapping(block.get("validity"))
     run_valid = validity.get("valid") is True and validity.get("reasons") == []
     if not run_valid:
@@ -1237,6 +1430,17 @@ def _recorded_validation_status(data: Mapping[str, Any]) -> str | None:
     return _status_text(summary.get("validation")) if isinstance(summary, Mapping) else None
 
 
+def validation_phase_problem(data: Mapping[str, Any]) -> str | None:
+    summary = _recorded_validation_status(data)
+    if summary not in ("passed", "partial", "no_reference") or "phases" not in data:
+        return None
+    phase = _mapping(_mapping(data["phases"]).get("validation")).get("status")
+    status = phase.strip().lower() if isinstance(phase, str) and phase.strip() else "unknown"
+    if status not in ("passed", summary):
+        return f"summary.validation={summary!r} contradicts phases.validation.status={status!r}"
+    return None
+
+
 def _translation_non_clean(data: Mapping[str, Any]) -> bool:
     execution = data.get("execution")
     status = _status_text(execution.get("translation")) if isinstance(execution, Mapping) else None
@@ -1266,7 +1470,7 @@ def facts_from_result(
 ) -> Facts:
     benchmark = data.get("benchmark")
     benchmark = benchmark if isinstance(benchmark, Mapping) else {}
-    benchmark_id = benchmark.get("id")
+    benchmark_id = "tpcdi" if carries_tpcdi_evidence(benchmark) else benchmark.get("id")
     status = _status_text(validation_status) if validation_status is not None else _recorded_validation_status(data)
     failed = failed_queries if failed_queries is not None else _QUERY_STATUS.bundle_failed_query_count(data)
     return Facts(
@@ -1279,6 +1483,10 @@ def facts_from_result(
         known_defect=any(isinstance(item, str) and item for item in known_defects),
         validation_failed=(
             status in NON_CLEAN_VALIDATION_STATUSES
+            or (
+                benchmark_id == "tpcdi"
+                and (status != "passed" or not _status_completed(_phase_block(data, "power_test")))
+            )
             or failed > 0
             or _QUERY_STATUS.has_failed_query_validation(data.get("queries"))
             or _QUERY_STATUS.qualification_failed(data.get("validation"))
@@ -1327,6 +1535,12 @@ def public_refusal(benchmark_id: str | None, scale_factor: float | None, *, gate
     if outcome.class_name == CLASS_SUBSCALE and not outcome.public_admission:
         return CLASS_SUBSCALE
     return None
+
+
+def tpcdi_public_refusal(bundle: Mapping[str, Any]) -> str | None:
+    if not carries_tpcdi_evidence(bundle.get("benchmark")):
+        return None
+    return public_refusal_for_facts(facts_from_result(bundle))
 
 
 def public_refusal_for_facts(facts: Facts, data: Mapping[str, Any] | None = None) -> str | None:
