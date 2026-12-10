@@ -1,5 +1,10 @@
 {
-  "description": "Promoted from deferral 1 on tpcdi-reference-counts-sf10-sf100-20261204: Owner decision source-only (2026-12-08): the SF100 historical load was killed at 8.65 GiB against the 8 GiB budget; budget not raised. Counts need a larger host, owner-scheduled; no live cloud spend without approval.",
+  "acceptance": [
+    "Two native SF100 DuckDB runs on an owner-approved host each report 258/258 audit OK and validation PASSED, with identical per-table warehouse row counts.",
+    "REFERENCE_ROW_COUNTS[100] holds those counts; scripts/generate_corpus_rule_data.py --check passes; a test refuses an SF100 bundle whose counts differ; merged PR."
+  ],
+  "context": "Blocked on the owner choosing and approving a host (decision gate 1).",
+  "description": "## Problem\nbenchbox/core/tpcdi/reference_counts.py has REFERENCE_ROW_COUNTS for SF3, SF5 and SF10 only. SF100 has a source reference (report hash and rh/ri1/ri2 counts) but no warehouse row counts, because the native SF100 DuckDB historical load was killed by the heavy-work watchdog at 8.65 GiB against the 8 GiB budget on the 16 GiB host. Owner decision \"source-only\" (2026-12-08) kept the budget.\n\n## Change\nRun the native SF100 DuckDB TPC-DI workload twice (generate,load,power) on a host whose heavy-work budget fits it, compare the two runs, and add REFERENCE_ROW_COUNTS[100] with a test, the README and decision-record text, and regenerated corpus_rule_data.json.\n\n## Decision gates\n1. Owner chooses and schedules the host (a larger local machine, or a cloud runner). Any cloud spend needs explicit owner approval first.\n2. Proceed only if both runs report 258/258 audit OK, validation PASSED, and identical warehouse row counts for all tables; otherwise stop and report the differences.\n\n## Guardrails\n- Never raise or override the heavy-work budget, lock, watchdog or disk floor on the shared 16 GiB host.\n- No TPC-DI scale floor anywhere.\n- Delete the datagen/ and databases/ folders the runs create.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f3b81ba96a07287f8c114f4c",
@@ -7,6 +12,14 @@
       "client": "omp-coding-agent",
       "op": "promote",
       "op_id": "148beb26463b412f9da089bdf83c5fbe",
+      "session_id": "2b78068b513d465a8fea2af957c8aa83"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f3b81ba96a07287f8c114f4c",
+      "at": "2026-12-10T07:19:21Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6eb21678c9fa4411ac44e0df8639e4e4",
       "session_id": "2b78068b513d465a8fea2af957c8aa83"
     }
   ]

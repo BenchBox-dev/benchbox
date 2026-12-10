@@ -63438,7 +63438,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Measure TPC-DI SF100 DuckDB warehouse row counts on a host with a larger heavy-work budget"
     },
     "tpcdi-remaining-spec-differences-20261112": {
