@@ -125,6 +125,20 @@ def test_unexpected_top_level_key_fails() -> None:
     assert not _validator().is_valid(data)
 
 
+def test_tpcdi_etl_platform_is_optional_and_other_etl_keys_stay_closed() -> None:
+    data = _load(BUNDLES / "tpcdi" / "duckdb" / "sf5" / "tpcdi_sf5_duckdb_sql_20261208_155953_76f52b33.json")
+    etl = data["benchmark"]["tpcdi"]["etl"]
+    assert "platform" not in etl
+    assert _validator().is_valid(data)
+    etl["platform"] = "duckdb"
+    assert _validator().is_valid(data)
+    etl["platform"] = ""
+    assert not _validator().is_valid(data)
+    del etl["platform"]
+    etl["surprise"] = "x"
+    assert not _validator().is_valid(data)
+
+
 def test_host_load_block_validates_and_is_structured_from_builder_fields() -> None:
     validator = _validator()
     snapshot = {
