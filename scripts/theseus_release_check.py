@@ -6,6 +6,7 @@ import os
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable, Mapping
 from pathlib import Path
@@ -71,12 +72,12 @@ def _fetch(path: str, *, sleep: Callable[[float], None] = time.sleep, opener: Ca
 
 
 def _latest_required(fetch: Fetch, repo: str, sha: str) -> dict[str, Mapping[str, Any]]:
-    payload = fetch(f"/repos/{repo}/commits/{sha}/check-runs?per_page=100")
     latest: dict[str, Mapping[str, Any]] = {}
-    for run in payload.get("check_runs", []):
-        name = run.get("name")
-        if name in REQUIRED_CHECKS and run.get("id", 0) >= latest.get(name, {}).get("id", -1):
-            latest[name] = run
+    for name in REQUIRED_CHECKS:
+        query = urllib.parse.urlencode({"check_name": name, "per_page": 100})
+        for run in fetch(f"/repos/{repo}/commits/{sha}/check-runs?{query}").get("check_runs", []):
+            if run.get("name") == name and run.get("id", 0) >= latest.get(name, {}).get("id", -1):
+                latest[name] = run
     return latest
 
 

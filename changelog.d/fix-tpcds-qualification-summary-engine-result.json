@@ -1,0 +1,4 @@
+{
+  "schema": 1,
+  "internal": "Fail the scheduled TPC-DS SF 1 qualification summary when an engine_result event is missing, reports failure, or completes fewer than the expected statements"
+}

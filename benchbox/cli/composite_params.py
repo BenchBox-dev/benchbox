@@ -114,11 +114,6 @@ class PlanCaptureConfig:
         return config
 
 
-def reject_unsupported_plan_scope(scope: str, mode: Optional[str], capture_plans: bool) -> None:
-    if capture_plans and scope != PLAN_CAPTURE_SCOPE_ALL and mode == "dataframe":
-        raise click.UsageError(f"--plan-config scope:{scope} is not supported on DataFrame platforms; use scope:all")
-
-
 @dataclass
 class TableFormatConfig:
     format: str = "parquet"

@@ -20,10 +20,6 @@ LEGACY_QUERY_REVISIONS: dict[str, dict[str, str]] = {
     },
 }
 
-DATAGEN_COHORT_BENCHMARKS = frozenset({"tpcds_obt"})
-DATAGEN_COHORT_BACKEND = "benchbox-datagen"
-DATAGEN_COHORT_HASH_LENGTH = 8
-
 _TRANSITION_NOTES: dict[tuple[str, str], str] = {
     (CLICKBENCH_BENCHMARK_ID, CLICKBENCH_Q43_QUERY_ID): (
         "ClickBench Q43 added LIMIT 10 OFFSET 1000 to match upstream; "
@@ -133,30 +129,10 @@ def query_workload_cohort_tag(benchmark_id: str | None, revisions: Mapping[str, 
     return "+".join(changed) if changed else None
 
 
-def datagen_cohort_tag(
-    benchmark_id: str | None,
-    data_generator_backend: object,
-    data_generation_hash: object,
-) -> str | None:
-    if _normalize_benchmark_id(benchmark_id) not in DATAGEN_COHORT_BENCHMARKS:
-        return None
-    if data_generator_backend != DATAGEN_COHORT_BACKEND:
-        return None
-    if not isinstance(data_generation_hash, str) or not data_generation_hash:
-        return None
-    return f"datagen-{data_generation_hash[:DATAGEN_COHORT_HASH_LENGTH]}"
-
-
 def bundle_query_workload_tag(bundle: Mapping[str, Any]) -> str | None:
     benchmark_id = _benchmark_id_from_bundle(bundle)
     revisions, _ = effective_query_revisions(bundle)
-    benchmark = bundle.get("benchmark")
-    section = benchmark if isinstance(benchmark, Mapping) else {}
-    tags = (
-        query_workload_cohort_tag(benchmark_id, revisions),
-        datagen_cohort_tag(benchmark_id, section.get("data_generator_backend"), section.get("data_generation_hash")),
-    )
-    return "+".join(tag for tag in tags if tag) or None
+    return query_workload_cohort_tag(benchmark_id, revisions)
 
 
 def stored_query_workload_tag(benchmark_id: str | None, metadata: Mapping[str, Any]) -> str | None:
@@ -165,15 +141,7 @@ def stored_query_workload_tag(benchmark_id: str | None, metadata: Mapping[str, A
         normalized,
         metadata.get("query_revisions") if isinstance(metadata, Mapping) else None,
     )
-    tags = (
-        query_workload_cohort_tag(normalized, revisions),
-        datagen_cohort_tag(
-            normalized,
-            metadata.get("data_generator_backend") if isinstance(metadata, Mapping) else None,
-            metadata.get("data_generation_hash") if isinstance(metadata, Mapping) else None,
-        ),
-    )
-    return "+".join(tag for tag in tags if tag) or None
+    return query_workload_cohort_tag(normalized, revisions)
 
 
 def _transition_reason(
