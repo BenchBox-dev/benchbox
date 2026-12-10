@@ -35713,7 +35713,7 @@
         "datagen-bb-ssb-request-backend-and-references"
       ],
       "priority": "high",
-      "status": "blocked",
+      "status": "open",
       "title": "Rebaseline eligible local published SSB runs on native data"
     },
     "datagen-bb-ssb-native-options": {
