@@ -2639,6 +2639,227 @@ def test_main_builds_one_retry_budget_from_the_wait(monkeypatch: pytest.MonkeyPa
     assert all(isinstance(r, pr_arm.AttemptReads) for r in runners)
 
 
+def test_a_wait_cycle_that_may_arm_uses_the_fresh_trunk_read(capsys: pytest.CaptureFixture[str]) -> None:
+    time = WaitClock()
+    fresh: list[int] = []
+    watching: list[int] = []
+    attempts, attempt = _scripted([WAITING, ARMED])
+
+    code = pr_arm.arm_waiting(
+        attempt,
+        lambda: fresh.append(1),
+        60,
+        clock=time.clock,
+        sleep=time.sleep,
+        blocked=lambda: False,
+        waiting_gate=lambda: watching.append(1),
+    )
+
+    assert code == 0
+    assert (len(fresh), len(watching), len(attempts)) == (1, 0, 2)
+
+
+def test_a_wait_cycle_that_only_keeps_waiting_may_use_the_conditional_trunk_read(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    time = WaitClock()
+    fresh: list[int] = []
+    watching: list[int] = []
+    attempts, attempt = _scripted([WAITING, WAITING, ARMED])
+    still = iter([True, False, False])
+
+    code = pr_arm.arm_waiting(
+        attempt,
+        lambda: fresh.append(1),
+        60,
+        clock=time.clock,
+        sleep=time.sleep,
+        blocked=lambda: next(still),
+        waiting_gate=lambda: watching.append(1),
+    )
+
+    assert code == 0
+    assert (len(watching), len(fresh), len(attempts)) == (1, 2, 3)
+
+
+def test_the_attempt_after_the_wait_expires_follows_a_fresh_trunk_read() -> None:
+    time = WaitClock()
+    fresh: list[int] = []
+    watching: list[int] = []
+    attempts, attempt = _scripted([WAITING, ARMED])
+
+    code = pr_arm.arm_waiting(
+        attempt,
+        lambda: fresh.append(1),
+        3,
+        clock=time.clock,
+        sleep=time.sleep,
+        blocked=lambda: True,
+        waiting_gate=lambda: watching.append(1),
+    )
+
+    assert code == 0
+    assert (len(watching), len(fresh), len(attempts)) == (1, 1, 2)
+
+
+def test_a_fresh_trunk_refusal_before_the_expiry_attempt_ends_the_wait_without_arming(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    time = WaitClock()
+    attempts, attempt = _scripted([WAITING, ARMED])
+
+    code = pr_arm.arm_waiting(
+        attempt,
+        lambda: "develop is red: culprit #9",
+        3,
+        clock=time.clock,
+        sleep=time.sleep,
+        blocked=lambda: True,
+        waiting_gate=lambda: None,
+    )
+
+    assert code == 2
+    assert len(attempts) == 1
+
+
+def test_a_waiting_trunk_refusal_from_the_conditional_read_still_ends_the_wait(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    time = WaitClock()
+    attempts, attempt = _scripted([WAITING])
+
+    code = pr_arm.arm_waiting(
+        attempt,
+        lambda: None,
+        60,
+        clock=time.clock,
+        sleep=time.sleep,
+        blocked=lambda: True,
+        waiting_gate=lambda: "develop is red: culprit #9",
+    )
+
+    assert code == 2
+    assert len(attempts) == 1
+    assert "stopped waiting, the trunk check refuses" in capsys.readouterr().out
+
+
+def test_the_arming_attempt_never_sends_a_conditional_request(monkeypatch: pytest.MonkeyPatch) -> None:
+    sent: list[list[str]] = []
+    runners: list[object] = []
+
+    def live(cmd: list[str]) -> tuple[int, str]:
+        sent.append(cmd)
+        return 0, "queued\n"
+
+    monkeypatch.setattr(pr_arm.pr_landing, "live_run", live)
+    monkeypatch.setattr(pr_arm, "arm", lambda pr, head, repo, **kwargs: runners.append(kwargs["run"]) or 0)
+    monkeypatch.setattr(pr_arm, "arm_waiting", lambda attempt, gate, minutes, **_: attempt() or attempt())
+
+    assert pr_arm.main([], env={"PR_ARM_WAIT": "5", "PR_ARM_WAIT_SET": "1"}) == 0
+    read = ["gh", "api", "--jq", ".status", "repos/o/r/actions/runs/7"]
+    runners[0](read)
+    runners[1].start_attempt()(read)
+
+    assert sent == [read, read]
+
+
+REVIEW_WAIT = (
+    f"a fresh review-gate evaluation of {HEAD[:9]} does not pass: "
+    f"review: waiting for the review's verdict on {HEAD}, not yet posted"
+)
+
+
+class ProbeServer:
+    def __init__(self) -> None:
+        self.versions: dict[str, int] = {}
+        self.sent: list[list[str]] = []
+
+    def change(self, fragment: str) -> None:
+        self.versions[fragment] = self.versions.get(fragment, 0) + 1
+
+    def __call__(self, cmd: list[str]) -> tuple[int, str]:
+        self.sent.append(cmd)
+        if cmd[:2] == ["git", "rev-parse"]:
+            return 0, HEAD + "\n"
+        endpoint = cmd[-1]
+        version = sum(count for fragment, count in self.versions.items() if fragment in endpoint)
+        etag = f'"{endpoint}-{version}"'
+        if f"If-None-Match: {etag}" in cmd:
+            return 1, f"HTTP/2.0 304 Not Modified\r\nEtag: {etag}\r\n\r\n"
+        return 0, f"HTTP/2.0 200 OK\r\nEtag: {etag}\r\n\r\n[]"
+
+
+CORE_WAIT = f"no verify-fast-duration verdict is recorded for {HEAD[:9]}: {pr_arm.CORE_PENDING}{HEAD[:9]}"
+
+
+def _probing(server: ProbeServer, *reasons: str) -> pr_arm.gh_conditional.ConditionalReads:
+    pr_arm._remember_waiting(list(reasons) or [CORE_WAIT, REVIEW_WAIT], HEAD, 7)
+    return pr_arm.gh_conditional.ConditionalReads(server)
+
+
+def test_a_wait_with_nothing_changed_skips_the_full_check_until_the_refresh_limit() -> None:
+    server = ProbeServer()
+    reads = _probing(server)
+
+    assert pr_arm.still_blocked(reads, pr_arm.REPOSITORY) is False
+    assert [pr_arm.still_blocked(reads, pr_arm.REPOSITORY) for _ in range(pr_arm.MAX_UNCHANGED_CYCLES)] == [True] * 5
+    assert pr_arm.still_blocked(reads, pr_arm.REPOSITORY) is False
+
+
+@pytest.mark.parametrize("fragment", ["/pulls/7", "/check-runs", "/status", "/issues/7/comments", "/reviews"])
+def test_any_change_to_what_the_check_reads_ends_the_skip(fragment: str) -> None:
+    server = ProbeServer()
+    reads = _probing(server)
+    pr_arm.still_blocked(reads, pr_arm.REPOSITORY)
+    assert pr_arm.still_blocked(reads, pr_arm.REPOSITORY) is True
+
+    server.change(fragment)
+
+    assert pr_arm.still_blocked(reads, pr_arm.REPOSITORY) is False
+    assert pr_arm.still_blocked(reads, pr_arm.REPOSITORY) is True
+
+
+def test_a_check_run_the_wait_is_not_about_does_not_end_the_skip() -> None:
+    server = ProbeServer()
+    reads = _probing(server)
+    pr_arm.still_blocked(reads, pr_arm.REPOSITORY)
+
+    server.change("/check-runs?per_page")
+
+    assert pr_arm.still_blocked(reads, pr_arm.REPOSITORY) is True
+
+
+def test_a_reason_the_probes_do_not_cover_is_never_skipped() -> None:
+    server = ProbeServer()
+    reads = _probing(server, CORE_WAIT, "1 unresolved review thread(s) block the merge")
+
+    assert [pr_arm.still_blocked(reads, pr_arm.REPOSITORY) for _ in range(3)] == [False] * 3
+
+
+def test_a_named_run_is_probed_by_its_own_status_not_by_the_core_check_run() -> None:
+    server = ProbeServer()
+    reads = _probing(server, pr_arm._waiting_reason("core", 91, pr_arm.FULL_RUN), REVIEW_WAIT)
+    pr_arm.still_blocked(reads, pr_arm.REPOSITORY)
+    assert pr_arm.still_blocked(reads, pr_arm.REPOSITORY) is True
+    assert any("/actions/runs/91" in cmd[-1] for cmd in server.sent)
+    assert not any("check_name=core" in cmd[-1] for cmd in server.sent)
+
+    server.change("/actions/runs/91")
+
+    assert pr_arm.still_blocked(reads, pr_arm.REPOSITORY) is False
+
+
+def test_a_head_that_moved_is_never_skipped() -> None:
+    server = ProbeServer()
+    reads = _probing(server)
+    pr_arm.still_blocked(reads, pr_arm.REPOSITORY)
+    pr_arm.still_blocked(reads, pr_arm.REPOSITORY)
+
+    pr_arm._remember_waiting([CORE_WAIT, REVIEW_WAIT], "b" * 40, 7)
+
+    assert pr_arm.still_blocked(reads, pr_arm.REPOSITORY) is False
+
+
 def test_the_retry_budget_is_the_wait_or_a_short_default() -> None:
     assert pr_arm.new_budget(60).remaining() == pytest.approx(3600.0, abs=5.0)
     assert pr_arm.new_budget(None).remaining() == pytest.approx(pr_arm.gh_transient.DEFAULT_BUDGET_SECONDS, abs=5.0)

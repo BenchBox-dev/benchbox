@@ -25,6 +25,7 @@ file	_project/scripts/batch_scope_paths.py
 file	_project/scripts/pyproject.toml
 file	_project/scripts/uv.lock
 glob	_project/scripts/vendor/tractable-*.whl
+file	scripts/gh_conditional.py
 file	scripts/gh_transient.py
 file	scripts/local_review.py
 file	scripts/remote_closeout.py

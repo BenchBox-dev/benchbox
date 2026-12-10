@@ -448,8 +448,16 @@ trunk-revert:
 	@uv run -- python scripts/trunk_revert.py revert --pr "$(PR)" --repo "$(or $(REPO),BenchBox-dev/benchbox)"
 
 .PHONY: trunk-status
+trunk-status: override SHA := $(value SHA)
+trunk-status: override FOR := $(value FOR)
+trunk-status: override WAIT := $(value WAIT)
+trunk-status: export GH_WAIT_TRUNK_SHA := $(SHA)
+trunk-status: export GH_WAIT_FOR := $(FOR)
+trunk-status: export GH_WAIT_REPO := $(REPO)
+trunk-status: export GH_WAIT_WAIT := $(WAIT)
 trunk-status:
-	@uv run -- python scripts/trunk_revert.py status --repo "$(or $(REPO),BenchBox-dev/benchbox)"
+	@if [ -n "$${GH_WAIT_FOR:-}" ]; then exec uv run -- python scripts/gh_wait.py; fi; \
+	uv run -- python scripts/trunk_revert.py status --repo "$(or $(REPO),BenchBox-dev/benchbox)"
 
 .PHONY: pr-ready
 pr-ready:
@@ -538,8 +546,17 @@ pr-status: export CI_FAILURES_PR := $(PR)
 pr-status: export CI_FAILURES_RUN := $(RUN)
 pr-status: export CI_FAILURES_REPO := $(or $(REPO),BenchBox-dev/BenchBox)
 pr-status: export CI_FAILURES_LINES := $(LINES)
+pr-status: override FOR := $(value FOR)
+pr-status: override WAIT := $(value WAIT)
+pr-status: export GH_WAIT_PR := $(PR)
+pr-status: export GH_WAIT_FOR := $(FOR)
+pr-status: export GH_WAIT_REPO := $(REPO)
+pr-status: export GH_WAIT_WAIT := $(WAIT)
 pr-status:
-	@if [ -n "$${CI_FAILURES_PR:-}$${CI_FAILURES_RUN:-}" ]; then \
+	@if [ -n "$${GH_WAIT_FOR:-}" ]; then \
+		exec uv run -- python scripts/gh_wait.py; \
+	fi; \
+	if [ -n "$${CI_FAILURES_PR:-}$${CI_FAILURES_RUN:-}" ]; then \
 		exec uv run -- python scripts/ci_failures.py; \
 	fi; \
 	if [ "$(ALL_OPEN)" = "1" ] || [ "$(ALL_OPEN)" = "true" ] || [ "$(ALL_OPEN)" = "yes" ]; then \
