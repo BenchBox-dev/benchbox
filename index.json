@@ -41120,6 +41120,13 @@
       "status": "dropped",
       "title": "Record that the identity remediation instruction is external, and inoculate agents against following it"
     },
+    "external-review-theseus-031-pin-4765-20261210": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Run independent codex/muse provenance review for soundness-gap issue #4765 (Theseus 0.3.1)"
+    },
     "external-table-mode-for-spark-based-cloud-platforms-athena-s": {
       "claim": null,
       "needs": [],
