@@ -52,7 +52,12 @@ SECRET_SHAPED = re.compile(
     r"|\b[A-Za-z0-9_+/=-]{32,}\b",
     re.IGNORECASE,
 )
-REVIEW_NOTE = re.compile(r"^(?:Local review\b|Refusing\b|The local review\b|Escalated\b)")
+LONG_TOKEN = r"|\b[A-Za-z0-9_+/=-]{32,}\b"
+PATH_SECRET_SHAPED = re.compile(SECRET_SHAPED.pattern.removesuffix(LONG_TOKEN), re.IGNORECASE)
+REVIEW_NOTE = re.compile(
+    r"^(?:Local review\b|Refusing\b|The local review\b|Escalated\b|pr-open:|PR_BODY_FILE\b|REPO must\b"
+    r"|origin remote\b|Could not resolve\b|Push failed\b|READY=1\b|Opened as a draft\b)"
+)
 TITLE_LIMIT = 200
 FIELD_LIMIT = 120
 NOTE_LIMIT = 300
@@ -112,8 +117,8 @@ def parse_report(message: str) -> tuple[str, str]:
     return state.strip(), description.strip()
 
 
-def _redacted(text: str, limit: int) -> str:
-    return SECRET_SHAPED.sub("<redacted>", text.strip())[:limit]
+def _redacted(text: str, limit: int, pattern: re.Pattern[str] = SECRET_SHAPED) -> str:
+    return pattern.sub("<redacted>", text.strip())[:limit]
 
 
 def review_finding_lines(output: str) -> list[str]:
@@ -122,7 +127,7 @@ def review_finding_lines(output: str) -> list[str]:
         match = FINDING_HEADER.match(raw)
         if match is not None:
             ident = _redacted(match["id"] or "-", FIELD_LIMIT)
-            location = f"{_redacted(match['file'], FIELD_LIMIT)}:{match['line']}"
+            location = f"{_redacted(match['file'], FIELD_LIMIT, PATH_SECRET_SHAPED)}:{match['line']}"
             lines.append(f"{ident} {match['severity'].title()} {location} {_redacted(match['title'], TITLE_LIMIT)}")
         elif REVIEW_NOTE.match(raw):
             lines.append(f"note: {_redacted(raw, NOTE_LIMIT)}")

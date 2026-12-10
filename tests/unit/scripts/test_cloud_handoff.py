@@ -507,3 +507,30 @@ def test_findings_report_redacts_hosts_in_every_field(leak: str) -> None:
 def test_findings_report_keeps_ordinary_paths_and_ids() -> None:
     lines = handoff.review_finding_lines("  [Low] C2-F3 tests/unit/test_a.b.py:10 Plain title\n")
     assert lines == ["C2-F3 Low tests/unit/test_a.b.py:10 Plain title"]
+
+
+def test_findings_report_keeps_a_long_path_intact() -> None:
+    path = "tests/unit/scripts/test_cloud_handoff_report_review_findings_long_name.py"
+    lines = handoff.review_finding_lines(f"  [Low] C1-F1 {path}:4 Plain title\n")
+    assert lines == [f"C1-F1 Low {path[:120]}:4 Plain title"]
+    assert "<redacted>" not in lines[0]
+
+
+@pytest.mark.parametrize(
+    "refusal",
+    [
+        "pr-open: the findings record file cannot be read: boom",
+        "PR_BODY_FILE does not exist: /tmp/x.md",
+        "REPO must be a GitHub owner/name identity",
+        "origin remote is not a GitHub owner/name",
+        "Could not resolve the origin remote",
+        "Push failed for fix/x - aborting before opening a PR",
+    ],
+)
+def test_findings_report_surfaces_pr_open_failure_lines(refusal: str) -> None:
+    assert handoff.review_finding_lines(f"noise\n{refusal}\n") == [f"note: {refusal}"]
+
+
+def test_findings_report_redacts_a_host_in_a_pr_open_failure_line() -> None:
+    lines = handoff.review_finding_lines("pr-open: gh failed against https://api.example.com/x via 10.0.0.1\n")
+    assert len(lines) == 1 and "example.com" not in lines[0] and "10.0.0.1" not in lines[0]
