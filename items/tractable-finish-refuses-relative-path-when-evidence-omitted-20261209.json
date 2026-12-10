@@ -4,7 +4,7 @@
     "After adoption, finish on an ordinary task with no evidence argument succeeds through the command-line flag form",
     "Prepared members still require current final-tree evidence (existing tractable tests unchanged)"
   ],
-  "context": "Filed 2026-12-09 from the Polars publication work. The exact error string was not captured at the time; capture it during reproduction.",
+  "context": "Filed 2026-12-09 from the Polars publication work. The exact error string was not captured at the time; capture it during reproduction.\n\n2026-12-10: the eval-bridge workaround (passing finish arguments as one JSON object) was used again this run to close items. Still open; error text still not captured, take it during reproduction.",
   "description": "## Problem\nCalling finish on a task without supplying the optional final evidence (final_evidence or final_evidence_path) fails with an error about a relative path, although the evidence is optional for tasks that were not prepared as batch members. The workaround was to pass the arguments as one JSON object through the eval tool bridge instead of the command-line flags. This points to the argument layer turning an omitted optional path into an empty or relative string.\n\n## Change\nReproduce against the vendored tractable (_project/scripts/vendor/tractable-1.3.3-py3-none-any.whl) with finish on an ordinary task and no evidence, record the exact error text, then fix upstream in tractable and adopt the fixed release through the repository's normal vendoring path. If it reproduces only through the CLI-flag form of the MCP command bridge, file the upstream defect against that bridge instead and record the link here.\n\n## Decision gates\n- Tractable is an upstream product vendored here: the fix is not made in this repository. If upstream is not reachable, record the upstream report link and stop; do not patch the vendored wheel.\n- Owner decides whether to wait for the upstream release or to document the JSON-object workaround in the todo skill in the meantime.\n\n## Guardrails\n- Never hand-edit state-branch files to work around it; never weaken the evidence requirement for prepared members.",
   "links": [
     "_project/scripts/vendor/tractable-1.3.3-py3-none-any.whl"
@@ -17,6 +17,14 @@
       "op": "create",
       "op_id": "133e947827bc41bda0c834ece2f59c6a",
       "session_id": "ae899220887f4453b684a507f102937b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:da35d91393835ee53593cae9",
+      "at": "2026-12-10T15:45:02Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "90962bef78774e64b7df4fe9c5dfc71c",
+      "session_id": "8c7c78b7a2af4e559d66deeb2df9d205"
     }
   ]
 }
