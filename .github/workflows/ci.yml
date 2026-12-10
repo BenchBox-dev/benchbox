@@ -1782,7 +1782,7 @@ jobs:
       - name: Verify native datagen parity, SSB, TPC-H Skew, H2ODB and Vector Search golden hashes and the query corpus replay
         env:
           BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
-          BENCHBOX_NATIVE_PARITY_SCALES: '0.01,0.05,0.1,0.25,0.5,1'
+          BENCHBOX_NATIVE_PARITY_SCALES: '0.009,0.01,0.05,0.1,0.25,0.5,1'
         run: >
           uv run --no-sync -- python -m pytest -m slow -n 0 -v
           tests/integration/test_native_datagen_backend.py

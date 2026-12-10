@@ -495,7 +495,7 @@ class TestDryRunValidation:
         )
 
         assert result.exit_code == 2
-        assert "requires scale_factor >= 0.01" in result.output
+        assert "requires scale_factor >= 0.009" in result.output
 
     def test_dry_run_unknown_benchmark_rejected(self):
         runner = CliRunner()

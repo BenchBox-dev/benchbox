@@ -111,9 +111,10 @@ def test_default_backend_stays_legacy_where_no_wheel_exists_and_explicit_native_
 def test_default_backend_stays_legacy_for_tpcds_below_the_floor() -> None:
     kwargs = {"platform_system": "Linux", "platform_machine": "x86_64"}
     assert get_default_datagen_backend("tpcds", scale_factor=0.005, **kwargs) == "legacy"
+    assert get_default_datagen_backend("tpcds", scale_factor=0.009, **kwargs) == "native"
     assert get_default_datagen_backend("tpcds", scale_factor=0.01, **kwargs) == "native"
     assert get_default_datagen_backend("tpcds", scale_factor=1.0, **kwargs) == "native"
-    with pytest.raises(DatagenBackendError, match="scale_factor >= 0.01"):
+    with pytest.raises(DatagenBackendError, match="scale_factor >= 0.009"):
         resolve_datagen_backend("tpcds", requested="native", scale_factor=0.005, **kwargs)
 
 
@@ -241,7 +242,7 @@ def test_explicit_native_accepts_tpcds_subscales_down_to_the_floor() -> None:
 
 
 def test_explicit_native_fails_loudly_for_tpcds_below_the_floor() -> None:
-    with pytest.raises(DatagenBackendError, match="scale_factor >= 0.01.*--datagen-backend legacy"):
+    with pytest.raises(DatagenBackendError, match="scale_factor >= 0.009.*--datagen-backend legacy"):
         resolve_datagen_backend(
             "tpcds", requested="native", scale_factor=0.005, platform_system="Linux", platform_machine="x86_64"
         )
