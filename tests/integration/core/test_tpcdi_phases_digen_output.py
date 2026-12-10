@@ -19,7 +19,8 @@ from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
 from benchbox.core.tpcdi.sources.digen import NATIVE_PROVIDER, StagingTamperedError
 from benchbox.platforms.duckdb import DuckDBAdapter
 from benchbox.validation.bundle import validate_bundles
-from tests.integration._tpcdi_staging_outputs import duckdb_runtime, run_power as run_power_with, staging_outputs
+from tests.fixtures.tpcdi_result import duckdb_runtime
+from tests.integration._tpcdi_staging_outputs import staging_outputs
 
 pytestmark = [
     pytest.mark.integration,
@@ -62,7 +63,9 @@ def duckdb_adapter(database: Path) -> DuckDBAdapter:
 
 
 def run_power(scale: int, staging: Path, database: Path) -> Any:
-    return run_power_with(duckdb_adapter, scale, staging, database)
+    benchmark = TPCDIBenchmark(scale_factor=scale, output_dir=database.parent / "tpcdi-output")
+    benchmark.digen_staging_dir = staging
+    return duckdb_adapter(database).run_benchmark(benchmark, benchmark_name="tpcdi", test_execution_type="power")
 
 
 def failed_tests(result: Any) -> set[str]:

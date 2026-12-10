@@ -8,7 +8,8 @@ import pytest
 
 from benchbox.core.tpcdi.audit import AuditOutcome, run_audit
 from benchbox.core.tpcdi.phases import run_historical_load, run_incremental_update, run_initialization
-from tests.integration._tpcdi_staging_outputs import OUTPUTS_ENV, duckdb_runtime, staging_outputs
+from tests.fixtures.tpcdi_result import duckdb_runtime
+from tests.integration._tpcdi_staging_outputs import OUTPUTS_ENV, staging_outputs
 
 pytestmark = [
     pytest.mark.integration,

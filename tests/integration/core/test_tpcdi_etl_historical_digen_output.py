@@ -5,7 +5,8 @@ import pytest
 from benchbox.core.tpcdi.appendix import load_appendix_sql
 from benchbox.core.tpcdi.audit import load_audit_table
 from benchbox.core.tpcdi.phases import run_historical_load, run_initialization
-from tests.integration._tpcdi_staging_outputs import OUTPUTS_ENV, duckdb_runtime, staging_outputs
+from tests.fixtures.tpcdi_result import duckdb_runtime
+from tests.integration._tpcdi_staging_outputs import OUTPUTS_ENV, staging_outputs
 
 pytestmark = [
     pytest.mark.integration,

@@ -12,7 +12,8 @@ import pytest
 from benchbox.core.tpcdi.etl import staging
 from benchbox.core.tpcdi.etl.staging import INGEST_STEPS, ThirdPartyExtensionRequired
 from benchbox.core.tpcdi.schema import TPCDISchemaManager
-from tests.integration._tpcdi_staging_outputs import OUTPUTS_ENV, duckdb_runtime, staging_outputs
+from tests.fixtures.tpcdi_result import duckdb_runtime
+from tests.integration._tpcdi_staging_outputs import OUTPUTS_ENV, staging_outputs
 
 pytestmark = [
     pytest.mark.integration,

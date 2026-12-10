@@ -20,14 +20,22 @@ from benchbox.core.tpcdi import benchmark as benchmark_module, phases
 from benchbox.core.tpcdi.appendix import load_appendix_sql, stored_sha256
 from benchbox.core.tpcdi.audit import FINAL_BATCH, AuditOutcome, AuditResult, audit_inventory
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
+from benchbox.core.tpcdi.hooks import TPCDIRuntime
 from benchbox.core.tpcdi.phases import PhaseRecord
 from benchbox.core.tpcdi.platform_power import timed_row
+from benchbox.core.tpcdi.platform_profile import profile_for
 from benchbox.core.tpcdi.reference_counts import REFERENCE_SOURCES
 from benchbox.core.tpcdi.tools import TOOLS_ARCHIVE_SHA256, TOOLS_DIGEN_VERSION, TOOLS_PDGF_VERSION
 from benchbox.core.tpcdi.validity import evaluate_validity
 from benchbox.core.tpcdi.visibility import VisibilityExecution, evaluate_visibility
 from benchbox.platforms.duckdb_tpcdi import DuckDBTPCDIHooks
 from benchbox.validation import bundle
+
+
+def duckdb_runtime() -> TPCDIRuntime:
+    profile = profile_for("duckdb")
+    assert profile is not None
+    return TPCDIRuntime(profile, DuckDBTPCDIHooks(None))
 
 
 def _source_reference(scale_factor: float, provider: str = "digen") -> tuple[str, dict[str, int]]:
