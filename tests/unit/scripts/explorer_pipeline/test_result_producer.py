@@ -11,7 +11,7 @@ from _project.scripts.explorer_pipeline.contract import (
     EXPLORER_PRODUCER_READ_MODEL_VERSION,
     EXPLORER_READ_MODEL_VERSION,
 )
-from _project.scripts.explorer_pipeline.pipeline import ExplorerPipeline
+from _project.scripts.explorer_pipeline.pipeline import DuplicateResultIdError, ExplorerPipeline
 from tests.unit.scripts.explorer_pipeline.conftest import MINIMAL_BUNDLE
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
@@ -63,3 +63,28 @@ def test_the_default_read_model_has_no_producer_table(tmp_path: Path) -> None:
 
     assert "result_producer" not in tables
     assert EXPLORER_READ_MODEL_VERSION < EXPLORER_PRODUCER_READ_MODEL_VERSION
+
+
+@pytest.mark.parametrize(("second", "conflict"), [("manual", True), ("ci", False)])
+def test_identical_duplicates_that_record_different_producers_are_refused(
+    tmp_path: Path, second: str, conflict: bool
+) -> None:
+    bundles_dir = tmp_path / "data" / "bundles"
+    for directory, producer in (("a", "ci"), ("b", second)):
+        (bundles_dir / directory).mkdir(parents=True)
+        (bundles_dir / directory / "dup.json").write_text(json.dumps(MINIMAL_BUNDLE), encoding="utf-8")
+        (bundles_dir / directory / "dup.manifest.json").write_text(json.dumps({"producer": producer}), encoding="utf-8")
+
+    def run() -> None:
+        ExplorerPipeline().run(
+            tmp_path / "data",
+            tmp_path / "out",
+            bundle_url_prefix="/results/data/bundles",
+            read_model_version=EXPLORER_PRODUCER_READ_MODEL_VERSION,
+        )
+
+    if conflict:
+        with pytest.raises(DuplicateResultIdError):
+            run()
+    else:
+        run()

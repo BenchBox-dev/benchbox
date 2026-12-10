@@ -810,11 +810,17 @@ class ExplorerPipeline:
                         )
                         continue
 
+                    producer = _manifest_producer(bundle_path)
                     if _is_duplicate_bundle(bundle_path, bundle_data, public_raw, entry, seen_bundles):
+                        if producers.get(result_id, producer) != producer:
+                            raise DuplicateResultIdError(
+                                f"duplicate result_id {result_id!r} records producer {producers[result_id]!r} "
+                                f"and {producer!r}: {bundle_path}"
+                            )
                         skipped_bundles += 1
                         continue
 
-                    producers[result_id] = _manifest_producer(bundle_path)
+                    producers[result_id] = producer
                     dest_bundle.write_bytes(public_raw)
 
                     detail.plans_published = False
