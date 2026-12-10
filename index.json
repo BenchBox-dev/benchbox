@@ -46406,10 +46406,10 @@
     },
     "nightly-testing-remediation-umbrella-20261209": {
       "claim": {
-        "expires_at": "2026-12-10T16:10:54Z",
-        "generation": "c27468ce3f8949248a5dd064b37f5ec7",
+        "expires_at": "2026-12-11T03:44:04Z",
+        "generation": "6cf1cea51a68484eb603e9507a3a4d86",
         "renewals": 0,
-        "worker": "mcp:antigravity-client:joe@joe-mac-mini.local:8aa275977051ba85f3dd69ad"
+        "worker": "mcp:antigravity-client:joe@joe-mac-mini.local:a06ce85407731d8ca43a002b"
       },
       "needs": [],
       "priority": "high",

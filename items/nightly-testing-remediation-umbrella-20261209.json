@@ -49,6 +49,17 @@
       "op": "update",
       "op_id": "20261209000000000000000000000078",
       "session_id": "45f5a047cec04990ba49359736428528"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:a06ce85407731d8ca43a002b",
+      "at": "2026-12-10T03:44:04Z",
+      "client": "antigravity-client",
+      "displaced": "mcp:antigravity-client:joe@joe-mac-mini.local:8aa275977051ba85f3dd69ad",
+      "generation": "6cf1cea51a68484eb603e9507a3a4d86",
+      "op": "takeover",
+      "op_id": "20261209000000000000000000000080",
+      "reason": "Same Antigravity conversation (71b78445-7789-4d09-8ec2-8e402d80de81) after MCP server restart rotated worker ID from 8aa275977051ba85f3dd69ad to a06ce85407731d8ca43a002b; taking over claim to close out merged PR #4878 (608678e46f).",
+      "session_id": "45f5a047cec04990ba49359736428528"
     }
   ]
 }
