@@ -2317,7 +2317,7 @@ jobs:
     needs: [ci-paths, short-checks]
     if: ${{ always() && !cancelled() && !(github.event.action == 'edited' && !github.event.changes.base) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
     permissions:
       actions: write
       checks: read
@@ -2326,10 +2326,32 @@ jobs:
       - name: Checkout the result helper
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
-          fetch-depth: 1
+          fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
-          sparse-checkout: scripts/ci_unit_result.py
+          sparse-checkout: |
+            scripts/ci_unit_result.py
           sparse-checkout-cone-mode: false
+
+      - name: Refuse seed additions the review leaves unread unless the seed intake verifier matched them
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --filter=blob:none origin "$BASE_SHA" "$HEAD_SHA"
+          git show "$BASE_SHA:.github/review.yml" > "$RUNNER_TEMP/base-review.yml"
+          if git cat-file -e "$BASE_SHA:scripts/seed_addition_guard.py" 2>/dev/null; then
+            git show "$BASE_SHA:scripts/seed_addition_guard.py" > "$RUNNER_TEMP/seed_addition_guard.py"
+            python "$RUNNER_TEMP/seed_addition_guard.py" --check results-data \
+              --policy "$RUNNER_TEMP/base-review.yml" --base "$BASE_SHA" --head "$HEAD_SHA" --repository "$GITHUB_REPOSITORY"
+          elif [ "$(yq '(.evidence.validated_additions // []) | length' "$RUNNER_TEMP/base-review.yml")" = 0 ]; then
+            echo 'The base review policy declares no validated additions.'
+          else
+            echo '::error::The base review policy declares validated additions but the base has no seed addition guard.'
+            exit 1
+          fi
 
       - name: Aggregate results-data result
         id: aggregate
