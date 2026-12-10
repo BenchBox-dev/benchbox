@@ -19,7 +19,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_BUNDLES = REPO_ROOT / "results-data" / "bundles"
 DEFAULT_NOTES = REPO_ROOT / "results-data" / "CORPUS_NOTES.md"
 MANIFEST_SUFFIX = ".manifest.json"
-COMPANION_SUFFIXES = (MANIFEST_SUFFIX, ".plans.json", ".tuning.json", ".applied.json", ".override.json", ".failed.json")
+COMPANION_SUFFIXES = (MANIFEST_SUFFIX, ".plans.json", ".tuning.json", ".applied.json", ".override.json")
 WHEEL_TABLE_ROW = re.compile(
     r"^\| `(?P<id>[0-9a-f]{8})` \| (?P<cell>[^|]+) \| (?P<timestamp>[^|]+) \| `(?P<commit>[0-9a-f]+)` \| "
     r"(?P<wheel>\d+(?:\.\d+)+) \| (?P<evidence>[A-Z]) \|$"

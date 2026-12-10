@@ -3946,7 +3946,7 @@ def is_primary_bundle_file(path: Path) -> bool:
     name = path.name.lower()
     if not name.endswith(".json"):
         return False
-    if any(name.endswith(suffix) for suffix in NON_RESULT_SUFFIXES):
+    if any(name.endswith(suffix) for suffix in COMPANION_SUFFIXES):
         return False
     if name == "corpus-inventory.json":
         return False

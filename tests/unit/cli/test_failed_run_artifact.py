@@ -22,7 +22,7 @@ from benchbox.core.results.failed_run import FAILED_RUN_DIRNAME
 from benchbox.core.results.integrity_validator import validate_directory
 from benchbox.core.results.loader import find_latest_result, load_result_file
 from benchbox.core.visualization.result_plotter import ResultPlotter
-from benchbox.validation.bundle import FAILED_RUN_SUFFIX, discover_bundles, is_primary_bundle_file
+from benchbox.validation.bundle import FAILED_RUN_SUFFIX, validate_bundles
 from tests.fixtures.qualification_receipts import RUN_TIMESTAMP, make_receipt
 from tests.fixtures.result_dict_fixtures import make_benchmark_results
 
@@ -201,21 +201,22 @@ def test_seed_staging_refuses_the_artifact(failed_artifact, tmp_path):
     assert not list(staged.glob("*.json"))
 
 
-def test_corpus_validator_does_not_discover_the_artifact(failed_artifact):
+def test_corpus_validation_fails_on_a_committed_artifact(failed_artifact, tmp_path, capsys):
     validate_corpus = _load_script("validate_corpus", "results-data/validate_corpus.py")
-    results_dir = failed_artifact.parent.parent
-    assert validate_corpus.discover_bundles(results_dir) == []
-    assert discover_bundles(results_dir) == []
-    assert not is_primary_bundle_file(failed_artifact)
-    assert validate_corpus.discover_bundles(failed_artifact.parent) == []
+    bundles_dir = tmp_path / "bundles"
+    bundles_dir.mkdir()
+    committed = bundles_dir / failed_artifact.name
+    committed.write_text(failed_artifact.read_text(encoding="utf-8"), encoding="utf-8")
+
+    assert validate_corpus.discover_bundles(bundles_dir) == [committed]
+    assert validate_corpus.main(bundles_dir) != 0
+    assert validate_bundles([committed])[0].errors
 
 
 def test_every_directory_reader_skips_the_artifact_even_beside_a_result(failed_artifact, tmp_path):
     beside = failed_artifact.parent.parent / failed_artifact.name
     beside.write_text(failed_artifact.read_text(encoding="utf-8"), encoding="utf-8")
     results_dir = beside.parent
-    assert not is_primary_bundle_file(beside)
-    assert discover_bundles(results_dir) == []
     assert find_latest_result(results_dir) is None
     assert ResultExporter(output_dir=str(results_dir)).list_results() == []
     assert validate_directory(results_dir) == []
@@ -224,8 +225,6 @@ def test_every_directory_reader_skips_the_artifact_even_beside_a_result(failed_a
     outcome = CliRunner().invoke(aggregate, [str(results_dir), "--output", str(output)])
     assert outcome.exit_code != 0
     assert not output.exists()
-    ledger_seed = _load_script("create_ledger_seed", "scripts/publication/create_ledger_seed.py")
-    assert not ledger_seed._is_primary_bundle(f"results-data/bundles/{beside.name}")
 
 
 def test_seed_corpus_workflow_result_locator_excludes_the_artifact(failed_artifact):
