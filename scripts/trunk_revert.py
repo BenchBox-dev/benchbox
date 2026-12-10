@@ -26,7 +26,11 @@ GRACE = timedelta(minutes=30)
 STALE_AFTER = timedelta(minutes=30)
 RED_CONCLUSIONS = frozenset({"failure", "timed_out", "startup_failure"})
 DECISIVE_CONCLUSIONS = RED_CONCLUSIONS | {"success"}
-RUN_FIELDS = "conclusion,status,createdAt,updatedAt,databaseId,url,headSha"
+RUN_PROJECTION = (
+    "[.workflow_runs[] | {conclusion, status, createdAt: .created_at, updatedAt: .updated_at, "
+    "databaseId: .id, url: .html_url, headSha: .head_sha}]"
+)
+MAX_PAGE = 100
 RUN_WINDOW = 30
 RUN_WINDOWS = (RUN_WINDOW, 100, 300, 1000)
 UNTESTED_LIMIT = 100
@@ -68,15 +72,30 @@ def _parse_time(value: str) -> datetime:
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
-def trunk_runs(run: Runner = live_run, repo: str = REPOSITORY, limit: int = RUN_WINDOW) -> list[dict]:
-    code, out = run(
-        ["gh", "run", "list", "--repo", repo, "--workflow", TRUNK_WORKFLOW, "--branch", BASE_BRANCH]
-        + ["--limit", str(limit), "--json", RUN_FIELDS]
-    )
-    if code != 0:
-        raise TrunkError(f"gh run list failed: {out.strip()}")
+def _page_items(text: str) -> list:
     try:
-        runs = json.loads(out) if out.strip() else []
+        items = json.loads(text) if text.strip() else []
+    except ValueError as exc:
+        raise TrunkError(f"unreadable workflow runs output: {exc}") from exc
+    if not isinstance(items, list):
+        raise TrunkError("unreadable workflow runs output: not a list")
+    return items
+
+
+def trunk_runs(run: Runner = live_run, repo: str = REPOSITORY, limit: int = RUN_WINDOW) -> list[dict]:
+    per_page = min(limit, MAX_PAGE)
+    base = f"repos/{repo}/actions/workflows/{TRUNK_WORKFLOW}/runs?branch={BASE_BRANCH}&per_page={per_page}"
+    runs: list = []
+    for page in range(1, -(-limit // per_page) + 1):
+        code, out = run(["gh", "api", "--jq", RUN_PROJECTION, f"{base}&page={page}"])
+        if code != 0:
+            raise TrunkError(f"gh api workflow runs failed: {out.strip()}")
+        items = _page_items(out)
+        runs.extend(items)
+        if len(items) < per_page:
+            break
+    try:
+        runs = runs[:limit]
         if not runs:
             raise NoTrunkRunsError(f"no {TRUNK_WORKFLOW} runs on {BASE_BRANCH} yet")
         for item in runs:
@@ -85,7 +104,7 @@ def trunk_runs(run: Runner = live_run, repo: str = REPOSITORY, limit: int = RUN_
                 raise ValueError("missing run URL")
         return sorted(runs, key=lambda item: (_parse_time(item["createdAt"]), int(item["databaseId"])), reverse=True)
     except (ValueError, KeyError, TypeError, AttributeError) as exc:
-        raise TrunkError(f"unreadable gh run list output: {exc}") from exc
+        raise TrunkError(f"unreadable workflow runs output: {exc}") from exc
 
 
 def stale_run_warning(runs: list[dict], now: datetime | None = None, threshold: timedelta = STALE_AFTER) -> str | None:

@@ -2639,6 +2639,90 @@ def test_main_builds_one_retry_budget_from_the_wait(monkeypatch: pytest.MonkeyPa
     assert all(isinstance(r, pr_arm.AttemptReads) for r in runners)
 
 
+def test_a_wait_cycle_that_may_arm_uses_the_fresh_trunk_read(capsys: pytest.CaptureFixture[str]) -> None:
+    time = WaitClock()
+    fresh: list[int] = []
+    watching: list[int] = []
+    attempts, attempt = _scripted([WAITING, ARMED])
+
+    code = pr_arm.arm_waiting(
+        attempt,
+        lambda: fresh.append(1),
+        60,
+        clock=time.clock,
+        sleep=time.sleep,
+        blocked=lambda: False,
+        waiting_gate=lambda: watching.append(1),
+    )
+
+    assert code == 0
+    assert (len(fresh), len(watching), len(attempts)) == (1, 0, 2)
+
+
+def test_a_wait_cycle_that_only_keeps_waiting_may_use_the_conditional_trunk_read(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    time = WaitClock()
+    fresh: list[int] = []
+    watching: list[int] = []
+    attempts, attempt = _scripted([WAITING, WAITING, ARMED])
+    still = iter([True, False, False])
+
+    code = pr_arm.arm_waiting(
+        attempt,
+        lambda: fresh.append(1),
+        60,
+        clock=time.clock,
+        sleep=time.sleep,
+        blocked=lambda: next(still),
+        waiting_gate=lambda: watching.append(1),
+    )
+
+    assert code == 0
+    assert (len(watching), len(fresh), len(attempts)) == (1, 2, 3)
+
+
+def test_a_waiting_trunk_refusal_from_the_conditional_read_still_ends_the_wait(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    time = WaitClock()
+    attempts, attempt = _scripted([WAITING])
+
+    code = pr_arm.arm_waiting(
+        attempt,
+        lambda: None,
+        60,
+        clock=time.clock,
+        sleep=time.sleep,
+        blocked=lambda: True,
+        waiting_gate=lambda: "develop is red: culprit #9",
+    )
+
+    assert code == 2
+    assert len(attempts) == 1
+    assert "stopped waiting, the trunk check refuses" in capsys.readouterr().out
+
+
+def test_the_arming_attempt_never_sends_a_conditional_request(monkeypatch: pytest.MonkeyPatch) -> None:
+    sent: list[list[str]] = []
+    runners: list[object] = []
+
+    def live(cmd: list[str]) -> tuple[int, str]:
+        sent.append(cmd)
+        return 0, "queued\n"
+
+    monkeypatch.setattr(pr_arm.pr_landing, "live_run", live)
+    monkeypatch.setattr(pr_arm, "arm", lambda pr, head, repo, **kwargs: runners.append(kwargs["run"]) or 0)
+    monkeypatch.setattr(pr_arm, "arm_waiting", lambda attempt, gate, minutes, **_: attempt() or attempt())
+
+    assert pr_arm.main([], env={"PR_ARM_WAIT": "5", "PR_ARM_WAIT_SET": "1"}) == 0
+    read = ["gh", "api", "--jq", ".status", "repos/o/r/actions/runs/7"]
+    runners[0](read)
+    runners[1].start_attempt()(read)
+
+    assert sent == [read, read]
+
+
 def test_the_retry_budget_is_the_wait_or_a_short_default() -> None:
     assert pr_arm.new_budget(60).remaining() == pytest.approx(3600.0, abs=5.0)
     assert pr_arm.new_budget(None).remaining() == pytest.approx(pr_arm.gh_transient.DEFAULT_BUDGET_SECONDS, abs=5.0)

@@ -18,6 +18,7 @@ from typing import Any, NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ci_text_edit_verdict
+import gh_conditional
 import gh_transient
 import pr_base
 import pr_landing
@@ -838,6 +839,7 @@ def arm_waiting(
     blocked: Callable[[], bool] = lambda: False,
     reset_in: Callable[[], float | None] = lambda: None,
     now: Callable[[], float] = time.time,
+    waiting_gate: Callable[[], str | None] | None = None,
 ) -> int:
     deadline = clock() + minutes * 60.0
     code = attempt()
@@ -862,7 +864,8 @@ def arm_waiting(
             flush=True,
         )
         sleep(pause)
-        refusal = trunk_gate()
+        pending = blocked()
+        refusal = (waiting_gate or trunk_gate)() if pending else trunk_gate()
         if refusal:
             cause = transient_cause(refusal)
             if cause is None:
@@ -870,7 +873,7 @@ def arm_waiting(
             code = _transient_outcome("the trunk check", *cause)
             fresh = True
             continue
-        if blocked():
+        if pending:
             print(
                 "pr-arm: what it is waiting on has not finished; the other checks are re-read when it does",
                 file=sys.stderr,
@@ -937,12 +940,15 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
 
     if minutes is None:
         return attempt()
+    watching = gh_conditional.ConditionalReads(pr_landing.live_run)
+    watching_trunk = gh_conditional.ConditionalReads(trunk_run)
     return arm_waiting(
         attempt,
         lambda: trunk_gate_refusal(args.pr, args.repo, trunk_run=trunk_run),
         minutes,
-        blocked=lambda: still_blocked(pr_landing.live_run, args.repo),
+        blocked=lambda: still_blocked(watching, args.repo),
         reset_in=rate_limit_reset_seconds,
+        waiting_gate=lambda: trunk_gate_refusal(args.pr, args.repo, trunk_run=watching_trunk),
     )
 
 

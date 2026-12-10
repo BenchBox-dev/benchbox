@@ -63,9 +63,22 @@ class FakeRun:
         for prefix, code in self.fail.items():
             if " ".join(cmd).startswith(prefix):
                 return code, "boom"
-        if cmd[:3] == ["gh", "run", "list"]:
-            return 0, json.dumps(self.runs)
+        request = _runs_request(cmd)
+        if request is not None:
+            return 0, _runs_page(self.runs, *request)
         return 0, ""
+
+
+def _runs_request(cmd: list[str]) -> tuple[int, int] | None:
+    if cmd[:3] != ["gh", "api", "--jq"] or "/actions/workflows/trunk.yml/runs?branch=develop" not in cmd[-1]:
+        return None
+    query = dict(part.split("=") for part in cmd[-1].split("?", 1)[1].split("&"))
+    return int(query["per_page"]), int(query.get("page", "1"))
+
+
+def _runs_page(runs: list[dict], per_page: int, page: int) -> str:
+    ordered = sorted(runs, key=lambda item: (item.get("createdAt", ""), item.get("databaseId", 0)), reverse=True)
+    return json.dumps(ordered[(page - 1) * per_page : page * per_page])
 
 
 def _merged(title: str = "fix(x): thing") -> dict:
@@ -86,18 +99,10 @@ def test_builds_the_expected_worktree_revert_and_pr_commands(capsys: pytest.Capt
         ["gh", "pr", "view", "12", "--repo", trunk_revert.REPOSITORY, "--json", "state,mergeCommit,title"],
         [
             "gh",
-            "run",
-            "list",
-            "--repo",
-            trunk_revert.REPOSITORY,
-            "--workflow",
-            "trunk.yml",
-            "--branch",
-            "develop",
-            "--limit",
-            "30",
-            "--json",
-            trunk_revert.RUN_FIELDS,
+            "api",
+            "--jq",
+            trunk_revert.RUN_PROJECTION,
+            f"repos/{trunk_revert.REPOSITORY}/actions/workflows/trunk.yml/runs?branch=develop&per_page=30&page=1",
         ],
         ["git", "remote", "get-url", "--push", "origin"],
         ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
@@ -222,7 +227,7 @@ def test_refuses_missing_run_evidence_before_mutating(runs: list[dict], capsys: 
 
 
 def test_refuses_when_run_lookup_fails_before_mutating() -> None:
-    run = FakeRun(pr_view=_merged(), fail={"gh run list": 1})
+    run = FakeRun(pr_view=_merged(), fail={"gh api --jq": 1})
     assert trunk_revert.revert(12, run=run) == 1
     assert all(call[:1] == ["gh"] for call in run.calls)
 
@@ -265,18 +270,7 @@ def _gate(runs: list[dict] | None, branch: str = "fix/thing", *, code: int = 0, 
     payload = json.dumps(runs) if out is None else out
 
     def run(cmd: list[str]) -> tuple[int, str]:
-        if cmd[:2] == ["gh", "api"]:
-            return 1, "offline"
-        assert cmd[:3] == ["gh", "run", "list"]
-        assert cmd[cmd.index("--workflow") :][:6] == [
-            "--workflow",
-            "trunk.yml",
-            "--branch",
-            "develop",
-            "--limit",
-            "30",
-        ]
-        assert cmd[-2:] == ["--json", "conclusion,status,createdAt,updatedAt,databaseId,url,headSha"]
+        assert _runs_request(cmd) == (30, 1)
         return code, payload
 
     return trunk_revert.trunk_gate(branch, run=run, now=NOW)
@@ -522,11 +516,11 @@ class ArmRun:
         self.calls.append(cmd)
         if cmd[:3] == ["gh", "pr", "view"]:
             return 0, json.dumps({"headRefName": self.branch, "commits": self.commits})
-        if cmd[:3] == ["gh", "run", "list"]:
+        request = _runs_request(cmd)
+        if request is not None:
             if self.runs_code != 0:
                 return self.runs_code, "boom"
-            ordered = sorted(self.runs, key=lambda item: (item["createdAt"], item["databaseId"]), reverse=True)
-            return 0, json.dumps(ordered[: int(cmd[cmd.index("--limit") + 1])])
+            return 0, _runs_page(self.runs, *request)
         if cmd[:2] == ["gh", "api"] and "/pulls" in cmd[2]:
             if self.pulls_by_sha is not None:
                 sha = cmd[2].split("/commits/")[1].split("/")[0]
@@ -899,11 +893,7 @@ def test_arm_gate_finds_a_streak_start_beyond_the_first_page() -> None:
     message = trunk_revert.arm_gate("fix/thing", run=run)
     assert message is not None
     assert "PR #3200" in message
-    assert [cmd[cmd.index("--limit") + 1] for cmd in run.calls if cmd[:3] == ["gh", "run", "list"]] == [
-        "30",
-        "30",
-        "100",
-    ]
+    assert [_runs_request(cmd) for cmd in run.calls if _runs_request(cmd)] == [(30, 1), (30, 1), (100, 1)]
 
 
 def test_arm_gate_exempts_the_revert_of_a_streak_start_beyond_the_first_page() -> None:
