@@ -42,3 +42,13 @@ def test_emptying_the_pruned_scales_restores_the_cells(monkeypatch):
     monkeypatch.setattr(compatibility, "_BTS_OUTAGE_PRUNED_SCALES", ())
 
     assert _rule("duckdb", 0.1) is None
+
+
+@pytest.mark.parametrize("platform", ["sqlite", "clickhouse-server", "pandas-df"])
+def test_a_cell_with_a_permanent_runtime_envelope_keeps_its_own_reason(platform, monkeypatch):
+    permanent = _rule(platform, 1.0)
+    assert permanent is not None and permanent.rule_id.endswith(".release_gate_runtime_envelope")
+
+    monkeypatch.setattr(compatibility, "_BTS_OUTAGE_PRUNED_SCALES", ())
+
+    assert _rule(platform, 1.0) == permanent
