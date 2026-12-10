@@ -34,6 +34,15 @@
       "op": "update",
       "op_id": "178ab45d18944a9fa701cf9d97afb937",
       "session_id": "7891106e25cb433f9eeb0eac4e06757a"
+    },
+    {
+      "actor": "CorpusAdr",
+      "at": "2026-12-10T18:17:07Z",
+      "client": "omp-coding-agent",
+      "generation": "ca65a04eb02e428094fc6030c24550d8",
+      "op": "take",
+      "op_id": "8a1b23fa47c24a659d5d3f92e85248c2",
+      "session_id": "40169000be6a4bccb9e0ac10c232c722"
     }
   ]
 }
