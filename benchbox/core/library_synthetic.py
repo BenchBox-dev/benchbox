@@ -76,6 +76,7 @@ class LibrarySyntheticSource(NativeOrganizationMixin, NativeDatagenMixin, Compre
         extra_metadata: Mapping[str, Any] | None = None,
     ) -> dict[str, Path]:
         output_dir.mkdir(parents=True, exist_ok=True)
+        self.extra_manifest_metadata = dict(extra_metadata or {})
         expected_rows = load_benchbox_datagen().row_counts(self.benchmark, float(self.scale_factor))
         paths = generate_native_benchmark_tables(
             self,
@@ -87,7 +88,6 @@ class LibrarySyntheticSource(NativeOrganizationMixin, NativeDatagenMixin, Compre
             tables=tables,
             seed=self.seed,
             entry_metadata=SYNTHETIC_ENTRY_METADATA,
-            extra_metadata=extra_metadata,
         )
         return {table: paths[table] for table in self.schemas if table in paths}
 

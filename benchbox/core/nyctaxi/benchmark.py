@@ -59,12 +59,12 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
         months: list[int] | None = None,
         seed: int | None = None,
         verbose: int | bool = 0,
-        quiet: bool = False,
         force_regenerate: bool = False,
         taxi_types: list[TaxiType] | None = None,
         allow_synthetic_fallback: bool = False,
         **kwargs: Any,
     ) -> None:
+        quiet = kwargs.pop("quiet", False)
         if year not in self.AVAILABLE_YEARS:
             raise ValueError(f"year must be in {self.AVAILABLE_YEARS[0]}-{self.AVAILABLE_YEARS[-1]}, got {year}")
 
@@ -95,60 +95,29 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
         self.logger = logging.getLogger("benchbox.core.nyctaxi.benchmark")
         compression_kwargs = extract_compression_kwargs(kwargs)
 
-        self.downloader = NYCTaxiDataDownloader(
-            scale_factor=scale_factor,
-            output_dir=self.output_dir,
-            year=year,
-            months=months,
-            seed=seed,
-            verbose=verbose,
-            quiet=quiet,
-            force_redownload=force_regenerate,
+        downloader_options = {
+            "scale_factor": scale_factor,
+            "output_dir": self.output_dir,
+            "year": year,
+            "months": months,
+            "seed": seed,
+            "verbose": verbose,
+            "quiet": quiet,
+            "force_redownload": force_regenerate,
             **compression_kwargs,
-        )
+        }
+        self.downloader = NYCTaxiDataDownloader(**downloader_options)
 
         self.green_downloader: GreenTaxiDataDownloader | None = None
         self.hvfhv_downloader: HVFHVDataDownloader | None = None
         self.fhv_downloader: FHVDataDownloader | None = None
 
         if TaxiType.GREEN in self.taxi_types:
-            self.green_downloader = GreenTaxiDataDownloader(
-                scale_factor=scale_factor,
-                output_dir=self.output_dir,
-                year=year,
-                months=months,
-                seed=seed,
-                verbose=verbose,
-                quiet=quiet,
-                force_redownload=force_regenerate,
-                **compression_kwargs,
-            )
-
+            self.green_downloader = GreenTaxiDataDownloader(**downloader_options)
         if TaxiType.HVFHV in self.taxi_types:
-            self.hvfhv_downloader = HVFHVDataDownloader(
-                scale_factor=scale_factor,
-                output_dir=self.output_dir,
-                year=year,
-                months=months,
-                seed=seed,
-                verbose=verbose,
-                quiet=quiet,
-                force_redownload=force_regenerate,
-                **compression_kwargs,
-            )
-
+            self.hvfhv_downloader = HVFHVDataDownloader(**downloader_options)
         if TaxiType.FHV in self.taxi_types:
-            self.fhv_downloader = FHVDataDownloader(
-                scale_factor=scale_factor,
-                output_dir=self.output_dir,
-                year=year,
-                months=months,
-                seed=seed,
-                verbose=verbose,
-                quiet=quiet,
-                force_redownload=force_regenerate,
-                **compression_kwargs,
-            )
+            self.fhv_downloader = FHVDataDownloader(**downloader_options)
 
         if months:
             start_month = min(months)

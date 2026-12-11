@@ -356,7 +356,6 @@ def generate_native_benchmark_tables(
     options: Mapping[str, bool | float | int | str] | None = None,
     entry_metadata: Mapping[str, Any] | None = None,
     seed: int | None = None,
-    extra_metadata: Mapping[str, Any] | None = None,
 ) -> dict[str, Path]:
     generator.require_native_compatible_options()
     selected = None if tables is None else [table for table in schemas if table in set(tables)]
@@ -396,7 +395,7 @@ def generate_native_benchmark_tables(
         compression=resolve_compression_metadata(generator),
         extra_metadata={
             "row_counts_source": "measured",
-            **dict(extra_metadata or {}),
+            **dict(getattr(generator, "extra_manifest_metadata", None) or {}),
             **({"native_options": dict(options)} if options else {}),
             **({"native_seed": seed} if seed is not None else {}),
             **(
