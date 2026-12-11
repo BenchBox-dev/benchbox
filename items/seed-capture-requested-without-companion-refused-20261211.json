@@ -1,0 +1,14 @@
+{
+  "context": "Cause: TPC-DI power phase records ETL steps (TDI_HISTORICAL, TDI_INCREMENTAL_1/2), not plannable SQL queries, so --capture-plans yields no plan, no companion and no plan_capture_error. The verifier requires a companion for every non-official cell (scripts/verify_seed_intake.py, added by #4634, extended in #4793), so the tpcdi/duckdb/sf5 cell is always refused; the other non-official cells (tpch, ssb) do capture plans. Fix: matrix key plan_capture: none on the tpcdi cell; the workflow omits --capture-plans for it and the verifier exempts only official cells and cells the matrix declares plan_capture: none.",
+  "description": "Seed dispatch 48730979882 (-f benchmark=tpcdi) opened probe PR #4980; Verify seed intake 48735050975 failed with 'capture requested but no plans companion or capture diagnostics were published'.",
+  "sessions": [
+    {
+      "actor": "SeedCaptureDiagnostics",
+      "at": "2026-12-11T13:07:02Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "1dad3f59050e41c7af418a52778e71ab",
+      "session_id": "2360cfc40a2f462f8743669ab42ce36d"
+    }
+  ]
+}

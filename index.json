@@ -57691,6 +57691,13 @@
       "status": "done",
       "title": "Prove a real seed PR gets metadata-only review attested by results-data"
     },
+    "seed-capture-requested-without-companion-refused-20261211": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Seed intake refuses the TPC-DI cell: capture requested but no plans companion"
+    },
     "seed-corpus-capture-query-plans-20261127": {
       "claim": null,
       "needs": [],
