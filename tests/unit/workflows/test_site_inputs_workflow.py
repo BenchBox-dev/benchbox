@@ -150,3 +150,8 @@ def test_skipped_build_leaves_the_incident_reporters_idle() -> None:
     jobs = _jobs()
     assert jobs["close-failure"]["if"] == "success() && inputs.core_sha == ''"
     assert jobs["close-failure"]["needs"] == "build"
+
+
+def test_supersede_gate_reads_its_script_from_develop_not_the_run_commit() -> None:
+    checkout = _jobs()["gate"]["steps"][0]
+    assert checkout["with"] == {"ref": "develop"}
