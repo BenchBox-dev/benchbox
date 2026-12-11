@@ -2,6 +2,7 @@ import pytest
 
 from benchbox._vendor.sqlglot.errors import ParseError
 from benchbox.platforms.clickhouse.query_rewrites import rewrite_query_for_clickhouse
+from benchbox.platforms.clickhouse.statement_settings import required_statement_settings
 
 pytestmark = [
     pytest.mark.unit,
@@ -78,6 +79,13 @@ class TestSettings:
             "SELECT 1 SETTINGS joined_subquery_requires_alias = 0, "
             "join_algorithm = 'grace_hash', grace_hash_join_initial_buckets = 8"
         )
+
+    def test_server_datavault_q5_pins_join_order_and_q21_does_not(self):
+        q5 = required_statement_settings("datavault", "5", "server")
+        q21 = required_statement_settings("datavault", "21", "server")
+
+        assert q5 == {**q21, "query_plan_optimize_join_order_limit": 0}
+        assert q21["join_algorithm"] == "grace_hash"
 
     def test_existing_session_setting_is_replaced(self):
         result = rewrite_query_for_clickhouse("SELECT 1 FROM t SETTINGS joined_subquery_requires_alias = 1")
