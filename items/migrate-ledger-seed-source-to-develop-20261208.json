@@ -8,6 +8,16 @@
     "Decision gate: any accepted/withdrawn mismatch at the migration base stops the change and is recorded here."
   ],
   "context": "2026-12-08: removed the need on seed-corpus-validated-review-policy-20261202 (owner hold). The owner placed (b) after the January proof only; the hold must not block it.\n\nOwner decision 2026-12-10 (choice dialog), after an adversarial review of the corpus location (findings F1-F10): (1) keep the results corpus in BenchBox core, no move to benchbox-site or a new repository; (2) add-only data PRs get a metadata-only review for every producer, attested by the required results-data job (replaces the 2026-12-09 option (b)); (3) provenance becomes a verified label: a bundle claiming result_source 'ci' must match a seed-corpus.yml run on develop (schedule or dispatch, any attempt) or results-data fails; other bundles are labelled 'maintainer' and the Explorer shows the origin; (4) the next real data PR or a dispatch on develop may prove the policy, the 1 January scheduled run is a natural proof but not the only one; (5) the ADR records an extraction trigger: five fork submissions a month for three months, a corpus over 250 MB, or data merges measurably delaying code CI. Review finding F8 (2026-12-10): during this migration decide whether a checked-in ledger seed is still needed once the mirror retires, or whether inventory digests plus an explicit withdrawal list satisfy history retention and the corpus_bijection attestation.\n\nOwner decisions 2026-12-10 (choice dialog, third round): (1) the origin label is a new bundle field `producer` with values `ci` (proven against a seed-corpus.yml run on develop, schedule or dispatch, any attempt) or `manual`; `result_source` (internal, community, vendor) is unchanged; the Explorer combines them: 'Produced by CI' (producer ci), 'Submitted by maintainer' (internal + manual), 'Community submission' (community), 'Vendor submission' (vendor), 'Origin not recorded' (producer absent, which covers every bundle accepted before the field existed); (2) a dispatch on develop may prove the review policy, the SF 1 seed-cell confirmation and the live plan-viewer links; the scheduled run still runs and is observed but is not required; (3) #4924 waits for the new data review policy and merges under it, with no interim exemption; (4) the CI-delay extraction signal holds when the median time from a code PR's CI start to its required checks finishing is at least 25% higher in weeks with three or more data merges than in weeks with none, for two consecutive months. The January coupling is removed: this item no longer needs verify-tpcds-sf1-scheduled-seed-20261207 and has no hold; it needs the data review policy instead. References to held seed review-policy work are superseded by data-pr-metadata-only-review-all-producers-20261210.",
+  "deferrals": [
+    {
+      "created_at": "2026-12-11T01:41:49Z",
+      "from_item": "migrate-ledger-seed-source-to-develop-20261208",
+      "id": 1,
+      "reason": "The latest seed receipt (#4923) recorded a published-results ledger source, which is not reachable from develop, so only the next develop-sourced seed PR can show a passing replay.",
+      "resolution": "open",
+      "summary": "Confirm the first seed PR cut against develop passes Verify seed intake (replay under the develop accepted ref)"
+    }
+  ],
   "description": "## Current decisions (supersede any conflicting text below)\nThe January coupling is removed (owner, 2026-12-10): this migration no longer waits for the scheduled TPC-DS SF 1 proof; it follows mirror retirement and the data review policy (data-pr-metadata-only-review-all-producers-20261210). Before migrating, the owner decides whether a checked-in ledger seed is still needed. Text below that waits for the January proof is superseded.\n\nSecond half of the retirement split (owner decision 2026-12-08). After the scheduled TPC-DS SF 1 proof and retirement of the mirror automation, move the ledger generator, checkers, checked-in ledger, and the seed producer/verifier references from published-results to develop accepted/withdrawn authority in one change. Done after the January proof so receipt inputs do not change under it.",
   "links": [
     ".github/workflows/seed-corpus.yml",
@@ -63,6 +73,14 @@
       "generation": "1fd438f47fc340eba69ee3e50fb18233",
       "op": "take",
       "op_id": "3ba14f7255e6d177582f2eaa2acd5222",
+      "session_id": "400bc13619b94bccb4209c9619b5e36b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d9c386da8029fefd5d80b0fd",
+      "at": "2026-12-11T01:41:49Z",
+      "client": "omp-coding-agent",
+      "op": "defer",
+      "op_id": "b47c2494ab8798376152c384ee11ce86",
       "session_id": "400bc13619b94bccb4209c9619b5e36b"
     }
   ]
