@@ -150,13 +150,14 @@ def test_default_binds_native_and_writes_data_identical_to_explicit_legacy(consu
 
 
 @pytest.mark.parametrize("consumer", CONSUMERS, ids=lambda consumer: consumer.name)
-def test_derived_consumer_generates_and_reads_legacy_compressed_sources(consumer: Consumer, tmp_path: Path) -> None:
+def test_derived_consumer_generates_and_reads_native_compressed_sources(consumer: Consumer, tmp_path: Path) -> None:
     benchmark = consumer.build(tmp_path, compress_data=True, compression_type="zstd")
     benchmark.generate_data()
     assert benchmark.tables
-    source = tmp_path / consumer.source_directory
+    separated_source = consumer.name in {"write_primitives", "transaction_primitives"}
+    source = benchmark.data_generator.source_dir if separated_source else tmp_path / consumer.source_directory
     manifest = json.loads((source / "_datagen_manifest.json").read_text(encoding="utf-8"))
-    assert manifest.get("generator_backend") in (None, "legacy")
+    assert manifest["generator_backend"] == NATIVE_BACKEND_NAME
     assert manifest["compression"]["type"] == "zstd"
 
     compressor = CompressionManager().get_compressor("zstd")

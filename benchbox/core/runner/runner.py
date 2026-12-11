@@ -80,7 +80,7 @@ from benchbox.platforms.dataframe.benchmark_mixin import (
     refuse_insufficient_generation_memory,
 )
 from benchbox.utils.cloud_storage import CloudStagingPath, create_path_handler, is_cloud_path
-from benchbox.utils.datagen_backend import resolve_bound_backend
+from benchbox.utils.datagen_backend import NATIVE_SYNTHETIC_BENCHMARKS, resolve_bound_backend
 from benchbox.utils.dialect_utils import (
     SqlTranslationOutcome,
     sql_translation_context,
@@ -2492,19 +2492,29 @@ def _check_table_directory_collisions(output_dir: Any, tables: dict) -> bool:
     return False
 
 
+_COMPRESSION_TRACKED_BENCHMARKS = frozenset(
+    {
+        "tpch",
+        "tpcds",
+        "datavault",
+        "write_primitives",
+        "transaction_primitives",
+        "ssb",
+        "tpch_skew",
+        "h2odb",
+        "vector_search",
+        *NATIVE_SYNTHETIC_BENCHMARKS,
+    }
+)
+
+
 def _manifest_matches_effective_configuration(
     benchmark: Any, config: BenchmarkConfig, manifest: dict[str, Any]
 ) -> bool:
     if not _manifest_identity_matches(benchmark, manifest):
         return False
     manifest_benchmark = manifest["benchmark"].lower()
-    if manifest_benchmark not in {
-        "tpch",
-        "tpcds",
-        "datavault",
-        "write_primitives",
-        "transaction_primitives",
-    }:
+    if manifest_benchmark not in _COMPRESSION_TRACKED_BENCHMARKS:
         return True
     if not {"tbl", "dat"}.intersection(manifest.get("formats") or manifest.get("format_preference") or ("tbl",)):
         return True

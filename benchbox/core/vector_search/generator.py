@@ -108,7 +108,6 @@ class VectorSearchDataGenerator(
                 f"--datagen-backend native supports at most {NATIVE_MAX_VECTOR_DIMENSIONS} vector dimensions "
                 f"(got {self.dimensions}); use fewer dimensions or pass --datagen-backend legacy."
             )
-        super().require_native_compatible_options()
 
     def _organize_native_tables(self, output_dir, generation, schemas, source_options):
         with tempfile.TemporaryDirectory(prefix="vector_search_parquet_") as library_dir:

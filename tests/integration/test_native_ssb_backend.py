@@ -118,13 +118,7 @@ def test_native_generation_is_repeatable(tmp_path: Path) -> None:
     }
 
 
-def test_native_rejects_compression_and_table_subsets(tmp_path: Path) -> None:
-    compressed = SSBDataGenerator(
-        scale_factor=0.01, output_dir=tmp_path / "c", quiet=True, compress_data=True, compression_type="zstd"
-    )
-    compressed.datagen_binding = BoundDatagenBackend("native", "0.1.0")
-    with pytest.raises(DatagenBackendError, match="uncompressed"):
-        compressed.generate_data()
+def test_native_rejects_table_subsets(tmp_path: Path) -> None:
     with pytest.raises(DatagenBackendError, match="all SSB tables"):
         _native_generator(0.01, tmp_path / "s").generate_data(["date"])
 

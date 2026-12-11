@@ -970,7 +970,6 @@ def _resolve_run_request(
         requested=getattr(s, "datagen_backend", None),
         scale_factor=s.scale,
         data_organization=s.data_organization_payload is not None,
-        compression=bool(s.compression_cli_set and s.comp_config.enabled and not _env_disables_compression()),
         benchmark_options=s.parsed_benchmark_options,
     )
     backend = s.resolved_datagen_backend.backend

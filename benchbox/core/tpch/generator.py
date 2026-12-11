@@ -648,9 +648,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
         return self._handle_cloud_or_local_generation(self.output_dir, self._generate_local, self.verbose)
 
     def _generate_local(self, output_dir: Path | None = None) -> dict[str, Path | list[Path]]:
-        if self.uses_native_datagen:
-            self.require_native_compatible_options()
-        else:
+        if not self.uses_native_datagen:
             _ = self.dbgen_exe
 
         target_dir = output_dir if output_dir is not None else self.output_dir
@@ -1142,7 +1140,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             details=f"scale_factor={self.scale_factor}",
         )
         (target_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
-        generation = write_native_tables("tpch", self.scale_factor, target_dir)
+        generation = write_native_tables("tpch", self.scale_factor, target_dir, compression=self.native_compression())
         formats, layout_metadata = self._native_layout_metadata("tpch", self.scale_factor, generation)
         paths: dict[str, Path | list[Path]] = {table: file.path for table, file in generation.files.items()}
         if layout_metadata:

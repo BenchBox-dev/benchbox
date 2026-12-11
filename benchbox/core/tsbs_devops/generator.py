@@ -167,7 +167,6 @@ class TSBSDevOpsDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compr
                 "--datagen-backend native does not support the TSBS DevOps option(s) "
                 f"{', '.join(self.native_unsupported_options)}; remove them or pass --datagen-backend legacy."
             )
-        super().require_native_compatible_options()
 
     @property
     def native_options(self) -> dict[str, int]:

@@ -306,7 +306,7 @@ class TPCDSDataGenerator(
 
     def _generate_native(self, target_dir: Path) -> dict[str, list[Path]]:
         (target_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
-        generation = write_native_tables("tpcds", self.scale_factor, target_dir)
+        generation = write_native_tables("tpcds", self.scale_factor, target_dir, compression=self.native_compression())
         self.datagen_binding = BoundDatagenBackend(resolve_bound_backend(self).name or "native", generation.version)
         formats, layout_metadata = self._native_layout_metadata("tpcds", self.scale_factor, generation)
         paths = {table: [file.path] for table, file in generation.files.items()}
@@ -339,9 +339,7 @@ class TPCDSDataGenerator(
         return paths
 
     def _prepare_output_dir(self, output_dir: Path | None) -> Path:
-        if self.uses_native_datagen:
-            self.require_native_compatible_options()
-        elif not self.dsdgen_available:
+        if not self.uses_native_datagen and not self.dsdgen_available:
             self._raise_missing_dsdgen()
 
         target_dir = output_dir if output_dir is not None else self.output_dir

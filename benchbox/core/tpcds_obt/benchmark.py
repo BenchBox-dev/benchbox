@@ -119,7 +119,6 @@ class TPCDSOBTBenchmark(BaseBenchmark):
             "tpcds_obt",
             scale_factor=scale_factor,
             data_organization=data_organization_in_effect(self),
-            compression=bool(kwargs.get("compress_data")),
         )
         bind_default_datagen_backend(self, "tpcds_obt")
         self._resolve_default_output_dir()
