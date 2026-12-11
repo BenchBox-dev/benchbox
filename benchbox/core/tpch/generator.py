@@ -35,7 +35,7 @@ from benchbox.utils.datagen_manifest import (
 from benchbox.utils.file_format import COMPRESSION_EXTENSIONS, detect_data_format
 from benchbox.utils.filesystem_flush import flush_filesystem
 from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER, track_generation
-from benchbox.utils.native_datagen import NativeDatagenMixin, write_native_tables
+from benchbox.utils.native_datagen import NativeDatagenMixin, pop_data_organization_config, write_native_tables
 from benchbox.utils.run_deadline import bind_run_deadline, current_run_deadline, run_child, stream_child
 from benchbox.utils.scale_factor import format_scale_factor
 from benchbox.utils.stale_artifact_pruning import TableArtifactPattern, prune_stale_table_artifacts
@@ -123,22 +123,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
         force_regenerate: bool = False,
         **kwargs,
     ) -> None:
-        self._data_organization_config = kwargs.pop("data_organization", None)
-        if isinstance(self._data_organization_config, dict):
-            from benchbox.core.data_organization.config import DataOrganizationConfig
-
-            self._data_organization_config = DataOrganizationConfig.from_dict(self._data_organization_config)
-        if self._data_organization_config is None:
-            raw_config = os.getenv("BENCHBOX_DATA_ORGANIZATION_CONFIG_JSON")
-            if raw_config:
-                try:
-                    from benchbox.core.data_organization.config import DataOrganizationConfig
-
-                    self._data_organization_config = DataOrganizationConfig.from_dict(json.loads(raw_config))
-                except Exception as exc:
-                    logging.getLogger("benchbox.core.tpch.generator").warning(
-                        "Ignoring invalid BENCHBOX_DATA_ORGANIZATION_CONFIG_JSON: %s", exc
-                    )
+        self._data_organization_config = pop_data_organization_config(kwargs, __name__)
 
         super().__init__(**kwargs)
 
@@ -1006,7 +991,8 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
 
         return result
 
-    def _build_schema_registry(self) -> dict[str, dict[str, Any]]:
+    @staticmethod
+    def _build_schema_registry() -> dict[str, dict[str, Any]]:
         from benchbox.core.tpch.schema import TABLES
 
         schema_registry: dict[str, dict[str, Any]] = {}

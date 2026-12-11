@@ -10,6 +10,7 @@ from itertools import cycle
 from pathlib import Path
 from typing import TypeVar
 
+from benchbox.core.coffeeshop.schema import TABLES as SCHEMA_TABLES
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.coffeeshop_seed_loader import (
     LocationSeed,
@@ -23,6 +24,7 @@ from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
     generate_native_benchmark_tables,
     native_generation_applies,
+    pop_data_organization_config,
 )
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 
@@ -117,6 +119,8 @@ class CoffeeShopDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorage
         **kwargs,
     ) -> None:
 
+        self._data_organization_config = pop_data_organization_config(kwargs, __name__)
+
         super().__init__(**kwargs)
 
         self.scale_factor = scale_factor
@@ -172,6 +176,7 @@ class CoffeeShopDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorage
             "coffeeshop",
             output_dir,
             label="CoffeeShop",
+            schemas=SCHEMA_TABLES,
             all_tables=COFFEESHOP_TABLES,
             tables=tables,
             expected_rows=self._expected_native_rows(),

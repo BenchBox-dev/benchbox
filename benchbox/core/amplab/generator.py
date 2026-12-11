@@ -9,6 +9,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Union
 
+from benchbox.core.amplab.schema import TABLES as SCHEMA_TABLES
 from benchbox.core.manifest_utils import write_delimited_manifest
 from benchbox.utils.arrow_rows import ArrowRowWriter
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
@@ -17,6 +18,7 @@ from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
     generate_native_benchmark_tables,
     native_generation_applies,
+    pop_data_organization_config,
 )
 
 if TYPE_CHECKING:
@@ -38,6 +40,8 @@ class AMPLabDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGene
         quiet: bool = False,
         **kwargs,
     ) -> None:
+
+        self._data_organization_config = pop_data_organization_config(kwargs, __name__)
 
         super().__init__(**kwargs)
 
@@ -200,6 +204,7 @@ class AMPLabDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGene
             "amplab",
             output_dir,
             label="AMPLab",
+            schemas=SCHEMA_TABLES,
             all_tables=AMPLAB_TABLES,
             tables=tables,
             expected_rows={

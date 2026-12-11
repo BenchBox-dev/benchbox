@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import os
 import threading
 from collections.abc import Iterator
@@ -21,7 +20,7 @@ from benchbox.utils.datagen_manifest import (
 )
 from benchbox.utils.file_format import is_tpc_format
 from benchbox.utils.generation_marker import track_generation
-from benchbox.utils.native_datagen import NativeDatagenMixin, write_native_tables
+from benchbox.utils.native_datagen import NativeDatagenMixin, pop_data_organization_config, write_native_tables
 from benchbox.utils.printing import emit
 
 from ..compliance import TpcdsComplianceClass, validate_tpcds_scale
@@ -48,20 +47,7 @@ class TPCDSDataGenerator(
         force_regenerate: bool = False,
         **kwargs,
     ) -> None:
-        self._data_organization_config = kwargs.pop("data_organization", None)
-        if isinstance(self._data_organization_config, dict):
-            from benchbox.core.data_organization.config import DataOrganizationConfig
-
-            self._data_organization_config = DataOrganizationConfig.from_dict(self._data_organization_config)
-        if self._data_organization_config is None:
-            raw_config = os.getenv("BENCHBOX_DATA_ORGANIZATION_CONFIG_JSON")
-            if raw_config:
-                try:
-                    from benchbox.core.data_organization.config import DataOrganizationConfig
-
-                    self._data_organization_config = DataOrganizationConfig.from_dict(json.loads(raw_config))
-                except Exception:
-                    self._data_organization_config = None
+        self._data_organization_config = pop_data_organization_config(kwargs, __name__)
 
         super().__init__(**kwargs)
 

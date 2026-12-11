@@ -418,8 +418,13 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      Linux glibc hosts), the benchmark's scale floor and the data options, never from a failed import or generation. The default
      is `legacy` only when one of these holds: the platform has no wheel; the
      host is Linux with glibc older than 2.28; the run is TPC-DS below scale
-     factor 0.01; the run asks for data organization (sorting, partitioning,
-     clustering); or the run asks for compression. Explicit `native` where the platform has no wheel fails
+     factor 0.01; the run is TPC-DI and asks for data organization (sorting,
+     partitioning, clustering); or the run asks for compression. Every other
+     native benchmark applies data organization itself: it writes the library's
+     delimited tables, then re-reads each organized table with the declared
+     column types and nulls (the manifest's recorded delimiter, header and null
+     marker) and writes the sorted, partitioned or clustered table beside them.
+     The manifest records the layout and the identity hash covers it. Explicit `native` where the platform has no wheel fails
      loudly. `--official` is not a condition: official runs resolve the same
      default as every other run. Owner decision 2026-12-01: the Linux wall-time-only misses on the
      hosted runners do not block the cutover, because native is faster than
@@ -431,8 +436,8 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      organization (from `--presort` or a tuning configuration) to the
      generators through the process variable
      `BENCHBOX_DATA_ORGANIZATION_CONFIG_JSON`. The default backend lookup
-     (`native_datagen._data_organization_in_effect`) treats that variable as a
-     data-organization request and so resolves `legacy` while it is set. The
+     (`native_datagen.data_organization_in_effect`) treats that variable as a
+     data-organization request; it resolves `legacy` only for TPC-DI. The
      run command therefore sets it only for the duration of the run and
      restores the previous value afterwards, on success and failure alike.
      Any new writer must do the same, or later default runs in the same

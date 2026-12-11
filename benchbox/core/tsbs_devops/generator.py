@@ -26,7 +26,11 @@ from benchbox.utils.datagen_backend import (
     tsbs_overrides_unsupported_natively,
 )
 from benchbox.utils.generation_marker import generation_in_progress
-from benchbox.utils.native_datagen import NativeDatagenMixin, generate_native_benchmark_tables
+from benchbox.utils.native_datagen import (
+    NativeDatagenMixin,
+    generate_native_benchmark_tables,
+    pop_data_organization_config,
+)
 from benchbox.utils.verbosity import VerbosityMixin, compute_verbosity
 
 DEFAULT_HOSTS = 100
@@ -65,6 +69,8 @@ class TSBSDevOpsDataGenerator(NativeDatagenMixin, CompressionMixin, VerbosityMix
         force_regenerate: bool = False,
         **kwargs,
     ) -> None:
+        self._data_organization_config = pop_data_organization_config(kwargs, __name__)
+
         super().__init__(**kwargs)
 
         self.scale_factor = scale_factor
@@ -117,7 +123,8 @@ class TSBSDevOpsDataGenerator(NativeDatagenMixin, CompressionMixin, VerbosityMix
 
         if not self.force_regenerate and self._check_existing_data():
             self.log_verbose("Valid TSBS DevOps data found, skipping generation")
-            return self._collect_table_files()
+            reused = self._native_table_paths_from_manifest(self.output_dir)
+            return {table: reused[table] for table in TABLE_ORDER} if reused else self._collect_table_files()
 
         if self.uses_native_datagen:
             return self._generate_native()
@@ -184,6 +191,7 @@ class TSBSDevOpsDataGenerator(NativeDatagenMixin, CompressionMixin, VerbosityMix
             "tsbs_devops",
             self.output_dir,
             label="TSBS DevOps",
+            schemas=TSBS_DEVOPS_SCHEMA,
             all_tables=TABLE_ORDER,
             expected_rows=expected_rows,
             seed=self.seed,

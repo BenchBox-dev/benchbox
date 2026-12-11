@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import os
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -18,7 +19,8 @@ from benchbox.core.data_organization.config import (
     SortOrder,
 )
 from benchbox.utils.file_format import has_trailing_delimiter
-from benchbox.utils.format_converters.base import ArrowTypeMapper
+from benchbox.utils.format_converters.base import ArrowTypeMapper, ConversionOptions
+from benchbox.utils.format_converters.parquet_converter import ParquetConverter
 from benchbox.utils.native_datagen import ORGANIZED_PARQUET_WRITER, PARQUET_WRITER_METADATA_KEY
 
 logger = logging.getLogger(__name__)
@@ -34,9 +36,17 @@ def _source_has_trailing_delimiter(source_files: list[Path], column_names: list[
 
 
 class SortedParquetWriter:
-    def __init__(self, config: DataOrganizationConfig, schema_registry: dict[str, Any] | None = None) -> None:
+    def __init__(
+        self,
+        config: DataOrganizationConfig,
+        schema_registry: dict[str, Any] | None = None,
+        source_options: ConversionOptions | None = None,
+        finish_table: Callable[[str, pa.Table], pa.Table] | None = None,
+    ) -> None:
         self.config = config
         self.schema_registry = schema_registry or {}
+        self.source_options = source_options
+        self.finish_table = finish_table
 
     def write_sorted_parquet(
         self,
@@ -52,18 +62,13 @@ class SortedParquetWriter:
         partition_columns = self.config.get_partition_columns_for_table(table_name)
         cluster_columns = self.config.get_cluster_columns_for_table(table_name)
         clustering_method = self.config.get_clustering_method_for_table(table_name)
-        column_names = self._get_column_names(table_name)
-        columns = self.schema_registry.get(table_name, {}).get("columns", [])
-        column_types = {
-            col["name"]: ArrowTypeMapper.map_sql_type_to_arrow(col["type"], strict=True)
-            for col in columns
-            if "type" in col
-        }
 
         self._validate_input_size_for_in_memory_ops(
             source_files, bool(sort_columns or partition_columns or cluster_columns)
         )
-        arrow_table = self._read_tbl_files(source_files, column_names, column_types)
+        arrow_table = self._read_source_files(table_name, source_files)
+        if self.finish_table is not None:
+            arrow_table = self.finish_table(table_name, arrow_table)
 
         if sort_columns or partition_columns:
             arrow_table = self._sort_table(arrow_table, sort_columns, partition_columns)
@@ -89,6 +94,20 @@ class SortedParquetWriter:
         )
 
         return output_path
+
+    def _read_source_files(self, table_name: str, source_files: list[Path]) -> pa.Table:
+        if self.source_options is not None:
+            return ParquetConverter().read_tbl_files(
+                source_files, self.schema_registry[table_name], options=self.source_options
+            )
+        column_names = self._get_column_names(table_name)
+        columns = self.schema_registry.get(table_name, {}).get("columns", [])
+        column_types = {
+            col["name"]: ArrowTypeMapper.map_sql_type_to_arrow(col["type"], strict=True)
+            for col in columns
+            if "type" in col
+        }
+        return self._read_tbl_files(source_files, column_names, column_types)
 
     def _validate_input_size_for_in_memory_ops(self, source_files: list[Path], requires_reordering: bool) -> None:
         if not requires_reordering:

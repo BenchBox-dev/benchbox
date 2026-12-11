@@ -71,7 +71,7 @@ class TPCHSkewBenchmark(TPCHBenchmark):
                 parallel=parallel,
                 force_regenerate=force_regenerate,
                 native_compression_conflict=tpch_generator.should_use_compression(),
-                native_organization_conflict=tpch_generator._data_organization_config is not None,
+                data_organization=tpch_generator._data_organization_config,
             ),
             self,
         )

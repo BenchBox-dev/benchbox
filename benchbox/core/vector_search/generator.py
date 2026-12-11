@@ -9,8 +9,11 @@ from pathlib import Path
 from typing import Union
 
 import numpy as np
+import pyarrow as pa
+import pyarrow.compute as pc
 
 from benchbox.core.manifest_utils import write_delimited_manifest
+from benchbox.core.vector_search.schema import TABLES as SCHEMA_TABLES
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.datagen_backend import NATIVE_MAX_VECTOR_DIMENSIONS, DatagenBackendError
@@ -18,6 +21,7 @@ from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
     generate_native_benchmark_tables,
     native_generation_applies,
+    pop_data_organization_config,
 )
 
 try:
@@ -61,6 +65,8 @@ class VectorSearchDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStora
         quiet: bool = False,
         **kwargs,
     ) -> None:
+        self._data_organization_config = pop_data_organization_config(kwargs, __name__)
+
         super().__init__(**kwargs)
 
         if scale_factor <= 0:
@@ -102,12 +108,22 @@ class VectorSearchDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStora
             )
         super().require_native_compatible_options()
 
+    def _finish_native_table(self, table_name: str, table: pa.Table) -> pa.Table:
+        column = {"vectors": "embedding", "vector_queries": "query_vector"}[table_name]
+        vector_type = pa.list_(pa.field("item", pa.float32()), self.dimensions)
+        elements = pc.split_pattern(pc.utf8_trim(table[column], "[]"), ",")
+        vectors = pa.chunked_array([chunk.cast(vector_type) for chunk in elements.chunks], type=vector_type)
+        return table.set_column(
+            table.schema.get_field_index(column), pa.field(column, vector_type, nullable=False), vectors
+        )
+
     def _generate_native(self, output_dir: Path, tables: list[str] | None) -> dict[str, Path]:
         return generate_native_benchmark_tables(
             self,
             "vector_search",
             output_dir,
             label="Vector Search",
+            schemas=SCHEMA_TABLES,
             all_tables=VECTOR_SEARCH_TABLES,
             tables=tables,
             expected_rows={

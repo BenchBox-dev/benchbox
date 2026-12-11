@@ -20,7 +20,11 @@ PathLike = Union[Path, "CloudPath", "DatabricksPath"]
 from benchbox.core.joinorder.schema import JoinOrderSchema
 from benchbox.core.manifest_utils import write_generator_manifest
 from benchbox.utils.compression_mixin import CompressionMixin
-from benchbox.utils.native_datagen import NativeDatagenMixin, generate_native_benchmark_tables
+from benchbox.utils.native_datagen import (
+    NativeDatagenMixin,
+    generate_native_benchmark_tables,
+    pop_data_organization_config,
+)
 
 
 class JoinOrderGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin):
@@ -34,6 +38,8 @@ class JoinOrderGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGener
         force_regenerate: bool = False,
         **kwargs,
     ) -> None:
+        self._data_organization_config = pop_data_organization_config(kwargs, __name__)
+
         super().__init__(**kwargs)
 
         self.scale_factor = scale_factor
@@ -107,6 +113,7 @@ class JoinOrderGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGener
             "joinorder_synthetic",
             output_dir,
             label="Join Order",
+            schemas={name: self.schema.get_table_info(name) for name in self.schema.get_table_names()},
             all_tables=self.base_row_counts,
             expected_rows=self._expected_native_rows(),
             entry_metadata={"csv_delimiter": ",", "csv_null_marker": ""},
