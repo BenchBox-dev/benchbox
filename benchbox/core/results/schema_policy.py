@@ -5,8 +5,22 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-CURRENT_SCHEMA_VERSION = "2.11"
-KNOWN_SCHEMA_V2_VERSIONS = ("2.0", "2.1", "2.2", "2.3", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11")
+CURRENT_SCHEMA_VERSION = "2.12"
+KNOWN_SCHEMA_V2_VERSIONS = (
+    "2.0",
+    "2.1",
+    "2.2",
+    "2.3",
+    "2.4",
+    "2.5",
+    "2.6",
+    "2.7",
+    "2.8",
+    "2.9",
+    "2.10",
+    "2.11",
+    "2.12",
+)
 _KNOWN_SCHEMA_V2_DESCRIPTION = (
     "schema versions " + ", ".join(KNOWN_SCHEMA_V2_VERSIONS[:-1]) + f", and {CURRENT_SCHEMA_VERSION}"
 )
@@ -188,15 +202,24 @@ def supports_native_tpcdi_source(version: Any) -> bool:
     return version in KNOWN_SCHEMA_V2_VERSIONS and tuple(map(int, version.split("."))) >= (2, 11)
 
 
-def tpcdi_source_version_problem(benchmark: Any, version: Any) -> str | None:
+def supports_tpcdi_etl_platform(version: Any) -> bool:
+    return version in KNOWN_SCHEMA_V2_VERSIONS and tuple(map(int, version.split("."))) >= (2, 12)
+
+
+def tpcdi_version_problem(benchmark: Any, version: Any) -> str | None:
     block = benchmark.get("tpcdi") if isinstance(benchmark, Mapping) else None
-    source = block.get("source") if isinstance(block, Mapping) else None
+    if not isinstance(block, Mapping):
+        return None
+    source = block.get("source")
     if (
         isinstance(source, Mapping)
         and source.get("provider") in ("benchbox-datagen", "benchbox-datagen-downsampled")
         and not supports_native_tpcdi_source(version)
     ):
         return "The native TPC-DI source requires result schema version 2.11 or later."
+    etl = block.get("etl")
+    if isinstance(etl, Mapping) and "platform" in etl and not supports_tpcdi_etl_platform(version):
+        return "The TPC-DI ETL platform requires result schema version 2.12 or later."
     return None
 
 

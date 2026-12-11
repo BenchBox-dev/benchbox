@@ -422,6 +422,14 @@ BROKEN: dict[str, tuple[Callable[[dict[str, Any]], None], str]] = {
         lambda p: _block(p)["etl"].update(sql_sha256="invalid"),
         "The ETL provenance is missing or incomplete.",
     ),
+    "ETL platform disagrees with the result platform": (
+        lambda p: _block(p)["etl"].update(platform="otherengine"),
+        "The ETL provenance does not match the shipped TPC-DI profile.",
+    ),
+    "non-string ETL platform": (
+        lambda p: _block(p)["etl"].update(platform=7),
+        "The ETL provenance does not match the shipped TPC-DI profile.",
+    ),
     "missing answer key": (
         lambda p: _block(p).pop("answer_key"),
         "The answer-key defects or corrections are missing or incomplete.",
@@ -632,6 +640,12 @@ def _load(tmp_path: Path, payload: dict[str, Any]) -> Any:
 
 def test_a_complete_bundle_has_no_problems() -> None:
     assert corpus_rule.tpcdi_evidence_problems(complete_payload()) == ()
+
+
+def test_an_etl_platform_naming_the_result_platform_has_no_problems() -> None:
+    payload = complete_payload()
+    _block(payload)["etl"]["platform"] = payload["platform"]["name"]
+    assert corpus_rule.tpcdi_evidence_problems(payload) == ()
 
 
 def test_dataframe_evidence_accepts_the_export_audit_role(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

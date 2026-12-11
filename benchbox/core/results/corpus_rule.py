@@ -1017,10 +1017,16 @@ def _tpcdi_answer_key_rows(
     return rows
 
 
-def _tpcdi_provenance_problems(block: Mapping[str, Any], rule: Mapping[str, Any]) -> list[str]:
+def _platform_key(name: Any) -> str:
+    return re.sub(r"[^a-z0-9]", "", name.lower()) if isinstance(name, str) else ""
+
+
+def _tpcdi_provenance_problems(block: Mapping[str, Any], rule: Mapping[str, Any], platform: Any) -> list[str]:
     problems = []
     etl = _mapping(block.get("etl"))
     profile = _mapping(rule.get("tpcdi_etl"))
+    recorded, named = _platform_key(etl.get("platform")), _platform_key(platform)
+    agreed = ("platform" not in etl or bool(recorded)) and not (recorded and named and recorded != named)
     strategies = _mapping(etl.get("strategies"))
     departures = etl.get("departures_kept")
     digest = etl.get("sql_sha256")
@@ -1028,6 +1034,7 @@ def _tpcdi_provenance_problems(block: Mapping[str, Any], rule: Mapping[str, Any]
         problems.append("The ETL provenance is missing or incomplete.")
     elif not (
         profile
+        and agreed
         and all(etl.get(key) == profile[key] for key in ("base", "canonical_dialect", "sql_sha256"))
         and all(strategies.get(key) == value for key, value in profile["strategies"].items())
         and isinstance(departures, list)
@@ -1064,13 +1071,12 @@ def tpcdi_evidence_problems(data: Mapping[str, Any], rule_data: Mapping[str, Any
         return tuple(problems)
     if not _SCHEMA_POLICY.supports_tpcdi_block(_SCHEMA_POLICY.result_schema_version_value(data)):
         problems.append("The benchmark.tpcdi block requires result schema version 2.10 or later.")
-    source_problem = _SCHEMA_POLICY.tpcdi_source_version_problem(
-        benchmark, _SCHEMA_POLICY.result_schema_version_value(data)
-    )
+    source_problem = _SCHEMA_POLICY.tpcdi_version_problem(benchmark, _SCHEMA_POLICY.result_schema_version_value(data))
     if source_problem:
         problems.append(source_problem)
     rule = rule_data if rule_data is not None else load_data()
-    problems.extend(_tpcdi_provenance_problems(block, rule))
+    platform = _mapping(data.get("platform")).get("name")
+    problems.extend(_tpcdi_provenance_problems(block, rule, platform))
     audit = _mapping(block.get("audit"))
     inventory = _mapping(rule.get("tpcdi_audit"))
     audit_problems = [*_tpcdi_audit_problems(audit), *_tpcdi_audit_detail_problems(audit, inventory)]
