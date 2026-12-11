@@ -59,6 +59,8 @@ ENVIRONMENTS = list(_GENERATOR_SPECS["environments"])
 
 
 class TSBSDevOpsDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionMixin, VerbosityMixin):
+    native_options_in_identity = True
+
     def __init__(
         self,
         scale_factor: float = 1.0,
