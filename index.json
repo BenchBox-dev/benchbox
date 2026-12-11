@@ -52676,10 +52676,15 @@
       "title": "Publish eligible matched runs separately and certify the Explorer inputs"
     },
     "pvm-current-22-qualify-and-measure": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-12T14:57:18Z",
+        "generation": "9c1cb7d8b554455bbd48eef0cd7726a7",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:da35d91393835ee53593cae9"
+      },
       "needs": [],
       "priority": "medium-high",
-      "status": "open",
+      "status": "active",
       "title": "Qualify and measure the matched Polars 2.2.0 upgrade on four SF10 workloads"
     },
     "pvm-d0-external-plan-review": {
