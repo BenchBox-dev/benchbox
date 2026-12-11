@@ -81,9 +81,9 @@ def test_default_build_emits_read_model_24_with_translator_columns(tmp_path: Pat
     db = _build(tmp_path, _corpus(tmp_path))
 
     with duckdb.connect(str(db), read_only=True) as con:
-        assert con.execute("SELECT read_model_version FROM metadata").fetchone() == (24,)
-    assert EXPLORER_READ_MODEL_VERSION == 24
-    assert EXPLORER_BUILD_CONTRACT["read_model_version"] == 24
+        assert con.execute("SELECT read_model_version FROM metadata").fetchone() == (25,)
+    assert EXPLORER_READ_MODEL_VERSION == 25
+    assert EXPLORER_BUILD_CONTRACT["read_model_version"] == 25
     assert EXPLORER_BUILD_CONTRACT["read_model_compatibility"]["minimum_supported"] == 17
     assert _columns(db) == _design_results_columns()
     assert set(TRANSLATOR_COLUMNS) <= set(_columns(db))
