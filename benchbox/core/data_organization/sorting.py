@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import logging
 import os
-from collections.abc import Callable
+import tempfile
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.csv as csv
@@ -18,14 +19,16 @@ from benchbox.core.data_organization.config import (
     SortOrder,
 )
 from benchbox.utils.file_format import has_trailing_delimiter
-from benchbox.utils.format_converters.base import ArrowTypeMapper, ConversionOptions
-from benchbox.utils.format_converters.parquet_converter import ParquetConverter
+from benchbox.utils.format_converters.base import ArrowTypeMapper, normalize_schema_columns
 from benchbox.utils.native_datagen import ORGANIZED_PARQUET_WRITER, PARQUET_WRITER_METADATA_KEY
 
 logger = logging.getLogger(__name__)
 
 _TRAILING_DELIMITER_COLUMN = "__benchbox_trailing_delimiter__"
 _DEFAULT_MAX_IN_MEMORY_BYTES = 2 * 1024 * 1024 * 1024
+_POSITION_COLUMN = "__benchbox_position__"
+_SOURCE_BATCH_ROWS = 16_384
+_MAX_OPEN_GROUP_FILES = 64
 
 
 def _source_has_trailing_delimiter(source_files: list[Path], column_names: list[str]) -> bool:
@@ -39,13 +42,9 @@ class SortedParquetWriter:
         self,
         config: DataOrganizationConfig,
         schema_registry: dict[str, Any] | None = None,
-        source_options: ConversionOptions | None = None,
-        finish_table: Callable[[str, pa.Table], pa.Table] | None = None,
     ) -> None:
         self.config = config
         self.schema_registry = schema_registry or {}
-        self.source_options = source_options
-        self.finish_table = finish_table
 
     def write_sorted_parquet(
         self,
@@ -66,14 +65,31 @@ class SortedParquetWriter:
             source_files, bool(sort_columns or partition_columns or cluster_columns)
         )
         arrow_table = self._read_source_files(table_name, source_files)
-        if self.finish_table is not None:
-            arrow_table = self.finish_table(table_name, arrow_table)
+        arrow_table = self._reorder_table(
+            arrow_table, sort_columns, partition_columns, cluster_columns, clustering_method
+        )
+        return self._write_table(table_name, arrow_table, output_dir)
 
-        if sort_columns or partition_columns:
-            arrow_table = self._sort_table(arrow_table, sort_columns, partition_columns)
-        if cluster_columns:
-            arrow_table = self._cluster_table(arrow_table, cluster_columns, clustering_method)
+    def write_sorted_from_parquet(self, table_name: str, source: Path, output_dir: Path) -> Path:
+        sort_columns = self.config.get_sort_columns_for_table(table_name)
+        partition_columns = self.config.get_partition_columns_for_table(table_name)
+        cluster_columns = self.config.get_cluster_columns_for_table(table_name)
+        clustering_method = self.config.get_clustering_method_for_table(table_name)
+        if self.config.output_format != "parquet":
+            arrow_table = self._reorder_table(
+                pq.read_table(source), sort_columns, partition_columns, cluster_columns, clustering_method
+            )
+            return self._write_table(table_name, arrow_table, output_dir)
 
+        output_path = output_dir / f"{table_name}.parquet"
+        output_dir.mkdir(parents=True, exist_ok=True)
+        rows = self._write_reordered_parquet(
+            table_name, source, output_path, sort_columns, partition_columns, cluster_columns, clustering_method
+        )
+        self._log_written(output_path, rows)
+        return output_path
+
+    def _write_table(self, table_name: str, arrow_table: pa.Table, output_dir: Path) -> Path:
         output_path: Path
         if self.config.output_format == "delta":
             output_path = self._write_delta_table(table_name, arrow_table, output_dir)
@@ -81,24 +97,143 @@ class SortedParquetWriter:
             output_path = self._write_iceberg_table(table_name, arrow_table, output_dir)
         else:
             output_path = self._write_parquet_table(table_name, arrow_table, output_dir)
+        self._log_written(output_path, arrow_table.num_rows)
+        return output_path
 
-        row_count = arrow_table.num_rows
-        file_size = output_path.stat().st_size
+    def _log_written(self, output_path: Path, row_count: int) -> None:
         logger.info(
             "Wrote sorted %s output: %s (%s rows, %.1f MB)",
             self.config.output_format,
             output_path.name,
             f"{row_count:,}",
-            file_size / (1024 * 1024),
+            output_path.stat().st_size / (1024 * 1024),
         )
 
-        return output_path
+    def _reorder_table(
+        self,
+        table: pa.Table,
+        sort_columns: list[SortColumn],
+        partition_columns: list[str],
+        cluster_columns: list[str],
+        clustering_method: str,
+    ) -> pa.Table:
+        if sort_columns or partition_columns:
+            table = self._sort_table(table, sort_columns, partition_columns)
+        if cluster_columns:
+            table = self._cluster_table(table, cluster_columns, clustering_method)
+        return table
+
+    def _write_reordered_parquet(
+        self,
+        table_name: str,
+        source: Path,
+        output_path: Path,
+        sort_columns: list[SortColumn],
+        partition_columns: list[str],
+        cluster_columns: list[str],
+        clustering_method: str,
+    ) -> int:
+        parquet = pq.ParquetFile(source)
+        declared = (
+            {
+                column["name"]: column.get("nullable", True)
+                for column in normalize_schema_columns(self.schema_registry[table_name])
+            }
+            if table_name in self.schema_registry
+            else {}
+        )
+        schema = pa.schema(
+            [
+                pa.field(field.name, field.type, nullable=declared.get(field.name, field.nullable))
+                for field in parquet.schema_arrow
+            ],
+            metadata={PARQUET_WRITER_METADATA_KEY: ORGANIZED_PARQUET_WRITER.encode()},
+        )
+        rows = parquet.metadata.num_rows
+        group_rows = self.config.row_group_size
+        destinations = self._destination_positions(
+            parquet, sort_columns, partition_columns, cluster_columns, clustering_method
+        )
+        group_count = -(-rows // group_rows)
+        compression = {"snappy": "SNAPPY", "gzip": "GZIP", "zstd": "ZSTD", "none": None}.get(self.config.compression)
+        with (
+            tempfile.TemporaryDirectory(prefix=f".{output_path.stem}-", dir=output_path.parent) as scratch,
+            pq.ParquetWriter(
+                output_path, schema, compression=compression, use_dictionary=True, write_statistics=True
+            ) as writer,
+        ):
+            for first in range(0, group_count, _MAX_OPEN_GROUP_FILES):
+                span = range(first, min(first + _MAX_OPEN_GROUP_FILES, group_count))
+                self._scatter_groups(parquet, destinations, group_rows, span, Path(scratch))
+                for group in span:
+                    piece = self._read_group(Path(scratch) / f"{group}.arrow")
+                    writer.write_table(piece.cast(schema), row_group_size=group_rows)
+            if group_count == 0:
+                writer.write_table(parquet.schema_arrow.empty_table().cast(schema))
+        return rows
+
+    def _destination_positions(
+        self,
+        parquet: pq.ParquetFile,
+        sort_columns: list[SortColumn],
+        partition_columns: list[str],
+        cluster_columns: list[str],
+        clustering_method: str,
+    ) -> np.ndarray:
+        key_names = list(dict.fromkeys([*partition_columns, *(sc.name for sc in sort_columns), *cluster_columns]))
+        present = set(parquet.schema_arrow.names)
+        keys = parquet.read(columns=[name for name in key_names if name in present])
+        rows = keys.num_rows
+        keyed = keys.append_column(_POSITION_COLUMN, pa.array(np.arange(rows, dtype=np.uint64)))
+        keyed = self._reorder_table(keyed, sort_columns, partition_columns, cluster_columns, clustering_method)
+        return self._invert(keyed.column(_POSITION_COLUMN).to_numpy(), rows)
+
+    @staticmethod
+    def _invert(order: np.ndarray, rows: int) -> np.ndarray:
+        destinations = np.empty(rows, dtype=np.uint64)
+        destinations[order] = np.arange(rows, dtype=np.uint64)
+        return destinations
+
+    def _scatter_groups(
+        self, parquet: pq.ParquetFile, destinations: np.ndarray, group_rows: int, span: range, scratch: Path
+    ) -> None:
+        schema = parquet.schema_arrow.append(pa.field(_POSITION_COLUMN, pa.uint64()))
+        sinks = {group: pa.OSFile(str(scratch / f"{group}.arrow"), "wb") for group in span}
+        writers = {group: pa.ipc.new_stream(sinks[group], schema) for group in span}
+        try:
+            offset = 0
+            for batch in parquet.iter_batches(batch_size=_SOURCE_BATCH_ROWS):
+                positions = destinations[offset : offset + batch.num_rows]
+                offset += batch.num_rows
+                groups = positions // group_rows
+                in_span = (groups >= span.start) & (groups < span.stop)
+                if not in_span.any():
+                    continue
+                rows = np.flatnonzero(in_span)
+                rows = rows[np.argsort(groups[rows], kind="stable")]
+                table = (
+                    pa.Table.from_batches([batch])
+                    .take(pa.array(rows))
+                    .append_column(_POSITION_COLUMN, pa.array(positions[rows]))
+                )
+                present, starts = np.unique(groups[rows], return_index=True)
+                stops = [*starts[1:], len(rows)]
+                for group, start, stop in zip(present, starts, stops, strict=True):
+                    writers[int(group)].write_table(table.slice(int(start), int(stop - start)))
+        finally:
+            for group in span:
+                writers[group].close()
+                sinks[group].close()
+
+    @staticmethod
+    def _read_group(path: Path) -> pa.Table:
+        with pa.OSFile(str(path), "rb") as source:
+            table = pa.ipc.open_stream(source).read_all()
+        path.unlink()
+        ordered = table.take(pc.sort_indices(table, sort_keys=[(_POSITION_COLUMN, "ascending")]))
+        return ordered.drop([_POSITION_COLUMN])
 
     def _read_source_files(self, table_name: str, source_files: list[Path]) -> pa.Table:
-        if self.source_options is not None:
-            return ParquetConverter().read_tbl_files(
-                source_files, self.schema_registry[table_name], options=self.source_options
-            )
         column_names = self._get_column_names(table_name)
         columns = self.schema_registry.get(table_name, {}).get("columns", [])
         column_types = {
