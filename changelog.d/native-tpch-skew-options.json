@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "TPC-H Skew generates every preset (none, light, moderate, heavy, extreme, realistic) and custom skew configurations, including the seed, with benchbox-datagen; `--datagen-backend native` no longer rejects them. Data for non-moderate configurations differs from earlier legacy-generated data."
+    }
+  ]
+}
