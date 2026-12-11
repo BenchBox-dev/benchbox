@@ -10,8 +10,6 @@ from pathlib import Path
 
 import pytest
 
-from tests.utilities.git_objects import ensure_commit
-
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
@@ -38,7 +36,34 @@ _ALLOW_MISSING_REF = os.environ.get("BENCHBOX_ALLOW_MISSING_PUBLISHED_REF") == "
 
 
 def _recorded_source_available() -> bool:
-    return bool(COMMIT_SHA_RE.match(RECORDED_SOURCE)) and ensure_commit(REPO_ROOT, RECORDED_SOURCE)
+    if not COMMIT_SHA_RE.match(RECORDED_SOURCE):
+        return False
+    try:
+        subprocess.run(
+            ["git", "cat-file", "-e", RECORDED_SOURCE],
+            cwd=REPO_ROOT,
+            check=True,
+            capture_output=True,
+        )
+        return True
+    except subprocess.CalledProcessError:
+        try:
+            subprocess.run(
+                ["git", "fetch", "--no-tags", "origin", "develop:refs/remotes/origin/develop"],
+                cwd=REPO_ROOT,
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            subprocess.run(
+                ["git", "cat-file", "-e", RECORDED_SOURCE],
+                cwd=REPO_ROOT,
+                check=True,
+                capture_output=True,
+            )
+            return True
+        except (subprocess.CalledProcessError, FileNotFoundError):
+            return False
 
 
 REF_AVAILABLE = _recorded_source_available()

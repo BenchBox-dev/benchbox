@@ -50,7 +50,7 @@ Checkouts are classified into four classes based on their actual git requirement
 | `ci.yml` | `correctness-gate` | T | 0 | 1 | Same as trunk correctness-gate. |
 | `comment-policy-nightly.yml` | `scan` | T | 0 | 1 | Runs `scripts/run_comment_policy.py --full` which compares HEAD against HEAD. |
 | `nightly-v2.yml` | `drift` | T | 0 | 1 | Scans the develop checkout; no extra fetch. |
-| `ci.yml` | `code-test` | T (blocked) | 0 | 1 (after test fix) | Fast tier; blocked by `test_check_corpus_bijection` needing recorded commit object. |
+| `ci.yml` | `code-test` | T (blocked) | 0 | 1 (after test fix) | Fast tier; the corpus bijection tests that need the recorded commit are now medium tier, so a shallow checkout needs a fresh audit of the remaining fast tests. |
 | `trunk.yml` | `fast` | T (blocked) | 0 | 1 (after test fix) | Fast tier; same dependency as code-test. |
 | `ci.yml` | `medium-collect` | T (blocked) | 0 | 1 (after test fix) | Pytest collection; blocked by `test_ledger_seed` import-time fetch. |
 | `trunk.yml` | `medium-collect` | T (blocked) | 0 | 1 (after test fix) | Same as ci.yml medium-collect. |
@@ -95,14 +95,14 @@ Audit of the test suite identified three test modules with hidden git history de
      if fetched at depth 1, `git merge-base` finds no common ancestor and fails.
    - **Remediation:** Accept `BENCHBOX_BASE_REF` or skip explicitly with a documented reason when running in a shallow environment without base ancestry.
 
-3. **`tests/unit/scripts/publication/test_ledger_seed.py`**
-   - **Behavior:** At module import time, checks that `RECORDED_SOURCE` (from `publication/ledger-seed.json`) is present
-     and, if not, fetches that one commit with `ensure_commit` (`tests/utilities/git_objects.py`): `--depth=1` in a
-     shallow clone, a plain fetch of the commit otherwise.
-   - **Remaining cost:** The fetch still runs at collection time when the commit is absent, but it fetches one commit,
-     not a branch history.
+3. **`tests/unit/scripts/publication/test_ledger_seed.py:38-70`**
+   - **Behavior:** At module import time, runs `git cat-file -e RECORDED_SOURCE` (from `publication/ledger-seed.json`).
+     If the commit is missing, it fetches `develop` and checks again; in a shallow clone that fetch does not reach an
+     older recorded commit, so the module's recorded-source tests skip.
+   - **Remediation:** Guard the import-time fetch so it does not run during test collection, or pre-fetch only the specific recorded commit object.
 
 4. **`tests/unit/scripts/publication/test_check_corpus_bijection.py`**
-   - **Behavior:** Marked `fast`; runs `git ls-tree` and `git show` on `RECORDED_SOURCE`. Its `recorded_source` fixture
-     fetches that commit with `ensure_commit` and fails the test if it cannot, so a shallow checkout such as the nightly
-     Windows job no longer depends on another module having fetched it.
+   - **Behavior:** The two tests that read `RECORDED_SOURCE` with `git ls-tree` and `git show` carry the `medium`
+     marker; their fixture fails with a clear message when the commit is not in the checkout. Medium tests run only in
+     full-history jobs, so shallow fast-tier jobs such as the nightly Windows run never collect them. The module's other
+     tests are `fast` and need only the checked-out tree.
