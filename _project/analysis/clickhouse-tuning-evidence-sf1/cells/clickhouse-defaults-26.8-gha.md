@@ -44,6 +44,24 @@ Single executions on the notuning arm after the timed rounds, 26.8.46.6:
 The query joins 14 tables, above the default limit of 10. `EXPLAIN PLAN actions = 1`
 at limits 10 and 0 is in `datavault-q5-plans/`.
 
+## UAT cells at the gate limits
+
+`make uat-cell ... SCALE=1 TIMEOUT_S=1200` with the harness join table empty.
+measurement.yml cell `clickhouse-uat-cells`, run 48820880087, commit
+215d786ca3462d59ca1be9a3bebb8ff11fd5b731. Server: ClickHouse 26.8.46.6 under
+12g, 0 OOM kills. Same runner shape as above.
+
+| Platform | Benchmark | Status | Wall time |
+|---|---|---|---|
+| clickhouse-server | datavault | passed | 468.6 s |
+| clickhouse-server | tpch | passed | 25.5 s |
+| clickhouse-server | tpchavoc | passed | 464.5 s |
+| clickhouse-local | tpchavoc | passed | 283.2 s |
+| clickhouse-local | tpch | passed | 31.3 s |
+
+Data Vault SF1 fits the 1200 s cell limit at defaults, so no runtime-envelope
+prune is needed.
+
 ## Files
 
 - `datavault-sf1-26.8-defaults-gha-summary.md`: harness summary for Data Vault Q5 and Q21.
