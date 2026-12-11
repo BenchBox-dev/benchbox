@@ -14,7 +14,9 @@
       "from_item": "migrate-ledger-seed-source-to-develop-20261208",
       "id": 1,
       "reason": "The latest seed receipt (#4923) recorded a published-results ledger source, which is not reachable from develop, so only the next develop-sourced seed PR can show a passing replay.",
-      "resolution": "open",
+      "resolution": "promoted",
+      "resolved_at": "2026-12-11T01:42:02Z",
+      "resolved_item": "migrate-ledger-seed-source-to-develop-20261208-deferral-1",
       "summary": "Confirm the first seed PR cut against develop passes Verify seed intake (replay under the develop accepted ref)"
     }
   ],
@@ -81,6 +83,14 @@
       "client": "omp-coding-agent",
       "op": "defer",
       "op_id": "b47c2494ab8798376152c384ee11ce86",
+      "session_id": "400bc13619b94bccb4209c9619b5e36b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d9c386da8029fefd5d80b0fd",
+      "at": "2026-12-11T01:42:04Z",
+      "client": "omp-coding-agent",
+      "op": "promote",
+      "op_id": "3c3a123133d8b2a60c97676b0ac2d24b",
       "session_id": "400bc13619b94bccb4209c9619b5e36b"
     }
   ]

@@ -46813,6 +46813,13 @@
       "status": "active",
       "title": "Move the publication ledger and seed source of truth from published-results to develop"
     },
+    "migrate-ledger-seed-source-to-develop-20261208-deferral-1": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Confirm the first seed PR cut against develop passes Verify seed intake"
+    },
     "migrate-local-sql-rewrites-into-sqlglot-fork-20261120": {
       "claim": null,
       "needs": [
