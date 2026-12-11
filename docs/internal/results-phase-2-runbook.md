@@ -41,9 +41,12 @@ runs only for fork PRs, so a same-repository PR gets the `ci.yml` corpus checks
 instead: inventory, rule data, compliance snapshot, `results-data/validate_corpus.py`,
 and `scripts/validate_submission.py` over the PR's corpus diff, which refuses
 symlinks, executable, hidden or non-data files under `results-data/bundles/` and a
-deleted primary bundle whose same-stem companion remains. Its reviewer confirms by
-hand that every added primary bundle has its `.manifest.json` and that no file
-outside `results-data/` changes in a data-only PR.
+deleted primary bundle whose same-stem companion remains and a newly added primary
+bundle without its same-stem `.manifest.json`. That manifest requirement applies to
+every PR into `develop`, seed PRs included, and to added bundles only: existing
+bundles without a manifest stay as accepted and are not backfilled. Fork submissions
+additionally pass `Validate Submission` with `--require-manifest`. A reviewer still
+confirms that no file outside `results-data/` changes in a data-only PR.
 
 #### Public deletion / privacy takedown (intentional path removal)
 
