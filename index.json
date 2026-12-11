@@ -43183,10 +43183,15 @@
       "title": "Correct the allow_insecure_gateway help text: it skips only OCSP revocation checks"
     },
     "gateway-own-tokens-datagen-sqlglot-20261211": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-12T18:01:08Z",
+        "generation": "a32db6d978724768a5ac73c12a98616b",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1b1a98ae0e45d278774b61ee"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Give datagen and sqlglot their own review gateway client tokens"
     },
     "gateway-probe-served-providers-20261117": {
