@@ -19408,7 +19408,7 @@
       "final_pr_history": [],
       "integrated_members": {},
       "integration_branch": "feat/tpcdi-platforms-1",
-      "integration_head": "473548693ccac5b625df1ee9e1f788ab91378f08",
+      "integration_head": "a9154a632898e680f1a81f6f66cfa8e2fd6c1583",
       "integration_log": [
         {
           "at": "2026-12-05T19:29:26Z",
@@ -20989,6 +20989,44 @@
           "op_id": "4abdfda37cd6471d8f5eda31593b08c5",
           "previous_head": "1ea77af8489ea9dce70935b9c4ac92cd71691c42",
           "seq": 4
+        },
+        {
+          "at": "2026-12-11T08:24:16Z",
+          "changed_files": [
+            "benchbox/core/amplab/generator.py",
+            "benchbox/core/clickbench/generator.py",
+            "benchbox/core/coffeeshop/generator.py",
+            "benchbox/core/data_organization/sorting.py",
+            "benchbox/core/h2odb/generator.py",
+            "benchbox/core/joinorder_synthetic/generator.py",
+            "benchbox/core/native_organization.py",
+            "benchbox/core/results/tpcdi_audit.py",
+            "benchbox/core/runner/conversion.py",
+            "benchbox/core/ssb/benchmark.py",
+            "benchbox/core/ssb/generator.py",
+            "benchbox/core/tpcds/generator/manager.py",
+            "benchbox/core/tpch/generator.py",
+            "benchbox/core/tpch_skew/benchmark.py",
+            "benchbox/core/tpch_skew/generator.py",
+            "benchbox/core/tsbs_devops/benchmark.py",
+            "benchbox/core/tsbs_devops/generator.py",
+            "benchbox/core/vector_search/generator.py",
+            "benchbox/utils/datagen_backend.py",
+            "benchbox/utils/format_converters/iceberg_converter.py",
+            "benchbox/utils/native_datagen.py",
+            "changelog.d/native-organization-all-benchmarks.json",
+            "changelog.d/tpcdi-bundle-view-platform.json",
+            "docs/internal/adr/adr-benchbox-datagen.md",
+            "tests/unit/core/data_organization/test_sorting.py",
+            "tests/unit/core/results/test_tpcdi_evidence_rule.py",
+            "tests/unit/utils/test_native_organization_all_benchmarks.py"
+          ],
+          "head": "a9154a632898e680f1a81f6f66cfa8e2fd6c1583",
+          "kind": "develop-merge",
+          "merged_parent": "7a9d94d9877cc5122d3567f04943006ce32dbe1e",
+          "op_id": "fb1f39f4617f46feb512021c7e8844dd",
+          "previous_head": "473548693ccac5b625df1ee9e1f788ab91378f08",
+          "seq": 5
         }
       ],
       "integration_worktree": "/Users/joe/Developer/worktrees/BenchBox.wt-tpcdi-platforms-1",
