@@ -55,6 +55,8 @@ ENVIRONMENTS = list(_GENERATOR_SPECS["environments"])
 
 
 class TSBSDevOpsDataGenerator(NativeDatagenMixin, CompressionMixin, VerbosityMixin):
+    native_options_in_identity = True
+
     def __init__(
         self,
         scale_factor: float = 1.0,
@@ -195,7 +197,6 @@ class TSBSDevOpsDataGenerator(NativeDatagenMixin, CompressionMixin, VerbosityMix
             all_tables=TABLE_ORDER,
             expected_rows=expected_rows,
             options=self.native_options,
-            identity_options=self.native_options,
             seed=self.seed,
             entry_metadata={
                 "csv_delimiter": ",",

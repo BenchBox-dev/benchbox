@@ -168,6 +168,8 @@ class DatagenBackendBinding:
 
 
 class NativeDatagenMixin(DatagenBackendBinding):
+    native_options_in_identity = False
+
     def require_native_compatible_options(self) -> None:
         if self.should_use_compression():
             raise DatagenBackendError(
@@ -304,7 +306,6 @@ def generate_native_benchmark_tables(
     expected_rows: Mapping[str, int],
     tables: Collection[str] | None = None,
     options: Mapping[str, bool | float | int | str] | None = None,
-    identity_options: Mapping[str, bool | float | int | str] | None = None,
     entry_metadata: Mapping[str, Any] | None = None,
     seed: int | None = None,
 ) -> dict[str, Path]:
@@ -315,7 +316,10 @@ def generate_native_benchmark_tables(
             "remove the table selection or pass --datagen-backend legacy."
         )
     generation = write_native_tables(benchmark, generator.scale_factor, output_dir, options=options, seed=seed)
-    identity_configuration = {**({"seed": seed} if seed is not None else {}), **(identity_options or {})}
+    identity_configuration = {
+        **({"seed": seed} if seed is not None else {}),
+        **((options or {}) if generator.native_options_in_identity else {}),
+    }
     manifest = DataGenerationManifest(
         output_dir=output_dir,
         benchmark=benchmark,
