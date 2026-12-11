@@ -4,7 +4,8 @@
     "With no option given, no SET max_threads is issued; max_memory_usage stays 8GB and max_execution_time stays 300",
     "make platform-manifest-check, focused unit tests (-n 0), make comment-policy-check and make pr-preflight pass; changelog.d fragment present",
     "PR merged after hosted benchbox-review succeeds on the final head",
-    "Guardrails held: no memory limit or timeout raised"
+    "Guardrails held: no memory limit or timeout raised",
+    "Before merge, dispatched clickhouse-server and clickhouse-local UAT shards on the PR head pass; the change in ClickHouse cell wall times is recorded on this item"
   ],
   "description": "Owner decision 2026-12-11: stop setting max_threads, so ClickHouse uses its own thread count (as BenchBox already does for DuckDB), and make it a platform option. Keep max_memory_usage 8GB and max_execution_time 300 s as the documented budget, and make both platform options.\n\nToday max_threads is hard-coded to 8 on server and 4 locally (benchbox/platforms/clickhouse/setup.py:30,51; tuning.py:89). setup.py reads all three from config, but they are not registered platform options (benchbox/platforms/__init__.py) and clickhouse/metadata.py from_config does not forward them, so --platform-option rejects them.\n\nChange: register the three options for clickhouse-server and clickhouse-local, forward them in from_config, and issue SET max_threads only when the user gives one. Changelog Changed fragment: ClickHouse timings change because thread count now follows the server default.",
   "sessions": [
@@ -14,6 +15,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "19988da2ecbd372376f710eb65b0ec2e",
+      "session_id": "bb4225bcb1ad4a3e98f7e1626dfd4c03"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c76a2e5d1341e3b4b8217b58",
+      "at": "2026-12-11T14:57:37Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "cfdbb376f3fa7c76b057d7c58f17abc5",
       "session_id": "bb4225bcb1ad4a3e98f7e1626dfd4c03"
     }
   ]
