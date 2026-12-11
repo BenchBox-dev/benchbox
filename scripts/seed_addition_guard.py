@@ -41,7 +41,7 @@ COMPANION_SUFFIXES = (".plans.json", ".tuning.json", MANIFEST_SUFFIX, ".override
 SUBMISSION_MANIFEST = "submission-manifest.json"
 PRODUCERS = ("ci", "manual")
 CI_PRODUCER = "ci"
-UNREAD_RESULT_SOURCES = ("internal", "community")
+UNREAD_RESULT_SOURCES = ("internal", "community", "vendor")
 STAMPED_VALUES = {"funding": "unspecified", "submitted_by": "maintainer", "manifest_version": "1.0"}
 STAMPED_MANIFEST_KEYS = frozenset(
     {
