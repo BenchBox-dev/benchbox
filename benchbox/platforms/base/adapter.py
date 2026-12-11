@@ -341,6 +341,10 @@ class PlatformAdapter(
             qualified = key if key.startswith("spark.") else f"spark.{key}"
             ledger.record_dropped(f"spark_session_config:{qualified}", reason)
 
+    def _drop_unhandled_session_maps(self, tuning_config: Any) -> None:
+        self._drop_unhandled_spark_session_config(tuning_config)
+        self._drop_unhandled_clickhouse_settings(tuning_config)
+
     handles_clickhouse_settings: bool = False
 
     def _drop_unhandled_clickhouse_settings(self, tuning_config: Any) -> None:
@@ -715,8 +719,7 @@ class PlatformAdapter(
 
             benchmark_type = run_config.get("benchmark_type", "olap")
             self.configure_for_benchmark(self._session_recording_connection(connection), benchmark_type)
-            self._drop_unhandled_spark_session_config(effective_tuning_config)
-            self._drop_unhandled_clickhouse_settings(effective_tuning_config)
+            self._drop_unhandled_session_maps(effective_tuning_config)
             self.capture_effective_session_config(connection, "after_configuration")
 
             statistics_phase = None
