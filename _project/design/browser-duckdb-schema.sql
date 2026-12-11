@@ -29,6 +29,11 @@ CREATE TABLE IF NOT EXISTS result_resource_settings (
     memory_limit_note     VARCHAR
 );
 
+CREATE TABLE IF NOT EXISTS result_producer (
+    result_id  VARCHAR PRIMARY KEY,
+    producer   VARCHAR NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS result_phase_durations (
     result_id        VARCHAR NOT NULL,
     phase            VARCHAR NOT NULL,
