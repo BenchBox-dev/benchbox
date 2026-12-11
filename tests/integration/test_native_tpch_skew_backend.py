@@ -12,8 +12,8 @@ from click.testing import CliRunner
 from benchbox import TPCHSkew
 from benchbox.cli.main import cli
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
-from benchbox.core.tpch_skew.skew_config import SkewConfiguration
-from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, DatagenBackendError
+from benchbox.core.tpch_skew.skew_config import AttributeSkewConfig, SkewConfiguration
+from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
 
 if os.environ.get("BENCHBOX_REQUIRE_NATIVE_DATAGEN") == "1":
@@ -137,17 +137,87 @@ def test_api_does_not_reuse_incompatible_backend_data(tmp_path: Path) -> None:
     assert rebuilt["data_generation_identity_hash"] == legacy_manifest["data_generation_identity_hash"]
 
 
-@pytest.mark.parametrize(
-    "options",
-    [{"skew_preset": preset} for preset in ("none", "light", "heavy", "extreme", "realistic")]
-    + [{"skew_config": SkewConfiguration()}],
-)
-def test_api_rejects_legacy_only_options_on_native(options: dict, tmp_path: Path) -> None:
-    with pytest.raises(DatagenBackendError, match="only the unmodified moderate preset.*--datagen-backend legacy"):
-        TPCHSkew(scale_factor=0.01, output_dir=tmp_path, datagen_backend="native", **options)
-    benchmark = TPCHSkew(scale_factor=0.01, output_dir=tmp_path, **options)
-    with pytest.raises(DatagenBackendError, match="only the unmodified moderate preset"):
-        benchmark.generate_data()
+def _delimited_digest(directory: Path) -> str:
+    digest = hashlib.sha256()
+    for table in TABLES:
+        digest.update((directory / f"{table}.tbl").read_bytes())
+    return digest.hexdigest()
+
+
+@pytest.mark.parametrize("preset", ("none", "light", "moderate", "heavy", "extreme", "realistic"))
+def test_api_native_preset_matches_library_preset(preset: str, tmp_path: Path) -> None:
+    benchmark = TPCHSkew(
+        scale_factor=0.01, output_dir=tmp_path / "benchbox", skew_preset=preset, datagen_backend="native"
+    )
+    benchmark.generate_data()
+    manifest = json.loads((tmp_path / "benchbox" / MANIFEST_FILENAME).read_text(encoding="utf-8"))
+    assert manifest["generator_backend"] == NATIVE_BACKEND_NAME
+    assert manifest["native_options"] == benchmark.skew_config.native_options()
+    assert benchmark.manifest_matches_datagen_identity(manifest)
+    benchbox_datagen.write_tables("tpch_skew", 0.01, tmp_path / "library", format="tbl", options={"preset": preset})
+    library = {path.stem: path.read_bytes() for path in (tmp_path / "library").iterdir()}
+    for table in TABLES:
+        assert (tmp_path / "benchbox" / f"{table}.tbl").read_bytes() == library[table], table
+
+
+def test_api_native_presets_produce_distinct_data(tmp_path: Path) -> None:
+    digests = set()
+    for preset in ("none", "light", "moderate", "heavy", "extreme", "realistic"):
+        TPCHSkew(
+            scale_factor=0.01, output_dir=tmp_path / preset, skew_preset=preset, datagen_backend="native"
+        ).generate_data()
+        digests.add(_delimited_digest(tmp_path / preset))
+    assert len(digests) == 6
+
+
+def _custom_config(seed: int) -> SkewConfiguration:
+    return SkewConfiguration(
+        skew_factor=0.75,
+        distribution_type="normal",
+        attribute_skew=AttributeSkewConfig(customer_nation_skew=0.8, shipmode_skew=0.6),
+        seed=seed,
+    )
+
+
+def test_api_native_custom_config_and_seed(tmp_path: Path) -> None:
+    config = _custom_config(7)
+    benchmark = TPCHSkew(
+        scale_factor=0.01, output_dir=tmp_path / "custom", skew_config=config, datagen_backend="native"
+    )
+    benchmark.generate_data()
+    manifest = json.loads((tmp_path / "custom" / MANIFEST_FILENAME).read_text(encoding="utf-8"))
+    assert manifest["generator_backend"] == NATIVE_BACKEND_NAME
+    assert manifest["skew_configuration"] == config.datagen_identity()
+    assert manifest["native_options"]["distribution_type"] == "normal"
+    assert manifest["native_options"]["customer_nation_skew"] == 0.8
+    assert manifest["native_seed"] == 7
+    assert benchmark.manifest_matches_datagen_identity(manifest)
+    TPCHSkew(
+        scale_factor=0.01, output_dir=tmp_path / "reseeded", skew_config=_custom_config(8), datagen_backend="native"
+    ).generate_data()
+    assert _delimited_digest(tmp_path / "custom") != _delimited_digest(tmp_path / "reseeded")
+
+
+def test_api_native_changed_config_regenerates_cached_data(tmp_path: Path) -> None:
+    TPCHSkew(scale_factor=0.01, output_dir=tmp_path, skew_preset="light", datagen_backend="native").generate_data()
+    light = _delimited_digest(tmp_path)
+    TPCHSkew(scale_factor=0.01, output_dir=tmp_path, skew_preset="heavy", datagen_backend="native").generate_data()
+    assert _delimited_digest(tmp_path) != light
+
+
+def test_api_native_parquet_conversion_keeps_skew_options(tmp_path: Path) -> None:
+    benchmark = TPCHSkew(scale_factor=0.01, output_dir=tmp_path, skew_preset="heavy", datagen_backend="native")
+    benchmark.generate_data()
+    FormatConversionOrchestrator().convert_benchmark_tables(
+        tmp_path / MANIFEST_FILENAME, tmp_path, "parquet", benchmark.get_schema()
+    )
+    benchbox_datagen.write_tables(
+        "tpch_skew", 0.01, tmp_path / "library", format="parquet", compression="none", options={"preset": "heavy"}
+    )
+    for table in TABLES:
+        assert pq.read_table(tmp_path / f"{table}.parquet").equals(
+            pq.read_table(tmp_path / "library" / f"{table}.parquet")
+        )
 
 
 def test_api_legacy_generates_custom_skew(tmp_path: Path) -> None:
@@ -175,10 +245,11 @@ def test_cli_default_and_legacy_use_separate_caches(tmp_path: Path, monkeypatch:
 
     run_args = ["run", *args, "--phases", "generate", "--non-interactive", "--benchmark-option", "skew_preset=heavy"]
     for backend_args in ([], ["--datagen-backend", "native"]):
-        rejected = runner.invoke(cli, [*run_args, *backend_args], catch_exceptions=False)
-        assert rejected.exit_code != 0, rejected.output
-        assert "only the unmodified moderate preset" in " ".join(rejected.output.split())
-        assert "--datagen-backend legacy" in rejected.output
+        accepted = runner.invoke(cli, [*run_args, *backend_args], catch_exceptions=False)
+        assert accepted.exit_code == 0, accepted.output
+        native_recorded = json.loads(native.read_text(encoding="utf-8"))
+        assert native_recorded["generator_backend"] == NATIVE_BACKEND_NAME
+        assert native_recorded["skew_configuration"]["skew_factor"] == 0.8
 
     legacy = runner.invoke(cli, [*run_args, "--datagen-backend", "legacy"], catch_exceptions=False)
     assert legacy.exit_code == 0, legacy.output
@@ -186,4 +257,3 @@ def test_cli_default_and_legacy_use_separate_caches(tmp_path: Path, monkeypatch:
     recorded = json.loads(legacy_manifest.read_text(encoding="utf-8"))
     assert recorded.get("generator_backend", "legacy") == "legacy"
     assert recorded["skew_configuration"]["skew_factor"] == 0.8
-    _assert_output(native.parent, 0.01, "tbl")

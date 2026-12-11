@@ -99,3 +99,19 @@ def test_measurement_job_reports_all_samples_and_checks_the_final_companion() ->
     assert "--wall-seconds-off" in measure and "--wall-seconds-on" in measure
     assert "wall-off-$sample.txt" in measure and "wall-on-$sample.txt" in measure
     assert '--results-dir "$MEASURE_DIR/on-3/results"' in measure
+
+
+def test_scheduled_seed_captures_power_plans_only_on_the_measured_sf1_duckdb_cells() -> None:
+    job = _workflow()["jobs"]["generate-seed-corpus"]
+    captured = {
+        (c["benchmark"], c["platform"], c["scale_factor"])
+        for c in job["strategy"]["matrix"]["include"]
+        if c.get("plan_capture") == "power"
+    }
+    assert captured == {("tpch", "duckdb", "1.0"), ("tpcds", "duckdb", "1")}
+    assert all(c["official"] for c in job["strategy"]["matrix"]["include"] if c.get("plan_capture"))
+    run = next(s for s in job["steps"] if s.get("name") == "Run benchmark")["run"]
+    assert '[ "${{ matrix.plan_capture }}" = "power" ]' in run
+    assert "--capture-plans --no-analyze-plans --plan-config scope:power" in run
+    official_branch = run.index("--official")
+    assert official_branch < run.index("--plan-config scope:power") < run.index("else")

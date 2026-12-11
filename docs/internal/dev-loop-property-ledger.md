@@ -167,7 +167,7 @@ with maintainer and release-manager escalation as described in
 | `release-v2.yml` `probe report` job | product-safety | Last job of every probe run: sets the `release-v2 probe` commit status once all three recorded variant runs have finished their substantive jobs, success only if no substantive job failed, was cancelled or timed out, otherwise failure naming each failing variant and job; leaves the status alone while any substantive job is unfinished and when it is already `success` or `failure` |
 | `release-canary.yml` | product-safety | Release canary protection, ruleset drift checks, and PyPI latest installability (daily at 22:00 UTC) |
 | `seed-corpus.yml` | product-safety | Corpus seeding |
-| `seed-intake-handoff.yml` | product-safety | Request review only for a completed seed verification with a current receipt |
+| `seed-intake-handoff.yml` | product-safety | Request review only when results-data succeeded on the current head of an add-only data PR |
 | `verify-seed-intake.yml` | product-safety | Verify scheduled seed additions against producer artifacts and regenerate corpus metadata |
 | `site-inputs.yml` | product-safety | Versioned site-inputs bundle build, attestation, artifact upload and site dispatch |
 | `soundness-merge-digest.yml` | product-safety | Post-merge soundness review digest |

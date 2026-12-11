@@ -480,8 +480,8 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      `native-datagen-parity` job covers each consumer on the shipped default
      with a data-identity and query-parity test per consumer.
    - **Unsupported options on `native`:** Options not implemented by
-     `benchbox-datagen` — including the TSBS DevOps `start_time` override, Vector Search
-     dimensions above 65,536, and non-moderate or custom `tpch_skew` configurations —
+     `benchbox-datagen` — including the TSBS DevOps `start_time` override and Vector Search
+     dimensions above 65,536 —
      are rejected on `native` with an actionable error and remain supported on
      explicit `--datagen-backend legacy` with no automatic backend switch.
    - **Official TPC-H and TPC-DS runs (`--official`):** Official runs use
@@ -553,8 +553,9 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      cap, uses a constant-memory sampler, preserves the legacy floating-point
      rank-to-key projection, applies only a narrow supplier-bridge repair, and
      rejects linked-table requests that cannot produce four distinct suppliers.
-     Non-moderate or custom `tpch_skew` configurations are rejected on `native`
-     and preserved on explicit `--datagen-backend legacy` (decision 4).
+     Every preset and custom `tpch_skew` configuration generates on `native`:
+     BenchBox passes the complete skew configuration and its seed to the
+     library and records them as `native_options` and `native_seed`.
 7. **Retire the generators after validation, and keep everything the library reads.**
    Keep existing generators available during the library buildout. Retire
    each group when its own requirements are met:
