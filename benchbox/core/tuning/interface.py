@@ -900,8 +900,23 @@ def _canonicalize_spark_config(raw: Any, allow_unknown_keys: bool = False) -> di
 
 _CLICKHOUSE_SETTING_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _CLICKHOUSE_HARNESS_CACHE_SETTINGS = frozenset(
-    {"use_query_cache", "enable_reads_from_query_cache", "enable_writes_to_query_cache"}
+    {"use_query_cache", "enable_reads_from_query_cache", "enable_writes_to_query_cache", "use_uncompressed_cache"}
 )
+_CLICKHOUSE_RESULT_SETTINGS = frozenset(
+    {
+        "join_use_nulls",
+        "joined_subquery_requires_alias",
+        "transform_null_in",
+        "join_default_strictness",
+        "cast_keep_nullable",
+        "allow_experimental_correlated_subqueries",
+        "max_result_rows",
+        "max_result_bytes",
+        "result_overflow_mode",
+        "readonly",
+    }
+)
+_CLICKHOUSE_BUDGET_SETTINGS = frozenset({"max_memory_usage", "max_execution_time"})
 
 
 def clickhouse_benchmark_key(benchmark: object) -> str:
@@ -922,10 +937,21 @@ def _canonicalize_clickhouse_settings(raw: Any, label: str) -> dict[str, str | i
         if not isinstance(key, str) or not _CLICKHOUSE_SETTING_NAME.fullmatch(key.strip()):
             raise ValueError(f"Invalid '{label}' map: '{key}' is not a ClickHouse setting name")
         name = key.strip()
-        if name.lower() in _CLICKHOUSE_HARNESS_CACHE_SETTINGS:
+        lowered = name.lower()
+        if lowered in _CLICKHOUSE_HARNESS_CACHE_SETTINGS:
             raise ValueError(
-                f"Invalid '{label}' map: '{name}' is a result-cache control that BenchBox sets so cached results "
+                f"Invalid '{label}' map: '{name}' is a cache control that BenchBox sets so cached results "
                 "never enter timings, and a tuning file cannot change it"
+            )
+        if lowered in _CLICKHOUSE_RESULT_SETTINGS:
+            raise ValueError(
+                f"Invalid '{label}' map: '{name}' changes query results or the SQL BenchBox accepts, so BenchBox "
+                "sets it and a tuning file cannot change it"
+            )
+        if lowered in _CLICKHOUSE_BUDGET_SETTINGS:
+            raise ValueError(
+                f"Invalid '{label}' map: '{name}' is part of the run budget; set it with "
+                f"--platform-option {lowered}=VALUE instead"
             )
         if name in canonical:
             raise ValueError(f"Invalid '{label}' map: duplicate setting '{name}'")

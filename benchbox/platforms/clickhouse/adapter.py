@@ -41,6 +41,7 @@ class ClickHouseAdapter(
     PlatformAdapter,
 ):
     plan_capture_phase_eligible = True
+    handles_clickhouse_settings = True
 
     driver_isolation_capability = DriverIsolationCapability.NOT_FEASIBLE
 

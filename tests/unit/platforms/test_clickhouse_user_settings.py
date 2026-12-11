@@ -61,7 +61,9 @@ def _executed_tuning(adapter: ClickHouseAdapter) -> list[str]:
 def test_session_settings_are_executed_and_recorded_as_tuning(deployment_mode):
     adapter = _adapter(
         deployment_mode,
-        _config(clickhouse_settings={"join_algorithm": "grace_hash", "max_threads": 2, "join_use_nulls": False}),
+        _config(
+            clickhouse_settings={"join_algorithm": "grace_hash", "max_threads": 2, "optimize_read_in_order": False}
+        ),
     )
 
     statements = _configure(adapter)
@@ -69,9 +71,9 @@ def test_session_settings_are_executed_and_recorded_as_tuning(deployment_mode):
     assert "SET join_algorithm = 'grace_hash'" in statements
     assert "SET max_threads = 2" in statements
     assert statements.index("SET max_threads = 2") > statements.index("SET join_use_nulls = 1")
-    assert "SET join_use_nulls = 0" in statements
+    assert "SET optimize_read_in_order = 0" in statements
     recorded = {entry.statement: entry for entry in adapter._applied_tuning_ledger.statements}
-    for statement in ("SET join_algorithm = 'grace_hash'", "SET max_threads = 2", "SET join_use_nulls = 0"):
+    for statement in ("SET join_algorithm = 'grace_hash'", "SET max_threads = 2", "SET optimize_read_in_order = 0"):
         assert recorded[statement].status == EXECUTED
         assert recorded[statement].mechanism == SESSION_CONFIG_MECHANISM
         assert statement in _executed_tuning(adapter)
