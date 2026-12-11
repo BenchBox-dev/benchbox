@@ -5,12 +5,17 @@
 from __future__ import annotations
 
 import csv
+import tempfile
 from pathlib import Path
 from typing import Union
 
 import numpy as np
+import pyarrow as pa
+import pyarrow.parquet as pq
 
 from benchbox.core.manifest_utils import write_delimited_manifest
+from benchbox.core.native_organization import NativeOrganizationMixin
+from benchbox.core.vector_search.schema import TABLES as SCHEMA_TABLES
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.datagen_backend import NATIVE_MAX_VECTOR_DIMENSIONS, DatagenBackendError
@@ -18,6 +23,7 @@ from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
     generate_native_benchmark_tables,
     native_generation_applies,
+    write_native_tables,
 )
 
 try:
@@ -50,7 +56,9 @@ def _array_to_csv(arr: np.ndarray) -> str:
     return f"[{vals}]"
 
 
-class VectorSearchDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin):
+class VectorSearchDataGenerator(
+    NativeOrganizationMixin, NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin
+):
     def __init__(
         self,
         scale_factor: float = 1.0,
@@ -102,13 +110,31 @@ class VectorSearchDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStora
             )
         super().require_native_compatible_options()
 
+    def _organize_native_tables(self, output_dir, generation, schemas, source_options):
+        with tempfile.TemporaryDirectory(prefix="vector_search_parquet_") as library_dir:
+            library = write_native_tables(
+                "vector_search",
+                self.scale_factor,
+                Path(library_dir),
+                table_format="parquet",
+                options={"dimensions": self.dimensions},
+            )
+            self._library_tables = {table: pq.read_table(file.path) for table, file in library.files.items()}
+            try:
+                return super()._organize_native_tables(output_dir, generation, schemas, source_options)
+            finally:
+                self._library_tables = {}
+
+    def _finish_native_table(self, table_name: str, table: pa.Table) -> pa.Table:
+        return self._library_tables[table_name]
+
     def _generate_native(self, output_dir: Path, tables: list[str] | None) -> dict[str, Path]:
         return generate_native_benchmark_tables(
             self,
             "vector_search",
             output_dir,
             label="Vector Search",
-            all_tables=VECTOR_SEARCH_TABLES,
+            schemas=SCHEMA_TABLES,
             tables=tables,
             expected_rows={
                 "vectors": max(1, int(BASE_VECTORS * self.scale_factor)),

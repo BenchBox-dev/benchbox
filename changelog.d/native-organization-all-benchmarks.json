@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "Data organization (sorting, partitioning, clustering and Parquet, Delta or Iceberg output) now works with the native data generator for SSB, TPC-H Skew, H2ODB, Vector Search, CoffeeShop, ClickBench, Join Order synthetic, AMPLab and TSBS DevOps, as it already did for TPC-H and TPC-DS. Column types, leading zeros, decimals and nulls are preserved, and the manifest records the layout so reruns reuse matching data. Runs for these benchmarks no longer need --datagen-backend legacy."
+    }
+  ]
+}

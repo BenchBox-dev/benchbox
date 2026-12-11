@@ -10,6 +10,8 @@ from itertools import cycle
 from pathlib import Path
 from typing import TypeVar
 
+from benchbox.core.coffeeshop.schema import TABLES as SCHEMA_TABLES
+from benchbox.core.native_organization import NativeOrganizationMixin
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.coffeeshop_seed_loader import (
     LocationSeed,
@@ -39,7 +41,9 @@ class _ProductWindow:
 T = TypeVar("T")
 
 
-class CoffeeShopDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin):
+class CoffeeShopDataGenerator(
+    NativeOrganizationMixin, NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin
+):
     SF1_ORDER_COUNT = 8_500_000
 
     MONTH_WEIGHTS: dict[int, float] = {
@@ -172,7 +176,7 @@ class CoffeeShopDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorage
             "coffeeshop",
             output_dir,
             label="CoffeeShop",
-            all_tables=COFFEESHOP_TABLES,
+            schemas=SCHEMA_TABLES,
             tables=tables,
             expected_rows=self._expected_native_rows(),
             entry_metadata={"csv_delimiter": ",", "csv_has_header": False},

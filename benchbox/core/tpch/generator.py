@@ -20,6 +20,7 @@ from typing import Any, NoReturn
 
 import yaml
 
+from benchbox.core.native_organization import pop_data_organization_config
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.data_validation import BenchmarkDataValidator
@@ -123,22 +124,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
         force_regenerate: bool = False,
         **kwargs,
     ) -> None:
-        self._data_organization_config = kwargs.pop("data_organization", None)
-        if isinstance(self._data_organization_config, dict):
-            from benchbox.core.data_organization.config import DataOrganizationConfig
-
-            self._data_organization_config = DataOrganizationConfig.from_dict(self._data_organization_config)
-        if self._data_organization_config is None:
-            raw_config = os.getenv("BENCHBOX_DATA_ORGANIZATION_CONFIG_JSON")
-            if raw_config:
-                try:
-                    from benchbox.core.data_organization.config import DataOrganizationConfig
-
-                    self._data_organization_config = DataOrganizationConfig.from_dict(json.loads(raw_config))
-                except Exception as exc:
-                    logging.getLogger("benchbox.core.tpch.generator").warning(
-                        "Ignoring invalid BENCHBOX_DATA_ORGANIZATION_CONFIG_JSON: %s", exc
-                    )
+        self._data_organization_config = pop_data_organization_config(kwargs, __name__)
 
         super().__init__(**kwargs)
 
@@ -1006,7 +992,8 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
 
         return result
 
-    def _build_schema_registry(self) -> dict[str, dict[str, Any]]:
+    @staticmethod
+    def _build_schema_registry() -> dict[str, dict[str, Any]]:
         from benchbox.core.tpch.schema import TABLES
 
         schema_registry: dict[str, dict[str, Any]] = {}
