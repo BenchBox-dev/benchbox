@@ -229,7 +229,7 @@ BUNDLE = "tpch_sf1_cedardb_sql_20261206_064641_a110d817"
         (f"{BUNDLE_DIR}/{BUNDLE}.plans.json", True),
         (f"{BUNDLE_DIR}/{BUNDLE}.override.json", False),
         (f"{BUNDLE_DIR}/{BUNDLE}.manifest.json", True),
-        (f"{BUNDLE_DIR}/{BUNDLE}.tuning.json", True),
+        (f"{BUNDLE_DIR}/{BUNDLE}.tuning.json", False),
         (f"{BUNDLE_DIR}/{BUNDLE}.applied.json", False),
         (f"results-data/bundles/{BUNDLE}.json", False),
         (f"results-data/bundles/tpch/{BUNDLE}.json", False),

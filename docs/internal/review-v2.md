@@ -428,7 +428,7 @@ sweep and health jobs. Steps:
    when a maintainer-requested review covers its current head. The owner accepted this
    behaviour. `evidence.validated_additions` (Theseus 0.3.6) declares one entry,
    `results-seed-bundles`: a pull request that only adds result bundles
-   (`*_<8 hex>.json`) and their `.plans.json`, `.tuning.json` and `.manifest.json` files under
+   (`*_<8 hex>.json`) and their `.plans.json` and `.manifest.json` files under
    `results-data/bundles/<benchmark>/<platform>/<scale>/`, for every benchmark id the registry
    names (each listed explicitly, so `vendor/` and the version-matrix subtrees never match), and
    changes the corpus inventory (a `derived` file, attested by `results-data` and not read),
@@ -450,7 +450,7 @@ sweep and health jobs. Steps:
    alone (the data review policy in `adr-develop-corpus-archive.md`). The check proves where
    a `ci` claim came from, not that the measurements are right; they are not reproduced. Any other change,
    including a modified or renamed bundle, an `.override.json`,
-   `.manifest.json`, `.tuning.json` or `.applied.json` companion, a bundle in any other
+   `.tuning.json` or `.applied.json` companion, a bundle in any other
    subtree (such as `vendor/` or `duckdb-version-matrix/`), or a bundle matching a
    soundness or data path, gets the ordinary full review. Every later
    step is skipped unless the plan decides `review` or a post. For a plan that

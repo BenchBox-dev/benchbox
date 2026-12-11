@@ -104,7 +104,7 @@ policy, provided no data pull request modifies trusted executable code or
 policy. This decision defines it.
 
 - **Metadata-only review.** An add-only pull request that touches only bundle,
-  plan, tuning and manifest files under
+  plan and manifest files under
   `results-data/bundles/<benchmark>/<platform>/<scale>/`, for any benchmark and
   any producer, is reviewed on its metadata and description. The payload is
   attested by the required `results-data` job and is not read by the model. The
