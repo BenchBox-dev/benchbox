@@ -547,6 +547,7 @@ CREATION_REVIEW_TESTS = (
 )
 CREATION_REVIEW_WORKFLOW = re.compile(r"\.github/workflows/(review|oracle)-[^/]+")
 CREATION_LANDING_PATHS = (
+    ".gitignore",
     "make/pr-landing.mk",
     "scripts/agent_write_preflight.sh",
     "scripts/check_added_test_usefulness.py",

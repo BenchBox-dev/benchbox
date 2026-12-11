@@ -332,10 +332,12 @@ def test_receipt_reports_whether_preflight_finished(
     path = tmp_path / "work" / ".benchbox-preflight-receipt"
     receipt = json.loads(path.read_text(encoding="utf-8"))
     assert (receipt["status"], receipt["exit_status"]) == ("failed" if receipt_exit else "passed", receipt_exit)
+    (shared,) = (tmp_path / "receipts").glob("*.json")
+    assert json.loads(shared.read_text(encoding="utf-8")) == receipt
 
 
-@pytest.mark.parametrize("base", ["develop", "nonexistent-base", "broken-git"])
-def test_preflight_startup_failure_cannot_reuse_a_passing_receipt(tmp_path: Path, base: str) -> None:
+@pytest.mark.parametrize(("base", "peer_verify"), [("develop", 1), ("nonexistent-base", 1), ("broken-git", 0)])
+def test_preflight_startup_failure_cannot_reuse_a_passing_receipt(tmp_path: Path, base: str, peer_verify: int) -> None:
     _run_preflight(tmp_path, "HEAD")
     (receipt,) = (tmp_path / "receipts").glob("*.json")
     assert json.loads(receipt.read_text(encoding="utf-8"))["status"] == "passed"
@@ -355,8 +357,9 @@ def test_preflight_startup_failure_cannot_reuse_a_passing_receipt(tmp_path: Path
     git.write_text(f'#!/bin/sh\nexec {real_git} "$@"\n', encoding="utf-8")
     verify = [sys.executable, str(ROOT / "scripts" / "preflight_receipt.py"), "verify"]
     assert subprocess.run(verify, cwd=work, env=env, check=False).returncode == 1
-    assert subprocess.run(verify, cwd=peer, env=env, check=False).returncode == 0
+    assert subprocess.run(verify, cwd=peer, env=env, check=False).returncode == peer_verify
     subprocess.run(["make", "-s", "pr-preflight", "BASE=HEAD"], cwd=work, env=env, check=True)
     assert subprocess.run(verify, cwd=work, env=env, check=False).returncode == 0
+    assert subprocess.run(verify, cwd=peer, env=env, check=False).returncode == 0
     empty_cache = {**env, "BENCHBOX_PREFLIGHT_RECEIPT_DIR": str(tmp_path / "empty")}
     assert subprocess.run(verify, cwd=work, env=empty_cache, check=False).returncode == 1

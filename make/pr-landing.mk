@@ -48,6 +48,7 @@ pr-preflight:
 	trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM; \
 	exec 3> ".benchbox-preflight-receipt.$$$$"; \
 	mv -f ".benchbox-preflight-receipt.$$$$" .benchbox-preflight-receipt; \
+	python3 scripts/preflight_receipt.py invalidate; \
 	sh scripts/check_primary_clone_clean.sh report; \
 	PREFLIGHT_BASE="$(or $(BASE),origin/develop)"; \
 	case "$(BASE)" in \

@@ -218,6 +218,18 @@ def _tree_state() -> dict[str, object]:
     }
 
 
+def invalidate_receipt() -> int:
+    try:
+        tree = _git("rev-parse", "HEAD^{tree}")
+        dirty = _git("status", "--porcelain", "--untracked-files=normal")
+    except ReceiptError as exc:
+        print(f"preflight-receipt: could not invalidate the stored receipt: {exc}", file=sys.stderr)
+        return 1
+    if not dirty:
+        (receipt_dir() / f"{tree}.json").unlink(missing_ok=True)
+    return 0
+
+
 def run_begin(args: argparse.Namespace) -> int:
     try:
         state = _tree_state()
@@ -316,15 +328,13 @@ def write_receipt(args: argparse.Namespace) -> int:
             "known_failures": [entry for step in steps for entry in step.get("known_failures", [])],
         }
         payload = json.dumps(receipt, indent=2, sort_keys=True) + "\n"
-        target = Path.cwd() / CHECKOUT_RECEIPT
-        if args.checkout_fd is None or receipt["status"] == "passed":
-            directory = receipt_dir(args.receipt_dir)
-            directory.mkdir(parents=True, exist_ok=True)
-            fd, tmp = tempfile.mkstemp(dir=directory, suffix=".tmp")
-            with os.fdopen(fd, "w", encoding="utf-8") as handle:
-                handle.write(payload)
-            target = directory / f"{start['tree']}.json"
-            os.replace(tmp, target)
+        directory = receipt_dir(args.receipt_dir)
+        directory.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=directory, suffix=".tmp")
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(payload)
+        target = directory / f"{start['tree']}.json"
+        os.replace(tmp, target)
         if args.checkout_fd is not None:
             with os.fdopen(args.checkout_fd, "w", encoding="utf-8") as handle:
                 handle.write(payload)
@@ -460,6 +470,7 @@ def run_verify(args: argparse.Namespace) -> int:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Record and verify the pr-preflight receipt for a tree.")
     sub = parser.add_subparsers(dest="action", required=True)
+    sub.add_parser("invalidate")
     begin = sub.add_parser("begin")
     begin.add_argument("--stage", required=True)
     begin.add_argument("--base-ref", required=True)
@@ -499,6 +510,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     verify.add_argument("--receipt-dir", default="")
     verify.add_argument("--base-ref", default="")
     args = parser.parse_args(argv)
+    if args.action == "invalidate":
+        return invalidate_receipt()
     if args.action == "begin":
         return run_begin(args)
     if args.action == "step":
