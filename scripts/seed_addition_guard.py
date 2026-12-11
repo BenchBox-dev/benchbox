@@ -143,7 +143,7 @@ def stamped_only(record: Mapping[str, Any]) -> bool:
     )
     return (
         set(record) <= allowed
-        and recorded_field(record, "result_source") in (None, *UNREAD_RESULT_SOURCES)
+        and record.get("result_source", "internal") in UNREAD_RESULT_SOURCES
         and all(record.get(key, value) == value for key, value in STAMPED_VALUES.items())
     )
 

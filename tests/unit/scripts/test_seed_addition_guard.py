@@ -563,7 +563,10 @@ def test_unread_additions_from_a_fork_are_refused_even_with_a_manual_producer(
     assert guard.main(argv) == 1
 
 
-@pytest.mark.parametrize(("source", "code"), [("vendor", 0), ("bogus", 1), ("internal", 0), ("community", 0)])
+@pytest.mark.parametrize(
+    ("source", "code"),
+    [("vendor", 0), ("bogus", 1), (" Vendor", 1), (5, 1), (None, 1), ("internal", 0), ("community", 0)],
+)
 def test_an_unread_manifest_may_not_grant_a_trust_label_beyond_internal_or_community(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, source: str, code: int
 ) -> None:
