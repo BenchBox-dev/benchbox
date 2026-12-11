@@ -31861,6 +31861,13 @@
       "status": "done",
       "title": "ClickHouse tuned TPC-DS: prove tuned answers match untuned, and decide how Nullable key columns are rendered"
     },
+    "clickhouse-tuning-config-settings-maps-20261211": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Let tuning configs set ClickHouse session and per-query settings"
+    },
     "clickhouse-tuning-ledger-soundness-1275-followups-20260724": {
       "claim": null,
       "needs": [],

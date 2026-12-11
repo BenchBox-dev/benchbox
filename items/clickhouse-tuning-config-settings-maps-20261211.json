@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "A tuning file can set ClickHouse session settings and per-query settings on clickhouse-server and clickhouse-local, verified by unit tests that inspect the executed statements",
+    "User settings appear in the applied ledger as executed tuning and change applied_ledger_hash; a notuning run applies none",
+    "The example tuning file validates and reproduces the previous join settings, verified by a unit test",
+    "Focused tuning and ClickHouse unit tests pass with -n 0; make comment-policy-check and make pr-preflight pass; changelog.d Added fragment present",
+    "PR merged after hosted benchbox-review succeeds on the final head"
+  ],
+  "description": "Users cannot opt into or out of ClickHouse settings today. The only session-settings map in the tuning config is platform_optimizations.spark (benchbox/core/tuning/interface.py); ClickHouse templates hold layout only; harness statement SETTINGS outrank any session SET; and clickhouse-local silently skips a session join_algorithm as known incompatible (benchbox/platforms/clickhouse/tuning.py ~229-236).\n\nChange, reusing existing mechanisms (mirror the Spark map; no second convention):\n1. benchbox/core/tuning/interface.py: add clickhouse_settings (session) and clickhouse_query_settings (benchmark query id to settings) to PlatformOptimizationConfiguration, with canonicalisation, to_dict/from_dict, and a validation warning when used on a non-ClickHouse platform.\n2. benchbox/core/tuning/capability_registry.py: ClickHouse entries in SESSION_CONFIG_CAPABILITIES.\n3. benchbox/platforms/clickhouse/tuning.py: apply the session map on tuned runs through the recording connection so it is recorded as executed session_config and enters the applied ledger hash. Drop join_algorithm from the local incompatible list.\n4. benchbox/platforms/clickhouse/workload.py and statement_settings.py: merge user per-query settings over harness ones, recorded as executed tuning.\n5. Ship one example tuning file that restores the previous join choices (Data Vault Q5 join-order limit 0 and grace_hash, Q21 grace_hash, TPC-H Q21 hash, TPC-Havoc 5_v8 grace_hash) so users can reproduce 0.5.x behaviour.\nNotuning runs stay free of user tuning settings.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c76a2e5d1341e3b4b8217b58",
+      "at": "2026-12-11T14:55:54Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "ed9aac5a613f65cd5e9e6600f6cc3aa2",
+      "session_id": "bb4225bcb1ad4a3e98f7e1626dfd4c03"
+    }
+  ]
+}
