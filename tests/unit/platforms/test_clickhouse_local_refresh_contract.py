@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 
 from benchbox.core.contracts.platform_capabilities import resolve_refresh_ingester
+from benchbox.core.tuning.applied_ledger import HARNESS_DEFAULT, AppliedTuningLedger
 from benchbox.platforms.base.connection_wrappers import (
     StreamConnectionCapability,
     require_throughput_stream_capability,
@@ -91,6 +92,7 @@ def test_new_stream_connection_opens_a_session_on_the_same_path_and_applies_sett
     monkeypatch.setattr("benchbox.platforms.clickhouse_local.ClickHouseLocalClient", FakeClient)
     configured: list[tuple[Any, str]] = []
     monkeypatch.setattr(adapter, "configure_for_benchmark", lambda stream, kind: configured.append((stream, kind)))
+    adapter._applied_tuning_ledger = AppliedTuningLedger()
 
     stream = adapter.new_stream_connection(SimpleNamespace(db_path="/tmp/run.chdb"), benchmark_type="tpcds")
 
@@ -106,6 +108,11 @@ def test_new_stream_connection_opens_a_session_on_the_same_path_and_applies_sett
         f"SET max_bytes_before_external_group_by = {3 * 1024**3 // 2}",
         f"SET max_bytes_before_external_sort = {3 * 1024**3 // 2}",
     ]
+    (recorded,) = adapter._applied_tuning_ledger.statements
+    assert recorded.status == HARNESS_DEFAULT
+    assert recorded.statement.startswith("stream session SETTINGS ")
+    assert f"max_memory_usage = {3 * 1024**3}" in recorded.statement
+    assert "mutations_sync = 2" in recorded.statement
 
 
 @requires_chdb

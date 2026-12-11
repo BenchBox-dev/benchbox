@@ -81,32 +81,31 @@ def user_statement_settings(
     return dict(by_benchmark.get(clickhouse_query_key(query_id), {}))
 
 
-def _record_statement_settings(
-    ledger: Any,
-    benchmark_type: str | None,
-    query_id: object,
-    settings: Mapping[str, str | int | float],
-    status: str,
-    mechanism: str,
+def _record_settings(
+    ledger: Any, scope: str, settings: Mapping[str, str | int | float], status: str, mechanism: str
 ) -> None:
     if ledger is None or not settings:
         return
     rendered = ", ".join(
         f"{name} = {value!r}" if isinstance(value, str) else f"{name} = {value}" for name, value in settings.items()
     )
-    statement = f"{benchmark_type} {query_id} SETTINGS {rendered}"
+    statement = f"{scope} SETTINGS {rendered}"
     if any(entry.statement == statement for entry in ledger.statements):
         return
     ledger.record(statement, PHASE_SESSION, status=status, mechanism=mechanism)
 
 
+def record_harness_settings(ledger: Any, scope: str, settings: Mapping[str, str | int]) -> None:
+    _record_settings(ledger, scope, settings, HARNESS_DEFAULT, "harness_required")
+
+
 def record_harness_statement_settings(
     ledger: Any, benchmark_type: str | None, query_id: object, settings: Mapping[str, str | int]
 ) -> None:
-    _record_statement_settings(ledger, benchmark_type, query_id, settings, HARNESS_DEFAULT, "harness_required")
+    record_harness_settings(ledger, f"{benchmark_type} {query_id}", settings)
 
 
 def record_user_statement_settings(
     ledger: Any, benchmark_type: str | None, query_id: object, settings: Mapping[str, str | int | float]
 ) -> None:
-    _record_statement_settings(ledger, benchmark_type, query_id, settings, EXECUTED, SESSION_CONFIG_MECHANISM)
+    _record_settings(ledger, f"{benchmark_type} {query_id}", settings, EXECUTED, SESSION_CONFIG_MECHANISM)

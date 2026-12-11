@@ -53,6 +53,12 @@ def _run_query(adapter: ClickHouseAdapter, benchmark_type: str, query_id: str) -
     return connection.execute.call_args_list[0].args[0]
 
 
+def _query_entries(adapter: ClickHouseAdapter) -> list:
+    return [
+        entry for entry in adapter._applied_tuning_ledger.statements if not entry.statement.startswith("every query")
+    ]
+
+
 def _executed_tuning(adapter: ClickHouseAdapter) -> list[str]:
     return [statement.statement for statement in adapter._applied_tuning_ledger.tuning_statements]
 
@@ -130,7 +136,7 @@ def test_query_settings_are_appended_and_recorded_as_executed_tuning(benchmark_t
 
     assert "query_plan_optimize_join_order_limit = 0" in statement
     assert "query_plan_optimize_join_order_limit" not in other_query
-    recorded = adapter._applied_tuning_ledger.statements
+    recorded = _query_entries(adapter)
     assert len(recorded) == 1
     assert recorded[0].status == EXECUTED
     assert recorded[0].mechanism == SESSION_CONFIG_MECHANISM
@@ -145,7 +151,7 @@ def test_user_query_settings_replace_the_harness_requirement():
 
     assert "join_algorithm = 'grace_hash'" in statement
     assert "join_algorithm = 'hash'" not in statement
-    assert [entry.status for entry in adapter._applied_tuning_ledger.statements] == [EXECUTED]
+    assert [entry.status for entry in _query_entries(adapter)] == [EXECUTED]
 
 
 def test_harness_requirement_stays_recorded_as_harness_without_user_settings():
@@ -154,7 +160,7 @@ def test_harness_requirement_stays_recorded_as_harness_without_user_settings():
     statement = _run_query(adapter, "tpch", "21")
 
     assert "join_algorithm = 'hash'" in statement
-    assert [entry.status for entry in adapter._applied_tuning_ledger.statements] == [HARNESS_DEFAULT]
+    assert [entry.status for entry in _query_entries(adapter)] == [HARNESS_DEFAULT]
 
 
 def test_legacy_join_example_validates_and_reproduces_the_previous_join_settings():
