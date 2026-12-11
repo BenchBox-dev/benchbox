@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Set as AbstractSet
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -37,7 +38,7 @@ def _write(path: Path, payload: dict[str, Any]) -> Path:
     return path
 
 
-def _gate_file(tmp_path: Path, failed: set[tuple[str, str, str]] = frozenset()) -> Path:
+def _gate_file(tmp_path: Path, failed: AbstractSet[tuple[str, str, str]] = frozenset()) -> Path:
     lines = [
         f"{benchmark}\t{version}\t{setup}\t{1 if (benchmark, version, setup) in failed else 0}"
         for benchmark in ("tpch", "tpcds")
