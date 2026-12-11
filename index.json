@@ -52622,15 +52622,10 @@
       "title": "Decouple site publication from the develop merge queue and trigger it on release"
     },
     "publication-contract-names-develop-as-accepted-corpus-20261211": {
-      "claim": {
-        "expires_at": "2026-12-12T23:25:10Z",
-        "generation": "77678d91154e47a384ff6f22aa3af9dc",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfb5d443198c383954886ea0"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Publication contract and threat model still name published-results as the corpus acceptance authority"
     },
     "publication-ledger-reproducible-inputs": {
