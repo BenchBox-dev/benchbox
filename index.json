@@ -67629,6 +67629,13 @@
       "status": "open",
       "title": "Triage ClickHouse-server corpus tail: JoinOrder data availability and SF1 timeouts"
     },
+    "uat-clickhouse-server-datavault-sf1-timeout-20261211": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Fix clickhouse-server datavault SF1 trunk UAT timeout since ClickHouse 26.8"
+    },
     "uat-clickhouse-server-ddl-compatibility": {
       "claim": null,
       "needs": [
