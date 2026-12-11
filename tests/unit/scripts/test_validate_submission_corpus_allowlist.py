@@ -151,7 +151,7 @@ def test_ignores_paths_outside_corpus_root(tmp_path, monkeypatch) -> None:
 
 def _write_changed_paths(tmp_path, lines: list[str]):
     path = tmp_path / "changed.txt"
-    path.write_text("\n".join(lines) + "\n")
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return str(path)
 
 
@@ -381,7 +381,16 @@ def test_cli_does_not_match_a_differently_cased_stem(tmp_path, monkeypatch) -> N
     assert main(["--deleted-corpus-paths", deleted]) == 0
 
 
-@pytest.mark.parametrize("stem", ["café", "foo\\bar"])
+@pytest.mark.parametrize(
+    "stem",
+    [
+        "café",
+        pytest.param(
+            "foo\\bar",
+            marks=pytest.mark.skipif(sys.platform == "win32", reason="a backslash is a path separator on Windows"),
+        ),
+    ],
+)
 def test_cli_matches_unusual_stems(tmp_path, monkeypatch, capsys, stem: str) -> None:
     monkeypatch.chdir(tmp_path)
     bundles = tmp_path / "results-data" / "bundles"
