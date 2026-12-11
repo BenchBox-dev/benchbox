@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "A recorded per-platform result for H4 and X3 (engine run or a stated reason for none) on ClickHouse, SQLite, StarRocks, BigQuery, QuestDB, Doris and SingleStore.",
+    "Every platform where H4 or X3 fails has an owner-approved fix landed with a test, or an execution filter with a stated reason.",
+    "No exact percentile is silently replaced by an approximate one."
+  ],
+  "description": "## Problem\nNYC Taxi H4 (`hvfhv-wait-time-analysis`) and X3 (`cross-fare-comparison`) use `PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY ...)`. H2O Q9 uses the same construct, and it needs registered SELECT_VARIANT rules for ClickHouse, SQLite, StarRocks, BigQuery, QuestDB and Doris, whose stated reasons are that those engines cannot parse ANSI `WITHIN GROUP`. NYC Taxi has no such rules for H4 or X3. On 2026-12-10 their translations kept `PERCENTILE_CONT ... WITHIN GROUP`, for example on StarRocks with a CASE/NULL ordering key and on Doris with `NULLS LAST`. The same was true on benchbox-sqlglot 30.38.0.10 and 30.39.0.1. H4 and X3 run only when HVFHV or several taxi types are selected (the default is yellow only), so default runs do not reach them.\n\n## Change\nFor each platform with an H2O Q9 percentile variant, plus SingleStore:\n1. Translate H4 and X3 with all taxi types and a fixed seed.\n2. Run them on the engine where one is available (`make heavy-run`, or the UAT stacks), or state why no engine was run.\n3. Record pass or fail.\nFor each failure, fix it by the route the owner chooses.\n\n## Decision gates\n- Fix route per failing platform is the owner's choice, in a dialog: a named fork rewrite through `apply_rewrite` (preferred for translator gaps), a QUERY_SOURCE SELECT_VARIANT like H2O Q9, or an execution filter that skips the query with a stated reason. Never text replacement or per-platform SQL in core.\n- An approximate percentile (PERCENTILE_APPROX, quantile, approx_percentile) replacing an exact one changes result semantics, so it needs an owner decision and must be named in the result contract.\n- Live cloud engines (BigQuery and others) need explicit owner approval before any run.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`; the primary clone is read-only.\n- Heavy work (test tiers, benchmarks, UAT) only through lock-taking entry points or `make heavy-run`; never set BENCHBOX_SKIP_TEST_LOCK or force heavy admission.\n- Stage explicit paths, never `git add -A`; commit as Joe Harris <joeharris76@gmail.com>, with no agent attribution.\n- Durable text (commits, PR bodies, comments) carries no item ids, session or process labels.\n- No explanatory comments or docstrings (`make comment-policy-check`); a changelog.d fragment only when users can see the change.\n- No gate, ruleset, settings, baseline or waiver change without a recorded owner decision; no stand-in reviews; never bypass a check.\n\n## Verification rubric\nPass:\n- A table per platform × query lists the translated SQL fingerprint, the engine version, and pass/fail (or \"not run\" with a reason).\n- Each failure has an owner-chosen fix that lands with a test asserting the translated SQL or the variant selection.\n- An engine rerun passes, or the skip is recorded.\n\nFail: a claim of support from translation alone, an approximate function without an owner decision, or unapproved cloud spend.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:9e73ed15d62556cefcc39ce3",
+      "at": "2026-12-11T03:21:37Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "8ea6c9f54cd74e6e808eb7836cc88ec2",
+      "session_id": "83f4dbc9a3924ba8842596e432df8282"
+    }
+  ]
+}

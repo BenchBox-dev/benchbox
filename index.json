@@ -47654,6 +47654,13 @@
       "status": "open",
       "title": "Stop the nyctaxi downloader unit tests from downloading real data from the network"
     },
+    "nyctaxi-percentile-queries-on-mysql-family-and-variant-platforms-20261211": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Verify NYC Taxi H4 and X3 percentile queries on platforms that needed an H2O Q9 percentile variant"
+    },
     "obt-sql-gate-nightly-timeouts-20261108": {
       "claim": null,
       "needs": [],
