@@ -164,6 +164,15 @@ def test_verify_accepts_a_matching_passing_receipt(repo, tmp_path: Path) -> None
     assert done.returncode == 0, done.stderr
 
 
+def test_invalidate_revokes_a_previous_pass_for_the_clean_tree(repo, tmp_path: Path) -> None:
+    root, env = repo
+    stage, _ = _steps(root, env, tmp_path, [("pytest", "1 passed in 0.10s", 0)], None)
+    assert _finalize(root, env, stage, 0, None).returncode == 0
+    assert _verify(root, env, None).returncode == 0
+    assert _script(root, env, "invalidate").returncode == 0
+    assert _verify(root, env, None).returncode == 1
+
+
 def test_verify_refuses_a_stale_receipt_after_the_tree_changes(repo, tmp_path: Path) -> None:
     root, env = repo
     stage, _ = _steps(root, env, tmp_path, [("pytest", "1 passed in 0.10s", 0)], None)
