@@ -201,3 +201,28 @@ def test_standard_dispatch_rows_are_labeled_power() -> None:
     rows = TestDriversMixin._dispatch_queries_by_type(adapter, Mock(), Mock(), {"test_execution_type": "standard"})
 
     assert [row["test_type"] for row in rows] == ["power", "power"]
+
+
+def test_run_flags_carry_the_scope_and_restore_it() -> None:
+    from benchbox.platforms.base.adapter import PlatformAdapter
+
+    adapter = SimpleNamespace(
+        capture_plans=False,
+        show_query_plans=False,
+        analyze_plans=False,
+        strict_plan_capture=False,
+        normalize_plan_literals=False,
+        plan_capture_timeout_seconds=30,
+        plan_capture_scope="all",
+    )
+
+    snapshot = PlatformAdapter._apply_run_plan_flags(adapter, {"capture_plans": True, "plan_capture_scope": "power"})
+
+    assert adapter.plan_capture_scope == "power"
+    assert snapshot["plan_capture_scope"] == "all"
+    PlatformAdapter._restore_strict_and_scope(adapter, snapshot)
+    assert adapter.plan_capture_scope == "all"
+
+    adapter.plan_capture_scope = "power"
+    PlatformAdapter._apply_run_plan_flags(adapter, {"capture_plans": True, "plan_capture_scope": None})
+    assert adapter.plan_capture_scope == "power"
