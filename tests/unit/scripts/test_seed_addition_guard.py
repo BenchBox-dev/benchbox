@@ -9,7 +9,14 @@ import yaml
 
 from scripts import seed_addition_guard as guard
 
+REPO = "BenchBox-dev/BenchBox"
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
+
+
+@pytest.fixture(autouse=True)
+def _same_repository_head(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PR_HEAD_REPOSITORY", REPO)
+
 
 BUNDLE = "results-data/bundles/tpch/duckdb/sf1.0/tpch_sf1_duckdb_sql_20261206_064641_a110d817"
 POLICY = {
@@ -233,7 +240,6 @@ def test_a_recursive_glob_is_refused_rather_than_matched_differently_from_the_re
         guard.added_globs(policy, "results-data")
 
 
-REPO = "BenchBox-dev/BenchBox"
 HEAD = "a" * 40
 
 
@@ -417,7 +423,7 @@ def _main_with(
     )
     monkeypatch.chdir(repo)
     return guard.main(
-        ["--policy", str(policy), "--check", "results-data", "--base", base, "--head", head, "--repository", "o/r"]
+        ["--policy", str(policy), "--check", "results-data", "--base", base, "--head", head, "--repository", REPO]
     )
 
 
@@ -480,7 +486,7 @@ def test_a_plans_file_added_beside_a_relocated_bundle_is_refused(
 
     assert (
         guard.main(
-            ["--policy", str(policy), "--check", "results-data", "--base", base, "--head", head, "--repository", "o/r"]
+            ["--policy", str(policy), "--check", "results-data", "--base", base, "--head", head, "--repository", REPO]
         )
         == 1
     )
@@ -548,7 +554,9 @@ def test_unread_additions_from_a_fork_are_refused_even_with_a_manual_producer(
         encoding="utf-8",
     )
     monkeypatch.chdir(repo)
-    argv = ["--policy", str(policy), "--check", "results-data", "--base", base, "--head", head, "--repository", "o/r"]
+    argv = ["--policy", str(policy), "--check", "results-data", "--base", base, "--head", head, "--repository", REPO]
 
     assert guard.main([*argv, "--head-repository", "fork/r"]) == 1
-    assert guard.main([*argv, "--head-repository", "O/R"]) == 0
+    assert guard.main([*argv, "--head-repository", REPO.upper()]) == 0
+    monkeypatch.delenv("PR_HEAD_REPOSITORY")
+    assert guard.main(argv) == 1

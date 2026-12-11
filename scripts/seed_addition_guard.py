@@ -313,11 +313,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     found = producer_findings(Path.cwd(), args.base, args.head)
     left_unread = unread_additions(found.added, added_globs(policy, args.check))
     print(f"{len(left_unread)} added files are left unread by the review policy and attested by {args.check}.")
-    if left_unread and args.head_repository and args.head_repository.lower() != args.repository.lower():
+    if left_unread and (args.head_repository or "").lower() != args.repository.lower():
         print("\n".join(left_unread))
         print(
-            "::error::These additions come from a fork, and fork pull requests keep full review; the review policy "
-            "leaves them unread."
+            "::error::These additions do not come from a branch of this repository, and fork pull requests keep full review; "
+            "the review policy leaves them unread."
         )
         return 1
     orphans = orphan_companions(left_unread, found.fresh, found.moved)
