@@ -55,7 +55,7 @@ def test_incremental_trade_reader_preserves_cdc_and_typed_nullable_fields(wareho
     assert connection.execute(
         "SELECT cdc_dsn, t_id, t_dts, t_is_cash, executedby, tradeprice, commission, batchid FROM TradeRaw"
     ).fetchall() == [(42, 7, datetime(2017, 7, 8, 1), 1, '"exec', Decimal("4.00"), None, 2)]
-    assert not connection.table_exist("tpcdi_src_trade")
+    assert not connection.table_exist("tpcdi_src_incremental_ingest_trade")
 
 
 def test_time_staging_accepts_textual_and_numeric_flags(warehouse, tmp_path):
@@ -112,7 +112,7 @@ def test_xml_source_runs_the_canonical_projection_without_an_extension(warehouse
     assert connection.execute(
         "SELECT customerid, accountid, brokerid, lastname, middleinitial, dob, update_ts FROM CustomerMgmtRaw"
     ).fetchall() == [(7, 5, 9, "Doe", None, date(1980, 2, 3), datetime(2020, 1, 2, 3, 4, 5))]
-    assert not connection.table_exist("tpcdi_src_customer_mgmt")
+    assert not connection.table_exist("tpcdi_src_ingest_customer_mgmt")
 
 
 def test_audit_csv_and_bound_correction_store_the_expected_values(warehouse, tmp_path):

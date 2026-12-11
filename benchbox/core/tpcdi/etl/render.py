@@ -19,7 +19,9 @@ def default_profile() -> TPCDIPlatformProfile:
 def render_sql(
     sql: str,
     profile: TPCDIPlatformProfile | None = None,
-    extra: Sequence[tuple[str, dict[str, Any]]] = (),
+    *,
+    before: Sequence[tuple[str, dict[str, Any]]] = (),
+    after: Sequence[tuple[str, dict[str, Any]]] = (),
 ) -> list[str]:
     profile = profile or default_profile()
     translated = translate_sql_query(
@@ -28,7 +30,7 @@ def render_sql(
         source_dialect=SOURCE_DIALECT,
         identify=False,
         strict=True,
-        rewrites=[*profile.etl_rewrites, *extra],
+        rewrites=[*before, *profile.etl_rewrites, *after],
         unsupported="raise",
     )
     return split_sql_statements(translated, profile.dialect)

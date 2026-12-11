@@ -103,6 +103,10 @@ def render_step(step: IngestStep | TransformStep, profile: TPCDIPlatformProfile 
     return render_sql(step.path.read_text(encoding="utf-8"), profile)
 
 
+def source_relation(step: IngestStep | TransformStep) -> str:
+    return SOURCE_RELATION_PREFIX + "_".join((*step.path.parent.relative_to(ETL_DIR).parts, step.name))
+
+
 def _count(connection: Any, table: str) -> int:
     return int(connection.execute(f"SELECT count(*) FROM {table}").fetchone()[0])
 
@@ -114,7 +118,9 @@ def _prepare_files(runtime: TPCDIRuntime, relation: str, sql: str, parameters: M
     paths = resolve_paths(parameters[spec.parameter])
     hooks = runtime.hooks
     return PreparedSql(
-        render_sql(sql, runtime.profile, [(REPLACE_TABLE_FUNCTION, {"function": "read_csv", "table": relation})]),
+        render_sql(
+            sql, runtime.profile, before=[(REPLACE_TABLE_FUNCTION, {"function": "read_csv", "table": relation})]
+        ),
         lambda connection: hooks.load_files(connection, relation, spec, paths),
         lambda connection: hooks.drop_table(connection, relation),
     )
@@ -126,7 +132,7 @@ def _prepare_xml(
     hooks = runtime.hooks
     path = parameters[parameter]
     return PreparedSql(
-        render_sql(sql, runtime.profile, [(REPLACE_CTE, {"name": XML_FIELDS_CTE, "table": relation})]),
+        render_sql(sql, runtime.profile, before=[(REPLACE_CTE, {"name": XML_FIELDS_CTE, "table": relation})]),
         lambda connection: hooks.load_arrow(connection, relation, xml_client.parse(sql, path)),
         lambda connection: hooks.drop_table(connection, relation),
     )
@@ -134,14 +140,13 @@ def _prepare_xml(
 
 def prepare_sql(
     runtime: TPCDIRuntime,
-    name: str,
+    relation: str,
     sql: str,
     parameters: Mapping[str, Any],
     *,
     xml_parameter: str | None = None,
 ) -> PreparedSql:
     profile = runtime.profile
-    relation = f"{SOURCE_RELATION_PREFIX}{name}"
     if xml_parameter is not None and profile.client_xml:
         return _prepare_xml(runtime, relation, sql, parameters, xml_parameter)
     prepared = None if profile.native_ingest else _prepare_files(runtime, relation, sql, parameters)
@@ -160,7 +165,7 @@ def execute_with_files(
     fetch: bool = False,
 ) -> list[Any]:
     runtime = runtime or default_runtime()
-    prepared = prepare_sql(runtime, name, sql, parameters)
+    prepared = prepare_sql(runtime, f"{SOURCE_RELATION_PREFIX}{name}", sql, parameters)
     try:
         if prepared.load is not None:
             prepared.load(connection)
@@ -209,7 +214,7 @@ def run_step(
     before = _count(connection, step.table) if table_exists else 0
     sql = step.path.read_text(encoding="utf-8")
     xml_parameter = step.parameter if getattr(step, "requires_xml", False) else None
-    prepared = prepare_sql(runtime, step.name, sql, parameters, xml_parameter=xml_parameter)
+    prepared = prepare_sql(runtime, source_relation(step), sql, parameters, xml_parameter=xml_parameter)
     seconds = run_prepared(
         connection, prepared, runtime, parameters, sql=sql, atomic=bool(getattr(step, "atomic", False))
     )

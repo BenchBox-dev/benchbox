@@ -13,7 +13,7 @@ from benchbox.core.tpcdi.audit import APPROVED_AUDIT_MODIFICATIONS
 from benchbox.core.tpcdi.audit_modifications import AUDIT_MODIFICATIONS, approved_modification_ids
 from benchbox.core.tpcdi.etl import apply, staging
 from benchbox.core.tpcdi.etl.historical import TransformStep
-from benchbox.core.tpcdi.etl.incremental import INCREMENTAL_STEPS
+from benchbox.core.tpcdi.etl.incremental import INCREMENTAL_INGEST_STEPS, INCREMENTAL_STEPS
 from benchbox.core.tpcdi.etl.ingest_spec import parse_ingest_spec, resolve_paths
 from benchbox.core.tpcdi.etl.render import default_profile
 from benchbox.core.tpcdi.etl.staging import INGEST_STEPS, STEPS_BY_NAME
@@ -235,9 +235,9 @@ def test_files_the_platform_cannot_read_are_loaded_inside_the_timed_step(tmp_pat
     runtime = TPCDIRuntime(foreign_profile(ingest="datafusion_csv"), hooks)
     seen: list[Any] = []
 
-    def render(sql, profile, extra=()):
-        seen.append([name for name, _ in extra])
-        return ["INSERT INTO FinWire SELECT * FROM tpcdi_src_finwire"]
+    def render(sql, profile, *, before=(), after=()):
+        seen.append([name for name, _ in before] + [name for name, _ in after])
+        return ["INSERT INTO FinWire SELECT * FROM tpcdi_src_ingest_finwire"]
 
     monkeypatch.setattr(staging, "render_sql", render)
     for name in ("FINWIRE2020Q1", "FINWIRE2020Q2"):
@@ -256,8 +256,16 @@ def test_files_the_platform_cannot_read_are_loaded_inside_the_timed_step(tmp_pat
     kinds = [event[0] for event in hooks.events]
     assert kinds == ["load_files", "execute", "drop"]
     assert [Path(path).name for path in hooks.events[0][3]] == ["FINWIRE2020Q1", "FINWIRE2020Q2"]
-    assert hooks.events[0][1] == hooks.events[2][1] == "tpcdi_src_finwire"
+    assert hooks.events[0][1] == hooks.events[2][1] == "tpcdi_src_ingest_finwire"
     assert result.rows == 0 and result.seconds >= 0
+
+
+def test_historical_and_incremental_ingest_files_stage_into_distinct_relations():
+    files = {step.path for step in (*INGEST_STEPS, *INCREMENTAL_INGEST_STEPS)}
+    relations = {staging.source_relation(step): step.path for step in (*INGEST_STEPS, *INCREMENTAL_INGEST_STEPS)}
+
+    assert {step.name for step in INGEST_STEPS} & {step.name for step in INCREMENTAL_INGEST_STEPS}
+    assert len(relations) == len(files)
 
 
 def test_a_platform_that_reads_files_natively_never_loads_them(monkeypatch):
@@ -282,7 +290,7 @@ def test_client_side_xml_is_parsed_in_python_and_needs_no_extension(tmp_path, mo
         '<Customer C_ID="7"><Name><C_L_NAME>Doe</C_L_NAME></Name></Customer></TPCDI:Action></TPCDI:Actions>',
         encoding="utf-8",
     )
-    monkeypatch.setattr(staging, "render_sql", lambda sql, profile, extra=(): ["SELECT 1"])
+    monkeypatch.setattr(staging, "render_sql", lambda sql, profile, *, before=(), after=(): ["SELECT 1"])
     staging.prepare_xml_reader(Counting(), allow_third_party_extensions=False, runtime=runtime)
 
     staging.run_step(
@@ -294,7 +302,7 @@ def test_client_side_xml_is_parsed_in_python_and_needs_no_extension(tmp_path, mo
     )
 
     load = hooks.events[0]
-    assert load[:3] == ("load_arrow", "tpcdi_src_customer_mgmt", 1)
+    assert load[:3] == ("load_arrow", "tpcdi_src_ingest_customer_mgmt", 1)
     assert load[3][:4] == ["actiontype", "actionts", "customerid", "taxid"]
     assert [event[0] for event in hooks.events] == ["load_arrow", "execute", "drop"]
 
@@ -324,8 +332,8 @@ def test_shadow_swap_runs_against_clones_and_publishes_once(monkeypatch):
     runtime, hooks = shadow_runtime(active=True)
     seen: list[Any] = []
 
-    def render(sql, profile, extra=()):
-        seen.append(list(extra))
+    def render(sql, profile, *, before=(), after=()):
+        seen.append(list(after))
         return ["INSERT INTO DimCustomer__shadow SELECT 1"]
 
     monkeypatch.setattr(apply, "render_sql", render)
@@ -346,7 +354,7 @@ def test_a_failed_shadow_swap_drops_its_clones_and_publishes_nothing(monkeypatch
 
     hooks = FailingHooks()
     runtime = TPCDIRuntime(foreign_profile(apply="shadow_swap"), hooks, visibility_active=True)
-    monkeypatch.setattr(apply, "render_sql", lambda sql, profile, extra=(): ["SELECT 1"])
+    monkeypatch.setattr(apply, "render_sql", lambda sql, profile, *, before=(), after=(): ["SELECT 1"])
 
     with pytest.raises(RuntimeError, match="boom"):
         apply.run(Counting(), "INSERT INTO DimAccount SELECT 1", ["unused"], runtime, {})
