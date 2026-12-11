@@ -43302,15 +43302,10 @@
       "title": "Keep gateway runs out of the internal cost total and its log line"
     },
     "gateway-stale-model-list-check-20261211": {
-      "claim": {
-        "expires_at": "2026-12-12T18:42:59Z",
-        "generation": "32862e2732e7485698f821d3f99075e1",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1b1a98ae0e45d278774b61ee"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Detect a stale gateway model list and document how reviewer models change"
     },
     "gateway-transport-options-connector-5": {
