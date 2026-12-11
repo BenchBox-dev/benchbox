@@ -31731,10 +31731,15 @@
       "title": "Fix ClickHouse read_primitives failures - dialect overrides, expected_failures, and error capture"
     },
     "clickhouse-record-effective-settings-20261211": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-12T17:20:18Z",
+        "generation": "9e41840a07c74d6ab2963feb7819266e",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c6ab59aa209d8643b6744f07"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Record ClickHouse effective settings and unrecorded harness settings in results"
     },
     "clickhouse-remove-speed-and-stale-overrides-20261211": {
