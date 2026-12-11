@@ -7,6 +7,7 @@
     "Guardrails held: no memory limit or timeout raised",
     "Before merge, dispatched clickhouse-server and clickhouse-local UAT shards on the PR head pass; the change in ClickHouse cell wall times is recorded on this item"
   ],
+  "closing_note": "Merged as PR #4995 (merge commit 2fb4174034b6f4f269d4d86b7fa80820a521d955, head f32900789b) after the hosted benchbox-review returned SHIP on that head. max_threads, max_memory_usage (default 8GB) and max_execution_time (default 300 s) are platform options for clickhouse-server and clickhouse-local; with no option given, no SET max_threads is issued and ClickHouse picks the thread count. clickhouse-cloud keeps its 0 defaults. Checks: focused unit tests in tests/unit/platforms/test_clickhouse_adapter.py (option registration, unset max_threads), make pr-preflight passed (run by cloud handoff because the local test lock was held; receipt for tree 106e97d046, the head tree), full CI green on the head. changelog.d fragment included.",
   "description": "Owner decision 2026-12-11: stop setting max_threads, so ClickHouse uses its own thread count (as BenchBox already does for DuckDB), and make it a platform option. Keep max_memory_usage 8GB and max_execution_time 300 s as the documented budget, and make both platform options.\n\nToday max_threads is hard-coded to 8 on server and 4 locally (benchbox/platforms/clickhouse/setup.py:30,51; tuning.py:89). setup.py reads all three from config, but they are not registered platform options (benchbox/platforms/__init__.py) and clickhouse/metadata.py from_config does not forward them, so --platform-option rejects them.\n\nChange: register the three options for clickhouse-server and clickhouse-local, forward them in from_config, and issue SET max_threads only when the user gives one. Changelog Changed fragment: ClickHouse timings change because thread count now follows the server default.",
   "sessions": [
     {
@@ -32,6 +33,15 @@
       "generation": "69ca8ff6de70480292bb3881ac21df22",
       "op": "take",
       "op_id": "72d37c59bb30ad7a30e71a364dd2779a",
+      "session_id": "7623212358d74d49a99af737d724f4b9"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c6ab59aa209d8643b6744f07",
+      "at": "2026-12-11T21:20:26Z",
+      "client": "omp-coding-agent",
+      "generation": "69ca8ff6de70480292bb3881ac21df22",
+      "op": "finish",
+      "op_id": "48fed254af50174664dacf713adb8f20",
       "session_id": "7623212358d74d49a99af737d724f4b9"
     }
   ]

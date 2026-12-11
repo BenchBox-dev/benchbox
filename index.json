@@ -31877,15 +31877,10 @@
       "title": "ClickHouse server UAT cells refuse to reuse a database another benchmark created"
     },
     "clickhouse-session-caps-platform-options-20261211": {
-      "claim": {
-        "expires_at": "2026-12-12T21:20:17Z",
-        "generation": "69ca8ff6de70480292bb3881ac21df22",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c6ab59aa209d8643b6744f07"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Make ClickHouse max_threads, max_memory_usage and max_execution_time platform options; stop forcing max_threads"
     },
     "clickhouse-session-policy-link-sqlglot-ast-gap-issue": {
