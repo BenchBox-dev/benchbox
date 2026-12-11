@@ -429,3 +429,22 @@ def test_table_formats_keep_strings_a_delimited_round_trip_would_alter(tmp_path:
     assert stored.column("missing").to_pylist() == ["x", None, None, "y"]
     assert stored.column("amount").to_pylist() == [Decimal("12.50"), None, Decimal("0.10"), Decimal("0.00")]
     assert stored.column("vector").to_pylist() == [[3.0, 4.0], [5.0, 6.0], [1.0, 2.0], [7.0, 8.0]]
+
+
+def test_parquet_identity_of_organized_data_depends_on_the_generator_options(tmp_path: Path) -> None:
+    from benchbox.core.manifest import ManifestV2, load_manifest
+    from benchbox.core.runner.conversion import FormatConversionOrchestrator
+    from benchbox.utils.format_converters import ConversionOptions
+
+    case = next(case for case in CASES if case.benchmark == "vector_search")
+    _generate(case, tmp_path, _layout(case))
+    manifest = load_manifest(tmp_path / MANIFEST_FILENAME)
+    assert isinstance(manifest, ManifestV2)
+    assert manifest.extra_fields["native_options"] == {"dimensions": 4}
+
+    def stamped(dimensions: int) -> str:
+        manifest.extra_fields["native_options"] = {"dimensions": dimensions}
+        FormatConversionOrchestrator()._stamp_parquet_provenance(manifest, {}, ConversionOptions())
+        return manifest.extra_fields["parquet_data_generation_identity_hash"]
+
+    assert stamped(4) != stamped(8)

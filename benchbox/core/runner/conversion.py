@@ -553,9 +553,11 @@ class FormatConversionOrchestrator:
             configuration = raw_skew
         elif native_seed is not None:
             configuration = {"seed": native_seed}
+        native_options = manifest.extra_fields.get("native_options")
         if layout:
             configuration = {
                 **(configuration or {}),
+                **({"options": native_options} if native_options else {}),
                 "data_organization": layout,
                 "parquet_table_layouts": table_layouts,
             }
