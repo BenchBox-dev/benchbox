@@ -670,6 +670,40 @@ def test_the_live_scope_check_refuses_a_client_that_sees_different_models(host: 
     assert "lists different models for review-cloud than for review-ci" in result.stderr
 
 
+def _current_check(host: dict) -> subprocess.CompletedProcess[str]:
+    accounts = host["tmp"] / "accounts.json"
+    accounts.write_text(
+        json.dumps({"accounts": [{"provider": p, "identityKey": f"email:{p}@example.com"} for p in PROVIDERS]}),
+        encoding="utf-8",
+    )
+    return _source(
+        host,
+        f'require_omp; cp {shlex.quote(str(accounts))} "$ACCOUNTS_FILE"; DEGRADED_COUNT=0; '
+        'check_clients_current; echo "degraded=$DEGRADED_COUNT"',
+    )
+
+
+def test_the_clients_file_is_current_when_develop_names_the_models_it_grants(host: dict) -> None:
+    result = _current_check(host)
+    assert result.returncode == 0, result.stderr
+    assert "degraded=0" in result.stdout.splitlines()
+
+
+def test_a_model_added_on_develop_reports_the_clients_file_stale_until_gateway_runs(host: dict) -> None:
+    _develop(
+        host,
+        {
+            ".github/review-omp-config.yml": _config(
+                "anthropic/from-develop", "    openai-codex/model-new:\n      - anthropic/from-develop:medium\n"
+            )
+        },
+    )
+    result = _current_check(host)
+    assert result.returncode == 0, result.stderr
+    assert "degraded=1" in result.stdout.splitlines()
+    assert "stale against develop's review-omp-config.yml; run 'review_gateway_host.sh gateway'" in result.stdout
+
+
 def _resolved(host: dict) -> subprocess.CompletedProcess[str]:
     return _source(host, 'require_omp; echo "resolved=$OMP"')
 
@@ -1228,6 +1262,7 @@ def test_check_refuses_an_unsafe_denylist_instead_of_skipping_it(host: dict) -> 
 def test_a_deliberate_removal_is_a_notice_and_does_not_alert(host: dict) -> None:
     log = _fake_gh(host)
     _deny(host, "openai-codex")
+    assert _script(host, "gateway").returncode == 0
     result = _monitor(host)
     assert result.returncode == 0, result.stdout + result.stderr
     assert "unchanged" in result.stdout
