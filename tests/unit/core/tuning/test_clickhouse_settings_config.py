@@ -60,9 +60,11 @@ def test_the_maps_change_the_configuration_hash():
         {"clickhouse_settings": {"count_distinct_implementation": "uniq"}},
         {"clickhouse_settings": {"max_thread": 4}},
         {"clickhouse_query_settings": {"tpch": {"6": {"prefer_column_name_to_alias": 1}}}},
+        {"clickhouse_settings": {"mutations_sync": 0}},
+        {"clickhouse_settings": {"group_by_use_nulls": 1}},
+        {"clickhouse_query_settings": {"datavalut": {"5": {"join_algorithm": "hash"}}}},
+        {"clickhouse_query_settings": {"tpch-h": {"21": {"join_algorithm": "hash"}}}},
         {"clickhouse_allow_unknown_settings": True, "clickhouse_settings": {"join_use_nulls": 0}},
-        {"clickhouse_allow_unknown_settings": True, "clickhouse_settings": {"partial_result_overflow_mode": "break"}},
-        {"clickhouse_allow_unknown_settings": "yes", "clickhouse_settings": {"max_threads": 4}},
         {"clickhouse_settings": {"readonly": 1}},
         {"clickhouse_settings": {"max_memory_usage": "64GB"}},
         {"clickhouse_query_settings": {"tpch": {"21": {"max_execution_time": 3600}}}},
@@ -91,20 +93,6 @@ def test_other_platforms_warn_that_the_maps_are_not_applied(platform, warned):
     _errors, warnings = config.validate_for_platform_detailed(platform)
 
     assert any("clickhouse_settings" in warning for warning in warnings) is warned
-
-
-def test_unknown_settings_apply_only_with_the_explicit_opt_in():
-    raw = {
-        "clickhouse_allow_unknown_settings": True,
-        "clickhouse_settings": {"parallel_hash_join_threshold": 100000},
-        "clickhouse_query_settings": {"tpch": {"9": {"query_plan_merge_filters": 1}}},
-    }
-
-    config = PlatformOptimizationConfiguration.from_dict(raw)
-
-    assert config.clickhouse_settings == {"parallel_hash_join_threshold": 100000}
-    assert config.to_dict()["clickhouse_allow_unknown_settings"] is True
-    assert PlatformOptimizationConfiguration.from_dict(config.to_dict()) == config
 
 
 def test_other_platforms_record_the_maps_as_dropped():
