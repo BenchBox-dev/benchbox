@@ -1,4 +1,8 @@
 {
+  "baseline-mysql-percentile-decorator": {
+    "fork": "<UnsupportedError>",
+    "legacy": "SELECT PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY CASE WHEN `x` IS NULL THEN 1 ELSE 0 END, `x`) FROM `t`"
+  },
   "baseline-sqlite-leap-day-interval": {
     "fork": "SELECT DATE(DATE('2024-02-29'), '1 DAY')",
     "legacy": "SELECT DATETIME(DATE('2024-02-29'), '1 DAY')"

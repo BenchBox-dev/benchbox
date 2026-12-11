@@ -57,6 +57,7 @@ from benchbox.cli.tuning_runtime import (
 )
 from benchbox.cli.vendor_provenance_options import vendor_provenance_kwargs
 from benchbox.core.platform_registry import PlatformRegistry
+from benchbox.core.results.plans_companion import PLAN_CAPTURE_SCOPE_ALL
 from benchbox.utils.verbosity import VerbositySettings
 
 _GUIDED_CREDENTIAL_PLATFORMS = frozenset(
@@ -729,6 +730,8 @@ def _interactive_show_preview(s: types.SimpleNamespace) -> None:
             plan_parts.append(f"queries:{','.join(s.plan_config.queries)}")
         if s.plan_config.strict:
             plan_parts.append("strict:true")
+        if s.plan_config.scope != PLAN_CAPTURE_SCOPE_ALL:
+            plan_parts.append(f"scope:{s.plan_config.scope}")
         if plan_parts:
             plan_config_str = ",".join(plan_parts)
 

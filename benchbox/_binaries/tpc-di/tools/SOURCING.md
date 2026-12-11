@@ -23,12 +23,18 @@ dictionaries and configuration), exactly as the Transaction Processing Performan
 
 ## Use in BenchBox
 
-On first use BenchBox verifies the archive's SHA-256 and unpacks it into its cache directory
+By default BenchBox generates TPC-DI source data with `benchbox-datagen`, the Rust library that reproduces DIGen 1.1.0
+and its bundled PDGF configuration; its staging for scale factors 3 and 5 equals DIGen's file for file (SHA-256). It needs
+no Java and does not read this archive. The manifest of every native staging names `benchbox-datagen` as the provider and records the library
+version; it carries no Java, PDGF or tools-archive fields.
+
+This archive is used only by the explicit `--datagen-backend legacy` backend, which stays until DIGen is removed. On
+first use that backend verifies the archive's SHA-256 and unpacks it into its cache directory
 (`$XDG_CACHE_HOME/benchbox/tpcdi-tools/`, or `~/.cache/benchbox/tpcdi-tools/`). It never unpacks into the installed
 package and never runs from the unpack itself: PDGF writes `Constants.properties` and its logs beside itself, so each
 generation runs DIGen from a throwaway copy of the unpack under `tpcdi-tools/runs/`, with the user's own Java 8 (DIGen
 failed on every newer Java tried: 17, 21, 25 and 27). Before DIGen starts, BenchBox prints the licence notice naming this directory; it then
-answers DIGen's own licence prompt. No generator code is ported or rewritten.
+answers DIGen's own licence prompt. No generator code is ported or rewritten in that backend.
 
 ## Conditions to read before use
 

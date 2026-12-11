@@ -209,6 +209,7 @@ pr-content-guard:
 	fi
 
 PR_OPEN_TITLE_IGNORED := $(if $(value PR_OPEN_TITLE),$(if $(value TITLE),,1))
+PR_OPEN_BODY_IGNORED := $(if $(value PR_BODY_FILE),,$(firstword $(foreach name,BODY_FILE BODY PR_BODY PR_OPEN_BODY_FILE,$(if $(value $(name)),$(name)))))
 
 .PHONY: pr-open
 pr-open: override TITLE := $(value TITLE)
@@ -232,6 +233,10 @@ pr-open:
 	fi; \
 	if [ -n "$(PR_OPEN_TITLE_IGNORED)" ]; then \
 		echo "Refusing: PR_OPEN_TITLE is set in the environment but pr-open reads TITLE and would ignore it; pass TITLE=<title> instead." >&2; \
+		exit 2; \
+	fi; \
+	if [ -n "$(PR_OPEN_BODY_IGNORED)" ]; then \
+		echo "Refusing: $(PR_OPEN_BODY_IGNORED) is set but pr-open reads PR_BODY_FILE and would ignore it; pass PR_BODY_FILE=<path> instead." >&2; \
 		exit 2; \
 	fi; \
 	$(MAKE) -s agent-write-preflight; \
@@ -305,17 +310,16 @@ pr-open:
 	uv run -- python scripts/changelog_fragments.py required --title "$$CL_TITLE" --changed-files-from "$$CL_DIR/changed.txt" --added-files-from "$$CL_DIR/added.txt" --release-base-sha "$$(git rev-parse "$$BASE_REMOTE")" || { rm -rf "$$CL_DIR"; echo "Refusing to open PR: add a changelog fragment (make changelog-entry) or fix the title." >&2; exit 1; }; \
 	rm -rf "$$CL_DIR"; \
 	REVIEWED=$$(git rev-parse HEAD); \
-	RECEIPT_FILE=$$(mktemp); \
 	ALLOW_FILE=$$(mktemp); \
-	trap 'rm -f "$$RECEIPT_FILE" "$$ALLOW_FILE"' EXIT; \
+	trap 'rm -f "$$ALLOW_FILE"' EXIT; \
 	git show "$$REVIEWED:.github/preflight-known-failures.json" > "$$ALLOW_FILE" 2>/dev/null || rm -f "$$ALLOW_FILE"; \
-	python3 scripts/preflight_receipt.py verify --head "$$REVIEWED" --allowlist "$$ALLOW_FILE" --summary-out "$$RECEIPT_FILE" --base-ref "$$STACK_BASE" || { echo "Refusing to open PR: no passing preflight receipt matches the tree being pushed. Nothing was pushed." >&2; exit 1; }; \
+	python3 scripts/preflight_receipt.py verify --head "$$REVIEWED" --allowlist "$$ALLOW_FILE" --base-ref "$$STACK_BASE" || { echo "Refusing to open PR: no passing preflight receipt matches the tree being pushed. Nothing was pushed." >&2; exit 1; }; \
 	TRUNK_MODE=$$(uv run -- python scripts/trunk_revert.py gate --branch "$$CURRENT" --repo "$$REPOSITORY"); \
 	DRAFT_FLAG=; \
 	if [ "$$TRUNK_MODE" = "draft" ] || [ -n "$$PR_OPEN_PARENT" ]; then DRAFT_FLAG=--draft; fi; \
 	RECORD_FILE=$$(mktemp); \
 	UNAVAILABLE_FILE=$$(mktemp); \
-	trap 'rm -f "$$RECORD_FILE" "$$UNAVAILABLE_FILE" "$$RECEIPT_FILE" "$$ALLOW_FILE"' EXIT; \
+	trap 'rm -f "$$RECORD_FILE" "$$UNAVAILABLE_FILE" "$$ALLOW_FILE"' EXIT; \
 	LOCAL_STATUS=0; \
 	python3 scripts/local_review.py --policy .github/review.yml --base-ref "$$STACK_BASE" --trusted-ref "$$BASE_REMOTE" --head "$$REVIEWED" --rebuttals "$$PR_OPEN_REBUTTALS" --adjudicate "$$PR_OPEN_ADJUDICATE" --record-out "$$RECORD_FILE" --unavailable-out "$$UNAVAILABLE_FILE" || LOCAL_STATUS=$$?; \
 	UNAVAILABLE_CAUSE=; \
@@ -331,7 +335,7 @@ pr-open:
 	git push origin "$$REVIEWED:refs/heads/$$CURRENT" || { echo "Push failed for $$CURRENT — aborting before opening a PR (remote branch may be stale)." >&2; exit 1; }; \
 	git branch --set-upstream-to="origin/$$CURRENT" "$$CURRENT" >/dev/null 2>&1 || true; \
 	PUBLISHED=$$(uv run -- python scripts/pr_open_rest.py --repo "$$REPOSITORY" --head-owner "$$ORIGIN_OWNER" \
-		--branch "$$CURRENT" --head-spec "$$HEAD_SPEC" --base "$$BASE_BRANCH" --title "$$PR_OPEN_TITLE" --body-file "$$PR_OPEN_BODY_FILE" --record-file "$$RECORD_FILE" --receipt-file "$$RECEIPT_FILE" $${UNAVAILABLE_CAUSE:+--local-review-unavailable "$$UNAVAILABLE_CAUSE"} $$DRAFT_FLAG $$PARENT_ARGS); \
+		--branch "$$CURRENT" --head-spec "$$HEAD_SPEC" --base "$$BASE_BRANCH" --title "$$PR_OPEN_TITLE" --body-file "$$PR_OPEN_BODY_FILE" --record-file "$$RECORD_FILE" $${UNAVAILABLE_CAUSE:+--local-review-unavailable "$$UNAVAILABLE_CAUSE"} $$DRAFT_FLAG $$PARENT_ARGS); \
 	PR_STATUS="$${PUBLISHED%% *}"; \
 	PR_NUMBER="$${PUBLISHED#* }"; \
 	URL="$${PR_NUMBER#* }"; \
@@ -447,8 +451,16 @@ trunk-revert:
 	@uv run -- python scripts/trunk_revert.py revert --pr "$(PR)" --repo "$(or $(REPO),BenchBox-dev/benchbox)"
 
 .PHONY: trunk-status
+trunk-status: override SHA := $(value SHA)
+trunk-status: override FOR := $(value FOR)
+trunk-status: override WAIT := $(value WAIT)
+trunk-status: export GH_WAIT_TRUNK_SHA := $(SHA)
+trunk-status: export GH_WAIT_FOR := $(FOR)
+trunk-status: export GH_WAIT_REPO := $(REPO)
+trunk-status: export GH_WAIT_WAIT := $(WAIT)
 trunk-status:
-	@uv run -- python scripts/trunk_revert.py status --repo "$(or $(REPO),BenchBox-dev/benchbox)"
+	@if [ -n "$${GH_WAIT_FOR:-}" ]; then exec uv run -- python scripts/gh_wait.py; fi; \
+	uv run -- python scripts/trunk_revert.py status --repo "$(or $(REPO),BenchBox-dev/benchbox)"
 
 .PHONY: pr-ready
 pr-ready:
@@ -537,8 +549,17 @@ pr-status: export CI_FAILURES_PR := $(PR)
 pr-status: export CI_FAILURES_RUN := $(RUN)
 pr-status: export CI_FAILURES_REPO := $(or $(REPO),BenchBox-dev/BenchBox)
 pr-status: export CI_FAILURES_LINES := $(LINES)
+pr-status: override FOR := $(value FOR)
+pr-status: override WAIT := $(value WAIT)
+pr-status: export GH_WAIT_PR := $(PR)
+pr-status: export GH_WAIT_FOR := $(FOR)
+pr-status: export GH_WAIT_REPO := $(REPO)
+pr-status: export GH_WAIT_WAIT := $(WAIT)
 pr-status:
-	@if [ -n "$${CI_FAILURES_PR:-}$${CI_FAILURES_RUN:-}" ]; then \
+	@if [ -n "$${GH_WAIT_FOR:-}" ]; then \
+		exec uv run -- python scripts/gh_wait.py; \
+	fi; \
+	if [ -n "$${CI_FAILURES_PR:-}$${CI_FAILURES_RUN:-}" ]; then \
 		exec uv run -- python scripts/ci_failures.py; \
 	fi; \
 	if [ "$(ALL_OPEN)" = "1" ] || [ "$(ALL_OPEN)" = "true" ] || [ "$(ALL_OPEN)" = "yes" ]; then \

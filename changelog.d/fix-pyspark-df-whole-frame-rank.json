@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Ranking a column without a window on the PySpark DataFrame platform now ranks the whole frame; it returned the column's own values, so TPC-DS query 44 returned too many rows.",
+      "platforms": ["pyspark-df"]
+    }
+  ]
+}

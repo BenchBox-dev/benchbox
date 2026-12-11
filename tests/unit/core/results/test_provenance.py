@@ -39,6 +39,24 @@ class TestSourceToTrustLabel:
         assert p.is_valid_source("partner") is False
 
 
+class TestManifestProducer:
+    @pytest.mark.parametrize(
+        ("manifest", "producer"),
+        [
+            ({"producer": "ci"}, "ci"),
+            ({"producer": " Manual "}, "manual"),
+            ({"result_source": "internal"}, "not_recorded"),
+            ({"producer": "maintainer"}, "not_recorded"),
+            ({"producer": ""}, "not_recorded"),
+            ({"producer": None}, "not_recorded"),
+            ([], "not_recorded"),
+            (None, "not_recorded"),
+        ],
+    )
+    def test_producer_is_only_ever_the_recorded_ci_or_manual(self, manifest: object, producer: str) -> None:
+        assert p.manifest_producer(manifest) == producer
+
+
 class TestVisibilityAndRanking:
     @pytest.mark.parametrize(
         ("label", "visibility"),
@@ -137,6 +155,8 @@ class TestFallbackLockstep:
         literals = _except_import_literals(repo_root / rel_path)
         assert literals.get("FUNDING_SOURCES") == p.FUNDING_SOURCES
 
+        if "PRODUCERS" in literals:
+            assert literals["PRODUCERS"] == p.PRODUCERS
         if "RESULT_SOURCES" in literals:
             assert literals["RESULT_SOURCES"] == p.RESULT_SOURCES
         if "SOURCE_TO_TRUST_LABEL" in literals:

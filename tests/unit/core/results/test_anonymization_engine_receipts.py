@@ -39,6 +39,20 @@ def _anonymize(payload: dict) -> dict:
     return AnonymizationManager().anonymize_result_payload(payload)
 
 
+@pytest.mark.parametrize("collection", ["defects", "corrections"])
+def test_only_registered_answer_key_targets_survive_public_export(collection: str) -> None:
+    target = {"batch": 1, "attribute": "C_TIER_INV", "clause": "4.5.4.4", "data_set": "DimCustomer"}
+    rows = [target, {**target, "clause": "/home/private/clause"}, {**target, "data_set": "private_dataset"}]
+    public = _anonymize({"benchmark": {"tpcdi": {"answer_key": {collection: rows}}}})
+    approved, bad_clause, bad_dataset = public["benchmark"]["tpcdi"]["answer_key"][collection]
+    assert approved == target
+    assert bad_clause["clause"] != rows[1]["clause"]
+    assert bad_dataset["data_set"] != rows[2]["data_set"]
+    assert _anonymize(public)["benchmark"]["tpcdi"]["answer_key"][collection][0] == target
+    public_only = AnonymizationManager.for_public_only_bundles()
+    assert public_only.anonymize_result_payload(public) == public
+
+
 @pytest.mark.parametrize("engine", ["duckdb", "postgres"])
 def test_pg_duckdb_engine_stays_readable_in_the_public_export(tmp_path: Path, engine: str) -> None:
     adapter = get_platform_adapter("pg-duckdb", execution_engine=engine, host=PRIVATE_HOST)

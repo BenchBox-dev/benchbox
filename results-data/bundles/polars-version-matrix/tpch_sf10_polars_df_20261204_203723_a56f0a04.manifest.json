@@ -1,0 +1,9 @@
+{
+  "bundle_file": "tpch_sf10_polars_df_20261204_203723_a56f0a04.json",
+  "bundle_hash": "7423789411ba100ac05eb1f33f4875dd3b8210237cdedebc133628e989122ded",
+  "companion_hashes": {},
+  "funding": "unspecified",
+  "manifest_version": "1.0",
+  "result_source": "internal",
+  "submitted_by": "maintainer"
+}

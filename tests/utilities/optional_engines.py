@@ -147,6 +147,21 @@ def pyspark_skip_reason() -> str | None:
     return None
 
 
+@lru_cache(maxsize=1)
+def pyspark_is_databricks_connect() -> bool:
+    import importlib.util
+
+    try:
+        return importlib.util.find_spec("databricks.connect") is not None
+    except ModuleNotFoundError:
+        return False
+
+
+PYSPARK_CONNECT_TO_POLARS_SKIP_REASON = (
+    "to_polars needs a classic local PySpark session; the installed pyspark is Databricks Connect"
+)
+
+
 def pyspark_usable() -> bool:
     return pyspark_skip_reason() is None
 

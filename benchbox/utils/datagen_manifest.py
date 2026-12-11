@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Union
 
 from benchbox.utils.cloud_storage import DatabricksPath, create_path_handler
+from benchbox.utils.file_format import detect_compression
 from benchbox.utils.version import get_package_version
 
 if TYPE_CHECKING:
@@ -69,6 +70,7 @@ class ManifestTableEntry:
     checksum: str | None = None
     format: str | None = None
     metadata: dict[str, Any] | None = None
+    is_directory: bool | None = None
 
     def to_json(self) -> dict[str, Any]:
 
@@ -143,6 +145,16 @@ def resolve_compression_metadata(source: Any) -> dict[str, Any]:
     }
 
 
+def manifest_matches_compression(manifest: dict[str, Any], expected: dict[str, Any]) -> bool:
+    if "compression" in manifest:
+        return manifest["compression"] == expected
+    return not expected["enabled"] and all(
+        detect_compression(entry["path"]) is None
+        for table in manifest.get("tables", {})
+        for entry in get_table_files(manifest, table)
+    )
+
+
 class DataGenerationManifest:
     def __init__(
         self,
@@ -211,6 +223,7 @@ class DataGenerationManifest:
             checksum=checksum,
             format=format,
             metadata=metadata,
+            is_directory=True if isinstance(resolved, Path) and resolved.is_dir() else None,
         )
 
         if table_name not in self._tables:
@@ -405,12 +418,20 @@ def load_manifest(manifest_path: Path | CloudPath) -> dict[str, Any]:
         return json.load(f)
 
 
-def read_source_generator(source_dir: PathLike) -> tuple[str | None, str | None]:
-    manifest_path = Path(str(source_dir)) / MANIFEST_FILENAME
+def select_source_provenance(source: dict[str, Any], keys: tuple[str, ...]) -> dict[str, Any]:
+    return {key: source[key] for key in keys if key in source}
+
+
+def read_source_manifest(source_dir: PathLike) -> dict[str, Any]:
     try:
-        manifest = load_manifest(manifest_path)
+        manifest = load_manifest(Path(str(source_dir)) / MANIFEST_FILENAME)
     except (OSError, ValueError):
-        return None, None
+        return {}
+    return manifest if isinstance(manifest, dict) else {}
+
+
+def read_source_generator(source_dir: PathLike) -> tuple[str | None, str | None]:
+    manifest = read_source_manifest(source_dir)
     backend = manifest.get("generator_backend")
     version = manifest.get("generator_backend_version")
     return (

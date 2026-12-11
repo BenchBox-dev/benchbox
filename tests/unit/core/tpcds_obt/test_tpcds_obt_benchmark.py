@@ -7,42 +7,16 @@ from typing import Any
 import pytest
 
 from benchbox.core.tpcds_obt.benchmark import TPCDSOBTBenchmark
-from benchbox.core.tpcds_obt.schema import OBT_TABLE_NAME, get_obt_columns
-from benchbox.utils.native_datagen import bind_datagen_backend
+from benchbox.core.tpcds_obt.schema import OBT_TABLE_NAME
 
 pytestmark = [
     pytest.mark.unit,
     pytest.mark.medium,
 ]
 
-
-class StubGenerator:
-    def __init__(self, base_dir: Path) -> None:
-        self.base_dir = base_dir
-        self.called = False
-
-    def generate(self) -> dict[str, Path]:
-        self.called = True
-        sample = self.base_dir / "store_sales.dat"
-        sample.parent.mkdir(parents=True, exist_ok=True)
-        sample.touch()
-        return {"store_sales": sample}
-
-
-class StubTransformer:
-    def __init__(self, base_dir: Path) -> None:
-        self.base_dir = base_dir
-        self.calls: list[dict[str, Any]] = []
-
-    def transform(self, **kwargs: Any) -> dict[str, Any]:
-        self.calls.append(kwargs)
-        fmt = kwargs.get("output_format", "parquet")
-        table_path = self.base_dir / f"{OBT_TABLE_NAME}.{fmt}"
-        manifest_path = self.base_dir / f"{OBT_TABLE_NAME}_manifest.json"
-        table_path.parent.mkdir(parents=True, exist_ok=True)
-        table_path.write_text("data\n")
-        manifest_path.write_text('{"rows_total": 1}')
-        return {"table": table_path, "manifest": manifest_path}
+SF001_ROWS_BY_CHANNEL = {"store": 28810, "web": 7212, "catalog": 14313}
+SF001_ROWS_TOTAL = 50335
+SF001_ROWS_WITH_RETURNS = 4891
 
 
 class StubCursor:
@@ -58,57 +32,148 @@ class StubCursor:
         return [("ok",)]
 
 
-def test_generate_data_invokes_generator_and_transformer(tmp_path: Path) -> None:
+def _manifest(directory: Path) -> dict[str, Any]:
+    return json.loads((directory / "tpcds_sales_returns_obt_manifest.json").read_text(encoding="utf-8"))
+
+
+def test_generate_data_writes_the_obt_with_the_library_and_nothing_else(tmp_path: Path) -> None:
+    import benchbox_datagen
+
+    out_dir = tmp_path / "out"
     benchmark = TPCDSOBTBenchmark(
-        scale_factor=1.0,
-        output_dir=tmp_path / "out",
-        dimension_mode="minimal",
-        channels=["store"],
-        output_format="dat",
-        force_regenerate=True,
+        scale_factor=0.01, output_dir=out_dir, dimension_mode="minimal", channels=["store"], output_format="dat"
     )
-    stub_generator = StubGenerator(tmp_path)
-    stub_transformer = StubTransformer(tmp_path)
-    benchmark._data_generator = stub_generator
-    benchmark._obt_transformer = stub_transformer
-
-    result = benchmark.generate_data(output_format="dat")
-
-    assert stub_generator.called is True
-    assert len(stub_transformer.calls) == 1
-    call = stub_transformer.calls[0]
-    assert call["mode"] == "minimal"
-    assert call["channels"] == ["store"]
-    assert result["table"].exists()
-    assert benchmark.tables["tpcds_sales_returns_obt"] == result["table"]
-    assert benchmark.manifest == result["manifest"]
-
-
-def test_generate_data_default_format_is_parquet(tmp_path: Path) -> None:
-    benchmark = TPCDSOBTBenchmark(
-        scale_factor=1.0,
-        output_dir=tmp_path / "out",
-        force_regenerate=True,
-    )
-    stub_generator = StubGenerator(tmp_path)
-    stub_transformer = StubTransformer(tmp_path)
-    benchmark._data_generator = stub_generator
-    benchmark._obt_transformer = stub_transformer
 
     result = benchmark.generate_data()
 
+    assert [path.name for path in result["output_files"]] == ["tpcds_sales_returns_obt.dat"]
+    assert benchmark.tables[OBT_TABLE_NAME] == result["output_files"]
+    assert benchmark.manifest == result["manifest"] == out_dir / "tpcds_sales_returns_obt_manifest.json"
+    assert sorted(path.name for path in out_dir.iterdir()) == [
+        "_datagen_manifest.json",
+        "tpcds_sales_returns_obt.dat",
+        "tpcds_sales_returns_obt_manifest.json",
+    ]
+    manifest = _manifest(out_dir)
+    assert manifest["rows_by_channel"] == {"store": SF001_ROWS_BY_CHANNEL["store"]}
+    datagen = json.loads((out_dir / "_datagen_manifest.json").read_text(encoding="utf-8"))
+    assert datagen["generator_backend"] == "benchbox-datagen"
+    assert datagen["generator_backend_version"] == benchbox_datagen.__version__
+    assert datagen["data_generation_identity_hash"]
+    assert datagen["tables"][OBT_TABLE_NAME]["formats"]["dat"][0]["row_count"] == SF001_ROWS_BY_CHANNEL["store"]
+
+
+@pytest.mark.parametrize(
+    ("mode", "columns"),
+    [("full", 715), ("minimal", 424)],
+)
+def test_manifest_matches_the_reference_build_at_scale_factor_001(tmp_path: Path, mode: str, columns: int) -> None:
+    benchmark = TPCDSOBTBenchmark(scale_factor=0.01, output_dir=tmp_path, dimension_mode=mode)
+
+    result = benchmark.generate_data()
+
+    manifest = _manifest(tmp_path)
     assert benchmark.output_format == "parquet"
-    assert result["table"].suffix == ".parquet"
-    assert result["table"].exists()
+    assert [path.suffix for path in result["output_files"]] == [".parquet"]
+    assert manifest["column_count"] == columns
+    assert manifest["mode"] == mode
+    assert manifest["channels"] == ["store", "web", "catalog"]
+    assert manifest["rows_total"] == SF001_ROWS_TOTAL
+    assert manifest["rows_by_channel"] == SF001_ROWS_BY_CHANNEL
+    assert manifest["rows_with_returns"] == SF001_ROWS_WITH_RETURNS
+    assert manifest["coverage"] == {
+        "sold_date_range": ["1998-01-01", "2002-12-31"],
+        "missing_sold_dates": 112,
+        "missing_items": 0,
+        "enforced": False,
+    }
+
+
+def test_second_generate_data_reuses_the_cached_output(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    benchmark = TPCDSOBTBenchmark(scale_factor=0.01, output_dir=tmp_path, dimension_mode="minimal")
+    first = benchmark.generate_data()
+    before = {path: path.stat().st_mtime_ns for path in tmp_path.iterdir()}
+
+    def _must_not_generate(*args: Any, **kwargs: Any) -> None:
+        raise AssertionError("the library was called although the cache is current")
+
+    monkeypatch.setattr("benchbox.core.tpcds_obt.benchmark.write_native_obt", _must_not_generate)
+    second = TPCDSOBTBenchmark(scale_factor=0.01, output_dir=tmp_path, dimension_mode="minimal").generate_data()
+
+    assert second["output_files"] == first["output_files"]
+    assert {path: path.stat().st_mtime_ns for path in tmp_path.iterdir()} == before
+
+
+def test_force_regenerate_rebuilds_the_output(tmp_path: Path) -> None:
+    benchmark = TPCDSOBTBenchmark(scale_factor=0.01, output_dir=tmp_path, dimension_mode="minimal")
+    (path,) = benchmark.generate_data()["output_files"]
+    path.write_bytes(b"damaged")
+
+    TPCDSOBTBenchmark(
+        scale_factor=0.01, output_dir=tmp_path, dimension_mode="minimal", force_regenerate=True
+    ).generate_data()
+
+    assert path.stat().st_size > len(b"damaged")
+
+
+def test_a_damaged_output_file_is_not_reused(tmp_path: Path) -> None:
+    benchmark = TPCDSOBTBenchmark(scale_factor=0.01, output_dir=tmp_path, dimension_mode="minimal")
+    (path,) = benchmark.generate_data()["output_files"]
+    path.write_bytes(b"damaged")
+
+    assert (
+        TPCDSOBTBenchmark(scale_factor=0.01, output_dir=tmp_path, dimension_mode="minimal")._existing_obt("parquet")
+        is False
+    )
+
+
+@pytest.mark.parametrize(
+    "stale",
+    [
+        {"column_count": 518},
+        {"coverage": None},
+        {"mode": "full"},
+        {"channels": ["store"]},
+    ],
+    ids=["old-width", "no-coverage-record", "other-mode", "other-channels"],
+)
+def test_existing_obt_is_regenerated_when_the_manifest_does_not_match_the_model(
+    tmp_path: Path, stale: dict[str, Any], caplog: pytest.LogCaptureFixture
+) -> None:
+    benchmark = TPCDSOBTBenchmark(scale_factor=0.01, output_dir=tmp_path, dimension_mode="minimal")
+    benchmark.generate_data()
+    manifest = {**_manifest(tmp_path), **stale}
+    manifest = {key: value for key, value in manifest.items() if value is not None}
+    (tmp_path / "tpcds_sales_returns_obt_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    fresh = TPCDSOBTBenchmark(scale_factor=0.01, output_dir=tmp_path, dimension_mode="minimal")
+    with caplog.at_level(logging.INFO, logger="benchbox.core.tpcds_obt.benchmark"):
+        assert fresh._existing_obt("parquet") is False
+    assert OBT_TABLE_NAME not in fresh.tables
+    assert any("does not match the current OBT model" in message for message in caplog.messages)
+
+
+def test_existing_obt_is_regenerated_when_the_manifest_is_unreadable(tmp_path: Path) -> None:
+    (tmp_path / "tpcds_sales_returns_obt.parquet").write_text("parquet data\n")
+    (tmp_path / "tpcds_sales_returns_obt_manifest.json").write_text("{not json")
+
+    assert TPCDSOBTBenchmark(scale_factor=1.0, output_dir=tmp_path)._existing_obt("parquet") is False
+
+
+def test_existing_obt_without_a_datagen_manifest_is_regenerated(tmp_path: Path) -> None:
+    benchmark = TPCDSOBTBenchmark(scale_factor=0.01, output_dir=tmp_path, dimension_mode="minimal")
+    benchmark.generate_data()
+    (tmp_path / "_datagen_manifest.json").unlink()
+
+    assert (
+        TPCDSOBTBenchmark(scale_factor=0.01, output_dir=tmp_path, dimension_mode="minimal")._existing_obt("parquet")
+        is False
+    )
 
 
 def test_existing_obt_logs_stale_dat_when_parquet_requested(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
-    out_dir = tmp_path / "out"
-    out_dir.mkdir()
-    stale_dat = out_dir / "tpcds_sales_returns_obt.dat"
-    stale_dat.write_text("old data\n")
-
-    benchmark = TPCDSOBTBenchmark(scale_factor=1.0, output_dir=out_dir)
+    (tmp_path / "tpcds_sales_returns_obt.dat").write_text("old data\n")
+    benchmark = TPCDSOBTBenchmark(scale_factor=1.0, output_dir=tmp_path)
 
     with caplog.at_level(logging.INFO, logger="benchbox.core.tpcds_obt.benchmark"):
         result = benchmark._existing_obt("parquet")
@@ -120,199 +185,14 @@ def test_existing_obt_logs_stale_dat_when_parquet_requested(tmp_path: Path, capl
 def test_existing_obt_logs_when_dat_requested_but_parquet_exists(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    out_dir = tmp_path / "out"
-    out_dir.mkdir()
-    existing_parquet = out_dir / "tpcds_sales_returns_obt.parquet"
-    existing_parquet.write_text("parquet data\n")
-
-    benchmark = TPCDSOBTBenchmark(scale_factor=1.0, output_dir=out_dir)
+    (tmp_path / "tpcds_sales_returns_obt.parquet").write_text("parquet data\n")
+    benchmark = TPCDSOBTBenchmark(scale_factor=1.0, output_dir=tmp_path)
 
     with caplog.at_level(logging.INFO, logger="benchbox.core.tpcds_obt.benchmark"):
         result = benchmark._existing_obt("dat")
 
     assert result is False
     assert any("Regenerating as dat" in m for m in caplog.messages)
-
-
-def _write_source_manifest(source_dir: Path, *, identity: str, backend: str | None) -> None:
-    from benchbox.utils.datagen_version import current_datagen_stamp
-
-    source_dir.mkdir(parents=True, exist_ok=True)
-    manifest = {
-        "benchmark": "tpcds",
-        "scale_factor": 1.0,
-        "generator_backend": backend,
-        "data_generation_identity_hash": identity,
-    }
-    if backend is None:
-        manifest["generator_binary_sha256"] = current_datagen_stamp("tpcds").get("generator_binary_sha256", "a" * 64)
-    (source_dir / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
-
-
-def _write_existing_output(out_dir: Path, manifest: dict[str, Any], source_identity: str = "source-a") -> None:
-    from benchbox.utils.datagen_version import current_datagen_stamp
-
-    out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "tpcds_sales_returns_obt.parquet").write_text("parquet data\n")
-    (out_dir / "tpcds_sales_returns_obt_manifest.json").write_text(json.dumps(manifest))
-    stamp = current_datagen_stamp("tpcds_obt")
-    stamp.setdefault("generator_binary_sha256", "a" * 64)
-    datagen_manifest = {
-        "version": 2,
-        "benchmark": "tpcds_obt",
-        "scale_factor": 1.0,
-        "formats": ["parquet"],
-        "format_preference": ["parquet"],
-        "parquet_writer": "duckdb-copy",
-        "parquet_row_group_size": 122880,
-        "tables": {
-            OBT_TABLE_NAME: {
-                "formats": {
-                    "parquet": [
-                        {
-                            "path": "tpcds_sales_returns_obt.parquet",
-                            "size_bytes": 13,
-                            "row_count": 1,
-                        }
-                    ]
-                }
-            }
-        },
-        "source_identity": source_identity,
-        **stamp,
-    }
-    (out_dir / "_datagen_manifest.json").write_text(json.dumps(datagen_manifest))
-
-
-def _current_manifest() -> dict[str, Any]:
-    return {
-        "mode": "full",
-        "channels": ["store", "web", "catalog"],
-        "column_count": len(get_obt_columns("full")),
-        "coverage": {"enforced": True},
-    }
-
-
-def test_existing_obt_is_reused_when_the_manifest_matches_the_model(tmp_path: Path) -> None:
-    out_dir = tmp_path / "out"
-    source_dir = tmp_path / "tpcds"
-    _write_source_manifest(source_dir, identity="source-a", backend=None)
-    _write_existing_output(out_dir, _current_manifest())
-
-    benchmark = TPCDSOBTBenchmark(scale_factor=1.0, output_dir=out_dir, tpcds_source_dir=source_dir)
-    bind_datagen_backend(benchmark, "legacy", None)
-
-    assert benchmark._existing_obt("parquet") is True
-    assert benchmark.tables[OBT_TABLE_NAME] == out_dir / "tpcds_sales_returns_obt.parquet"
-
-
-class _ModelTransformer(StubTransformer):
-    def transform(self, **kwargs: Any) -> dict[str, Any]:
-        result = super().transform(**kwargs)
-        Path(result["manifest"]).write_text(json.dumps({**_current_manifest(), "rows_total": 1}), encoding="utf-8")
-        return result
-
-
-def _native_obt(tmp_path: Path, source_dir: Path) -> tuple[TPCDSOBTBenchmark, _ModelTransformer]:
-    benchmark = TPCDSOBTBenchmark(scale_factor=1.0, output_dir=tmp_path / "out", tpcds_source_dir=source_dir)
-    bind_datagen_backend(benchmark, "native", "0.1.0")
-    transformer = _ModelTransformer(tmp_path / "out")
-    benchmark._data_generator = StubGenerator(source_dir)
-    benchmark._obt_transformer = transformer
-    return benchmark, transformer
-
-
-def test_native_obt_built_from_a_reused_legacy_source_is_not_rebuilt(tmp_path: Path) -> None:
-    from benchbox.utils.datagen_version import manifest_datagen_is_current
-
-    source_dir = tmp_path / "tpcds"
-    _write_source_manifest(source_dir, identity="source-a", backend=None)
-    benchmark, transformer = _native_obt(tmp_path, source_dir)
-
-    benchmark.generate_data()
-    benchmark.generate_data()
-    assert len(transformer.calls) == 1
-    manifest = json.loads((tmp_path / "out" / "_datagen_manifest.json").read_text(encoding="utf-8"))
-    assert manifest_datagen_is_current(
-        manifest,
-        benchmark="tpcds_obt",
-        expected_backend="native",
-        expected_backend_version="0.1.0",
-        expected_table_format="parquet",
-    )
-    assert not manifest_datagen_is_current(
-        {**manifest, "scale_factor": 100.0},
-        benchmark="tpcds_obt",
-        expected_backend="native",
-        expected_backend_version="0.1.0",
-        expected_table_format="parquet",
-    )
-
-    _write_source_manifest(source_dir, identity="source-b", backend=None)
-    benchmark.generate_data()
-    assert len(transformer.calls) == 2
-
-
-def test_obt_identity_depends_on_the_source_identity_not_the_backend(tmp_path: Path) -> None:
-    identities = []
-    for backend in (None, "benchbox-datagen"):
-        root = tmp_path / str(backend)
-        _write_source_manifest(root / "tpcds", identity="source-a", backend=backend)
-        benchmark, _ = _native_obt(root, root / "tpcds")
-        benchmark.generate_data()
-        manifest = json.loads((root / "out" / "_datagen_manifest.json").read_text(encoding="utf-8"))
-        identities.append(manifest["data_generation_identity_hash"])
-    assert identities[0] == identities[1]
-
-
-@pytest.mark.parametrize(("scale_factor", "shared"), [(1.0, True), (100.0, False)])
-def test_obt_source_identity_and_directory_split_only_where_source_bytes_differ(
-    tmp_path: Path, scale_factor: float, shared: bool
-) -> None:
-    resolved = []
-    for backend, version in (("legacy", None), ("native", "0.1.0")):
-        benchmark = TPCDSOBTBenchmark(scale_factor=scale_factor, tpcds_source_dir=tmp_path / "absent")
-        bind_datagen_backend(benchmark, backend, version)
-        benchmark._resolve_default_output_dir()
-        identity = benchmark._current_source_identity(benchmark._source_provenance())
-        resolved.append((str(benchmark.output_dir), identity))
-    assert (resolved[0][0] == resolved[1][0]) is shared
-    assert (resolved[0][1] == resolved[1][1]) is shared
-
-
-@pytest.mark.parametrize(
-    "stale",
-    [
-        {"column_count": 518},
-        {"coverage": None},
-        {"mode": "minimal"},
-        {"channels": ["store"]},
-    ],
-    ids=["old-width", "no-coverage-record", "other-mode", "other-channels"],
-)
-def test_existing_obt_is_regenerated_when_the_manifest_does_not_match_the_model(
-    tmp_path: Path, stale: dict[str, Any], caplog: pytest.LogCaptureFixture
-) -> None:
-    out_dir = tmp_path / "out"
-    manifest = {**_current_manifest(), **stale}
-    manifest = {key: value for key, value in manifest.items() if value is not None}
-    _write_existing_output(out_dir, manifest)
-
-    benchmark = TPCDSOBTBenchmark(scale_factor=1.0, output_dir=out_dir)
-
-    with caplog.at_level(logging.INFO, logger="benchbox.core.tpcds_obt.benchmark"):
-        assert benchmark._existing_obt("parquet") is False
-    assert OBT_TABLE_NAME not in benchmark.tables
-    assert any("does not match the current OBT model" in message for message in caplog.messages)
-
-
-def test_existing_obt_is_regenerated_when_the_manifest_is_unreadable(tmp_path: Path) -> None:
-    out_dir = tmp_path / "out"
-    out_dir.mkdir()
-    (out_dir / "tpcds_sales_returns_obt.parquet").write_text("parquet data\n")
-    (out_dir / "tpcds_sales_returns_obt_manifest.json").write_text("{not json")
-
-    assert TPCDSOBTBenchmark(scale_factor=1.0, output_dir=out_dir)._existing_obt("parquet") is False
 
 
 class TestDataFrameMode:

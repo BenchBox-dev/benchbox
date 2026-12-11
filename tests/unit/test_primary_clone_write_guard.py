@@ -416,7 +416,6 @@ def _install_scripts(target: Path) -> None:
     ("config", "project_env", "tool"),
     [
         (".claude/settings.json", "CLAUDE_PROJECT_DIR", "Edit"),
-        (".gemini/settings.json", "GEMINI_PROJECT_DIR", "replace"),
         (".codex/hooks.json", None, "apply_patch"),
     ],
 )

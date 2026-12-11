@@ -447,7 +447,6 @@ class TestDryRunValidation:
     @pytest.mark.parametrize(
         ("scale", "message"),
         [
-            ("0.0005", "from 0.01"),
             ("100001", "to 100000"),
             ("2.5", "must be whole integers"),
         ],
@@ -474,6 +473,29 @@ class TestDryRunValidation:
 
         assert result.exit_code == 1
         assert message in result.output
+
+    def test_dry_run_tpcds_obt_rejects_scale_below_the_library_floor(self, tmp_path):
+        runner = CliRunner()
+        result = runner.invoke(
+            run,
+            [
+                "--dry-run",
+                str(tmp_path / "drytest"),
+                "--platform",
+                "duckdb",
+                "--benchmark",
+                "tpcds_obt",
+                "--phases",
+                "generate",
+                "--scale",
+                "0.0005",
+                "--non-interactive",
+            ],
+            obj=_run_obj(),
+        )
+
+        assert result.exit_code == 2
+        assert "requires scale_factor >= 0.009" in result.output
 
     def test_dry_run_unknown_benchmark_rejected(self):
         runner = CliRunner()

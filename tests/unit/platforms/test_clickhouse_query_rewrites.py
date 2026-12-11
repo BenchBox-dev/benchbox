@@ -2,6 +2,7 @@ import pytest
 
 from benchbox._vendor.sqlglot.errors import ParseError
 from benchbox.platforms.clickhouse.query_rewrites import rewrite_query_for_clickhouse
+from benchbox.platforms.clickhouse.statement_settings import required_statement_settings
 
 pytestmark = [
     pytest.mark.unit,
@@ -79,6 +80,13 @@ class TestSettings:
             "join_algorithm = 'grace_hash', grace_hash_join_initial_buckets = 8"
         )
 
+    def test_server_datavault_q5_pins_join_order_and_q21_does_not(self):
+        q5 = required_statement_settings("datavault", "5", "server")
+        q21 = required_statement_settings("datavault", "21", "server")
+
+        assert q5 == {**q21, "query_plan_optimize_join_order_limit": 0}
+        assert q21["join_algorithm"] == "grace_hash"
+
     def test_existing_session_setting_is_replaced(self):
         result = rewrite_query_for_clickhouse("SELECT 1 FROM t SETTINGS joined_subquery_requires_alias = 1")
         assert result == f"SELECT 1 FROM t {SESSION_SETTING}"
@@ -153,3 +161,12 @@ class TestUnparseableSql:
     def test_unparseable_query_fails_before_reaching_the_engine(self):
         with pytest.raises(ParseError):
             rewrite_query_for_clickhouse("SELECT SR_FEE / ((( FROM")
+
+
+class TestSampleAggregates:
+    def test_sample_aggregates_return_null_below_two_rows(self):
+        result = rewrite_query_for_clickhouse("SELECT g, STDDEV_SAMP(x) / AVG(x) FROM t GROUP BY g")
+        assert "CASE WHEN COUNT(x) > 1 THEN STDDEV_SAMP(x) ELSE NULL END" in result
+
+    def test_population_aggregates_are_unchanged(self):
+        assert "CASE" not in rewrite_query_for_clickhouse("SELECT STDDEV_POP(x), VAR_POP(x) FROM t")

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Official TPC-DS runs no longer fail on the default generator: the recorded load-end-time seed is unchanged, and the value handed to a generator is reduced into the 31-bit range it accepts."
+    }
+  ]
+}

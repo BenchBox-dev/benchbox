@@ -575,6 +575,16 @@ def _resolve_effective_table_format(
     return None
 
 
+def _manifest_identity_matches(benchmark: Any, manifest: dict[str, Any]) -> bool:
+    implementation = getattr(benchmark, "_impl", benchmark)
+    generator = getattr(implementation, "data_generator", None)
+    for owner in (benchmark, implementation, generator):
+        check = getattr(owner, "manifest_matches_datagen_identity", None)
+        if callable(check):
+            return bool(check(manifest))
+    return True
+
+
 def _attach_datagen_version(
     result: BenchmarkResults,
     benchmark: Any = None,
@@ -618,8 +628,7 @@ def _attach_datagen_version(
             return result
         if not _manifest_matches_result(manifest, result, benchmark, config=config):
             return result
-        identity_matches = getattr(benchmark, "manifest_matches_datagen_identity", None)
-        if callable(identity_matches) and not identity_matches(manifest):
+        if not _manifest_identity_matches(benchmark, manifest):
             return result
         result.data_generation_version = manifest.get("data_generation_version")
         result.data_generation_hash = resolve_manifest_datagen_hash(
@@ -659,8 +668,7 @@ def _pre_run_data_stamp(benchmark: Any, established: bool, table_format: str | N
             expected_table_format=table_format,
         ):
             return UNESTABLISHED_DATA_STAMP
-        identity_matches = getattr(benchmark, "manifest_matches_datagen_identity", None)
-        if callable(identity_matches) and not identity_matches(manifest):
+        if not _manifest_identity_matches(benchmark, manifest):
             return UNESTABLISHED_DATA_STAMP
         source_identity = manifest.get("data_generation_identity_hash") or manifest.get("base_constants_hash")
         return source_identity if isinstance(source_identity, str) else UNESTABLISHED_DATA_STAMP
@@ -1258,6 +1266,7 @@ def _build_run_config_from_options(
         ),
         analyze_plans=getattr(benchmark_config, "analyze_plans", None),
         strict_plan_capture=benchmark_config.strict_plan_capture,
+        plan_capture_scope=getattr(benchmark_config, "plan_capture_scope", None),
         normalize_plan_literals=bool(options.get("normalize_plan_literals", False)),
         gather_statistics=gather_statistics,
         stats_reset=getattr(benchmark_config, "stats_reset", None),
@@ -1967,11 +1976,7 @@ def run_benchmark_lifecycle(
     if phases.execute:
         announce_generation_estimate(QUERY_GENERATION, benchmark_config.name, benchmark_config.scale_factor)
 
-    from benchbox.core.validation.stream_checks import (
-        UNESTABLISHED_DATA_STAMP,
-        run_data_stamp_context,
-        run_query_backend_context,
-    )
+    from benchbox.core.validation import stream_checks
 
     data_stamp = _pre_run_data_stamp(
         benchmark,
@@ -1982,8 +1987,11 @@ def run_benchmark_lifecycle(
     try:
         with (
             sql_translation_context(strict=strict_translation) as translation_outcomes,
-            run_data_stamp_context(lambda: data_stamp if identity_established() else UNESTABLISHED_DATA_STAMP),
-            run_query_backend_context(
+            stream_checks.run_data_stamp_context(
+                lambda: data_stamp if identity_established() else stream_checks.UNESTABLISHED_DATA_STAMP
+            ),
+            stream_checks.run_engine_context(getattr(adapter, "canonical_platform_type", None)),
+            stream_checks.run_query_backend_context(
                 resolve_bound_backend(benchmark, benchmark_config.options),
                 lambda: (resolve_query_generator_provenance(benchmark) or {}).get("wrapped_queries", ()),
             ),
@@ -2265,7 +2273,11 @@ def _ensure_data_generated(
     )
     with _temporary_force_regenerate(benchmark, should_force_regen):
         benchmark.generate_data()
-    if native_backend:
+    if native_backend and config.name == "tpcdi":
+        from benchbox.core.tpcdi.phases import check_staging
+
+        check_staging(benchmark.digen_staging_dir, scale_factor=config.scale_factor)
+    elif native_backend:
         generated_valid, _, _ = _validate_manifest_if_present(
             benchmark, config, platform_name=platform_name, platform_config=platform_config
         )
@@ -2480,6 +2492,43 @@ def _check_table_directory_collisions(output_dir: Any, tables: dict) -> bool:
     return False
 
 
+def _manifest_matches_effective_configuration(
+    benchmark: Any, config: BenchmarkConfig, manifest: dict[str, Any]
+) -> bool:
+    if not _manifest_identity_matches(benchmark, manifest):
+        return False
+    manifest_benchmark = manifest["benchmark"].lower()
+    if manifest_benchmark not in {
+        "tpch",
+        "tpcds",
+        "datavault",
+        "write_primitives",
+        "transaction_primitives",
+    }:
+        return True
+    if not {"tbl", "dat"}.intersection(manifest.get("formats") or manifest.get("format_preference") or ("tbl",)):
+        return True
+
+    from benchbox.utils.datagen_manifest import manifest_matches_compression, resolve_compression_metadata
+
+    implementation = getattr(benchmark, "_impl", benchmark)
+    generator = (
+        implementation.etl_transformer
+        if manifest_benchmark == "datavault"
+        else getattr(implementation, "data_generator", None)
+    )
+    if generator is not None:
+        expected_compression = resolve_compression_metadata(generator)
+    else:
+        enabled = getattr(config, "compress_data", False)
+        expected_compression = {
+            "enabled": enabled,
+            "type": config.compression_type if enabled else None,
+            "level": config.compression_level if enabled else None,
+        }
+    return manifest_matches_compression(manifest, expected_compression)
+
+
 def _validate_manifest_if_present(
     benchmark: Any,
     config: BenchmarkConfig,
@@ -2544,8 +2593,7 @@ def _validate_manifest_if_present(
                 emit(f"\u26a0\ufe0f Cached data is stale ({reason}); regenerating (as if --force datagen)")
             return False, None, "present"
 
-        identity_matches = getattr(benchmark, "manifest_matches_datagen_identity", None)
-        if callable(identity_matches) and not identity_matches(manifest):
+        if not _manifest_matches_effective_configuration(benchmark, config, manifest):
             logger.warning("Datagen manifest does not match the benchmark's effective configuration; regenerating")
             if not quiet:
                 emit("Cached data configuration differs from this benchmark; regenerating (as if --force datagen)")

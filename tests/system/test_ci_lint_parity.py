@@ -131,6 +131,18 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
         "A heavy SF 1 DuckDB run, so it has no Make target (the target count is capped); run it locally with "
         "make heavy-run CMD='uv run -- python -m scripts.generator_volume_gate --base-ref origin/develop'."
     ),
+    (
+        "ci.yml",
+        "native-datagen-parity",
+        "Run TPC-DI at scale 0.01 from the built wheel and prove Java is never invoked",
+    ): (
+        "Builds the wheel, installs it in a clean environment and runs the public scale 0.01 command with a failing "
+        "java shim first on PATH, so it has no Make target (the target count is capped); run it locally with "
+        "make heavy-run CMD='sh <script that puts scripts/tpcdi/no_java_shim first on PATH, unsets JAVA_HOME and "
+        "BENCHBOX_JAVA_HOME, runs benchbox run --platform duckdb --benchmark tpcdi --scale 0.01 --phases "
+        "generate,load,power --platform-option allow_third_party_extensions=true, then "
+        "uv run -- python scripts/tpcdi/check_subscale_result.py <output dir>>'."
+    ),
     ("ci.yml", "native-datagen-parity", "Run the derived TPC consumer smoke suites on the shipped default"): (
         "Runs the derived TPC consumers' smoke suites on the shipped default backend against the pinned "
         "benchbox-datagen wheel, so it has no Make target (the target count is capped); run it "
@@ -147,15 +159,27 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
     (
         "ci.yml",
         "native-datagen-parity",
-        "Verify native datagen parity, SSB golden hashes and the query corpus replay",
+        "Verify native datagen parity, SSB, TPC-H Skew and synthetic benchmark golden hashes and the query corpus replay",
     ): (
         "Compares the pinned benchbox-datagen wheel's TPC-H and TPC-DS output with the bundled dbgen and dsdgen at "
         "every verified scale up to SF 1 (the step sets BENCHBOX_NATIVE_PARITY_SCALES; the pin-change job adds SF 10), "
-        "checks SSB per-table hashes, specification row counts and recorded DuckDB row counts, and replays the frozen "
-        "query corpus and the published bundles' recorded parameters, so it has no Make target (the target count is "
-        "capped); run it locally with make heavy-run CMD='BENCHBOX_REQUIRE_NATIVE_DATAGEN=1 uv run -- python -m "
-        "pytest -m slow -n 0 tests/integration/test_native_datagen_backend.py "
-        "tests/integration/test_native_ssb_backend.py tests/integration/test_native_query_generation.py'."
+        "checks SSB, TPC-H Skew, H2ODB, Vector Search, CoffeeShop, ClickBench, JoinOrder, AMPLab and TSBS per-table hashes and row counts, and replays the frozen query corpus and the "
+        "published bundles' recorded parameters, so it has no Make target (the target count is capped); run it "
+        "locally with make heavy-run CMD='BENCHBOX_REQUIRE_NATIVE_DATAGEN=1 uv run -- python -m pytest -m slow -n 0 "
+        "tests/integration/test_native_datagen_backend.py tests/integration/test_native_ssb_backend.py "
+        "tests/integration/test_native_tpch_skew_backend.py tests/integration/test_tpch_skew_duckdb.py "
+        "tests/integration/test_native_h2odb_vector_search_backend.py "
+        "tests/integration/test_native_synthetic_backend.py "
+        "tests/integration/test_native_query_generation.py'."
+    ),
+    (
+        "ci.yml",
+        "native-datagen-parity",
+        "Compare released native TPC-DI files against pinned DIGen hashes without Java",
+    ): (
+        "Generates TPC-DI staging at SF 3 and 5 and checks source counts, the report, and pinned DIGen file hashes. "
+        "Run locally with make heavy-run CMD='uv run -- python -m pytest -m resource_heavy -n 0 "
+        "tests/integration/core/test_tpcdi_native_staging_parity.py -k released_native_staging'."
     ),
     (
         "ci.yml",
@@ -327,11 +351,9 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
     ("ci.yml", "short-checks", "Corpus validation"): (
         "Covered by results-data/validate_corpus.py run in the results-data unit; no separate local target."
     ),
-    ("ci.yml", "short-checks", "Mirror and develop validators agree on the stored corpus"): (
-        "Covered by the local unit test that compares both validators across the stored corpus."
-    ),
-    ("ci.yml", "short-checks", "Submission validator stays in sync"): (
-        "Hosted branch-copy comparison against published-results; the checker logic is covered by its unit tests."
+    ("ci.yml", "short-checks", "Corpus path permits and deleted-bundle companions"): (
+        "Runs scripts/validate_submission.py over the pull request's corpus diff, which has no stable local equivalent; "
+        "the rules are covered by tests/unit/scripts/test_validate_submission.py."
     ),
     ("ci.yml", "short-checks", "Corpus, submission, and explorer-pipeline contract tests"): (
         "Covered by the local unit test lane running the same test files."

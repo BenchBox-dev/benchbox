@@ -22,6 +22,14 @@ Then edit, test locally, and keep the change focused on the task.
 If the claim may outlast its lease (default 24h), call
 `renew(id=..., generation=...)`. Same generation, no milestones needed.
 
+In tractable 1.4.0+, keep durable session state on the item instead of separate
+handoff files: record owner decisions with `record_decision(source=...)` (never
+invent a source), log unresolved owner questions with `kind="question"` and
+answer them with `answers=<id>` before `finish`, mark completed criteria with
+`update_item(acceptance_met=[...])` (check `next_step` in `show_item`), and
+give a concrete `reason` when setting `status="blocked"`. Keep item text concise
+(8 KiB writable cap) and link documents for long material.
+
 The work ends in one of two ways; pick by whether the item belongs to an active
 registered batch (`show_item` batch metadata, or the task you were dispatched
 with).
@@ -42,7 +50,10 @@ with).
 
 For a standalone item:
 
-1. Call `finish(id=..., generation=...)` once its delivery is complete.
+1. Call `finish(id=..., generation=..., closing_note=...)` once its delivery is
+   complete, recording the merged PR/commit and checks in `closing_note`
+   (tractable 1.3.1+ stores it in the same commit; skip a separate
+   `context_append`).
 2. If you must abandon work, call `release(id=..., generation=...)` so the task
    returns to the ready queue.
 

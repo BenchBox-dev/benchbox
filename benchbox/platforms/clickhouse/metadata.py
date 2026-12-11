@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 import re
+from pathlib import Path
 from typing import Any
 
 from benchbox.core.deployment import DEPLOYMENT_SELECTOR_OPTION
+from benchbox.platforms.spark_effective_config import SNAPSHOT_AFTER_CONFIGURATION
 
 from ._dependencies import import_chdb
 from .deployment_mode import resolve_clickhouse_deployment_mode
+from .effective_settings import EffectiveClickHouseSettings
 
 
 class ClickHouseMetadataMixin:
@@ -40,7 +43,11 @@ class ClickHouseMetadataMixin:
                 from benchbox.utils.database_naming import generate_database_filename
                 from benchbox.utils.path_utils import get_benchmark_runs_databases_path
 
-                data_dir = get_benchmark_runs_databases_path(config["benchmark"], config["scale_factor"])
+                data_dir = get_benchmark_runs_databases_path(
+                    config["benchmark"],
+                    config["scale_factor"],
+                    base_dir=Path(config["output_dir"]) / "databases" if config.get("output_dir") else None,
+                )
                 db_filename = generate_database_filename(
                     benchmark_name=config["benchmark"],
                     scale_factor=config["scale_factor"],
@@ -179,24 +186,21 @@ class ClickHouseMetadataMixin:
 
     def _collect_server_clickhouse_metadata(self, connection: Any, platform_info: dict[str, Any]) -> None:
         try:
-            cursor = connection.cursor()
-            cursor.execute("SELECT version()")
-            result = cursor.fetchone()
-            platform_info["platform_version"] = result[0] if result else None
+            rows = connection.execute("SELECT version()")
+            platform_info["platform_version"] = rows[0][0] if rows else None
             platform_info["engine_version"] = platform_info["platform_version"]
             platform_info["engine_version_source"] = "sql_query"
 
-            self._collect_clickhouse_system_settings(cursor, platform_info)
-            self._collect_clickhouse_build_options(cursor, platform_info)
-            cursor.close()
+            self._collect_clickhouse_system_settings(connection, platform_info)
+            self._collect_clickhouse_build_options(connection, platform_info)
         except Exception as e:
             self.logger.debug(f"Error collecting ClickHouse platform info in server mode: {e}")
             if platform_info.get("platform_version") is None:
                 platform_info["platform_version"] = None
 
-    def _collect_clickhouse_system_settings(self, cursor: Any, platform_info: dict[str, Any]) -> None:
+    def _collect_clickhouse_system_settings(self, connection: Any, platform_info: dict[str, Any]) -> None:
         try:
-            cursor.execute("""
+            settings_results = connection.execute("""
                 SELECT name, value
                 FROM system.settings
                 WHERE name IN (
@@ -208,7 +212,6 @@ class ClickHouseMetadataMixin:
                 )
                 ORDER BY name
             """)
-            settings_results = cursor.fetchall()
             if not settings_results:
                 return
             platform_info["compute_configuration"] = {"system_settings": {}}
@@ -221,15 +224,14 @@ class ClickHouseMetadataMixin:
         except Exception as e:
             self.logger.debug(f"Could not query ClickHouse system settings: {e}")
 
-    def _collect_clickhouse_build_options(self, cursor: Any, platform_info: dict[str, Any]) -> None:
+    def _collect_clickhouse_build_options(self, connection: Any, platform_info: dict[str, Any]) -> None:
         try:
-            cursor.execute("""
+            build_results = connection.execute("""
                 SELECT name, value
                 FROM system.build_options
                 WHERE name IN ('CXX_FLAGS', 'BUILD_TYPE', 'USE_JEMALLOC', 'USE_SIMDJSON')
                 ORDER BY name
             """)
-            build_results = cursor.fetchall()
             if not build_results:
                 return
             if "compute_configuration" not in platform_info:
@@ -243,6 +245,21 @@ class ClickHouseMetadataMixin:
             self.logger.debug("Successfully captured ClickHouse build options")
         except Exception as e:
             self.logger.debug(f"Could not query ClickHouse build options: {e}")
+
+    def capture_effective_session_config(self, connection: Any, snapshot: str) -> None:
+        capture = getattr(self, "_effective_clickhouse_settings", None)
+        if capture is None or snapshot == SNAPSHOT_AFTER_CONFIGURATION:
+            capture = EffectiveClickHouseSettings(engine=str(self.platform_name))
+            self._effective_clickhouse_settings = capture
+        capture.take_snapshot(snapshot, connection)
+
+    def effective_session_config_payload(self) -> dict[str, Any] | None:
+        capture = getattr(self, "_effective_clickhouse_settings", None)
+        return capture.payload() if capture is not None else None
+
+    def effective_session_config_report(self) -> list[str]:
+        capture = getattr(self, "_effective_clickhouse_settings", None)
+        return capture.console_lines() if capture is not None else []
 
 
 __all__ = ["ClickHouseMetadataMixin"]

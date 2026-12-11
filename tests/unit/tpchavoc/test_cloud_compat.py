@@ -131,7 +131,7 @@ def test_cloud_skips_flow_through_benchmark_runtime_mapping():
 
     for platform in ("BigQuery", "Snowflake", "Databricks"):
         assert set(benchmark.get_platform_skip_queries(platform)) == set(CLOUD_TPCHAVOC_SKIPS[platform.lower()])
-    assert benchmark.get_platform_skip_queries("DuckDB") == []
+    assert benchmark.get_platform_skip_queries("DuckDB") == ["5_v1"]
 
 
 def test_public_facade_get_query_forwards_bigquery_dialect(tmp_path):

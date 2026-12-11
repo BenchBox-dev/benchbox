@@ -92,7 +92,10 @@ all set, `make cloud-bootstrap` runs `scripts/cloud_gateway.sh`, which:
 Tailscale (`tailscale` and `tailscaled`) must already be installed in the
 environment image or setup script. The marker file records `gateway=reachable`
 with `gateway_proxy=...`, or `gateway=unavailable` with the reason, and
-`omp=installed` or `omp=not-installed`.
+`omp=installed` or `omp=not-installed`. When `tailscaled` fails to start, the
+script prints the last 20 lines of its log with key material, tailnet host
+names, addresses other than `127.0.0.1` and the gateway credentials replaced by
+placeholders.
 
 The cloud environment also needs `TYPESAFE_API_KEY`, which `make pr-open`'s
 local review uses to classify the diff. The gateway client token, the Tailscale
@@ -102,6 +105,32 @@ client has its own quota and can be revoked alone, the Tailscale key is
 ephemeral and tagged so it reaches only the gateway, and the TypeSafe key
 classifies only. No other sensitive value, such as a GitHub token, may be
 readable there.
+
+The local review's process-isolation check (Yama `ptrace_scope` 1–3, one
+non-root UID, no `CAP_SYS_PTRACE`) fails in cloud sessions: they run as root
+and have no Yama. `make pr-open` then prints `review-local: isolation
+prerequisite not met, the review runs without it` and reviews anyway, as it
+does on a workstation. As root, the reviewer can read the memory and
+environment of every process in the session, so `REVIEW_CLOUD_GATEWAY_TOKEN`,
+`REVIEW_GATEWAY_URL`, `TS_AUTHKEY`, the tailnet node key held by `tailscaled`
+and `TYPESAFE_API_KEY` are all within its reach. That is accepted on the same
+grounds as above, and because the provider's sandbox isolates the session from
+other sessions and holds the GitHub credential outside it.
+
+Any of those values could leave through the review record, which
+`make pr-open` publishes in the pull request body without a manual step. The
+reviewer redacts the literal values of the session's credential variables from
+that record, but redaction is accident hygiene, not a control
+(`docs/internal/review-v2.md`): a reviewer that encodes a value it can read
+defeats it, and the node key, which exists only in `tailscaled`'s memory, is
+never matched at all. A workstation review has the same path for the values in
+its own environment: the check is skipped on macOS and only warns elsewhere.
+This residual is accepted because every value within reach is narrow and
+revocable: the `review-cloud` client token has its own quota and can be revoked
+alone, the Tailscale key and node are ephemeral and tagged to reach only the
+gateway port, and the TypeSafe key only classifies. Revoke the affected value
+if a published record ever shows one. Redact any findings text you copy into
+your own report. The hosted review keeps its fail-closed isolation check.
 
 The daemon socket lives in a per-checkout directory under `/tmp` (or a short
 `TMPDIR`). The script refuses to start the daemon when that path is a symbolic
@@ -291,12 +320,20 @@ again.
    and Required findings and rerun step 5. Report the rest.
 
 9. **Publish.** Stage explicit paths and write durable commit messages.
-   Push the session branch, then run `make pr-open` with a PR body describing
-   the change and verification. Do not set `READY=1`. Report the PR URL and
+   Push the session branch, then run
+   `make pr-open TITLE="<title>" PR_BODY_FILE=<path>` with a PR body
+   describing the change and verification. `make pr-open` reads only `TITLE`
+   and `PR_BODY_FILE`, and refuses a body given under another name such as
+   `BODY_FILE`. Do not set `READY=1`. Report the PR URL and
    exact head SHA. Never arm or merge a pull request, resolve review threads,
    change labels or draft state, or post an approval: those belong to the
    closer and the owner. After reporting, push again only when the closer
    hands back a review finding or CI failure, after disabling auto-merge.
+
+   A cloud session redirects `make pr-open` output to a log it never displays and,
+   when pr-open refuses, reports `python3 scripts/cloud_handoff.py findings <log>`:
+   one line per local-review finding of id, severity, file:line and title, never a
+   finding body, with URLs, addresses and secret-shaped text redacted.
 
    `make pr-open` first runs the same review driver as CI on the committed
    `HEAD`, from a trusted export of `origin/develop` (see

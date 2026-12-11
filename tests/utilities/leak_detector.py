@@ -91,14 +91,6 @@ def _restore_module(module_name: str, module: Any) -> None:
         setattr(parent, attribute, module)
 
 
-def restore_global(item: pytest.Item, module: str, attr: str, default: Any) -> None:
-    if item.stash.get(_BASELINE_KEY, None) is not None:
-        return
-    mod = sys.modules.get(module)
-    if mod is not None:
-        setattr(mod, attr, default)
-
-
 def detect_and_restore(baseline: dict[str, Any]) -> list[str]:
     problems: list[str] = []
     try:
@@ -166,10 +158,8 @@ def pytest_runtest_call(item: pytest.Item) -> None:
 @pytest.fixture(autouse=True)
 def _hermetic_state(request: pytest.FixtureRequest) -> Iterator[None]:
     item = request.node
-    unit_dir = request.config.rootpath / "tests" / "unit"
-    if item.path.is_relative_to(unit_dir) or item.get_closest_marker("unit") is not None:
-        item.stash[_BASELINE_KEY] = snapshot()
-        item.addfinalizer(lambda: _check_item(item))
+    item.stash[_BASELINE_KEY] = snapshot()
+    item.addfinalizer(lambda: _check_item(item))
     yield
 
 

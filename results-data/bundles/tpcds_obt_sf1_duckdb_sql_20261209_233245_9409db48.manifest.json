@@ -1,0 +1,9 @@
+{
+  "bundle_file": "tpcds_obt_sf1_duckdb_sql_20261209_233245_9409db48.json",
+  "bundle_hash": "40c5aab2a03656d5aecb10e5e02a7102071f1a4c3a7a12edc9652f781fc4aabe",
+  "companion_hashes": {},
+  "funding": "unspecified",
+  "manifest_version": "1.0",
+  "result_source": "internal",
+  "submitted_by": "maintainer"
+}

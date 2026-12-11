@@ -12,8 +12,10 @@ from _project.scripts.explorer_pipeline.contract import (
     CORPUS_RESULT_COLUMNS,
     EXPLORER_CORPUS_READ_MODEL_VERSION,
     EXPLORER_HARDWARE_READ_MODEL_VERSION,
+    EXPLORER_PRODUCER_READ_MODEL_VERSION,
     EXPLORER_QPH_READ_MODEL_VERSION,
     EXPLORER_READ_MODEL_VERSION,
+    EXPLORER_RESOURCE_SETTINGS_READ_MODEL_VERSION,
     EXPLORER_SEQUENCE_READ_MODEL_VERSION,
     EXPLORER_TRANSLATOR_READ_MODEL_VERSION,
     EXPLORER_WORKLOAD_READ_MODEL_VERSION,
@@ -41,6 +43,7 @@ from _project.scripts.explorer_pipeline.models import (
 )
 from _project.scripts.explorer_pipeline.ranking import rank_platforms
 from _project.scripts.explorer_pipeline.transformer import normalize_cpu_family
+from benchbox.core.results.resource_settings import RESOURCE_FIELDS
 
 logger = logging.getLogger(__name__)
 
@@ -310,6 +313,10 @@ class DuckDBSnapshotBuilder:
                 self._populate_cohort_metadata(con, meta, summaries, entries_by_result)
                 self._populate_meta_leaderboard(con, meta)
                 self._populate_short_ids(con, short_id_map)
+                if read_model_version >= EXPLORER_RESOURCE_SETTINGS_READ_MODEL_VERSION:
+                    self._populate_resource_settings(con, entries, details_map)
+                if read_model_version >= EXPLORER_PRODUCER_READ_MODEL_VERSION:
+                    self._populate_result_producer(con, entries)
                 if read_model_version >= EXPLORER_CORPUS_READ_MODEL_VERSION:
                     self._populate_result_lane_scores(con, entries)
                     self._populate_identity_medians(con, medians or [])
@@ -788,6 +795,19 @@ class DuckDBSnapshotBuilder:
                 result_id  VARCHAR  NOT NULL UNIQUE
             )
         """)
+        self._create_versioned_tables(con, read_model_version)
+
+    @staticmethod
+    def _create_versioned_tables(con: Any, read_model_version: int) -> None:
+        if read_model_version >= EXPLORER_RESOURCE_SETTINGS_READ_MODEL_VERSION:
+            con.execute(
+                "CREATE TABLE result_resource_settings ("
+                "result_id VARCHAR PRIMARY KEY, thread_limit VARCHAR, thread_limit_applied BOOLEAN, "
+                "thread_limit_note VARCHAR, memory_limit VARCHAR, memory_limit_applied BOOLEAN, "
+                "memory_limit_note VARCHAR)"
+            )
+        if read_model_version >= EXPLORER_PRODUCER_READ_MODEL_VERSION:
+            con.execute("CREATE TABLE result_producer (result_id VARCHAR PRIMARY KEY, producer VARCHAR NOT NULL)")
         if read_model_version >= EXPLORER_CORPUS_READ_MODEL_VERSION:
             con.execute(
                 "CREATE TABLE result_lane_scores ("
@@ -1044,6 +1064,34 @@ class DuckDBSnapshotBuilder:
                 " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 env_rows,
             )
+
+    @staticmethod
+    def _populate_result_producer(con: Any, entries: list[ManifestEntry]) -> None:
+        rows = [(entry.result_id, entry.producer) for entry in entries]
+        if rows:
+            con.executemany("INSERT INTO result_producer VALUES (?, ?)", rows)
+
+    def _populate_resource_settings(
+        self,
+        con: Any,
+        entries: list[ManifestEntry],
+        details_map: dict[str, DetailResult],
+    ) -> None:
+        rows: list[tuple] = []
+        for entry in entries:
+            detail = details_map.get(entry.result_id)
+            if detail is None or not detail.resource_settings:
+                continue
+            row: list[Any] = [entry.result_id]
+            for field in RESOURCE_FIELDS:
+                setting = detail.resource_settings.get(field)
+                if setting is None:
+                    row.extend((None, None, None))
+                else:
+                    row.extend((str(setting["value"]), setting["applied"], setting["note"]))
+            rows.append(tuple(row))
+        if rows:
+            con.executemany("INSERT INTO result_resource_settings VALUES (?, ?, ?, ?, ?, ?, ?)", rows)
 
     def _populate_supporting_tables(
         self,

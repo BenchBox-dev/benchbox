@@ -9,50 +9,50 @@
   "source": {
     "repository": "https://github.com/joeharris76/tractable",
     "canonical_branch": "main",
-    "merge_revision": "b34da157672be241ca416e992043cbe68f82b35b",
-    "tree_revision": "d0b8b47c925fe6f2bdee7b38549ee3290df57a81",
-    "release_tag": "v1.3.3",
+    "merge_revision": "864fdf23ebe5129434e24779ab543a7a4c8f593b",
+    "tree_revision": "44b7adaea180d311cd1dc80901d059f15248d7d9",
+    "release_tag": "v1.4.0",
     "merge_contains_source_pr_head": false,
     "pr": {
-      "number": 86,
-      "url": "https://github.com/joeharris76/tractable/pull/86",
-      "merge_revision": "b34da157672be241ca416e992043cbe68f82b35b"
+      "number": 95,
+      "url": "https://github.com/joeharris76/tractable/pull/95",
+      "merge_revision": "864fdf23ebe5129434e24779ab543a7a4c8f593b"
     },
     "rename_adr": "https://github.com/joeharris76/tractable/blob/main/docs/adr/0013-rename-to-tractable.md"
   },
   "catalog": {
     "repository": "https://github.com/joeharris76/skill-sync-skills",
     "canonical_branch": "main",
-    "merge_revision": "e08d07d9486afdc42b5877bd01946317ebc32f38",
-    "parent_revision": "86abe4367c8fbd45caa1b82de5a4806c9d172b0e",
+    "merge_revision": "d4f0afb0a5804dd97799e264323ed05782f7d940",
+    "parent_revision": "056f1b9341467c53b7c38e72f9ee7a84edd40d2d",
     "canonical_path": "skills/todo",
     "pr": {
-      "number": 182,
-      "url": "https://github.com/joeharris76/skill-sync-skills/pull/182",
-      "merge_revision": "e08d07d9486afdc42b5877bd01946317ebc32f38"
+      "number": 188,
+      "url": "https://github.com/joeharris76/skill-sync-skills/pull/188",
+      "merge_revision": "d4f0afb0a5804dd97799e264323ed05782f7d940"
     }
   },
   "artifact": {
-    "filename": "tractable-1.3.3-py3-none-any.whl",
-    "project_path": "_project/scripts/vendor/tractable-1.3.3-py3-none-any.whl",
-    "sha256": "3a1c328d9f075c29d497718dd8af2adb1faf9d557c8734ef4b26d4980ae80387",
-    "origin": "GitHub release v1.3.3 asset, verified against SHA256SUMS and the PyPI wheel",
+    "filename": "tractable-1.4.0-py3-none-any.whl",
+    "project_path": "_project/scripts/vendor/tractable-1.4.0-py3-none-any.whl",
+    "sha256": "3e759d469692b4fa2a2452c9afd52860804ca2a592dccb8b71c846a055bdd93b",
+    "origin": "GitHub release v1.4.0 asset, verified against SHA256SUMS and the PyPI wheel",
     "build": {
-      "source_input": "v1.3.3 (b34da157672be241ca416e992043cbe68f82b35b)",
+      "source_input": "v1.4.0 (864fdf23ebe5129434e24779ab543a7a4c8f593b)",
       "source_date_epoch": null,
       "command": "uv build",
       "reproducibility": {
         "independent_builds": 2,
-        "matching_sha256": "3a1c328d9f075c29d497718dd8af2adb1faf9d557c8734ef4b26d4980ae80387",
-        "note": "GitHub tag and PyPI publication runs built byte-identical wheels from v1.3.3"
+        "matching_sha256": "3e759d469692b4fa2a2452c9afd52860804ca2a592dccb8b71c846a055bdd93b",
+        "note": "GitHub tag and PyPI publication runs built byte-identical wheels from v1.4.0"
       },
       "sibling_checkout_used_for_install": false
     }
   },
   "runtime": {
     "project_command": "uv run --project _project/scripts --locked -- tractable-mcp",
-    "dependency_metadata_version": "1.3.3",
-    "reported_tool_version": "1.3.3",
+    "dependency_metadata_version": "1.4.0",
+    "reported_tool_version": "1.4.0",
     "schema_version": 4,
     "supported_schema_versions": [
       1,
@@ -61,7 +61,7 @@
       4
     ],
     "prepared_receipt_schema": "prepared_work_v2",
-    "tool_count": 22,
+    "tool_count": 23,
     "registered_batch_tools": [
       "register_batch",
       "prepare",
@@ -82,6 +82,7 @@
       "list_items",
       "prepare",
       "promote_deferral",
+      "record_decision",
       "recover_batch_owner",
       "register_batch",
       "release",
@@ -102,7 +103,7 @@
         3,
         4
       ],
-      "tool_version": "1.3.3",
+      "tool_version": "1.4.0",
       "tools": [
         "advance_batch_head",
         "recover_batch_owner",
@@ -121,64 +122,64 @@
       "protocol_version": "2024-11-05",
       "server_info": {
         "name": "tractable",
-        "version": "1.3.3"
+        "version": "1.4.0"
       },
       "result": "pass",
       "state_remote": "local throwaway bare Git remote; no hosted state touched"
     }
   },
   "benchbox_pin": {
-    "before": "3b684e08b884f17f87e7855faa2364d1b67263ff",
-    "after": "e08d07d9486afdc42b5877bd01946317ebc32f38",
+    "before": "865e31173a897df811308e501b97b966539ee395",
+    "after": "d4f0afb0a5804dd97799e264323ed05782f7d940",
     "config": "skill-sync.conf",
     "apply": "./tools/skill-sync apply"
   },
   "mirrors": {
     "tracked_target": {
       "root": ".claude/skills/todo",
-      "receipt_revision": "e08d07d9486afdc42b5877bd01946317ebc32f38",
+      "receipt_revision": "d4f0afb0a5804dd97799e264323ed05782f7d940",
       "files": {
-        "SKILL.md": "6bd0f0d9ea104b72a92f2bd0ff457baf7231ea59aae17e5dfe8a398e00002482",
-        "references/batch.md": "ea5eddf2fd576bd67d3bcfbba4482925e2be81c0f6ac2f5b1997e363530347bb",
+        "SKILL.md": "9eca5a9226e9f831f46c1a520b8919c4197d7b4ccec79b9e6b687e0cc9de7b6e",
+        "references/batch.md": "0054498f684f50fc0e1445791d3dc68ca566016453d3e79bdbf3135d48de9d12",
         "references/bootstrap.md": "35af9661c59e11a1b12a76cc7ea1f038377f131c12631caa6c63ff107393f394",
-        "references/closeout.md": "11a5f528de28e09a86b623fe5f0795686cb8f59f3afb3a0e69b4ad3515f64d0c",
+        "references/closeout.md": "1aa4bc64ec76b338da606dfe8e1ebb0cf6d978641f0b2d48c154118226c59c2b",
         "references/handoff.md": "585b160d8cd93fbf03f43a8f71a111f5fb187f3687d79cab2ad8a0c79f992ba8",
         "references/ideate.md": "cd849108e7950e6652b42249bb43bdab024005417c651d956ae0eaca9741233f",
-        "references/implement.md": "f478c011d571d3165cb241fbe8d4650305fa7e6a288e8f89abc3fc152929b742",
+        "references/implement.md": "b5256142aa56c8b1df1c5b4af26d59b94c43d155691071ade53cad506fe5b84a",
         "references/prioritize.md": "e51ee3251f29fc09de6b4b8c45f5f5247b269dd453ea037c542c14f69f293c94",
         "references/queries.md": "99c3ac34fb85beeb522848efcc3837840db47b4333f7aac8cc3048a525d8fe1a",
-        "references/recovery.md": "62aa8ac8c4c088807da7895f0e19accb8fbd66e19729770083262e0c8f1f8b6a",
-        "references/review.md": "e1849d5cee569c473cc406e23bf7986d1104cf8e7a981304d1e50908b5aa976c",
-        "references/spec.md": "5d25f910d9184a5d2820cf808bf265fe2a084b5a90af98da18bbc96a8d60326b",
+        "references/recovery.md": "a5496ec8f8a1c13b1492823cc71d7cc69d7ecfbefac984a5bd1a18898d22ef53",
+        "references/review.md": "2c9330d95d4e34caa96b36faebde23c8cde51e15a192447e2577ea27db0af150",
+        "references/spec.md": "fdc34d8f0c575dd58e06a6dfbfd5a107cee5f096124252151f03fa2d0581147a",
         "skill.yaml": "67f080e1bbae15f87043da200a5f650597f0befb3e9d53b9c300124b448b0a89"
       }
     },
     "agents_target": {
       "root": ".agents/skills/todo",
       "materialized": true,
-      "receipt_revision": "e08d07d9486afdc42b5877bd01946317ebc32f38",
+      "receipt_revision": "d4f0afb0a5804dd97799e264323ed05782f7d940",
       "files": {
-        "SKILL.md": "6bd0f0d9ea104b72a92f2bd0ff457baf7231ea59aae17e5dfe8a398e00002482",
-        "references/batch.md": "ea5eddf2fd576bd67d3bcfbba4482925e2be81c0f6ac2f5b1997e363530347bb",
+        "SKILL.md": "9eca5a9226e9f831f46c1a520b8919c4197d7b4ccec79b9e6b687e0cc9de7b6e",
+        "references/batch.md": "0054498f684f50fc0e1445791d3dc68ca566016453d3e79bdbf3135d48de9d12",
         "references/bootstrap.md": "35af9661c59e11a1b12a76cc7ea1f038377f131c12631caa6c63ff107393f394",
-        "references/closeout.md": "11a5f528de28e09a86b623fe5f0795686cb8f59f3afb3a0e69b4ad3515f64d0c",
+        "references/closeout.md": "1aa4bc64ec76b338da606dfe8e1ebb0cf6d978641f0b2d48c154118226c59c2b",
         "references/handoff.md": "585b160d8cd93fbf03f43a8f71a111f5fb187f3687d79cab2ad8a0c79f992ba8",
         "references/ideate.md": "cd849108e7950e6652b42249bb43bdab024005417c651d956ae0eaca9741233f",
-        "references/implement.md": "f478c011d571d3165cb241fbe8d4650305fa7e6a288e8f89abc3fc152929b742",
+        "references/implement.md": "b5256142aa56c8b1df1c5b4af26d59b94c43d155691071ade53cad506fe5b84a",
         "references/prioritize.md": "e51ee3251f29fc09de6b4b8c45f5f5247b269dd453ea037c542c14f69f293c94",
         "references/queries.md": "99c3ac34fb85beeb522848efcc3837840db47b4333f7aac8cc3048a525d8fe1a",
-        "references/recovery.md": "62aa8ac8c4c088807da7895f0e19accb8fbd66e19729770083262e0c8f1f8b6a",
-        "references/review.md": "e1849d5cee569c473cc406e23bf7986d1104cf8e7a981304d1e50908b5aa976c",
-        "references/spec.md": "5d25f910d9184a5d2820cf808bf265fe2a084b5a90af98da18bbc96a8d60326b",
+        "references/recovery.md": "a5496ec8f8a1c13b1492823cc71d7cc69d7ecfbefac984a5bd1a18898d22ef53",
+        "references/review.md": "2c9330d95d4e34caa96b36faebde23c8cde51e15a192447e2577ea27db0af150",
+        "references/spec.md": "fdc34d8f0c575dd58e06a6dfbfd5a107cee5f096124252151f03fa2d0581147a",
         "skill.yaml": "67f080e1bbae15f87043da200a5f650597f0befb3e9d53b9c300124b448b0a89"
       }
     }
   },
   "verification": {
     "clean_install": "uv sync --project _project/scripts --locked passed",
-    "standalone_metadata": "wheel metadata and entry points identify tractable 1.3.3",
+    "standalone_metadata": "wheel metadata and entry points identify tractable 1.4.0",
     "no_sibling_path": "project source and lock paths resolve only under _project/scripts/vendor",
-    "batch_delivery_integration": "full JSON-RPC handshake passed with schema 4, 22 tools and the tractable_batch capability",
+    "batch_delivery_integration": "full JSON-RPC handshake passed with schema 4, 23 tools and the tractable_batch capability",
     "skill_integrity": "make skill-integrity-check passed against the pinned catalog and tracked mirror",
     "active_runtime_blocker": null,
     "hosted_publication": "not performed; local verification is not merge or deployment evidence"

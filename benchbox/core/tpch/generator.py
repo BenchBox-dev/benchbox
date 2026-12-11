@@ -20,6 +20,7 @@ from typing import Any, NoReturn
 
 import yaml
 
+from benchbox.core.native_organization import pop_data_organization_config
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.data_validation import BenchmarkDataValidator
@@ -123,18 +124,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
         force_regenerate: bool = False,
         **kwargs,
     ) -> None:
-        self._data_organization_config = kwargs.pop("data_organization", None)
-        if self._data_organization_config is None:
-            raw_config = os.getenv("BENCHBOX_DATA_ORGANIZATION_CONFIG_JSON")
-            if raw_config:
-                try:
-                    from benchbox.core.data_organization.config import DataOrganizationConfig
-
-                    self._data_organization_config = DataOrganizationConfig.from_dict(json.loads(raw_config))
-                except Exception as exc:
-                    logging.getLogger("benchbox.core.tpch.generator").warning(
-                        "Ignoring invalid BENCHBOX_DATA_ORGANIZATION_CONFIG_JSON: %s", exc
-                    )
+        self._data_organization_config = pop_data_organization_config(kwargs, __name__)
 
         super().__init__(**kwargs)
 
@@ -679,15 +669,20 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             self.force_regenerate,
             expected_backend=bound_backend.name,
             expected_backend_version=bound_backend.version,
+            expected_compression=resolve_compression_metadata(self) if self._data_organization_config is None else None,
         )
 
+        existing_manifest = self._load_existing_manifest(target_dir) if not should_regenerate else None
+        if self.uses_native_datagen and (
+            existing_manifest is None or not self.manifest_matches_datagen_identity(existing_manifest)
+        ):
+            should_regenerate = True
         if not should_regenerate:
             if self.verbose_enabled:
                 self.logger.info("✅ Valid TPC-H data found for scale factor %s", self.scale_factor)
                 self.validator.print_validation_report(validation_result, verbose=False)
                 self.logger.info("Skipping data generation (existing data is valid)")
 
-            existing_manifest = self._load_existing_manifest(target_dir)
             manifest_paths: dict[str, Path | list[Path]] = {}
             if existing_manifest is not None:
                 self._refresh_reused_manifest(target_dir, existing_manifest)
@@ -701,7 +696,13 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             return existing_paths
 
         with track_generation(target_dir):
-            return self._regenerate(target_dir, output_dir, validation_result)
+            try:
+                return self._regenerate(target_dir, output_dir, validation_result)
+            except BaseException:
+                if self.should_use_compression() and self._data_organization_config is None:
+                    (target_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
+                    self._prune_stale_table_artifacts(target_dir)
+                raise
 
     def _regenerate(
         self, target_dir: Path, output_dir: Path | None, validation_result: Any
@@ -896,6 +897,8 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             compression_extensions=COMPRESSION_EXTENSIONS,
             use_compression=self.should_use_compression(),
             expect_sharded=int(getattr(self, "parallel", 1) or 1) > 1,
+            replace_all=self.uses_native_datagen
+            or (self.should_use_compression() and self._data_organization_config is None),
         )
 
     def _get_sample_data_dir(self) -> Path | None:
@@ -989,7 +992,8 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
 
         return result
 
-    def _build_schema_registry(self) -> dict[str, dict[str, Any]]:
+    @staticmethod
+    def _build_schema_registry() -> dict[str, dict[str, Any]]:
         from benchbox.core.tpch.schema import TABLES
 
         schema_registry: dict[str, dict[str, Any]] = {}
@@ -1137,7 +1141,13 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             "TPC-H data generation (benchbox-datagen)",
             details=f"scale_factor={self.scale_factor}",
         )
+        (target_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
         generation = write_native_tables("tpch", self.scale_factor, target_dir)
+        formats, layout_metadata = self._native_layout_metadata("tpch", self.scale_factor, generation)
+        paths: dict[str, Path | list[Path]] = {table: file.path for table, file in generation.files.items()}
+        if layout_metadata:
+            with self._native_organization_dir(target_dir, formats[0]) as organization_dir:
+                paths = self._apply_data_organization(organization_dir, paths)
         manifest = DataGenerationManifest(
             output_dir=target_dir,
             benchmark="tpch",
@@ -1145,16 +1155,21 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             compression=resolve_compression_metadata(self),
             parallel=self.parallel,
             seed=getattr(self, "seed", None),
-            extra_metadata={"row_counts_source": _MEASURED_ROW_COUNTS_SOURCE},
+            extra_metadata={"row_counts_source": _MEASURED_ROW_COUNTS_SOURCE, **layout_metadata},
+            formats=formats,
             generator_backend=NATIVE_BACKEND_NAME,
             generator_backend_version=generation.version,
+            parquet_writer=layout_metadata.get("parquet_writer"),
+            parquet_row_group_size=layout_metadata.get("data_organization", {}).get("row_group_size"),
         )
         for table, table_file in generation.files.items():
-            manifest.add_entry(table, table_file.path, row_count=table_file.rows, size_bytes=table_file.size_bytes)
+            path = paths[table]
+            assert isinstance(path, Path)
+            self._add_native_manifest_entry(manifest, table, table_file, path, formats[0])
         require_manifest_files(manifest.file_counts()[1], label="TPC-H", output_dir=target_dir)
         manifest.write()
         self.log_operation_complete("TPC-H data generation (benchbox-datagen)")
-        return {table: table_file.path for table, table_file in generation.files.items()}
+        return paths
 
     def _write_manifest(
         self, output_dir: Path, table_paths: dict[str, Path | list[Path]], *, stamp: bool = True

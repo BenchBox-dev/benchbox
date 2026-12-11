@@ -10,9 +10,16 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Union
 
+from benchbox.core.h2odb.schema import TABLES as SCHEMA_TABLES
 from benchbox.core.manifest_utils import write_generator_manifest
+from benchbox.core.native_organization import NativeOrganizationMixin
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
+from benchbox.utils.native_datagen import (
+    NativeDatagenMixin,
+    generate_native_benchmark_tables,
+    native_generation_applies,
+)
 
 if TYPE_CHECKING:
     from cloudpathlib import CloudPath
@@ -20,8 +27,10 @@ if TYPE_CHECKING:
 
 PathLike = Union[Path, "CloudPath"]
 
+H2ODB_TABLES = ("trips",)
 
-class H2ODataGenerator(CompressionMixin, CloudStorageGeneratorMixin):
+
+class H2ODataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin):
     def __init__(
         self,
         scale_factor: float = 1.0,
@@ -73,11 +82,30 @@ class H2ODataGenerator(CompressionMixin, CloudStorageGeneratorMixin):
             lambda output_dir: self._generate_data_local(output_dir, tables),
             False,
         )
-        self._write_manifest(table_paths)
+        if not self._native_applies(tables):
+            self._write_manifest(table_paths)
 
         return {table: str(path) for table, path in table_paths.items()}
 
+    def _native_applies(self, tables: list[str] | None) -> bool:
+        return native_generation_applies(self, tables, H2ODB_TABLES)
+
+    def _generate_native(self, output_dir: Path, tables: list[str] | None) -> dict[str, Path]:
+        return generate_native_benchmark_tables(
+            self,
+            "h2odb",
+            output_dir,
+            label="H2ODB",
+            schemas=SCHEMA_TABLES,
+            tables=tables,
+            expected_rows={"trips": int(self.base_trips * self.scale_factor)},
+        )
+
     def _generate_data_local(self, output_dir: Path, tables: list[str] | None = None) -> dict[str, str]:
+
+        if self._native_applies(tables):
+            output_dir.mkdir(parents=True, exist_ok=True)
+            return {table: str(path) for table, path in self._generate_native(output_dir, tables).items()}
 
         if tables is None:
             tables = ["trips"]

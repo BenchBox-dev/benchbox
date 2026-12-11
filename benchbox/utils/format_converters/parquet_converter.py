@@ -19,6 +19,7 @@ from benchbox.utils.format_converters.base import (
     SchemaError,
     normalize_schema_columns,
 )
+from benchbox.utils.native_datagen import PARQUET_WRITER_METADATA_KEY
 
 
 def _combine_group(batches: list[pa.RecordBatch], schema: pa.Schema) -> pa.Table:
@@ -176,6 +177,7 @@ class ParquetConverter(BaseFormatConverter):
 
         try:
             with pq.ParquetWriter(output_path, arrow_schema, **writer_kwargs) as writer:
+                writer.add_key_value_metadata({PARQUET_WRITER_METADATA_KEY: PARQUET_WRITER.encode()})
                 for group in _row_groups(_count_rows(), arrow_schema, row_group_target):
                     if progress_callback and rows_written == 0:
                         progress_callback("Writing Parquet file", 0.9)

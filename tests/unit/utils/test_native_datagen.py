@@ -10,6 +10,7 @@ import pyarrow.parquet as pq
 import pytest
 
 from benchbox import TPCDS, TPCH
+from benchbox.core.clickbench.generator import ClickBenchDataGenerator
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
 from benchbox.core.tpcds.generator.manager import TPCDSDataGenerator
 from benchbox.core.tpch.generator import TPCHDataGenerator
@@ -71,11 +72,22 @@ def test_unsupported_requests_raise_before_the_library_is_touched(
 ) -> None:
     calls: list[dict[str, object]] = []
     _fake_library(monkeypatch, TPCDS_ROWS, calls)
-    with pytest.raises(DatagenBackendError, match="scale_factor >= 0.01"):
+    with pytest.raises(DatagenBackendError, match="scale_factor >= 0.009"):
         write_native_tables("tpcds", 0.005, tmp_path)
     with pytest.raises(DatagenBackendError, match="does not support --datagen-backend native"):
-        write_native_tables("h2odb", 1.0, tmp_path)
+        write_native_tables("nyctaxi", 1.0, tmp_path)
     assert calls == []
+
+
+def test_a_library_row_count_the_benchmark_does_not_expect_is_refused_without_a_manifest(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _fake_library(monkeypatch, {"hits": 5})
+    generator = ClickBenchDataGenerator(scale_factor=0.01, output_dir=tmp_path)
+    bind_datagen_backend(generator, "native", "0.1.0")
+    with pytest.raises(DatagenBackendError, match=r"row counts \{'hits': 5\}.*10000"):
+        generator.generate_data()
+    assert not (tmp_path / "_datagen_manifest.json").exists()
 
 
 def test_tpcds_delimited_files_use_the_dat_extension(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -160,31 +172,27 @@ def test_native_binding_replaces_legacy_data_at_an_unverified_scale_and_then_reu
     assert len(calls) == 1
 
 
-def test_tpch_native_rejects_compression_and_data_organization(tmp_path: Path) -> None:
-    compressed = TPCHDataGenerator(scale_factor=0.01, output_dir=tmp_path, compress_data=True, compression_type="gzip")
-    compressed.datagen_binding = BoundDatagenBackend("native", None)
+@pytest.mark.parametrize("generator_class", [TPCHDataGenerator, TPCDSDataGenerator])
+def test_explicit_native_compression_fails_before_creating_data(generator_class, tmp_path: Path) -> None:
+    output = tmp_path / "data"
+    generator = generator_class(scale_factor=0.01, output_dir=output, compress_data=True, compression_type="gzip")
+    generator.datagen_binding = BoundDatagenBackend("native", "0.3.0")
+
     with pytest.raises(DatagenBackendError, match="uncompressed delimited files"):
-        compressed.generate()
+        generator.generate()
 
-    organized = TPCHDataGenerator(scale_factor=0.01, output_dir=tmp_path / "organized")
-    organized.datagen_binding = BoundDatagenBackend("native", None)
-    organized._data_organization_config = object()
-    with pytest.raises(DatagenBackendError, match="data organization"):
-        organized.generate()
+    assert not list(output.glob("*"))
 
 
-@pytest.mark.parametrize("unsupported", ["compression", "organization"])
-def test_binding_native_refuses_unsupported_options_before_cache_reuse(tmp_path, unsupported):
+def test_binding_native_refuses_compression_before_cache_reuse(tmp_path):
     generator = TPCHDataGenerator(
         scale_factor=0.01,
         output_dir=tmp_path,
-        compress_data=unsupported == "compression",
+        compress_data=True,
         compression_type="gzip",
     )
-    if unsupported == "organization":
-        generator._data_organization_config = object()
     benchmark = SimpleNamespace(data_generator=generator)
-    with pytest.raises(DatagenBackendError, match="uncompressed delimited files|data organization"):
+    with pytest.raises(DatagenBackendError, match="uncompressed delimited files"):
         bind_datagen_backend(benchmark, "native", "0.1.0")
     assert generator.datagen_binding is None
 
@@ -482,8 +490,8 @@ def test_tpcds_parity_test_scales_equal_the_verified_byte_identical_set() -> Non
     from benchbox.utils.datagen_version import VERIFIED_BYTE_IDENTICAL_BACKENDS
     from tests.native_parity_scales import TPCDS_PARITY_SCALES, TPCH_PARITY_SCALES
 
-    assert set(TPCDS_PARITY_SCALES) == VERIFIED_BYTE_IDENTICAL_BACKENDS[("tpcds", "0.3.0")]
-    assert set(TPCH_PARITY_SCALES) == VERIFIED_BYTE_IDENTICAL_BACKENDS[("tpch", "0.3.0")]
+    assert set(TPCDS_PARITY_SCALES) == VERIFIED_BYTE_IDENTICAL_BACKENDS[("tpcds", "0.4.1")]
+    assert set(TPCH_PARITY_SCALES) == VERIFIED_BYTE_IDENTICAL_BACKENDS[("tpch", "0.4.1")]
 
 
 def test_ci_parity_jobs_cover_the_verified_scales() -> None:
@@ -500,7 +508,8 @@ def test_ci_parity_jobs_cover_the_verified_scales() -> None:
 
     verified = {scale for key, scales in VERIFIED_BYTE_IDENTICAL_BACKENDS.items() for scale in scales}
     per_pr = parity_scales(
-        "native-datagen-parity", "Verify native datagen parity, SSB golden hashes and the query corpus replay"
+        "native-datagen-parity",
+        "Verify native datagen parity, SSB, TPC-H Skew and synthetic benchmark golden hashes and the query corpus replay",
     )
     assert per_pr == {scale for scale in verified if scale <= 1.0}
     pin = parity_scales(
@@ -508,6 +517,20 @@ def test_ci_parity_jobs_cover_the_verified_scales() -> None:
     )
     assert 10.0 in pin and pin <= verified
     assert max(verified) in pin
+
+
+def test_obt_evidence_workflow_covers_the_verified_obt_scales() -> None:
+    import yaml
+
+    from benchbox.utils.datagen_version import VERIFIED_OBT_OUTPUT_SCALES
+
+    root = Path(__file__).resolve().parents[3]
+    workflow = yaml.safe_load((root / ".github" / "workflows" / "tpcds-obt-evidence.yml").read_text(encoding="utf-8"))
+    scales = {float(scale) for scale in workflow["jobs"]["oracle"]["strategy"]["matrix"]["scale"]}
+    verified = {scale for scales_ in VERIFIED_OBT_OUTPUT_SCALES.values() for scale in scales_}
+    assert scales
+    assert scales < verified
+    assert verified - scales == {10.0}
 
 
 def test_ci_parity_jobs_use_the_locked_wheel_without_a_rust_toolchain() -> None:
@@ -541,6 +564,9 @@ def test_native_parity_trigger_covers_every_file_of_the_native_default_benchmark
         ]
         assert missed == [], benchmark
 
+    for name in ("order.json", "draws.jsonl", "wrapped.jsonl"):
+        assert pattern.search(f"tests/fixtures/tpc_query_replay/{name}"), name
+
 
 def _default_native_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("benchbox.utils.datagen_backend.native_wheel_available", lambda *args, **kwargs: True)
@@ -552,7 +578,6 @@ def _derived_benchmarks(tmp_path: Path) -> dict[str, object]:
     from benchbox.core.ai_primitives.benchmark import AIPrimitivesBenchmark
     from benchbox.core.datavault.benchmark import DataVaultBenchmark
     from benchbox.core.read_primitives.benchmark import ReadPrimitivesBenchmark
-    from benchbox.core.tpcds_obt.benchmark import TPCDSOBTBenchmark
     from benchbox.core.transaction_primitives.benchmark import TransactionPrimitivesBenchmark
     from benchbox.core.write_primitives.benchmark import WritePrimitivesBenchmark
 
@@ -561,17 +586,17 @@ def _derived_benchmarks(tmp_path: Path) -> dict[str, object]:
         "write_primitives": WritePrimitivesBenchmark(scale_factor=1.0, output_dir=tmp_path / "write"),
         "transaction_primitives": TransactionPrimitivesBenchmark(scale_factor=1.0, output_dir=tmp_path / "txn"),
         "datavault": DataVaultBenchmark(scale_factor=1.0, output_dir=tmp_path / "vault"),
-        "tpcds_obt": TPCDSOBTBenchmark(scale_factor=1.0, output_dir=tmp_path / "obt"),
         "ai_primitives": AIPrimitivesBenchmark(scale_factor=1.0, output_dir=tmp_path / "ai"),
     }
 
 
-def test_derived_benchmarks_fall_back_to_legacy_when_data_organization_is_in_effect(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def test_derived_defaults_keep_native_with_organization(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     from benchbox.utils.datagen_backend import resolve_bound_backend
 
     _default_native_environment(monkeypatch)
-    monkeypatch.setenv("BENCHBOX_DATA_ORGANIZATION_CONFIG_JSON", json.dumps({"tables": {}, "global_settings": {}}))
+    monkeypatch.setenv(
+        "BENCHBOX_DATA_ORGANIZATION_CONFIG_JSON",
+        json.dumps({"table_configs": {"lineitem": [{"name": "l_orderkey"}]}}),
+    )
     for name, benchmark in _derived_benchmarks(tmp_path).items():
-        assert not resolve_bound_backend(benchmark).is_native, name
+        assert resolve_bound_backend(benchmark).is_native, name

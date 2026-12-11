@@ -18,7 +18,7 @@ from benchbox.core.benchmark_registry import (
 )
 from benchbox.mcp.security import PathProvider, resolve_path_provider
 from benchbox.mcp.tools.discovery import build_benchmark_payload, build_platform_payloads
-from benchbox.validation.bundle import COMPANION_SUFFIXES
+from benchbox.validation.bundle import NON_RESULT_SUFFIXES
 
 logger = logging.getLogger(__name__)
 
@@ -167,7 +167,7 @@ def _build_recent_results(results_dir: Path) -> str:
             }
         )
 
-    result_files = [path for path in results_dir.glob("*.json") if not path.name.endswith(COMPANION_SUFFIXES)]
+    result_files = [path for path in results_dir.glob("*.json") if not path.name.endswith(NON_RESULT_SUFFIXES)]
     runs = []
 
     for file_path in sorted(result_files, key=lambda p: p.stat().st_mtime, reverse=True)[:20]:

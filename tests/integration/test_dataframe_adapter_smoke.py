@@ -321,6 +321,7 @@ class TestPolarsSmoke:
 
 
 @pytest.mark.integration
+@pytest.mark.usefixtures("spark_runtime_environment")
 @pytest.mark.skipif(pyspark_skip_reason() is not None, reason=pyspark_skip_reason() or "PySpark is usable")
 class TestPySparkSmoke:
     def test_join_left_on_right_on(self, pyspark_adapter):
@@ -459,6 +460,7 @@ class TestDataFusionSmoke:
 
 
 @pytest.mark.integration
+@pytest.mark.usefixtures("spark_runtime_environment")
 class TestCrossPlatformConsistency:
     @pytest.mark.skipif(not (POLARS_AVAILABLE and PYSPARK_AVAILABLE), reason="Both Polars and PySpark required")
     def test_filter_produces_same_row_count(self, polars_adapter, pyspark_adapter):

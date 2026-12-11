@@ -17,6 +17,7 @@ class TSBSDevOps(BaseBenchmark):
         num_hosts: Optional[int] = None,
         duration_days: Optional[int] = None,
         interval_seconds: int = 10,
+        datagen_backend: Optional[str] = None,
         **kwargs: Any,
     ) -> None:
         super().__init__(scale_factor=scale_factor, output_dir=output_dir, **kwargs)
@@ -28,6 +29,7 @@ class TSBSDevOps(BaseBenchmark):
             num_hosts=num_hosts,
             duration_days=duration_days,
             interval_seconds=interval_seconds,
+            datagen_backend=datagen_backend,
             **kwargs,
         )
 

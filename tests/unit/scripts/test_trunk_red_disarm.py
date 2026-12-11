@@ -146,11 +146,13 @@ class DisarmRun:
 
     def __call__(self, cmd: list[str]) -> tuple[int, str]:
         self.calls.append(cmd)
-        if cmd[:3] == ["gh", "run", "list"]:
+        if cmd[:3] == ["gh", "api", "--jq"] and "/actions/workflows/trunk.yml/runs?" in cmd[-1]:
             if self.runs_code != 0:
                 return self.runs_code, "boom"
+            query = dict(part.split("=") for part in cmd[-1].split("?", 1)[1].split("&"))
+            per_page, page = int(query["per_page"]), int(query.get("page", "1"))
             ordered = sorted(self.runs, key=lambda item: (item["createdAt"], item["databaseId"]), reverse=True)
-            return 0, json.dumps(ordered[: int(cmd[cmd.index("--limit") + 1])])
+            return 0, json.dumps(ordered[(page - 1) * per_page : page * per_page])
         if cmd[:3] == ["gh", "pr", "list"]:
             if self.list_code != 0:
                 return self.list_code, "boom"

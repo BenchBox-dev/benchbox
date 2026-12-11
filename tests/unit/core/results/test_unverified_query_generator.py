@@ -33,6 +33,16 @@ def test_the_rule_pin_matches_the_verified_versions() -> None:
     assert corpus_rule.VERIFIED_QUERY_GENERATOR_VERSIONS == VERIFIED_QUERY_GENERATOR_VERSIONS
 
 
+def test_the_pinned_library_version_is_verified() -> None:
+    import tomllib
+    from pathlib import Path
+
+    project = tomllib.loads((Path(__file__).resolve().parents[4] / "pyproject.toml").read_text(encoding="utf-8"))
+    (requirement,) = [item for item in project["project"]["dependencies"] if item.startswith("benchbox-datagen")]
+    pinned = requirement.removeprefix("benchbox-datagen==").split(";")[0].strip()
+    assert pinned in VERIFIED_QUERY_GENERATOR_VERSIONS
+
+
 @pytest.mark.parametrize("version", ["0.2.0", "", None])
 def test_unverified_native_generator_is_held_and_refused_publicly(version: str | None) -> None:
     result = _native_result(version)
@@ -41,8 +51,9 @@ def test_unverified_native_generator_is_held_and_refused_publicly(version: str |
     assert not publish_admission(result, "community").allowed
 
 
-def test_verified_native_generator_stays_ranked_and_publishable() -> None:
-    result = _native_result(VERIFIED)
+@pytest.mark.parametrize("version", sorted(VERIFIED_QUERY_GENERATOR_VERSIONS))
+def test_verified_native_generator_stays_ranked_and_publishable(version: str) -> None:
+    result = _native_result(version)
 
     assert classify_loaded_result(result) is SubmitTerminalState.submittable
     assert publish_admission(result, "community").allowed

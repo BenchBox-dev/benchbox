@@ -1,0 +1,4 @@
+{
+  "schema": 1,
+  "internal": "Power-test preflight sequence now lists the real multi-part query parts; execution already ran them"
+}

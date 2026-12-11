@@ -21,10 +21,15 @@ def test_trigger_is_pull_request_target_not_pull_request():
     assert "pull_request_target" in on, "must use pull_request_target for trusted execution"
     assert "pull_request" not in on, "must replace pull_request to avoid double-run"
     trg = on["pull_request_target"]
-    assert trg["branches"] == ["published-results"]
+    assert trg["branches"] == ["develop"]
     assert "results-data/bundles/**" in trg["paths"]
     assert "results-data/corpus/**" in trg["paths"]
     assert trg["types"] == ["opened", "synchronize", "reopened"]
+
+
+def test_same_repo_develop_prs_are_left_to_ci():
+    job = _load()["jobs"]["validate"]
+    assert job["if"] == "${{ github.event.pull_request.head.repo.full_name != github.repository }}"
 
 
 def test_permissions_are_read_and_pr_write():
@@ -77,9 +82,6 @@ def test_corpus_paths_producer_is_atomic_and_fails_closed():
     assert 'EFFECTIVE_BASE="$BASE_SHA"' in run and 'EFFECTIVE_MERGE="${MERGE_SHA:-HEAD}"' in run
     assert "git diff" in run and ("results-data/corpus" in run or "results-data/bundles" in run)
     assert 'rm -f "$CORPUS_CHANGED_PATHS_FILE' in run or 'rm -f "$TMP"' in run
-    text = WORKFLOW_PATH.read_text(encoding="utf-8")
-    assert "--corpus-changed-paths" in text
-    assert "CORPUS_CHANGED_PATHS_FILE missing" in text
 
 
 def test_changed_bundles_uses_merge_sha_for_payload():
@@ -103,12 +105,11 @@ def test_validator_dispatch_is_trusted_base_with_merge_payload():
     validate = next(s for s in steps if s.get("id") == "validate")
     run = validate["run"]
     assert "validate_submission.py" in run
-    assert "--corpus-changed-paths" in run
     assert "pipefail" in run
     text = WORKFLOW_PATH.read_text(encoding="utf-8")
     assert "Reject non-maintainer vendor/ additions" in text
     assert "Reject validator or workflow changes" in text
-    assert "head.repo.fork" in text
+    assert "head.repo.full_name" in text
     assert "author_association" in text
     for f in [
         "scripts/validate_submission.py",

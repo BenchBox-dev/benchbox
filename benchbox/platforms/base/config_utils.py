@@ -216,6 +216,7 @@ PLAN_FORWARD_KEYS: tuple[str, ...] = (
     "strict_plan_capture",
     "normalize_plan_literals",
     "plan_queries",
+    "plan_capture_scope",
     "plan_capture_timeout_seconds",
     "plan_max_depth",
 )

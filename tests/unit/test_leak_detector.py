@@ -164,14 +164,6 @@ def _run_probe(
 ) -> subprocess.CompletedProcess[str]:
     (tmp_path / "changed").mkdir()
     (tmp_path / "pytest.ini").write_text("[pytest]\nmarkers = unit\n", encoding="utf-8")
-    (tmp_path / "conftest.py").write_text(
-        "import pytest\nfrom tests.utilities.leak_detector import restore_global\n"
-        "@pytest.fixture(autouse=True)\ndef reset(request, _hermetic_state):\n"
-        "    yield\n"
-        '    restore_global(request.node, "benchbox.utils.printing", "_QUIET", False)\n'
-        '    restore_global(request.node, "benchbox.utils.config_interface", "_config_provider", None)\n',
-        encoding="utf-8",
-    )
     (tmp_path / "test_probe.py").write_text(
         "import os, pytest, sys, types\n"
         "import rich.prompt\n"
@@ -335,3 +327,47 @@ def test_a_leak_by_the_last_test_is_still_detected_next_to_a_module_fixture(tmp_
     assert "env[LEAKY_PROBE]" in result.stdout
     assert "env[MODULE_PROBE]" not in result.stdout
     assert "secret-value" not in result.stdout
+
+
+@pytest.mark.parametrize("tier", ["integration", "e2e", "uat", "examples", "system"])
+def test_leak_in_every_non_unit_tier_fails_and_is_restored(tmp_path: Path, tier: str) -> None:
+    key = "BENCHBOX_DATA_ORGANIZATION_CONFIG_JSON"
+    tier_dir = tmp_path / "tests" / tier
+    tier_dir.mkdir(parents=True)
+    (tmp_path / "pytest.ini").write_text("[pytest]\n", encoding="utf-8")
+    (tier_dir / "test_probe.py").write_text(
+        "import os\n"
+        f"def test_leaker():\n    os.environ[{key!r}] = '{{\"leak\": 1}}'\n"
+        f"def test_next():\n    assert {key!r} not in os.environ\n",
+        encoding="utf-8",
+    )
+    env = dict(os.environ, PYTHONPATH=str(REPO_ROOT))
+    env.pop("PYTEST_CURRENT_TEST", None)
+    env.pop(key, None)
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "-c",
+            str(tmp_path / "pytest.ini"),
+            "--confcutdir",
+            str(tmp_path),
+            "-p",
+            "tests.utilities.leak_detector",
+            "-p",
+            "no:cacheprovider",
+            "-n",
+            "0",
+            "-q",
+            f"tests/{tier}/test_probe.py",
+        ],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert f"env[{key}]" in result.stdout
+    assert "2 passed, 1 error" in result.stdout

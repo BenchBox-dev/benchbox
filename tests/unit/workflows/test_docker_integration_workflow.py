@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+import json
+import os
 import re
+import shutil
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -32,9 +36,23 @@ def test_workflow_exists_and_scheduled_nightly() -> None:
     assert "workflow_dispatch" in triggers, "docker-integration.yml must allow manual runs"
 
 
-def test_all_three_service_jobs_present() -> None:
-    jobs = _load_workflow()["jobs"]
-    assert {"postgres", "clickhouse", "trino"} <= set(jobs)
+def test_all_service_jobs_including_postgres17_and_schedule_report_are_present() -> None:
+    workflow = _load_workflow()
+    jobs = workflow["jobs"]
+    assert {"postgres", "postgres17", "clickhouse", "trino", "report"} <= set(jobs)
+    assert "github.event_name == 'schedule'" in jobs["report"]["if"]
+    assert jobs["report"]["permissions"] == {"actions": "read", "contents": "read", "issues": "write"}
+    assert "timeout:${job}" in jobs["report"]["steps"][0]["run"]
+    assert jobs["mirror-postgres17"]["with"]["images"] == '["postgres17"]'
+    assert "mirror-postgres17" in jobs["postgres17"]["needs"]
+    ci_workflow = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
+    nightly_workflow = yaml.safe_load(
+        (REPO_ROOT / ".github" / "workflows" / "nightly-v2.yml").read_text(encoding="utf-8")
+    )
+    expected_pg17 = ci_workflow["jobs"]["sql-execution-evidence"]["services"]["postgres"]["image"]
+    assert expected_pg17 == nightly_workflow["jobs"]["sql-execution-gate-obt"]["services"]["postgres"]["image"]
+    assert re.fullmatch(r"ghcr\.io/benchbox-dev/postgres:17@sha256:[0-9a-f]{64}", expected_pg17)
+    assert jobs["postgres17"]["env"]["POSTGRES_IMAGE"] == expected_pg17
 
 
 def test_dispatch_input_validated_with_exact_tokens() -> None:
@@ -65,6 +83,7 @@ def test_each_job_uses_own_compose_stack_and_guards_skips() -> None:
     workflow = _load_workflow()
     expected = {
         "postgres": ("docker/postgresql/docker-compose.yml", "live_postgresql"),
+        "postgres17": ("docker/postgresql/docker-compose.yml", "live_postgresql"),
         "clickhouse": ("docker/clickhouse/docker-compose.yml", "live_clickhouse"),
         "trino": ("docker/trino/docker-compose.yml", "live_trino"),
     }
@@ -103,10 +122,8 @@ def test_ci_mirror_refs_match_compose_default_digests(service: str, compose_path
     upstream_image = image[len(prefix) : -1]
     tag_and_digest = upstream_image.rsplit("/", 1)[-1].partition(":")[2]
     expected = f"ghcr.io/benchbox-dev/{service}:{tag_and_digest}"
-    nightly = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "nightly-v2.yml").read_text(encoding="utf-8"))
     integration = _load_workflow()
     assert "@sha256:" in tag_and_digest
-    assert nightly["jobs"]["docker"]["env"][image_variable] == expected
     assert integration["jobs"][service]["env"][image_variable] == expected
     if service == "clickhouse":
         measurement = yaml.safe_load(
@@ -214,9 +231,8 @@ def test_every_postgres_image_reference_is_pinned_by_sha256() -> None:
 
 
 def test_compose_workflows_do_not_pull_postgres_from_the_public_registry() -> None:
-    for workflow in ("docker-integration.yml", "nightly-v2.yml"):
-        text = (REPO_ROOT / ".github" / "workflows" / workflow).read_text(encoding="utf-8")
-        assert "POSTGRES_IMAGE: ghcr.io/benchbox-dev/postgres:" in text, workflow
+    text = (REPO_ROOT / ".github" / "workflows" / "docker-integration.yml").read_text(encoding="utf-8")
+    assert "POSTGRES_IMAGE: ghcr.io/benchbox-dev/postgres:" in text
 
 
 def test_compose_files_referenced_exist() -> None:
@@ -316,3 +332,58 @@ def test_firebolt_job_runs_native_load_verification_against_pinned_image() -> No
     assert re.fullmatch(r"ghcr\.io/firebolt-db/firebolt-core:[\w.-]+@sha256:[0-9a-f]{64}", job["env"]["FIREBOLT_IMAGE"])
     select = next(step for step in workflow["jobs"]["validate-input"]["steps"] if step.get("id") == "select")
     assert "firebolt" in select["run"]
+
+
+@pytest.mark.parametrize(
+    ("steps", "expect_create"),
+    [
+        ([{"name": "Run PostgreSQL 17 live integration tests"}], True),
+        ([], False),
+    ],
+)
+def test_report_elevates_execution_timeout_cancelled_job_to_incident(
+    tmp_path: Path, steps: list[dict[str, str]], expect_create: bool
+) -> None:
+    skip_without_posix_shell()
+    if shutil.which("jq") is None:
+        pytest.skip("report execution requires jq")
+    calls_path = tmp_path / "gh-calls.jsonl"
+    gh = tmp_path / "gh"
+    gh.write_text(
+        f"#!{sys.executable}\n"
+        "import json, os, sys\n"
+        "from pathlib import Path\n"
+        "args = sys.argv[1:]\n"
+        "with Path(os.environ['GH_CALLS']).open('a', encoding='utf-8') as out:\n"
+        "    out.write(json.dumps(args) + '\\n')\n"
+        "if args[:1] == ['api']:\n"
+        "    print(os.environ['RUN_JOBS_JSON'])\n",
+        encoding="utf-8",
+    )
+    gh.chmod(0o755)
+    script = _load_workflow()["jobs"]["report"]["steps"][0]["run"]
+    result = run_posix_shell(
+        'set -eo pipefail\nexport PATH="$PWD:$PATH"\n' + script,
+        cwd=tmp_path,
+        env={
+            **os.environ,
+            "GH_CALLS": str(calls_path),
+            "RUN_JOBS_JSON": json.dumps([{"name": "postgres17", "conclusion": "cancelled", "steps": steps}]),
+            "NEEDS_JSON": json.dumps({"postgres17": {"result": "cancelled"}, "postgres": {"result": "success"}}),
+            "GITHUB_REPOSITORY": "example/repo",
+            "GITHUB_RUN_ID": "123",
+            "GITHUB_SHA": "abc",
+            "RUN_URL": "https://example.test/run/123",
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    calls = [json.loads(line) for line in calls_path.read_text(encoding="utf-8").splitlines()]
+    creates = [args for args in calls if args[:2] == ["issue", "create"]]
+    if expect_create:
+        assert len(creates) == 1
+        assert "timeout:postgres17" in creates[0][creates[0].index("--body") + 1]
+    else:
+        assert creates == []

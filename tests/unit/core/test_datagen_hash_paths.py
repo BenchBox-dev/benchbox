@@ -280,43 +280,11 @@ def test_v1_to_v2_manifest_upgrade_and_conversion_preserve_provenance(
     assert manifest_datagen_is_current(rewritten_tpcds, benchmark="tpcds") is True
 
 
-def test_tpcds_obt_writes_stamped_datagen_manifest(
-    tmp_path: Path, fake_tpc_binaries: dict[str, Path], monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_tpcds_obt_writes_stamped_datagen_manifest(tmp_path: Path) -> None:
     from benchbox.core.tpcds_obt.benchmark import TPCDSOBTBenchmark
-    from benchbox.core.tpcds_obt.schema import OBT_TABLE_NAME, get_obt_columns
 
     out_dir = tmp_path / "tpcds_obt"
-    src_dir = tmp_path / "tpcds_src"
-    bench = TPCDSOBTBenchmark(scale_factor=0.01, output_dir=out_dir, tpcds_source_dir=src_dir, output_format="parquet")
-    bind_datagen_backend(bench, "legacy", None)
-
-    monkeypatch.setattr(bench, "_data_generator", SimpleNamespace(generate=dict))
-
-    def _fake_transform(**kwargs: Any) -> dict[str, Path]:
-        table_path = out_dir / f"{OBT_TABLE_NAME}.parquet"
-        table_path.write_bytes(b"PAR1fake")
-        obt_manifest_path = out_dir / f"{OBT_TABLE_NAME}_manifest.json"
-        obt_manifest_path.write_text(
-            json.dumps(
-                {
-                    "table": OBT_TABLE_NAME,
-                    "mode": "full",
-                    "channels": list(bench.channels),
-                    "column_count": len(get_obt_columns("full")),
-                    "rows_total": 42,
-                    "output_file": table_path.name,
-                    "output_format": "parquet",
-                    "file_size_bytes": table_path.stat().st_size,
-                    "scale_factor": 0.01,
-                    "coverage": {"enforced": False, "missing_sold_dates": 0, "missing_items": 0},
-                }
-            ),
-            encoding="utf-8",
-        )
-        return {"table": table_path, "manifest": obt_manifest_path}
-
-    monkeypatch.setattr(bench, "_obt_transformer", SimpleNamespace(transform=_fake_transform))
+    bench = TPCDSOBTBenchmark(scale_factor=0.01, output_dir=out_dir, dimension_mode="minimal", output_format="parquet")
 
     bench.generate_data()
 
@@ -324,13 +292,21 @@ def test_tpcds_obt_writes_stamped_datagen_manifest(
     assert manifest_path.is_file()
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     assert manifest["benchmark"] == "tpcds_obt"
-    assert manifest_datagen_is_current(manifest, benchmark="tpcds_obt", expected_table_format="parquet") is True
+    assert (
+        manifest_datagen_is_current(
+            manifest, benchmark="tpcds_obt", expected_backend="native", expected_table_format="parquet"
+        )
+        is True
+    )
 
     config = BenchmarkConfig(name="tpcds_obt", display_name="TPC-DS-OBT", scale_factor=0.01, options={})
     result = bench.create_enhanced_benchmark_result(platform="DuckDB", query_results=[])
     attached = _attach_datagen_version(result, bench, config=config)
     assert attached.data_generation_version == DATA_GENERATION_VERSION
     assert isinstance(attached.data_generation_hash, str) and len(attached.data_generation_hash) == 64
+    assert attached.data_generation_hash == manifest["parquet_data_generation_identity_hash"]
+    assert attached.data_generator_backend == "benchbox-datagen"
+    assert attached.data_generator_backend_version == manifest["generator_backend_version"]
 
     manifest_path.unlink()
     assert bench._existing_obt("parquet") is False
@@ -617,103 +593,41 @@ def test_fresh_spark_run_exports_non_null_data_generation_hash(tmp_path: Path) -
     assert payload["benchmark"]["data_generation_hash"] == result.data_generation_hash
 
 
-def test_tpcds_obt_identity_distinguishes_mode_channels_and_preserves_source_binary(
-    tmp_path: Path, fake_tpc_binaries: dict[str, Path], monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_tpcds_obt_identity_distinguishes_mode_channels_and_format(tmp_path: Path) -> None:
     from benchbox.core.tpcds_obt.benchmark import TPCDSOBTBenchmark
-    from benchbox.core.tpcds_obt.schema import OBT_TABLE_NAME, get_obt_columns
     from benchbox.tpcds_obt import TPCDSOBT
 
-    src_dir = tmp_path / "tpcds_src"
-    src_dir.mkdir()
-    recorded_source_binary = "a" * 64
-    (src_dir / "_datagen_manifest.json").write_text(
-        json.dumps(
-            {
-                "version": 2,
-                "benchmark": "tpcds",
-                "scale_factor": 0.01,
-                "generator_backend": "legacy",
-                "generator_binary_sha256": recorded_source_binary,
-                "data_generation_identity_hash": "b" * 64,
-            }
-        ),
-        encoding="utf-8",
-    )
-
-    def _run_obt(out_dir: Path, *, mode: str, channels: list[str]) -> dict[str, Any]:
-        bench = TPCDSOBTBenchmark(
+    def _run_obt(out_dir: Path, *, mode: str, channels: list[str], output_format: str = "parquet") -> dict[str, Any]:
+        TPCDSOBTBenchmark(
             scale_factor=0.01,
             output_dir=out_dir,
-            tpcds_source_dir=src_dir,
             dimension_mode=mode,
             channels=channels,
-            output_format="parquet",
-        )
-        monkeypatch.setattr(bench, "_data_generator", SimpleNamespace(generate=dict))
-
-        def _fake_transform(**kwargs: Any) -> dict[str, Path]:
-            table_path = out_dir / f"{OBT_TABLE_NAME}.parquet"
-            table_path.write_bytes(b"PAR1fake")
-            obt_manifest_path = out_dir / f"{OBT_TABLE_NAME}_manifest.json"
-            obt_manifest_path.write_text(
-                json.dumps(
-                    {
-                        "table": OBT_TABLE_NAME,
-                        "mode": mode,
-                        "channels": list(channels),
-                        "column_count": len(get_obt_columns(mode)),
-                        "rows_total": 42,
-                        "output_file": table_path.name,
-                        "output_format": "parquet",
-                        "file_size_bytes": table_path.stat().st_size,
-                        "scale_factor": 0.01,
-                        "coverage": {"enforced": False, "missing_sold_dates": 0, "missing_items": 0},
-                    }
-                ),
-                encoding="utf-8",
-            )
-            return {"table": table_path, "manifest": obt_manifest_path}
-
-        monkeypatch.setattr(bench, "_obt_transformer", SimpleNamespace(transform=_fake_transform))
-        bench.generate_data()
+            output_format=output_format,
+        ).generate_data()
         return json.loads((out_dir / "_datagen_manifest.json").read_text(encoding="utf-8"))
 
     store_dir = tmp_path / "obt_store"
-    all_dir = tmp_path / "obt_all"
-    store_manifest = _run_obt(store_dir, mode="full", channels=["store"])
-    all_manifest = _run_obt(all_dir, mode="full", channels=["store", "web", "catalog"])
+    store_manifest = _run_obt(store_dir, mode="minimal", channels=["store"])
+    all_manifest = _run_obt(tmp_path / "obt_all", mode="minimal", channels=["store", "web", "catalog"])
+    full_manifest = _run_obt(tmp_path / "obt_full", mode="full", channels=["store"])
+    dat_manifest = _run_obt(tmp_path / "obt_dat", mode="minimal", channels=["store"], output_format="dat")
 
-    assert store_manifest["generator_binary_sha256"] == recorded_source_binary
-    assert store_manifest["data_generation_identity_hash"] != all_manifest["data_generation_identity_hash"]
+    hashes = {
+        manifest["data_generation_identity_hash"]
+        for manifest in (store_manifest, all_manifest, full_manifest, dat_manifest)
+    }
+    assert len(hashes) == 4
+    assert "generator_binary_sha256" not in store_manifest
 
-    same_wrapper = TPCDSOBT(
-        scale_factor=0.01,
-        output_dir=store_dir,
-        tpcds_source_dir=src_dir,
-        dimension_mode="full",
-        channels=["store"],
-        output_format="parquet",
+    def _wrapper(**options: Any) -> Any:
+        return TPCDSOBT(scale_factor=0.01, output_dir=store_dir, output_format="parquet", **options)
+
+    assert _wrapper(dimension_mode="minimal", channels=["store"]).manifest_matches_datagen_identity(store_manifest)
+    assert not _wrapper(dimension_mode="minimal", channels=["store", "web"]).manifest_matches_datagen_identity(
+        store_manifest
     )
-    different_channels_wrapper = TPCDSOBT(
-        scale_factor=0.01,
-        output_dir=store_dir,
-        tpcds_source_dir=src_dir,
-        dimension_mode="full",
-        channels=["store", "web"],
-        output_format="parquet",
-    )
-    different_mode_wrapper = TPCDSOBT(
-        scale_factor=0.01,
-        output_dir=store_dir,
-        tpcds_source_dir=src_dir,
-        dimension_mode="minimal",
-        channels=["store"],
-        output_format="parquet",
-    )
-    assert same_wrapper.manifest_matches_datagen_identity(store_manifest) is True
-    assert different_channels_wrapper.manifest_matches_datagen_identity(store_manifest) is False
-    assert different_mode_wrapper.manifest_matches_datagen_identity(store_manifest) is False
+    assert not _wrapper(dimension_mode="full", channels=["store"]).manifest_matches_datagen_identity(store_manifest)
 
 
 def test_joinorder_manifest_identity_verifies_table_checksums(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -745,49 +659,14 @@ def test_joinorder_manifest_identity_verifies_table_checksums(tmp_path: Path, mo
     assert bench.manifest_matches_datagen_identity(manifest) is False
 
 
-def test_tpcds_obt_format_override_retains_manifest_identity(
-    tmp_path: Path, fake_tpc_binaries: dict[str, Path], monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_tpcds_obt_format_override_retains_manifest_identity(tmp_path: Path) -> None:
     from benchbox.core.tpcds_obt.benchmark import TPCDSOBTBenchmark
-    from benchbox.core.tpcds_obt.schema import OBT_TABLE_NAME, get_obt_columns
 
-    src_dir = tmp_path / "tpcds_src"
-    src_dir.mkdir()
     out_dir = tmp_path / "obt_dat"
-    bench = TPCDSOBTBenchmark(
-        scale_factor=0.01,
-        output_dir=out_dir,
-        tpcds_source_dir=src_dir,
-        output_format="parquet",
-    )
-    monkeypatch.setattr(bench, "_data_generator", SimpleNamespace(generate=dict))
+    bench = TPCDSOBTBenchmark(scale_factor=0.01, output_dir=out_dir, dimension_mode="minimal", output_format="parquet")
 
-    def _fake_transform(**kwargs: Any) -> dict[str, Path]:
-        fmt = kwargs["output_format"]
-        table_path = out_dir / f"{OBT_TABLE_NAME}.{fmt}"
-        table_path.write_text("1|2|\n", encoding="utf-8")
-        obt_manifest_path = out_dir / f"{OBT_TABLE_NAME}_manifest.json"
-        obt_manifest_path.write_text(
-            json.dumps(
-                {
-                    "table": OBT_TABLE_NAME,
-                    "mode": bench.dimension_mode,
-                    "channels": list(bench.channels),
-                    "column_count": len(get_obt_columns(bench.dimension_mode)),
-                    "rows_total": 1,
-                    "output_file": table_path.name,
-                    "output_format": fmt,
-                    "file_size_bytes": table_path.stat().st_size,
-                    "scale_factor": 0.01,
-                    "coverage": {"enforced": False, "missing_sold_dates": 0, "missing_items": 0},
-                }
-            ),
-            encoding="utf-8",
-        )
-        return {"table": table_path, "manifest": obt_manifest_path}
-
-    monkeypatch.setattr(bench, "_obt_transformer", SimpleNamespace(transform=_fake_transform))
     bench.generate_data(output_format="dat")
+
     manifest = json.loads((out_dir / "_datagen_manifest.json").read_text(encoding="utf-8"))
     assert manifest["output_format"] == "dat"
     assert bench.manifest_matches_datagen_identity(manifest) is True
@@ -849,8 +728,8 @@ def test_conversion_preserves_tpcds_obt_variant_identity(tmp_path: Path) -> None
             extra_fields={
                 "dimension_mode": mode,
                 "channels": channels,
-                "source_identity": "b" * 64,
-                "generator_backend": "legacy",
+                "generator_backend": "benchbox-datagen",
+                "generator_backend_version": "0.4.1",
             },
         )
         result = ConversionResult(

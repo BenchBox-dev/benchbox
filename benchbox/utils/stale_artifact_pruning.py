@@ -29,6 +29,7 @@ def prune_stale_table_artifacts(
     compression_extensions: list[str] | tuple[str, ...],
     use_compression: bool,
     expect_sharded: bool,
+    replace_all: bool = False,
 ) -> list[Path]:
     removed: list[Path] = []
     for table_name in table_names:
@@ -57,7 +58,9 @@ def prune_stale_table_artifacts(
             )
 
         to_remove: list[Path] = []
-        if use_compression:
+        if replace_all:
+            to_remove.extend((raw_single, *raw_shards, *compressed_single, *compressed_shards))
+        elif use_compression:
             to_remove.extend(raw_shards)
             if raw_single.is_file():
                 to_remove.append(raw_single)
@@ -83,6 +86,8 @@ def prune_stale_table_artifacts(
                 removed.append(candidate)
                 removed_for_table += 1
             except OSError:
+                if replace_all:
+                    raise
                 logger.warning("Failed to remove stale artifact: %s", candidate, exc_info=True)
                 continue
         if removed_for_table:

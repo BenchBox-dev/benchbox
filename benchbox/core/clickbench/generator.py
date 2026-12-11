@@ -7,9 +7,15 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional, Union
 
+from benchbox.core.clickbench.schema import TABLES as SCHEMA_TABLES
 from benchbox.core.manifest_utils import write_delimited_manifest
+from benchbox.core.native_organization import NativeOrganizationMixin
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
+from benchbox.utils.native_datagen import (
+    NativeDatagenMixin,
+    generate_native_benchmark_tables,
+)
 
 if TYPE_CHECKING:
     from cloudpathlib import CloudPath
@@ -19,6 +25,8 @@ PathLike = Union[Path, "CloudPath"]
 
 
 _CSV_LINE_TERMINATOR = "\r\n"
+
+CLICKBENCH_TABLES = ("hits",)
 
 
 def quote_clickbench_field(value: Any, delimiter: str = "|") -> str:
@@ -38,7 +46,9 @@ def format_clickbench_row(record: list, delimiter: str = "|") -> str:
     return delimiter.join(quote_clickbench_field(value, delimiter) for value in record) + _CSV_LINE_TERMINATOR
 
 
-class ClickBenchDataGenerator(CompressionMixin, CloudStorageGeneratorMixin):
+class ClickBenchDataGenerator(
+    NativeOrganizationMixin, NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin
+):
     def __init__(self, scale_factor: float = 1.0, output_dir: Optional[Path] = None, **kwargs) -> None:
 
         super().__init__(**kwargs)
@@ -147,11 +157,32 @@ class ClickBenchDataGenerator(CompressionMixin, CloudStorageGeneratorMixin):
             False,
         )
 
-        self._write_manifest(table_paths)
+        if not self.uses_native_datagen:
+            self._write_manifest(table_paths)
 
         return {table: str(path) for table, path in table_paths.items()}
 
+    def _generate_native(self, output_dir: Path) -> dict[str, Path]:
+        return generate_native_benchmark_tables(
+            self,
+            "clickbench",
+            output_dir,
+            label="ClickBench",
+            schemas=SCHEMA_TABLES,
+            expected_rows={"hits": self.base_records},
+            entry_metadata={
+                "csv_delimiter": "|",
+                "csv_has_header": False,
+                "csv_null_marker": "__NULL__",
+                "csv_normalize_booleans": False,
+                "csv_quote": '"',
+            },
+        )
+
     def _generate_data_local(self, output_dir: Path, tables: Optional[list[str]] = None) -> dict[str, Path]:
+        if self.uses_native_datagen:
+            output_dir.mkdir(parents=True, exist_ok=True)
+            return self._generate_native(output_dir)
 
         random.seed(42)
         if tables is None:

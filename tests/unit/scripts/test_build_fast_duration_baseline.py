@@ -28,7 +28,7 @@ def write_run(
     best_seconds: object = 0.5,
     cases: tuple[tuple[str, float], ...] = (("test_alpha", 1.0), ("test_beta", 3.0)),
     calibration: bool = True,
-    cpu_model: str | None = None,
+    cpu_model: object = None,
 ) -> Path:
     run_dir = tmp_path / name
     run_dir.mkdir()
@@ -119,6 +119,15 @@ def test_build_records_runs_missing_calibration_as_rejected(tmp_path: Path) -> N
     assert "calibration" in rejected[0]["reason"]
     assert built["rejected_count"] == 1
     assert built["rejected_runs"] == rejected
+
+
+@pytest.mark.parametrize("model", [["cpu"], {"name": "cpu"}])
+def test_build_excludes_runs_with_malformed_cpu_models(tmp_path: Path, model: object) -> None:
+    manifest = write_manifest(tmp_path, [write_run(tmp_path, "good"), write_run(tmp_path, "bad", cpu_model=model)])
+    built, rejected = baseline.build_baseline(baseline.load_manifest(manifest), GENERATED_AT)
+
+    assert [row["run_id"] for row in built["runs"]] == [100]
+    assert [(row["run_id"], row["reason"]) for row in rejected] == [(101, "calibration-invalid")]
 
 
 @pytest.mark.parametrize("best", [0, -0.5, "fast", None, True])

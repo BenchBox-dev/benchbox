@@ -1,11 +1,29 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-CURRENT_SCHEMA_VERSION = "2.10"
-KNOWN_SCHEMA_V2_VERSIONS = ("2.0", "2.1", "2.2", "2.3", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10")
+CURRENT_SCHEMA_VERSION = "2.12"
+KNOWN_SCHEMA_V2_VERSIONS = (
+    "2.0",
+    "2.1",
+    "2.2",
+    "2.3",
+    "2.4",
+    "2.5",
+    "2.6",
+    "2.7",
+    "2.8",
+    "2.9",
+    "2.10",
+    "2.11",
+    "2.12",
+)
+_KNOWN_SCHEMA_V2_DESCRIPTION = (
+    "schema versions " + ", ".join(KNOWN_SCHEMA_V2_VERSIONS[:-1]) + f", and {CURRENT_SCHEMA_VERSION}"
+)
 TPCDI_METRIC_KEYS = ("th", "ti1", "ti2", "tpc_di_rps")
 ROW_COUNT_VALIDATION_SCHEMA_VERSION = "2.2"
 LEGACY_NORMALIZED_SCHEMA_VERSION = "1.x"
@@ -180,6 +198,31 @@ def supports_tpcdi_block(version: Any) -> bool:
     return version in KNOWN_SCHEMA_V2_VERSIONS and tuple(map(int, version.split("."))) >= (2, 10)
 
 
+def supports_native_tpcdi_source(version: Any) -> bool:
+    return version in KNOWN_SCHEMA_V2_VERSIONS and tuple(map(int, version.split("."))) >= (2, 11)
+
+
+def supports_tpcdi_etl_platform(version: Any) -> bool:
+    return version in KNOWN_SCHEMA_V2_VERSIONS and tuple(map(int, version.split("."))) >= (2, 12)
+
+
+def tpcdi_version_problem(benchmark: Any, version: Any) -> str | None:
+    block = benchmark.get("tpcdi") if isinstance(benchmark, Mapping) else None
+    if not isinstance(block, Mapping):
+        return None
+    source = block.get("source")
+    if (
+        isinstance(source, Mapping)
+        and source.get("provider") in ("benchbox-datagen", "benchbox-datagen-downsampled")
+        and not supports_native_tpcdi_source(version)
+    ):
+        return "The native TPC-DI source requires result schema version 2.11 or later."
+    etl = block.get("etl")
+    if isinstance(etl, Mapping) and "platform" in etl and not supports_tpcdi_etl_platform(version):
+        return "The TPC-DI ETL platform requires result schema version 2.12 or later."
+    return None
+
+
 def result_schema_version_value(data: dict[str, Any]) -> Any:
     if not isinstance(data, dict):
         return None
@@ -205,21 +248,21 @@ PRODUCER_SCHEMA_POLICY = SchemaVersionPolicy(
 RUNTIME_SCHEMA_POLICY = SchemaVersionPolicy(
     policy_name="runtime result schema policy",
     accepted_versions=KNOWN_SCHEMA_V2_VERSIONS,
-    accepted_versions_description="schema versions 2.0, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8, 2.9, and 2.10",
+    accepted_versions_description=_KNOWN_SCHEMA_V2_DESCRIPTION,
     remediation="Re-export the result using a BenchBox version that writes a supported schema.",
 )
 
 LOADER_SCHEMA_POLICY = SchemaVersionPolicy(
     policy_name="runtime loader schema policy",
     accepted_versions=KNOWN_SCHEMA_V2_VERSIONS,
-    accepted_versions_description="schema versions 2.0, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8, 2.9, and 2.10",
+    accepted_versions_description=_KNOWN_SCHEMA_V2_DESCRIPTION,
     remediation="Re-export the result using a BenchBox version that writes a supported schema.",
 )
 
 NORMALIZER_SCHEMA_POLICY = SchemaVersionPolicy(
     policy_name="normalizer schema policy",
     accepted_versions=KNOWN_SCHEMA_V2_VERSIONS,
-    accepted_versions_description="known v2 schema versions 2.0, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8, 2.9, and 2.10; all other shapes use legacy fallback",
+    accepted_versions_description=f"known v2 {_KNOWN_SCHEMA_V2_DESCRIPTION}; all other shapes use legacy fallback",
     remediation="Use a known v2 result bundle for exact field mapping, or rely on legacy best-effort extraction.",
     legacy_fallback_version=LEGACY_NORMALIZED_SCHEMA_VERSION,
 )
@@ -237,7 +280,7 @@ PUBLIC_SUBMISSION_SCHEMA_POLICY = SchemaVersionPolicy(
 EXPLORER_INPUT_SCHEMA_POLICY = SchemaVersionPolicy(
     policy_name="explorer input schema policy",
     accepted_versions=KNOWN_SCHEMA_V2_VERSIONS,
-    accepted_versions_description="schema versions 2.0, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8, 2.9, and 2.10",
+    accepted_versions_description=_KNOWN_SCHEMA_V2_DESCRIPTION,
     remediation="Re-export or normalize the bundle before building explorer data.",
 )
 

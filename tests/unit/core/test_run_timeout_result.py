@@ -212,7 +212,7 @@ def test_an_error_before_the_limit_is_still_an_error(monkeypatch) -> None:
 def test_the_exported_bundle_carries_the_status_and_the_timeout_block(timed_out_result, tmp_path) -> None:
     bundle = _export(timed_out_result, tmp_path)
 
-    assert bundle["version"] == "2.10"
+    assert bundle["version"] == "2.12"
     assert bundle["summary"]["validation"] == "timed_out"
     assert bundle["execution"]["timeout"] == {"timeout_seconds": 5, "phase": "execute", "query_id": "Q5"}
     SchemaV2Validator().validate(bundle)
@@ -270,3 +270,39 @@ def test_the_typed_error_carries_the_limit() -> None:
     assert (
         str(error) == "The run reached its 30-second limit (timeout_seconds) during generate: BenchBox stopped dsdgen"
     )
+
+
+def test_a_timed_out_run_keeps_the_partial_timing_contract_of_its_platform(tmp_path) -> None:
+    from benchbox.platforms.base.timing_contract import TimingContractMixin
+
+    class Platform(TimingContractMixin):
+        timing_method = 2
+        platform_timing_source = "system.query_log"
+
+    rows = [
+        {
+            "query_id": "Q1",
+            "status": "SUCCESS",
+            "execution_time_seconds": 0.5,
+            "request_count": 1,
+            "result_bytes": 10,
+            "platform_timing": {"status": "valid", "platform_ms": 400.0},
+        }
+    ]
+    deadline = RunDeadline(5)
+    deadline.partial_query_results = rows
+    deadline.stamp_partial_result = Platform().stamp_timing_contract
+    deadline.enter_phase("execute")
+    deadline.record_timeout()
+
+    result = run_service.build_timed_out_result(_config(), DATABASE, deadline)
+    bundle = _export(result, tmp_path)
+
+    assert bundle["summary"]["validation"] == "timed_out"
+    assert bundle["run"]["timing_method"] == 2
+    assert bundle["run"]["platform_timing"] == {
+        "source": "system.query_log",
+        "definition": "server_complete",
+        "coverage": 1.0,
+    }
+    assert bundle["queries"][0]["platform_timing"]["platform_ms"] == 400.0

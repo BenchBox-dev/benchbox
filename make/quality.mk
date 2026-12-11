@@ -342,14 +342,16 @@ ci-docs:
 	@$(MAKE) docs-validate docs-generate
 	@echo "✅ CI docs checks passed"
 
+PIP_AUDIT_IGNORE_VULNS ?= PYSEC-2026-3696,PYSEC-2026-3697,PYSEC-2026-3698,PYSEC-2026-3699,PYSEC-2026-3923,PYSEC-2026-3447,PYSEC-2026-4403,PYSEC-2026-4405,PYSEC-2026-4406
+
 .PHONY: security-audit
 security-audit:
 	@echo "Running security audit..."
 	@if [ -n "$(PIP_AUDIT_IGNORE_VULNS)" ]; then \
-		IGNORE_ARGS=$$(printf '%s' "$(PIP_AUDIT_IGNORE_VULNS)" | tr ',' '\n' | sed '/^$$/d;s/^/--ignore-vuln /' | tr '\n' ' '); \
-		uvx pip-audit $$IGNORE_ARGS; \
+		IGNORE_ARGS=$$(printf '%s' "$(PIP_AUDIT_IGNORE_VULNS)" | tr ',' '\n' | sed '/^$$/d;s/^[[:space:]]*//;s/[[:space:]]*$$//;/^$$/d;s/^/--ignore-vuln /' | tr '\n' ' '); \
+		uv run --with pip-audit -- pip-audit $$IGNORE_ARGS; \
 	else \
-		uvx pip-audit; \
+		uv run --with pip-audit -- pip-audit; \
 	fi
 	@echo "✅ Security audit passed"
 

@@ -54,21 +54,19 @@ the call when the script is absent from the checkout the session started in.
 | omp | `.omp/hooks/pre/primary-clone-write-guard.ts` (`tool_call` handler returning `block`), loaded from `<cwd>/.omp` | **Proven live** (2026-11-12): a relative write in the primary was blocked, a worktree write allowed, the override honoured, and the hook applied inside omp subagents. The module is also executed under Node or Bun by `tests/unit/test_primary_clone_write_guard.py`. |
 | Claude Code | `.claude/settings.json` `hooks.PreToolUse`, matcher `Write\|Edit\|MultiEdit\|NotebookEdit` | **Proven live** (2026-11-15, Claude Code 2.1.323): `claude -p` started in the primary clone and asked to create a file with its Write tool was refused with the guard's message, and no file was created. On 2026-11-17 the same version refused a relative-path Write and Edit made by a Task subagent. |
 | Codex | `.codex/hooks.json` `PreToolUse`, matcher `apply_patch\|Edit\|Write` | **Not enforced for `apply_patch`** (2026-11-15): codex-cli 0.162.1 started in the primary clone created a file there with `apply_patch`. In a scratch repository with a catch-all `PreToolUse` hook that exits 2, codex-cli 0.162.1 and 0.169.0 both ran the session, prompt and stop hooks but never called `PreToolUse` for `apply_patch`, and the file was created (openai/codex#27833, open). The guard script itself refuses the `apply_patch` payload. Codex writes in the primary clone, including new files, are caught only afterwards by the preflight backstop. |
-| Gemini CLI | `.gemini/settings.json` `hooks.BeforeTool`, matcher `write_file\|replace` | Wired, not proven: a 2026-11-13 probe with Gemini CLI 0.46.0 announced the project hook, then failed with `IneligibleTierError: This client is no longer supported for Gemini Code Assist for individuals`. No probe file was created. Relies on the preflight backstop. The workspace must be trusted and project hooks are fingerprinted. Antigravity CLI is not covered. |
 
 The instruction audit (`_project/scripts/agent_instruction_audit.py`) pins all
-four surfaces. `.claude/settings.json`, `.codex/hooks.json` and
-`.gemini/settings.json` must equal the one approved hook structurally, so any
+three surfaces. `.claude/settings.json` and `.codex/hooks.json` must equal the one approved hook structurally, so any
 other hook, event, key or changed command fails. The omp module must match a
 pinned sha256, so editing it means updating the digest in the audit in the same
-reviewed change. Any other file under `.codex/`, `.gemini/`, `.omp/hooks/` or
-`.omp/extensions/` fails. All four paths run code CI through
+reviewed change. Any other file under `.codex/`, `.omp/hooks/` or
+`.omp/extensions/` fails. All three paths run code CI through
 `.github/path-filters.yml`.
 
 Gaps: shell commands (`bash`, `sed -i`, `cat >`) are not inspected; a hook only
 runs from a checkout that already contains it, so a primary clone behind
-`origin/develop` has none until it is updated; the Codex and Gemini trust
-prompts can be declined. The preflight below is the backstop for all of these.
+`origin/develop` has none until it is updated; the Codex trust
+prompt can be declined. The preflight below is the backstop for all of these.
 `BENCHBOX_AGENT_PRIMARY_CLONE`, a test override, points both the hook and the
 preflight at another worktree of the same repository. They honour it only when
 it names a worktree that `git worktree list` reports; any other value, such as

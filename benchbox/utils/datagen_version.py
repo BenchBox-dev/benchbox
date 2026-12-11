@@ -4,13 +4,23 @@ import hashlib
 import json
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any, Mapping
+from typing import Any, Iterable, Mapping
 
 DATA_GENERATION_VERSION = 1
 
 BENCHMARK_DATAGEN_VERSIONS: dict[str, int] = {}
 
-NATIVE_BENCHMARK_DATAGEN_VERSIONS: dict[str, int] = {"ssb": 2}
+NATIVE_BENCHMARK_DATAGEN_VERSIONS: dict[str, int] = {
+    "ssb": 2,
+    "tpch_skew": 2,
+    "h2odb": 2,
+    "vector_search": 2,
+    "coffeeshop": 2,
+    "clickbench": 2,
+    "joinorder_synthetic": 2,
+    "amplab": 2,
+    "tsbs_devops": 2,
+}
 
 VERIFIED_BYTE_IDENTICAL_BACKENDS: Mapping[tuple[str, str], frozenset[float]] = MappingProxyType(
     {
@@ -18,7 +28,15 @@ VERIFIED_BYTE_IDENTICAL_BACKENDS: Mapping[tuple[str, str], frozenset[float]] = M
         ("tpcds", "0.1.0"): frozenset({0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 10.0}),
         ("tpch", "0.3.0"): frozenset({0.01, 0.1, 1.0, 10.0}),
         ("tpcds", "0.3.0"): frozenset({0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 10.0}),
+        ("tpch", "0.4.0"): frozenset({0.01, 0.1, 1.0, 10.0}),
+        ("tpcds", "0.4.0"): frozenset({0.009, 0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 10.0}),
+        ("tpch", "0.4.1"): frozenset({0.01, 0.1, 1.0, 10.0}),
+        ("tpcds", "0.4.1"): frozenset({0.009, 0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 10.0}),
     }
+)
+
+VERIFIED_OBT_OUTPUT_SCALES: Mapping[str, frozenset[float]] = MappingProxyType(
+    {"0.4.0": frozenset({0.01, 1.0, 10.0}), "0.4.1": frozenset({0.01, 1.0, 10.0})}
 )
 
 BYTE_IDENTICAL_SOURCE_BENCHMARKS: Mapping[str, str] = MappingProxyType(
@@ -29,11 +47,10 @@ BYTE_IDENTICAL_SOURCE_BENCHMARKS: Mapping[str, str] = MappingProxyType(
         "transaction_primitives": "tpch",
         "ai_primitives": "tpch",
         "datavault": "tpch",
-        "tpcds_obt": "tpcds",
     }
 )
 
-VERIFIED_QUERY_GENERATOR_VERSIONS: frozenset[str] = frozenset({"0.1.0", "0.3.0"})
+VERIFIED_QUERY_GENERATOR_VERSIONS: frozenset[str] = frozenset({"0.1.0", "0.3.0", "0.4.0", "0.4.1"})
 
 PARQUET_WRITER = "benchbox-pyarrow-streaming-v2"
 PARTITIONED_PARQUET_WRITER = "benchbox-pyarrow-partitioned-v2"
@@ -47,14 +64,6 @@ _BENCHBOX_PARQUET_WRITERS = _CURRENT_PARQUET_WRITERS | frozenset(
         "benchbox-pyarrow-partitioned",
     }
 )
-
-DUCKDB_COPY_PARQUET_WRITER = "duckdb-copy"
-SOURCE_DERIVED_PARQUET_WRITERS = frozenset({DUCKDB_COPY_PARQUET_WRITER})
-
-
-def is_source_derived_parquet_writer(parquet_writer: str | None) -> bool:
-    return parquet_writer is not None and str(parquet_writer).strip().lower() in SOURCE_DERIVED_PARQUET_WRITERS
-
 
 _BENCHMARK_SPECS_FILES: dict[str, tuple[str, ...]] = {
     "tpch": ("benchbox/core/tpch/generator_specs.yaml",),
@@ -76,7 +85,6 @@ _GENERATOR_BINARIES: dict[str, str] = {
     "ai_primitives": "dbgen",
     "datavault": "dbgen",
     "tpcds": "dsdgen",
-    "tpcds_obt": "dsdgen",
 }
 
 _DEFECTIVE_GENERATOR_BINARIES: dict[str, frozenset[str]] = {
@@ -148,6 +156,8 @@ def is_byte_identical_source_data(
 ) -> bool:
     if not benchmark or not backend_version or scale_factor is None:
         return False
+    if str(benchmark).lower() == "tpcds_obt":
+        return float(scale_factor) in VERIFIED_OBT_OUTPUT_SCALES.get(str(backend_version).strip(), frozenset())
     source = BYTE_IDENTICAL_SOURCE_BENCHMARKS.get(str(benchmark).lower(), str(benchmark).lower())
     verified_scales = VERIFIED_BYTE_IDENTICAL_BACKENDS.get((source, str(backend_version).strip()))
     if not verified_scales:
@@ -169,7 +179,7 @@ def is_byte_identical_backend_output(
     parquet_writer: str | None = None,
     scale_factor: float | None = None,
 ) -> bool:
-    if not is_benchbox_parquet_writer(parquet_writer) and not is_source_derived_parquet_writer(parquet_writer):
+    if not is_benchbox_parquet_writer(parquet_writer):
         return False
     return is_byte_identical_source_data(
         benchmark,
@@ -214,6 +224,36 @@ def current_datagen_stamp(
         if binary_digest is not None:
             stamp["generator_binary_sha256"] = binary_digest
     return stamp
+
+
+def compute_obt_identity_hash(
+    *,
+    scale_factor: float,
+    dimension_mode: str,
+    channels: Iterable[str],
+    output_format: str,
+    obt_schema_version: int,
+    backend_version: str | None = None,
+    parquet_writer: str | None = None,
+    parquet_row_group_size: int | None = None,
+) -> str:
+    payload: dict[str, Any] = {
+        "benchmark": "tpcds_obt",
+        "channels": sorted(str(channel).lower() for channel in channels),
+        "data_generation_version": DATA_GENERATION_VERSION,
+        "dimension_mode": str(dimension_mode).lower(),
+        "obt_schema_version": int(obt_schema_version),
+        "output_format": str(output_format).lower(),
+        "scale_factor": float(scale_factor),
+    }
+    if parquet_writer is not None:
+        payload["parquet_writer"] = str(parquet_writer)
+    if parquet_row_group_size is not None:
+        payload["parquet_row_group_size"] = int(parquet_row_group_size)
+    if not is_byte_identical_source_data("tpcds_obt", backend_version=backend_version, scale_factor=scale_factor):
+        payload["generator_backend_version"] = None if backend_version is None else str(backend_version).strip()
+    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
 
 def compute_datagen_identity_hash(
@@ -283,7 +323,6 @@ def _backend_staleness(
         and NATIVE_BACKEND_NAME in {recorded_backend, wanted_backend}
         and expected_table_format is not None
         and str(expected_table_format).strip().lower() == "parquet"
-        and not is_source_derived_parquet_writer(parquet_writer)
     ):
         return (
             f"cached dataset was generated with backend '{recorded_backend}'; "
@@ -333,11 +372,21 @@ def _parquet_layout_staleness(manifest: Mapping[str, Any], *, expected_table_for
         return None
     parquet_writer = manifest.get("parquet_writer")
     parquet_rg = manifest.get("parquet_row_group_size")
+    table_layouts = manifest.get("parquet_table_layouts")
     if (
         not isinstance(parquet_writer, str)
         or not parquet_writer.strip()
-        or not isinstance(parquet_rg, int)
-        or isinstance(parquet_rg, bool)
+        or (
+            (not isinstance(parquet_rg, int) or isinstance(parquet_rg, bool))
+            and not (
+                isinstance(table_layouts, Mapping)
+                and table_layouts
+                and all(
+                    isinstance(layout, Mapping) and type(layout.get("row_group_size")) is int
+                    for layout in table_layouts.values()
+                )
+            )
+        )
     ):
         return (
             "cached Parquet files predate streaming row-group layout stamping; "
@@ -500,7 +549,12 @@ def resolve_manifest_datagen_hash(
     scale_raw = manifest.get("scale_factor")
     scale_factor = float(scale_raw) if isinstance(scale_raw, (int, float)) and not isinstance(scale_raw, bool) else None
     configuration_raw = manifest.get("skew_configuration")
-    configuration = configuration_raw if isinstance(configuration_raw, Mapping) else None
+    native_seed = manifest.get("native_seed")
+    configuration = (
+        configuration_raw
+        if isinstance(configuration_raw, Mapping)
+        else ({"seed": native_seed} if native_seed is not None else None)
+    )
 
     use_parquet_identity = (table_format is not None and str(table_format).strip().lower() == "parquet") or (
         table_format is None and _manifest_is_parquet_only(manifest)

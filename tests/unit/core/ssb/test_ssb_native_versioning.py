@@ -23,7 +23,17 @@ pytestmark = [
 
 def test_native_ssb_has_its_own_generator_version_and_legacy_keeps_version_one() -> None:
     assert DATA_GENERATION_VERSION == 1
-    assert NATIVE_BENCHMARK_DATAGEN_VERSIONS == {"ssb": 2}
+    assert NATIVE_BENCHMARK_DATAGEN_VERSIONS == {
+        "ssb": 2,
+        "tpch_skew": 2,
+        "h2odb": 2,
+        "vector_search": 2,
+        "coffeeshop": 2,
+        "clickbench": 2,
+        "joinorder_synthetic": 2,
+        "amplab": 2,
+        "tsbs_devops": 2,
+    }
     assert get_benchmark_datagen_version("ssb") == 1
     assert get_benchmark_datagen_version("ssb", "legacy") == 1
     assert get_benchmark_datagen_version("ssb", "benchbox-datagen") == 2

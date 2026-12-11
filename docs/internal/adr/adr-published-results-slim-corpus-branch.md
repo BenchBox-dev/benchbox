@@ -2,6 +2,10 @@
 
 ## Status
 
+Superseded in part (2026-12-07): [the `develop` corpus archive decision](adr-develop-corpus-archive.md)
+replaces the separate accepted archive and corpus authority clauses at cutover.
+The historical decision and its rationale are retained below.
+
 Accepted (2026-05-03) and implemented. `published-results` was reset to the slim
 orphan commit `00260bd46` (pre-slim tip preserved as
 `refs/backups/published-results-pre-slim-20260503` on origin), the initial corpus
@@ -264,18 +268,14 @@ Actions restriction (the token needs an actual `workflows` OAuth scope,
 which `GITHUB_TOKEN` never carries), not a configuration choice that
 could be relaxed by editing the sync workflow.
 
-Practical effect: whenever `validate-submission.yml` changes on `develop`
-(new CI logic, a new guard step, an invocation change), a maintainer
-must **manually** diff and re-apply it onto `published-results`
-(`git diff origin/develop:.github/workflows/validate-submission.yml
-origin/published-results:.github/workflows/validate-submission.yml`),
-preserving the slim-branch's `--no-project --python 3.11` invocation —
-exactly as sync PR #985 did. Automated drift detection is provided by
-`.github/workflows/submission-validator-drift-check.yml`
-(`scripts/check_submission_validator_sync.py`), which runs weekly and on every
-`develop` push touching `.github/workflows/validate-submission.yml` and fails
-whenever the two copies diverge outside the permitted slim-branch invocation
-differences.
+Practical effect: until submissions moved to `develop`, a maintainer had to
+re-apply `validate-submission.yml` changes onto `published-results` by hand,
+preserving the slim-branch's `--no-project --python 3.11` invocation, as sync
+PR #985 did, and a drift check compared the two copies. GitHub now runs
+`pull_request_target` workflows from the default branch, so the
+`published-results` copy never executes. The drift check was removed when
+submissions moved to `develop`; see
+[`adr-develop-corpus-archive.md`](adr-develop-corpus-archive.md).
 
 ## Consequences
 
@@ -373,7 +373,6 @@ Re-review this ADR when:
 - Runbook: `docs/internal/results-phase-2-runbook.md`
 - Contributor guide: `https://benchbox.dev/docs/contributing-results.html`
 - Sync workflow (authoritative mirror list): `.github/workflows/sync-results-data-to-published.yml`
-- Workflow drift check: `.github/workflows/submission-validator-drift-check.yml` (`scripts/check_submission_validator_sync.py`)
 - Submission validator: `scripts/validate_submission.py`
 - Inventory generator: `scripts/generate_corpus_inventory.py`
 - Corpus depth gate: `results-data/validate_corpus.py`

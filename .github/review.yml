@@ -32,17 +32,17 @@ retry:
   backoff_start_minutes: 60
   sweep_max_dispatches: 5
 omp:
-  version: 19.4.6
+  version: 19.4.8
   builds:
     linux-x64:
-      url: https://build.stencil.so/d/omp/20261206-130802-e8c0917/omp-linux-x64
-      sha256: b3fa9e0b98a9471da58d82e08aada619e8a3f377c8403b40c9498bf3f6a87043
+      url: https://build.stencil.so/d/omp/20261207-055644-72d16a4/omp-linux-x64
+      sha256: b1e7f6ef160ff8db2795ea34086a4f147909baa7dc57752845edd3a5276b8631
     linux-arm64:
-      url: https://build.stencil.so/d/omp/20261206-130802-e8c0917/omp-linux-arm64
-      sha256: cef0d72b5883b8753777cfc71ead0010dd94b1211281e8ffc733974cfaa34cf4
+      url: https://build.stencil.so/d/omp/20261207-055644-72d16a4/omp-linux-arm64
+      sha256: d128c400158977a65a95f9de48f852ffd85e3d75ad96a3aa42c91acf4b3c0c7d
     darwin-arm64:
-      url: https://build.stencil.so/d/omp/20261206-130802-e8c0917/omp-darwin-arm64
-      sha256: 623ccaa5b1df8093ba5838a39930ac5dfb1b37913b1e68eb22d51c82235edf61
+      url: https://build.stencil.so/d/omp/20261207-055644-72d16a4/omp-darwin-arm64
+      sha256: 706f3b77302adad31dae1ea86581927aa5e8e89aae45bff6a0306b824d14960f
 pools: [claude, codex]
 reviewers:
   trivial:
@@ -179,6 +179,11 @@ classifier:
     - scripts/build_fast_duration_baseline.py
     - scripts/ci_unit_result.py
     - tests/unit/workflows/test_ci_reproduce_fast_baseline.py
+    - .github/workflows/verify-seed-intake.yml
+    - .github/workflows/seed-corpus.yml
+    - scripts/seed_addition_guard.py
+    - scripts/verify_seed_intake.py
+    - tests/unit/scripts/test_seed_addition_guard.py
   logic_paths:
     - benchbox/core/equivalence/*
     - benchbox/core/expected_results/*
@@ -208,6 +213,22 @@ evidence:
         - tests/fixtures/fast_tier_baseline/tests-[0-9][0-9].json
       summary: tests/fixtures/fast_tier_baseline/SUMMARY.md
       attested_by: Reproduce the fast-tier duration baseline
+  validated_additions:
+    - name: results-seed-bundles
+      added:
+        - results-data/bundles/tpch/*/*/*_[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].json
+        - results-data/bundles/tpch/*/*/*_[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].plans.json
+        - results-data/bundles/tpcds/*/*/*_[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].json
+        - results-data/bundles/tpcds/*/*/*_[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].plans.json
+        - results-data/bundles/tpcdi/*/*/*_[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].json
+        - results-data/bundles/tpcdi/*/*/*_[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].plans.json
+        - results-data/bundles/ssb/*/*/*_[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].json
+        - results-data/bundles/ssb/*/*/*_[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].plans.json
+      reviewed:
+        - results-data/corpus-inventory.json
+        - results-data/compliance-classes.json
+        - publication/ledger-seed.json
+      attested_by: results-data
 promotion:
   package: theseus-reviewer
   repository: joeharris76/theseus

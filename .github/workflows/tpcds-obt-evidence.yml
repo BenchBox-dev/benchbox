@@ -1,0 +1,64 @@
+name: tpcds-obt-evidence
+
+on:
+  pull_request:
+    paths:
+      - benchbox/core/tpcds_obt/model.yaml
+      - benchbox/core/tpcds_obt/schema.py
+      - benchbox/utils/datagen_version.py
+      - scripts/tpcds_obt_literal_oracle.py
+      - .github/workflows/tpcds-obt-evidence.yml
+  workflow_dispatch:
+    inputs:
+      reference_commit:
+        description: BenchBox commit holding the reference transformer
+        default: 8a78556bda5d4ffcc1732a736ebaa4780fd68908
+
+concurrency:
+  group: tpcds-obt-evidence-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  oracle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        scale: [0.01, 1]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ inputs.reference_commit || '8a78556bda5d4ffcc1732a736ebaa4780fd68908' }}
+          path: reference
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: BenchBox-dev/benchbox-datagen
+          ref: v0.4.0
+          path: library
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+      - run: uv sync --group dev
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h / "$RUNNER_TEMP"
+      - name: Literal oracle
+        env:
+          SCALE: ${{ matrix.scale }}
+        run: |
+          uv run --no-sync -- python scripts/tpcds_obt_literal_oracle.py \
+            --oracle library/tools/oracle_tpcds_obt.py --benchbox reference \
+            --scale "$SCALE" --work "$RUNNER_TEMP/work" --json "$RUNNER_TEMP/oracle.json" \
+            --subsets all --part-rows 60000
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ always() }}
+        with:
+          name: tpcds-obt-oracle-sf${{ matrix.scale }}
+          path: ${{ runner.temp }}/oracle.json

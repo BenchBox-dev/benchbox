@@ -2,7 +2,7 @@
 title: Duplication Residuals
 status: living-document
 owner: Joe Harris
-last_reviewed: 2026-12-05
+last_reviewed: 2026-12-08
 ---
 
 # Duplication Residuals
@@ -14,20 +14,20 @@ New clusters should be added here only after confirming that extraction would
 collapse meaningful platform differences or require cross-boundary refactors
 owned by separate work.
 
-## Snapshot (2026-12-05)
+## Snapshot (2026-12-08)
 
 The two metrics below measure different things and are not interchangeable.
 AST counts duplicated function-body lines; pylint counts duplicated
 line-span pairs between two files.
 
-- **Measured tree**: origin/develop `89c92a7953dd461965162cd9806e520c0d445c70`.
+- **Measured tree**: origin/develop `e7a89ebde4d9f1e0ea705b3ade89627416b3816d`.
 - **Toolchain**: CPython 3.12.15, pylint 4.1.5 (parser library 4.4.0), run through
   `uvx` so no dependency is added.
 
 | Metric | Command | Scope | Unit | Result |
 |---|---|---|---|---|
-| AST clone detection | `make duplicate-check-verbose` (`scripts/check_duplicate_code.py`, `min_lines = 10`) | `benchbox/` functions of 10+ lines | duplicated function-body lines | 1,767 lines, 91 groups, 105 instances (ceiling 8,073) |
-| pylint R0801 | `uvx --from pylint==4.1.5 pylint --disable=all --enable=duplicate-code --min-similarity-lines=15 benchbox/` | all of `benchbox/` | cluster pairs of 15+ similar lines | 55 pairs, largest 99 lines |
+| AST clone detection | `make duplicate-check-verbose` (`scripts/check_duplicate_code.py`, `min_lines = 10`) | `benchbox/` functions of 10+ lines | duplicated function-body lines | 1,758 lines, 91 groups, 104 duplicate instances (ceiling 8,073) |
+| pylint R0801 | `uvx --python 3.12.15 --from pylint==4.1.5 pylint --disable=all --enable=duplicate-code --min-similarity-lines=15 benchbox/` | all of `benchbox/` | pairs of files with 15+ similar lines | 40 pairs, largest 99 lines |
 
 Earlier snapshots, for orientation only (different tree states, same units):
 
@@ -36,13 +36,12 @@ Earlier snapshots, for orientation only (different tree states, same units):
 | w1 baseline | not recorded | ~110 | 632 lines (lakesail_df ↔ pyspark_df) |
 | w6 (post-w5) | not recorded | 102 | 334 lines (lakesail_df ↔ pyspark_df) |
 | origin/develop `e923bd7973` | 1,818 (94) | not recorded | not recorded |
-| **2026-12-05 (tree above)** | **1,767 (91)** | **55** | **99 lines (`core/dataframe/context.py` ↔ `expression_family.py`)** |
+| 2026-12-05 `89c92a7953dd461965162cd9806e520c0d445c70` | 1,767 (91) | 55 | 99 lines (`core/dataframe/context.py` ↔ `expression_family.py`) |
 
-The 2026-12-05 pylint count of 55 pairs is above the original ≤50 stretch goal
-and no longer led by the LakeSail/PySpark pair, which pylint no longer reports
-(see R-03). pylint attributes every R0801 message to
-`benchbox/validation/__init__.py:1`; the pair files are listed in the message
-body.
+The measured tree meets the original stretch goal of at most 50 pylint pairs.
+The largest is still the DataFrame signature mirror. Sizes use the line span
+in the first listed file. Pylint attributes all 40 messages to
+`benchbox/validation/__init__.py:1`; each message names the two actual files.
 
 ### Reproducing the inventory
 
@@ -51,7 +50,7 @@ There is no committed inventory file. Regenerate it with:
 ```bash
 make duplicate-check-verbose
 uv run -- python scripts/check_duplicate_code.py --json --top-n 1000
-uvx --from pylint==4.1.5 pylint --disable=all --enable=duplicate-code \
+uvx --python 3.12.15 --from pylint==4.1.5 pylint --disable=all --enable=duplicate-code \
   --min-similarity-lines=15 benchbox/
 ```
 
@@ -400,10 +399,11 @@ not yet scheduled, with the constraint a change must respect.
   56-95 (34 lines): the hard-coded `ImportError` fallback in
   `get_tpch_column_names()` and `DataVaultETLTransformer.TPCH_COLUMNS` both
   copy the column lists of `benchbox.core.tpch.schema.TABLES`. Verified equal
-  to the schema output for all eight tables. **Candidate**: derive
-  `TPCH_COLUMNS` from `get_tpch_column_names()`; the transformer lookup uses
-  only table keys and ordered columns. The fallback inside `data_loader.py`
-  is a separate decision (it only runs when the schema import fails).
+  to the schema output for all eight tables. **Candidate**: derive the
+  columns from `get_tpch_column_names()` while preserving the transformer's
+  table traversal order as well as each table's column order. The first
+  missing file reported depends on traversal order. Keep the existing
+  `ImportError` fallback in `data_loader.py` separate.
 - `data_loader.py` ↔ `read_primitives/dataframe_queries.py` and
   `transformer.py` ↔ `read_primitives/dataframe_queries.py` (16 lines each):
   the 16-column `lineitem` projection tuples in the generated read-primitive
@@ -499,9 +499,9 @@ not yet scheduled, with the constraint a change must respect.
 
 ### C-12: `duckdb.py` ↔ `ducklake.py` - 1 pair (26 lines) - CANDIDATE
 
-- **Evidence**: `from_config` forwards the same two key lists in both
-  adapters and in `gizmosql.py`: the tuning/verbosity keys (`tuning_*`,
-  `verbose_enabled`, `very_verbose`) and the ten `driver_*` keys.
+- **Evidence**: DuckDB and DuckLake forward the same tuning, verbosity and
+  driver keys. GizmoSQL shares the driver and verbosity keys, but not the
+  same tuning list. Keep its tuning handling separate.
   `base/config_utils.py` already owns `TUNING_FORWARD_KEYS`,
   `PLAN_FORWARD_KEYS`, and `FETCH_FORWARD_KEYS`.
 - **Candidate**: add `DRIVER_FORWARD_KEYS` (and the verbosity pair) next to
@@ -532,15 +532,14 @@ AST-only top groups (not pylint pairs): `build_*_duckdb` equivalence builders
 
 ### Extraction candidates from this review
 
-Ranked by the amount of duplicated code removed per unit of risk; none is
-filed from this record.
+The existing extraction tickets are ranked by benefit relative to risk:
 
-1. C-03 parser preamble and stack builders.
-2. C-12 `DRIVER_FORWARD_KEYS` constant.
-3. C-08 TPC-DS table lists; C-05 `TPCH_COLUMNS`.
-4. C-10 JoinOrder query classification; C-11 Glue `create_schema`.
-5. C-04 per-query timing loop; C-06 schema loader and renderer.
-6. C-02 `VARIANT_REGISTRY` reuse; C-13 Databricks key tuple.
+1. [C-03: query-plan parser helpers](https://github.com/BenchBox-dev/BenchBox/blob/todo-state/items/dup-c03-query-plan-parser-helpers-20261205.json).
+2. [C-12: common driver and verbosity keys](https://github.com/BenchBox-dev/BenchBox/blob/todo-state/items/dup-c12-duckdb-ducklake-forward-keys-20261205.json).
+3. [C-08: TPC-DS table lists](https://github.com/BenchBox-dev/BenchBox/blob/todo-state/items/dup-c08-tpcds-table-lists-constants-20261205.json); [C-05: TPC-H columns](https://github.com/BenchBox-dev/BenchBox/blob/todo-state/items/dup-c05-tpch-columns-from-schema-20261205.json).
+4. [C-10: JoinOrder query grouping](https://github.com/BenchBox-dev/BenchBox/blob/todo-state/items/dup-c10-joinorder-query-grouping-20261205.json); [C-11: Glue schema creation](https://github.com/BenchBox-dev/BenchBox/blob/todo-state/items/dup-c11-glue-create-schema-helper-20261205.json).
+5. [C-04: per-query timing](https://github.com/BenchBox-dev/BenchBox/blob/todo-state/items/dup-c04-benchmark-timing-loop-20261205.json); [C-06: YAML schema loader](https://github.com/BenchBox-dev/BenchBox/blob/todo-state/items/dup-c06-yaml-schema-loader-20261205.json).
+6. [C-02 and C-13: variant registry and Databricks keys](https://github.com/BenchBox-dev/BenchBox/blob/todo-state/items/dup-c02-c13-small-extractions-20261205.json).
 
 Pairs in C-01, C-07, C-09, the `nyctaxi`/`tsbs_devops` schema pair, the
 `__all__` lists, the `read_primitives` projection tuples, and the Redshift key
@@ -551,8 +550,8 @@ lists stay as accepted residuals.
 Re-run the inventory with the commands above, replace the measured-tree
 line with the resulting `develop` SHA, and update the snapshot table. Then:
 
-- Re-check the candidates in "Classified Clusters" (C-02 to C-13) and file
-  an item only for those still worth the extraction.
+- Reassess candidates against their existing tickets. File a new item only
+  for an untracked extraction with a distinct benefit.
 - Do not change `[tool.benchbox.duplicates].threshold` or `ignore_rules` in
   `pyproject.toml` from this record alone; a rebaseline needs an owner
   decision per `docs/internal/quality-gate-policy.md`.

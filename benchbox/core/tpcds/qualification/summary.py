@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from benchbox.core.tpcds.qualification.classification import REQUIRED_NONEMPTY
+from benchbox.core.tpcds.qualification.library import STATEMENTS
 
 ENGINES = ("polars", "pandas", "datafusion")
 
@@ -21,7 +22,40 @@ def load_results(directory: Path) -> dict[str, dict[str, dict[str, Any]]]:
     return results
 
 
-def build_report(results: dict[str, dict[str, dict[str, Any]]]) -> dict[str, Any]:
+def load_engine_results(directory: Path) -> dict[str, dict[str, Any]]:
+    path = directory / "summary.jsonl"
+    if not path.exists():
+        return {}
+    records = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    return {record["engine"]: record for record in records if record.get("event") == "engine_result"}
+
+
+def _engine_failure(
+    engine: str,
+    statements: int,
+    engine_results: dict[str, dict[str, Any]] | None,
+    expected_statements: int,
+) -> str | None:
+    if engine_results is None:
+        return None
+    record = engine_results.get(engine)
+    if record is None:
+        return "missing engine_result"
+    completed = int(record.get("completed", statements))
+    status = record.get("status")
+    if status != "match":
+        return f"engine_result {status} ({completed}/{expected_statements} statements)"
+    if completed < expected_statements:
+        return f"incomplete ({completed}/{expected_statements} statements)"
+    return None
+
+
+def build_report(
+    results: dict[str, dict[str, dict[str, Any]]],
+    engine_results: dict[str, dict[str, Any]] | None = None,
+    *,
+    expected_statements: int = len(STATEMENTS),
+) -> dict[str, Any]:
     engines: dict[str, Any] = {}
     for engine, records in results.items():
         divergent = sorted(
@@ -38,6 +72,7 @@ def build_report(results: dict[str, dict[str, dict[str, Any]]]) -> dict[str, Any
             elif record.get("status") != "match":
                 unclassified.append(query)
         required = {query: records.get(query) for query in sorted(REQUIRED_NONEMPTY)}
+        engine_failure = _engine_failure(engine, len(records), engine_results, expected_statements)
         engines[engine] = {
             "statements": len(records),
             "strict": sum(1 for record in records.values() if record.get("status") == "match"),
@@ -54,8 +89,11 @@ def build_report(results: dict[str, dict[str, dict[str, Any]]]) -> dict[str, Any
             "failed": sorted(
                 query for query, record in records.items() if record.get("gate", {}).get("status") != "pass"
             ),
+            "engine_failure": engine_failure,
         }
-    failed = any(entry["failed"] or entry["statements"] == 0 for entry in engines.values())
+    failed = any(
+        entry["failed"] or entry["statements"] == 0 or entry["engine_failure"] is not None for entry in engines.values()
+    )
     return {"engines": engines, "gate": "fail" if failed else "pass", "required": len(REQUIRED_NONEMPTY)}
 
 
@@ -93,9 +131,17 @@ def render(report: dict[str, Any]) -> str:
         empty = ", ".join(entry["required_empty"]) or "none"
         missing = ", ".join(entry["required_missing"]) or "none"
         lines.append(f"| {engine} | {entry['required_compared']} | {empty} | {missing} |")
-    failed = {engine: entry["failed"] for engine, entry in report["engines"].items() if entry["failed"]}
+    gate_failures: list[str] = []
+    for engine, entry in report["engines"].items():
+        parts: list[str] = []
+        if entry.get("engine_failure"):
+            parts.append(str(entry["engine_failure"]))
+        if entry["failed"]:
+            parts.append(", ".join(entry["failed"]))
+        if parts:
+            gate_failures.append(f"- {engine}: {'; '.join(parts)}")
     lines += ["", "### Gate failures", ""]
-    lines += [f"- {engine}: {', '.join(queries)}" for engine, queries in failed.items()] or ["none"]
+    lines += gate_failures or ["none"]
     return "\n".join(lines) + "\n"
 
 
@@ -104,7 +150,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("directory", type=Path)
     parser.add_argument("--json", type=Path)
     args = parser.parse_args(argv)
-    report = build_report(load_results(args.directory))
+    report = build_report(load_results(args.directory), load_engine_results(args.directory))
     if args.json is not None:
         args.json.write_text(json.dumps(report, indent=2), encoding="utf-8")
     sys.stdout.write(render(report))

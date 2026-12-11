@@ -9,10 +9,26 @@ from benchbox.core.datavault.etl.hash_functions import (
 )
 from benchbox.core.datavault.schema import LOADING_ORDER, TABLES_BY_NAME
 from benchbox.utils.compression_mixin import CompressionMixin
-from benchbox.utils.datagen_manifest import read_source_generator
+from benchbox.utils.datagen_manifest import read_source_manifest, select_source_provenance
 from benchbox.utils.file_format import detect_compression
 
 logger = logging.getLogger(__name__)
+
+
+_SOURCE_PROVENANCE_KEYS = (
+    "benchmark",
+    "scale_factor",
+    "seed",
+    "base_constants_hash",
+    "benchmark_datagen_version",
+    "generator_backend",
+    "generator_backend_version",
+    "generator_binary_sha256",
+)
+
+
+def datavault_source_provenance(source: dict[str, Any]) -> dict[str, Any]:
+    return select_source_provenance(source, _SOURCE_PROVENANCE_KEYS)
 
 
 class DataVaultETLTransformer(CompressionMixin):
@@ -107,8 +123,7 @@ class DataVaultETLTransformer(CompressionMixin):
         self.scale_factor = scale_factor
         self.hash_algorithm = hash_algorithm
         self.record_source = record_source
-        self._source_backend: str | None = None
-        self._source_backend_version: str | None = None
+        self._source_provenance: dict[str, Any] = {}
 
     def _get_required_sources(self, tables: Optional[list[str]]) -> set[str]:
         if not tables:
@@ -165,7 +180,7 @@ class DataVaultETLTransformer(CompressionMixin):
         tables_to_generate = tables or LOADING_ORDER
         table_counts: dict[str, int] = {}
 
-        self._source_backend, self._source_backend_version = read_source_generator(tpch_dir)
+        self._source_provenance = datavault_source_provenance(read_source_manifest(tpch_dir))
 
         logger.info("Transforming TPC-H data to Data Vault format")
         logger.info(f"  Source directory: {tpch_dir}")
@@ -329,12 +344,13 @@ class DataVaultETLTransformer(CompressionMixin):
             scale_factor=self.scale_factor,
             compression=resolve_compression_metadata(self),
             formats=[output_format],
-            generator_backend=self._source_backend,
-            generator_backend_version=self._source_backend_version,
+            generator_backend=self._source_provenance.get("generator_backend"),
+            generator_backend_version=self._source_provenance.get("generator_backend_version"),
             extra_metadata={
                 "hash_algorithm": self.hash_algorithm,
                 "record_source": self.record_source,
                 "load_timestamp": load_timestamp.isoformat(),
+                **({"source_provenance": self._source_provenance} if self._source_provenance else {}),
             },
         )
 

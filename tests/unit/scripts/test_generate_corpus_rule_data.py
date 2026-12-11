@@ -1,15 +1,30 @@
 from __future__ import annotations
 
 import dataclasses
+import shutil
+from pathlib import Path
 
 import generate_corpus_rule_data as script
 import pytest
+
+from benchbox.core.tpcdi import result_block
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 
 def test_committed_data_file_matches_the_scale_registry_and_tpc_spec() -> None:
     assert script.drift() is None
+
+
+def test_etl_sql_drift_requires_regenerating_the_portable_profile(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    etl = shutil.copytree(result_block.ETL_DIR, tmp_path / "etl")
+    sql = next(etl.rglob("*.sql"))
+    sql.write_bytes(sql.read_bytes() + b"\n")
+    monkeypatch.setattr(result_block, "ETL_DIR", etl)
+
+    assert script.REGENERATE_COMMAND in (script.drift() or "")
 
 
 def test_a_changed_data_file_fails_with_the_regenerate_command(tmp_path) -> None:

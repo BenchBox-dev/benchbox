@@ -1,5 +1,5 @@
 {
-  "read_model_version": 23,
+  "read_model_version": 24,
   "extends_version": 20,
   "tables": {
     "results": {

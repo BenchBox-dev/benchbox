@@ -9,12 +9,32 @@ from benchbox.core.results import corpus_rule
 from benchbox.core.results.builder import normalize_benchmark_id
 from benchbox.core.results.models import BenchmarkResults
 from benchbox.core.results.schema import _build_phases_block, _build_query_results_section
-from benchbox.core.results.status import result_failed_query_count, result_non_clean_reason
+from benchbox.core.results.status import normalize_validation_status, result_failed_query_count, result_non_clean_reason
 from benchbox.core.results.subscale_policy import result_gateway_routed, result_query_generator
 from benchbox.core.results.tpcdi_audit import tpcdi_bundle_view
 
 
 def facts_for_result(result: Any) -> corpus_rule.Facts:
+    source_facts = getattr(result, "_tpcdi_source_facts", None)
+    if source_facts is not None:
+        if source_facts.validation_failed or source_facts.tpcdi_problems != ():
+            return source_facts
+        if normalize_validation_status(result.validation_status) != "passed" or result_non_clean_reason(result):
+            return replace(source_facts, validation_failed=True)
+        view = tpcdi_bundle_view(vars(result))
+        view["benchmark"]["id"] = result.benchmark_id
+        view["summary"]["validation"] = result.validation_status
+        view["phases"] = _build_phases_block(result)
+        return replace(
+            source_facts,
+            scale_factor=result.scale_factor,
+            gateway_routed=source_facts.gateway_routed or result_gateway_routed(result),
+            unverified_native_query_generator=(
+                source_facts.unverified_native_query_generator
+                or corpus_rule.unverified_native_query_generator_used(result_query_generator(result))
+            ),
+            tpcdi_problems=corpus_rule.tpcdi_evidence_problems(view),
+        )
     data = getattr(result, "_corpus_rule_data", None)
     if data is not None:
         return corpus_rule.facts_from_result(data)
@@ -35,6 +55,9 @@ def facts_for_result(result: Any) -> corpus_rule.Facts:
     if corpus_rule.normalize_benchmark_id(benchmark) == "tpcdi":
         view = tpcdi_bundle_view(vars(result))
         data["benchmark"] = {**view["benchmark"], "id": benchmark}
+        data["execution"] = view["execution"]
+        data["platform"].update(view["platform"])
+        data["config"].update(view["config"])
         data["summary"] = {**data["summary"], **view["summary"]}
         data["result_schema_version"] = view["result_schema_version"]
     facts = corpus_rule.facts_from_result(data, failed_queries=result_failed_query_count(result))
@@ -61,7 +84,7 @@ def facts_to_json(facts: corpus_rule.Facts) -> str:
             "public_validation_refused": facts.public_validation_refused,
             "row_counts_checked": facts.row_counts_checked,
             "measured_iterations": facts.measured_iterations,
-            "tpcdi_problems": None if facts.tpcdi_problems is None else list(facts.tpcdi_problems),
+            "tpcdi_problems_v2": None if facts.tpcdi_problems is None else list(facts.tpcdi_problems),
             "median_of_runs": facts.median_of_runs,
         },
         sort_keys=True,
@@ -78,7 +101,7 @@ def facts_from_json(text: str | None) -> corpus_rule.Facts | None:
     if not isinstance(payload, Mapping) or not isinstance(payload.get("phases"), list):
         return None
     benchmark = payload.get("benchmark")
-    problems = payload.get("tpcdi_problems")
+    problems = payload.get("tpcdi_problems_v2")
     if isinstance(problems, list):
         tpcdi_problems: tuple[str, ...] | None = tuple(str(problem) for problem in problems)
     elif corpus_rule.normalize_benchmark_id(benchmark) == "tpcdi":

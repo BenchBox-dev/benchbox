@@ -237,16 +237,29 @@ def test_enumerate_records_dataframe_pruned_mutation_and_maintenance_gates():
     assert result.candidate_count == len(result.cells) + len(result.compatibility_pruned)
 
 
-def test_tpcdi_rule_names_java_and_digen_on_duckdb_and_the_run_gate_reason_elsewhere():
+def test_tpcdi_runs_on_duckdb_at_every_generable_scale_and_is_refused_elsewhere_and_at_ungenerable_scales():
     info = matrix.load_benchmarks()["tpcdi"]
 
-    duckdb_rule = compatibility_rule_for("duckdb", "tpcdi", info)
-    assert duckdb_rule is not None
-    assert duckdb_rule.reason == "needs Java 8 and DIGen; run it through make heavy-run"
+    assert compatibility_rule_for("duckdb", "tpcdi", info) is None
+    for scale in (0.01, 0.1, 1.0, 3.0, 5.0, 100.0):
+        assert compatibility_rule_for("duckdb", "tpcdi", info, scale=scale) is None
     other_rule = compatibility_rule_for("datafusion", "tpcdi", info)
     assert other_rule is not None
     assert other_rule.reason == tpcdi_refusal(platform="datafusion")
-    assert compatibility_rule_for("duckdb", "tpcdi", info, scale=3.0) == duckdb_rule
+    for scale in (0.5, 2.0, 3.5):
+        ungenerable = compatibility_rule_for("duckdb", "tpcdi", info, scale=scale)
+        assert ungenerable is not None
+        assert f"scale {scale:g} has no source" in ungenerable.reason
+
+
+def test_tpcdi_uat_command_runs_every_phase_together_and_allows_the_xml_extension():
+    argv = matrix.benchbox_run_argv("duckdb", "tpcdi", 0.01, phases="load,power")
+
+    assert argv[argv.index("--phases") + 1] == "generate,load,power"
+    assert argv[argv.index("--platform-option") + 1] == "allow_third_party_extensions=true"
+    tpch = matrix.benchbox_run_argv("duckdb", "tpch", 0.01, phases="load,power")
+    assert tpch[tpch.index("--phases") + 1] == "load,power"
+    assert "allow_third_party_extensions=true" not in tpch
 
 
 def test_enumerate_keeps_release_gate_runtime_envelopes_for_diagnostic_sweeps():

@@ -169,7 +169,7 @@ class TestReleaseInfrastructure:
         workflow = _workflow("release-canary.yml")
         on_events = workflow[True]
         assert "workflow_dispatch" in on_events
-        assert on_events["schedule"] == [{"cron": "0 8 * * *"}]
+        assert on_events["schedule"] == [{"cron": "0 22 * * *"}]
         assert workflow["permissions"]["actions"] == "read"
         assert workflow["permissions"]["contents"] == "read"
         assert workflow["env"]["RELEASE_CANARY_REF"] == (

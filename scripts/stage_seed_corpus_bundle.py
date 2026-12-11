@@ -17,8 +17,9 @@ from benchbox.core.results.anonymization import (
     require_public_pseudonym_salt,
     resolve_public_pseudonym_salt,
 )
-from benchbox.core.results.canonical_json import canonical_json_text
-from benchbox.core.results.corpus_rule import sidecar_known_defects
+from benchbox.core.results.canonical_json import canonical_companion_text, canonical_json_text
+from benchbox.core.results.corpus_rule import sidecar_known_defects, tpcdi_public_refusal
+from benchbox.core.results.provenance import PRODUCERS
 from benchbox.validation.bundle import (
     KNOWN_DEFECT_IDS,
     export_anonymized_errors,
@@ -35,6 +36,7 @@ PLANS_SUFFIX = ".plans.json"
 TUNING_SUFFIX = ".tuning.json"
 MANIFEST_SUFFIX = ".manifest.json"
 MANIFEST_VERSION = "1.0"
+DEFAULT_PRODUCER = "manual"
 
 
 class StagingError(Exception):
@@ -107,7 +109,7 @@ def _anonymized_companion(path: Path, manager: AnonymizationManager) -> dict[str
     return payload
 
 
-def stage_seed_bundle(result_file: Path, destination: Path, *, internal_manifest: bool = False) -> bool:
+def stage_seed_bundle(result_file: Path, destination: Path, *, producer: str = DEFAULT_PRODUCER) -> bool:
     payload: Any = json.loads(result_file.read_text(encoding="utf-8"))
     if not isinstance(payload, dict):
         raise StagingError(f"{result_file.name} is not a JSON object")
@@ -122,7 +124,10 @@ def stage_seed_bundle(result_file: Path, destination: Path, *, internal_manifest
         return False
 
     manager = _anonymization_manager()
-    staged = {result_file.name: anonymize_bundle(payload, manager)}
+    public = anonymize_bundle(payload, manager)
+    if refusal := tpcdi_public_refusal(public):
+        raise StagingError(f"Anonymized bundle is not eligible: {refusal}")
+    staged = {result_file.name: public}
     stem = result_file.with_suffix("")
     for suffix in (PLANS_SUFFIX, TUNING_SUFFIX):
         companion = Path(f"{stem}{suffix}")
@@ -132,22 +137,23 @@ def stage_seed_bundle(result_file: Path, destination: Path, *, internal_manifest
     destination.mkdir(parents=True, exist_ok=True)
     written = {}
     for name, content in staged.items():
-        text = canonical_json_text(content)
+        text = canonical_companion_text(name, content)
         (destination / name).write_text(text, encoding="utf-8")
         written[name] = hashlib.sha256(text.encode("utf-8")).hexdigest()
-    if internal_manifest or known_defects:
-        manifest: dict[str, Any] = {
-            "bundle_file": result_file.name,
-            "bundle_hash": written.pop(result_file.name),
-            "companion_hashes": written,
-            "manifest_version": MANIFEST_VERSION,
-        }
-        if internal_manifest:
-            manifest |= {"funding": "unspecified", "result_source": "internal", "submitted_by": "maintainer"}
-        if known_defects:
-            manifest["known_defects"] = known_defects
-        manifest_path = destination / f"{result_file.stem}{MANIFEST_SUFFIX}"
-        manifest_path.write_text(canonical_json_text(manifest), encoding="utf-8")
+    manifest: dict[str, Any] = {
+        "bundle_file": result_file.name,
+        "bundle_hash": written.pop(result_file.name),
+        "companion_hashes": written,
+        "manifest_version": MANIFEST_VERSION,
+        "producer": producer,
+        "funding": "unspecified",
+        "result_source": "internal",
+        "submitted_by": "maintainer",
+    }
+    if known_defects:
+        manifest["known_defects"] = known_defects
+    manifest_path = destination / f"{result_file.stem}{MANIFEST_SUFFIX}"
+    manifest_path.write_text(canonical_json_text(manifest), encoding="utf-8")
     _write_status(None)
     _write_output(True)
     print(f"Staged anonymized bundle to: {destination / result_file.name}")
@@ -156,12 +162,20 @@ def stage_seed_bundle(result_file: Path, destination: Path, *, internal_manifest
 
 def main(arguments: list[str] | None = None) -> int:
     arguments = sys.argv[1:] if arguments is None else arguments
-    internal_manifest = "--internal-manifest" in arguments
-    positional = [argument for argument in arguments if argument != "--internal-manifest"]
-    if len(positional) != 2:
-        raise SystemExit("usage: stage_seed_corpus_bundle.py [--internal-manifest] RESULT_FILE DESTINATION")
+    producer = DEFAULT_PRODUCER
+    positional: list[str] = []
+    remaining = iter(arguments)
+    for argument in remaining:
+        if argument == "--producer":
+            producer = next(remaining, "")
+        else:
+            positional.append(argument)
+    if len(positional) != 2 or producer not in PRODUCERS:
+        raise SystemExit(
+            f"usage: stage_seed_corpus_bundle.py [--producer {'|'.join(PRODUCERS)}] RESULT_FILE DESTINATION"
+        )
     try:
-        stage_seed_bundle(Path(positional[0]), Path(positional[1]), internal_manifest=internal_manifest)
+        stage_seed_bundle(Path(positional[0]), Path(positional[1]), producer=producer)
     except (StagingError, OSError, ValueError) as exc:
         _write_status(f"staging_failed: {exc}".replace("\t", " ").replace("\n", " "))
         _write_output(False)

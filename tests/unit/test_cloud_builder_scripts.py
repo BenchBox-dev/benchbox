@@ -297,6 +297,9 @@ import os, sys, time
 sock = [a.split("=", 1)[1] for a in sys.argv if a.startswith("--socket=")][0]
 with open(os.environ["STUB_DIR"] + "/tailscaled.log", "a") as log:
     log.write(" ".join(sys.argv[1:]) + "\\n")
+if os.environ.get("STUB_DAEMON_LOG"):
+    sys.stdout.write(os.environ["STUB_DAEMON_LOG"])
+    sys.exit(1)
 open(sock, "w").close()
 time.sleep(600)
 """
@@ -636,6 +639,38 @@ def test_gateway_failed_join_cleans_up_the_daemon(tmp_path: Path) -> None:
     assert sorted(p.name for p in state.iterdir()) == ["omp-binary", "omp-install.log"]
     assert (state / "omp-binary").read_text(encoding="utf-8").strip() == str(_installed_omp(tmp_path))
     assert "omp=installed" in _status(repo)
+    _assert_no_secrets(result.stdout, result.stderr)
+
+
+@pytest.mark.parametrize("gateway_url", [FAKE_URL, "https://gw:4000"])
+def test_gateway_failed_daemon_start_prints_the_log_without_tailnet_details(tmp_path: Path, gateway_url: str) -> None:
+    repo = _gateway_clone(tmp_path)
+    leaked = (
+        "gateway.tail1a2b3.ts.net",
+        "100.101.102.103",
+        "100.127.0.0.1",
+        "fd7a:115c:a1e0::1234",
+        "tskey-auth-kLEAK123CNTRL-abcdef0123456789",
+        "0123456789abcdef0123456789abcdef",
+        gateway_url,
+        f"{gateway_url.split('//')[1]} ",
+    )
+    daemon_log = (
+        f"2026/12/09 15:00:01 control: login to {leaked[0]} at {leaked[1]} via {leaked[2]}\n"
+        f"2026/12/09 15:00:01 peer {leaked[3]} nodekey:{leaked[5]}\n"
+        f"2026/12/09 15:00:01 auth {leaked[4]} for {gateway_url} with {FAKE_TOKEN}\n"
+        f"2026/12/09 15:00:01 dial {leaked[7]}refused\n"
+        "2026/12/09 15:00:02 listen tcp 127.0.0.1:1055: bind: address already in use\n"
+    )
+    env = _gateway_env(tmp_path, STUB_DAEMON_LOG=daemon_log, REVIEW_GATEWAY_URL=gateway_url)
+
+    result = _run(GATEWAY, cwd=repo, env=env)
+
+    assert result.returncode == 1
+    assert "gateway unavailable: tailscaled did not start" in result.stdout
+    assert "daemon log: 2026/12/09 15:00:02 listen tcp 127.0.0.1:1055: bind: address already in use" in result.stdout
+    for value in leaked:
+        assert value not in result.stdout + result.stderr
     _assert_no_secrets(result.stdout, result.stderr)
 
 

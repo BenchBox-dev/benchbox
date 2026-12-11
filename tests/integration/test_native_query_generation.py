@@ -4,8 +4,11 @@ import gzip
 import hashlib
 import json
 import os
+import random
+import sqlite3
 from collections.abc import Mapping
-from dataclasses import dataclass
+from contextlib import closing
+from dataclasses import dataclass, replace
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -17,11 +20,18 @@ if os.environ.get("BENCHBOX_REQUIRE_NATIVE_DATAGEN") == "1":
 else:
     benchbox_datagen = pytest.importorskip("benchbox_datagen", reason="benchbox-datagen is not installed")
 
-from benchbox.core.tpcds.dataframe_queries.production_binding import power_parameter_seed
+from _project.scripts import capture_tpc_query_replay as replay_inputs
+from benchbox.core.tpcds.c_tools import DSQGenBinary
 from benchbox.core.tpcds.native_dsqgen import NativeDSQGen
+from benchbox.core.tpcds.power_test import TPCDSPowerTest
+from benchbox.core.tpcds.queries import TPCDSQueryManager
+from benchbox.core.tpch import throughput_test as tpch_throughput
+from benchbox.core.tpch.benchmark import TPCHBenchmark
 from benchbox.core.tpch.native_qgen import NativeQGen
 from benchbox.core.tpch.parameter_extractor import _extract_query_params, _from_values
-from benchbox.core.tpch.queries import clean_qgen_sql
+from benchbox.core.tpch.power_test import TPCHPowerTest
+from benchbox.core.tpch.queries import QGenBinary, clean_qgen_sql
+from benchbox.utils.native_datagen import bind_datagen_backend
 
 pytestmark = [
     pytest.mark.integration,
@@ -475,57 +485,258 @@ def test_tpch_qgen_seed_zero_for_other_queries_is_allowed(qgen: NativeQGen) -> N
     assert qgen.generate(6, seed=0)
 
 
-REPLAY = json.loads((CORPUS_DIR / "replay.json").read_text(encoding="utf-8"))
+REPLAY_MANIFEST = replay_inputs.read_manifest()
+REPLAY = replay_inputs.read_archive(REPLAY_MANIFEST)
+REPLAY_ORDER = replay_inputs.read_order()
 REPLAYABLE = [entry for entry in REPLAY["entries"] if entry["replayable"]]
 
 
+REPLAY_DIR = CORPUS_DIR.with_name("tpc_query_replay")
+TPCH_THROUGHPUT_SEED_SLOTS = 23
+
+
 @cache
-def tpch_random_by_seed() -> dict[int, dict[str, Any]]:
-    return {record["seed"]: record for record in read_records("tpch_random")}
+def tpch_named_draws() -> dict[tuple[str, int | None, float], dict[str, Any]]:
+    return replay_inputs.read_named_draws(REPLAY_MANIFEST)
 
 
-def replay_tpch(qgen: NativeQGen, entry: dict[str, Any]) -> int:
-    scale_factor = entry["scale_factor"]
-    seeds = entry["qgen_seeds"] if entry["qgen_seeds"] else [None]
-    generated = 0
-    for seed in seeds:
-        for query_id in range(1, 23):
-            result = qgen.generate_with_parameters(query_id, seed=seed, scale_factor=scale_factor)
-            assert result.text and result.parameters
-            assert result.text == qgen.generate(query_id, seed=seed, scale_factor=scale_factor)
-            generated += 1
-        recorded = tpch_random_by_seed().get(seed) if scale_factor == 1.0 and seed is not None else None
-        if recorded is not None:
-            for name, expected in recorded["p"].items():
-                if name == "15":
-                    continue
-                query_id = 15 if name == "15a" else int(name)
-                assert list(qgen.generate_with_parameters(query_id, seed=seed, scale_factor=1.0).parameters) == expected
-    return generated
+@cache
+def supplemental_replay_draws() -> dict[tuple[str, str, int | None, float], dict[str, Any]]:
+    records = replay_inputs.read_supplemental_draws()
+    return {(r["benchmark"], r["q"], r["seed"], r["sf"]): r for r in records}
 
 
-def replay_tpcds(dsqgen: NativeDSQGen, entry: dict[str, Any]) -> int:
-    generated = 0
-    for stream_id in range(entry["first_stream_id"], entry["first_stream_id"] + entry["streams"]):
-        rngseed = power_parameter_seed(entry["seed"], stream_id)
-        for query_id in range(1, 100):
-            draw = dsqgen.draw(query_id, seed=rngseed, scale_factor=entry["scale_factor"])
-            again = dsqgen.draw(query_id, seed=rngseed, scale_factor=entry["scale_factor"])
-            assert draw.sql
-            assert draw.parameters.values
-            assert (draw.sql, draw.parameters.values, draw.parameters.wrapped) == (
-                again.sql,
-                again.parameters.values,
-                again.parameters.wrapped,
+@cache
+def wrapped_replay_draws() -> dict[tuple[str, int, float], dict[str, Any]]:
+    lines = replay_inputs.read_pinned(REPLAY_DIR / "wrapped.jsonl", replay_inputs.WRAPPED_SHA).splitlines()
+    return {(r["q"], r["seed"], r["sf"]): r for r in map(json.loads, lines)}
+
+
+def replay_expectation(benchmark: str, query: str, seed: int | None, scale: float) -> dict[str, Any]:
+    if benchmark == "tpch":
+        if (query, seed, scale) in (named := tpch_named_draws()):
+            return named[query, seed, scale]
+    return supplemental_replay_draws()[(benchmark, query, seed, scale)]
+
+
+@pytest.fixture
+def without_c_query_tools(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    def unavailable(*args: Any, **kwargs: Any) -> None:
+        raise FileNotFoundError("Archived query replay has no C query tools")
+
+    def unexpected_launch(*args: Any, **kwargs: Any) -> None:
+        pytest.fail("Archived query replay tried to launch a C query tool")
+
+    monkeypatch.setenv("PATH", str(tmp_path))
+    monkeypatch.setattr(QGenBinary, "_find_qgen_or_fail", unavailable)
+    monkeypatch.setattr(DSQGenBinary, "_find_dsqgen_or_fail", unavailable)
+    monkeypatch.setattr("benchbox.core.tpch.queries.run_child", unexpected_launch)
+    monkeypatch.setattr("benchbox.core.tpcds.c_tools.run_child", unexpected_launch)
+
+
+def assert_tpch_draw(qgen: NativeQGen, query: str, seed: int | None, scale: float, expected: dict[str, Any]) -> None:
+    result = qgen.generate_with_parameters(int(query), seed=seed, scale_factor=scale)
+    context = f"TPC-H SF{scale:g} Q{query} seed {seed}"
+    assert digest(result.text) == expected["h"], f"{context}: SQL"
+    assert list(result.parameters) == expected["p"], f"{context}: parameters"
+    assert digest(qgen.generate(int(query), seed=seed, scale_factor=scale)) == expected["h"], f"{context}: SQL-only API"
+
+
+def assert_tpcds_draw(dsqgen: NativeDSQGen, query: str, seed: int, scale: float, expected: dict[str, Any]) -> None:
+    context = f"TPC-DS SF{scale:g} Q{query} seed {expected['seed']}"
+    assert seed == expected["seed"], f"{context}: input seed"
+    draw = dsqgen.draw(query, seed=seed, scale_factor=scale)
+    values = draw.parameters.values
+    wrap = EXPECTED_TPCDS_WRAPS.get((query, scale))
+    assert draw.parameters.wrapped == (wrap is not None), f"{context}: wrapped flag"
+    if wrap is not None:
+        assert valid_wrapped_list(values, wrap), context
+        expected = wrapped_replay_draws()[(expected["q"], expected["seed"], expected["sf"])]
+    assert digest(draw.sql) == expected["h"], f"{context}: SQL"
+    assert dict(values) == expected["p"], f"{context}: parameters"
+
+
+def archive_seed(entry: dict[str, Any], stream: int, position: int) -> int | None:
+    seeds = entry["qgen_seeds"]
+    stream_index = stream - entry["first_stream_id"]
+    if entry["benchmark"] == "tpcds":
+        return entry["seed"] + stream + 1000
+    if entry["test_type"] == "throughput":
+        return seeds[stream_index * TPCH_THROUGHPUT_SEED_SLOTS + position]
+    return seeds[stream_index] if seeds else None
+
+
+def archive_sql_hash(benchmark: str, query: str, seed: int | None, scale: float) -> str:
+    if benchmark == "tpcds" and (query, scale) in EXPECTED_TPCDS_WRAPS:
+        assert seed is not None
+        return wrapped_replay_draws()[(query, seed, scale)]["h"]
+    name = "15a" if benchmark == "tpch" and query == "15" else query
+    return replay_expectation(benchmark, name, seed, scale)["h"]
+
+
+class ReplayTpchBinding(TPCHBenchmark):
+    def translate_query_text(self, query: str, source_dialect: str, target_dialect: str) -> str:
+        return query
+
+
+class ReplayQueryInputs:
+    def __init__(self, benchmark: str) -> None:
+        self.binding = ReplayTpchBinding() if benchmark == "tpch" else TPCDSQueryManager()
+        bind_datagen_backend(self.binding, "native", benchbox_datagen.__version__)
+
+    @property
+    def query_manager(self) -> ReplayQueryInputs:
+        return self
+
+    def get_queries(self) -> dict[str, str]:
+        return dict.fromkeys(map(str, range(1, 100)), "")
+
+    def get_query(
+        self, query_id: int, *, seed: int | None, variant: str | None = None, scale_factor: float = 1.0, **kwargs: Any
+    ) -> str:
+        if isinstance(self.binding, TPCHBenchmark):
+            sql = self.binding.get_query(query_id, seed=seed, scale_factor=scale_factor, **kwargs)
+        else:
+            sql = self.binding.get_query(query_id, seed=seed, scale_factor=scale_factor, variant=variant, **kwargs)
+        sql_seed = seed if seed is not None else "NULL"
+        return f"SELECT {query_id}, {sql_seed}, '{variant or ''}', {scale_factor:g}, '{digest(sql)}'"
+
+
+def replay_connection(observed: list[str]) -> sqlite3.Connection:
+    connection = sqlite3.connect(":memory:")
+    connection.set_trace_callback(observed.append)
+    return connection
+
+
+def assert_tpch_throughput_positions(entry: dict[str, Any], order: dict[str, list[str]]) -> None:
+    config = tpch_throughput.TPCHThroughputTestConfig(
+        scale_factor=entry["scale_factor"],
+        num_streams=entry["streams"],
+        first_stream_id=entry["first_stream_id"],
+        base_seed=entry["seed"],
+        max_workers=1,
+        official=False,
+    )
+    observations: list[list[str]] = []
+
+    def connect() -> sqlite3.Connection:
+        execution: list[str] = []
+        observations.append(execution)
+        return replay_connection(execution)
+
+    test = tpch_throughput.TPCHThroughputTest(
+        benchmark=ReplayQueryInputs("tpch"), connection_factory=connect, dialect="netezza"
+    )
+    result = test.run(config)
+    streams = range(config.first_stream_id, config.first_stream_id + config.num_streams)
+    assert {stream.stream_id for stream in result.stream_results} == set(streams)
+    assert len(result.stream_results) == len(streams)
+    expected_observations = []
+    for stream in streams:
+        expected = []
+        for position, query in enumerate(order[str(stream)]):
+            seed = archive_seed(entry, stream, position)
+            want = archive_sql_hash("tpch", query, seed, config.scale_factor)
+            sql = f"SELECT {query}, {seed}, '', {config.scale_factor:g}, '{want}'"
+            expected.append((f"Stream_{stream}_Position_{position + 1}_Query_{query}", sql))
+        actual_labels = [label for label, _ in test.captured_items if label.startswith(f"Stream_{stream}_")]
+        assert actual_labels == [label for label, _ in expected], (
+            f"TPC-H throughput stream {stream}: archived query/seed positions"
+        )
+        expected_observations.append([sql for _, sql in expected])
+    assert sorted(observations) == sorted(expected_observations), "TPC-H throughput SQL observed by SQLite"
+    assert result.success and result.streams_successful == len(streams), result.errors
+    assert all(stream.queries_successful == len(order[str(stream.stream_id)]) for stream in result.stream_results)
+
+
+def assert_power_positions(entry: dict[str, Any], stream: int, sequence: list[str]) -> None:
+    inputs = ReplayQueryInputs(entry["benchmark"])
+    observed: list[str] = []
+    if entry["benchmark"] == "tpch":
+        with closing(replay_connection(observed)) as connection:
+            tpch = TPCHPowerTest(
+                inputs,
+                connection,
+                scale_factor=entry["scale_factor"],
+                seed=entry["seed"],
+                stream_id=stream,
+                dialect="netezza",
+                warm_up=False,
+                validation=False,
             )
-            generated += 1
-    return generated
+            outcome = tpch.run()
+        actual = tpch.captured_items
+    else:
+        tpcds = TPCDSPowerTest(
+            inputs,
+            lambda: replay_connection(observed),
+            scale_factor=entry["scale_factor"],
+            seed=entry["seed"],
+            stream_id=stream,
+            dialect="netezza",
+            warm_up=False,
+            validation=False,
+        )
+        random_state = random.getstate()
+        try:
+            outcome = tpcds.run()
+        finally:
+            random.setstate(random_state)
+        actual = tpcds.captured_items
+    expected = []
+    for position, query in enumerate(sequence):
+        seed = archive_seed(entry, stream, position)
+        number = query.rstrip("ab")
+        variant = query[len(number) :]
+        sql_seed = seed if seed is not None else "NULL"
+        want = archive_sql_hash(entry["benchmark"], query, seed, entry["scale_factor"])
+        sql = f"SELECT {number}, {sql_seed}, '{variant}', {entry['scale_factor']:g}, '{want}'"
+        expected.append((f"Position_{position + 1}_Query_{query}", sql))
+    context = f"{entry['benchmark']} power stream {stream}: archived query/seed positions"
+    assert [label for label, _ in actual] == [label for label, _ in expected], context
+    assert observed == [sql for _, sql in expected], f"{context} observed by SQLite"
+    assert outcome.success and outcome.queries_successful == len(sequence), outcome.errors
 
 
-def test_replay_file_classes_a_known_number_of_entries_as_replayable() -> None:
+@pytest.mark.usefixtures("without_c_query_tools")
+@pytest.mark.parametrize(("suite", "stream"), [("tpch", 1), ("tpcds", 0)])
+@pytest.mark.parametrize("mutation", ["seed", "scale"])
+def test_frozen_replay_rejects_wrong_power_execution_inputs(
+    suite: str, stream: int, mutation: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    entry = next(
+        e for e in REPLAYABLE if e["benchmark"] == suite and e["scale_factor"] == 10 and e["test_type"] == "power"
+    )
+    sequence = REPLAY_ORDER[suite][str(stream)]
+    assert_power_positions(entry, stream, sequence)
+    binding = TPCHBenchmark if suite == "tpch" else TPCDSQueryManager
+    generate = binding.get_query
+
+    def wrong_input(
+        consumer: Any,
+        query_id: int,
+        *,
+        seed: int | None,
+        scale_factor: float = 1.0,
+        **kwargs: Any,
+    ) -> str:
+        if mutation == "seed" and seed is not None:
+            seed += 1
+        if mutation == "scale":
+            scale_factor = 1.0
+        return generate(consumer, query_id, seed=seed, scale_factor=scale_factor, **kwargs)
+
+    monkeypatch.setattr(binding, "get_query", wrong_input)
+    with pytest.raises(AssertionError, match=f"{suite} power stream {stream}: archived query/seed positions"):
+        assert_power_positions(entry, stream, sequence)
+
+
+def test_replay_file_classifies_archive_bundles() -> None:
+    excluded = [entry for entry in REPLAY["entries"] if not entry["replayable"]]
     assert len(REPLAYABLE) == 8
-    assert all(entry["benchmark"] in {"tpch", "tpcds"} for entry in REPLAYABLE)
-    assert sum(len(entry["bundles"]) for entry in REPLAYABLE) == 39
+    assert len({bundle for entry in REPLAYABLE for bundle in entry["bundles"]}) == 39
+    assert len({bundle for entry in excluded for bundle in entry["bundles"]}) == 96
+    assert all(entry["seed"] is None and entry["query_parameters"] is None for entry in excluded)
 
 
 @pytest.mark.parametrize(
@@ -537,18 +748,124 @@ def test_replay_file_classes_a_known_number_of_entries_as_replayable() -> None:
         for entry in REPLAYABLE
     ],
 )
-def test_recorded_bundle_parameters_replay_through_the_library(
-    entry: dict[str, Any], qgen: NativeQGen, dsqgen: NativeDSQGen
+@pytest.mark.usefixtures("without_c_query_tools")
+def test_recorded_bundle_parameters_replay_through_the_library(entry: dict[str, Any]) -> None:
+    benchmark = entry["benchmark"]
+    order = REPLAY_ORDER[benchmark]
+    scale = entry["scale_factor"]
+    qgen = NativeQGen() if benchmark == "tpch" else None
+    if benchmark == "tpch" and entry["test_type"] == "throughput":
+        assert_tpch_throughput_positions(entry, order)
+    dsqgen = NativeDSQGen() if benchmark == "tpcds" else None
+    first = entry["first_stream_id"]
+    for stream in range(first, first + entry["streams"]):
+        sequence = order[str(stream)]
+        assert len(set(sequence)) == len(sequence) == (22 if benchmark == "tpch" else 103)
+        if entry["test_type"] == "power":
+            assert_power_positions(entry, stream, sequence)
+        for position, query in enumerate(sequence):
+            seed = archive_seed(entry, stream, position)
+            assert seed is None or 0 <= seed <= MAX_SEED
+            if qgen is not None:
+                name = "15a" if query == "15" else query
+                assert_tpch_draw(qgen, query, seed, scale, replay_expectation(benchmark, name, seed, scale))
+            else:
+                assert dsqgen is not None and seed is not None
+                assert_tpcds_draw(
+                    dsqgen,
+                    query,
+                    seed,
+                    scale,
+                    replay_expectation(benchmark, query, seed, scale),
+                )
+
+
+@pytest.mark.usefixtures("without_c_query_tools")
+@pytest.mark.parametrize(("mutation", "mismatch"), [("sql", "SQL"), ("parameter", "parameters"), ("seed", "SQL")])
+def test_frozen_replay_rejects_changed_native_draw(
+    mutation: str, mismatch: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    if entry["benchmark"] == "tpch":
-        assert entry["seed"] is not None or entry["query_parameters"].startswith("qgen -d")
-        generated = replay_tpch(qgen, entry)
-        assert generated == 22 * max(1, len(entry["qgen_seeds"]))
-        for seed in entry["qgen_seeds"]:
-            assert 0 <= seed <= MAX_SEED
-    else:
-        assert entry["seed"] is not None
-        assert replay_tpcds(dsqgen, entry) == 99 * entry["streams"]
+    qgen = NativeQGen()
+    generate = qgen.generate_with_parameters
+
+    def changed(query_id: int, *, seed: int, scale_factor: float) -> Any:
+        draw = generate(query_id, seed=seed + (mutation == "seed"), scale_factor=scale_factor)
+        if mutation == "sql":
+            return replace(draw, text=draw.text.replace("sum(", "max(", 1))
+        if mutation == "parameter":
+            return replace(draw, parameters=("bad", *draw.parameters[1:]))
+        return draw
+
+    monkeypatch.setattr(qgen, "generate_with_parameters", changed)
+    with pytest.raises(AssertionError, match=f"Q6 seed 42: {mismatch}"):
+        assert_tpch_draw(qgen, "6", 42, 1.0, replay_expectation("tpch", "6", 42, 1.0))
+
+
+@pytest.mark.usefixtures("without_c_query_tools")
+def test_frozen_replay_checks_tpch_sql_only_api(monkeypatch: pytest.MonkeyPatch) -> None:
+    qgen = NativeQGen()
+    expected = replay_expectation("tpch", "11", 1042, 10.0)
+    assert_tpch_draw(qgen, "11", 1042, 10.0, expected)
+    generate = qgen.generate
+
+    def wrong_scale(query_id: int, *, seed: int, scale_factor: float) -> str:
+        return generate(query_id, seed=seed, scale_factor=1.0)
+
+    monkeypatch.setattr(qgen, "generate", wrong_scale)
+    with pytest.raises(AssertionError, match="TPC-H SF10 Q11 seed 1042: SQL-only API"):
+        assert_tpch_draw(qgen, "11", 1042, 10.0, expected)
+
+
+@pytest.mark.usefixtures("without_c_query_tools")
+def test_frozen_replay_rejects_swapped_throughput_positions(monkeypatch: pytest.MonkeyPatch) -> None:
+    entry = next(entry for entry in REPLAYABLE if entry["test_type"] == "throughput")
+    order = REPLAY_ORDER["tpch"]
+    assert_tpch_throughput_positions(entry, order)
+    swapped = tpch_throughput._stream_permutation(1, None)
+    swapped[0], swapped[1] = swapped[1], swapped[0]
+    qgen = NativeQGen()
+    for position in range(2):
+        query, seed = str(swapped[position]), archive_seed(entry, 1, position)
+        assert_tpch_draw(qgen, query, seed, 1.0, replay_expectation("tpch", query, seed, 1.0))
+    permutation = tpch_throughput._stream_permutation
+    execute = tpch_throughput.TPCHThroughputTest._execute_stream
+
+    def wrong_execution_order(test: Any, stream: int, seed: int, config: Any) -> Any:
+        with monkeypatch.context() as patch:
+            patch.setattr(
+                tpch_throughput,
+                "_stream_permutation",
+                lambda logical, subset: swapped if logical == 1 else permutation(logical, subset),
+            )
+            return execute(test, stream, seed, config)
+
+    monkeypatch.setattr(tpch_throughput.TPCHThroughputTest, "_execute_stream", wrong_execution_order)
+    with pytest.raises(AssertionError, match="stream 1: archived query/seed positions"):
+        assert_tpch_throughput_positions(entry, order)
+
+
+@pytest.mark.usefixtures("without_c_query_tools")
+@pytest.mark.parametrize("mutation", ["wrapper", "rendering", "seed"])
+def test_frozen_replay_rejects_wrapped_sql_regression(mutation: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    dsqgen = NativeDSQGen()
+    expected = replay_expectation("tpcds", "34", 1042, 10.0)
+    assert_tpcds_draw(dsqgen, "34", 1042, 10.0, expected)
+    if mutation == "seed":
+        with pytest.raises(AssertionError, match="TPC-DS SF10 Q34 seed 1042: input seed"):
+            assert_tpcds_draw(dsqgen, "34", 1043, 10.0, expected)
+        return
+    draw = dsqgen.draw
+
+    def changed(*args: Any, **kwargs: Any) -> Any:
+        generated = draw(*args, **kwargs)
+        if mutation == "wrapper":
+            return replace(generated, parameters=replace(generated.parameters, wrapped=False))
+        return replace(generated, sql=generated.sql.replace("count(", "sum(", 1))
+
+    monkeypatch.setattr(dsqgen, "draw", changed)
+    mismatch = "TPC-DS SF10 Q34 seed 1042: " + ("SQL" if mutation == "rendering" else "wrapped flag")
+    with pytest.raises(AssertionError, match=mismatch):
+        assert_tpcds_draw(dsqgen, "34", 1042, 10.0, expected)
 
 
 @pytest.mark.parametrize(("benchmark_name", "scale"), [("tpch", "0.01"), ("tpcds", "1")])

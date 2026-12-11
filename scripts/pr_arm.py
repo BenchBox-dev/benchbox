@@ -18,6 +18,7 @@ from typing import Any, NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ci_text_edit_verdict
+import gh_conditional
 import gh_transient
 import pr_base
 import pr_landing
@@ -58,10 +59,13 @@ READ_FAILURE_MARKERS = (
 WAIT_INTERVAL_SECONDS = 180.0
 ALREADY_CLEAN = "clean status"
 WAIT_MAX_MINUTES = 120
+MAX_UNCHANGED_CYCLES = 5
 
 _last_outcome = ""
 _last_reasons: tuple[str, ...] = ()
 _last_head = ""
+_last_number = ""
+_unchanged_streak = 0
 _last_transient_kind = ""
 
 Runner = Callable[[list[str]], tuple[int, str]]
@@ -225,6 +229,17 @@ def _waiting_full_run(runs: Sequence[CiRun], url: str, now: datetime, refresh: S
     return _placeholder_refresh_pending(failed, full_runs, refresh, now)
 
 
+class RerunClearable(str):
+    pass
+
+
+def with_rerun_step(reasons: Sequence[str], number: int) -> list[str]:
+    return [
+        f"{reason}; run make pr-rerun PR={number}" if isinstance(reason, RerunClearable) else reason
+        for reason in reasons
+    ]
+
+
 def _waiting_reason(name: str, run_id: int, kind: str) -> str:
     if kind == PLACEHOLDER_BEHIND_FULL_RUN:
         return (
@@ -307,7 +322,8 @@ def suite_refusals(run: Runner, repo: str, branch: str, head: str) -> list[str]:
         remaining[name] = pr_landing.check_suites.NameEvaluation(
             name, tuple(suite for suite in item.suites if suite not in waits), item.passing
         )
-    return [*waiting, *pr_landing.check_suites.hidden_failure_reasons(remaining)]
+    hidden = pr_landing.check_suites.hidden_failure_reasons(remaining, remedy="")
+    return [*waiting, *map(RerunClearable, hidden)]
 
 
 def visible_refusals(run: Runner, repo: str, branch: str, head: str) -> list[str]:
@@ -383,14 +399,12 @@ def duration_verdict_refusals(run: Runner, repo: str, number: int, head: str, la
         )
         return []
     return [
-        f"verify-fast-duration reported would-block for {head[:9]}: normalized summed-time ratio "
-        f"{_ratio(report.get('sum_ratio'))}, median per-test ratio {_ratio(report.get('median_test_ratio'))}. "
-        f"The duration gate blocks `core` on a would-block verdict, and arming refuses it unless the PR changes "
-        f"{BASELINE_DIRECTORY}. If the change does not slow the fast tier (a slow runner alone can cause this), "
-        f"run make pr-rerun PR={number}: it re-runs the whole CI run so the fast tier is timed again, and a "
-        "failed-jobs-only re-run would re-read the same timings. Otherwise remove the slowdown, or refresh the "
-        "baseline by dispatching the refresh workflow (gh workflow run fast-duration-baseline-refresh.yml --ref "
-        "develop): it builds the baseline and its SUMMARY.md from merged source runs, which CI reproduces"
+        RerunClearable(
+            f"verify-fast-duration reported would-block for {head[:9]}: normalized summed-time ratio "
+            f"{_ratio(report.get('sum_ratio'))}, median per-test ratio {_ratio(report.get('median_test_ratio'))}. "
+            f"The duration gate blocks `core` on a would-block verdict, and arming refuses it unless the PR changes "
+            f"{BASELINE_DIRECTORY}; a slow runner alone can cause this"
+        )
     ]
 
 
@@ -678,10 +692,12 @@ def trunk_gate_refusal(
         return f"the trunk state could not be read: {exc}"
 
 
-def _remember_waiting(reasons: Sequence[str], head: str) -> None:
-    global _last_reasons, _last_head
+def _remember_waiting(reasons: Sequence[str], head: str, number: object = "") -> None:
+    global _last_reasons, _last_head, _last_number, _unchanged_streak
     _last_reasons = tuple(reasons)
     _last_head = head
+    _last_number = str(number)
+    _unchanged_streak = 0
 
 
 def transient_cause(text: str) -> tuple[str, str] | None:
@@ -742,15 +758,18 @@ def _blocked(number: object, reasons: Sequence[str], head: str, wait_on_pending_
     flaky = _transient_reasons(number, reasons, head, wait_on_pending_review)
     if flaky is not None:
         return flaky
-    kind = "waiting" if _held(reasons, head, wait_on_pending_review) else "refused"
+    kind = "waiting" if _held(number, reasons, head, wait_on_pending_review) else "refused"
     text = refused if kind == "refused" else "is not armed yet"
-    return _outcome(f"{kind}: PR #{number} {text}: {' | '.join(reasons)}", 2)
+    line = f"{kind}: PR #{number} {text}: {' | '.join(reasons)}"
+    if kind == "refused" and all(isinstance(reason, RerunClearable) for reason in reasons):
+        line += f" | next step: make pr-rerun PR={number}"
+    return _outcome(line, 2)
 
 
-def _held(reasons: Sequence[str], head: str, wait_on_pending_review: bool) -> bool:
+def _held(number: object, reasons: Sequence[str], head: str, wait_on_pending_review: bool) -> bool:
     waiting = all(_is_waiting(reason, head, wait_on_pending_review) for reason in reasons)
     if waiting:
-        _remember_waiting(reasons, head)
+        _remember_waiting(reasons, head, number)
     return waiting
 
 
@@ -772,6 +791,39 @@ def _ci_run_open(run: Runner, repo: str, head: str) -> bool:
     return code == 0 and any(status.strip() in OPEN_RUN_STATUSES for status in out.splitlines())
 
 
+def _probe_endpoints(repo: str) -> list[str] | None:
+    number = _last_number
+    endpoints = [
+        f"repos/{repo}/pulls/{number}",
+        f"repos/{repo}/commits/{_last_head}/status",
+        f"repos/{repo}/issues/{number}/comments?per_page=100",
+        f"repos/{repo}/pulls/{number}/reviews?per_page=100",
+        f"repos/{repo}/pulls/{number}/comments?per_page=100",
+    ]
+    for reason in _last_reasons:
+        named = NAMED_RUN_RE.search(reason)
+        if named is not None:
+            endpoints.append(f"repos/{repo}/actions/runs/{named.group(1)}")
+        elif CORE_PENDING in reason:
+            endpoints.append(f"repos/{repo}/commits/{_last_head}/check-runs?check_name={PRODUCER_CHECK}")
+        elif not (_review_verdict_pending(reason, _last_head) or "has not computed whether" in reason):
+            return None
+    return endpoints
+
+
+def _unchanged(run: Runner, repo: str) -> bool:
+    global _unchanged_streak
+    probe = getattr(run, "unchanged", None)
+    endpoints = _probe_endpoints(repo) if probe is not None and _last_number else None
+    if endpoints is None or probe is None:
+        return False
+    settled = [probe(["gh", "api", endpoint]) for endpoint in dict.fromkeys(endpoints)]
+    if not all(settled) or _unchanged_streak >= MAX_UNCHANGED_CYCLES:
+        return False
+    _unchanged_streak += 1
+    return True
+
+
 def still_blocked(run: Runner, repo: str) -> bool:
     if not _last_reasons or not _last_head:
         return False
@@ -787,7 +839,7 @@ def still_blocked(run: Runner, repo: str) -> bool:
         elif CORE_PENDING in reason:
             core_pending = True
         else:
-            return False
+            return _unchanged(run, repo)
     if any(_run_status(run, repo, run_id) not in OPEN_RUN_STATUSES for run_id in sorted(run_ids)):
         return False
     return not core_pending or _ci_run_open(run, repo, _last_head)
@@ -816,6 +868,13 @@ def _transient_pause(streak: int, reset_in: Callable[[], float | None], now: Cal
     return max(reset + 1.0, 1.0), f"; the rate limit resets at {stamp}"
 
 
+def _trunk_refusal(refusal: str) -> tuple[int, bool]:
+    cause = transient_cause(refusal)
+    if cause is None:
+        return _refused(f"stopped waiting, the trunk check refuses: {refusal}", 2), True
+    return _transient_outcome("the trunk check", *cause), False
+
+
 def arm_waiting(
     attempt: Callable[[], int],
     trunk_gate: Callable[[], str | None],
@@ -825,6 +884,7 @@ def arm_waiting(
     blocked: Callable[[], bool] = lambda: False,
     reset_in: Callable[[], float | None] = lambda: None,
     now: Callable[[], float] = time.time,
+    waiting_gate: Callable[[], str | None] | None = None,
 ) -> int:
     deadline = clock() + minutes * 60.0
     code = attempt()
@@ -837,7 +897,13 @@ def arm_waiting(
         remaining = deadline - clock()
         if remaining <= 0:
             if not fresh:
-                code = attempt()
+                refusal = trunk_gate()
+                if refusal:
+                    code, final = _trunk_refusal(refusal)
+                    if final:
+                        return code
+                else:
+                    code = attempt()
                 fresh = True
                 continue
             return _outcome(f"{_last_outcome} (WAIT={minutes} expired{reset_note})", code)
@@ -849,15 +915,15 @@ def arm_waiting(
             flush=True,
         )
         sleep(pause)
-        refusal = trunk_gate()
+        pending = blocked()
+        refusal = (waiting_gate or trunk_gate)() if pending else trunk_gate()
         if refusal:
-            cause = transient_cause(refusal)
-            if cause is None:
-                return _refused(f"stopped waiting, the trunk check refuses: {refusal}", 2)
-            code = _transient_outcome("the trunk check", *cause)
+            code, final = _trunk_refusal(refusal)
+            if final:
+                return code
             fresh = True
             continue
-        if blocked():
+        if pending:
             print(
                 "pr-arm: what it is waiting on has not finished; the other checks are re-read when it does",
                 file=sys.stderr,
@@ -924,12 +990,15 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
 
     if minutes is None:
         return attempt()
+    watching = gh_conditional.ConditionalReads(pr_landing.live_run)
+    watching_trunk = gh_conditional.ConditionalReads(trunk_run)
     return arm_waiting(
         attempt,
         lambda: trunk_gate_refusal(args.pr, args.repo, trunk_run=trunk_run),
         minutes,
-        blocked=lambda: still_blocked(pr_landing.live_run, args.repo),
+        blocked=lambda: still_blocked(watching, args.repo),
         reset_in=rate_limit_reset_seconds,
+        waiting_gate=lambda: trunk_gate_refusal(args.pr, args.repo, trunk_run=watching_trunk),
     )
 
 

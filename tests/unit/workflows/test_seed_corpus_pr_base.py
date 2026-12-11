@@ -66,7 +66,7 @@ def test_schedule_runs_the_full_matrix() -> None:
     assert "github.event_name == 'schedule'" in selected
 
 
-def test_supported_matrix_has_at_least_three_local_identities_per_cohort() -> None:
+def test_supported_matrix_has_at_least_three_local_identities_per_ranked_cohort() -> None:
     entries = _workflow()["jobs"]["generate-seed-corpus"]["strategy"]["matrix"]["include"]
     cohorts: dict[tuple[str, str], set[str]] = {}
     cells = set()
@@ -83,14 +83,23 @@ def test_supported_matrix_has_at_least_three_local_identities_per_cohort() -> No
         ("tpcds", "1"): {"duckdb", "clickhouse-local", "cedardb"},
         ("ssb", "0.01"): {"duckdb", "datafusion", "polars-df", "trino"},
         ("ssb", "0.1"): {"duckdb", "datafusion", "polars-df"},
+        ("tpcdi", "5"): {"duckdb"},
     }
-    assert all(len(platforms) >= 3 for platforms in cohorts.values())
-    assert len(entries) == len(cells) == 20
+    assert all(len(platforms) >= 3 for key, platforms in cohorts.items() if key[0] != "tpcdi")
+    assert len(entries) == len(cells) == 21
 
 
-def test_seed_matrix_has_no_tpcdi_cell() -> None:
-    entries = _workflow()["jobs"]["generate-seed-corpus"]["strategy"]["matrix"]["include"]
-    assert [entry for entry in entries if entry["benchmark"] == "tpcdi"] == []
+def test_tpcdi_cell_runs_the_gated_duckdb_workload_without_java() -> None:
+    from benchbox.core.tpcdi.run_gate import tpcdi_refusal
+
+    job = _workflow()["jobs"]["generate-seed-corpus"]
+    (cell,) = [entry for entry in job["strategy"]["matrix"]["include"] if entry["benchmark"] == "tpcdi"]
+    phases = cell.get("phases", "generate,load,power")
+    assert tpcdi_refusal(platform=cell["platform"], phases=phases, official=cell["official"]) is None
+    assert not [step for step in job["steps"] if "setup-java" in step.get("uses", "")]
+    (run,) = [step for step in job["steps"] if step.get("name") == "Run benchmark"]
+    assert '"${{ matrix.benchmark }}" = "tpcdi"' in run["run"]
+    assert "allow_third_party_extensions=true" in run["run"]
 
 
 def _stage_bundle(
@@ -99,7 +108,7 @@ def _stage_bundle(
     companions: tuple[str, ...] = (),
     salt: str | None = SEED_TEST_SALT,
     companion_payloads: dict[str, Any] | None = None,
-    internal_manifest: bool = False,
+    producer: str | None = None,
 ) -> tuple[subprocess.CompletedProcess[str], Path]:
     tmp_path.mkdir(parents=True, exist_ok=True)
     result_file = tmp_path / "bundle.json"
@@ -121,7 +130,7 @@ def _stage_bundle(
         [
             sys.executable,
             str(REPO_ROOT / "scripts" / "stage_seed_corpus_bundle.py"),
-            *(["--internal-manifest"] if internal_manifest else []),
+            *(["--producer", producer] if producer is not None else []),
             str(result_file),
             str(destination),
         ],
@@ -328,8 +337,8 @@ def test_seed_staging_sanitizes_captured_plans_instead_of_refusing(tmp_path: Pat
     staged = json.loads((destination / "bundle.plans.json").read_text(encoding="utf-8"))
     assert list(staged["queries"]) == ["Q1#0:power"]
     plan = staged["queries"]["Q1#0:power"]["plan"]
-    assert plan["raw_explain_output"] is None
-    assert plan["logical_root"]["physical_operator"]["platform_metadata"] == {}
+    assert "raw_explain_output" not in plan
+    assert "platform_metadata" not in (destination / "bundle.plans.json").read_text(encoding="utf-8")
     assert "/Users/maintainer" not in (destination / "bundle.plans.json").read_text(encoding="utf-8")
 
 
@@ -338,7 +347,6 @@ def test_seed_staging_records_sanitized_plans_hash_in_internal_manifest(tmp_path
         tmp_path,
         _local_run_payload(),
         (".plans.json",),
-        internal_manifest=True,
         companion_payloads={".plans.json": _captured_plans()},
     )
 
@@ -558,6 +566,91 @@ def test_seed_corpus_pr_regenerates_and_stages_inventory() -> None:
     assert "results-data/corpus-inventory.json" in stage_script
 
 
+GIT_IDENTITY = {
+    "GIT_AUTHOR_NAME": "t",
+    "GIT_AUTHOR_EMAIL": "t@t",
+    "GIT_COMMITTER_NAME": "t",
+    "GIT_COMMITTER_EMAIL": "t@t",
+}
+
+
+def _run_check_step(tmp_path: Path, *, stage_bundle: bool, statuses: bool = True) -> tuple[dict[str, str], str]:
+    git = ["git", "-C", str(tmp_path)]
+    subprocess.run([*git, "init", "-q"], check=True)
+    for name in (
+        "results-data/bundles/.gitkeep",
+        "results-data/corpus-inventory.json",
+        "results-data/compliance-classes.json",
+        "publication/ledger-seed.json",
+    ):
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("{}", encoding="utf-8")
+    subprocess.run([*git, "add", "-A"], check=True)
+    subprocess.run([*git, "commit", "-qm", "base"], check=True, env={**os.environ, **GIT_IDENTITY})
+    for name in (
+        "results-data/corpus-inventory.json",
+        "results-data/compliance-classes.json",
+        "publication/ledger-seed.json",
+    ):
+        (tmp_path / name).write_text('{"regenerated": true}', encoding="utf-8")
+    if stage_bundle:
+        bundle = tmp_path / "results-data/bundles/tpch/duckdb/sf1/tpch_sf1_duckdb_sql_20261210_000000_abcdef01.json"
+        bundle.parent.mkdir(parents=True)
+        bundle.write_text("{}", encoding="utf-8")
+    status = tmp_path / "seed-status"
+    if statuses:
+        status.mkdir()
+        (status / "a.txt").write_text(
+            "tpch--duckdb--sf1\teligible\ntpcds--duckdb--sf1\tineligible: failed\n", encoding="utf-8"
+        )
+    output, summary = tmp_path / "output", tmp_path / "summary"
+    output.touch()
+    summary.touch()
+    script = _create_pr_steps()["Check for new corpus changes"]
+    env = {**os.environ, "GITHUB_OUTPUT": str(output), "GITHUB_STEP_SUMMARY": str(summary)}
+    subprocess.run(["bash", "-euo", "pipefail", "-c", script], cwd=tmp_path, env=env, check=True)
+    result = dict(line.split("=", 1) for line in output.read_text(encoding="utf-8").splitlines())
+    return result, summary.read_text(encoding="utf-8")
+
+
+def test_seed_corpus_opens_no_pr_when_no_bundle_was_staged(tmp_path: Path) -> None:
+    outputs, summary = _run_check_step(tmp_path, stage_bundle=False)
+
+    assert outputs["no_changes"] == "true"
+    assert "tpcds--duckdb--sf1" in summary
+    assert "tpch--duckdb--sf1" not in summary
+    staged = subprocess.run(
+        ["git", "-C", str(tmp_path), "diff", "--cached", "--name-only"],
+        capture_output=True,
+        encoding="utf-8",
+        check=True,
+    ).stdout
+    assert staged == ""
+
+
+def test_seed_corpus_opens_no_pr_when_no_cell_status_was_downloaded(tmp_path: Path) -> None:
+    outputs, summary = _run_check_step(tmp_path, stage_bundle=False, statuses=False)
+
+    assert outputs["no_changes"] == "true"
+    assert "No bundle was staged" in summary
+
+
+def test_seed_corpus_opens_a_pr_when_a_bundle_was_staged(tmp_path: Path) -> None:
+    outputs, _ = _run_check_step(tmp_path, stage_bundle=True)
+
+    assert outputs["no_changes"] == "false"
+    staged = subprocess.run(
+        ["git", "-C", str(tmp_path), "diff", "--cached", "--name-only"],
+        capture_output=True,
+        encoding="utf-8",
+        check=True,
+    ).stdout.split()
+    assert "publication/ledger-seed.json" in staged
+    assert "results-data/corpus-inventory.json" in staged
+    assert any(path.startswith("results-data/bundles/tpch/") for path in staged)
+
+
 def test_seed_corpus_head_branch_can_never_target_the_release_branch() -> None:
     steps = _create_pr_steps()
     head = _rendered_head_branch(steps["Create PR branch and commit"])
@@ -596,17 +689,9 @@ def test_ledger_seed_is_recut_and_gated_after_corpus_validation() -> None:
     gates = names.index("Run the publication gate suites")
     check = names.index("Check for new corpus changes")
     assert validate < recut < gates < check
-    assert "git fetch --no-tags origin published-results:refs/remotes/origin/published-results" in steps[names[recut]]
-    assert "scripts/publication/create_ledger_seed.py --accepted-ref origin/published-results" in steps[names[recut]]
+    assert "git fetch --no-tags origin develop:refs/remotes/origin/develop" in steps[names[recut]]
+    assert "scripts/publication/create_ledger_seed.py --accepted-ref origin/develop" in steps[names[recut]]
     assert steps[names[gates]].strip() == "make ledger-seed-gates"
-
-
-def test_ledger_seed_is_committed_only_with_corpus_changes() -> None:
-    check = _create_pr_steps()["Check for new corpus changes"]
-
-    before, _, after = check.partition("else")
-    assert "publication/ledger-seed.json" not in before
-    assert "git add publication/ledger-seed.json" in after
 
 
 def test_ledger_seed_gate_target_runs_the_publication_suites() -> None:
@@ -622,12 +707,12 @@ def test_ledger_seed_gate_target_runs_the_publication_suites() -> None:
     assert re.search(r"^ledger-seed-recut:\n(?:\t.*\n)*\t\$\(MAKE\) ledger-seed-gates$", makefile, re.MULTILINE)
 
 
-def test_seed_pr_body_says_the_mirror_merges_itself_then_recuts() -> None:
+def test_seed_pr_body_recuts_against_develop_after_merge() -> None:
     body = " ".join(_create_pr_steps()["Open pull request"].split())
 
-    assert "merges its own mirror PR" in body
-    assert "The owner merges that mirror PR" not in body
-    assert "make ledger-seed-recut" in body
+    assert "re-cut against the current `develop` tip" in body
+    assert "published-results" not in body
+    assert "After this PR merges into `develop`, run `make ledger-seed-recut`" in body
 
 
 def _local_run_payload() -> dict[str, Any]:
@@ -652,7 +737,7 @@ def _local_run_payload() -> dict[str, Any]:
 
 
 def test_internal_staging_redacts_paths_and_tuning_diagnostics(tmp_path: Path) -> None:
-    process, destination = _stage_bundle(tmp_path, _local_run_payload(), internal_manifest=True)
+    process, destination = _stage_bundle(tmp_path, _local_run_payload())
 
     assert process.returncode == 0, process.stderr
     staged_text = (destination / "bundle.json").read_text(encoding="utf-8")
@@ -662,7 +747,7 @@ def test_internal_staging_redacts_paths_and_tuning_diagnostics(tmp_path: Path) -
 
 def test_internal_staging_writes_internal_manifest_matching_staged_bytes(tmp_path: Path) -> None:
     process, destination = _stage_bundle(
-        tmp_path, _local_run_payload(), (".plans.json",), internal_manifest=True, companion_payloads={".plans.json": {}}
+        tmp_path, _local_run_payload(), (".plans.json",), companion_payloads={".plans.json": {}}
     )
 
     assert process.returncode == 0, process.stderr
@@ -676,14 +761,12 @@ def test_internal_staging_writes_internal_manifest_matching_staged_bytes(tmp_pat
     }
 
 
-@pytest.mark.parametrize("internal_manifest", [False, True])
-def test_seed_staging_preserves_known_defect_evidence(tmp_path: Path, internal_manifest: bool) -> None:
+def test_seed_staging_preserves_known_defect_evidence(tmp_path: Path) -> None:
     defects = ["defective-variant-or-loader-wrong-result"]
     process, destination = _stage_bundle(
         tmp_path,
         _clean_payload(),
         (".manifest.json",),
-        internal_manifest=internal_manifest,
         companion_payloads={".manifest.json": {"known_defects": defects}},
     )
 
@@ -692,15 +775,78 @@ def test_seed_staging_preserves_known_defect_evidence(tmp_path: Path, internal_m
     manifest = json.loads(path.with_suffix(".manifest.json").read_text(encoding="utf-8"))
     assert manifest["known_defects"] == defects
     assert manifest["bundle_hash"] == hashlib.sha256(path.read_bytes()).hexdigest()
-    assert _manifest_declares_internal_source(path) is internal_manifest
-    if internal_manifest:
-        assert (manifest["result_source"], manifest["submitted_by"]) == ("internal", "maintainer")
-    else:
-        assert not {"result_source", "submitted_by", "funding"} & manifest.keys()
+    assert _manifest_declares_internal_source(path) is True
+    assert (manifest["result_source"], manifest["submitted_by"]) == ("internal", "maintainer")
 
 
-def test_seed_staging_writes_no_manifest_by_default(tmp_path: Path) -> None:
-    process, destination = _stage_bundle(tmp_path, _local_run_payload())
+@pytest.mark.parametrize(("flag", "expected"), [(None, "manual"), ("manual", "manual"), ("ci", "ci")])
+def test_staging_stamps_the_requested_producer_and_defaults_to_manual(
+    tmp_path: Path, flag: str | None, expected: str
+) -> None:
+    process, destination = _stage_bundle(tmp_path, _local_run_payload(), producer=flag)
 
     assert process.returncode == 0, process.stderr
-    assert not (destination / "bundle.manifest.json").exists()
+    manifest = json.loads((destination / "bundle.manifest.json").read_text(encoding="utf-8"))
+    assert manifest["producer"] == expected
+    assert manifest["result_source"] == "internal"
+
+
+def test_staging_refuses_an_unknown_producer(tmp_path: Path) -> None:
+    process, _ = _stage_bundle(tmp_path, _local_run_payload(), producer="maintainer")
+
+    assert process.returncode != 0
+
+
+def _status_scope_filter() -> str:
+    text = (REPO_ROOT / ".github" / "workflows" / "verify-seed-intake.yml").read_text(encoding="utf-8")
+    start = text.index('[.[] | select(.name | startswith("seed-status--")) | .name] as $have')
+    end = text.index("')", start)
+    return text[start:end]
+
+
+def _scoped(tmp_path: Path, statuses: list[str], artifacts: list[str]) -> bool:
+    import json
+    import shutil
+    import subprocess
+
+    if shutil.which("jq") is None:
+        pytest.skip("the status scope filter runs under jq")
+    document = json.dumps([{"name": name} for name in artifacts])
+    program_file = tmp_path / "scope.jq"
+    program_file.write_text(json.dumps(statuses) + " as $statuses | " + _status_scope_filter(), encoding="utf-8")
+    result = subprocess.run(
+        ["bash", "-c", 'jq -e -f "$1"', "bash", str(program_file)],
+        input=document,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return result.returncode == 0
+
+
+ALL_CELLS = ["seed-status--tpch--duckdb--sf1", "seed-status--tpcdi--duckdb--sf5", "seed-status--ssb--duckdb--sf1"]
+
+
+def test_a_benchmark_filtered_dispatch_is_verified_against_only_the_cells_it_selected(tmp_path: Path) -> None:
+    assert _scoped(tmp_path, ALL_CELLS, ["seed-status--tpcdi--duckdb--sf5", "seed-bundle--tpcdi--duckdb--sf5"])
+
+
+def test_a_selected_benchmark_missing_one_of_its_cells_is_not_verified(tmp_path: Path) -> None:
+    cells = [*ALL_CELLS, "seed-status--tpcdi--duckdb--sf10"]
+
+    assert not _scoped(tmp_path, cells, ["seed-status--tpcdi--duckdb--sf5"])
+
+
+def test_a_run_with_no_status_artifact_is_not_verified(tmp_path: Path) -> None:
+    assert not _scoped(tmp_path, ALL_CELLS, [])
+
+
+def test_only_cells_without_plannable_queries_skip_plan_capture() -> None:
+    workflow = _workflow()
+    entries = workflow["jobs"]["generate-seed-corpus"]["strategy"]["matrix"]["include"]
+    run_step = next(
+        step["run"] for step in workflow["jobs"]["generate-seed-corpus"]["steps"] if step.get("name") == "Run benchmark"
+    )
+    assert 'if [ "${{ matrix.capture_plans }}" != "false" ]; then' in run_step
+    uncaptured = {(entry["benchmark"], entry["platform"]) for entry in entries if entry.get("capture_plans") is False}
+    assert uncaptured == {("tpcdi", "duckdb")}

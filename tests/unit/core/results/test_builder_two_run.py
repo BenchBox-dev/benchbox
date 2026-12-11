@@ -155,7 +155,7 @@ def test_the_payload_records_both_runs_and_the_reported_run_and_round_trips() ->
     payload = build_result_payload(result)
 
     SchemaV2Validator().validate(payload)
-    assert payload["version"] == "2.10"
+    assert payload["version"] == "2.12"
     assert "power_test_2" in payload["phases"]
     assert "throughput_test_2" in payload["phases"]
     assert payload["summary"]["tpc_metrics"]["reported_run"] == 2

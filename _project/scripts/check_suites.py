@@ -192,10 +192,11 @@ def all_green(records: Iterable[Mapping[str, Any]], names: Sequence[str], passin
     return all(item.green for item in evaluate(records, names, passing).values())
 
 
-def hidden_failure_reasons(evaluations: Mapping[str, NameEvaluation]) -> list[str]:
+def hidden_failure_reasons(
+    evaluations: Mapping[str, NameEvaluation], remedy: str = ", so run make pr-rerun"
+) -> list[str]:
     return [
-        f"required check {suite.describe()} is hidden behind a newer success; "
-        "the merge rollup still counts it, so run make pr-rerun"
+        f"required check {suite.describe()} is hidden behind a newer success; the merge rollup still counts it{remedy}"
         for item in evaluations.values()
         for suite in item.hidden_failures
     ]

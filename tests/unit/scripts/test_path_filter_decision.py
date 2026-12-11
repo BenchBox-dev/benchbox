@@ -414,6 +414,30 @@ def test_git_changed_paths_includes_deletions(tmp_path: Path) -> None:
     assert "README.md" in changed
 
 
+@pytest.mark.parametrize("move_into_framing", [False, True])
+def test_renamed_framing_input_still_requires_framing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rules: dict[str, list[str]], move_into_framing: bool
+) -> None:
+    protected = "benchbox/_binaries/tpc-h/darwin-arm64/dists.dss"
+    outside = "archive/dists.dss"
+    assert classify_paths([outside], rules)["framing_needed"] is False
+    source, destination = (outside, protected) if move_into_framing else (protected, outside)
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "config", "diff.renames", "true")
+    for path in (source, destination):
+        (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+    (tmp_path / source).write_text("distribution\n", encoding="utf-8")
+    _git(tmp_path, "add", source)
+    _git(tmp_path, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "base")
+    _git(tmp_path, "mv", source, destination)
+    _git(tmp_path, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "move")
+    monkeypatch.chdir(tmp_path)
+
+    paths = git_changed_paths("HEAD^")
+    assert set(paths) == {source, destination}
+    assert classify_paths(paths, rules)["framing_needed"] is True
+
+
 BASE_COPY_RULES = "safe-content:\n  - 'docs/**'\ncontent-guard:\n  - 'docs/**'\ncode-ci:\n  - 'benchbox/**'\n"
 REROUTED_CHECKOUT_RULES = "safe-content:\n  - 'benchbox/**'\ncontent-guard:\n  - 'docs/**'\ncode-ci:\n  - 'docs/**'\n"
 

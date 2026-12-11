@@ -2,29 +2,28 @@ from __future__ import annotations
 
 import argparse
 import json
-import multiprocessing
 import os
 import platform
-import statistics
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
 
 import pytest
 
-from scripts.perf_smoke_baseline import normalize_cpu_model
-
 SCHEMA = 1
+
+
+def normalize_cpu_model(cpu_model: str) -> str:
+    return " ".join(cpu_model.lower().split())
+
+
 CALIBRATION_ITERATIONS = 6_000_000
 CALIBRATION_REPEATS = 3
 _MASK = (1 << 64) - 1
-PARALLEL_BARRIER_TIMEOUT_SECONDS = 120.0
 
 
 HEAD_IDS_SCHEMA = 1
 _deselected: set[str] = set()
 _worker_payloads: dict[str, dict[str, list[str]]] = {}
-_parallel_barrier: Any = None
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -225,46 +224,6 @@ def measure_workload(iterations: int | None = None, repeats: int = CALIBRATION_R
     return {"iterations": iterations, "checksum": checksum, "run_seconds": runs, "best_seconds": min(runs)}
 
 
-def _bind_barrier(barrier: Any) -> None:
-    global _parallel_barrier
-    _parallel_barrier = barrier
-
-
-def _parallel_worker(iterations: int, repeats: int) -> list[float]:
-    from benchbox.utils.clock import elapsed_seconds, mono_time
-
-    runs: list[float] = []
-    for _ in range(repeats):
-        _parallel_barrier.wait(PARALLEL_BARRIER_TIMEOUT_SECONDS)
-        start = mono_time()
-        run_workload(iterations)
-        runs.append(elapsed_seconds(start))
-    return runs
-
-
-def measure_parallel_workload(
-    processes: int | None = None,
-    iterations: int | None = None,
-    repeats: int = CALIBRATION_REPEATS,
-    context: Any = None,
-) -> dict[str, Any]:
-    processes = (os.cpu_count() or 1) if processes is None else processes
-    iterations = CALIBRATION_ITERATIONS if iterations is None else iterations
-    context = multiprocessing.get_context() if context is None else context
-    barrier = context.Barrier(processes)
-    with context.Pool(processes, initializer=_bind_barrier, initargs=(barrier,)) as pool:
-        pending = [pool.apply_async(_parallel_worker, (iterations, repeats)) for _ in range(processes)]
-        per_process = [task.get(PARALLEL_BARRIER_TIMEOUT_SECONDS * repeats) for task in pending]
-    bests = [min(runs) for runs in per_process]
-    return {
-        "processes": processes,
-        "iterations": iterations,
-        "run_seconds": per_process,
-        "best_seconds": min(bests),
-        "median_seconds": statistics.median(bests),
-    }
-
-
 def read_collection_seconds(path: Path) -> list[float]:
     if not path.is_file():
         return []
@@ -309,22 +268,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--run-id", default=None)
     parser.add_argument("--run-attempt", default=None)
-    parser.add_argument("--parallel-processes", type=int, default=None)
     args = parser.parse_args(argv)
     record = build_record(args.collection_file, args.run_id, args.run_attempt)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
-    try:
-        record["parallel_probe"] = measure_parallel_workload(args.parallel_processes)
-    except Exception as exc:
-        print(f"Parallel calibration probe failed: {exc!r}")
-    else:
-        args.output.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
-        parallel = record["parallel_probe"]
-        print(
-            f"Parallel probe best {parallel['best_seconds']:.3f}s median {parallel['median_seconds']:.3f}s "
-            f"across {parallel['processes']} process(es)"
-        )
     workload = record["workload"]
     collection = record["collection"]
     print(

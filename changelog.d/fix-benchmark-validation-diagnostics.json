@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Show the failed qualification or validation check when a benchmark run fails without a failed query."
+    }
+  ]
+}

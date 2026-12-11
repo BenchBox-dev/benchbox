@@ -18,6 +18,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, Optional
 
+from benchbox.core.tpc_spec import generator_seed
 from benchbox.core.tpcds.query_templates import MULTI_PART_QUERY_IDS, TPCDSError
 
 
@@ -357,7 +358,7 @@ def generate_dsqgen_streams(
             "Y",
         ]
         if seed is not None:
-            cmd.extend([f"{opt}RNGSEED", str(seed)])
+            cmd.extend([f"{opt}RNGSEED", str(generator_seed(seed))])
 
         try:
             result = _run_dsqgen_streams(

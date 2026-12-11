@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 import os
-import tempfile
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +18,9 @@ from benchbox.core.data_organization.config import (
     SortOrder,
 )
 from benchbox.utils.file_format import has_trailing_delimiter
+from benchbox.utils.format_converters.base import ArrowTypeMapper, ConversionOptions
+from benchbox.utils.format_converters.parquet_converter import ParquetConverter
+from benchbox.utils.native_datagen import ORGANIZED_PARQUET_WRITER, PARQUET_WRITER_METADATA_KEY
 
 logger = logging.getLogger(__name__)
 
@@ -32,9 +35,17 @@ def _source_has_trailing_delimiter(source_files: list[Path], column_names: list[
 
 
 class SortedParquetWriter:
-    def __init__(self, config: DataOrganizationConfig, schema_registry: dict[str, Any] | None = None) -> None:
+    def __init__(
+        self,
+        config: DataOrganizationConfig,
+        schema_registry: dict[str, Any] | None = None,
+        source_options: ConversionOptions | None = None,
+        finish_table: Callable[[str, pa.Table], pa.Table] | None = None,
+    ) -> None:
         self.config = config
         self.schema_registry = schema_registry or {}
+        self.source_options = source_options
+        self.finish_table = finish_table
 
     def write_sorted_parquet(
         self,
@@ -50,12 +61,13 @@ class SortedParquetWriter:
         partition_columns = self.config.get_partition_columns_for_table(table_name)
         cluster_columns = self.config.get_cluster_columns_for_table(table_name)
         clustering_method = self.config.get_clustering_method_for_table(table_name)
-        column_names = self._get_column_names(table_name)
 
         self._validate_input_size_for_in_memory_ops(
             source_files, bool(sort_columns or partition_columns or cluster_columns)
         )
-        arrow_table = self._read_tbl_files(source_files, column_names)
+        arrow_table = self._read_source_files(table_name, source_files)
+        if self.finish_table is not None:
+            arrow_table = self.finish_table(table_name, arrow_table)
 
         if sort_columns or partition_columns:
             arrow_table = self._sort_table(arrow_table, sort_columns, partition_columns)
@@ -81,6 +93,20 @@ class SortedParquetWriter:
         )
 
         return output_path
+
+    def _read_source_files(self, table_name: str, source_files: list[Path]) -> pa.Table:
+        if self.source_options is not None:
+            return ParquetConverter().read_tbl_files(
+                source_files, self.schema_registry[table_name], options=self.source_options
+            )
+        column_names = self._get_column_names(table_name)
+        columns = self.schema_registry.get(table_name, {}).get("columns", [])
+        column_types = {
+            col["name"]: ArrowTypeMapper.map_sql_type_to_arrow(col["type"], strict=True)
+            for col in columns
+            if "type" in col
+        }
+        return self._read_tbl_files(source_files, column_names, column_types)
 
     def _validate_input_size_for_in_memory_ops(self, source_files: list[Path], requires_reordering: bool) -> None:
         if not requires_reordering:
@@ -116,6 +142,9 @@ class SortedParquetWriter:
         }
         compression = compression_map.get(self.config.compression)
 
+        arrow_table = arrow_table.replace_schema_metadata(
+            {**(arrow_table.schema.metadata or {}), PARQUET_WRITER_METADATA_KEY: ORGANIZED_PARQUET_WRITER.encode()}
+        )
         pq.write_table(
             arrow_table,
             output_path,
@@ -157,69 +186,14 @@ class SortedParquetWriter:
 
     def _write_iceberg_table(self, table_name: str, arrow_table: pa.Table, output_dir: Path) -> Path:
         try:
-            from benchbox.utils.format_converters import ConversionOptions, IcebergConverter
+            from benchbox.utils.format_converters import IcebergConverter
         except ImportError as exc:
             raise RuntimeError(
                 "Iceberg output requires conversion support dependencies (pyiceberg). "
                 "Install with: uv add pyiceberg --optional table-formats"
             ) from exc
 
-        converter = IcebergConverter()
-        schema = self._build_converter_schema(table_name, arrow_table)
-
-        with tempfile.TemporaryDirectory(prefix=f"benchbox_sorted_{table_name}_") as temp_dir:
-            temp_tbl = Path(temp_dir) / f"{table_name}.tbl"
-            self._write_table_as_tbl(arrow_table, temp_tbl)
-            result = converter.convert(
-                source_files=[temp_tbl],
-                table_name=table_name,
-                schema=schema,
-                options=ConversionOptions(
-                    compression=self.config.compression,
-                    output_dir=output_dir,
-                    validate_row_count=True,
-                ),
-            )
-        return result.output_files[0]
-
-    def _build_converter_schema(self, table_name: str, arrow_table: pa.Table) -> dict[str, Any]:
-        schema = self.schema_registry.get(table_name)
-        if schema and "columns" in schema and all("type" in col for col in schema["columns"]):
-            return schema
-
-        type_map = {
-            pa.int8(): "BIGINT",
-            pa.int16(): "BIGINT",
-            pa.int32(): "BIGINT",
-            pa.int64(): "BIGINT",
-            pa.uint8(): "BIGINT",
-            pa.uint16(): "BIGINT",
-            pa.uint32(): "BIGINT",
-            pa.uint64(): "BIGINT",
-            pa.float32(): "DOUBLE",
-            pa.float64(): "DOUBLE",
-            pa.string(): "VARCHAR",
-            pa.large_string(): "VARCHAR",
-            pa.bool_(): "BOOLEAN",
-            pa.date32(): "DATE",
-            pa.date64(): "DATE",
-            pa.timestamp("us"): "TIMESTAMP",
-        }
-        columns = []
-        for name, dtype in zip(arrow_table.column_names, arrow_table.schema.types, strict=False):
-            sql_type = type_map.get(dtype, "VARCHAR")
-            columns.append({"name": name, "type": sql_type})
-        return {"name": table_name, "columns": columns}
-
-    def _write_table_as_tbl(self, table: pa.Table, output_path: Path) -> None:
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-        columns = [table.column(name).to_pylist() for name in table.column_names]
-
-        with output_path.open("w", encoding="utf-8") as f:
-            for row_idx in range(table.num_rows):
-                values = [columns[col_idx][row_idx] for col_idx in range(len(columns))]
-                rendered = ["" if value is None else str(value) for value in values]
-                f.write("|".join(rendered) + "|\n")
+        return IcebergConverter().write_arrow_table(arrow_table, table_name, output_dir, self.config.compression)
 
     def _get_column_names(self, table_name: str) -> list[str] | None:
         schema = self.schema_registry.get(table_name)
@@ -231,6 +205,7 @@ class SortedParquetWriter:
         self,
         source_files: list[Path],
         column_names: list[str] | None,
+        column_types: dict[str, pa.DataType] | None = None,
     ) -> pa.Table:
         read_column_names = column_names
         if column_names is not None and _source_has_trailing_delimiter(source_files, column_names):
@@ -241,7 +216,7 @@ class SortedParquetWriter:
             column_names=read_column_names,
         )
         parse_options = csv.ParseOptions(delimiter="|")
-        convert_options = csv.ConvertOptions(null_values=[""], strings_can_be_null=True)
+        convert_options = csv.ConvertOptions(column_types=column_types, null_values=[""], strings_can_be_null=True)
 
         tables = []
         for source_file in source_files:

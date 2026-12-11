@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "`benchbox submit` and the results-data README now direct result submissions to the `develop` branch, where the Validate Submission check now validates new bundles from forks."
+    }
+  ]
+}

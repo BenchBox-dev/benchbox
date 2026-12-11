@@ -8,6 +8,7 @@ import random
 from pathlib import Path
 from typing import TYPE_CHECKING, Union
 
+from benchbox.core.native_organization import NativeOrganizationMixin
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 
 if TYPE_CHECKING:
@@ -20,9 +21,13 @@ PathLike = Union[Path, "CloudPath", "DatabricksPath"]
 from benchbox.core.joinorder.schema import JoinOrderSchema
 from benchbox.core.manifest_utils import write_generator_manifest
 from benchbox.utils.compression_mixin import CompressionMixin
+from benchbox.utils.native_datagen import (
+    NativeDatagenMixin,
+    generate_native_benchmark_tables,
+)
 
 
-class JoinOrderGenerator(CompressionMixin, CloudStorageGeneratorMixin):
+class JoinOrderGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin):
     def __init__(
         self,
         scale_factor: float = 1.0,
@@ -84,11 +89,38 @@ class JoinOrderGenerator(CompressionMixin, CloudStorageGeneratorMixin):
             self._generate_data_local,
             False,
         )
-        self._write_manifest(table_paths)
+        if not self.uses_native_datagen:
+            self._write_manifest(table_paths)
 
         return list(table_paths.values())
 
+    def _expected_native_rows(self) -> dict[str, int]:
+        lookup_rows = {"kind_type": 7, "company_type": 4, "info_type": 24, "role_type": 12, "comp_cast_type": 4}
+        lookup_rows["link_type"] = 18
+        rows = dict(lookup_rows)
+        for table, base in self.base_row_counts.items():
+            if table not in lookup_rows:
+                rows[table] = int(base * self.scale_factor) + (
+                    self._GOLDEN_COUNT if table in self._GOLDEN_TABLES else 0
+                )
+        return rows
+
+    def _generate_native(self, output_dir: Path) -> dict[str, Path]:
+        return generate_native_benchmark_tables(
+            self,
+            "joinorder_synthetic",
+            output_dir,
+            label="Join Order",
+            schemas={name: self.schema.get_table_info(name) for name in self.schema.get_table_names()},
+            expected_rows=self._expected_native_rows(),
+            entry_metadata={"csv_delimiter": ",", "csv_null_marker": ""},
+        )
+
     def _generate_data_local(self, output_dir: Path) -> dict[str, Path]:
+        if self.uses_native_datagen:
+            output_dir.mkdir(parents=True, exist_ok=True)
+            return self._generate_native(output_dir)
+
         random.seed(42)
         original_output_dir = self.output_dir
         self.output_dir = output_dir
@@ -633,6 +665,7 @@ class JoinOrderGenerator(CompressionMixin, CloudStorageGeneratorMixin):
         return aka_title
 
     _GOLDEN_COUNT = 60
+    _GOLDEN_TABLES = frozenset({"title", "name", "company_name", "keyword"})
 
     def _plant_golden_entities(
         self,

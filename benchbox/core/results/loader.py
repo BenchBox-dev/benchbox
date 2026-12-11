@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from benchbox.core.execution_variant import resolve_variant_platform_id
+from benchbox.core.results.corpus_rule import Facts, carries_tpcdi_evidence, facts_from_result, tpcdi_execution_mode
 from benchbox.core.results.execution_variant import read_execution_engine, read_platform_compute
 from benchbox.core.results.models import (
     BenchmarkResults,
@@ -41,11 +42,13 @@ from benchbox.core.results.schema_policy import (
     supports_row_count_validation,
     supports_stream_checks,
     supports_tpcdi_block,
+    tpcdi_version_problem,
     two_run_field_problem,
 )
+from benchbox.core.results.status import normalize_validation_status
 from benchbox.core.results.timing_fields import bundle_timing_field_paths, net_estimate_problems, run_timing_problems
 from benchbox.core.results.tpcdi_audit import mark_legacy_tpcdi_result
-from benchbox.validation.bundle import COMPANION_SUFFIXES
+from benchbox.validation.bundle import NON_RESULT_SUFFIXES
 
 logger = logging.getLogger(__name__)
 
@@ -68,7 +71,7 @@ def find_latest_result(
     if not directory_path.exists() or not directory_path.is_dir():
         return None
 
-    result_files = [f for f in directory_path.glob("*.json") if not f.name.endswith(COMPANION_SUFFIXES)]
+    result_files = [f for f in directory_path.glob("*.json") if not f.name.endswith(NON_RESULT_SUFFIXES)]
 
     if not result_files:
         return None
@@ -172,6 +175,9 @@ def _validate_versioned_query_extensions(data: dict[str, Any]) -> None:
         raise ValueError(f"run.{run_problems[0]}")
     if "tpcdi" in _mapping_or_empty(data.get("benchmark")) and not supports_tpcdi_block(version):
         raise ValueError("benchmark.tpcdi requires schema version 2.10 or later")
+    source_problem = tpcdi_version_problem(data.get("benchmark"), version)
+    if source_problem:
+        raise ValueError(source_problem)
     if isinstance(data.get("validation"), dict) and "qualification" in data["validation"]:
         if not supports_qualification_receipt(version):
             raise ValueError(f"validation.qualification requires schema version 2.8 or later, got {version!r}")
@@ -207,6 +213,29 @@ def _tpcdi_fields(benchmark_section: dict[str, Any], summary_section: dict[str, 
     return {"tpcdi": tpcdi if isinstance(tpcdi, dict) else None, "tpcdi_metrics": tpcdi_metrics or None}
 
 
+def _execution_receipt(
+    data: dict[str, Any], execution: dict[str, Any], config: dict[str, Any]
+) -> tuple[dict[str, Any] | None, dict[str, Any] | None, Any, Facts | None]:
+    metadata = _extract_execution_metadata(execution)
+    context = None
+    status = data.get("summary", {}).get("validation", "NOT_RUN")
+    facts = None
+    if carries_tpcdi_evidence(data.get("benchmark")):
+        mode = tpcdi_execution_mode(data)
+        if mode is not None:
+            context = {"mode": mode}
+            metadata = {**(metadata or {}), "mode": mode}
+        facts = facts_from_result(data)
+        if normalize_validation_status(status) == "passed" and (facts.validation_failed or facts.tpcdi_problems):
+            status = "NOT_VALIDATED"
+    for key, kind in (("execution_engine", str), ("query_generator", dict)):
+        value = config.get(key)
+        if isinstance(value, kind) and value:
+            metadata = metadata or {}
+            metadata["run_config"] = {**metadata.get("run_config", {}), key: value}
+    return metadata, context, status, facts
+
+
 def reconstruct_benchmark_results(
     data: dict[str, Any],
     plans_data: dict[str, Any] | None = None,
@@ -232,19 +261,9 @@ def reconstruct_benchmark_results(
         platform_info["variant"] = resolve_variant_platform_id(
             (platform_section.get("name"),), config_section.get("mode") or platform_info.get("execution_mode")
         )
-    execution_metadata = _extract_execution_metadata(execution_section)
-    if isinstance(config_section.get("execution_engine"), str) and config_section["execution_engine"]:
-        execution_metadata = execution_metadata or {}
-        execution_metadata["run_config"] = {
-            **execution_metadata.get("run_config", {}),
-            "execution_engine": config_section["execution_engine"],
-        }
-    if isinstance(config_section.get("query_generator"), dict) and config_section["query_generator"]:
-        execution_metadata = execution_metadata or {}
-        execution_metadata["run_config"] = {
-            **execution_metadata.get("run_config", {}),
-            "query_generator": config_section["query_generator"],
-        }
+    execution_metadata, execution_context, validation_status, tpcdi_source_facts = _execution_receipt(
+        data, execution_section, config_section
+    )
     recorded_phases = _recorded_phase_status(data.get("phases", {}))
     if recorded_phases:
         execution_metadata = {**(execution_metadata or {}), "phase_status": recorded_phases}
@@ -290,8 +309,9 @@ def reconstruct_benchmark_results(
         qphds_terms=tpc["qphds_terms"],
         geometric_mean_execution_time=tpc["geometric_mean_execution_time"],
         test_execution_type=benchmark_section.get("mode", "standard"),
-        validation_status=summary_section.get("validation", "NOT_RUN"),
+        validation_status=validation_status,
         validation_details=_extract_validation_details(execution_section, data.get("validation")),
+        execution_context=execution_context,
         execution_metadata=execution_metadata,
         execution_environment=execution_environment,
         platform_deployment=platform_section.get("deployment"),
@@ -341,7 +361,10 @@ def reconstruct_benchmark_results(
         self_run=provenance_section.get("self_run"),
         execution_engine=read_execution_engine(data),
     )
-    result._corpus_rule_data = data
+    if tpcdi_source_facts is not None:
+        result._tpcdi_source_facts = tpcdi_source_facts
+    else:
+        result._corpus_rule_data = data
     mark_legacy_tpcdi_result(result)
     return result
 

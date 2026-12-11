@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "benchbox compare --fail-on-regression now fails closed when a baseline query is missing from the current run or has a failed status or missing duration, reporting the affected queries explicitly in text, Markdown, HTML, and JSON output instead of skipping them or treating a failed query as a 0 ms speedup."
+    }
+  ]
+}

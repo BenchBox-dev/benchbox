@@ -23,12 +23,8 @@ WORKFLOWS_DIR = REPO_ROOT / ".github" / "workflows"
 WORKFLOW = WORKFLOWS_DIR / "nightly-v2.yml"
 
 DOMAIN_JOBS = {
-    "docker": "t3:docker",
-    "cloud": "t3:cloud",
-    "perf": "t3:perf",
     "matrix": "t3:matrix",
     "extension": "t3:extension",
-    "install": "t3:install",
     "throughput": "t3:throughput",
     "throughput-cedardb": "t3:throughput-cedardb",
     "fullspec-chdb": "t3:fullspec-chdb",
@@ -36,11 +32,9 @@ DOMAIN_JOBS = {
     "drift": "t3:drift",
     "quarantine": "t3:quarantine",
     "liveness": "t3:liveness",
-    "ruleset-drift": "t3:ruleset-drift",
     "windows": "t3:windows",
     "tpcds-obt": "t3:tpcds-obt",
     "sql-execution-gate-obt": "t3:sql-execution-gate-obt",
-    "durations-refresh": "t3:durations",
     "security": "t3:security",
     "cross-engine": "t3:cross-engine",
     "integration-smoke": "t3:integration-smoke",
@@ -99,9 +93,8 @@ def test_triggers_are_schedule_and_dispatch_without_branch_filters() -> None:
 
 
 def test_schedule_does_not_collide_with_other_workflows() -> None:
-    crons = _triggers(_load())["schedule"]
-    assert len(crons) == 1
-    mine = crons[0]["cron"]
+    crons = [entry["cron"] for entry in _triggers(_load())["schedule"]]
+    assert crons == ["30 21 * * 0,2-6", "30 21 * * 1"]
     others: dict[str, str] = {}
     for path in sorted(WORKFLOWS_DIR.glob("*.yml")):
         if path == WORKFLOW:
@@ -112,46 +105,29 @@ def test_schedule_does_not_collide_with_other_workflows() -> None:
             continue
         for entry in triggers.get("schedule") or []:
             others[entry["cron"]] = path.name
-    assert mine not in others, f"cron {mine!r} already used by {others.get(mine)}"
+    for mine in crons:
+        assert mine not in others, f"cron {mine!r} already used by {others.get(mine)}"
 
 
 def test_every_domain_has_a_job() -> None:
     jobs = _load()["jobs"]
     missing = sorted(set(DOMAIN_JOBS) - set(jobs))
     assert not missing, f"missing domain jobs: {missing}"
+    retired = {"docker", "cloud", "perf", "install", "ruleset-drift", "durations-refresh", "mirror-images"}
+    assert not (retired & set(jobs)), f"retired jobs still present: {sorted(retired & set(jobs))}"
 
 
-def test_docker_covers_all_three_services() -> None:
-    docker = _load()["jobs"]["docker"]
-    services = {entry["service"] for entry in docker["strategy"]["matrix"]["include"]}
-    assert services == {"postgres", "postgres17", "clickhouse", "trino"}
-    assert set(_mirrored_images(_load()["jobs"]["mirror-images"])) >= services - {"postgres17"}
-    assert docker["strategy"]["fail-fast"] is False
-
-
-def test_docker_runs_the_postgresql_live_suite_on_17_and_18_with_the_no_pass_refusal() -> None:
-    docker = _load()["jobs"]["docker"]
-    legs = {entry["service"]: entry for entry in docker["strategy"]["matrix"]["include"]}
-    assert legs["postgres"]["tests"] == legs["postgres17"]["tests"]
-    assert legs["postgres"]["marker"] == legs["postgres17"]["marker"] == "live_postgresql"
-    assert legs["postgres17"]["postgres_image"] == _POSTGRES_17_GHCR_IMAGE
-    select = next(step for step in _steps(docker) if step.get("name") == "Select the leg's PostgreSQL image")
-    assert select["env"] == {"LEG_POSTGRES_IMAGE": "${{ matrix.postgres_image }}"}
-    assert "GITHUB_ENV" in select["run"]
-    names = [step.get("name") for step in _steps(docker)]
-    assert names.index(select["name"]) < names.index("Bring up compose stack")
-    assert "produced no passing tests" in _run_text(docker)
-
-
-def test_docker_attempts_pulls_after_mirror_failure() -> None:
-    jobs = _load()["jobs"]
-    docker = jobs["docker"]
-    assert str(docker["if"]).replace(" ", "") == "${{!cancelled()}}"
-    needs = docker["needs"]
-    assert {"mirror-images", "mirror-postgres17"} <= set([needs] if isinstance(needs, str) else needs)
-    login = next(step for step in _steps(docker) if "docker login ghcr.io" in str(step.get("run", "")))
-    assert "if" not in login
-    assert "mirror-images" in jobs["report"]["needs"]
+def test_workflow_dispatch_accepts_domain_selector_and_gates_domains() -> None:
+    workflow = _load()
+    domain_input = _triggers(workflow)["workflow_dispatch"]["inputs"]["domain"]
+    assert domain_input["type"] == "choice"
+    assert domain_input["default"] == "all"
+    assert set(domain_input["options"]) == {"all"} | set(DOMAIN_JOBS) | {"mirror-questdb", "mirror-postgres17"}
+    for job_id in DOMAIN_JOBS:
+        if job_id == "drift":
+            assert "'drift'" in str(workflow["jobs"]["drift-gate"]["if"])
+        else:
+            assert f"'{job_id}'" in str(workflow["jobs"][job_id]["if"]), job_id
 
 
 def _run_mirror_step(
@@ -436,27 +412,23 @@ def test_wheel_matrix_covers_python_versions_and_operating_systems() -> None:
     assert "generate_data" in text and "TPCH" in text and "TPCDS" in text, "dbgen and dsdgen must run per OS"
 
 
-def test_cloud_job_is_gated_by_repository_variable() -> None:
-    condition = str(_load()["jobs"]["cloud"]["if"])
-    assert "vars.BENCHBOX_T3_CLOUD_ENABLED == 'true'" in condition
-    assert "||" not in condition
-
-
 def test_drift_job_is_weekly_gated_and_covers_all_checks() -> None:
     jobs = _load()["jobs"]
     assert jobs["drift"]["needs"] == ["drift-gate"]
     assert "needs.drift-gate.outputs.run == 'true'" in str(jobs["drift"]["if"])
+    select_step = next(step for step in _steps(jobs["drift-gate"]) if step.get("id") == "select")
+    assert select_step["env"]["EVENT_SCHEDULE"] == "${{ github.event.schedule }}"
     gate_text = _run_text(jobs["drift-gate"])
-    assert "date -u +%u" in gate_text and "workflow_dispatch" in gate_text
+    assert "30 21 * * 1" in gate_text and "workflow_dispatch" in gate_text
+    assert "date -u +%u" not in gate_text
     text = _run_text(jobs["drift"])
     for needle in (
         "results-data/bundles",
         "find_public_path_leaks",
-        "check_submission_validator_sync.py",
-        "cross_surface_baseline_autodetect.py",
         "generate_pricing_data.py --refresh",
     ):
         assert needle in text, f"drift job is missing {needle!r}"
+    assert "cross_surface_baseline_autodetect.py" not in text
 
 
 def test_quarantine_job_tolerates_unregistered_marker() -> None:
@@ -480,189 +452,32 @@ def test_quarantine_exit_codes_under_runner_shell(tmp_path: Path, pytest_exit: i
     assert result.returncode == expected, result.stdout + result.stderr
 
 
-@pytest.mark.parametrize("result_count", [0, 1, 2])
-def test_perf_comparison_uses_only_the_current_job_result(tmp_path: Path, result_count: int) -> None:
-    runner_temp = tmp_path / "job output"
-    output_root = runner_temp / "perf-smoke"
-    results = output_root / "results"
-    results.mkdir(parents=True)
-    for index in range(result_count):
-        (results / f"tpch_sf001_duckdb_sql_{index}.json").write_text("{}", encoding="utf-8")
-    job = _load()["jobs"]["perf"]
-    setup = next(step for step in _steps(job) if step.get("name") == "Set isolated benchmark output")
-    github_env = tmp_path / "github-env"
-    setup_result = _run_workflow_script(
-        setup["run"], tmp_path, {"RUNNER_TEMP": str(runner_temp), "GITHUB_ENV": str(github_env)}
+@pytest.mark.parametrize("has_marker", [False, True])
+def test_quarantine_detect_step_gates_environment_setup(tmp_path: Path, has_marker: bool) -> None:
+    tests_dir = tmp_path / "tests"
+    tests_dir.mkdir()
+    sample = tests_dir / "test_sample.py"
+    sample.write_text(
+        "@pytest.mark.quarantine(owner='ci', expiry='2027-01-01', issue='#1')\ndef test_q(): pass\n"
+        if has_marker
+        else "def test_ok(): pass\n",
+        encoding="utf-8",
     )
-    assert setup_result.returncode == 0, setup_result.stdout + setup_result.stderr
-    key, _, configured_root = github_env.read_text(encoding="utf-8").strip().partition("=")
-    assert key == "BENCHBOX_OUTPUT_DIR" and Path(configured_root) == output_root
-    step = next(step for step in _steps(job) if step.get("id") == "current")
+    job = _load()["jobs"]["quarantine"]
+    detect = next(step for step in _steps(job) if step.get("id") == "detect")
     github_output = tmp_path / "github-output"
-    result = _run_workflow_script(step["run"], tmp_path, {key: configured_root, "GITHUB_OUTPUT": str(github_output)})
-    assert (result.returncode == 0) == (result_count == 1), result.stdout + result.stderr
-    if result_count == 1:
-        published = github_output.read_text(encoding="utf-8").strip().removeprefix("path=")
-        assert Path(published) == results / "tpch_sf001_duckdb_sql_0.json"
-
-
-@pytest.mark.parametrize("tier", ["fast", "slow"])
-@pytest.mark.parametrize("pytest_exit, tee_exit, expected", [(0, 0, 0), (1, 0, 0), (2, 0, 2), (5, 0, 5), (0, 1, 1)])
-def test_duration_measurement_keeps_assertion_reports_and_rejects_runner_failures(
-    tmp_path: Path, tier: str, pytest_exit: int, tee_exit: int, expected: int
-) -> None:
-    (tmp_path / "t3-durations").mkdir()
-    stub = tmp_path / "uv"
-    stub.write_text(
-        '#!/usr/bin/env bash\nfor arg in "$@"; do\n'
-        '  if [[ "$arg" == --junitxml=* ]]; then\n'
-        '    printf "<testsuite tests=\\"1\\"/>" > "${arg#--junitxml=}"\n'
-        "  fi\ndone\necho 'measurement output'\n"
-        f"exit {pytest_exit}\n",
-        encoding="utf-8",
-    )
-    stub.chmod(0o755)
-    if tee_exit:
-        tee = tmp_path / "tee"
-        tee.write_text(f"#!/usr/bin/env bash\ncat >/dev/null\nexit {tee_exit}\n", encoding="utf-8")
-        tee.chmod(0o755)
-    step = next(
+    result = _run_workflow_script(detect["run"], tmp_path, {"GITHUB_OUTPUT": str(github_output)})
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert f"has_tests={'true' if has_marker else 'false'}" in github_output.read_text(encoding="utf-8")
+    gated_steps = [
         step
-        for step in _steps(_load()["jobs"]["durations-refresh"])
-        if step.get("name") == f"Measure {tier} tier durations"
-    )
-    result = _run_workflow_script(step["run"], tmp_path)
-    assert result.returncode == expected, result.stdout + result.stderr
-    assert (tmp_path / "t3-durations" / f"junit-{tier}.xml").read_text(encoding="utf-8") == '<testsuite tests="1"/>'
-    if tee_exit == 0:
-        assert (tmp_path / "t3-durations" / f"pytest-{tier}.exit").read_text(encoding="utf-8").strip() == str(
-            pytest_exit
-        )
-
-
-def _perf_compare_run(
-    tmp_path: Path, *, current_cpu: str, baseline_cpus: list[str], compare_exit: int
-) -> tuple[subprocess.CompletedProcess[str], Path, Path]:
-    current = tmp_path / "perf-smoke" / "results" / "tpch_sf001_duckdb_sql_current.json"
-    current.parent.mkdir(parents=True)
-    current.write_text(json.dumps({"environment": {"cpu_model": current_cpu}}), encoding="utf-8")
-    baselines = tmp_path / "_project" / "baselines" / "perf_smoke_duckdb_tpch_001"
-    baselines.mkdir(parents=True)
-    for cpu in baseline_cpus:
-        (baselines / f"{'-'.join(cpu.lower().split())}.json").write_text("{}", encoding="utf-8")
-    (tmp_path / "scripts").mkdir()
-    shutil.copyfile(REPO_ROOT / "scripts/perf_smoke_baseline.py", tmp_path / "scripts/perf_smoke_baseline.py")
-    arguments, summary = tmp_path / "compare-arguments", tmp_path / "summary.md"
-    step = next(
-        step
-        for step in _steps(_load()["jobs"]["perf"])
-        if step.get("name") == "Compare against baseline (fail on >10% regression)"
-    )
-    script = step["run"].replace("${{ steps.current.outputs.path }}", str(current))
-    stub = (
-        'uv() { if [[ "$2" == "--" ]]; then shift 3; "$PYTHON" "$@"; '
-        'else printf "%s\\n" "$@" > "$ARGUMENTS"; return "$COMPARE_EXIT"; fi; }\n'
-    )
-    env = {
-        "ARGUMENTS": str(arguments),
-        "COMPARE_EXIT": str(compare_exit),
-        "GITHUB_STEP_SUMMARY": str(summary),
-        "PYTHON": sys.executable,
-    }
-    return _run_workflow_script(stub + script, tmp_path, env), arguments, summary
-
-
-@pytest.mark.parametrize("compare_exit", [0, 1])
-def test_perf_comparison_uses_the_runners_own_cpu_baseline_and_preserves_threshold_and_failure(
-    tmp_path: Path, compare_exit: int
-) -> None:
-    result, arguments, _ = _perf_compare_run(
-        tmp_path,
-        current_cpu="AMD EPYC 7763",
-        baseline_cpus=["amd epyc 7763", "amd epyc 9v74"],
-        compare_exit=compare_exit,
-    )
-    assert result.returncode == compare_exit, result.stdout + result.stderr
-    assert arguments.read_text(encoding="utf-8").splitlines() == [
-        "run",
-        "benchbox",
-        "compare",
-        "/".join(("_project", "baselines", "perf_smoke_duckdb_tpch_001", "amd-epyc-7763.json")),
-        str(tmp_path / "perf-smoke" / "results" / "tpch_sf001_duckdb_sql_current.json"),
-        "--fail-on-regression",
-        "10%",
-        "--min-regression-delta",
-        "5ms",
-        "--min-aggregate-regression-delta",
-        "31ms",
+        for step in _steps(job)
+        if step.get("name")
+        in {"Set up Python", "Set up Java", "Install uv", "Install dependencies", "Run quarantined tests"}
     ]
-
-
-@pytest.mark.parametrize("baseline_cpus", [[], ["amd epyc 9v74"]])
-def test_perf_comparison_is_neutral_when_the_runners_cpu_has_no_baseline(
-    tmp_path: Path, baseline_cpus: list[str]
-) -> None:
-    result, arguments, summary = _perf_compare_run(
-        tmp_path, current_cpu="AMD EPYC 7763", baseline_cpus=baseline_cpus, compare_exit=1
-    )
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert not arguments.exists()
-    warning = next(line for line in (result.stdout + result.stderr).splitlines() if line.startswith("::warning::"))
-    assert "amd epyc 7763" in warning
-    assert "docs/internal/perf-smoke.md" in warning
-    assert "**neutral**" in summary.read_text(encoding="utf-8")
-    assert "amd epyc 7763" in summary.read_text(encoding="utf-8")
-
-
-@pytest.mark.parametrize("fast_exit, slow_exit", [(0, 0), (1, 0), (0, 1)])
-def test_failed_duration_samples_keep_both_reports_and_regenerated_artifact(
-    tmp_path: Path, fast_exit: int, slow_exit: int
-) -> None:
-    tool = tmp_path / "_project" / "scripts" / "update_test_durations.py"
-    tool.parent.mkdir(parents=True)
-    shutil.copyfile(REPO_ROOT / "_project/scripts/update_test_durations.py", tool)
-    (tmp_path / "tests").mkdir()
-    shutil.copyfile(REPO_ROOT / "tests/duration_policy.py", tmp_path / "tests/duration_policy.py")
-    (tmp_path / "tests/__init__.py").touch()
-    stub = tmp_path / "uv"
-    stub.write_text(
-        "#!/usr/bin/env bash\n"
-        'if [[ "$*" != *"-m pytest"* ]]; then shift; exec "$@"; fi\n'
-        'for arg in "$@"; do\n'
-        '  if [[ "$arg" == --junitxml=* ]]; then\n'
-        '    report="${arg#--junitxml=}"\n'
-        '    case "$report" in *fast*) tier=fast; rc="$FAST_EXIT" ;; *slow*) tier=slow; rc="$SLOW_EXIT" ;; esac\n'
-        '    body="/>"; if [ "$rc" = "1" ]; then body="><failure message=\\"boom\\"/></testcase>"; fi\n'
-        '    printf \'<testsuite tests="1"><testcase classname="tests.unit.test_sample" '
-        'name="test_%s" time="1.2"%s</testsuite>\' "$tier" "$body" > "$report"\n'
-        '  fi\ndone\necho "measurement $tier"\nexit "$rc"\n',
-        encoding="utf-8",
-    )
-    stub.chmod(0o755)
-    steps = _steps(_load()["jobs"]["durations-refresh"])
-    env = {"FAST_EXIT": str(fast_exit), "SLOW_EXIT": str(slow_exit)}
-    for name in ["Measure fast tier durations", "Measure slow tier durations", "Regenerate duration file"]:
-        step = next(step for step in steps if step.get("name") == name)
-        script = step["run"].replace("uv run -- python", f"uv run -- {shlex.quote(Path(sys.executable).as_posix())}")
-        result = _run_workflow_script(script, tmp_path, env)
-        assert result.returncode == 0, result.stdout + result.stderr
-    output = tmp_path / "t3-durations"
-    for tier in ["fast", "slow"]:
-        assert (output / f"junit-{tier}.xml").is_file()
-        assert (output / f"durations-{tier}.txt").read_text(encoding="utf-8").strip() == f"measurement {tier}"
-    artifact = json.loads((output / "test_durations.json").read_text(encoding="utf-8"))
-    assert len(artifact["tests"]) == 2
-    final = next(step for step in steps if step.get("name") == "Require successful sampled tests")
-    result = _run_workflow_script(final["run"], tmp_path)
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert ("::warning::" in result.stdout) == (fast_exit == 1 or slow_exit == 1)
-
-
-def test_durations_job_emits_pytest_durations_artifact() -> None:
-    job = _load()["jobs"]["durations-refresh"]
-    assert "--durations=0" in _run_text(job)
-    uploads = [step for step in _steps(job) if str(step.get("uses", "")).startswith("actions/upload-artifact@")]
-    assert uploads and uploads[-1]["with"]["name"] == "t3-durations"
+    assert len(gated_steps) == 5
+    for step in gated_steps:
+        assert "steps.detect.outputs.has_tests == 'true'" in str(step.get("if", ""))
 
 
 def test_every_domain_job_uploads_artifacts() -> None:
@@ -684,17 +499,16 @@ def test_write_permissions_are_scoped_to_reporting_and_image_publication() -> No
     issue_writers = {name for name, job in jobs.items() if (job.get("permissions") or {}).get("issues") == "write"}
     package_writers = {name for name, job in jobs.items() if (job.get("permissions") or {}).get("packages") == "write"}
     assert issue_writers == {"report"}
-    assert package_writers == {"mirror-images", "mirror-cedardb", "mirror-questdb", "mirror-postgres17"}
-    assert jobs["report"]["permissions"] == {"contents": "read", "issues": "write"}
-    assert jobs["mirror-images"]["permissions"] == {"contents": "read", "packages": "write"}
+    assert package_writers == {"mirror-cedardb", "mirror-questdb", "mirror-postgres17"}
+    assert jobs["report"]["permissions"] == {"actions": "read", "contents": "read", "issues": "write"}
     assert jobs["mirror-cedardb"]["permissions"] == {"contents": "read", "packages": "write"}
-    assert jobs["docker"]["permissions"] == {"contents": "read", "packages": "read"}
+    assert jobs["sql-execution-gate-obt"]["permissions"] == {"contents": "read", "packages": "read"}
     for name in DOMAIN_JOBS:
         assert "write" not in (jobs[name].get("permissions") or {}).values()
 
 
 @pytest.mark.parametrize(
-    "mirror_result, docker_result, existing, expected_action",
+    "mirror_result, cell_result, existing, expected_action",
     [
         ("failure", "skipped", False, "create"),
         ("failure", "success", False, "create"),
@@ -705,7 +519,7 @@ def test_write_permissions_are_scoped_to_reporting_and_image_publication() -> No
     ],
 )
 def test_report_keeps_mirror_failures_visible_and_optional_skips_unchanged(
-    tmp_path: Path, mirror_result: str, docker_result: str, existing: bool, expected_action: str | None
+    tmp_path: Path, mirror_result: str, cell_result: str, existing: bool, expected_action: str | None
 ) -> None:
     if shutil.which("jq") is None:
         pytest.skip("report execution requires jq")
@@ -717,14 +531,16 @@ def test_report_keeps_mirror_failures_visible_and_optional_skips_unchanged(
         "args = sys.argv[1:]\n"
         "with Path(os.environ['GH_CALLS']).open('a') as output:\n"
         "    output.write(json.dumps(args) + '\\n')\n"
-        "if args[:2] == ['issue', 'list'] and 't3:docker' in args and os.environ['EXISTING'] == 'true':\n"
-        "    print('42')\n",
+        "if args[:2] == ['issue', 'list'] and 't3:throughput-cedardb' in args and os.environ['EXISTING'] == 'true':\n"
+        "    print('42')\n"
+        "elif args[:1] == ['api']:\n"
+        "    print('[]')\n",
         encoding="utf-8",
     )
     gh.chmod(0o755)
     needs = {job: {"result": "skipped"} for job in DOMAIN_JOBS}
-    needs["docker"]["result"] = docker_result
-    needs["mirror-images"] = {"result": mirror_result}
+    needs["throughput-cedardb"]["result"] = cell_result
+    needs["mirror-cedardb"] = {"result": mirror_result}
     call_path = tmp_path / "gh-calls.jsonl"
     result = _run_workflow_script(
         _load()["jobs"]["report"]["steps"][0]["run"],
@@ -747,12 +563,18 @@ def test_report_keeps_mirror_failures_visible_and_optional_skips_unchanged(
         assert mutations == []
     else:
         assert any(args[:2] == ["issue", expected_action] for args in mutations)
-        assert all("t3:docker" in args or "42" in args for args in mutations)
+        assert all(
+            "t3:throughput-cedardb" in args or "t3:fullspec-cedardb" in args or "42" in args for args in mutations
+        )
     if mirror_result == "failure":
         assert not any(args[:2] == ["issue", "close"] for args in mutations)
-        body = next(args[args.index("--body") + 1] for args in mutations if "--body" in args)
-        assert "Image mirror infrastructure failed" in body
-        assert f"database test job result: {docker_result}" in body
+        body = next(
+            args[args.index("--body") + 1]
+            for args in mutations
+            if "--body" in args and ("t3:throughput-cedardb" in args or "42" in args)
+        )
+        assert "CedarDB image mirror infrastructure failed" in body
+        assert f"throughput cell result: {cell_result}" in body
 
 
 def test_actions_are_pinned_by_sha() -> None:
@@ -790,6 +612,8 @@ def test_windows_domain_runs_the_fast_tier_without_continue_on_error() -> None:
     assert "fast and not (slow or stress or resource_heavy or live_integration)" in text
     assert "python-version" in str([step.get("with") for step in _steps(job)])
     assert isinstance(job["timeout-minutes"], int) and job["timeout-minutes"] <= 60
+    run_step = next(step for step in _steps(job) if step.get("name") == "Run fast tests")
+    assert run_step["env"]["BENCHBOX_MAX_XDIST_WORKERS"] == "4"
 
 
 def test_windows_domain_timeout_leaves_margin_over_the_measured_run() -> None:
@@ -798,7 +622,7 @@ def test_windows_domain_timeout_leaves_margin_over_the_measured_run() -> None:
     assert _load()["jobs"]["windows"]["timeout-minutes"] >= measured_run_minutes * 1.25
 
 
-RETIRING_WORKFLOWS = {"release-canary.yml"}
+RETIRING_WORKFLOWS: set[str] = set()
 
 
 def test_a_kept_scheduled_workflow_runs_the_ruleset_drift_check() -> None:
@@ -811,17 +635,6 @@ def test_a_kept_scheduled_workflow_runs_the_ruleset_drift_check() -> None:
     ]
 
     assert runners, "no workflow outside the retiring set runs scripts/ruleset_drift_check.py on a schedule"
-
-
-def test_ruleset_drift_domain_reports_through_the_token_and_uploads_evidence() -> None:
-    job = _load()["jobs"]["ruleset-drift"]
-    text = _run_text(job)
-
-    assert "scripts/ruleset_drift_check.py" in text
-    assert "--require-bypass-actor-visibility" in text
-    assert "continue-on-error" not in job
-    uploads = [step for step in _steps(job) if "upload-artifact" in str(step.get("uses", ""))]
-    assert [step["with"]["name"] for step in uploads] == ["t3-ruleset-drift"]
 
 
 def test_throughput_domain_runs_the_duckdb_cell_and_reads_history_from_both_nightlies() -> None:
@@ -849,8 +662,7 @@ def test_throughput_cedardb_domain_runs_the_cell_from_the_mirrored_image() -> No
     text = _run_text(job)
 
     assert job["needs"] == "mirror-cedardb"
-    assert "if" not in job
-    assert jobs["mirror-images"]["with"]["images"] == '["clickhouse", "trino", "postgres"]'
+    assert "success()" in job["if"] and "throughput-cedardb" in job["if"]
     assert jobs["mirror-cedardb"]["with"]["images"] == '["cedardb"]'
     assert "mirror-cedardb" in jobs["report"]["needs"]
     assert job["permissions"] == {"contents": "read", "packages": "read"}
@@ -874,7 +686,6 @@ def test_report_attributes_cedardb_mirror_failure_to_both_cedardb_domains(tmp_pa
     )
     gh.chmod(0o755)
     needs = {job: {"result": "skipped"} for job in DOMAIN_JOBS}
-    needs["mirror-images"] = {"result": "success"}
     needs["mirror-cedardb"] = {"result": "failure"}
     call_path = tmp_path / "gh-calls.jsonl"
     result = _run_workflow_script(
@@ -905,7 +716,8 @@ def test_throughput_signal_publishes_the_commit_status_the_retiring_workflow_pub
     text = _run_text(job)
 
     assert set(job["needs"]) == {"throughput", "throughput-cedardb"}
-    assert str(job["if"]).replace(" ", "") == "${{always()}}"
+    assert str(job["if"]).startswith("${{ always() &&")
+    assert "inputs.domain == 'all'" in str(job["if"])
     assert job["permissions"] == {"statuses": "write"}
     assert 'context="nightly/throughput-uat"' in text
     assert "success:success) state=success" in text
@@ -984,15 +796,6 @@ def test_mirror_rejects_a_source_without_a_digest(tmp_path: Path, image: str) ->
     assert result.returncode != 0
     assert "must be pinned to a SHA-256 digest" in result.stdout + result.stderr
     assert not calls
-
-
-def test_t3_docker_postgres_pulls_from_the_ghcr_mirror() -> None:
-    docker = _load()["jobs"]["docker"]
-    image = docker["env"]["POSTGRES_IMAGE"]
-    compose_image = _compose_default_image("docker/postgresql/docker-compose.yml")
-    assert image.startswith("ghcr.io/benchbox-dev/postgres:")
-    assert image.rsplit("@", 1)[1] == compose_image.rsplit("@", 1)[1]
-    assert "POSTGRES_IMAGE" in (REPO_ROOT / "docker/postgresql/docker-compose.yml").read_text(encoding="utf-8")
 
 
 POSTGRES17_DIGEST = "sha256:2d2b8998d31037bf721cfdf764d76ba74171b4fab3431b7f72c27c56ddbdf9e3"
@@ -1142,7 +945,7 @@ def test_postgres17_mirror_is_a_reported_domain_with_package_write() -> None:
     assert "public.ecr.aws/docker/library/postgres" not in WORKFLOW.read_text(encoding="utf-8")
     gate = jobs["sql-execution-gate-obt"]
     assert gate["needs"] == "mirror-postgres17"
-    assert gate["if"] == "${{ !cancelled() }}"
+    assert "!cancelled()" in gate["if"] and "sql-execution-gate-obt" in gate["if"]
 
 
 _POSTGRES_17_GHCR_IMAGE = (

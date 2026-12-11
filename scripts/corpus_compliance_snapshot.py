@@ -131,6 +131,8 @@ def _rule_lane_score(item: _Loaded, lane: str) -> float | None:
         return corpus_score.throughput_at_size(item.data)
     if lane == corpus_rule.LANE_COMBINED:
         return corpus_score.combined_score(item.data)
+    if item.slug == "tpcdi":
+        return item.entry.tpc_di_rps
     if lane == corpus_rule.LANE_OWN:
         return item.entry.display_geomean_ms
     return corpus_score.power_at_size(item.data)
@@ -150,7 +152,7 @@ def _rule_lane_key(item: _Loaded, lane: str) -> CohortKey:
 
 
 def _rule_lane_reason(item: _Loaded, score: float | None) -> str | None:
-    reason = ranking_exclusion_reason(item.entry, "display_geomean_ms")
+    reason = ranking_exclusion_reason(item.entry, "tpc_di_rps" if item.slug == "tpcdi" else "display_geomean_ms")
     if reason not in (None, "missing_primary_metric"):
         return reason
     if score is None:
@@ -192,7 +194,7 @@ def _rule_ranks(
                     frozenset(timing.query_id for timing in item.detail.display_timings),
                 )
             )
-            lower_is_better[key] = lane == corpus_rule.LANE_OWN
+            lower_is_better[key] = lane == corpus_rule.LANE_OWN and item.slug != "tpcdi"
     ranks: dict[tuple[CohortKey, str], Outcome] = {}
     for key, members in cohorts.items():
         shared = _majority_query_set([query_set for _, _, reason, query_set in members if reason is None])
@@ -435,6 +437,9 @@ def _own_lane_median(items: list[_Loaded]) -> float | None:
 
 
 def _rule_median_score(lane: str, items: list[_Loaded]) -> float | None:
+    if items[0].slug == "tpcdi":
+        rates = [item.entry.tpc_di_rps for item in items if item.entry.tpc_di_rps is not None]
+        return statistics.median(rates) if rates else None
     if lane == corpus_rule.LANE_OWN:
         return _own_lane_median(items)
     merged = _median_data([item.data for item in items])
@@ -482,8 +487,10 @@ def _rule_medians(
             )
             groups[group].append((item, ranked))
     rows: list[dict[str, Any]] = []
+    lower_is_better: dict[tuple[str, str], bool] = {}
     for (key, lane, platform_id, variant_id, tuning_mode, version, is_release), members in groups.items():
         eligible = [item for item, ranked in members if ranked]
+        lower_is_better[cohort_label(key), lane] = lane == corpus_rule.LANE_OWN and key[0] != "tpcdi"
         rows.append(
             {
                 "cohort_key": cohort_label(key),
@@ -497,12 +504,11 @@ def _rule_medians(
                 "median_score": _rule_median_score(lane, eligible) if eligible else None,
             }
         )
-    lower_is_better = {lane: lane == corpus_rule.LANE_OWN for lane in {row["lane"] for row in rows}}
     cohorts: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
     for row in rows:
         cohorts[(row["cohort_key"], row["lane"])].append(row)
     result: list[dict[str, Any]] = []
-    for (_, lane), cohort in cohorts.items():
+    for cohort_key, cohort in cohorts.items():
         standing = _standing_versions(cohort)
         standing_ids = {id(row) for row in standing.values()}
         scores = [row["median_score"] for row in standing.values()]
@@ -510,7 +516,7 @@ def _rule_medians(
         for row in cohort:
             stands = id(row) in standing_ids
             if stands and ranked:
-                rank, reason = _competition_rank(row["median_score"], scores, lower_is_better[lane]), None
+                rank, reason = _competition_rank(row["median_score"], scores, lower_is_better[cohort_key]), None
             elif row["median_score"] is None:
                 rank, reason = None, "no_median_score"
             elif not stands:

@@ -2,9 +2,9 @@
 
 **Audience:** maintainers who own a failing nightly domain, and release managers
 checking whether open nightly failures block a release.
-**Workflow:** `.github/workflows/nightly-v2.yml` (scheduled for 07:30 UTC daily and on
-`workflow_dispatch`). GitHub starts scheduled runs late: those from 2026-11-01 to 2026-11-11 started between 14:14 and 17:41 UTC,
-so do not quote 07:30 UTC as a completion time.
+**Workflow:** `.github/workflows/nightly-v2.yml` (scheduled for 21:30 UTC daily and on
+`workflow_dispatch`, with an optional `domain` input to run one domain). Actual start times
+vary with GitHub Actions scheduled queue latency.
 
 Tier 3 covers checks that are too slow, too broad, or too environment-specific
 for pull requests. The workflow runs each check family as its own job, so one
@@ -14,25 +14,19 @@ red domain does not hide the others, and each domain uploads its own artifacts.
 
 | Label | Job | What it checks |
 |-------|-----|----------------|
-| `t3:docker` | `docker` | PostgreSQL (18 and 17 legs), ClickHouse, and Trino live suites against the compose stacks in `docker/`. Each stack pulls its digest-pinned image from the matching `ghcr.io/benchbox-dev/` mirror (`postgres`, `clickhouse`, `trino`) populated by the `mirror-images` job; the PostgreSQL 17 leg pulls the digest seeded by `mirror-postgres17`. Every leg fails when its run has no passing tests. |
-| `t3:cloud` | `cloud` | Credentialed live plan-capture tests for Snowflake, BigQuery, Redshift, and MotherDuck. Off by default. |
-| `t3:perf` | `perf` | DuckDB TPC-H SF=0.01 power phase compared with the committed baseline; fails on a regression above 10%. |
 | `t3:matrix` | `matrix` | Wheel build and install smoke on Python 3.11 to 3.14 across Ubuntu, macOS, and Windows, plus one bundled `dbgen` and one `dsdgen` run per runner. |
 | `t3:extension` | `extension` | DuckDB `datasketches` community-extension smoke, which catches upstream rebuilds. |
-| `t3:install` | `install` | Installs the latest PyPI release outside the checkout and imports it. |
 | `t3:throughput` | `throughput` | DuckDB TPC-H SF1 `run-official --streams 3` cell, plus the DuckDB throughput integration tests. It fails when a requested stream is missing or fails, and evaluates the Throughput@Size floor from retained baselines of scheduled `nightly-v2.yml` runs and of the retained scheduled runs of the retired Nightly Validation workflow, which it finds through the Actions runs endpoint filtered by the retired workflow path, because the workflows endpoint no longer lists a workflow whose file was deleted. The newest 30 retired runs from the last 90 days (the artifact retention) are read, and an empty result is reported as a notice with the count. |
 | `t3:throughput-cedardb` | `throughput-cedardb` | CedarDB TPC-H SF1 `run-official --streams 3` cell from the `ghcr.io/benchbox-dev/cedardb` image seeded by the `mirror-cedardb` job. It gates the nightly signal. |
 | `t3:fullspec-chdb` | `fullspec-chdb` | ClickHouse Local (chDB) full-specification cells at SF1: TPC-H `run-official --streams 2` (load, power, throughput, RF1/RF2) and TPC-DS `run-official --streams 4` (load, power, throughput, data maintenance). chDB has no transactions, so the bundle records `transactional: false` on every refresh step. Each cell asserts the requested stream count and per-stream success. |
 | `t3:fullspec-cedardb` | `fullspec-cedardb` | CedarDB TPC-DS SF1 `run-official --streams 4` cell (load, power, throughput, data maintenance) from the `ghcr.io/benchbox-dev/cedardb` image seeded by the `mirror-cedardb` job. A mirror failure skips the cell but still fails this domain, so its issue opens or updates alongside `t3:throughput-cedardb`. |
-| `t3:drift` | `drift` | Corpus drift and privacy scan, submission-validator drift, cross-surface baseline drift, and vendor pricing drift. Scheduled runs execute it on Mondays (UTC); a manual run executes it unless `run_drift` is cleared. The corpus step runs `scripts/corpus_drift.py --profile nightly`, which passes develop-ahead paths only while a fresh validated mirror PR covers them (see the grace rule in the [Phase 2 runbook](results-phase-2-runbook.md)); anything else fails as before. |
-| `t3:quarantine` | `quarantine` | Runs tests marked `quarantine`. It passes with a notice until the marker is registered in `pytest.ini`. |
+| `t3:drift` | `drift` | Corpus privacy scan of the develop checkout (`results-data/`), and vendor pricing drift (cross-surface baseline drift is owned by `cross-surface-baseline-autodetect.yml`). Scheduled runs execute it on Mondays (UTC); a manual run executes it unless `run_drift` is cleared. |
+| `t3:quarantine` | `quarantine` | Runs tests marked `quarantine` (`pytest.ini` registers the marker). A pre-check skips Python/Java/`uv` setup in seconds when zero quarantined tests exist in `tests/`. |
 | `t3:liveness` | `liveness` | Fails when a workflow with a `schedule:` trigger has no scheduled run inside its cadence window, and prints the newest ten scheduled runs of any workflow it flags. It measures cadence only: a recent scheduled run counts as alive whatever its conclusion, and a failed run is reported by its own `t3:<domain>` issue when the report job runs (see [Liveness versus success](#liveness-versus-success)). Runs `scripts/scheduled_workflow_liveness.py`. |
-| `t3:ruleset-drift` | `ruleset-drift` | Compares the live GitHub rulesets with the recorded runbook through `scripts/ruleset_drift_check.py`, using the `RULESET_DRIFT_TOKEN` secret. It checks the `develop-squash-only` required contexts and that no merge-queue rule exists, the tag ruleset, that the retired `release` branch is absent, and the `pypi` and `test-pypi` environments. A changed ruleset opens a `t3:ruleset-drift` issue. |
-| `t3:windows` | `windows` | The fast unit tier on `windows-latest` with Python 3.12 (no coverage gate). The matrix domain only builds and smoke-tests on Windows; this is the Windows unit suite. It takes 19 to 25 minutes, so pull requests run only the test files their change selects on the same runner and marker through the `windows-tests` job in `ci.yml`, which the required `core` context aggregates. This domain stays the full-suite backstop for tests the selection does not reach. |
+| `t3:windows` | `windows` | The fast unit tier on `windows-latest` with Python 3.12 (`BENCHBOX_MAX_XDIST_WORKERS=4`, no coverage gate, 50-minute timeout). Pull requests run only the test files their change selects on the same runner and marker through the `windows-tests` job in `ci.yml`, which the required `core` context aggregates. This domain stays the full-suite backstop for tests the selection does not reach. |
 | `t3:tpcds-obt` | `tpcds-obt` | Runs `make tpcds-obt-equivalence TPCDS_OBT_EQUIVALENCE_SF=1`: every served OBT query against its TPC-DS query on DuckDB at SF1 with identical dsqgen parameters, failing on an unlisted divergence or a listed query that now matches (see `tests/integration/test_tpcds_obt_equivalence.py`). The PR tier runs the same test at SF0.01. |
 | `t3:sql-execution-gate-obt` | `sql-execution-gate-obt` | Runs the SQL execution gate for the `tpcds_obt` benchmark at SF0.01 against the digest-pinned `ghcr.io/benchbox-dev/postgres` service (`make sql-execution-gate`, no baseline ref) and uploads the gate report. |
-| `t3:durations` | `durations-refresh` | Records pytest `--durations` and JUnit reports for the fast and slow tiers in the `t3-durations` artifact. It also regenerates the duration file there when the tooling is present. Test correctness is gated by the PR, trunk and release-canary lanes, so failed sampled tests (pytest exit 1) emit a `::warning::` naming the failing test ids, keep their artifacts and pass the domain. The domain fails when a pytest verdict or JUnit report is missing or unparseable, pytest exits above 1, or the duration tooling fails. |
-| `t3:security` | `security` | Runs `make security-audit` (`pip-audit` against the project dependencies) and uploads the audit output as `t3-security`. |
+| `t3:security` | `security` | Runs `make security-audit` (`uv run --with pip-audit -- pip-audit` against the synced project environment, using the default tracked CVE ignore list in `make/quality.mk`) and uploads the audit output as `t3-security`. |
 | `t3:cross-engine` | `cross-engine` | TPC-H SF=0.01 result comparison of DuckDB (reference) against DataFusion, Polars DataFrame and `chdb`/ClickHouse-local, one matrix leg per comparison, from `tests/integration/validation/test_cross_platform.py` (`live_integration` marker). A diverging query fails its leg; the leg uploads `t3-cross-engine-tpch-<comparison>` with the pytest JSON report and a structured diff (`scripts/cross_engine_diff_artifact.py`). Triage follows `docs/internal/result-validation-triage.md`. |
 | `t3:integration-smoke` | `integration-smoke` | The `platform_smoke or (integration and fast)` integration subset on Ubuntu (`make test-integration-smoke`) and Windows (the same marker expression run directly with pytest), Python 3.12. |
 | `t3:integration` | `integration` | The non-slow, non-live integration suite and the `requires_table_formats` presorted-generation tests, one matrix leg each, with JUnit uploaded as `t3-integration-<suite>`. |
@@ -40,6 +34,8 @@ red domain does not hide the others, and each domain uploads its own artifacts.
 | `t3:sqlglot-generator` | `sqlglot-generator` | Deterministic generated SQLGlot translation cases (PostgreSQL to DuckDB, 1024 cases, 300 s deadline, seeded by the run id) after validating the known-failure policy. A discovered divergence fails the domain and uploads the replay artifact `t3-sqlglot-generator`. |
 | `t3:mirror-questdb` | `mirror-questdb` | Seeds the digest-pinned `ghcr.io/benchbox-dev/questdb` mirror that the pull-request QuestDB service in `ci.yml` pulls. |
 | `t3:mirror-postgres17` | `mirror-postgres17` | Seeds the digest-pinned `ghcr.io/benchbox-dev/postgres` PostgreSQL 17 mirror that the pull-request SQL execution evidence job in `ci.yml` and the `t3:sql-execution-gate-obt` domain pull. |
+
+Retired domains (2026-12-09): `t3:perf` (shared-VM noise exceeded floors; `t3:throughput` tracks DuckDB SF1), `t3:durations` (unconsumed artifact; `fast-duration-baseline-refresh.yml` and `release-canary.yml` cover fast/medium/slow), `t3:docker` (consolidated into `docker-integration.yml` with `postgres17` and schedule issue reporting), `t3:ruleset-drift` and `t3:install` (solely owned by `release-canary.yml`), and `t3:cloud` (always skipped).
 
 ## Legacy workflow retirement
 
@@ -61,7 +57,7 @@ limit). Measured runtimes were not recorded in the legacy files.
 | Cross-Platform Validation `cross-platform-validation` | schedule, dispatch (`query_subset` input) | DuckDB against DataFusion, Polars DataFrame and ClickHouse-local on TPC-H SF=0.01 | Red leg with a diff artifact | default | **Port** to `t3:cross-engine`. The `query_subset` dispatch input is not carried; narrow a run locally with `pytest -k`. |
 | Nightly Validation `integration-smoke` | schedule, dispatch | Smoke integration subset on Ubuntu and Windows | Red leg | default | **Port** to `t3:integration-smoke`. |
 | Nightly Validation `green-unmerged-sweep` | schedule, dispatch | `_project/scripts/green_unmerged_sweep.py --apply`, which upserts the "Green-but-unmerged PR sweep" issue (#1508) | Red job | 10 | **Keep** as `.github/workflows/green-unmerged-sweep.yml` (daily 06:11 UTC, dispatch). It is repository hygiene rather than a nightly validation domain, so it stays out of the `t3:*` report. The script upserts one issue (#1508). |
-| Nightly Validation `slow-tier-observation` | schedule, dispatch | Slow-tier tests plus a duration-file refresh, `continue-on-error` | Never red | 90 | **Drop** (owner decision 2026-10-27). It was observation-only and could not fail the run; slow-tier correctness is gated by the PR, trunk and release-canary lanes, and `t3:durations` records slow-tier durations. |
+| Nightly Validation `slow-tier-observation` | schedule, dispatch | Slow-tier tests plus a duration-file refresh, `continue-on-error` | Never red | 90 | **Drop** (owner decision 2026-10-27). It was observation-only and could not fail the run; slow-tier correctness is gated by the PR, trunk and release-canary lanes (`t3:durations` was later retired on 2026-12-09). |
 | Nightly Validation `duckdb-preview` | schedule, dispatch | DuckDB 2.0 preview (`1.6.0.dev379`) compatibility suite | Red job | 20 | **Drop** (owner decision 2026-10-27). Compatibility with an unreleased DuckDB preview is not a supported-platform commitment. Re-add it when DuckDB 2.0 is a release target. |
 | Nightly Validation `pyspark-tests` | schedule, dispatch | `make test-pyspark`, `continue-on-error` | Never red | default | **Drop** (owner decision 2026-10-27). It could not fail the run, and PySpark is not a supported nightly platform. |
 | Nightly Validation `test` | schedule, dispatch | Lint, type check and fast tier with coverage on Ubuntu 3.11 to 3.14, macOS 3.12, Windows 3.11 and 3.12 (Windows `continue-on-error`) | Red leg | 90 | **Drop**. The fast tier runs on every pull request and trunk commit (`ci.yml`, `trunk.yml`, including a Python 3.14 leg and macOS and Windows legs), `t3:windows` is the daily Windows backstop, `t3:matrix` covers every interpreter on every OS, and `trunk-coverage.yml` owns coverage. |
@@ -69,10 +65,10 @@ limit). Measured runtimes were not recorded in the legacy files.
 | Nightly Validation `test-package` | schedule, dispatch | Wheel build and install smoke on Ubuntu and Windows | Red leg | default | **Drop**, already ported: `t3:matrix` builds and installs the wheel on three OSes and four interpreters. |
 | Nightly Validation `check-test-patterns` | schedule, dispatch | `scripts/check_patch_safety.py` | Red job | default | **Drop**: `ci.yml` runs the same script on every pull request. |
 | Nightly Validation `scheduled-workflow-liveness` | schedule, dispatch | Every scheduled workflow has a recent scheduled run | Red job | 10 | **Drop**, already ported as `t3:liveness`. |
-| Nightly Validation `ruleset-drift` | schedule, dispatch | Live rulesets against the runbook | `continue-on-error` | 5 | **Drop**, already ported as `t3:ruleset-drift`. |
-| Nightly Validation `postgres-integration` | schedule, dispatch | PostgreSQL live suite against the digest-pinned PostgreSQL 17 mirror | Red job; refuses a run with no passing tests | 15 | **Drop**, already ported: the `postgres17` leg of `t3:docker` runs the same live suite against the same digest and keeps the no-passing-tests refusal. |
+| Nightly Validation `ruleset-drift` | schedule, dispatch | Live rulesets against the runbook | `continue-on-error` | 5 | **Drop** (originally ported as `t3:ruleset-drift`, later retired from `nightly-v2.yml` on 2026-12-09; `release-canary.yml` is the sole scheduled owner). |
+| Nightly Validation `postgres-integration` | schedule, dispatch | PostgreSQL live suite against the digest-pinned PostgreSQL 17 mirror | Red job; refuses a run with no passing tests | 15 | **Drop** (originally ported to `t3:docker`, later consolidated into `docker-integration.yml`'s `postgres17` job on 2026-12-09). |
 | Nightly Validation `mirror-postgres17` | schedule, dispatch | Seeds the PostgreSQL 17 GHCR mirror | Red job | n/a | **Port** to `t3:mirror-postgres17`: `ci.yml` and `t3:sql-execution-gate-obt` pull the mirrored digest and nothing else seeds it. |
-| Nightly Validation `cloud-live-plan-capture` | schedule, dispatch | Credentialed plan-capture tests for Snowflake, BigQuery, Redshift and MotherDuck | Red job | 15 | **Drop**, already ported as the opt-in `t3:cloud`. |
+| Nightly Validation `cloud-live-plan-capture` | schedule, dispatch | Credentialed plan-capture tests for Snowflake, BigQuery, Redshift and MotherDuck | Red job | 15 | **Drop** (originally ported as opt-in `t3:cloud`, later retired on 2026-12-09). |
 | Nightly Validation `mirror-questdb` | schedule, dispatch | Seeds the QuestDB GHCR mirror | Red job | n/a | **Port** to `t3:mirror-questdb`: `ci.yml` pulls the mirrored digest and nothing else seeds it. |
 | Nightly Validation `sqlglot-generator` | schedule, dispatch | Generated SQLGlot translation pilot | Red job; replay artifact | 10 | **Port** to `t3:sqlglot-generator`: seeded discovery has no pull-request equivalent. |
 | Nightly Validation `integration` and `integration-table-formats` | schedule, dispatch | Non-slow integration suite and table-format tests | Red job | 20 each | **Port** to `t3:integration`: no other lane runs these selections. |
@@ -237,16 +233,7 @@ points; it stays silent until 4 weeks of normalized history (manifests that carr
 
 The earlier 0.5-second per-test budget and `duration_exempt` marker are retired.
 Collection enforces the quarantine marker contract (owner, issue and unexpired
-expiry) and skips quarantined tests outside T3. The `t3:durations` artifact is
-a measurement record and is not read at collection time.
-
-## Live cloud tests are opt-in
-
-The `cloud` job runs only when the repository variable
-`BENCHBOX_T3_CLOUD_ENABLED` is exactly `true`. The variable is unset by default,
-so the job is skipped. It runs trivial `SELECT 1` plan-capture queries only, to
-stay inside free-tier and trial budgets. Setting the variable is a maintainer
-decision; do not set it in a pull request.
+expiry) and skips quarantined tests outside T3.
 
 ## Liveness versus success
 
@@ -259,12 +246,15 @@ domains passed.
 Execution success is reported separately. When the `report` job runs, it reads
 the result of every domain job and opens, updates or closes one `t3:<domain>`
 issue per domain, so a failed domain gets an issue whether `liveness` passed or
-failed. The job runs under `if: always() && !cancelled()`: a cancelled workflow
-skips it and produces no issue. When it runs, the report script maps each job's
-`needs.<job>.result` literally: `failure` (including a job that hit its
-`timeout-minutes`, which GitHub reports as a failure result) creates or updates
-the domain issue, `success` closes it, `cancelled` only comments on an open
-issue, and anything else changes nothing (see Issues below). When the report job
+failed. The job runs under `if: always() && !cancelled() && (github.event_name == 'schedule' || github.ref == 'refs/heads/develop')`:
+a cancelled workflow or a feature-branch `workflow_dispatch` skips it and never
+mutates production `t3:*` issues. When it runs, the report script maps each job's
+`needs.<job>.result`: `failure` creates or updates the domain issue, `success`
+closes it, `cancelled` after a job has executed steps (such as a `timeout-minutes`
+kill, which GitHub reports as `cancelled`) is elevated to a `timeout:<job>`
+failure so timeouts open or update issues, while a queue-cancelled job with zero
+executed steps only comments on an already-open issue, and anything else changes
+nothing (see Issues below). When the report job
 is skipped, only the run's own job results show a failure, and `liveness` still
 catches a workflow that stops producing scheduled runs. Read overall nightly health from
 the `t3:*` issues and the run's job results, not from the liveness line.
@@ -280,19 +270,21 @@ no other labels. The job reads each domain's result and decides as follows:
 1. A failed domain with an open issue comments only when the failure signature
    differs from the signature recorded in the last bot comment. The signature is
    the sorted names of the failed jobs for the domain, stored in the comment as a
-   hidden `t3-signature` marker. `docker` and `throughput-cedardb` list their
-   image mirror job and their database job separately, so a mirror failure and a
-   database failure carry different signatures.
+   hidden `t3-signature` marker. `throughput-cedardb` and `fullspec-cedardb` list
+   their image mirror job and their database job separately, so a mirror failure
+   and a database failure carry different signatures.
 2. A failed domain with no open issue reopens the issue for that label that was
    closed most recently, if it was closed within the last 14 days, and comments
    on it. Otherwise it creates a new issue.
 3. A passing domain closes its open issue with a link to the passing run.
-4. A domain whose job result is `cancelled` with an open issue gets one comment per run,
-   "no verdict (cancelled or timed out)". It never creates, reopens, or closes an
-   issue. A cancelled image mirror job also counts as no verdict for its domain.
-5. A skipped domain (cloud disabled, or drift on a non-Monday) changes nothing. For
-   drift the report log records the `drift-gate` selection, so a deliberate skip
-   (`run=false`) is distinguishable from a failed selection.
+4. A domain whose job result is `cancelled` after starting execution (such as a
+   `timeout-minutes` kill) opens or updates its issue with signature `timeout:<job>`.
+   A queue-cancelled job (zero executed steps) with an open issue gets one comment
+   per run, "no verdict (cancelled or timed out)", and never creates, reopens, or
+   closes an issue. A cancelled image mirror job also counts as no verdict for its domain.
+5. A skipped domain (drift on a non-Monday, or an unselected domain during single-domain
+   dispatch) changes nothing. For drift the report log records the `drift-gate`
+   selection, so a deliberate skip (`run=false`) is distinguishable from a failed selection.
 
 Helper jobs report through the domain they serve. `drift-gate` is a leg of
 `drift`: if it fails, `drift` is skipped without running, so the report opens

@@ -11,7 +11,7 @@ import pytest
 from click.testing import CliRunner
 
 from benchbox.core.results.anonymization import public_pseudonym_salt_path
-from benchbox.core.results.canonical_json import canonical_json_bytes
+from benchbox.core.results.canonical_json import canonical_companion_bytes, canonical_json_bytes
 from benchbox.core.results.models import QueryExecution
 from tests.fixtures.result_dict_fixtures import make_power_only_phases
 
@@ -101,7 +101,7 @@ def _sha256(data: bytes) -> str:
 
 
 def _canonical_file_bytes(path: Path) -> bytes:
-    return canonical_json_bytes(json.loads(path.read_text(encoding="utf-8")))
+    return canonical_companion_bytes(path.name, json.loads(path.read_text(encoding="utf-8")))
 
 
 def _hostname_bundle(path: Path) -> None:
@@ -395,7 +395,7 @@ def test_submit_contributing_md_includes_canonical_required_items(
     assert result.exit_code == 0
     contributing = (out_dir / "CONTRIBUTING.md").read_text(encoding="utf-8")
     for required in (
-        "published-results",
+        "`develop`",
         "generate_corpus_inventory",
         "validate_submission",
         "benchbox.dev/docs/contributing-results.html",
@@ -403,6 +403,7 @@ def test_submit_contributing_md_includes_canonical_required_items(
     ):
         assert required in contributing, f"missing {required!r} in packaged CONTRIBUTING.md"
     assert "submission-manifest.json" not in contributing
+    assert "published-results" not in contributing
 
 
 def test_submit_prints_next_steps_with_pr_target_branch(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -416,13 +417,14 @@ def test_submit_prints_next_steps_with_pr_target_branch(monkeypatch: pytest.Monk
 
     assert result.exit_code == 0
     for required in (
-        "published-results",
+        "PR target: develop",
         "generate_corpus_inventory.py --write",
         "validate_submission.py",
         "results: tpch duckdb sf1",
         "results-data/bundles/tpch_duckdb.json",
     ):
         assert required in result.output, f"missing {required!r} in submit next-steps"
+    assert "published-results" not in result.output
 
 
 def test_submit_dry_run_matches_real_run_shape(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -438,7 +440,7 @@ def test_submit_dry_run_matches_real_run_shape(monkeypatch: pytest.MonkeyPatch, 
     assert not out_dir.exists(), "dry-run must not write files"
     for required in (
         "Dry-run preview",
-        "published-results",
+        "PR target: develop",
         "generate_corpus_inventory.py --write",
         "results: tpch duckdb sf1",
         "(dry run; no files written)",
@@ -1290,7 +1292,7 @@ def test_submit_redacts_raw_plans_and_applied_ledger_companions(
     packaged_applied = (out_dir / "bundle" / "tpch_duckdb.applied.json").read_text(encoding="utf-8")
     assert "/Users/developer" not in packaged_plans + packaged_applied
     assert "developer-macbook-pro" not in packaged_plans
-    assert json.loads(packaged_plans)["queries"]["q1"]["plan"]["raw_explain_output"] is None
+    assert "raw_explain_output" not in json.loads(packaged_plans)["queries"]["q1"]["plan"]
     assert json.loads(packaged_applied)["statements"][0]["statement_redacted"] is True
 
 

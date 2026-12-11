@@ -8,7 +8,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pr_open_rest import prohibited_attribution_line
+from pr_open_rest import published_attribution_line
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -19,7 +19,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     event = json.loads(args.event.read_text(encoding="utf-8"))
     pull = event.get("pull_request") or {}
-    line = prohibited_attribution_line(pull.get("title"), pull.get("body"))
+    line = published_attribution_line(pull.get("title"), pull.get("body"))
     if line is None:
         print("No agent or service attribution in the pull request title or body.")
         return 0

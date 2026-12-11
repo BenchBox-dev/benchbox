@@ -255,7 +255,6 @@ def test_the_default_manager_stays_unsalted_but_is_not_public_only() -> None:
     [
         "_project/scripts/explorer_pipeline/pipeline.py",
         "_project/scripts/results_explorer_cpu_attestation_backfill.py",
-        ".github/workflows/sync-results-data-to-published.yml",
     ],
 )
 def test_public_pipeline_sources_stay_unsalted(relative_path: str) -> None:

@@ -11,19 +11,24 @@ import random
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from benchbox.core.native_organization import NativeOrganizationMixin
 from benchbox.core.ssb.row_counts import ssb_specification_row_counts
+from benchbox.core.ssb.schema import TABLES
 from benchbox.utils.arrow_rows import ArrowRowWriter
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
-from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, DatagenBackendError, resolve_bound_backend
-from benchbox.utils.datagen_manifest import DataGenerationManifest, require_manifest_files, resolve_compression_metadata
+from benchbox.utils.datagen_backend import resolve_bound_backend
+from benchbox.utils.datagen_manifest import require_manifest_files
 from benchbox.utils.file_format import detect_compression, validate_tbl_compression_consistency
-from benchbox.utils.native_datagen import NativeDatagenMixin, write_native_tables
+from benchbox.utils.native_datagen import (
+    NativeDatagenMixin,
+    generate_native_benchmark_tables,
+)
 
 SSB_TABLES = ("date", "customer", "supplier", "part", "lineorder")
 
 
-class SSBDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin):
+class SSBDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin):
     def __init__(
         self,
         scale_factor: float = 1.0,
@@ -33,7 +38,6 @@ class SSBDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenerat
         quiet: bool = False,
         **kwargs,
     ) -> None:
-
         super().__init__(**kwargs)
 
         self.scale_factor = scale_factor
@@ -123,34 +127,15 @@ class SSBDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenerat
         return not (is_subset and resolve_bound_backend(self).is_default)
 
     def _generate_native(self, output_dir: Path, tables: list[str] | None) -> dict[str, Path]:
-        self.require_native_compatible_options()
-        if tables is not None and set(tables) != set(SSB_TABLES):
-            raise DatagenBackendError(
-                "--datagen-backend native generates all SSB tables together; "
-                "remove the table selection or pass --datagen-backend legacy."
-            )
-        generation = write_native_tables("ssb", self.scale_factor, output_dir)
-        manifest = DataGenerationManifest(
-            output_dir=output_dir,
-            benchmark="ssb",
-            scale_factor=self.scale_factor,
-            compression=resolve_compression_metadata(self),
-            extra_metadata={"row_counts_source": "measured"},
-            generator_backend=NATIVE_BACKEND_NAME,
-            generator_backend_version=generation.version,
+        return generate_native_benchmark_tables(
+            self,
+            "ssb",
+            output_dir,
+            label="SSB",
+            tables=tables,
+            expected_rows=ssb_specification_row_counts(self.scale_factor),
+            schemas=TABLES,
         )
-        for table, table_file in generation.files.items():
-            manifest.add_entry(table, table_file.path, row_count=table_file.rows, size_bytes=table_file.size_bytes)
-        require_manifest_files(manifest.file_counts()[1], label="SSB", output_dir=output_dir)
-        expected = ssb_specification_row_counts(self.scale_factor)
-        generated = {table: table_file.rows for table, table_file in generation.files.items()}
-        if generated != expected:
-            raise DatagenBackendError(
-                f"benchbox-datagen produced SSB row counts {generated} but the SSB specification requires "
-                f"{expected} at scale factor {self.scale_factor:g}"
-            )
-        manifest.write()
-        return {table: table_file.path for table, table_file in generation.files.items()}
 
     def _generate_data_local(self, output_dir: Path, tables: list[str] | None = None) -> dict[str, Path]:
 

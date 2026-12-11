@@ -1323,9 +1323,7 @@ asserted contracts; they do not certify live platforms or benchmark compliance.
   cyclic leftovers in input order.
 - [Static SQL catalogs](unit/core/test_static_query_catalog_block_scalars.py) keep
   literal YAML block scalars, byte-preserving SQL round trips and balanced
-  placeholder braces. [OBT encoding tests](unit/core/tpcds_obt/test_etl.py) use a
-  real tiny DuckDB table with 500 rows and 20 mostly nullable columns; the lenient
-  parquet-to-text size ratio tests encoding, not a general storage guarantee.
+  placeholder braces.
 - [Representative query frames](unit/core/test_dataframe_query_execution.py) use
   date-typed AMPLab visitDate values and CoffeeShop's raw product name column.
   Test aliases must not accidentally replace the producer's actual schema.

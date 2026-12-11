@@ -42,6 +42,7 @@ def rewrite_query_for_clickhouse(
             ("safe_division", {}),
             ("decimal_division_to_double", {}),
             ("fold_between_literal_arithmetic", {}),
+            ("null_for_single_row_sample_aggregates", {}),
             ("use_nulls_for_rollups", {}),
             ("add_query_settings", {"settings": settings}),
         ],

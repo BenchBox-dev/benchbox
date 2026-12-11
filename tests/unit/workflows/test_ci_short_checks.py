@@ -34,8 +34,7 @@ CHECK_STEPS = {
         "results-install",
         "results-inventory",
         "results-corpus",
-        "results-mirror-parity",
-        "results-validator",
+        "results-permits",
         "results-tests",
     ],
     "example-validation": ["docs-python", "docs-install", "docs-validate", "docs-urls", "docs-generate"],
@@ -90,7 +89,6 @@ def test_path_gated_checks_keep_their_filters_and_run_after_another_check_fails(
     gated = [step_id for check in CHECK_STEPS if check != "comment-policy" for step_id in CHECK_STEPS[check]]
     for step_id in gated:
         assert steps[step_id]["if"].startswith("${{ !cancelled() && steps."), step_id
-    assert "submission-validator-changed == 'true'" in steps["results-validator"]["if"]
 
 
 def test_only_the_advisory_spellcheck_tolerates_failure() -> None:

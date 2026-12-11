@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "TPC-DI result validation checks that visibility gap labels match the recorded queries, required queries ran during the updates, and the boundary query did not start early."
+    }
+  ]
+}

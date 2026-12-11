@@ -20,10 +20,12 @@ duckdb = pytest.importorskip("duckdb", reason="DuckDB not installed")
 from benchbox import TPCDS, TPCH
 from benchbox.core.results.result_digest import compute_result_digest
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
-from benchbox.core.runner.runner import get_table_schemas_from_benchmark
+from benchbox.core.runner.runner import _validate_manifest_if_present, get_table_schemas_from_benchmark
+from benchbox.core.schemas import BenchmarkConfig
 from benchbox.core.tpcds.refresh_data import SOURCE_TABLES, generate_refresh_sets
 from benchbox.core.tpch.refresh import generate_refresh_update_sets
 from benchbox.core.validation.engines import DataValidationEngine
+from benchbox.utils.compression import CompressionManager
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, BoundDatagenBackend
 from benchbox.utils.format_converters import ConversionOptions
 from benchbox.utils.native_datagen import bind_datagen_backend, write_native_tables
@@ -49,7 +51,7 @@ def _parity_scales(default: tuple[float, ...]) -> tuple[float, ...]:
     return tuple(float(value) for value in override.split(",") if value.strip())
 
 
-TPCH_SCALES = _parity_scales(TPCH_PARITY_SCALES)
+TPCH_SCALES = tuple(scale for scale in _parity_scales(TPCH_PARITY_SCALES) if scale >= 0.01)
 TPCDS_SCALES = _parity_scales(TPCDS_PARITY_SCALES)
 
 
@@ -89,6 +91,110 @@ def _table_hashes(directory: Path, manifest: dict) -> dict[str, list[tuple[str, 
         table: [(Path(entry["path"]).name, _sha256(directory / entry["path"])) for entry in entries]
         for table, entries in _manifest_files(manifest).items()
     }
+
+
+@pytest.mark.parametrize(("cls", "name", "suffix"), [(TPCH, "tpch", ".tbl"), (TPCDS, "tpcds", ".dat")])
+def test_compression_transitions_preserve_delimited_data(cls, name, suffix, tmp_path):
+    config = BenchmarkConfig(name=name, display_name=name, scale_factor=0.01)
+    codecs = CompressionManager()
+    reference = _generate(cls, config.scale_factor, tmp_path, native=True)
+    reference_files = _manifest_files(_manifest(tmp_path))
+    reference_hashes = _table_hashes(tmp_path, _manifest(tmp_path))
+    assert _validate_manifest_if_present(reference, config, quiet=True)[0]
+
+    for codec, level, extension, magic, reuse in (
+        ("gzip", 1, ".gz", b"\x1f\x8b", False),
+        ("gzip", 5, ".gz", b"\x1f\x8b", False),
+        ("gzip", 5, ".gz", b"\x1f\x8b", True),
+        ("zstd", 3, ".zst", b"\x28\xb5\x2f\xfd", False),
+        ("none", None, "", b"", False),
+    ):
+        benchmark = cls(
+            scale_factor=config.scale_factor,
+            output_dir=tmp_path,
+            compress_data=codec != "none",
+            compression_type=codec,
+            compression_level=level,
+        )
+        assert _validate_manifest_if_present(benchmark, config, quiet=True)[0] is reuse
+        before = {path: path.stat().st_mtime_ns for path in tmp_path.glob(f"*{suffix}*")}
+        benchmark.generate_data()
+        manifest = _manifest(tmp_path)
+        if codec == "none":
+            assert manifest["generator_backend"] == NATIVE_BACKEND_NAME
+            assert manifest["generator_backend_version"] == benchbox_datagen.__version__
+        else:
+            assert manifest.get("generator_backend") in (None, "legacy")
+        assert manifest["compression"] == {
+            "enabled": codec != "none",
+            "type": codec if codec != "none" else None,
+            "level": level,
+        }
+        files = _manifest_files(manifest)
+        assert files.keys() - {"dbgen_version"} == reference_files.keys()
+        expected_paths = set()
+        for table, entries in files.items():
+            (entry,) = entries
+            path = tmp_path / entry["path"]
+            expected_paths.add(path)
+            assert path.name.endswith(suffix + extension)
+            assert entry["size_bytes"] == path.stat().st_size
+            if table in reference_files:
+                assert entry["row_count"] == reference_files[table][0]["row_count"]
+            with path.open("rb") as stream:
+                assert stream.read(len(magic)) == magic
+            if table in reference_hashes:
+                with codecs.get_compressor(codec).open_for_read(path, "rb") as stream:
+                    assert hashlib.file_digest(stream, "sha256").hexdigest() == reference_hashes[table][0][1]
+        assert set(tmp_path.glob(f"*{suffix}*")) == expected_paths
+        fact = "lineitem" if name == "tpch" else "store_sales"
+        (fact_entry,) = files[fact]
+        with duckdb.connect() as con:
+            count = con.execute(
+                "SELECT count(*) FROM read_csv(?, delim='|', header=false, all_varchar=true)",
+                [str(tmp_path / fact_entry["path"])],
+            ).fetchone()
+        assert count == (fact_entry["row_count"],)
+        assert _validate_manifest_if_present(benchmark, config, quiet=True)[0]
+
+        if reuse:
+            assert {path: path.stat().st_mtime_ns for path in expected_paths} == before
+
+
+def test_tpcds_compression_bounds_raw_staging_and_cleans_failed_run(tmp_path, monkeypatch):
+    benchmark = TPCDS(scale_factor=0.01, output_dir=tmp_path, compress_data=True, compression_type="gzip")
+    generator = benchmark._impl.data_generator
+    open_output = generator.open_output_file
+    observed_raw: list[set[str]] = []
+
+    def fail_after_writing(path, mode):
+        with open_output(path, mode) as stream:
+            stream.write("partial")
+        raise OSError("stream write failed")
+
+    def observe(path, mode):
+        observed_raw.append({raw.name for raw in tmp_path.glob("*.dat")})
+        if Path(path).name == "store_sales.dat.gz":
+            return fail_after_writing(path, mode)
+        return open_output(path, mode)
+
+    monkeypatch.setattr(generator, "open_output_file", observe)
+    unrelated = tmp_path / "keep.dat"
+    unrelated.touch()
+    with pytest.raises(RuntimeError, match="stream write failed"):
+        benchmark.generate_data()
+
+    assert {"store_sales.dat", "store_returns.dat", "keep.dat"} in observed_raw
+    assert all(len(files - {"keep.dat"}) <= 2 for files in observed_raw)
+    assert list(tmp_path.glob("*.dat*")) == [unrelated]
+    assert not (tmp_path / "_datagen_manifest.json").exists()
+
+    monkeypatch.setattr(generator, "open_output_file", open_output)
+    benchmark.generate_data()
+    (entry,) = _manifest_files(_manifest(tmp_path))["call_center"]
+    with CompressionManager().get_compressor("gzip").open_for_read(tmp_path / entry["path"], "rb") as stream:
+        assert sum(1 for _ in stream) == entry["row_count"] > 0
+    assert not list(tmp_path.glob("call_center.dat"))
 
 
 def _row_counts(manifest: dict) -> dict[str, int]:

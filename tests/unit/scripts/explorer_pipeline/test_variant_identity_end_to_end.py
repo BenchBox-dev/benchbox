@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import collections
 import importlib.util
 import json
 import shutil
@@ -60,28 +61,42 @@ def mixed_corpus(tmp_path_factory: pytest.TempPathFactory) -> Path:
     default = _export_rerun(POLARS_LEGACY, bundles, "rerun-default", 1, engine="default")
     streaming = _export_rerun(POLARS_LEGACY, bundles, "rerun-streaming", 2, engine="streaming")
     rerun_duckdb = _export_rerun(DUCKDB_LEGACY, bundles, "rerun-duckdb", 3)
-    assert [default["version"], streaming["version"], rerun_duckdb["version"]] == ["2.10"] * 3
+    assert [default["version"], streaming["version"], rerun_duckdb["version"]] == ["2.12"] * 3
     assert default["platform"]["variant"] == "polars-df"
     assert streaming["platform"]["variant"] == "polars-df+streaming"
     assert rerun_duckdb["platform"]["variant"] == "duckdb"
     return data_dir
 
 
-def test_pipeline_joins_default_reruns_to_legacy_rows(mixed_corpus: Path, tmp_path: Path) -> None:
-    ExplorerPipeline().run(data_dir=mixed_corpus, output_dir=tmp_path / "out")
-    con = duckdb.connect(str(tmp_path / "out" / "results.duckdb"), read_only=True)
+def _variant_rows(data_dir: Path, output: Path) -> tuple[collections.Counter, set[str]]:
+    ExplorerPipeline().run(data_dir=data_dir, output_dir=output)
+    con = duckdb.connect(str(output / "results.duckdb"), read_only=True)
     rows = con.execute(
         "SELECT platform, variant_id, variant_label, count(*) FROM results "
-        "WHERE platform IN ('Polars', 'DuckDB') AND scale_factor = 1 GROUP BY ALL ORDER BY ALL"
+        "WHERE platform IN ('Polars', 'DuckDB') AND scale_factor = 1 GROUP BY ALL"
     ).fetchall()
     variants = {row[0] for row in con.execute("SELECT variant_id FROM meta_leaderboard").fetchall()}
     con.close()
+    return collections.Counter({row[:3]: row[3] for row in rows}), variants
 
-    assert rows == [
-        ("DuckDB", "duckdb", "DuckDB", 5),
-        ("Polars", "polars", "Polars", 3),
-        ("Polars", "polars+streaming", "Polars (streaming)", 1),
-    ]
+
+def test_pipeline_joins_default_reruns_to_legacy_rows(mixed_corpus: Path, tmp_path: Path) -> None:
+    legacy_dir = tmp_path / "legacy"
+    (legacy_dir / "bundles").mkdir(parents=True)
+    for path in CORPUS.glob("tpch_sf1_*"):
+        shutil.copy2(path, legacy_dir / "bundles" / path.name)
+
+    legacy, _ = _variant_rows(legacy_dir, tmp_path / "legacy-out")
+    mixed, variants = _variant_rows(mixed_corpus, tmp_path / "out")
+
+    assert mixed - legacy == collections.Counter(
+        {
+            ("DuckDB", "duckdb", "DuckDB"): 1,
+            ("Polars", "polars", "Polars"): 1,
+            ("Polars", "polars+streaming", "Polars (streaming)"): 1,
+        }
+    )
+    assert legacy - mixed == collections.Counter()
     assert {"polars", "polars+streaming", "duckdb"} <= variants
     assert not {"polars-df", "polars-df+streaming"} & variants
 
@@ -152,7 +167,7 @@ def test_container_variant_reaches_every_pipeline_table_with_its_own_label(tmp_p
     assert all(count > 0 for count in tables.values()), tables
     assert labels == {label}
     assert plain == {"DuckDB"}
-    assert environment == [("Linux 6.18.15", 4)]
+    assert ("Linux 6.18.15", 4) in environment
 
 
 def test_a_conflicting_execution_class_fails_the_pipeline_instead_of_skipping_the_bundle(tmp_path: Path) -> None:

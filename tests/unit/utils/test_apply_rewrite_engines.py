@@ -145,6 +145,18 @@ def test_use_nulls_for_rollups_adds_the_setting_only_to_a_rollup_query():
     assert apply_rewrite("use_nulls_for_rollups", plain, "clickhouse") == plain
 
 
+def test_null_for_single_row_sample_aggregates_guards_each_sample_spelling():
+    result = apply_rewrite(
+        "null_for_single_row_sample_aggregates",
+        "SELECT STDDEV_SAMP(x), VAR_SAMP(x), STDDEV_POP(x) FROM t GROUP BY g",
+        "clickhouse",
+    )
+    assert result == (
+        "SELECT CASE WHEN COUNT(x) > 1 THEN STDDEV_SAMP(x) ELSE NULL END, "
+        "CASE WHEN COUNT(x) > 1 THEN varSamp(x) ELSE NULL END, STDDEV_POP(x) FROM t GROUP BY g"
+    )
+
+
 def test_round_inputs_to_decimal_casts_every_round_input_once():
     result = apply_rewrite("round_inputs_to_decimal", "SELECT ROUND(AVG(x), 2), ROUND(y) FROM t", "postgres")
     assert result == "SELECT ROUND(CAST(AVG(x) AS DECIMAL), 2), ROUND(CAST(y AS DECIMAL)) FROM t"

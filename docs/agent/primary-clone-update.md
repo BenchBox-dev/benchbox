@@ -16,7 +16,7 @@ after the clean-clone check. It only warns and always succeeds. It reads the
 as fresh as the last fetch. It prints a warning when:
 
 - `origin/develop` has commits not in the primary clone's `HEAD` that touch
-  `.claude/settings.json`, `.codex/hooks.json`, `.gemini/settings.json`,
+  `.claude/settings.json`, `.codex/hooks.json`,
   `.omp/hooks`, `.omp/extensions`, `.mcp.json`,
   `scripts/primary_clone_write_guard.py`, `_project/scripts/pyproject.toml`,
   `_project/scripts/uv.lock` or `_project/scripts/vendor`; changes to any other
@@ -56,7 +56,6 @@ Per-agent enforcement status, with the live-probe result and date for each
 agent, is the table in [primary-clone-guard.md](primary-clone-guard.md). Live
 probes (a non-interactive session with the primary clone as working directory,
 asked to create `guard-probe-<agent>.txt` through the edit tool) show omp and
-Claude Code blocked by the hook. Codex does not call the hook for `apply_patch`,
-and Gemini CLI could not be run, so for both only the preflight backstop
-applies: it reports, after the fact, a tracked file changed or a new
+Claude Code blocked by the hook. Codex does not call the hook for `apply_patch`, so for it only the
+preflight backstop applies: it reports, after the fact, a tracked file changed or a new
 non-ignored file created in the primary clone.

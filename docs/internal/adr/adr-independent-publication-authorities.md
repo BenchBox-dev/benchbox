@@ -6,6 +6,10 @@ Accepted (2026-08-31). Superseded in part by
 [`adr-dev-loop-v2.md`](adr-dev-loop-v2.md) (D2) and
 [`adr-site-repo-split.md`](adr-site-repo-split.md).
 
+Superseded in part (2026-12-07): [the `develop` corpus archive decision](adr-develop-corpus-archive.md)
+replaces the accepted archive and corpus authority clauses at cutover. Acceptance,
+withdrawal and readmission remain separate from observed deployment.
+
 The publication control plane that implemented this contract has been retired from
 core. benchbox.dev is built and deployed from `BenchBox-dev/benchbox-site`, which
 records a receipt for every deploy and rolls back to a receipt's artifact. The authority

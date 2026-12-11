@@ -17,6 +17,12 @@ from benchbox.core.vector_search.metrics import validate_search_result
 from benchbox.core.vector_search.queries import VectorSearchQueryManager
 from benchbox.core.vector_search.schema import TABLES, get_all_create_table_sql
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.datagen_backend import NATIVE_MAX_VECTOR_DIMENSIONS, resolve_datagen_backend
+from benchbox.utils.native_datagen import (
+    bind_datagen_backend,
+    bind_default_datagen_backend,
+    settle_default_datagen_binding,
+)
 
 if TYPE_CHECKING:
     from benchbox.core.tuning.interface import UnifiedTuningConfiguration
@@ -38,6 +44,7 @@ class VectorSearchBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, Dat
     ) -> None:
         config = dict(config)
         quiet = config.pop("quiet", False)
+        datagen_backend = config.pop("datagen_backend", None)
 
         super().__init__(scale_factor, output_dir=output_dir, quiet=quiet, **config)
 
@@ -60,6 +67,16 @@ class VectorSearchBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, Dat
         self.tables: dict[str, Path] = {}
         self._csv_delimiter: str = "|"
         self.csv_has_header: bool = True
+        if dimensions <= NATIVE_MAX_VECTOR_DIMENSIONS:
+            bind_default_datagen_backend(self, "vector_search")
+        if datagen_backend is not None:
+            selection = resolve_datagen_backend("vector_search", datagen_backend, scale_factor=scale_factor)
+            bind_datagen_backend(self, selection.backend, selection.backend_version)
+
+    def generate_data(self, tables: Optional[list[str]] = None, output_format: str = "csv") -> dict[str, Any]:
+        generated = super().generate_data(tables, output_format)
+        settle_default_datagen_binding(self, self.data_generator, generated, TABLES)
+        return generated
 
     def _get_table_schema(self) -> dict[str, dict]:
         return TABLES

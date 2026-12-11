@@ -1,5 +1,10 @@
 # results-data/ Extraction Trigger
 
+> Superseded (2026-12-10) by the extraction trigger in
+> [`adr-develop-corpus-archive.md`](../../docs/internal/adr/adr-develop-corpus-archive.md).
+> The thresholds below are no longer used; the procedure and template remain
+> for the evaluation itself.
+
 Forcing function for the question raised in
 [`docs/internal/benchbox-results-platform-strategy.md`][strategy]:
 

@@ -368,6 +368,11 @@ class PolarsDataFrameAdapter(ExpressionFamilyAdapter[PolarsDF, PolarsLazyDF, Pol
 
         return tuple(df.row(0))
 
+    effective_config_fields = frozenset({"thread_limit"})
+
+    def effective_config_values(self) -> dict[str, Any]:
+        return {"thread_limit": pl.thread_pool_size()}
+
     def get_platform_info(self) -> dict[str, Any]:
         from dataclasses import asdict
 

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "A benchbox run command no longer leaves its data-organization setting (BENCHBOX_DATA_ORGANIZATION_CONFIG_JSON) in the process environment. A tuned run made earlier in the same process previously forced every later default run onto the legacy data generator."
+    }
+  ]
+}

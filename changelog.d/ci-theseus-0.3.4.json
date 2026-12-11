@@ -1,0 +1,1 @@
+{"schema": 1, "internal": "Promote Theseus 0.3.4: a validated_additions entry that names a consumer check (attested_by) is reviewed on its metadata only when that Actions job succeeded for the exact head; otherwise the pull request gets an ordinary full review."}

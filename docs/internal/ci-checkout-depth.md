@@ -48,10 +48,8 @@ Checkouts are classified into four classes based on their actual git requirement
 | `trunk.yml` | `tpcds-parity-draws` | T | 0 | 1 | Parity report generation uses no git history. |
 | `trunk.yml` | `correctness-gate` | T | 0 | 1 | Make-driven correctness tests require only HEAD tree. |
 | `ci.yml` | `correctness-gate` | T | 0 | 1 | Same as trunk correctness-gate. |
-| `corpus-drift-check.yml` | `check` | T+X | 0 | 1 | Compares develop HEAD against explicitly fetched `published-results`. |
-| `submission-validator-drift-check.yml` | `check` | T+X | 0 | 1 | Compares develop against explicitly fetched `published-results`. |
 | `comment-policy-nightly.yml` | `scan` | T | 0 | 1 | Runs `scripts/run_comment_policy.py --full` which compares HEAD against HEAD. |
-| `nightly-v2.yml` | `drift` | T+X | 0 | 1 | Directional comparison against explicitly fetched `published-results`. |
+| `nightly-v2.yml` | `drift` | T | 0 | 1 | Scans the develop checkout; no extra fetch. |
 | `ci.yml` | `code-test` | T (blocked) | 0 | 1 (after test fix) | Fast tier; blocked by `test_check_corpus_bijection` needing recorded commit object. |
 | `trunk.yml` | `fast` | T (blocked) | 0 | 1 (after test fix) | Fast tier; same dependency as code-test. |
 | `ci.yml` | `medium-collect` | T (blocked) | 0 | 1 (after test fix) | Pytest collection; blocked by `test_ledger_seed` import-time fetch. |

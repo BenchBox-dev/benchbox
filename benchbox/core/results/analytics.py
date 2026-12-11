@@ -24,13 +24,13 @@ from benchbox.core.results.regression_policy import (
     percent_change,
 )
 from benchbox.core.results.tpcdi_audit import is_legacy_tpcdi_bundle
-from benchbox.validation.bundle import COMPANION_SUFFIXES
+from benchbox.validation.bundle import NON_RESULT_SUFFIXES
 
 logger = logging.getLogger(__name__)
 
 
 def _list_result_files(results_dir: Path) -> list[Path]:
-    result_files = [path for path in results_dir.glob("*.json") if not path.name.endswith(COMPANION_SUFFIXES)]
+    result_files = [path for path in results_dir.glob("*.json") if not path.name.endswith(NON_RESULT_SUFFIXES)]
     return sorted(result_files, key=lambda p: p.stat().st_mtime, reverse=True)
 
 

@@ -7,6 +7,7 @@ from typing import Any
 from benchbox.core.tuning.applied_ledger import HARNESS_DEFAULT, PHASE_SESSION
 
 GRACE_HASH_JOIN: Mapping[str, str | int] = {"join_algorithm": "grace_hash", "grace_hash_join_initial_buckets": 8}
+SOURCE_JOIN_ORDER: Mapping[str, str | int] = {"query_plan_optimize_join_order_limit": 0}
 
 
 @dataclass(frozen=True)
@@ -35,10 +36,20 @@ HARNESS_STATEMENT_SETTINGS: tuple[StatementSettingRequirement, ...] = (
     ),
     StatementSettingRequirement(
         benchmark=frozenset({"datavault", "data_vault"}),
-        query_ids=frozenset({"5", "21"}),
+        query_ids=frozenset({"5"}),
+        deployment_mode="server",
+        settings={**GRACE_HASH_JOIN, **SOURCE_JOIN_ORDER},
+        reason=(
+            "Data Vault Q5 needs a spilling join at the server memory rung, and ClickHouse 26.8 join reordering "
+            "turns its 14-way join from about 7 s into 105 s at SF1"
+        ),
+    ),
+    StatementSettingRequirement(
+        benchmark=frozenset({"datavault", "data_vault"}),
+        query_ids=frozenset({"21"}),
         deployment_mode="server",
         settings=GRACE_HASH_JOIN,
-        reason="Data Vault Q5 and Q21 need a spilling join at the server memory rung",
+        reason="Data Vault Q21 needs a spilling join at the server memory rung",
     ),
 )
 
@@ -62,15 +73,19 @@ def required_statement_settings(
     return {}
 
 
-def record_harness_statement_settings(
-    ledger: Any, benchmark_type: str | None, query_id: object, settings: Mapping[str, str | int]
-) -> None:
-    if ledger is None:
+def record_harness_settings(ledger: Any, scope: str, settings: Mapping[str, str | int]) -> None:
+    if ledger is None or not settings:
         return
     rendered = ", ".join(
         f"{name} = {value!r}" if isinstance(value, str) else f"{name} = {value}" for name, value in settings.items()
     )
-    statement = f"{benchmark_type} {query_id} SETTINGS {rendered}"
+    statement = f"{scope} SETTINGS {rendered}"
     if any(entry.statement == statement for entry in ledger.statements):
         return
     ledger.record(statement, PHASE_SESSION, status=HARNESS_DEFAULT, mechanism="harness_required")
+
+
+def record_harness_statement_settings(
+    ledger: Any, benchmark_type: str | None, query_id: object, settings: Mapping[str, str | int]
+) -> None:
+    record_harness_settings(ledger, f"{benchmark_type} {query_id}", settings)

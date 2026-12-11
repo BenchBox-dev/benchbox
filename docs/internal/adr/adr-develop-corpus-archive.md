@@ -1,0 +1,237 @@
+# ADR: Keep the accepted results corpus on `develop`
+
+## Status
+
+Accepted (2026-12-07). The cutover below defines when the decision takes effect.
+Amended (2026-12-10): the reasons for staying in core, the data threat model,
+the data review policy, the extraction trigger and the fork intake freeze below
+replace the earlier review-load rationale and the scheduled-receipt review rule.
+This decision supersedes only the separate accepted archive and corpus authority
+clauses of [the slim corpus branch ADR](adr-published-results-slim-corpus-branch.md)
+and [the independent publication authorities ADR](adr-independent-publication-authorities.md).
+The [history retention decision](adr-published-results-history-retention.md) still applies.
+
+## Context
+
+The attested site-inputs bundle already builds Explorer from `results-data/` at
+an exact `develop` commit. A bundle accepted only on `published-results` does not
+reach that build. Maintaining two accepted trees leaves those contributions
+without a defined path to Explorer and requires mirrors, drift checks and ledger
+reconciliation. Replaying the December seed batch across both proposed layouts
+produced the same 481 results.
+
+### Why the corpus stays in core
+
+The original rationale said a separate repository would not reduce review load.
+That held the review policy fixed and was wrong as stated: a repository without
+a model-review gate does reduce review load. Review load is a policy question,
+answered under "Data review policy" below. The reasons the corpus belongs with
+the code are structural:
+
+- **The corpus is the rule engine's regression fixture.** About 74 test files
+  build paths into the live corpus (score, rule, schema and privacy tests). A
+  separate repository needs a fixture strategy for each, or a cross-repository
+  checkout in required code CI.
+- **Outcome changes land in the commit that causes them.** The
+  [derived outcome rule](adr-corpus-derived-outcome-rule.md) requires that every
+  change to a stored result's class, lane, label or score appears in the
+  committed outcome snapshot diff of the change that causes it, and the site
+  derives nothing. With the corpus elsewhere, a rule change and its effect on
+  data land in two repositories in two phases, or the snapshot is checked
+  against a pinned data revision.
+- **Site deploys check core-commit ancestry.** The site builds only from the
+  attested site-inputs bundle of an exact core commit and checks that commit's
+  ancestry. A data-only change in another repository produces no core commit,
+  hence no CI run, attestation or deploy, unless a pointer bump adds a second
+  pull request for every batch of data.
+- **Language boundary.** The validators and the Explorer data pipeline are
+  Python, and the site repository carries no Python.
+
+Repository weight is not a reason: the corpus is about 42 MB of a 269 MB tree.
+
+### What a separation costs
+
+The earlier slim-branch design vendored the validator beside the data and needed
+mirrors, drift checks and parity checks, which produced a long run of incidents.
+Running the validator from a pinned core commit instead creates version skew.
+Either way the corpus still needs an answer to what independent check data
+bytes receive.
+
+## Decision
+
+`develop:results-data/` is the sole accepted corpus archive and the sole source
+of Explorer result data. The publication ledger binds accepted and withdrawn
+entries to an immutable `develop` commit. Acceptance is distinct from observed
+deployment: a merge accepts the bundle, and a matching live observation proves
+what the site serves. Withdrawal and readmission change presentation, not the
+original acceptance fact. Accepted bytes, including withdrawn results, are
+never purged.
+
+External bundle submissions require manual review and must never auto-merge.
+Validate the exact candidate data with code from the trusted base. Refuse a
+fork that mixes bundles with unrelated files before processing its payload.
+Neither a provenance label nor a validator pass approves a community
+submission. The ordinary hold and required checks still apply.
+
+## Data threat model
+
+Data pull requests need protection from five threats, plus two residual risks
+that the controls reduce but cannot remove. Each is covered by a control that
+does not depend on a model reading the payload.
+
+| Threat | Control |
+|---|---|
+| Unapproved data enters the corpus | Manual review and the merge hold for external submissions; the required `results-data` check and merge rules for maintainer data; mixed code and data pull requests get full review |
+| Malformed data | Schema and integrity validators run by the required `results-data` job; regeneration checks for the inventory, outcome snapshot and ledger seed |
+| Private data (paths, hostnames, credentials) | The whole-corpus privacy invariant in required code CI, applied to every bundle |
+| Data that violates the ranking or admission rule | The derived outcome rule; the outcome snapshot is committed with the change and its diff is reviewed |
+| Falsely labelled origin (hand-made data presented as produced by CI) | The verified `producer` field below |
+| Residual: choosing which dispatch run to publish (running the seed workflow repeatedly and publishing only the favourable run) | The `producer` check proves origin, not selection. Controls: every run is recorded in the workflow history, the pull request description must name the run it publishes, the outcome snapshot diff shows the ranking effect for review, and withdrawal and readmission stay available if a selection is found to be biased |
+| Residual: an agent adding fabricated bundles labelled `manual` under the maintainer's identity | A `manual` label asserts nothing about measurement. Controls: the Explorer states "Submitted by maintainer" rather than implying CI measurement, the schema, integrity and privacy validators still run, the outcome snapshot diff is reviewed, and the added bundles are listed in the pull request metadata review. Closing the gap needs a distinct agent identity, which also gates CODEOWNERS below |
+
+A model reading bundle JSON cannot tell real timings from wrong ones. The
+defects found in the corpus so far, including untuned results labelled tuned,
+leaked private paths, integrity failures and zero-row results, were found by
+validators and audits. In sampled data pull requests, reading the full payload
+produced no upheld finding against bundle bytes, while exceeding reviewer
+capacity and forcing slicing and stand-in approvals.
+
+## Data review policy
+
+The [independent publication authorities ADR](adr-independent-publication-authorities.md)
+already permits data-only submissions a separately defined validation and merge
+policy, provided no data pull request modifies trusted executable code or
+policy. This decision defines it.
+
+- **Metadata-only review.** An add-only pull request that touches only bundle,
+  plan, tuning and manifest files under
+  `results-data/bundles/<benchmark>/<platform>/<scale>/`, for any benchmark and
+  any producer, is reviewed on its metadata and description. The payload is
+  attested by the required `results-data` job and is not read by the model. The
+  review is dispatched again when that job succeeds on the exact head, so the
+  verdict never depends on job timing.
+- **Verified provenance.** The sidecar manifest of every new addition carries a
+  required `producer` field, `ci` or `manual`. `result_source` (`internal`,
+  `community`, `vendor`) is unchanged and describes who submitted, not how the
+  bytes were made. A bundle claiming `producer: ci` must match a
+  `seed-corpus.yml` run on `develop`, from a schedule or a dispatch and on any
+  attempt, or `results-data` fails; a false claim of CI origin cannot merge.
+  `manual` needs no proof and merges under the same metadata-only review. The
+  seed workflow stamps `ci`; a manifest written any other way records `manual`.
+  Dispatches run the same workflow file at the same commit as the schedule, so
+  they prove origin equally.
+- **Explorer wording.** Each result's detail page shows one origin label, chosen
+  in this order: when `producer` is absent, "Origin not recorded", whatever
+  `result_source` says; otherwise `producer: ci` shows "Produced by CI";
+  `result_source: internal` with `producer: manual` shows "Submitted by
+  maintainer"; `community` shows "Community submission"; `vendor` shows
+  "Vendor submission".
+- **Read model.** Explorer read model 25 adds a `result_producer` table with one
+  row per published result, `producer` being `ci`, `manual` or `not_recorded`
+  (absent, unrecognised or unreadable). Duplicate result IDs whose manifests
+  record different producers fail the build. Version 25 is selectable and the
+  default stays 24, so the site-inputs bundle schema and its adjacent-major
+  support are unchanged; the default moves to 25 only after the deployed site
+  reads the table.
+- **Existing bundles.** Bundles accepted before `producer` existed have no
+  value and show "Origin not recorded". They are not rewritten and no origin is
+  inferred for them.
+- **Full review** remains for modified or deleted bundles, `.override.json`
+  files, `vendor/` bundles, mixed code and data pull requests, and fork pull
+  requests. The 200-added-file limit per pull request stays.
+- **Derived files.** The inventory and ledger seed are proven equal to their
+  regeneration by CI and are attested rather than read. The compliance outcome
+  snapshot stays a reviewed path: it is the one part of a data pull request
+  whose meaning a reviewer can judge.
+- **No standing exception for agents.** Agents author pull requests under the
+  maintainer's identity, so provenance is verified rather than asserted: no
+  approval or label by the author counts as proof of origin.
+
+## Extraction trigger
+
+Re-evaluate moving the corpus out of core, using the
+[extraction template](TEMPLATE-results-data-extraction.md), when any one signal
+holds. A monthly scheduled workflow computes and reports the signals; each is
+measured as follows:
+
+| Signal | Threshold | Measurement |
+|---|---|---|
+| External submissions | At least five pull requests a month from forks of the repository for three consecutive calendar months | `gh pr list --state all --search "created:<month>"` filtered to head repositories other than this one; mirror and bot branches do not count |
+| Corpus size | Over 250 MB | `du -sb results-data/` on `develop` |
+| Data merges delay code CI | Median time from CI start to completion of the required checks, for code pull requests, is at least 25% higher in ISO weeks with three or more `results-data/` merges into `develop` than in weeks with none, in two consecutive months, with at least five code pull requests in each group | Actions API: required-check completion time minus workflow creation time per code pull request (head touching no `results-data/` path), grouped by the count of `results-data/` merges into `develop` in that ISO week |
+
+The earlier trigger counted all pull requests into `published-results`, which
+mirror bots satisfy without any contributor demand, so it is withdrawn. A
+re-evaluation is also due if bounded verification of data ever requires
+weakening general code review.
+
+The older [trigger analysis](../../../_project/analysis/results-data-extraction-trigger.md)
+is superseded by this section.
+
+## Answer to the May 2026 objection
+
+The [slim corpus branch decision](adr-published-results-slim-corpus-branch.md)
+rejected keeping the corpus on `develop` because its CI surface is much heavier
+and the corpus needs its own lightweight gate. That objection was correct about
+the cost and wrong about the remedy. The gate it feared did appear: data pull
+requests were read in full by a code-oriented reviewer, sliced to fit and
+approved by stand-ins. The data review policy above is that lightweight gate,
+applied inside core: add-only data gets metadata review, deterministic
+validators and a verified `producer`, while code CI is unchanged. Separating the
+branch instead produced a vendored validator, mirrors and drift checks, which
+cost more than the gate. The extraction trigger measures exactly this objection:
+if data merges make code CI measurably slower, the corpus moves.
+
+## Fork intake
+
+The trusted fork intake workflow is built and proven with a non-publishing
+probe. Development of it is frozen: add no further work to it, and do not let it
+drive the location decision, until real fork submissions arrive. The
+contributor documentation for submitting to `develop` is published now and is
+not part of the freeze. The extraction trigger
+above is the signal that submission volume has become real.
+
+## Rejected options
+
+- **Corpus in the site repository.** It breaks the language boundary, creates a
+  cycle (core would build the bundle from site data while the site reads only
+  that bundle), loses the regression fixture and the same-commit outcome
+  snapshot, and is hard to reverse. It would remove model review only because
+  that repository has none, which core can grant directly through policy.
+- **A new results repository.** It needs a vendored or pinned validator (the
+  recurring cost of the retired slim branch), two-phase rule changes, a bundle
+  schema transition, a new cross-repository write credential, a fixture
+  strategy for the corpus-reading tests, and a pointer bump per data batch for
+  deploys. It still has to decide what check data bytes get. It is justified
+  only if the extraction trigger fires.
+- **CODEOWNERS with required approval.** Agents author pull requests under the
+  maintainer's identity, the author cannot approve their own pull request, and
+  the ruleset requires zero approving reviews. It becomes feasible only when
+  agents have a distinct identity.
+- **Listing `results-data/bundles/**` as inert.** It would also exempt modified
+  and deleted bundles. The add-only validated-additions plan is the right tool.
+
+## Cutover order
+
+1. Enable trusted fork intake on `develop` with the existing merge hold and
+   corpus CI. Prove it with an exact-head, non-publishing fork PR: the validator
+   reads the candidate bundle and reaches parity, heavy code lanes are not
+   needed, and the hold prevents auto-merge. Close the probe unmerged. Separately
+   verify real maintainer results through the attested site build and live site.
+2. Point `benchbox submit` and the current contributor docs at `develop`. There
+   is no compatibility route for older beta CLI instructions and no release
+   prerequisite. Historical version docs remain unchanged.
+3. Reconcile paths, digests and dispositions across immutable accepted snapshots
+   before switching the ledger's source. Preserve accepted and withdrawn data;
+   unresolved differences stop retirement. Migrate the producer, verifier and
+   ledger checks together after the verified provenance label has passed a
+   hosted proof: the next real data pull request, or a `develop` dispatch of the
+   seed workflow, with the scheduled run as the first natural proof.
+4. Stop legacy intake and remove the mirror and drift automation. Keep at least
+   equivalent corpus privacy checks on `develop`. Keep the `published-results`
+   ref and history as an inert archive. Do not delete, rewrite or change hosted
+   protection for that branch as part of the cutover.
+
+[`scripts/site_inputs.py`](../../../scripts/site_inputs.py) keeps taking an exact
+core commit. The [site split](adr-site-repo-split.md) still governs deployment;
+this decision does not change deploy authority, attestation or rollback.

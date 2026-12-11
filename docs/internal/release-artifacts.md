@@ -179,8 +179,8 @@ part of the normal path.
 - **Install matrix.** All twelve Python 3.11–3.14 installation and smoke cells
   across Linux/macOS/Windows pass against the admitted wheel.
 - **UAT evidence check.** Continuous UAT on `develop`, run by
-  `.github/workflows/trunk-uat.yml` nightly at 02:00 UTC and skipped when nothing
-  relevant changed, produces the evidence. A release reuses the newest
+  `.github/workflows/trunk-uat.yml` twice weekly on Monday and Thursday at
+  17:00 UTC and skipped when nothing relevant changed, produces the evidence. A release reuses the newest
   qualifying trunk UAT run or, for a final tag, the UAT run of its newest release
   candidate, and re-verifies that evidence against the admitted distribution
   instead of trusting it (see "Gates", step 3).

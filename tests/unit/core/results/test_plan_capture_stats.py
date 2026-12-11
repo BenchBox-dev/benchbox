@@ -57,3 +57,32 @@ def test_compute_plan_capture_stats_capture_disabled() -> None:
     assert plans_captured == 1
     assert failures == 0
     assert errors == []
+
+
+def test_compute_plan_capture_stats_skips_rows_without_a_plannable_statement() -> None:
+    query_results = [
+        {
+            "query_id": "TDI_HISTORICAL",
+            "status": "SUCCESS",
+            "run_type": "measurement",
+            "plan_capture_not_applicable": True,
+        },
+        {"query_id": "Q2", "status": "SUCCESS", "run_type": "measurement"},
+    ]
+
+    plans_captured, failures, errors = compute_plan_capture_stats(query_results, capture_plans=True)
+
+    assert plans_captured == 0
+    assert failures == 1
+    assert [error["query_id"] for error in errors] == ["Q2"]
+
+
+def test_tpcdi_power_rows_are_exempt_from_plan_capture_failures() -> None:
+    from benchbox.core.tpcdi.platform_power import timed_row
+
+    phase = type("Phase", (), {"completed_mono": 1.0, "rows": 5})()
+    rows = [timed_row(name, phase, phase, index, {}) for index, name in enumerate(("A", "B", "C"), 1)]
+
+    plans_captured, failures, errors = compute_plan_capture_stats(rows, capture_plans=True)
+
+    assert (plans_captured, failures, errors) == (0, 0, [])

@@ -110,6 +110,48 @@ def test_the_query_loop_stops_before_the_next_query_and_keeps_the_finished_ones(
     assert deadline.partial_query_results is results
 
 
+def test_a_timed_out_run_of_a_platform_with_server_timing_exports_its_partial_result(clock, tmp_path) -> None:
+    import json
+
+    from benchbox.cli.output import ResultExporter
+    from benchbox.core import run_service
+    from benchbox.core.schemas import BenchmarkConfig
+
+    adapter = MockPlatformAdapter()
+    adapter.timing_method = 2
+    adapter.platform_timing_source = "system.query_log"
+
+    def timed_query(_benchmark: Any, _connection: Any, query_id: Any, _sql: str, **_kwargs: Any) -> dict[str, Any]:
+        clock.now += 6
+        return {
+            "query_id": str(query_id),
+            "status": "SUCCESS",
+            "execution_time_seconds": 6.0,
+            "rows_returned": 1,
+            "request_count": 1,
+            "result_bytes": 8,
+            "platform_timing": {"status": "valid", "platform_ms": 5000.0},
+        }
+
+    adapter._execute_single_query = timed_query
+    deadline = RunDeadline(10)
+
+    with active_run_deadline(deadline):
+        deadline.enter_phase("execute")
+        adapter._execute_all_queries(_benchmark(), Mock(), {"benchmark_name": "tpch"})
+
+    config = BenchmarkConfig(name="tpch", display_name="TPC-H", scale_factor=1.0)
+    result = run_service.build_timed_out_result(config, SimpleNamespace(type="clickhouse-server"), deadline)
+    exporter = ResultExporter(anonymize=False)
+    exporter.output_dir = tmp_path
+    exported = exporter.export_result(result, ["json"])
+    bundle = json.loads(Path(str(exported["json"])).read_text(encoding="utf-8"))
+
+    assert bundle["summary"]["validation"] == "timed_out"
+    assert bundle["run"]["platform_timing"]["source"] == "system.query_log"
+    assert [query["platform_timing"]["platform_ms"] for query in bundle["queries"]] == [5000.0, 5000.0]
+
+
 def test_the_query_loop_is_unchanged_without_a_deadline() -> None:
     events: list[str] = []
     results = _adapter_recording(events)._execute_all_queries(_benchmark(), Mock(), {"benchmark_name": "tpch"})

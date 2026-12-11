@@ -56,6 +56,7 @@ tests/unit/core/flightdata/test_dataframe_queries.py
 tests/unit/core/joinorder/test_dataframe_query_capabilities.py
 tests/unit/core/results/test_bundle_json_schema.py
 tests/unit/core/results/test_query_execution_contract.py
+tests/unit/core/results/test_tpcdi_evidence_rule.py
 tests/unit/core/results/test_tpcdi_withdrawal_history.py
 tests/unit/core/test_gateway_capability.py
 tests/unit/core/test_generation_limits_removed.py
@@ -115,6 +116,7 @@ tests/unit/scripts/test_dev_loop_pr_metrics.py
 tests/unit/scripts/test_export_docs_data.py
 tests/unit/scripts/test_fast_tier_calibration_plugin.py
 tests/unit/scripts/test_generate_changelog_entry.py
+tests/unit/scripts/test_gh_wait_make.py
 tests/unit/scripts/test_green_unmerged_sweep.py
 tests/unit/scripts/test_heavy_run_events.py
 tests/unit/scripts/test_heavy_tier_needed.py
@@ -187,7 +189,6 @@ tests/unit/test_self_binding_detector.py
 tests/unit/test_session_isolation.py
 tests/unit/test_sqlglot_generator_nightly_contract.py
 tests/unit/test_standardized_test_commands.py
-tests/unit/test_sync_results_workflow.py
 tests/unit/test_vm_admission_sizing.py
 tests/unit/test_worktree_identity.py
 tests/unit/test_xdist_safety.py
@@ -198,7 +199,6 @@ tests/unit/utils/test_process_group_term_ignoring_children.py
 tests/unit/utils/test_run_deadline.py
 tests/unit/utils/test_vm_footprint_breach.py
 tests/unit/workflows/test_ci_maintenance_base.py
-tests/unit/workflows/test_nightly_t3_durations.py
 tests/unit/workflows/test_nightly_t3_report_lifecycle.py
 tests/unit/workflows/test_nightly_t3_workflow.py
 tests/unit/workflows/test_nightly_throughput_uat_contract.py
@@ -212,6 +212,7 @@ tests/unit/workflows/test_trunk_coverage_workflow.py
 tests/unit/workflows/test_trunk_workflow.py
 tests/unit/workflows/test_validate_submission_changed_bundles.py
 tests/unit/workflows/test_validate_submission_corpus_allowlist.py
+tests/unit/workflows/test_validate_submission_git_errors.py
 tests/unit/workflows/test_validate_submission_merge_base.py
 tests/unit/workflows/test_workflow_expression_contexts.py
 tests/validation/test_qgen_integration.py

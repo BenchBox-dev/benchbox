@@ -14,10 +14,8 @@ Brief description of the changes in this PR (the *what* and *why*).
 
 ## Testing
 
-`make pr-open` appends the generated "Preflight receipt" section (commands, exit
-codes, test counts, any allowlisted environment-only failure) from
-`make pr-preflight`; do not write it by hand. Add here only verification the
-receipt does not cover (targeted `pytest`, manual smoke).
+Name any verification that `make pr-preflight` and CI do not already cover (a
+targeted `pytest` run, a manual smoke test). Do not paste preflight output here.
 
 ## SQL Execution Evidence
 

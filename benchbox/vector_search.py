@@ -17,6 +17,7 @@ class VectorSearch(BaseBenchmark):
         output_dir: Optional[Union[str, Path]] = None,
         *,
         dimensions: int = 128,
+        datagen_backend: Optional[str] = None,
         **kwargs: Any,
     ) -> None:
         super().__init__(scale_factor=scale_factor, output_dir=output_dir, **kwargs)
@@ -25,6 +26,7 @@ class VectorSearch(BaseBenchmark):
             scale_factor,
             output_dir,
             dimensions=dimensions,
+            datagen_backend=datagen_backend,
             **kwargs,
         )
 
@@ -33,7 +35,7 @@ class VectorSearch(BaseBenchmark):
         tables: Optional[list[str]] = None,
         output_format: str = "memory",
     ) -> dict[str, Any]:
-        return self._impl.data_generator.generate_data(tables)
+        return self._impl.generate_data(tables)
 
     def get_query(
         self,

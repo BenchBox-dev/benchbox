@@ -54,7 +54,7 @@ def test_get_platform_config_preserves_explicit_memory_limit(memory_limit: objec
     produced = get_platform_config(config, system_profile)
 
     assert produced["memory_limit"] == memory_limit
-    assert produced["thread_limit"] == 8
+    assert "thread_limit" not in produced
 
 
 def test_get_platform_config_top_level_memory_limit_wins_over_nested_option() -> None:
@@ -96,3 +96,39 @@ def test_get_platform_config_keeps_the_profile_memory_limit_under_a_small_heavy_
     produced = get_platform_config(config, SimpleNamespace(memory_total_gb=16.0, cpu_cores_logical=10))
 
     assert produced["memory_limit"] == "12GB"
+
+
+def test_get_platform_config_injects_no_defaults_for_adapters_that_do_not_consume_them() -> None:
+    config = DatabaseConfig(type="polars", name="Polars")
+
+    produced = get_platform_config(config, SimpleNamespace(memory_total_gb=16.0, cpu_cores_logical=10))
+
+    assert "thread_limit" not in produced
+    assert "memory_limit" not in produced
+
+
+def test_get_platform_config_still_injects_both_defaults_for_duckdb() -> None:
+    config = DatabaseConfig(type="duckdb", name="DuckDB")
+
+    produced = get_platform_config(config, SimpleNamespace(memory_total_gb=16.0, cpu_cores_logical=10))
+
+    assert produced["memory_limit"] == "12GB"
+    assert produced["thread_limit"] == 8
+
+
+def test_get_platform_config_ducklake_gets_memory_default_but_no_thread_default() -> None:
+    config = DatabaseConfig(type="ducklake", name="DuckLake")
+
+    produced = get_platform_config(config, SimpleNamespace(memory_total_gb=16.0, cpu_cores_logical=10))
+
+    assert produced["memory_limit"] == "12GB"
+    assert "thread_limit" not in produced
+
+
+def test_get_platform_config_keeps_explicit_thread_limit_for_non_consuming_adapter() -> None:
+    config = DatabaseConfig(type="polars", name="Polars", options={"thread_limit": 3})
+
+    produced = get_platform_config(config, SimpleNamespace(memory_total_gb=16.0, cpu_cores_logical=10))
+
+    assert produced["options"]["thread_limit"] == 3
+    assert "thread_limit" not in produced

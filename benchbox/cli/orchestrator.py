@@ -183,6 +183,11 @@ class BenchmarkOrchestrator:
         )
         if run_benchmark_name and run_benchmark_name != benchmark_name:
             platform_config["run_benchmark_name"] = run_benchmark_name
+        if self.custom_output_dir:
+            from benchbox.utils.cloud_storage import is_cloud_path
+
+            if not is_cloud_path(self.custom_output_dir):
+                platform_config.setdefault("output_dir", self.custom_output_dir)
         return platform_config
 
     def _create_benchmark_instance(self, config: BenchmarkConfig, system_profile):

@@ -18,8 +18,12 @@ from benchbox.utils.printing import emit
 from benchbox.utils.sql_parsing import find_matching_parenthesis
 
 from .merge_settle import wait_for_merges_to_settle
-from .query_rewrites import rewrite_query_for_clickhouse
-from .statement_settings import record_harness_statement_settings, required_statement_settings
+from .query_rewrites import SESSION_SETTINGS, rewrite_query_for_clickhouse
+from .statement_settings import (
+    record_harness_settings,
+    record_harness_statement_settings,
+    required_statement_settings,
+)
 from .statements import prepare_clickhouse_statements
 
 if TYPE_CHECKING:
@@ -570,6 +574,9 @@ class ClickHouseWorkloadMixin:
             self._settle_background_merges(connection)
         return table_stats, loading_time, None
 
+    def record_load_settings(self, insert_format: str, settings: dict[str, Any]) -> None:
+        record_harness_settings(getattr(self, "_applied_tuning_ledger", None), f"load {insert_format}", settings)
+
     def build_merge_settle_phase(self) -> Any:
         from benchbox.core.results.models import MergeSettlePhase
 
@@ -736,6 +743,7 @@ class ClickHouseWorkloadMixin:
         start_time = mono_time()
 
         try:
+            record_harness_settings(getattr(self, "_applied_tuning_ledger", None), "every query", SESSION_SETTINGS)
             additional_settings = required_statement_settings(benchmark_type, query_id, self.deployment_mode)
             if additional_settings:
                 record_harness_statement_settings(

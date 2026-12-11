@@ -9,7 +9,6 @@ REMOTE_REF = "origin/develop"
 WATCHED_PATHS = (
     ".claude/settings.json",
     ".codex/hooks.json",
-    ".gemini/settings.json",
     ".omp/hooks",
     ".omp/extensions",
     ".mcp.json",

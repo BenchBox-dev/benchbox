@@ -19,6 +19,7 @@ STREAMS = 2
 class _Host:
     supports_dataframe_throughput = True
     platform_name = "fake"
+    _plan_capture_phase_scope = BenchmarkExecutionMixin._plan_capture_phase_scope
 
     def __init__(self) -> None:
         self.power_runs: list[Any] = []

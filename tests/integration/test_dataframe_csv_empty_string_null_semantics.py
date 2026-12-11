@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import contextlib
 import math
+import os
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
@@ -160,7 +162,9 @@ def _adapter_context(case: _AdapterCase) -> Any:
 @pytest.fixture(params=_ADAPTER_CASES, ids=lambda case: case.id)
 def csv_adapter(request: pytest.FixtureRequest) -> Any:
     if request.param.id == "pyspark":
+        request.getfixturevalue("spark_runtime_environment")
         request.getfixturevalue("pyspark_test_environment")
+        os.environ.setdefault("PYSPARK_PYTHON", sys.executable)
     with _adapter_context(request.param) as adapter:
         yield adapter
 

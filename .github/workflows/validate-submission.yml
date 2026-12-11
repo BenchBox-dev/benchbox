@@ -3,7 +3,7 @@ name: Validate Submission
 on:
   pull_request_target:
     branches:
-      - published-results
+      - develop
     paths:
       - "results-data/bundles/**"
       - "results-data/corpus/**"
@@ -17,6 +17,7 @@ jobs:
   validate:
     name: Validate result bundles
     runs-on: ubuntu-latest
+    if: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
 
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -67,15 +68,29 @@ jobs:
           rm -f "$CORPUS_CHANGED_PATHS_FILE" "$CORPUS_CHANGED_PATHS_FILE.tmp" "$CORPUS_SUBTREE_PATHS_FILE"
           echo "Cleaned $CORPUS_CHANGED_PATHS_FILE and $CORPUS_SUBTREE_PATHS_FILE"
 
+      - name: Refuse fork submissions that change files outside results data
+        run: |
+          set -euo pipefail
+          CHANGED_NAMES=$(mktemp)
+          git diff --no-renames --name-only -z "$BASE_SHA...$MERGE_SHA" > "$CHANGED_NAMES"
+          if LC_ALL=C grep -qaz '[[:cntrl:]]' "$CHANGED_NAMES"; then
+            echo "::error::A changed path contains a control character"
+            exit 1
+          fi
+          OUTSIDE=$(tr '\0' '\n' < "$CHANGED_NAMES" | { grep -v -E '^(results-data/bundles/.+|results-data/corpus-inventory\.json)?$' || true; })
+          if [ -n "$OUTSIDE" ]; then
+            echo "::error::A fork submission to develop may change only results-data/bundles/ and results-data/corpus-inventory.json. Other changed paths:"
+            printf '%s\n' "$OUTSIDE"
+            exit 1
+          fi
+          echo "Only result data changed - proceeding."
+
       - name: Reject validator or workflow changes in a submission PR
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           MERGE_SHA: ${{ env.MERGE_SHA }}
-          IS_FORK: ${{ github.event.pull_request.head.repo.fork }}
-          BASE_REF: ${{ github.event.pull_request.base.ref }}
-          HEAD_REF: ${{ github.head_ref }}
-          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
+          set -euo pipefail
           CHANGED_GUARD=$(git diff --name-only "$BASE_SHA...${MERGE_SHA:-HEAD}" -- \
             scripts/validate_submission.py \
             scripts/publication/validator_parity.py \
@@ -91,24 +106,12 @@ jobs:
             benchbox/core/results/timing_fields.py \
             results-data/validate_corpus.py \
             scripts/generate_corpus_inventory.py \
-            .github/workflows/validate-submission.yml \
-            || true)
+            .github/workflows/validate-submission.yml)
           if [ -n "$CHANGED_GUARD" ]; then
-            TRUSTED_MIRROR="false"
-            if [ "$BASE_REF" = "published-results" ] && [ "$IS_FORK" = "false" ] && [ "$PR_AUTHOR" = "github-actions[bot]" ]; then
-              case "$HEAD_REF" in
-                auto/results-mirror-*) TRUSTED_MIRROR="true" ;;
-              esac
-            fi
-            if [ "$TRUSTED_MIRROR" = "true" ]; then
-              echo "Trusted bot-created same-repo mirror PR ($HEAD_REF) validator/workflow mirror - allowed:"
-              printf '%s\n' "$CHANGED_GUARD"
-            else
-              echo "::error::This submission PR modifies validator/workflow files, which is not allowed:"
-              printf '%s\n' "$CHANGED_GUARD"
-              echo "Revert these files and open a separate develop PR for validator/workflow changes."
-              exit 1
-            fi
+            echo "::error::This submission PR modifies validator/workflow files, which is not allowed:"
+            printf '%s\n' "$CHANGED_GUARD"
+            echo "Revert these files and open a separate develop PR for validator/workflow changes."
+            exit 1
           else
             echo "No validator/workflow files changed - proceeding."
           fi
@@ -118,33 +121,20 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           MERGE_SHA: ${{ env.MERGE_SHA }}
           AUTHOR_ASSOCIATION: ${{ github.event.pull_request.author_association }}
-          IS_FORK: ${{ github.event.pull_request.head.repo.fork }}
-          BASE_REF: ${{ github.event.pull_request.base.ref }}
-          HEAD_REF: ${{ github.head_ref }}
-          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
+          set -euo pipefail
           VENDOR_CHANGES=$(git diff --name-only "$BASE_SHA...${MERGE_SHA:-HEAD}" -- \
-            'results-data/bundles/vendor/**' || true)
+            'results-data/bundles/vendor/**')
           if [ -n "$VENDOR_CHANGES" ]; then
-            TRUSTED_MIRROR="false"
-            if [ "$BASE_REF" = "published-results" ] && [ "$IS_FORK" = "false" ] && [ "$PR_AUTHOR" = "github-actions[bot]" ]; then
-              case "$HEAD_REF" in
-                auto/results-mirror-*) TRUSTED_MIRROR="true" ;;
-              esac
-            fi
             case "$AUTHOR_ASSOCIATION" in
               OWNER | MEMBER | COLLABORATOR)
                 echo "Maintainer ($AUTHOR_ASSOCIATION) vendor/ addition - allowed."
                 ;;
               *)
-                if [ "$TRUSTED_MIRROR" = "true" ]; then
-                  echo "Trusted bot-created same-repo mirror PR ($HEAD_REF) vendor/ addition - allowed."
-                else
-                  echo "::error::This PR adds or modifies files under results-data/bundles/vendor/, which grants the ranking-eligible vendor-supplied label. Only maintainers may do this:"
-                  printf '%s\n' "$VENDOR_CHANGES"
-                  echo "Community submissions belong in results-data/bundles/ (not vendor/). Author association: ${AUTHOR_ASSOCIATION}."
-                  exit 1
-                fi
+                echo "::error::This PR adds or modifies files under results-data/bundles/vendor/, which grants the ranking-eligible vendor-supplied label. Only maintainers may do this:"
+                printf '%s\n' "$VENDOR_CHANGES"
+                echo "Community submissions belong in results-data/bundles/ (not vendor/). Author association: ${AUTHOR_ASSOCIATION}."
+                exit 1
                 ;;
             esac
           fi
@@ -172,8 +162,8 @@ jobs:
           EFFECTIVE_BASE="$BASE_SHA"
           rm -f "$CORPUS_CHANGED_PATHS_FILE.tmp"
           TMP="$CORPUS_CHANGED_PATHS_FILE.tmp"
-          CHANGED_BUNDLES_CORPUS=$(git diff --no-renames --name-only --diff-filter=ACMRD "$EFFECTIVE_BASE...$EFFECTIVE_MERGE" -- 'results-data/bundles/**' || true)
-          CHANGED_CORPUS_SUBTREE=$(git diff --no-renames --name-only --diff-filter=ACMRD "$EFFECTIVE_BASE...$EFFECTIVE_MERGE" -- 'results-data/corpus/**' || true)
+          CHANGED_BUNDLES_CORPUS=$(git diff --no-renames --name-only -z "$EFFECTIVE_BASE...$EFFECTIVE_MERGE" -- 'results-data/bundles/**' | tr '\0' '\n')
+          CHANGED_CORPUS_SUBTREE=$(git diff --no-renames --name-only -z "$EFFECTIVE_BASE...$EFFECTIVE_MERGE" -- 'results-data/corpus/**' | tr '\0' '\n')
           CHANGED_CORPUS=$(printf '%s\n%s\n' "$CHANGED_BUNDLES_CORPUS" "$CHANGED_CORPUS_SUBTREE" | sed '/^$/d' | sort -u || true)
           if [ -z "$CHANGED_CORPUS" ]; then
             : > "$TMP"
@@ -188,8 +178,30 @@ jobs:
           else
             echo "(empty - no corpus changes)"
           fi
-          test -f "$CORPUS_CHANGED_PATHS_FILE"
-          uv run -- python scripts/validate_submission.py --corpus-changed-paths "$CORPUS_CHANGED_PATHS_FILE"
+
+      - name: Reject disallowed corpus paths
+        id: corpus-allowlist
+        run: |
+          set -euo pipefail
+          : "${BASE_SHA:?BASE_SHA required}"
+          : "${MERGE_SHA:?MERGE_SHA required}"
+          CORPUS_PAYLOAD=$(mktemp -d "$RUNNER_TEMP/corpus-payload.XXXXXX")
+          export CORPUS_PAYLOAD
+          echo "CORPUS_PAYLOAD=$CORPUS_PAYLOAD" >> "$GITHUB_ENV"
+          GIT_INDEX_FILE="$CORPUS_PAYLOAD.index" git --work-tree="$CORPUS_PAYLOAD" checkout "$MERGE_SHA" -- results-data/bundles results-data/corpus-inventory.json
+          test -d "$CORPUS_PAYLOAD/results-data/bundles" && test ! -L "$CORPUS_PAYLOAD/results-data/bundles" || exit 1
+          LIVE_PATHS="$CORPUS_PAYLOAD.live"
+          DELETED_PATHS="$CORPUS_PAYLOAD.deleted"
+          git diff --no-renames --name-only -z "$BASE_SHA...$MERGE_SHA" -- 'results-data/bundles/**' 'results-data/corpus/**' > "$CORPUS_PAYLOAD.names"
+          if LC_ALL=C grep -qaz '[[:cntrl:]]' "$CORPUS_PAYLOAD.names"; then
+            echo "::error::A changed corpus path contains a control character"
+            exit 1
+          fi
+          git diff --no-renames --name-only -z --diff-filter=d "$BASE_SHA...$MERGE_SHA" -- 'results-data/bundles/**' | tr '\0' '\n' > "$LIVE_PATHS"
+          git diff --no-renames --name-only -z --diff-filter=D "$BASE_SHA...$MERGE_SHA" -- 'results-data/bundles/**' | tr '\0' '\n' > "$DELETED_PATHS"
+          uv run -- python -I -c 'import os, runpy, sys; script = os.path.abspath(sys.argv.pop(1)); os.chdir(os.environ["CORPUS_PAYLOAD"]); runpy.run_path(script, run_name="__main__")' \
+            scripts/validate_submission.py --corpus-changed-paths "$LIVE_PATHS"
+          uv run -- python scripts/validate_submission.py --corpus-changed-paths "$DELETED_PATHS"
 
       - name: Find changed bundles
         id: changed
@@ -201,7 +213,12 @@ jobs:
           set -euo pipefail
           : "${BASE_SHA:?BASE_SHA required}"
           EFFECTIVE_MERGE="${MERGE_SHA:-HEAD}"
-          CHANGED=$(git diff --no-renames --name-only --diff-filter=ACMR "$BASE_SHA...$EFFECTIVE_MERGE" -- ':(icase,glob)results-data/bundles/*.json' ':(icase,glob)results-data/bundles/**/*.json' \
+          BUNDLE_DIFF=$(git diff --no-renames --name-only --diff-filter=ACMRD "$BASE_SHA...$EFFECTIVE_MERGE" -- ':(icase,glob)results-data/bundles/*.json' ':(icase,glob)results-data/bundles/**/*.json')
+          LIVE_DIFF=$(git diff --no-renames --name-only --diff-filter=ACMR "$BASE_SHA...$EFFECTIVE_MERGE" -- ':(icase,glob)results-data/bundles/*.json' ':(icase,glob)results-data/bundles/**/*.json')
+          DELETED_DIFF_FILE=$(mktemp)
+          git diff --no-renames --name-only -z --diff-filter=D "$BASE_SHA...$EFFECTIVE_MERGE" -- \
+            ':(icase,glob)results-data/bundles/*.json' ':(icase,glob)results-data/bundles/**/*.json' > "$DELETED_DIFF_FILE"
+          CHANGED=$(printf '%s\n' "$LIVE_DIFF" \
             | grep -vi '\.plans\.json$' \
             | grep -vi '\.tuning\.json$' \
             | grep -vi '\.applied\.json$' \
@@ -228,28 +245,25 @@ jobs:
               deleted_dir="${deleted_bundle%/*}"
               deleted_name="${deleted_bundle##*/}"
               expected_manifest_lower=$(printf '%s' "$deleted_dir/submission-manifest.json" | tr 'A-Z' 'a-z')
+              legacy_listing=$(mktemp)
+              git ls-tree -rz --name-only "$EFFECTIVE_MERGE" -- "$deleted_dir" > "$legacy_listing"
               while IFS= read -r -d '' legacy_manifest; do
                 if [ "$(printf '%s' "$legacy_manifest" | tr 'A-Z' 'a-z')" != "$expected_manifest_lower" ]; then
                   continue
                 fi
-                referenced_bundle=$(git cat-file -p "$EFFECTIVE_MERGE:${legacy_manifest}" | python3 -c "import json, sys; data = json.load(sys.stdin); print(data.get('bundle_file', '') if isinstance(data, dict) else '')" 2>/dev/null || true)
+                legacy_manifest_text=$(git cat-file -p "$EFFECTIVE_MERGE:${legacy_manifest}")
+                referenced_bundle=$(printf '%s' "$legacy_manifest_text" | python3 -c "import json, sys; data = json.load(sys.stdin); print(data.get('bundle_file', '') if isinstance(data, dict) else '')" 2>/dev/null || true)
                 if [ "$referenced_bundle" = "$deleted_name" ]; then
                   echo "::error file=${legacy_manifest}::Deleting ${deleted_bundle} also requires deleting its referencing legacy manifest"
                   exit 1
                 fi
-              done < <(git ls-tree -rz --name-only "$EFFECTIVE_MERGE" -- "$deleted_dir" \
-                | grep -zi 'submission-manifest\.json$' || true)
-          done < <(git diff --no-renames --name-only -z --diff-filter=D \
-            "$BASE_SHA...$EFFECTIVE_MERGE" -- \
-            ':(icase,glob)results-data/bundles/*.json' ':(icase,glob)results-data/bundles/**/*.json' \
-            | grep -vizE '\.(manifest|plans|tuning|applied|override)\.json$' \
+              done < <(grep -zi 'submission-manifest\.json$' "$legacy_listing" || true)
+          done < <(grep -vizE '\.(manifest|plans|tuning|applied|override)\.json$' "$DELETED_DIFF_FILE" \
             | grep -viz 'corpus-inventory\.json$' \
             | grep -viz 'submission-manifest\.json$' \
             || true)
 
-          CHANGED_MANIFESTS=$(git diff --no-renames --name-only --diff-filter=ACMRD \
-            "$BASE_SHA...$EFFECTIVE_MERGE" -- \
-            ':(icase,glob)results-data/bundles/*.json' ':(icase,glob)results-data/bundles/**/*.json' \
+          CHANGED_MANIFESTS=$(printf '%s\n' "$BUNDLE_DIFF" \
             | grep -i '\.manifest\.json$' \
             || true)
           if [ -n "$CHANGED_MANIFESTS" ]; then
@@ -264,9 +278,7 @@ jobs:
             done <<< "$CHANGED_MANIFESTS"
           fi
 
-          CHANGED_APPLIED=$(git diff --no-renames --name-only --diff-filter=ACMRD \
-            "$BASE_SHA...$EFFECTIVE_MERGE" -- \
-            ':(icase,glob)results-data/bundles/*.json' ':(icase,glob)results-data/bundles/**/*.json' \
+          CHANGED_APPLIED=$(printf '%s\n' "$BUNDLE_DIFF" \
             | grep -i '\.applied\.json$' \
             || true)
           if [ -n "$CHANGED_APPLIED" ]; then
@@ -281,9 +293,7 @@ jobs:
             done <<< "$CHANGED_APPLIED"
           fi
 
-          CHANGED_COMPANIONS=$(git diff --no-renames --name-only --diff-filter=ACMRD \
-            "$BASE_SHA...$EFFECTIVE_MERGE" -- \
-            ':(icase,glob)results-data/bundles/*.json' ':(icase,glob)results-data/bundles/**/*.json' \
+          CHANGED_COMPANIONS=$(printf '%s\n' "$BUNDLE_DIFF" \
             | grep -iE '\.(plans|tuning|override)\.json$' \
             | grep -ivE '(corpus-inventory|submission-manifest)\.json$' \
             || true)
@@ -327,12 +337,12 @@ jobs:
             while IFS= read -r bundle; do
               dir=$(dirname "$bundle")
               mkdir -p "/tmp/payload/$dir"
-              git show "$EFFECTIVE_MERGE:$bundle" > "/tmp/payload/$bundle" 2>/dev/null || echo "Warning: cannot extract $bundle at $EFFECTIVE_MERGE" >&2
+              git show "$EFFECTIVE_MERGE:$bundle" > "/tmp/payload/$bundle"
               stem="${bundle%.json}"
               for suffix in ".manifest.json" ".applied.json" ".plans.json" ".tuning.json" ".override.json"; do
                 companion="${stem}${suffix}"
                 if git cat-file -e "$EFFECTIVE_MERGE:$companion" 2>/dev/null; then
-                  git show "$EFFECTIVE_MERGE:$companion" > "/tmp/payload/$companion" 2>/dev/null || true
+                  git show "$EFFECTIVE_MERGE:$companion" > "/tmp/payload/$companion"
                 fi
               done
             done <<< "$CHANGED"
@@ -340,57 +350,22 @@ jobs:
             mv /tmp/changed_bundles_payload.txt /tmp/changed_bundles.txt
           fi
 
-      - name: Reject disallowed corpus paths
-        id: corpus-allowlist
-        env:
-          CORPUS_CHANGED_PATHS_FILE: ${{ env.CORPUS_CHANGED_PATHS_FILE }}
-          MERGE_SHA: ${{ env.MERGE_SHA }}
-        run: |
-          set -euo pipefail
-          CORPUS_PATHS="${CORPUS_CHANGED_PATHS_FILE:-/tmp/corpus_changed_paths.txt}"
-          echo "Checking corpus allowlist via $CORPUS_PATHS (MERGE_SHA=$MERGE_SHA)"
-          if [ ! -f "$CORPUS_PATHS" ]; then
-            echo "::error::CORPUS_CHANGED_PATHS_FILE missing at $CORPUS_PATHS - failing closed"
-            exit 1
-          fi
-          uv run -- python scripts/validate_submission.py --corpus-changed-paths "$CORPUS_PATHS"
-
       - name: Validate bundles
         if: steps.changed.outputs.has_bundles == 'true'
         id: validate
         env:
-          IS_FORK: ${{ github.event.pull_request.head.repo.fork }}
-          BASE_REF: ${{ github.event.pull_request.base.ref }}
-          HEAD_REF: ${{ github.head_ref }}
-          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           BASE_SHA: ${{ env.BASE_SHA }}
           MERGE_SHA: ${{ env.MERGE_SHA }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          CORPUS_CHANGED_PATHS_FILE: ${{ env.CORPUS_CHANGED_PATHS_FILE }}
           CORPUS_SUBTREE_PATHS_FILE: ${{ env.CORPUS_SUBTREE_PATHS_FILE }}
         run: |
           set -euo pipefail
-          REQUIRE_MANIFEST="--require-manifest"
-          ALLOW_PARTIAL_VALIDATION=""
-          if [ "${BASE_REF:-}" = "published-results" ] && [ "$IS_FORK" = "false" ] && [ "$PR_AUTHOR" = "github-actions[bot]" ]; then
-            case "$HEAD_REF" in
-              auto/results-mirror-*)
-                REQUIRE_MANIFEST=""
-                ALLOW_PARTIAL_VALIDATION="--allow-partial-validation"
-                ;;
-            esac
-          fi
           _BASE_SHA="${BASE_SHA:-HEAD}"
           _MERGE_SHA="${MERGE_SHA:-HEAD}"
           _HEAD_SHA="${HEAD_SHA:-HEAD}"
-          _CORPUS_FILE="${CORPUS_CHANGED_PATHS_FILE:-/tmp/corpus_changed_paths.txt}"
-          CORPUS_ARG=""
-          if [ -f "$_CORPUS_FILE" ]; then
-            CORPUS_ARG="--corpus-changed-paths $_CORPUS_FILE"
-          fi
-          xargs -d '\n' uv run -- python scripts/validate_submission.py $REQUIRE_MANIFEST $ALLOW_PARTIAL_VALIDATION $CORPUS_ARG --pr-comment /tmp/pr_comment.md < /tmp/changed_bundles.txt \
+          xargs -d '\n' uv run -- python scripts/validate_submission.py --require-manifest --pr-comment /tmp/pr_comment.md < /tmp/changed_bundles.txt \
             | tee /tmp/validation_output.txt
-          uv run -- python scripts/publication/validator_parity.py --base-sha "$_BASE_SHA" --merge-sha "$_MERGE_SHA" --head-sha "$_HEAD_SHA" --corpus-changed-paths "${CORPUS_SUBTREE_PATHS_FILE:-/tmp/corpus_subtree_paths.txt}" $REQUIRE_MANIFEST $ALLOW_PARTIAL_VALIDATION
+          uv run -- python scripts/publication/validator_parity.py --base-sha "$_BASE_SHA" --merge-sha "$_MERGE_SHA" --head-sha "$_HEAD_SHA" --corpus-changed-paths "${CORPUS_SUBTREE_PATHS_FILE:-/tmp/corpus_subtree_paths.txt}" --require-manifest
 
       - name: Check override approvals
         if: steps.validate.outcome == 'success'
@@ -405,10 +380,10 @@ jobs:
           set -euo pipefail
           EFFECTIVE_MERGE="${MERGE_SHA:-HEAD}"
           OVERRIDES=$(git diff --no-renames --name-only --diff-filter=ACMR "$BASE_SHA...$EFFECTIVE_MERGE" -- \
-            ':(icase,glob)results-data/bundles/*.override.json' ':(icase,glob)results-data/bundles/**/*.override.json' \
-            || true)
-          CHANGED_BUNDLES=$(git diff --no-renames --name-only --diff-filter=ACMR "$BASE_SHA...$EFFECTIVE_MERGE" -- \
-            ':(icase,glob)results-data/bundles/*.json' ':(icase,glob)results-data/bundles/**/*.json' \
+            ':(icase,glob)results-data/bundles/*.override.json' ':(icase,glob)results-data/bundles/**/*.override.json')
+          LIVE_BUNDLE_DIFF=$(git diff --no-renames --name-only --diff-filter=ACMR "$BASE_SHA...$EFFECTIVE_MERGE" -- \
+            ':(icase,glob)results-data/bundles/*.json' ':(icase,glob)results-data/bundles/**/*.json')
+          CHANGED_BUNDLES=$(printf '%s\n' "$LIVE_BUNDLE_DIFF" \
             | grep -viE '\.(manifest|plans|tuning|applied|override)\.json$' \
             | grep -vi 'corpus-inventory\.json$' \
             | grep -vi 'submission-manifest\.json$' \
@@ -424,10 +399,6 @@ jobs:
           OVERRIDES=$(printf '%s\n%s' "$OVERRIDES" "$ASSOCIATED" | sed '/^[[:space:]]*$/d' | sort -u)
           if [ -z "$OVERRIDES" ]; then
             echo "No override artifacts changed or associated."
-            exit 0
-          fi
-          if [ "${PR_AUTHOR:-}" = "github-actions[bot]" ]; then
-            echo "Mirror-lane bot PR: overrides advisory, no approval required."
             exit 0
           fi
           failed=0
@@ -462,7 +433,10 @@ jobs:
           if [ -f "$CORPUS_CHANGED_PATHS_FILE" ] && [ -s "$CORPUS_CHANGED_PATHS_FILE" ]; then
             echo "Corpus files changed - running inventory check against MERGE_SHA payload"
           fi
-          uv run -- python scripts/generate_corpus_inventory.py --check
+          inventory="$CORPUS_PAYLOAD/results-data/corpus-inventory.json"
+          test -f "$inventory" && test ! -L "$inventory" || exit 1
+          uv run -- python -I -c 'import os, runpy, sys; script = os.path.abspath(sys.argv.pop(1)); os.chdir(os.environ["CORPUS_PAYLOAD"]); runpy.run_path(script, run_name="__main__")' \
+            scripts/generate_corpus_inventory.py --check
 
       - name: Stage validation comment artifact
         if: steps.changed.outputs.has_bundles == 'true' && always()

@@ -43,10 +43,10 @@ jobs:
       actions: write
       contents: read
       pull-requests: read
-    uses: joeharris76/theseus/.github/workflows/review.yml@5370117135c98c06b88da6764d34aabb439cef39
+    uses: joeharris76/theseus/.github/workflows/review.yml@a70127869fede634e4942d3292038e742f21750b
     with:
       environment: review
-      theseus_ref: 5370117135c98c06b88da6764d34aabb439cef39
+      theseus_ref: a70127869fede634e4942d3292038e742f21750b
       gated_base: "develop,release/*"
       policy_path: .github/review.yml
       tailscale_tag: tag:review-ci
@@ -159,6 +159,11 @@ jobs:
             if [ "$JOB_RESULT" = failure ] || [ "$JOB_RESULT" = cancelled ]; then
               echo "::error::the verdict job ended '$JOB_RESULT'"
               exit 1
+            fi
+            head_repo="$(jq -r '.head.repo.full_name // ""' <<<"$pull")"
+            if [ "$(jq -r --arg repo "$REPO" '(.head.repo.full_name // "" | ascii_downcase) == ($repo | ascii_downcase)' <<<"$pull")" != true ]; then
+              echo "#$pr comes from ${head_repo:-a deleted fork}; a fork's review starts only from a maintainer's /review <head sha> comment, so no verdict run is dispatched."
+              exit 0
             fi
             echo "#$pr targets $base but this run reads the policy of $REF_NAME; $base decides it, so its own verdict run is dispatched for head $head."
             workflow="${WORKFLOW_REF#"$REPO"/.github/workflows/}"

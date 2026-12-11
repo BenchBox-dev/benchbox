@@ -99,6 +99,7 @@ class RunConfig(BaseModel):
     show_query_plans: bool | None = None
     analyze_plans: bool | None = None
     strict_plan_capture: bool = False
+    plan_capture_scope: Optional[str] = None
     normalize_plan_literals: bool = False
     gather_statistics: bool = False
     stats_reset: Optional[bool] = None
@@ -237,6 +238,7 @@ class BenchmarkConfig(BaseModel):
     capture_plans: bool = False
     analyze_plans: bool | None = None
     strict_plan_capture: bool = False
+    plan_capture_scope: Literal["all", "power"] = "all"
     stats_reset: Optional[bool] = None
     stats_per_table_timing: bool = False
     options: dict[str, Any] = Field(default_factory=dict)
@@ -456,6 +458,7 @@ class ExecutionContext(BaseModel):
 
     capture_plans: bool = False
     strict_plan_capture: bool = False
+    plan_capture_scope: Optional[Literal["power"]] = None
 
     non_interactive: bool = False
 
@@ -503,8 +506,12 @@ class ExecutionContext(BaseModel):
 
         if self.query_subset:
             args.extend(["--queries", ",".join(self.query_subset)])
-        if self.strict_plan_capture:
-            args.extend(["--plan-config", "strict:true"])
+        plan_config = [
+            *(["strict:true"] if self.strict_plan_capture else []),
+            *([f"scope:{self.plan_capture_scope}"] if self.plan_capture_scope else []),
+        ]
+        if plan_config:
+            args.extend(["--plan-config", ",".join(plan_config)])
         if self.tuning_mode:
             args.extend(["--tuning", self.tuning_mode])
 

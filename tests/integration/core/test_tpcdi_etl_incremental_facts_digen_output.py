@@ -8,7 +8,7 @@ import pytest
 
 from benchbox.core.tpcdi.audit import AuditOutcome, run_audit
 from benchbox.core.tpcdi.phases import run_historical_load, run_incremental_update, run_initialization
-from tests.integration._tpcdi_digen_outputs import OUTPUTS_ENV, digen_outputs
+from tests.integration._tpcdi_staging_outputs import OUTPUTS_ENV, staging_outputs
 
 pytestmark = [
     pytest.mark.integration,
@@ -19,7 +19,7 @@ pytestmark = [
 
 duckdb = pytest.importorskip("duckdb")
 
-OUTPUTS = digen_outputs()
+OUTPUTS = staging_outputs()
 
 FACT_TABLES = ("DimTrade", "FactWatches", "FactMarketHistory", "FactHoldings", "FactCashBalances")
 DIMENSION_TABLES = ("DimCustomer", "DimAccount", "Prospect")
@@ -104,7 +104,7 @@ def column_names(connection: Any, table: str) -> list[str]:
 @pytest.fixture(scope="module", params=sorted(OUTPUTS) or [None], ids=lambda scale: f"sf{scale}")
 def warehouse(request):
     if request.param is None:
-        pytest.skip(f"{OUTPUTS_ENV} lists no DIGen output")
+        pytest.skip(f"{OUTPUTS_ENV} lists no TPC-DI staging output")
     staging = OUTPUTS[request.param]
     connection = duckdb.connect()
     run_initialization(connection)
@@ -237,7 +237,7 @@ def test_every_incremental_cash_balance_continues_from_the_previous_balance(ware
 @pytest.mark.parametrize("scale", sorted(OUTPUTS) or [None])
 def test_an_update_reads_only_its_own_batch_directory(scale, tmp_path):
     if scale is None:
-        pytest.skip(f"{OUTPUTS_ENV} lists no DIGen output")
+        pytest.skip(f"{OUTPUTS_ENV} lists no TPC-DI staging output")
     staging = tmp_path / "staging"
     staging.mkdir()
     for entry in OUTPUTS[scale].iterdir():

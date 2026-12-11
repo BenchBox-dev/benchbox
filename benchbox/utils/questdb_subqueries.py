@@ -606,7 +606,7 @@ def rewrite_subqueries(expression: exp.Expr) -> exp.Expr:
     expression = _factor_common_conjuncts(expression)
     expression = _single_evaluation_extremum(expression)
     expression = apply_rewrite("not_in_subquery_to_not_exists", expression, QUESTDB, non_null_columns=non_null)
-    expression = apply_rewrite("decorrelate_subqueries", expression, QUESTDB, schema=schema)
+    expression = apply_rewrite("decorrelate_subqueries", expression, QUESTDB, schema=schema, scalar_operands=True)
     expression = _reject_null_correlation_keys(expression)
     expression = _cross_joins_to_inner(expression)
     expression = _lower_conjuncts(expression, "_qx_ne_", _inequality_exists_parts)

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "TPC-DI bundles retain recognized audit roles and the shipped SQL substitution token after anonymization. Publication checks that the role matches the run mode and that the recorded substitution matches the shipped audit SQL. These checks do not attest that the run happened as recorded."
+    }
+  ]
+}

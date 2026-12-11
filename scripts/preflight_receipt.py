@@ -19,7 +19,6 @@ from pathlib import Path
 SCHEMA = 1
 RECEIPT_SCHEMA = 2
 TAIL_LINES = 40
-COMMAND_DISPLAY_LIMIT = 110
 RECEIPT_DIR_ENV = "BENCHBOX_PREFLIGHT_RECEIPT_DIR"
 CHECKOUT_RECEIPT = ".benchbox-preflight-receipt"
 ENTRY_KEYS = frozenset({"step", "test", "reason", "tracker"})
@@ -34,11 +33,6 @@ COUNT = re.compile(r"(\d+) (passed|failed|skipped|deselected|errors?|xfailed|xpa
 FAILED_ID = re.compile(r"^(?:FAILED|ERROR) (?P<id>.+?)(?: - .*)?$")
 UNVERIFIED = re.compile(r"^WARNING: (?P<why>(?:Linux|Theseus install) not verified.*)$")
 THESEUS_SKIP = re.compile(r"^SKIPPED \[(?P<count>\d+)\] \S+: the verified Theseus install is unavailable here")
-BLOCK_BEGIN = "<!-- preflight-receipt: v1 begin tree={tree} -->"
-BLOCK_END = "<!-- preflight-receipt: v1 end -->"
-BLOCK_PATTERN = re.compile(
-    r"<!-- preflight-receipt: v1 begin tree=[0-9a-f]+ -->.*?<!-- preflight-receipt: v1 end -->\n?", re.DOTALL
-)
 
 
 class ReceiptError(Exception):
@@ -204,10 +198,13 @@ def run_step(args: argparse.Namespace) -> int:
         )
     if outcome == "known-failure":
         print(
-            f"preflight-receipt: {args.name} failed only on allowlisted environment-only failures; "
-            "they are listed in the receipt and the PR body",
+            f"preflight-receipt: {args.name} failed only on allowlisted environment-only failures:",
             file=sys.stderr,
         )
+        for entry in known:
+            print(
+                f"preflight-receipt:   {entry['test']}: {entry['reason']} (tracker {entry['tracker']})", file=sys.stderr
+            )
         return 0
     return code
 
@@ -341,60 +338,6 @@ def write_receipt(args: argparse.Namespace) -> int:
     return 0
 
 
-def _clip(text: str, limit: int) -> str:
-    text = " ".join(text.split()).replace("`", "'")
-    return text if len(text) <= limit else text[: limit - 1] + "…"
-
-
-def _step_result(step: dict[str, object]) -> str:
-    counts = step.get("counts")
-    shown = (
-        ", ".join(f"{number} {label}" for label, number in sorted(counts.items())) if isinstance(counts, dict) else ""
-    )
-    outcome = str(step.get("outcome"))
-    label = {"known-failure": "known environment-only failure", "unverified": "not verified"}.get(outcome, outcome)
-    return f"{label}{f' ({shown})' if shown else ''}"
-
-
-def render(receipt: dict[str, object]) -> str:
-    steps = receipt["steps"]
-    assert isinstance(steps, list)
-    lines = [
-        BLOCK_BEGIN.format(tree=receipt["tree"]),
-        "### Preflight receipt",
-        "",
-        f"Tree `{receipt['tree']}`, base `{receipt['base_ref']}` at `{str(receipt['base_sha'])[:12]}`, "
-        f"recorded {receipt['recorded_at']} on {receipt['platform']}. Author-produced evidence; CI is the proof.",
-        "",
-    ]
-    for step in steps:
-        lines.append(
-            f"- `{step['name']}` exit {step['exit_code']}: {_step_result(step)}; "
-            f"`{_clip(str(step['command']), COMMAND_DISPLAY_LIMIT)}`"
-        )
-    known = receipt.get("known_failures") or []
-    if known:
-        lines += ["", "Known environment-only failures (accepted from `.github/preflight-known-failures.json`):"]
-        for entry in known:
-            lines.append(
-                f"- `{entry['step']}` `{entry['test']}`: {_clip(entry['reason'], 160)} (tracker `{entry['tracker']}`)"
-            )
-    unverified = [step for step in steps if step["outcome"] == "unverified"]
-    for step in unverified:
-        warning = next((line for line in step["output_tail"] if UNVERIFIED.match(line.strip())), "")
-        if warning:
-            lines += ["", f"`{step['name']}` was not verified: {_clip(warning.removeprefix('WARNING: '), 200)}"]
-        skipped = step.get("theseus_skipped")
-        if skipped:
-            lines += [
-                "",
-                f"`{step['name']}`: {skipped} tests that need the verified Theseus install were skipped; "
-                "the Theseus group was not run locally (CI runs it).",
-            ]
-    lines.append(BLOCK_END)
-    return "\n".join(lines) + "\n"
-
-
 def _expected_changed_path_steps(receipt: dict[str, object]) -> list[str]:
     module_path = Path(__file__).resolve().parent.parent / "_project" / "scripts" / "preflight_targets.py"
     spec = importlib.util.spec_from_file_location("preflight_targets", module_path)
@@ -508,8 +451,6 @@ def run_verify(args: argparse.Namespace) -> int:
         )
         if args.base_ref:
             check_coverage(receipt, args.base_ref, args.head)
-        if args.summary_out:
-            Path(args.summary_out).write_text(render(receipt), encoding="utf-8")
     except ReceiptError as exc:
         print(f"preflight-receipt: {exc}", file=sys.stderr)
         return 1
@@ -556,7 +497,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     verify.add_argument("--head", default="HEAD")
     verify.add_argument("--allowlist", default="")
     verify.add_argument("--receipt-dir", default="")
-    verify.add_argument("--summary-out", default="")
     verify.add_argument("--base-ref", default="")
     args = parser.parse_args(argv)
     if args.action == "begin":

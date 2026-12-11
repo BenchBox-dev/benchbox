@@ -1,0 +1,366 @@
+{
+ "amplab@0.01": {
+  "files": {
+   "documents": "documents.tbl",
+   "rankings": "rankings.tbl",
+   "uservisits": "uservisits.tbl"
+  },
+  "parquet": {
+   "documents": "aebdc90641a5849b58d5313bfb6b64b5d7e61e35acb6f9c125276024075ad2b7",
+   "rankings": "96e59c87c8ca7aa743dbc8276d3d5e2549f4442e695980f5f51fb70044725f47",
+   "uservisits": "f051f7fe2af92e4ec294cd603dd7288db3ede169f98e4fc97d30bbd234067674"
+  },
+  "rows": {
+   "documents": 1250,
+   "rankings": 2500,
+   "uservisits": 25000
+  },
+  "tbl": {
+   "documents": "0e9c6a1270752829fd9e0a999c1cb03599094a532e8351e656112b5d638a2a3b",
+   "rankings": "d6e1837d3089e68d82a8b070ac3c8d6b3a84d4191bd3eb23c27db11875847f05",
+   "uservisits": "81cff07b2a926cd65feff773f2ed241b2971a53ea30a49cec7f6c5d595684607"
+  }
+ },
+ "amplab@0.1": {
+  "files": {
+   "documents": "documents.tbl",
+   "rankings": "rankings.tbl",
+   "uservisits": "uservisits.tbl"
+  },
+  "parquet": {
+   "documents": "fdb0564bb49120ef14faeeb8111337914865711b2a50f1f23b1944df5d51c43f",
+   "rankings": "54987b929a7614644ae820e20230f55562907d53d1e4c39b5a99dc4cee068810",
+   "uservisits": "31d103ab90be8453dded2c4a2b8f55b26500840bf0f92055cedf5272e689982f"
+  },
+  "rows": {
+   "documents": 12500,
+   "rankings": 25000,
+   "uservisits": 250000
+  },
+  "tbl": {
+   "documents": "bb983f07a7f6175822bcf132f6e68cb332f74dd2e3263a2d6182ad2d78e48697",
+   "rankings": "8ea5d56756bb8ca055df55a0e6a7aa50dd093e3dd0fa310958d29bfbb5bb888a",
+   "uservisits": "1decf70b642dc25dde01a0ca6710aafe1036cc6e6b1858bcb4ae53b3fceea3f9"
+  }
+ },
+ "clickbench@0.01": {
+  "files": {
+   "hits": "hits.csv"
+  },
+  "parquet": {
+   "hits": "f1539303d70458fae2280a6c7ac243ad193b89ec48bc557b3b7f70a8b5a07c71"
+  },
+  "rows": {
+   "hits": 10000
+  },
+  "tbl": {
+   "hits": "7de1504ae8ca4b6090c6949063daf53ccc9952d9e425e81621c14465fcaf60f9"
+  }
+ },
+ "clickbench@0.1": {
+  "files": {
+   "hits": "hits.csv"
+  },
+  "parquet": {
+   "hits": "6a6708dd44760eb243a5ec67b69b18de765fa1079eeb5f2ca92e2a8681fe75c1"
+  },
+  "rows": {
+   "hits": 100000
+  },
+  "tbl": {
+   "hits": "434f88df3863a307bcb385be337055f415127c8c3d2cf57db46885efe0578d55"
+  }
+ },
+ "coffeeshop@0.01": {
+  "files": {
+   "dim_locations": "dim_locations.csv",
+   "dim_products": "dim_products.csv",
+   "order_lines": "order_lines.csv"
+  },
+  "parquet": {
+   "dim_locations": "345d746dd5ae2f5a960ad5e745dfb5bde91fb3f477bd4b3299ca6c15b10825b8",
+   "dim_products": "d50dcbbb27fdd6b0927ecf7f9e23330088321faac5ceb21e988047af20ea625d",
+   "order_lines": "6e9518ab8bfdb26a4a73f752d06e658a36821a901fcb10d063b68046cd5b434a"
+  },
+  "rows": {
+   "dim_locations": 1000,
+   "dim_products": 26,
+   "order_lines": 132600
+  },
+  "tbl": {
+   "dim_locations": "cdb5455eca01548c652d59d79d94976d994a0b96e815f8f010d7400193a716db",
+   "dim_products": "f64029caeaefc4ca17a06328181db588b73dee2ea355f1df62ac8c33c90f13b1",
+   "order_lines": "70a25adc9beb0ab31b64c6e185d7ae9f807287f2a4e9d72a9f9d7ff72bde015e"
+  }
+ },
+ "coffeeshop@0.1": {
+  "files": {
+   "dim_locations": "dim_locations.csv",
+   "dim_products": "dim_products.csv",
+   "order_lines": "order_lines.csv"
+  },
+  "parquet": {
+   "dim_locations": "345d746dd5ae2f5a960ad5e745dfb5bde91fb3f477bd4b3299ca6c15b10825b8",
+   "dim_products": "d50dcbbb27fdd6b0927ecf7f9e23330088321faac5ceb21e988047af20ea625d",
+   "order_lines": "3df313f507cbc5f1b04e4d8e4637605990ac8cf05aed0df79a72c07cbbf775cd"
+  },
+  "rows": {
+   "dim_locations": 1000,
+   "dim_products": 26,
+   "order_lines": 1326000
+  },
+  "tbl": {
+   "dim_locations": "cdb5455eca01548c652d59d79d94976d994a0b96e815f8f010d7400193a716db",
+   "dim_products": "f64029caeaefc4ca17a06328181db588b73dee2ea355f1df62ac8c33c90f13b1",
+   "order_lines": "9641df3db633d4880f7eedfcd2d8057aee65bd54c33bdfe811db0c1ddcf8a61d"
+  }
+ },
+ "joinorder_synthetic@0.01": {
+  "files": {
+   "aka_name": "aka_name.csv",
+   "aka_title": "aka_title.csv",
+   "cast_info": "cast_info.csv",
+   "char_name": "char_name.csv",
+   "comp_cast_type": "comp_cast_type.csv",
+   "company_name": "company_name.csv",
+   "company_type": "company_type.csv",
+   "complete_cast": "complete_cast.csv",
+   "info_type": "info_type.csv",
+   "keyword": "keyword.csv",
+   "kind_type": "kind_type.csv",
+   "link_type": "link_type.csv",
+   "movie_companies": "movie_companies.csv",
+   "movie_info": "movie_info.csv",
+   "movie_info_idx": "movie_info_idx.csv",
+   "movie_keyword": "movie_keyword.csv",
+   "movie_link": "movie_link.csv",
+   "name": "name.csv",
+   "person_info": "person_info.csv",
+   "role_type": "role_type.csv",
+   "title": "title.csv"
+  },
+  "parquet": {
+   "aka_name": "7571c48ce1665a3334fd4200ddbbf4c9d65c3d58662ca983f1dc127e435dedf0",
+   "aka_title": "3839f88b58d11c232dc5a433cc6d73aa2beefc01845fb34418df95fdc7b81778",
+   "cast_info": "e5a3b2916c4f926ecd57298d23bd2d19dc1d170cb302ed303847dc762cd8e64e",
+   "char_name": "24b0b9e4d8bd76bded46750eadf866cbb27b27f25da1cdb9f094ffc636cbaf87",
+   "comp_cast_type": "c2071602d0976bb1fdb87c83d32c9e28a507f1d458ad03ed460f6d36b98267d6",
+   "company_name": "b86f45ddb1a2b95208448c079b22d9c5af6b5344cce854c9225c94ea6440a641",
+   "company_type": "ad55baf734593b529f63dcc9cd5b00ac7dcdb8e697b4c6dbef56a3c34182d438",
+   "complete_cast": "f9ce2b1e7ce1ff7139a95b6e33f780b08ddf1e0315795d8ef4d32fd4f7ae6b9a",
+   "info_type": "d8796df4573a13fb043de48c81d7cc1eb1c1d7c1ba96eeb9503ff4e49cf00aef",
+   "keyword": "01b9e0dd510f33e4be20ecb3fb6f79f0aeac8e13c55de2d30478822f4242ad45",
+   "kind_type": "24b5165b3bf1c148d14dbaa3cceca24d61b54f97de9399e5d0d89a3d5e661c8c",
+   "link_type": "648038e11c9cdf9f67eef00b24a197dffe40a097d8f1f5ce667d49da8607d93a",
+   "movie_companies": "d851acd11d79ac87a3a4d1bb7bd8592ba8350406da485787bf5ddb589e055e74",
+   "movie_info": "e973f5c84ae3c9ed6dff8f22822227cdfe4b1215e0f1061c7756e7d428ae3a18",
+   "movie_info_idx": "43d95380627622ca6ac2a1cca51ff9974821cc7636087cceb255cba32369246c",
+   "movie_keyword": "fc2a8cd04ee9770a303044d908e5626434cc53b291cc1df6f47817cae909a8eb",
+   "movie_link": "23a0ba47688ee9e1735e64e17b8f1728f7af42d3128079b53a2f7e2ff3987f22",
+   "name": "aa8eb535f2705f3b771cfa0fe0c7a61e8ee7d040c3441c875132e7fa2ae4704e",
+   "person_info": "5432e4fc670de39776e54e4e634ce537fd7189e1ce3b02f3ae5292df8257acb8",
+   "role_type": "72a7683d818b1b3b5d56a2fd22cfe35cd8e64dbe69e50b40f15d910ce232b25a",
+   "title": "ceff34ca36447d34985220c94214350c76a92dd03e6e60c500da928b495d8f66"
+  },
+  "rows": {
+   "aka_name": 1800,
+   "aka_title": 800,
+   "cast_info": 70000,
+   "char_name": 6000,
+   "comp_cast_type": 4,
+   "company_name": 660,
+   "company_type": 4,
+   "complete_cast": 300,
+   "info_type": 24,
+   "keyword": 300,
+   "kind_type": 7,
+   "link_type": 18,
+   "movie_companies": 5200,
+   "movie_info": 30000,
+   "movie_info_idx": 2800,
+   "movie_keyword": 10000,
+   "movie_link": 60,
+   "name": 8060,
+   "person_info": 6000,
+   "role_type": 12,
+   "title": 5060
+  },
+  "tbl": {
+   "aka_name": "3aa94d55dd83cc732ab3dc3272c35a044c0a9c51c8a5cd51575200312e7584de",
+   "aka_title": "27e0fce0709dbf2394a92048148405a37f8a2e1f9f69b31d9ddbb5347b4872be",
+   "cast_info": "80423f7d5d22cde9bcdef3e6c0e9fa21c2e08e3a2e33e20fdf1983acb02cba9b",
+   "char_name": "24179a72462266ef2176f1e04e77561bea9d92786e8021e1beff51313ec5bbb3",
+   "comp_cast_type": "4948ebae6805ccbfab6192f22d51d2a38969d5349ad45bb6927d99fdae869878",
+   "company_name": "17df4261c28c931bec81ca28e4d0d1e88fd6ee5d4532a6e75414f5ea67015c98",
+   "company_type": "27f13bddd29d5f8921bbc9710d95c4454cc5e072bc4c1288d8a312a2260e5a26",
+   "complete_cast": "8df50d1c80a664a12979490f0cfde9f76579234972a9cc1de87d040f3dd1d40d",
+   "info_type": "4232fb4595f66c947ac3280e3b1be01831196974e9a8384c1f4a5b2b7dd9e766",
+   "keyword": "2e565d00c74443fd7691aee189cd6c724887b9281f2ce247f57df1caaf8bf8f7",
+   "kind_type": "423b4c5a6c22eb51945fed746610520b07dc6c84219cf2c6b1b8a676e1ce439e",
+   "link_type": "12d359eb45298ac80ab7d914c8b5e23480b7e4f34cf29ec51e072446156da968",
+   "movie_companies": "47e4e847fce28a23a8cb07f6724982a88b4bfe8983b2fdfcbb73313035d98f8d",
+   "movie_info": "43b46e5d0e68c8e8c74a286ffacfcbc692e68eca87613993895fcc3a1225f732",
+   "movie_info_idx": "b519fdeb48075632265e606cecb70f479c74c7694cde818d47a6a1ff9cd5fc3c",
+   "movie_keyword": "ce76ee2faf2c9bd28369d51b2055ee3a520b8fd0639ce751f7f2af6a3f6cb5fd",
+   "movie_link": "4da8e7c9fb9d15d197f88a2ff88f8f27e46289df3300a877887a6e51db6a9efb",
+   "name": "c94fd397d853ae54755bca9c35103a05c85d25fadffcceab5ba569c33ea5305d",
+   "person_info": "e8440b043e748f7de7b083ef8cda42de5ca85a1e3c692e27b5fe9e376229a774",
+   "role_type": "2afc2b0dc30042bb5920be6feabd13de79423a144c18efba07c5d9a5ac224100",
+   "title": "9875a6147f87992361f64104d190df512281db9df4e42bc3790f63d7485cf301"
+  }
+ },
+ "joinorder_synthetic@0.1": {
+  "files": {
+   "aka_name": "aka_name.csv",
+   "aka_title": "aka_title.csv",
+   "cast_info": "cast_info.csv",
+   "char_name": "char_name.csv",
+   "comp_cast_type": "comp_cast_type.csv",
+   "company_name": "company_name.csv",
+   "company_type": "company_type.csv",
+   "complete_cast": "complete_cast.csv",
+   "info_type": "info_type.csv",
+   "keyword": "keyword.csv",
+   "kind_type": "kind_type.csv",
+   "link_type": "link_type.csv",
+   "movie_companies": "movie_companies.csv",
+   "movie_info": "movie_info.csv",
+   "movie_info_idx": "movie_info_idx.csv",
+   "movie_keyword": "movie_keyword.csv",
+   "movie_link": "movie_link.csv",
+   "name": "name.csv",
+   "person_info": "person_info.csv",
+   "role_type": "role_type.csv",
+   "title": "title.csv"
+  },
+  "parquet": {
+   "aka_name": "4c54e58413d336b1d4e4bfa99dfa5efdc686e11cab38b62152a4e4a8d3d4fe1f",
+   "aka_title": "34d0790e26e9ba744f0f64be3b6c777ccbfb0e28a8ac6a326bc89777e1843bdd",
+   "cast_info": "38805fd1bae7f8df0c1cb09ff602c974ad365763bfe195aa96b5963e6ebd8742",
+   "char_name": "6d08c5644ef7253dacd558f628b0408db2dda88c712f6c888bed86bdba5ee54a",
+   "comp_cast_type": "c2071602d0976bb1fdb87c83d32c9e28a507f1d458ad03ed460f6d36b98267d6",
+   "company_name": "a144734e74031f59b67dab63e052fc395e917fadb1c497a1823d51b5fe72245e",
+   "company_type": "ad55baf734593b529f63dcc9cd5b00ac7dcdb8e697b4c6dbef56a3c34182d438",
+   "complete_cast": "0d84b320971196d33e62bc41596dd25518dfa90221c360b5c70ce4c5674e7b93",
+   "info_type": "d8796df4573a13fb043de48c81d7cc1eb1c1d7c1ba96eeb9503ff4e49cf00aef",
+   "keyword": "7ec60f74c437c79f05c8c3b48737f235a84d64103bf5d9726ad49e6cc24e5f12",
+   "kind_type": "24b5165b3bf1c148d14dbaa3cceca24d61b54f97de9399e5d0d89a3d5e661c8c",
+   "link_type": "648038e11c9cdf9f67eef00b24a197dffe40a097d8f1f5ce667d49da8607d93a",
+   "movie_companies": "a5a2e16fda006a77abae64cb639ba20a4b31e99064544d482be2bb23e496274f",
+   "movie_info": "e49d12feb4288c05bef75f7f8a6ed5d6218e9e54639e0b510a577fc01c68b7e5",
+   "movie_info_idx": "fc2ec55863effd2fbee1ffbf37e9bb01e99e2ff2bda1a7516e045fa566845791",
+   "movie_keyword": "b7029ee0cb348a240cdaee5d6d32b131a4916caa0aa0682067c8f8bbcd2e73c4",
+   "movie_link": "5cacbc56ee6f124e49ceb47053d549ba1f98ea9b832bd3793a5ea75c4d0fe54b",
+   "name": "4bdd1c6c371d23ec40c4212b812349945f50f7c2ca077a63194f4e0413cac2e4",
+   "person_info": "70345bb792d907577d6f43e7d9664034390ea535dfb87bea0c5f0bf26aada3ba",
+   "role_type": "72a7683d818b1b3b5d56a2fd22cfe35cd8e64dbe69e50b40f15d910ce232b25a",
+   "title": "140695806f417ee866970d618230e6827796df1316eee8588de7267d13bd139e"
+  },
+  "rows": {
+   "aka_name": 18000,
+   "aka_title": 8000,
+   "cast_info": 700000,
+   "char_name": 60000,
+   "comp_cast_type": 4,
+   "company_name": 6060,
+   "company_type": 4,
+   "complete_cast": 3000,
+   "info_type": 24,
+   "keyword": 2460,
+   "kind_type": 7,
+   "link_type": 18,
+   "movie_companies": 52000,
+   "movie_info": 300000,
+   "movie_info_idx": 28000,
+   "movie_keyword": 100000,
+   "movie_link": 600,
+   "name": 80060,
+   "person_info": 60000,
+   "role_type": 12,
+   "title": 50060
+  },
+  "tbl": {
+   "aka_name": "6a154c96cbe25598f36176505508cfeae827dc1a868fd5a1475e4939977dde61",
+   "aka_title": "1c23bf9a331dde8c59f4ab4ceef9415e78445e49224767efb220c77c482986b5",
+   "cast_info": "5298a73fb7911cc169137ced2ffe47fca845805a47acdc09c1ad1f1633103715",
+   "char_name": "f2d5a8dc84c1b99e91fc754456588f2c726cb3600427e29ab34de08855b55883",
+   "comp_cast_type": "4948ebae6805ccbfab6192f22d51d2a38969d5349ad45bb6927d99fdae869878",
+   "company_name": "6bee81dba9a0e0fae31e2e4a45086e3de3aae28d95d6009a2a03a655456c3e76",
+   "company_type": "27f13bddd29d5f8921bbc9710d95c4454cc5e072bc4c1288d8a312a2260e5a26",
+   "complete_cast": "052aeed2625487fae282091bc93b790b37ff90131026c81dbdd825f4ab50a6b6",
+   "info_type": "4232fb4595f66c947ac3280e3b1be01831196974e9a8384c1f4a5b2b7dd9e766",
+   "keyword": "525cd1c647b143c20b4f03e8fc7d463e4eaf3ed266e13f3cbcf0671bdbf12515",
+   "kind_type": "423b4c5a6c22eb51945fed746610520b07dc6c84219cf2c6b1b8a676e1ce439e",
+   "link_type": "12d359eb45298ac80ab7d914c8b5e23480b7e4f34cf29ec51e072446156da968",
+   "movie_companies": "53d52414880af7b5c4090329d049848f818dd127c823b61a8d9fda6be9a36610",
+   "movie_info": "8cde9cddf81e05fd6b0a6bb6392771ba5c0f9e88519f4515a32f92d888e8c163",
+   "movie_info_idx": "702b1d9c76fcc6f2b81fea93cfffc9567dbbe626a8bb73ed72b4c75e89f66ff1",
+   "movie_keyword": "76ef26deb43b4016d9e91f1f86183abe13838c0440728aa6315c88a690dfb2b5",
+   "movie_link": "90d31ccc360e4a1622e892852ecfd4c61cbfd4bc72ab1d5b74d4b3ee39576e73",
+   "name": "b3c179b28a6977d041e5c31db509108c45fe33089b23eb0a156d44ce68c10cd0",
+   "person_info": "3d21e27217b8530c0b9399b5649d035f73ab6761fd5a4ac3b13a3bc2ff8aaffd",
+   "role_type": "2afc2b0dc30042bb5920be6feabd13de79423a144c18efba07c5d9a5ac224100",
+   "title": "cd6ea6d7352e2ffacb259546998c4f52d72df9ec8769ef66717bb5c93d1d56aa"
+  }
+ },
+ "tsbs_devops@0.01": {
+  "files": {
+   "cpu": "cpu.csv",
+   "disk": "disk.csv",
+   "mem": "mem.csv",
+   "net": "net.csv",
+   "tags": "tags.csv"
+  },
+  "parquet": {
+   "cpu": "f83186ca27928b3d6b15f247b95a62ea9249b8ecec28d40fe8389633419fcd48",
+   "disk": "4b0422166844d541ec3e6b8c2d56d034c7e2f5c56727810684e845ef27e31507",
+   "mem": "0e98654fd9d6bfc1db630f7168bb6f8f598944ccabc6dd8db3b09fca29c8ba03",
+   "net": "8dbcf3fe8b1e4642803a1db504c8e2bd3ba0546876808c7789b6155ebeea4ca5",
+   "tags": "eebf1a3386d18a618427d3d2f8226d559b84a7a71eb82620a4716ba03b6773d6"
+  },
+  "rows": {
+   "cpu": 172800,
+   "disk": 345600,
+   "mem": 172800,
+   "net": 345600,
+   "tags": 10
+  },
+  "tbl": {
+   "cpu": "8fc69126c7cdcabb17c007e4584b65e1b9dd5eb231b86dd8775ee1dd789ccaab",
+   "disk": "af6f3b161e04e48be56dac198a564491f55574e4c8e20f51da6fc58364e6b98e",
+   "mem": "413ec5122270ed8da2e4e7af6ec1afabf7cd735c8de47176ab8c6bfda8a8c5ab",
+   "net": "fdb25f7ed4656a5740c9213fc779aca76489f6ca37bf4ae964b4936aa516ffcb",
+   "tags": "6b675d4af7be8375adb3afd3fc6f57ca5924f2aa47f42b29feb2a8aa3387ece7"
+  }
+ },
+ "tsbs_devops@0.1": {
+  "files": {
+   "cpu": "cpu.csv",
+   "disk": "disk.csv",
+   "mem": "mem.csv",
+   "net": "net.csv",
+   "tags": "tags.csv"
+  },
+  "parquet": {
+   "cpu": "f83186ca27928b3d6b15f247b95a62ea9249b8ecec28d40fe8389633419fcd48",
+   "disk": "4b0422166844d541ec3e6b8c2d56d034c7e2f5c56727810684e845ef27e31507",
+   "mem": "0e98654fd9d6bfc1db630f7168bb6f8f598944ccabc6dd8db3b09fca29c8ba03",
+   "net": "8dbcf3fe8b1e4642803a1db504c8e2bd3ba0546876808c7789b6155ebeea4ca5",
+   "tags": "eebf1a3386d18a618427d3d2f8226d559b84a7a71eb82620a4716ba03b6773d6"
+  },
+  "rows": {
+   "cpu": 172800,
+   "disk": 345600,
+   "mem": 172800,
+   "net": 345600,
+   "tags": 10
+  },
+  "tbl": {
+   "cpu": "8fc69126c7cdcabb17c007e4584b65e1b9dd5eb231b86dd8775ee1dd789ccaab",
+   "disk": "af6f3b161e04e48be56dac198a564491f55574e4c8e20f51da6fc58364e6b98e",
+   "mem": "413ec5122270ed8da2e4e7af6ec1afabf7cd735c8de47176ab8c6bfda8a8c5ab",
+   "net": "fdb25f7ed4656a5740c9213fc779aca76489f6ca37bf4ae964b4936aa516ffcb",
+   "tags": "6b675d4af7be8375adb3afd3fc6f57ca5924f2aa47f42b29feb2a8aa3387ece7"
+  }
+ }
+}

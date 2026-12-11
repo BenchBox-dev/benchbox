@@ -23,7 +23,10 @@ PLATFORM_REFUSAL = (
 )
 PHASES_REFUSAL = "TPC-DI supports only the generate, load and power phases."
 ITERATIONS_REFUSAL = "TPC-DI runs once per invocation. --iterations above 1 and warm-up runs are not supported."
-REGISTRY_DESCRIPTION = "TPC-DI data integration benchmark: historical load, two incremental updates and the automated audit, on DIGen data."
+REGISTRY_DESCRIPTION = (
+    "TPC-DI data integration benchmark: historical load, two incremental updates and the automated audit, "
+    "on native generator data; scales 0.01, 0.1 and 1 are deterministic downsamples of scale factor 3."
+)
 TPCDI_RUN = ["run", "--benchmark", "tpcdi", "--platform", "duckdb", "--scale", "3"]
 
 
@@ -221,11 +224,11 @@ class TestRegistry:
         assert entry["support_status"] == "experimental"
         assert entry["description"] == REGISTRY_DESCRIPTION
         assert entry["default_scale"] == 5.0
-        assert entry["scale_options"] == [3.0, 5.0, 10.0, 100.0]
+        assert entry["scale_options"] == [0.01, 0.1, 1.0, 3.0, 5.0, 10.0, 100.0]
 
 
 class TestUatEnumeration:
-    def test_group_selected_tpcdi_is_recorded_as_pruned_with_the_java_reason(self) -> None:
+    def test_group_selected_tpcdi_runs_on_duckdb_and_is_recorded_as_pruned_elsewhere(self) -> None:
         from tests.uat.config import validate_config
         from tests.uat.phases import enumerate as enum_phase
 
@@ -240,9 +243,6 @@ class TestUatEnumeration:
 
         result = enum_phase.enumerate_cells_with_pruning(config)
 
-        assert "tpcdi" not in {cell.benchmark for cell in result.cells}
+        assert {cell.platform for cell in result.cells if cell.benchmark == "tpcdi"} == {"duckdb"}
         reasons = {row.platform: row.reason for row in result.compatibility_pruned if row.benchmark == "tpcdi"}
-        assert reasons == {
-            "duckdb": "needs Java 8 and DIGen; run it through make heavy-run",
-            "datafusion": PLATFORM_REFUSAL,
-        }
+        assert reasons == {"datafusion": PLATFORM_REFUSAL}

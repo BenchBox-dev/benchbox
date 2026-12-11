@@ -10,7 +10,7 @@ practice:
 
 | When | Signal |
 | --- | --- |
-| 2026-08-03 | Three consecutive develop merges got **no** push workflows at all, which left the `published-results` corpus mirror stale (see the header comment on `corpus-drift-check.yml`). |
+| 2026-08-03 | Three consecutive develop merges got **no** push workflows at all, which left the then-current `published-results` corpus mirror stale. |
 | 2026-08-04 | Six consecutive develop merges produced **no** run of the post-merge workflow that existed then. |
 
 The mechanism (GitHub delivery drop, concurrency edge, or API lag) is not
@@ -18,9 +18,8 @@ fully proven. What is proven is the **observable gap**: `git log
 origin/develop` SHAs with no matching workflow run.
 
 That is a silent failure mode, and every workflow that fires on `push` to
-develop shares it: `trunk.yml`, `review-gate.yml`, `review-verdict.yml`,
-`sync-results-data-to-published.yml`, `pricing-data-drift-check.yml` and
-`submission-validator-drift-check.yml`.
+develop shares it: `trunk.yml`, `review-gate.yml`, `review-verdict.yml`
+and `pricing-data-drift-check.yml`.
 
 ## What changed with trunk.yml
 

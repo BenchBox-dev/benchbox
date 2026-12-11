@@ -97,14 +97,12 @@ class TestExampleWorkflowFile:
                 assert re.fullmatch(r"[0-9a-f]{40}", ref)
                 assert nightly_pins[name] == ref
 
-    def test_gate_options_match_the_nightly_option_shapes(self):
+    def test_gate_options_match_the_expected_option_shapes(self):
         options = dict(zip(_workflow_gate_options()[::2], _workflow_gate_options()[1::2], strict=True))
-        nightly = NIGHTLY_WORKFLOW.read_text(encoding="utf-8")
 
         assert re.fullmatch(r"\d+%", options["--fail-on-regression"])
         assert re.fullmatch(r"\d+ms", options["--min-regression-delta"])
         assert re.fullmatch(r"\d+ms", options["--min-aggregate-regression-delta"])
-        assert "--fail-on-regression 10%" in nightly
 
     def test_exit_status_branches_use_the_real_compare_exit_codes(self):
         script = _compare_step(_load(EXAMPLE_WORKFLOW))["run"]
@@ -123,7 +121,6 @@ class TestExampleWorkflowFile:
         assert re.search(r'^BUILDER_REF="[0-9a-f]{40}"$', text, flags=re.MULTILINE)
         assert "scripts/perf_smoke_baseline.py" in text
         assert "statistics" not in text
-        assert (REPO_ROOT / "scripts" / "perf_smoke_baseline.py").exists()
 
     def test_baseline_builder_replays_only_in_baseline_runs_and_reports_failures(self):
         text = BASELINE_BUILDER.read_text(encoding="utf-8")

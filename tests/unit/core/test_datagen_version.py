@@ -448,7 +448,6 @@ def generator_binaries(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         ("transaction_primitives", "dbgen"),
         ("datavault", "dbgen"),
         ("tpcds", "dsdgen"),
-        ("tpcds_obt", "dsdgen"),
         ("TPCH", "dbgen"),
     ],
 )
@@ -481,7 +480,7 @@ def test_data_written_by_a_defective_dbgen_is_stale(generator_binaries, name: st
     assert "known-defective dbgen" in (describe_datagen_staleness(manifest, benchmark=name) or "")
 
 
-@pytest.mark.parametrize("name", ["tpch", "tpch_skew", "datavault", "tpcds", "tpcds_obt"])
+@pytest.mark.parametrize("name", ["tpch", "tpch_skew", "datavault", "tpcds"])
 def test_stamp_without_generator_record_is_stale(generator_binaries, name: str) -> None:
     manifest = {"benchmark": name, **current_datagen_stamp(name)}
     del manifest["generator_binary_sha256"]
@@ -991,7 +990,6 @@ def test_current_pyarrow_writer_identities_are_fresh_for_parquet(writer: str) ->
         ("transaction_primitives", 0.1),
         ("ai_primitives", 0.01),
         ("datavault", 0.01),
-        ("tpcds_obt", 1.0),
     ],
 )
 def test_derived_consumers_share_the_identity_of_byte_identical_source_scales(

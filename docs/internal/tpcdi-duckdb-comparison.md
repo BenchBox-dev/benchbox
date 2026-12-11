@@ -50,11 +50,13 @@ Everything below lives outside the repository, here under
 `tpcdi-dj-comparison/`). `$SF` is the scale factor and `$STAGING` is a DIGen
 output directory made by BenchBox.
 
-1. Generate the staging with BenchBox (Java 8 only: set `BENCHBOX_JAVA_HOME`
-   to the Zulu 8 JDK under `~/Developer/tpc-tools`), through the heavy-work lock:
+1. Generate the staging with BenchBox through the heavy-work lock. The default
+   `benchbox-datagen` backend needs no Java; DIGen runs only with the explicit
+   legacy backend (Java 8 only: set `BENCHBOX_JAVA_HOME` to the Zulu 8 JDK under
+   `~/Developer/tpc-tools`):
 
    ```
-   GEN='BENCHBOX_JAVA_HOME=<zulu8-home> uv run python gen.py <run-dir>'
+   GEN='uv run python gen.py <run-dir>'
    make heavy-run CMD="$GEN"
    ```
 
@@ -403,8 +405,9 @@ rows for a later batch, so no test is excluded.
 | 3 | 258 of 258 | 0 | NOT_VALIDATED, valid | 4.67 s | 0.49 s | 0.47 s | 0.01 s, 0.48 s, 0.47 s |
 | 5 | 258 of 258 | 0 | NOT_VALIDATED, valid | 7.26 s | 0.65 s | 0.60 s | 0.01 s, 0.64 s, 0.60 s |
 
-To check the current implementation against retained, verified SF3 and SF5 staging,
-set `BENCHBOX_TPCDI_DIGEN_OUTPUTS` to `3=/absolute/path/to/sf3,5=/absolute/path/to/sf5`.
+The check runs in the release canary on scale factor 3 staging that it generates
+natively, with no Java and no TPC download. To check other retained, verified staging
+instead, set `BENCHBOX_TPCDI_STAGING_OUTPUTS` to `3=/absolute/path/to/sf3,5=/absolute/path/to/sf5`.
 Each directory must contain its staging manifest. Check `make heavy-status`, then run:
 
 ```
@@ -413,7 +416,8 @@ make heavy-run CMD="$CHECK"
 ```
 
 The `-m tpcdi` selection is required: the default marker filter deselects these slow
-tests. Without the inputs the check skips, and neither a skip nor a deselection is audit evidence.
+tests. Without `BENCHBOX_TPCDI_STAGING_OUTPUTS` the check generates native scale factor 3
+staging itself; a deselection is not audit evidence.
 
 The 22 `Data visibility` audit rows have visibility messages to compare for the first
 time (Visibility_1 for Batches 1 and 3, Visibility_2 for Batch 2). Negative controls

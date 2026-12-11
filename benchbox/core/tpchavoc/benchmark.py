@@ -22,6 +22,7 @@ from benchbox.core.tpchavoc.validation import ResultValidator, ValidationReport
 from benchbox.sql_compat.rules.execution_filter.clickhouse_tpchavoc import CLICKHOUSE_TPCHAVOC_SKIPS
 from benchbox.sql_compat.rules.execution_filter.cloud_tpchavoc import CLOUD_TPCHAVOC_SKIPS
 from benchbox.sql_compat.rules.execution_filter.datafusion_tpchavoc import DATAFUSION_TPCHAVOC_SKIPS
+from benchbox.sql_compat.rules.execution_filter.duckdb_tpchavoc import DUCKDB_TPCHAVOC_SKIPS
 from benchbox.sql_compat.rules.execution_filter.lakesail_tpchavoc import LAKESAIL_TPCHAVOC_SKIPS
 from benchbox.sql_compat.rules.execution_filter.list_aggregate_tpchavoc import (
     LIST_AGGREGATE_TPCHAVOC_PLATFORM_ALIASES,
@@ -77,6 +78,8 @@ class TPCHavocBenchmark(TPCHBenchmark):
             return list({**POSTGRES_TPCHAVOC_SKIPS, **POSTGRES_DUCKDB_BACKED_TPCHAVOC_SKIPS})
         if platform == "timescaledb":
             return list(POSTGRES_TPCHAVOC_SKIPS)
+        if platform == "duckdb":
+            return list(DUCKDB_TPCHAVOC_SKIPS)
         if platform == "sqlite":
             return list(SQLITE_TPCHAVOC_SKIPS)
         if platform in CLOUD_TPCHAVOC_SKIPS:

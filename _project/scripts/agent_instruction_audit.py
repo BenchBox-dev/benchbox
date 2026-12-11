@@ -15,7 +15,8 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CORPUS = ROOT / "_project/evals/agent-instructions/scenarios.json"
-ADAPTERS = ("CLAUDE.md", "GEMINI.md")
+ADAPTERS = ("CLAUDE.md",)
+RETIRED_ADAPTERS = ("GEMINI.md",)
 ACTIVE_REVIEW_PROTOCOL = "docs/agent/review-protocol.md"
 ACTIVE_TEXT = ("AGENTS.md", *ADAPTERS, ".claude/commands/pr.md", ACTIVE_REVIEW_PROTOCOL)
 CANONICAL_REVIEW_SKILL = ".claude/skills/shared-review-protocol/SKILL.md"
@@ -225,9 +226,6 @@ APPROVED_GUARD_COMMAND_CODEX = (
     'p="$(git rev-parse --show-toplevel)/scripts/primary_clone_write_guard.py"; '
     '[ -f "$p" ] || exit 0; exec python3 "$p"'
 )
-APPROVED_GUARD_COMMAND_GEMINI = (
-    'p="$GEMINI_PROJECT_DIR/scripts/primary_clone_write_guard.py"; [ -f "$p" ] || exit 0; exec python3 "$p"'
-)
 APPROVED_HARNESS_HOOK_FILES = {
     ".codex/hooks.json": {
         "hooks": {
@@ -235,22 +233,6 @@ APPROVED_HARNESS_HOOK_FILES = {
                 {
                     "matcher": "apply_patch|Edit|Write",
                     "hooks": [{"type": "command", "command": APPROVED_GUARD_COMMAND_CODEX}],
-                }
-            ]
-        }
-    },
-    ".gemini/settings.json": {
-        "hooks": {
-            "BeforeTool": [
-                {
-                    "matcher": "write_file|replace",
-                    "hooks": [
-                        {
-                            "type": "command",
-                            "name": "primary-clone-write-guard",
-                            "command": APPROVED_GUARD_COMMAND_GEMINI,
-                        }
-                    ],
                 }
             ]
         }
@@ -748,6 +730,11 @@ def audit(project: Path, corpus: dict[str, Any]) -> tuple[Metrics, list[str]]:
     if _has_unapproved_hooks(settings.get("hooks")):
         surface_errors.append(".claude/settings.json contains executable hooks; use explicit gates")
     surface_errors.extend(audit_harness_hooks(project))
+    surface_errors.extend(
+        f"{adapter} is a retired agent adapter for a harness agents no longer use"
+        for adapter in RETIRED_ADAPTERS
+        if (project / adapter).exists()
+    )
     forbidden_active = {
         "imposed Claude co-author": "Co-Authored-By: Claude",
         "imposed Claude author": "author Claude",

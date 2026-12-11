@@ -85,6 +85,7 @@ _INTERNAL_OPTION_KEYS = {
     "analyze_plans",
     "strict_plan_capture",
     "plan_queries",
+    "plan_capture_scope",
     "execution_mode",
     "execution_engine",
     "benchmark",

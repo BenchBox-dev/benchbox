@@ -18,7 +18,8 @@ from benchbox.core.tpch_skew.skew_config import (
     get_preset_config,
 )
 from benchbox.utils.clock import elapsed_seconds, mono_time
-from benchbox.utils.native_datagen import bind_datagen_backend
+from benchbox.utils.datagen_backend import resolve_datagen_backend
+from benchbox.utils.native_datagen import bind_datagen_backend, inherit_datagen_binding
 
 
 class TPCHSkewBenchmark(TPCHBenchmark):
@@ -33,10 +34,10 @@ class TPCHSkewBenchmark(TPCHBenchmark):
         verbose: int | bool = 0,
         parallel: int = 1,
         force_regenerate: bool = False,
+        datagen_backend: str | None = None,
         **kwargs: Any,
     ) -> None:
         if skew_config is not None:
-            self.skew_config = skew_config
             self.skew_preset = "custom"
         elif skew_preset is not None:
             try:
@@ -44,11 +45,11 @@ class TPCHSkewBenchmark(TPCHBenchmark):
             except ValueError:
                 valid = [p.value for p in SkewPreset]
                 raise ValueError(f"Invalid skew preset: {skew_preset}. Valid: {valid}") from None
-            self.skew_config = get_preset_config(preset_enum)
-            self.skew_preset = skew_preset.lower()
+            if preset_enum != SkewPreset.MODERATE:
+                skew_config = get_preset_config(preset_enum)
+            self.skew_preset = preset_enum.value
         else:
-            self.skew_config = get_preset_config(SkewPreset.MODERATE)
-            self.skew_preset = "moderate"
+            self.skew_preset = SkewPreset.MODERATE.value
 
         super().__init__(
             scale_factor=scale_factor,
@@ -59,15 +60,25 @@ class TPCHSkewBenchmark(TPCHBenchmark):
             **kwargs,
         )
 
-        self.data_generator = TPCHSkewDataGenerator(
-            scale_factor=scale_factor,
-            output_dir=self.output_dir,
-            skew_config=self.skew_config,
-            verbose=verbose,
-            quiet=kwargs.get("quiet", False),
-            parallel=parallel,
-            force_regenerate=force_regenerate,
+        tpch_generator = self.data_generator
+        self.data_generator = inherit_datagen_binding(
+            TPCHSkewDataGenerator(
+                scale_factor=scale_factor,
+                output_dir=self.output_dir,
+                skew_config=skew_config,
+                verbose=verbose,
+                quiet=kwargs.get("quiet", False),
+                parallel=parallel,
+                force_regenerate=force_regenerate,
+                native_compression_conflict=tpch_generator.should_use_compression(),
+                data_organization=tpch_generator._data_organization_config,
+            ),
+            self,
         )
+        self.skew_config = self.data_generator.skew_config
+        if datagen_backend is not None:
+            selection = resolve_datagen_backend(self.DATAGEN_BENCHMARK_KEY, datagen_backend, scale_factor=scale_factor)
+            bind_datagen_backend(self, selection.backend, selection.backend_version)
 
         self._name = f"TPC-H Skew Benchmark ({self.skew_preset})"
 

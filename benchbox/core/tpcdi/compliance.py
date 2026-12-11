@@ -9,6 +9,7 @@ DIGEN_STANDARD_SCALES = (3, 5, 10, 100)
 DIGEN_MAX_SCALE = 2147483647
 
 SCALE_REFUSAL_MESSAGE = "TPC-DI data generation needs a whole-number scale factor of 3 or more. Got: {sf}."
+TPCDI_TEST_SCALE_REASON = "Below scale factor 3, TPC-DI generates only the test scales {scales}."
 
 
 class TPCDIScaleError(ValueError):

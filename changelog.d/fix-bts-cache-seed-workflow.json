@@ -1,0 +1,4 @@
+{
+  "schema": 1,
+  "internal": "CI-only: adds a manually dispatched workflow that seeds the pinned BTS archive cache used by trunk UAT"
+}

@@ -7280,6 +7280,10 @@ def q17_pandas_impl(ctx: DataFrameContext) -> Any:
 
     d3 = date_dim[date_dim["d_quarter_name"].isin(quarter_names_ret)][["d_date_sk"]]
 
+    store_sales = store_sales.dropna(subset=["ss_customer_sk"])
+    store_returns = store_returns.dropna(subset=["sr_customer_sk"])
+    catalog_sales = catalog_sales.dropna(subset=["cs_bill_customer_sk"])
+
     ss_joined = store_sales.merge(d1, left_on="ss_sold_date_sk", right_on="d_date_sk")
     ss_joined = ss_joined.merge(
         item[["i_item_sk", "i_item_id", "i_item_desc"]], left_on="ss_item_sk", right_on="i_item_sk"

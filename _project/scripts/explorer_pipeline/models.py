@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_valid
 
 from benchbox.core.cost.models import NormalizedCost
 from benchbox.core.cost.pricing import PRICING_VERSION
+from benchbox.core.results.corpus_rule import normalize_benchmark_id
 from benchbox.core.results.status import validation_status_is_non_clean
 
 _COST_MODEL_SOURCE = "benchbox.core.cost.pricing"
@@ -171,6 +172,7 @@ class ManifestEntry(BaseModel):
     applied_ledger_hash: str | None = None
     tuning_validation_status: str | None = None
     applied_receipt: str | None = None
+    producer: str = "not_recorded"
     override_rules: list[str] = Field(default_factory=list)
     override_evidence: str | None = None
     override_approver: str | None = None
@@ -434,6 +436,7 @@ class DetailResult(BaseModel):
     ranking_exclusion_reason: str | None = None
     known_defect_reason: str | None = None
     environment: ExplorerEnvironment
+    resource_settings: dict[str, dict[str, Any]] = {}
     queries: list[QueryTiming]
     display_timings: list[QueryDisplayTiming] = []
     has_plans: bool
@@ -752,6 +755,11 @@ class BundleBenchmarkBlock(_BundleBlock):
     scale_factor: float = 0.0
     test_type: str | None = None
     compliance_class: str | None = None
+
+    @field_validator("id")
+    @classmethod
+    def _canonical_tpcdi(cls, value: str) -> str:
+        return "tpcdi" if normalize_benchmark_id(value) == "tpcdi" else value
 
     @field_validator("test_type", mode="before")
     @classmethod

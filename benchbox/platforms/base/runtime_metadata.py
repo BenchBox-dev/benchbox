@@ -539,6 +539,11 @@ def _merge_platform_config(
         config.update(info_config)
     if isinstance(explicit_config, Mapping):
         config.update(explicit_config)
+    effective_values = getattr(adapter, "effective_config_values", None)
+    if callable(effective_values):
+        effective = effective_values()
+        if isinstance(effective, Mapping):
+            config.update(effective)
     for key in ("host", "hostname", "server", "endpoint", "port"):
         if info.get(key) is not None and key not in config:
             config[key] = info[key]

@@ -260,8 +260,8 @@ The receipt must also cover the branch: it records the merge base it selected ag
 selection required (`ruff-check` and `ruff-format` when Python files changed, `pytest` when tests mapped, `linux-pytest`
 when the Linux run was selected), and `make pr-open` refuses a receipt that lacks a required step or was
 selected against a base that does not cover the PR's changes (for example `make pr-preflight BASE=HEAD`).
-It then adds a short "Preflight receipt" section to the PR body, replacing the one from the previous push.
-The section is a claim from the author's machine: the hosted review gate never reads it and CI remains the
+The receipt stays on the author's machine; `make pr-open` does not copy it into the PR description. Only
+`make pr-open` checks for it, so a later plain `git push` is not checked, and CI on the exact head remains the
 proof.
 
 A Linux-leg failure that is environment-only is accepted only when it is listed in
@@ -269,8 +269,9 @@ A Linux-leg failure that is environment-only is accepted only when it is listed 
 `linux-pytest` step can be allowlisted, and only for a pytest exit code of 1 (failed tests; an interrupted,
 crashed or killed run never qualifies). Each entry names the step, the exact pytest node id, the reason and the
 tracking item; the file is read from the committed tree being preflighted and pushed, so adding or removing an entry is a
-diff that reviews like any code change. Every failed test in the step must be listed, and the receipt and PR body name
-each accepted failure. An unlisted failure, or output that does not account for every failure, fails the step.
+diff that reviews like any code change. Every failed test in the step must be listed, and the receipt and the
+preflight output name each accepted failure. An unlisted failure, or output that does not account for every failure,
+fails the step.
 
 When the PR fast suite runs, `core` also enforces the aggregate
 [fast-test duration policy](docs/internal/nightly-t3.md#fast-test-duration-policy).

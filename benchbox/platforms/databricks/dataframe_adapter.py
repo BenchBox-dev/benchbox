@@ -237,7 +237,7 @@ class DatabricksDataFrameAdapter(DatabricksAdapter):
     def _merge_dataframe_plan_into_result(
         self, result: dict[str, Any], dataframe: Any, query_id: str, stream_id: int | None = None
     ) -> None:
-        if not self.capture_plans or result.get("status") != "SUCCESS":
+        if not self.capture_plans or result.get("status") != "SUCCESS" or not self._plan_capture_in_scope():
             return
         if getattr(self, "_plan_capture_phase_active", False):
             from benchbox.platforms.base.result_capture import _plan_capture_key

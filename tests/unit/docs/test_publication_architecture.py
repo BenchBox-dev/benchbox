@@ -144,9 +144,9 @@ def test_freeze_preserves_accepted_archive_bytes_during_rollback_and_withdrawal(
     phase2 = _normalized(PHASE2_RUNBOOK)
     phase3 = _normalized(PHASE3_RUNBOOK)
 
-    assert "For an accepted bundle, do **not** run `git revert` against `published-results`" in phase2
+    assert "For an accepted bundle, do **not** run `git revert`." in phase2
     assert "Removing those bytes requires a separately approved erasure exception" in phase2
-    assert "`published-results` uses squash merges" in phase2
+    assert "select the exact squash-merge commit" in phase2
     assert "Do not use `git log --merges` or `git revert -m`" in phase2
     assert "Accepted source bytes remain in the accepted archive indefinitely" in phase3
     assert "Withdrawal suppresses presentation and ranking only" in phase3

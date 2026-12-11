@@ -11,6 +11,8 @@ from typing import Any, Literal
 
 NATIVE_BACKEND_NAME: Literal["benchbox-datagen"] = "benchbox-datagen"
 
+NATIVE_MAX_VECTOR_DIMENSIONS = 65_536
+
 DatagenBackend = Literal["legacy", "native"]
 
 VALID_DATAGEN_BACKENDS: tuple[DatagenBackend, ...] = ("legacy", "native")
@@ -28,6 +30,7 @@ class NativeBackendSpec:
     required_module: str | None = None
     required_package: str | None = None
     min_scale_factor: float | None = None
+    ignores_compression: bool = False
     wheel_platforms: frozenset[tuple[str, str]] = frozenset()
 
 
@@ -62,15 +65,45 @@ TPCH_DERIVED_BENCHMARKS: tuple[str, ...] = (
 
 TPCDS_DERIVED_BENCHMARKS: tuple[str, ...] = ("tpcds_obt",)
 
+NATIVE_ONLY_BENCHMARKS: frozenset[str] = frozenset({"tpcds_obt"})
+
+LAST_RELEASE_WITH_SOURCE_BUILD = "0.5.1"
+
+NATIVE_SYNTHETIC_BENCHMARKS: tuple[str, ...] = (
+    "coffeeshop",
+    "clickbench",
+    "joinorder_synthetic",
+    "amplab",
+    "tsbs_devops",
+)
+
+TSBS_NATIVE_UNSUPPORTED_OPTIONS: tuple[str, ...] = ("start_time",)
+
 DEFAULT_DATAGEN_BACKENDS: Mapping[str, DatagenBackend] = MappingProxyType(
     {
         "tpch": "native",
         "tpcds": "native",
+        "tpcdi": "native",
         "ssb": "native",
+        "tpch_skew": "native",
+        "h2odb": "native",
+        "vector_search": "native",
+        **dict.fromkeys(NATIVE_SYNTHETIC_BENCHMARKS, "native"),
         **dict.fromkeys(TPCH_DERIVED_BENCHMARKS, "native"),
         **dict.fromkeys(TPCDS_DERIVED_BENCHMARKS, "native"),
     }
 )
+
+_NATIVE_ORGANIZATION_UNSUPPORTED_BENCHMARKS = frozenset({"tpcdi"})
+
+
+def require_native_organization_support(benchmark: str) -> None:
+    if benchmark in _NATIVE_ORGANIZATION_UNSUPPORTED_BENCHMARKS:
+        raise DatagenBackendError(
+            f"--datagen-backend native does not support data organization for {benchmark}; "
+            "remove the organization options or use --datagen-backend legacy."
+        )
+
 
 NATIVE_WHEEL_PLATFORMS: frozenset[tuple[str, str]] = frozenset(
     {
@@ -98,19 +131,40 @@ _TPCDS_SPEC = NativeBackendSpec(
     implemented=True,
     required_module="benchbox_datagen",
     required_package="benchbox-datagen",
-    min_scale_factor=0.01,
+    min_scale_factor=0.009,
     wheel_platforms=NATIVE_WHEEL_PLATFORMS,
 )
+
+_TPCDI_SPEC = replace(_TPCH_SPEC, benchmark="tpcdi", ignores_compression=True)
 
 NATIVE_BACKEND_SPECS: Mapping[str, NativeBackendSpec] = MappingProxyType(
     {
         "tpch": _TPCH_SPEC,
         "tpcds": _TPCDS_SPEC,
+        "tpcdi": _TPCDI_SPEC,
         **{name: replace(_TPCH_SPEC, benchmark=name) for name in TPCH_DERIVED_BENCHMARKS},
         **{name: replace(_TPCDS_SPEC, benchmark=name) for name in TPCDS_DERIVED_BENCHMARKS},
         "ssb": replace(_TPCH_SPEC, benchmark="ssb"),
+        "tpch_skew": replace(_TPCH_SPEC, benchmark="tpch_skew"),
+        "h2odb": replace(_TPCH_SPEC, benchmark="h2odb"),
+        "vector_search": replace(_TPCH_SPEC, benchmark="vector_search"),
+        **{name: replace(_TPCH_SPEC, benchmark=name) for name in NATIVE_SYNTHETIC_BENCHMARKS},
     }
 )
+
+
+def tsbs_overrides_unsupported_natively(options: Mapping[str, Any] | None) -> list[str]:
+    values = options or {}
+    return [name for name in TSBS_NATIVE_UNSUPPORTED_OPTIONS if values.get(name) is not None]
+
+
+def native_benchmark_options_supported(benchmark: str | None, options: Mapping[str, Any] | None) -> bool:
+    if benchmark == "tsbs_devops":
+        return not tsbs_overrides_unsupported_natively(options)
+    if benchmark != "vector_search":
+        return True
+    dimensions = (options or {}).get("dimensions")
+    return not isinstance(dimensions, int) or dimensions <= NATIVE_MAX_VECTOR_DIMENSIONS
 
 
 def normalize_datagen_backend(value: str) -> DatagenBackend:
@@ -134,6 +188,7 @@ def get_default_datagen_backend(
     scale_factor: float | None = None,
     data_organization: bool = False,
     compression: bool = False,
+    native_options_supported: bool = True,
     platform_system: str | None = None,
     platform_machine: str | None = None,
     platform_libc: tuple[str, str] | None = None,
@@ -144,7 +199,12 @@ def get_default_datagen_backend(
     if DEFAULT_DATAGEN_BACKENDS.get(key, "legacy") != "native":
         return "legacy"
     spec = NATIVE_BACKEND_SPECS.get(key)
-    if spec is None or data_organization or compression:
+    if (
+        spec is None
+        or (compression and not spec.ignores_compression)
+        or not native_options_supported
+        or (data_organization and key in _NATIVE_ORGANIZATION_UNSUPPORTED_BENCHMARKS)
+    ):
         return "legacy"
     if not native_wheel_available(spec, platform_system=platform_system, platform_machine=platform_machine):
         return "legacy"
@@ -165,6 +225,68 @@ def resolve_effective_backend(
     if backend is not None:
         return "native" if manifest_backend_name(backend) == NATIVE_BACKEND_NAME else "legacy"
     return get_default_datagen_backend(benchmark, scale_factor=scale_factor)
+
+
+def require_native_only_backend(
+    benchmark: str,
+    *,
+    requested: str | None = None,
+    scale_factor: float | None = None,
+    data_organization: bool = False,
+    compression: bool = False,
+    platform_system: str | None = None,
+    platform_machine: str | None = None,
+    platform_libc: tuple[str, str] | None = None,
+    extra_checker: Callable[[str], bool] | None = None,
+) -> None:
+    key = str(benchmark).strip().lower()
+    spec = NATIVE_BACKEND_SPECS[key]
+    if requested is not None and normalize_datagen_backend(requested) == "legacy":
+        raise DatagenBackendError(
+            f"Benchmark '{key}' is generated by benchbox-datagen only: the dsdgen and DuckDB build was removed "
+            f"after BenchBox {LAST_RELEASE_WITH_SOURCE_BUILD}. Omit --datagen-backend or pass --datagen-backend native."
+        )
+    if data_organization:
+        raise DatagenBackendError(
+            f"Benchmark '{key}' does not support data organization (sorting, partitioning, clustering): "
+            "benchbox-datagen writes the table in generation order. Remove the data organization settings."
+        )
+    if compression:
+        raise DatagenBackendError(
+            f"Benchmark '{key}' does not support delimited compression: benchbox-datagen writes the table "
+            "uncompressed. Remove the compression setting."
+        )
+    if scale_factor is not None and spec.min_scale_factor is not None and float(scale_factor) < spec.min_scale_factor:
+        raise DatagenBackendError(
+            f"Benchmark '{key}' requires scale_factor >= {spec.min_scale_factor:g} (got {float(scale_factor):g}); "
+            "benchbox-datagen does not generate smaller TPC-DS scales."
+        )
+    platform_key = _current_platform_key(platform_system, platform_machine)
+    wheel_hint = (
+        f"Benchmark '{key}' needs the benchbox-datagen native wheel, which is published for CPython on macOS, "
+        "Windows, glibc 2.28+ Linux and musl 1.2+ Linux"
+    )
+    if not native_wheel_available(spec, platform_system=platform_system, platform_machine=platform_machine):
+        raise DatagenBackendError(
+            f"{wheel_hint}; it is not available for {platform_key[0]} {platform_key[1]} "
+            f"{platform.python_implementation()}. Run on a supported platform."
+        )
+    if platform_libc is None and platform_system is None:
+        platform_libc = platform.libc_ver()
+    if platform_libc is not None and _glibc_older_than_wheel_baseline(
+        platform_system or platform.system(), platform_libc
+    ):
+        raise DatagenBackendError(
+            f"{wheel_hint}; this host has glibc {platform_libc[1]}, older than 2.28. Run on a newer distribution."
+        )
+    if spec.required_module and not is_native_module_available(
+        spec.required_module, package_name=spec.required_package, extra_checker=extra_checker
+    ):
+        raise DatagenBackendError(
+            f"Benchmark '{key}' requires the '{spec.required_package}' package (module '{spec.required_module}' "
+            f"was not found in this Python environment). Reinstall benchbox so that '{spec.required_package}' "
+            "is installed."
+        )
 
 
 MANYLINUX_WHEEL_GLIBC: tuple[int, int] = (2, 28)
@@ -315,6 +437,7 @@ def resolve_datagen_backend(
     scale_factor: float | None = None,
     data_organization: bool = False,
     compression: bool = False,
+    benchmark_options: Mapping[str, Any] | None = None,
     platform_system: str | None = None,
     platform_machine: str | None = None,
     extra_checker: Callable[[str], bool] | None = None,
@@ -328,6 +451,7 @@ def resolve_datagen_backend(
             scale_factor=scale_factor,
             data_organization=data_organization,
             compression=compression,
+            native_options_supported=native_benchmark_options_supported(benchmark_key, benchmark_options),
             platform_system=platform_system,
             platform_machine=platform_machine,
         )
@@ -335,6 +459,19 @@ def resolve_datagen_backend(
         else normalize_datagen_backend(requested)
     )
     source: Literal["default", "explicit"] = "default" if requested is None else "explicit"
+
+    if benchmark_key in NATIVE_ONLY_BENCHMARKS:
+        require_native_only_backend(
+            benchmark_key,
+            requested=requested,
+            scale_factor=scale_factor,
+            data_organization=data_organization,
+            compression=compression,
+            platform_system=platform_system,
+            platform_machine=platform_machine,
+            extra_checker=extra_checker,
+        )
+        backend = "native"
 
     if backend == "legacy":
         return DatagenBackendSelection(
@@ -348,6 +485,8 @@ def resolve_datagen_backend(
         raise DatagenBackendError(
             "--datagen-backend native requires a benchmark name. Specify --benchmark or use --datagen-backend legacy."
         )
+    if data_organization:
+        require_native_organization_support(benchmark_key)
 
     spec, version = _validate_native_request(
         benchmark_key,
@@ -357,6 +496,11 @@ def resolve_datagen_backend(
         extra_checker=extra_checker,
         version_resolver=version_resolver,
     )
+    if compression and not spec.ignores_compression:
+        raise DatagenBackendError(
+            "--datagen-backend native does not support delimited compression; "
+            "remove the compression setting or pass --datagen-backend legacy."
+        )
     return DatagenBackendSelection(
         benchmark=benchmark_key,
         backend="native",
@@ -392,8 +536,10 @@ def resolve_backend_output_dir(
 
 __all__ = [
     "DEFAULT_DATAGEN_BACKENDS",
+    "LAST_RELEASE_WITH_SOURCE_BUILD",
     "NATIVE_BACKEND_NAME",
     "NATIVE_BACKEND_SPECS",
+    "NATIVE_ONLY_BENCHMARKS",
     "NATIVE_WHEEL_PLATFORMS",
     "TPCDS_DERIVED_BENCHMARKS",
     "TPCH_DERIVED_BENCHMARKS",
@@ -412,5 +558,6 @@ __all__ = [
     "resolve_bound_backend",
     "resolve_datagen_backend",
     "resolve_effective_backend",
+    "require_native_only_backend",
     "resolve_installed_package_version",
 ]

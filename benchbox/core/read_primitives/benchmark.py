@@ -60,6 +60,9 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
 
     DATA_SOURCE_BENCHMARK = "tpch"
 
+    def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
+        return self.data_generator.tpch_generator.manifest_matches_datagen_identity(manifest)
+
     def supports_dataframe_mode(self) -> bool:
         return True
 
@@ -369,6 +372,8 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
 
             data_file = Path(self.tables[table_name])
             tbl_file = data_file.with_suffix(".tbl")
+            if data_file.is_dir():
+                tbl_file = Path(self.output_dir) / f"{table_name}.tbl"
             if tbl_file.exists():
                 data_file = tbl_file
             elif not data_file.exists():

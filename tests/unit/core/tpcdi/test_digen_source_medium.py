@@ -36,7 +36,7 @@ def test_a_deadline_that_expires_after_the_child_ends_the_run_and_keeps_the_mark
     out = tmp_path / "out"
     with own_run_deadline(1):
         with pytest.raises(RunTimeoutError):
-            digen.generate(3, out, environ=environment)
+            digen.generate(3, out, environ=environment, backend="legacy")
     assert (out / GENERATION_IN_PROGRESS_MARKER).exists()
     assert not (out / MANIFEST_FILENAME).exists()
 
@@ -69,7 +69,7 @@ def test_run_time_limit_ends_the_child_and_the_ended_generation_is_not_reused(tm
     started = time.monotonic()
     with own_run_deadline(1):
         with pytest.raises(RunTimeoutError) as excinfo:
-            digen.generate(3, out, environ=environ)
+            digen.generate(3, out, environ=environ, backend="legacy")
     assert time.monotonic() - started < 30
     assert "BenchBox stopped DIGen" in str(excinfo.value)
 

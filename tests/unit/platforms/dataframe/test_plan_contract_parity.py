@@ -174,7 +174,7 @@ def test_dag_rows_round_trip_through_export_and_load(tmp_path: Path):
     result.output_filename = "run.json"
     ResultExporter(output_dir=tmp_path, anonymize=False).export_result(result, formats=["json"])
     payload = json.loads(next(Path(tmp_path).glob("*.plans.json")).read_text(encoding="utf-8"))
-    assert sorted(payload["queries"]) == ["Q1#0", "Q1#1", "Q1#2"]
+    assert sorted(payload["queries"]) == ["Q1#0:power", "Q1#1:power", "Q1#2:power"]
     assert all(entry["fingerprint"] for entry in payload["queries"].values())
     assert all(entry["plan_format"] == "dag" for entry in payload["queries"].values())
 

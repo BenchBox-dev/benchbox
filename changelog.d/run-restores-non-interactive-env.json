@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "An in-process benchbox run no longer leaves BENCHBOX_NON_INTERACTIVE set in the calling process after it returns.",
+      "details": [],
+      "benchmarks": []
+    }
+  ]
+}

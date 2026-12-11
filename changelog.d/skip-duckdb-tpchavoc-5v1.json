@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "TPC-Havoc variant `5_v1` (correlated scalar subquery plus EXISTS) is skipped on DuckDB. DuckDB 2.0.1 and later spill that query until `max_temp_directory_size` is full without finishing, which timed out the whole TPC-Havoc run; DuckDB 2.0.0 completes it in under a second."
+    }
+  ]
+}

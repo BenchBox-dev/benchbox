@@ -1,8 +1,6 @@
 name: Pricing Data Drift Check
 
 on:
-  schedule:
-    - cron: "0 6 * * 1"
   workflow_dispatch: {}
   push:
     branches:

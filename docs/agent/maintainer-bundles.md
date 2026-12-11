@@ -48,7 +48,7 @@ uv run -- python scripts/validate_submission.py --require-manifest --trust-inter
 ```
 
 `make corpus-stage-local` wraps
-`scripts/stage_seed_corpus_bundle.py --internal-manifest`. It writes the
+`scripts/stage_seed_corpus_bundle.py`. It writes the
 anonymized bundle and an internal manifest into `OUT`. With `--capture-plans`
 it also sanitizes the `<run>.plans.json` companion (local paths redacted,
 `raw_explain_output` cleared, operator `platform_metadata` emptied), re-scans
@@ -69,7 +69,9 @@ with no row-count reference at its scale records `no_reference` with the reason
 file. A passed run may carry `SKIPPED` row counts when the skip has a documented
 reason and at least one row count was checked: the data was refreshed, the count
 was within a tolerance or range, the reference data differs from the run's, or the
-query's count depends on the substitution parameters (`parameter sensitive:`).
+query's count depends on the substitution parameters (`parameter sensitive:`), or TPC-DS query 18's
+reference is the grand-total row of an empty ROLLUP input that StarRocks does not return
+(`empty rollup:`).
 SQL and DataFrame runs follow the same rule.
 
 ## Stream checks on TPC-H and TPC-DS rows
@@ -170,6 +172,84 @@ checksum, and SQL text match.
 DataFrame combinations that validate row counts: TPC-H and TPC-DS at every scale with a reference,
 seeded or not, and SSB at every scale with a reference. A scale with no recorded reference records
 `no_reference`. Any other combination records `uncertain` or `not_run` and cannot be staged.
+
+## Acceptance bar for corpus-data pull requests
+
+A pull request that adds or changes files under `results-data/bundles/` is
+accepted when it shows these five points. They are the minimum evidence: a
+review checks each one rather than inventing a different bar, and it still
+reports any other correctness, provenance or privacy defect it finds. It never
+asks for a corpus note; point 4 keeps limitations out of the corpus notes.
+
+1. **Byte-identical to the canonical staging.** Every bundle, manifest and
+   companion in the diff equals the file in the canonical staging directory
+   that the measurement archive pins for the run. Compare each file, then
+   check each file against the SHA-256 digest the archive records for it:
+
+   ```bash
+   cmp <staging dir>/<file> results-data/bundles/<file>
+   shasum -a 256 results-data/bundles/<file>
+   ```
+
+   The PR body names the staging directory, the archive entry that pins it, and
+   one line per file with the digest and the `cmp` result. A published bundle is
+   never edited to fit the PR.
+2. **Derived files regenerated, every corpus check green.** Regenerate the
+   inventory, the rule data, the compliance snapshot and the ledger seed, then
+   run the checks:
+
+   ```bash
+   uv run -- python scripts/generate_corpus_inventory.py --write
+   uv run -- python scripts/generate_corpus_rule_data.py --write
+   uv run -- python scripts/corpus_compliance_snapshot.py --write
+   make ledger-seed-recut
+   uv run -- python scripts/generate_corpus_inventory.py --check
+   uv run -- python scripts/generate_corpus_rule_data.py --check
+   uv run -- python scripts/corpus_compliance_snapshot.py --check
+   uv run -- python results-data/validate_corpus.py
+   uv run -- python scripts/check_mirror_validator_parity.py
+   uv run -- python scripts/publication/check_artifact_privacy.py results-data/bundles
+   make ledger-seed-gates
+   ```
+
+3. **Ranking effect.** A section lists every existing result whose rank, total,
+   class or lane changes because of the PR, with the old and new value, or
+   states that there is none. Take the list from the regenerated inventory and
+   compliance snapshot against the base branch:
+
+   ```bash
+   git diff origin/develop -- results-data/corpus-inventory.json results-data/compliance-classes.json
+   ```
+
+4. **Known limitations.** A section names each field that misdescribes the run
+   (for example a recorded setting that is not what the run used). The bundle
+   is never edited to correct it, and the text is not added to the corpus
+   notes.
+5. **Run-manifest exclusions.** The PR body lists every attempt in the run
+   manifest that is not published, by attempt id, with the reason it was
+   excluded; published plus excluded attempts equal the attempts in the
+   manifest. A manifest with no exclusions says so.
+
+## Bundle producer
+
+Every added bundle has a sibling `<stem>.manifest.json` that records `producer`:
+
+- `ci` is stamped only by the `seed-corpus.yml` staging step (`stage_seed_corpus_bundle.py --producer ci`).
+  A `ci` claim passes the required `results-data` job only when the `verify` job of
+  `.github/workflows/verify-seed-intake.yml` matched the head with the producer artifacts of a
+  `seed-corpus.yml` run on `develop`, from the schedule or a dispatch and from any run attempt.
+  Any added or modified manifest claiming `ci` without that proof fails `results-data`.
+- `manual` is what every other staging path stamps: `stage_seed_corpus_bundle.py` without
+  `--producer` (including `make corpus-stage-local`) and `benchbox submit`. It needs no proof.
+  `benchbox run` stamps nothing, because nothing reaches the corpus without staging.
+- An added bundle with no manifest, or a manifest without a valid `producer`, fails `results-data`.
+  A byte-identical move of an existing bundle (the same blob deleted and added) is not an added bundle.
+- Existing manifests are not edited. The inventory (`producer` per bundle and `summary.by_producer`)
+  report a bundle with no recorded producer as `not_recorded`; nothing is inferred. The Explorer read
+  model carries the same value in a follow-up change.
+
+`producer` is separate from `result_source` (`internal`, `community`, `vendor`) and the trust label
+derived from it; neither changes.
 
 ## Guard refusals
 

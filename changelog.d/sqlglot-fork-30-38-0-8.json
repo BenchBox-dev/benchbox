@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "The bundled SQLGlot runtime moves from 30.38.0.6 to 30.38.0.8 (fork commit `ddf52543b11e`), a verified delivery of the benchbox-sqlglot fork."
+    }
+  ]
+}

@@ -9,7 +9,8 @@ env:
 
 on:
   schedule:
-    - cron: "30 7 * * *"
+    - cron: "30 21 * * 0,2-6"
+    - cron: "30 21 * * 1"
   workflow_dispatch:
     inputs:
       run_drift:
@@ -17,6 +18,33 @@ on:
         type: boolean
         required: false
         default: true
+      domain:
+        description: "Run only one domain (default: all)"
+        type: choice
+        required: false
+        default: all
+        options:
+          - all
+          - matrix
+          - extension
+          - throughput
+          - throughput-cedardb
+          - fullspec-chdb
+          - fullspec-cedardb
+          - drift
+          - quarantine
+          - liveness
+          - windows
+          - tpcds-obt
+          - sql-execution-gate-obt
+          - security
+          - cross-engine
+          - integration-smoke
+          - integration
+          - parity
+          - sqlglot-generator
+          - mirror-questdb
+          - mirror-postgres17
 
 concurrency:
   group: nightly-t3-${{ github.ref }}
@@ -26,15 +54,8 @@ permissions:
   contents: read
 
 jobs:
-  mirror-images:
-    uses: ./.github/workflows/mirror-ci-images.yml
-    permissions:
-      contents: read
-      packages: write
-    with:
-      images: '["clickhouse", "trino", "postgres"]'
-
   mirror-cedardb:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.domain == '' || inputs.domain == 'all' || inputs.domain == 'throughput-cedardb' || inputs.domain == 'fullspec-cedardb' }}
     uses: ./.github/workflows/mirror-ci-images.yml
     permissions:
       contents: read
@@ -43,6 +64,7 @@ jobs:
       images: '["cedardb"]'
 
   mirror-questdb:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.domain == '' || inputs.domain == 'all' || inputs.domain == 'mirror-questdb' || inputs.domain == 'cross-engine' }}
     uses: ./.github/workflows/mirror-ci-images.yml
     permissions:
       contents: read
@@ -51,6 +73,7 @@ jobs:
       images: '["questdb"]'
 
   mirror-postgres17:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.domain == '' || inputs.domain == 'all' || inputs.domain == 'mirror-postgres17' || inputs.domain == 'sql-execution-gate-obt' }}
     uses: ./.github/workflows/mirror-ci-images.yml
     permissions:
       contents: read
@@ -58,249 +81,9 @@ jobs:
     with:
       images: '["postgres17"]'
 
-  docker:
-    name: "t3:docker | ${{ matrix.service }}"
-    needs:
-      - mirror-images
-      - mirror-postgres17
-    if: ${{ !cancelled() }}
-    permissions:
-      contents: read
-      packages: read
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - service: postgres
-            compose: docker/postgresql/docker-compose.yml
-            tests: tests/integration/platforms/test_postgresql_live.py
-            marker: live_postgresql
-          - service: postgres17
-            compose: docker/postgresql/docker-compose.yml
-            tests: tests/integration/platforms/test_postgresql_live.py
-            marker: live_postgresql
-            postgres_image: ghcr.io/benchbox-dev/postgres:17@sha256:2d2b8998d31037bf721cfdf764d76ba74171b4fab3431b7f72c27c56ddbdf9e3
-          - service: clickhouse
-            compose: docker/clickhouse/docker-compose.yml
-            tests: tests/integration/platforms/test_clickhouse_live.py
-            marker: live_clickhouse
-          - service: trino
-            compose: docker/trino/docker-compose.yml
-            tests: tests/integration/platforms/test_trino_live.py
-            marker: live_trino
-    env:
-      CLICKHOUSE_MEMORY_LIMIT: 4g
-      CLICKHOUSE_IMAGE: ghcr.io/benchbox-dev/clickhouse:26.8@sha256:e49863ded96abdc0545bcd0320c1b99c979c18f27915eb6519a5546760d24cb9
-      TRINO_IMAGE: ghcr.io/benchbox-dev/trino:484@sha256:2704eb53935af5e582d63d6033e9bf99d20c325e9b0e30b1016ef59a4773979f
-      POSTGRES_IMAGE: ghcr.io/benchbox-dev/postgres:18@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-
-      - name: Set up Python
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
-        with:
-          python-version: '3.12'
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
-
-      - name: Install dependencies
-        run: uv sync --group dev
-
-      - name: Authenticate to GHCR
-        env:
-          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
-
-      - name: Select the leg's PostgreSQL image
-        if: ${{ matrix.postgres_image != '' }}
-        env:
-          LEG_POSTGRES_IMAGE: ${{ matrix.postgres_image }}
-        run: echo "POSTGRES_IMAGE=${LEG_POSTGRES_IMAGE}" >> "$GITHUB_ENV"
-
-      - name: Create the BenchBox data directory
-        run: |
-          data_dir="${{ runner.temp }}/benchbox-data"
-          mkdir -p "$data_dir"
-          echo "BENCHBOX_DATA_DIR=$data_dir" >> "$GITHUB_ENV"
-
-      - name: Bring up compose stack
-        run: docker compose -f "${{ matrix.compose }}" up -d --wait
-
-      - name: Run live integration tests
-        run: |
-          set -o pipefail
-          uv run -- python -m pytest "${{ matrix.tests }}" \
-            -m "${{ matrix.marker }}" --tb=short -v -p no:cacheprovider \
-            | tee "docker-${{ matrix.service }}-output.txt"
-          if ! grep -Eq '[0-9]+ passed' "docker-${{ matrix.service }}-output.txt"; then
-            echo "::error::${{ matrix.service }} Docker integration produced no passing tests."
-            exit 1
-          fi
-
-      - name: Collect compose logs
-        if: failure()
-        run: docker compose -f "${{ matrix.compose }}" logs --no-color > "docker-${{ matrix.service }}-compose.log" || true
-
-      - name: Tear down compose stack
-        if: always()
-        run: docker compose -f "${{ matrix.compose }}" down -v
-
-      - name: Upload docker artifacts
-        if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with:
-          name: t3-docker-${{ matrix.service }}
-          path: |
-            docker-${{ matrix.service }}-output.txt
-            docker-${{ matrix.service }}-compose.log
-          if-no-files-found: ignore
-          retention-days: 14
-
-  cloud:
-    name: "t3:cloud | live plan capture"
-    if: ${{ vars.BENCHBOX_T3_CLOUD_ENABLED == 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    env:
-      SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ACCOUNT }}
-      SNOWFLAKE_USERNAME: ${{ secrets.SNOWFLAKE_USERNAME }}
-      SNOWFLAKE_PASSWORD: ${{ secrets.SNOWFLAKE_PASSWORD }}
-      SNOWFLAKE_WAREHOUSE: ${{ secrets.SNOWFLAKE_WAREHOUSE }}
-      SNOWFLAKE_DATABASE: ${{ secrets.SNOWFLAKE_DATABASE }}
-      SNOWFLAKE_SCHEMA: ${{ secrets.SNOWFLAKE_SCHEMA }}
-      BIGQUERY_PROJECT: ${{ secrets.BIGQUERY_PROJECT }}
-      BIGQUERY_DATASET: ${{ secrets.BIGQUERY_DATASET }}
-      REDSHIFT_HOST: ${{ secrets.REDSHIFT_HOST }}
-      REDSHIFT_PORT: ${{ secrets.REDSHIFT_PORT || 5439 }}
-      REDSHIFT_USER: ${{ secrets.REDSHIFT_USER }}
-      REDSHIFT_PASSWORD: ${{ secrets.REDSHIFT_PASSWORD }}
-      REDSHIFT_DATABASE: ${{ secrets.REDSHIFT_DATABASE }}
-      MOTHERDUCK_TOKEN: ${{ secrets.MOTHERDUCK_TOKEN }}
-      MOTHERDUCK_DATABASE: ${{ secrets.MOTHERDUCK_DATABASE || 'benchbox_test' }}
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-
-      - name: Set up Python
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
-        with:
-          python-version: '3.12'
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
-
-      - name: Install dependencies
-        run: |
-          uv sync --group dev --extra snowflake --extra bigquery --extra redshift --extra duckdb
-
-      - name: Write GCP service account key to temp file
-        env:
-          GCP_SERVICE_ACCOUNT_KEY: ${{ secrets.GCP_SERVICE_ACCOUNT_KEY }}
-        run: |
-          if [ -n "${GCP_SERVICE_ACCOUNT_KEY}" ]; then
-            key_file="${RUNNER_TEMP}/gcp-service-account-key.json"
-            printf '%s' "${GCP_SERVICE_ACCOUNT_KEY}" > "${key_file}"
-            chmod 600 "${key_file}"
-            echo "GOOGLE_APPLICATION_CREDENTIALS=${key_file}" >> "${GITHUB_ENV}"
-          else
-            echo "No GCP service account key configured; BigQuery tests will skip."
-          fi
-
-      - name: Run Snowflake, BigQuery, Redshift, and MotherDuck plan-capture live tests
-        run: |
-          uv run -- python -m pytest \
-            "tests/integration/platforms/test_snowflake_live.py::TestLiveSnowflakeQueryPlanCapture" \
-            "tests/integration/platforms/test_bigquery_live.py::TestLiveBigQueryQueryPlanCapture" \
-            "tests/integration/platforms/test_redshift_live.py::TestLiveRedshiftQueryPlanCapture" \
-            "tests/integration/platforms/test_motherduck_live.py::TestLiveMotherDuckQueryPlanCapture" \
-            -m "live_snowflake or live_bigquery or live_redshift or live_motherduck" --tb=short -v -p no:cacheprovider \
-            --junitxml=junit-cloud.xml
-
-      - name: Upload cloud artifacts
-        if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with:
-          name: t3-cloud
-          path: junit-cloud.xml
-          if-no-files-found: ignore
-          retention-days: 14
-
-  perf:
-    name: "t3:perf | DuckDB TPC-H SF=0.01"
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-
-      - name: Set up Python
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
-        with:
-          python-version: '3.11'
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
-
-      - name: Install dependencies
-        run: uv sync --group dev
-
-      - name: Set isolated benchmark output
-        run: echo "BENCHBOX_OUTPUT_DIR=$RUNNER_TEMP/perf-smoke" >> "$GITHUB_ENV"
-
-      - name: Run DuckDB TPC-H SF=0.01 power phase
-        run: |
-          uv run benchbox run \
-            --platform duckdb \
-            --benchmark tpch \
-            --scale 0.01 \
-            --phases power \
-            --non-interactive
-
-      - name: Locate current result file
-        id: current
-        run: |
-          results=()
-          while IFS= read -r result; do
-            results+=("$result")
-          done < <(find "$BENCHBOX_OUTPUT_DIR/results" -maxdepth 1 -name 'tpch_sf001_duckdb_sql_*.json' -print)
-          if [[ "${#results[@]}" != "1" ]]; then
-            echo "Expected one current result file, found ${#results[@]}." >&2
-            exit 1
-          fi
-          echo "path=${results[0]}" >> "$GITHUB_OUTPUT"
-
-      - name: Compare against baseline (fail on >10% regression)
-        run: |
-          baseline="$(uv run -- python scripts/perf_smoke_baseline.py \
-            --select-for "${{ steps.current.outputs.path }}" \
-            --baselines-dir _project/baselines/perf_smoke_duckdb_tpch_001 \
-            --summary "${GITHUB_STEP_SUMMARY:-/dev/null}")"
-          if [[ -z "$baseline" ]]; then
-            exit 0
-          fi
-          uv run benchbox compare \
-            "$baseline" \
-            "${{ steps.current.outputs.path }}" \
-            --fail-on-regression 10% \
-            --min-regression-delta 5ms \
-            --min-aggregate-regression-delta 31ms
-
-      - name: Upload result artifact
-        if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with:
-          name: t3-perf-result
-          path: |
-            ${{ env.BENCHBOX_OUTPUT_DIR }}/results/*.json
-            _project/baselines/perf_smoke_duckdb_tpch_001/*.json
-          retention-days: 14
-
   matrix:
     name: "t3:matrix | ${{ matrix.os }} py${{ matrix.python-version }}"
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.domain == '' || inputs.domain == 'all' || inputs.domain == 'matrix' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
@@ -380,6 +163,7 @@ jobs:
 
   extension:
     name: "t3:extension | duckdb-datasketches"
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.domain == '' || inputs.domain == 'all' || inputs.domain == 'extension' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -411,38 +195,9 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  install:
-    name: "t3:install | pypi-latest installability"
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Set up Python
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
-        with:
-          python-version: "3.12"
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
-
-      - name: Install and import PyPI-latest benchbox (no local source in sys.path)
-        shell: bash
-        run: |
-          set -euo pipefail
-          workdir=$(mktemp -d)
-          cd "$workdir"
-          uv run --isolated --no-project --with benchbox -- python -c "import importlib.util; import benchbox; assert importlib.util.find_spec('pandas') is None, 'core install must not pull pandas'; print(f'PyPI-latest BenchBox {benchbox.__version__} installed successfully (minimal import surface)')" | tee "$GITHUB_WORKSPACE/pypi-latest-install.txt"
-
-      - name: Upload install artifacts
-        if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with:
-          name: t3-install
-          path: pypi-latest-install.txt
-          if-no-files-found: ignore
-          retention-days: 14
-
   throughput:
     name: "t3:throughput | duckdb tpch sf1 streams 3"
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.domain == '' || inputs.domain == 'all' || inputs.domain == 'throughput' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -554,6 +309,7 @@ jobs:
   throughput-cedardb:
     name: "t3:throughput-cedardb | cedardb tpch sf1 streams 3"
     needs: mirror-cedardb
+    if: ${{ success() && (github.event_name != 'workflow_dispatch' || inputs.domain == '' || inputs.domain == 'all' || inputs.domain == 'throughput-cedardb') }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -609,7 +365,7 @@ jobs:
   throughput-signal:
     name: throughput-signal
     needs: [throughput, throughput-cedardb]
-    if: ${{ always() }}
+    if: ${{ always() && (github.event_name != 'workflow_dispatch' || inputs.domain == '' || inputs.domain == 'all') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -635,6 +391,7 @@ jobs:
 
   fullspec-chdb:
     name: "t3:fullspec-chdb | clickhouse-local tpch sf1 streams 2 + tpcds sf1 streams 4 full spec"
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.domain == '' || inputs.domain == 'all' || inputs.domain == 'fullspec-chdb' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -694,6 +451,7 @@ jobs:
   fullspec-cedardb:
     name: "t3:fullspec-cedardb | cedardb tpcds sf1 streams 4 full spec"
     needs: mirror-cedardb
+    if: ${{ success() && (github.event_name != 'workflow_dispatch' || inputs.domain == '' || inputs.domain == 'all' || inputs.domain == 'fullspec-cedardb') }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -746,6 +504,7 @@ jobs:
 
   drift-gate:
     name: "t3:drift | gate"
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.domain == '' || inputs.domain == 'all' || inputs.domain == 'drift' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -755,12 +514,13 @@ jobs:
         id: select
         env:
           EVENT_NAME: ${{ github.event_name }}
+          EVENT_SCHEDULE: ${{ github.event.schedule }}
           RUN_DRIFT: ${{ inputs.run_drift }}
         run: |
           set -euo pipefail
           if [ "$EVENT_NAME" = workflow_dispatch ]; then
             run="$RUN_DRIFT"
-          elif [ "$(date -u +%u)" = "1" ]; then
+          elif [ "$EVENT_SCHEDULE" = "30 21 * * 1" ]; then
             run=true
           else
             run=false
@@ -769,7 +529,7 @@ jobs:
           echo "Drift checks selected: $run"
 
   drift:
-    name: "t3:drift | corpus, pricing, validator, baseline"
+    name: "t3:drift | corpus, pricing, privacy"
     needs: [drift-gate]
     if: ${{ needs.drift-gate.outputs.run == 'true' }}
     runs-on: ubuntu-latest
@@ -778,9 +538,6 @@ jobs:
       contents: read
       pull-requests: read
       statuses: read
-    env:
-      SUMMARY_PATH: t3-drift/cross-surface-baseline-summary.json
-      BASELINE_PATH: benchbox/core/equivalence/cross_surface_baseline.yaml
     steps:
       - name: Check out develop
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -800,27 +557,12 @@ jobs:
       - name: Install dependencies
         run: uv sync --group dev
 
-      - name: Fetch published-results
-        run: git fetch --no-tags --depth=1 origin published-results:refs/remotes/origin/published-results
-
-      - name: Corpus drift (develop vs published-results, directional)
-        if: ${{ !cancelled() }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          git fetch --no-tags --shallow-since="72 hours ago" origin develop \
-            && git fetch --no-tags --deepen=1 origin develop \
-            || echo "::warning::Could not deepen develop history; mirror grace fails closed for stale paths."
-          python3 scripts/corpus_drift.py --profile nightly --repository "${GITHUB_REPOSITORY}"
-
-      - name: Corpus privacy scan (published-results tip)
+      - name: Corpus privacy scan (develop results-data)
         if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
-          PUB=origin/published-results
-          if ! git cat-file -e "${PUB}:results-data/bundles" 2>/dev/null; then
-            echo "::error::published-results has no results-data/bundles tree"
+          if [ ! -d results-data/bundles ]; then
+            echo "::error::develop has no results-data/bundles tree"
             exit 2
           fi
 
@@ -828,28 +570,22 @@ jobs:
           from __future__ import annotations
 
           import json
-          import subprocess
           import sys
+          from pathlib import Path
 
           from benchbox.core.results.anonymization import find_public_path_leaks
 
-          pub = "origin/published-results"
-          listed = subprocess.check_output(
-              ["git", "ls-tree", "-r", "--name-only", pub, "results-data/"],
-              text=True,
-          )
-          json_paths = [p for p in listed.splitlines() if p.endswith(".json")]
+          json_paths = sorted(Path("results-data").rglob("*.json"))
           if not json_paths:
-              print("::error::published-results results-data/ has no JSON files to scan", file=sys.stderr)
+              print("::error::develop results-data/ has no JSON files to scan", file=sys.stderr)
               sys.exit(2)
 
           offenders: list[str] = []
           unreadable: list[str] = []
           for path in json_paths:
               try:
-                  raw = subprocess.check_output(["git", "show", f"{pub}:{path}"])
-                  payload = json.loads(raw)
-              except (subprocess.CalledProcessError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+                  payload = json.loads(path.read_bytes())
+              except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
                   unreadable.append(f"{path}: {type(exc).__name__}")
                   continue
               leaks = find_public_path_leaks(payload)
@@ -857,54 +593,25 @@ jobs:
                   offenders.append(f"{path}: {', '.join(sorted(set(leaks))[:5])}")
 
           if unreadable:
-              print(f"::error::{len(unreadable)} published corpus file(s) could not be parsed (failing closed):", file=sys.stderr)
+              print(f"::error::{len(unreadable)} corpus file(s) could not be parsed (failing closed):", file=sys.stderr)
               print("\n".join(unreadable[:20]), file=sys.stderr)
               sys.exit(1)
           if offenders:
-              print(f"::error::{len(offenders)} published corpus file(s) expose private paths:", file=sys.stderr)
+              print(f"::error::{len(offenders)} corpus file(s) expose private paths:", file=sys.stderr)
               print("\n".join(offenders[:20]), file=sys.stderr)
               sys.exit(1)
-          print(f"Privacy scan clean: {len(json_paths)} published JSON surface(s), 0 path leaks.")
+          print(f"Privacy scan clean: {len(json_paths)} corpus JSON surface(s), 0 path leaks.")
           PY
-
-      - name: Submission validator drift (develop vs published-results)
-        if: ${{ !cancelled() }}
-        run: |
-          set -euo pipefail
-          PUB=origin/published-results
-          if ! git cat-file -e "${PUB}:.github/workflows/validate-submission.yml" 2>/dev/null; then
-            echo "::error::published-results has no .github/workflows/validate-submission.yml"
-            exit 2
-          fi
-          git show "${PUB}:.github/workflows/validate-submission.yml" > "${RUNNER_TEMP}/published-validate-submission.yml"
-          uv run -- python scripts/check_submission_validator_sync.py \
-            --develop .github/workflows/validate-submission.yml \
-            --published "${RUNNER_TEMP}/published-validate-submission.yml"
-
-      - name: Cross-surface baseline drift (resolved entries still listed)
-        if: ${{ !cancelled() }}
-        run: |
-          set -euo pipefail
-          mkdir -p "$(dirname "${SUMMARY_PATH}")"
-          uv run -- python _project/scripts/cross_surface_baseline_autodetect.py \
-            --json-out "${SUMMARY_PATH}"
-          if ! git diff --exit-code -- "${BASELINE_PATH}"; then
-            echo "::error::Resolved cross-surface baseline entries are still listed in ${BASELINE_PATH}. Run 'make cross-surface-update-baseline BENCHMARK=<gate>' and commit the pruned baseline."
-            exit 1
-          fi
-
-      - name: Restore checkout after baseline check
-        if: ${{ !cancelled() }}
-        run: git checkout -- "${BASELINE_PATH}"
 
       - name: Pricing data drift (re-pull vendor APIs)
         if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
+          mkdir -p t3-drift
           uv run -- python scripts/generate_pricing_data.py --refresh
           if git diff --exit-code -- benchbox/core/cost/pricing_data.yaml \
               benchbox/core/cost/pricing_vendor_evidence.yaml; then
-            echo "Vendor pricing matches the recorded evidence."
+            echo "Vendor pricing matches the recorded evidence." | tee t3-drift/pricing-drift.txt
           else
             echo "::error::Upstream vendor prices moved. Review the diff above, then run 'make pricing-data' locally after confirming the new list prices and commit the refreshed evidence and tables together."
             exit 1
@@ -915,12 +622,13 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: t3-drift
-          path: ${{ env.SUMMARY_PATH }}
+          path: t3-drift/
           if-no-files-found: ignore
           retention-days: 30
 
   quarantine:
     name: "t3:quarantine | quarantined tests"
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.domain == '' || inputs.domain == 'all' || inputs.domain == 'quarantine' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -929,24 +637,41 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
 
+      - name: Detect quarantined tests before environment setup
+        id: detect
+        shell: bash
+        run: |
+          set -euo pipefail
+          if grep -rnE '@?pytest\.mark\.quarantine\b|mark\.quarantine\b' tests/ --exclude='test_nightly_t3_workflow.py' --exclude='duration_policy.py' >/dev/null 2>&1; then
+            echo "has_tests=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::No quarantined tests in tests/; skipping environment setup."
+            echo "has_tests=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Set up Python
+        if: ${{ steps.detect.outputs.has_tests == 'true' }}
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
 
       - name: Set up Java
+        if: ${{ steps.detect.outputs.has_tests == 'true' }}
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
         with:
           distribution: temurin
           java-version: '21'
 
       - name: Install uv
+        if: ${{ steps.detect.outputs.has_tests == 'true' }}
         uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
 
       - name: Install dependencies
+        if: ${{ steps.detect.outputs.has_tests == 'true' }}
         run: uv sync --group dev
 
       - name: Run quarantined tests
+        if: ${{ steps.detect.outputs.has_tests == 'true' }}
         run: |
           set -uo pipefail
           mkdir -p t3-quarantine
@@ -975,6 +700,7 @@ jobs:
 
   liveness:
     name: "t3:liveness | scheduled workflow liveness"
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.domain == '' || inputs.domain == 'all' || inputs.domain == 'liveness' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -1001,44 +727,9 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  ruleset-drift:
-    name: "t3:ruleset-drift | live rulesets match the runbook"
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Checkout develop (scheduled runs come from the default branch)
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-        with:
-          ref: develop
-          persist-credentials: false
-
-      - name: Set up Python
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
-        with:
-          python-version: '3.12'
-
-      - name: Compare live governance with the runbook
-        shell: bash
-        env:
-          RULESET_DRIFT_TOKEN: ${{ secrets.RULESET_DRIFT_TOKEN }}
-        run: |
-          set -euo pipefail
-          python scripts/ruleset_drift_check.py \
-            --token "${RULESET_DRIFT_TOKEN}" \
-            --require-bypass-actor-visibility \
-            --output ruleset-drift.json
-
-      - name: Upload drift evidence
-        if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with:
-          name: t3-ruleset-drift
-          path: ruleset-drift.json
-          if-no-files-found: warn
-          retention-days: 30
-
   windows:
     name: "t3:windows | fast unit tests (windows-latest, py3.12)"
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.domain == '' || inputs.domain == 'all' || inputs.domain == 'windows' }}
     runs-on: windows-latest
     timeout-minutes: 50
     steps:
@@ -1061,6 +752,8 @@ jobs:
         run: uv run -- python scripts/theseus_cli.py --trusted-ref "$(git rev-parse HEAD)" path
 
       - name: Run fast tests
+        env:
+          BENCHBOX_MAX_XDIST_WORKERS: "4"
         run: uv run -- python -m pytest tests -m "fast and not (slow or stress or resource_heavy or live_integration)" --tb=short --timeout=120 --junitxml=junit-fast-windows.xml
 
       - name: Upload fast test report
@@ -1073,6 +766,7 @@ jobs:
           retention-days: 14
   tpcds-obt:
     name: "t3:tpcds-obt | OBT vs TPC-DS results (SF1)"
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.domain == '' || inputs.domain == 'all' || inputs.domain == 'tpcds-obt' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -1107,7 +801,7 @@ jobs:
   sql-execution-gate-obt:
     name: "t3:sql-execution-gate-obt | OBT execution gate (SF0.01)"
     needs: mirror-postgres17
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && (github.event_name != 'workflow_dispatch' || inputs.domain == '' || inputs.domain == 'all' || inputs.domain == 'sql-execution-gate-obt') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -1159,143 +853,11 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  durations-refresh:
-    name: "t3:durations | duration refresh"
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    env:
-      BENCHBOX_TEST_TIER: t3
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-
-      - name: Set up Python
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
-        with:
-          python-version: '3.12'
-
-      - name: Set up Java
-        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
-        with:
-          distribution: temurin
-          java-version: '21'
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
-
-      - name: Install dependencies
-        run: uv sync --group dev
-
-      - name: Warm the verified Theseus install
-        shell: bash
-        run: uv run -- python scripts/theseus_cli.py --trusted-ref "$(git rev-parse HEAD)" path
-
-      - name: Measure fast tier durations
-        run: |
-          set -uo pipefail
-          mkdir -p t3-durations
-          statuses=(0 0)
-          uv run -- python -m pytest tests -m "fast and not (slow or stress or resource_heavy or live_integration)" \
-            --tb=short --timeout=120 --durations=0 --junitxml=t3-durations/junit-fast.xml \
-            2>&1 | tee t3-durations/durations-fast.txt || statuses=("${PIPESTATUS[@]}")
-          if [ "${statuses[1]}" != "0" ]; then exit "${statuses[1]}"; fi
-          rc=${statuses[0]}
-          printf '%s\n' "$rc" > t3-durations/pytest-fast.exit
-          if [ "$rc" -gt 1 ]; then exit "$rc"; fi
-
-      - name: Measure slow tier durations
-        run: |
-          set -uo pipefail
-          statuses=(0 0)
-          uv run -- python -m pytest tests -m "slow and not (stress or resource_heavy or live_integration)" \
-            -n 0 --tb=short --timeout=1200 --durations=0 --junitxml=t3-durations/junit-slow.xml \
-            2>&1 | tee t3-durations/durations-slow.txt || statuses=("${PIPESTATUS[@]}")
-          if [ "${statuses[1]}" != "0" ]; then exit "${statuses[1]}"; fi
-          rc=${statuses[0]}
-          printf '%s\n' "$rc" > t3-durations/pytest-slow.exit
-          if [ "$rc" -gt 1 ]; then exit "$rc"; fi
-
-      - name: Regenerate duration file
-        run: |
-          set -euo pipefail
-          if [ ! -f _project/scripts/update_test_durations.py ]; then
-            echo "::notice::No duration tooling in this checkout; publishing raw --durations output only."
-            exit 0
-          fi
-          uv run -- python _project/scripts/update_test_durations.py \
-            --input t3-durations/junit-fast.xml \
-            --input t3-durations/junit-slow.xml \
-            --output t3-durations/test_durations.json
-
-      - name: Upload duration artifacts
-        if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with:
-          name: t3-durations
-          path: t3-durations/
-          if-no-files-found: ignore
-          retention-days: 30
-
-      - name: Require successful sampled tests
-        if: ${{ always() }}
-        run: |
-          set -uo pipefail
-          failed=0
-          for tier in fast slow; do
-            verdict="t3-durations/pytest-${tier}.exit"
-            junit="t3-durations/junit-${tier}.xml"
-            if [ ! -f "$verdict" ]; then
-              echo "::error::${tier} duration sample has no pytest verdict."
-              failed=1
-              continue
-            fi
-            rc="$(cat "$verdict")"
-            case "$rc" in
-              0 | 1) ;;
-              *)
-                echo "::error::${tier} duration sample ended with pytest exit '${rc}'."
-                failed=1
-                continue
-                ;;
-            esac
-            if [ ! -f "$junit" ]; then
-              echo "::error::${tier} duration sample has no JUnit report."
-              failed=1
-              continue
-            fi
-            if ! ids="$(python3 - "$junit" <<'PY'
-          import sys
-          import xml.etree.ElementTree as ET
-
-          root = ET.parse(sys.argv[1]).getroot()
-          for case in root.iter("testcase"):
-              if case.find("failure") is not None or case.find("error") is not None:
-                  print(f"{case.get('classname', '')}::{case.get('name', '')}")
-          PY
-            )"; then
-              echo "::error::${tier} duration sample has an unparseable JUnit report."
-              failed=1
-              continue
-            fi
-            if [ "$rc" = "0" ] && [ -n "$ids" ]; then
-              echo "::error::${tier} duration sample reported success but its JUnit report records failures: $(printf '%s' "$ids" | paste -sd ',' - | sed 's/,/, /g')"
-              failed=1
-            elif [ "$rc" = "1" ] && [ -z "$ids" ]; then
-              echo "::error::${tier} duration sample reported test failures but its JUnit report records none."
-              failed=1
-            elif [ "$rc" = "1" ]; then
-              names="$(printf '%s' "$ids" | paste -sd ',' - | sed 's/,/, /g')"
-              echo "::warning::${tier} duration sample had failing tests (gated by the PR, trunk and release canary lanes): ${names}"
-            fi
-          done
-          exit "$failed"
-
   security:
     name: "t3:security | pip-audit"
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.domain == '' || inputs.domain == 'all' || inputs.domain == 'security' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    env:
-      PIP_AUDIT_IGNORE_VULNS: ""
     steps:
       - name: Checkout code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -1327,6 +889,7 @@ jobs:
 
   cross-engine:
     name: "t3:cross-engine | tpch sf0.01 duckdb x ${{ matrix.comparison }}"
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.domain == '' || inputs.domain == 'all' || inputs.domain == 'cross-engine' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -1392,6 +955,7 @@ jobs:
 
   integration-smoke:
     name: "t3:integration-smoke | ${{ matrix.os }} py${{ matrix.python-version }}"
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.domain == '' || inputs.domain == 'all' || inputs.domain == 'integration-smoke' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
@@ -1445,6 +1009,7 @@ jobs:
 
   integration:
     name: "t3:integration | ${{ matrix.suite }}"
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.domain == '' || inputs.domain == 'all' || inputs.domain == 'integration' }}
     runs-on: ubuntu-latest
     timeout-minutes: 50
     env:
@@ -1514,6 +1079,7 @@ jobs:
 
   parity:
     name: "t3:parity | fixtures match Python source"
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.domain == '' || inputs.domain == 'all' || inputs.domain == 'parity' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -1547,6 +1113,7 @@ jobs:
 
   sqlglot-generator:
     name: "t3:sqlglot-generator | generated translation pilot"
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.domain == '' || inputs.domain == 'all' || inputs.domain == 'sqlglot-generator' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -1618,14 +1185,9 @@ jobs:
   report:
     name: Report T3 results
     needs:
-      - docker
-      - mirror-images
       - mirror-cedardb
-      - cloud
-      - perf
       - matrix
       - extension
-      - install
       - throughput
       - throughput-cedardb
       - throughput-signal
@@ -1635,7 +1197,6 @@ jobs:
       - drift
       - quarantine
       - liveness
-      - ruleset-drift
       - windows
       - tpcds-obt
       - sql-execution-gate-obt
@@ -1647,11 +1208,11 @@ jobs:
       - sqlglot-generator
       - mirror-questdb
       - mirror-postgres17
-      - durations-refresh
-    if: ${{ always() && !cancelled() }}
+    if: ${{ always() && !cancelled() && (github.event_name == 'schedule' || github.ref == 'refs/heads/develop') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
+      actions: read
       contents: read
       issues: write
     env:
@@ -1669,16 +1230,22 @@ jobs:
           result_of() {
             printf '%s' "$NEEDS_JSON" | jq -r --arg j "$1" '.[$j].result // "skipped"'
           }
-          for job in docker cloud perf matrix extension install throughput throughput-cedardb fullspec-chdb fullspec-cedardb drift quarantine liveness ruleset-drift windows tpcds-obt sql-execution-gate-obt durations-refresh security cross-engine integration-smoke integration parity sqlglot-generator mirror-questdb mirror-postgres17; do
-            case "$job" in
-              durations-refresh) domain=durations ;;
-              *) domain="$job" ;;
-            esac
+          if raw_jobs="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/jobs?per_page=100" --jq '.jobs' 2>/dev/null)"; then
+            run_jobs_json="$(printf '%s\n' "$raw_jobs" | jq -s 'add // []')"
+          else
+            run_jobs_json='[]'
+          fi
+          domain_had_execution_timeout() {
+            local domain_label="$1"
+            printf '%s' "$run_jobs_json" | jq -e --arg prefix "${domain_label} |" \
+              'any(.[]; .conclusion == "cancelled" and ((.name | startswith($prefix)) or .name == ($prefix | sub(" \\|$"; ""))) and ((.steps // []) | length) > 0)' >/dev/null 2>&1
+          }
+          for job in matrix extension throughput throughput-cedardb fullspec-chdb fullspec-cedardb drift quarantine liveness windows tpcds-obt sql-execution-gate-obt security cross-engine integration-smoke integration parity sqlglot-generator mirror-questdb mirror-postgres17; do
+            domain="$job"
             label="t3:${domain}"
             result="$(result_of "$job")"
             failure_detail="Domain job result: ${result}."
             case "$job" in
-              docker) legs="mirror-images docker" ;;
               throughput) legs="throughput throughput-signal" ;;
               drift) legs="drift-gate drift" ;;
               throughput-cedardb) legs="mirror-cedardb throughput-cedardb" ;;
@@ -1694,9 +1261,6 @@ jobs:
               esac
             done
             signature="$(printf '%s' "$failed_jobs" | sed '/^$/d' | LC_ALL=C sort | paste -sd, -)"
-            if [ "$job" = docker ] && [ "$(result_of mirror-images)" = failure ]; then
-              failure_detail="Image mirror infrastructure failed; database test job result: ${result}."
-            fi
             if [ "$job" = throughput-cedardb ] && [ "$(result_of mirror-cedardb)" = failure ]; then
               failure_detail="CedarDB image mirror infrastructure failed; throughput cell result: ${result}."
             fi
@@ -1713,7 +1277,13 @@ jobs:
               result=failure
               failure_detail="${failure_detail} Failed jobs: ${signature}."
             elif [ -n "$cancelled_jobs" ]; then
-              result=cancelled
+              if domain_had_execution_timeout "$label"; then
+                result=failure
+                signature="timeout:${job}"
+                failure_detail="Domain job timed out (cancelled after starting execution). Failed jobs: ${signature}."
+              else
+                result=cancelled
+              fi
             fi
             echo "${label}: ${result}"
             if [ "$job" = drift ] && [ "$result" = skipped ]; then

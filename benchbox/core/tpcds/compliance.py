@@ -9,11 +9,11 @@ class TpcdsComplianceClass(str, Enum):
     UNOFFICIAL_SUBSCALE = "unofficial_subscale"
 
 
-TPCDS_MIN_SUBSCALE: float = 0.01
+TPCDS_MIN_SUBSCALE: float = 0.009
 
 TPCDS_BELOW_FLOOR_REASON: str = (
-    f"The bundled dsdgen did not finish at SF 0.001, so scale factors below {TPCDS_MIN_SUBSCALE} "
-    "are refused before dsdgen is started."
+    f"The bundled dsdgen did not finish at SF 0.001 and the native generator fails below SF {TPCDS_MIN_SUBSCALE}, "
+    f"so scale factors below {TPCDS_MIN_SUBSCALE} are refused before either generator is started."
 )
 
 OFFICIAL_SCALE_POINTS: frozenset[float] = frozenset(

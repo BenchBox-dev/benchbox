@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
-import inspect
 import json
 import sys
 import tempfile
@@ -218,21 +217,10 @@ def _run_generator(module: str, cls_name: str, extra: dict) -> tuple[int, int, i
         start = mono_time()
         tmp_path = Path(tmp)
         source_dir = tmp_path / "source_cache"
-        if "tpcds_source_dir" not in extra:
-            try:
-                _params = inspect.signature(cls.__init__).parameters
-            except (TypeError, ValueError):
-                _params = {}
-            if "tpcds_source_dir" in _params:
-                extra = {**extra, "tpcds_source_dir": str(source_dir / "tpcds_sf1")}
         try:
             instance = cls(scale_factor=1.0, output_dir=tmp, compress_data=False, **extra)
         except TypeError:
-            try:
-                instance = cls(scale_factor=1.0, output_dir=tmp, **extra)
-            except TypeError:
-                narrowed = {k: v for k, v in extra.items() if k != "tpcds_source_dir"}
-                instance = cls(scale_factor=1.0, output_dir=tmp, **narrowed)
+            instance = cls(scale_factor=1.0, output_dir=tmp, **extra)
         if hasattr(instance, "_tpch_source_dir"):
             instance._tpch_source_dir = source_dir / "tpch_sf1"
         meth = (

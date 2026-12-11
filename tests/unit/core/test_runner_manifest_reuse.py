@@ -65,7 +65,9 @@ def benchmark_config() -> BenchmarkConfig:
     )
 
 
-def _write_manifest(tmp_path: Path, *, table_names: list[str], scale_factor: float = 0.01) -> dict:
+def _write_manifest(
+    tmp_path: Path, *, table_names: list[str], scale_factor: float = 0.01, compressed: bool = True
+) -> dict:
     tables: dict[str, dict] = {}
     file_count = 0
     for table in table_names:
@@ -89,7 +91,7 @@ def _write_manifest(tmp_path: Path, *, table_names: list[str], scale_factor: flo
         "benchmark": "tpcds",
         "scale_factor": scale_factor,
         **current_datagen_stamp("tpcds"),
-        "compression": {"enabled": True, "type": "zstd", "level": None},
+        "compression": {"enabled": compressed, "type": "zstd" if compressed else None, "level": None},
         "parallel": 1,
         "created_at": "2025-01-01T00:00:00Z",
         "generator_version": "test",
@@ -116,7 +118,7 @@ def test_bound_native_backend_generates_and_reuses_without_config_override(tmp_p
         data_generator = generator
 
         def generate_data(self):
-            manifest = _write_manifest(tmp_path, table_names=["customer", "orders"])
+            manifest = _write_manifest(tmp_path, table_names=["customer", "orders"], compressed=False)
             manifest["scale_factor"] = 100.0
             manifest.update(current_datagen_stamp("tpcds", backend="benchbox-datagen", backend_version="0.1.0"))
             (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
@@ -142,7 +144,9 @@ def test_rejected_native_cache_forces_inner_generator_and_validates_new_manifest
 
         def generate_data(self):
             if self.data_generator.force_regenerate:
-                manifest = _write_manifest(tmp_path, table_names=["customer", "orders"], scale_factor=100.0)
+                manifest = _write_manifest(
+                    tmp_path, table_names=["customer", "orders"], scale_factor=100.0, compressed=False
+                )
                 manifest.update(current_datagen_stamp("tpcds", backend="benchbox-datagen", backend_version="0.1.0"))
                 (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 

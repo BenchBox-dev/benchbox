@@ -9,7 +9,12 @@ import sys
 import pytest
 
 from benchbox.platforms.pyspark import PYSPARK_AVAILABLE
-from tests.utilities.optional_engines import pyspark_skip_reason, pyspark_usable
+from tests.utilities.optional_engines import (
+    PYSPARK_CONNECT_TO_POLARS_SKIP_REASON,
+    pyspark_is_databricks_connect,
+    pyspark_skip_reason,
+    pyspark_usable,
+)
 
 pytestmark = [
     pytest.mark.unit,
@@ -84,6 +89,7 @@ class TestPySparkSessionBranches:
         out = sorted(r["n"] for r in df.withColumn("n", expr).collect())
         assert out == [1, 2, 2]
 
+    @pytest.mark.skipif(pyspark_is_databricks_connect(), reason=PYSPARK_CONNECT_TO_POLARS_SKIP_REASON)
     def test_to_polars_via_arrow(self, adapter):
 
         pl = pytest.importorskip("polars")

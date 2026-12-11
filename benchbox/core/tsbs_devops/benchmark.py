@@ -21,6 +21,8 @@ from benchbox.core.tsbs_devops.schema import (
 )
 from benchbox.utils.cloud_storage import normalize_output_dir
 from benchbox.utils.compression_mixin import extract_compression_kwargs
+from benchbox.utils.datagen_backend import resolve_datagen_backend
+from benchbox.utils.native_datagen import bind_datagen_backend, bind_default_datagen_backend
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 
 if TYPE_CHECKING:
@@ -45,6 +47,7 @@ class TSBSDevOpsBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseB
         force_regenerate: bool = False,
         **kwargs: Any,
     ) -> None:
+        datagen_backend = kwargs.pop("datagen_backend", None)
         resolved_output_dir = (
             normalize_output_dir(output_dir)
             if output_dir
@@ -79,6 +82,7 @@ class TSBSDevOpsBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseB
             verbose=verbose,
             quiet=quiet,
             force_regenerate=force_regenerate,
+            data_organization=kwargs.get("data_organization"),
             **compression_kwargs,
         )
 
@@ -95,6 +99,11 @@ class TSBSDevOpsBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseB
         )
 
         self.tables: dict[str, Path] = {}
+        if not self.data_generator.native_unsupported_options:
+            bind_default_datagen_backend(self, "tsbs_devops")
+        if datagen_backend is not None:
+            selection = resolve_datagen_backend("tsbs_devops", datagen_backend, scale_factor=scale_factor)
+            bind_datagen_backend(self, selection.backend, selection.backend_version)
 
     def generate_data(self) -> list[Union[str, Path]]:
         self.log_verbose(f"Generating TSBS DevOps data (SF={self.scale_factor})")

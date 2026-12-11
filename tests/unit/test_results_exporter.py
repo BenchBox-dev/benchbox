@@ -20,6 +20,7 @@ from benchbox.core.results.models import (
     StatisticsGatheringPhase,
     TableCreationStats,
 )
+from benchbox.core.results.plans_companion import plans_companion_text
 from benchbox.validation.bundle import ValidationResult, _validate_bundle
 
 pytestmark = [
@@ -221,8 +222,8 @@ def test_exporter_serializes_execution_phases(tmp_path):
 
     import benchbox
 
-    assert payload["result_schema_version"] == "2.10"
-    assert payload["version"] == "2.10"
+    assert payload["result_schema_version"] == "2.12"
+    assert payload["version"] == "2.12"
     assert payload["export"]["benchbox_version"] == benchbox.__version__
     assert payload["run"]["id"] == "test-run"
     assert payload["benchmark"]["id"] == "tpch"
@@ -293,7 +294,9 @@ def test_canonical_bundle_export_serializes_primary_and_plans(monkeypatch, tmp_p
     primary_path = exported["json"]
 
     _assert_canonical_json_file(primary_path)
-    _assert_canonical_json_file(tmp_path / f"{primary_path.stem}.plans.json")
+    plans_raw = (tmp_path / f"{primary_path.stem}.plans.json").read_bytes()
+    assert plans_raw == plans_companion_text(json.loads(plans_raw)).encode("utf-8")
+    assert plans_raw.count(b"\n") == 1
     for retired in (".tuning.json", ".applied.json"):
         assert not (tmp_path / f"{primary_path.stem}{retired}").exists()
 
@@ -382,7 +385,7 @@ def test_canonical_bundle_export_anonymizes_plans_raw_explain_output(monkeypatch
     with open(plans_path, encoding="utf-8") as handle:
         plans_data = json.load(handle)
 
-    assert plans_data["queries"]["1"]["plan"]["raw_explain_output"] is None
+    assert "raw_explain_output" not in plans_data["queries"]["1"]["plan"]
 
 
 def test_canonical_bundle_export_keeps_plans_raw_explain_output_when_not_anonymized(monkeypatch, tmp_path):
@@ -474,7 +477,7 @@ def test_canonical_bundle_export_anonymizes_operator_platform_metadata(monkeypat
         plans_data = json.load(handle)
 
     scan_node = plans_data["queries"]["1"]["plan"]["logical_root"]["children"][0]
-    assert scan_node["physical_operator"]["platform_metadata"] == {}
+    assert "platform_metadata" not in scan_node["physical_operator"]
 
 
 def test_canonical_bundle_export_keeps_operator_platform_metadata_when_not_anonymized(monkeypatch, tmp_path):

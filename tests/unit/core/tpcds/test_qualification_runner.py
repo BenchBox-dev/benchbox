@@ -219,7 +219,12 @@ def test_scheduled_lane_fails_on_gate_failures_stays_private_and_preserves_failu
     report = next(step for step in job["steps"] if step.get("id") == "report")
     assert "continue-on-error" not in report
     assert "--overall-seconds 1200" in report["run"] and "--query-seconds 120" in report["run"]
+    assert "--max-rss-gib 9" in report["run"]
     assert "|| true" not in report["run"]
+    report_job = workflow["jobs"]["report"]
+    assert "github.event_name == 'schedule'" in report_job["if"]
+    assert report_job["permissions"] == {"actions": "read", "contents": "read", "issues": "write"}
+    assert "timeout:qualification-report" in report_job["steps"][0]["run"]
     uploads = [step for step in job["steps"] if "upload-artifact@" in step.get("uses", "")]
     assert len(uploads) == 1 and uploads[0]["if"] == "always()"
     assert "*.jsonl" in uploads[0]["with"]["path"]
@@ -621,3 +626,69 @@ def test_kill_worker_tolerates_a_worker_that_already_exited(monkeypatch):
     process = ExitedProcess()
     runner._kill_worker(process)
     assert process.waited
+
+
+@pytest.mark.parametrize(
+    ("steps", "expect_create"),
+    [
+        ([{"name": "Run qualification report"}], True),
+        ([], False),
+    ],
+)
+def test_qualification_report_job_elevates_timeout_cancelled_run_to_incident(
+    tmp_path: Path, steps: list[dict[str, str]], expect_create: bool
+) -> None:
+    import os
+    import shutil
+    import sys
+
+    from tests.utilities.posix_shell import run_posix_shell, skip_without_posix_shell
+
+    skip_without_posix_shell()
+    if shutil.which("jq") is None:
+        pytest.skip("report execution requires jq")
+    workflow = yaml.safe_load(
+        (Path(__file__).resolve().parents[4] / ".github/workflows/tpcds-official-qualification.yml").read_text(
+            encoding="utf-8"
+        )
+    )
+    calls_path = tmp_path / "gh-calls.jsonl"
+    gh = tmp_path / "gh"
+    gh.write_text(
+        f"#!{sys.executable}\n"
+        "import json, os, sys\n"
+        "from pathlib import Path\n"
+        "args = sys.argv[1:]\n"
+        "with Path(os.environ['GH_CALLS']).open('a', encoding='utf-8') as out:\n"
+        "    out.write(json.dumps(args) + '\\n')\n"
+        "if args[:1] == ['api']:\n"
+        "    print(os.environ['RUN_JOBS_JSON'])\n",
+        encoding="utf-8",
+    )
+    gh.chmod(0o755)
+    script = workflow["jobs"]["report"]["steps"][0]["run"]
+    result = run_posix_shell(
+        'set -eo pipefail\nexport PATH="$PWD:$PATH"\n' + script,
+        cwd=tmp_path,
+        env={
+            **os.environ,
+            "GH_CALLS": str(calls_path),
+            "RUN_JOBS_JSON": json.dumps([{"name": "qualification-report", "conclusion": "cancelled", "steps": steps}]),
+            "JOB_RESULT": "cancelled",
+            "GITHUB_REPOSITORY": "example/repo",
+            "GITHUB_RUN_ID": "123",
+            "GITHUB_SHA": "abc",
+            "RUN_URL": "https://example.test/run/123",
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    calls = [json.loads(line) for line in calls_path.read_text(encoding="utf-8").splitlines()]
+    creates = [args for args in calls if args[:2] == ["issue", "create"]]
+    if expect_create:
+        assert len(creates) == 1
+        assert "timeout:qualification-report" in creates[0][creates[0].index("--body") + 1]
+    else:
+        assert creates == []

@@ -32,7 +32,7 @@ def generate(scale_factor: float, streams: list[int], work_dir: Path) -> Path:
     work_dir = work_dir / f"{BENCHMARK}-sf{gen.scale_tag(scale_factor)}"
     work_dir.mkdir(parents=True, exist_ok=True)
 
-    roots = {engine: gen.load_engine(work_dir, engine, BENCHMARK, scale_factor) for engine in gen.REFERENCE_ENGINES}
+    roots = gen.load_engines(work_dir, BENCHMARK, scale_factor, "legacy")
     checksums = {engine: gen.data_checksum(gen.datagen_directory(root)) for engine, root in roots.items()}
     if len({checksum["sha256"] for checksum in checksums.values()}) != 1:
         raise SystemExit(f"tpcds SF {scale_factor:g}: the engines loaded data with different checksums: {checksums}")
@@ -40,7 +40,7 @@ def generate(scale_factor: float, streams: list[int], work_dir: Path) -> Path:
 
     benchmark = TPCDSBenchmark(scale_factor=scale_factor, output_dir=str(work_dir / "bench"))
     counters, close = gen.open_counters(roots)
-    cache_path = work_dir / f"counts-{BENCHMARK}-sf{gen.scale_tag(scale_factor)}.json"
+    cache_path = gen.evidence_cache_path(work_dir, roots)
     cache = gen.load_cache(cache_path)
     query_ids = QUERY_IDS[BENCHMARK]
     disagreements: list[str] = []

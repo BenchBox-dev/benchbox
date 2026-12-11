@@ -5,14 +5,26 @@
 from __future__ import annotations
 
 import csv
+import tempfile
 from pathlib import Path
 from typing import Union
 
 import numpy as np
+import pyarrow as pa
+import pyarrow.parquet as pq
 
 from benchbox.core.manifest_utils import write_delimited_manifest
+from benchbox.core.native_organization import NativeOrganizationMixin
+from benchbox.core.vector_search.schema import TABLES as SCHEMA_TABLES
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
+from benchbox.utils.datagen_backend import NATIVE_MAX_VECTOR_DIMENSIONS, DatagenBackendError
+from benchbox.utils.native_datagen import (
+    NativeDatagenMixin,
+    generate_native_benchmark_tables,
+    native_generation_applies,
+    write_native_tables,
+)
 
 try:
     from cloudpathlib import CloudPath
@@ -29,6 +41,8 @@ NUM_CATEGORIES = 10
 
 _SEED = 42
 
+VECTOR_SEARCH_TABLES = ("vectors", "vector_queries")
+
 
 def _generate_unit_vectors(n: int, dim: int, rng: np.random.Generator) -> np.ndarray:
     vecs = rng.standard_normal((n, dim)).astype(np.float32)
@@ -42,7 +56,9 @@ def _array_to_csv(arr: np.ndarray) -> str:
     return f"[{vals}]"
 
 
-class VectorSearchDataGenerator(CompressionMixin, CloudStorageGeneratorMixin):
+class VectorSearchDataGenerator(
+    NativeOrganizationMixin, NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin
+):
     def __init__(
         self,
         scale_factor: float = 1.0,
@@ -79,16 +95,72 @@ class VectorSearchDataGenerator(CompressionMixin, CloudStorageGeneratorMixin):
             lambda output_dir: self._generate_local(output_dir, tables),
             False,
         )
-        self._write_manifest(table_paths)
+        if not self._native_applies(tables):
+            self._write_manifest(table_paths)
         return {t: str(p) for t, p in table_paths.items()}
+
+    def _native_applies(self, tables: list[str] | None) -> bool:
+        return native_generation_applies(self, tables, VECTOR_SEARCH_TABLES)
+
+    def require_native_compatible_options(self) -> None:
+        if self.dimensions > NATIVE_MAX_VECTOR_DIMENSIONS:
+            raise DatagenBackendError(
+                f"--datagen-backend native supports at most {NATIVE_MAX_VECTOR_DIMENSIONS} vector dimensions "
+                f"(got {self.dimensions}); use fewer dimensions or pass --datagen-backend legacy."
+            )
+        super().require_native_compatible_options()
+
+    def _organize_native_tables(self, output_dir, generation, schemas, source_options):
+        with tempfile.TemporaryDirectory(prefix="vector_search_parquet_") as library_dir:
+            library = write_native_tables(
+                "vector_search",
+                self.scale_factor,
+                Path(library_dir),
+                table_format="parquet",
+                options={"dimensions": self.dimensions},
+            )
+            self._library_tables = {table: pq.read_table(file.path) for table, file in library.files.items()}
+            try:
+                return super()._organize_native_tables(output_dir, generation, schemas, source_options)
+            finally:
+                self._library_tables = {}
+
+    def _finish_native_table(self, table_name: str, table: pa.Table) -> pa.Table:
+        return self._library_tables[table_name]
+
+    def _generate_native(self, output_dir: Path, tables: list[str] | None) -> dict[str, Path]:
+        return generate_native_benchmark_tables(
+            self,
+            "vector_search",
+            output_dir,
+            label="Vector Search",
+            schemas=SCHEMA_TABLES,
+            tables=tables,
+            expected_rows={
+                "vectors": max(1, int(BASE_VECTORS * self.scale_factor)),
+                "vector_queries": NUM_QUERY_VECTORS,
+            },
+            options={"dimensions": self.dimensions},
+            entry_metadata={
+                "csv_delimiter": "|",
+                "csv_has_header": True,
+                "csv_null_marker": None,
+                "csv_normalize_booleans": False,
+                "csv_quote": None,
+            },
+        )
 
     def _generate_local(
         self,
         output_dir: Path,
         tables: list[str] | None = None,
     ) -> dict[str, str]:
+        if self._native_applies(tables):
+            output_dir.mkdir(parents=True, exist_ok=True)
+            return {table: str(path) for table, path in self._generate_native(output_dir, tables).items()}
+
         if tables is None:
-            tables = ["vectors", "vector_queries"]
+            tables = list(VECTOR_SEARCH_TABLES)
 
         original_dir = self.output_dir
         self.output_dir = output_dir

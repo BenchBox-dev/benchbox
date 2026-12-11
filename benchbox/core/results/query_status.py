@@ -18,6 +18,7 @@ WITHIN_TOLERANCE_REASON = "within tolerance"
 WITHIN_RANGE_REASON = "within range"
 PARAMETER_SENSITIVE_REASON = "parameter sensitive"
 REFERENCE_DATA_DIFFERS_REASON = "reference data differs"
+EMPTY_ROLLUP_REASON = "empty rollup"
 NOT_APPLICABLE_REASON = "row count not applicable"
 NO_REFERENCE_VALIDATION_STATUS = "NO_REFERENCE"
 NO_REFERENCE_REASON = "no row-count reference at this scale factor"
@@ -32,6 +33,7 @@ DOCUMENTED_ROW_COUNT_SKIP_REASONS: tuple[str, ...] = (
     WITHIN_RANGE_REASON,
     PARAMETER_SENSITIVE_REASON,
     REFERENCE_DATA_DIFFERS_REASON,
+    EMPTY_ROLLUP_REASON,
 )
 
 

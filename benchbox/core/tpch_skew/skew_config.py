@@ -106,6 +106,18 @@ class SkewConfiguration:
         encoded = json.dumps(self.datagen_identity(), sort_keys=True, separators=(",", ":"))
         return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
+    def native_options(self) -> dict[str, bool | float | str]:
+        return {
+            "skew_factor": self.skew_factor,
+            "distribution_type": self.distribution_type,
+            "enable_attribute_skew": self.enable_attribute_skew,
+            "enable_join_skew": self.enable_join_skew,
+            "enable_temporal_skew": self.enable_temporal_skew,
+            **vars(self.attribute_skew),
+            **vars(self.join_skew),
+            **vars(self.temporal_skew),
+        }
+
     def get_skew_summary(self) -> dict:
         return {
             "skew_factor": self.skew_factor,

@@ -196,6 +196,7 @@ LEGACY_QUERY_FIELDS = frozenset(
         "plan_fingerprint_normalized",
         "plan_capture_time_ms",
         "plan_capture_error",
+        "plan_capture_not_applicable",
         "dataframe_skip_summary",
         "result_digest",
         "digest",

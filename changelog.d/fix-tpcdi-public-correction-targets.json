@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "TPC-DI public exports preserve the registered table and specification clause for approved answer-key corrections without exposing private dataset names."
+    }
+  ]
+}

@@ -4,6 +4,10 @@ RESULT_SOURCES: tuple[str, ...] = ("internal", "community", "vendor")
 
 DEFAULT_RESULT_SOURCE = "internal"
 
+PRODUCERS: tuple[str, ...] = ("ci", "manual")
+
+PRODUCER_NOT_RECORDED = "not_recorded"
+
 SOURCE_TO_TRUST_LABEL: dict[str, str] = {
     "internal": "maintainer-run",
     "community": "community-submission",
@@ -71,6 +75,11 @@ def is_valid_source(value: object) -> bool:
     return _normalize_token(value) in SOURCE_TO_TRUST_LABEL
 
 
+def manifest_producer(manifest: object) -> str:
+    recorded = _normalize_token(manifest.get("producer")) if isinstance(manifest, dict) else ""
+    return recorded if recorded in PRODUCERS else PRODUCER_NOT_RECORDED
+
+
 def normalize_funding(value: object) -> str:
     token = _normalize_token(value)
     return token if token in FUNDING_SOURCES else DEFAULT_FUNDING
@@ -101,6 +110,9 @@ def is_ranking_eligible_visibility(visibility: object) -> bool:
 __all__ = [
     "RESULT_SOURCES",
     "DEFAULT_RESULT_SOURCE",
+    "PRODUCERS",
+    "PRODUCER_NOT_RECORDED",
+    "manifest_producer",
     "SOURCE_TO_TRUST_LABEL",
     "TRUST_LABELS",
     "TRUST_LABEL_DISPLAY",

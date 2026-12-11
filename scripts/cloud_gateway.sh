@@ -187,6 +187,35 @@ finish_failed() {
   say "gateway unavailable: $1"
 }
 
+redacted_daemon_log() {
+  gateway_host=$(printf '%s' "${REVIEW_GATEWAY_URL:-}" | sed -E 's#^[A-Za-z][A-Za-z0-9+.-]*://##; s#[:/].*$##')
+  GATEWAY_HOST=$gateway_host awk '
+    BEGIN { count = split("REVIEW_GATEWAY_URL GATEWAY_HOST TS_AUTHKEY REVIEW_CLOUD_GATEWAY_TOKEN", names, " ") }
+    {
+      line = $0
+      for (i = 1; i <= count; i++) {
+        value = ENVIRON[names[i]]
+        if (value == "") continue
+        kept = ""
+        while ((at = index(line, value)) > 0) {
+          kept = kept substr(line, 1, at - 1) "<redacted>"
+          line = substr(line, at + length(value))
+        }
+        line = kept line
+      }
+      print line
+    }' | sed -E \
+    -e 's/tskey-[A-Za-z0-9_-]+/<key>/g' \
+    -e 's/(nodekey|mkey|discokey|privkey|nlpriv|nlpub|tlpub):[0-9A-Fa-f]+/\1:<key>/g' \
+    -e 's/[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.ts\.net/<host>/g' \
+    -e 's/(^|[^0-9.])127\.0\.0\.1([^0-9.]|$)/\1@loopback@\2/g' \
+    -e 's/[0-9]{1,3}(\.[0-9]{1,3}){3}/<addr>/g' \
+    -e 's/@loopback@/127.0.0.1/g' \
+    -e 's/[0-9A-Fa-f:]*::[0-9A-Fa-f:]*/<addr>/g' \
+    -e 's/([0-9A-Fa-f]{1,4}:){3,7}[0-9A-Fa-f]{1,4}/<addr>/g' \
+    -e 's/^/cloud-gateway: daemon log: /'
+}
+
 up() {
   omp_state=not-installed
   if [ -z "${TS_AUTHKEY:-}" ] || [ -z "${REVIEW_GATEWAY_URL:-}" ] || [ -z "${REVIEW_CLOUD_GATEWAY_TOKEN:-}" ]; then
@@ -215,7 +244,7 @@ up() {
       say "daemon process: $(proc_args "$(cat "$pid_file")" | cut -c1-300)"
     fi
     if [ -f "$state_dir/tailscaled.log" ]; then
-      tail -n 20 "$state_dir/tailscaled.log" | sed 's/^/cloud-gateway: daemon log: /'
+      tail -n 20 "$state_dir/tailscaled.log" | redacted_daemon_log
     fi
     finish_failed "tailscaled did not start"
     return 1

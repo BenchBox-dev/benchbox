@@ -13,6 +13,10 @@ BenchBox conventions for the automated reviewer. They add to the review template
 - A claim that a focused or fast test run certifies UAT or production behavior.
 - A new explanatory comment or docstring in maintained first-party source. The checker blocks them, so name the line and ask for clearer names or structure instead.
 
+## Omp pin-only pull requests
+
+A pull request whose only change is the omp version and build pin in `.github/review.yml` (the `omp.version` value and each build's URL and SHA-256) is judged on that diff alone. Check that every build URL is https, uses the same host as the base pin's builds (`build.stencil.so`) and the same build directory as the other builds, that each platform key matches its file name suffix, and that each SHA-256 is 64 lowercase hexadecimal characters; a changed host is a finding. The owner's `Omp candidate check:` evidence is enforced by the review gate's omp pin bump rule, which refuses the head until an unedited owner comment names the version, the darwin-arm64 SHA-256, the digest of the whole pin and the current head; its presence or absence is not a finding for this review. The bump process, the bump workflow design, gateway authorization and rollout ordering are out of scope for such a pull request and are not findings against it. This does not relax any check: a pull request that changes anything beyond the pin is reviewed in full.
+
 ## Do not flag
 
 - A missing docstring or explanatory comment in Python or other first-party source. BenchBox has a no-source-docstring policy: contracts live in API docs, and the comment-policy registry lists the few directives, notices and fixtures that must stay.

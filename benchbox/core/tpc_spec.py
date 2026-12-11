@@ -38,6 +38,7 @@ _OFFICIAL_POWER_OPTION_VIOLATIONS = {
 }
 
 SEED_SOURCE_LOAD_END_TIME = "load_end_time"
+GENERATOR_SEED_MODULUS = 2**31 - 1
 
 OFFICIAL_SEED_REFUSAL = (
     "--seed cannot be used: official runs derive the seed from the load end time and record it as execution.seed"
@@ -167,6 +168,13 @@ def with_official_power_options(benchmark: str | None, options: Mapping[str, Any
     if (benchmark or "").lower() in FULL_SPEC_BENCHMARKS:
         merged.update(OFFICIAL_POWER_OPTIONS)
     return merged
+
+
+def generator_seed(seed: int | None) -> int | None:
+    if seed is None:
+        return None
+    value = int(seed)
+    return value if value < GENERATOR_SEED_MODULUS + 1 else value % GENERATOR_SEED_MODULUS
 
 
 def load_end_seed(benchmark: str, load_end: datetime) -> int:

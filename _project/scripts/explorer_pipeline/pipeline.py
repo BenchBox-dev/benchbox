@@ -46,6 +46,7 @@ from _project.scripts.explorer_pipeline.transformer import (
     _sanitize_applied_receipt,
 )
 from _project.scripts.results_explorer_snapshot_invariants import check_snapshot
+from benchbox.core.results import corpus_rule
 from benchbox.core.results.anonymization import (
     AnonymizationManager,
     UnpseudonymizedPublicValueError,
@@ -53,7 +54,6 @@ from benchbox.core.results.anonymization import (
 )
 from benchbox.core.results.canonical_json import canonical_json_bytes
 from benchbox.core.results.provenance import SOURCE_TO_TRUST_LABEL
-from benchbox.core.results.tpcdi_audit import TPCDI_AUDIT_ROLES
 from benchbox.validation.bundle import COMPANION_SUFFIXES, discover_bundles
 
 logger = logging.getLogger(__name__)
@@ -75,6 +75,11 @@ COMMUNITY_TRUST_LABEL = "community-submission"
 VENDOR_TRUST_LABEL = "vendor-supplied"
 VENDOR_VISIBILITY = "public-vendor-reported"
 VENDOR_SUBTREE_COMPONENT = "vendor"
+
+
+def _require_tpcdi_admission(bundle: dict[str, Any]) -> None:
+    if refusal := corpus_rule.tpcdi_public_refusal(bundle):
+        raise ValueError(refusal)
 
 
 def _remove_published_wal(output_dir: Path) -> None:
@@ -149,6 +154,59 @@ def _publication_digest(bundle_path: Path, public_raw: bytes) -> str:
     return hasher.hexdigest()
 
 
+def _tpcdi_execution_fingerprint(
+    bundle_path: Path, bundle: dict[str, Any], entry: ManifestEntry
+) -> tuple[str, str] | None:
+    benchmark = bundle.get("benchmark", {})
+    if corpus_rule.normalize_benchmark_id(benchmark.get("id")) != "tpcdi":
+        return None
+    run_id = bundle.get("run", {}).get("id")
+    if not isinstance(run_id, str) or not run_id.strip():
+        return None
+    normalized = {**benchmark, "id": "tpcdi"}
+    if corpus_rule.normalize_benchmark_id(benchmark.get("name")) == "tpcdi":
+        normalized["name"] = "tpcdi"
+    evidence = canonical_json_bytes([{**bundle, "benchmark": normalized}, entry.trust_label, entry.visibility])
+    return run_id, _publication_digest(bundle_path, evidence)
+
+
+def _is_duplicate_bundle(
+    bundle_path: Path,
+    bundle: dict[str, Any],
+    public_raw: bytes,
+    entry: ManifestEntry,
+    seen: dict[tuple[str, str], tuple[Path, str, str]],
+) -> bool:
+    fingerprints = []
+    if execution := _tpcdi_execution_fingerprint(bundle_path, bundle, entry):
+        fingerprints.append(("TPC-DI run.id", *execution, "evidence"))
+    fingerprints.append(
+        ("result_id", entry.result_id, _publication_digest(bundle_path, public_raw), "published content")
+    )
+    for kind, key, digest, content in fingerprints:
+        if previous := seen.get((kind, key)):
+            previous_path, previous_digest, previous_producer = previous
+            if previous_digest != digest:
+                raise DuplicateResultIdError(
+                    f"duplicate {kind} {key!r} with differing {content}: {previous_path} and {bundle_path}"
+                )
+            if previous_producer != entry.producer:
+                raise DuplicateResultIdError(
+                    f"duplicate {kind} {key!r} with differing producer ({previous_producer!r} and {entry.producer!r}): "
+                    f"{previous_path} and {bundle_path}"
+                )
+            logger.warning(
+                "Skipping bundle %s - %s %r already published from %s with identical content",
+                bundle_path,
+                kind,
+                key,
+                previous_path,
+            )
+            return True
+    seen.update(((kind, key), (bundle_path, digest, entry.producer)) for kind, key, digest, _ in fingerprints)
+    return False
+
+
 def _is_vendor_subtree(bundle_path: Path, bundles_dir: Path) -> bool:
     try:
         rel = bundle_path.relative_to(bundles_dir)
@@ -183,6 +241,23 @@ def _manifest_trust_label(bundle_path: Path, default: str) -> str:
     return COMMUNITY_TRUST_LABEL
 
 
+PRODUCERS = ("ci", "manual")
+PRODUCER_NOT_RECORDED = "not_recorded"
+
+
+def _producer(bundle_path: Path) -> str:
+    manifest_path = _find_submission_manifest(bundle_path)
+    if manifest_path is None:
+        return PRODUCER_NOT_RECORDED
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return PRODUCER_NOT_RECORDED
+    recorded = manifest.get("producer") if isinstance(manifest, dict) else None
+    token = recorded.strip().lower() if isinstance(recorded, str) else ""
+    return token if token in PRODUCERS else PRODUCER_NOT_RECORDED
+
+
 def _public_applied_receipt(
     bundle_path: Path,
     bundle_data: dict[str, Any] | None,
@@ -215,6 +290,13 @@ def _public_override_display(
     return display
 
 
+OVERRIDE_FIELDS = ("override_rules", "override_evidence", "override_approver", "override_expires")
+
+
+def _override_fields(display: dict[str, Any]) -> dict[str, Any]:
+    return {field: display[field] for field in OVERRIDE_FIELDS}
+
+
 def _public_bundle_data(
     bundle_path: Path,
     bundle_data: dict[str, Any],
@@ -226,36 +308,12 @@ def _public_bundle_data(
         raise PrivacyRejectionError(f"{bundle_path}: bundle is not already pseudonymized: {exc}") from exc
 
 
-def _tpcdi_audit(bundle_data: dict[str, Any]) -> dict[str, Any] | None:
-    benchmark = bundle_data.get("benchmark")
-    block = benchmark.get("tpcdi") if isinstance(benchmark, dict) else None
-    audit = block.get("audit") if isinstance(block, dict) else None
-    return audit if isinstance(audit, dict) else None
-
-
-def _anonymize_keeping_audit_role(bundle_data: dict[str, Any], anonymizer: AnonymizationManager) -> dict[str, Any]:
-    audit = _tpcdi_audit(bundle_data)
-    role = audit.get("engine") if audit is not None else None
-    if audit is None or role not in TPCDI_AUDIT_ROLES:
-        return anonymizer.anonymize_result_payload(bundle_data)
-    audit_without_role = {key: value for key, value in audit.items() if key != "engine"}
-    benchmark = {
-        **bundle_data["benchmark"],
-        "tpcdi": {**bundle_data["benchmark"]["tpcdi"], "audit": audit_without_role},
-    }
-    public_bundle = anonymizer.anonymize_result_payload({**bundle_data, "benchmark": benchmark})
-    public_audit = _tpcdi_audit(public_bundle)
-    if public_audit is not None:
-        public_audit["engine"] = role
-    return public_bundle
-
-
 def _public_bundle_data_checked(
     bundle_path: Path,
     bundle_data: dict[str, Any],
     anonymizer: AnonymizationManager,
 ) -> tuple[dict[str, Any], str | None]:
-    public_bundle = _anonymize_keeping_audit_role(bundle_data, anonymizer)
+    public_bundle = anonymizer.anonymize_result_payload(bundle_data)
     public_platform = public_bundle.get("platform")
     if isinstance(public_platform, dict):
         public_tuning = public_platform.get("tuning")
@@ -674,7 +732,7 @@ class ExplorerPipeline:
             details_map: dict[str, DetailResult] = {}
             data_by_result: dict[str, dict[str, Any]] = {}
             skipped_bundles = 0
-            seen_result_ids: dict[str, tuple[Path, str]] = {}
+            seen_bundles: dict[tuple[str, str], tuple[Path, str, str]] = {}
 
             for bundle_path in bundle_files:
                 try:
@@ -697,7 +755,9 @@ class ExplorerPipeline:
                                 effective_trust,
                             )
 
+                    _require_tpcdi_admission(bundle_data)
                     public_bundle, public_receipt = _public_bundle_data(bundle_path, bundle_data, public_anonymizer)
+                    _require_tpcdi_admission(public_bundle)
                     public_raw = canonical_json_bytes(public_bundle)
                     result_id = self._transformer.result_id_from_bundle(bundle_path, data=public_bundle, raw=public_raw)
                     prefix = bundle_url_prefix.rstrip("/")
@@ -710,16 +770,11 @@ class ExplorerPipeline:
                         result_id=result_id,
                         data=public_bundle,
                     )
-                    entry = entry.model_copy(update={"applied_receipt": public_receipt})
-                    public_override = _public_override_display(bundle_path)
                     entry = entry.model_copy(
-                        update={
-                            "override_rules": public_override["override_rules"],
-                            "override_evidence": public_override["override_evidence"],
-                            "override_approver": public_override["override_approver"],
-                            "override_expires": public_override["override_expires"],
-                        }
+                        update={"applied_receipt": public_receipt, "producer": _producer(bundle_path)}
                     )
+                    public_override = _public_override_display(bundle_path)
+                    entry = entry.model_copy(update=_override_fields(public_override))
 
                     detail = self._transformer.to_detail_result(
                         bundle_path,
@@ -730,14 +785,7 @@ class ExplorerPipeline:
                         data=public_bundle,
                     )
                     detail = detail.model_copy(update={"applied_receipt": public_receipt})
-                    detail = detail.model_copy(
-                        update={
-                            "override_rules": public_override["override_rules"],
-                            "override_evidence": public_override["override_evidence"],
-                            "override_approver": public_override["override_approver"],
-                            "override_expires": public_override["override_expires"],
-                        }
-                    )
+                    detail = detail.model_copy(update=_override_fields(public_override))
 
                     if (
                         read_model_version < EXPLORER_QPH_READ_MODEL_VERSION
@@ -761,24 +809,9 @@ class ExplorerPipeline:
                         )
                         continue
 
-                    public_digest = _publication_digest(bundle_path, public_raw)
-                    previous = seen_result_ids.get(result_id)
-                    if previous is not None:
-                        previous_path, previous_digest = previous
-                        if previous_digest != public_digest:
-                            raise DuplicateResultIdError(
-                                f"duplicate result_id {result_id!r} with differing published content: "
-                                f"{previous_path} and {bundle_path}"
-                            )
+                    if _is_duplicate_bundle(bundle_path, bundle_data, public_raw, entry, seen_bundles):
                         skipped_bundles += 1
-                        logger.warning(
-                            "Skipping bundle %s - result_id %r already published from %s with identical content",
-                            bundle_path,
-                            result_id,
-                            previous_path,
-                        )
                         continue
-                    seen_result_ids[result_id] = (bundle_path, public_digest)
 
                     dest_bundle.write_bytes(public_raw)
 

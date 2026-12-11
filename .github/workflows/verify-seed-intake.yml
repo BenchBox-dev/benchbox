@@ -27,7 +27,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Resolve the scheduled producer from trusted workflow metadata
+      - name: Resolve the seed-corpus producer run and download its immutable artifacts
         id: source
         env:
           GH_TOKEN: ${{ github.token }}
@@ -36,36 +36,56 @@ jobs:
           set -euo pipefail
           [[ "$PR_BRANCH" =~ ^chore/seed-corpus-[0-9]{8}-([1-9][0-9]*)$ ]]
           number=${BASH_REMATCH[1]}
-          git fetch --no-tags origin "refs/pull/$PR_NUMBER/head" refs/heads/published-results:refs/remotes/origin/published-results
+          git fetch --no-tags origin "refs/pull/$PR_NUMBER/head"
           test "$(git rev-parse FETCH_HEAD)" = "$HEAD_SHA"
           parent=$(git rev-parse "$HEAD_SHA^")
           test "$(git rev-list --parents -n1 "$HEAD_SHA")" = "$HEAD_SHA $parent"
           test "$(git merge-base "$HEAD_SHA" "$BASE_SHA")" = "$parent"
+          git fetch --no-tags origin refs/heads/develop:refs/remotes/origin/develop
+          accepted=$(git rev-parse --verify 'origin/develop^{commit}')
           id=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/seed-corpus.yml/runs" \
-            -f head_sha="$parent" -f branch=develop -f event=schedule --paginate --slurp \
-            | jq -er --argjson n "$number" '[.[].workflow_runs[] | select(.run_number == $n)] | select(length == 1) | .[0].id')
+            -f head_sha="$parent" -f branch=develop --paginate --slurp \
+            | jq -er --argjson n "$number" '[.[].workflow_runs[] | select(.run_number == $n and (.event == "schedule" or .event == "workflow_dispatch"))] | select(length == 1) | .[0].id')
           for _ in $(seq 60); do
             [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" --jq .status)" = completed ] && break
             sleep 10
           done
           attempt=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" \
             | jq -er --arg sha "$parent" --arg repo "$GITHUB_REPOSITORY" '
-              select(.status == "completed" and .head_sha == $sha and .head_branch == "develop" and .event == "schedule" and
+              select(.status == "completed" and .head_sha == $sha and .head_branch == "develop" and (.event == "schedule" or .event == "workflow_dispatch") and
                 .path == ".github/workflows/seed-corpus.yml" and (.head_repository.full_name | ascii_downcase) == ($repo | ascii_downcase)) | .run_attempt')
-          test "$attempt" = 1
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs" --paginate --slurp \
-            | jq -e '[.[].jobs[] | select(.name == "Open PR with seed corpus bundles" and .conclusion == "success")] | length == 1' > /dev/null
-          test "$(git show -s --format='%(trailers:key=Seed-Run,valueonly)' "$HEAD_SHA" | xargs)" = "$id"
-          test "$(git show -s --format='%(trailers:key=Seed-Attempt,valueonly)' "$HEAD_SHA" | xargs)" = "$attempt"
-          echo "run=$id" >> "$GITHUB_OUTPUT"
-          echo "parent=$parent" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.source.outputs.run }}
-          pattern: seed-*
-          path: ${{ runner.temp }}/seed-artifacts
+          jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/attempts/$attempt/jobs" --paginate --slurp)
+          status_names=$(printf '%s\n' "$jobs" | jq -ec '
+            [.[].jobs[]] |
+            select([.[] | select(.name == "Open PR with seed corpus bundles" and .conclusion == "success")] | length == 1) |
+            [.[] | select(.name | contains(" / ")) | .name | "seed-status--" + gsub(" / "; "--")] |
+            select(length > 0 and length == (unique | length)) | sort')
+          test "$(git show -s --format='%(trailers:key=Seed-Run,valueonly)' "$HEAD_SHA")" = "$id"
+          test "$(git show -s --format='%(trailers:key=Seed-Attempt,valueonly)' "$HEAD_SHA")" = "$attempt"
+          artifacts=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts" --paginate --slurp \
+            | jq -ec --argjson statuses "$status_names" '
+              [.[].artifacts[] | select(.name | startswith("seed-"))] |
+              select(all(.[]; .expired == false and (.digest | test("^sha256:[a-f0-9]{64}$")) and
+                (.name | test("^seed-(bundle|status)--[A-Za-z0-9][A-Za-z0-9._-]*$")) and
+                (.id | tostring | test("^[1-9][0-9]*$")))) |
+              select(length == (unique_by(.name) | length) and length == (unique_by(.id) | length)) |
+              [.[] | select(.name | startswith("seed-status--")) | .name] as $have |
+              ($have | map(split("--")[1]) | unique) as $selected |
+              select(($have | length) > 0 and ($have | sort) == ($statuses | map(select(split("--")[1] as $b | any($selected[]; . == $b))) | sort))')
+          mkdir "$RUNNER_TEMP/seed-artifacts"
+          printf '%s\n' "$artifacts" | jq -r '.[] | [.id, .name, .digest] | @tsv' |
+            while IFS=$'\t' read -r artifact_id name digest; do
+              archive="$RUNNER_TEMP/seed-artifacts/$name.zip"
+              gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact_id/zip" > "$archive"
+              printf '%s  %s\n' "${digest#sha256:}" "$archive" | sha256sum --check --status
+            done
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" --jq .run_attempt)" = "$attempt"
+          {
+            echo "run=$id"
+            echo "attempt=$attempt"
+            echo "parent=$parent"
+            echo "accepted=$accepted"
+          } >> "$GITHUB_OUTPUT"
 
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
 
@@ -74,20 +94,20 @@ jobs:
         env:
           SOURCE_PARENT: ${{ steps.source.outputs.parent }}
           SOURCE_RUN: ${{ steps.source.outputs.run }}
+          SOURCE_ATTEMPT: ${{ steps.source.outputs.attempt }}
+          ACCEPTED_SHA: ${{ steps.source.outputs.accepted }}
         run: |
           set -euo pipefail
           validator=$(git rev-parse HEAD)
           test "$validator" = "$BASE_SHA"
           uv run --locked -- python scripts/verify_seed_intake.py --base "$SOURCE_PARENT" --head "$HEAD_SHA" \
+            --expect-accepted-source "$ACCEPTED_SHA" --archives \
             --artifacts "$RUNNER_TEMP/seed-artifacts" --report "$RUNNER_TEMP/evidence.json"
-          git restore --source="$HEAD_SHA" --worktree -- results-data/bundles results-data/corpus-inventory.json results-data/compliance-classes.json
-          uv run --locked -- python scripts/generate_corpus_inventory.py --check
-          uv run --locked -- python scripts/corpus_compliance_snapshot.py --check
-          uv run --locked -- python results-data/validate_corpus.py
-          added=$(git -c core.quotepath=off diff --diff-filter=A --name-only "$SOURCE_PARENT" "$HEAD_SHA" | LC_ALL=C sort | sha256sum | cut -d' ' -f1)
+          added=$(jq -er '.roles | to_entries | map(select(.value == "primary" or .value == "plans") | .key) | sort | .[]' \
+            "$RUNNER_TEMP/evidence.json" | sha256sum | cut -d' ' -f1)
           jq -cn --arg repo "$GITHUB_REPOSITORY" --arg head "$HEAD_SHA" --arg base "$BASE_SHA" --arg producer "$SOURCE_PARENT" --arg added "$added" \
-            --arg validator "$validator" --argjson pr "$PR_NUMBER" --argjson run "$SOURCE_RUN" --slurpfile report "$RUNNER_TEMP/evidence.json" \
-            '{repository:$repo,pr_number:$pr,head:$head,base:$base,validator_sha:$validator,producer_sha:$producer,added_sha256:$added,producer_run:$run,attempt:1,verified:$report[0]}' \
+            --arg validator "$validator" --argjson pr "$PR_NUMBER" --argjson run "$SOURCE_RUN" --argjson attempt "$SOURCE_ATTEMPT" --slurpfile report "$RUNNER_TEMP/evidence.json" \
+            '{repository:$repo,pr_number:$pr,head:$head,base:$base,validator_sha:$validator,producer_sha:$producer,added_sha256:$added,producer_run:$run,attempt:$attempt,verified:$report[0]}' \
             > "$RUNNER_TEMP/seed-receipt.json"
 
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
@@ -115,7 +135,7 @@ jobs:
           receipt="$RUNNER_TEMP/receipt/seed-receipt.json"
           test "$(wc -c < "$receipt")" -lt 62000
           {
-            echo 'Scheduled seed intake verified (measurements validated, not reproduced).'
+            echo 'Seed intake verified (measurements validated, not reproduced).'
             echo
             echo '```json'
             cat "$receipt"

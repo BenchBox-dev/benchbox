@@ -12,7 +12,8 @@ pytestmark = [
 def test_output_help_states_where_results_go():
     result = CliRunner().invoke(run, ["--help"], terminal_width=400)
     flat = " ".join(result.output.split())
-    assert "generated data and databases" in flat
+    assert "generated data and local database files" in flat
+    assert "Without --output, local database files go to the shared databases directory" in flat
     assert "Result JSON is not written here" in flat
     assert "BENCHBOX_OUTPUT_DIR" in flat
     assert "absolute result path is printed" in flat

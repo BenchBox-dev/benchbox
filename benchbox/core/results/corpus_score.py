@@ -3,10 +3,12 @@ from __future__ import annotations
 import functools
 import importlib.util
 import math
+import re
 import sys
 from collections.abc import Mapping, Sequence
 from decimal import ROUND_FLOOR, Decimal
 from pathlib import Path
+from statistics import median
 from typing import Any
 
 POWER_QUERY_COUNTS = {"tpch": 22, "tpcds": 99}
@@ -16,6 +18,13 @@ SCORE_DERIVED_FROM_TIMINGS = "derived_from_timings"
 
 _NON_POWER_TEST_TYPES = frozenset({"throughput", "maintenance"})
 _PASSING_STATUSES = frozenset({"SUCCESS", "PASS"})
+TPCDS_VARIANT_BASES = frozenset({"14", "23", "24", "39"})
+_TPCDS_QUERY_IDS = tuple(str(number) for number in range(1, POWER_QUERY_COUNTS["tpcds"] + 1))
+_TPCDS_STATEMENT_IDS = frozenset(
+    statement
+    for query in _TPCDS_QUERY_IDS
+    for statement in ((f"{query}a", f"{query}b") if query in TPCDS_VARIANT_BASES else (query,))
+)
 
 
 def tpc_benchmark_id(data: Mapping[str, Any]) -> str | None:
@@ -58,6 +67,62 @@ def _duration_ms(query: Mapping[str, Any]) -> float | None:
 def _queries(data: Mapping[str, Any]) -> list[Mapping[str, Any]]:
     queries = data.get("queries")
     return [query for query in queries if isinstance(query, Mapping)] if isinstance(queries, list) else []
+
+
+def normalize_query_id(raw: object) -> str | None:
+    if not isinstance(raw, str):
+        return None
+    text = raw.strip()
+    upper = text.upper()
+    if upper.startswith("QUERY_"):
+        text = text[6:]
+    elif upper.startswith("QUERY"):
+        text = text[5:]
+    elif upper.startswith("Q") and len(text) > 1 and (text[1].isdigit() or text[1].islower()):
+        text = text[1:]
+    text = text.strip()
+    base, separator, extension = text.rpartition(".")
+    if separator and extension.isalpha():
+        text = base.strip()
+    match = re.fullmatch(r"(\d+)([A-Za-z]+)?", text)
+    if match:
+        digits, suffix = match.groups()
+        return f"{digits}{(suffix or '').lower()}"
+    return text or None
+
+
+def tpcds_full_spec_timing_coverage(data: Mapping[str, Any]) -> list[tuple[str, float | None, int]] | None:
+    phases = data.get("phases")
+    if tpc_benchmark_id(data) != "tpcds" or not isinstance(phases, Mapping) or "throughput_test_2" not in phases:
+        return None
+
+    measured: dict[str, list[float]] = {}
+    legacy: dict[str, list[float]] = {}
+    for row in _queries(data):
+        run_type = row.get("run_type")
+        if row.get("test_type") not in ("power", "throughput") or run_type not in (None, "measurement"):
+            continue
+        if str(row.get("status", "PASS") or "").upper() not in _PASSING_STATUSES:
+            continue
+        query_id = normalize_query_id(row.get("id", row.get("query_id")))
+        duration = _duration_ms(row)
+        if query_id is not None and query_id in _TPCDS_STATEMENT_IDS and duration is not None:
+            (measured if run_type == "measurement" else legacy).setdefault(query_id, []).append(duration)
+
+    timings = []
+    for query in _TPCDS_QUERY_IDS:
+        if query in TPCDS_VARIANT_BASES:
+            first, second = f"{query}a", f"{query}b"
+            left = measured.get(first) or legacy.get(first)
+            right = measured.get(second) or legacy.get(second)
+            value, samples = (
+                (min(median(left), median(right)), min(len(left), len(right))) if left and right else (None, 0)
+            )
+        else:
+            durations = measured.get(query) or legacy.get(query)
+            value, samples = (median(durations), len(durations)) if durations else (None, 0)
+        timings.append((query, value, samples))
+    return timings
 
 
 def reported_run(data: Mapping[str, Any]) -> int:

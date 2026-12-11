@@ -123,9 +123,9 @@ gate-runner rules, still applies.
   first commit, inspect the effective `user.name` and `user.email` and their
   config origins. Repository-local values override global values and apply to
   linked worktrees; do not assume they are intentional.
-- Reject agent or service authors, including Claude, Codex, Gemini, ChatGPT, and
-  vendor noreply addresses, unless the current task names that exact identity.
-  Otherwise use the user's effective human author identity. A signing service
+- Reject authors that are any agent or vendor identity, including vendor
+  noreply addresses; the commit hooks hold the list. Accept one only when the
+  current task names that exact identity. Otherwise use the user's effective human author identity. A signing service
   may remain the committer behind a human author.
 - Do not use `--author`, `GIT_AUTHOR_*`, or `GIT_COMMITTER_*` to bypass stale
   config. An authorized task-local override applies only to that task.

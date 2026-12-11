@@ -7,6 +7,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 NIGHTLY = REPO_ROOT / ".github/workflows/nightly-v2.yml"
+RELEASE_CANARY = REPO_ROOT / ".github/workflows/release-canary.yml"
 PR_WORKFLOW = REPO_ROOT / ".github/workflows/ci.yml"
 
 
@@ -56,11 +57,13 @@ def test_nightly_pilot_is_bounded_and_uploads_replay_evidence() -> None:
 
 
 def test_ruleset_drift_runs_trusted_develop_code_with_the_token() -> None:
-    workflow = yaml.safe_load(NIGHTLY.read_text(encoding="utf-8"))
+    nightly = yaml.safe_load(NIGHTLY.read_text(encoding="utf-8"))
+    assert "ruleset-drift" not in nightly["jobs"]
+    workflow = yaml.safe_load(RELEASE_CANARY.read_text(encoding="utf-8"))
     job = workflow["jobs"]["ruleset-drift"]
 
     assert "needs" not in job
     assert "continue-on-error" not in job
     checkout = next(step for step in job["steps"] if str(step.get("uses", "")).startswith("actions/checkout@"))
-    assert checkout["with"]["ref"] == "develop"
+    assert checkout["with"]["ref"] == "${{ env.RELEASE_CANARY_REF }}"
     assert checkout["with"]["persist-credentials"] is False

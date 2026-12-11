@@ -135,7 +135,7 @@ class _Benchmark:
         ]
 
 
-def _run(adapter, frame_factory, *, iterations: int = 1, strict: bool = False):
+def _run(adapter, frame_factory, *, iterations: int = 1, strict: bool = False, scope: str = "all"):
     config = BenchmarkConfig(
         name="dummy",
         display_name="Dummy",
@@ -143,6 +143,7 @@ def _run(adapter, frame_factory, *, iterations: int = 1, strict: bool = False):
         options={"power_warmup_iterations": 0, "power_iterations": iterations},
         capture_plans=True,
         strict_plan_capture=strict,
+        plan_capture_scope=scope,
     )
     return adapter.run_benchmark(
         _Benchmark(frame_factory),
@@ -150,6 +151,19 @@ def _run(adapter, frame_factory, *, iterations: int = 1, strict: bool = False):
         phases=DataFramePhases(load=False, execute=True),
         options=DataFrameRunOptions(prefer_parquet=False),
     )
+
+
+@pytest.mark.parametrize("platform", ["Polars", "DataFusion", "PySpark"])
+@pytest.mark.parametrize("scope", ["power", "all"])
+def test_power_phase_captures_every_query_in_every_scope(platform, scope):
+    adapter = _Adapter(platform)
+
+    result = _run(adapter, lambda: _Frame(fail_calls=set()), iterations=2, scope=scope)
+
+    power_rows = [q for q in result.query_results if q.get("test_type") == "power"]
+    assert power_rows
+    assert all(q.get("query_plan") for q in power_rows)
+    assert result.plan_capture_failures == 0
 
 
 @pytest.mark.parametrize("platform", ["Polars", "DataFusion", "PySpark"])

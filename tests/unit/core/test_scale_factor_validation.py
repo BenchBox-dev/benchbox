@@ -70,7 +70,7 @@ def test_tpcds_scales_up_to_the_shared_maximum_are_accepted(benchmark_id: str, s
 @pytest.mark.parametrize("benchmark_id", ["tpcds", "tpcds_obt"])
 def test_tpcds_range_is_the_shared_range(benchmark_id: str) -> None:
     rule = get_scale_factor_rule(benchmark_id)
-    assert (rule.minimum, rule.maximum) == (0.01, 100000.0)
+    assert (rule.minimum, rule.maximum) == (0.009, 100000.0)
 
 
 @pytest.mark.parametrize("benchmark_id", [bid for bid in BENCHMARK_METADATA if bid not in FIXED])
@@ -125,6 +125,22 @@ def test_proven_generation_scales_are_standard(benchmark_id: str, standard: tupl
     assert validate_scale_factor(benchmark_id, 100) is False
 
 
+def test_tpcdi_test_scales_are_accepted_without_a_note_and_are_not_standard_scales() -> None:
+    rule = get_scale_factor_rule("tpcdi")
+
+    assert rule.test == (0.01, 0.1, 1.0)
+    assert rule.standard == (3.0, 5.0, 10.0, 100.0)
+    for sf in rule.test:
+        assert validate_scale_factor("tpcdi", sf) is True
+        assert nonstandard_scale_note("tpcdi", sf) is None
+
+
+@pytest.mark.parametrize("sf", [0.02, 0.5, 2])
+def test_tpcdi_refuses_a_scale_below_three_that_is_not_a_test_scale_with_the_test_scales_named(sf: float) -> None:
+    with pytest.raises(ScaleFactorOutOfRangeError, match="only the test scales 0.01, 0.1, 1"):
+        validate_scale_factor("tpcdi", sf)
+
+
 def test_tpcds_official_points_are_standard() -> None:
     assert validate_scale_factor("tpcds", 300) is True
     assert validate_scale_factor("tpcds", 1000) is True
@@ -151,10 +167,13 @@ def test_unknown_benchmark_raises_clear_error() -> None:
         validate_scale_factor("does-not-exist", 999.0)
 
 
-@pytest.mark.parametrize("benchmark_id", ["tpcds", "tpcds_obt", "coffeeshop", "joinorder_synthetic"])
+@pytest.mark.parametrize(
+    ("benchmark_id", "floor"),
+    [("tpcds", "0.009"), ("tpcds_obt", "0.009"), ("coffeeshop", "0.01"), ("joinorder_synthetic", "0.01")],
+)
 @pytest.mark.parametrize("sf", [0.001, 0.005])
-def test_values_below_the_floor_are_rejected(benchmark_id: str, sf: float) -> None:
-    with pytest.raises(ValueError, match="0.01"):
+def test_values_below_the_floor_are_rejected(benchmark_id: str, floor: str, sf: float) -> None:
+    with pytest.raises(ValueError, match=f"from {floor} to"):
         validate_scale_factor(benchmark_id, sf)
 
 
@@ -164,9 +183,9 @@ def test_floor_value_is_accepted(benchmark_id: str) -> None:
 
 
 def test_tpcds_scale_validator_names_the_floor() -> None:
-    with pytest.raises(ValueError, match="0.01"):
+    with pytest.raises(ValueError, match="0.009"):
         validate_tpcds_scale(0.001)
-    assert validate_tpcds_scale(0.01) is TpcdsComplianceClass.UNOFFICIAL_SUBSCALE
+    assert validate_tpcds_scale(0.009) is TpcdsComplianceClass.UNOFFICIAL_SUBSCALE
 
 
 def test_coffeeshop_default_scale_is_the_floor() -> None:
@@ -181,7 +200,7 @@ def test_no_registry_entry_goes_below_the_floor() -> None:
 
 @pytest.mark.parametrize("benchmark_id", ["tpcds", "tpcds_obt"])
 def test_tpcds_floor_refusal_is_typed_and_states_what_was_observed(benchmark_id: str) -> None:
-    with pytest.raises(ScaleFactorOutOfRangeError, match="from 0.01 to 100000") as excinfo:
+    with pytest.raises(ScaleFactorOutOfRangeError, match="from 0.009 to 100000") as excinfo:
         validate_scale_factor(benchmark_id, 0.001)
     assert excinfo.value.reason == TPCDS_BELOW_FLOOR_REASON
     assert "did not finish at SF 0.001" in str(excinfo.value)

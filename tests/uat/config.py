@@ -17,7 +17,7 @@ VALID_TERMINAL_STATES: tuple[str, ...] = (
     "local-stage",
     "cloud-uploaded",
     "draft-pr",
-    "merged-to-published-results",
+    "merged-to-develop",
 )
 
 VALID_DOCKER_PLATFORM_SWITCH_MODES: tuple[str, ...] = ("off", "containers", "volumes", "images")

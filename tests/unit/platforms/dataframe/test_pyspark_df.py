@@ -16,7 +16,12 @@ from benchbox.core.dataframe.tuning import (
     ParallelismConfiguration,
 )
 from benchbox.platforms.pyspark import PYSPARK_AVAILABLE
-from tests.utilities.optional_engines import pyspark_skip_reason, pyspark_usable
+from tests.utilities.optional_engines import (
+    PYSPARK_CONNECT_TO_POLARS_SKIP_REASON,
+    pyspark_is_databricks_connect,
+    pyspark_skip_reason,
+    pyspark_usable,
+)
 
 pytestmark = [
     pytest.mark.unit,
@@ -978,6 +983,7 @@ class TestPySparkSpecificFeatures:
 
         assert first is None
 
+    @pytest.mark.skipif(pyspark_is_databricks_connect(), reason=PYSPARK_CONNECT_TO_POLARS_SKIP_REASON)
     def test_to_polars(self, adapter):
 
         try:

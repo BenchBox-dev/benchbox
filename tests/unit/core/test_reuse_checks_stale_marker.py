@@ -42,40 +42,13 @@ def _vault_reuses(tmp_path: Path) -> bool:
 
 
 def _obt_reuses(tmp_path: Path) -> bool:
-    from benchbox.utils.datagen_version import current_datagen_stamp
+    import shutil
 
-    (tmp_path / "tpcds_sales_returns_obt.parquet").write_text("data", encoding="utf-8")
-    (tmp_path / "tpcds_sales_returns_obt_manifest.json").write_text("{}", encoding="utf-8")
-    stamp = current_datagen_stamp("tpcds_obt")
-    stamp.setdefault("generator_binary_sha256", "a" * 64)
-    datagen_manifest = {
-        "version": 2,
-        "benchmark": "tpcds_obt",
-        "scale_factor": 1.0,
-        "formats": ["parquet"],
-        "format_preference": ["parquet"],
-        "parquet_writer": "duckdb-copy",
-        "parquet_row_group_size": 122880,
-        "tables": {
-            "tpcds_sales_returns_obt": {
-                "formats": {"parquet": [{"path": "tpcds_sales_returns_obt.parquet", "size_bytes": 4, "row_count": 1}]}
-            }
-        },
-        "source_identity": "source-a",
-        **stamp,
-    }
-    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(datagen_manifest), encoding="utf-8")
-    source_dir = tmp_path / "tpcds"
-    source_dir.mkdir()
-    (source_dir / "_datagen_manifest.json").write_text(
-        json.dumps({"benchmark": "tpcds", "data_generation_identity_hash": "source-a"}), encoding="utf-8"
-    )
-    benchmark = TPCDSOBTBenchmark.__new__(TPCDSOBTBenchmark)
-    benchmark.output_dir = tmp_path
-    benchmark.tables = {}
-    benchmark._tpcds_source_dir = source_dir
-    benchmark._manifest_matches_model = lambda manifest_path: True
-    return benchmark._existing_obt("parquet")
+    built = tmp_path.parent / f"{tmp_path.name}-built"
+    TPCDSOBTBenchmark(scale_factor=0.01, output_dir=built, dimension_mode="minimal").generate_data()
+    for path in built.iterdir():
+        shutil.copy2(path, tmp_path / path.name)
+    return TPCDSOBTBenchmark(scale_factor=0.01, output_dir=tmp_path, dimension_mode="minimal")._existing_obt("parquet")
 
 
 def _nyctaxi_reuses(tmp_path: Path) -> bool:

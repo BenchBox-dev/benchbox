@@ -5,12 +5,12 @@
     "distribution": "benchbox-sqlglot",
     "namespace": "benchbox._vendor.sqlglot",
     "repository": "https://github.com/BenchBox-dev/benchbox-sqlglot",
-    "version": "30.38.0.5",
-    "fork_sha": "f978cd139c6bc7c7e47151e28e845dd4983006f7",
-    "upstream_sha": "647920df8d0d0529a05e8b0d308c89bca743a9f7",
-    "wheel": "benchbox_sqlglot-30.38.0.5-py3-none-any.whl",
-    "archive": "benchbox_sqlglot-30.38.0.5-py3-none-any.whl.zip",
-    "sha256": "2d6cc134697caf74e3a96d062c705af7ec556c4c3680ea89d9c5f5431329b25f"
+    "version": "30.39.0.1",
+    "fork_sha": "680e7232692925f7f317b549ffb654c81202f059",
+    "upstream_sha": "e43bababbeb93cfe3449c2d5c4e313ec34d16bfa",
+    "wheel": "benchbox_sqlglot-30.39.0.1-py3-none-any.whl",
+    "archive": "benchbox_sqlglot-30.39.0.1-py3-none-any.whl.zip",
+    "sha256": "0321875ae36233390818e9f43b29a2265814198a7a4cdde9f7acaa9f4b690f68"
   },
   "cases": [
     {
@@ -101,8 +101,8 @@
       "id": "mysql-percentile-decorator",
       "sql": "SELECT PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY x) FROM t",
       "source": "postgres", "target": "mysql", "identify": true, "entry": "transpile",
-      "expected": {"outcome": "unsupported", "error_type": "SyntheticPercentileDecorator"},
-      "workaround": {"decision": "retain", "path": "benchbox/sql_compat/rules/query_source/h2odb_variants.py", "reason": "The MySQL-target percentile proxy still generates CASE/NULL decoration. Upstreamed SingleStore support does not prove this separate variant removable. MySQL has no PERCENTILE_CONT and no MySQL engine runs in this check, so retirement is manual: a changed observation fails the check and a maintainer reviews it."}
+      "expected": {"outcome": "unsupported", "error_type": "UnsupportedError"},
+      "workaround": {"decision": "retain", "path": "benchbox/sql_compat/rules/query_source/h2odb_variants.py", "reason": "Since upstream sqlglot v30.39.0 (tobymao/sqlglot#9524) the MySQL generator reports PERCENTILE_CONT and PERCENTILE_DISC as unsupported, so this case raises UnsupportedError before the CASE/NULL decoration is observed; at the default warning level the generated SQL is unchanged. MySQL still has no PERCENTILE_CONT aggregate. No BenchBox platform targets the plain MySQL dialect, and SingleStore, Doris and StarRocks translations of the shipped percentile queries (H2O Q9, NYC Taxi H4 and X3, Read Primitives statistical_percentiles) are unchanged, with the Doris and StarRocks H2O variants still selected. MySQL has no engine in this check, so retirement is manual: a changed observation fails the check and a maintainer reviews it."}
     }
   ]
 }

@@ -2,7 +2,9 @@
 
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
+import builtins
 import os
+from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -222,6 +224,20 @@ class TestInstallationScenarioRegistry:
             assert pipx_command == scenario.pipx_command
 
 
+REAL_IMPORT = builtins.__import__
+
+
+@contextmanager
+def probe_imports(probed, handler):
+    def importer(name, *args, **kwargs):
+        if name in probed:
+            return handler(name)
+        return REAL_IMPORT(name, *args, **kwargs)
+
+    with patch("builtins.__import__", side_effect=importer):
+        yield
+
+
 class TestCheckPlatformDependencies:
     @pytest.mark.parametrize("error_type", [None, ImportError, OSError])
     def test_probe_restores_import_cwd(self, tmp_path, error_type):
@@ -235,7 +251,7 @@ class TestCheckPlatformDependencies:
             return MagicMock()
 
         try:
-            with patch("builtins.__import__", side_effect=import_with_native_side_effect):
+            with probe_imports({"chdb"}, import_with_native_side_effect):
                 if error_type is OSError:
                     with pytest.raises(OSError, match="native library unavailable"):
                         check_platform_dependencies("clickhouse-local", ["chdb"])
@@ -247,18 +263,14 @@ class TestCheckPlatformDependencies:
             os.chdir(original_cwd)
 
     def test_check_available_packages(self):
-        with patch("builtins.__import__") as mock_import:
-            mock_import.return_value = MagicMock()
-
+        with probe_imports({"os", "sys"}, MagicMock()):
             available, missing = check_platform_dependencies("test", ["os", "sys"])
 
             assert available is True
             assert missing == []
 
     def test_check_missing_packages(self):
-        with patch("builtins.__import__") as mock_import:
-            mock_import.side_effect = ImportError("Module not found")
-
+        with probe_imports({"nonexistent", "alsomissing"}, MagicMock(side_effect=ImportError("Module not found"))):
             available, missing = check_platform_dependencies("test", ["nonexistent", "alsomissing"])
 
             assert available is False
@@ -271,25 +283,22 @@ class TestCheckPlatformDependencies:
                 return MagicMock()
             raise ImportError("Module not found")
 
-        with patch("builtins.__import__", side_effect=mock_import):
+        with probe_imports({"os", "nonexistent", "sys"}, mock_import):
             available, missing = check_platform_dependencies("test", ["os", "nonexistent", "sys"])
 
             assert available is False
             assert missing == ["nonexistent"]
 
     def test_package_name_normalization(self):
-        with patch("builtins.__import__") as mock_import:
-            mock_import.return_value = MagicMock()
-
+        handler = MagicMock()
+        with probe_imports({"package_with_hyphens"}, handler):
             available, missing = check_platform_dependencies("test", ["package-with-hyphens"])
 
-            mock_import.assert_called_with("package_with_hyphens")
+            handler.assert_called_with("package_with_hyphens")
             assert available is True
 
     def test_default_group_lookup(self):
-        with patch("builtins.__import__") as mock_import:
-            mock_import.side_effect = ImportError("Module not found")
-
+        with probe_imports({"cloudpathlib"}, MagicMock(side_effect=ImportError("Module not found"))):
             available, missing = check_platform_dependencies("cloudstorage")
 
             assert available is False

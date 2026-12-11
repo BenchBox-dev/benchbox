@@ -14,6 +14,7 @@ from benchbox.core.loaded_tables import is_data_loading_skipped, require_loaded_
 from benchbox.core.removed_options import reject_removed_adapter_keywords
 from benchbox.core.results.builder import normalize_benchmark_id
 from benchbox.core.results.fetch_mode import FETCH_MODE_ROWS, resolve_fetch_mode
+from benchbox.core.results.plans_companion import PLAN_CAPTURE_SCOPE_ALL
 from benchbox.core.results.query_plan_models import DEFAULT_PLAN_MAX_DEPTH
 from benchbox.core.results.schema import compute_plan_capture_stats
 from benchbox.core.run_cleanup_warning import adapter_cleanup_warning
@@ -151,6 +152,11 @@ class PlatformAdapter(
     deployment_selected: str | None = None
     deployment_selected_class: str | None = None
     default_fetch_mode: str = FETCH_MODE_ROWS
+    applied_system_defaults: frozenset[str] = frozenset()
+    effective_config_fields: frozenset[str] = frozenset()
+
+    def effective_config_values(self) -> dict[str, Any]:
+        return {}
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
@@ -180,6 +186,8 @@ class PlatformAdapter(
         self.plan_query_filter: set[str] | None = (
             {q.strip() for q in plan_queries_str.split(",") if q.strip()} if plan_queries_str else None
         )
+        self.plan_capture_scope: str = config.get("plan_capture_scope") or PLAN_CAPTURE_SCOPE_ALL
+        self._plan_capture_phase: str | None = None
         self._plan_capture_lock = threading.Lock()
         self._plan_capture_phase_active: bool = False
         self._phase_recorded_queries: dict[str, str] = {}
@@ -540,6 +548,7 @@ class PlatformAdapter(
             "show_query_plans": self.show_query_plans,
             "analyze_plans": self.analyze_plans,
             "strict_plan_capture": self.strict_plan_capture,
+            "plan_capture_scope": self.plan_capture_scope,
             "normalize_plan_literals": self.normalize_plan_literals,
             "plan_capture_timeout_seconds": self.plan_capture_timeout_seconds,
         }
@@ -565,6 +574,7 @@ class PlatformAdapter(
             if run_config.get("plan_capture_timeout_seconds") is not None
             else self.plan_capture_timeout_seconds
         )
+        self.plan_capture_scope = run_config.get("plan_capture_scope") or self.plan_capture_scope
         self.capture_plans = new_capture_plans
         self.show_query_plans = new_show_query_plans
         self.analyze_plans = new_analyze_plans
@@ -572,6 +582,18 @@ class PlatformAdapter(
         self.normalize_plan_literals = new_normalize_plan_literals
         self.plan_capture_timeout_seconds = new_plan_capture_timeout_seconds
         return snapshot
+
+    def _restore_strict_and_scope(self, snapshot: dict[str, Any]) -> None:
+        self.strict_plan_capture = snapshot["strict_plan_capture"]
+        self.plan_capture_scope = snapshot["plan_capture_scope"]
+
+    def _plan_capture_stats(self, query_results: list[dict[str, Any]]) -> tuple[int, int, list[dict[str, Any]]]:
+        return compute_plan_capture_stats(
+            query_results,
+            self.capture_plans,
+            existing_errors=list(self.plan_capture_errors),
+            scope=self.plan_capture_scope,
+        )
 
     def run_enhanced_benchmark(self, benchmark, **run_config) -> EnhancedBenchmarkResults:
         start_time = mono_time()
@@ -761,11 +783,7 @@ class PlatformAdapter(
             eet = run_config.get("_effective_execution_type")
             execution_type = eet if eet is not None else run_config.get("test_execution_type", "standard")
 
-            _plans_captured, _failures, _plan_errors = compute_plan_capture_stats(
-                query_results,
-                self.capture_plans,
-                existing_errors=list(self.plan_capture_errors),
-            )
+            _plans_captured, _failures, _plan_errors = self._plan_capture_stats(query_results)
 
             (
                 final_tuning_status,
@@ -820,7 +838,7 @@ class PlatformAdapter(
             self.capture_plans = plan_capture_config["capture_plans"]
             self.show_query_plans = plan_capture_config["show_query_plans"]
             self.analyze_plans = plan_capture_config["analyze_plans"]
-            self.strict_plan_capture = plan_capture_config["strict_plan_capture"]
+            self._restore_strict_and_scope(plan_capture_config)
             self.normalize_plan_literals = plan_capture_config["normalize_plan_literals"]
             self.plan_capture_timeout_seconds = plan_capture_config["plan_capture_timeout_seconds"]
             if hasattr(self, "connection") and self.connection:

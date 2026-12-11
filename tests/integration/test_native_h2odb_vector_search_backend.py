@@ -1,0 +1,267 @@
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from pathlib import Path
+
+import pyarrow.parquet as pq
+import pytest
+from click.testing import CliRunner
+
+from benchbox import H2ODB, VectorSearch
+from benchbox.cli.main import cli
+from benchbox.core.runner.conversion import FormatConversionOrchestrator
+from benchbox.core.runner.runner import LifecyclePhases, run_benchmark_lifecycle
+from benchbox.core.schemas import BenchmarkConfig, DatabaseConfig
+from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, DatagenBackendError, resolve_datagen_backend
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
+from benchbox.utils.datagen_version import compute_datagen_identity_hash
+
+if os.environ.get("BENCHBOX_REQUIRE_NATIVE_DATAGEN") == "1":
+    import benchbox_datagen
+else:
+    benchbox_datagen = pytest.importorskip("benchbox_datagen")
+
+pytestmark = [pytest.mark.integration, pytest.mark.slow, pytest.mark.data_generation]
+
+DATAGEN_RELEASE = "0.4.1"
+H2ODB_ROWS = {0.01: 100_000, 0.1: 1_000_000, 1.0: 10_000_000, 10.0: 100_000_000}
+VECTOR_ROWS = {0.01: 10_000, 0.1: 100_000, 1.0: 1_000_000, 10.0: 10_000_000}
+EXTENSIONS = {
+    "tbl": {"h2odb": "tbl", "vector_search": "csv"},
+    "parquet": {"h2odb": "parquet", "vector_search": "parquet"},
+}
+
+GOLDENS: dict[tuple[str, float], dict[str, dict[str, str]]] = {
+    ("h2odb", 0.01): {
+        "tbl": {
+            "trips": "b7b87c6d432f312682ab4894c90f144dd9df2a1706d6f1d54cab8ea35a191964",
+        },
+        "parquet": {
+            "trips": "bfad12e6bae237c27658c0ac99e82f38fad7972f93219d23a6ced927b786cf42",
+        },
+    },
+    ("h2odb", 0.1): {
+        "tbl": {
+            "trips": "dfc69518bb3e8d71ab7cf2bfe0a7b6b0a90b7538121c6d80cbfd1505bff02c50",
+        },
+        "parquet": {
+            "trips": "e43b000ff50f08db1a954e9a1ecca05b3602b87fe294d0ccaf33e807d24ad91e",
+        },
+    },
+    ("vector_search_16", 0.01): {
+        "tbl": {
+            "vectors": "2d35bde34d44186acb4ecd9018ab930bf388d61704bf6cc87b1a4288c3c74992",
+            "vector_queries": "2e69cae7296ac80e066a86f4d2259e6c92daadf2178ca0b6389874b0d0e62172",
+        },
+        "parquet": {
+            "vectors": "1e6acabba9b1de46bcf5fced53a60d54b6a295e5a441d6f5a9e71e38102644a7",
+            "vector_queries": "8c099d6ee38093d9819083176b57622ecb7a6394f133ec401da142d16b3e45df",
+        },
+    },
+    ("vector_search_16", 0.1): {
+        "tbl": {
+            "vectors": "86d52189fbe37dd8fcf83a7924ae3b93ce8ef892424c1db529dd21699915c6a4",
+            "vector_queries": "2e69cae7296ac80e066a86f4d2259e6c92daadf2178ca0b6389874b0d0e62172",
+        },
+        "parquet": {
+            "vectors": "107910d65fa4c962789cb9e0e7338295080052f9261789f1e85e5cf34b01db14",
+            "vector_queries": "8c099d6ee38093d9819083176b57622ecb7a6394f133ec401da142d16b3e45df",
+        },
+    },
+    ("vector_search_128", 0.01): {
+        "tbl": {
+            "vectors": "4c6aa0f0fe110dc7823ac89ca2afc44e3b92181c394615f67ef3fccf9e6cd092",
+            "vector_queries": "19e7f8e71bad82c199225f5e29ba80b72a11190c0c1b82fa446aba9636a8a5ec",
+        },
+        "parquet": {
+            "vectors": "443c1e1a59e845b80725c862de2401a8c4455dea8f5fdbee983a9018db422516",
+            "vector_queries": "a574b8ec2878777985c6f8e0b82960511b668da1ce169bad427ff899f400fc3f",
+        },
+    },
+    ("vector_search_128", 0.1): {
+        "tbl": {
+            "vectors": "3ffa7cdb3aae27858d6de5677401869232fa0a0631228eaf9ac23e6dd6ce36c8",
+            "vector_queries": "19e7f8e71bad82c199225f5e29ba80b72a11190c0c1b82fa446aba9636a8a5ec",
+        },
+        "parquet": {
+            "vectors": "a3f988b25286f4713a5147e0ed5fd11878b57bc42b1ca61d3ae849b3e70666f9",
+            "vector_queries": "a574b8ec2878777985c6f8e0b82960511b668da1ce169bad427ff899f400fc3f",
+        },
+    },
+}
+
+
+def _expected_rows(benchmark: str, scale: float) -> dict[str, int]:
+    if benchmark == "h2odb":
+        return {"trips": H2ODB_ROWS[scale]}
+    return {"vectors": VECTOR_ROWS[scale], "vector_queries": 100}
+
+
+def _assert_output(directory: Path, benchmark: str, golden_key: str, scale: float, fmt: str) -> dict:
+    manifest = json.loads((directory / MANIFEST_FILENAME).read_text(encoding="utf-8"))
+    assert manifest["generator_backend"] == NATIVE_BACKEND_NAME
+    assert manifest["generator_backend_version"] == DATAGEN_RELEASE
+    assert manifest["benchmark_datagen_version"] == 2
+    assert manifest["row_counts_source"] == "measured"
+    expected = _expected_rows(benchmark, scale)
+    recorded = {table: entry["formats"][fmt][0]["row_count"] for table, entry in manifest["tables"].items()}
+    assert recorded == expected
+    for table, digest in GOLDENS[(golden_key, scale)][fmt].items():
+        path = directory / f"{table}.{EXTENSIONS[fmt][benchmark]}"
+        with path.open("rb") as stream:
+            assert hashlib.file_digest(stream, "sha256").hexdigest() == digest, table
+        if fmt == "parquet":
+            assert pq.read_metadata(path).num_rows == expected[table], table
+        else:
+            with path.open("rb") as stream:
+                lines = sum(1 for _ in stream)
+            assert lines == expected[table] + (1 if benchmark == "vector_search" else 0), table
+    return manifest
+
+
+@pytest.mark.parametrize("scale", H2ODB_ROWS)
+def test_released_h2odb_counts(scale: float) -> None:
+    assert dict(benchbox_datagen.row_counts("h2odb", scale)) == _expected_rows("h2odb", scale)
+
+
+@pytest.mark.parametrize("scale", VECTOR_ROWS)
+@pytest.mark.parametrize("dimensions", [16, 128, 1536])
+def test_released_vector_counts_do_not_depend_on_dimensions(scale: float, dimensions: int) -> None:
+    counts = benchbox_datagen.row_counts("vector_search", scale, options={"dimensions": dimensions})
+    assert dict(counts) == _expected_rows("vector_search", scale)
+
+
+@pytest.mark.parametrize("scale", [0.01, 0.1])
+def test_h2odb_default_matches_release_goldens(scale: float, tmp_path: Path) -> None:
+    benchmark = H2ODB(scale_factor=scale, output_dir=tmp_path)
+    paths = benchmark.generate_data()
+    assert {Path(path).name for path in paths.values()} == {"trips.tbl"}
+    _assert_output(tmp_path, "h2odb", "h2odb", scale, "tbl")
+    FormatConversionOrchestrator().convert_benchmark_tables(
+        tmp_path / MANIFEST_FILENAME, tmp_path, "parquet", benchmark.get_schema()
+    )
+    _assert_output(tmp_path, "h2odb", "h2odb", scale, "parquet")
+
+
+@pytest.mark.parametrize("scale", [0.01, 0.1])
+@pytest.mark.parametrize("dimensions", [16, 128])
+def test_vector_search_default_matches_release_goldens(scale: float, dimensions: int, tmp_path: Path) -> None:
+    benchmark = VectorSearch(scale_factor=scale, output_dir=tmp_path, dimensions=dimensions)
+    paths = benchmark.generate_data()
+    assert {Path(path).name for path in paths.values()} == {"vectors.csv", "vector_queries.csv"}
+    key = f"vector_search_{dimensions}"
+    manifest = _assert_output(tmp_path, "vector_search", key, scale, "tbl")
+    assert manifest["native_options"] == {"dimensions": dimensions}
+    assert manifest["tables"]["vectors"]["formats"]["tbl"][0]["metadata"]["csv_has_header"] is True
+    FormatConversionOrchestrator().convert_benchmark_tables(
+        tmp_path / MANIFEST_FILENAME, tmp_path, "parquet", benchmark.get_schema()
+    )
+    _assert_output(tmp_path, "vector_search", key, scale, "parquet")
+    embedding = pq.read_schema(tmp_path / "vectors.parquet").field("embedding").type
+    assert embedding.list_size == dimensions
+
+
+@pytest.mark.parametrize("benchmark_name", ["h2odb", "vector_search"])
+def test_native_default_loads_and_answers_every_query_on_duckdb(benchmark_name: str, tmp_path: Path) -> None:
+    pytest.importorskip("duckdb")
+    result = run_benchmark_lifecycle(
+        benchmark_config=BenchmarkConfig(
+            name=benchmark_name,
+            display_name=benchmark_name,
+            scale_factor=0.01,
+            options={"power_iterations": 1, "power_warmup_iterations": 0},
+        ),
+        database_config=DatabaseConfig(type="duckdb", name="duckdb"),
+        system_profile=None,
+        platform_config={"database_path": str(tmp_path / "run.duckdb"), "force_recreate": True},
+        phases=LifecyclePhases(generate=True, load=True, execute=True),
+        output_root=str(tmp_path / "data"),
+        enable_resource_monitoring=False,
+    )
+    assert result.total_queries > 0
+    assert result.successful_queries == result.total_queries
+    assert result.data_generation_hash == compute_datagen_identity_hash(
+        benchmark_name, backend=NATIVE_BACKEND_NAME, backend_version=DATAGEN_RELEASE, scale_factor=0.01
+    )
+
+
+def test_api_does_not_reuse_incompatible_backend_data(tmp_path: Path) -> None:
+    legacy = H2ODB(scale_factor=0.001, output_dir=tmp_path, datagen_backend="legacy")
+    native = H2ODB(scale_factor=0.001, output_dir=tmp_path)
+    legacy.generate_data()
+    legacy_manifest = json.loads((tmp_path / MANIFEST_FILENAME).read_text(encoding="utf-8"))
+    assert legacy_manifest.get("generator_backend", "legacy") == "legacy"
+    native.generate_data()
+    native_manifest = json.loads((tmp_path / MANIFEST_FILENAME).read_text(encoding="utf-8"))
+    assert native_manifest["generator_backend"] == NATIVE_BACKEND_NAME
+    assert native_manifest["row_counts_source"] == "measured"
+
+
+def test_vector_search_dimensions_beyond_the_native_limit_stay_on_legacy(tmp_path: Path) -> None:
+    wide = VectorSearch(scale_factor=0.00001, output_dir=tmp_path / "default", dimensions=65_537)
+    wide.generate_data()
+    manifest = json.loads((tmp_path / "default" / MANIFEST_FILENAME).read_text(encoding="utf-8"))
+    assert manifest.get("generator_backend", "legacy") == "legacy"
+    with pytest.raises(DatagenBackendError, match="at most 65536 vector dimensions.*--datagen-backend legacy"):
+        VectorSearch(scale_factor=0.00001, output_dir=tmp_path / "native", dimensions=65_537, datagen_backend="native")
+
+
+def test_api_rejects_compression_on_explicit_native_and_defaults_to_legacy(tmp_path: Path) -> None:
+    with pytest.raises(DatagenBackendError, match="uncompressed.*--datagen-backend legacy"):
+        H2ODB(scale_factor=0.001, output_dir=tmp_path / "native", compress_data=True, datagen_backend="native")
+    default = H2ODB(scale_factor=0.001, output_dir=tmp_path / "default", compress_data=True)
+    default.generate_data()
+    manifest = json.loads((tmp_path / "default" / MANIFEST_FILENAME).read_text(encoding="utf-8"))
+    assert manifest.get("generator_backend", "legacy") == "legacy"
+
+
+def test_cli_default_and_legacy_use_separate_caches(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("BENCHBOX_OUTPUT_DIR", str(tmp_path))
+    runner = CliRunner()
+    for benchmark in ("h2odb", "vector_search"):
+        args = ["--benchmark", benchmark, "--scale", "0.01"]
+        default = runner.invoke(cli, ["datagen", *args], catch_exceptions=False)
+        assert default.exit_code == 0, default.output
+        legacy = runner.invoke(cli, ["datagen", *args, "--datagen-backend", "legacy"], catch_exceptions=False)
+        assert legacy.exit_code == 0, legacy.output
+        manifests = list((tmp_path / "datagen").glob(f"{benchmark}*/{MANIFEST_FILENAME}"))
+        backends = {
+            json.loads(path.read_text(encoding="utf-8")).get("generator_backend", "legacy") for path in manifests
+        }
+        assert backends == {NATIVE_BACKEND_NAME, "legacy"}
+
+
+def test_cli_default_keeps_vector_search_beyond_the_native_dimension_limit_on_legacy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for dimensions, expected in ((65_536, "native"), (65_537, "legacy")):
+        selection = resolve_datagen_backend(
+            "vector_search", scale_factor=0.01, benchmark_options={"dimensions": dimensions}
+        )
+        assert selection.backend == expected
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("BENCHBOX_OUTPUT_DIR", str(tmp_path))
+    runner = CliRunner()
+    args = ["run", "--benchmark", "vector_search", "--scale", "0.01", "--phases", "generate", "--non-interactive"]
+    args += ["--benchmark-option", "dimensions=65537", "--dry-run", str(tmp_path / "plan")]
+    import benchbox.cli.commands.run as run_module
+
+    resolved: list[str] = []
+    real_resolve = run_module.resolve_datagen_backend
+
+    def recording_resolve(*call_args, **call_kwargs):
+        selection = real_resolve(*call_args, **call_kwargs)
+        resolved.append(selection.backend)
+        return selection
+
+    monkeypatch.setattr(run_module, "resolve_datagen_backend", recording_resolve)
+    default = runner.invoke(cli, args, catch_exceptions=False)
+    assert default.exit_code == 0, default.output
+    assert resolved == ["legacy"]

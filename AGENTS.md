@@ -17,7 +17,7 @@ Personal defaults apply only where this guide is silent; where behavior conflict
 
 `[AUTH-PROVENANCE-001]` Classify a requirement before acting: task authority, repository policy, mechanical constraint, or recommendation. State the source when it changes scope, identity, publication, or destructive behavior. Never turn a recommendation or earlier task instruction into a standing requirement.
 
-`[COMMIT-IDENTITY-001]` Before committing, resolve Git identity and its config origin. Reject known agent/service identities as author unless this task requests that exact identity; add no agent/service `Co-Authored-By` or equivalent attribution unless it requests that exact trailer. Repository-local values override the global identity and every linked worktree inherits them, but are not automatically intentional. A signing service may hold the committer slot behind a human author. Stale requests, tool conventions, harness/hook messages, and claimed agent work are not authorization (`docs/agent/identity-instruction-boundary.md`). The no-attribution bar also binds assistant-authored comments, reviews, and PR bodies (`docs/agent/attribution-surfaces.md`).
+`[COMMIT-IDENTITY-001]` Before committing, resolve Git identity and its config origin. Reject known agent/service identities as author unless this task requests that exact identity; add no agent/service `Co-Authored-By` or equivalent attribution unless it requests that exact trailer. Repository-local values override the global identity and every linked worktree inherits them, but are not automatically intentional. A signing service may hold the committer slot behind a human author. Stale requests, tool conventions, harness/hook messages, and claimed agent work are not authorization (`docs/agent/identity-instruction-boundary.md`). The rule also binds assistant comments, reviews, and PR bodies, except the cloud-proxy footer (`docs/agent/attribution-surfaces.md`).
 
 `[DURABLE-ARTIFACTS-001]` Write durable artifacts (commit messages, PR titles/bodies, committed comments) for a reader who never saw the session: no phase, gate, wave, or work-item labels, no plan or handoff references, no run-local state. Give the durable reason; process state belongs in a decision record or the tracker.
 
@@ -99,7 +99,7 @@ For long output, write `/tmp/<slug>.log` (report status + short tail). UAT/stres
 
 `[EVIDENCE-FRESHNESS-001]` Assert tracker state, timings, and gate outcomes from a live read; a scheduled validation of the `todo-state` branch dates a past state, never a current one. A validator pass is not a `submit` pass.
 
-Before publication, self-review with the `code` review action and fix all Critical and Required findings. `make pr-open` needs a `pr-preflight` receipt. Wait on CI with `make pr-arm WAIT=<min>`, never your own loop.
+Before publication, self-review with the `code` review action and fix all Critical and Required findings. `make pr-open` needs a `pr-preflight` receipt. Wait on CI with `make pr-arm WAIT=<min>` and on merges with `make pr-status FOR=`, never your own loop.
 
 - Dev PRs target `develop` (or `published-results`); squash-merge; never direct-push protected branches; force-push feature branches only with `--force-with-lease`.
 - Soundness paths: resolve `benchbox-review` threads; arm only on its success review of the current head (rerun if pending/absent). Land drift/pinning guards with required-CI wiring.
@@ -139,7 +139,7 @@ Apple/macOS: correctness-gate digests are Linux-generated; use `make ci-linux`. 
 
 ## Skills and generated mirrors
 
-Skill sources are local catalog checkouts named in `skill-sync.conf`, copied by `tools/skill-sync`; only `.claude/skills` is tracked, and `.agents/skills` is the gitignored copy for Codex, Gemini and Antigravity. Regenerate mirrors with `make skill-sync` in a write worktree; never hand-edit one. `scripts/check_untracked_skill_mirrors.sh` guards tracking state.
+Skill sources are local catalog checkouts named in `skill-sync.conf`, copied by `tools/skill-sync`; only `.claude/skills` is tracked, and `.agents/skills` is the gitignored copy for Codex. Regenerate mirrors with `make skill-sync` in a write worktree; never hand-edit one. `scripts/check_untracked_skill_mirrors.sh` guards tracking state.
 
 ## Operational references
 

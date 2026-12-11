@@ -17,8 +17,8 @@ from benchbox.core.ssb.queries import SSBQueryManager
 from benchbox.core.ssb.schema import TABLES, get_all_create_table_sql
 from benchbox.core.utils.tuning import extract_constraint_flags
 from benchbox.utils.clock import elapsed_seconds, mono_time
-from benchbox.utils.datagen_backend import resolve_bound_backend
-from benchbox.utils.native_datagen import bind_datagen_backend, bind_default_datagen_backend
+from benchbox.utils.datagen_backend import BoundDatagenBackend, resolve_bound_backend
+from benchbox.utils.native_datagen import bind_default_datagen_backend
 
 if TYPE_CHECKING:
     from benchbox.core.tuning.interface import UnifiedTuningConfiguration
@@ -56,15 +56,18 @@ class SSBBenchmark(
             compress_data=config.get("compress_data", False),
             compression_type=config.get("compression_type", "zstd"),
             compression_level=config.get("compression_level"),
+            data_organization=config.get("data_organization"),
         )
 
         self.tables = {}
         bind_default_datagen_backend(self, "ssb")
 
     def generate_data(self, tables: Optional[list[str]] = None, output_format: str = "csv") -> dict[str, Any]:
-        if resolve_bound_backend(self).is_native and not self.data_generator._native_applies(tables):
-            bind_datagen_backend(self, "legacy", None)
-        return super().generate_data(tables, output_format)
+        generated = super().generate_data(tables, output_format)
+        requested = resolve_bound_backend(self.data_generator)
+        if requested.is_default:
+            self.datagen_binding = requested if len(generated) == len(TABLES) else BoundDatagenBackend("legacy")
+        return generated
 
     def _get_table_schema(self) -> dict[str, dict]:
 

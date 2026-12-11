@@ -1,15 +1,9 @@
 # results-data/
 
-This directory contains canonical schema-v2 BenchBox result bundles. Its role
-depends on the branch:
-
-- On `develop`, it is the curated maintainer seed and release-preview source
-  used by the static Results Explorer build.
-- On `published-results`, it is the complete accepted Phase 2 archive,
-  including direct operator and community submissions.
-
-Published-only archive bundles are expected. They do not appear in the static
-Explorer until a separate reviewed promotion adds them to `develop`.
+This directory contains canonical schema-v2 BenchBox result bundles. On
+`develop`, it is the accepted results archive, including maintainer seed runs
+and community submissions, and the source of the static Results Explorer
+build. The `published-results` branch is a read-only historical archive.
 
 ## Directory Structure
 
@@ -129,9 +123,9 @@ regeneration procedure once the tuned path is fixed and verified
 
 ## Contributing via Pull Request (Phase 2)
 
-Community contributions use a pull request against the slim
-`published-results` branch. That branch intentionally does not contain the full
-documentation tree, so the complete runnable flow is included here:
+Community contributions use a pull request against the `develop` branch. A
+maintainer reviews and merges each submission. Accepted bundles appear in the
+next Results Explorer build after merge.
 
 1. Install BenchBox with the extra for your platform, then run a complete suite:
    `uv run -- benchbox run --platform <platform> --benchmark <benchmark> --scale <sf>`.
@@ -139,16 +133,19 @@ documentation tree, so the complete runnable flow is included here:
    on the first `benchbox submit`. Set `BENCHBOX_MACHINE_ID_SALT` only to
    override it; see "Pseudonym salt" below.
 3. Package the latest result: `uv run -- benchbox submit --last --output ./submission`.
-4. Fork [`BenchBox-dev/BenchBox`](https://github.com/BenchBox-dev/BenchBox), check out its
-   `published-results` branch, and copy `submission/bundle/` plus the generated
+4. Fork [`BenchBox-dev/BenchBox`](https://github.com/BenchBox-dev/BenchBox), branch from
+   `develop`, and copy `submission/bundle/` plus the generated
    `submission/<result>.manifest.json` into `results-data/bundles/`.
 5. Regenerate the inventory:
    `uv run -- python scripts/generate_corpus_inventory.py --write`.
 6. Commit the bundle, manifest, and inventory, then open a PR against
-   `BenchBox-dev/BenchBox:published-results` titled
+   `BenchBox-dev/BenchBox:develop` titled
    `results: <benchmark> <platform> sf<scale>`.
 7. CI validates schema conformance, hashes, bundle integrity, cohort
    compatibility, and inventory drift before maintainer review.
+8. A PR that adds or changes files under `results-data/bundles/` is reviewed
+   against the five-point acceptance bar in
+   [`docs/agent/maintainer-bundles.md`](../docs/agent/maintainer-bundles.md#acceptance-bar-for-corpus-data-pull-requests).
 
 The full maintained guide is published at
 <https://benchbox.dev/docs/contributing-results.html>.
@@ -156,11 +153,9 @@ The full maintained guide is published at
 ### Maintainer archive path (not community)
 
 Community add PRs above are the supported submission path. Separately,
-maintainers handling seed or curated archive changes must follow the
-[published-results deletion and mirror procedure](https://github.com/BenchBox-dev/BenchBox/blob/develop/docs/internal/results-phase-2-runbook.md#public-deletion--privacy-takedown-intentional-path-removal):
-hand-opened *maintainer* PRs against `published-results` are deletion-only;
-maintainer and seed additions go through the `auto/results-mirror-*` sync,
-not a hand-opened add PR.
+maintainers handling seed or curated archive changes follow the
+[deletion procedure](https://github.com/BenchBox-dev/BenchBox/blob/develop/docs/internal/results-phase-2-runbook.md#public-deletion--privacy-takedown-intentional-path-removal);
+maintainer and seed additions reach `develop` through reviewed PRs.
 
 ### Maintainer ingestion of local runs (internal)
 
@@ -184,7 +179,7 @@ make corpus-stage-local RESULT=~/Developer/benchmark_runs/results/<run>.json OUT
 uv run -- python scripts/validate_submission.py --require-manifest --trust-internal-source <staging dir>/<run>.json
 ```
 
-`make corpus-stage-local` runs `scripts/stage_seed_corpus_bundle.py --internal-manifest`.
+`make corpus-stage-local` runs `scripts/stage_seed_corpus_bundle.py`.
 For a run made with `--capture-plans` it also sanitizes the plans companion
 (local paths redacted, `raw_explain_output` cleared, operator `platform_metadata`
 emptied) and re-scans it; staging fails if anything unsafe remains.

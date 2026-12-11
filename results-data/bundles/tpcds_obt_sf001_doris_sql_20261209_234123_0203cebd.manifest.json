@@ -1,0 +1,9 @@
+{
+  "bundle_file": "tpcds_obt_sf001_doris_sql_20261209_234123_0203cebd.json",
+  "bundle_hash": "9b98ee78a23fa9012eab8fe1539978c442562a5c26b51764fcbb4b90fd82e589",
+  "companion_hashes": {},
+  "funding": "unspecified",
+  "manifest_version": "1.0",
+  "result_source": "internal",
+  "submitted_by": "maintainer"
+}

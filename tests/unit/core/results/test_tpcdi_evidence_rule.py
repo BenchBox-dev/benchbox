@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import copy
 import json
+import os
+import subprocess
+import sys
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
@@ -11,11 +14,16 @@ import pytest
 from click.testing import CliRunner
 
 from benchbox.cli.app import cli
+from benchbox.cli.commands.submit import _stage_submission_bundle
 from benchbox.core.publishing.admission import publish_admission
-from benchbox.core.results import corpus_rule
+from benchbox.core.publishing.bundle_publisher import BundlePublisher
+from benchbox.core.results import corpus_rule, subscale_policy
+from benchbox.core.results.anonymization import AnonymizationConfig, AnonymizationManager
+from benchbox.core.results.bundle_json_schema import build_result_bundle_schema
 from benchbox.core.results.database import ResultDatabase
-from benchbox.core.results.loader import load_result_file
+from benchbox.core.results.loader import ResultLoadError, load_result_file
 from benchbox.core.results.result_outcome import facts_from_json, facts_to_json
+from benchbox.core.results.tpcdi_audit import tpcdi_bundle_view
 from benchbox.validation.bundle import validate_bundles
 from tests.fixtures.tpcdi_result import (
     close_tpcdi_status,
@@ -36,6 +44,45 @@ AUDIT_TESTS = sum(len(batches) for batches in corpus_rule.load_data()["tpcdi_aud
 
 def _block(payload: dict[str, Any]) -> dict[str, Any]:
     return payload["benchmark"]["tpcdi"]
+
+
+def _unknown_audit_role(payload: dict[str, Any]) -> None:
+    _block(payload)["audit"]["engine"] = "private-engine"
+
+
+def _wrong_audit_role(payload: dict[str, Any]) -> None:
+    _block(payload)["audit"]["engine"] = "duckdb-export"
+    payload.setdefault("execution", {})["mode"] = "sql"
+
+
+def _wrong_audit_mode(payload: dict[str, Any]) -> None:
+    payload.setdefault("execution", {})["mode"] = "dataframe"
+
+
+def _wrong_config_mode(payload: dict[str, Any]) -> None:
+    payload.setdefault("execution", {})["mode"] = "sql"
+    payload.setdefault("config", {})["mode"] = "dataframe"
+
+
+def _wrong_substitution_token(payload: dict[str, Any]) -> None:
+    _block(payload)["audit"]["substitutions"][0]["token"] = "FROM OTHER TABLE"
+
+
+def _wrong_substitution_count(payload: dict[str, Any]) -> None:
+    _block(payload)["audit"]["substitutions"][0]["occurrences"] -= 1
+
+
+def _wrong_substitution_replacement(payload: dict[str, Any]) -> None:
+    _block(payload)["audit"]["substitutions"][0]["replacement"] = "FROM real_table"
+
+
+def _extra_substitution(payload: dict[str, Any]) -> None:
+    substitutions = _block(payload)["audit"]["substitutions"]
+    substitutions.append(dict(substitutions[0]))
+
+
+def _missing_substitution(payload: dict[str, Any]) -> None:
+    _block(payload)["audit"]["substitutions"].clear()
 
 
 def _drop_block(payload: dict[str, Any]) -> None:
@@ -200,6 +247,48 @@ def _visibility(payload: dict[str, Any]) -> dict[str, Any]:
     return _block(payload)["visibility"]
 
 
+def _renamed_gap_endpoint(payload: dict[str, Any]) -> None:
+    _visibility(payload)["gaps"][0]["to"] = "renamed"
+
+
+def _missing_during_update_visibility_2(payload: dict[str, Any]) -> None:
+    visibility = _visibility(payload)
+    visibility["executions"].pop(1)
+    first, before, after = visibility["gaps"]
+    visibility["gaps"] = [first, dict(before, to=after["to"], seconds=before["seconds"] + after["seconds"])]
+
+
+def _duplicate_phase_start(payload: dict[str, Any]) -> None:
+    _visibility(payload)["executions"][1].update(kind="Visibility_1", trigger="phase_start")
+
+
+def _early_boundary_query(payload: dict[str, Any]) -> None:
+    visibility = _visibility(payload)
+    boundary = visibility["executions"][1]
+    boundary["start_monotonic_seconds"] -= 2.0
+    boundary["end_monotonic_seconds"] -= 2.0
+    boundary["seconds"] = boundary["end_monotonic_seconds"] - boundary["start_monotonic_seconds"]
+    visibility["gaps"][1]["seconds"] -= 2.0
+    visibility["gaps"][2]["seconds"] += 2.0
+
+
+def _negative_endpoint_gap(payload: dict[str, Any]) -> None:
+    gaps = _visibility(payload)["gaps"]
+    gaps[0]["seconds"] += gaps[-1]["seconds"] + 1.0
+    gaps[-1]["seconds"] = -1.0
+
+
+def _early_interval_after_boundary(payload: dict[str, Any]) -> None:
+    payload.update(scheduled_payload(interval_schedule, 130.0, 95.0))
+    visibility = _visibility(payload)
+    interval = visibility["executions"][-2]
+    interval["start_monotonic_seconds"] -= 10
+    interval["end_monotonic_seconds"] -= 10
+    interval["seconds"] = interval["end_monotonic_seconds"] - interval["start_monotonic_seconds"]
+    visibility["gaps"][-2]["seconds"] -= 10
+    visibility["gaps"][-1]["seconds"] += 10
+
+
 def _foreign_interval(payload: dict[str, Any]) -> None:
     _visibility(payload)["interval_seconds"] = 600.0
 
@@ -329,6 +418,51 @@ def _old_schema(payload: dict[str, Any]) -> None:
 
 
 BROKEN: dict[str, tuple[Callable[[dict[str, Any]], None], str]] = {
+    "missing ETL provenance": (lambda p: _block(p).pop("etl"), "The ETL provenance is missing or incomplete."),
+    "invalid ETL digest": (
+        lambda p: _block(p)["etl"].update(sql_sha256="invalid"),
+        "The ETL provenance is missing or incomplete.",
+    ),
+    "ETL platform disagrees with the result platform": (
+        lambda p: _block(p)["etl"].update(platform="otherengine"),
+        "The ETL provenance does not match the shipped TPC-DI profile.",
+    ),
+    "non-string ETL platform": (
+        lambda p: _block(p)["etl"].update(platform=7),
+        "The ETL provenance does not match the shipped TPC-DI profile.",
+    ),
+    "missing answer key": (
+        lambda p: _block(p).pop("answer_key"),
+        "The answer-key defects or corrections are missing or incomplete.",
+    ),
+    "missing correction list": (
+        lambda p: _block(p)["answer_key"].pop("corrections"),
+        "The answer-key defects or corrections are missing or incomplete.",
+    ),
+    "unknown audit role": (_unknown_audit_role, "The audit engine is not a known TPC-DI audit role."),
+    "wrong audit role": (_wrong_audit_role, "The audit engine role does not match the run mode."),
+    "wrong audit mode": (_wrong_audit_mode, "The audit engine role does not match the run mode."),
+    "wrong config mode": (_wrong_config_mode, "The audit engine role does not match the run mode."),
+    "wrong substitution token": (
+        _wrong_substitution_token,
+        "The audit substitutions do not match the shipped TPC-DI audit SQL pre-steps.",
+    ),
+    "wrong substitution count": (
+        _wrong_substitution_count,
+        "The audit substitutions do not match the shipped TPC-DI audit SQL pre-steps.",
+    ),
+    "wrong substitution replacement": (
+        _wrong_substitution_replacement,
+        "The audit substitutions do not match the shipped TPC-DI audit SQL pre-steps.",
+    ),
+    "extra substitution": (
+        _extra_substitution,
+        "The audit substitutions do not match the shipped TPC-DI audit SQL pre-steps.",
+    ),
+    "missing substitution": (
+        _missing_substitution,
+        "The audit substitutions do not match the shipped TPC-DI audit SQL pre-steps.",
+    ),
     "missing block": (_drop_block, corpus_rule.TPCDI_RESULT_BLOCK_MISSING),
     "failed audit": (_fail_audit, f"The audit passed {AUDIT_TESTS - 1} of {AUDIT_TESTS} tests."),
     "failed test names": (_fail_audit, "The audit has failed tests: DimTrade row count."),
@@ -363,6 +497,27 @@ BROKEN: dict[str, tuple[Callable[[dict[str, Any]], None], str]] = {
     ),
     "failed visibility query": (_failed_visibility_query, "A visibility query failed."),
     "no audit visibility": (_no_audit_visibility, "No visibility query ran in the audit phase."),
+    "renamed gap endpoint": (
+        _renamed_gap_endpoint,
+        "The visibility gap 1 labels do not match the recorded executions.",
+    ),
+    "missing during-update Visibility_2": (
+        _missing_during_update_visibility_2,
+        "No Visibility_2 query ran during the incremental updates.",
+    ),
+    "duplicate phase start": (
+        _duplicate_phase_start,
+        "The visibility evidence does not show exactly one phase-start Visibility_1 query.",
+    ),
+    "early boundary visibility": (
+        _early_boundary_query,
+        "A boundary visibility query started before the first incremental update ended.",
+    ),
+    "negative endpoint gap": (_negative_endpoint_gap, "A visibility gap has a negative duration."),
+    "interval before reset timer": (
+        _early_interval_after_boundary,
+        "An interval visibility query started before the next interval was due.",
+    ),
     "slow first update": (_slow_first_update, "The first incremental update took 3601 s, over the 3600 s limit."),
     "slow second update": (_slow_second_update, "The second incremental update took 3600.5 s, over the 3600 s limit."),
     "flagged update": (_flagged_update, "The incremental update for BatchID 2 is over the 3600 s limit."),
@@ -488,6 +643,181 @@ def test_a_complete_bundle_has_no_problems() -> None:
     assert corpus_rule.tpcdi_evidence_problems(complete_payload()) == ()
 
 
+def test_an_etl_platform_naming_the_result_platform_has_no_problems() -> None:
+    payload = complete_payload()
+    _block(payload)["etl"]["platform"] = payload["platform"]["name"]
+    assert corpus_rule.tpcdi_evidence_problems(payload) == ()
+
+
+def test_dataframe_evidence_accepts_the_export_audit_role(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    open_tpcdi_status(monkeypatch)
+    payload = complete_payload()
+    payload.setdefault("execution", {})["mode"] = "dataframe"
+    payload.setdefault("config", {})["mode"] = "dataframe"
+    _block(payload)["audit"]["engine"] = "duckdb-export"
+    payload["platform"]["config"]["execution_mode"] = "dataframe"
+    assert corpus_rule.tpcdi_evidence_problems(payload) == ()
+    result = _load(tmp_path, payload)
+    assert result.validation_status.upper() == "PASSED"
+    assert publish_admission(result, "community").allowed
+    result.platform_info = {**result.platform_info, "execution_mode": "sql"}
+    assert result.validation_status == "NOT_VALIDATED"
+    assert not publish_admission(result, "community").allowed
+
+
+@pytest.mark.parametrize("status", ["passed", " passed ", {"status": "passed"}])
+def test_platform_mode_conflict_refuses_submission(tmp_path: Path, status: Any) -> None:
+    payload = complete_payload()
+    payload["summary"]["validation"] = status
+    payload.setdefault("config", {})["mode"] = "sql"
+    payload["platform"].setdefault("config", {})["execution_mode"] = "dataframe"
+    assert "The audit engine role does not match the run mode." in corpus_rule.tpcdi_evidence_problems(payload)
+    result = _load(tmp_path, payload)
+    assert result.validation_status == "NOT_VALIDATED"
+    assert not publish_admission(result, "community").allowed
+
+
+def test_missing_mode_cannot_establish_a_sql_audit_role() -> None:
+    payload = complete_payload()
+    for section in (payload["execution"], payload["config"], payload["platform"]["config"]):
+        section.pop("mode", None)
+        section.pop("execution_mode", None)
+    assert "The audit engine role does not match the run mode." in corpus_rule.tpcdi_evidence_problems(payload)
+
+
+def test_failed_validation_phase_prevents_admission(tmp_path: Path) -> None:
+    payload = complete_payload()
+    payload["phases"]["validation"]["status"] = "FAILED"
+    problems = corpus_rule.tpcdi_evidence_problems(payload)
+    assert "summary.validation='passed' contradicts phases.validation.status='failed'" in problems
+    assert _load(tmp_path, payload).validation_status == "NOT_VALIDATED"
+
+
+@pytest.mark.parametrize("status", ["FAILED", "NOT_RUN", None])
+def test_incomplete_power_phase_cannot_rank(tmp_path: Path, status: str | None) -> None:
+    payload = complete_payload()
+    payload["phases"]["power_test"]["status"] = status
+    facts = corpus_rule.facts_from_result(payload)
+    assert facts.validation_failed
+    assert not corpus_rule.derive_outcome(facts).public_admission
+    assert not validate_bundles([_write(tmp_path, payload)], allow_partial_validation=True)[0].ok
+
+
+def test_mirror_requires_a_tpcdi_pass(tmp_path: Path) -> None:
+    payload = complete_payload()
+    payload["summary"]["validation"] = "no_reference"
+    checked = validate_bundles([_write(tmp_path, payload)], allow_partial_validation=True)
+    assert "result admission is refused: failed_validation" in checked[0].errors
+
+
+@pytest.mark.parametrize("verdict", [None, "unknown verdict"])
+def test_unrecorded_pass_cannot_clear_failed_phase(verdict: Any) -> None:
+    payload = complete_payload()
+    payload["summary"]["validation"] = verdict
+    payload["phases"]["validation"]["status"] = "FAILED"
+    assert corpus_rule.facts_from_result(payload).validation_failed
+
+
+@pytest.mark.parametrize("scale", [0, -4, float("nan"), float("inf")])
+def test_invalid_scale_is_not_an_unranked_result(scale: float) -> None:
+    payload = complete_payload(4)
+    payload["benchmark"]["scale_factor"] = scale
+    assert "The scale factor must be finite and positive." in corpus_rule.tpcdi_evidence_problems(payload)
+
+
+@pytest.mark.parametrize("digest", [None, "x" * 64])
+def test_unreferenced_scale_still_requires_a_report_hash(digest: Any) -> None:
+    payload = complete_payload(10)
+    _block(payload)["source"]["report_sha256"] = digest
+    assert "The DIGen report SHA-256 digest is missing or malformed." in corpus_rule.tpcdi_evidence_problems(payload)
+
+
+def test_seed_and_submission_bundles_retain_complete_audit_evidence(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    open_tpcdi_status(monkeypatch)
+    salt = "tpcdi-test-salt"
+    monkeypatch.setenv("BENCHBOX_MACHINE_ID_SALT", salt)
+    source = _write(tmp_path, complete_payload())
+
+    seed_dir = tmp_path / "seed"
+    env = {k: v for k, v in os.environ.items() if k not in {"GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY", "SEED_STATUS_FILE"}}
+    subprocess.run(
+        [sys.executable, "-m", "scripts.stage_seed_corpus_bundle", str(source), str(seed_dir)], check=True, env=env
+    )
+    submission_dir = tmp_path / "submission"
+    submission_dir.mkdir()
+    manager = AnonymizationManager(AnonymizationConfig(machine_id_salt=salt))
+    submission, _ = _stage_submission_bundle(source, [], manager, submission_dir)
+
+    for artifact in (seed_dir / source.name, submission):
+        data = json.loads(artifact.read_text(encoding="utf-8"))
+        assert data["export"]["anonymized"] is True
+        assert corpus_rule.tpcdi_evidence_problems(data) == ()
+
+    changed = complete_payload()
+    changed["benchmark"]["id"] = "t://p:c@di"
+    rejected_dir = tmp_path / "refused"
+    attempt = subprocess.run(
+        [sys.executable, "-m", "scripts.stage_seed_corpus_bundle", str(_write(tmp_path, changed)), str(rejected_dir)],
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    assert attempt.returncode != 0
+    assert "Anonymized bundle is not eligible" in attempt.stderr
+    assert not rejected_dir.exists()
+
+
+def test_live_mode_edit_cannot_reuse_loaded_pass(tmp_path: Path) -> None:
+    result = _load(tmp_path, complete_payload())
+    assert publish_admission(result, "community").allowed
+    result.execution_context["mode"] = "dataframe"
+    assert not publish_admission(result, "community").allowed
+
+
+def test_failed_query_summary_is_not_a_stored_pass(tmp_path: Path) -> None:
+    payload = complete_payload()
+    payload["summary"]["queries"]["failed"] = 1
+    result = _load(tmp_path, payload)
+    database = ResultDatabase(tmp_path / "results.db")
+    database.store_result(result, data=payload)
+    stored = database.get_result(result.execution_id)
+    assert stored is not None and stored.validation_status == "NOT_VALIDATED"
+
+
+def test_alias_keeps_rates_through_anonymized_export(tmp_path: Path) -> None:
+    from benchbox.core.results.schema import build_result_payload
+
+    payload = complete_payload()
+    payload["benchmark"]["id"] = "tpc_di"
+    manager = AnonymizationManager(AnonymizationConfig(machine_id_salt="tpcdi-test-salt"))
+    public = manager.anonymize_result_payload(build_result_payload(_load(tmp_path, payload)))
+    restored = _load(tmp_path, public)
+    assert restored.tpcdi_metrics == payload["summary"]["tpc_metrics"]
+    assert restored.validation_status.upper() == "PASSED"
+
+
+def test_direct_publisher_requires_a_tpcdi_pass(tmp_path: Path) -> None:
+    payload = complete_payload()
+    payload["summary"]["validation"] = "no_reference"
+    published = tmp_path / "published"
+    receipt = BundlePublisher(published).publish(_write(tmp_path, payload))
+    assert not receipt.success
+    assert not published.exists()
+
+
+def test_foreign_benchmark_cannot_carry_a_tpcdi_block(tmp_path: Path) -> None:
+    from benchbox.core.results.integrity_validator import ResultIntegrityValidator
+
+    payload = complete_payload()
+    payload["benchmark"].update(id="h2odb", name="H2ODB")
+    problem = "The benchmark ID does not identify the TPC-DI evidence."
+    assert problem in validate_bundles([_write(tmp_path, payload)])[0].errors
+    report = ResultIntegrityValidator().validate(payload)
+    assert any(check.name == "tpcdi_evidence" and check.message == problem for check in report.checks)
+
+
 @pytest.mark.parametrize("name", sorted(BROKEN))
 def test_every_gap_in_the_evidence_is_a_problem(name: str) -> None:
     breakage, expected = BROKEN[name]
@@ -555,9 +885,38 @@ def test_genuine_interval_and_retry_schedules_have_no_problems(
     assert corpus_rule.tpcdi_evidence_problems(payload) == ()
 
 
+def test_interval_poll_cannot_replace_the_boundary_poll() -> None:
+    def schedule(start: float, end: float) -> list[Any]:
+        return [execution for execution in interval_schedule(start, end) if execution.trigger != "boundary"]
+
+    problems = corpus_rule.tpcdi_evidence_problems(scheduled_payload(schedule, 130.0, 95.0))
+    assert "The visibility evidence has no successful boundary Visibility_2 query." in problems
+
+
+def test_phase_start_cannot_follow_an_interval_poll() -> None:
+    payload = scheduled_payload(interval_schedule, 130.0, 95.0)
+    first, second, *_ = _visibility(payload)["executions"]
+    first["kind"], second["kind"] = second["kind"], first["kind"]
+    first["trigger"], second["trigger"] = second["trigger"], first["trigger"]
+    problems = corpus_rule.tpcdi_evidence_problems(payload)
+    assert "The first visibility query must be the phase-start Visibility_1 query." in problems
+
+
 @pytest.mark.parametrize("scale", [0.01, 0.1, 1, 5])
 def test_a_complete_subscale_bundle_has_no_problems(scale: float) -> None:
     assert corpus_rule.tpcdi_evidence_problems(complete_payload(scale)) == ()
+
+
+@pytest.mark.parametrize(
+    ("scale", "recorded"), [(0.01, "unofficial_subscale"), (1, "unofficial_subscale"), (3, None), (5, None)]
+)
+def test_a_bundle_records_the_subscale_compliance_class_only_below_the_smallest_standard_scale(
+    scale: float, recorded: str | None
+) -> None:
+    payload = complete_payload(scale)
+
+    assert payload["benchmark"].get("compliance_class") == recorded
+    assert ("unofficial" in payload["summary"]["tpc_metrics"]) is (recorded is not None)
 
 
 def test_a_complete_scale_three_bundle_is_accepted_only_with_an_open_status(
@@ -603,6 +962,172 @@ def test_scale_three_gets_the_own_lane_without_a_compliance_class() -> None:
     assert outcome.lanes == (corpus_rule.LANE_OWN,)
     assert outcome.labels == (corpus_rule.TPCDI_RESULT_LABEL,)
     assert corpus_rule.public_refusal_for_facts(facts, data) is None
+
+
+def _native_edited_report_hash(payload: dict[str, Any]) -> None:
+    _block(payload)["source"]["report_sha256"] = "0" * 64
+
+
+def _native_edited_historical_rows(payload: dict[str, Any]) -> None:
+    _block(payload)["row_counts"]["rh"] += 1
+
+
+def _native_carrying_the_digen_report_hash(payload: dict[str, Any]) -> None:
+    _block(payload)["source"]["report_sha256"] = corpus_rule.load_data()["tpcdi_source"]["references"]["digen"]["3.0"][
+        "report_sha256"
+    ]
+
+
+def _native_mismatched_version(payload: dict[str, Any]) -> None:
+    payload["benchmark"]["data_generator_backend_version"] = "9.9.9"
+
+
+def _native_unverified_version(payload: dict[str, Any]) -> None:
+    _native_mismatched_version(payload)
+    _block(payload)["source"]["library_version"] = "9.9.9"
+
+
+def _native_mismatched_backend(payload: dict[str, Any]) -> None:
+    payload["benchmark"]["data_generator_backend"] = "legacy"
+
+
+def _native_mismatched_digest(payload: dict[str, Any]) -> None:
+    payload["benchmark"]["manifest_hash"] = "1" * 64
+
+
+def _native_invalid_digest(payload: dict[str, Any]) -> None:
+    for key in ("manifest_hash", "data_generation_hash"):
+        payload["benchmark"][key] = "not-a-sha256"
+
+
+NATIVE_BROKEN: dict[str, tuple[Callable[[dict[str, Any]], None], str]] = {
+    "mismatched digest": (
+        _native_mismatched_digest,
+        "The staging manifest hash does not match the data generation hash.",
+    ),
+    "invalid digest": (_native_invalid_digest, "The native data generation hash is not a SHA-256 digest."),
+    "mismatched version": (
+        _native_mismatched_version,
+        "The benchmark generator does not match the native TPC-DI source provider and version.",
+    ),
+    "unverified version": (
+        _native_unverified_version,
+        "The native TPC-DI library version has no verified source evidence.",
+    ),
+    "mismatched backend": (
+        _native_mismatched_backend,
+        "The benchmark generator does not match the native TPC-DI source provider and version.",
+    ),
+    "edited report hash": (
+        _native_edited_report_hash,
+        "The native report hash does not match the reference for scale factor 3.0.",
+    ),
+    "edited historical rows": (
+        _native_edited_historical_rows,
+        "The source row counts do not match the reference for scale factor 3.0.",
+    ),
+    "digen report hash": (
+        _native_carrying_the_digen_report_hash,
+        "The native report hash does not match the reference for scale factor 3.0.",
+    ),
+}
+
+
+@pytest.mark.parametrize("scale", [3, 5, 10, 100])
+def test_a_complete_native_bundle_has_no_problems(scale: int) -> None:
+    payload = complete_payload(scale, native=True)
+
+    assert _block(payload)["source"]["provider"] == "benchbox-datagen"
+    assert corpus_rule.tpcdi_evidence_problems(payload) == ()
+    outcome = corpus_rule.derive_outcome(corpus_rule.facts_from_result(payload), data=open_rule_data())
+    assert outcome.public_admission
+    assert outcome.lanes == (corpus_rule.LANE_OWN,)
+
+
+@pytest.mark.parametrize(("measured", "claimed"), [(3, 10), (5, 10), (3, 100), (5, 100), (10, 100)])
+def test_lower_scale_native_evidence_relabelled_upward_is_refused(measured: int, claimed: int) -> None:
+    payload = complete_payload(measured, native=True)
+    payload["benchmark"]["scale_factor"] = claimed
+
+    problems = corpus_rule.tpcdi_evidence_problems(payload)
+    assert f"The native report hash does not match the reference for scale factor {float(claimed)!r}." in problems
+    assert f"The source row counts do not match the reference for scale factor {float(claimed)!r}." in problems
+    assert (
+        f"The native report hash is the reference for scale factor {float(measured)!r}, not this scale factor."
+        in problems
+    )
+    outcome = corpus_rule.derive_outcome(corpus_rule.facts_from_result(payload), data=open_rule_data())
+    assert outcome.public_admission is False
+
+
+def test_native_audit_verdict_survives_result_reload(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    open_tpcdi_status(monkeypatch)
+    payload = complete_payload(native=True)
+
+    assert payload["summary"]["validation"] == "passed"
+    reloaded, _ = load_result_file(_write(tmp_path, payload))
+    assert reloaded.validation_status == "passed"
+
+
+def test_the_in_memory_result_view_checks_the_etl_platform_against_its_platform(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    open_tpcdi_status(monkeypatch)
+    payload = complete_payload()
+    _block(payload)["etl"]["platform"] = payload["platform"]["name"]
+    reloaded, _ = load_result_file(_write(tmp_path, payload))
+    assert corpus_rule.tpcdi_evidence_problems(tpcdi_bundle_view(vars(reloaded))) == ()
+
+    vars(reloaded)["tpcdi"]["etl"]["platform"] = "otherengine"
+    assert "The ETL provenance does not match the shipped TPC-DI profile." in corpus_rule.tpcdi_evidence_problems(
+        tpcdi_bundle_view(vars(reloaded))
+    )
+
+
+def test_2_10_accepts_digen_but_not_the_native_source(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from jsonschema import Draft202012Validator
+
+    open_tpcdi_status(monkeypatch)
+    validator = Draft202012Validator(build_result_bundle_schema())
+    historical = complete_payload()
+    historical["result_schema_version"] = historical["version"] = "2.10"
+    historical["benchmark"].pop("data_generator_backend", None)
+    assert validator.is_valid(historical)
+    reloaded, _ = load_result_file(_write(tmp_path, historical))
+    assert reloaded.validation_status == "passed"
+
+    native = complete_payload(native=True)
+    assert validator.is_valid(native)
+    native["result_schema_version"] = native["version"] = "2.10"
+    assert not validator.is_valid(native)
+    with pytest.raises(ResultLoadError, match="native TPC-DI source requires result schema version 2.11"):
+        load_result_file(_write(tmp_path, native))
+
+
+def test_legacy_digen_cannot_claim_a_native_backend() -> None:
+    payload = complete_payload()
+    payload["benchmark"]["data_generator_backend"] = "benchbox-datagen"
+    payload["benchmark"]["data_generator_backend_version"] = "0.2.0"
+    assert "The benchmark generator does not match the DIGen source provider." in corpus_rule.tpcdi_evidence_problems(
+        payload
+    )
+
+
+@pytest.mark.parametrize("name", sorted(NATIVE_BROKEN))
+def test_an_altered_native_result_is_refused_by_the_evidence_rule(
+    name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    open_tpcdi_status(monkeypatch)
+    breakage, expected = NATIVE_BROKEN[name]
+    payload = complete_payload(native=True)
+    breakage(payload)
+
+    assert expected in corpus_rule.tpcdi_evidence_problems(payload)
+    (result,) = validate_bundles([_write(tmp_path, payload)])
+    assert not result.ok
+    assert expected in result.errors
+    facts = corpus_rule.facts_from_result(payload)
+    assert corpus_rule.derive_outcome(facts, data=open_rule_data()).public_admission is False
 
 
 @pytest.mark.parametrize("scale", [3.0, 5.0, 10.0, 100.0])
@@ -653,6 +1178,170 @@ def test_a_nonstandard_scale_is_admitted_unranked_and_labelled_nonstandard(
     assert publish_admission(load_result_file(path)[0], "community").allowed
 
 
+@pytest.mark.parametrize("scale", [0.01, 0.1, 1.0])
+def test_a_downsampled_scale_is_subscale_in_its_own_lane_with_the_subscale_label(scale: float) -> None:
+    outcome = corpus_rule.derive_outcome(corpus_rule.facts_from_result(complete_payload(scale)), data=open_rule_data())
+
+    assert outcome.class_name == corpus_rule.CLASS_SUBSCALE
+    assert outcome.lanes == (corpus_rule.LANE_SUBSCALE,)
+    assert outcome.labels == (corpus_rule.TPCDI_RESULT_LABEL, "Subscale")
+    assert outcome.score_source == corpus_rule.SCORE_TPC_DI_RPS
+    assert outcome.maintainer_admission and not outcome.public_admission
+    assert outcome.ranked
+    assert subscale_policy.effective_compliance_class("tpcdi", scale, None) == "unofficial_subscale"
+
+
+def test_a_scale_between_the_standard_scales_is_nonstandard_never_subscale() -> None:
+    payload = complete_payload(4)
+    payload["benchmark"]["scale_factor"] = 3.5
+    outcome = corpus_rule.derive_outcome(corpus_rule.facts_from_result(payload), data=open_rule_data())
+
+    assert subscale_policy.effective_compliance_class("tpcdi", 3.5, None) == "unofficial_nonstandard"
+    assert subscale_policy.effective_compliance_class("tpcdi", 2.0, None) == "unofficial_nonstandard"
+    assert outcome.class_name != corpus_rule.CLASS_SUBSCALE
+    assert outcome.lanes == ()
+    assert outcome.labels == (corpus_rule.TPCDI_RESULT_LABEL, corpus_rule.NONSTANDARD_SCALE_LABEL)
+
+
+def _downsample_field(name: str, value: Any) -> Callable[[dict[str, Any]], None]:
+    def edit(payload: dict[str, Any]) -> None:
+        _block(payload)["source"][name] = value
+
+    return edit
+
+
+DOWNSAMPLE_BROKEN: dict[str, tuple[Callable[[dict[str, Any]], None], str]] = {
+    "other sampler version": (
+        _downsample_field("downsampler_version", "0"),
+        "The downsampler version is not one BenchBox accepts.",
+    ),
+    "no seed": (_downsample_field("seed", None), "The downsampling seed is missing."),
+    "other target scale": (
+        _downsample_field("target_scale", 0.1),
+        "The downsampled target scale does not match the benchmark scale factor.",
+    ),
+    "other source scale": (
+        _downsample_field("source_scale_factor", 5),
+        "The downsampled source is not the verified source scale factor.",
+    ),
+    "unverified source version": (
+        _downsample_field("source_library_version", "9.9.9"),
+        "The native TPC-DI library version has no verified source evidence.",
+    ),
+    "unknown source data": (
+        _downsample_field("source_data_sha256", "0" * 64),
+        "The source staging data is not the verified native source for its scale factor.",
+    ),
+    "other manifest hash": (
+        _downsample_field("manifest_hash", "1" * 64),
+        "The downsampled manifest hash does not match the data generation hash.",
+    ),
+}
+
+
+@pytest.mark.parametrize("name", sorted(DOWNSAMPLE_BROKEN))
+def test_an_altered_downsample_record_is_refused_by_the_evidence_rule(name: str) -> None:
+    breakage, expected = DOWNSAMPLE_BROKEN[name]
+    payload = complete_payload(0.01)
+    breakage(payload)
+
+    assert expected in corpus_rule.tpcdi_evidence_problems(payload)
+
+
+def test_a_full_generator_source_cannot_claim_a_test_scale() -> None:
+    payload = complete_payload(0.01)
+    _block(payload)["source"] = complete_payload(3)["benchmark"]["tpcdi"]["source"]
+
+    assert corpus_rule.tpcdi_evidence_problems(payload) == ("A test scale factor needs a downsampled source.",)
+
+
+@pytest.mark.parametrize("scale", [0.5, 2])
+def test_a_downsampled_source_is_refused_at_a_scale_that_is_not_a_test_scale(scale: float) -> None:
+    payload = complete_payload(0.01)
+    payload["benchmark"]["scale_factor"] = scale
+    _block(payload)["source"]["target_scale"] = scale
+
+    assert "A downsampled source supplies only the test scales 0.01, 0.1, 1." in (
+        corpus_rule.tpcdi_evidence_problems(payload)
+    )
+
+
+def test_the_downsample_test_scales_are_registered_as_test_scales_and_not_as_standard_scales() -> None:
+    data = corpus_rule.load_data()
+    reference = data["tpcdi_source"]["downsample"]
+    scales = data["scales"]["tpcdi"]
+
+    assert reference["target_scales"] == scales["test"] == [0.01, 0.1, 1.0]
+    assert not set(scales["test"]) & set(scales["standard"])
+    assert all(
+        subscale_policy.effective_compliance_class("tpcdi", scale, None) == "unofficial_subscale"
+        for scale in reference["target_scales"]
+    )
+
+
+def test_the_pinned_references_are_keyed_by_sampler_version_and_never_by_library_version() -> None:
+    reference = corpus_rule.load_data()["tpcdi_source"]["downsample"]
+
+    assert sorted(reference["references"]) == reference["downsampler_versions"]
+
+
+PINNED_SEED_PROBLEM = "The downsampling seed is not the pinned seed."
+PINNED_HASH_PROBLEM = "The downsampled manifest hash is not the pinned reference for this scale factor."
+PINNED_COUNTS_PROBLEM = "The downsampled row counts are not the pinned reference for this scale factor."
+
+
+@pytest.mark.parametrize("scale", [0.01, 0.1, 1])
+def test_the_pinned_downsample_references_are_accepted(scale: float) -> None:
+    payload = complete_payload(scale)
+    sampler = _block(payload)["source"]["downsampler_version"]
+    pinned = corpus_rule.load_data()["tpcdi_source"]["downsample"]["references"][sampler][repr(float(scale))]
+
+    assert _block(payload)["source"]["manifest_hash"] == pinned["manifest_hash"]
+    assert _block(payload)["row_counts"] == pinned["row_counts"]
+    assert corpus_rule.tpcdi_evidence_problems(payload) == ()
+
+
+def test_a_downsample_with_another_seed_is_refused() -> None:
+    payload = complete_payload(0.01)
+    _block(payload)["source"]["seed"] = 7
+
+    assert PINNED_SEED_PROBLEM in corpus_rule.tpcdi_evidence_problems(payload)
+
+
+def test_a_downsample_with_another_manifest_hash_is_refused() -> None:
+    payload = complete_payload(0.1)
+    _block(payload)["source"]["manifest_hash"] = "1" * 64
+    payload["benchmark"]["data_generation_hash"] = payload["benchmark"]["manifest_hash"] = "1" * 64
+
+    assert PINNED_HASH_PROBLEM in corpus_rule.tpcdi_evidence_problems(payload)
+
+
+def test_a_downsample_with_other_row_counts_is_refused() -> None:
+    payload = complete_payload(1)
+    _block(payload)["row_counts"]["rh"] += 1
+
+    assert PINNED_COUNTS_PROBLEM in corpus_rule.tpcdi_evidence_problems(payload)
+
+
+def test_a_list_valued_source_library_version_is_a_problem_not_an_error() -> None:
+    payload = complete_payload(0.01)
+    _block(payload)["source"]["source_library_version"] = ["0.3.0"]
+
+    assert "The native TPC-DI library version has no verified source evidence." in (
+        corpus_rule.tpcdi_evidence_problems(payload)
+    )
+
+
+def test_the_downsample_schema_requires_its_provenance_fields() -> None:
+    from jsonschema import Draft202012Validator
+
+    validator = Draft202012Validator(build_result_bundle_schema())
+    payload = complete_payload(0.01)
+    assert validator.is_valid(payload)
+    del _block(payload)["source"]["source_data_sha256"]
+    assert not validator.is_valid(payload)
+
+
 def test_closed_data_refuses_every_outcome_even_for_a_complete_bundle(monkeypatch: pytest.MonkeyPatch) -> None:
     close_tpcdi_status(monkeypatch)
     facts = corpus_rule.facts_from_result(complete_payload())
@@ -678,7 +1367,7 @@ def test_facts_carry_the_problems_through_the_stored_json() -> None:
 
 def test_an_old_stored_row_without_the_problems_reads_as_block_missing() -> None:
     old = json.loads(facts_to_json(corpus_rule.facts_from_result(complete_payload())))
-    del old["tpcdi_problems"]
+    del old["tpcdi_problems_v2"]
 
     restored = facts_from_json(json.dumps(old))
 
@@ -729,7 +1418,7 @@ def test_a_stored_row_without_problems_reads_not_validated(tmp_path: Path, monke
     database = ResultDatabase(tmp_path / "results.db")
     database.store_result(result, data=payload)
     old = json.loads(facts_to_json(corpus_rule.facts_from_result(payload)))
-    del old["tpcdi_problems"]
+    old["tpcdi_problems"] = old.pop("tpcdi_problems_v2")
     with database._connection() as connection:
         connection.execute("UPDATE results SET facts_json = ?", (json.dumps(old),))
         connection.commit()
@@ -768,3 +1457,32 @@ def test_the_rankings_command_names_stored_tpcdi_rows_whatever_benchmark_it_rank
     flat = " ".join(output.split())
     assert "never ranked in the local results database" in flat
     assert "https://benchbox.dev/results/" in flat
+
+
+@pytest.mark.parametrize("scale", [0.01, 0.1, 1.0])
+def test_a_test_scale_is_still_subscale_and_not_nonstandard_when_the_rule_data_is_unreadable(
+    scale: float, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def unreadable(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
+        raise RuntimeError("the corpus rule data cannot be read")
+
+    monkeypatch.setattr(subscale_policy._corpus_rule, "load_data", unreadable)
+
+    assert subscale_policy.effective_compliance_class("tpcdi", scale, None) == "unofficial_subscale"
+    assert not subscale_policy.is_nonstandard_scale("tpcdi", scale)
+    assert subscale_policy.is_nonstandard_scale("tpcdi", 2.0)
+
+
+def test_pinned_native_datagen_version_is_verified() -> None:
+    import re
+    import tomllib
+
+    root = Path(__file__).resolve().parents[4]
+    dependencies = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]["dependencies"]
+    pins = [
+        match.group(1)
+        for dependency in dependencies
+        if (match := re.match(r"benchbox-datagen==([0-9][^;\s]*)", dependency))
+    ]
+    assert pins
+    assert set(pins) <= corpus_rule.TPCDI_VERIFIED_NATIVE_VERSIONS

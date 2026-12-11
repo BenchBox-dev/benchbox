@@ -183,7 +183,7 @@ def test_official_needs_a_passing_receipt_from_schema_2_8() -> None:
     assert not any("requires validation.qualification.status" in e for e in _compliance_errors("2.7", None))
 
 
-@pytest.mark.parametrize("version", ["2.10", "2.8.0", "3.0"])
+@pytest.mark.parametrize("version", ["2.12", "2.8.0", "3.0"])
 def test_official_under_an_unknown_later_version_still_needs_a_passing_receipt(version: str) -> None:
     assert any("requires validation.qualification.status" in e for e in _compliance_errors(version, None))
 

@@ -71,6 +71,32 @@ def test_widened_triggers(paths: list[str], extra: set[str], rules: dict[str, li
     assert "core" in result
 
 
+@pytest.mark.parametrize(
+    "path",
+    [
+        "benchbox/_binaries/tpc-di/tpcdi_audit.sql",
+        "benchbox/_binaries/tpc-di/tpcdi_validation.sql",
+        "benchbox/_binaries/tpc-di/tpcdi_visibility_1.sql",
+        "benchbox/_binaries/tpc-di/tpcdi_visibility_2.sql",
+        "benchbox/core/tpcdi/appendix.py",
+        "benchbox/core/tpcdi/audit.py",
+        "benchbox/core/tpcdi/benchmark.py",
+        "benchbox/core/tpcdi/phases.py",
+        "benchbox/core/tpcdi/platform_power.py",
+        "benchbox/core/tpcdi/reference_counts.py",
+        "benchbox/core/tpcdi/result_block.py",
+        "benchbox/core/tpcdi/sources/digen.py",
+        "benchbox/core/tpcdi/tools.py",
+        "benchbox/core/tpcdi/validity.py",
+        "benchbox/core/tpcdi/visibility.py",
+    ],
+)
+def test_tpcdi_evidence_inputs_trigger_results_inventory(path: str, rules: dict[str, list[str]]) -> None:
+    decision = classify_units([path], rules)
+    assert decision["units"]["results-data"] is True
+    assert decision["run_all"] is False
+
+
 def test_independent_units_do_not_pull_core(rules: dict[str, list[str]]) -> None:
     for path in ("docs/index.rst", "landing/prompts/catalog.yaml", "results-data/README.md"):
         assert "core" not in needed([path], rules), path

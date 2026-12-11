@@ -102,7 +102,7 @@ def extra_group_keys(rules: dict[str, list[str]]) -> list[str]:
 
 def git_changed_paths(base_ref: str) -> list[str]:
     result = subprocess.run(
-        ["git", "diff", "--name-only", "--diff-filter=ACDMRT", f"{base_ref}...HEAD"],
+        ["git", "diff", "--no-renames", "--name-only", "--diff-filter=ACDMRT", f"{base_ref}...HEAD"],
         check=True,
         text=True,
         stdout=subprocess.PIPE,

@@ -1,0 +1,360 @@
+{
+  "candidate_movers": [],
+  "cells": [
+    {
+      "benchmark": "tpcds",
+      "common_query_exclusions": [
+        "1:41"
+      ],
+      "engine": "default",
+      "headline": null,
+      "outcomes": [
+        "resource-policy-exceeded",
+        "stopped-outside-runner",
+        "resource-policy-exceeded"
+      ],
+      "peak_rss_gib": 2.03,
+      "qualified": false,
+      "reasons": [
+        "round 1: outcome resource-policy-exceeded",
+        "round 2: outcome stopped-outside-runner",
+        "round 3: outcome resource-policy-exceeded"
+      ],
+      "reported_separately": null,
+      "rounds": 3,
+      "scale": 10.0,
+      "setup": "A",
+      "swap_out_growth_gib": 2.136,
+      "version": "1.31.0"
+    },
+    {
+      "benchmark": "tpcds",
+      "common_query_exclusions": [
+        "1:41"
+      ],
+      "engine": "default",
+      "headline": null,
+      "outcomes": [
+        "resource-policy-exceeded",
+        "resource-policy-exceeded",
+        "resource-policy-exceeded"
+      ],
+      "peak_rss_gib": 6.072,
+      "qualified": false,
+      "reasons": [
+        "round 1: outcome resource-policy-exceeded",
+        "round 2: outcome resource-policy-exceeded",
+        "round 3: outcome resource-policy-exceeded"
+      ],
+      "reported_separately": null,
+      "rounds": 3,
+      "scale": 10.0,
+      "setup": "A",
+      "swap_out_growth_gib": 5.662,
+      "version": "1.35.2"
+    },
+    {
+      "benchmark": "tpcds",
+      "common_query_exclusions": [
+        "1:41"
+      ],
+      "engine": "default",
+      "headline": null,
+      "outcomes": [
+        "resource-policy-exceeded",
+        "resource-policy-exceeded",
+        "stopped-outside-runner"
+      ],
+      "peak_rss_gib": 5.384,
+      "qualified": false,
+      "reasons": [
+        "round 1: outcome resource-policy-exceeded",
+        "round 2: outcome resource-policy-exceeded",
+        "round 3: outcome stopped-outside-runner"
+      ],
+      "reported_separately": null,
+      "rounds": 3,
+      "scale": 10.0,
+      "setup": "A",
+      "swap_out_growth_gib": 0.341,
+      "version": "1.40.1"
+    },
+    {
+      "benchmark": "tpcds",
+      "common_query_exclusions": [
+        "1:41"
+      ],
+      "engine": "default",
+      "headline": null,
+      "outcomes": [
+        "resource-policy-exceeded",
+        "resource-policy-exceeded",
+        "resource-policy-exceeded"
+      ],
+      "peak_rss_gib": 5.409,
+      "qualified": false,
+      "reasons": [
+        "round 1: outcome resource-policy-exceeded",
+        "round 2: outcome resource-policy-exceeded",
+        "round 3: outcome resource-policy-exceeded"
+      ],
+      "reported_separately": null,
+      "rounds": 3,
+      "scale": 10.0,
+      "setup": "A",
+      "swap_out_growth_gib": 5.291,
+      "version": "1.44.2"
+    },
+    {
+      "benchmark": "tpcds",
+      "common_query_exclusions": [
+        "1:41"
+      ],
+      "engine": "default",
+      "headline": {
+        "common_ms": {
+          "max": 41059.972277,
+          "median": 39325.577657,
+          "min": 38185.78099
+        },
+        "full_ms": {
+          "max": 41085.170987,
+          "median": 39345.780697,
+          "min": 38205.09028
+        }
+      },
+      "outcomes": [
+        "completed",
+        "completed",
+        "completed"
+      ],
+      "peak_rss_gib": 4.408,
+      "qualified": true,
+      "reasons": [],
+      "reported_separately": null,
+      "rounds": 3,
+      "scale": 10.0,
+      "setup": "A",
+      "swap_out_growth_gib": 0.699,
+      "version": "2.0.0"
+    },
+    {
+      "benchmark": "tpcds",
+      "common_query_exclusions": [
+        "1:41"
+      ],
+      "engine": "default",
+      "headline": null,
+      "outcomes": [
+        "stopped-outside-runner",
+        "resource-policy-exceeded",
+        "resource-policy-exceeded"
+      ],
+      "peak_rss_gib": 4.229,
+      "qualified": false,
+      "reasons": [
+        "round 1: outcome stopped-outside-runner",
+        "round 2: outcome resource-policy-exceeded",
+        "round 3: outcome resource-policy-exceeded"
+      ],
+      "reported_separately": null,
+      "rounds": 3,
+      "scale": 10.0,
+      "setup": "A",
+      "swap_out_growth_gib": 1.97,
+      "version": "2.1.0"
+    },
+    {
+      "benchmark": "tpcds",
+      "common_query_exclusions": [
+        "1:41"
+      ],
+      "engine": "in-memory",
+      "headline": null,
+      "outcomes": [
+        "resource-policy-exceeded",
+        "stopped-outside-runner",
+        "resource-policy-exceeded"
+      ],
+      "peak_rss_gib": 6.064,
+      "qualified": false,
+      "reasons": [
+        "round 1: outcome resource-policy-exceeded",
+        "round 2: outcome stopped-outside-runner",
+        "round 3: outcome resource-policy-exceeded"
+      ],
+      "reported_separately": null,
+      "rounds": 3,
+      "scale": 10.0,
+      "setup": "B",
+      "swap_out_growth_gib": 0.8,
+      "version": "2.0.0"
+    },
+    {
+      "benchmark": "tpcds",
+      "common_query_exclusions": [
+        "1:41"
+      ],
+      "engine": "in-memory",
+      "headline": null,
+      "outcomes": [
+        "resource-policy-exceeded",
+        "execution-failure",
+        "resource-policy-exceeded"
+      ],
+      "peak_rss_gib": 6.099,
+      "qualified": false,
+      "reasons": [
+        "round 1: outcome resource-policy-exceeded",
+        "round 2: outcome execution-failure",
+        "round 3: outcome resource-policy-exceeded"
+      ],
+      "reported_separately": null,
+      "rounds": 3,
+      "scale": 10.0,
+      "setup": "B",
+      "swap_out_growth_gib": 7.467,
+      "version": "2.1.0"
+    },
+    {
+      "benchmark": "tpcds",
+      "common_query_exclusions": [
+        "1:41"
+      ],
+      "engine": "streaming",
+      "headline": null,
+      "outcomes": [
+        "execution-failure",
+        "execution-failure",
+        "execution-failure"
+      ],
+      "peak_rss_gib": 4.235,
+      "qualified": false,
+      "reasons": [
+        "round 1: outcome execution-failure",
+        "round 2: outcome execution-failure",
+        "round 3: outcome execution-failure"
+      ],
+      "reported_separately": null,
+      "rounds": 3,
+      "scale": 10.0,
+      "setup": "C",
+      "swap_out_growth_gib": 1.727,
+      "version": "1.31.0"
+    },
+    {
+      "benchmark": "tpcds",
+      "common_query_exclusions": [
+        "1:41"
+      ],
+      "engine": "streaming",
+      "headline": null,
+      "outcomes": [
+        "resource-policy-exceeded",
+        "resource-policy-exceeded",
+        "resource-policy-exceeded"
+      ],
+      "peak_rss_gib": 5.58,
+      "qualified": false,
+      "reasons": [
+        "round 1: outcome resource-policy-exceeded",
+        "round 2: outcome resource-policy-exceeded",
+        "round 3: outcome resource-policy-exceeded"
+      ],
+      "reported_separately": null,
+      "rounds": 3,
+      "scale": 10.0,
+      "setup": "C",
+      "swap_out_growth_gib": 4.614,
+      "version": "1.40.1"
+    },
+    {
+      "benchmark": "tpcds",
+      "common_query_exclusions": [
+        "1:41"
+      ],
+      "engine": "streaming",
+      "headline": null,
+      "outcomes": [
+        "resource-policy-exceeded",
+        "resource-policy-exceeded",
+        "resource-policy-exceeded"
+      ],
+      "peak_rss_gib": 5.423,
+      "qualified": false,
+      "reasons": [
+        "round 1: outcome resource-policy-exceeded",
+        "round 2: outcome resource-policy-exceeded",
+        "round 3: outcome resource-policy-exceeded"
+      ],
+      "reported_separately": null,
+      "rounds": 3,
+      "scale": 10.0,
+      "setup": "C",
+      "swap_out_growth_gib": 6.887,
+      "version": "1.44.2"
+    },
+    {
+      "benchmark": "tpcds",
+      "common_query_exclusions": [
+        "1:41"
+      ],
+      "engine": "streaming",
+      "headline": null,
+      "outcomes": [
+        "resource-policy-exceeded",
+        "resource-policy-exceeded",
+        "completed"
+      ],
+      "peak_rss_gib": 4.735,
+      "qualified": false,
+      "reasons": [
+        "round 1: outcome resource-policy-exceeded",
+        "round 2: outcome resource-policy-exceeded"
+      ],
+      "reported_separately": null,
+      "rounds": 3,
+      "scale": 10.0,
+      "setup": "C",
+      "swap_out_growth_gib": 7.131,
+      "version": "2.0.0"
+    },
+    {
+      "benchmark": "tpcds",
+      "common_query_exclusions": [
+        "1:41"
+      ],
+      "engine": "streaming",
+      "headline": null,
+      "outcomes": [
+        "resource-policy-exceeded",
+        "resource-policy-exceeded",
+        "resource-policy-exceeded"
+      ],
+      "peak_rss_gib": 3.498,
+      "qualified": false,
+      "reasons": [
+        "round 1: outcome resource-policy-exceeded",
+        "round 2: outcome resource-policy-exceeded",
+        "round 3: outcome resource-policy-exceeded"
+      ],
+      "reported_separately": null,
+      "rounds": 3,
+      "scale": 10.0,
+      "setup": "C",
+      "swap_out_growth_gib": 4.26,
+      "version": "2.1.0"
+    }
+  ],
+  "comparison_count": 0,
+  "comparisons": [],
+  "qualification_sha256": "4f6921d677fdd71125ddb962d06895d202ca143b63d1b486faa5f6e5491a259b",
+  "rounds": 3,
+  "schema_version": "1",
+  "shuffle_seeds": [
+    20261128
+  ],
+  "source_manifests": [
+    "matrix-manifest.json"
+  ]
+}

@@ -58,6 +58,11 @@ def _eliminate_starrocks_qualify() -> None:
     _install_select_transforms(StarRocksGenerator, _STARROCKS_STEPS)
 
 
+def _prepare_starrocks_expression(expression):
+    _eliminate_starrocks_qualify()
+    return apply_rewrite("date_column_integer_arithmetic", expression, "starrocks", suffix="_date")
+
+
 SCHEMA_DDL_SCOPE = "schema_ddl"
 WORKLOAD_QUERY_SCOPE = "workload_query"
 
@@ -88,6 +93,16 @@ QUALIFY_ELIMINATING_DIALECTS = frozenset(
         "vertica",
     }
 )
+
+ROLLUP_EMPTY_INPUT_ROW_STRATEGIES = {"clickhouse": "grouping_sets", "spark": "join", "singlestore": "union"}
+
+
+def _restore_rollup_row(expression, tgt: str):
+    strategy = ROLLUP_EMPTY_INPUT_ROW_STRATEGIES.get(tgt)
+    if strategy is None:
+        return expression
+    return apply_rewrite("rollup_empty_input_row", expression, tgt, strategy=strategy)
+
 
 NO_IDENTIFY_DIALECTS = frozenset(
     {"clickhouse", "postgres", "snowflake", "exasol", "questdb", "netezza", "greenplum", "vertica", "datafusion"}
@@ -564,14 +579,14 @@ def translate_sql_query(
                     expression = apply_rewrite(doris_rewrite, expression, tgt, **doris_args)
             if tgt == "singlestore":
                 _keep_full_outer_join("singlestore")
-                expression = apply_rewrite("rollup_empty_input_row", expression, tgt)
+            expression = _restore_rollup_row(expression, tgt)
             if tgt == "sqlite":
                 expression = apply_rewrite("fold_between_literal_arithmetic", expression, tgt)
                 if date_columns:
                     expression = apply_rewrite("mark_date_columns", expression, tgt, date_columns=date_columns)
             expression = _apply_presto_family_rewrites(expression, src, tgt, schema_columns)
             if tgt == "starrocks":
-                _eliminate_starrocks_qualify()
+                expression = _prepare_starrocks_expression(expression)
             statement_sql = _generate_sql(expression, tgt, sqlite_version, identify=should_identify, pretty=pretty)
             if tgt == "starrocks":
                 statement_sql = _starrocks_order_by_projection_aliases(statement_sql, should_identify, pretty)
@@ -774,6 +789,19 @@ def apply_rewrites(sql: str, dialect: str, rewrites: Sequence[tuple[str, dict]],
         raise
     record("success")
     return result
+
+
+def apply_rewrites_or_original(
+    sql: str,
+    dialect: str,
+    rewrites: Sequence[tuple[str, dict]],
+    on_unparseable: Callable[[Exception], None],
+) -> str:
+    try:
+        return apply_rewrites(sql, dialect, rewrites)
+    except Exception as error:
+        on_unparseable(error)
+        return sql
 
 
 def sql_expressions():

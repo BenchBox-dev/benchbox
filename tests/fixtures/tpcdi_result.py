@@ -11,7 +11,10 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
+from pytest import MonkeyPatch
+
 from benchbox.core.results import corpus_rule, subscale_policy
+from benchbox.core.results.models import SetupPhase, ValidationPhase
 from benchbox.core.results.schema import build_result_payload
 from benchbox.core.tpcdi import benchmark as benchmark_module, phases
 from benchbox.core.tpcdi.appendix import load_appendix_sql, stored_sha256
@@ -19,20 +22,64 @@ from benchbox.core.tpcdi.audit import FINAL_BATCH, AuditOutcome, AuditResult, au
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
 from benchbox.core.tpcdi.phases import PhaseRecord
 from benchbox.core.tpcdi.platform_power import timed_row
-from benchbox.core.tpcdi.reference_counts import REFERENCE_SOURCES
+from benchbox.core.tpcdi.reference_counts import (
+    DOWNSAMPLE_REFERENCES,
+    NATIVE_SOURCE_DATA_SHA256,
+    REFERENCE_SOURCES,
+)
+from benchbox.core.tpcdi.sources import downsample
 from benchbox.core.tpcdi.tools import TOOLS_ARCHIVE_SHA256, TOOLS_DIGEN_VERSION, TOOLS_PDGF_VERSION
 from benchbox.core.tpcdi.validity import evaluate_validity
 from benchbox.core.tpcdi.visibility import VisibilityExecution, evaluate_visibility
 from benchbox.validation import bundle
 
 
-def _source_reference(scale_factor: float) -> tuple[str, dict[str, int]]:
-    reference = REFERENCE_SOURCES.get(int(scale_factor)) if float(scale_factor).is_integer() else None
+def _source_reference(scale_factor: float, provider: str = "digen") -> tuple[str, dict[str, int]]:
+    reference = REFERENCE_SOURCES[provider].get(int(scale_factor)) if float(scale_factor).is_integer() else None
     if reference is not None:
         return reference["report_sha256"], dict(reference["row_counts"])
     report = hashlib.sha256(f"report {float(scale_factor)!r}".encode()).hexdigest()
     base = round(scale_factor * 1000)
     return report, {"rh": base * 1000 + 11, "ri1": base + 7, "ri2": base + 5}
+
+
+def native_manifest(scale_factor: float = 3) -> dict[str, Any]:
+    report, counts = _source_reference(scale_factor, "benchbox-datagen")
+    return {
+        "scale_factor": scale_factor,
+        "manifest_hash": "b" * 64,
+        "source": {
+            "provider": "benchbox-datagen",
+            "data_generation_version": 1,
+            "library_version": "0.3.0",
+            "row_counts": {"historical": counts["rh"], "incremental_1": counts["ri1"], "incremental_2": counts["ri2"]},
+        },
+        "tables": {"digen_report": {"formats": {"txt": [{"checksum": report}]}}},
+    }
+
+
+def downsampled_manifest(scale_factor: float) -> dict[str, Any]:
+    _, counts = _source_reference(scale_factor, "benchbox-datagen")
+    pinned = DOWNSAMPLE_REFERENCES[downsample.DOWNSAMPLER_VERSION].get(float(scale_factor))
+    if pinned is not None:
+        counts = pinned["row_counts"]
+    return {
+        "scale_factor": scale_factor,
+        "manifest_hash": pinned["manifest_hash"] if pinned is not None else "c" * 64,
+        "source": {
+            "provider": "benchbox-datagen-downsampled",
+            "data_generation_version": 1,
+            "downsampler_version": downsample.DOWNSAMPLER_VERSION,
+            "seed": downsample.DEFAULT_SEED,
+            "target_scale": scale_factor,
+            "source_scale_factor": downsample.SOURCE_SCALE,
+            "source_data_sha256": NATIVE_SOURCE_DATA_SHA256[downsample.SOURCE_SCALE],
+            "source_provider": "benchbox-datagen",
+            "source_library_version": "0.3.0",
+            "row_counts": {"historical": counts["rh"], "incremental_1": counts["ri1"], "incremental_2": counts["ri2"]},
+        },
+        "tables": {},
+    }
 
 
 def digen_manifest(scale_factor: float = 3) -> dict[str, Any]:
@@ -76,7 +123,9 @@ def _corpus_rule_copies() -> list[Any]:
     for module in list(sys.modules.values()):
         namespace = vars(module) if module is not None else {}
         for candidate in (module, namespace.get("_corpus_rule")):
-            path = vars(candidate).get("__file__") if candidate is not None else None
+            if candidate is None or id(candidate) in found or "load_data" not in vars(candidate):
+                continue
+            path = vars(candidate).get("__file__")
             if path and Path(path).resolve() == source:
                 found[id(candidate)] = candidate
     return list(found.values())
@@ -124,7 +173,7 @@ def interval_schedule(iu1_start: float, iu2_end: float) -> list[VisibilityExecut
         visibility_execution("Visibility_2", "interval", iu1_start + 60.5),
         visibility_execution("Visibility_2", "interval", iu1_start + 120.5),
         visibility_execution("Visibility_2", "boundary", iu1_start + 130.2),
-        visibility_execution("Visibility_2", "interval", iu1_start + 180.2),
+        visibility_execution("Visibility_2", "interval", iu1_start + 190.2),
         visibility_execution("Visibility_1", "audit", iu2_end + 1),
     ]
 
@@ -171,6 +220,7 @@ def build_complete_payload(
     ei1: float = 11.0,
     ei2: float = 10.0,
     schedule: Schedule = default_schedule,
+    native: bool = False,
 ) -> dict[str, Any]:
     class Target:
         allow_third_party_extensions = False
@@ -178,7 +228,13 @@ def build_complete_payload(
         def get_target_dialect(self) -> str:
             return "duckdb"
 
-    manifest = digen_manifest(scale_factor)
+    manifest = (
+        downsampled_manifest(scale_factor)
+        if scale_factor < downsample.SOURCE_SCALE
+        else native_manifest(scale_factor)
+        if native
+        else digen_manifest(scale_factor)
+    )
     initialization = _record(phases.INITIALIZATION_PHASE, 0, 1)
     measured = (
         _record(phases.HISTORICAL_PHASE, 1, 1 + eh),
@@ -213,20 +269,24 @@ def build_complete_payload(
                 zip(TIMED_ROWS, (initialization, *measured), measured), start=1
             )
         ]
-        result = benchmark.create_enhanced_benchmark_result("DuckDB", rows, test_execution_type="power")
-        payload = build_result_payload(result)
-    payload["summary"]["validation"] = "passed"
-    payload["phases"]["validation"] = {"status": "PASSED"}
-    return payload
+        result = benchmark.create_enhanced_benchmark_result(
+            "DuckDB",
+            rows,
+            test_execution_type="power",
+        )
+        result.execution_phases.setup = SetupPhase(validation=ValidationPhase(0, "PASSED", "PASSED", "PASSED"))
+        return build_result_payload(result)
 
 
 _COMPLETE: dict[str, dict[str, Any]] = {}
 
 
-def complete_payload(scale_factor: float = 3) -> dict[str, Any]:
-    key = repr(scale_factor)
+def complete_payload(scale_factor: float = 3, *, native: bool = False) -> dict[str, Any]:
+    key = f"{scale_factor!r}:{native}"
     if key not in _COMPLETE:
-        _COMPLETE[key] = build_complete_payload(scale_factor)
+        with MonkeyPatch.context() as producer:
+            open_tpcdi_status(producer)
+            _COMPLETE[key] = build_complete_payload(scale_factor, native=native)
     return copy.deepcopy(_COMPLETE[key])
 
 

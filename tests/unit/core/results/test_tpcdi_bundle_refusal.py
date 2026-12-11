@@ -49,8 +49,11 @@ def test_other_benchmarks_are_not_refused(tmp_path: Path) -> None:
     assert OWNER_REFUSAL_TEXT not in result.errors
 
 
-def test_no_bundle_file_in_the_corpus_names_tpcdi() -> None:
-    assert [p for p in (REPO_ROOT / "results-data" / "bundles").rglob("*") if "tpcdi" in p.name.lower()] == []
+def test_withdrawn_bundles_and_their_manifests_remain_absent() -> None:
+    withdrawn = {Path(filename).name for _, _, filename in _withdrawal_rows()}
+    names = withdrawn | {name.removesuffix(".json") + ".manifest.json" for name in withdrawn}
+    restored = [path for path in (REPO_ROOT / "results-data" / "bundles").rglob("*") if path.name in names]
+    assert restored == []
 
 
 def _withdrawal_rows() -> list[list[str]]:

@@ -32,12 +32,14 @@ from benchbox.core.results.schema_policy import (
     CURRENT_SCHEMA_VERSION,
     KNOWN_SCHEMA_V2_VERSIONS,
     supports_capture_and_vendor_fields,
+    supports_native_tpcdi_source,
     supports_qualification_receipt,
     supports_round_trip_timing_fields,
     supports_row_count_validation,
     supports_run_timeout_marker,
     supports_stream_checks,
     supports_tpcdi_block,
+    supports_tpcdi_etl_platform,
     supports_two_run_tpch,
 )
 from benchbox.core.results.timing_fields import (
@@ -361,6 +363,24 @@ def _unsupported_gate(supported: Any, then: dict[str, Any]) -> list[dict[str, An
     return [{"if": _version_in(versions), "then": then}] if versions else []
 
 
+def _tpcdi_version_gates() -> list[dict[str, Any]]:
+    digen_only = {"properties": {"source": {"properties": {"provider": {"const": "digen"}}}}}
+    return [
+        *_unsupported_gate(supports_tpcdi_block, {"properties": {"benchmark": _forbid_keys(("tpcdi",))}}),
+        *_unsupported_gate(
+            supports_native_tpcdi_source, {"properties": {"benchmark": {"properties": {"tpcdi": digen_only}}}}
+        ),
+        *_unsupported_gate(
+            supports_tpcdi_etl_platform,
+            {
+                "properties": {
+                    "benchmark": {"properties": {"tpcdi": {"properties": {"etl": _forbid_keys(("platform",))}}}}
+                }
+            },
+        ),
+    ]
+
+
 def _version_gates() -> list[dict[str, Any]]:
     without_row_count = _versions_where(lambda v: not supports_row_count_validation(v))
     without_timing = _versions_where(lambda v: not supports_round_trip_timing_fields(v))
@@ -436,7 +456,7 @@ def _version_gates() -> list[dict[str, Any]]:
         },
     )
     gates += _unsupported_gate(supports_run_timeout_marker, {"properties": {"execution": _forbid_keys(("timeout",))}})
-    gates += _unsupported_gate(supports_tpcdi_block, {"properties": {"benchmark": _forbid_keys(("tpcdi",))}})
+    gates += _tpcdi_version_gates()
     if with_timing:
         networked_request_fields = {
             "if": {
@@ -658,18 +678,43 @@ def _tpcdi_schema() -> dict[str, Any]:
     return record(
         {
             "label": text,
-            "source": record(
-                {
-                    "provider": {"const": "digen"},
-                    "digen_version": text,
-                    "pdgf_version": text,
-                    "tools_sha256": digest,
-                    "report_sha256": digest,
-                    "java_major": _NULLABLE_INT,
-                    "licence_notice_shown": flag,
-                    "staging_unchanged": flag,
-                }
-            ),
+            "source": {
+                "anyOf": [
+                    record(
+                        {
+                            "provider": {"const": "digen"},
+                            "digen_version": text,
+                            "pdgf_version": text,
+                            "tools_sha256": digest,
+                            "report_sha256": digest,
+                            "java_major": _NULLABLE_INT,
+                            "licence_notice_shown": flag,
+                            "staging_unchanged": flag,
+                        }
+                    ),
+                    record(
+                        {
+                            "provider": {"const": "benchbox-datagen"},
+                            "library_version": text,
+                            "report_sha256": digest,
+                            "staging_unchanged": flag,
+                        }
+                    ),
+                    record(
+                        {
+                            "provider": {"const": "benchbox-datagen-downsampled"},
+                            "downsampler_version": text,
+                            "seed": integer,
+                            "target_scale": {"type": "number", "exclusiveMinimum": 0},
+                            "source_scale_factor": integer,
+                            "source_data_sha256": digest,
+                            "source_library_version": text,
+                            "manifest_hash": digest,
+                            "staging_unchanged": flag,
+                        }
+                    ),
+                ]
+            },
             "row_counts": record(dict.fromkeys(("rh", "ri1", "ri2"), _NON_NEGATIVE_INT)),
             "timing": record(
                 {
@@ -682,14 +727,17 @@ def _tpcdi_schema() -> dict[str, Any]:
             "answer_key": record(
                 {"defects": items(record(difference)), "corrections": items(record({**difference, "applied": flag}))}
             ),
-            "etl": record(
+            "etl": _object(
+                ("base", "canonical_dialect", "sql_sha256", "strategies", "departures_kept"),
                 {
                     "base": text,
                     "canonical_dialect": text,
                     "sql_sha256": digest,
+                    "platform": text,
                     "strategies": record(dict.fromkeys(("ingest", "xml", "apply", "boolean"), text)),
                     "departures_kept": items(text),
-                }
+                },
+                closed=True,
             ),
             "audit": _tpcdi_audit_schema(),
             "visibility": _tpcdi_visibility_schema(),

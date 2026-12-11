@@ -106,8 +106,8 @@ def test_exported_sql_and_dataframe_bundles_share_cross_mode_contract(tmp_path):
     assert set(sql_payload) - set(df_payload) <= {"tables", "validation"}
     assert set(df_payload) - set(sql_payload) <= {"tables", "validation"}
     assert sql_payload["result_schema_version"] == df_payload["result_schema_version"]
-    assert sql_payload["version"] == "2.10"
-    assert df_payload["version"] == "2.10"
+    assert sql_payload["version"] == "2.12"
+    assert df_payload["version"] == "2.12"
     assert sql_payload["benchmark"] == df_payload["benchmark"]
 
     assert sql_payload["config"]["compression"] == df_payload["config"]["compression"]

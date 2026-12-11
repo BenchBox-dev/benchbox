@@ -96,9 +96,9 @@ duckdb	read_primitives	0.1	0.585740	0.000000	unmeasured	0.000191	passed	uat_tune
 duckdb	ssb	0.01	0.004048	0.000000	unmeasured	0.000026	passed	uat_tuned_followup_20260505_pool02_rerun_surviving_artifacts
 duckdb	ssb	0.1	0.041040	0.000000	unmeasured	0.000025	passed	uat_tuned_followup_20260505_pool02_rerun_surviving_artifacts
 duckdb	ssb	1.0	0.386192	0.000000	unmeasured	0.000025	passed	uat_tuned_followup_20260505_pool02_rerun_surviving_artifacts
-duckdb	tpcdi	0.01	0.000954	0.000000	unmeasured	0.000045	passed	uat_tuned_followup_20260505_pool02_rerun_surviving_artifacts
-duckdb	tpcdi	0.1	0.008544	0.000000	unmeasured	0.000046	passed	uat_tuned_followup_20260505_pool02_rerun_surviving_artifacts
-duckdb	tpcdi	1.0	0.056086	0.000000	unmeasured	0.000047	passed	uat_tuned_followup_20260505_pool02_rerun_surviving_artifacts
+duckdb	tpcdi	0.01	0.577	0.000000	unmeasured	0.000045	passed	tpcdi_native_downsample_20261209_final_sampler_du_x2
+duckdb	tpcdi	0.1	0.624	0.000000	unmeasured	0.000046	passed	tpcdi_native_downsample_20261209_final_sampler_du_x2
+duckdb	tpcdi	1.0	0.892	0.000000	unmeasured	0.000047	passed	tpcdi_native_downsample_20261209_final_sampler_du_x2
 duckdb	tpcds	0.01	0.012219	0.000000	unmeasured	0.000075	passed	uat_tuned_followup_20260505_pool02_rerun_surviving_artifacts
 duckdb	tpcds	0.1	0.081951	0.000000	unmeasured	0.000075	passed	uat_tuned_followup_20260505_pool02_rerun_surviving_artifacts
 duckdb	tpcds	1.0	1.762779	0.000000	unmeasured	0.000087	passed	uat_tuned_followup_20260505_pool02_rerun_surviving_artifacts

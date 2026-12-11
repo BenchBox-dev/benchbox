@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "TPC-DS query 18 now returns the grand-total row of an empty ROLLUP on ClickHouse and Spark (including Velox) and passes the exact row-count check there. ROLLUP queries on ClickHouse are written as GROUPING SETS; on Spark they are left-joined to a one-row source, so each rollup is still evaluated once. StarRocks keeps its documented `empty rollup` skip.",
+      "platforms": [
+        "clickhouse-local",
+        "clickhouse-server",
+        "spark",
+        "velox"
+      ]
+    }
+  ]
+}

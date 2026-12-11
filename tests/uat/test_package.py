@@ -276,7 +276,7 @@ def test_package_cloud_uploaded_does_not_warn(tmp_path: Path):
     assert warnings == []
 
 
-@pytest.mark.parametrize("state", ["local-stage", "draft-pr", "merged-to-published-results"])
+@pytest.mark.parametrize("state", ["local-stage", "draft-pr", "merged-to-develop"])
 def test_package_local_states_stage_through_the_maintainer_publish_command(tmp_path: Path, state: str):
     cfg = validate_config({"name": "x", "package": {"submit_terminal_state": state}})
     result = package.run_package(

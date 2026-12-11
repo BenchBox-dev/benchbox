@@ -41,7 +41,7 @@ jobs:
         run: >-
           uv run -- python -m benchbox.core.tpcds.qualification.runner
           --output-dir "${{ runner.temp }}/tpcds-qualification"
-          --query-seconds 120 --overall-seconds 1200
+          --query-seconds 120 --overall-seconds 1200 --max-rss-gib 9
       - name: Summarize qualification results
         if: always()
         env:
@@ -61,3 +61,71 @@ jobs:
             ${{ runner.temp }}/tpcds-qualification/*.log
           if-no-files-found: warn
           retention-days: 14
+
+  report:
+    name: Report qualification result
+    needs: [qualification-report]
+    if: ${{ always() && !cancelled() && github.event_name == 'schedule' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      JOB_RESULT: ${{ needs.qualification-report.result }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Open, update, or close qualification incident issue
+        shell: bash
+        run: |
+          set -euo pipefail
+          label="incident:tpcds-official-qualification-red"
+          signature=""
+          if [ "$JOB_RESULT" = "failure" ]; then
+            signature="qualification-report"
+          elif [ "$JOB_RESULT" = "cancelled" ]; then
+            if raw_jobs="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/jobs?per_page=100" --jq '.jobs' 2>/dev/null)"; then
+              run_jobs_json="$(printf '%s\n' "$raw_jobs" | jq -s 'add // []')"
+            else
+              run_jobs_json='[]'
+            fi
+            if printf '%s' "$run_jobs_json" | jq -e 'any(.[]; .conclusion == "cancelled" and .name == "qualification-report" and ((.steps // []) | length) > 0)' >/dev/null 2>&1; then
+              JOB_RESULT="timeout"
+              signature="timeout:qualification-report"
+            fi
+          fi
+          existing="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --label "$label" \
+            --limit 1 --json number --jq '.[0].number // empty')"
+          if [ "$JOB_RESULT" = "success" ]; then
+            if [ -n "$existing" ]; then
+              gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" \
+                --body "Scheduled TPC-DS official qualification run ${GITHUB_RUN_ID} passed: ${RUN_URL}"
+              gh issue close "$existing" --repo "$GITHUB_REPOSITORY" --reason completed
+            fi
+          elif [ -n "$signature" ]; then
+            marker="<!-- tpcds-qualification-signature: ${signature} -->"
+            comment="Scheduled TPC-DS official qualification run ${GITHUB_RUN_ID} failed on $(date -u +%F): ${RUN_URL} (result: ${JOB_RESULT}).
+          ${marker}"
+            if [ -n "$existing" ]; then
+              recorded="$(gh issue view "$existing" --repo "$GITHUB_REPOSITORY" --json body,comments \
+                --jq '[.body, (.comments[].body)] | map(select(contains("<!-- tpcds-qualification-signature:"))) | last // ""' \
+                | sed -n 's/.*<!-- tpcds-qualification-signature: \(.*\) -->.*/\1/p' | tail -n 1)"
+              if [ "$recorded" != "$signature" ]; then
+                gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "$comment"
+              fi
+            else
+              gh label create "$label" --repo "$GITHUB_REPOSITORY" \
+                --description "TPC-DS official qualification report is red" --color B60205 >/dev/null 2>&1 || true
+              body="The scheduled TPC-DS official qualification workflow failed.
+
+          - Run: ${RUN_URL}
+          - Commit: ${GITHUB_SHA}
+          - Failure: ${JOB_RESULT} (${signature})
+          - Artifact: \`tpcds-official-qualification\` attached to the run
+          ${marker}"
+              gh issue create --repo "$GITHUB_REPOSITORY" --label "$label" \
+                --title "TPC-DS official qualification report failing" --body "$body"
+            fi
+          fi

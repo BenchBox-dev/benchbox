@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "CedarDB now divides decimal quotients in double precision, as DuckDB does, instead of truncating them to four to six decimal places, and the TPC-DS qualification order check accepts the PostgreSQL-dialect ROLLUP queries (Q36, Q70, Q86).",
+      "details": [],
+      "benchmarks": ["tpcds"]
+    }
+  ]
+}

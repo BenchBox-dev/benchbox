@@ -1,5 +1,42 @@
 # Corpus Generation Notes - 2026-04-03
 
+## TPC-DI DuckDB scale factor 5 replacement, December 2026
+
+The CustomerMgmt.xml ingest step now selects actions with `/*/*[local-name()='Action']`
+instead of `//*[local-name()='Action']`. The old path visits every element, and at scale
+factor 100 the 14.1-million-element file exceeds libxml2's 10-million-node limit. The new path
+returns the same rows in the same order at scale factors 3, 5 and 10, but it changes the
+ETL SQL hash the TPC-DI evidence rule checks, so the earlier scale factor 5 bundle no longer
+validates.
+
+| cell | scale | replaced bundle | replacement bundle |
+|---|---|---|---|
+| DuckDB TPC-DI | 5 | `3b8904ad` | `76f52b33` |
+
+The replacement is a native `benchbox-datagen` run under the corrected ETL: 258 of 258 audit
+tests OK and validation PASSED. The replaced bundle is removed from `results-data/bundles`, the
+corpus inventory and the compliance snapshot. The owner released the A0 deletion restriction for
+this bundle and its manifest on 2026-12-09 (see `docs/internal/results-phase-2-runbook.md`), so it
+is also removed from `published-results` by a deletion-only PR, because the mirror's union overlay
+does not carry develop-side deletions; until then the ledger seed lists it as `published_only`.
+
+## Polars SSB at scale factor 10, December 2026
+
+The December 4 study ran 39 SSB invocations on an Apple M4 with 16 GiB
+of memory at BenchBox `864f95afb3`. Each used three measured iterations.
+This set includes the 37 invocations within the study's host swap-out
+limit. The [replay guide and per-run digest inventory](https://github.com/BenchBox-dev/benchbox/tree/da6d91baae7e7776dfb6328fca1f69cfb5580031/_project/analysis/polars-version-matrix/2026-12-04)
+cover all 39, including the two not submitted here. Match a corpus filename
+and its SHA-256 to the inventory's `result_file` and `canonical_staged_sha256`.
+
+Polars 1.35.2 default in round 2 and 2.0.0 in-memory in round 3 each
+returned all 39 measurements without a query failure, but host swap-outs
+grew by 1.057 GiB and 1.236 GiB respectively, above the 1 GiB limit.
+The host counter does not identify which process caused the growth.
+Each configuration has two runs in this set. Their corpus medians are
+not three-round estimates; the study excludes both configurations from
+its three-round comparisons.
+
 ## ClickBench Q43 upstream pagination transition (2026-12-03)
 
 ClickBench `Q43` now appends `LIMIT 10 OFFSET 1000` in both the SQL query and

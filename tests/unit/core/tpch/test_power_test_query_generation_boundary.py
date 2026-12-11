@@ -157,24 +157,34 @@ def test_generation_failure_aborts_before_any_timer_or_execution(monkeypatch):
     assert watch.depth == 1
 
 
-def test_arrow_conversion_during_execute_is_excluded_from_the_query_interval():
-    import time
-
+def test_arrow_conversion_during_execute_is_excluded_from_the_query_interval(monkeypatch):
     pa = pytest.importorskip("pyarrow")
     from benchbox.platforms.base.arrow_result import ArrowRows
 
-    conversion_seconds = 0.3
+    now = [0.0]
+    monkeypatch.setattr("benchbox.utils.clock.perf_counter", lambda: now[0])
+
+    def convert(value):
+        now[0] += 0.5
+        return value
+
     rows = ArrowRows(pa.table({"a": [1, 2]}))
-    rows.convert_columns({0: lambda value: time.sleep(conversion_seconds) or value})
+    rows.convert_columns({0: convert})
     connection, _ = _connection()
     original_execute = connection.execute.side_effect
-    connection.execute.side_effect = lambda sql: (list(rows), original_execute(sql))[1]
+
+    def execute(sql):
+        now[0] += 0.25
+        list(rows)
+        return original_execute(sql)
+
+    connection.execute.side_effect = execute
     benchmark = _TimerWatchFree().stub()
 
     result = _power(benchmark, connection, query_subset=["1"]).run()
 
     assert result.queries_successful == 1
-    assert result.query_results[0]["execution_time_seconds"] < conversion_seconds
+    assert result.query_results[0]["execution_time_seconds"] == 0.25
 
 
 class _TimerWatchFree:

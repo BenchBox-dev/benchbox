@@ -3,13 +3,10 @@ from __future__ import annotations
 import importlib.machinery
 import importlib.util
 import sys as _sys
-from functools import wraps
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-
-from tests.utilities.owned_cli_state import owned_cli_state
 
 __import__("benchbox.cli.commands.run")
 _run_module = _sys.modules["benchbox.cli.commands.run"]
@@ -53,20 +50,6 @@ def chdb_probe_satisfied(monkeypatch):
         return real_find_spec(name, *args, **kwargs)
 
     monkeypatch.setattr(importlib.util, "find_spec", _find_spec)
-
-
-@pytest.fixture(autouse=True)
-def _owned_cli_invocations(_hermetic_state, monkeypatch: pytest.MonkeyPatch) -> None:
-    from click.testing import CliRunner
-
-    invoke = CliRunner.invoke
-
-    @wraps(invoke)
-    def invoke_owned(*args, **kwargs):
-        with owned_cli_state():
-            return invoke(*args, **kwargs)
-
-    monkeypatch.setattr(CliRunner, "invoke", invoke_owned)
 
 
 @pytest.fixture

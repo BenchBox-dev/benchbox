@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Mapping, Optional, Union
 
+from benchbox.core.tpc_spec import generator_seed
 from benchbox.core.tpcds.c_tools import (
     _PARAMETER_NAME_RE,
     _resolve_tpcds_tool_and_template_paths,
@@ -93,7 +94,7 @@ class NativeDSQGen(QueryTemplateCatalog):
                 template,
                 self._distributions,
                 float(scale_factor),
-                seed,
+                generator_seed(seed),
                 stream_id,
                 False,
                 dialect_text=self._dialect_text(dialect),
@@ -172,7 +173,7 @@ class NativeDSQGen(QueryTemplateCatalog):
                 self._dialect_text(dialect),
                 self._distributions,
                 float(scale_factor),
-                seed,
+                generator_seed(seed),
                 num_streams,
                 False,
             )

@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "On supported wheel platforms, TPC-H Skew uses benchbox-datagen by default for the moderate preset. For other presets, custom skew configurations, or to reproduce legacy data, pass `--datagen-backend legacy` on the CLI or `datagen_backend=\"legacy\"` in Python.",
+      "benchmarks": ["tpch_skew"]
+    }
+  ]
+}

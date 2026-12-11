@@ -1000,6 +1000,18 @@ def test_starrocks_order_by_references_projection_aliases_for_grouping_and_windo
     assert "`rank_within_parent`" in order_by
 
 
+def test_starrocks_adds_days_to_date_columns_with_date_add_and_leaves_other_integer_sums():
+    translated = translate_sql_query(
+        "select 1 from t d3 join t d1 on 1 = 1 where d3.d_date > d1.d_date + 5 and x = y + 5",
+        "starrocks",
+        source_dialect="netezza",
+        identify=False,
+    )
+
+    assert "DATE_ADD(d1.d_date, INTERVAL 5 DAY)" in translated
+    assert "x = y + 5" in translated
+
+
 def test_starrocks_order_by_alias_pass_leaves_other_queries_unchanged():
     query = "select g, sum(a) as total from x group by g order by total desc, g"
 
@@ -1203,3 +1215,34 @@ class TestTranslationSchemaColumns:
 
         assert schema_columns_for_target("duckdb", fail) is None
         assert schema_columns_for_target("trino", dict).names == frozenset()
+
+
+GRAND_TOTAL_MARKERS = {"clickhouse": "GROUPING SETS ((a), ())", "spark": "LEFT JOIN"}
+
+
+@pytest.mark.parametrize("target", sorted(GRAND_TOTAL_MARKERS))
+def test_rollup_gets_a_grand_total_branch_on_engines_that_drop_the_empty_input_row(target: str) -> None:
+    translated = translate_sql_query("SELECT a, SUM(b) FROM t GROUP BY ROLLUP(a)", target)
+
+    assert GRAND_TOTAL_MARKERS[target] in translated.replace("`", "")
+    assert "NOT EXISTS" not in translated.upper()
+
+
+@pytest.mark.parametrize("target", sorted(GRAND_TOTAL_MARKERS))
+def test_tpcds_query_18_keeps_its_ordering_and_limit_around_the_grand_total_branch(target: str) -> None:
+    from benchbox import TPCDS
+
+    translated = translate_sql_query(TPCDS(scale_factor=0.01).get_query(18, seed=1002), target)
+
+    flat = translated.replace("`", "")
+    assert "ROLLUP" not in flat if target == "clickhouse" else "LEFT JOIN" in flat
+    assert flat.rstrip().endswith("LIMIT 100")
+    assert flat.upper().rindex("ORDER BY") > flat.upper().rindex("GROUP BY")
+
+
+def test_starrocks_rollup_is_not_rewritten() -> None:
+    assert "LEFT JOIN" not in translate_sql_query("SELECT a, SUM(b) FROM t GROUP BY ROLLUP(a)", "starrocks").upper()
+
+
+def test_rollup_is_left_alone_on_engines_that_return_the_empty_input_row() -> None:
+    assert "UNION ALL" not in translate_sql_query("SELECT a, SUM(b) FROM t GROUP BY ROLLUP(a)", "duckdb").upper()

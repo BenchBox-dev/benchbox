@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from benchbox.core.contracts.platform_capabilities import resolve_refresh_ingester
+from benchbox.core.tpc_spec import generator_seed
 from benchbox.utils.datagen_backend import BoundDatagenBackend
 
 REFRESH_CHUNK_SIZE = 1000
@@ -274,7 +275,9 @@ def generate_refresh_sets(
     if native:
         from benchbox.utils.native_datagen import load_benchbox_datagen
 
-        load_benchbox_datagen().write_refresh("tpcds", float(scale_factor), output_dir, sets=last_set, rng_seed=seed)
+        load_benchbox_datagen().write_refresh(
+            "tpcds", float(scale_factor), output_dir, sets=last_set, rng_seed=generator_seed(seed)
+        )
         generator = None
     else:
         from benchbox.core.tpcds.generator import TPCDSDataGenerator

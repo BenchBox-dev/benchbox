@@ -312,10 +312,11 @@ def test_tpch_skew_reuses_complete_data_but_not_beside_a_stale_marker(tmp_path, 
 
     for name in ("customer", "lineitem", "nation", "orders", "part", "partsupp", "region", "supplier"):
         (tmp_path / f"{name}.tbl").write_text("1|row|\n", encoding="utf-8")
-    (tmp_path / "_datagen_manifest.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "_datagen_manifest.json").write_text('{"scale_factor": 0.01}', encoding="utf-8")
     monkeypatch.setattr("benchbox.utils.datagen_version.manifest_datagen_is_current", lambda *a, **k: True)
     skew = TPCHSkewDataGenerator.__new__(TPCHSkewDataGenerator)
     skew.output_dir = tmp_path
+    skew.scale_factor = 0.01
     skew.manifest_matches_datagen_identity = lambda manifest: True
 
     assert skew._check_existing_data() is True

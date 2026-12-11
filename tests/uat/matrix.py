@@ -12,6 +12,8 @@ PLATFORM_CLI_FLAGS: dict[str, list[str]] = {
     "velox": ["--iterations", "1"],
     "databend": ["--acknowledge-billable-platform"],
 }
+TPCDI_PHASES = "generate,load,power"
+TPCDI_CLI_FLAGS: list[str] = ["--platform-option", "allow_third_party_extensions=true"]
 
 PLATFORM_UV_EXTRA: dict[str, str] = {
     "clickhouse-local": "clickhouse-local",
@@ -338,8 +340,10 @@ def benchbox_run_argv(
         argv += ["--quiet"]
     argv += [
         "--phases",
-        phases,
+        TPCDI_PHASES if benchmark == "tpcdi" else phases,
     ]
+    if benchmark == "tpcdi":
+        argv += TPCDI_CLI_FLAGS
     if timeout_s is not None:
         argv += ["--timeout", str(timeout_s)]
     if compression is not None:

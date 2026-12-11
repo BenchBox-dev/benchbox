@@ -15,6 +15,7 @@ def _make_generator(compression_enabled: bool, verbose: bool = False) -> TPCDSDa
     generator.verbose = verbose
     generator.compression_type = "zstd" if compression_enabled else "none"
     generator.should_use_compression = lambda: compression_enabled
+    generator._data_organization_config = None
 
     if compression_enabled:
         generator.get_compressor = lambda: type(
@@ -57,7 +58,7 @@ def test_uncompressed_streams_only_dat_files(temp_dir: Path):
     assert dat_files
 
 
-def test_prune_stale_table_artifacts_removes_conflicting_variants_only(temp_dir: Path):
+def test_prune_stale_table_artifacts_replaces_every_variant_for_compressed_generation(temp_dir: Path):
     generator = _make_generator(compression_enabled=True)
     generator._known_table_names = lambda: ["store_sales"]
     generator.parallel = 1
@@ -75,19 +76,14 @@ def test_prune_stale_table_artifacts_removes_conflicting_variants_only(temp_dir:
 
     removed = generator._prune_stale_table_artifacts(temp_dir)
 
-    assert "store_sales.dat" in {p.name for p in removed}
-    assert "store_sales_1_2.dat" in {p.name for p in removed}
-    assert "store_sales_1_2.dat.zst" in {p.name for p in removed}
-    assert not (temp_dir / "store_sales.dat").exists()
-    assert not (temp_dir / "store_sales_1_2.dat").exists()
-    assert not (temp_dir / "store_sales_1_2.dat.zst").exists()
-    assert (temp_dir / "store_sales.dat.zst").exists()
+    assert {p.name for p in removed} == {p.name for p in stale_files}
+    assert not any(path.exists() for path in stale_files)
     assert keep_file.exists()
 
 
 def test_prune_stale_table_artifacts_keeps_prefix_neighbor_table_shards(temp_dir: Path):
     generator = _make_generator(compression_enabled=True)
-    generator._known_table_names = lambda: ["customer", "customer_address"]
+    generator._known_table_names = lambda: ["customer"]
     generator.parallel = 2
 
     (temp_dir / "customer_1_2.dat").write_text("stale")

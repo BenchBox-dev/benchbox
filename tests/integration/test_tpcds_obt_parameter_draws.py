@@ -14,21 +14,13 @@ EMPTY_UNDER_ZERO_DEFAULTS = (7, 12, 20, 26, 33, 34, 43, 56, 60, 66, 74, 75, 89, 
 @pytest.fixture(scope="module")
 def obt_connection(tmp_path_factory: pytest.TempPathFactory):
     duckdb = pytest.importorskip("duckdb")
-    from benchbox.core.tpcds.generator.manager import TPCDSDataGenerator
-    from benchbox.core.tpcds_obt.etl.transformer import TPCDSOBTTransformer
+    from benchbox.core.tpcds_obt.benchmark import TPCDSOBTBenchmark
 
     root = tmp_path_factory.mktemp("tpcds_obt_draws")
-    generator = TPCDSDataGenerator(
-        scale_factor=SCALE_FACTOR, output_dir=root / "tpcds", compress_data=False, quiet=True
-    )
-    if not generator.dsdgen_available:
-        pytest.skip("dsdgen is not available")
-    generator.generate()
-    outputs = TPCDSOBTTransformer().transform(root / "tpcds", root / "obt", scale_factor=SCALE_FACTOR)
+    outputs = TPCDSOBTBenchmark(scale_factor=SCALE_FACTOR, output_dir=root / "obt").generate_data()
+    files = ", ".join(f"'{Path(path).as_posix()}'" for path in outputs["output_files"])
     connection = duckdb.connect()
-    connection.execute(
-        f"CREATE VIEW tpcds_sales_returns_obt AS SELECT * FROM read_parquet('{Path(outputs['table']).as_posix()}')"
-    )
+    connection.execute(f"CREATE VIEW tpcds_sales_returns_obt AS SELECT * FROM read_parquet([{files}])")
     yield connection
     connection.close()
 

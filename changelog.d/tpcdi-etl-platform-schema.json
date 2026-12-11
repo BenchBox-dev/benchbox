@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "Result schema 2.12 adds an optional platform field to the TPC-DI ETL evidence, so a result can name the platform whose shipped strategies it ran. Earlier schema versions refuse the field."
+    }
+  ]
+}

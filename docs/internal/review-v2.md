@@ -82,9 +82,12 @@ BenchBox keeps the consumer side:
   `success` on that commit or, when it has none, on the head of its merged pull
   request, and only when that pull request head's git tree sha equals the locked commit's
   tree sha (`GET /git/commits/{sha}` -> `tree.sha` for both); a head whose tree differs is
-  refused. This keeps Theseus's own deterministic suite gating every promotion,
-  since BenchBox no longer runs it. A byte-identity test compares the installed
-  `theseus_reviewer/soundness_paths.py` with the vendored matcher and the lock hash.
+  refused. It requests each required check by name (`check_name`), because review
+  workflows add many check runs to every Theseus commit and an unfiltered first page
+  of 100 can miss the required ones. This keeps Theseus's own deterministic suite
+  gating every promotion, since BenchBox no longer runs it. A byte-identity test
+  compares the installed `theseus_reviewer/soundness_paths.py` with the vendored
+  matcher and the lock hash.
 - Policy and manifests (`.github/review.yml` with its `consumer:` and
   `promotion:` sections, `.github/review-omp-config.yml`, `.github/soundness-paths.txt`,
   `.github/inert-paths.txt`), the thin caller workflows `review-verdict.yml`,
@@ -423,8 +426,32 @@ sweep and health jobs. Steps:
    set to the head; a model SHIP on that review clears `review-gate` like any other
    review, so a fork PR no longer needs an owner stand-in. The sweep retries a fork only
    when a maintainer-requested review covers its current head. The owner accepted this
-   behaviour. Theseus 0.2.28 also adds `evidence.validated_additions`, which BenchBox
-   does not configure. Every later
+   behaviour. `evidence.validated_additions` (Theseus 0.3.4) declares one entry,
+   `results-seed-bundles`: a pull request that only adds result bundles
+   (`*_<8 hex>.json`) and their `.plans.json` files under
+   `results-data/bundles/<benchmark>/<platform>/<scale>/`, for the seeded benchmarks
+   `tpch`, `tpcds`, `tpcdi` and `ssb` only, and changes the corpus
+   inventory, the compliance classes and `publication/ledger-seed.json` is reviewed on
+   those three files, with the added bundle diffs left out of the brief and the status
+   reading "metadata reviewed · data attested by results-data, not read", only when the
+   `results-data` Actions job succeeded for the exact head; with that job missing, pending or
+   failed the pull request gets an ordinary full review. The required
+   `results-data` job attests them. Besides the structure and consistency checks
+   (inventory, `validate_corpus.py`, mirror parity, results tests), it lists the added files
+   the entry covers (`scripts/seed_addition_guard.py`; a byte-identical move of an existing bundle is not counted as added)
+   and fails unless every added bundle has a sibling manifest recording the producer `ci` or
+   `manual`. A manifest claiming `ci` also needs the `verify` job of
+   `.github/workflows/verify-seed-intake.yml` (a `pull_request_target` run for that head on a
+   `chore/seed-corpus-*` branch) to have succeeded, having matched every added file, plans
+   included, byte for byte with the artifacts of a `seed-corpus.yml` run on `develop`, from
+   the schedule or a dispatch and on any attempt; the guard waits up to 15 minutes for it.
+   A `manual` bundle needs no proof, and its data is attested by the structural validators
+   alone (the data review policy in `adr-develop-corpus-archive.md`). The check proves where
+   a `ci` claim came from, not that the measurements are right; they are not reproduced. Any other change,
+   including a modified or renamed bundle, an `.override.json`,
+   `.manifest.json`, `.tuning.json` or `.applied.json` companion, a bundle in any other
+   subtree (such as `vendor/` or `duckdb-version-matrix/`), or a bundle matching a
+   soundness or data path, gets the ordinary full review. Every later
    step is skipped unless the plan decides `review` or a post. For a plan that
    will be reviewed it then classifies the change: it asks Jev, through
    TypeSafe's `/v1/systemone` API, for the size bucket, review capability,
@@ -1082,7 +1109,11 @@ sound, and it does not apply to an inline brief or to a verdict that does not sh
   the local runner. A plan without that list treats every required file as protected.
   Exemptions never waive the baseline: a verdict that ships still needs at least one successful read
   or grep in its trace.
-  Generated baseline data is the one case where changed files are not read at all.
+  Two cases leave changed files unread, and their attestations differ. Generated baseline
+  data (`evidence.derived_paths`, below) is rebuilt byte for byte from verified source
+  runs. Added seed bundles and plans (`evidence.validated_additions`, `results-seed-bundles`)
+  are matched byte for byte with the scheduled producer run's artifacts by the required
+  `results-data` job; their numbers are not reproduced.
   `evidence.derived_paths` names the fast-tier baseline data (`tests/fixtures/fast_tier_baseline/`
   `manifest.json` and `tests-NN.json`), its `SUMMARY.md`, and the CI job
   `Reproduce the fast-tier duration baseline`, which rebuilds the data and the summary byte for byte

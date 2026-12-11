@@ -10,6 +10,8 @@ from typing import TYPE_CHECKING, Any, Union
 from benchbox.base import BaseBenchmark, GeneratorOutputDirMixin
 from benchbox.core.joinorder.schema import JoinOrderSchema
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.datagen_backend import resolve_datagen_backend
+from benchbox.utils.native_datagen import bind_datagen_backend, bind_default_datagen_backend
 
 from .generator import JoinOrderGenerator
 from .queries import JoinOrderQueryManager
@@ -22,8 +24,6 @@ if TYPE_CHECKING:
 class JoinOrderSyntheticBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
     csv_delimiter = ","
     csv_null_marker = ""
-
-    OUTPUT_DIR_GENERATOR_ATTRS = ("_generator",)
 
     def __init__(
         self,
@@ -44,6 +44,7 @@ class JoinOrderSyntheticBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         validate_scale_factor("joinorder_synthetic", scale_factor)
 
         quiet = kwargs.pop("quiet", False)
+        datagen_backend = kwargs.pop("datagen_backend", None)
 
         if output_dir is None:
             from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
@@ -70,19 +71,23 @@ class JoinOrderSyntheticBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
             **kwargs,
         }
 
-        self._generator = JoinOrderGenerator(
+        self.data_generator = JoinOrderGenerator(
             scale_factor=scale_factor,
             output_dir=self.output_dir,
             verbose=verbose,
             quiet=quiet,
             **generator_kwargs,
         )
+        bind_default_datagen_backend(self, "joinorder_synthetic")
+        if datagen_backend is not None:
+            selection = resolve_datagen_backend("joinorder_synthetic", datagen_backend, scale_factor=scale_factor)
+            bind_datagen_backend(self, selection.backend, selection.backend_version)
 
     def generate_data(self) -> list[Path]:
         self.log_verbose(f"Generating synthetic Join Order data at scale factor {self.scale_factor}...")
 
         start_time = mono_time()
-        data_files = self._generator.generate_data()
+        data_files = self.data_generator.generate_data()
         generation_time = elapsed_seconds(start_time)
 
         self.log_verbose(f"Generated {len(data_files)} data files in {generation_time:.2f}s")
@@ -137,10 +142,10 @@ class JoinOrderSyntheticBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         return self._schema.get_dimension_tables()
 
     def get_estimated_data_size(self) -> int:
-        return self._generator.get_total_size_estimate()
+        return self.data_generator.get_total_size_estimate()
 
     def get_table_row_count(self, table_name: str) -> int:
-        return self._generator.get_table_row_count(table_name)
+        return self.data_generator.get_table_row_count(table_name)
 
     def validate_query(self, query_id: str) -> bool:
         try:

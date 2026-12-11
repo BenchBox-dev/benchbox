@@ -74,8 +74,9 @@ Synthetic data generation for non-TPC benchmarks (`ssb`, `clickbench`,
 `amplab`, `tsbs_devops`, `coffeeshop`, `h2odb`, `vector_search`) is the one
 CPU-bound subsystem where pure Python can become a bottleneck at large scale
 factors. TPC-H and TPC-DS already delegate to precompiled C binaries
-(`dbgen`/`dsdgen` in `benchbox/_binaries/`), and TPC-DI delegates to the
-official `DIGen` generator.
+(`dbgen`/`dsdgen` in `benchbox/_binaries/`) or to `benchbox-datagen`, and TPC-DI
+delegates to `benchbox-datagen`; the official `DIGen` generator runs only with the
+explicit legacy backend.
 
 If a non-TPC generator hits a measured throughput or memory wall, accelerate it
 in this order:

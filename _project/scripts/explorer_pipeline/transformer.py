@@ -32,6 +32,7 @@ from _project.scripts.explorer_pipeline.models import (
     PercentileStats,
     QueryDisplayTiming,
     QueryTiming,
+    TimingEligibility,
     _platform_id,
     canonical_benchmark_slug,
     canonical_phase,
@@ -52,7 +53,7 @@ from benchbox.core.cost.pricing import (
 )
 from benchbox.core.results import corpus_rule, corpus_score
 from benchbox.core.results.anonymization import AnonymizationManager, find_public_path_leaks
-from benchbox.core.results.canonical_json import canonical_json_bytes
+from benchbox.core.results.canonical_json import canonical_companion_bytes
 from benchbox.core.results.execution_variant import (
     published_variant_id,
     read_execution_environment,
@@ -60,6 +61,7 @@ from benchbox.core.results.execution_variant import (
 )
 from benchbox.core.results.hardware_class import CLASS_MANAGED, classify_hardware
 from benchbox.core.results.release_history import resolve_benchbox_version
+from benchbox.core.results.resource_settings import resource_settings
 from benchbox.core.results.schema_policy import EXPLORER_INPUT_SCHEMA_POLICY, result_schema_version_value
 from benchbox.core.results.status import bundle_failed_query_count, bundle_non_clean_reason, normalize_validation_status
 from benchbox.core.tuning.modes import is_canonical_mode
@@ -282,7 +284,7 @@ def _public_companion_bytes(
             f"public {suffix.removesuffix('.json').lstrip('.')} privacy check failed for fields: "
             + ", ".join(sorted(set(leaks)))
         )
-    return canonical_json_bytes(public_payload)
+    return canonical_companion_bytes(_companion_path(bundle_path, suffix).name, public_payload)
 
 
 _PASS_STATUSES = {"SUCCESS", "PASS", "pass", "success"}
@@ -693,6 +695,14 @@ def _translator_columns(bundle_data: Any, bundle_path: Path, execution_mode: str
 
 
 def _execution_mode(bundle: BundleDocument) -> str | None:
+    if corpus_rule.normalize_benchmark_id(bundle.benchmark.id) == "tpcdi":
+        return corpus_rule.consistent_tpcdi_mode(
+            bundle.config.mode,
+            bundle.execution.mode,
+            bundle.config.execution_mode,
+            bundle.execution.execution_mode,
+            bundle.platform.config.execution_mode,
+        )
     candidates: list[Any] = [
         bundle.config.execution_mode,
         bundle.platform.config.execution_mode,
@@ -1715,6 +1725,18 @@ def _logical_query_count(bundle: BundleDocument, display_timings: list[QueryDisp
     return raw_query_count
 
 
+def _bundle_timing_eligibility(
+    data: dict[str, Any], bundle: BundleDocument, display_timings: list[QueryDisplayTiming]
+) -> TimingEligibility:
+    coverage = corpus_score.tpcds_full_spec_timing_coverage(data)
+    if coverage is None:
+        return timing_eligibility(display_timings, _logical_query_count(bundle, display_timings))
+    return timing_eligibility(
+        [QueryDisplayTiming(query_id=qid, display_ms=ms, sample_count=count) for qid, ms, count in coverage],
+        corpus_score.POWER_QUERY_COUNTS["tpcds"],
+    )
+
+
 def _dataframe_skip_logical_query_count(bundle: BundleDocument) -> int | None:
     best_total: int | None = None
     for query in bundle.queries:
@@ -1754,6 +1776,14 @@ def _to_finite_float_or_none(value: Any) -> float | None:
         return parsed if math.isfinite(parsed) else None
     except (ValueError, TypeError):
         return None
+
+
+def _resource_settings(platform: str, bundle_data: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    return resource_settings(
+        _platform_id(platform),
+        _mapping(bundle_data.get("platform")).get("raw_config"),
+        _mapping(bundle_data.get("run")).get("timestamp"),
+    )
 
 
 def _detail_environment(
@@ -1852,8 +1882,7 @@ class BundleTransformer:
 
         timings = _query_timings(bundle)
         display_timings = _build_display_timings(timings)
-        logical_query_count = _logical_query_count(bundle, display_timings)
-        timing_contract = timing_eligibility(display_timings, logical_query_count)
+        timing_contract = _bundle_timing_eligibility(bundle_data, bundle, display_timings)
         normalized_cost = _normalized_cost(bundle)
         facet_cost = normalized_cost if _raw_normalized_cost_block(bundle) is not None else None
         environment_facets = _environment_facets(bundle, normalized_cost=facet_cost)
@@ -1888,7 +1917,7 @@ class BundleTransformer:
             geomean_ms=_geomean_ms(bundle),
             display_geomean_ms=_display_geomean_ms(display_timings),
             query_count=int(query_count),
-            logical_query_count=logical_query_count,
+            logical_query_count=timing_contract.logical_query_count,
             has_display_timing=timing_contract.has_display_timing,
             valid_query_count=timing_contract.valid_query_count,
             missing_query_count=timing_contract.missing_query_count,
@@ -2017,9 +2046,7 @@ class BundleTransformer:
         platform = str(bundle.platform.name)
         run_date = _utc_run_date_from_timestamp(bundle.run.timestamp)
         total_duration_s = float(bundle.run.total_duration_ms) / 1000.0
-
         environment = _detail_environment(bundle, bundle_data, bundle_path)
-
         stem = bundle_path.stem
         has_plans = _companion_has_captured_plans(bundle_path)
         has_tuning = _has_requested_tuning(bundle) or bundle_path.with_name(f"{stem}.tuning.json").exists()
@@ -2028,8 +2055,7 @@ class BundleTransformer:
         timings = _query_timings(bundle)
         display_timings = _build_display_timings(timings)
         query_count = _summary_query_count(bundle)
-        logical_query_count = _logical_query_count(bundle, display_timings)
-        timing_contract = timing_eligibility(display_timings, logical_query_count)
+        timing_contract = _bundle_timing_eligibility(bundle_data, bundle, display_timings)
         normalized_cost = _normalized_cost(bundle)
         test_type = _test_type(bundle)
         variant = _variant_info(bundle, bundle_data, bundle_path)
@@ -2058,13 +2084,14 @@ class BundleTransformer:
             transactional_steps=_transactional_steps(bundle_data),
             stream_count=_stream_count(bundle, test_type),
             has_display_timing=timing_contract.has_display_timing,
-            logical_query_count=logical_query_count,
+            logical_query_count=timing_contract.logical_query_count,
             valid_query_count=timing_contract.valid_query_count,
             missing_query_count=timing_contract.missing_query_count,
             zero_timing_count=timing_contract.zero_timing_count,
             display_exclusion_reason=timing_contract.display_exclusion_reason,
             comparison_exclusion_reason=timing_contract.comparison_exclusion_reason,
             environment=environment,
+            resource_settings=_resource_settings(platform, bundle_data),
             queries=timings,
             display_timings=display_timings,
             has_plans=has_plans,
@@ -2116,7 +2143,7 @@ class BundleTransformer:
             geomean_ms=detail.geomean_ms,
             display_geomean_ms=detail.display_geomean_ms,
             query_count=int(query_count),
-            logical_query_count=logical_query_count,
+            logical_query_count=detail.logical_query_count,
             has_display_timing=detail.has_display_timing,
             valid_query_count=detail.valid_query_count,
             missing_query_count=detail.missing_query_count,

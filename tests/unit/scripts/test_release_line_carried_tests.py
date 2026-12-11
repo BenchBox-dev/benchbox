@@ -21,6 +21,8 @@ NOT_CARRIED = {
     "tests/unit/scripts/test_comment_policy.py": "tests the comment-policy scripts",
     "tests/unit/scripts/test_generator_volume_gate.py": "tests the generator volume gate script",
     "tests/unit/scripts/test_heavy_tier_needed.py": "tests the heavy-tier selector",
+    "tests/unit/scripts/test_seed_addition_guard.py": "tests the seed addition guard that develop's results-data job runs; a line keeps its own CI",
+    "tests/unit/scripts/test_seed_review_handoff.py": "tests the seed review handoff that develop dispatches; a line keeps its own CI",
     "tests/unit/scripts/test_inert_paths.py": "checks every tracked path of the tree against the inert manifest",
     "tests/unit/scripts/batch_loop_world.py": "a batch-loop fixture; passes unchanged against the carried files on a v0.5.1 tree",
     "tests/unit/scripts/test_agent_instruction_audit.py": "audits agent instructions; passes unchanged on a v0.5.1 tree",

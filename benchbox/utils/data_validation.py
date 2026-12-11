@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional, Union
 
+from benchbox.utils.datagen_manifest import manifest_matches_compression
 from benchbox.utils.datagen_version import describe_datagen_staleness, manifest_datagen_is_current
 from benchbox.utils.file_format import detect_compression, strip_compression_suffix
 from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER, generation_in_progress
@@ -120,38 +121,43 @@ class BenchmarkDataValidator:
             return max(1, int(sf1_rows * self.scale_factor))
         return 0
 
+    @staticmethod
+    def _rejected(issue: str) -> DataValidationResult:
+        return DataValidationResult(
+            valid=False,
+            tables_validated={},
+            missing_tables=[],
+            row_count_mismatches={},
+            file_size_info={},
+            validation_timestamp=datetime.now(),
+            issues=[issue],
+        )
+
     def validate_data_directory(
         self,
         data_dir: Union[str, Path],
         *,
         expected_backend: str | None = None,
         expected_backend_version: str | None = None,
+        expected_compression: dict | None = None,
     ) -> DataValidationResult:
         data_path = Path(data_dir)
 
         if not data_path.exists():
-            return DataValidationResult(
-                valid=False,
-                tables_validated={},
-                missing_tables=[],
-                row_count_mismatches={},
-                file_size_info={},
-                validation_timestamp=datetime.now(),
-                issues=[f"Data directory does not exist: {data_path}"],
-            )
+            return self._rejected(f"Data directory does not exist: {data_path}")
 
         if generation_in_progress(data_path):
-            return DataValidationResult(
-                valid=False,
-                tables_validated={},
-                missing_tables=[],
-                row_count_mismatches={},
-                file_size_info={},
-                validation_timestamp=datetime.now(),
-                issues=[f"Data generation did not finish ({GENERATION_IN_PROGRESS_MARKER} is present); regenerating"],
+            return self._rejected(
+                f"Data generation did not finish ({GENERATION_IN_PROGRESS_MARKER} is present); regenerating"
             )
 
         manifest = self._read_manifest(data_path)
+        if (
+            expected_compression is not None
+            and (manifest or expected_compression["enabled"])
+            and not manifest_matches_compression(manifest or {}, expected_compression)
+        ):
+            return self._rejected("Cached data does not match the requested compression settings")
         if manifest and self._manifest_matches_config(manifest):
             if not manifest_datagen_is_current(
                 manifest, expected_backend=expected_backend, expected_backend_version=expected_backend_version
@@ -159,15 +165,7 @@ class BenchmarkDataValidator:
                 reason = describe_datagen_staleness(
                     manifest, expected_backend=expected_backend, expected_backend_version=expected_backend_version
                 )
-                return DataValidationResult(
-                    valid=False,
-                    tables_validated={},
-                    missing_tables=[],
-                    row_count_mismatches={},
-                    file_size_info={},
-                    validation_timestamp=datetime.now(),
-                    issues=[f"Datagen manifest is stale ({reason}); regenerating benchmark data"],
-                )
+                return self._rejected(f"Datagen manifest is stale ({reason}); regenerating benchmark data")
             return self._validate_with_manifest(data_path, manifest)
 
         tables_validated = {}
@@ -359,6 +357,7 @@ class BenchmarkDataValidator:
         *,
         expected_backend: str | None = None,
         expected_backend_version: str | None = None,
+        expected_compression: dict | None = None,
     ) -> tuple[bool, DataValidationResult]:
         if force_regenerate:
             return True, DataValidationResult(
@@ -372,7 +371,10 @@ class BenchmarkDataValidator:
             )
 
         validation_result = self.validate_data_directory(
-            data_dir, expected_backend=expected_backend, expected_backend_version=expected_backend_version
+            data_dir,
+            expected_backend=expected_backend,
+            expected_backend_version=expected_backend_version,
+            expected_compression=expected_compression,
         )
         return not validation_result.valid, validation_result
 

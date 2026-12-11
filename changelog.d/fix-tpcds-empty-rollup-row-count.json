@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "TPC-DS query 18 on ClickHouse, Spark and StarRocks no longer fails the run when its reference is the single grand-total row of an empty ROLLUP, which neither engine returns; the row is recorded as a documented `empty rollup` skip.",
+      "platforms": ["clickhouse-local", "clickhouse-server", "spark", "starrocks"]
+    }
+  ]
+}

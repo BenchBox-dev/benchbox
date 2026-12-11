@@ -25,7 +25,9 @@ from _project.scripts.explorer_pipeline.contract import (
     HARDWARE_RESULT_COLUMNS as _HARDWARE_RESULT_COLUMNS,
     IDENTITY_MEDIAN_COLUMNS as _IDENTITY_MEDIAN_COLUMNS,
     QPH_RESULT_COLUMNS as _QPH_RESULT_COLUMNS,
+    RESOURCE_SETTINGS_COLUMNS as _RESOURCE_SETTINGS_COLUMNS,
     RESULT_LANE_SCORE_COLUMNS as _RESULT_LANE_SCORE_COLUMNS,
+    RESULT_PRODUCER_COLUMNS as _RESULT_PRODUCER_COLUMNS,
     SELECTABLE_READ_MODEL_VERSIONS as _SELECTABLE_READ_MODEL_VERSIONS,
     SEQUENCE_COHORT_COLUMNS as _SEQUENCE_COHORT_COLUMNS,
     TRANSLATOR_RESULT_COLUMNS as _TRANSLATOR_RESULT_COLUMNS,
@@ -480,6 +482,16 @@ TABLE_COLUMNS_V23: dict[str, dict[str, str]] = {
     },
 }
 
+TABLE_COLUMNS_V24: dict[str, dict[str, str]] = {
+    **TABLE_COLUMNS_V23,
+    "result_resource_settings": dict(_RESOURCE_SETTINGS_COLUMNS),
+}
+
+TABLE_COLUMNS_V25: dict[str, dict[str, str]] = {
+    **TABLE_COLUMNS_V24,
+    "result_producer": dict(_RESULT_PRODUCER_COLUMNS),
+}
+
 
 SCHEMA_REGISTRY: dict[int, dict[str, dict[str, str]]] = {
     9: TABLE_COLUMNS_V9,
@@ -497,6 +509,8 @@ SCHEMA_REGISTRY: dict[int, dict[str, dict[str, str]]] = {
     21: TABLE_COLUMNS_V21,
     22: TABLE_COLUMNS_V22,
     23: TABLE_COLUMNS_V23,
+    24: TABLE_COLUMNS_V24,
+    25: TABLE_COLUMNS_V25,
 }
 
 REQUIRED_INDEXES_V9: list[tuple[str, str, list[str]]] = [
@@ -695,6 +709,14 @@ def generate_schema_ddl(version: int) -> list[str]:
     )
 
     ddl_statements.append("CREATE TABLE short_ids (short_id VARCHAR PRIMARY KEY, result_id VARCHAR NOT NULL UNIQUE);")
+
+    if "result_resource_settings" in columns_map:
+        rrs_cols = ", ".join(f"{c} {t}" for c, t in columns_map["result_resource_settings"].items())
+        ddl_statements.append(f"CREATE TABLE result_resource_settings ({rrs_cols}, PRIMARY KEY (result_id));")
+
+    if "result_producer" in columns_map:
+        rp_cols = ", ".join(f"{c} {t}" for c, t in columns_map["result_producer"].items())
+        ddl_statements.append(f"CREATE TABLE result_producer ({rp_cols}, PRIMARY KEY (result_id));")
 
     if "result_lane_scores" in columns_map:
         rls_cols = ", ".join(f"{c} {t}" for c, t in columns_map["result_lane_scores"].items())
@@ -908,6 +930,18 @@ WORKLOAD_EXPLORER_QUERIES: list[tuple[str, str]] = [
     ),
 ]
 
+RESOURCE_SETTINGS_EXPLORER_QUERIES: list[tuple[str, str]] = [
+    (
+        "Resource settings with applied flags",
+        "SELECT result_id, thread_limit, thread_limit_applied, thread_limit_note, memory_limit, "
+        "memory_limit_applied, memory_limit_note FROM result_resource_settings LIMIT 50",
+    ),
+]
+
+PRODUCER_EXPLORER_QUERIES: list[tuple[str, str]] = [
+    ("Result producer", "SELECT result_id, producer FROM result_producer LIMIT 50"),
+]
+
 QPH_EXPLORER_QUERIES: list[tuple[str, str]] = [
     (
         "Combined cohort results query",
@@ -929,6 +963,8 @@ def validate_database_queries(con: Any, version: int) -> list[str]:
         + (CORPUS_EXPLORER_QUERIES if version >= 21 else [])
         + (SEQUENCE_EXPLORER_QUERIES if version >= 22 else [])
         + (WORKLOAD_EXPLORER_QUERIES if version >= 23 else [])
+        + (RESOURCE_SETTINGS_EXPLORER_QUERIES if version >= 24 else [])
+        + (PRODUCER_EXPLORER_QUERIES if version >= 25 else [])
     )
     for label, sql in queries:
         try:

@@ -68,6 +68,11 @@ class TestValidateTpcdsScale:
         result = validate_tpcds_scale(TPCDS_MIN_SUBSCALE)
         assert result is TpcdsComplianceClass.UNOFFICIAL_SUBSCALE
 
+    def test_floor_is_the_smallest_scale_both_generators_support(self):
+        assert validate_tpcds_scale(0.009) is TpcdsComplianceClass.UNOFFICIAL_SUBSCALE
+        with pytest.raises(ValueError, match="minimum subscale"):
+            validate_tpcds_scale(0.0089)
+
     def test_below_minimum_subscale_raises(self):
         below_min = TPCDS_MIN_SUBSCALE / 10.0
         with pytest.raises(ValueError, match="minimum subscale"):

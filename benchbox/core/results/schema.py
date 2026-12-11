@@ -27,6 +27,7 @@ from benchbox.core.results.execution_variant import (
 )
 from benchbox.core.results.fetch_mode import summarize_fetch_modes
 from benchbox.core.results.metrics import percentile_ms
+from benchbox.core.results.plans_companion import NON_POWER_PHASES, PLAN_CAPTURE_SCOPE_POWER
 from benchbox.core.results.platform_options import sanitize_platform_options
 from benchbox.core.results.platform_timing import resolve_net_estimate_status, summarize_run_platform_timing
 from benchbox.core.results.provenance import VENDOR_PROVENANCE_FIELDS
@@ -59,6 +60,7 @@ from benchbox.core.results.schema_policy import (
     supports_run_timeout_marker,
     supports_stream_checks,
     supports_tpcdi_block,
+    tpcdi_version_problem,
     two_run_field_problem,
 )
 from benchbox.core.results.subscale_policy import (
@@ -66,6 +68,7 @@ from benchbox.core.results.subscale_policy import (
     OFFICIAL_COMPLIANCE_CLASS,
     SUBSCALE_COMPLIANCE_CLASS,
     UNOFFICIAL_COMPLIANCE_CLASSES,
+    effective_compliance_class,
     platform_info_gateway,
     result_compliance_class,
     unofficial_metric_marker,
@@ -79,6 +82,7 @@ from benchbox.core.results.timing_fields import (
     required_timing_problems,
     run_timing_problems,
 )
+from benchbox.core.results.tpcdi_audit import is_tpcdi_id
 from benchbox.validation.bundle import REQUIRED_TOP_KEYS
 
 if TYPE_CHECKING:
@@ -265,6 +269,9 @@ def _validate_capture_and_vendor_fields(payload: Mapping[str, Any], version: Any
     benchmark = payload.get("benchmark")
     if isinstance(benchmark, Mapping) and "tpcdi" in benchmark and not supports_tpcdi_block(version):
         raise SchemaV2ValidationError("benchmark.tpcdi requires schema version 2.10 or later")
+    source_problem = tpcdi_version_problem(benchmark, version)
+    if source_problem:
+        raise SchemaV2ValidationError(source_problem)
     two_run_problem = two_run_field_problem(payload, version)
     if two_run_problem:
         raise SchemaV2ValidationError(two_run_problem)
@@ -977,7 +984,13 @@ _EXEC_CTX_TRUTHY = [
     ("strict_plan_capture", "strict_plan_capture", True),
     ("non_interactive", "non_interactive", True),
 ]
-_EXEC_CTX_VALUE = ["validation_mode", "query_subset", "tuning_mode", "billable_platform_acknowledgement"]
+_EXEC_CTX_VALUE = [
+    "validation_mode",
+    "query_subset",
+    "tuning_mode",
+    "billable_platform_acknowledgement",
+    "plan_capture_scope",
+]
 
 
 def _build_execution_from_context(result: BenchmarkResults, driver_metadata: dict[str, Any]) -> dict[str, Any]:
@@ -1196,6 +1209,9 @@ def _build_config_block(result: BenchmarkResults) -> dict[str, Any]:
     for key in _CONFIG_RUN_ONLY:
         if run_cfg.get(key):
             config[key] = run_cfg[key]
+
+    if ctx.get("capture_plans") and ctx.get("plan_capture_scope"):
+        config["plan_capture_scope"] = ctx["plan_capture_scope"]
 
     exec_mode = None
     if isinstance(result.execution_metadata, Mapping):
@@ -1441,6 +1457,7 @@ def compute_plan_capture_stats(
     capture_plans: bool,
     *,
     existing_errors: list[dict[str, Any]] | None = None,
+    scope: str | None = None,
 ) -> tuple[int, int, list[dict[str, Any]]]:
     rows = [qr for qr in query_results if isinstance(qr, dict)]
     ids_with_plan: set[str] = {str(qr.get("query_id", "")) for qr in rows if qr.get("query_plan") is not None}
@@ -1449,7 +1466,13 @@ def compute_plan_capture_stats(
     if not capture_plans:
         return plans_captured, 0, []
 
-    success_rows = [qr for qr in rows if str(qr.get("status", "")).upper() == "SUCCESS"]
+    success_rows = [
+        qr
+        for qr in rows
+        if str(qr.get("status", "")).upper() == "SUCCESS" and not qr.get("plan_capture_not_applicable")
+    ]
+    if scope == PLAN_CAPTURE_SCOPE_POWER:
+        success_rows = [qr for qr in success_rows if qr.get("test_type") not in NON_POWER_PHASES]
     measurement_rows = [qr for qr in success_rows if str(qr.get("run_type", "")) == "measurement"]
     candidate_rows = measurement_rows or success_rows
 
@@ -1600,12 +1623,15 @@ def build_plans_payload(result: BenchmarkResults) -> dict[str, Any] | None:
         stream_id_disambiguates = len(set(stream_ids)) == len(stream_ids)
         rows_by_key: dict[str, list[dict[str, Any]]] = {}
         for qr in rows:
-            if not multi_stream:
+            test_type = qr.get("test_type")
+            if test_type:
+                key = f"{query_id}#{qr.get('stream_id', 0)}:{test_type}"
+            elif not multi_stream:
                 key = query_id
             elif stream_id_disambiguates:
                 key = f"{query_id}#{qr.get('stream_id', 0)}"
             else:
-                key = f"{query_id}#{qr.get('stream_id', 0)}:{qr.get('test_type', '')}"
+                key = f"{query_id}#{qr.get('stream_id', 0)}:"
             rows_by_key.setdefault(key, []).append(qr)
 
         for key, key_rows in rows_by_key.items():
@@ -1919,6 +1945,9 @@ def _qualification_block(result: BenchmarkResults) -> dict[str, Any]:
 def _recorded_compliance_class(
     result: BenchmarkResults, phases_block: Mapping[str, Any], queries: list[dict[str, Any]]
 ) -> str | None:
+    if is_tpcdi_id(getattr(result, "benchmark_id", None)):
+        scale_class = effective_compliance_class(result.benchmark_id, result.scale_factor, None)
+        return scale_class if scale_class == SUBSCALE_COMPLIANCE_CLASS else None
     gateway = platform_info_gateway(getattr(result, "platform_info", None))
     validation = str(getattr(result, "validation_status", None) or "").strip().lower()
     receipt_block = _qualification_block(result)
@@ -1973,7 +2002,7 @@ def _build_tpc_metrics(
             metrics["qphds_unavailable"] = list(result.qphds_unavailable)
 
     tpcdi_metrics = getattr(result, "tpcdi_metrics", None)
-    if getattr(result, "benchmark_id", None) == "tpcdi" and tpcdi_metrics is not None:
+    if tpcdi_metrics is not None and is_tpcdi_id(getattr(result, "benchmark_id", None)):
         metrics.update(tpcdi_metrics)
 
     if getattr(result, "test_execution_type", None) == "combined":

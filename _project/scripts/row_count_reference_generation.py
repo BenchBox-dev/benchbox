@@ -7,6 +7,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
@@ -17,6 +18,8 @@ from benchbox.core.expected_results.row_count_references import (
     SCHEMA_VERSION,
     write_reference,
 )
+from benchbox.utils.datagen_backend import manifest_backend_name, resolve_datagen_backend
+from benchbox.utils.datagen_version import generator_binary_digest, manifest_datagen_is_current
 
 REFERENCE_ENGINES = ("duckdb", "datafusion")
 MANIFEST_NAME = "_datagen_manifest.json"
@@ -41,17 +44,75 @@ def engine_versions() -> dict[str, str]:
     return {"duckdb": duckdb.__version__, "datafusion": datafusion.__version__}
 
 
+def _loader_revision() -> str:
+    import benchbox
+
+    assert benchbox.__file__ is not None
+    package = Path(benchbox.__file__).resolve().parent
+    digest = hashlib.sha256()
+    for path in sorted(path for path in package.rglob("*") if path.suffix in {".py", ".yaml", ".yml", ".sql", ".json"}):
+        digest.update(path.relative_to(package).as_posix().encode())
+        digest.update(b"\0")
+        with path.open("rb") as source:
+            digest.update(hashlib.file_digest(source, "sha256").digest())
+    return digest.hexdigest()
+
+
+def evidence_cache_path(work_dir: Path, roots: Mapping[str, Path]) -> Path:
+    load_ids = json.dumps({engine: root.name for engine, root in roots.items()}, sort_keys=True)
+    return work_dir / f"query-evidence-{hashlib.sha256(load_ids.encode()).hexdigest()}.json"
+
+
+def _load_checksums(
+    root: Path, platform: str, benchmark: str, scale_factor: float, backend: str, backend_version: str | None
+) -> dict[str, Any] | None:
+    databases = list((root / "databases").glob(f"*/*.{platform}"))
+    manifests = list((root / "datagen").glob(f"*/{MANIFEST_NAME}"))
+    if len(databases) != 1 or len(manifests) != 1:
+        return None
+    manifest_path = manifests[0]
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if (
+            isinstance(manifest, dict)
+            and manifest.get("benchmark") == benchmark
+            and manifest.get("scale_factor") == scale_factor
+            and manifest_backend_name(manifest.get("generator_backend") or "legacy") == manifest_backend_name(backend)
+            and manifest_datagen_is_current(
+                manifest, benchmark, expected_backend=backend, expected_backend_version=backend_version
+            )
+            and (backend != "legacy" or manifest.get("generator_binary_sha256") == generator_binary_digest(benchmark))
+        ):
+            database = databases[0]
+            if platform == "duckdb" and database.with_suffix(".duckdb.wal").exists():
+                return None
+            files = sorted(database.glob("*.parquet")) if platform == "datafusion" else [database]
+            if not files or not manifest.get("tables"):
+                return None
+            engine_files = {}
+            for path in files:
+                with path.open("rb") as stream:
+                    engine_files[path.name] = hashlib.file_digest(stream, "sha256").hexdigest()
+            return {"source": data_checksum(manifest_path.parent)["sha256"], "engine_files": engine_files}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+    return None
+
+
+def _run_load(command: list[str], root: Path, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        command, cwd=str(root), env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False
+    )
+
+
 def load_engine(
-    work_dir: Path, platform: str, benchmark: str, scale_factor: float, extra_args: tuple[str, ...] = ()
+    work_dir: Path, platform: str, benchmark: str, scale_factor: float, *, backend: str | None = None
 ) -> Path:
-    root = work_dir / platform
-    if next(iter((root / "databases").glob("*/*")), None) is not None and next(
-        iter((root / "datagen").glob(f"*/{MANIFEST_NAME}")), None
-    ):
-        return root
-    root.mkdir(parents=True, exist_ok=True)
+    selection = resolve_datagen_backend(benchmark, requested=backend, scale_factor=scale_factor)
+    cache_dir = (work_dir / platform).resolve()
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    receipt_path = cache_dir / "reference-load.json"
     env = os.environ.copy()
-    env["BENCHBOX_OUTPUT_DIR"] = str(root)
     env["PYTHONUTF8"] = "1"
     command = [
         sys.executable,
@@ -67,17 +128,47 @@ def load_engine(
         "--phases",
         "generate,load",
         "--non-interactive",
-        *extra_args,
+        *(("--datagen-backend", backend, "--compression", "none") if backend is not None else ()),
     ]
+    inputs = [command[1:], engine_versions()[platform], _loader_revision()]
+    if receipt_path.is_file():
+        try:
+            receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            receipt = {}
+        if isinstance(receipt, dict) and receipt.get("inputs") == inputs and isinstance(receipt.get("directory"), str):
+            root = cache_dir / Path(receipt["directory"]).name
+            checksums = _load_checksums(
+                root, platform, benchmark, scale_factor, selection.backend, selection.backend_version
+            )
+            if checksums is not None and checksums == receipt.get("checksums"):
+                return root
+
+    root = Path(tempfile.mkdtemp(prefix="load-", dir=cache_dir))
+    env["BENCHBOX_OUTPUT_DIR"] = str(root)
     print(f"Running: {' '.join(command[3:])} (output {root})", file=sys.stderr, flush=True)
-    proc = subprocess.run(
-        command, cwd=str(root), env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False
-    )
+    proc = _run_load(command, root, env)
     if proc.returncode != 0:
         sys.stderr.write(proc.stdout[-4000:])
         sys.stderr.write(proc.stderr[-4000:])
         raise SystemExit(f"{platform} {benchmark} SF {scale_factor} load failed (exit {proc.returncode})")
+    checksums = _load_checksums(root, platform, benchmark, scale_factor, selection.backend, selection.backend_version)
+    if checksums is None:
+        raise SystemExit(
+            f"{platform} {benchmark} SF {scale_factor:g}: load did not produce current {selection.backend} data"
+        )
+    pending_receipt = root / receipt_path.name
+    pending_receipt.write_text(
+        json.dumps({"inputs": inputs, "directory": root.name, "checksums": checksums}), encoding="utf-8"
+    )
+    pending_receipt.replace(receipt_path)
     return root
+
+
+def load_engines(work_dir: Path, benchmark: str, scale_factor: float, backend: str) -> dict[str, Path]:
+    return {
+        engine: load_engine(work_dir, engine, benchmark, scale_factor, backend=backend) for engine in REFERENCE_ENGINES
+    }
 
 
 def datagen_directory(root: Path) -> Path:
@@ -95,9 +186,12 @@ def _stream_bytes(path: Path):
     if path.suffix == ".zst":
         import zstandard
 
-        with path.open("rb") as handle, zstandard.ZstdDecompressor().stream_reader(handle) as reader:
-            while chunk := reader.read(1 << 20):
-                yield chunk
+        try:
+            with path.open("rb") as handle, zstandard.ZstdDecompressor().stream_reader(handle) as reader:
+                while chunk := reader.read(1 << 20):
+                    yield chunk
+        except zstandard.ZstdError as exc:
+            raise OSError(f"Cannot decompress reference shard {path}") from exc
     else:
         with path.open("rb") as handle:
             while chunk := handle.read(1 << 20):

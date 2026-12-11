@@ -4,6 +4,7 @@ file_optional_fields:
 - compression
 - row_groups
 - conversion_options
+- metadata
 manifest_optional_fields:
 - benchmark
 - scale_factor

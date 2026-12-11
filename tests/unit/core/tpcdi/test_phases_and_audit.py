@@ -476,7 +476,7 @@ def test_tpcdi_evidence_and_metric_round_trip_in_schema_2_10(measured_benchmark,
     payload = build_result_payload(
         benchmark.create_enhanced_benchmark_result("DuckDB", rows, test_execution_type="power")
     )
-    assert payload["result_schema_version"] == "2.10"
+    assert payload["result_schema_version"] == "2.12"
     assert [row["id"] for row in payload["queries"]] == list(row_ids)
     block = payload["benchmark"]["tpcdi"]
     assert set(block) == {
@@ -494,7 +494,7 @@ def test_tpcdi_evidence_and_metric_round_trip_in_schema_2_10(measured_benchmark,
         "Derived from TPC-DI. Not an audited TPC result; not comparable to TPC Benchmark Results."
     )
     assert block["source"]["provider"] == "digen"
-    assert block["source"]["report_sha256"] == REFERENCE_SOURCES[3]["report_sha256"]
+    assert block["source"]["report_sha256"] == REFERENCE_SOURCES["digen"][3]["report_sha256"]
     assert block["etl"]["base"] == "databricks-tpc-di@8e0f944"
     assert not find_public_path_leaks(block)
     assert payload["benchmark"]["data_generation_hash"] == "a" * 64

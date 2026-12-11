@@ -409,9 +409,6 @@
     "tests/unit/scripts/test_comment_policy_strict_ownership.py": {
       "WA007": 1
     },
-    "tests/unit/scripts/test_corpus_drift_canary.py": {
-      "WA007": 1
-    },
     "tests/unit/scripts/test_coverage_test_selection.py": {
       "WA007": 1
     },

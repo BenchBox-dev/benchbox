@@ -75,7 +75,7 @@ def _clear_references():
 def test_the_writer_records_the_validation_object_and_the_row_evidence_fields() -> None:
     payload = _payload()
 
-    assert payload["version"] == payload["result_schema_version"] == "2.10"
+    assert payload["version"] == payload["result_schema_version"] == "2.12"
     stream_checks = payload["validation"]["stream_checks"]
     assert stream_checks["checks"] == {"exact": 1, "never_empty": 1, "structural": 1}
     reference = stream_checks["references"][0]

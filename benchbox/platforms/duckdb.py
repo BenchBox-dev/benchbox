@@ -587,6 +587,7 @@ class DuckDBAdapter(PlatformAdapter):
     plan_capture_phase_eligible = True
     physical_identifier_case = "lower"
     default_fetch_mode = FETCH_MODE_ARROW
+    applied_system_defaults = frozenset({"memory_limit", "thread_limit"})
     index_ddl_unsupported_reason: str | None = None
     _catalog_lookup_active: bool = False
 

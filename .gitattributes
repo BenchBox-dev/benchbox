@@ -8,6 +8,7 @@
 
 /_sources/tpc-ds/answer_sets/** -text
 /benchbox/_binaries/** -text
+/benchbox/core/tpcdi/etl/**/*.sql text eol=lf
 /tools/skill-sync -text
 
 /benchbox/_vendor/SQLGLOT_LICENSE.txt text eol=lf
@@ -17,5 +18,9 @@
 /_project/scripts/theseus_bootstrap.py -text
 /.github/theseus-lock.json -text
 /_project/analysis/polars-version-matrix/qualification.json -text
+/_project/analysis/polars-version-matrix/2026-12-04/matrix-manifest.json -text
+/_project/analysis/polars-version-matrix/2026-12-04/result-digests.tsv -text
+/_project/analysis/polars-version-matrix/2026-12-04/results/*.json -text
+/_project/analysis/polars-version-matrix/*/polars-version-matrix-comparisons.csv -text whitespace=cr-at-eol
 /benchbox/core/tpcds/dataframe_queries/qualification_values.json -text
 /_sources/tpc-h/dbgen/answers/** -text

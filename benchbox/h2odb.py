@@ -14,11 +14,14 @@ class H2ODB(BaseBenchmark):
         self,
         scale_factor: float = 1.0,
         output_dir: Optional[Union[str, Path]] = None,
+        datagen_backend: Optional[str] = None,
         **kwargs,
     ) -> None:
         super().__init__(scale_factor=scale_factor, output_dir=output_dir, **kwargs)
 
-        self._initialize_benchmark_implementation(H2OBenchmark, scale_factor, output_dir, **kwargs)
+        self._initialize_benchmark_implementation(
+            H2OBenchmark, scale_factor, output_dir, datagen_backend=datagen_backend, **kwargs
+        )
 
     def generate_data(self) -> list[Union[str, Path]]:
         return self._impl.generate_data()

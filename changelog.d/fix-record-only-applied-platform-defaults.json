@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed results recording a system-derived memory limit and thread limit that the platform never applied. Only platforms that act on those settings receive the defaults, and Polars results now record the thread count its pool actually uses.",
+      "platforms": ["polars", "datafusion", "duckdb"]
+    }
+  ]
+}

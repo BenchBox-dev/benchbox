@@ -16,10 +16,10 @@ from benchbox.core.results.status import normalize_validation_status
 from benchbox.core.tpcdi import benchmark as benchmark_module, phases, platform_power, validity, visibility
 from benchbox.core.tpcdi.audit import run_audit
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
-from benchbox.core.tpcdi.sources.digen import StagingTamperedError
+from benchbox.core.tpcdi.sources.digen import NATIVE_PROVIDER, StagingTamperedError
 from benchbox.platforms.duckdb import DuckDBAdapter
 from benchbox.validation.bundle import validate_bundles
-from tests.integration._tpcdi_digen_outputs import OUTPUTS_ENV, digen_outputs
+from tests.integration._tpcdi_staging_outputs import staging_outputs
 
 pytestmark = [
     pytest.mark.integration,
@@ -30,8 +30,9 @@ pytestmark = [
 
 duckdb = pytest.importorskip("duckdb")
 
-OUTPUTS = digen_outputs()
-SCALES = sorted(OUTPUTS) or [None]
+OUTPUTS = staging_outputs()
+NATIVE_SCALE = 3
+SCALES = sorted(OUTPUTS) or [NATIVE_SCALE]
 
 TRADE_FILE = Path("Batch1") / "Trade.txt"
 CUSTOMER_FILE = Path("Batch2") / "Customer.txt"
@@ -39,10 +40,21 @@ CUSTOMER_FILE = Path("Batch2") / "Customer.txt"
 TIMED_ROWS = ["TDI_HISTORICAL", "TDI_INCREMENTAL_1", "TDI_INCREMENTAL_2"]
 
 
-def staging_for(scale: int | None) -> Path:
-    if scale is None:
-        pytest.skip(f"{OUTPUTS_ENV} lists no DIGen output")
-    return OUTPUTS[scale]
+@pytest.fixture(scope="session")
+def staging_for(tmp_path_factory) -> Callable[[int], Path]:
+    generated: dict[int, Path] = {}
+
+    def staging(scale: int) -> Path:
+        if scale in OUTPUTS:
+            return OUTPUTS[scale]
+        if scale not in generated:
+            output = tmp_path_factory.mktemp(f"native-sf{scale}")
+            result = TPCDIBenchmark(scale_factor=scale, output_dir=output).generate_digen_source_data()
+            assert result.provider == NATIVE_PROVIDER
+            generated[scale] = result.output_dir
+        return generated[scale]
+
+    return staging
 
 
 def run_power(scale: int, staging: Path, database: Path) -> Any:
@@ -79,7 +91,7 @@ def table_counts(connection: Any) -> dict[str, int]:
 
 
 @pytest.fixture(scope="module", params=SCALES)
-def audited_run(request, tmp_path_factory):
+def audited_run(request, tmp_path_factory, staging_for):
     outcomes = []
 
     def capture_audit(*args, **kwargs):
@@ -180,7 +192,7 @@ def test_metric_uses_report_counts_and_reported_phase_seconds(run):
 
 
 @pytest.mark.parametrize("scale", SCALES)
-def test_the_audit_changes_no_warehouse_table(scale):
+def test_the_audit_changes_no_warehouse_table(scale, staging_for):
     staging = staging_for(scale)
     connection = duckdb.connect()
     phases.run_initialization(connection)
@@ -196,7 +208,7 @@ def test_the_audit_changes_no_warehouse_table(scale):
 
 
 @pytest.mark.parametrize("scale", SCALES)
-def test_a_changed_staging_file_is_refused_by_the_manifest_check(scale, tmp_path):
+def test_a_changed_staging_file_is_refused_by_the_manifest_check(scale, tmp_path, staging_for):
     staging = copy_with_lines(staging_for(scale), tmp_path / "staging", TRADE_FILE, slice(1, None))
     with pytest.raises(StagingTamperedError, match="changed Batch1/Trade.txt"):
         run_power(scale, staging, tmp_path / "tpcdi.duckdb")
@@ -257,7 +269,9 @@ AUDIT_CONTROLS: dict[str, tuple[int, Callable[[Any], None], str]] = {
 
 @pytest.mark.parametrize("control", sorted(AUDIT_CONTROLS))
 @pytest.mark.parametrize("scale", SCALES)
-def test_audit_negative_controls_fail_the_run_and_refuse_publication(scale, control, tmp_path, monkeypatch):
+def test_audit_negative_controls_fail_the_run_and_refuse_publication(
+    scale, control, tmp_path, monkeypatch, staging_for
+):
     staging = staging_for(scale)
     batch, mutate, failing_test = AUDIT_CONTROLS[control]
     mutate_after_phase(monkeypatch, batch, mutate)
@@ -277,7 +291,9 @@ SOURCE_CONTROLS = {
 
 @pytest.mark.parametrize("control", sorted(SOURCE_CONTROLS))
 @pytest.mark.parametrize("scale", SCALES)
-def test_source_negative_controls_fail_the_run_and_refuse_publication(scale, control, tmp_path, monkeypatch):
+def test_source_negative_controls_fail_the_run_and_refuse_publication(
+    scale, control, tmp_path, monkeypatch, staging_for
+):
     relative_file, lines_kept, failing_test = SOURCE_CONTROLS[control]
     staging = copy_with_lines(staging_for(scale), tmp_path / "staging", relative_file, lines_kept)
     manifest = phases.verify_staging(staging_for(scale))
@@ -312,7 +328,7 @@ VALIDITY_CONTROLS: dict[str, tuple[Callable[[Any], None], str]] = {
 
 @pytest.mark.parametrize("control", sorted(VALIDITY_CONTROLS))
 @pytest.mark.parametrize("scale", SCALES)
-def test_validity_negative_controls_fail_the_run_with_their_reason(scale, control, tmp_path, monkeypatch):
+def test_validity_negative_controls_fail_the_run_with_their_reason(scale, control, tmp_path, monkeypatch, staging_for):
     staging = staging_for(scale)
     arrange, reason = VALIDITY_CONTROLS[control]
     arrange(monkeypatch)

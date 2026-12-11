@@ -34,10 +34,22 @@ def _step(job: dict, name: str) -> dict:
     return next(step for step in job["steps"] if step.get("name") == name)
 
 
-def test_runs_on_the_nightly_schedule_and_on_dispatch_only():
+def test_runs_on_the_twice_weekly_schedule_and_on_dispatch_only():
     triggers = _load(TRUNK_UAT)[True]
     assert set(triggers) == {"schedule", "workflow_dispatch"}
-    assert triggers["schedule"] == [{"cron": "0 2 * * *"}]
+    assert triggers["schedule"] == [{"cron": "0 17 * * 1,4"}]
+
+
+def test_report_job_guards_schedule_only_and_scopes_issue_write_permission():
+    jobs = _jobs()
+    report = jobs["report"]
+    assert "github.event_name == 'schedule'" in report["if"]
+    assert "needs.plan.result != 'success'" in report["if"]
+    assert "needs.plan.outputs.action == 'run'" in report["if"]
+    assert report["permissions"] == {"actions": "read", "contents": "read", "issues": "write"}
+    assert "timeout:${job}" in report["steps"][0]["run"]
+    issue_writers = {name for name, job in jobs.items() if (job.get("permissions") or {}).get("issues")}
+    assert issue_writers == {"report"}
 
 
 def test_runs_never_overlap_and_a_queued_run_never_cancels_a_running_one():
@@ -70,7 +82,7 @@ def test_workflow_level_env_matches_release_v2():
 @pytest.mark.parametrize("stage", STAGES)
 def test_every_shard_job_runs_the_admitted_trunk_distribution_of_the_selected_commit(stage):
     job = _jobs()[stage]
-    assert job["needs"] == ["plan", "admit"]
+    assert job["needs"] == ["plan", "admit", "bts-cache"]
     assert "needs.admit.result == 'success'" in job["if"]
     assert "!cancelled()" in job["if"]
     checkout = job["steps"][0]
@@ -180,3 +192,60 @@ def test_evidence_artifact_names_are_recognised_as_executed_cells_by_the_reuse_d
     for name in evidence:
         match = reuse.TRUNK_EXECUTED_ARTIFACT.match(name)
         assert match is not None and match.group(1) == sha
+
+
+def _cache_steps(job: dict) -> list[dict]:
+    return [step for step in job["steps"] if str(step.get("uses", "")).startswith("actions/cache/")]
+
+
+@pytest.mark.parametrize("stage", STAGES)
+def test_every_stage_survives_a_failed_cache_job_and_restores_the_archives_before_hiding_the_checkout(stage):
+    job = _jobs()[stage]
+    assert "bts-cache" not in job["if"]
+    names = [step.get("name", "") for step in job["steps"]]
+    restore = names.index("Restore the pinned BTS archives")
+    assert restore < names.index("Prepare the admitted distribution")
+    assert job["steps"][restore]["uses"].startswith("actions/cache/restore@")
+    assert job["steps"][restore]["continue-on-error"] is True
+    assert "downloader_specs.yaml" in job["steps"][restore]["with"]["key"]
+    assert "BENCHBOX_BTS_ZIP_CACHE_DIR" in _step(job, "Point the sweep at the BTS archive cache")["run"]
+
+
+def test_the_cache_job_computes_its_key_before_the_checkout_is_hidden_and_stages_restore_the_same_key():
+    jobs = _jobs()
+    cache_job = jobs["bts-cache"]
+    names = [step.get("name", "") for step in cache_job["steps"]]
+    assert names.index("Name the cache key") < names.index("Prepare the admitted distribution")
+    assert "hashFiles(" in _step(cache_job, "Name the cache key")["run"]
+    saves = [step for step in _cache_steps(cache_job) if "/save@" in step["uses"]]
+    assert saves
+    for save in saves:
+        assert "hashFiles" not in save["with"]["key"]
+        assert save["with"]["key"].startswith("${{ steps.key.outputs.key }}")
+    stage_key = _cache_steps(jobs["uat-stage1"])[0]["with"]["key"]
+    assert "downloader_specs.yaml" in stage_key
+
+
+def test_a_failed_download_still_saves_its_partial_progress_under_a_prefix_later_runs_restore():
+    cache_job = _jobs()["bts-cache"]
+    fill = _step(cache_job, "Download the pinned BTS archives")
+    assert fill["id"] == "fill"
+    assert fill["timeout-minutes"] < cache_job["timeout-minutes"]
+    partial = _step(cache_job, "Save the partial BTS archives")
+    assert partial["if"] == "${{ !cancelled() && steps.fill.outcome == 'failure' }}"
+    lookup = _step(cache_job, "Look up the pinned BTS archives")
+    assert lookup["with"]["restore-keys"] == "${{ steps.key.outputs.key }}-partial-"
+    assert partial["with"]["key"].startswith(lookup["with"]["restore-keys"])
+
+
+def test_the_seed_workflow_fills_and_saves_the_cache_the_trunk_uat_stages_restore():
+    seed = _load(WORKFLOWS / "bts-cache-seed.yml")
+    assert set(seed[True]) == {"workflow_dispatch"}
+    steps = seed["jobs"]["seed"]["steps"]
+    by_name = {step.get("name"): step for step in steps}
+    trunk_key = _cache_steps(_jobs()["uat-stage1"])[0]["with"]["key"]
+    assert by_name["Name the cache key"]["run"].split('"')[1] == "key=" + trunk_key
+    assert by_name["Save the pinned BTS archives"]["with"]["key"] == "${{ steps.key.outputs.key }}"
+    assert by_name["Save the partial BTS archives"]["if"] == "${{ !cancelled() && steps.fill.outcome == 'failure' }}"
+    assert by_name["Download the pinned BTS archives"]["timeout-minutes"] < seed["jobs"]["seed"]["timeout-minutes"]
+    assert "benchbox.core.flightdata.prefetch" in by_name["Download the pinned BTS archives"]["run"]

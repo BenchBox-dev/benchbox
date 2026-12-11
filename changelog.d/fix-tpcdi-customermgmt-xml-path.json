@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "TPC-DI on DuckDB now reads CustomerMgmt.xml at scale factor 100; the CustomerMgmt XPath no longer exceeds libxml2's 10-million-node limit."
+    }
+  ]
+}

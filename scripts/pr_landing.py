@@ -22,7 +22,7 @@ for _path in (REPO_ROOT, Path(__file__).resolve().parent):
         sys.path.insert(0, str(_path))
 
 import theseus_cli
-from pr_open_rest import prohibited_attribution_line
+from pr_open_rest import published_attribution_line
 
 from _project.scripts import check_suites
 from _project.scripts.soundness_manifest import any_soundness_path
@@ -507,7 +507,7 @@ def unpublished_work(repo: Path) -> list[str]:
 
 
 def attribution_refusals(view: dict) -> list[str]:
-    line = prohibited_attribution_line(str(view.get("title") or ""), str(view.get("body") or ""))
+    line = published_attribution_line(str(view.get("title") or ""), str(view.get("body") or ""))
     if line is None:
         return []
     return [

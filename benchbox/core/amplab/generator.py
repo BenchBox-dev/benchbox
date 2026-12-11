@@ -9,10 +9,17 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Union
 
+from benchbox.core.amplab.schema import TABLES as SCHEMA_TABLES
 from benchbox.core.manifest_utils import write_delimited_manifest
+from benchbox.core.native_organization import NativeOrganizationMixin
 from benchbox.utils.arrow_rows import ArrowRowWriter
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
+from benchbox.utils.native_datagen import (
+    NativeDatagenMixin,
+    generate_native_benchmark_tables,
+    native_generation_applies,
+)
 
 if TYPE_CHECKING:
     from cloudpathlib import CloudPath
@@ -20,8 +27,10 @@ if TYPE_CHECKING:
 
 PathLike = Union[Path, "CloudPath"]
 
+AMPLAB_TABLES = ("rankings", "documents", "uservisits")
 
-class AMPLabDataGenerator(CompressionMixin, CloudStorageGeneratorMixin):
+
+class AMPLabDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin):
     def __init__(
         self,
         scale_factor: float = 1.0,
@@ -179,11 +188,40 @@ class AMPLabDataGenerator(CompressionMixin, CloudStorageGeneratorMixin):
             False,
         )
 
-        self._write_manifest(table_paths)
+        if not self._native_applies(tables):
+            self._write_manifest(table_paths)
 
         return {table: str(path) for table, path in table_paths.items()}
 
+    def _native_applies(self, tables: list[str] | None) -> bool:
+        return native_generation_applies(self, tables, AMPLAB_TABLES)
+
+    def _generate_native(self, output_dir: Path, tables: list[str] | None) -> dict[str, Path]:
+        return generate_native_benchmark_tables(
+            self,
+            "amplab",
+            output_dir,
+            label="AMPLab",
+            schemas=SCHEMA_TABLES,
+            tables=tables,
+            expected_rows={
+                "rankings": int(self.base_rankings * self.scale_factor),
+                "documents": int(self.base_documents * self.scale_factor),
+                "uservisits": int(self.base_uservisits * self.scale_factor),
+            },
+            entry_metadata={
+                "csv_delimiter": "|",
+                "csv_has_header": False,
+                "csv_null_marker": "",
+                "csv_normalize_booleans": False,
+                "csv_quote": None,
+            },
+        )
+
     def _generate_data_local(self, output_dir: Path, tables: list[str] | None = None) -> dict[str, Path]:
+        if self._native_applies(tables):
+            output_dir.mkdir(parents=True, exist_ok=True)
+            return self._generate_native(output_dir, tables)
 
         if tables is None:
             tables = ["rankings", "uservisits", "documents"]

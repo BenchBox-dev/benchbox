@@ -19,6 +19,21 @@ CREATE TABLE IF NOT EXISTS result_environment (
     link_status      VARCHAR
 );
 
+CREATE TABLE IF NOT EXISTS result_resource_settings (
+    result_id             VARCHAR PRIMARY KEY,
+    thread_limit          VARCHAR,
+    thread_limit_applied  BOOLEAN,
+    thread_limit_note     VARCHAR,
+    memory_limit          VARCHAR,
+    memory_limit_applied  BOOLEAN,
+    memory_limit_note     VARCHAR
+);
+
+CREATE TABLE IF NOT EXISTS result_producer (
+    result_id  VARCHAR PRIMARY KEY,
+    producer   VARCHAR NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS result_phase_durations (
     result_id        VARCHAR NOT NULL,
     phase            VARCHAR NOT NULL,

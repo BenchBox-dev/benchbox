@@ -537,7 +537,9 @@ def evaluate(
             pr_landing.live_check_verdicts(run, repo, head),
             [
                 *pr_landing.hidden_failed_suites(run, repo, BASE_BRANCH, head),
-                *pr_arm.duration_verdict_refusals(run, repo, number, head, "pr-arm-remote"),
+                *pr_arm.with_rerun_step(
+                    pr_arm.duration_verdict_refusals(run, repo, number, head, "pr-arm-remote"), number
+                ),
                 *pr_arm.gate_refusals(run, repo, number, head, "pr-arm-remote"),
             ],
             pr_landing.ruleset_required_contexts(run, repo, BASE_BRANCH),

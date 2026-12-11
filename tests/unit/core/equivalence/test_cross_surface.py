@@ -22,6 +22,7 @@ from benchbox.core.equivalence.cross_surface import (
     _derived_order_violation,
     _final_key_tied_beyond_limit,
     _order_report_lines,
+    _plan_order_violation,
     _report,
     count_executed_cells,
     executed_cell_keys,
@@ -1661,6 +1662,31 @@ def test_derived_order_rejects_subtotals_sorted_by_category():
     violation = _derived_order_violation(_HIERARCHY_SQL, _HIERARCHY_COLUMNS, rows)
     assert violation is not None
     assert violation.startswith("returned row 1 breaks the ORDER BY")
+
+
+_INLINED_ROLLUP_ORDER_SQL = (
+    "SELECT SUM(a) / SUM(b) AS margin, c, d, GROUPING(c) + GROUPING(d) AS level FROM t GROUP BY ROLLUP (c, d) "
+    "ORDER BY GROUPING(c) + GROUPING(d) DESC, CASE WHEN GROUPING(c) + GROUPING(d) = 0 THEN c END"
+)
+_INLINED_ROLLUP_COLUMNS = [("margin", "DOUBLE"), ("c", "VARCHAR"), ("d", "VARCHAR"), ("level", "BIGINT")]
+
+
+def test_derived_order_reads_inlined_projection_expressions_as_output_columns():
+    plan = _derived_order_plan(_INLINED_ROLLUP_ORDER_SQL, lambda: _INLINED_ROLLUP_COLUMNS)
+    rows = [(1.0, None, None, 2), (1.0, "a", None, 1), (1.0, "a", "x", 0), (1.0, "b", "y", 0)]
+
+    assert plan.status.kind == "verified"
+    assert _plan_order_violation(plan, rows) is None
+
+
+def test_derived_order_rejects_a_wrong_order_on_inlined_projection_expressions():
+    plan = _derived_order_plan(_INLINED_ROLLUP_ORDER_SQL, lambda: _INLINED_ROLLUP_COLUMNS)
+    rows = [(1.0, None, None, 2), (1.0, "a", None, 1), (1.0, "a", "x", 0), (1.0, "b", "y", 0)]
+
+    for wrong in ([rows[0], rows[1], rows[3], rows[2]], rows[::-1], [rows[1], rows[0], rows[2], rows[3]]):
+        violation = _plan_order_violation(plan, wrong)
+        assert violation is not None
+        assert violation.startswith("returned row")
 
 
 def test_derived_order_allows_any_order_within_ties():

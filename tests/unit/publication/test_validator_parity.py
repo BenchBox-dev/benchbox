@@ -27,15 +27,6 @@ def _load_parity_module():
     return mod
 
 
-def _mirrored_runtime_paths() -> list[str]:
-    spec = importlib.util.spec_from_file_location("corpus_drift_under_test", REPO_ROOT / "scripts/corpus_drift.py")
-    assert spec and spec.loader
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = mod
-    spec.loader.exec_module(mod)
-    return [path for path in mod.CANARY_PATHSPECS if path.startswith(("benchbox/", "scripts/"))]
-
-
 def test_validator_parity_script_exists() -> None:
     assert SCRIPT.is_file(), "scripts/publication/validator_parity.py must exist (A2 w4)"
 
@@ -158,11 +149,7 @@ def test_parity_executes_real_payloads_in_an_isolated_slim_checkout(tmp_path: Pa
         _git(repo, "commit", "-m", "invalid head payload")
         head = _git(repo, "rev-parse", "HEAD")
 
-    runtime = _mirrored_runtime_paths()
-    for path in runtime:
-        destination = repo / path
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        destination.write_bytes((REPO_ROOT / path).read_bytes())
+    _copy_slim_runtime(repo)
     if case == "missing_runtime":
         (repo / "benchbox/validation/bundle.py").unlink()
     result = subprocess.run(

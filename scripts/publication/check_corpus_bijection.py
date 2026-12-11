@@ -250,7 +250,7 @@ def check(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Check corpus path-to-result-id bijection")
-    parser.add_argument("--accepted-ref", default="origin/published-results", help="Git ref for accepted corpus")
+    parser.add_argument("--accepted-ref", default="origin/develop", help="Git ref for accepted corpus")
     parser.add_argument(
         "--expect-source",
         default=None,

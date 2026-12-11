@@ -49,7 +49,7 @@ def test_datagen_writes_native_output_with_the_default_compression_config(
     assert not list(manifests[0].parent.glob("*.zst")) and not list(manifests[0].parent.glob("*.gz"))
 
 
-def test_explicit_compression_with_native_still_fails_loudly(default_config_home: Path, tmp_path: Path) -> None:
+def test_run_uses_legacy_for_explicit_compression(default_config_home: Path, tmp_path: Path) -> None:
     result = CliRunner().invoke(
         cli,
         [
@@ -64,18 +64,68 @@ def test_explicit_compression_with_native_still_fails_loudly(default_config_home
             "generate",
             "--compression",
             "zstd",
-            "--datagen-backend",
-            "native",
             "--output",
             str(tmp_path / "out"),
             "--non-interactive",
             "--no-progress",
         ],
     )
-    assert result.exit_code != 0
-    output = " ".join(result.output.split())
-    assert "uncompressed delimited files" in output
-    assert "--datagen-backend legacy" in output
+    assert result.exit_code == 0, result.output
+    manifest = next((tmp_path / "out").rglob("_datagen_manifest.json"))
+    metadata = json.loads(manifest.read_text(encoding="utf-8"))
+    assert metadata.get("generator_backend") in (None, "legacy")
+    for entry in metadata["tables"]["lineitem"]["formats"]["tbl"]:
+        with (manifest.parent / entry["path"]).open("rb") as stream:
+            assert stream.read(4) == b"\x28\xb5\x2f\xfd"
+
+
+@pytest.mark.parametrize(
+    ("explicit_native", "disable_env"),
+    [(False, False), (True, False), (True, True)],
+)
+def test_run_routes_explicit_gzip(
+    default_config_home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, explicit_native: bool, disable_env: bool
+) -> None:
+    if disable_env:
+        monkeypatch.setenv("BENCHBOX_NO_COMPRESSION", "1")
+    backend_args = ["--datagen-backend", "native"] if explicit_native else []
+    result = CliRunner().invoke(
+        cli,
+        [
+            "run",
+            "--platform",
+            "duckdb",
+            "--benchmark",
+            "tpch",
+            "--scale",
+            "0.01",
+            "--phases",
+            "generate",
+            "--compression",
+            "gzip",
+            "--non-interactive",
+            "--no-progress",
+            "--output",
+            str(tmp_path / "out"),
+            *backend_args,
+        ],
+    )
+    if explicit_native and not disable_env:
+        assert result.exit_code != 0
+        assert "does not support delimited compression" in result.output
+        assert not list((tmp_path / "out").rglob("*.tbl*"))
+        return
+    assert result.exit_code == 0, result.output
+    manifest = next((tmp_path / "out").rglob("_datagen_manifest.json"))
+    metadata = json.loads(manifest.read_text(encoding="utf-8"))
+    if disable_env:
+        assert metadata["generator_backend"] == "benchbox-datagen"
+        assert metadata["compression"]["enabled"] is False
+        assert (manifest.parent / "nation.tbl").is_file()
+        return
+    assert metadata.get("generator_backend") in (None, "legacy")
+    with (manifest.parent / "nation.tbl.gz").open("rb") as stream:
+        assert stream.read(2) == b"\x1f\x8b"
 
 
 _OFFICIAL_FULL_SPEC_ARGS = {
