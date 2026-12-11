@@ -464,6 +464,8 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
                 manifest.get("generator_backend") == NATIVE_BACKEND_NAME
                 and self.allow_synthetic_fallback
                 and sources == {"synthetic"}
+                and manifest.get("native_seed") == self.seed
+                and set(manifest.get("tables", {})) == set(self._get_active_tables())
             )
         return True
 

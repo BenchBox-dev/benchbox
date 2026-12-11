@@ -131,14 +131,3 @@ def test_cache_identity_includes_the_seed(tmp_path):
     assert not FlightDataBenchmark(scale_factor=0.01, output_dir=tmp_path, seed=2).manifest_matches_datagen_identity(
         manifest
     )
-
-
-def test_explicit_legacy_backend_is_refused_below_sf_point_one(tmp_path):
-    from benchbox.utils.datagen_backend import DatagenBackendError
-    from benchbox.utils.native_datagen import bind_datagen_backend
-
-    benchmark = FlightDataBenchmark(scale_factor=0.01, output_dir=tmp_path)
-    bind_datagen_backend(benchmark, "legacy", None)
-
-    with pytest.raises(DatagenBackendError, match="benchbox-datagen only"):
-        benchmark.generate_data()

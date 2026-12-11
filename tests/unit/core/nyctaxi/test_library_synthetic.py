@@ -117,3 +117,15 @@ def test_python_synthetic_cache_from_the_removed_generator_is_rejected(tmp_path)
             "generator_backend": "benchbox-datagen",
         }
     )
+
+
+def test_synthetic_cache_identity_includes_the_seed_and_the_table_selection(tmp_path, tlc_unreachable):
+    NYCTaxiBenchmark(scale_factor=0.01, output_dir=tmp_path, seed=3, allow_synthetic_fallback=True).generate_data()
+    manifest = load_manifest(tmp_path / MANIFEST_FILENAME)
+
+    def benchmark(**options):
+        return NYCTaxiBenchmark(scale_factor=0.01, output_dir=tmp_path, allow_synthetic_fallback=True, **options)
+
+    assert benchmark(seed=3).manifest_matches_datagen_identity(manifest)
+    assert not benchmark(seed=4).manifest_matches_datagen_identity(manifest)
+    assert not benchmark(seed=3, taxi_types=[TaxiType.YELLOW, TaxiType.FHV]).manifest_matches_datagen_identity(manifest)
