@@ -5,6 +5,7 @@
     "Focused unit tests (-n 0), make comment-policy-check and make pr-preflight pass",
     "PR merged after hosted benchbox-review succeeds on the final head"
   ],
+  "closing_note": "Merged as PR #4998 (merge commit 96ea9611745b4c226a1eb9a2279c32787a3a458d, head 80552d9b63) after the hosted benchbox-review returned SHIP on that head. ClickHouse results now carry the session's changed settings from system.settings at after_configuration and run_start, with discrepancies flagged; joined_subquery_requires_alias, local stream settings and load settings are recorded in the applied ledger as harness entries. Review fixes: discrepancy values are redacted with the same helper as snapshot values (payload and console). Checks: focused unit tests -n 0 (tests/unit/platforms/test_clickhouse_adapter.py -k effective_session, 4 passed), make comment-policy-check 0 violations, make pr-preflight passed (receipt for tree 430c81e7f3, the head tree), CI green apart from the non-required macOS binary-framing job, which was cancelled. The live docker-integration test is in tests/integration/platforms/test_clickhouse_live.py and runs in the existing workflows.",
   "description": "Results cannot explain a ClickHouse version difference today. platform.effective_session_config exists but only Spark implements it (benchbox/platforms/base/adapter.py ~344-351). joined_subquery_requires_alias=0 (query_rewrites.py), local stream session settings (clickhouse_local.py), and load settings (setup.py, base/data_loading.py) are applied but not recorded. The server system_settings capture may call connection.cursor(), which clickhouse_driver.Client does not have [INFERENCE, verify].\n\nChange: implement effective-settings capture for ClickHouse from system.settings WHERE changed, recorded in the local result; record the alias, stream and load settings in the applied ledger as harness entries; fix the server capture path if it is broken. Publication of setting names is out of scope (separate item clickhouse-publish-setting-names-20261211).",
   "sessions": [
     {
@@ -22,6 +23,15 @@
       "generation": "9e41840a07c74d6ab2963feb7819266e",
       "op": "take",
       "op_id": "c8879750ec33987444b8e0c044055ada",
+      "session_id": "7623212358d74d49a99af737d724f4b9"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c6ab59aa209d8643b6744f07",
+      "at": "2026-12-11T17:20:22Z",
+      "client": "omp-coding-agent",
+      "generation": "9e41840a07c74d6ab2963feb7819266e",
+      "op": "finish",
+      "op_id": "c74ea064319819bfbe170b8cb1018198",
       "session_id": "7623212358d74d49a99af737d724f4b9"
     }
   ]
