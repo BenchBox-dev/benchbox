@@ -64706,10 +64706,15 @@
       "title": "Display recorded TPC-DI throughput without assigning an unranked result a rank"
     },
     "tpcdi-explorer-ranking-tests-isolate-evidence-20261211": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-12T13:59:42Z",
+        "generation": "5b156a0cc5b54b22a6cce32518d190d9",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f3b81ba96a07287f8c114f4c"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Explorer TPC-DI ranking tests stop relabelling a DuckDB result's provenance"
     },
     "tpcdi-fact-table-row-caps-20261111": {
