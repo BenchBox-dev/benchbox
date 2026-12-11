@@ -62109,6 +62109,13 @@
       "status": "done",
       "title": "Theseus: a hosted finding posted without a review thread can never be disputed or adjudicated"
     },
+    "theseus-bootstrap-download-retries-transient-5xx-20261211": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Retry transient 5xx and network errors when CI downloads the verified Theseus wheel"
+    },
     "theseus-brief-unmarked-nonnul-font-binary-20261123": {
       "claim": null,
       "needs": [],

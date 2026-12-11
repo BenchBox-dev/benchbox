@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Test: a simulated 503 followed by success installs the verified wheel.",
+    "Test: a persistent 503 fails after bounded retries naming the URL and status; a 404 fails without retry.",
+    "Test: a hash mismatch is refused even after a successful retry."
+  ],
+  "description": "## Problem\n`_project/scripts/theseus_bootstrap.py` `fetch_verified` tries each release URL once (`fetch` with a 30-second timeout) and gives up on any URLError or OSError. On 2026-12-10, CI medium-test shards 1 and 2 for #4951 failed at \"Warm the verified Theseus install\" with `HTTP Error 503: Service Unavailable` for `.../releases/download/v0.3.4/theseus_reviewer-0.3.4-py3-none-any.whl` (run 48583781176). `core` then failed as their reporter. A full CI rerun (`make pr-rerun`) was needed to recover.\n\n## Change\nAdd bounded retry with backoff for HTTP 5xx, 429 and network or timeout errors in the bootstrap download. Never retry a 4xx other than 429. Keep the sha256 verification of every downloaded byte unchanged, and keep the total time inside the warm step's timeout. Reuse an existing backoff pattern in the repository if one fits (for example the transient classification in `scripts/theseus_release_check.py`). The bootstrap runs with `python -I -S`, so it must stay standard-library only.\n\n## Decision gates\n- Retry bounds (attempts, backoff cap) must fit within the warm step's `timeout-minutes` in every workflow that runs it. A larger step timeout is an owner decision.\n- Hash verification is never relaxed or skipped on retry.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`; the primary clone is read-only.\n- Heavy work (test tiers, benchmarks, UAT) only through lock-taking entry points or `make heavy-run`; never set BENCHBOX_SKIP_TEST_LOCK or force heavy admission.\n- Stage explicit paths, never `git add -A`; commit as Joe Harris <joeharris76@gmail.com>, with no agent attribution.\n- Durable text (commits, PR bodies, comments) carries no item ids, session or process labels.\n- No explanatory comments or docstrings (`make comment-policy-check`); a changelog.d fragment only when users can see the change.\n- No gate, ruleset, settings, baseline or waiver change without a recorded owner decision; no stand-in reviews; never bypass a check.\n\n## Verification rubric\nPass:\n- Tests show that 503-then-success downloads and verifies.\n- A persistent 503 fails after the bounded attempts with a message naming the URL and status.\n- 404 fails at once without retry.\n- A wrong hash after a retry is still refused.\n- The bootstrap still runs under `-I -S` (the existing bootstrap tests pass).\n\nFail: unbounded retries, retrying 4xx, skipping verification, or a third-party import.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:9e73ed15d62556cefcc39ce3",
+      "at": "2026-12-11T03:21:33Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "90ad545c661546fdae1ca3ebfaa22a0e",
+      "session_id": "83f4dbc9a3924ba8842596e432df8282"
+    }
+  ]
+}
