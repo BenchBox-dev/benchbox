@@ -31721,6 +31721,15 @@
       "status": "done",
       "title": "Fix ClickHouse read_primitives failures - dialect overrides, expected_failures, and error capture"
     },
+    "clickhouse-remove-speed-and-stale-overrides-20261211": {
+      "claim": null,
+      "needs": [
+        "clickhouse-defaults-measure-20261211"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Remove the ClickHouse speed pin and stale join overrides from the harness"
+    },
     "clickhouse-sample-stddev-null-semantics-20261209": {
       "claim": null,
       "needs": [],
