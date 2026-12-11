@@ -30,7 +30,11 @@ def _result(
         {"id": query, "stream": stream, "iter": 1, "run_type": "measurement", "rows": count, "status": "SUCCESS"}
         for query, count in queries.items()
     ]
-    return {"benchmark": {"id": benchmark}, "queries": [*rows, *(extra or [])]}
+    return {
+        "benchmark": {"id": benchmark, "scale_factor": 10},
+        "platform": {"name": "duckdb"},
+        "queries": [*rows, *(extra or [])],
+    }
 
 
 def _write(path: Path, payload: dict[str, Any]) -> Path:
@@ -203,3 +207,19 @@ def test_main_writes_the_qualification_file_the_analyzer_loads(
     assert status == 0
     assert written["probe"]["benchbox_commit"] == COMMIT
     assert output.read_text(encoding="utf-8").endswith("}\n")
+
+
+def test_a_reference_that_is_not_a_duckdb_result_at_the_spec_scale_is_refused(
+    tmp_path: Path, clean_checkout: None
+) -> None:
+    statuses = assembler.read_gate_statuses(_gate_file(tmp_path))
+    tpch, tpcds = _results(tmp_path)
+    payload = _result("tpch", {"1": 4, "2": 5}, stream=0)
+
+    _write(tpch, {**payload, "platform": {"name": "polars-df"}})
+    with pytest.raises(ValueError, match="not a duckdb result"):
+        assembler.assemble(SPEC, statuses, [tpch, tpcds], repo_root=tmp_path)
+
+    _write(tpch, {**payload, "benchmark": {"id": "tpch", "scale_factor": 1}})
+    with pytest.raises(ValueError, match="scale factor 1"):
+        assembler.assemble(SPEC, statuses, [tpch, tpcds], repo_root=tmp_path)

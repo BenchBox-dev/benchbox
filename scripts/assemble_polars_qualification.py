@@ -24,6 +24,7 @@ PROBE_METHOD = (
     "execution engine, at each gate's own scale factor, with the expression backend only except ClickBench, "
     "which uses the gate's default backends. A row is clean when the gate exits 0."
 )
+REFERENCE_PLATFORM = "duckdb"
 TPCDS_DIVERGENT_QUERY = "41"
 TPCDS_DIVERGENT_OBSERVED_ROWS = 10
 
@@ -64,11 +65,16 @@ def eligibility(spec: MatrixSpec, statuses: dict[GateKey, int]) -> list[dict[str
     ]
 
 
-def reference_row_counts(payload: dict[str, Any], path: Path) -> tuple[str, dict[str, int]]:
+def reference_row_counts(payload: dict[str, Any], path: Path, scale: float) -> tuple[str, dict[str, int]]:
     benchmark = payload.get("benchmark") if isinstance(payload.get("benchmark"), dict) else {}
+    platform = payload.get("platform") if isinstance(payload.get("platform"), dict) else {}
     benchmark_id = benchmark.get("id")
     if not isinstance(benchmark_id, str):
         raise ValueError(f"{path} does not name its benchmark")
+    if str(platform.get("name", "")).lower() != REFERENCE_PLATFORM:
+        raise ValueError(f"{path} is a {platform.get('name')} result, not a {REFERENCE_PLATFORM} result")
+    if benchmark.get("scale_factor") != scale:
+        raise ValueError(f"{path} ran at scale factor {benchmark.get('scale_factor')}, expected {scale}")
     measured = [
         query
         for query in payload.get("queries", ())
@@ -94,9 +100,11 @@ def reference_row_counts(payload: dict[str, Any], path: Path) -> tuple[str, dict
 def reference_section(spec: MatrixSpec, result_paths: list[Path]) -> dict[str, dict[str, int]]:
     row_counts: dict[str, dict[str, int]] = {}
     for path in result_paths:
-        benchmark_id, counts = reference_row_counts(json.loads(path.read_text(encoding="utf-8")), path)
-        if benchmark_id not in spec.benchmark_ids:
-            raise ValueError(f"{path} is a {benchmark_id} result, which is not in the {spec.key} spec")
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        named = payload.get("benchmark", {}).get("id")
+        if named not in spec.benchmark_ids:
+            raise ValueError(f"{path} is a {named} result, which is not in the {spec.key} spec")
+        benchmark_id, counts = reference_row_counts(payload, path, spec.scales[named])
         if benchmark_id in row_counts:
             raise ValueError(f"more than one result file for {benchmark_id}")
         row_counts[benchmark_id] = counts
