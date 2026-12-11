@@ -386,6 +386,7 @@ def generate_native_benchmark_tables(
         compression=resolve_compression_metadata(generator),
         extra_metadata={
             "row_counts_source": "measured",
+            **({"native_table_selection": selected} if selected is not None else {}),
             **({"native_options": dict(options)} if options else {}),
             **({"native_seed": seed} if seed is not None else {}),
             **(

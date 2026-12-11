@@ -176,8 +176,10 @@ def test_partial_table_selection_generates_only_those_tables_natively(
     assert manifest["generator_backend"] == NATIVE_BACKEND_NAME
     assert set(manifest["tables"]) == set(tables)
     assert resolve_bound_backend(subset).is_native
+    assert not _runner_accepts_cached_data(subset, benchmark_name)
     full = cls(scale_factor=0.01, output_dir=tmp_path / "full", **kwargs)
     full_paths = full.generate_data()
+    assert _runner_accepts_cached_data(full, benchmark_name)
     for table in tables:
         assert _digest(Path(generated[table])) == _digest(Path(full_paths[table]))
 
