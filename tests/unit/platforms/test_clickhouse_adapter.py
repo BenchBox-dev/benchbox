@@ -1269,6 +1269,12 @@ class TestClickHouseWorkloadCoverage:
         assert result["error_type"] == "RuntimeError"
 
 
+_SESSION_CAP_MODES = [
+    "server",
+    pytest.param("local", marks=pytest.mark.skipif(not CHDB_AVAILABLE, reason=CHDB_SKIP_REASON)),
+]
+
+
 class TestClickHouseSessionCapOptions:
     @pytest.mark.parametrize("platform", ["clickhouse-server", "clickhouse-local"])
     def test_platform_options_accepted_and_typed(self, platform):
@@ -1283,7 +1289,7 @@ class TestClickHouseSessionCapOptions:
             "max_execution_time": 120,
         }
 
-    @pytest.mark.parametrize("mode", ["server", "local"])
+    @pytest.mark.parametrize("mode", _SESSION_CAP_MODES)
     def test_options_reach_session_settings(self, mode):
         adapter = ClickHouseAdapter.from_config(
             {
@@ -1303,7 +1309,7 @@ class TestClickHouseSessionCapOptions:
         assert "SET max_execution_time = 120" in statements
         assert f"SET max_memory_usage = {4 * 1024**3}" in statements
 
-    @pytest.mark.parametrize("mode", ["server", "local"])
+    @pytest.mark.parametrize("mode", _SESSION_CAP_MODES)
     def test_defaults_do_not_set_threads(self, mode):
         adapter = ClickHouseAdapter.from_config(
             {"_deployment_selector": mode, "strict_validation": False, "disable_result_cache": False}
