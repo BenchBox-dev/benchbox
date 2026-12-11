@@ -1113,8 +1113,10 @@ sound, and it does not apply to an inline brief or to a verdict that does not sh
   Two cases leave changed files unread, and their attestations differ. Generated baseline
   data (`evidence.derived_paths`, below) is rebuilt byte for byte from verified source
   runs. Added seed bundles and plans (`evidence.validated_additions`, `results-seed-bundles`)
-  are matched byte for byte with the scheduled producer run's artifacts by the required
-  `results-data` job; their numbers are not reproduced.
+  are attested by the required `results-data` job: each bundle must record its producer, and a
+  bundle claiming `ci` is matched byte for byte with the artifacts of a `seed-corpus.yml` run on
+  `develop`, while a `manual` bundle is attested by the structural validators alone; their
+  numbers are not reproduced.
   `evidence.derived_paths` names the fast-tier baseline data (`tests/fixtures/fast_tier_baseline/`
   `manifest.json` and `tests-NN.json`), its `SUMMARY.md`, and the CI job
   `Reproduce the fast-tier duration baseline`, which rebuilds the data and the summary byte for byte
