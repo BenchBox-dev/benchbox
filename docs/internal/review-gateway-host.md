@@ -191,7 +191,14 @@ named steps (`--only`).
 
 - **Reviewer models changed** in `.github/review-omp-config.yml`: after the
   change merges, run `gateway` again so every client is allowed the new
-  models.
+  models. Until you do, `check` reports as degraded that `clients.json`
+  grants other models than `gateway` would write now. Every client is granted
+  BenchBox develop's models, and the gateway can serve only models its pinned
+  omp knows, so add a model here first (after any omp pin bump it needs) and
+  run `gateway`; a removal can land in any repository first. Theseus,
+  benchbox-datagen and benchbox-sqlglot keep their own copy of this file:
+  update all four in the same session, and each repository's own omp pin must
+  list every model its copy names.
 - **Rotate the client token:** `rm ~/.omp/review-gateway/client.token`, then
   run `gateway` and `secrets`. The old token stops working within 10 seconds.
 - **Rotate the broker token:** `<pinned omp> auth-broker token --regenerate >/dev/null`,
@@ -374,6 +381,14 @@ in front of the gateway to add limits.
   The script writes one `clients.json` entry per token file, and the gateway
   loads it within 10 seconds without a restart. Hand the token to its caller
   through that caller's own secret store, never through a log or a chat.
+- **Add a consumer repository:** give it its own client, never `client.token`,
+  so rotating or revoking `review-ci` leaves it working. Create
+  `<name>-client.token` as above, run `gateway`, then set it as that
+  repository's `REVIEW_GATEWAY_TOKEN`: with `theseus infra seed` and
+  `theseus infra setup --apply --only REVIEW_GATEWAY_TOKEN` when its
+  `.github/review.yml` has an `infra` section, otherwise with
+  `gh secret set REVIEW_GATEWAY_TOKEN --env <environment> --repo <repository>`.
+  benchbox-datagen uses `review-datagen` and benchbox-sqlglot `review-sqlglot`.
 - **Rotate a client:** replace its token file with a new one as above, run
   `gateway`, then update the caller's copy. The old token stops working within
   10 seconds. Other clients are unaffected.
