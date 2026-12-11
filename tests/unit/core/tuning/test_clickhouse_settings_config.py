@@ -45,6 +45,9 @@ def test_the_maps_change_the_configuration_hash():
         {"clickhouse_query_settings": {"tpch": ["21"]}},
         {"clickhouse_query_settings": {"tpch": {"21": {"join_algorithm": {"a": 1}}}}},
         {"clickhouse_query_settings": {"tpch": {"21": {}, "Q21": {}}}},
+        {"clickhouse_settings": {"use_query_cache": 1}},
+        {"clickhouse_query_settings": {"tpch": {"3": {"enable_reads_from_query_cache": 1}}}},
+        {"clickhouse_query_settings": {"tpch": {"3": {"enable_writes_to_query_cache": 1}}}},
     ],
 )
 def test_invalid_maps_are_rejected(raw):
