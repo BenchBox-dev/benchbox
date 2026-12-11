@@ -1,6 +1,6 @@
 {
   "schema_version": "2.5",
-  "generated_at": "2026-12-11T13:03:10.311513+00:00",
+  "generated_at": "2026-12-11T23:57:52.896967+00:00",
   "bundles": [
     {
       "file": "amplab_sf01_bigquery_sql_20260920_000055_35490af7.json",
@@ -5411,6 +5411,22 @@
       "bundle_sha256": "1740c2fb37a24a6825b47c597ba186aecd14284e3c6006fd880d9a8da852d1f6"
     },
     {
+      "file": "tpcdi/duckdb/sf5/tpcdi_sf5_duckdb_sql_20261211_233925_61bf6198.json",
+      "benchmark": "tpcdi",
+      "benchmark_name": "TPC-DI",
+      "platform": "DuckDB",
+      "comparison_version": "2.0.1",
+      "version_is_release": true,
+      "scale_factor": 5.0,
+      "phase": "power",
+      "timestamp": "2026-12-11T23:39:25.843152",
+      "query_count": 3,
+      "trust_label": "maintainer-run",
+      "producer": "ci",
+      "funding": "unspecified",
+      "bundle_sha256": "0ce062880b6fe17df402c58e64dbb9c44fff64bb7d4816301184ce03a81432be"
+    },
+    {
       "file": "tpcds_sf01_bigquery_sql_20260920_015238_a9f40f37.json",
       "benchmark": "tpcds",
       "benchmark_name": "TPC-DS",
@@ -10366,7 +10382,7 @@
     ]
   },
   "summary": {
-    "total_bundles": 618,
+    "total_bundles": 619,
     "by_benchmark": {
       "amplab": 25,
       "clickbench": 64,
@@ -10379,7 +10395,7 @@
       "nyctaxi": 21,
       "read_primitives": 26,
       "ssb": 93,
-      "tpcdi": 2,
+      "tpcdi": 3,
       "tpcds": 41,
       "tpcds_obt": 30,
       "tpch": 125,
@@ -10397,7 +10413,7 @@
       "ClickHouse Server": 1,
       "DataFusion": 79,
       "Databricks": 47,
-      "DuckDB": 104,
+      "DuckDB": 105,
       "DuckLake": 1,
       "LakeSail": 5,
       "Pandas": 17,
@@ -10410,17 +10426,18 @@
       "Trino": 2
     },
     "by_trust_label": {
-      "maintainer-run": 618
+      "maintainer-run": 619
     },
     "by_producer": {
+      "ci": 1,
       "not_recorded": 618
     },
     "by_funding": {
-      "unspecified": 618
+      "unspecified": 619
     },
     "by_phase": {
       "combined": 6,
-      "power": 609,
+      "power": 610,
       "throughput": 3
     }
   }
