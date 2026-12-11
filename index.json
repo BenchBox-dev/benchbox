@@ -19408,7 +19408,7 @@
       "final_pr_history": [],
       "integrated_members": {},
       "integration_branch": "feat/tpcdi-platforms-1",
-      "integration_head": "392112b55ec1ed75c5d48f81a7732760c83ca96f",
+      "integration_head": "1ea77af8489ea9dce70935b9c4ac92cd71691c42",
       "integration_log": [
         {
           "at": "2026-12-05T19:29:26Z",
@@ -20640,6 +20640,16 @@
           "op_id": "dd01e082cc114166aae5f26a75a02b2a",
           "previous_head": "ff7830a8c375771ef762175bd9fdc3e1dadef8cb",
           "seq": 2
+        },
+        {
+          "at": "2026-12-11T07:27:41Z",
+          "changed_files": [],
+          "head": "1ea77af8489ea9dce70935b9c4ac92cd71691c42",
+          "kind": "fix",
+          "op_id": "9adac250621d4ecca2f389f20bfdd8ee",
+          "previous_head": "392112b55ec1ed75c5d48f81a7732760c83ca96f",
+          "requires_acceptance": [],
+          "seq": 3
         }
       ],
       "integration_worktree": "/Users/joe/Developer/worktrees/BenchBox.wt-tpcdi-platforms-1",
