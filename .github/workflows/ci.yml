@@ -178,9 +178,9 @@ jobs:
           live="$RUNNER_TEMP/corpus-live-paths.txt"
           deleted="$RUNNER_TEMP/corpus-deleted-paths.txt"
           added="$RUNNER_TEMP/corpus-added-paths.txt"
-          git diff --no-renames --name-only --diff-filter=d "$BASE_SHA...HEAD" -- results-data/bundles > "$live"
-          git diff --no-renames --name-only --diff-filter=D "$BASE_SHA...HEAD" -- results-data/bundles > "$deleted"
-          git diff --no-renames --name-only --diff-filter=A "$BASE_SHA...HEAD" -- results-data/bundles > "$added"
+          git diff --no-renames --name-only -z --diff-filter=d "$BASE_SHA...HEAD" -- results-data/bundles | tr '\0' '\n' > "$live"
+          git diff --no-renames --name-only -z --diff-filter=D "$BASE_SHA...HEAD" -- results-data/bundles | tr '\0' '\n' > "$deleted"
+          git diff --no-renames --name-only -z --diff-filter=A "$BASE_SHA...HEAD" -- results-data/bundles | tr '\0' '\n' > "$added"
           uv run -- python scripts/validate_submission.py --corpus-changed-paths "$live" --deleted-corpus-paths "$deleted" --added-corpus-paths "$added"
       - name: Corpus, submission, and explorer-pipeline contract tests
         id: results-tests
