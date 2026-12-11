@@ -146,20 +146,24 @@ class SortedParquetWriter:
         )
         group_count = -(-rows // group_rows)
         compression = {"snappy": "SNAPPY", "gzip": "GZIP", "zstd": "ZSTD", "none": None}.get(self.config.compression)
-        with (
-            tempfile.TemporaryDirectory(prefix=f".{output_path.stem}-", dir=output_path.parent) as scratch,
-            pq.ParquetWriter(
-                output_path, schema, compression=compression, use_dictionary=True, write_statistics=True
-            ) as writer,
-        ):
-            for first in range(0, group_count, _MAX_OPEN_GROUP_FILES):
-                span = range(first, min(first + _MAX_OPEN_GROUP_FILES, group_count))
-                self._scatter_groups(parquet, destinations, group_rows, span, Path(scratch))
-                for group in span:
-                    piece = self._read_group(Path(scratch) / f"{group}.arrow")
-                    writer.write_table(piece.cast(schema), row_group_size=group_rows)
-            if group_count == 0:
-                writer.write_table(parquet.schema_arrow.empty_table().cast(schema))
+        try:
+            with (
+                tempfile.TemporaryDirectory(prefix=f".{output_path.stem}-", dir=output_path.parent) as scratch,
+                pq.ParquetWriter(
+                    output_path, schema, compression=compression, use_dictionary=True, write_statistics=True
+                ) as writer,
+            ):
+                for first in range(0, group_count, _MAX_OPEN_GROUP_FILES):
+                    span = range(first, min(first + _MAX_OPEN_GROUP_FILES, group_count))
+                    self._scatter_groups(parquet, destinations, group_rows, span, Path(scratch))
+                    for group in span:
+                        piece = self._read_group(Path(scratch) / f"{group}.arrow")
+                        writer.write_table(piece.cast(schema), row_group_size=group_rows)
+                if group_count == 0:
+                    writer.write_table(parquet.schema_arrow.empty_table().cast(schema))
+        except BaseException:
+            output_path.unlink(missing_ok=True)
+            raise
         return rows
 
     def _target_schema(self, table_name: str, source: pa.Schema) -> pa.Schema:

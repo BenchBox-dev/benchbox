@@ -75,7 +75,7 @@ def test_scratch_files_are_removed_when_reordering_fails(tmp_path: Path) -> None
     writer = SortedParquetWriter(config)
     with pytest.raises(TypeError):
         writer.write_sorted_from_parquet("t", _source(tmp_path), tmp_path / "out")
-    assert not [path for path in (tmp_path / "out").iterdir() if path.name != "t.parquet"]
+    assert list((tmp_path / "out").iterdir()) == []
 
 
 def test_scratch_files_are_removed_when_interrupted_mid_write(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -90,7 +90,7 @@ def test_scratch_files_are_removed_when_interrupted_mid_write(tmp_path: Path, mo
     monkeypatch.setattr(writer, "_read_group", interrupt)
     with pytest.raises(KeyboardInterrupt):
         writer.write_sorted_from_parquet("t", _source(tmp_path), tmp_path / "out")
-    assert not [path for path in (tmp_path / "out").iterdir() if path.name != "t.parquet"]
+    assert list((tmp_path / "out").iterdir()) == []
 
 
 def test_a_single_row_group_layout_keeps_the_in_memory_size_guard(
