@@ -826,16 +826,20 @@ names the PR, head, finding and decision in the current request, after an
 with no preceding `Owner instruction` comment. `review-gate` never parses
 findings.
 
-The same owner comment also settles an open finding carried as a claimed prior from
-the local findings record (its title begins `(claimed `), with no escalation needed:
-`WITHDRAW` removes it from the open set and `MAINTAIN` keeps it open. The ruling needs
-the head's latest review to be SHIP WITH FIXES, the finding to be open on it, and the
-finding to be either escalated or claimed; reviewer-written titles that begin
-`(claimed ` are rewritten so a reviewer cannot make a finding look claimed. The local
-record's claims still never close a finding or count as a strike. A comment starting
-`Review adjudication:` that cannot apply (not from an attester, edited, malformed,
-unknown or already closed id, or a finding that is neither escalated nor claimed) changes
-nothing, and the gate's blocked message names the reason and the comment (for example
+From Theseus 0.3.7, `WITHDRAW` needs no escalation: the same owner comment withdraws any
+finding that is open on the head's latest review, escalated or not, when that review is
+SHIP WITH FIXES and its head is still the PR head. This includes a first-round finding,
+so the rule above that an agent posts an adjudication only when the owner names the PR,
+head, finding and decision in the current request is the only thing that stops an agent
+under the owner account from clearing one, and the merge digest is how such a ruling is
+audited. `MAINTAIN` is unchanged: it needs a finding that is escalated or carried as a
+claimed prior from the local findings record (its title begins `(claimed `), and keeps
+it open. Reviewer-written titles that begin `(claimed ` are rewritten so a reviewer
+cannot make a finding look claimed. The local record's claims still never close a
+finding or count as a strike. A comment starting `Review adjudication:` that cannot
+apply (not from an attester, edited, malformed, unknown or already closed id, or a
+`MAINTAIN` of a finding that is neither escalated nor claimed) changes nothing, and the
+gate's blocked message names the reason and the comment (for example
 `Blocked · owner adjudication ignored · D9 is not an open finding on this head
 (joeharris76: 'WITHDRAW D9 - ...')`) instead of dropping it silently; a ruling aimed at
 another head is reported only in the verdict plan summary.
@@ -1486,10 +1490,11 @@ and posts nothing to GitHub.
   the findings may answer (the chain is pinned to it, and a different answering
   reviewer is refused). A finding still open after the second re-review is
   escalated. A local owner adjudication is `ADJUDICATE='WITHDRAW|MAINTAIN D<n> -
-  <instruction>'` on the same invocation; it needs an escalated finding, records
-  the instruction text in the finding and in the CI-shaped record, and removes a
-  withdrawn finding from the open set. Agents pass it only when the owner names
-  the head, the finding and the decision in the current request.
+  <instruction>'` on the same invocation; a `WITHDRAW` needs only a finding open on
+  that review and a `MAINTAIN` an escalated one. It records the instruction text in
+  the finding and in the CI-shaped record, and removes a withdrawn finding from the
+  open set. Agents pass it only when the owner names the head, the finding and the
+  decision in the current request.
 - **Findings record in the PR body.** `pr-open` writes the record of the reviewed
   patch as one hidden `<!-- review-local-record: v1 ... -->` marker at the end of
   the PR body (`scripts/pr_open_rest.py --record-file`), replacing any earlier
@@ -1509,8 +1514,8 @@ and posts nothing to GitHub.
   DO NOT SHIP alone, the record carries no strike data, and the
   CI id counter starts above the claimed ids, so a forged or edited record can only
   create work. A local adjudication does not clear a finding in CI; only the owner's
-  `Review adjudication:` comment on the PR does, and it applies to a claimed prior
-  without escalation (see the escalation section).
+  `Review adjudication:` comment on the PR does (see the escalation section for which
+  findings each ruling applies to).
 - **Pinned head.** `pr-open` records `HEAD` before the review and passes it as
   `--head`. It pushes exactly that commit (`git push origin <reviewed>:refs/heads/<branch>`)
   and arms that commit, even when the branch ref moved while the review ran; the
