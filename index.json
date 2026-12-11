@@ -58566,10 +58566,15 @@
       "title": "Observe site-inputs.yml queue: max with two runs completing out of order"
     },
     "site-inputs-runs-queue-serially-without-superseding-20261210": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-12T13:28:23Z",
+        "generation": "97eb0b5fe0964c03b93f2db9d5b941b4",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:da35d91393835ee53593cae9"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Stop superseded site-inputs runs from delaying the newest deploy"
     },
     "site-landing-cards-from-bundle-20261017": {
