@@ -31705,6 +31705,15 @@
       "status": "done",
       "title": "Record ClickHouse key-derived ORDER BY as evidence for the primary-key intent"
     },
+    "clickhouse-publish-setting-names-20261211": {
+      "claim": null,
+      "needs": [
+        "clickhouse-record-effective-settings-20261211"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Keep ClickHouse setting names in published results"
+    },
     "clickhouse-q21-hash-join-override-retirement-20261203": {
       "claim": null,
       "needs": [
