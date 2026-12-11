@@ -18,7 +18,6 @@ from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
     generate_native_benchmark_tables,
-    native_generation_applies,
 )
 
 if TYPE_CHECKING:
@@ -82,13 +81,10 @@ class H2ODataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionM
             lambda output_dir: self._generate_data_local(output_dir, tables),
             False,
         )
-        if not self._native_applies(tables):
+        if not self.uses_native_datagen:
             self._write_manifest(table_paths)
 
         return {table: str(path) for table, path in table_paths.items()}
-
-    def _native_applies(self, tables: list[str] | None) -> bool:
-        return native_generation_applies(self, tables, H2ODB_TABLES)
 
     def _generate_native(self, output_dir: Path, tables: list[str] | None) -> dict[str, Path]:
         return generate_native_benchmark_tables(
@@ -103,7 +99,7 @@ class H2ODataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionM
 
     def _generate_data_local(self, output_dir: Path, tables: list[str] | None = None) -> dict[str, str]:
 
-        if self._native_applies(tables):
+        if self.uses_native_datagen:
             output_dir.mkdir(parents=True, exist_ok=True)
             return {table: str(path) for table, path in self._generate_native(output_dir, tables).items()}
 

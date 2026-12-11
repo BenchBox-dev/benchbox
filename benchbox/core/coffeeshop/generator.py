@@ -24,7 +24,6 @@ from benchbox.utils.datagen_manifest import DataGenerationManifest, resolve_comp
 from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
     generate_native_benchmark_tables,
-    native_generation_applies,
 )
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 
@@ -154,12 +153,9 @@ class CoffeeShopDataGenerator(
         else:
             table_paths = local_generator(self.output_dir)
 
-        if not self._native_applies(tables):
+        if not self.uses_native_datagen:
             self._write_manifest(table_paths)
         return {name: str(path) for name, path in table_paths.items()}
-
-    def _native_applies(self, tables: list[str] | None) -> bool:
-        return native_generation_applies(self, tables, COFFEESHOP_TABLES)
 
     def _expected_native_rows(self) -> dict[str, int]:
         lines_per_period = self._order_line_sequence
@@ -185,7 +181,7 @@ class CoffeeShopDataGenerator(
     def _generate_data_local(self, output_dir: Path, tables: list[str] | None) -> dict[str, Path]:
         output_dir.mkdir(parents=True, exist_ok=True)
 
-        if self._native_applies(tables):
+        if self.uses_native_datagen:
             return self._generate_native(output_dir, tables)
 
         requested = {"dim_locations", "dim_products", "order_lines"} if tables is None else set(tables)

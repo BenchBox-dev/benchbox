@@ -18,7 +18,6 @@ from benchbox.utils.datagen_backend import resolve_datagen_backend
 from benchbox.utils.native_datagen import (
     bind_datagen_backend,
     bind_default_datagen_backend,
-    settle_default_datagen_binding,
 )
 
 if TYPE_CHECKING:
@@ -55,11 +54,6 @@ class H2OBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, DataGenerati
         if datagen_backend is not None:
             selection = resolve_datagen_backend("h2odb", datagen_backend, scale_factor=scale_factor)
             bind_datagen_backend(self, selection.backend, selection.backend_version)
-
-    def generate_data(self, tables: Optional[list[str]] = None, output_format: str = "csv") -> dict[str, Any]:
-        generated = super().generate_data(tables, output_format)
-        settle_default_datagen_binding(self, self.data_generator, generated, TABLES)
-        return generated
 
     def _get_table_schema(self) -> dict[str, dict]:
 

@@ -22,7 +22,6 @@ from benchbox.utils.datagen_backend import NATIVE_MAX_VECTOR_DIMENSIONS, Datagen
 from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
     generate_native_benchmark_tables,
-    native_generation_applies,
     write_native_tables,
 )
 
@@ -95,12 +94,9 @@ class VectorSearchDataGenerator(
             lambda output_dir: self._generate_local(output_dir, tables),
             False,
         )
-        if not self._native_applies(tables):
+        if not self.uses_native_datagen:
             self._write_manifest(table_paths)
         return {t: str(p) for t, p in table_paths.items()}
-
-    def _native_applies(self, tables: list[str] | None) -> bool:
-        return native_generation_applies(self, tables, VECTOR_SEARCH_TABLES)
 
     def require_native_compatible_options(self) -> None:
         if self.dimensions > NATIVE_MAX_VECTOR_DIMENSIONS:
@@ -118,6 +114,7 @@ class VectorSearchDataGenerator(
                 Path(library_dir),
                 table_format="parquet",
                 options={"dimensions": self.dimensions},
+                tables=list(generation.files),
             )
             self._library_tables = {table: pq.read_table(file.path) for table, file in library.files.items()}
             try:
@@ -155,7 +152,7 @@ class VectorSearchDataGenerator(
         output_dir: Path,
         tables: list[str] | None = None,
     ) -> dict[str, str]:
-        if self._native_applies(tables):
+        if self.uses_native_datagen:
             output_dir.mkdir(parents=True, exist_ok=True)
             return {table: str(path) for table, path in self._generate_native(output_dir, tables).items()}
 

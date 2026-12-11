@@ -17,7 +17,6 @@ from benchbox.core.ssb.queries import SSBQueryManager
 from benchbox.core.ssb.schema import TABLES, get_all_create_table_sql
 from benchbox.core.utils.tuning import extract_constraint_flags
 from benchbox.utils.clock import elapsed_seconds, mono_time
-from benchbox.utils.datagen_backend import BoundDatagenBackend, resolve_bound_backend
 from benchbox.utils.native_datagen import bind_default_datagen_backend
 
 if TYPE_CHECKING:
@@ -61,13 +60,6 @@ class SSBBenchmark(
 
         self.tables = {}
         bind_default_datagen_backend(self, "ssb")
-
-    def generate_data(self, tables: Optional[list[str]] = None, output_format: str = "csv") -> dict[str, Any]:
-        generated = super().generate_data(tables, output_format)
-        requested = resolve_bound_backend(self.data_generator)
-        if requested.is_default:
-            self.datagen_binding = requested if len(generated) == len(TABLES) else BoundDatagenBackend("legacy")
-        return generated
 
     def _get_table_schema(self) -> dict[str, dict]:
 
