@@ -52376,6 +52376,13 @@
       "status": "dropped",
       "title": "Decouple site publication from the develop merge queue and trigger it on release"
     },
+    "publication-contract-names-develop-as-accepted-corpus-20261211": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Publication contract and threat model still name published-results as the corpus acceptance authority"
+    },
     "publication-ledger-reproducible-inputs": {
       "claim": null,
       "needs": [
