@@ -58453,7 +58453,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "dropped",
       "title": "Investigate why astro check fails in the website on a read-model-24 worktree"
     },
     "site-browser-acceptance-ci-20261017": {
