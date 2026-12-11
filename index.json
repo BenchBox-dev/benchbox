@@ -57782,15 +57782,10 @@
       "title": "Decide how an owner-submitted seed bundle proves its provenance to the seed-addition guard"
     },
     "seed-review-rerun-on-results-data-success-20261210": {
-      "claim": {
-        "expires_at": "2026-12-12T07:55:24Z",
-        "generation": "18571b6299124de8b533b2ebd99056a5",
-        "renewals": 3,
-        "worker": "SeedRerunAndLayout"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Re-run the data PR review when results-data succeeds, not when the seed verifier finishes"
     },
     "seed-scoped-review-verdict-ignores-attesting-check-20261210": {
