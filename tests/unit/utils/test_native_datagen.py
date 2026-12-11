@@ -533,8 +533,8 @@ def test_tpcds_parity_test_scales_equal_the_verified_byte_identical_set() -> Non
     from benchbox.utils.datagen_version import VERIFIED_BYTE_IDENTICAL_BACKENDS
     from tests.native_parity_scales import TPCDS_PARITY_SCALES, TPCH_PARITY_SCALES
 
-    assert set(TPCDS_PARITY_SCALES) == VERIFIED_BYTE_IDENTICAL_BACKENDS[("tpcds", "0.4.1")]
-    assert set(TPCH_PARITY_SCALES) == VERIFIED_BYTE_IDENTICAL_BACKENDS[("tpch", "0.4.1")]
+    assert set(TPCDS_PARITY_SCALES) == VERIFIED_BYTE_IDENTICAL_BACKENDS[("tpcds", "0.4.2")]
+    assert set(TPCH_PARITY_SCALES) == VERIFIED_BYTE_IDENTICAL_BACKENDS[("tpch", "0.4.2")]
 
 
 def test_ci_parity_jobs_cover_the_verified_scales() -> None:

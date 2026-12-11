@@ -27,7 +27,7 @@ else:
 
 pytestmark = [pytest.mark.integration, pytest.mark.slow, pytest.mark.data_generation]
 
-DATAGEN_RELEASE = "0.4.1"
+DATAGEN_RELEASE = "0.4.2"
 H2ODB_ROWS = {0.01: 100_000, 0.1: 1_000_000, 1.0: 10_000_000, 10.0: 100_000_000}
 VECTOR_ROWS = {0.01: 10_000, 0.1: 100_000, 1.0: 1_000_000, 10.0: 10_000_000}
 EXTENSIONS = {

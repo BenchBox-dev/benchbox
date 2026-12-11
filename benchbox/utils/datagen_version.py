@@ -32,11 +32,17 @@ VERIFIED_BYTE_IDENTICAL_BACKENDS: Mapping[tuple[str, str], frozenset[float]] = M
         ("tpcds", "0.4.0"): frozenset({0.009, 0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 10.0}),
         ("tpch", "0.4.1"): frozenset({0.01, 0.1, 1.0, 10.0}),
         ("tpcds", "0.4.1"): frozenset({0.009, 0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 10.0}),
+        ("tpch", "0.4.2"): frozenset({0.01, 0.1, 1.0, 10.0}),
+        ("tpcds", "0.4.2"): frozenset({0.009, 0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 10.0}),
     }
 )
 
 VERIFIED_OBT_OUTPUT_SCALES: Mapping[str, frozenset[float]] = MappingProxyType(
-    {"0.4.0": frozenset({0.01, 1.0, 10.0}), "0.4.1": frozenset({0.01, 1.0, 10.0})}
+    {
+        "0.4.0": frozenset({0.01, 1.0, 10.0}),
+        "0.4.1": frozenset({0.01, 1.0, 10.0}),
+        "0.4.2": frozenset({0.01, 1.0, 10.0}),
+    }
 )
 
 BYTE_IDENTICAL_SOURCE_BENCHMARKS: Mapping[str, str] = MappingProxyType(
@@ -50,7 +56,7 @@ BYTE_IDENTICAL_SOURCE_BENCHMARKS: Mapping[str, str] = MappingProxyType(
     }
 )
 
-VERIFIED_QUERY_GENERATOR_VERSIONS: frozenset[str] = frozenset({"0.1.0", "0.3.0", "0.4.0", "0.4.1"})
+VERIFIED_QUERY_GENERATOR_VERSIONS: frozenset[str] = frozenset({"0.1.0", "0.3.0", "0.4.0", "0.4.1", "0.4.2"})
 
 PARQUET_WRITER = "benchbox-pyarrow-streaming-v2"
 PARTITIONED_PARQUET_WRITER = "benchbox-pyarrow-partitioned-v2"
