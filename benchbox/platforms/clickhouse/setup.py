@@ -27,7 +27,7 @@ class ClickHouseSetupMixin:
 
         self.max_memory_usage = config.get("max_memory_usage", "8GB")
         self.max_execution_time = config.get("max_execution_time", 300)
-        self.max_threads = config.get("max_threads", 8)
+        self.max_threads = config.get("max_threads")
         insert_block_size = config.get("insert_block_size", 65536)
         if isinstance(insert_block_size, bool) or not isinstance(insert_block_size, int):
             raise ValueError("insert_block_size must be an integer")
@@ -48,7 +48,7 @@ class ClickHouseSetupMixin:
 
         self.max_memory_usage = config.get("max_memory_usage", "8GB")
         self.max_execution_time = config.get("max_execution_time", 300)
-        self.max_threads = config.get("max_threads", 4)
+        self.max_threads = config.get("max_threads")
 
         self.max_server_memory_usage_ratio = None
 
