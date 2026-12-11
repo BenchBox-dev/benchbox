@@ -446,6 +446,8 @@ sweep and health jobs. Steps:
    `chore/seed-corpus-*` branch) to have succeeded, having matched every added file, plans
    included, byte for byte with the artifacts of a `seed-corpus.yml` run on `develop`, from
    the schedule or a dispatch and on any attempt; the guard waits up to 15 minutes for it.
+   The guard also fails when an added manifest records a `result_source` other than `internal` or
+   `community`, because that value sets a trust label the reviewer does not read.
    A `manual` bundle needs no proof, and its data is attested by the structural validators
    alone (the data review policy in `adr-develop-corpus-archive.md`). The check proves where
    a `ci` claim came from, not that the measurements are right; they are not reproduced. Any other change,
