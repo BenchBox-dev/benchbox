@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Test: with develop pinned at V and an open App adoption PR for V (or older), a current or refused delivery run closes it with a comment naming the superseding change.",
+    "Test: armed, held, green, foreign, or newer-version adoption PRs are not closed.",
+    "Test: dry run reports the close and changes nothing."
+  ],
+  "description": "## Problem\n`scripts/sqlglot_delivery.py` closes older App-opened adoption PRs only inside `publish`, as superseded by a newer version it is publishing (`supersedable`/`close_superseded`). When the plan is `current` (the pin is already the newest delivered version), or when adoption is refused, no publish happens, so a stale adoption PR stays open. Observed: #4901 (\"adopt benchbox-sqlglot 30.38.0.10\") stayed open, failing `core`, after #4898 had adopted 30.38.0.10 by hand. Later deliveries refused 30.39.0.1 and never closed it. It was closed by hand on 2026-12-10.\n\n## Change\nOn every delivery run, including `current` and refused plans, close each open App-owned adoption PR whose marker version is not newer than the pinned version on the base branch. Post a comment naming what superseded it (the commit or PR that set the pin). Keep the existing protections: never close a PR that is armed for auto-merge, carries the hold label, or is green (`supersedable` already checks these). Reuse the existing helpers rather than adding a second close path.\n\n## Decision gates\n- Closing a PR that is green, armed, or carries the hold label stays out of scope; changing that is an owner decision.\n- If a refused delivery should also report itself (an issue or comment), that is an owner decision; this item only closes PRs that are already obsolete.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`; the primary clone is read-only.\n- Heavy work (test tiers, benchmarks, UAT) only through lock-taking entry points or `make heavy-run`; never set BENCHBOX_SKIP_TEST_LOCK or force heavy admission.\n- Stage explicit paths, never `git add -A`; commit as Joe Harris <joeharris76@gmail.com>, with no agent attribution.\n- Durable text (commits, PR bodies, comments) carries no item ids, session or process labels.\n- No explanatory comments or docstrings (`make comment-policy-check`); a changelog.d fragment only when users can see the change.\n- No gate, ruleset, settings, baseline or waiver change without a recorded owner decision; no stand-in reviews; never bypass a check.\n\n## Verification rubric\nPass:\n- Unit tests in `tests/unit/scripts/test_sqlglot_delivery.py` show that an open owned adoption PR for version V is closed with a naming comment when the pin is V or newer and the plan is `current`, and also when the plan is refused.\n- An armed, held or green stale PR is left open.\n- A PR for a version newer than the pin is never closed.\n- `--dry-run` reports the close without performing it.\n\nFail: closing foreign (non-App) PRs, closing on a lower-or-equal comparison that is wrong for four-part versions, or tests that only assert a call was made.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:9e73ed15d62556cefcc39ce3",
+      "at": "2026-12-11T03:21:29Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "b41ecefa5ff345b58a4d34d8b4d7d030",
+      "session_id": "83f4dbc9a3924ba8842596e432df8282"
+    }
+  ]
+}
