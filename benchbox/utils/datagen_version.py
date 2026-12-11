@@ -546,12 +546,9 @@ def resolve_manifest_datagen_hash(
     scale_factor = float(scale_raw) if isinstance(scale_raw, (int, float)) and not isinstance(scale_raw, bool) else None
     configuration_raw = manifest.get("skew_configuration")
     native_seed = manifest.get("native_seed")
-    native_configuration = manifest.get("data_generation_configuration")
     configuration = (
         configuration_raw
         if isinstance(configuration_raw, Mapping)
-        else native_configuration
-        if isinstance(native_configuration, Mapping)
         else ({"seed": native_seed} if native_seed is not None else None)
     )
 

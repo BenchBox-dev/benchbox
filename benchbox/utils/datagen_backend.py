@@ -94,11 +94,11 @@ DEFAULT_DATAGEN_BACKENDS: Mapping[str, DatagenBackend] = MappingProxyType(
     }
 )
 
-_NATIVE_ORGANIZATION_BENCHMARKS = frozenset({"tpch", "tpcds", *TPCH_DERIVED_BENCHMARKS, *TPCDS_DERIVED_BENCHMARKS})
+_NATIVE_ORGANIZATION_UNSUPPORTED_BENCHMARKS = frozenset({"tpcdi"})
 
 
 def require_native_organization_support(benchmark: str) -> None:
-    if benchmark in NATIVE_BACKEND_SPECS and benchmark not in _NATIVE_ORGANIZATION_BENCHMARKS:
+    if benchmark in _NATIVE_ORGANIZATION_UNSUPPORTED_BENCHMARKS:
         raise DatagenBackendError(
             f"--datagen-backend native does not support data organization for {benchmark}; "
             "remove the organization options or use --datagen-backend legacy."
@@ -203,7 +203,7 @@ def get_default_datagen_backend(
         spec is None
         or (compression and not spec.ignores_compression)
         or not native_options_supported
-        or (data_organization and key not in _NATIVE_ORGANIZATION_BENCHMARKS)
+        or (data_organization and key in _NATIVE_ORGANIZATION_UNSUPPORTED_BENCHMARKS)
     ):
         return "legacy"
     if not native_wheel_available(spec, platform_system=platform_system, platform_machine=platform_machine):

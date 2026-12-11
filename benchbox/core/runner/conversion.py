@@ -549,15 +549,18 @@ class FormatConversionOrchestrator:
         configuration: dict[str, Any] | None = None
         raw_skew = manifest.extra_fields.get("skew_configuration")
         native_seed = manifest.extra_fields.get("native_seed")
-        native_configuration = manifest.extra_fields.get("data_generation_configuration")
         if isinstance(raw_skew, dict):
             configuration = raw_skew
-        elif isinstance(native_configuration, dict):
-            configuration = native_configuration
         elif native_seed is not None:
             configuration = {"seed": native_seed}
-        elif layout:
-            configuration = {"data_organization": layout, "parquet_table_layouts": table_layouts}
+        native_options = manifest.extra_fields.get("native_options")
+        if layout:
+            configuration = {
+                **(configuration or {}),
+                **({"options": native_options} if native_options else {}),
+                "data_organization": layout,
+                "parquet_table_layouts": table_layouts,
+            }
         backend = manifest.extra_fields.get("generator_backend")
         backend_version = manifest.extra_fields.get("generator_backend_version")
         manifest.extra_fields["parquet_data_generation_identity_hash"] = compute_datagen_identity_hash(

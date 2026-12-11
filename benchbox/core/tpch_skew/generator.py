@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any, Iterator, Sequence
 import numpy as np
 import yaml
 
+from benchbox.core.native_organization import NativeOrganizationMixin, pop_data_organization_config
 from benchbox.core.tpch.generator import TPCHDataGenerator
 from benchbox.core.tpch_skew.distributions import (
     ExponentialDistribution,
@@ -26,10 +27,15 @@ from benchbox.utils.datagen_backend import (
     BoundDatagenBackend,
     resolve_bound_backend,
 )
-from benchbox.utils.datagen_manifest import DataGenerationManifest, require_manifest_files
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, DataGenerationManifest, require_manifest_files
 from benchbox.utils.datagen_version import compute_datagen_identity_hash
 from benchbox.utils.generation_marker import generation_in_progress, track_generation
-from benchbox.utils.native_datagen import NativeDatagenMixin, NativeGeneration, write_native_tables
+from benchbox.utils.native_datagen import (
+    NativeDatagenMixin,
+    NativeGeneration,
+    native_source_options,
+    write_native_tables,
+)
 from benchbox.utils.verbosity import VerbosityMixin, compute_verbosity
 
 if TYPE_CHECKING:
@@ -48,7 +54,7 @@ _TPCH_BASE_ROW_COUNTS = dict(_GENERATOR_SPECS["base_row_counts"])
 _COLUMN_INDICES = _GENERATOR_SPECS["column_indices"]
 
 
-class TPCHSkewDataGenerator(NativeDatagenMixin, VerbosityMixin):
+class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, VerbosityMixin):
     def __init__(
         self,
         scale_factor: float = 1.0,
@@ -74,7 +80,7 @@ class TPCHSkewDataGenerator(NativeDatagenMixin, VerbosityMixin):
 
         self.skew_config = skew_config or get_preset_config(SkewPreset.MODERATE)
         self._native_compression_conflict = kwargs.pop("native_compression_conflict", False)
-        self._data_organization_config = True if kwargs.pop("native_organization_conflict", False) else None
+        self._data_organization_config = pop_data_organization_config(kwargs, __name__)
 
         self.rng = np.random.default_rng(self.skew_config.seed)
 
@@ -108,20 +114,11 @@ class TPCHSkewDataGenerator(NativeDatagenMixin, VerbosityMixin):
 
         if not self.force_regenerate and self._check_existing_data():
             self.log_verbose("✅ Valid skewed TPC-H data found, skipping generation")
-            return self._collect_table_files()
+            return self._native_table_paths_from_manifest(self.output_dir) or self._collect_table_files()
 
         if self.uses_native_datagen:
             with track_generation(self.output_dir):
-                generation = write_native_tables(
-                    "tpch_skew",
-                    self.scale_factor,
-                    Path(self.output_dir),
-                    options=self.skew_config.native_options(),
-                    seed=self.skew_config.seed,
-                )
-                paths = {table: file.path for table, file in generation.files.items()}
-                self._write_manifest(paths, native=generation)
-                return paths
+                return self._generate_native()
 
         self.log_verbose(f"Generating TPC-H Skew data at scale factor {self.scale_factor}")
         self.log_verbose(f"Skew factor: {self.skew_config.skew_factor}")
@@ -150,6 +147,30 @@ class TPCHSkewDataGenerator(NativeDatagenMixin, VerbosityMixin):
 
         self.log_verbose("✅ Skewed TPC-H data generation complete")
         return skewed_tables
+
+    def _generate_native(self) -> dict[str, Path]:
+        (self.output_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
+        generation = write_native_tables(
+            "tpch_skew",
+            self.scale_factor,
+            self.output_dir,
+            options=self.skew_config.native_options(),
+            seed=self.skew_config.seed,
+        )
+        formats, layout_metadata = self._native_layout_metadata(
+            "tpch_skew", self.scale_factor, generation, self.skew_config.datagen_identity()
+        )
+        paths = {table: file.path for table, file in generation.files.items()}
+        if layout_metadata:
+            with self._native_organization_dir(self.output_dir, formats[0]) as organization_dir:
+                paths = self._organize_native_tables(
+                    organization_dir,
+                    generation,
+                    TPCHDataGenerator._build_schema_registry(),
+                    native_source_options(None),
+                )
+        self._write_manifest(paths, native=generation, formats=formats, layout_metadata=layout_metadata)
+        return paths
 
     def _check_existing_data(self) -> bool:
         if generation_in_progress(self.output_dir):
@@ -187,7 +208,11 @@ class TPCHSkewDataGenerator(NativeDatagenMixin, VerbosityMixin):
         )
 
     def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
+        layout = self._native_layout(manifest.get("tables", {})) if self.uses_native_datagen else None
+        if manifest.get("data_organization") != layout:
+            return False
         identity = self.skew_config.datagen_identity()
+        configuration = {**identity, "data_organization": layout} if layout else identity
         backend = manifest.get("generator_backend")
         backend_version = manifest.get("generator_backend_version")
         scale_raw = manifest.get("scale_factor")
@@ -196,7 +221,7 @@ class TPCHSkewDataGenerator(NativeDatagenMixin, VerbosityMixin):
         )
         expected_hash = compute_datagen_identity_hash(
             "tpch_skew",
-            identity,
+            configuration,
             backend=str(backend) if backend is not None else None,
             backend_version=str(backend_version) if backend_version is not None else None,
             scale_factor=scale_factor,
@@ -208,7 +233,7 @@ class TPCHSkewDataGenerator(NativeDatagenMixin, VerbosityMixin):
         ):
             return False
         parquet_hash = manifest.get("parquet_data_generation_identity_hash")
-        if parquet_hash is not None:
+        if parquet_hash is not None and layout is None:
             parquet_writer = manifest.get("parquet_writer")
             parquet_rg_raw = manifest.get("parquet_row_group_size")
             parquet_row_group_size = (
@@ -228,7 +253,14 @@ class TPCHSkewDataGenerator(NativeDatagenMixin, VerbosityMixin):
             return parquet_hash == expected_parquet_hash
         return True
 
-    def _write_manifest(self, table_paths: dict[str, Path], *, native: NativeGeneration | None = None) -> None:
+    def _write_manifest(
+        self,
+        table_paths: dict[str, Path],
+        *,
+        native: NativeGeneration | None = None,
+        formats: list[str] | None = None,
+        layout_metadata: dict[str, Any] | None = None,
+    ) -> None:
         backend = NATIVE_BACKEND_NAME if native is not None else None
         version = native.version if native is not None else None
         identity = self.skew_config.datagen_identity()
@@ -244,6 +276,7 @@ class TPCHSkewDataGenerator(NativeDatagenMixin, VerbosityMixin):
             metadata["native_options"] = self.skew_config.native_options()
             if self.skew_config.seed is not None:
                 metadata["native_seed"] = self.skew_config.seed
+        layout_metadata = layout_metadata or {}
 
         manifest = DataGenerationManifest(
             output_dir=self.output_dir,
@@ -252,12 +285,16 @@ class TPCHSkewDataGenerator(NativeDatagenMixin, VerbosityMixin):
             seed=self.skew_config.seed,
             generator_backend=backend,
             generator_backend_version=version,
-            extra_metadata=metadata,
+            extra_metadata={**metadata, **layout_metadata},
+            formats=formats,
+            parquet_writer=layout_metadata.get("parquet_writer"),
+            parquet_row_group_size=layout_metadata.get("data_organization", {}).get("row_group_size"),
         )
         for table_name, file_path in table_paths.items():
             if native is not None:
-                file = native.files[table_name]
-                manifest.add_entry(table_name, file_path, row_count=file.rows, size_bytes=file.size_bytes)
+                self._add_native_manifest_entry(
+                    manifest, table_name, native.files[table_name], file_path, (formats or ["tbl"])[0]
+                )
             else:
                 base_rows = _TPCH_BASE_ROW_COUNTS.get(table_name, 0)
                 manifest.add_entry(table_name, file_path, row_count=int(base_rows * self.scale_factor))

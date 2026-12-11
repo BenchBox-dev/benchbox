@@ -56,6 +56,7 @@ class SSBBenchmark(
             compress_data=config.get("compress_data", False),
             compression_type=config.get("compression_type", "zstd"),
             compression_level=config.get("compression_level"),
+            data_organization=config.get("data_organization"),
         )
 
         self.tables = {}

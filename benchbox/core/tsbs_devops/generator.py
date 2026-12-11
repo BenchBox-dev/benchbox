@@ -13,6 +13,7 @@ import numpy as np
 import yaml
 
 from benchbox.core.manifest_utils import write_generator_manifest
+from benchbox.core.native_organization import NativeOrganizationMixin
 from benchbox.core.tsbs_devops.schema import (
     TABLE_ORDER,
     TSBS_DEVOPS_SCHEMA,
@@ -26,7 +27,10 @@ from benchbox.utils.datagen_backend import (
     tsbs_overrides_unsupported_natively,
 )
 from benchbox.utils.generation_marker import generation_in_progress
-from benchbox.utils.native_datagen import NativeDatagenMixin, generate_native_benchmark_tables
+from benchbox.utils.native_datagen import (
+    NativeDatagenMixin,
+    generate_native_benchmark_tables,
+)
 from benchbox.utils.verbosity import VerbosityMixin, compute_verbosity
 
 DEFAULT_HOSTS = 100
@@ -54,9 +58,7 @@ SERVICES = list(_GENERATOR_SPECS["services"])
 ENVIRONMENTS = list(_GENERATOR_SPECS["environments"])
 
 
-class TSBSDevOpsDataGenerator(NativeDatagenMixin, CompressionMixin, VerbosityMixin):
-    native_options_in_identity = True
-
+class TSBSDevOpsDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionMixin, VerbosityMixin):
     def __init__(
         self,
         scale_factor: float = 1.0,
@@ -116,7 +118,8 @@ class TSBSDevOpsDataGenerator(NativeDatagenMixin, CompressionMixin, VerbosityMix
 
         if not self.force_regenerate and self._check_existing_data():
             self.log_verbose("Valid TSBS DevOps data found, skipping generation")
-            return self._collect_table_files()
+            reused = self._native_table_paths_from_manifest(self.output_dir)
+            return {table: reused[table] for table in TABLE_ORDER} if reused else self._collect_table_files()
 
         if self.uses_native_datagen:
             return self._generate_native()
@@ -194,7 +197,7 @@ class TSBSDevOpsDataGenerator(NativeDatagenMixin, CompressionMixin, VerbosityMix
             "tsbs_devops",
             self.output_dir,
             label="TSBS DevOps",
-            all_tables=TABLE_ORDER,
+            schemas=TSBS_DEVOPS_SCHEMA,
             expected_rows=expected_rows,
             options=self.native_options,
             seed=self.seed,

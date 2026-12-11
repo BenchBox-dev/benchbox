@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from tempfile import mkdtemp
 from types import ModuleType
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from benchbox.utils.datagen_backend import (
     NATIVE_BACKEND_NAME,
@@ -23,12 +23,17 @@ from benchbox.utils.datagen_backend import (
     validate_native_scale,
 )
 from benchbox.utils.datagen_manifest import (
+    MANIFEST_FILENAME,
     DataGenerationManifest,
     compute_entry_size,
+    get_table_files,
     require_manifest_files,
     resolve_compression_metadata,
 )
 from benchbox.utils.datagen_version import compute_datagen_identity_hash
+
+if TYPE_CHECKING:
+    from benchbox.utils.format_converters.base import ConversionOptions
 
 DELIMITED_EXTENSIONS: dict[str, str] = {
     "tpch": ".tbl",
@@ -168,8 +173,6 @@ class DatagenBackendBinding:
 
 
 class NativeDatagenMixin(DatagenBackendBinding):
-    native_options_in_identity = False
-
     def require_native_compatible_options(self) -> None:
         if self.should_use_compression():
             raise DatagenBackendError(
@@ -208,17 +211,22 @@ class NativeDatagenMixin(DatagenBackendBinding):
         return manifest.get("data_organization") == expected_layout
 
     def _native_layout_metadata(
-        self, benchmark: str, scale: float, generation: NativeGeneration
+        self,
+        benchmark: str,
+        scale: float,
+        generation: NativeGeneration,
+        configuration: Mapping[str, Any] | None = None,
     ) -> tuple[list[str], dict[str, Any]]:
         layout = self._native_layout(generation.files)
         if layout is None:
             return ["tbl"], {}
+        identity_configuration = {**(configuration or {}), "data_organization": layout}
         identity = compute_datagen_identity_hash(
             benchmark,
             scale_factor=scale,
             backend=NATIVE_BACKEND_NAME,
             backend_version=generation.version,
-            configuration={"data_organization": layout},
+            configuration=identity_configuration,
         )
         output_format = layout["format"]
         return [output_format], {
@@ -232,7 +240,7 @@ class NativeDatagenMixin(DatagenBackendBinding):
                         scale_factor=scale,
                         backend=NATIVE_BACKEND_NAME,
                         backend_version=generation.version,
-                        configuration={"data_organization": layout},
+                        configuration=identity_configuration,
                         parquet_writer=ORGANIZED_PARQUET_WRITER,
                         parquet_row_group_size=layout["row_group_size"],
                     ),
@@ -240,6 +248,16 @@ class NativeDatagenMixin(DatagenBackendBinding):
                 if output_format == "parquet"
                 else {}
             ),
+        }
+
+    def _native_table_paths_from_manifest(self, output_dir: Path) -> dict[str, Path] | None:
+        if getattr(self, "_data_organization_config", None) is None or not self.uses_native_datagen:
+            return None
+        manifest = json.loads((output_dir / MANIFEST_FILENAME).read_text(encoding="utf-8"))
+        return {
+            table: output_dir / entries[0]["path"]
+            for table in manifest["tables"]
+            if (entries := get_table_files(manifest, table))
         }
 
     @staticmethod
@@ -261,10 +279,22 @@ class NativeDatagenMixin(DatagenBackendBinding):
             yield output_dir
 
     def _add_native_manifest_entry(
-        self, manifest: DataGenerationManifest, table: str, file: NativeTableFile, output: Path, output_format: str
+        self,
+        manifest: DataGenerationManifest,
+        table: str,
+        file: NativeTableFile,
+        output: Path,
+        output_format: str,
+        source_metadata: Mapping[str, Any] | None = None,
     ) -> None:
         if output == file.path:
-            manifest.add_entry(table, output, row_count=file.rows, size_bytes=file.size_bytes)
+            manifest.add_entry(
+                table,
+                output,
+                row_count=file.rows,
+                size_bytes=file.size_bytes,
+                metadata=dict(source_metadata) if source_metadata else None,
+            )
         else:
             metadata = None
             if output_format == "parquet":
@@ -296,30 +326,57 @@ def native_generation_applies(generator: Any, tables: Collection[str] | None, al
     return not (is_subset and resolve_bound_backend(generator).is_default)
 
 
+def native_source_options(entry_metadata: Mapping[str, Any] | None) -> ConversionOptions:
+    from benchbox.utils.format_converters.base import ConversionOptions
+
+    metadata = entry_metadata or {}
+    return ConversionOptions(
+        delimiter=metadata.get("csv_delimiter", "|"),
+        has_header=metadata.get("csv_has_header", False),
+        null_marker=metadata.get("csv_null_marker") or "",
+    )
+
+
 def generate_native_benchmark_tables(
     generator: Any,
     benchmark: str,
     output_dir: Path,
     *,
     label: str,
-    all_tables: Collection[str],
     expected_rows: Mapping[str, int],
+    schemas: Mapping[str, Mapping[str, Any]],
     tables: Collection[str] | None = None,
     options: Mapping[str, bool | float | int | str] | None = None,
     entry_metadata: Mapping[str, Any] | None = None,
     seed: int | None = None,
 ) -> dict[str, Path]:
     generator.require_native_compatible_options()
-    if tables is not None and set(tables) != set(all_tables):
+    if tables is not None and set(tables) != set(schemas):
         raise DatagenBackendError(
             f"--datagen-backend native generates all {label} tables together; "
             "remove the table selection or pass --datagen-backend legacy."
         )
+    (output_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
     generation = write_native_tables(benchmark, generator.scale_factor, output_dir, options=options, seed=seed)
+    generated = {table: table_file.rows for table, table_file in generation.files.items()}
+    if generated != dict(expected_rows):
+        raise DatagenBackendError(
+            f"benchbox-datagen produced {label} row counts {generated} but the benchmark requires "
+            f"{dict(expected_rows)} at scale factor {generator.scale_factor:g}"
+        )
     identity_configuration = {
         **({"seed": seed} if seed is not None else {}),
-        **((options or {}) if generator.native_options_in_identity else {}),
+        **({"options": dict(options)} if options else {}),
     }
+    formats, layout_metadata = generator._native_layout_metadata(
+        benchmark, generator.scale_factor, generation, identity_configuration
+    )
+    paths = {table: file.path for table, file in generation.files.items()}
+    if layout_metadata:
+        with generator._native_organization_dir(output_dir, formats[0]) as organization_dir:
+            paths = generator._organize_native_tables(
+                organization_dir, generation, schemas, native_source_options(entry_metadata)
+            )
     manifest = DataGenerationManifest(
         output_dir=output_dir,
         benchmark=benchmark,
@@ -328,42 +385,33 @@ def generate_native_benchmark_tables(
         extra_metadata={
             "row_counts_source": "measured",
             **({"native_options": dict(options)} if options else {}),
-            **({"native_seed": seed} if seed is not None else {}),
             **(
                 {
-                    "data_generation_configuration": identity_configuration,
+                    "native_seed": seed,
                     "data_generation_identity_hash": compute_datagen_identity_hash(
                         benchmark,
-                        identity_configuration,
+                        {"seed": seed},
                         backend=NATIVE_BACKEND_NAME,
                         backend_version=generation.version,
                         scale_factor=generator.scale_factor,
                     ),
                 }
-                if identity_configuration
+                if seed is not None
                 else {}
             ),
+            **layout_metadata,
         },
+        formats=formats,
         generator_backend=NATIVE_BACKEND_NAME,
         generator_backend_version=generation.version,
+        parquet_writer=layout_metadata.get("parquet_writer"),
+        parquet_row_group_size=layout_metadata.get("data_organization", {}).get("row_group_size"),
     )
     for table, table_file in generation.files.items():
-        manifest.add_entry(
-            table,
-            table_file.path,
-            row_count=table_file.rows,
-            size_bytes=table_file.size_bytes,
-            metadata=dict(entry_metadata) if entry_metadata else None,
-        )
+        generator._add_native_manifest_entry(manifest, table, table_file, paths[table], formats[0], entry_metadata)
     require_manifest_files(manifest.file_counts()[1], label=label, output_dir=output_dir)
-    generated = {table: table_file.rows for table, table_file in generation.files.items()}
-    if generated != dict(expected_rows):
-        raise DatagenBackendError(
-            f"benchbox-datagen produced {label} row counts {generated} but the benchmark requires "
-            f"{dict(expected_rows)} at scale factor {generator.scale_factor:g}"
-        )
     manifest.write()
-    return {table: table_file.path for table, table_file in generation.files.items()}
+    return paths
 
 
 _BINDING_COMPONENTS = (
@@ -471,6 +519,7 @@ __all__ = [
     "bind_default_datagen_backend",
     "data_organization_in_effect",
     "inherit_datagen_binding",
+    "native_source_options",
     "DELIMITED_EXTENSIONS",
     "PARQUET_ROW_GROUP_ROWS",
     "PARQUET_WRITER_METADATA_KEY",

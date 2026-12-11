@@ -455,7 +455,13 @@ class TestSortedParquetWriterSafetyLimit:
 
 
 class TestSortedParquetWriterOpenTableFormatOptions:
-    def test_iceberg_conversion_enables_row_count_validation(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    def test_iceberg_output_holds_the_sorted_rows(self, tmp_path: Path):
+        pytest.importorskip("pyiceberg")
+        pytest.importorskip("sqlalchemy")
+        from pyiceberg.table import StaticTable
+
+        from benchbox.utils.iceberg_layout import resolve_iceberg_metadata_file
+
         source = tmp_path / "lineitem.tbl"
         _write_tbl(source, [(2, "1992-01-02"), (1, "1992-01-01")])
         schema_registry = {"lineitem": {"columns": [{"name": "id"}, {"name": "l_shipdate"}]}}
@@ -466,21 +472,9 @@ class TestSortedParquetWriterOpenTableFormatOptions:
         )
         writer = SortedParquetWriter(config=config, schema_registry=schema_registry)
 
-        captured: dict[str, bool] = {}
+        output = writer.write_sorted_parquet("lineitem", [source], tmp_path / "organized")
 
-        class _FakeOptions:
-            def __init__(self, **kwargs):
-                captured["validate_row_count"] = kwargs["validate_row_count"]
-                self.output_dir = kwargs["output_dir"]
-
-        class _FakeConverter:
-            def convert(self, source_files, table_name, schema, options):
-                output = options.output_dir / table_name
-                output.mkdir(parents=True, exist_ok=True)
-                return SimpleNamespace(output_files=[output])
-
-        monkeypatch.setattr("benchbox.utils.format_converters.ConversionOptions", _FakeOptions)
-        monkeypatch.setattr("benchbox.utils.format_converters.IcebergConverter", _FakeConverter)
-
-        writer.write_sorted_parquet("lineitem", [source], tmp_path)
-        assert captured["validate_row_count"] is True
+        metadata = resolve_iceberg_metadata_file(output)
+        assert metadata is not None
+        stored = StaticTable.from_metadata(str(metadata)).scan().to_arrow()
+        assert stored.column("id").to_pylist() == [1, 2]

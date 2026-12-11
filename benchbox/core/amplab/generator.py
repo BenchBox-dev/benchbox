@@ -9,7 +9,9 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Union
 
+from benchbox.core.amplab.schema import TABLES as SCHEMA_TABLES
 from benchbox.core.manifest_utils import write_delimited_manifest
+from benchbox.core.native_organization import NativeOrganizationMixin
 from benchbox.utils.arrow_rows import ArrowRowWriter
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
@@ -28,7 +30,7 @@ PathLike = Union[Path, "CloudPath"]
 AMPLAB_TABLES = ("rankings", "documents", "uservisits")
 
 
-class AMPLabDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin):
+class AMPLabDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin):
     def __init__(
         self,
         scale_factor: float = 1.0,
@@ -200,7 +202,7 @@ class AMPLabDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGene
             "amplab",
             output_dir,
             label="AMPLab",
-            all_tables=AMPLAB_TABLES,
+            schemas=SCHEMA_TABLES,
             tables=tables,
             expected_rows={
                 "rankings": int(self.base_rankings * self.scale_factor),
