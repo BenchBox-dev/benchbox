@@ -118,13 +118,13 @@ def test_attach_datagen_version_matches_canonical_benchmark_id(
         expected_months = [f"{year}-{month:02d}" for year, month in benchmark.downloader._months]
         manifest["source_contract_id"] = benchmark.downloader.source_contract_id()
         manifest["source_provenance"] = {
-            "source_mode": "synthetic",
+            "source_mode": "remote",
             "source_contract_id": benchmark.downloader.source_contract_id(),
             "months_requested": expected_months,
-            "months_downloaded": 0,
-            "months_synthetic": len(expected_months),
-            "downloaded_months": [],
-            "synthetic_months": expected_months,
+            "months_downloaded": len(expected_months),
+            "months_synthetic": 0,
+            "downloaded_months": expected_months,
+            "synthetic_months": [],
             "expected_sha256": {},
             "observed_sha256": {},
             "promotion_eligible": False,

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 
+import benchbox_datagen
 import pytest
 
 from benchbox.core.flightdata import downloader as downloader_module
@@ -10,6 +11,7 @@ from benchbox.core.flightdata.downloader import (
     PINNED_END_MONTH,
     PINNED_END_YEAR,
     PINNED_SOURCE_SHA256,
+    BtsSourceUnavailable,
     FlightDataDownloader,
     _months_sequence,
     _scale_to_months,
@@ -21,9 +23,14 @@ pytestmark = [
 ]
 
 
-@pytest.fixture(autouse=True)
-def _fast_synthetic_month(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(FlightDataDownloader, "_generate_synthetic_month", lambda *args, **kwargs: 1)
+def _empty_bts_zip() -> bytes:
+    import io
+    import zipfile
+
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("month.csv", "FlightDate\n")
+    return buffer.getvalue()
 
 
 def test_pin_matches_expected_snapshot():
@@ -84,17 +91,6 @@ def test_download_stats_record_the_source_window(tmp_path):
     assert stats["months"] == [(2024, 12)]
     assert stats["source_provenance"]["source"] == "unknown"
     assert stats["source_provenance"]["promotion_eligible"] is False
-
-
-def test_small_scale_records_synthetic_provenance(tmp_path):
-    import csv
-    import io
-
-    downloader = FlightDataDownloader(scale_factor=0.01, output_dir=tmp_path)
-    downloader._process_month(csv.writer(io.StringIO()), 2024, 12, 0)
-    assert downloader.source_provenance()["source"] == "synthetic"
-    assert downloader.source_provenance()["synthetic_months"] == ["2024-12"]
-    assert downloader.source_provenance()["promotion_eligible"] is False
 
 
 def test_pinned_checksum_mismatch_fails_instead_of_falling_back(tmp_path, monkeypatch):
@@ -167,7 +163,7 @@ def test_real_only_download_failure_invalidates_partial_output(tmp_path, monkeyp
     assert not manifest_path.exists()
 
 
-def test_unparseable_download_fails_closed_unless_fallback_is_explicit(tmp_path, monkeypatch):
+def test_unparseable_download_fails_closed(tmp_path, monkeypatch):
     import csv
     import io
 
@@ -186,22 +182,15 @@ def test_unparseable_download_fails_closed_unless_fallback_is_explicit(tmp_path,
     monkeypatch.setattr(module.tls, "urlopen", lambda *_args, **_kwargs: _Response())
     monkeypatch.setattr(module, "PINNED_SOURCE_SHA256", {})
     downloader = FlightDataDownloader(scale_factor=0.1, output_dir=tmp_path)
-    with pytest.raises(RuntimeError, match="2024-12.*real data is required"):
+    with pytest.raises(BtsSourceUnavailable, match="2024-12.*real data is required"):
         downloader._process_month(csv.writer(io.StringIO()), 2024, 12, 0)
 
     assert downloader._content_hashes == {}
     assert downloader.source_provenance()["source"] == "unknown"
     assert downloader.source_provenance()["synthetic_months"] == []
 
-    fallback = FlightDataDownloader(scale_factor=0.1, output_dir=tmp_path, allow_synthetic_fallback=True)
-    fallback._process_month(csv.writer(io.StringIO()), 2024, 12, 0)
-    assert fallback.source_provenance()["source"] == "synthetic"
-    assert fallback.source_provenance()["synthetic_months"] == ["2024-12"]
-    assert fallback.source_provenance()["months_synthetic"] == 1
 
-
-def test_valid_zip_without_csv_routes_through_fallback_cleanup(tmp_path, monkeypatch):
-
+def test_valid_zip_without_csv_fails_closed(tmp_path, monkeypatch):
     import csv
     import io
     import zipfile
@@ -226,13 +215,9 @@ def test_valid_zip_without_csv_routes_through_fallback_cleanup(tmp_path, monkeyp
     monkeypatch.setattr(module.tls, "urlopen", lambda *_args, **_kwargs: _Response())
     monkeypatch.setattr(module, "PINNED_SOURCE_SHA256", {})
     downloader = FlightDataDownloader(scale_factor=0.1, output_dir=tmp_path)
-    with pytest.raises(RuntimeError, match="2024-12.*real data is required"):
+    with pytest.raises(BtsSourceUnavailable, match="2024-12.*real data is required.*allow_synthetic_fallback"):
         downloader._process_month(csv.writer(io.StringIO()), 2024, 12, 0)
-
-    fallback = FlightDataDownloader(scale_factor=0.1, output_dir=tmp_path, allow_synthetic_fallback=True)
-    fallback._process_month(csv.writer(io.StringIO()), 2024, 12, 0)
-    assert fallback.source_provenance()["source"] == "synthetic"
-    assert fallback.source_provenance()["synthetic_months"] == ["2024-12"]
+    assert downloader.source_provenance()["synthetic_months"] == []
 
 
 def test_contract_id_stable_and_pin_sensitive(tmp_path):
@@ -290,8 +275,6 @@ def test_manifest_reuse_requires_complete_month_evidence_and_real_months(tmp_pat
 
     fallback = FlightDataBenchmark(scale_factor=0.1, output_dir=tmp_path, allow_synthetic_fallback=True)
     manifest["source_contract_id"] = fallback.downloader.source_contract_id()
-    assert fallback.manifest_matches_datagen_identity(manifest)
-    manifest["source_provenance"]["synthetic_months"] = []
     assert not fallback.manifest_matches_datagen_identity(manifest)
 
 
@@ -317,27 +300,31 @@ def test_direct_downloader_does_not_reuse_cache_without_month_evidence(tmp_path,
     downloader.download()
 
 
-def test_verified_month_evidence_round_trips_through_result_bundle(tmp_path):
+def test_small_scale_manifest_records_library_synthetic_provenance_and_round_trips(tmp_path):
     from benchbox.core.flightdata.benchmark import FlightDataBenchmark
     from benchbox.core.results.loader import reconstruct_benchmark_results
     from benchbox.core.results.schema import build_result_payload
     from benchbox.core.runner.runner import _attach_datagen_version
+    from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, load_manifest
     from tests.fixtures.result_dict_fixtures import make_benchmark_results
 
     benchmark = FlightDataBenchmark(scale_factor=0.01, output_dir=tmp_path)
-    downloader = benchmark.downloader
-    downloader._stats["months_synthetic"] = 1
-    downloader._stats["synthetic_months"] = ["2024-12"]
-    flights = tmp_path / "flights.csv"
-    flights.write_text("x", encoding="utf-8")
-    downloader._table_file_row_counts = {flights: 0}
-    downloader._write_manifest({"flights": flights})
+    benchmark.generate_data()
+
+    manifest = load_manifest(tmp_path / MANIFEST_FILENAME)
+    assert manifest["generator_backend"] == "benchbox-datagen"
+    assert manifest["generator_backend_version"] == benchbox_datagen.__version__
+    manifest_provenance = manifest["source_provenance"]
+    assert manifest_provenance["source"] == "synthetic"
+    assert manifest_provenance["generator"] == "benchbox-datagen"
+    assert manifest_provenance["generator_version"] == benchbox_datagen.__version__
+    assert manifest_provenance["synthetic_months"] == ["2024-12"]
+    assert manifest_provenance["months_synthetic"] == 1
+    assert manifest_provenance["promotion_eligible"] is False
 
     result = _attach_datagen_version(make_benchmark_results(benchmark_name="flightdata", scale_factor=0.01), benchmark)
     provenance = result.flightdata_source_provenance
-    assert provenance is not None
-    assert provenance["synthetic_months"] == ["2024-12"]
-    assert provenance["months_synthetic"] == 1
+    assert provenance == manifest_provenance
     bundle = build_result_payload(result)
     assert bundle["benchmark"]["source_provenance"] == provenance
     assert reconstruct_benchmark_results(bundle).flightdata_source_provenance == provenance
@@ -388,7 +375,7 @@ def test_generation_consumes_months_in_order_with_prefetch(monkeypatch, tmp_path
 
     def fake_fetch(self, url):
         fetched.append(url)
-        raise OSError("offline")
+        return _empty_bts_zip()
 
     monkeypatch.setattr(FlightDataDownloader, "_fetch_bts_zip", fake_fetch)
     downloader = FlightDataDownloader(1.0, tmp_path, allow_synthetic_fallback=True)

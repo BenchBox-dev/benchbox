@@ -6,6 +6,7 @@ import duckdb
 import pytest
 
 from benchbox import NYCTaxi
+from benchbox.core.nyctaxi.downloader import _TripDataDownloader
 
 pytestmark = [
     pytest.mark.integration,
@@ -175,12 +176,16 @@ class TestNYCTaxiDuckDBIntegration:
 @pytest.mark.slow
 class TestNYCTaxiDataGeneration:
     @pytest.fixture
-    def nyctaxi_with_data(self, temp_dir):
+    def nyctaxi_with_data(self, temp_dir, monkeypatch):
+        def unreachable(self, url):
+            raise OSError(f"TLC source unreachable in integration tests: {url}")
+
+        monkeypatch.setattr(_TripDataDownloader, "_fetch_month_frame", unreachable)
         benchmark = NYCTaxi(
             scale_factor=0.01,
             output_dir=temp_dir,
             year=2019,
-            months=[1],
+            allow_synthetic_fallback=True,
         )
         benchmark.generate_data()
         return benchmark

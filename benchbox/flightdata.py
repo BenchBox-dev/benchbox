@@ -28,7 +28,9 @@ class FlightData(BaseBenchmark):
         )
 
     def generate_data(self) -> list[Union[str, Path]]:
-        return self._impl.generate_data()
+        generated = self._impl.generate_data()
+        self._adopt_implementation_binding()
+        return generated
 
     def get_queries(self, dialect: Optional[str] = None) -> dict[str, str]:
         return self._impl.get_queries(dialect)

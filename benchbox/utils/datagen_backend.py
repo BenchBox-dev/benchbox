@@ -77,6 +77,14 @@ NATIVE_SYNTHETIC_BENCHMARKS: tuple[str, ...] = (
     "tsbs_devops",
 )
 
+NATIVE_SOURCE_BENCHMARKS: tuple[str, ...] = ("nyctaxi", "flightdata")
+
+FLIGHTDATA_SYNTHETIC_BELOW_SCALE_FACTOR = 0.1
+
+NATIVE_DEFAULT_BELOW_SCALE_FACTOR: Mapping[str, float] = MappingProxyType(
+    {"flightdata": FLIGHTDATA_SYNTHETIC_BELOW_SCALE_FACTOR}
+)
+
 TSBS_NATIVE_UNSUPPORTED_OPTIONS: tuple[str, ...] = ("start_time",)
 
 DEFAULT_DATAGEN_BACKENDS: Mapping[str, DatagenBackend] = MappingProxyType(
@@ -88,6 +96,7 @@ DEFAULT_DATAGEN_BACKENDS: Mapping[str, DatagenBackend] = MappingProxyType(
         "tpch_skew": "native",
         "h2odb": "native",
         "vector_search": "native",
+        "flightdata": "native",
         **dict.fromkeys(NATIVE_SYNTHETIC_BENCHMARKS, "native"),
         **dict.fromkeys(TPCH_DERIVED_BENCHMARKS, "native"),
         **dict.fromkeys(TPCDS_DERIVED_BENCHMARKS, "native"),
@@ -149,6 +158,7 @@ NATIVE_BACKEND_SPECS: Mapping[str, NativeBackendSpec] = MappingProxyType(
         "h2odb": replace(_TPCH_SPEC, benchmark="h2odb"),
         "vector_search": replace(_TPCH_SPEC, benchmark="vector_search"),
         **{name: replace(_TPCH_SPEC, benchmark=name) for name in NATIVE_SYNTHETIC_BENCHMARKS},
+        **{name: replace(_TPCH_SPEC, benchmark=name) for name in NATIVE_SOURCE_BENCHMARKS},
     }
 )
 
@@ -205,6 +215,9 @@ def get_default_datagen_backend(
         or not native_options_supported
         or (data_organization and key in _NATIVE_ORGANIZATION_UNSUPPORTED_BENCHMARKS)
     ):
+        return "legacy"
+    below = NATIVE_DEFAULT_BELOW_SCALE_FACTOR.get(key)
+    if below is not None and (scale_factor is None or float(scale_factor) >= below):
         return "legacy"
     if not native_wheel_available(spec, platform_system=platform_system, platform_machine=platform_machine):
         return "legacy"

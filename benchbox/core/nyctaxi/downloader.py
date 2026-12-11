@@ -10,9 +10,8 @@ import hashlib
 import json
 import logging
 import os
-import re
 import tempfile
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Union
 
@@ -50,6 +49,10 @@ PINNED_SOURCE_SHA256 = {str(url): str(digest) for url, digest in (_PINNED_SOURCE
 TAXI_ZONES_DATA = [tuple(row) for row in _DOWNLOADER_SPECS["taxi_zones"]]
 
 
+class TripSourceUnavailable(RuntimeError):
+    pass
+
+
 class _TripDataDownloader(CompressionMixin, VerbosityMixin):
     _COLUMN_ALIASES: dict[str, tuple[str, ...]] = {}
     _COLUMN_DEFAULTS: dict[str, Any] = {}
@@ -74,7 +77,6 @@ class _TripDataDownloader(CompressionMixin, VerbosityMixin):
         self.year = PINNED_SOURCE_YEAR if year is None else year
         self.months = months or self._default_months(self.year)
         self.seed = seed
-        self.rng = np.random.default_rng(seed)
         self.force_redownload = force_redownload
 
         self.apply_verbosity(compute_verbosity(verbose, quiet))
@@ -90,7 +92,6 @@ class _TripDataDownloader(CompressionMixin, VerbosityMixin):
                 SCALE_FACTOR_SAMPLE_DIVISOR,
             )
         self._table_row_counts: dict[str, int] = {}
-        self._synthetic_fallback_months: list[str] = []
         self._content_hashes: dict[str, str] = {}
 
     def _default_months(self, year: int) -> list[int]:
@@ -120,6 +121,8 @@ class _TripDataDownloader(CompressionMixin, VerbosityMixin):
             persisted = json.loads(self._contract_sidecar_path(output_path).read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return None
+        if persisted.get("synthetic_months"):
+            return None
         contract_id = persisted.get("source_contract_id")
         return contract_id if isinstance(contract_id, str) else None
 
@@ -131,25 +134,15 @@ class _TripDataDownloader(CompressionMixin, VerbosityMixin):
         hashes = persisted.get("content_hashes")
         if isinstance(hashes, dict):
             self._content_hashes = {str(url): str(digest) for url, digest in hashes.items()}
-        synthetic = persisted.get("synthetic_months")
-        if isinstance(synthetic, list):
-            self._synthetic_fallback_months = [str(month) for month in synthetic]
 
     def _write_contract_sidecar(self, output_path: Path) -> None:
         sidecar = {
             "source_contract": self.source_contract(),
             "source_contract_id": self.source_contract_id(),
             "content_hashes": dict(self._content_hashes),
-            "synthetic_months": list(self._synthetic_fallback_months),
             "source_provenance": self.source_provenance(),
         }
         self._contract_sidecar_path(output_path).write_text(json.dumps(sidecar, indent=2) + "\n", encoding="utf-8")
-
-    def _record_synthetic_fallback(self, url: str) -> None:
-        match = re.search(r"(\d{4})-(\d{2})", url)
-        label = f"{match.group(1)}-{match.group(2)}" if match else url
-        if label not in self._synthetic_fallback_months:
-            self._synthetic_fallback_months.append(label)
 
     def download(self) -> Path:
         if generation_in_progress(self.output_dir):
@@ -194,16 +187,10 @@ class _TripDataDownloader(CompressionMixin, VerbosityMixin):
                     url = f"{TLC_BASE_URL}/{self._URL_PREFIX}_{self.year}-{month:02d}.parquet"
                     self.log_verbose(f"  Processing {self.year}-{month:02d}...")
 
-                    try:
-                        month_rows = self._process_parquet_file(url, writer, trip_id)
-                        trip_id += month_rows
-                        total_rows += month_rows
-                    except ChecksumMismatchError:
-                        raise
-                    except Exception as e:
-                        self.logger.warning(f"Failed to process {url}: {e}")
-                        continue
-        except ChecksumMismatchError:
+                    month_rows = self._process_parquet_file(url, writer, trip_id)
+                    trip_id += month_rows
+                    total_rows += month_rows
+        except (ChecksumMismatchError, TripSourceUnavailable):
             with contextlib.suppress(OSError):
                 output_path.unlink()
             with contextlib.suppress(OSError):
@@ -215,13 +202,8 @@ class _TripDataDownloader(CompressionMixin, VerbosityMixin):
         self._write_contract_sidecar(output_path)
         return output_path
 
-    def _process_parquet_file(self, url: str, writer: csv.writer, start_trip_id: int) -> int:
-        try:
-            import pyarrow.parquet as pq
-        except ImportError:
-            self.logger.warning("pyarrow not installed, using synthetic data")
-            self._record_synthetic_fallback(url)
-            return self._generate_synthetic_month(writer, start_trip_id)
+    def _fetch_month_frame(self, url: str) -> tuple[Any, str]:
+        import pyarrow.parquet as pq
 
         fd, tmp_name = tempfile.mkstemp(suffix=".parquet")
         os.close(fd)
@@ -232,20 +214,22 @@ class _TripDataDownloader(CompressionMixin, VerbosityMixin):
             expected_sha256 = PINNED_SOURCE_SHA256.get(url)
             if expected_sha256 is not None and actual_sha256 != expected_sha256:
                 raise ChecksumMismatchError(path=url, expected_sha256=expected_sha256, actual_sha256=actual_sha256)
-            table = pq.read_table(tmp_name)
-            df = table.to_pandas()
-        except ChecksumMismatchError:
+            return pq.read_table(tmp_name).to_pandas(), actual_sha256
+        finally:
             with contextlib.suppress(OSError):
                 os.unlink(tmp_name)
+
+    def _process_parquet_file(self, url: str, writer: csv.writer, start_trip_id: int) -> int:
+        try:
+            df, actual_sha256 = self._fetch_month_frame(url)
+        except ChecksumMismatchError:
             raise
         except Exception as e:
-            self.logger.warning(f"Download failed: {e}, using synthetic data")
-            with contextlib.suppress(OSError):
-                os.unlink(tmp_name)
-            self._record_synthetic_fallback(url)
-            return self._generate_synthetic_month(writer, start_trip_id)
-        with contextlib.suppress(OSError):
-            os.unlink(tmp_name)
+            raise TripSourceUnavailable(
+                f"NYC TLC {self._TAXI_LABEL} trip data {url} could not be retrieved ({type(e).__name__}: {e}). "
+                "Retry once the TLC source is reachable, or set allow_synthetic_fallback=true to generate "
+                "synthetic data with benchbox-datagen instead."
+            ) from e
         self._content_hashes[url] = actual_sha256
 
         if self.sample_rate < 1.0:
@@ -340,82 +324,15 @@ class _TripDataDownloader(CompressionMixin, VerbosityMixin):
             columns.append(values)
         return zip(*columns)
 
-    def _generate_synthetic_month(self, writer: csv.writer, start_trip_id: int) -> int:
-        num_trips = max(self._SYNTHETIC_MIN_TRIPS, int(self._SYNTHETIC_MONTHLY_TRIPS * self.sample_rate * 100))
-        for i in range(num_trips):
-            trip_id = start_trip_id + i
-            hour = int(self.rng.choice(self._SYNTHETIC_HOURS))
-            minute = int(self.rng.integers(0, 60))
-            day = int(self.rng.integers(1, 29))
-            month = int(self.rng.choice(self.months))
-            pickup_time = datetime(self.year, month, day, hour, minute)
-            duration_min = int(self._SYNTHETIC_DURATION_OFFSET + self.rng.exponential(self._SYNTHETIC_DURATION_SCALE))
-            dropoff_time = pickup_time + timedelta(minutes=duration_min)
-            distance = max(0.1, self.rng.exponential(self._SYNTHETIC_DISTANCE_SCALE))
-            fare = 2.50 + distance * 2.50 + duration_min * 0.35
-            self._write_metered_synthetic_row(writer, trip_id, pickup_time, dropoff_time, distance, fare)
-        return num_trips
-
-    def _write_metered_synthetic_row(
-        self,
-        writer: csv.writer,
-        trip_id: int,
-        pickup_time: datetime,
-        dropoff_time: datetime,
-        distance: float,
-        fare: float,
-    ) -> None:
-        is_yellow = self._TAXI_LABEL == "Yellow"
-        zones = self._POPULAR_ZONES if is_yellow else self._OUTER_BOROUGH_ZONES
-        values = {
-            "vendor_id": int(self.rng.choice([1, 2])),
-            "pickup_datetime": pickup_time.strftime("%Y-%m-%d %H:%M:%S"),
-            "dropoff_datetime": dropoff_time.strftime("%Y-%m-%d %H:%M:%S"),
-            "trip_distance": f"{distance:.2f}",
-            "fare_amount": f"{fare:.2f}",
-            "mta_tax": "0.50",
-            "improvement_surcharge": "0.30",
-        }
-        if is_yellow:
-            values["passenger_count"] = int(self.rng.choice([1, 1, 1, 2, 2, 3]))
-        values["pickup_location_id"] = int(self.rng.choice(zones))
-        values["dropoff_location_id"] = int(self.rng.choice(zones))
-        if not is_yellow:
-            values["passenger_count"] = int(self.rng.choice([1, 1, 1, 2, 2]))
-        values["rate_code_id"] = 1
-        values["store_and_fwd_flag"] = "N"
-        if is_yellow:
-            values["payment_type"] = int(self.rng.choice([1, 1, 1, 2]))
-        values["extra"] = f"{self.rng.random() * (2 if is_yellow else 1):.2f}"
-        values["tip_amount"] = f"{fare * 0.15:.2f}" if self.rng.random() > (0.3 if is_yellow else 0.35) else "0.00"
-        values["tolls_amount"] = (
-            f"{self.rng.random() * (5 if is_yellow else 4):.2f}" if self.rng.random() > 0.9 else "0.00"
-        )
-        values["total_amount"] = f"{fare * (1.2 if is_yellow else 1.18):.2f}"
-        if not is_yellow:
-            values["ehail_fee"] = "0.00"
-            values["payment_type"] = int(self.rng.choice([1, 1, 1, 2]))
-            values["trip_type"] = int(self.rng.choice([1, 1, 2]))
-        values["congestion_surcharge"] = "2.50" if self.rng.random() > 0.5 else "0.00"
-        writer.writerow([trip_id, *[values.get(column, "0.00") for column in type(self)._COLUMN_PROVIDER()]])
-
     def get_download_stats(self) -> dict:
-        synthetic = list(self._synthetic_fallback_months)
-        if synthetic and len(synthetic) >= len(self.months):
-            source = "synthetic"
-        elif synthetic:
-            source = "nyc-tlc-synthetic-mixed"
-        else:
-            source = "nyc-tlc"
         stats = {
-            "source": source,
+            "source": "nyc-tlc",
             "scale_factor": self.scale_factor,
             "sample_rate": self.sample_rate,
             "year": self.year,
             "months": self.months,
             "seed": self.seed,
             "row_counts": dict(self._table_row_counts),
-            "synthetic_months": synthetic,
             "source_provenance": self.source_provenance(),
         }
         return {"taxi_type": self._STATS_TAXI_TYPE, **stats} if self._STATS_TAXI_TYPE is not None else stats
@@ -424,18 +341,9 @@ class _TripDataDownloader(CompressionMixin, VerbosityMixin):
         urls = set(self.source_contract()["urls"])
         expected = {url: PINNED_SOURCE_SHA256[url] for url in urls if url in PINNED_SOURCE_SHA256}
         observed = {url: self._content_hashes[url] for url in urls if url in self._content_hashes}
-        synthetic = set(self._synthetic_fallback_months)
-        if synthetic and observed:
-            source = "mixed"
-        elif synthetic:
-            source = "synthetic"
-        elif observed:
-            source = "remote"
-        else:
-            source = "unknown"
-        eligible = bool(urls) and not synthetic and set(expected) == urls == set(observed) and expected == observed
+        eligible = bool(urls) and set(expected) == urls == set(observed) and expected == observed
         return {
-            "source": source,
+            "source": "remote" if observed else "unknown",
             "expected_sha256": expected,
             "observed_sha256": observed,
             "promotion_eligible": eligible,
@@ -469,13 +377,6 @@ class NYCTaxiDataDownloader(_TripDataDownloader):
         "store_and_fwd_flag": "N",
         "payment_type": 1,
     }
-    _SYNTHETIC_MONTHLY_TRIPS = 10000
-    _SYNTHETIC_MIN_TRIPS = 100
-    _SYNTHETIC_HOURS = (8, 9, 17, 18, 12, 13, 14, 15, 16, 19, 20, 21, 22)
-    _SYNTHETIC_DURATION_OFFSET = 10
-    _SYNTHETIC_DURATION_SCALE = 15.0
-    _SYNTHETIC_DISTANCE_SCALE = 3.0
-    _POPULAR_ZONES = (132, 138, 161, 162, 163, 164, 186, 230, 234, 236, 237, 239)
 
     def download(self) -> dict[str, Path]:
         if generation_in_progress(self.output_dir):
@@ -530,23 +431,10 @@ class GreenTaxiDataDownloader(_TripDataDownloader):
         "payment_type": 1,
         "trip_type": 1,
     }
-    _SYNTHETIC_MONTHLY_TRIPS = 2000
-    _SYNTHETIC_MIN_TRIPS = 50
-    _SYNTHETIC_HOURS = (7, 8, 9, 17, 18, 19, 12, 13, 14, 15, 16)
-    _SYNTHETIC_DURATION_OFFSET = 8
-    _SYNTHETIC_DURATION_SCALE = 12.0
-    _SYNTHETIC_DISTANCE_SCALE = 2.5
-    _OUTER_BOROUGH_ZONES = (
-        tuple(range(7, 9))
-        + (17, 21, 22, 25, 26, 33)
-        + tuple(range(35, 38))
-        + (39, 40, 49, 61, 62, 65, 69, 74, 76, 85, 103, 109, 128, 129, 133, 143, 181, 189, 197)
-    )
 
 
 class HVFHVDataDownloader(_TripDataDownloader):
     HVFHV_START_YEAR, HVFHV_START_MONTH = 2019, 2
-    HVFHV_LICENSE_NUMS = {"HV0002": "Juno", "HV0003": "Uber", "HV0004": "Via", "HV0005": "Lyft"}
 
     _TABLE_NAME = "hvfhv_trips"
     _OUTPUT_FILENAME = "hvfhv_trips.csv"
@@ -579,69 +467,6 @@ class HVFHVDataDownloader(_TripDataDownloader):
     def _default_months(self, year: int) -> list[int]:
         return list(range(self.HVFHV_START_MONTH if year == self.HVFHV_START_YEAR else 1, 13))
 
-    def _generate_synthetic_month(self, writer: csv.writer, start_trip_id: int) -> int:
-        num_trips = max(100, int(25000 * self.sample_rate * 100))
-
-        all_zones = list(range(1, 263))
-        license_weights = ["HV0003"] * 55 + ["HV0005"] * 30 + ["HV0002"] * 10 + ["HV0004"] * 5
-
-        for i in range(num_trips):
-            trip_id = start_trip_id + i
-
-            hour = int(self.rng.choice([8, 9, 10, 17, 18, 19, 20, 21, 22, 23, 0, 1]))
-            minute = int(self.rng.integers(0, 60))
-            day = int(self.rng.integers(1, 29))
-
-            month = int(self.rng.choice(self.months))
-            pickup_time = datetime(self.year, month, day, hour, minute)
-            wait_min = int(2 + self.rng.exponential(5))
-            duration_min = int(8 + self.rng.exponential(18))
-
-            request_time = pickup_time - timedelta(minutes=wait_min)
-            on_scene_time = pickup_time
-            dropoff_time = pickup_time + timedelta(minutes=duration_min)
-
-            distance = max(0.1, self.rng.exponential(4.5))
-            base_fare = 2.50 + distance * 1.80 + duration_min * 0.30
-            if self.rng.random() > 0.85:
-                base_fare *= float(1.5 + self.rng.random())
-
-            license_num = str(self.rng.choice(license_weights))
-            base_num = f"B{int(self.rng.integers(100000, 999999))}"
-            is_shared = self.rng.random() > 0.75
-
-            writer.writerow(
-                [
-                    trip_id,
-                    license_num,
-                    base_num,
-                    base_num,
-                    request_time.strftime("%Y-%m-%d %H:%M:%S"),
-                    on_scene_time.strftime("%Y-%m-%d %H:%M:%S"),
-                    pickup_time.strftime("%Y-%m-%d %H:%M:%S"),
-                    dropoff_time.strftime("%Y-%m-%d %H:%M:%S"),
-                    int(self.rng.choice(all_zones)),
-                    int(self.rng.choice(all_zones)),
-                    f"{distance:.2f}",
-                    int(duration_min * 60),
-                    f"{base_fare:.2f}",
-                    f"{self.rng.random() * 4:.2f}" if self.rng.random() > 0.9 else "0.00",
-                    f"{base_fare * 0.025:.2f}",
-                    f"{base_fare * 0.089:.2f}",
-                    "2.75" if self.rng.random() > 0.5 else "0.00",
-                    "0.00",
-                    f"{base_fare * 0.20:.2f}" if self.rng.random() > 0.55 else "0.00",
-                    f"{base_fare * 0.60:.2f}",
-                    "Y" if is_shared else "N",
-                    "Y" if (is_shared and self.rng.random() > 0.5) else "N",
-                    "N",
-                    "Y" if self.rng.random() > 0.95 else "N",
-                    "Y" if self.rng.random() > 0.97 else "N",
-                ]
-            )
-
-        return num_trips
-
 
 class FHVDataDownloader(_TripDataDownloader):
     _TABLE_NAME = "fhv_trips"
@@ -669,36 +494,3 @@ class FHVDataDownloader(_TripDataDownloader):
         "dropoff_datetime": "",
         "sr_flag": "N",
     }
-    _SYNTHETIC_MONTHLY_TRIPS = 1000
-    _SYNTHETIC_MIN_TRIPS = 25
-    _SYNTHETIC_HOURS = (8, 9, 10, 17, 18, 19, 20, 21, 22)
-    _SYNTHETIC_DURATION_OFFSET = 12
-    _SYNTHETIC_DURATION_SCALE = 18.0
-    _SYNTHETIC_DISTANCE_SCALE = 4.0
-
-    def _generate_synthetic_month(self, writer: csv.writer, start_trip_id: int) -> int:
-        num_trips = max(self._SYNTHETIC_MIN_TRIPS, int(self._SYNTHETIC_MONTHLY_TRIPS * self.sample_rate * 100))
-        all_zones = list(range(1, 263))
-        for i in range(num_trips):
-            trip_id = start_trip_id + i
-            hour = int(self.rng.choice(self._SYNTHETIC_HOURS))
-            minute = int(self.rng.integers(0, 60))
-            day = int(self.rng.integers(1, 29))
-            month = int(self.rng.choice(self.months))
-            pickup_time = datetime(self.year, month, day, hour, minute)
-            duration_min = int(self._SYNTHETIC_DURATION_OFFSET + self.rng.exponential(self._SYNTHETIC_DURATION_SCALE))
-            dropoff_time = pickup_time + timedelta(minutes=duration_min)
-            base_num = f"B{int(self.rng.integers(100000, 999999))}"
-            writer.writerow(
-                [
-                    trip_id,
-                    base_num,
-                    base_num,
-                    pickup_time.strftime("%Y-%m-%d %H:%M:%S"),
-                    dropoff_time.strftime("%Y-%m-%d %H:%M:%S"),
-                    int(self.rng.choice(all_zones)),
-                    int(self.rng.choice(all_zones)),
-                    "Y" if self.rng.random() > 0.95 else "N",
-                ]
-            )
-        return num_trips

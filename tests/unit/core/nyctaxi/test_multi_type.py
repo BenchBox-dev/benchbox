@@ -8,9 +8,15 @@ import urllib.request
 from pathlib import Path
 from unittest.mock import patch
 
+import pandas as pd
 import pytest
 
-from benchbox.core.nyctaxi.downloader import FHVDataDownloader, GreenTaxiDataDownloader, HVFHVDataDownloader
+from benchbox.core.nyctaxi.downloader import (
+    FHVDataDownloader,
+    GreenTaxiDataDownloader,
+    HVFHVDataDownloader,
+    _TripDataDownloader,
+)
 from benchbox.core.nyctaxi.queries import (
     CROSS_TYPE_QUERIES,
     FHV_QUERIES,
@@ -37,11 +43,15 @@ pytestmark = [
 
 
 @pytest.fixture(autouse=True)
-def no_network_downloads(monkeypatch):
+def offline_tlc_months(monkeypatch):
     def _raise(*args, **kwargs):
-        raise OSError("Network calls blocked in unit tests - using synthetic data")
+        raise OSError("Network calls blocked in unit tests")
+
+    def _month(self, url):
+        return pd.DataFrame({"VendorID": [1, 2], "PULocationID": [132, 138], "DOLocationID": [161, 230]}), "sha"
 
     monkeypatch.setattr(urllib.request, "urlopen", _raise)
+    monkeypatch.setattr(_TripDataDownloader, "_fetch_month_frame", _month)
 
 
 class TestTaxiTypeEnum:
@@ -443,12 +453,12 @@ class TestFHVDataDownloader:
             rows = list(csv.DictReader(f))
         assert len(rows) > 0
 
-    def test_generated_csv_has_dispatch_base(self, fhv_downloader, tmp_path):
+    def test_generated_csv_has_defaulted_dispatch_columns(self, fhv_downloader, tmp_path):
         fhv_path = fhv_downloader.download()
         with open(fhv_path, encoding="utf-8") as f:
             row = next(csv.DictReader(f))
-        assert row["dispatching_base_num"].startswith("B")
-        assert row["sr_flag"] in ("Y", "N")
+        assert row["dispatching_base_num"] == ""
+        assert row["sr_flag"] == "N"
 
     def test_row_mapping_accepts_exact_tlc_spellings(self, fhv_downloader):
         import pandas as pd

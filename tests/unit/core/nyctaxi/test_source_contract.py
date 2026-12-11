@@ -61,12 +61,11 @@ def test_download_stats_record_the_source(tmp_path):
     assert stats["source_provenance"]["promotion_eligible"] is False
 
 
-def test_source_provenance_distinguishes_synthetic_and_remote(tmp_path):
+def test_source_provenance_is_remote_once_a_month_is_observed(tmp_path):
     downloader = NYCTaxiDataDownloader(months=[1, 2], output_dir=tmp_path)
     urls = downloader.source_contract()["urls"]
     downloader._content_hashes[urls[0]] = "a" * 64
-    downloader._synthetic_fallback_months.append("2019-02")
-    assert downloader.source_provenance()["source"] == "mixed"
+    assert downloader.source_provenance()["source"] == "remote"
     assert downloader.source_provenance()["promotion_eligible"] is False
 
 
@@ -84,7 +83,7 @@ def test_pinned_checksum_mismatch_is_not_synthetic_fallback(tmp_path, monkeypatc
 
     with pytest.raises(ChecksumMismatchError):
         downloader._process_parquet_file(url, csv.writer(io.StringIO()), 0)
-    assert downloader._synthetic_fallback_months == []
+    assert downloader._content_hashes == {}
 
 
 def test_checksum_abort_invalidates_output_and_sidecar(tmp_path, monkeypatch):
@@ -109,21 +108,22 @@ def test_checksum_abort_invalidates_output_and_sidecar(tmp_path, monkeypatch):
     assert not downloader._contract_sidecar_path(output_path).exists()
 
 
-def test_unparseable_download_is_not_recorded_as_ingested(tmp_path, monkeypatch):
+def test_unparseable_download_raises_instead_of_being_recorded_as_ingested(tmp_path, monkeypatch):
     import csv
     import io
 
     import pyarrow.parquet as pq
 
     from benchbox.core.nyctaxi import downloader as module
+    from benchbox.core.nyctaxi.downloader import TripSourceUnavailable
 
     downloader = NYCTaxiDataDownloader(months=[1], output_dir=tmp_path)
-    monkeypatch.setattr(downloader, "_generate_synthetic_month", lambda *args, **kwargs: 1)
     url = downloader.source_contract()["urls"][0]
     monkeypatch.setattr(module, "download_to_file", lambda _url, path, **_kw: Path(path).write_bytes(b"bad"))
     monkeypatch.setattr(pq, "read_table", lambda _path: (_ for _ in ()).throw(ValueError("invalid parquet")))
 
-    downloader._process_parquet_file(url, csv.writer(io.StringIO()), 0)
+    with pytest.raises(TripSourceUnavailable, match="invalid parquet"):
+        downloader._process_parquet_file(url, csv.writer(io.StringIO()), 0)
 
     assert downloader._content_hashes == {}
-    assert downloader.source_provenance()["source"] == "synthetic"
+    assert downloader.source_provenance()["source"] == "unknown"

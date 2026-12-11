@@ -47,10 +47,10 @@ NYCTAXI_DF_TO_SQL_IDS: dict[str, str] = {df_id: sql_id for sql_id, df_id in NYCT
 
 def _force_offline_synthesis(downloader: NYCTaxiDataDownloader) -> None:
 
-    def _synthetic_only(self: NYCTaxiDataDownloader, url: str, writer: Any, start_trip_id: int) -> int:
-        return self._generate_synthetic_month(writer, start_trip_id)
+    def _unreachable(url: str) -> tuple[Any, str]:
+        raise OSError(f"TLC source unreachable in the offline gate: {url}")
 
-    downloader._process_parquet_file = _synthetic_only.__get__(downloader)
+    downloader._fetch_month_frame = _unreachable
 
 
 NYCTAXI_GATE_SEED = 42
@@ -92,7 +92,9 @@ def build_nyctaxi_duckdb(scale_factor: float, output_dir: Path) -> CrossSurfaceD
     from benchbox.core.nyctaxi.dataframe_queries.parameters import set_parameter_overrides
 
     output_dir = Path(output_dir)
-    benchmark = NYCTaxiBenchmark(scale_factor=scale_factor, output_dir=output_dir, seed=NYCTAXI_GATE_SEED)
+    benchmark = NYCTaxiBenchmark(
+        scale_factor=scale_factor, output_dir=output_dir, seed=NYCTAXI_GATE_SEED, allow_synthetic_fallback=True
+    )
     _force_offline_synthesis(benchmark.downloader)
 
     with _network_forbidden():

@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
-from collections.abc import Collection, Iterable, Iterator, Mapping
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -47,6 +47,8 @@ DELIMITED_EXTENSIONS: dict[str, str] = {
     "joinorder_synthetic": ".csv",
     "amplab": ".tbl",
     "tsbs_devops": ".csv",
+    "nyctaxi": ".csv",
+    "flightdata": ".csv",
 }
 
 OBT_TABLE = "tpcds_sales_returns_obt"
@@ -92,6 +94,7 @@ def write_native_tables(
     threads: int | None = None,
     options: Mapping[str, bool | float | int | str] | None = None,
     seed: int | None = None,
+    tables: Sequence[str] | None = None,
 ) -> NativeGeneration:
     benchmark_key = benchmark.strip().lower()
     validate_native_scale(benchmark_key, scale_factor)
@@ -100,6 +103,8 @@ def write_native_tables(
     library_options: dict[str, Any] = {"options": dict(options)} if options else {}
     if seed is not None:
         library_options["seed"] = seed
+    if tables is not None:
+        library_options["tables"] = list(tables)
     stats = module.write_tables(
         benchmark_key,
         float(scale_factor),
@@ -351,20 +356,24 @@ def generate_native_benchmark_tables(
     options: Mapping[str, bool | float | int | str] | None = None,
     entry_metadata: Mapping[str, Any] | None = None,
     seed: int | None = None,
+    extra_metadata: Mapping[str, Any] | None = None,
 ) -> dict[str, Path]:
     generator.require_native_compatible_options()
-    if tables is not None and set(tables) != set(schemas):
-        raise DatagenBackendError(
-            f"--datagen-backend native generates all {label} tables together; "
-            "remove the table selection or pass --datagen-backend legacy."
-        )
+    selected = None if tables is None else [table for table in schemas if table in set(tables)]
+    if selected is not None and set(selected) != set(tables):
+        raise DatagenBackendError(f"Unknown {label} tables: {sorted(set(tables) - set(selected))}")
+    if selected is not None and len(selected) == len(schemas):
+        selected = None
+    required_rows = {table: rows for table, rows in expected_rows.items() if selected is None or table in selected}
     (output_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
-    generation = write_native_tables(benchmark, generator.scale_factor, output_dir, options=options, seed=seed)
+    generation = write_native_tables(
+        benchmark, generator.scale_factor, output_dir, options=options, seed=seed, tables=selected
+    )
     generated = {table: table_file.rows for table, table_file in generation.files.items()}
-    if generated != dict(expected_rows):
+    if generated != required_rows:
         raise DatagenBackendError(
             f"benchbox-datagen produced {label} row counts {generated} but the benchmark requires "
-            f"{dict(expected_rows)} at scale factor {generator.scale_factor:g}"
+            f"{required_rows} at scale factor {generator.scale_factor:g}"
         )
     identity_configuration = {
         **({"seed": seed} if seed is not None else {}),
@@ -387,6 +396,7 @@ def generate_native_benchmark_tables(
         compression=resolve_compression_metadata(generator),
         extra_metadata={
             "row_counts_source": "measured",
+            **dict(extra_metadata or {}),
             **({"native_options": dict(options)} if options else {}),
             **({"native_seed": seed} if seed is not None else {}),
             **(

@@ -4,7 +4,6 @@
 
 from __future__ import annotations
 
-import calendar
 import contextlib
 import csv
 import hashlib
@@ -20,7 +19,6 @@ import urllib.request
 import zipfile
 from collections.abc import Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
-from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -158,6 +156,10 @@ class FetchDeadlineExceeded(Exception):
     pass
 
 
+class BtsSourceUnavailable(RuntimeError):
+    pass
+
+
 def _read_before(response: Any, deadline: float | None) -> bytes:
     if deadline is None:
         return response.read()
@@ -253,7 +255,6 @@ class FlightDataDownloader(CompressionMixin, VerbosityMixin):
         self.logger = logger
         verbosity_settings = compute_verbosity(verbose, quiet)
         self.apply_verbosity(verbosity_settings)
-        self._rng = random.Random(self.seed)
         self._num_months = _scale_to_months(scale_factor)
         self._months = _months_sequence(self._num_months)
         if len(self._months) < self._num_months:
@@ -796,36 +797,23 @@ class FlightDataDownloader(CompressionMixin, VerbosityMixin):
         manifest.write()
 
     def _process_month(self, writer: csv.writer, year: int, month: int, start_id: int) -> int:
-        if self.scale_factor < 0.1:
-            self._stats["months_synthetic"] += 1
-            self._stats["synthetic_months"].append(f"{year}-{month:02d}")
-            return self._generate_synthetic_month(writer, year, month, start_id)
-
         url = BTS_BASE_URL.format(year=year, month=month)
         try:
             rows = self._download_bts_month(writer, url, year, month, start_id)
-            self._stats["months_downloaded"] += 1
-            self._stats["downloaded_months"].append(f"{year}-{month:02d}")
-            return rows
         except (urllib.error.URLError, urllib.error.HTTPError, OSError, zipfile.BadZipFile, ValueError) as e:
-            if not self.allow_synthetic_fallback:
-                raise RuntimeError(
-                    f"BTS download failed for {year}-{month:02d} ({type(e).__name__}: {e}); real data is required"
-                ) from e
-            logger.warning(f"BTS download failed for {year}-{month:02d}: {e}. Using synthetic data.")
-            rows = self._generate_synthetic_month(writer, year, month, start_id)
-            self._stats["months_synthetic"] += 1
-            self._stats["synthetic_months"].append(f"{year}-{month:02d}")
-            return rows
+            raise BtsSourceUnavailable(
+                f"BTS download failed for {year}-{month:02d} ({type(e).__name__}: {e}); real data is required. "
+                "Set allow_synthetic_fallback=true to generate synthetic data with benchbox-datagen instead."
+            ) from e
+        self._stats["months_downloaded"] += 1
+        self._stats["downloaded_months"].append(f"{year}-{month:02d}")
+        return rows
 
     def _fetch_bts_zip(self, url: str) -> bytes:
         return fetch_bts_zip(url)
 
     @contextlib.contextmanager
     def _prefetching_months(self) -> Iterator[None]:
-        if self.scale_factor < 0.1:
-            yield
-            return
         self._prefetch_urls = [BTS_BASE_URL.format(year=year, month=month) for year, month in self._months]
         try:
             yield
@@ -923,180 +911,6 @@ class FlightDataDownloader(CompressionMixin, VerbosityMixin):
             _float_or_null(bts.get("LateAircraftDelay", "")),
         ]
 
-    def _generate_synthetic_month(self, writer: csv.writer, year: int, month: int, start_id: int) -> int:
-        rng = self._rng
-
-        carriers = ["AA", "DL", "UA", "WN", "B6", "AS", "NK", "F9", "HA", "OO"]
-        airports = [
-            "ATL",
-            "LAX",
-            "ORD",
-            "DFW",
-            "DEN",
-            "JFK",
-            "SFO",
-            "SEA",
-            "LAS",
-            "MCO",
-            "EWR",
-            "PHX",
-            "IAH",
-            "MIA",
-            "BOS",
-            "MSP",
-            "DTW",
-            "FLL",
-            "PHL",
-            "LGA",
-            "BWI",
-            "SLC",
-            "CLT",
-            "IAD",
-            "DCA",
-            "MDW",
-            "TPA",
-            "PDX",
-            "SAN",
-            "AUS",
-        ]
-
-        route_distances = {
-            ("ATL", "LAX"): 1946,
-            ("ATL", "ORD"): 587,
-            ("ATL", "DFW"): 731,
-            ("LAX", "SFO"): 337,
-            ("LAX", "SEA"): 954,
-            ("LAX", "LAS"): 236,
-            ("ORD", "JFK"): 740,
-            ("ORD", "DFW"): 802,
-            ("DFW", "LAX"): 1235,
-            ("JFK", "LAX"): 2475,
-            ("JFK", "MIA"): 1090,
-            ("SFO", "SEA"): 679,
-            ("DEN", "LAX"): 862,
-            ("DEN", "ORD"): 888,
-            ("PHX", "LAX"): 370,
-        }
-
-        _, days_in_month = calendar.monthrange(year, month)
-
-        if year == 2020:
-            daily_flights = rng.randint(5000, 12000)
-        elif year == 2021:
-            daily_flights = rng.randint(12000, 18000)
-        else:
-            daily_flights = rng.randint(18000, 25000)
-
-        dest_by_origin = {a: [b for b in airports if b != a] for a in airports}
-
-        rows_written = 0
-
-        for day in range(1, days_in_month + 1):
-            flight_date = date(year, month, day)
-            day_of_week = flight_date.weekday() + 1
-            day_count = int(daily_flights * (0.85 if day_of_week >= 6 else 1.0))
-
-            for _ in range(day_count):
-                carrier = rng.choice(carriers)
-                origin = rng.choice(airports)
-                dest = rng.choice(dest_by_origin[origin])
-
-                dist = route_distances.get((origin, dest), route_distances.get((dest, origin), rng.randint(200, 2500)))
-
-                dep_hour = rng.randint(5, 22)
-                dep_min = rng.choice([0, 15, 30, 45])
-                crs_dep = dep_hour * 100 + dep_min
-
-                crs_elapsed = max(60, int(60 + (dist / 500.0) * 45))
-                arr_total_min = dep_hour * 60 + dep_min + crs_elapsed
-                crs_arr = (arr_total_min // 60 % 24) * 100 + (arr_total_min % 60)
-
-                cancel_prob = 0.03 if month in (1, 2, 12) else 0.015
-                cancelled = 1 if rng.random() < cancel_prob else 0
-
-                if cancelled:
-                    cancel_codes = ["A", "A", "B", "B", "C", "D"]
-                    cancellation_code = rng.choice(cancel_codes)
-                    dep_time = arr_time = dep_delay = arr_delay = ""
-                    actual_elapsed = air_time = ""
-                    carrier_delay = weather_delay = nas_delay = sec_delay = late_delay = ""
-                    diverted = 0
-                else:
-                    cancellation_code = ""
-                    delay_prob = 0.22
-                    if rng.random() < delay_prob:
-                        dep_delay_min = rng.expovariate(1 / 25)
-                        dep_delay_min = min(dep_delay_min, 300)
-                    else:
-                        dep_delay_min = rng.uniform(-10, 15)
-
-                    dep_delay_min = round(dep_delay_min, 1)
-
-                    actual_dep_min = dep_hour * 60 + dep_min + dep_delay_min
-                    dep_time = (int(actual_dep_min // 60) % 24) * 100 + round(actual_dep_min % 60)
-
-                    recovery = rng.uniform(0, min(abs(dep_delay_min) * 0.3, 15))
-                    arr_delay_min = round(dep_delay_min - recovery, 1)
-
-                    actual_arr_min = arr_total_min + arr_delay_min
-                    arr_time = (int(actual_arr_min // 60) % 24) * 100 + round(actual_arr_min % 60)
-
-                    actual_elapsed = crs_elapsed + arr_delay_min - dep_delay_min + recovery
-                    air_time = actual_elapsed * 0.85
-
-                    dep_delay = dep_delay_min
-                    arr_delay = arr_delay_min
-                    diverted = 1 if rng.random() < 0.003 else 0
-
-                    if arr_delay_min > 15:
-                        remaining = arr_delay_min
-                        carrier_delay = round(remaining * rng.uniform(0, 0.5), 1)
-                        remaining -= carrier_delay
-                        weather_delay = round(remaining * rng.uniform(0, 0.4), 1)
-                        remaining -= weather_delay
-                        nas_delay = round(remaining * rng.uniform(0, 0.4), 1)
-                        remaining -= nas_delay
-                        sec_delay = round(remaining * rng.uniform(0, 0.05), 1)
-                        late_delay = round(arr_delay_min - carrier_delay - weather_delay - nas_delay - sec_delay, 1)
-                    else:
-                        carrier_delay = weather_delay = nas_delay = sec_delay = late_delay = ""
-
-                writer.writerow(
-                    [
-                        start_id + rows_written,
-                        flight_date.isoformat(),
-                        year,
-                        month,
-                        day,
-                        day_of_week,
-                        carrier,
-                        rng.randint(1, 9999),
-                        origin,
-                        dest,
-                        crs_dep,
-                        dep_time if dep_time != "" else "",
-                        dep_delay if dep_delay != "" else "",
-                        crs_arr,
-                        arr_time if arr_time != "" else "",
-                        arr_delay if arr_delay != "" else "",
-                        cancelled,
-                        cancellation_code,
-                        diverted,
-                        crs_elapsed,
-                        round(actual_elapsed, 1) if actual_elapsed != "" else "",
-                        round(air_time, 1) if air_time != "" else "",
-                        dist,
-                        carrier_delay,
-                        weather_delay,
-                        nas_delay,
-                        sec_delay,
-                        late_delay,
-                    ]
-                )
-                rows_written += 1
-
-        return rows_written
-
     @property
     def months(self) -> list[tuple[int, int]]:
         return self._months
@@ -1145,7 +959,7 @@ class FlightDataDownloader(CompressionMixin, VerbosityMixin):
             return False
         if provenance.get("months_synthetic") != len(synthetic):
             return False
-        return self.scale_factor < 0.1 or self.allow_synthetic_fallback or not synthetic
+        return not synthetic
 
     def _persisted_source_contract_id(self) -> str | None:
         manifest_path = Path(self.output_dir) / MANIFEST_FILENAME

@@ -47,7 +47,12 @@ GROUPS: dict[str, list[tuple[str, str, dict | None]]] = {
     "vector_search": [(f"vector_search:dimensions={d}", "vector_search", {"dimensions": d}) for d in VECTOR_DIMENSIONS],
     "tsbs_devops": [(f"tsbs_devops:{name}", "tsbs_devops", dict(opts)) for name, opts in TSBS_OPTION_SETS.items()],
 }
-TABLE_BY_GROUP = {"tpch_skew": SKEW_BUDGETS}
+FLIGHTDATA_BUDGETS = {
+    **SYNTHETIC_BUDGETS,
+    (1.0, "tbl"): (45.0, 768),
+    (1.0, "parquet"): (60.0, 768),
+}
+TABLE_BY_GROUP = {"tpch_skew": SKEW_BUDGETS, "flightdata": FLIGHTDATA_BUDGETS}
 
 CHILD = """
 import json, resource, sys, time
