@@ -95,14 +95,13 @@ Audit of the test suite identified three test modules with hidden git history de
      if fetched at depth 1, `git merge-base` finds no common ancestor and fails.
    - **Remediation:** Accept `BENCHBOX_BASE_REF` or skip explicitly with a documented reason when running in a shallow environment without base ancestry.
 
-3. **`tests/unit/scripts/publication/test_ledger_seed.py:38-70`**
+3. **`tests/unit/scripts/publication/test_ledger_seed.py`**
    - **Behavior:** At module import time, runs `git cat-file -e RECORDED_SOURCE` (from `publication/ledger-seed.json`).
      If the commit is missing, it fetches `develop` and checks again; in a shallow clone that fetch does not reach an
      older recorded commit, so the module's recorded-source tests skip.
    - **Remediation:** Guard the import-time fetch so it does not run during test collection, or pre-fetch only the specific recorded commit object.
 
 4. **`tests/unit/scripts/publication/test_check_corpus_bijection.py`**
-   - **Behavior:** The two tests that read `RECORDED_SOURCE` with `git ls-tree` and `git show` carry the `medium`
-     marker; their fixture fails with a clear message when the commit is not in the checkout. Medium tests run only in
-     full-history jobs, so shallow fast-tier jobs such as the nightly Windows run never collect them. The module's other
-     tests are `fast` and need only the checked-out tree.
+   - **Behavior:** Fast tier; needs only the checked-out tree. The two bijection tests that read `RECORDED_SOURCE`
+     with `git ls-tree` and `git show` live in the medium-tier `test_ledger_seed.py` under its `skip_no_ref` guard,
+     so shallow fast-tier jobs such as the nightly Windows run never collect them.

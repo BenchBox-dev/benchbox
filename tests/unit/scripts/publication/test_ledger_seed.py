@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -21,6 +22,14 @@ SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 COMMIT_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 
 ACCEPTED_REF = "origin/develop"
+
+_bijection_spec = importlib.util.spec_from_file_location(
+    "check_corpus_bijection", REPO_ROOT / "scripts" / "publication" / "check_corpus_bijection.py"
+)
+assert _bijection_spec is not None and _bijection_spec.loader is not None
+bijection = importlib.util.module_from_spec(_bijection_spec)
+sys.modules[_bijection_spec.name] = bijection
+_bijection_spec.loader.exec_module(bijection)
 
 
 def _recorded_source() -> str:
@@ -258,6 +267,30 @@ def test_cli_expect_source_rejects_moved_ref(tmp_path: Path) -> None:
     assert result.returncode != 0
     assert "moved" in result.stderr
     assert not out.exists()
+
+
+@skip_no_ref
+def test_bijection_accepted_paths_from_recorded_source() -> None:
+    paths = bijection.accepted_paths_from_ref(RECORDED_SOURCE)
+    assert paths, "recorded snapshot must contain primary bundles"
+    assert all(p.startswith(CORPUS_PREFIX) and p.endswith(".json") for p in paths)
+
+
+@skip_no_ref
+def test_bijection_recorded_source_passes_path_stage(capsys: pytest.CaptureFixture[str]) -> None:
+    rc = bijection.main(
+        [
+            "--accepted-ref",
+            RECORDED_SOURCE,
+            "--expect-source",
+            RECORDED_SOURCE,
+            "--bundles-dir",
+            str(REPO_ROOT / CORPUS_PREFIX),
+            "--ledger-seed",
+            str(SEED_PATH),
+        ]
+    )
+    assert rc == 0, capsys.readouterr().out
 
 
 @skip_no_ref
