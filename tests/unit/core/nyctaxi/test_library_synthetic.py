@@ -101,3 +101,19 @@ def test_reachable_source_keeps_real_data_and_legacy_provenance(tmp_path, monkey
     assert _row_count(tmp_path / "trips.csv") == 2
     assert benchmark.datagen_binding.name == "legacy"
     assert benchmark.get_benchmark_info()["data_type"] == "real"
+
+
+def test_python_synthetic_cache_from_the_removed_generator_is_rejected(tmp_path):
+    legacy_manifest = {
+        "source_provenance": {"trips": {"source": "synthetic", "synthetic_months": ["2019-01"]}},
+    }
+    benchmark = NYCTaxiBenchmark(scale_factor=0.01, output_dir=tmp_path, allow_synthetic_fallback=True)
+
+    assert not benchmark.manifest_matches_datagen_identity(legacy_manifest)
+    assert not benchmark.manifest_matches_datagen_identity(
+        {
+            **legacy_manifest,
+            "source_provenance": {"trips": {"source": "mixed"}},
+            "generator_backend": "benchbox-datagen",
+        }
+    )

@@ -34,6 +34,7 @@ from benchbox.core.nyctaxi.schema import (
 )
 from benchbox.core.query_catalog_base import TranslatableQueryMixin
 from benchbox.utils.compression_mixin import extract_compression_kwargs
+from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME
 from benchbox.utils.datagen_manifest import DataGenerationManifest, resolve_compression_metadata
 from benchbox.utils.native_datagen import load_benchbox_datagen
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
@@ -459,7 +460,11 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
         provenance = manifest.get("source_provenance")
         sources = {entry.get("source") for entry in provenance.values()} if isinstance(provenance, dict) else set()
         if sources & {"synthetic", "mixed"}:
-            return self.allow_synthetic_fallback and sources == {"synthetic"}
+            return (
+                manifest.get("generator_backend") == NATIVE_BACKEND_NAME
+                and self.allow_synthetic_fallback
+                and sources == {"synthetic"}
+            )
         return True
 
     def _load_data(self, connection: DatabaseConnection) -> None:

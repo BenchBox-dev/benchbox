@@ -119,3 +119,26 @@ def test_fallback_is_refused_above_the_verified_scale_so_the_download_error_surf
         benchmark.generate_data()
 
     assert not (tmp_path / "flights.csv").exists()
+
+
+def test_cache_identity_includes_the_seed(tmp_path):
+    FlightDataBenchmark(scale_factor=0.01, output_dir=tmp_path, seed=1).generate_data()
+    manifest = load_manifest(tmp_path / MANIFEST_FILENAME)
+
+    assert FlightDataBenchmark(scale_factor=0.01, output_dir=tmp_path, seed=1).manifest_matches_datagen_identity(
+        manifest
+    )
+    assert not FlightDataBenchmark(scale_factor=0.01, output_dir=tmp_path, seed=2).manifest_matches_datagen_identity(
+        manifest
+    )
+
+
+def test_explicit_legacy_backend_is_refused_below_sf_point_one(tmp_path):
+    from benchbox.utils.datagen_backend import DatagenBackendError
+    from benchbox.utils.native_datagen import bind_datagen_backend
+
+    benchmark = FlightDataBenchmark(scale_factor=0.01, output_dir=tmp_path)
+    bind_datagen_backend(benchmark, "legacy", None)
+
+    with pytest.raises(DatagenBackendError, match="benchbox-datagen only"):
+        benchmark.generate_data()
