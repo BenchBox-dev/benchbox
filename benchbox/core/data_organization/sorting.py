@@ -75,16 +75,22 @@ class SortedParquetWriter:
         partition_columns = self.config.get_partition_columns_for_table(table_name)
         cluster_columns = self.config.get_cluster_columns_for_table(table_name)
         clustering_method = self.config.get_clustering_method_for_table(table_name)
+        parquet = pq.ParquetFile(source)
         if self.config.output_format != "parquet":
+            metadata = parquet.metadata
+            self._check_in_memory_limit(
+                sum(metadata.row_group(i).total_byte_size for i in range(metadata.num_row_groups))
+            )
+            arrow_table = parquet.read().cast(self._target_schema(table_name, parquet.schema_arrow))
             arrow_table = self._reorder_table(
-                pq.read_table(source), sort_columns, partition_columns, cluster_columns, clustering_method
+                arrow_table, sort_columns, partition_columns, cluster_columns, clustering_method
             )
             return self._write_table(table_name, arrow_table, output_dir)
 
         output_path = output_dir / f"{table_name}.parquet"
         output_dir.mkdir(parents=True, exist_ok=True)
         rows = self._write_reordered_parquet(
-            table_name, source, output_path, sort_columns, partition_columns, cluster_columns, clustering_method
+            table_name, parquet, output_path, sort_columns, partition_columns, cluster_columns, clustering_method
         )
         self._log_written(output_path, rows)
         return output_path
@@ -126,29 +132,14 @@ class SortedParquetWriter:
     def _write_reordered_parquet(
         self,
         table_name: str,
-        source: Path,
+        parquet: pq.ParquetFile,
         output_path: Path,
         sort_columns: list[SortColumn],
         partition_columns: list[str],
         cluster_columns: list[str],
         clustering_method: str,
     ) -> int:
-        parquet = pq.ParquetFile(source)
-        declared = (
-            {
-                column["name"]: column.get("nullable", True)
-                for column in normalize_schema_columns(self.schema_registry[table_name])
-            }
-            if table_name in self.schema_registry
-            else {}
-        )
-        schema = pa.schema(
-            [
-                pa.field(field.name, field.type, nullable=declared.get(field.name, field.nullable))
-                for field in parquet.schema_arrow
-            ],
-            metadata={PARQUET_WRITER_METADATA_KEY: ORGANIZED_PARQUET_WRITER.encode()},
-        )
+        schema = self._target_schema(table_name, parquet.schema_arrow)
         rows = parquet.metadata.num_rows
         group_rows = self.config.row_group_size
         destinations = self._destination_positions(
@@ -172,6 +163,20 @@ class SortedParquetWriter:
                 writer.write_table(parquet.schema_arrow.empty_table().cast(schema))
         return rows
 
+    def _target_schema(self, table_name: str, source: pa.Schema) -> pa.Schema:
+        declared = (
+            {
+                column["name"]: column.get("nullable", True)
+                for column in normalize_schema_columns(self.schema_registry[table_name])
+            }
+            if table_name in self.schema_registry
+            else {}
+        )
+        return pa.schema(
+            [pa.field(field.name, field.type, nullable=declared.get(field.name, field.nullable)) for field in source],
+            metadata={PARQUET_WRITER_METADATA_KEY: ORGANIZED_PARQUET_WRITER.encode()},
+        )
+
     def _destination_positions(
         self,
         parquet: pq.ParquetFile,
@@ -184,14 +189,16 @@ class SortedParquetWriter:
         present = set(parquet.schema_arrow.names)
         keys = parquet.read(columns=[name for name in key_names if name in present])
         rows = keys.num_rows
+        if not cluster_columns:
+            return self._invert(self._sort_order(keys, sort_columns, partition_columns).to_numpy(), rows)
         keyed = keys.append_column(_POSITION_COLUMN, pa.array(np.arange(rows, dtype=np.uint64)))
         keyed = self._reorder_table(keyed, sort_columns, partition_columns, cluster_columns, clustering_method)
         return self._invert(keyed.column(_POSITION_COLUMN).to_numpy(), rows)
 
     @staticmethod
     def _invert(order: np.ndarray, rows: int) -> np.ndarray:
-        destinations = np.empty(rows, dtype=np.uint64)
-        destinations[order] = np.arange(rows, dtype=np.uint64)
+        destinations = np.empty(rows, dtype=np.uint32 if rows < 1 << 32 else np.uint64)
+        destinations[order] = np.arange(rows, dtype=destinations.dtype)
         return destinations
 
     def _scatter_groups(
@@ -214,7 +221,7 @@ class SortedParquetWriter:
                 table = (
                     pa.Table.from_batches([batch])
                     .take(pa.array(rows))
-                    .append_column(_POSITION_COLUMN, pa.array(positions[rows]))
+                    .append_column(_POSITION_COLUMN, pa.array(positions[rows].astype(np.uint64)))
                 )
                 present, starts = np.unique(groups[rows], return_index=True)
                 stops = [*starts[1:], len(rows)]
@@ -244,9 +251,11 @@ class SortedParquetWriter:
         return self._read_tbl_files(source_files, column_names, column_types)
 
     def _validate_input_size_for_in_memory_ops(self, source_files: list[Path], requires_reordering: bool) -> None:
-        if not requires_reordering:
-            return
+        if requires_reordering:
+            self._check_in_memory_limit(sum(path.stat().st_size for path in source_files))
 
+    @staticmethod
+    def _check_in_memory_limit(total_size: int) -> None:
         raw_limit = os.getenv("BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES")
         limit = _DEFAULT_MAX_IN_MEMORY_BYTES
         if raw_limit is not None:
@@ -257,7 +266,6 @@ class SortedParquetWriter:
             except ValueError:
                 logger.warning("Ignoring invalid BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES=%r", raw_limit)
 
-        total_size = sum(path.stat().st_size for path in source_files)
         if total_size > limit:
             raise RuntimeError(
                 "Data organization currently uses in-memory reordering; "
@@ -378,6 +386,14 @@ class SortedParquetWriter:
         sort_columns: list[SortColumn],
         partition_columns: list[str] | None = None,
     ) -> pa.Table:
+        return table.take(self._sort_order(table, sort_columns, partition_columns))
+
+    def _sort_order(
+        self,
+        table: pa.Table,
+        sort_columns: list[SortColumn],
+        partition_columns: list[str] | None = None,
+    ) -> pa.Array:
         available = set(table.column_names)
         partition_columns = partition_columns or []
         for partition_col in partition_columns:
@@ -397,8 +413,7 @@ class SortedParquetWriter:
             sort_keys.append((sc.name, "ascending" if sc.order == SortOrder.ASC else "descending"))
             seen.add(sc.name)
 
-        indices = pc.sort_indices(table, sort_keys=sort_keys)
-        return table.take(indices)
+        return pc.sort_indices(table, sort_keys=sort_keys)
 
     def _cluster_table(self, table: pa.Table, cluster_columns: list[str], clustering_method: str) -> pa.Table:
         if clustering_method == "z_order":

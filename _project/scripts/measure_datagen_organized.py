@@ -75,7 +75,7 @@ CHILD = """
 import importlib, json, resource, sys, time
 from pathlib import Path
 from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn, SortOrder
-from benchbox.utils.native_datagen import bind_datagen_backend
+from benchbox.utils.native_datagen import PARQUET_ROW_GROUP_ROWS, bind_datagen_backend
 import benchbox_datagen
 target, table, sort, scale, out = sys.argv[1], sys.argv[2], json.loads(sys.argv[3]), float(sys.argv[4]), sys.argv[5]
 module, name = target.split(":")
@@ -83,6 +83,7 @@ cls = getattr(importlib.import_module(module), name)
 layout = DataOrganizationConfig(
     table_configs={table: [SortColumn(c, SortOrder.ASC if o == "asc" else SortOrder.DESC) for c, o in sort]},
     compression="none",
+    row_group_size=PARQUET_ROW_GROUP_ROWS,
 )
 benchmark = cls(scale_factor=scale, output_dir=out, data_organization=layout)
 bind_datagen_backend(benchmark, "native", benchbox_datagen.__version__)
