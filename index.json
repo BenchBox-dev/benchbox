@@ -41503,9 +41503,7 @@
     },
     "explorer-result-origin-label-20261210": {
       "claim": null,
-      "needs": [
-        "data-pr-metadata-only-review-all-producers-20261210"
-      ],
+      "needs": [],
       "priority": "medium",
       "status": "open",
       "title": "Show each result's origin on its Explorer detail page"
