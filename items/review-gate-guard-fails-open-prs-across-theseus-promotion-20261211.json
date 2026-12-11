@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "Recorded evidence of whether and when the hourly sweep refreshes a race-failed gate.",
+    "The promotion procedure or the guard handles the race, and a real pin mismatch is still refused (test)."
+  ],
+  "description": "## Problem\nA `review-gate` run (pull_request_target) uses the caller workflow from develop as it was when the run started, but the guard reads the trusted lock from develop as it is when the guard runs. On 2026-12-10, runs started before #4934 (Theseus 0.3.4) merged failed \"Refuse a pin that differs from the trusted consumer lock\" (\"theseus_ref 4d27931a... is not the trusted lock workflow_sha 977df117...\"). Examples: #4939 run 48555289138, and develop runs from 13:14 UTC on. Each open PR needed `gh workflow run review-gate.yml --ref develop -f pr=<n>`, or the hourly sweep.\n\n## Change\nFirst check whether the hourly sweep refreshes a head whose gate failed this way, and how long that takes. If it does not, or the delay is material, choose one of two fixes: the Theseus promotion procedure (`docs/internal/review-v2.md`, Bump procedure) dispatches review-gate for open PRs after merge, or the guard reports this race as a retryable, distinct outcome rather than a failure.\n\n## Decision gates\n- Changing guard semantics, or mass-dispatching gates after promotions, is the owner's decision. Documenting the dispatch step needs none.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`; the primary clone is read-only.\n- Heavy work (test tiers, benchmarks, UAT) only through lock-taking entry points or `make heavy-run`; never set BENCHBOX_SKIP_TEST_LOCK or force heavy admission.\n- Stage explicit paths, never `git add -A`; commit as Joe Harris <joeharris76@gmail.com>, with no agent attribution.\n- Durable text (commits, PR bodies, comments) carries no item ids, session or process labels.\n- No explanatory comments or docstrings (`make comment-policy-check`); a changelog.d fragment only when users can see the change.\n- No gate, ruleset, settings, baseline or waiver change without a recorded owner decision; no stand-in reviews; never bypass a check.\n\n## Verification rubric\nPass:\n- The sweep behaviour is measured and recorded.\n- Either the procedure documents the post-promotion dispatch, or a tested guard change marks the race distinctly without accepting a genuinely mismatched pin.\n\nFail: the guard accepting a pin that differs from the trusted lock.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:9e73ed15d62556cefcc39ce3",
+      "at": "2026-12-11T03:21:52Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "62591c330a8e4c3eb0b8ebeaed119a02",
+      "session_id": "83f4dbc9a3924ba8842596e432df8282"
+    }
+  ]
+}

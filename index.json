@@ -56234,6 +56234,13 @@
       "status": "done",
       "title": "`gate / gate` job fails whenever a review is pending, because the Theseus gate job treats exit 3 (waiting) as an error"
     },
+    "review-gate-guard-fails-open-prs-across-theseus-promotion-20261211": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Review-gate runs that start before a Theseus promotion merges fail their guard and need a manual dispatch"
+    },
     "review-gate-pending-while-waiting-decision-20261110": {
       "claim": null,
       "needs": [],
