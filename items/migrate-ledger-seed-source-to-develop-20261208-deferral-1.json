@@ -4,11 +4,13 @@
     "A local replay of that receipt against origin/develop passes, and a replay with a mismatched --expect-accepted-source fails closed; both outputs are recorded.",
     "Any refusal along the way is traced to its cause and either fixed under its own PR or filed as its own item."
   ],
+  "context": "Held until the 2027-01-01T07:00Z scheduled seed-corpus.yml run. If a seed PR is opened earlier by a dispatched run, clear the hold (not_before empty) and take the item then.",
   "description": "## Problem\nPR #4950 (merged as e6b7d0d0e0) moved the publication ledger seed and seed intake verification from `published-results` to develop (owner decision 2026-12-10). The latest seed receipt, from #4923, recorded a `published-results` commit as its ledger source. That commit is not reachable from develop, so a replay of that receipt is refused under the new ref. The parent item's \"a replay of the latest seed receipt passes\" acceptance could therefore not be shown, and was deferred here.\n\n## Expected outcome\nThe first seed PR whose `publication/ledger-seed.json` was re-cut against develop passes \"Verify seed intake\" end to end. Its replay passes, and a deliberately mismatched replay fails closed.\n\n## Decision gates\n- Wait for the first `seed-corpus.yml` run on develop after e6b7d0d0e0 that opens a seed PR (scheduled or dispatched).\n- If Verify seed intake refuses it, decide by the refusal text: a ledger-source or reachability refusal means the migration is incomplete; fix it in `verify_seed_intake.py` / `create_ledger_seed.py` under its own PR. A refusal about bundles, companions or evidence is a separate defect; file or link its own item and keep this one open.\n- If no seed PR has been opened by 2027-01-08 (one week after the January schedule), record that and ask the owner whether to dispatch one.\n\n## Verification rubric\n- Record the seed run id, the seed PR number and head SHA, and the Verify seed intake run id and conclusion (success).\n- Replay locally with `scripts/verify_seed_intake.py --base <base> --head <head> --artifacts <downloaded> --archives --report <file>` against `origin/develop`: exit 0 and the report shows the develop accepted SHA.\n- Mismatched replay: the same command with `--expect-accepted-source` set to a different develop SHA exits non-zero with the accepted-ref refusal. Record both outputs.\n\n## Guardrails\n- Do not change receipt rules, the review policy, the seed schedule, or `verify_seed_intake.py` refusal logic to make a replay pass.\n- Never edit a seed PR's ledger or bundles by hand to get it through intake; a failing seed PR is evidence, not something to patch over.\n- A dispatched `seed-corpus.yml` run on develop counts as evidence (owner, 2026-12-10, recorded on verify-tpcds-sf1-scheduled-seed-20261207); live-cloud cells and heavy local runs need the usual approval and `make heavy-run`.\n- If the held seed review-policy work or seed-capture-requested-without-companion-refused-20261211 is editing `verify_seed_intake.py`, coordinate with its owner before changing the same file.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/pull/4950",
     "https://github.com/BenchBox-dev/benchbox/pull/4923"
   ],
+  "not_before": "2027-01-01T08:00:00Z",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d9c386da8029fefd5d80b0fd",
@@ -24,6 +26,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "69f6695fa571e4404dc166446a217c41",
+      "session_id": "c980f905a9254d5b96ed2597dd326bdd"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfb5d443198c383954886ea0",
+      "at": "2026-12-11T14:04:31Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "8b78064a58f2109a5910e6797d7e639e",
       "session_id": "c980f905a9254d5b96ed2597dd326bdd"
     }
   ]
