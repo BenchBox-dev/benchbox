@@ -60964,10 +60964,15 @@
       "title": "BenchBox: make the retirement checker exercise the wrapper and fix the baseline's workaround paths"
     },
     "sqlglot-fork-clickhouse-strptime-wide-dates-20261211": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-12T19:15:14Z",
+        "generation": "db05aa7544cc4803a6938ba3685a5743",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f3b81ba96a07287f8c114f4c"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Fork release: ClickHouse strptime keeps dates outside 1970-2106"
     },
     "sqlglot-fork-controller-merge-waits-for-daily-run-20261107": {
