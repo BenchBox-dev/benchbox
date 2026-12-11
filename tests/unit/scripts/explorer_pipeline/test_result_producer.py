@@ -100,12 +100,12 @@ def test_tpcdi_duplicates_by_run_id_must_agree_on_the_producer(tmp_path: Path, s
         bundle["benchmark"] = {**bundle["benchmark"], "id": spelling}
         bundle["run"]["id"] = "shared-run"
         path = tmp_path / f"bundle{index}.json"
-        entry = SimpleNamespace(result_id=f"result-{index}", trust_label="community", visibility="public")
+        entry = SimpleNamespace(
+            result_id=f"result-{index}", trust_label="community", visibility="public", producer=producer
+        )
 
-        def check(path: Path = path, bundle: dict = bundle, entry: SimpleNamespace = entry, producer: str = producer):
-            return _is_duplicate_bundle(
-                path, bundle, json.dumps(bundle).encode() + str(index).encode(), entry, producer, seen
-            )
+        def check(path: Path = path, bundle: dict = bundle, entry: SimpleNamespace = entry):
+            return _is_duplicate_bundle(path, bundle, json.dumps(bundle).encode() + str(index).encode(), entry, seen)
 
         if index == 1 and conflict:
             with pytest.raises(DuplicateResultIdError):

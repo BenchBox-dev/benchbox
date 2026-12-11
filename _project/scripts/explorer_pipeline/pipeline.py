@@ -175,7 +175,6 @@ def _is_duplicate_bundle(
     bundle: dict[str, Any],
     public_raw: bytes,
     entry: ManifestEntry,
-    producer: str,
     seen: dict[tuple[str, str], tuple[Path, str, str]],
 ) -> bool:
     fingerprints = []
@@ -191,9 +190,9 @@ def _is_duplicate_bundle(
                 raise DuplicateResultIdError(
                     f"duplicate {kind} {key!r} with differing {content}: {previous_path} and {bundle_path}"
                 )
-            if previous_producer != producer:
+            if previous_producer != entry.producer:
                 raise DuplicateResultIdError(
-                    f"duplicate {kind} {key!r} with differing producer ({previous_producer!r} and {producer!r}): "
+                    f"duplicate {kind} {key!r} with differing producer ({previous_producer!r} and {entry.producer!r}): "
                     f"{previous_path} and {bundle_path}"
                 )
             logger.warning(
@@ -204,7 +203,7 @@ def _is_duplicate_bundle(
                 previous_path,
             )
             return True
-    seen.update(((kind, key), (bundle_path, digest, producer)) for kind, key, digest, _ in fingerprints)
+    seen.update(((kind, key), (bundle_path, digest, entry.producer)) for kind, key, digest, _ in fingerprints)
     return False
 
 
@@ -246,7 +245,7 @@ PRODUCERS = ("ci", "manual")
 PRODUCER_NOT_RECORDED = "not_recorded"
 
 
-def _manifest_producer(bundle_path: Path) -> str:
+def _producer(bundle_path: Path) -> str:
     manifest_path = _find_submission_manifest(bundle_path)
     if manifest_path is None:
         return PRODUCER_NOT_RECORDED
@@ -289,6 +288,13 @@ def _public_override_display(
             f"{bundle_path}: public override display privacy check failed for fields: " + ", ".join(sorted(set(leaks)))
         )
     return display
+
+
+OVERRIDE_FIELDS = ("override_rules", "override_evidence", "override_approver", "override_expires")
+
+
+def _override_fields(display: dict[str, Any]) -> dict[str, Any]:
+    return {field: display[field] for field in OVERRIDE_FIELDS}
 
 
 def _public_bundle_data(
@@ -725,7 +731,6 @@ class ExplorerPipeline:
             summary_accum: _SummaryAccum = defaultdict(list)
             details_map: dict[str, DetailResult] = {}
             data_by_result: dict[str, dict[str, Any]] = {}
-            producers: dict[str, str] = {}
             skipped_bundles = 0
             seen_bundles: dict[tuple[str, str], tuple[Path, str, str]] = {}
 
@@ -765,16 +770,11 @@ class ExplorerPipeline:
                         result_id=result_id,
                         data=public_bundle,
                     )
-                    entry = entry.model_copy(update={"applied_receipt": public_receipt})
-                    public_override = _public_override_display(bundle_path)
                     entry = entry.model_copy(
-                        update={
-                            "override_rules": public_override["override_rules"],
-                            "override_evidence": public_override["override_evidence"],
-                            "override_approver": public_override["override_approver"],
-                            "override_expires": public_override["override_expires"],
-                        }
+                        update={"applied_receipt": public_receipt, "producer": _producer(bundle_path)}
                     )
+                    public_override = _public_override_display(bundle_path)
+                    entry = entry.model_copy(update=_override_fields(public_override))
 
                     detail = self._transformer.to_detail_result(
                         bundle_path,
@@ -785,14 +785,7 @@ class ExplorerPipeline:
                         data=public_bundle,
                     )
                     detail = detail.model_copy(update={"applied_receipt": public_receipt})
-                    detail = detail.model_copy(
-                        update={
-                            "override_rules": public_override["override_rules"],
-                            "override_evidence": public_override["override_evidence"],
-                            "override_approver": public_override["override_approver"],
-                            "override_expires": public_override["override_expires"],
-                        }
-                    )
+                    detail = detail.model_copy(update=_override_fields(public_override))
 
                     if (
                         read_model_version < EXPLORER_QPH_READ_MODEL_VERSION
@@ -816,12 +809,10 @@ class ExplorerPipeline:
                         )
                         continue
 
-                    producer = _manifest_producer(bundle_path)
-                    if _is_duplicate_bundle(bundle_path, bundle_data, public_raw, entry, producer, seen_bundles):
+                    if _is_duplicate_bundle(bundle_path, bundle_data, public_raw, entry, seen_bundles):
                         skipped_bundles += 1
                         continue
 
-                    producers[result_id] = producer
                     dest_bundle.write_bytes(public_raw)
 
                     detail.plans_published = False
@@ -890,7 +881,6 @@ class ExplorerPipeline:
                 output_path=duckdb_path,
                 read_model_version=read_model_version,
                 medians=medians,
-                producers=producers,
             )
             invariant_errors = check_snapshot(duckdb_path)
             if invariant_errors:

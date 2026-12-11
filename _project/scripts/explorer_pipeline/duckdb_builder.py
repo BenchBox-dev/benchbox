@@ -280,7 +280,6 @@ class DuckDBSnapshotBuilder:
         output_path: Path,
         read_model_version: int = EXPLORER_READ_MODEL_VERSION,
         medians: list[IdentityMedian] | None = None,
-        producers: dict[str, str] | None = None,
     ) -> None:
         if read_model_version not in SELECTABLE_READ_MODEL_VERSIONS:
             raise ValueError(
@@ -317,7 +316,7 @@ class DuckDBSnapshotBuilder:
                 if read_model_version >= EXPLORER_RESOURCE_SETTINGS_READ_MODEL_VERSION:
                     self._populate_resource_settings(con, entries, details_map)
                 if read_model_version >= EXPLORER_PRODUCER_READ_MODEL_VERSION:
-                    self._populate_result_producer(con, entries, producers or {})
+                    self._populate_result_producer(con, entries)
                 if read_model_version >= EXPLORER_CORPUS_READ_MODEL_VERSION:
                     self._populate_result_lane_scores(con, entries)
                     self._populate_identity_medians(con, medians or [])
@@ -1067,8 +1066,8 @@ class DuckDBSnapshotBuilder:
             )
 
     @staticmethod
-    def _populate_result_producer(con: Any, entries: list[ManifestEntry], producers: dict[str, str]) -> None:
-        rows = [(entry.result_id, producers.get(entry.result_id, "not_recorded")) for entry in entries]
+    def _populate_result_producer(con: Any, entries: list[ManifestEntry]) -> None:
+        rows = [(entry.result_id, entry.producer) for entry in entries]
         if rows:
             con.executemany("INSERT INTO result_producer VALUES (?, ?)", rows)
 

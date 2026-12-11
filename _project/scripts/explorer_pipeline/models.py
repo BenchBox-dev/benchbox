@@ -172,6 +172,7 @@ class ManifestEntry(BaseModel):
     applied_ledger_hash: str | None = None
     tuning_validation_status: str | None = None
     applied_receipt: str | None = None
+    producer: str = "not_recorded"
     override_rules: list[str] = Field(default_factory=list)
     override_evidence: str | None = None
     override_approver: str | None = None
