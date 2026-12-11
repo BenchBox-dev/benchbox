@@ -241,6 +241,10 @@ def test_tsbs_changed_overrides_regenerate_cached_data_with_distinct_identity(tm
     default = TSBSDevOpsBenchmark(scale_factor=0.01, output_dir=tmp_path)
     default.generate_data()
     default_identity = resolve_manifest_datagen_hash(_manifest(tmp_path), table_format="tbl")
+    FormatConversionOrchestrator().convert_benchmark_tables(
+        tmp_path / MANIFEST_FILENAME, tmp_path, "parquet", default.get_schema()
+    )
+    default_parquet_identity = resolve_manifest_datagen_hash(_manifest(tmp_path), table_format="parquet")
     smaller = TSBSDevOpsBenchmark(scale_factor=0.01, output_dir=tmp_path, duration_days=1, interval_seconds=3600)
     assert not smaller.data_generator.manifest_matches_datagen_identity(_manifest(tmp_path))
     smaller.generate_data()
@@ -252,6 +256,7 @@ def test_tsbs_changed_overrides_regenerate_cached_data_with_distinct_identity(tm
     )
     assert pq.read_metadata(tmp_path / "cpu.parquet").num_rows == 240
     assert pq.read_metadata(tmp_path / "tags.parquet").num_rows == 10
+    assert resolve_manifest_datagen_hash(_manifest(tmp_path), table_format="parquet") != default_parquet_identity
     assert not default.data_generator.manifest_matches_datagen_identity(_manifest(tmp_path))
 
 
