@@ -46,6 +46,13 @@ def duckdb_insert_from_csv(
     return int(row[0]) if row else 0
 
 
+def order_available_tables(full_order: list[str], available_tables: list[str]) -> list[str]:
+    available = set(available_tables)
+    ordered = [table for table in full_order if table in available]
+    placed = set(ordered)
+    return ordered + [table for table in available_tables if table not in placed]
+
+
 class DataGenerationMixin:
     tables: dict[str, Any]
     data_generator: Any
