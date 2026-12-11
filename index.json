@@ -56119,6 +56119,13 @@
       "status": "done",
       "title": "Update remaining statements that present the retired compat generator and site-owned rollback facts as current"
     },
+    "retirement-check-local-skip-refused-under-agent-ci-env-20261211": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Local SKIP_LOCAL_QUESTDB is refused in agent shells that export CI=true"
+    },
     "retro-check-failures-name-fix-20261111": {
       "claim": null,
       "needs": [],

@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "The owner's choice (narrow detection or document) is recorded.",
+    "Hosted CI (GITHUB_ACTIONS=true) still refuses SKIP_LOCAL_QUESTDB, shown by a test.",
+    "Scripts that treat CI=true alone as hosted CI are listed on this item."
+  ],
+  "description": "## Problem\n`scripts/check_sqlglot_repro_retirement.py` refuses `SKIP_LOCAL_QUESTDB=1` when `CI=true` or `GITHUB_ACTIONS=true` (`CI_ENVIRONMENT`). Some agent harness shells export `CI=true` on a developer machine. On 2026-12-10, a local `make sqlglot-repro-retirement-check` with SKIP_LOCAL_QUESTDB=1 failed with \"SKIP_LOCAL_QUESTDB is a local opt-out and is refused in CI\". It only ran after clearing CI for that one command (`env -u CI`). No documentation tells agents about this, and other CI-gated behaviour may be affected the same way.\n\n## Change\nEither detect hosted CI by `GITHUB_ACTIONS=true` alone, or document the `env -u CI` local procedure where the opt-out is described (`docs/internal/release-guide.md` or the decision record). List any other scripts that branch on `CI` alone.\n\n## Decision gates\n- Narrowing CI detection weakens a guard that keeps the QuestDB case running in CI, so it is the owner's decision. The default is to document, not to change the guard.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`; the primary clone is read-only.\n- Heavy work (test tiers, benchmarks, UAT) only through lock-taking entry points or `make heavy-run`; never set BENCHBOX_SKIP_TEST_LOCK or force heavy admission.\n- Stage explicit paths, never `git add -A`; commit as Joe Harris <joeharris76@gmail.com>, with no agent attribution.\n- Durable text (commits, PR bodies, comments) carries no item ids, session or process labels.\n- No explanatory comments or docstrings (`make comment-policy-check`); a changelog.d fragment only when users can see the change.\n- No gate, ruleset, settings, baseline or waiver change without a recorded owner decision; no stand-in reviews; never bypass a check.\n\n## Verification rubric\nPass:\n- Either a test shows that GITHUB_ACTIONS=true still refuses the skip while CI=true alone does not, or the docs state the local procedure.\n- An inventory of other `CI`-only checks is recorded on this item.\n\nFail: any path that lets hosted CI skip the QuestDB case.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:9e73ed15d62556cefcc39ce3",
+      "at": "2026-12-11T03:21:44Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "59c4659e57cf41d5bbd56793498784b3",
+      "session_id": "83f4dbc9a3924ba8842596e432df8282"
+    }
+  ]
+}
