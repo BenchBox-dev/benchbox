@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "A ClickHouse result JSON contains the server's changed settings for the session, verified by a unit test with a fake connection and one live docker-integration test via existing workflows",
+    "joined_subquery_requires_alias, local stream settings and load settings appear in the applied ledger as harness entries",
+    "Focused unit tests (-n 0), make comment-policy-check and make pr-preflight pass",
+    "PR merged after hosted benchbox-review succeeds on the final head"
+  ],
+  "description": "Results cannot explain a ClickHouse version difference today. platform.effective_session_config exists but only Spark implements it (benchbox/platforms/base/adapter.py ~344-351). joined_subquery_requires_alias=0 (query_rewrites.py), local stream session settings (clickhouse_local.py), and load settings (setup.py, base/data_loading.py) are applied but not recorded. The server system_settings capture may call connection.cursor(), which clickhouse_driver.Client does not have [INFERENCE, verify].\n\nChange: implement effective-settings capture for ClickHouse from system.settings WHERE changed, recorded in the local result; record the alias, stream and load settings in the applied ledger as harness entries; fix the server capture path if it is broken. Publication of setting names is out of scope (separate item clickhouse-publish-setting-names-20261211).",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c76a2e5d1341e3b4b8217b58",
+      "at": "2026-12-11T14:56:01Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "e60e28797e9612bb58c53761a51148fc",
+      "session_id": "bb4225bcb1ad4a3e98f7e1626dfd4c03"
+    }
+  ]
+}
