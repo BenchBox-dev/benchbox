@@ -47306,6 +47306,13 @@
       "status": "done",
       "title": "Minimize Emoji Usage ✅ COMPLETED"
     },
+    "mirror-era-validator-vendoring-vestiges-20261211": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Retire or rename mirror-era validator vendoring checks and names left after the published-results retirement"
+    },
     "mirror-gated-on-corpus-publication-fixed-point": {
       "claim": null,
       "needs": [
