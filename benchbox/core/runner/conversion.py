@@ -549,8 +549,11 @@ class FormatConversionOrchestrator:
         configuration: dict[str, Any] | None = None
         raw_skew = manifest.extra_fields.get("skew_configuration")
         native_seed = manifest.extra_fields.get("native_seed")
+        native_configuration = manifest.extra_fields.get("data_generation_configuration")
         if isinstance(raw_skew, dict):
             configuration = raw_skew
+        elif isinstance(native_configuration, dict):
+            configuration = native_configuration
         elif native_seed is not None:
             configuration = {"seed": native_seed}
         native_options = manifest.extra_fields.get("native_options")

@@ -184,22 +184,80 @@ def test_top_level_apis_accept_the_backend_choice(tmp_path: Path) -> None:
         assert _manifest(legacy_dir).get("generator_backend", "legacy") == "legacy"
 
 
-TSBS_OVERRIDES = {
-    "num_hosts": {"num_hosts": 12, "duration_days": 1, "interval_seconds": 3600},
-    "duration_days": {"duration_days": 1},
-    "interval_seconds": {"duration_days": 1, "interval_seconds": 3600},
-    "start_time": {"start_time": datetime(2024, 2, 1), "duration_days": 1, "interval_seconds": 3600},
+def _tsbs_rows(manifest: dict[str, Any]) -> dict[str, int]:
+    return {table: entry["formats"]["tbl"][0]["row_count"] for table, entry in manifest["tables"].items()}
+
+
+TSBS_NATIVE_OVERRIDES = {
+    "num_hosts": ({"num_hosts": 12, "duration_days": 1, "interval_seconds": 3600}, 12, 24),
+    "duration_days": ({"duration_days": 1}, 10, 8_640),
+    "interval_seconds": ({"duration_days": 1, "interval_seconds": 3600}, 10, 24),
+    "all_three": ({"num_hosts": 3, "duration_days": 3, "interval_seconds": 1800}, 3, 144),
 }
 
 
-@pytest.mark.parametrize("override", TSBS_OVERRIDES)
-def test_tsbs_overrides_stay_on_legacy_and_are_refused_on_explicit_native(override: str, tmp_path: Path) -> None:
-    options = TSBS_OVERRIDES[override]
+@pytest.mark.parametrize("override", TSBS_NATIVE_OVERRIDES)
+def test_tsbs_overrides_generate_natively_and_keep_queries_in_step(override: str, tmp_path: Path) -> None:
+    options, hosts, timestamps = TSBS_NATIVE_OVERRIDES[override]
+    for kwargs in ({}, {"datagen_backend": "native"}):
+        directory = tmp_path / ("explicit" if kwargs else "default")
+        benchmark = TSBSDevOpsBenchmark(scale_factor=0.01, output_dir=directory, **options, **kwargs)
+        benchmark.generate_data()
+        manifest = _manifest(directory)
+        assert manifest["generator_backend"] == NATIVE_BACKEND_NAME
+        assert manifest["native_options"] == benchmark.data_generator.native_options
+        assert _tsbs_rows(manifest) == {
+            "tags": hosts,
+            "cpu": hosts * timestamps,
+            "mem": hosts * timestamps,
+            "disk": 2 * hosts * timestamps,
+            "net": 2 * hosts * timestamps,
+        }
+        assert benchmark.query_manager.num_hosts == hosts
+        assert benchmark.query_manager.duration_days == benchmark.duration_days
+        assert benchmark.data_generator.manifest_matches_datagen_identity(manifest)
+    assert resolve_datagen_backend("tsbs_devops", scale_factor=0.01, benchmark_options=options).backend == "native"
+
+
+def test_tsbs_start_time_stays_on_legacy_and_is_refused_on_explicit_native(tmp_path: Path) -> None:
+    options = {"start_time": datetime(2024, 2, 1), "duration_days": 1, "interval_seconds": 3600}
     TSBSDevOpsBenchmark(scale_factor=0.01, output_dir=tmp_path / "default", **options).generate_data()
     assert _manifest(tmp_path / "default").get("generator_backend", "legacy") == "legacy"
-    with pytest.raises(DatagenBackendError, match=rf"TSBS DevOps option\(s\).*{override}.*--datagen-backend legacy"):
+    with pytest.raises(DatagenBackendError, match=r"TSBS DevOps option\(s\).*start_time.*--datagen-backend legacy"):
         TSBSDevOpsBenchmark(scale_factor=0.01, output_dir=tmp_path / "native", datagen_backend="native", **options)
     assert resolve_datagen_backend("tsbs_devops", scale_factor=0.01, benchmark_options=options).backend == "legacy"
+
+
+def test_tsbs_zero_interval_means_the_default_interval(tmp_path: Path) -> None:
+    benchmark = TSBSDevOpsBenchmark(scale_factor=0.01, output_dir=tmp_path, interval_seconds=0)
+    assert benchmark.interval_seconds == 10
+    benchmark.generate_data()
+    manifest = _manifest(tmp_path)
+    assert "native_options" not in manifest
+    assert _tsbs_rows(manifest)["cpu"] == 172_800
+
+
+def test_tsbs_changed_overrides_regenerate_cached_data_with_distinct_identity(tmp_path: Path) -> None:
+    default = TSBSDevOpsBenchmark(scale_factor=0.01, output_dir=tmp_path)
+    default.generate_data()
+    default_identity = resolve_manifest_datagen_hash(_manifest(tmp_path), table_format="tbl")
+    FormatConversionOrchestrator().convert_benchmark_tables(
+        tmp_path / MANIFEST_FILENAME, tmp_path, "parquet", default.get_schema()
+    )
+    default_parquet_identity = resolve_manifest_datagen_hash(_manifest(tmp_path), table_format="parquet")
+    smaller = TSBSDevOpsBenchmark(scale_factor=0.01, output_dir=tmp_path, duration_days=1, interval_seconds=3600)
+    assert not smaller.data_generator.manifest_matches_datagen_identity(_manifest(tmp_path))
+    smaller.generate_data()
+    manifest = _manifest(tmp_path)
+    assert _tsbs_rows(manifest)["cpu"] == 240
+    assert resolve_manifest_datagen_hash(manifest, table_format="tbl") != default_identity
+    FormatConversionOrchestrator().convert_benchmark_tables(
+        tmp_path / MANIFEST_FILENAME, tmp_path, "parquet", smaller.get_schema()
+    )
+    assert pq.read_metadata(tmp_path / "cpu.parquet").num_rows == 240
+    assert pq.read_metadata(tmp_path / "tags.parquet").num_rows == 10
+    assert resolve_manifest_datagen_hash(_manifest(tmp_path), table_format="parquet") != default_parquet_identity
+    assert not default.data_generator.manifest_matches_datagen_identity(_manifest(tmp_path))
 
 
 def test_tsbs_native_data_follows_the_requested_seed_through_parquet_conversion(tmp_path: Path) -> None:
@@ -228,11 +286,6 @@ def test_tsbs_native_data_follows_the_requested_seed_through_parquet_conversion(
     assert digests[7] != digests[8]
     assert identities[7][0] != identities[8][0]
     assert identities[7][1] != identities[8][1]
-
-
-def test_tsbs_default_interval_is_supported_natively() -> None:
-    selection = resolve_datagen_backend("tsbs_devops", scale_factor=0.01, benchmark_options={"interval_seconds": 10})
-    assert selection.backend == "native"
 
 
 def test_cli_default_and_legacy_use_separate_caches(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
