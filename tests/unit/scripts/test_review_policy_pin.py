@@ -236,6 +236,8 @@ BUNDLE = "tpch_sf1_cedardb_sql_20261206_064641_a110d817"
         (f"{BUNDLE_DIR}/extra/{BUNDLE}.json", False),
         ("results-data/corpus-inventory.json", False),
         (f"results-data/bundles/vendor/cedardb/sf1.0/{BUNDLE}.json", False),
+        (f"results-data/bundles/tpch/cedardb/vendor/{BUNDLE}.json", False),
+        (f"results-data/bundles/tpch/cedardb/vendor/{BUNDLE}.manifest.json", False),
         (f"results-data/bundles/duckdb-version-matrix/duckdb/sf1.0/{BUNDLE}.json", False),
         (f"results-data/bundles/ssb/datafusion/sf0.01/{BUNDLE}.json", True),
         (f"results-data/bundles/tpcds/duckdb/sf1.0/{BUNDLE}.json", True),
@@ -376,3 +378,4 @@ def test_no_validated_addition_glob_names_the_vendor_subtree_or_a_recursive_matc
 
     assert globs
     assert not [glob for glob in globs if "vendor" in glob or "**" in glob or glob.split("/")[2] == "*"]
+    assert all(glob.split("/")[4] == "sf*" for glob in globs)

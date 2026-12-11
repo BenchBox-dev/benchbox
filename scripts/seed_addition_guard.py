@@ -41,7 +41,8 @@ COMPANION_SUFFIXES = (".plans.json", ".tuning.json", MANIFEST_SUFFIX, ".override
 SUBMISSION_MANIFEST = "submission-manifest.json"
 PRODUCERS = ("ci", "manual")
 CI_PRODUCER = "ci"
-UNREAD_RESULT_SOURCES = ("internal", "community", "vendor")
+UNREAD_RESULT_SOURCES = ("internal", "community")
+VENDOR_SEGMENT = "vendor"
 STAMPED_VALUES = {"funding": "unspecified", "submitted_by": "maintainer", "manifest_version": "1.0"}
 STAMPED_MANIFEST_KEYS = frozenset(
     {
@@ -352,12 +353,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             "the review policy leaves them unread."
         )
         return 1
+    vendored = [path for path in left_unread if VENDOR_SEGMENT in path.split("/")]
+    if vendored:
+        print("\n".join(vendored))
+        print("::error::These unread additions sit under a vendor path segment; vendor results keep the full review.")
+        return 1
     foreign = [path for path in left_unread if path in found.records and not stamped_only(found.records[path])]
     if foreign:
         print("\n".join(foreign))
         print(
             "::error::These manifests carry fields or values beyond what the stager stamps (known_defects is allowed "
-            "only with producer ci), or a result_source other than internal or community. Those values change a "
+            "only with producer ci), or a result_source other than internal or community (vendor results keep the full review). Those values change a "
             "published result and the review policy leaves them unread; such bundles keep the full review."
         )
         return 1

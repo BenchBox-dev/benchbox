@@ -429,7 +429,7 @@ sweep and health jobs. Steps:
    behaviour. `evidence.validated_additions` (Theseus 0.3.6) declares one entry,
    `results-seed-bundles`: a pull request that only adds result bundles
    (`*_<8 hex>.json`) and their `.plans.json` and `.manifest.json` files under
-   `results-data/bundles/<benchmark>/<platform>/<scale>/`, for every benchmark id the registry
+   `results-data/bundles/<benchmark>/<platform>/sf*/` (the scale segment must start with `sf`, so a scale directory named `vendor` never matches), for every benchmark id the registry
    names (each listed explicitly, so `vendor/` and the version-matrix subtrees never match), and
    changes the corpus inventory (a `derived` file, attested by `results-data` and not read),
    the compliance classes and `publication/ledger-seed.json` (both reviewed) is reviewed on
@@ -447,8 +447,7 @@ sweep and health jobs. Steps:
    included, byte for byte with the artifacts of a `seed-corpus.yml` run on `develop`, from
    the schedule or a dispatch and on any attempt; the guard waits up to 15 minutes for it.
    The guard also fails when an added manifest carries a field or value the stager does not stamp (for example
-   `cpu_attestation`, a `funding` other than `unspecified`, or `known_defects` without producer `ci`) or records a `result_source` other than `internal`, `community` or
-   `vendor` (vendor submissions stay metadata-only by owner decision), because those values change a published result and the reviewer does not read them.
+   `cpu_attestation`, a `funding` other than `unspecified`, or `known_defects` without producer `ci`) or records a `result_source` other than `internal` or `community` (vendor results keep the full review, and any unread addition with a `vendor` path segment is refused), because those values change a published result and the reviewer does not read them.
    A `manual` bundle needs no proof, and its data is attested by the structural validators
    alone (the data review policy in `adr-develop-corpus-archive.md`). The check proves where
    a `ci` claim came from, not that the measurements are right; they are not reproduced. Any other change,

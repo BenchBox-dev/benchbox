@@ -381,6 +381,7 @@ def test_every_validated_addition_is_attested_by_the_results_data_job_that_runs_
         "tpch/duckdb",
         "tpch/duckdb/sf1.0/x",
         "vendor/duckdb/sf1.0",
+        "tpch/duckdb/vendor",
         "duckdb-version-matrix/duckdb/sf1.0",
     ],
 )
@@ -565,7 +566,7 @@ def test_unread_additions_from_a_fork_are_refused_even_with_a_manual_producer(
 
 @pytest.mark.parametrize(
     ("source", "code"),
-    [("vendor", 0), ("bogus", 1), (" Vendor", 1), (5, 1), (None, 1), ("internal", 0), ("community", 0)],
+    [("vendor", 1), ("bogus", 1), (" Vendor", 1), (5, 1), (None, 1), ("internal", 0), ("community", 0)],
 )
 def test_an_unread_manifest_may_not_grant_a_trust_label_beyond_internal_or_community(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, source: str, code: int
@@ -574,6 +575,14 @@ def test_an_unread_manifest_may_not_grant_a_trust_label_beyond_internal_or_commu
     files = {f"{BUNDLE}.json": '{"run": 1}\n', _sibling(f"{BUNDLE}.json"): manifest}
 
     assert _main_with(tmp_path, monkeypatch, {}, files) == code
+
+
+def test_an_unread_addition_under_a_vendor_path_segment_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bundle = BUNDLE.replace("/sf1.0/", "/vendor/")
+
+    assert _main_with(tmp_path, monkeypatch, {}, _added(bundle, "manual")) == 1
 
 
 @pytest.mark.parametrize(
