@@ -191,7 +191,7 @@ class FlightDataBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseB
             "source_provenance": provenance,
         }
         settle_source_binding(self, synthetic=True)
-        return paths
+        return dict(paths)
 
     def _synthetic_manifest_matches(self, manifest: dict[str, Any]) -> bool:
         provenance = manifest.get("source_provenance")
