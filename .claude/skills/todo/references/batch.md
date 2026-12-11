@@ -299,7 +299,8 @@ requires a new invocation, which executes all commands afresh; selective old
 member-time cache rows are never sufficient.
 
 For each member, `take` and `finish` with cumulative current-tree evidence mapping
-every accepted head/range, frozen scope, integration head and final PR. An open
+every accepted head/range, frozen scope, integration head and final PR, plus
+`closing_note` summarizing the merged PR and checks. An open
 or green PR is not merge proof. Once all members finish, the batch is completed.
 Interrupted closeout remains retryable.
 

@@ -4,14 +4,15 @@
 > benchbox.dev is built and deployed from `BenchBox-dev/benchbox-site`; see
 > [`adr-site-repo-split.md`](adr/adr-site-repo-split.md). The workflows, scripts, keys and
 > secrets named below no longer exist. The authority rules still apply: acceptance into
-> `published-results` is not publication, and only a deploy receipt proves what is live.
+> `develop`'s `results-data/` is not publication, and only a deploy receipt proves what is live.
+> The `published-results` branch is a read-only historical archive and accepts nothing.
 
 This threat model implements the accepted authority contract in
 [`adr/adr-independent-publication-authorities.md`](adr/adr-independent-publication-authorities.md).
 It covers the static publication control plane, accepted corpus inputs, artifacts,
 deployment, observation, rollback, and takedown. Contributor result data is untrusted
-even after schema validation. Trusted code and policy live on `develop`; the accepted
-archive lives on `published-results`.
+even after schema validation. Trusted code and policy live on `develop`, and so does the accepted
+corpus (`results-data/`). `published-results` is a read-only historical archive.
 
 ## Assets and trust boundaries
 
@@ -20,7 +21,7 @@ archive lives on `published-results`.
 | Accepted bundles and sidecars | Attacker-controlled data. Parse as data only, enforce size/schema/hash limits, and never execute embedded paths, markup, SQL, URLs, or commands. |
 | Pull-request branch and merge commit | Untrusted until the protected target's checks and required human review complete. A PR must not gain secrets or production write credentials. |
 | Explorer builder, validators, admission policy, manifest schema, and attestor | Trusted control-plane code pinned from an exact reviewed `develop` SHA. |
-| `published-results` archive | Corpus acceptance authority. A manifest consumes one exact SHA, not a moving branch ref. Acceptance does not imply trust, ranking, visibility, or liveness. |
+| `develop` `results-data/` | Corpus acceptance authority. A manifest consumes one exact `develop` SHA, not a moving branch ref. Acceptance does not imply trust, ranking, visibility, or liveness. |
 | Candidate bundle | Immutable artifact selected by ID. Its producer, source pins, manifest, unpacked tree, target, parent, and required route checksums are validated before approval. |
 | Publication manifest | Desired-state content inside the candidate bundle. It pins source SHAs, policy version, builder identity, artifact expectations, target, and parent. |
 | Build artifact and provenance | Immutable output bound to the manifest and builder. Artifact existence or build success is not proof of deployment. |
@@ -44,12 +45,12 @@ secret.
 - Data-only corpus changes run without repository or deployment write tokens.
 - Trusted executable code and admission-policy changes land on `develop`, require manual
   maintainer review, and may not auto-merge.
-- The trusted build checks out code and accepted data by separate exact SHAs. It does not
-  execute code from `published-results` or a contributor head branch.
+- The trusted build checks out code and accepted data at one exact `develop` SHA. It does not
+  execute code from a contributor head branch.
 - Bundle processing is non-executing and fail-closed for unknown fields that cross an
   executable boundary, path traversal, symlinks, archive expansion, active markup,
   network fetches, and resource-limit violations.
-- A valid result merged to `published-results` becomes publication input by default, but
+- A valid result merged to `develop` becomes publication input by default, but
   visibility, trust, withdrawal, and ranking policy still govern presentation.
 
 ### GitHub token recursion and confused deputy behavior
@@ -75,7 +76,7 @@ broader credentials, bypass review, recursively publish, or approve its own outp
 bytes not produced from the reviewed manifest.
 
 **Controls:** The operator supplies one immutable artifact ID. Trusted preparation binds the
-producer run, workflow path and revision, exact `develop` and `published-results` SHAs,
+producer run, workflow path and revision, one exact `develop` SHA,
 manifest digest, archive digest, unpacked site-tree digest, target, parent, and complete
 required route checksums before approval. Deployment revalidates the same artifact after
 approval. The attested live receipt binds it to public route observations. A branch name,
@@ -177,7 +178,7 @@ ten minutes, and cannot fabricate approvals, journal writes, Pages writes, or co
 
 1. No untrusted pull-request code receives a production or receipt-signing credential.
 2. No merge, build, artifact, provider deployment record, or branch tip is called live.
-3. No publication consumes an unpinned `published-results` or `develop` reference.
+3. No publication consumes an unpinned `develop` reference.
 4. No presentation policy creates a second accepted-corpus authority.
 5. No trust, workflow, credential, receipt, withdrawal, or ranking-policy change
    auto-merges.

@@ -155,8 +155,8 @@ def test_every_manifest_bundle_hash_matches_its_bundle() -> None:
         assert no_sidecars, "sidecar manifests exist but none were scanned - this gate went vacuous"
         pytest.skip("corpus holds no bundle-declaring sidecar manifests - nothing for this gate to check")
     assert not mismatched, (
-        f"{len(mismatched)} sidecar manifest(s) do not match their bundle, so the mirror to "
-        "published-results will refuse to open. Rerun "
+        f"{len(mismatched)} sidecar manifest(s) do not match their bundle, so the corpus "
+        "validator will refuse to open them. Rerun "
         "`_project/scripts/results_explorer_corpus_migrate.py --write --manifest <new-ledger>`:\n"
         + "\n".join(mismatched[:20])
     )

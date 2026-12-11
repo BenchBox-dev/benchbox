@@ -685,7 +685,7 @@ def _matches_row(claim: dict[str, Any], row: dict[str, Any]) -> bool:
     return True
 
 
-def _official_cells(workflow: bytes) -> set[tuple[str, str, str]]:
+def _uncaptured_cells(workflow: bytes) -> set[tuple[str, str, str]]:
     trusted = Path(__file__).resolve().parents[1] / SEED_WORKFLOW
     if workflow != trusted.read_bytes():
         raise Refusal("cannot establish plan capture requirements for the producer workflow")
@@ -693,7 +693,7 @@ def _official_cells(workflow: bytes) -> set[tuple[str, str, str]]:
     return {
         (item["benchmark"], item["platform"], str(item["scale_factor"]))
         for item in matrix
-        if item.get("official") is True
+        if item.get("official") is True or item.get("capture_plans") is False
     }
 
 
@@ -714,7 +714,7 @@ def check_cell_manifests(cell: Cell, primaries: dict[str, dict[str, Any]], error
 def collect_new_files(cells: list[Cell], errors: list[str], git: Git, source: str) -> dict[str, bytes]:
     corpus = load_repo_module("results-data/validate_corpus.py")
     new_files: dict[str, bytes] = {}
-    official: set[tuple[str, str, str]] | None = None
+    uncaptured: set[tuple[str, str, str]] | None = None
     for cell in cells:
         if cell.reason != ELIGIBLE:
             if cell.files:
@@ -739,12 +739,12 @@ def collect_new_files(cells: list[Cell], errors: list[str], git: Git, source: st
                 payload = json_object(data, path)
                 check_primary(cell, name, payload, corpus)
                 if name.removesuffix(".json") + PLANS_SUFFIX not in cell.files:
-                    if official is None:
-                        official = _official_cells(git.blob(source, SEED_WORKFLOW))
+                    if uncaptured is None:
+                        uncaptured = _uncaptured_cells(git.blob(source, SEED_WORKFLOW))
                     if (
-                        payload["config"].get("capture_plans") is True
+                        payload["execution"].get("capture_plans") is True
                         or any(row.get("plan_capture_error") is not None for row in payload["queries"])
-                        or (cell.benchmark, cell.platform, cell.scale) not in official
+                        or (cell.benchmark, cell.platform, cell.scale) not in uncaptured
                     ):
                         raise Refusal("capture requested but no plans companion or capture diagnostics were published")
                 primaries[name] = payload

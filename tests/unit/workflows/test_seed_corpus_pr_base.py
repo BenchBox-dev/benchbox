@@ -839,3 +839,14 @@ def test_a_selected_benchmark_missing_one_of_its_cells_is_not_verified(tmp_path:
 
 def test_a_run_with_no_status_artifact_is_not_verified(tmp_path: Path) -> None:
     assert not _scoped(tmp_path, ALL_CELLS, [])
+
+
+def test_only_cells_without_plannable_queries_skip_plan_capture() -> None:
+    workflow = _workflow()
+    entries = workflow["jobs"]["generate-seed-corpus"]["strategy"]["matrix"]["include"]
+    run_step = next(
+        step["run"] for step in workflow["jobs"]["generate-seed-corpus"]["steps"] if step.get("name") == "Run benchmark"
+    )
+    assert 'if [ "${{ matrix.capture_plans }}" != "false" ]; then' in run_step
+    uncaptured = {(entry["benchmark"], entry["platform"]) for entry in entries if entry.get("capture_plans") is False}
+    assert uncaptured == {("tpcdi", "duckdb")}
