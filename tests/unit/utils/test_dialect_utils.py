@@ -664,6 +664,37 @@ class TestSQLTranslation:
         assert summary["target_dialects"] == ["duckdb"]
         assert summary["outcomes"][0]["count"] == 2
 
+    IGNORE_NULLS_QUERY = "SELECT last_value(x IGNORE NULLS) OVER (ORDER BY y) FROM t"
+
+    def test_a_construct_the_target_cannot_express_is_dropped_by_default(self):
+        translated = translate_sql_query(
+            self.IGNORE_NULLS_QUERY, target_dialect="postgres", source_dialect="duckdb", identify=False, strict=True
+        )
+
+        assert "IGNORE NULLS" not in translated.upper()
+
+    def test_unsupported_raise_refuses_the_construct_instead_of_changing_its_meaning(self):
+        with pytest.raises(SQLTranslationError, match="IGNORE NULLS"):
+            translate_sql_query(
+                self.IGNORE_NULLS_QUERY,
+                target_dialect="postgres",
+                source_dialect="duckdb",
+                identify=False,
+                strict=True,
+                unsupported="raise",
+            )
+
+    def test_unsupported_raise_leaves_translatable_sql_unchanged(self):
+        query = "SELECT a + 1 AS b FROM t"
+
+        assert translate_sql_query(
+            query, target_dialect="duckdb", source_dialect="duckdb", identify=False, strict=True, unsupported="raise"
+        ) == translate_sql_query(query, target_dialect="duckdb", source_dialect="duckdb", identify=False, strict=True)
+
+    def test_an_unknown_unsupported_mode_is_refused(self):
+        with pytest.raises(ValueError, match="unsupported-construct mode"):
+            translate_sql_query("SELECT 1", target_dialect="duckdb", source_dialect="duckdb", unsupported="warn")
+
 
 class TestTranslationScopeMetadata:
     def test_repeated_workload_queries_report_unique_count(self):
@@ -1114,6 +1145,7 @@ def test_doris_rollup_rewrite_preserves_with_clause_and_limit():
         ("SELECT ?, $1", "duckdb", []),
         ("DROP TABLE t", "duckdb", []),
         ("SELECT @RunKey, @`odd-name`, @@project_id", "bigquery", ["RunKey", "odd-name"]),
+        ("SELECT '$hidden', $batch_id, $1, $source, $batch_id", "datafusion", ["batch_id", "source"]),
     ],
 )
 def test_placeholder_names_come_from_the_parsed_statement(sql, dialect, names):

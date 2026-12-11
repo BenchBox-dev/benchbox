@@ -15,7 +15,7 @@ from benchbox.core.results.tpcdi_audit import legacy_tpcdi_note
 from benchbox.core.tpcdi import audit, benchmark as benchmark_module, phases, platform_power
 from benchbox.core.tpcdi.audit import AuditOutcome, AuditResult, audit_inventory, audit_test_specs, is_evaluable
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
-from benchbox.core.tpcdi.etl import staging
+from benchbox.core.tpcdi.etl.render import default_profile
 from benchbox.core.tpcdi.etl.staging import ThirdPartyExtensionRequired
 from benchbox.core.tpcdi.phases import POWER_WITHOUT_INITIALIZATION_MESSAGE, PhaseOrderError, PhaseRecord
 from benchbox.core.tpcdi.platform_power import execute_tpcdi_power_test, timed_row
@@ -25,6 +25,7 @@ from benchbox.core.tpcdi.schema import TPCDISchemaManager
 from benchbox.core.tpcdi.sources.recount import Difference
 from benchbox.core.tpcdi.validity import Validity, combined_status
 from benchbox.core.tpcdi.visibility import VisibilityEvidence, VisibilityExecution, evaluate_visibility
+from benchbox.platforms import duckdb_tpcdi
 from benchbox.validation.bundle import find_public_path_leaks, validate_bundles
 from tests.fixtures.tpcdi_result import digen_manifest
 
@@ -58,6 +59,9 @@ class DuckDBTarget:
 
     def get_target_dialect(self) -> str:
         return "duckdb"
+
+    def tpcdi_hooks(self):
+        return duckdb_tpcdi.DuckDBTPCDIHooks(self)
 
     def get_table_row_count(self, connection, table):
         return 1
@@ -236,7 +240,7 @@ def test_status_is_failed_only_for_an_evaluable_test_that_is_not_ok():
 def test_the_metric_is_withheld_unless_every_audit_test_ran_and_passed(results):
     records = (record(phases.INITIALIZATION_PHASE, 0, 1), *measured_records())
     block, metrics = build_tpcdi_evidence(
-        digen_manifest(), records, outcome_with(results), validity_with(), staging_unchanged=True
+        digen_manifest(), records, outcome_with(results), validity_with(), default_profile(), staging_unchanged=True
     )
     assert block["audit"]["status"] != "OK"
     assert metrics is None
@@ -323,7 +327,7 @@ def test_power_without_initialization_is_refused_with_the_owner_message(tmp_path
 
 def test_an_initialization_serves_one_power_phase_only(tmp_path, monkeypatch):
     monkeypatch.setattr(phases, "verify_staging", lambda _output_dir: {"scale_factor": 3})
-    monkeypatch.setattr(staging, "install_webbed", lambda _connection: None)
+    monkeypatch.setattr(duckdb_tpcdi, "install_webbed", lambda _connection: None)
     benchmark = TPCDIBenchmark(scale_factor=3, output_dir=tmp_path)
     connection = duckdb.connect()
 
@@ -337,11 +341,11 @@ def test_the_xml_reader_is_ready_before_initialization_starts(tmp_path, monkeypa
     events: list[str] = []
     initialize = benchmark_module.run_initialization
     monkeypatch.setattr(phases, "verify_staging", lambda _output_dir: {"scale_factor": 3})
-    monkeypatch.setattr(staging, "install_webbed", lambda _connection: events.append("install"))
+    monkeypatch.setattr(duckdb_tpcdi, "install_webbed", lambda _connection: events.append("install"))
     monkeypatch.setattr(
         benchmark_module,
         "run_initialization",
-        lambda connection, platform: events.append("initialization") or initialize(connection, platform=platform),
+        lambda connection, runtime: events.append("initialization") or initialize(connection, runtime=runtime),
     )
 
     TPCDIBenchmark(scale_factor=3, output_dir=tmp_path).run_skipped_data_load(XmlReadingTarget(), duckdb.connect())
@@ -437,7 +441,7 @@ def test_the_power_test_completes_with_the_audit_and_the_measured_interval(measu
     monkeypatch.setattr(
         benchmark_module,
         "run_audit",
-        lambda _connection, _staging, *, latest_batch, platform: audited.append(latest_batch) or outcome_with(()),
+        lambda _connection, _staging, *, latest_batch, runtime: audited.append(latest_batch) or outcome_with(()),
     )
     benchmark = measured_benchmark
     initialization = record(phases.INITIALIZATION_PHASE, 0, 1)
@@ -552,7 +556,7 @@ def test_changed_staging_after_the_audit_fails_the_run(measured_benchmark, monke
 
 def test_the_audit_visibility_query_failing_makes_the_run_failed(measured_benchmark, monkeypatch):
     monkeypatch.setattr(
-        benchmark_module, "run_audit", lambda _connection, _staging, *, latest_batch, platform: outcome_with(())
+        benchmark_module, "run_audit", lambda _connection, _staging, *, latest_batch, runtime: outcome_with(())
     )
     benchmark = measured_benchmark
     runner = StubRunner(audit_error="boom")

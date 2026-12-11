@@ -8,7 +8,10 @@ from typing import Any
 
 from benchbox.core.results.tpcdi_audit import UNAUDITED_VALIDATION_STATUS
 from benchbox.core.tpcdi.appendix import APPENDIX_FILES, appendix_path, load_appendix_sql
-from benchbox.core.tpcdi.etl.staging import SOURCE_DIALECT, execute_sql
+from benchbox.core.tpcdi.audit_modifications import approved_modification_ids
+from benchbox.core.tpcdi.etl.render import execute_sql
+from benchbox.core.tpcdi.etl.staging import execute_with_files
+from benchbox.core.tpcdi.hooks import TPCDIRuntime, default_runtime
 from benchbox.core.tpcdi.sources.recount import recount_answer_key
 from benchbox.utils.run_deadline import enter_run_phase
 
@@ -17,7 +20,7 @@ AUDIT_FILE_PATTERN = "*_audit.csv"
 OK_RESULT = "OK"
 FAILED_STATUS = "FAILED"
 FINAL_BATCH = 3
-APPROVED_AUDIT_MODIFICATIONS: tuple[str, ...] = ()
+APPROVED_AUDIT_MODIFICATIONS: tuple[str, ...] = approved_modification_ids()
 
 _COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
 _UNION = re.compile(r"\bunion\b", re.IGNORECASE)
@@ -106,6 +109,7 @@ class AuditOutcome:
     appendix_sha256: str
     pre_steps: tuple[dict[str, Any], ...]
     latest_batch: int
+    modifications: tuple[str, ...] = ()
 
     @property
     def failures(self) -> tuple[AuditResult, ...]:
@@ -217,24 +221,25 @@ def is_evaluable(spec: AuditTestSpec | None, batch: int | None, latest_batch: in
 
 
 def load_audit_table(
-    connection: Any, staging_dir: Path | str, platform: str = SOURCE_DIALECT
+    connection: Any, staging_dir: Path | str, runtime: TPCDIRuntime | None = None
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    runtime = runtime or default_runtime()
     paths = {"paths": [str(path) for path in sorted(Path(staging_dir).rglob(AUDIT_FILE_PATTERN))]}
     if not paths["paths"]:
         raise FileNotFoundError(f"No {AUDIT_FILE_PATTERN} files under {staging_dir}")
     not_stored = [
         {"data_set": data_set, "batch": batch, "attribute": attribute, "dvalue": dvalue}
-        for data_set, batch, attribute, dvalue in execute_sql(
-            connection, AUDIT_SQL["dvalues_not_stored"], platform, paths
-        ).fetchall()
+        for data_set, batch, attribute, dvalue in execute_with_files(
+            connection, runtime, "audit_dvalues", AUDIT_SQL["dvalues_not_stored"], paths, fetch=True
+        )
     ]
-    execute_sql(connection, AUDIT_SQL["load_audit"], platform, paths)
+    execute_with_files(connection, runtime, "audit_load", AUDIT_SQL["load_audit"], paths)
     corrections = []
     for difference in recount_answer_key(staging_dir):
         execute_sql(
             connection,
             AUDIT_SQL["correct_value"],
-            platform,
+            runtime,
             {
                 "value": difference.recount_value,
                 "data_set": difference.data_set,
@@ -256,19 +261,20 @@ def load_audit_table(
 
 
 def run_audit(
-    connection: Any, staging_dir: Path | str, *, latest_batch: int, platform: str = SOURCE_DIALECT
+    connection: Any, staging_dir: Path | str, *, latest_batch: int, runtime: TPCDIRuntime | None = None
 ) -> AuditOutcome:
+    runtime = runtime or default_runtime()
     enter_run_phase(AUDIT_PHASE)
-    corrections, not_stored = load_audit_table(connection, staging_dir, platform)
-    appendix = load_appendix_sql("audit", platform)
+    corrections, not_stored = load_audit_table(connection, staging_dir, runtime)
+    appendix = load_appendix_sql("audit", profile=runtime.profile)
     rows: Sequence[tuple] = []
     for statement in appendix.statements():
-        rows = connection.execute(statement).fetchall()
+        rows = runtime.hooks.execute(connection, statement).fetchall()
     specs = audit_test_specs()
     later = {
         (data_set, attribute)
         for data_set, attribute in execute_sql(
-            connection, AUDIT_SQL["attributes_in_later_batches"], platform, {"latest_batch": latest_batch}
+            connection, AUDIT_SQL["attributes_in_later_batches"], runtime, {"latest_batch": latest_batch}
         ).fetchall()
     }
     results = tuple(
@@ -291,4 +297,5 @@ def run_audit(
             for step in appendix.pre_steps
         ),
         latest_batch=latest_batch,
+        modifications=appendix.modifications,
     )

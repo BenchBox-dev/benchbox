@@ -1,0 +1,83 @@
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass
+from typing import Any
+
+from benchbox.core.tpcdi.platform_profile import tpcdi_profiles
+from benchbox.core.tpcdi.schema import CORE_TABLES
+
+SYNTAX_ONLY = "syntax_only"
+LOWERCASE_ALL_IDENTIFIERS = r"^.*$"
+
+
+@dataclass(frozen=True)
+class AuditModification:
+    id: str
+    rewrite: str
+    description: str
+    arguments: Callable[[], dict[str, Any]]
+    category: str = SYNTAX_ONLY
+
+
+def flag_columns() -> list[str]:
+    return sorted(
+        {
+            column["name"]
+            for table in CORE_TABLES.values()
+            for column in table["columns"]
+            if str(column["type"]).upper() == "BOOLEAN"
+        }
+    )
+
+
+AUDIT_MODIFICATIONS: Mapping[str, AuditModification] = {
+    modification.id: modification
+    for modification in (
+        AuditModification(
+            id="flag_comparisons_to_boolean",
+            rewrite="flag_comparisons_to_boolean",
+            description="Compare BOOLEAN flag columns with true/false where the platform has no boolean = integer",
+            arguments=lambda: {"columns": flag_columns()},
+        ),
+        AuditModification(
+            id="aggregate_correlated_scalar_subqueries",
+            rewrite="aggregate_correlated_scalar_subqueries",
+            description="Wrap correlated scalar subqueries in an aggregate where the platform requires one",
+            arguments=dict,
+        ),
+        AuditModification(
+            id="decorrelate_aggregate_scalar_subqueries",
+            rewrite="decorrelate_aggregate_scalar_subqueries",
+            description="Rewrite aggregate correlated scalar subqueries as joins where the platform cannot plan them",
+            arguments=dict,
+        ),
+        AuditModification(
+            id="lowercase_identifiers",
+            rewrite="lowercase_identifiers",
+            description="Lowercase identifiers where the platform's names are case-sensitive",
+            arguments=lambda: {"patterns": [LOWERCASE_ALL_IDENTIFIERS]},
+        ),
+    )
+}
+
+
+def approved_modification_ids() -> tuple[str, ...]:
+    return tuple(
+        sorted(
+            {
+                name
+                for profile in tpcdi_profiles().values()
+                if profile.admitted
+                for name in profile.appendix_modifications
+            }
+        )
+    )
+
+
+def modification_rewrites(ids: Iterable[str]) -> list[tuple[str, dict[str, Any]]]:
+    names = list(ids)
+    unknown = sorted(set(names) - set(AUDIT_MODIFICATIONS))
+    if unknown:
+        raise ValueError(f"Unregistered TPC-DI audit modifications: {', '.join(unknown)}")
+    return [(AUDIT_MODIFICATIONS[name].rewrite, AUDIT_MODIFICATIONS[name].arguments()) for name in names]

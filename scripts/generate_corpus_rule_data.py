@@ -21,6 +21,7 @@ from benchbox.core.schemas import MIN_THROUGHPUT_STREAMS
 from benchbox.core.tpc_spec import min_streams_for_scale
 from benchbox.core.tpcdi.appendix import load_appendix_sql
 from benchbox.core.tpcdi.audit import APPROVED_AUDIT_MODIFICATIONS, audit_inventory
+from benchbox.core.tpcdi.platform_profile import admitted_platforms, profile_for
 from benchbox.core.tpcdi.reference_counts import DOWNSAMPLE_REFERENCES, NATIVE_SOURCE_DATA_SHA256, REFERENCE_SOURCES
 from benchbox.core.tpcdi.result_block import _etl_evidence
 from benchbox.core.tpcdi.sources.digen import NATIVE_DOWNSAMPLED_PROVIDER, NATIVE_PROVIDER, PROVIDER as DIGEN_PROVIDER
@@ -34,6 +35,18 @@ REGENERATE_COMMAND = "uv run -- python scripts/generate_corpus_rule_data.py --wr
 SCHEMA_VERSION = 1
 TPC_BENCHMARKS = ("tpch", "tpcds")
 TPC_DERIVED_BENCHMARKS = {"datavault": "tpch", "tpch_skew": "tpch", "tpchavoc": "tpch", "tpcds_obt": "tpcds"}
+
+
+PER_PLATFORM_ETL_KEYS = ("platform", "strategies")
+
+
+def _shipped_etl_evidence() -> dict[str, object]:
+    platforms = sorted(admitted_platforms())
+    evidence = {platform: _etl_evidence(profile_for(platform)) for platform in platforms}
+    shared = {key: value for key, value in evidence[platforms[0]].items() if key not in PER_PLATFORM_ETL_KEYS}
+    for platform, row in evidence.items():
+        assert {key: value for key, value in row.items() if key not in PER_PLATFORM_ETL_KEYS} == shared, platform
+    return {**shared, "strategies": {platform: row["strategies"] for platform, row in evidence.items()}}
 
 
 def _scale_key(scale: float) -> str:
@@ -89,7 +102,7 @@ def build_data() -> dict[str, Any]:
             "substitutions": [asdict(step) for step in audit_appendix.pre_steps],
             "tests": audit_inventory(),
         },
-        "tpcdi_etl": _etl_evidence(),
+        "tpcdi_etl": _shipped_etl_evidence(),
         "tpcdi_source": {
             "providers": [DIGEN_PROVIDER, NATIVE_PROVIDER, NATIVE_DOWNSAMPLED_PROVIDER],
             "downsample": {

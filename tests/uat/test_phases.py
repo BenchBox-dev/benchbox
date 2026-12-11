@@ -243,9 +243,9 @@ def test_tpcdi_runs_on_duckdb_at_every_generable_scale_and_is_refused_elsewhere_
     assert compatibility_rule_for("duckdb", "tpcdi", info) is None
     for scale in (0.01, 0.1, 1.0, 3.0, 5.0, 100.0):
         assert compatibility_rule_for("duckdb", "tpcdi", info, scale=scale) is None
-    other_rule = compatibility_rule_for("datafusion", "tpcdi", info)
+    other_rule = compatibility_rule_for("snowflake", "tpcdi", info)
     assert other_rule is not None
-    assert other_rule.reason == tpcdi_refusal(platform="datafusion")
+    assert other_rule.reason == tpcdi_refusal(platform="snowflake")
     for scale in (0.5, 2.0, 3.5):
         ungenerable = compatibility_rule_for("duckdb", "tpcdi", info, scale=scale)
         assert ungenerable is not None

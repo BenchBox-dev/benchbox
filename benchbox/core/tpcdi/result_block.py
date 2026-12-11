@@ -10,9 +10,11 @@ import yaml
 from benchbox.core.results.corpus_rule import TPCDI_RESULT_LABEL
 from benchbox.core.results.tpcdi_audit import TPCDI_AUDIT_ROLE_SUT
 from benchbox.core.tpcdi.audit import OK_RESULT, AuditOutcome
-from benchbox.core.tpcdi.etl.staging import ETL_DIR, SOURCE_DIALECT
+from benchbox.core.tpcdi.etl.render import SOURCE_DIALECT
+from benchbox.core.tpcdi.etl.staging import ETL_DIR
 from benchbox.core.tpcdi.metric import compute_metric
 from benchbox.core.tpcdi.phases import PhaseRecord
+from benchbox.core.tpcdi.platform_profile import TPCDIPlatformProfile
 from benchbox.core.tpcdi.sources.digen import (
     DIGEN_DOWNSAMPLED_PROVIDER,
     NATIVE_DOWNSAMPLED_PROVIDER,
@@ -26,7 +28,7 @@ _ELAPSED_KEYS = ("eh", "ei1", "ei2")
 _COMPLETION_KEYS = ("ct0", "ct1", "ct2", "ct3")
 
 
-def _etl_evidence() -> dict[str, Any]:
+def _etl_evidence(profile: TPCDIPlatformProfile) -> dict[str, Any]:
     provenance = json.loads((ETL_DIR / "PROVENANCE.json").read_bytes())["base"]
     departures = yaml.safe_load((ETL_DIR / "DEPARTURES.yaml").read_bytes())["departures"]
     digest = hashlib.sha256()
@@ -39,12 +41,8 @@ def _etl_evidence() -> dict[str, Any]:
         "base": f"{provenance['project'].rsplit('/', 1)[-1]}@{provenance['commit'][:7]}",
         "canonical_dialect": SOURCE_DIALECT,
         "sql_sha256": digest.hexdigest(),
-        "strategies": {
-            "ingest": "read_csv",
-            "xml": "webbed",
-            "apply": "update_insert_transaction",
-            "boolean": "schema_emit",
-        },
+        "platform": profile.platform,
+        "strategies": profile.strategy_labels(),
         "departures_kept": [row["id"] for row in departures if row["kind"] == "kept"],
     }
 
@@ -90,6 +88,7 @@ def build_tpcdi_evidence(
     records: tuple[PhaseRecord, PhaseRecord, PhaseRecord, PhaseRecord],
     outcome: AuditOutcome,
     validity: Validity,
+    profile: TPCDIPlatformProfile,
     *,
     staging_unchanged: bool,
 ) -> tuple[dict[str, Any], dict[str, float | int] | None]:
@@ -116,12 +115,12 @@ def build_tpcdi_evidence(
             "defects": list(outcome.corrections),
             "corrections": [{**change, "applied": True} for change in outcome.corrections],
         },
-        "etl": _etl_evidence(),
+        "etl": _etl_evidence(profile),
         "audit": {
             "engine": TPCDI_AUDIT_ROLE_SUT,
             "sql_sha256": outcome.appendix_sha256,
             "substitutions": list(outcome.pre_steps),
-            "approved_modifications": [],
+            "approved_modifications": list(outcome.modifications),
             "status": OK_RESULT if tests_ok == len(outcome.results) and tests_ok else outcome.status,
             "tests_total": len(outcome.results),
             "tests_ok": tests_ok,

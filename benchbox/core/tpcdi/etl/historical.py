@@ -5,7 +5,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from benchbox.core.tpcdi.etl.staging import ETL_DIR, SOURCE_DIALECT, StepResult, run_step
+from benchbox.core.tpcdi.etl.staging import ETL_DIR, StepResult, run_step
+from benchbox.core.tpcdi.hooks import TPCDIRuntime
 
 HISTORICAL_DIR = ETL_DIR / "historical"
 
@@ -40,7 +41,7 @@ HISTORICAL_STEPS: tuple[TransformStep, ...] = (
 def load_historical(
     connection: Any,
     *,
-    platform: str = SOURCE_DIALECT,
+    runtime: TPCDIRuntime | None = None,
     steps: Sequence[TransformStep] = HISTORICAL_STEPS,
 ) -> list[StepResult]:
-    return [run_step(connection, step, platform, {}, table_exists=True) for step in steps]
+    return [run_step(connection, step, runtime, {}, table_exists=True) for step in steps]

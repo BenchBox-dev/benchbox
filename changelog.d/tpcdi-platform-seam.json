@@ -1,0 +1,4 @@
+{
+  "schema": 1,
+  "internal": "Added the shared TPC-DI platform seam: per-platform profiles and adapter hooks drive the run gate, result labels, audit modifications, warehouse export and comparison; DuckDB output is unchanged"
+}

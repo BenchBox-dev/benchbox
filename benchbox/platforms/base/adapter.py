@@ -386,6 +386,9 @@ class PlatformAdapter(
         self.logger.debug(f"materialize_schema_only_tables not implemented for {self.__class__.__name__}")
         return {}
 
+    def tpcdi_hooks(self) -> Any:
+        return None
+
     def create_external_tables(
         self, benchmark: Any, connection: Any, data_dir: Path
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
@@ -1122,7 +1125,11 @@ class PlatformAdapter(
 
         if is_data_loading_skipped(benchmark):
             quiet_console.print("Benchmark uses schema only; skipping data loading")
-            schema_only_stats = self.materialize_schema_only_tables(benchmark, connection)
+            run_skipped_load = getattr(type(benchmark), "run_skipped_data_load", None)
+            if callable(run_skipped_load):
+                schema_only_stats = run_skipped_load(benchmark, self, connection)
+            else:
+                schema_only_stats = self.materialize_schema_only_tables(benchmark, connection)
             data_loading_phase = self._create_enhanced_data_loading_phase(schema_only_stats, 0.0, {})
             data_loading_phase.status = "SKIPPED"
             self._last_per_table_timings = {}

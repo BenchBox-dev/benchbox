@@ -1,0 +1,251 @@
+from __future__ import annotations
+
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime
+from decimal import Decimal
+from threading import Event
+
+import pytest
+
+from benchbox.core.tpcdi import audit
+from benchbox.core.tpcdi.appendix import load_appendix_sql
+from benchbox.core.tpcdi.etl import apply, staging
+from benchbox.core.tpcdi.etl.incremental import INCREMENTAL_INGEST_STEPS
+from benchbox.core.tpcdi.etl.render import execute_sql, render_sql
+from benchbox.core.tpcdi.etl.staging import ETL_DIR
+from benchbox.core.tpcdi.hooks import TPCDIRuntime
+from benchbox.core.tpcdi.phases import run_initialization
+from benchbox.core.tpcdi.platform_profile import profile_for
+from benchbox.core.tpcdi.schema import TPCDISchemaManager
+from benchbox.platforms.datafusion import DataFusionAdapter, DataFusionConnectionCompat
+from benchbox.sql_compat.rules.query_adapter.datafusion_tpcdi_rewrites import TPCDI_PROFILE
+
+pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcdi]
+
+
+@pytest.fixture
+def warehouse():
+    datafusion = pytest.importorskip("datafusion")
+    context = datafusion.SessionContext(datafusion.SessionConfig().with_target_partitions(1))
+    connection = DataFusionConnectionCompat(context)
+    runtime = TPCDIRuntime(TPCDI_PROFILE, DataFusionAdapter().tpcdi_hooks(), visibility_active=True)
+    runtime.hooks.prepare_session(connection)
+    TPCDISchemaManager().create_schema(connection, runtime.dialect)
+    return connection, runtime
+
+
+def test_initialization_creates_the_warehouse_with_plain_string_columns():
+    datafusion = pytest.importorskip("datafusion")
+    connection = DataFusionConnectionCompat(datafusion.SessionContext())
+    runtime = TPCDIRuntime(TPCDI_PROFILE, DataFusionAdapter().tpcdi_hooks())
+    run_initialization(connection, runtime=runtime)
+    assert str(connection.table("statustype").schema().field("st_name").type) == "string"
+
+
+def test_incremental_trade_reader_preserves_cdc_and_typed_nullable_fields(warehouse, tmp_path):
+    connection, runtime = warehouse
+    step = next(step for step in INCREMENTAL_INGEST_STEPS if step.name == "trade")
+    path = tmp_path / "Batch2" / "Trade.txt"
+    path.parent.mkdir()
+    path.write_text('I|42|7|2017-07-08 01:00:00|SBMT|TMB|1|AAA|10|4.06|100|"exec|4.00|||\n', encoding="utf-8")
+
+    result = staging.run_step(connection, step, runtime, {step.parameter: str(path), "batch_id": 2}, table_exists=False)
+
+    assert result.rows == 1
+    assert connection.execute(
+        "SELECT cdc_dsn, t_id, t_dts, t_is_cash, executedby, tradeprice, commission, batchid FROM TradeRaw"
+    ).fetchall() == [(42, 7, datetime(2017, 7, 8, 1), 1, '"exec', Decimal("4.00"), None, 2)]
+    assert not connection.table_exist("tpcdi_src_trade")
+
+
+def test_time_staging_accepts_textual_and_numeric_flags(warehouse, tmp_path):
+    connection, runtime = warehouse
+    path = tmp_path / "Time.txt"
+    path.write_text(
+        "0|00:00:00|0|00|0|00:00|0|00:00:00|false|1\n1|00:00:01|0|00|0|00:00|1|00:00:01|true|0\n",
+        encoding="utf-8",
+    )
+    step = staging.STEPS_BY_NAME["dim_time"]
+
+    staging.run_step(connection, step, runtime, {step.parameter: str(path)}, table_exists=True)
+
+    assert connection.execute("SELECT MarketHoursFlag, OfficeHoursFlag FROM DimTime ORDER BY SK_TimeID").fetchall() == [
+        (False, True),
+        (True, False),
+    ]
+
+
+def test_finwire_reads_the_expanded_quarter_files(warehouse, tmp_path):
+    connection, runtime = warehouse
+    for quarter, row in ((1, "20170101-010203CMPfirst"), (2, "20170401-040506SECsecond")):
+        (tmp_path / f"FINWIRE2017Q{quarter}").write_text(row + "\n", encoding="utf-8")
+    (tmp_path / "FINWIRE2017Q1_audit.csv").write_text("not a FINWIRE row", encoding="utf-8")
+    step = staging.STEPS_BY_NAME["finwire"]
+
+    result = staging.run_step(
+        connection, step, runtime, {step.parameter: str(tmp_path / step.source)}, table_exists=True
+    )
+
+    assert result.rows == 2
+    assert connection.execute("SELECT rectype, recdate, value, rects FROM FinWire ORDER BY recdate").fetchall() == [
+        ("CMP", date(2017, 1, 1), "first", datetime(2017, 1, 1, 1, 2, 3)),
+        ("SEC", date(2017, 4, 1), "second", datetime(2017, 4, 1, 4, 5, 6)),
+    ]
+
+
+def test_xml_source_runs_the_canonical_projection_without_an_extension(warehouse, tmp_path):
+    connection, runtime = warehouse
+    path = tmp_path / "CustomerMgmt.xml"
+    path.write_text(
+        '<TPCDI:Actions xmlns:TPCDI="urn:x">'
+        '<TPCDI:Action ActionType="NEW" ActionTS="2020-01-02T03:04:05">'
+        '<Customer C_ID="7" C_DOB="1980-02-03"><Name><C_L_NAME>Doe</C_L_NAME><C_M_NAME/></Name>'
+        '<Account CA_ID="5"><CA_B_ID>9</CA_B_ID></Account></Customer>'
+        "</TPCDI:Action></TPCDI:Actions>",
+        encoding="utf-8",
+    )
+    step = staging.STEPS_BY_NAME["customer_mgmt"]
+
+    staging.prepare_xml_reader(connection, allow_third_party_extensions=False, runtime=runtime)
+    staging.run_step(connection, step, runtime, {step.parameter: str(path)}, table_exists=False)
+
+    assert connection.execute(
+        "SELECT customerid, accountid, brokerid, lastname, middleinitial, dob, update_ts FROM CustomerMgmtRaw"
+    ).fetchall() == [(7, 5, 9, "Doe", None, date(1980, 2, 3), datetime(2020, 1, 2, 3, 4, 5))]
+    assert not connection.table_exist("tpcdi_src_customer_mgmt")
+
+
+def test_audit_csv_and_bound_correction_store_the_expected_values(warehouse, tmp_path):
+    connection, runtime = warehouse
+    paths = [tmp_path / f"Batch{i}_audit.csv" for i in (1, 2)]
+    for batch, path in enumerate(paths, 1):
+        path.write_text(
+            f"DataSet,BatchID,Date,Attribute,Value,DValue\nTrade,{batch},2017-07-08,rows,{batch},1.25\n",
+            encoding="utf-8",
+        )
+    staging.execute_with_files(connection, runtime, "audit_load", audit.AUDIT_SQL["load_audit"], {"paths": paths})
+
+    execute_sql(
+        connection,
+        audit.AUDIT_SQL["correct_value"],
+        runtime,
+        {"value": 19, "data_set": "Trade", "batch": 2, "attribute": "rows"},
+    )
+
+    assert connection.execute("SELECT BatchID, Value, DValue FROM Audit ORDER BY BatchID").fetchall() == [
+        (1, 1, Decimal("1.25000")),
+        (2, 19, Decimal("1.25000")),
+    ]
+
+
+def test_failed_shadows_preserve_rows_even_when_an_insert_precedes_a_rebuild(warehouse):
+    connection, runtime = warehouse
+    connection.execute("INSERT INTO FactWatches VALUES (1, 2, 3, NULL, 1)")
+    sql = (
+        "INSERT INTO FactWatches VALUES (8, 9, 10, NULL, 1); "
+        "UPDATE FactWatches SET BatchID = $batch_id WHERE SK_CustomerID IN (SELECT 1); "
+        "INSERT INTO FactWatches SELECT * FROM missing_table"
+    )
+
+    with pytest.raises(Exception, match="missing_table"):
+        apply.shadow_swap(connection, sql, runtime, {"batch_id": 2})
+
+    assert connection.execute("SELECT SK_CustomerID, BatchID FROM FactWatches").fetchall() == [(1, 1)]
+    assert not connection.table_exist("factwatches__shadow")
+    apply.shadow_swap(connection, sql.rsplit(";", 1)[0], runtime, {"batch_id": 2})
+    assert connection.execute("SELECT SK_CustomerID, BatchID FROM FactWatches ORDER BY 1").fetchall() == [
+        (1, 2),
+        (8, 1),
+    ]
+
+
+def test_a_table_whose_inserts_differ_in_nullability_can_be_shadow_swapped_again(warehouse):
+    connection, runtime = warehouse
+    connection.execute("INSERT INTO FactWatches VALUES (1, 2, 3, NULL, 1)")
+    apply.shadow_swap(connection, "INSERT INTO FactWatches SELECT 4, 5, 6, 7, 1", runtime, {})
+    apply.shadow_swap(connection, "UPDATE FactWatches SET BatchID = $batch_id", runtime, {"batch_id": 3})
+    assert connection.execute("SELECT SK_CustomerID, BatchID FROM FactWatches ORDER BY 1").fetchall() == [
+        (1, 3),
+        (4, 3),
+    ]
+
+
+def test_visibility_query_cannot_plan_in_the_middle_of_publication(warehouse, monkeypatch):
+    connection, runtime = warehouse
+    hooks = runtime.hooks
+    visible = hooks.visibility_session(connection)
+    connection.execute("INSERT INTO FactWatches VALUES (1, 2, 3, NULL, 1)")
+    connection.execute("INSERT INTO Audit VALUES ('Watches', 1, DATE '2017-01-01', 'Rows', 1, NULL)")
+    query = "SELECT FactWatches.BatchID, Audit.BatchID FROM FactWatches CROSS JOIN Audit"
+    assert hooks.execute(visible, query).fetchall() == [(1, 1)]
+    dropped = Event()
+    reader_started = Event()
+    deregister = connection.deregister_table
+
+    def pause_after_first_removal(table):
+        deregister(table)
+        if table == "factwatches":
+            dropped.set()
+            assert reader_started.wait(3)
+
+    def read_during_publication():
+        assert dropped.wait(3)
+        reader_started.set()
+        return hooks.execute(visible, query).fetchall()
+
+    monkeypatch.setattr(connection, "deregister_table", pause_after_first_removal)
+    sql = "UPDATE FactWatches SET BatchID = $batch_id; UPDATE Audit SET BatchID = $batch_id"
+    with ThreadPoolExecutor(1) as executor:
+        reader = executor.submit(read_during_publication)
+        apply.shadow_swap(connection, sql, runtime, {"batch_id": 2})
+        assert reader.result(timeout=3) == [(2, 2)]
+    visible.close()
+
+
+@pytest.mark.parametrize("directory", ["historical", "incremental"])
+def test_registered_profile_renders_market_history_with_exact_decimal_arithmetic(directory):
+    sql = (ETL_DIR / directory / "fact_market_history.sql").read_text(encoding="utf-8")
+    profile = profile_for("datafusion")
+    assert profile is TPCDI_PROFILE
+    rendered = "\n".join(render_sql(sql, profile)).upper()
+    assert "INT128" not in rendered
+    assert "DOUBLE PRECISION" not in rendered
+    assert "FLOAT" not in rendered
+
+
+def test_the_commented_phase_complete_insert_has_run_when_execute_returns(warehouse):
+    connection, runtime = warehouse
+    insert = load_appendix_sql("validation", profile=TPCDI_PROFILE).statements()[1]
+    assert not insert.upper().startswith("INSERT")
+    runtime.hooks.execute(connection, insert)
+    assert connection.execute("SELECT MessageType, MessageText FROM DImessages").fetchall() == [
+        ("PCR", "Batch Complete")
+    ]
+
+
+def test_every_rendered_appendix_insert_is_classified_as_eager():
+    statements = [
+        statement
+        for name in ("audit", "validation", "visibility_1", "visibility_2")
+        for statement in load_appendix_sql(name, profile=TPCDI_PROFILE).statements()
+        if "INSERT INTO" in statement.upper()
+    ]
+    assert statements
+    assert all(DataFusionConnectionCompat._requires_eager_execution(statement) for statement in statements)
+
+
+def test_the_registered_profile_records_the_decorrelation_it_applied_to_the_appendix():
+    appendix = load_appendix_sql("audit", profile=TPCDI_PROFILE)
+    assert appendix.modifications == TPCDI_PROFILE.appendix_modifications
+    assert "aggregate_correlated_scalar_subqueries" in appendix.modifications
+
+
+def test_the_registered_profiles_rendered_audit_executes_on_an_initialized_warehouse():
+    datafusion = pytest.importorskip("datafusion")
+    connection = DataFusionConnectionCompat(datafusion.SessionContext())
+    runtime = TPCDIRuntime(TPCDI_PROFILE, DataFusionAdapter().tpcdi_hooks())
+    run_initialization(connection, runtime=runtime)
+    appendix = load_appendix_sql("audit", profile=TPCDI_PROFILE)
+    assert appendix.modifications[-1] == "decorrelate_aggregate_scalar_subqueries"
+    for statement in appendix.statements():
+        runtime.hooks.execute(connection, statement).fetchall()

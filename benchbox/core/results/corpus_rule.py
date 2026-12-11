@@ -1025,8 +1025,10 @@ def _tpcdi_provenance_problems(block: Mapping[str, Any], rule: Mapping[str, Any]
     problems = []
     etl = _mapping(block.get("etl"))
     profile = _mapping(rule.get("tpcdi_etl"))
+    shipped = {_platform_key(key): value for key, value in _mapping(profile.get("strategies")).items()}
     recorded, named = _platform_key(etl.get("platform")), _platform_key(platform)
     agreed = ("platform" not in etl or bool(recorded)) and not (recorded and named and recorded != named)
+    expected = _mapping(shipped.get(recorded or named)) if agreed else {}
     strategies = _mapping(etl.get("strategies"))
     departures = etl.get("departures_kept")
     digest = etl.get("sql_sha256")
@@ -1036,7 +1038,8 @@ def _tpcdi_provenance_problems(block: Mapping[str, Any], rule: Mapping[str, Any]
         profile
         and agreed
         and all(etl.get(key) == profile[key] for key in ("base", "canonical_dialect", "sql_sha256"))
-        and all(strategies.get(key) == value for key, value in profile["strategies"].items())
+        and expected
+        and all(strategies.get(key) == value for key, value in expected.items())
         and isinstance(departures, list)
         and all(isinstance(departure, str) for departure in departures)
         and sorted(departures) == sorted(profile["departures_kept"])

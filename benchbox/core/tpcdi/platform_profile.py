@@ -1,0 +1,79 @@
+from __future__ import annotations
+
+import importlib
+import pkgutil
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from functools import cache
+from typing import Any
+
+PROFILE_MODULE_SUFFIX = "_tpcdi_rewrites"
+PROFILE_PACKAGE = "benchbox.sql_compat.rules.query_adapter"
+PROFILE_ATTRIBUTE = "TPCDI_PROFILE"
+
+INGEST_NATIVE = "read_csv"
+XML_NATIVE = "webbed"
+XML_CLIENT = "client_python"
+APPLY_TRANSACTION = "update_insert_transaction"
+APPLY_SHADOW_SWAP = "shadow_swap"
+STRATEGY_KEYS = ("ingest", "xml", "apply", "boolean")
+NATIVE_INGEST_STRATEGIES = (INGEST_NATIVE,)
+NATIVE_XML_STRATEGIES = (XML_NATIVE,)
+
+
+@dataclass(frozen=True)
+class TPCDIPlatformProfile:
+    platform: str
+    dialect: str
+    admitted: bool
+    strategies: Mapping[str, str]
+    etl_rewrites: tuple[tuple[str, dict[str, Any]], ...] = ()
+    appendix_modifications: tuple[str, ...] = ()
+    ddl_options: Mapping[str, Any] = field(default_factory=dict)
+    type_map: Mapping[str, str] = field(default_factory=dict)
+    flag_type_map: Mapping[str, str] = field(default_factory=dict)
+    shared_append_tables: tuple[str, ...] = ("DImessages",)
+    rule_ids: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        missing = [key for key in STRATEGY_KEYS if not self.strategies.get(key)]
+        if missing:
+            raise ValueError(f"TPC-DI profile {self.platform!r} names no strategy for {', '.join(missing)}")
+
+    @property
+    def native_ingest(self) -> bool:
+        return self.strategies["ingest"] in NATIVE_INGEST_STRATEGIES
+
+    @property
+    def client_xml(self) -> bool:
+        return self.strategies["xml"] == XML_CLIENT
+
+    @property
+    def shadow_swap(self) -> bool:
+        return self.strategies["apply"] == APPLY_SHADOW_SWAP
+
+    def strategy_labels(self) -> dict[str, str]:
+        return {key: self.strategies[key] for key in STRATEGY_KEYS}
+
+
+@cache
+def tpcdi_profiles() -> Mapping[str, TPCDIPlatformProfile]:
+    package = importlib.import_module(PROFILE_PACKAGE)
+    profiles: dict[str, TPCDIPlatformProfile] = {}
+    for module_info in pkgutil.iter_modules(package.__path__):
+        if not module_info.name.endswith(PROFILE_MODULE_SUFFIX):
+            continue
+        module = importlib.import_module(f"{PROFILE_PACKAGE}.{module_info.name}")
+        profile = getattr(module, PROFILE_ATTRIBUTE)
+        if profile.platform in profiles:
+            raise ValueError(f"TPC-DI profile for {profile.platform!r} is registered twice")
+        profiles[profile.platform] = profile
+    return dict(sorted(profiles.items()))
+
+
+def profile_for(key: str) -> TPCDIPlatformProfile | None:
+    return tpcdi_profiles().get(key.strip().lower())
+
+
+def admitted_platforms() -> tuple[str, ...]:
+    return tuple(key for key, profile in tpcdi_profiles().items() if profile.admitted)

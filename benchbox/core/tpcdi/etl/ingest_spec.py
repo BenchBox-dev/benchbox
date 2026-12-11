@@ -1,0 +1,90 @@
+from __future__ import annotations
+
+import glob
+from collections.abc import Sequence
+from dataclasses import dataclass
+from functools import cache
+from typing import Any
+
+from benchbox.utils.dialect_utils import parse_sql_statements, sql_expressions
+
+SOURCE_DIALECT = "duckdb"
+DEFAULT_DELIMITER = ","
+DEFAULT_QUOTE = '"'
+GLOB_CHARACTERS = frozenset("*?[")
+READ_CSV_OPTIONS = frozenset({"delim", "header", "quote", "escape", "nullstr", "filename", "columns"})
+
+
+class IngestSpecError(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class IngestSpec:
+    parameter: str
+    delimiter: str
+    quote: str
+    escape: str
+    null_string: str | None
+    header: bool
+    filename: bool
+    columns: tuple[tuple[str, str], ...]
+
+
+def _text(node: Any, option: str) -> str:
+    exp = sql_expressions()
+    if isinstance(node, exp.Literal) and node.is_string:
+        return str(node.this)
+    if isinstance(node, exp.Chr) and len(node.expressions) == 1:
+        return chr(int(node.expressions[0].this))
+    raise IngestSpecError(f"read_csv option {option} is not a string or chr() literal")
+
+
+def _flag(node: Any, option: str) -> bool:
+    if not isinstance(node, sql_expressions().Boolean):
+        raise IngestSpecError(f"read_csv option {option} is not a boolean literal")
+    return bool(node.this)
+
+
+def _columns(node: Any) -> tuple[tuple[str, str], ...]:
+    if not isinstance(node, sql_expressions().Struct):
+        raise IngestSpecError("read_csv columns is not a struct literal")
+    return tuple((item.this.name, _text(item.expression, "columns")) for item in node.expressions)
+
+
+@cache
+def parse_ingest_spec(sql: str) -> IngestSpec | None:
+    exp = sql_expressions()
+    calls = list(parse_sql_statements(sql, SOURCE_DIALECT)[0].find_all(exp.ReadCSV))
+    if not calls:
+        return None
+    if len(calls) > 1:
+        raise IngestSpecError(f"expected one read_csv call, found {len(calls)}")
+    call = calls[0]
+    if not isinstance(call.this, exp.Placeholder):
+        raise IngestSpecError("read_csv path is not a named parameter")
+    options = {item.this.name.lower(): item.expression for item in call.expressions if isinstance(item, exp.EQ)}
+    unknown = set(options) - READ_CSV_OPTIONS
+    if unknown:
+        raise IngestSpecError(f"unsupported read_csv options: {', '.join(sorted(unknown))}")
+    if "columns" not in options:
+        raise IngestSpecError("read_csv names no columns")
+    quote = _text(options["quote"], "quote") if "quote" in options else DEFAULT_QUOTE
+    return IngestSpec(
+        parameter=call.this.name,
+        delimiter=_text(options["delim"], "delim") if "delim" in options else DEFAULT_DELIMITER,
+        quote=quote,
+        escape=_text(options["escape"], "escape") if "escape" in options else quote,
+        null_string=_text(options["nullstr"], "nullstr") if "nullstr" in options else None,
+        header=_flag(options["header"], "header") if "header" in options else False,
+        filename=_flag(options["filename"], "filename") if "filename" in options else False,
+        columns=_columns(options["columns"]),
+    )
+
+
+def resolve_paths(value: str | Sequence[str]) -> list[str]:
+    if not isinstance(value, str):
+        return [str(path) for path in value]
+    if GLOB_CHARACTERS.isdisjoint(value):
+        return [value]
+    return sorted(glob.glob(value))

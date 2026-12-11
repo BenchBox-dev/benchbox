@@ -1,0 +1,58 @@
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from typing import Any
+
+from benchbox.core.tpcdi.hooks import TPCDIRuntime, default_runtime
+from benchbox.core.tpcdi.platform_profile import TPCDIPlatformProfile, profile_for
+from benchbox.utils.dialect_utils import placeholder_names, split_sql_statements, translate_sql_query
+
+SOURCE_DIALECT = "duckdb"
+
+
+def default_profile() -> TPCDIPlatformProfile:
+    profile = profile_for(SOURCE_DIALECT)
+    assert profile is not None
+    return profile
+
+
+def render_sql(
+    sql: str,
+    profile: TPCDIPlatformProfile | None = None,
+    extra: Sequence[tuple[str, dict[str, Any]]] = (),
+) -> list[str]:
+    profile = profile or default_profile()
+    translated = translate_sql_query(
+        sql,
+        profile.dialect,
+        source_dialect=SOURCE_DIALECT,
+        identify=False,
+        strict=True,
+        rewrites=[*profile.etl_rewrites, *extra],
+        unsupported="raise",
+    )
+    return split_sql_statements(translated, profile.dialect)
+
+
+def execute_sql(
+    connection: Any,
+    sql: str,
+    runtime: TPCDIRuntime | None = None,
+    parameters: Mapping[str, Any] | None = None,
+) -> Any:
+    runtime = runtime or default_runtime()
+    cursor = None
+    for statement in render_sql(sql, runtime.profile):
+        cursor = runtime.hooks.execute(connection, statement, parameters)
+    return cursor
+
+
+def statement_parameters(statement: str, dialect: str, parameters: Mapping[str, Any]) -> dict[str, Any]:
+    return {name: parameters[name] for name in placeholder_names(statement, dialect)}
+
+
+def execute_statements(
+    connection: Any, statements: Sequence[str], runtime: TPCDIRuntime, parameters: Mapping[str, Any]
+) -> None:
+    for statement in statements:
+        runtime.hooks.execute(connection, statement, statement_parameters(statement, runtime.dialect, parameters))

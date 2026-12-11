@@ -1,0 +1,78 @@
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping, Sequence
+from typing import Any
+
+from benchbox.core.tpcdi.etl.render import SOURCE_DIALECT, execute_statements, render_sql
+from benchbox.core.tpcdi.hooks import TPCDIRuntime
+from benchbox.core.tpcdi.platform_profile import APPLY_SHADOW_SWAP, APPLY_TRANSACTION
+from benchbox.utils.dialect_utils import parse_sql_statements, sql_expressions
+
+TRANSACTION_BEGIN = "BEGIN TRANSACTION"
+TRANSACTION_COMMIT = "COMMIT"
+TRANSACTION_ROLLBACK = "ROLLBACK"
+SHADOW_SUFFIX = "__shadow"
+RETARGET_TABLES = "retarget_tables"
+
+
+def written_tables(sql: str, shared_append_tables: Iterable[str] = ()) -> list[str]:
+    exp = sql_expressions()
+    shared = {name.lower() for name in shared_append_tables}
+    tables: list[str] = []
+    for statement in parse_sql_statements(sql, SOURCE_DIALECT):
+        if not isinstance(statement, (exp.Insert, exp.Update, exp.Delete, exp.Create)):
+            continue
+        if isinstance(statement, exp.Create) and statement.find(exp.TemporaryProperty) is not None:
+            continue
+        target = statement.this
+        table = target.this if isinstance(target, exp.Schema) else target
+        name = table.name
+        if name.lower() not in shared and name not in tables:
+            tables.append(name)
+    return tables
+
+
+def transaction(
+    connection: Any, statements: Sequence[str], runtime: TPCDIRuntime, parameters: Mapping[str, Any]
+) -> None:
+    begin, commit, rollback = (
+        render_sql(sql, runtime.profile)[0] for sql in (TRANSACTION_BEGIN, TRANSACTION_COMMIT, TRANSACTION_ROLLBACK)
+    )
+    runtime.hooks.execute(connection, begin)
+    try:
+        execute_statements(connection, statements, runtime, parameters)
+    except BaseException:
+        runtime.hooks.execute(connection, rollback)
+        raise
+    runtime.hooks.execute(connection, commit)
+
+
+def shadow_swap(connection: Any, sql: str, runtime: TPCDIRuntime, parameters: Mapping[str, Any]) -> None:
+    hooks = runtime.hooks
+    clones: dict[str, str] = {}
+    try:
+        for table in written_tables(sql, runtime.profile.shared_append_tables):
+            clone = f"{table}{SHADOW_SUFFIX}"
+            hooks.clone_table(connection, table, clone)
+            clones[table] = clone
+        statements = render_sql(sql, runtime.profile, [(RETARGET_TABLES, {"tables": clones})])
+        execute_statements(connection, statements, runtime, parameters)
+        hooks.publish(connection, clones)
+    except BaseException:
+        for clone in clones.values():
+            hooks.drop_table(connection, clone)
+        raise
+
+
+def run(
+    connection: Any, sql: str, statements: Sequence[str], runtime: TPCDIRuntime, parameters: Mapping[str, Any]
+) -> None:
+    strategy = runtime.profile.strategies["apply"]
+    if strategy == APPLY_TRANSACTION:
+        transaction(connection, statements, runtime, parameters)
+    elif strategy == APPLY_SHADOW_SWAP and runtime.visibility_active:
+        shadow_swap(connection, sql, runtime, parameters)
+    elif strategy == APPLY_SHADOW_SWAP:
+        execute_statements(connection, statements, runtime, parameters)
+    else:
+        raise ValueError(f"unknown TPC-DI apply strategy {strategy!r}")

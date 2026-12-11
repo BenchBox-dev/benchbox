@@ -20,8 +20,10 @@ from benchbox.core.tpcdi import benchmark as benchmark_module, phases
 from benchbox.core.tpcdi.appendix import load_appendix_sql, stored_sha256
 from benchbox.core.tpcdi.audit import FINAL_BATCH, AuditOutcome, AuditResult, audit_inventory
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
+from benchbox.core.tpcdi.hooks import TPCDIRuntime
 from benchbox.core.tpcdi.phases import PhaseRecord
 from benchbox.core.tpcdi.platform_power import timed_row
+from benchbox.core.tpcdi.platform_profile import profile_for
 from benchbox.core.tpcdi.reference_counts import (
     DOWNSAMPLE_REFERENCES,
     NATIVE_SOURCE_DATA_SHA256,
@@ -31,7 +33,14 @@ from benchbox.core.tpcdi.sources import downsample
 from benchbox.core.tpcdi.tools import TOOLS_ARCHIVE_SHA256, TOOLS_DIGEN_VERSION, TOOLS_PDGF_VERSION
 from benchbox.core.tpcdi.validity import evaluate_validity
 from benchbox.core.tpcdi.visibility import VisibilityExecution, evaluate_visibility
+from benchbox.platforms.duckdb_tpcdi import DuckDBTPCDIHooks
 from benchbox.validation import bundle
+
+
+def duckdb_runtime() -> TPCDIRuntime:
+    profile = profile_for("duckdb")
+    assert profile is not None
+    return TPCDIRuntime(profile, DuckDBTPCDIHooks(None))
 
 
 def _source_reference(scale_factor: float, provider: str = "digen") -> tuple[str, dict[str, int]]:
@@ -227,6 +236,9 @@ def build_complete_payload(
 
         def get_target_dialect(self) -> str:
             return "duckdb"
+
+        def tpcdi_hooks(self) -> Any:
+            return DuckDBTPCDIHooks(self)
 
     manifest = (
         downsampled_manifest(scale_factor)
