@@ -42,6 +42,18 @@ SUBMISSION_MANIFEST = "submission-manifest.json"
 PRODUCERS = ("ci", "manual")
 CI_PRODUCER = "ci"
 UNREAD_RESULT_SOURCES = ("internal", "community")
+STAMPED_MANIFEST_KEYS = frozenset(
+    {
+        "bundle_file",
+        "bundle_hash",
+        "companion_hashes",
+        "manifest_version",
+        "producer",
+        "funding",
+        "result_source",
+        "submitted_by",
+    }
+)
 ZERO_BLOB = "0" * 40
 BLOB_BATCH = 25
 REGULAR_MODES = ("100644", "100755")
@@ -124,6 +136,13 @@ def parse_manifest(content: bytes) -> dict[str, Any]:
     return manifest if isinstance(manifest, dict) else {}
 
 
+def stamped_only(record: Mapping[str, Any]) -> bool:
+    return set(record) <= STAMPED_MANIFEST_KEYS and recorded_field(record, "result_source") in (
+        None,
+        *UNREAD_RESULT_SOURCES,
+    )
+
+
 def recorded_field(record: Mapping[str, Any], field: str) -> str | None:
     value = record.get(field)
     return value.strip().lower() if isinstance(value, str) else None
@@ -137,7 +156,7 @@ class Findings:
     irregular: list[str]
     fresh: list[str]
     moved: list[str]
-    sources: dict[str, str | None]
+    records: dict[str, dict[str, Any]]
 
 
 def orphan_companions(unread: Iterable[str], owners: Iterable[str], moved: Iterable[str]) -> list[str]:
@@ -242,11 +261,7 @@ def producer_findings(repo: Path, base: str, head: str) -> Findings:
         irregular,
         fresh,
         [change.path for change in diff if change.status == "A" and relocated(change)],
-        {
-            path: recorded_field(records[change.new_blob], "result_source")
-            for path, change in manifests.items()
-            if change.status == "A"
-        },
+        {path: records[change.new_blob] for path, change in manifests.items() if change.status == "A"},
     )
 
 
@@ -332,12 +347,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             "the review policy leaves them unread."
         )
         return 1
-    foreign = [path for path in left_unread if found.sources.get(path) not in (None, *UNREAD_RESULT_SOURCES)]
+    foreign = [path for path in left_unread if path in found.records and not stamped_only(found.records[path])]
     if foreign:
         print("\n".join(foreign))
         print(
-            "::error::These manifests record a result_source other than internal or community, which sets a trust "
-            "label the review policy leaves unread; such bundles keep the full review."
+            "::error::These manifests carry fields beyond the ones the stager writes, or a result_source other than "
+            "internal or community. Those values change a published result and the review policy leaves them unread; "
+            "such bundles keep the full review."
         )
         return 1
     orphans = orphan_companions(left_unread, found.fresh, found.moved)

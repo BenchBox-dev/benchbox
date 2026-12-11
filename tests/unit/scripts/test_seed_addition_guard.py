@@ -48,7 +48,7 @@ def _commit(repo: Path, message: str) -> str:
 
 
 def _manifest(producer: str | None, run: int = 1) -> str:
-    payload: dict = {"bundle_file": "x.json", "manifest_version": "1.0", "run": run}
+    payload: dict = {"bundle_file": f"x{run}.json", "manifest_version": "1.0"}
     if producer is not None:
         payload["producer"] = producer
     return json.dumps(payload) + "\n"
@@ -571,3 +571,20 @@ def test_an_unread_manifest_may_not_grant_a_trust_label_beyond_internal_or_commu
     files = {f"{BUNDLE}.json": '{"run": 1}\n', _sibling(f"{BUNDLE}.json"): manifest}
 
     assert _main_with(tmp_path, monkeypatch, {}, files) == code
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"cpu_attestation": {"attested_by": "maintainer"}},
+        {"known_defects": ["reason"]},
+        {"vendor_name": "Acme"},
+    ],
+)
+def test_an_unread_manifest_may_not_carry_fields_the_stager_does_not_write(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, extra: dict
+) -> None:
+    manifest = json.dumps({"producer": "manual", "result_source": "internal", **extra}) + "\n"
+    files = {f"{BUNDLE}.json": '{"run": 1}\n', _sibling(f"{BUNDLE}.json"): manifest}
+
+    assert _main_with(tmp_path, monkeypatch, {}, files) == 1
