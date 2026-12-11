@@ -43,7 +43,7 @@ permissions:
 
 env:
   CLICKHOUSE_IMAGE: ghcr.io/benchbox-dev/clickhouse:26.8@sha256:e49863ded96abdc0545bcd0320c1b99c979c18f27915eb6519a5546760d24cb9
-  CLICKHOUSE_CONTAINER_MEMORY: ${{ inputs.cell == 'clickhouse-defaults' && '12g' || '5376m' }}
+  CLICKHOUSE_CONTAINER_MEMORY: ${{ (inputs.cell == 'clickhouse-defaults' || inputs.cell == 'clickhouse-uat-cells') && '12g' || '5376m' }}
   CLICKHOUSE_PASSWORD: benchbox
   STARROCKS_IMAGE: starrocks/allin1-ubuntu:4.1.8@sha256:9e529a11d3cfa878cf95b025376bb7cce06db56a9e3854537a33a52c7af568a4
   STARROCKS_CONTAINER_MEMORY: 8g
@@ -129,7 +129,7 @@ jobs:
         run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
 
       - name: Start the ClickHouse server under the release memory limit
-        if: ${{ startsWith(inputs.cell, 'clickhouse-') && inputs.cell != 'clickhouse-uat-cells' }}
+        if: ${{ startsWith(inputs.cell, 'clickhouse-') }}
         run: |
           docker run -d --name ch \
             --memory "$CLICKHOUSE_CONTAINER_MEMORY" --memory-swap "$CLICKHOUSE_CONTAINER_MEMORY" \
