@@ -5,6 +5,7 @@
   ],
   "context": "Saved local branch chore/theseus-lock-0.3.7 in ~/Developer/worktrees/benchbox-datagen.wt-review-chain-gpt62 holds the lock at 0.3.7 (source e977c5fd…, delta from 0.2.20 db33a355…, wheel 64d135b8…), gate_login, the fork dispatch guard and the guidance section. Not pushed.\n\nAfter this lands, move datagen's omp pin from 18.20.0 to 19.4.8 in its own pull request with the owner's candidate check evidence. Theseus 0.2.20 cannot run omp 19, so the pin cannot move first.",
   "description": "datagen pins Theseus 0.2.20. The upgrade was split out of datagen #50 so the Google removal could merge alone. Its review raised: D4 (High) later lock bumps are reviewed on hashes only; D5 (High) 0.3.7 lets an attester WITHDRAW any open finding without escalation (Theseus #165), and datagen's only attester also authors PRs; D6 (High) a pass that relied on an owner WITHDRAW posts the same 'Pass · review-verdict: SHIP' that promotion proof accepts (Theseus #168); D7 (Medium) the guidance overstated the proof. Options the owner was offered: accept owner rulings as intended authority and adjudicate; or change Theseus so ruled passes post a distinct description and promotion proof accepts only a ruling-free reviewer SHIP.",
+  "drop_reason": "Moved to the benchbox-datagen tracker created 2026-12-11 at the owner's direction (each repository has its own tracker). Successor: benchbox-datagen theseus-lock-0-3-7-20261211, followed by omp-pin-19-4-8-20261211.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1b1a98ae0e45d278774b61ee",
@@ -20,6 +21,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "977180016e1f4be2893b4e4240400e82",
+      "session_id": "f59c1f3659d14dc59ffc9efb470d1aa8"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1b1a98ae0e45d278774b61ee",
+      "at": "2026-12-11T17:52:50Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "a04345fc7c6d4b548f95b5b171939f02",
       "session_id": "f59c1f3659d14dc59ffc9efb470d1aa8"
     }
   ]

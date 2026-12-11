@@ -37056,7 +37056,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "dropped",
       "title": "Move benchbox-datagen to Theseus 0.3.7 and settle the lock trust findings"
     },
     "datagen-tpcgen-adopt-no-trailing-delimiter": {
