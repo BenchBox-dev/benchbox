@@ -3,6 +3,7 @@
     "bts-cache-seed.yml has saved every pinned archive under the cache key, or the benchbox-datagen mirror serves them.",
     "The flightdata prune is removed from tests/uat/compatibility.py, and a scheduled trunk UAT run passes the flightdata cells."
   ],
+  "closing_note": "Restored. The bts-cache-seed run 48634049366 cached every pinned BTS archive under the full key. PR #4969 (merge 5f80e11e1d) removed the temporary outage prune and its test, and returned the CedarDB stage-2 expectations to the flightdata SF0.1 cell. Scheduled trunk UAT run 48743377231 on d499cdda8d (which includes #4969) passed all 46 flightdata cells, including every SF0.1 and SF1 cell on all platforms. That run failed for an unrelated reason: clickhouse-server datavault SF1 timed out.",
   "context": "Owner decision 2026-12-10: temporary prune so the 0.6.0 green streak can start; mirror approved as a benchbox-datagen asset.",
   "description": "The flightdata cells were pruned from the trunk UAT gate on 2026-12-10 under the owner's 11-24 rule, because transtats.bts.gov was down for GitHub runners and the dev host, and the verified BTS cache (#4882, seed workflow #4926) could not be filled.",
   "links": [
@@ -25,6 +26,15 @@
       "generation": "e60b1daf00884192a81d649b9112f0e7",
       "op": "take",
       "op_id": "2793a7054e189d8adf4394918aa36da4",
+      "session_id": "bb4225bcb1ad4a3e98f7e1626dfd4c03"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c76a2e5d1341e3b4b8217b58",
+      "at": "2026-12-11T11:34:04Z",
+      "client": "omp-coding-agent",
+      "generation": "e60b1daf00884192a81d649b9112f0e7",
+      "op": "finish",
+      "op_id": "ac4644fc960c5890d7a456d08020bf61",
       "session_id": "bb4225bcb1ad4a3e98f7e1626dfd4c03"
     }
   ]
