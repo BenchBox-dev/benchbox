@@ -484,3 +484,15 @@ def test_a_plans_file_added_beside_a_relocated_bundle_is_refused(
         )
         == 1
     )
+
+
+def test_a_second_copy_of_a_moved_bundle_is_not_a_move(tmp_path: Path) -> None:
+    repo, base = _repo(tmp_path, {FLAT: '{"run": 1}\n'})
+    (repo / BUNDLE).parent.mkdir(parents=True)
+    (repo / FLAT).rename(repo / f"{BUNDLE}.json")
+    other = BUNDLE.replace("sf1.0", "sf10")
+    (repo / other).parent.mkdir(parents=True)
+    (repo / f"{other}.json").write_text('{"run": 1}\n', encoding="utf-8")
+    head = _commit(repo, "move and copy")
+
+    assert guard.producer_findings(repo, base, head).unrecorded == [f"{other}.json"]

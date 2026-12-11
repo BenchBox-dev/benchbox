@@ -154,26 +154,44 @@ def producer_findings(repo: Path, base: str, head: str) -> Findings:
     merge_base = subprocess.run(
         ["git", "-C", str(repo), "merge-base", base, head], check=True, capture_output=True, encoding="utf-8"
     ).stdout.strip()
-    deleted = {(_name(change.path), change.old_blob) for change in diff if change.status == "D"}
-    deleted_paths = {change.path: change.old_blob for change in diff if change.status == "D"}
-    arrived = {(_name(change.path), change.new_blob) for change in diff if change.status == "A"}
+    removals: dict[tuple[str, str], list[str]] = {}
+    for change in diff:
+        if change.status == "D":
+            removals.setdefault((_name(change.path), change.old_blob), []).append(change.path)
+    arrivals = {change.path: change for change in diff if change.status == "A"}
+    paired: set[str] = set()
+    taken: set[str] = set()
 
-    def moved_with_manifest(old: str) -> bool:
-        manifest = manifest_path(old)
-        if not _in_commit(repo, merge_base, manifest):
+    def claim(new: str, old: str) -> None:
+        paired.add(new)
+        taken.add(old)
+
+    def free_removal(new: str) -> str | None:
+        return next((old for old in removals.get((_name(new), arrivals[new].new_blob), []) if old not in taken), None)
+
+    def pair_with_manifest(new: str, old: str) -> bool:
+        old_manifest = manifest_path(old)
+        if not _in_commit(repo, merge_base, old_manifest):
             return True
-        return manifest in deleted_paths and (_name(manifest), deleted_paths[manifest]) in arrived
+        new_manifest = arrivals.get(manifest_path(new))
+        if new_manifest is None or old_manifest in taken or new_manifest.path in paired:
+            return False
+        if old_manifest not in removals.get((_name(old_manifest), new_manifest.new_blob), []):
+            return False
+        claim(new_manifest.path, old_manifest)
+        return True
+
+    for new in sorted(path for path in arrivals if is_primary_bundle(path)):
+        for old in removals.get((_name(new), arrivals[new].new_blob), []):
+            if old not in taken and pair_with_manifest(new, old):
+                claim(new, old)
+                break
+    for new in sorted(set(arrivals) - paired):
+        if not is_primary_bundle(new) and (old := free_removal(new)) is not None:
+            claim(new, old)
 
     def relocated(change: Change) -> bool:
-        if (_name(change.path), change.new_blob) not in deleted:
-            return False
-        if not is_primary_bundle(change.path):
-            return True
-        return any(
-            moved_with_manifest(old)
-            for old, blob in deleted_paths.items()
-            if _name(old) == _name(change.path) and blob == change.new_blob
-        )
+        return change.path in paired
 
     added_primaries = {
         change.path: change for change in diff if change.status == "A" and is_primary_bundle(change.path)
