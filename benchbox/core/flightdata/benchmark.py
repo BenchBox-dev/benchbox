@@ -124,11 +124,13 @@ class FlightDataBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseB
             try:
                 self.tables = self.downloader.download()
                 settle_source_binding(self, synthetic=False)
-            except BtsSourceUnavailable:
+            except BtsSourceUnavailable as error:
                 if not self.allow_synthetic_fallback:
                     raise
                 if self.scale_factor > FLIGHTDATA_FALLBACK_MAX_SCALE_FACTOR:
-                    raise
+                    raise BtsSourceUnavailable(
+                        f"{error}; the synthetic fallback is verified up to SF {FLIGHTDATA_FALLBACK_MAX_SCALE_FACTOR:g} only"
+                    ) from error
                 self.log_verbose("BTS download failed; generating synthetic flight data with benchbox-datagen")
                 self.tables = self._synthetic_tables(reuse=False)
         stats = self.get_download_stats()
