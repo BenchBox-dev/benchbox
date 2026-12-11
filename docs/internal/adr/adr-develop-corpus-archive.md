@@ -129,10 +129,9 @@ policy. This decision defines it.
 - **Read model.** Explorer read model 25 adds a `result_producer` table with one
   row per published result, `producer` being `ci`, `manual` or `not_recorded`
   (absent, unrecognised or unreadable). Duplicate result IDs whose manifests
-  record different producers fail the build. Version 25 is selectable and the
-  default stays 24, so the site-inputs bundle schema and its adjacent-major
-  support are unchanged; the default moves to 25 only after the deployed site
-  reads the table.
+  record different producers fail the build. Version 25 is the default once the
+  deployed site reads the table; the site-inputs bundle schema and its
+  adjacent-major support are unchanged.
 - **Existing bundles.** Bundles accepted before `producer` existed have no
   value and show "Origin not recorded". They are not rewritten and no origin is
   inferred for them.
