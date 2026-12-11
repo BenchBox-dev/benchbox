@@ -12,6 +12,7 @@ from typing import Any
 from benchbox.core.deployment import DEPLOYMENT_SELECTOR_OPTION
 from benchbox.platforms.clickhouse import ClickHouseAdapter
 from benchbox.platforms.clickhouse.client import ClickHouseLocalClient
+from benchbox.platforms.clickhouse.statement_settings import record_harness_settings
 
 _IN_MEMORY_REQUIRES_PATH_MESSAGE = (
     "ClickHouse Local streams and refresh sessions need a persistent database path: every stream opens its own "
@@ -86,6 +87,7 @@ class ClickHouseLocalAdapter(ClickHouseAdapter):
             }
             for setting, value in settings.items():
                 stream.execute(f"SET {setting} = {value}")
+            record_harness_settings(getattr(self, "_applied_tuning_ledger", None), "stream session", settings)
         except Exception:
             stream.close()
             raise

@@ -940,6 +940,30 @@ class TestClickHouseNativeHandlerBulk:
         assert result == 2
         assert bodies == [b"1|AFRICA\n", b"2|AMERICA\n"]
 
+    def test_server_mode_load_settings_are_recorded_as_harness_entries(self, tmp_path):
+        from benchbox.core.tuning.applied_ledger import HARNESS_DEFAULT, AppliedTuningLedger
+        from benchbox.platforms.clickhouse.adapter import ClickHouseAdapter
+
+        shard = tmp_path / "region.tbl"
+        shard.write_text("1|AFRICA\n", encoding="utf-8")
+        adapter = ClickHouseAdapter(_deployment_selector="server", strict_validation=False)
+        adapter._applied_tuning_ledger = AppliedTuningLedger()
+        from benchbox.platforms.base.data_loading import ClickHouseNativeHandler
+
+        handler = ClickHouseNativeHandler("|", adapter, Mock(spec=[]))
+        connection = Mock()
+        connection.insert_stream.side_effect = lambda *args, **kwargs: sum(len(chunk) > 0 for chunk in args[2])
+
+        handler.load_table_bulk("region", [shard], connection, Mock(), Mock())
+        handler.load_table_bulk("region", [shard], connection, Mock(), Mock())
+
+        recorded = adapter._applied_tuning_ledger.statements
+        assert len(recorded) == 1
+        assert recorded[0].status == HARNESS_DEFAULT
+        assert recorded[0].statement.startswith("load CSV SETTINGS ")
+        assert "max_insert_block_size = 65536" in recorded[0].statement
+        assert "format_csv_delimiter = '|'" in recorded[0].statement
+
     def test_server_mode_dry_run_is_explicit_and_not_a_batch_placeholder(self, tmp_path):
         shard = tmp_path / "region.tbl"
         shard.write_text("1|AFRICA\n", encoding="utf-8")
@@ -1089,34 +1113,108 @@ class TestClickHouseMetadataCoverage:
     def test_get_platform_info_server_connection(self):
         adapter = _DummyClickHouseMetadata(deployment_mode="server")
 
-        class Cursor:
-            def __init__(self):
-                self.calls = 0
-
-            def execute(self, _sql):
-                self.calls += 1
-
-            def fetchone(self):
-                return ("24.9",)
-
-            def fetchall(self):
-                if self.calls == 2:
+        class Conn:
+            def execute(self, sql):
+                if "version()" in sql:
+                    return [("24.9",)]
+                if "system.settings" in sql:
                     return [("max_threads", "8")]
-                if self.calls == 3:
+                if "system.build_options" in sql:
                     return [("BUILD_TYPE", "Release")]
                 return []
-
-            def close(self):
-                return None
-
-        class Conn:
-            def cursor(self):
-                return Cursor()
 
         info = adapter.get_platform_info(connection=Conn())
         assert info["platform_version"] == "24.9"
         assert info["compute_configuration"]["system_settings"]["max_threads"] == "8"
         assert info["compute_configuration"]["build_options"]["BUILD_TYPE"] == "Release"
+
+    def test_get_platform_info_server_connection_without_cursor_attribute(self):
+        adapter = _DummyClickHouseMetadata(deployment_mode="server")
+
+        class Conn:
+            def execute(self, sql):
+                return [("24.9",)] if "version()" in sql else []
+
+            def __getattr__(self, name):
+                raise AttributeError(name)
+
+        assert adapter.get_platform_info(connection=Conn())["platform_version"] == "24.9"
+
+    def test_effective_session_config_captures_changed_settings(self):
+        adapter = _DummyClickHouseMetadata(deployment_mode="server")
+        statements = []
+        changed = [("join_use_nulls", "1"), ("max_memory_usage", "8589934592")]
+
+        class Conn:
+            def execute(self, sql):
+                statements.append(sql)
+                return changed
+
+        connection = Conn()
+        adapter.capture_effective_session_config(connection, "after_configuration")
+        adapter.capture_effective_session_config(connection, "run_start")
+        payload = adapter.effective_session_config_payload()
+
+        assert all("WHERE changed" in statement for statement in statements)
+        assert payload["engine"] == adapter.platform_name
+        for snapshot in ("after_configuration", "run_start"):
+            assert payload["snapshots"][snapshot]["status"] == "captured"
+            assert payload["snapshots"][snapshot]["values"] == {
+                "join_use_nulls": "1",
+                "max_memory_usage": "8589934592",
+            }
+        assert payload["discrepancies"] == []
+
+    def test_effective_session_config_flags_settings_changed_before_run(self):
+        adapter = _DummyClickHouseMetadata(deployment_mode="server")
+        rows = [[("max_threads", "4")], [("max_threads", "8")]]
+
+        class Conn:
+            def execute(self, _sql):
+                return rows.pop(0)
+
+        connection = Conn()
+        adapter.capture_effective_session_config(connection, "after_configuration")
+        adapter.capture_effective_session_config(connection, "run_start")
+        payload = adapter.effective_session_config_payload()
+
+        assert payload["discrepancies"] == [
+            {"key": "max_threads", "kind": "changed_before_run", "snapshot": "run_start", "actual": "8"}
+        ]
+        assert any("max_threads" in line for line in adapter.effective_session_config_report())
+
+    def test_effective_session_config_redacts_discrepancy_values(self):
+        adapter = _DummyClickHouseMetadata(deployment_mode="server")
+        rows = [[], [("s3_secret_access_key", "hunter2"), ("user_files_path", "/home/runner/files")]]
+
+        class Conn:
+            def execute(self, _sql):
+                return rows.pop(0)
+
+        connection = Conn()
+        adapter.capture_effective_session_config(connection, "after_configuration")
+        adapter.capture_effective_session_config(connection, "run_start")
+        payload = adapter.effective_session_config_payload()
+        report = "\n".join(adapter.effective_session_config_report())
+
+        actual = {entry["key"]: entry["actual"] for entry in payload["discrepancies"]}
+        assert "hunter2" not in actual["s3_secret_access_key"]
+        assert "/home/runner" not in actual["user_files_path"]
+        assert "hunter2" not in report
+        assert "/home/runner" not in report
+
+    def test_effective_session_config_unreadable_connection_is_reported(self):
+        adapter = _DummyClickHouseMetadata(deployment_mode="local")
+
+        class Conn:
+            def execute(self, _sql):
+                raise RuntimeError("no system table")
+
+        adapter.capture_effective_session_config(Conn(), "after_configuration")
+        payload = adapter.effective_session_config_payload()
+
+        assert payload["snapshots"]["after_configuration"]["status"] == "not_readable"
+        assert "not readable" in adapter.effective_session_config_report()[0]
 
 
 class TestClickHouseWorkloadCoverage:

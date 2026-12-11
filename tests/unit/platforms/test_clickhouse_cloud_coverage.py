@@ -874,11 +874,8 @@ def test_diagnostics_get_platform_info_server_mode() -> None:
 
         adapter = ClickHouseAdapter(_deployment_selector="server", host="localhost", password="pass")
 
-    mock_cursor = MagicMock()
-    mock_cursor.fetchone.return_value = ("22.8.5.29",)
-    mock_cursor.fetchall.return_value = []
     mock_conn = MagicMock()
-    mock_conn.cursor.return_value = mock_cursor
+    mock_conn.execute.side_effect = lambda sql: [("22.8.5.29",)] if "version()" in sql else []
 
     with patch.dict("sys.modules", {"clickhouse_driver": mock_driver}):
         info = adapter.get_platform_info(connection=mock_conn)
@@ -914,10 +911,8 @@ def test_diagnostics_get_platform_info_server_version_error_silenced() -> None:
 
         adapter = ClickHouseAdapter(_deployment_selector="server", host="localhost", password="pass")
 
-    mock_cursor = MagicMock()
-    mock_cursor.execute.side_effect = RuntimeError("connection lost")
     mock_conn = MagicMock()
-    mock_conn.cursor.return_value = mock_cursor
+    mock_conn.execute.side_effect = RuntimeError("connection lost")
 
     with patch.dict("sys.modules", {"clickhouse_driver": mock_driver}):
         info = adapter.get_platform_info(connection=mock_conn)
