@@ -4,6 +4,7 @@
     "After the change reaches the batch branch, make batch-member-check for tpcdi-19-platform-datafusion-20261120 passes without relaxing the provenance rule.",
     "The merged PR number and merge SHA are recorded in the closing note."
   ],
+  "closing_note": "Done. #4990 merged as 5ab261e6d2. The three Explorer ranking tests (lane score and identity median, alias copy, conflicting alias) now build their database through a helper that stubs tpcdi_evidence_problems on benchbox.core.results.corpus_rule and on the copy loaded by benchbox.validation.bundle; test_explorer_bundle_keeps_complete_tpcdi_audit_evidence and all provenance tests keep the real check. Verified: the whole file passes on develop (12 passed), ruff and comment-policy pass, and the same file passes (12 passed) on the DataFusion member branch b2b68e9d33 with its strict per-platform rule unchanged. No production code change; no changelog (test-only).",
   "description": "## Problem\nThree tests in tests/unit/scripts/test_explorer_tpcdi_ranking.py (test_the_lane_score_and_identity_median_are_tpc_di_rps_and_rank_higher_first, test_tpcdi_alias_copy_does_not_add_a_vote_to_the_identity_median, test_tpcdi_alias_with_conflicting_evidence_refuses_snapshot) build a DuckDB TPC-DI result and rename platform.name to engine-a..engine-d while keeping DuckDB's ETL evidence. Develop's platform-agreement check (#4966) and the DataFusion member's per-platform strategy check correctly reject that relabelling, so the Explorer pipeline skips every bundle and the tests fail on the batch branch tpcdi-platforms-1. The file is outside the batch's frozen scope.\n\n## Root cause (5 whys, 2026-12-11)\nThe tests need several distinct platforms and the only real payload is DuckDB's; relabelling was harmless while provenance ignored the platform. The evidence check is correct; the test data violates the invariant it enforces.\n\n## Change\nOn develop, in those three ranking tests only, replace the TPC-DI evidence check the Explorer pipeline calls with a stub that returns no problems (monkeypatch at the pipeline's import site). Keep test_explorer_bundle_keeps_complete_tpcdi_audit_evidence and every other test on the real check. No production code change.\n\n## Decision gates\n- Owner decision 2026-12-11 (explorer_fix): \"stub-evidence-in-ranking-tests\". Rebuilding fixtures from real platforms and relaxing the rule were rejected.\n- If the stub cannot be applied at one import site without touching production code, stop and report; do not change the evidence rule.\n\n## Verification rubric\nPass when: (1) on develop the whole test file passes; (2) on the DataFusion member branch after merging the integration head that contains this change, the three tests pass with the member's strict rule unchanged; (3) the provenance tests in tests/unit/core/results/test_tpcdi_evidence_rule.py still pass unchanged; (4) make comment-policy-check passes.\n\n## Guardrails\nTest-only change in one file; no changelog fragment (no user-visible change). Commit identity Joe Harris <joeharris76@gmail.com>, no trailers, no tracker IDs in commits or PR. Publish through make cloud-handoff and make pr-arm WAIT=120; strip the proxy footer from the PR body. No force-push, no --no-verify, no stand-in reviews.",
   "sessions": [
     {
@@ -21,6 +22,15 @@
       "generation": "5b156a0cc5b54b22a6cce32518d190d9",
       "op": "take",
       "op_id": "9f45e71994db4426b814fdfc5542fde6",
+      "session_id": "2b78068b513d465a8fea2af957c8aa83"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f3b81ba96a07287f8c114f4c",
+      "at": "2026-12-11T14:38:43Z",
+      "client": "omp-coding-agent",
+      "generation": "5b156a0cc5b54b22a6cce32518d190d9",
+      "op": "finish",
+      "op_id": "1948bc15c14d4fe5a1028b6833b976a2",
       "session_id": "2b78068b513d465a8fea2af957c8aa83"
     }
   ]
