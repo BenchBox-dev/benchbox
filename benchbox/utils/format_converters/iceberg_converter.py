@@ -173,6 +173,63 @@ class IcebergConverter(BaseFormatConverter):
             "compression": opts.compression,
         }
 
+    def _write_table_files(
+        self,
+        table_name: str,
+        arrow_schema,
+        combined_table,
+        output_dir: Path,
+        iceberg_table_path: Path,
+        opts: ConversionOptions,
+        progress_callback: Callable[[str, float], None] | None = None,
+    ) -> None:
+        catalog_fd = None
+        catalog_db: str | None = None
+        try:
+            if progress_callback:
+                progress_callback("Creating Iceberg catalog", 0.7)
+
+            catalog_fd, catalog_db = tempfile.mkstemp(suffix=".db", prefix="benchbox_iceberg_")
+            os.close(catalog_fd)
+            catalog_fd = None
+
+            if progress_callback:
+                progress_callback("Writing Iceberg table", 0.8)
+
+            self._write_iceberg_table(
+                catalog_db, output_dir, iceberg_table_path, table_name, arrow_schema, combined_table, opts
+            )
+        except ConversionError:
+            raise
+        except Exception as e:
+            if iceberg_table_path.exists():
+                shutil.rmtree(iceberg_table_path, ignore_errors=True)
+            raise ConversionError(f"Failed to write Iceberg table: {e}") from e
+        finally:
+            self._cleanup_catalog_artifacts(catalog_fd, catalog_db)
+
+    def write_arrow_table(self, table, table_name: str, output_dir: Path, compression: str | None) -> Path:
+        try:
+            importlib.import_module("pyiceberg.catalog.sql")
+        except ImportError as e:
+            raise ConversionError(
+                "Iceberg support requires the 'pyiceberg' package. "
+                "Install it with: uv add pyiceberg --optional table-formats"
+            ) from e
+
+        resolved_dir = Path(output_dir).resolve()
+        iceberg_table_path = resolved_dir / table_name
+        iceberg_table_path.mkdir(parents=True, exist_ok=True)
+        self._write_table_files(
+            table_name,
+            table.schema,
+            table,
+            resolved_dir,
+            iceberg_table_path,
+            ConversionOptions(compression=compression),
+        )
+        return iceberg_table_path
+
     def convert(
         self,
         source_files: list[Path],
@@ -219,30 +276,9 @@ class IcebergConverter(BaseFormatConverter):
         iceberg_table_path = output_dir / table_name
         iceberg_table_path.mkdir(parents=True, exist_ok=True)
 
-        catalog_fd = None
-        catalog_db: str | None = None
-        try:
-            if progress_callback:
-                progress_callback("Creating Iceberg catalog", 0.7)
-
-            catalog_fd, catalog_db = tempfile.mkstemp(suffix=".db", prefix="benchbox_iceberg_")
-            os.close(catalog_fd)
-            catalog_fd = None
-
-            if progress_callback:
-                progress_callback("Writing Iceberg table", 0.8)
-
-            self._write_iceberg_table(
-                catalog_db, output_dir, iceberg_table_path, table_name, arrow_schema, combined_table, opts
-            )
-        except ConversionError:
-            raise
-        except Exception as e:
-            if iceberg_table_path.exists():
-                shutil.rmtree(iceberg_table_path, ignore_errors=True)
-            raise ConversionError(f"Failed to write Iceberg table: {e}") from e
-        finally:
-            self._cleanup_catalog_artifacts(catalog_fd, catalog_db)
+        self._write_table_files(
+            table_name, arrow_schema, combined_table, output_dir, iceberg_table_path, opts, progress_callback
+        )
 
         source_size = self.calculate_file_size(source_files)
         row_count = combined_table.num_rows

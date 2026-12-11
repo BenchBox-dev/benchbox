@@ -8,6 +8,7 @@ import random
 from pathlib import Path
 from typing import TYPE_CHECKING, Union
 
+from benchbox.core.native_organization import NativeOrganizationMixin
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 
 if TYPE_CHECKING:
@@ -20,10 +21,13 @@ PathLike = Union[Path, "CloudPath", "DatabricksPath"]
 from benchbox.core.joinorder.schema import JoinOrderSchema
 from benchbox.core.manifest_utils import write_generator_manifest
 from benchbox.utils.compression_mixin import CompressionMixin
-from benchbox.utils.native_datagen import NativeDatagenMixin, generate_native_benchmark_tables
+from benchbox.utils.native_datagen import (
+    NativeDatagenMixin,
+    generate_native_benchmark_tables,
+)
 
 
-class JoinOrderGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin):
+class JoinOrderGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin):
     def __init__(
         self,
         scale_factor: float = 1.0,
@@ -107,7 +111,7 @@ class JoinOrderGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGener
             "joinorder_synthetic",
             output_dir,
             label="Join Order",
-            all_tables=self.base_row_counts,
+            schemas={name: self.schema.get_table_info(name) for name in self.schema.get_table_names()},
             expected_rows=self._expected_native_rows(),
             entry_metadata={"csv_delimiter": ",", "csv_null_marker": ""},
         )
