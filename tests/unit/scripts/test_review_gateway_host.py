@@ -701,7 +701,7 @@ def test_a_model_added_on_develop_reports_the_clients_file_stale_until_gateway_r
     result = _current_check(host)
     assert result.returncode == 0, result.stderr
     assert "degraded=1" in result.stdout.splitlines()
-    assert "stale against develop's review-omp-config.yml; run 'review_gateway_host.sh gateway'" in result.stdout
+    assert "grants other models than gateway would write now from develop's review-omp-config.yml" in result.stdout
 
 
 def _resolved(host: dict) -> subprocess.CompletedProcess[str]:

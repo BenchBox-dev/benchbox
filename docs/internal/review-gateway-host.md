@@ -191,8 +191,8 @@ named steps (`--only`).
 
 - **Reviewer models changed** in `.github/review-omp-config.yml`: after the
   change merges, run `gateway` again so every client is allowed the new
-  models. Until you do, `check` reports `clients.json is stale against
-  develop's review-omp-config.yml` as degraded. Every client is granted
+  models. Until you do, `check` reports as degraded that `clients.json`
+  grants other models than `gateway` would write now. Every client is granted
   BenchBox develop's models, and the gateway can serve only models its pinned
   omp knows, so add a model here first (after any omp pin bump it needs) and
   run `gateway`; a removal can land in any repository first. Theseus,

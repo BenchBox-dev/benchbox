@@ -455,7 +455,7 @@ check_clients_current() {
     return 0
   fi
   [ "$(jq -cS 'map_values(.models)' "$expected")" = "$(jq -cS 'map_values(.models)' "$CLIENTS_FILE")" ] \
-    || note_degraded "$CLIENTS_FILE is stale against develop's review-omp-config.yml; run '$(basename "$0") gateway'"
+    || note_degraded "$CLIENTS_FILE grants other models than gateway would write now from develop's review-omp-config.yml, the broker logins and the owner denylist; run '$(basename "$0") gateway'"
 }
 
 cmd_gateway() {
