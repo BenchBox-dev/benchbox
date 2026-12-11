@@ -1,0 +1,52 @@
+# ClickHouse join overrides at vendor defaults
+
+Decision gate for the harness statement settings in
+`benchbox/platforms/clickhouse/statement_settings.py`, measured with the table
+empty (vendor defaults apart from the session budget: `max_memory_usage` 8GB,
+`max_execution_time` 300 s, `max_threads` 8 on the server).
+
+## Setup
+
+| Item | Value |
+|---|---|
+| Host | GitHub-hosted ubuntu-latest, 4 vCPU (AMD EPYC 7763), 16 GB RAM |
+| Server | ClickHouse 26.8.46.6, pinned image, container memory limit 12g (`memory.max` 12884901888), 0 OOM kills |
+| Embedded | chDB 4.5.0 (ClickHouse 26.11.1) |
+| Server run | measurement.yml cell `clickhouse-defaults`, run 48808640736, commit 7ec4963a62f2943321e7735898d3c088f4bfa415 |
+| Embedded run | measurement.yml cell `clickhouse-chdb-defaults`, run 48815403037, commit 36611acf824718396a836df343293f521a8850a9 |
+| Method | Server: 7 timed rounds and 1 warm-up in two notuning arms, per-query timeout 300 s. Embedded: BenchBox CLI power phase, 4 executions |
+
+## Verdicts at vendor defaults
+
+| Query | Override at harness | Engine | Result | Rows | Peak memory | Seconds (median) | Error | Decision |
+|---|---|---|---|---|---|---|---|---|
+| Data Vault SF1 Q5 | `join_algorithm=grace_hash`, `grace_hash_join_initial_buckets=8`, `query_plan_optimize_join_order_limit=0` | 26.8.46.6 | pass, 16 of 16 | 5 | 2.06 GiB | 88.0 | none | REMOVE |
+| Data Vault SF1 Q21 | `join_algorithm=grace_hash`, `grace_hash_join_initial_buckets=8` | 26.8.46.6 | pass, 16 of 16 | 100 | 0.36 to 1.07 GiB | 1.0 | none | REMOVE |
+| TPC-H SF1 Q21 | `join_algorithm=hash` | 26.8.46.6 | pass, 16 of 16 | 100 | 0.07 GiB | 0.2 | none | REMOVE |
+| TPC-Havoc SF1 5_v8 | `join_algorithm=grace_hash`, `grace_hash_join_initial_buckets=8` | chDB 4.5.0 | pass, 4 of 4 | 5 | 2.93 GiB process peak (load and run) | 1.3 | none | REMOVE |
+
+No query failed with Code 241 or any other error, so no override is kept. Speed
+differences alone are REMOVE.
+
+The Data Vault Q5 median at defaults is 88.0 s on this runner shape (N 88.0 s,
+N2 88.2 s, ratio 1.002), inside the 300 s query budget.
+
+## Data Vault Q5 join-order sweep
+
+Single executions on the notuning arm after the timed rounds, 26.8.46.6:
+
+| `query_plan_optimize_join_order_limit` | Seconds | Peak memory |
+|---|---|---|
+| 10 (default) | 88.5 | 2.00 GiB |
+| 0 | 5.3 | 2.36 GiB |
+| 16 | 0.5 | 0.26 GiB |
+
+The query joins 14 tables, above the default limit of 10. `EXPLAIN PLAN actions = 1`
+at limits 10 and 0 is in `datavault-q5-plans/`.
+
+## Files
+
+- `datavault-sf1-26.8-defaults-gha-summary.md`: harness summary for Data Vault Q5 and Q21.
+- `datavault-q5-26.8-defaults-gha-capture.md`, `datavault-q21-26.8-defaults-gha-capture.md`: per-arm memory and the setting sweep.
+- `tpch-q21-26.8-defaults-12g-gha-capture.md`: TPC-H Q21 at 12g.
+- `../datavault-q5-plans/q5-explain-plan-join-order-limit-10.txt` and `...-limit-0.txt`.
