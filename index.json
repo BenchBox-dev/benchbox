@@ -64934,6 +64934,13 @@
       "status": "open",
       "title": "Publish passing TPC-DI platform results and re-enable their seed cells after the first DuckDB publication"
     },
+    "tpcdi-platforms-1-closeout-20261211": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Close out TPC-DI platform batch tpcdi-platforms-1 (final PR, merge, finish members)"
+    },
     "tpcdi-provenance-record-and-copy-guard-20261121": {
       "claim": null,
       "needs": [
