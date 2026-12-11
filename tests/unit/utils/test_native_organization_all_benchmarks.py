@@ -7,7 +7,6 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
@@ -179,19 +178,7 @@ def _expected(case: Case, directory: Path) -> pa.Table:
 
 
 def _same_values(actual: pa.Table, expected: pa.Table) -> bool:
-    vectors = [field.name for field in expected.schema if pa.types.is_fixed_size_list(field.type)]
-    scalars = [name for name in expected.column_names if name not in vectors]
-    if not actual.select(scalars).cast(expected.select(scalars).schema).equals(expected.select(scalars)):
-        return False
-    return all(
-        np.allclose(
-            np.array(actual.column(name).to_pylist(), dtype=np.float32),
-            np.array(expected.column(name).to_pylist(), dtype=np.float32),
-            rtol=1e-5,
-            atol=1e-6,
-        )
-        for name in vectors
-    )
+    return actual.cast(expected.schema).equals(expected)
 
 
 @pytest.mark.parametrize("case", CASES, ids=lambda case: case.benchmark)

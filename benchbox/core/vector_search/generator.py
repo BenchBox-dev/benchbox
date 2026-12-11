@@ -5,12 +5,13 @@
 from __future__ import annotations
 
 import csv
+import tempfile
 from pathlib import Path
 from typing import Union
 
 import numpy as np
 import pyarrow as pa
-import pyarrow.compute as pc
+import pyarrow.parquet as pq
 
 from benchbox.core.manifest_utils import write_delimited_manifest
 from benchbox.core.native_organization import NativeOrganizationMixin
@@ -22,6 +23,7 @@ from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
     generate_native_benchmark_tables,
     native_generation_applies,
+    write_native_tables,
 )
 
 try:
@@ -108,14 +110,23 @@ class VectorSearchDataGenerator(
             )
         super().require_native_compatible_options()
 
+    def _organize_native_tables(self, output_dir, generation, schemas, source_options):
+        with tempfile.TemporaryDirectory(prefix="vector_search_parquet_") as library_dir:
+            library = write_native_tables(
+                "vector_search",
+                self.scale_factor,
+                Path(library_dir),
+                table_format="parquet",
+                options={"dimensions": self.dimensions},
+            )
+            self._library_tables = {table: pq.read_table(file.path) for table, file in library.files.items()}
+            try:
+                return super()._organize_native_tables(output_dir, generation, schemas, source_options)
+            finally:
+                self._library_tables = {}
+
     def _finish_native_table(self, table_name: str, table: pa.Table) -> pa.Table:
-        column = {"vectors": "embedding", "vector_queries": "query_vector"}[table_name]
-        vector_type = pa.list_(pa.field("item", pa.float32()), self.dimensions)
-        elements = pc.split_pattern(pc.utf8_trim(table[column], "[]"), ",")
-        vectors = pa.chunked_array([chunk.cast(vector_type) for chunk in elements.chunks], type=vector_type)
-        return table.set_column(
-            table.schema.get_field_index(column), pa.field(column, vector_type, nullable=False), vectors
-        )
+        return self._library_tables[table_name]
 
     def _generate_native(self, output_dir: Path, tables: list[str] | None) -> dict[str, Path]:
         return generate_native_benchmark_tables(
