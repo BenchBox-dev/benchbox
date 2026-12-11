@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from benchbox.utils.datagen_backend import DatagenBackendError
 from benchbox.utils.native_datagen import DATA_ORGANIZATION_ENV
 
 if TYPE_CHECKING:
@@ -73,6 +74,13 @@ class NativeOrganizationMixin:
                 seed=request.seed,
                 tables=reordered,
             )
+            mismatched = {
+                table: (library.files[table].rows, generation.files[table].rows)
+                for table in reordered
+                if library.files[table].rows != generation.files[table].rows
+            }
+            if mismatched:
+                raise DatagenBackendError(f"benchbox-datagen Parquet and delimited row counts differ: {mismatched}")
             for table in reordered:
                 paths[table] = writer.write_sorted_from_parquet(table, library.files[table].path, output_dir)
         return paths

@@ -77,16 +77,15 @@ class SortedParquetWriter:
         clustering_method = self.config.get_clustering_method_for_table(table_name)
         parquet = pq.ParquetFile(source)
         if self.config.output_format != "parquet":
-            metadata = parquet.metadata
-            self._check_in_memory_limit(
-                sum(metadata.row_group(i).total_byte_size for i in range(metadata.num_row_groups))
-            )
+            self._check_in_memory_limit(self._uncompressed_size(parquet))
             arrow_table = parquet.read().cast(self._target_schema(table_name, parquet.schema_arrow))
             arrow_table = self._reorder_table(
                 arrow_table, sort_columns, partition_columns, cluster_columns, clustering_method
             )
             return self._write_table(table_name, arrow_table, output_dir)
 
+        if self.config.row_group_size >= parquet.metadata.num_rows:
+            self._check_in_memory_limit(self._uncompressed_size(parquet))
         output_path = output_dir / f"{table_name}.parquet"
         output_dir.mkdir(parents=True, exist_ok=True)
         rows = self._write_reordered_parquet(
@@ -253,6 +252,11 @@ class SortedParquetWriter:
     def _validate_input_size_for_in_memory_ops(self, source_files: list[Path], requires_reordering: bool) -> None:
         if requires_reordering:
             self._check_in_memory_limit(sum(path.stat().st_size for path in source_files))
+
+    @staticmethod
+    def _uncompressed_size(parquet: pq.ParquetFile) -> int:
+        metadata = parquet.metadata
+        return sum(metadata.row_group(i).total_byte_size for i in range(metadata.num_row_groups))
 
     @staticmethod
     def _check_in_memory_limit(total_size: int) -> None:

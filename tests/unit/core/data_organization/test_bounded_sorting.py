@@ -91,3 +91,14 @@ def test_scratch_files_are_removed_when_interrupted_mid_write(tmp_path: Path, mo
     with pytest.raises(KeyboardInterrupt):
         writer.write_sorted_from_parquet("t", _source(tmp_path), tmp_path / "out")
     assert not [path for path in (tmp_path / "out").iterdir() if path.name != "t.parquet"]
+
+
+def test_a_single_row_group_layout_keeps_the_in_memory_size_guard(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES", "1")
+    config = DataOrganizationConfig(table_configs={"t": [SortColumn("x", SortOrder.ASC)]}, compression="none")
+    with pytest.raises(RuntimeError, match="safety limit"):
+        SortedParquetWriter(config).write_sorted_from_parquet("t", _source(tmp_path), tmp_path / "out")
+    config.row_group_size = 3
+    assert SortedParquetWriter(config).write_sorted_from_parquet("t", _source(tmp_path), tmp_path / "out").exists()
