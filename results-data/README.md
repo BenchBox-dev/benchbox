@@ -179,7 +179,7 @@ make corpus-stage-local RESULT=~/Developer/benchmark_runs/results/<run>.json OUT
 uv run -- python scripts/validate_submission.py --require-manifest --trust-internal-source <staging dir>/<run>.json
 ```
 
-`make corpus-stage-local` runs `scripts/stage_seed_corpus_bundle.py --internal-manifest`.
+`make corpus-stage-local` runs `scripts/stage_seed_corpus_bundle.py`.
 For a run made with `--capture-plans` it also sanitizes the plans companion
 (local paths redacted, `raw_explain_output` cleared, operator `platform_metadata`
 emptied) and re-scans it; staging fails if anything unsafe remains.

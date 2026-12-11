@@ -27,7 +27,12 @@ from benchbox.validation.bundle import discover_bundles as discover_primary_bund
 CLI_DESCRIPTION = "Generate `results-data/corpus-inventory.json` from schema-v2 bundles."
 
 try:
-    from benchbox.core.results.provenance import DEFAULT_FUNDING, FUNDING_SOURCES, SOURCE_TO_TRUST_LABEL
+    from benchbox.core.results.provenance import (
+        DEFAULT_FUNDING,
+        FUNDING_SOURCES,
+        SOURCE_TO_TRUST_LABEL,
+        manifest_producer,
+    )
 except ImportError:
     FUNDING_SOURCES = ("employer", "personal", "free-trial", "vendor-sponsored", "grant", "unspecified")
     DEFAULT_FUNDING = "unspecified"
@@ -36,6 +41,11 @@ except ImportError:
         "community": "community-submission",
         "vendor": "vendor-supplied",
     }
+
+    def manifest_producer(manifest: object) -> str:
+        recorded = str(manifest.get("producer", "")).strip().lower() if isinstance(manifest, dict) else ""
+        return recorded if recorded in ("ci", "manual") else "not_recorded"
+
 
 DEFAULT_TRUST_LABEL = SOURCE_TO_TRUST_LABEL["internal"]
 COMMUNITY_TRUST_LABEL = SOURCE_TO_TRUST_LABEL["community"]
@@ -160,6 +170,7 @@ def extract_metadata(bundle_path: Path, bundles_dir: Path) -> dict:
         "timestamp": run.get("timestamp"),
         "query_count": _query_count(data),
         "trust_label": _bundle_trust_label(bundle_path, bundles_dir),
+        "producer": manifest_producer(_read_submission_manifest(bundle_path)),
         "funding": _bundle_funding(bundle_path, data),
         "bundle_sha256": _bundle_hash(bundle_path),
     }
@@ -203,11 +214,12 @@ def generate_inventory(bundles_dir: Path) -> dict:
     by_benchmark = Counter(entry["benchmark"] for entry in entries)
     by_platform = Counter(entry["platform"] for entry in entries)
     by_trust_label = Counter(entry["trust_label"] for entry in entries)
+    by_producer = Counter(entry["producer"] for entry in entries)
     by_funding = Counter(entry["funding"] for entry in entries)
     by_phase = Counter(entry["phase"] for entry in entries)
 
     return {
-        "schema_version": "2.4",
+        "schema_version": "2.5",
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "bundles": entries,
         "cohorts": cohorts,
@@ -216,6 +228,7 @@ def generate_inventory(bundles_dir: Path) -> dict:
             "by_benchmark": dict(sorted(by_benchmark.items())),
             "by_platform": dict(sorted(by_platform.items())),
             "by_trust_label": dict(sorted(by_trust_label.items())),
+            "by_producer": dict(sorted(by_producer.items())),
             "by_funding": dict(sorted(by_funding.items())),
             "by_phase": dict(sorted(by_phase.items())),
         },
