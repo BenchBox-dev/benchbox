@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import logging
 import os
-import tempfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -187,69 +186,14 @@ class SortedParquetWriter:
 
     def _write_iceberg_table(self, table_name: str, arrow_table: pa.Table, output_dir: Path) -> Path:
         try:
-            from benchbox.utils.format_converters import ConversionOptions, IcebergConverter
+            from benchbox.utils.format_converters import IcebergConverter
         except ImportError as exc:
             raise RuntimeError(
                 "Iceberg output requires conversion support dependencies (pyiceberg). "
                 "Install with: uv add pyiceberg --optional table-formats"
             ) from exc
 
-        converter = IcebergConverter()
-        schema = self._build_converter_schema(table_name, arrow_table)
-
-        with tempfile.TemporaryDirectory(prefix=f"benchbox_sorted_{table_name}_") as temp_dir:
-            temp_tbl = Path(temp_dir) / f"{table_name}.tbl"
-            self._write_table_as_tbl(arrow_table, temp_tbl)
-            result = converter.convert(
-                source_files=[temp_tbl],
-                table_name=table_name,
-                schema=schema,
-                options=ConversionOptions(
-                    compression=self.config.compression,
-                    output_dir=output_dir,
-                    validate_row_count=True,
-                ),
-            )
-        return result.output_files[0]
-
-    def _build_converter_schema(self, table_name: str, arrow_table: pa.Table) -> dict[str, Any]:
-        schema = self.schema_registry.get(table_name)
-        if schema and "columns" in schema and all("type" in col for col in schema["columns"]):
-            return schema
-
-        type_map = {
-            pa.int8(): "BIGINT",
-            pa.int16(): "BIGINT",
-            pa.int32(): "BIGINT",
-            pa.int64(): "BIGINT",
-            pa.uint8(): "BIGINT",
-            pa.uint16(): "BIGINT",
-            pa.uint32(): "BIGINT",
-            pa.uint64(): "BIGINT",
-            pa.float32(): "DOUBLE",
-            pa.float64(): "DOUBLE",
-            pa.string(): "VARCHAR",
-            pa.large_string(): "VARCHAR",
-            pa.bool_(): "BOOLEAN",
-            pa.date32(): "DATE",
-            pa.date64(): "DATE",
-            pa.timestamp("us"): "TIMESTAMP",
-        }
-        columns = []
-        for name, dtype in zip(arrow_table.column_names, arrow_table.schema.types, strict=False):
-            sql_type = type_map.get(dtype, "VARCHAR")
-            columns.append({"name": name, "type": sql_type})
-        return {"name": table_name, "columns": columns}
-
-    def _write_table_as_tbl(self, table: pa.Table, output_path: Path) -> None:
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-        columns = [table.column(name).to_pylist() for name in table.column_names]
-
-        with output_path.open("w", encoding="utf-8", newline="") as f:
-            for row_idx in range(table.num_rows):
-                values = [columns[col_idx][row_idx] for col_idx in range(len(columns))]
-                rendered = ["" if value is None else str(value) for value in values]
-                f.write("|".join(rendered) + "|\n")
+        return IcebergConverter().write_arrow_table(arrow_table, table_name, output_dir, self.config.compression)
 
     def _get_column_names(self, table_name: str) -> list[str] | None:
         schema = self.schema_registry.get(table_name)

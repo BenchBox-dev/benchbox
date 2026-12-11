@@ -365,3 +365,67 @@ def test_organizing_preserves_leading_zeros_decimals_dates_and_nulls(tmp_path: P
     ]
     assert organized.column("searchWord").to_pylist().count(None) == 1
     assert source.read_bytes() == ("\n".join(rows) + "\n").encode()
+
+
+def _read_table_format(output_format: str, path: Path) -> pa.Table:
+    if output_format == "delta":
+        from deltalake import DeltaTable
+
+        return DeltaTable(str(path)).to_pyarrow_table()
+    from pyiceberg.table import StaticTable
+
+    from benchbox.utils.iceberg_layout import resolve_iceberg_metadata_file
+
+    metadata = resolve_iceberg_metadata_file(path)
+    assert metadata is not None
+    return StaticTable.from_metadata(str(metadata)).scan().to_arrow()
+
+
+@pytest.mark.parametrize("output_format", ["delta", "iceberg"])
+@pytest.mark.parametrize("name", ["clickbench", "vector_search"])
+def test_organized_table_formats_hold_the_native_values(tmp_path: Path, name: str, output_format: str) -> None:
+    pytest.importorskip("deltalake" if output_format == "delta" else "pyiceberg")
+    if output_format == "iceberg":
+        pytest.importorskip("sqlalchemy")
+    case = next(case for case in CASES if case.benchmark == name)
+    layout = _layout(case)
+    layout.output_format = output_format
+    _generate(case, tmp_path / "organized", layout)
+    entry = _manifest(tmp_path / "organized")["tables"][case.table]["formats"][output_format][0]
+    stored = _read_table_format(output_format, tmp_path / "organized" / entry["path"])
+    expected = _expected(case, tmp_path / "reference")
+
+    keys = [(name, "descending" if order is SortOrder.DESC else "ascending") for name, order in case.sort]
+    assert stored.num_rows == expected.num_rows == entry["row_count"]
+    assert _same_values(stored.sort_by(keys), expected)
+
+
+@pytest.mark.parametrize("output_format", ["delta", "iceberg"])
+def test_table_formats_keep_strings_a_delimited_round_trip_would_alter(tmp_path: Path, output_format: str) -> None:
+    pytest.importorskip("deltalake" if output_format == "delta" else "pyiceberg")
+    if output_format == "iceberg":
+        pytest.importorskip("sqlalchemy")
+    from benchbox.core.data_organization.sorting import SortedParquetWriter
+
+    table = pa.table(
+        {
+            "key": pa.array([3, 1, 2, 4], pa.int64()),
+            "text": pa.array(["a|b", 'say "hi"', "two\nlines", ""], pa.string()),
+            "missing": pa.array([None, "x", None, "y"], pa.string()),
+            "amount": pa.array([Decimal("0.10"), Decimal("12.50"), None, Decimal("0.00")], pa.decimal128(8, 2)),
+            "vector": pa.array([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0], [7.0, 8.0]], pa.list_(pa.float32(), 2)),
+        }
+    )
+    writer = SortedParquetWriter(DataOrganizationConfig(output_format=output_format, compression="none"))
+
+    output = (
+        writer._write_delta_table("t", table, tmp_path)
+        if output_format == "delta"
+        else writer._write_iceberg_table("t", table, tmp_path)
+    )
+    stored = _read_table_format(output_format, output).sort_by("key")
+
+    assert stored.column("text").to_pylist() == ['say "hi"', "two\nlines", "a|b", ""]
+    assert stored.column("missing").to_pylist() == ["x", None, None, "y"]
+    assert stored.column("amount").to_pylist() == [Decimal("12.50"), None, Decimal("0.10"), Decimal("0.00")]
+    assert stored.column("vector").to_pylist() == [[3.0, 4.0], [5.0, 6.0], [1.0, 2.0], [7.0, 8.0]]
