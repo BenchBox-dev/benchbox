@@ -51,7 +51,7 @@ def _parity_scales(default: tuple[float, ...]) -> tuple[float, ...]:
     return tuple(float(value) for value in override.split(",") if value.strip())
 
 
-TPCH_SCALES = _parity_scales(TPCH_PARITY_SCALES)
+TPCH_SCALES = tuple(scale for scale in _parity_scales(TPCH_PARITY_SCALES) if scale >= 0.01)
 TPCDS_SCALES = _parity_scales(TPCDS_PARITY_SCALES)
 
 

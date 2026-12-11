@@ -133,7 +133,7 @@ _TPCDS_SPEC = NativeBackendSpec(
     implemented=True,
     required_module="benchbox_datagen",
     required_package="benchbox-datagen",
-    min_scale_factor=0.01,
+    min_scale_factor=0.009,
     wheel_platforms=NATIVE_WHEEL_PLATFORMS,
 )
 

@@ -74,6 +74,7 @@ jobs:
             official: true
             phases: generate,load,power,throughput
             streams: 2
+            plan_capture: power
           - benchmark: tpch
             platform: clickhouse-local
             scale_factor: "1.0"
@@ -96,6 +97,7 @@ jobs:
             official: true
             phases: generate,load,power,throughput,maintenance
             streams: 4
+            plan_capture: power
           - benchmark: tpcds
             platform: clickhouse-local
             scale_factor: "1"
@@ -214,6 +216,9 @@ jobs:
           if [ "${{ matrix.official }}" = "true" ]; then
             command+=(--official)
             command+=(--streams "${{ matrix.streams }}")
+            if [ "${{ matrix.plan_capture }}" = "power" ]; then
+              command+=(--capture-plans --no-analyze-plans --plan-config scope:power)
+            fi
           else
             command+=(--capture-plans)
           fi
@@ -262,7 +267,7 @@ jobs:
         run: |
           DEST="$(mktemp -d "$RUNNER_TEMP/seed-bundle.XXXXXX")"
           echo "stage_dir=$DEST" >> "$GITHUB_OUTPUT"
-          uv run -- python scripts/stage_seed_corpus_bundle.py "$RESULT_FILE" "$DEST"
+          uv run -- python scripts/stage_seed_corpus_bundle.py --producer ci "$RESULT_FILE" "$DEST"
         id: stage
 
       - name: Record a failed cell

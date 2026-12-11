@@ -45,14 +45,21 @@ gh workflow run seed-corpus.yml
 
 To seed one benchmark only, add `-f benchmark=tpch`, replacing `tpch` with the benchmark name.
 
+The staging step stamps `producer: ci` in each bundle's manifest (`--producer ci`).
+The seed PR's `results-data` job passes only after `verify-seed-intake.yml` matched the head with that
+run's producer artifacts. The verifier accepts a run on `develop` from the schedule or a dispatch and
+from any run attempt, and gates nothing but `ci` claims; the PR branch is `chore/seed-corpus-<date>-<run number>`.
+A seed PR whose files the review policy's `validated_additions` entry covers is reviewed on its metadata only; any other file in it gets a full review. See [Bundle producer](../agent/maintainer-bundles.md#bundle-producer).
+
 After the develop PR merges, nothing else needs to run: `develop:results-data/` is
 the only accepted corpus.
 
-For scheduled seed intake, `Seed intake handoff` requests review only after
-`Verify seed intake` has finished successfully. It looks up the exact-head
-receipt on that run and rechecks the open PR's head and base before dispatch.
-A missing receipt, closed PR, or changed head or base leaves the ordinary
-review path in place. A manual producer run does not qualify as scheduled intake.
+`Seed intake handoff` runs when `CI` completes for a pull request. It requests
+review only when the `results-data` job succeeded on the exact current head of
+an open same-repository pull request against `develop` that adds files the
+review policy leaves unread. It rechecks the pull request's head before
+dispatch, so a failed job, a closed pull request, a fork, or a head that moved
+since the job ran leaves the ordinary review path in place.
 
 ## Freshness ownership
 

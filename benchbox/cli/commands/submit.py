@@ -199,6 +199,7 @@ def _build_submission_manifest(
         "submission_path": submission_path,
         "submitted_by": _resolve_submitted_by(submitted_by),
         "result_source": "community",
+        "producer": "manual",
         "funding": resolved_funding,
     }
     if submission_notes:

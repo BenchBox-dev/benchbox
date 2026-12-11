@@ -108,7 +108,7 @@ def _stage_bundle(
     companions: tuple[str, ...] = (),
     salt: str | None = SEED_TEST_SALT,
     companion_payloads: dict[str, Any] | None = None,
-    internal_manifest: bool = False,
+    producer: str | None = None,
 ) -> tuple[subprocess.CompletedProcess[str], Path]:
     tmp_path.mkdir(parents=True, exist_ok=True)
     result_file = tmp_path / "bundle.json"
@@ -130,7 +130,7 @@ def _stage_bundle(
         [
             sys.executable,
             str(REPO_ROOT / "scripts" / "stage_seed_corpus_bundle.py"),
-            *(["--internal-manifest"] if internal_manifest else []),
+            *(["--producer", producer] if producer is not None else []),
             str(result_file),
             str(destination),
         ],
@@ -347,7 +347,6 @@ def test_seed_staging_records_sanitized_plans_hash_in_internal_manifest(tmp_path
         tmp_path,
         _local_run_payload(),
         (".plans.json",),
-        internal_manifest=True,
         companion_payloads={".plans.json": _captured_plans()},
     )
 
@@ -738,7 +737,7 @@ def _local_run_payload() -> dict[str, Any]:
 
 
 def test_internal_staging_redacts_paths_and_tuning_diagnostics(tmp_path: Path) -> None:
-    process, destination = _stage_bundle(tmp_path, _local_run_payload(), internal_manifest=True)
+    process, destination = _stage_bundle(tmp_path, _local_run_payload())
 
     assert process.returncode == 0, process.stderr
     staged_text = (destination / "bundle.json").read_text(encoding="utf-8")
@@ -748,7 +747,7 @@ def test_internal_staging_redacts_paths_and_tuning_diagnostics(tmp_path: Path) -
 
 def test_internal_staging_writes_internal_manifest_matching_staged_bytes(tmp_path: Path) -> None:
     process, destination = _stage_bundle(
-        tmp_path, _local_run_payload(), (".plans.json",), internal_manifest=True, companion_payloads={".plans.json": {}}
+        tmp_path, _local_run_payload(), (".plans.json",), companion_payloads={".plans.json": {}}
     )
 
     assert process.returncode == 0, process.stderr
@@ -762,14 +761,12 @@ def test_internal_staging_writes_internal_manifest_matching_staged_bytes(tmp_pat
     }
 
 
-@pytest.mark.parametrize("internal_manifest", [False, True])
-def test_seed_staging_preserves_known_defect_evidence(tmp_path: Path, internal_manifest: bool) -> None:
+def test_seed_staging_preserves_known_defect_evidence(tmp_path: Path) -> None:
     defects = ["defective-variant-or-loader-wrong-result"]
     process, destination = _stage_bundle(
         tmp_path,
         _clean_payload(),
         (".manifest.json",),
-        internal_manifest=internal_manifest,
         companion_payloads={".manifest.json": {"known_defects": defects}},
     )
 
@@ -778,15 +775,67 @@ def test_seed_staging_preserves_known_defect_evidence(tmp_path: Path, internal_m
     manifest = json.loads(path.with_suffix(".manifest.json").read_text(encoding="utf-8"))
     assert manifest["known_defects"] == defects
     assert manifest["bundle_hash"] == hashlib.sha256(path.read_bytes()).hexdigest()
-    assert _manifest_declares_internal_source(path) is internal_manifest
-    if internal_manifest:
-        assert (manifest["result_source"], manifest["submitted_by"]) == ("internal", "maintainer")
-    else:
-        assert not {"result_source", "submitted_by", "funding"} & manifest.keys()
+    assert _manifest_declares_internal_source(path) is True
+    assert (manifest["result_source"], manifest["submitted_by"]) == ("internal", "maintainer")
 
 
-def test_seed_staging_writes_no_manifest_by_default(tmp_path: Path) -> None:
-    process, destination = _stage_bundle(tmp_path, _local_run_payload())
+@pytest.mark.parametrize(("flag", "expected"), [(None, "manual"), ("manual", "manual"), ("ci", "ci")])
+def test_staging_stamps_the_requested_producer_and_defaults_to_manual(
+    tmp_path: Path, flag: str | None, expected: str
+) -> None:
+    process, destination = _stage_bundle(tmp_path, _local_run_payload(), producer=flag)
 
     assert process.returncode == 0, process.stderr
-    assert not (destination / "bundle.manifest.json").exists()
+    manifest = json.loads((destination / "bundle.manifest.json").read_text(encoding="utf-8"))
+    assert manifest["producer"] == expected
+    assert manifest["result_source"] == "internal"
+
+
+def test_staging_refuses_an_unknown_producer(tmp_path: Path) -> None:
+    process, _ = _stage_bundle(tmp_path, _local_run_payload(), producer="maintainer")
+
+    assert process.returncode != 0
+
+
+def _status_scope_filter() -> str:
+    text = (REPO_ROOT / ".github" / "workflows" / "verify-seed-intake.yml").read_text(encoding="utf-8")
+    start = text.index('[.[] | select(.name | startswith("seed-status--")) | .name] as $have')
+    end = text.index("')", start)
+    return text[start:end]
+
+
+def _scoped(tmp_path: Path, statuses: list[str], artifacts: list[str]) -> bool:
+    import json
+    import shutil
+    import subprocess
+
+    if shutil.which("jq") is None:
+        pytest.skip("the status scope filter runs under jq")
+    document = json.dumps([{"name": name} for name in artifacts])
+    program_file = tmp_path / "scope.jq"
+    program_file.write_text(json.dumps(statuses) + " as $statuses | " + _status_scope_filter(), encoding="utf-8")
+    result = subprocess.run(
+        ["bash", "-c", 'jq -e -f "$1"', "bash", str(program_file)],
+        input=document,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return result.returncode == 0
+
+
+ALL_CELLS = ["seed-status--tpch--duckdb--sf1", "seed-status--tpcdi--duckdb--sf5", "seed-status--ssb--duckdb--sf1"]
+
+
+def test_a_benchmark_filtered_dispatch_is_verified_against_only_the_cells_it_selected(tmp_path: Path) -> None:
+    assert _scoped(tmp_path, ALL_CELLS, ["seed-status--tpcdi--duckdb--sf5", "seed-bundle--tpcdi--duckdb--sf5"])
+
+
+def test_a_selected_benchmark_missing_one_of_its_cells_is_not_verified(tmp_path: Path) -> None:
+    cells = [*ALL_CELLS, "seed-status--tpcdi--duckdb--sf10"]
+
+    assert not _scoped(tmp_path, cells, ["seed-status--tpcdi--duckdb--sf5"])
+
+
+def test_a_run_with_no_status_artifact_is_not_verified(tmp_path: Path) -> None:
+    assert not _scoped(tmp_path, ALL_CELLS, [])

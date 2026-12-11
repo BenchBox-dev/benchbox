@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "The scheduled seed corpus now publishes power-phase query plans for the official TPC-H and TPC-DS DuckDB scale factor 1 results."
+    }
+  ]
+}

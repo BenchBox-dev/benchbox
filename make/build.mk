@@ -48,4 +48,4 @@ changelog-check:
 .PHONY: corpus-stage-local
 corpus-stage-local:
 	@test -n "$(RESULT)" -a -n "$(OUT)" || { echo "Usage: make corpus-stage-local RESULT=<run result json> OUT=<staging dir>" >&2; exit 1; }
-	uv run -- python scripts/stage_seed_corpus_bundle.py --internal-manifest "$(RESULT)" "$(OUT)"
+	uv run -- python scripts/stage_seed_corpus_bundle.py "$(RESULT)" "$(OUT)"
