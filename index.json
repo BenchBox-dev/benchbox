@@ -46799,13 +46799,18 @@
       "title": "Migrate the hosted tracker DB to the todo-db >= 0.3 schema"
     },
     "migrate-ledger-seed-source-to-develop-20261208": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-12T01:41:45Z",
+        "generation": "1fd438f47fc340eba69ee3e50fb18233",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d9c386da8029fefd5d80b0fd"
+      },
       "needs": [
         "retire-published-results-mirror-and-freeze-20261124",
         "data-pr-metadata-only-review-all-producers-20261210"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Move the publication ledger and seed source of truth from published-results to develop"
     },
     "migrate-local-sql-rewrites-into-sqlglot-fork-20261120": {
