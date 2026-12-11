@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "uv.lock pins an orjson release that OSV lists as fixed for all three advisories",
+    "The three IDs are removed from every audit ignore list and dependency-audit passes"
+  ],
+  "description": "PYSEC-2026-4403, PYSEC-2026-4405 and PYSEC-2026-4406 (orjson; published 8-10 Dec 2026) are added to PIP_AUDIT_IGNORE_VULNS in .github/workflows/ci.yml because no orjson release up to 3.13.0 is fixed. orjson arrives only through trino (extras trino, cloud, all, and the dev group). Owner decision 2026-12-11: ignore and track removal. When OSV lists a fixed version, bump the lock to it and remove the three IDs.",
+  "sessions": [
+    {
+      "actor": "coreclose",
+      "at": "2026-12-11T02:27:49Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "e8fb5b0f45814cdb8c30d3108118d5cc",
+      "session_id": "7891106e25cb433f9eeb0eac4e06757a"
+    }
+  ]
+}

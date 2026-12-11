@@ -54388,6 +54388,13 @@
       "status": "done",
       "title": "Platform cleanup: decide fate of legacy top-level cuDF adapter module"
     },
+    "remove-orjson-audit-ignores-when-fixed-20261211": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Remove orjson audit ignores once a fixed release exists"
+    },
     "remove-polars-sql-mode": {
       "claim": null,
       "needs": [],
