@@ -1,0 +1,24 @@
+{
+  "acceptance": [
+    "Each of the four queries has a recorded verdict at vendor defaults: pass (rows, peak GiB, seconds) or fail (ClickHouse error code), with engine version, memory limit, run id and commit",
+    "The Data Vault SF1 UAT cell wall time at defaults is recorded against the 1200 s budget",
+    "Q5 EXPLAIN PLAN output at join-order limit 10 and 0 is saved under _project/analysis/clickhouse-tuning-evidence-sf1/",
+    "Decision gate recorded on this item: for each override, KEEP (measured capacity failure at defaults, with error code) or REMOVE (passes at defaults); speed differences alone are REMOVE",
+    "Guardrails held: no timeout, memory limit, budget or floor raised; heavy work only via lock-taking entry points; no live-cloud spend"
+  ],
+  "description": "Owner decision 2026-12-11: ClickHouse runs use vendor defaults for the engine version in use. The harness may deviate only for SQL correctness or syntax, or when a measurement shows the query cannot complete at all within the documented budget (8 GiB engine memory, 1200 s cell). Speed is never a reason. This item produces the measurements that decide which harness statement settings in benchbox/platforms/clickhouse/statement_settings.py survive.\n\nMeasure, with the harness statement-settings table empty (vendor defaults apart from the documented session budget):\n1. clickhouse-server 26.8 (the pinned image), Data Vault SF1 Q5 and Q21: completion, rows, peak memory, seconds, error code.\n2. clickhouse-server 26.8, TPC-H SF1 Q21: the same fields.\n3. clickhouse-local on the locked chDB 4.5.0, TPC-Havoc SF1 5_v8: the same fields.\n4. clickhouse-server 26.8, Data Vault SF1 Q5: EXPLAIN PLAN with query_plan_optimize_join_order_limit at its default (10) and at 0, for the upstream report.\n5. The whole UAT cell clickhouse-server datavault SF1 (load,power) at defaults, wall time.\nRun on the GitHub-hosted runner shape the gate uses (4 vCPU, CLICKHOUSE_MEMORY_LIMIT 12g), through the existing tuning-evidence workflow (measurement.yml, scripts/tuning_evidence/capture.py, candidate default) or the trunk-uat shard. Local runs only via make heavy-run, with a container limit at or below 8g.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/pull/4987",
+    "https://github.com/BenchBox-dev/benchbox/actions/runs/48743377231"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c76a2e5d1341e3b4b8217b58",
+      "at": "2026-12-11T14:55:47Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "c42d8482d511bebd5e16182f8de8381e",
+      "session_id": "bb4225bcb1ad4a3e98f7e1626dfd4c03"
+    }
+  ]
+}

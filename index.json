@@ -31538,6 +31538,13 @@
       "status": "done",
       "title": "ClickHouse Server Data Vault SF1 timeouts lose their partial timing evidence"
     },
+    "clickhouse-defaults-measure-20261211": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Measure ClickHouse join overrides at vendor defaults on current engines"
+    },
     "clickhouse-delta-adapter-wiring-e2e": {
       "claim": null,
       "needs": [],
