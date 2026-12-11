@@ -64372,7 +64372,8 @@
       "needs": [
         "sqlglot-fork-tpcdi-datafusion-exact-arithmetic-and-predicates",
         "sqlglot-fork-tpcdi-shared-and-datafusion-rewrites-20261205",
-        "tpcdi-32-core-docs-and-adr-20261120"
+        "tpcdi-32-core-docs-and-adr-20261120",
+        "tpcdi-explorer-ranking-tests-isolate-evidence-20261211"
       ],
       "priority": "medium",
       "status": "active",
