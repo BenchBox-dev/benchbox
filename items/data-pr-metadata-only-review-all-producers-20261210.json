@@ -111,6 +111,17 @@
       "op": "update",
       "op_id": "475c9d59dc49431eb0c7299a0aada043",
       "session_id": "b7f0932edcb7431086ebfd8d1cdf7ade"
+    },
+    {
+      "actor": "DataReviewPolicy5",
+      "at": "2026-12-11T17:40:13Z",
+      "client": "omp-coding-agent",
+      "displaced": "DataReviewPolicy4",
+      "generation": "4e3bd4bcb22141288d7301c76dd03fea",
+      "op": "takeover",
+      "op_id": "df3bfe2a98864fc9ada7650fc756df58",
+      "reason": "stopped at budget, cannot resume; generation f4aa9df530724967a7f5d1483e4d5f5c",
+      "session_id": "c84595e3e62a4b8695d28a584f6bb079"
     }
   ]
 }
