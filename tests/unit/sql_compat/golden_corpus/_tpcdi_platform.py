@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
+from functools import cache
 
 from benchbox.core.tpcdi.appendix import APPENDIX_FILES, load_appendix_sql
 from benchbox.core.tpcdi.audit import AUDIT_SQL
@@ -11,6 +13,7 @@ from benchbox.core.tpcdi.etl.staging import INGEST_STEPS, render_step
 from benchbox.core.tpcdi.phases import COMPLETION_RECORD_SQL, LATEST_BATCH_SQL
 from benchbox.core.tpcdi.platform_profile import profile_for
 from benchbox.platforms.duckdb_tpcdi import WEBBED_LOADED_SQL
+from benchbox.utils.dialect_utils import split_sql_statements
 
 STEPS = (
     *((step.name, step) for step in INGEST_STEPS),
@@ -43,3 +46,18 @@ def render_phase_statement(sql: str, platform: str) -> Callable[[], str]:
 
 def render_appendix(name: str, platform: str) -> Callable[[], str]:
     return lambda: load_appendix_sql(name, platform).sql
+
+
+_BOUNDARY = re.compile(r"\bUNION\b")
+
+
+def appendix_chunks(sql: str, platform: str) -> tuple[str, ...]:
+    dialect = profile_for(platform).dialect
+    return tuple(
+        part.strip() for statement in split_sql_statements(sql, dialect) for part in _BOUNDARY.split(statement)
+    )
+
+
+@cache
+def rendered_appendix_chunks(name: str, platform: str) -> tuple[str, ...]:
+    return appendix_chunks(load_appendix_sql(name, platform).sql, platform)
