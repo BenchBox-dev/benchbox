@@ -14,6 +14,7 @@ on:
           - clickhouse-tpch-q21
           - clickhouse-defaults
           - clickhouse-chdb-defaults
+          - clickhouse-uat-cells
           - starrocks-tpch-sf1
           - starrocks-ssb-sf1
       seed:
@@ -89,7 +90,7 @@ jobs:
         uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
 
       - name: Install dependencies
-        run: uv sync --group dev --extra duckdb --extra clickhouse --extra clickhouse-local --extra starrocks
+        run: uv sync --group dev --extra duckdb --extra clickhouse --extra clickhouse-server --extra clickhouse-local --extra starrocks
 
       - name: Prepare the run directory and record the runner
         run: |
@@ -128,7 +129,7 @@ jobs:
         run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
 
       - name: Start the ClickHouse server under the release memory limit
-        if: ${{ startsWith(inputs.cell, 'clickhouse-') }}
+        if: ${{ startsWith(inputs.cell, 'clickhouse-') && inputs.cell != 'clickhouse-uat-cells' }}
         run: |
           docker run -d --name ch \
             --memory "$CLICKHOUSE_CONTAINER_MEMORY" --memory-swap "$CLICKHOUSE_CONTAINER_MEMORY" \
@@ -203,6 +204,17 @@ jobs:
             --benchmark tpchavoc --scale 1 --phases generate,load,power --queries 5_v8 --tuning notuning \
             --seed "$SEED" --non-interactive --output "$DATA/tpchavoc_sf1" 2>&1 | tee "$OUT/tpchavoc-chdb.log" || true
           uv run -- python -c 'import chdb; print(chdb.__version__)' | tee "$OUT/env/chdb-version.txt"
+
+      - name: Run the ClickHouse UAT cells at the gate limits
+        if: ${{ inputs.cell == 'clickhouse-uat-cells' }}
+        env:
+          CLICKHOUSE_MEMORY_LIMIT: 12g
+        run: |
+          mkdir -p "$OUT/uat"
+          for cell in clickhouse-server:datavault clickhouse-server:tpch clickhouse-server:tpchavoc clickhouse-local:tpchavoc clickhouse-local:tpch; do
+            make uat-cell PLATFORM="${cell%%:*}" BENCHMARK="${cell##*:}" SCALE=1 TIMEOUT_S=1200 LOG_DIR="$OUT/uat" \
+              2>&1 | tee "$OUT/uat/${cell/:/-}.out" || true
+          done
 
       - name: Start StarRocks under the compose memory limit
         if: ${{ startsWith(inputs.cell, 'starrocks-') }}
