@@ -82,6 +82,7 @@ class TSBSDevOpsBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseB
             verbose=verbose,
             quiet=quiet,
             force_regenerate=force_regenerate,
+            data_organization=kwargs.get("data_organization"),
             **compression_kwargs,
         )
 

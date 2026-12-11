@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "An in-memory TPC-DI result whose ETL evidence names a different platform than the result itself no longer reads as passed."
+    }
+  ]
+}
