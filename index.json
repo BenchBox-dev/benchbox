@@ -47469,18 +47469,13 @@
       "title": "Move duckdb from core dependency to optional extras to avoid uv.lock version enforcement"
     },
     "move-flat-tpcdi-sf5-bundle-to-nested-path-20261210": {
-      "claim": {
-        "expires_at": "2026-12-12T13:30:09Z",
-        "generation": "0cfcb5610d6545a58d7ce0b6ec80d0a9",
-        "renewals": 0,
-        "worker": "SeedRerunAndLayout"
-      },
+      "claim": null,
       "needs": [
         "seed-single-cell-bundle-lands-flat-20261210",
         "retire-published-results-mirror-and-freeze-20261124"
       ],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Move the flat TPC-DI SF5 bundle from #4923 to its nested path"
     },
     "move-jsonschema-out-of-core-runtime-deps": {
