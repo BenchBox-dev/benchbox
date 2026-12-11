@@ -145,7 +145,7 @@
       ]
     },
     "tpcds": {
-      "minimum": 0.01,
+      "minimum": 0.009,
       "standard": [
         0.01,
         0.1,
@@ -161,7 +161,7 @@
       ]
     },
     "tpcds_obt": {
-      "minimum": 0.01,
+      "minimum": 0.009,
       "standard": [
         0.01,
         0.1,

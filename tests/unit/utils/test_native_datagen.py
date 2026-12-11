@@ -72,7 +72,7 @@ def test_unsupported_requests_raise_before_the_library_is_touched(
 ) -> None:
     calls: list[dict[str, object]] = []
     _fake_library(monkeypatch, TPCDS_ROWS, calls)
-    with pytest.raises(DatagenBackendError, match="scale_factor >= 0.01"):
+    with pytest.raises(DatagenBackendError, match="scale_factor >= 0.009"):
         write_native_tables("tpcds", 0.005, tmp_path)
     with pytest.raises(DatagenBackendError, match="does not support --datagen-backend native"):
         write_native_tables("nyctaxi", 1.0, tmp_path)

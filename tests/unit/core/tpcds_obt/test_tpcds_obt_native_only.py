@@ -95,7 +95,7 @@ class TestConditionsThatUsedToResolveToLegacy:
             TPCDSOBTBenchmark(scale_factor=0.005, output_dir=tmp_path)
 
     def test_scale_below_the_floor_is_refused_when_the_run_resolves_its_backend(self) -> None:
-        with pytest.raises(DatagenBackendError, match=r"requires scale_factor >= 0\.01"):
+        with pytest.raises(DatagenBackendError, match=r"requires scale_factor >= 0\.009"):
             resolve_datagen_backend("tpcds_obt", scale_factor=0.005)
 
     def test_a_platform_without_a_wheel_fails_with_an_actionable_error(self) -> None:

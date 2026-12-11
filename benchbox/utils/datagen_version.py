@@ -29,7 +29,7 @@ VERIFIED_BYTE_IDENTICAL_BACKENDS: Mapping[tuple[str, str], frozenset[float]] = M
         ("tpch", "0.3.0"): frozenset({0.01, 0.1, 1.0, 10.0}),
         ("tpcds", "0.3.0"): frozenset({0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 10.0}),
         ("tpch", "0.4.0"): frozenset({0.01, 0.1, 1.0, 10.0}),
-        ("tpcds", "0.4.0"): frozenset({0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 10.0}),
+        ("tpcds", "0.4.0"): frozenset({0.009, 0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 10.0}),
     }
 )
 
