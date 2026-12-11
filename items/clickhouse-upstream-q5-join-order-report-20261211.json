@@ -3,6 +3,7 @@
     "Issue filed and linked on this item and on clickhouse-remove-speed-and-stale-overrides-20261211",
     "The issue contains a reproduction, versions, measured timings and both plans; no agent attribution"
   ],
+  "context": "Upstream issue filed 2026-12-11 by Joe Harris: https://github.com/ClickHouse/ClickHouse/issues/140281 (Data Vault SF1 Q5, ClickHouse 26.8.46.6: 88.0 s median at query_plan_optimize_join_order_limit=10, 5.3 s at 0, 0.5 s at 16; both EXPLAIN plans; links #122437 and #129254). ClickHouse 25.8 was not re-measured, so the issue states 26.8 only.",
   "description": "Owner decision 2026-12-11: file a ClickHouse issue. ClickHouse 26.8 (query_plan_optimize_join_order_limit default 10, statistics-driven reordering since 25.12) picks a much worse order for the 14-way Data Vault Q5 join than the written order. File at github.com/ClickHouse/ClickHouse with a minimal reproduction (schema and data generation command, the query), the versions (25.8 and 26.8.x), timings at limit 10 and 0, both EXPLAIN PLAN outputs, and links to #122437 and #129254. Plain factual tone; identity Joe Harris; no agent attribution.",
   "sessions": [
     {
@@ -12,6 +13,14 @@
       "op": "create",
       "op_id": "6979713a6532aee5b94f5ad97d842051",
       "session_id": "bb4225bcb1ad4a3e98f7e1626dfd4c03"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c6ab59aa209d8643b6744f07",
+      "at": "2026-12-11T16:09:17Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f587bd406f4168c49f9b019870879c17",
+      "session_id": "7623212358d74d49a99af737d724f4b9"
     }
   ]
 }
