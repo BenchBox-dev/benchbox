@@ -20,6 +20,8 @@ QUERY_LOG_COLUMNS = (
 
 CANDIDATES: dict[str, dict[str, str | int]] = {
     "default": {},
+    "join_order_0": {"query_plan_optimize_join_order_limit": 0},
+    "join_order_16": {"query_plan_optimize_join_order_limit": 16},
     "hash": {"join_algorithm": "hash"},
     "parallel_hash": {"join_algorithm": "parallel_hash"},
     "grace_hash_8": {"join_algorithm": "grace_hash", "grace_hash_join_initial_buckets": 8},
@@ -168,7 +170,7 @@ def sweep(
 
 def render(report: Mapping[str, Any]) -> str:
     lines = [
-        f"# Capture for TPC-H Q{report['query']} on ClickHouse {report['server_version']}",
+        f"# Capture for {report['benchmark']} Q{report['query']} on ClickHouse {report['server_version']}",
         "",
         f"Commit {report['commit']}; harness output `{report['harness_json']}`.",
         "",
@@ -206,23 +208,50 @@ def render(report: Mapping[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def explain_join_order_plans(client: Any, database: str, sql: str, limits: Sequence[int]) -> dict[int, str]:
+    plans: dict[int, str] = {}
+    for limit in limits:
+        statement = rewrite_query_for_clickhouse(strip_settings(sql), {"query_plan_optimize_join_order_limit": limit})
+        try:
+            rows = client.execute(f"EXPLAIN PLAN actions = 1 {statement}", settings={"database": database})
+            plans[limit] = "\n".join(str(row[0]) for row in rows) + "\n"
+        except Exception as exc:
+            plans[limit] = f"{type(exc).__name__}: {exc}\n"
+    return plans
+
+
 def build_report(
-    client: Any, payload: Mapping[str, Any], query: str, commit: str, harness_json: Path
+    client: Any,
+    payload: Mapping[str, Any],
+    query: str,
+    commit: str,
+    harness_json: Path,
+    *,
+    benchmark: str = "TPC-H",
+    candidates: Mapping[str, Mapping[str, str | int]] = CANDIDATES,
+    explain_join_order: bool = False,
 ) -> dict[str, Any]:
     arms = capture_arms(client, payload, query)
     sample = next(
         (record["log"] for arm in arms.values() for record in arm["executions"] if record["log"]),
         None,
     )
-    reference_arm = payload["config"]["baseline"]
-    results = sweep(client, arms[reference_arm]["database"], sample["query"], CANDIDATES, "q") if sample else {}
+    reference_database = arms[payload["config"]["baseline"]]["database"]
+    results = sweep(client, reference_database, sample["query"], candidates, "q") if sample else {}
+    plans = (
+        explain_join_order_plans(client, reference_database, sample["query"], (10, 0))
+        if sample and explain_join_order
+        else {}
+    )
     return {
+        "benchmark": benchmark,
         "query": query,
         "commit": commit,
         "harness_json": str(harness_json),
         "server_version": client.execute("SELECT version()")[0][0],
         "arms": arms,
         "sweep": results,
+        "join_order_plans": plans,
     }
 
 
@@ -238,6 +267,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--user", default="default")
     parser.add_argument("--password-env", default="CLICKHOUSE_PASSWORD")
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--benchmark", default="TPC-H", help="benchmark label for the report title")
+    parser.add_argument("--candidates", help="comma-separated candidate names to sweep (default: all)")
+    parser.add_argument(
+        "--explain-join-order", action="store_true", help="save EXPLAIN PLAN at join order limits 10 and 0"
+    )
     args = parser.parse_args(argv)
     payload = json.loads(args.harness_json.read_text(encoding="utf-8"))
     client = Client(
@@ -247,8 +281,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         password=os.environ.get(args.password_env, ""),
         send_receive_timeout=600,
     )
-    report = build_report(client, payload, args.query, args.commit, args.harness_json)
+    names = [name.strip() for name in args.candidates.split(",")] if args.candidates else list(CANDIDATES)
+    report = build_report(
+        client,
+        payload,
+        args.query,
+        args.commit,
+        args.harness_json,
+        benchmark=args.benchmark,
+        candidates={name: CANDIDATES[name] for name in names},
+        explain_join_order=args.explain_join_order,
+    )
     args.out.mkdir(parents=True, exist_ok=True)
+    for limit, plan in report["join_order_plans"].items():
+        (args.out / f"q{args.query}-explain-plan-join-order-limit-{limit}.txt").write_text(plan, encoding="utf-8")
     (args.out / "capture.json").write_text(json.dumps(report, indent=2, default=str) + "\n", encoding="utf-8")
     (args.out / "capture.md").write_text(render(report), encoding="utf-8")
     print(render(report))
