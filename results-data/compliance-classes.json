@@ -1906,7 +1906,7 @@
       "today": {"class": "none", "score_source": null, "ranks": {"own": {"cohort": "tpcdi/sf5/power", "rank": 1, "total": 2, "score": 4280.0, "exclusion_reason": null}}},
       "rule": {"class": "none", "public_admission": true, "maintainer_admission": true, "lanes": ["own"], "score_source": "tpc_di_rps", "labels": ["Derived from TPC-DI. Not an audited TPC result; not comparable to TPC Benchmark Results."], "held_reason": null, "missing_facts": [], "row": "tpcdi", "ranks": {"own": {"cohort": "tpcdi/sf5/power", "rank": 1, "total": 2, "score": 4280.0, "exclusion_reason": null}}}
     },
-    "tpcdi_sf5_duckdb_sql_20261210_085202_e3271b43.json": {
+    "tpcdi/duckdb/sf5/tpcdi_sf5_duckdb_sql_20261210_085202_e3271b43.json": {
       "identity": {"result_id": "tpcdi-duckdb-sf5.0-20261210-1740c2fb", "benchmark": "tpcdi", "scale_factor": 5.0, "platform_id": "duckdb", "variant_id": "duckdb", "platform_version": "2.0.1", "comparison_version": "2.0.1", "version_is_release": true, "execution_mode": "sql", "tuning_mode": "notuning"},
       "today": {"class": "none", "score_source": null, "ranks": {"own": {"cohort": "tpcdi/sf5/power", "rank": 2, "total": 2, "score": 2525.0, "exclusion_reason": null}}},
       "rule": {"class": "none", "public_admission": true, "maintainer_admission": true, "lanes": ["own"], "score_source": "tpc_di_rps", "labels": ["Derived from TPC-DI. Not an audited TPC result; not comparable to TPC Benchmark Results."], "held_reason": null, "missing_facts": [], "row": "tpcdi", "ranks": {"own": {"cohort": "tpcdi/sf5/power", "rank": 2, "total": 2, "score": 2525.0, "exclusion_reason": null}}}
