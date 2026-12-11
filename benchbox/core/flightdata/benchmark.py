@@ -26,6 +26,8 @@ from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, load_manifest
 from benchbox.utils.native_datagen import load_benchbox_datagen
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 
+FLIGHTDATA_FALLBACK_MAX_SCALE_FACTOR = 1.0
+
 if TYPE_CHECKING:
     from benchbox.core.connection import DatabaseConnection
     from benchbox.core.dataframe.query import QueryRegistry
@@ -124,6 +126,8 @@ class FlightDataBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseB
                 settle_source_binding(self, synthetic=False)
             except BtsSourceUnavailable:
                 if not self.allow_synthetic_fallback:
+                    raise
+                if self.scale_factor > FLIGHTDATA_FALLBACK_MAX_SCALE_FACTOR:
                     raise
                 self.log_verbose("BTS download failed; generating synthetic flight data with benchbox-datagen")
                 self.tables = self._synthetic_tables(reuse=False)
