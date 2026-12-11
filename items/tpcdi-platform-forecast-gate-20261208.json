@@ -2,7 +2,7 @@
   "acceptance": [
     "The per-platform measurements, the forecast and the branch taken (continue or owner answer quoted verbatim) are recorded here."
   ],
-  "context": "2026-12-09 tracker sync: core #4855 adopted benchbox-sqlglot 30.38.0.8, which clears the sqlglot dependency of batch 1. Still waiting on tpcdi-19, tpcdi-20 and tpcdi-21 to finish; no forecast can be computed until their take/finish timestamps and merged PR times exist. Status unchanged.\n\nOwner decision 2026-12-11 (after_forecast): \"stop-after-forecast\". This run ends once the forecast and branch are recorded here; batch 2 starts only when the owner asks for it, even if the forecast is 14 days or less. The forecast runs after tpcdi-platforms-1-closeout-20261211 completes (or its owner-approved fallback).",
+  "context": "2026-12-09 tracker sync: core #4855 adopted benchbox-sqlglot 30.38.0.8, which clears the sqlglot dependency of batch 1. Still waiting on tpcdi-19, tpcdi-20 and tpcdi-21 to finish; no forecast can be computed until their take/finish timestamps and merged PR times exist. Status unchanged.\n\nOwner decision 2026-12-11 (after_forecast): \"stop-after-forecast\". This run ends once the forecast and branch are recorded here; batch 2 starts only when the owner asks for it, even if the forecast is 14 days or less. The forecast runs after tpcdi-platforms-1-closeout-20261211 completes (or its owner-approved fallback).\n\nReview 2026-12-11: under the owner fallback (member_blocked=\"abort-and-ship-qualified\") a blocked member stays open, which would leave this gate unready. In that case the leader removes only the blocked member from needs (recording why here), measures the qualified platforms, and lists the blocked one with its reason in the forecast.",
   "description": "## Problem\nThe two-day plan counted TODOs, not qualification throughput. DataFusion alone took more than three days.\n\n## Change\nAfter batch 1 (DataFusion, ClickHouse Local, PostgreSQL) is finished, compute the mean elapsed time per qualified platform from tracker take/finish timestamps and merged PR times, and forecast the 8 remaining SQL and DataFrame platforms (tpcdi-22..27, tpcdi-31, pandas).\n\n## Decision gates\nOwner decision 2026-12-08 ask-if-over-14d: forecast <= 14 days: record it and continue to batch 2 without asking. Forecast > 14 days: stop before batch 2 and ask the owner through the blocking dialog to resequence or pause, with the measured per-platform times. Never drop a platform without that answer.\n\n## Guardrails\nUse measured timestamps only; no guessed durations. No tracker scope changes beyond recording the forecast.",
   "sessions": [
     {
@@ -35,6 +35,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "5a54d3837393408aa7728d148fa189d3",
+      "session_id": "2b78068b513d465a8fea2af957c8aa83"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f3b81ba96a07287f8c114f4c",
+      "at": "2026-12-11T13:59:28Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "0b3115f40ce2498c86ee34fdf0585908",
       "session_id": "2b78068b513d465a8fea2af957c8aa83"
     }
   ]
