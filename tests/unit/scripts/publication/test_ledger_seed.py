@@ -41,7 +41,7 @@ def _recorded_source() -> str:
 
 RECORDED_SOURCE = _recorded_source()
 
-_ALLOW_MISSING_REF = os.environ.get("BENCHBOX_ALLOW_MISSING_PUBLISHED_REF") == "1"
+_ALLOW_MISSING_REF = os.environ.get("BENCHBOX_ALLOW_MISSING_DEVELOP_HISTORY") == "1"
 
 
 def _recorded_source_available() -> bool:
@@ -101,7 +101,7 @@ def _blob_sha256(ref: str, path: str) -> str:
 def test_ref_dependent_suite_is_not_silently_skipped() -> None:
     assert REF_AVAILABLE or _ALLOW_MISSING_REF, (
         f"recorded source {RECORDED_SOURCE or '<missing>'} is unreachable; set "
-        "BENCHBOX_ALLOW_MISSING_PUBLISHED_REF=1 to allow an offline run, otherwise fetch "
+        "BENCHBOX_ALLOW_MISSING_DEVELOP_HISTORY=1 to allow an offline run, otherwise fetch "
         "the accepted ref so the ledger-seed contract is actually tested"
     )
 
@@ -396,7 +396,7 @@ def _isolated_corpus_repo(path: Path) -> tuple[str, str]:
     (bundles / "b.json").write_text('{"id": "b"}')
     git("add", ".")
     git("commit", "-m", "accepted snapshot")
-    git("branch", "published-results")
+    git("branch", "accepted-snapshot")
     snapshot = git("rev-parse", "HEAD")
     (bundles / "c.json").write_text('{"id": "c"}')
     git("add", ".")
@@ -418,10 +418,10 @@ def test_isolated_replay_moved_ref_fails_closed_snapshot_reproduces(tmp_path: Pa
     assert seed["count"] == 3
     assert seed["dispositions"]["results-data/bundles/c.json"] == "legacy_overlay"
 
-    subprocess.run(["git", "checkout", "-q", "published-results"], cwd=repo, check=True)
+    subprocess.run(["git", "checkout", "-q", "accepted-snapshot"], cwd=repo, check=True)
     (Path(repo) / "results-data" / "bundles" / "d.json").write_text('{"id": "d"}')
     subprocess.run(["git", "add", "."], cwd=repo, check=True)
-    subprocess.run(["git", "commit", "-qm", "mirror advance"], cwd=repo, check=True)
+    subprocess.run(["git", "commit", "-qm", "accepted advance"], cwd=repo, check=True)
     subprocess.run(["git", "checkout", "-q", "main"], cwd=repo, check=True)
 
     regen_path = tmp_path / "regen.json"
@@ -432,7 +432,7 @@ def test_isolated_replay_moved_ref_fails_closed_snapshot_reproduces(tmp_path: Pa
     assert regen["digests"] == seed["digests"]
 
     moved = cli(
-        "--accepted-ref", "published-results", "--expect-source", snapshot, "--output", str(tmp_path / "moved.json")
+        "--accepted-ref", "accepted-snapshot", "--expect-source", snapshot, "--output", str(tmp_path / "moved.json")
     )
     assert moved.returncode != 0
     assert "moved" in moved.stderr
@@ -441,7 +441,7 @@ def test_isolated_replay_moved_ref_fails_closed_snapshot_reproduces(tmp_path: Pa
     dest = tmp_path / "archive"
     result = cli(
         "--accepted-ref",
-        "published-results",
+        "accepted-snapshot",
         "--expect-source",
         snapshot,
         "--ledger-seed",
@@ -460,7 +460,7 @@ def test_isolated_replay_mirror_drift_breaks_bidirectional(tmp_path: Path) -> No
         return _run_cli("--repo-root", repo, *args, cwd=Path(repo))
 
     seed_path = tmp_path / "seed.json"
-    result = cli("--accepted-ref", snapshot, "--main-ref", "published-results", "--output", str(seed_path))
+    result = cli("--accepted-ref", snapshot, "--main-ref", "accepted-snapshot", "--output", str(seed_path))
     assert result.returncode == 0, result.stderr
     seed = json.loads(seed_path.read_text(encoding="utf-8"))
     assert seed["bidirectional"] is True
@@ -480,7 +480,7 @@ def test_isolated_replay_mirror_drift_breaks_bidirectional(tmp_path: Path) -> No
     assert drift["union"] != seed["union"]
 
     regen_path = tmp_path / "regen.json"
-    result = cli("--accepted-ref", snapshot, "--main-ref", "published-results", "--output", str(regen_path))
+    result = cli("--accepted-ref", snapshot, "--main-ref", "accepted-snapshot", "--output", str(regen_path))
     assert result.returncode == 0, result.stderr
     regen = json.loads(regen_path.read_text(encoding="utf-8"))
     assert regen["union"] == seed["union"]

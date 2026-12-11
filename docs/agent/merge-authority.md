@@ -391,7 +391,9 @@ make worktree-finish WORKTREE_PATH=<worktree> EXPECTED_HEAD_OID=<that oid> APPLY
 - It deletes only a clean, attached, unlocked, registered worktree that
   `make worktree-create` set up and that is not bound to an external
   controller. The branch needs a merged pull request into `develop`,
-  `release` or `published-results` whose merge-time head is the expected OID
+  `release`, a release line, or the retired `published-results` archive
+  (pull requests merged before its retirement) whose merge-time head is the
+  expected OID
   (or whose later commits are all integrated) and whose merge commit is in the
   base branch. Anything else is refused with a hold reason, and `APPLY=1` then
   exits without changing anything.

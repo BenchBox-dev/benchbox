@@ -24,7 +24,6 @@ upper PR is a draft on its parent's branch. Stacking is allowed narrowly:
 | Base | When |
 | --- | --- |
 | `develop` | Normal development PRs |
-| `published-results` | Published-results lane only |
 
 The only other allowed base is the parent branch of a draft PR in a stack. A
 ready PR on any other base, including a sibling feature branch, is out of
@@ -47,8 +46,6 @@ on:
     branches: [develop]
 ```
 
-Other workflows listed `published-results` instead.
-
 A PR against `fix/parent` triggered **no** required checks. Its page looked
 calm (an empty check list), not broken. The change reached `develop` only
 when the parent merged, never validated on its own and attributed to the
@@ -67,7 +64,7 @@ base branch, before any PR code is checked out. `ci-paths` runs on every
 `tooling` units all require it to succeed, so a bad base turns all five unit
 checks red. It always reports:
 
-- Base is `develop` / `published-results`: pass in seconds; the
+- Base is `develop`: pass in seconds; the
   normal CI lanes apply.
 - Any other base, draft PR: pass; the PR cannot be armed until it is
   retargeted at `develop`.
@@ -84,10 +81,6 @@ against a non-integration base, all five units are red by
 design. This is expected, not a separate defect.
 
 Unit pins live in `tests/unit/workflows/test_stacked_pr_base_guard.py`.
-
-`published-results` carries only its own workflow, so the guard does not run
-there. Porting it is a manual maintainer step (see
-`docs/internal/results-phase-2-runbook.md`).
 
 ## After a parent merges
 
@@ -136,7 +129,7 @@ conflicts, or a filter bug, from an empty or partial check list alone.
 ## Agent checklist
 
 - `make pr-open` is the only way to create a PR. Without `PARENT` it targets
-  `develop`, unless the change is explicitly for `published-results`.
+  `develop`.
   Parent-based drafts follow the exception below.
 - Set `PARENT` only for a draft in your own stack (at most 3 deep). Never arm
   it before it is retargeted at `develop`.
