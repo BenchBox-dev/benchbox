@@ -1,7 +1,7 @@
 ---
 name: todo
 description: Use when the user asks to "ideate on an idea", "refine an idea", "brainstorm", "write a spec", "create a specification", "create a TODO", "show TODO items", "manage TODOs", "prioritize TODOs", "top N most important todos", "rank the backlog", "what should we work on", "what should I work on", "implement a TODO", "implement a batch of TODOs", "complete a TODO", "finish an item", "release my claim", "why did finish fail", "cleanup TODOs", "review TODO quality", "claim a TODO", "what's ready" / "ready queue", "block"/"unblock a TODO", "create TODOs from a spec", "create a batch handoff", or "close out a reviewed batch". Covers the lifecycle from idea to specification, implementation, and completion.
-version: 4.2.0
+version: 4.3.0
 tools: Bash, Read, Edit, Write, Task
 ---
 
@@ -105,6 +105,9 @@ that name. Requires tractable 1.0.0 or later.
 | `E_STATE` | Malformed state or rejected request. As a `gate` from `get_instructions`, the server is bound to another project's store. | Read the message; report it if you cannot fix the request. For the `expect_store` gate, stop and write nothing. |
 | `E_SCHEMA` | State format newer than this package. On a batch call: store below schema 4 (register with the cutover first) or a legacy receipt; see `references/batch.md`. | Stop; a human upgrades the package. For a batch call, follow `references/batch.md` (Register and dispatch). |
 | `E_OPEN_DEFERRALS` | `finish` refused: the task has open deferrals. | Promote or dismiss each blocking deferral named in the response, then retry `finish`. |
+| `E_OPEN_QUESTIONS` | `finish` refused (tractable 1.4.0+): the task has unanswered questions. | Get the owner's answer, record it with `record_decision(answers=<id>, source=...)`, then retry `finish`. |
+| `E_ITEM_TOO_LARGE` | Write exceeds 8 KiB writable or 16 KiB detail cap (tractable 1.4.0+). | Move long material to a linked document and keep a concise summary on the item. |
+| `E_SECRET` | Newly supplied text matches a credential pattern (tractable 1.4.0+). | Remove the credential and refer to where it is stored; keep secrets, raw logs, and host config off the state branch. |
 | `E_FINAL_EVIDENCE` | Prepared member lacks current final-tree proof; a named acceptance identifies a missing binding. | Start a new final-verification invocation: every member's receipt command and the combined checks on the clean final head. Re-take the member and retry `finish` with that complete bound evidence after actual merge. |
 
 The server's `get_instructions` text lists the other codes. Lost outcomes
@@ -120,11 +123,25 @@ The server's `get_instructions` text lists the other codes. Lost outcomes
 inferred from `needs`, attached only after `register_batch`). An ordinary task
 closes with `take` + `finish`.
 
-`update_item` moves status only between `open` and `blocked`; closing goes
-through `finish`. Add progress notes with `context_append` so concurrent notes
-are not lost. Dropping a task is the owner's decision: report it, and once they
-decide, call `drop` with their decision and any successor as `reason` (no
-separate note).
+`update_item` moves status only between `open` and `blocked`; in tractable
+1.4.0+, moving to `blocked` requires a non-empty `reason` (stored as
+`blocked_reason`, cleared on unblock), `take` refuses a blocked task unless
+`override_blocked=true` (which takes it and clears `blocked_reason`), and
+`acceptance_met` records zero-based indexes of met `acceptance` criteria so
+`show_item` reports `next_step` (the first unmet criterion). Closing goes
+through `finish` with `closing_note` summarizing what closed the task (stored
+in the same commit in tractable 1.3.1+, replacing a separate `context_append`).
+Add in-progress notes with `context_append` so concurrent notes are not lost.
+Dropping a task is the owner's decision: report it, and once they decide, call
+`drop` with their decision and any successor as `reason` (no separate note).
+
+In tractable 1.4.0+, `record_decision` appends permanent owner decisions
+(`kind="decision"`, requiring a `source` naming when and where the owner
+decided — never invent one) or open questions (`kind="question"`, resolved by a
+later decision with `answers=<id>`). It needs no claim and is refused on closed
+tasks. Item text may live on a public state branch: keep writable content under
+8 KiB (16 KiB detail cap) by linking documents for long material, and never
+write credentials, raw logs, or host configuration.
 
 On a prepared member, `update_item` keeps the receipt only for a `context`
 edit (including `context_append`); any other field change (`description`,
@@ -147,7 +164,7 @@ arguments, and refuses it together with a non-empty `not_before`. Use
 `blocked` for work stalled on something with no known end.
 
 `list_items(ready_only=true)` returns only claimable tasks: `open`, unclaimed,
-not held by a future `not_before`, dependencies all `done`, except that an explicitly registered same-batch
+not held by a future `not_before`, no open questions (tractable 1.4.0+), and dependencies all `done`, except that an explicitly registered same-batch
 implementation edge may consume a valid prepared receipt whose accepted head is
 present at the registered integration head and whose base, scope, owner epoch,
 repository, and member identity all match. Readiness and unlock
@@ -162,9 +179,10 @@ the evidence it binds, invalidates affected prepared evidence transitively.
 | See what is ready | `list_items(ready_only=true)` |
 | Inspect one item | `show_item` |
 | List or search items | `list_items` with `status`/`priority`/`text` |
-| Create or amend work | `create_item`, `update_item` |
-| Claim, extend, close, hand back, drop | `take`, `renew`, `finish`, `release`, `drop` (`drop` needs `reason`) |
+| Create or amend work | `create_item`, `update_item` (blocking needs `reason` and `acceptance_met` tracks criteria in 1.4.0+) |
+| Claim, extend, close, hand back, drop | `take` (`override_blocked=true` for blocked items in 1.4.0+), `renew`, `finish` (pass `closing_note`), `release`, `drop` (`drop` needs `reason`) |
 | Take over a dead session's live claim | `takeover` |
+| Record an owner decision or open question (1.4.0+) | `record_decision` (`source` required for decisions; `answers=<id>` resolves a question; `finish` refuses with `E_OPEN_QUESTIONS` while questions stay open) |
 | Defer work, then resolve the deferral | `defer`, `list_deferrals`, `promote_deferral`, `dismiss_deferral` (`finish` refuses with `E_OPEN_DEFERRALS` until every open deferral on the task is promoted or dismissed) |
 | Read a batch | `show_batch`: heads, owner and `owner_epoch`, final PR, member status, receipts, log. It never serves the owner generation, so the leader keeps it in its ledger. Scripts and CI read the same data with `tractable batch show <batch_id>`. |
 | Record a head change | `advance_batch_head`, owner-only; see `references/batch.md` |
@@ -198,5 +216,6 @@ human the exact command:
 - `tractable migrate --from-export <file> --backup-dir <dir> [--dry-run]` — migrate a legacy v2 export onto a freshly bootstrapped branch. Dry-run first; a real run requires `--backup-dir`.
 - `tractable recover --op-id <id>` / `--restore-rev <sha>` / `--limit N` — reconcile, restore, or show history.
 - `tractable list` / `tractable show <id>` / `tractable batch show <batch_id>` — read-only inspection for humans and CI.
+- `tractable cache sync [--maintain]` — authoritatively resync the local store tip with the remote after an intentional remote rewind (tractable 1.4.0+).
 
 Details: `references/recovery.md` and `references/bootstrap.md`.

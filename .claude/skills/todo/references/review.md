@@ -20,8 +20,13 @@ implementation. Read the item with `show_item(id=...)`, then apply **L2** of
 
 ### 4. Readiness
 - Is it listed by `list_items(ready_only=true)`? If not, is the reason (claim,
-  unmet need, `not_before` hold, batch reservation) intended?
-- If `blocked`, is the reason recorded in the description or context?
+  unmet need, `not_before` hold, open questions in tractable 1.4.0+, batch
+  reservation) intended?
+- If `blocked`, is a clear `blocked_reason` recorded (required in tractable
+  1.4.0+; otherwise in the description or context)?
+- Does writable text stay well under the 8 KiB cap (16 KiB detail cap in
+  tractable 1.4.0+) with long specs linked instead of inlined, and zero
+  credentials?
 
 Report gaps concretely; fix them with `update_item` when authorized.
 
