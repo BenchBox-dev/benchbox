@@ -58435,6 +58435,13 @@
       "status": "done",
       "title": "Owner decision: ratify or revert the astro 7.3.5 to 7.4.12 bump on the site"
     },
+    "site-astro-check-fails-on-read-model-24-worktree-20261210": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Investigate why astro check fails in the website on a read-model-24 worktree"
+    },
     "site-browser-acceptance-ci-20261017": {
       "claim": null,
       "needs": [],

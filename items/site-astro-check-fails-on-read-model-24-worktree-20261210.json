@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "npm run check output recorded for a clean main checkout and for the read-model-24 state",
+    "Cause identified and either fixed in a PR (npm run check passes) or closed with the reason",
+    "No existing site item covers astro check failures (searched 2026-12-10)"
+  ],
+  "context": "Filed 2026-12-10. May be pre-existing.",
+  "description": "## Problem\nnpm run check failed at the website astro check step on a read-model-24 worktree during core/site work on the resource-settings flag (site #338). Site CI passed on the PR, so the failure may be environment-local or pre-existing. It was not investigated and the error text was not recorded.\n\n## Decision gates\n- If it reproduces on a clean main checkout: fix the cause in a PR. If it reproduces only in that worktree: record the cause (for example stale generated types or dependencies) and close with a note. If it does not reproduce: close as not reproducible.\n\n## Verification\nRun npm run check on a clean main checkout and on the read-model-24 state; record both outputs here.\n\n## Guardrails\nNo secrets; no review, lock or ruleset overrides; one PR per change; hosted review SHIP before merge; never edit stored bundles.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfb5d443198c383954886ea0",
+      "at": "2026-12-11T13:57:44Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "15fa6c1ee68d44e89cd890e34454081b",
+      "session_id": "c980f905a9254d5b96ed2597dd326bdd"
+    }
+  ]
+}
