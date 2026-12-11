@@ -313,11 +313,24 @@ def test_cli_allows_an_added_bundle_with_its_manifest(tmp_path, monkeypatch) -> 
     bundles = tmp_path / "results-data" / "bundles"
     bundles.mkdir(parents=True)
     (bundles / "run.json").write_text("{}")
+    (bundles / "run.manifest.json").write_text("{}")
+
+    added = _write_changed_paths(tmp_path, ["results-data/bundles/run.json", "results-data/bundles/run.manifest.json"])
+
+    assert main(["--added-corpus-paths", added]) == 0
+
+
+def test_cli_refuses_an_added_bundle_whose_manifest_name_differs_in_case(tmp_path, monkeypatch, capsys) -> None:
+    monkeypatch.chdir(tmp_path)
+    bundles = tmp_path / "results-data" / "bundles"
+    bundles.mkdir(parents=True)
+    (bundles / "run.json").write_text("{}")
     (bundles / "run.MANIFEST.json").write_text("{}")
 
     added = _write_changed_paths(tmp_path, ["results-data/bundles/run.json", "results-data/bundles/run.MANIFEST.json"])
 
-    assert main(["--added-corpus-paths", added]) == 0
+    assert main(["--added-corpus-paths", added]) == 1
+    assert "results-data/bundles/run.json: a newly added bundle requires" in capsys.readouterr().out
 
 
 def test_cli_does_not_require_a_manifest_for_a_modified_existing_bundle(tmp_path, monkeypatch) -> None:

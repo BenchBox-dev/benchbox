@@ -243,11 +243,11 @@ def deleted_bundle_companion_rejections(deleted_paths, corpus_paths) -> list[str
 
 
 def added_bundle_manifest_rejections(added_paths, corpus_paths) -> list[str]:
-    present = {path.lower() for path in corpus_paths}
+    present = set(corpus_paths)
     return [
         f"{added}: a newly added bundle requires its same-stem {added[: -len('.json')]}{MANIFEST_SUFFIX}"
         for added in added_paths
-        if _is_primary_bundle_path(added) and f"{added[: -len('.json')]}{MANIFEST_SUFFIX}".lower() not in present
+        if _is_primary_bundle_path(added) and f"{added[: -len('.json')]}{MANIFEST_SUFFIX}" not in present
     ]
 
 
