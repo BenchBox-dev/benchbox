@@ -42,6 +42,7 @@ def _small_spec(qualification_sha: str = "") -> PolarsMatrixSpec:
 
 
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
+BOUND_PINS = {**PINS, "benchbox_commit": COMMIT}
 
 
 def _bound_spec() -> PolarsMatrixSpec:
@@ -114,6 +115,7 @@ def _write_manifest(
     records: list[dict[str, Any]],
     name: str = "m",
     qualification: dict[str, Any] | None = None,
+    pins: dict[str, Any] = PINS,
 ) -> Path:
     manifest = {
         "spec": spec.snapshot(),
@@ -121,7 +123,7 @@ def _write_manifest(
         "complete": True,
         "workload_seed": None,
         "shuffle_seed": 7,
-        "pins": PINS,
+        "pins": pins,
         "records": records,
     }
     path = tmp_path / f"{name}.json"
@@ -1042,7 +1044,7 @@ def test_the_analyzer_writes_the_second_study_under_its_own_names(tmp_path: Path
         encoding="utf-8",
     )
     recorded = {"sha256": hashlib.sha256(qualification.read_bytes()).hexdigest(), "benchbox_commit": COMMIT}
-    manifest = _write_manifest(tmp_path, POLARS_22, records, qualification=recorded)
+    manifest = _write_manifest(tmp_path, POLARS_22, records, qualification=recorded, pins=BOUND_PINS)
     out = tmp_path / "out"
 
     assert (
@@ -1171,7 +1173,11 @@ def _bound_analysis(tmp_path: Path, recorded: dict[str, Any] | None) -> dict[str
     spec = _bound_spec()
     digest = hashlib.sha256(qualification_path.read_bytes()).hexdigest()
     manifest = _write_manifest(
-        tmp_path, spec, _full_records(TIMINGS), qualification=recorded or {"sha256": digest, "benchbox_commit": COMMIT}
+        tmp_path,
+        spec,
+        _full_records(TIMINGS),
+        qualification=recorded or {"sha256": digest, "benchbox_commit": COMMIT},
+        pins=BOUND_PINS,
     )
     return analyzer.analyze(spec, [manifest], qualification_path)
 
@@ -1233,3 +1239,23 @@ def test_a_matrix_without_elevated_pressure_has_no_pressure_section(tmp_path: Pa
     result = _analyze(tmp_path, records)
 
     assert "started_at_elevated_pressure" not in result
+
+
+def test_the_analyzer_rejects_a_manifest_that_ran_at_another_commit_than_the_qualification(tmp_path: Path) -> None:
+    qualification_path = _qualification(tmp_path, commit=COMMIT)
+    spec = _bound_spec()
+    recorded = {"sha256": hashlib.sha256(qualification_path.read_bytes()).hexdigest(), "benchbox_commit": COMMIT}
+    manifest = _write_manifest(tmp_path, spec, _full_records(TIMINGS), qualification=recorded)
+
+    with pytest.raises(ValueError, match="ran at a commit other than"):
+        analyzer.analyze(spec, [manifest], qualification_path)
+
+
+def test_the_analyzer_rejects_a_qualification_file_without_a_commit(tmp_path: Path) -> None:
+    qualification_path = _qualification(tmp_path)
+    spec = _bound_spec()
+    recorded = {"sha256": hashlib.sha256(qualification_path.read_bytes()).hexdigest(), "benchbox_commit": None}
+    manifest = _write_manifest(tmp_path, spec, _full_records(TIMINGS), qualification=recorded)
+
+    with pytest.raises(ValueError, match="qualification commit differs"):
+        analyzer.analyze(spec, [manifest], qualification_path)

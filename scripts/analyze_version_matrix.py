@@ -295,8 +295,11 @@ def _check_recorded_qualification(path: Path, manifest: dict[str, Any], qualific
             f"qualification file hash {qualification['sha256']} differs from the hash {recorded.get('sha256')} "
             f"recorded in {path}"
         )
-    if recorded.get("benchbox_commit") != qualification["benchbox_commit"]:
+    commit = qualification["benchbox_commit"]
+    if commit is None or recorded.get("benchbox_commit") != commit:
         raise ValueError(f"qualification commit differs from the commit recorded in {path}")
+    if manifest.get("pins", {}).get("benchbox_commit") != commit:
+        raise ValueError(f"{path} ran at a commit other than the qualification commit {commit}")
 
 
 def load_manifests(
