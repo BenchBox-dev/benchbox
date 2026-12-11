@@ -59,6 +59,8 @@ def test_the_maps_change_the_configuration_hash():
         {"clickhouse_settings": {"aggregate_functions_null_for_empty": 1}},
         {"clickhouse_settings": {"count_distinct_implementation": "uniq"}},
         {"clickhouse_settings": {"max_thread": 4}},
+        {"clickhouse_settings": {"Max_Threads": 4, "max_threads": 8}},
+        {"clickhouse_settings": {"MAX_BYTES_BEFORE_EXTERNAL_SORT": 1024}},
         {"clickhouse_query_settings": {"tpch": {"6": {"prefer_column_name_to_alias": 1}}}},
         {"clickhouse_settings": {"mutations_sync": 0}},
         {"clickhouse_settings": {"group_by_use_nulls": 1}},

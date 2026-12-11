@@ -967,7 +967,7 @@ def _canonicalize_clickhouse_settings(raw: Any, label: str) -> dict[str, str | i
                 f"Invalid '{label}' map: '{name}' is part of the run budget; set it with "
                 f"--platform-option {lowered}=VALUE instead"
             )
-        if lowered not in CLICKHOUSE_PERFORMANCE_SETTINGS:
+        if name not in CLICKHOUSE_PERFORMANCE_SETTINGS:
             suggestions = difflib.get_close_matches(lowered, sorted(CLICKHOUSE_PERFORMANCE_SETTINGS), n=1)
             hint = f"; did you mean '{suggestions[0]}'?" if suggestions else ""
             raise ValueError(
