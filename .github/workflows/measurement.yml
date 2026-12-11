@@ -13,6 +13,7 @@ on:
           - clickhouse-tpcds-sf1
           - clickhouse-tpch-q21
           - clickhouse-defaults
+          - clickhouse-chdb-defaults
           - starrocks-tpch-sf1
           - starrocks-ssb-sf1
       seed:
@@ -192,9 +193,15 @@ jobs:
             --out "$OUT/tpch" 2>&1 | tee "$OUT/tpch.log" || true
           uv run -- python -m scripts.tuning_evidence.capture "$OUT/tpch/harness.json" --query 21 \
             --candidates default --commit "$(git rev-parse HEAD)" --out "$OUT/tpch-capture-q21" 2>&1 | tee "$OUT/tpch-capture.log" || true
-          uv run -- python -m scripts.tuning_evidence run --platform clickhouse-local \
-            --benchmark tpchavoc --data-dir "$DATA/tpchavoc_sf1" --queries 5_v8 $arms $common \
-            --out "$OUT/tpchavoc-chdb" 2>&1 | tee "$OUT/tpchavoc-chdb.log" || true
+
+      - name: Run the TPC-Havoc 5_v8 cell on clickhouse-local
+        if: ${{ inputs.cell == 'clickhouse-chdb-defaults' }}
+        run: |
+          export BENCHBOX_RESULTS_DIR="$OUT/results"
+          uv run -- python -c 'import resource, subprocess, sys; subprocess.call(sys.argv[1:]); print("max_rss_kib", resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss)' \
+            benchbox run --platform clickhouse-local \
+            --benchmark tpchavoc --scale 1 --phases generate,load,power --queries 5_v8 --tuning notuning \
+            --seed "$SEED" --non-interactive --output "$DATA/tpchavoc_sf1" 2>&1 | tee "$OUT/tpchavoc-chdb.log" || true
           uv run -- python -c 'import chdb; print(chdb.__version__)' | tee "$OUT/env/chdb-version.txt"
 
       - name: Start StarRocks under the compose memory limit
