@@ -56071,12 +56071,7 @@
       "title": "Retire the oracle-review notification workflow once the verdict's gate dispatch has proved reliable"
     },
     "retire-published-results-mirror-and-freeze-20261124": {
-      "claim": {
-        "expires_at": "2026-12-12T01:41:14Z",
-        "generation": "d27dd7cf1b7b4e5d90fe0b1eeae37b74",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:d9c386da8029fefd5d80b0fd"
-      },
+      "claim": null,
       "needs": [
         "submit-cli-target-develop-20261124",
         "site-docs-corpus-target-develop-20261124",
@@ -56084,7 +56079,7 @@
         "validate-submission-published-results-copy-never-runs-20261205"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Retire published-results mirror, drift checks and legacy intake trigger"
     },
     "retire-sqlglot-duckdb-all-workaround": {
