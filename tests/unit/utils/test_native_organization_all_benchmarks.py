@@ -457,7 +457,8 @@ def test_reading_no_organization_does_not_load_the_data_organization_package(mon
     from benchbox.utils.native_datagen import DATA_ORGANIZATION_ENV
 
     monkeypatch.delenv(DATA_ORGANIZATION_ENV, raising=False)
-    monkeypatch.setitem(sys.modules, "benchbox.core.data_organization", None)
+    for name in ("benchbox.core.data_organization", "benchbox.core.data_organization.config"):
+        monkeypatch.setitem(sys.modules, name, None)
     kwargs = {"scale_factor": 1}
 
     assert pop_data_organization_config(kwargs, __name__) is None
