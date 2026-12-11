@@ -1,15 +1,9 @@
 # results-data/
 
-This directory contains canonical schema-v2 BenchBox result bundles. Its role
-depends on the branch:
-
-- On `develop`, it is the curated maintainer seed and release-preview source
-  used by the static Results Explorer build.
-- On `published-results`, it is the complete accepted Phase 2 archive,
-  including direct operator and community submissions.
-
-Published-only archive bundles are expected. They do not appear in the static
-Explorer until a separate reviewed promotion adds them to `develop`.
+This directory contains canonical schema-v2 BenchBox result bundles. On
+`develop`, it is the accepted results archive, including maintainer seed runs
+and community submissions, and the source of the static Results Explorer
+build. The `published-results` branch is a read-only historical archive.
 
 ## Directory Structure
 
@@ -159,11 +153,9 @@ The full maintained guide is published at
 ### Maintainer archive path (not community)
 
 Community add PRs above are the supported submission path. Separately,
-maintainers handling seed or curated archive changes must follow the
-[published-results deletion and mirror procedure](https://github.com/BenchBox-dev/BenchBox/blob/develop/docs/internal/results-phase-2-runbook.md#public-deletion--privacy-takedown-intentional-path-removal):
-hand-opened *maintainer* PRs against `published-results` are deletion-only;
-maintainer and seed additions go through the `auto/results-mirror-*` sync,
-not a hand-opened add PR.
+maintainers handling seed or curated archive changes follow the
+[deletion procedure](https://github.com/BenchBox-dev/BenchBox/blob/develop/docs/internal/results-phase-2-runbook.md#public-deletion--privacy-takedown-intentional-path-removal);
+maintainer and seed additions reach `develop` through reviewed PRs.
 
 ### Maintainer ingestion of local runs (internal)
 

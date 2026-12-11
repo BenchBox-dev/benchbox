@@ -690,8 +690,8 @@ def test_ledger_seed_is_recut_and_gated_after_corpus_validation() -> None:
     gates = names.index("Run the publication gate suites")
     check = names.index("Check for new corpus changes")
     assert validate < recut < gates < check
-    assert "git fetch --no-tags origin published-results:refs/remotes/origin/published-results" in steps[names[recut]]
-    assert "scripts/publication/create_ledger_seed.py --accepted-ref origin/published-results" in steps[names[recut]]
+    assert "git fetch --no-tags origin develop:refs/remotes/origin/develop" in steps[names[recut]]
+    assert "scripts/publication/create_ledger_seed.py --accepted-ref origin/develop" in steps[names[recut]]
     assert steps[names[gates]].strip() == "make ledger-seed-gates"
 
 
@@ -708,12 +708,12 @@ def test_ledger_seed_gate_target_runs_the_publication_suites() -> None:
     assert re.search(r"^ledger-seed-recut:\n(?:\t.*\n)*\t\$\(MAKE\) ledger-seed-gates$", makefile, re.MULTILINE)
 
 
-def test_seed_pr_body_says_the_mirror_merges_itself_then_recuts() -> None:
+def test_seed_pr_body_recuts_against_develop_after_merge() -> None:
     body = " ".join(_create_pr_steps()["Open pull request"].split())
 
-    assert "merges its own mirror PR" in body
-    assert "The owner merges that mirror PR" not in body
-    assert "make ledger-seed-recut" in body
+    assert "re-cut against the current `develop` tip" in body
+    assert "published-results" not in body
+    assert "After this PR merges into `develop`, run `make ledger-seed-recut`" in body
 
 
 def _local_run_payload() -> dict[str, Any]:

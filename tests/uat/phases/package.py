@@ -11,7 +11,7 @@ from tests.uat.config import VALID_TERMINAL_STATES, UATConfig
 from tests.uat.phases import PhaseResult
 from tests.uat.runner import SubmitTerminalState, classify_for_submit
 
-PR_STUB_TERMINAL_STATES: frozenset[str] = frozenset({"draft-pr", "merged-to-published-results"})
+PR_STUB_TERMINAL_STATES: frozenset[str] = frozenset({"draft-pr", "merged-to-develop"})
 
 
 @dataclass(frozen=True)
@@ -55,7 +55,7 @@ def _build_submit_argv(
     submissions_dir: Path,
     service: str | None,
 ) -> list[str]:
-    if state in ("local-stage", "draft-pr", "merged-to-published-results"):
+    if state in ("local-stage", "draft-pr", "merged-to-develop"):
         return ["benchbox", "publish", "run", str(result_path), "--target", str(submissions_dir)]
     if state == "cloud-uploaded":
         assert service is not None
@@ -95,7 +95,7 @@ def run_package(
         warn(
             f"[package] WARNING: submit_terminal_state={state!r} is a stub — "
             "this run will produce a local stage at "
-            f"{submissions_dir}; PR-opening to published-results is not yet "
+            f"{submissions_dir}; PR-opening to develop is not yet "
             "implemented. See _project/specs/uat-framework.md."
         )
     submissions_dir.mkdir(parents=True, exist_ok=True)

@@ -41,8 +41,8 @@ jobs:
           parent=$(git rev-parse "$HEAD_SHA^")
           test "$(git rev-list --parents -n1 "$HEAD_SHA")" = "$HEAD_SHA $parent"
           test "$(git merge-base "$HEAD_SHA" "$BASE_SHA")" = "$parent"
-          git fetch --no-tags origin refs/heads/published-results:refs/remotes/origin/published-results
-          accepted=$(git rev-parse --verify 'origin/published-results^{commit}')
+          git fetch --no-tags origin refs/heads/develop:refs/remotes/origin/develop
+          accepted=$(git rev-parse --verify 'origin/develop^{commit}')
           id=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/seed-corpus.yml/runs" \
             -f head_sha="$parent" -f branch=develop -f event=schedule --paginate --slurp \
             | jq -er --argjson n "$number" '[.[].workflow_runs[] | select(.run_number == $n)] | select(length == 1) | .[0].id')

@@ -557,27 +557,12 @@ jobs:
       - name: Install dependencies
         run: uv sync --group dev
 
-      - name: Fetch published-results
-        run: git fetch --no-tags --depth=1 origin published-results:refs/remotes/origin/published-results
-
-      - name: Corpus drift (develop vs published-results, directional)
-        if: ${{ !cancelled() }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          git fetch --no-tags --shallow-since="72 hours ago" origin develop \
-            && git fetch --no-tags --deepen=1 origin develop \
-            || echo "::warning::Could not deepen develop history; mirror grace fails closed for stale paths."
-          python3 scripts/corpus_drift.py --profile nightly --repository "${GITHUB_REPOSITORY}"
-
-      - name: Corpus privacy scan (published-results tip)
+      - name: Corpus privacy scan (develop results-data)
         if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
-          PUB=origin/published-results
-          if ! git cat-file -e "${PUB}:results-data/bundles" 2>/dev/null; then
-            echo "::error::published-results has no results-data/bundles tree"
+          if [ ! -d results-data/bundles ]; then
+            echo "::error::develop has no results-data/bundles tree"
             exit 2
           fi
 
@@ -585,28 +570,22 @@ jobs:
           from __future__ import annotations
 
           import json
-          import subprocess
           import sys
+          from pathlib import Path
 
           from benchbox.core.results.anonymization import find_public_path_leaks
 
-          pub = "origin/published-results"
-          listed = subprocess.check_output(
-              ["git", "ls-tree", "-r", "--name-only", pub, "results-data/"],
-              text=True,
-          )
-          json_paths = [p for p in listed.splitlines() if p.endswith(".json")]
+          json_paths = sorted(Path("results-data").rglob("*.json"))
           if not json_paths:
-              print("::error::published-results results-data/ has no JSON files to scan", file=sys.stderr)
+              print("::error::develop results-data/ has no JSON files to scan", file=sys.stderr)
               sys.exit(2)
 
           offenders: list[str] = []
           unreadable: list[str] = []
           for path in json_paths:
               try:
-                  raw = subprocess.check_output(["git", "show", f"{pub}:{path}"])
-                  payload = json.loads(raw)
-              except (subprocess.CalledProcessError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+                  payload = json.loads(path.read_bytes())
+              except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
                   unreadable.append(f"{path}: {type(exc).__name__}")
                   continue
               leaks = find_public_path_leaks(payload)
@@ -614,14 +593,14 @@ jobs:
                   offenders.append(f"{path}: {', '.join(sorted(set(leaks))[:5])}")
 
           if unreadable:
-              print(f"::error::{len(unreadable)} published corpus file(s) could not be parsed (failing closed):", file=sys.stderr)
+              print(f"::error::{len(unreadable)} corpus file(s) could not be parsed (failing closed):", file=sys.stderr)
               print("\n".join(unreadable[:20]), file=sys.stderr)
               sys.exit(1)
           if offenders:
-              print(f"::error::{len(offenders)} published corpus file(s) expose private paths:", file=sys.stderr)
+              print(f"::error::{len(offenders)} corpus file(s) expose private paths:", file=sys.stderr)
               print("\n".join(offenders[:20]), file=sys.stderr)
               sys.exit(1)
-          print(f"Privacy scan clean: {len(json_paths)} published JSON surface(s), 0 path leaks.")
+          print(f"Privacy scan clean: {len(json_paths)} corpus JSON surface(s), 0 path leaks.")
           PY
 
       - name: Pricing data drift (re-pull vendor APIs)
