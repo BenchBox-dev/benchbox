@@ -4,7 +4,7 @@
     "Existing seed and benchmark clients no longer depend on Python by accident. Re-run an exact reference-backed SSB smoke with native compressed data. Required CI and hosted review pass and the scoped PR merges.",
     "Do not conflate restoring request-local fallback with adding full native subset/compression support. Exercise requested subset only, correct provider-specific validation after subsequent full generation, and explicit seed-client settings."
   ],
-  "context": "Implementation reuse ladder: the library exposes generate_table(benchmark, table, scale_factor, ...) as an Arrow stream, but its write_tables Python API only writes the full benchmark. Start by proving the existing bounded per-table stream and BenchBox encoding produce the same decoded values, framing, and observed identity as the full native writer for supported SSB data types. Do not generate all tables and discard the rest. If a second writer would diverge or miss budgets, request the smallest selector on the existing Rust writer in the Datagen tracker and pin its reviewed release before removing Python.",
+  "context": "Implementation reuse ladder: the library exposes generate_table(benchmark, table, scale_factor, ...) as an Arrow stream, but its write_tables Python API only writes the full benchmark. Start by proving the existing bounded per-table stream and BenchBox encoding produce the same decoded values, framing, and observed identity as the full native writer for supported SSB data types. Do not generate all tables and discard the rest. If a second writer would diverge or miss budgets, request the smallest selector on the existing Rust writer in the Datagen tracker and pin its reviewed release before removing Python.\n\nOWNER DECISIONS 2026-12-11 (blocking dialog): (1) \"implement_now_release_041\": implement the library changes now in benchbox-datagen worktrees as a 0.4.1 or 0.5.0 release, each through hosted review: TSBS start_time, Vector Search dimensions above 65,536, a table selector on write_tables, the compressed-text writer, the OBT worker-memory cap and a clean error for TPC-DS scales the generator cannot produce; file them in the library tracker once the owner bootstraps it. (2) \"extend_bb_postprocess\": extend the BenchBox-side data-organization post-processing to SSB, TPC-H Skew, H2ODB, Vector Search and the five synthetics in its own PR, with byte-level tests on delimited and Parquet output. Inventory 2026-12-11 against 0.4.0: skew presets and custom configuration, and TSBS num_hosts, duration_days and interval_seconds, are supported by 0.4.0 (BenchBox PRs A and B under way, gated on a search for published legacy results using them); TSBS start_time, dimensions above 65,536, partial table selection and compression need the library release; data organization is BenchBox-side.",
   "description": "SSB still routes explicit compression to Python, including seed-corpus zstd, and default table subsets fall back to Python. Retiring the legacy generator with those reachable paths intact would remove capabilities or misrepresent provenance. Reuse the BenchBox codecs and supported native table selection; if a Rust library change is necessary, track it in Datagen and retain Python until a released wheel proves the replacement. Decision gate: do not change default or delete the Python path if any supported table selection, format, compressed load or provenance cannot be preserved. Use a linked BenchBox worktree and agent-write-preflight. Use the shared heavy-work lock with admission, disk reserve and quiet-host requirements. Never waive CI, hosted review, correctness, or memory policy. Bind evidence to exact heads and released-wheel hashes; no user data removal or unapproved cloud spend.",
   "links": [
     "benchbox/core/ssb/generator.py",
@@ -34,6 +34,14 @@
       "op": "update",
       "op_id": "7886dc8b514f415d81c342d6307220e3",
       "session_id": "86fcbb425b8c4f6c9bc188ccdd13cf07"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:25d85bc239784184333ca953",
+      "at": "2026-12-11T02:27:04Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c9d09ea4a0504d31b6108e3e4e0ff7e6",
+      "session_id": "bd5556d797f14f48a27abd9f0d537a7b"
     }
   ]
 }
