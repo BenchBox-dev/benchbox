@@ -1,4 +1,5 @@
 {
+  "closing_note": "Fixed by PR #4988, merge ca75429346f5fe74febdcc6a6b578635c5c1ba30. Cause: TPC-DI records ETL steps (TDI_HISTORICAL, TDI_INCREMENTAL_1/2), not plannable queries, so --capture-plans produced no plans or diagnostics, and intake refuses every non-official cell without a plans companion. The workflow now marks the tpcdi cell capture_plans: false and omits the flag; the verifier exempts only official cells and matrix-declared uncaptured cells, and now reads the capture request from execution.capture_plans (the config.capture_plans guard never fired). Proof: dispatch run 48803716489 opened PR #4992; Verify seed intake (run 48805355371) and CI results-data passed; review re-run fired. Verdict text: 'SHIP · no open findings' (reposted/unchanged); #4971 not yet merged, so the widened text is absent. PR #4992 left open, not merged.",
   "context": "Cause: TPC-DI power phase records ETL steps (TDI_HISTORICAL, TDI_INCREMENTAL_1/2), not plannable SQL queries, so --capture-plans yields no plan, no companion and no plan_capture_error. The verifier requires a companion for every non-official cell (scripts/verify_seed_intake.py, added by #4634, extended in #4793), so the tpcdi/duckdb/sf5 cell is always refused; the other non-official cells (tpch, ssb) do capture plans. Fix: matrix key plan_capture: none on the tpcdi cell; the workflow omits --capture-plans for it and the verifier exempts only official cells and cells the matrix declares plan_capture: none.",
   "description": "Seed dispatch 48730979882 (-f benchmark=tpcdi) opened probe PR #4980; Verify seed intake 48735050975 failed with 'capture requested but no plans companion or capture diagnostics were published'.",
   "sessions": [
@@ -17,6 +18,15 @@
       "generation": "6a0384d00e144e9fbca35a818c325bf1",
       "op": "take",
       "op_id": "09e7efe51c7d48229bd106fec92754fd",
+      "session_id": "2360cfc40a2f462f8743669ab42ce36d"
+    },
+    {
+      "actor": "SeedCaptureDiagnostics",
+      "at": "2026-12-11T15:04:00Z",
+      "client": "omp-coding-agent",
+      "generation": "6a0384d00e144e9fbca35a818c325bf1",
+      "op": "finish",
+      "op_id": "86fb6a6e348e4b47b1bf15d5fa9be006",
       "session_id": "2360cfc40a2f462f8743669ab42ce36d"
     }
   ]
