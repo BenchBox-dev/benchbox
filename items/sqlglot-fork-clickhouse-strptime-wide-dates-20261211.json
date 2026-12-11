@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "The fork renders ClickHouse strptime as parseDateTime64 with tests and a chDB equivalence probe for 1800, 1967 and 9999 dates.",
+    "The fork release is published and adopted in BenchBox develop through a merged PR.",
+    "tpcdi-20-platform-clickhouse-local-20261120 renders and loads FinWire on ClickHouse Local without the year-range error."
+  ],
+  "description": "## Problem\nThe fork renders DuckDB strptime(str, fmt) for ClickHouse as parseDateTime(str, fmt). On chDB 26.11 parseDateTime rejects years outside 1970-2106 (\"Value 1967 for year must be in the range [1970, 2106]\"). TPC-DI FinWire Company, Security and Financial records carry 1967-1969 dates and 1800/9999 sentinels, so ClickHouse Local cannot load them. Reproduction: translate_sql_query(\"SELECT CAST(strptime(substring(line,1,8),'%Y%m%d') AS DATE), CAST(strptime(substring(line,1,15),'%Y%m%d-%H%M%S') AS TIMESTAMP) FROM t\", \"clickhouse\", source_dialect=\"duckdb\") emits parseDateTime(...).\n\n## Change (fork PR, release, adoption)\nRender ClickHouse StrToTime as parseDateTime64(str, fmt) (two-argument form), which accepts 1800-01-02 through 9999-12-31 and, cast to Date32 or DateTime64(6), returns exact values (verified by the ClickHouse Local member on chDB 26.11 with session_timezone='UTC'). Then cut the fork release through its normal workflow and adopt the new version in BenchBox develop in one PR (vendored wheel, sqlglot.json, golden re-renders that change).\n\n## Decision gates\n- Owner decision 2026-12-11 (fork_fixes): \"allow-fork-release\": fork PR, release and adoption without asking each time. BenchBox releases remain owner-only.\n- If parseDateTime64 changes meaning for any non-TPC-DI ClickHouse output (precision, timezone, NULL handling) in a way the fork tests or BenchBox golden corpus show, stop and report.\n\n## Verification rubric\nPass: fork unit tests show the exact ClickHouse output for date and timestamp formats; an equivalence probe on chDB 26.11 returns 1800-01-02, 1967-05-04, 9999-12-31 and a timestamp with seconds exactly; fork CI green and merged; release published; BenchBox adoption PR merged with every golden change explained; the ClickHouse Local member renders FinWire without error.\n\n## Guardrails\nFork work only in a linked worktree of /Users/joe/Developer/sqlglot under ~/Developer/worktrees (sqlglot.wt-<slug>); follow the fork's AGENTS.md and CONTRIBUTING.md; never push to main, never retag, never force-push. Identity Joe Harris <joeharris76@gmail.com>, no attribution trailers, no tracker ids or process words in durable text. No stand-in reviews, --no-verify, closing/reopening PRs or lifting holds. BenchBox adoption PR goes through make cloud-handoff and make pr-arm WAIT=120.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f3b81ba96a07287f8c114f4c",
+      "at": "2026-12-11T19:14:46Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "05c8fb180a474f23a9341020288da200",
+      "session_id": "2b78068b513d465a8fea2af957c8aa83"
+    }
+  ]
+}
