@@ -42,6 +42,7 @@ SUBMISSION_MANIFEST = "submission-manifest.json"
 PRODUCERS = ("ci", "manual")
 CI_PRODUCER = "ci"
 UNREAD_RESULT_SOURCES = ("internal", "community")
+STAMPED_VALUES = {"funding": "unspecified", "submitted_by": "maintainer", "manifest_version": "1.0"}
 STAMPED_MANIFEST_KEYS = frozenset(
     {
         "bundle_file",
@@ -137,9 +138,13 @@ def parse_manifest(content: bytes) -> dict[str, Any]:
 
 
 def stamped_only(record: Mapping[str, Any]) -> bool:
-    return set(record) <= STAMPED_MANIFEST_KEYS and recorded_field(record, "result_source") in (
-        None,
-        *UNREAD_RESULT_SOURCES,
+    allowed = STAMPED_MANIFEST_KEYS | (
+        {"known_defects"} if recorded_field(record, "producer") == CI_PRODUCER else set()
+    )
+    return (
+        set(record) <= allowed
+        and recorded_field(record, "result_source") in (None, *UNREAD_RESULT_SOURCES)
+        and all(record.get(key, value) == value for key, value in STAMPED_VALUES.items())
     )
 
 
@@ -351,9 +356,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     if foreign:
         print("\n".join(foreign))
         print(
-            "::error::These manifests carry fields beyond the ones the stager writes, or a result_source other than "
-            "internal or community. Those values change a published result and the review policy leaves them unread; "
-            "such bundles keep the full review."
+            "::error::These manifests carry fields or values beyond what the stager stamps (known_defects is allowed "
+            "only with producer ci), or a result_source other than internal or community. Those values change a "
+            "published result and the review policy leaves them unread; such bundles keep the full review."
         )
         return 1
     orphans = orphan_companions(left_unread, found.fresh, found.moved)

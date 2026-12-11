@@ -579,6 +579,9 @@ def test_an_unread_manifest_may_not_grant_a_trust_label_beyond_internal_or_commu
         {"cpu_attestation": {"attested_by": "maintainer"}},
         {"known_defects": ["reason"]},
         {"vendor_name": "Acme"},
+        {"funding": "vendor-sponsored"},
+        {"submitted_by": "someone"},
+        {"manifest_version": "2.0"},
     ],
 )
 def test_an_unread_manifest_may_not_carry_fields_the_stager_does_not_write(
@@ -588,3 +591,10 @@ def test_an_unread_manifest_may_not_carry_fields_the_stager_does_not_write(
     files = {f"{BUNDLE}.json": '{"run": 1}\n', _sibling(f"{BUNDLE}.json"): manifest}
 
     assert _main_with(tmp_path, monkeypatch, {}, files) == 1
+
+
+def test_known_defects_are_unread_only_on_a_ci_claim_the_verifier_matched() -> None:
+    record = {"result_source": "internal", "known_defects": ["x"]}
+
+    assert guard.stamped_only({**record, "producer": "ci"})
+    assert not guard.stamped_only({**record, "producer": "manual"})
