@@ -68965,10 +68965,15 @@
       "title": "Validate isolated runtime importability before treating as cache hit"
     },
     "validate-submission-companion-check-shell-duplicate-20261211": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-12T23:25:34Z",
+        "generation": "9591b3c9e8ce49ce836d19069f1c9368",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfb5d443198c383954886ea0"
+      },
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "active",
       "title": "Validate Submission keeps a shell copy of the deleted-bundle companion check that validate_submission.py now owns"
     },
     "validate-submission-diff-steps-mask-git-failures-20261205": {
