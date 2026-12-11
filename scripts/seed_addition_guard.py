@@ -3,10 +3,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Any
@@ -32,13 +34,208 @@ def unread_additions(paths: Iterable[str], globs: Sequence[str]) -> list[str]:
     return [path for path in paths if any(glob_match(path, glob) for glob in globs)]
 
 
-def added_paths(repo: Path, base: str, head: str) -> list[str]:
+BUNDLES_PREFIX = "results-data/bundles/"
+VENDOR_PREFIX = BUNDLES_PREFIX + "vendor/"
+MANIFEST_SUFFIX = ".manifest.json"
+COMPANION_SUFFIXES = (".plans.json", ".tuning.json", MANIFEST_SUFFIX, ".override.json", ".applied.json")
+SUBMISSION_MANIFEST = "submission-manifest.json"
+PRODUCERS = ("ci", "manual")
+CI_PRODUCER = "ci"
+ZERO_BLOB = "0" * 40
+BLOB_BATCH = 25
+REGULAR_MODES = ("100644", "100755")
+
+
+@dataclass(frozen=True)
+class Change:
+    status: str
+    old_blob: str
+    new_blob: str
+    path: str
+    new_mode: str
+
+
+def is_primary_bundle(path: str) -> bool:
+    name = path.rpartition("/")[2]
+    return (
+        path.startswith(BUNDLES_PREFIX)
+        and name.endswith(".json")
+        and name != SUBMISSION_MANIFEST
+        and not name.endswith(COMPANION_SUFFIXES)
+    )
+
+
+def is_bundle_companion(path: str) -> bool:
+    name = path.rpartition("/")[2]
+    return path.startswith(BUNDLES_PREFIX) and name != SUBMISSION_MANIFEST and name.endswith(COMPANION_SUFFIXES)
+
+
+def is_bundle_manifest(path: str) -> bool:
+    return path.startswith(BUNDLES_PREFIX) and path.endswith((MANIFEST_SUFFIX, SUBMISSION_MANIFEST))
+
+
+def manifest_path(bundle: str) -> str:
+    return bundle.removesuffix(".json") + MANIFEST_SUFFIX
+
+
+def changes(repo: Path, base: str, head: str) -> list[Change]:
     listed = subprocess.run(
-        ["git", "-C", str(repo), "diff", "--no-renames", "--diff-filter=A", "--name-only", "-z", f"{base}...{head}"],
+        ["git", "-C", str(repo), "diff", "--no-renames", "--raw", "--no-abbrev", "-z", f"{base}...{head}"],
         check=True,
         capture_output=True,
     ).stdout.decode()
-    return [path for path in listed.split("\0") if path]
+    fields = listed.split("\0")
+    parsed: list[Change] = []
+    for header, path in zip(fields[0::2], fields[1::2]):
+        _, new_mode, old_blob, new_blob, status = header.lstrip(":").split(" ")
+        parsed.append(Change(status[0], old_blob, new_blob, path, new_mode))
+    return parsed
+
+
+def blob_producers(repo: Path, blobs: Iterable[str]) -> dict[str, str | None]:
+    unique = sorted(set(blobs))
+    producers: dict[str, str | None] = {}
+    for first in range(0, len(unique), BLOB_BATCH):
+        batch = unique[first : first + BLOB_BATCH]
+        out = subprocess.run(
+            ["git", "-C", str(repo), "cat-file", "--batch"],
+            input="".join(f"{blob}\n" for blob in batch).encode(),
+            check=True,
+            capture_output=True,
+        ).stdout
+        offset = 0
+        for blob in batch:
+            newline = out.index(b"\n", offset)
+            _, kind, size = out[offset:newline].decode().split(" ")
+            if kind != "blob":
+                raise ValueError(f"{blob} is a {kind}, not a blob")
+            start = newline + 1
+            producers[blob] = recorded_producer(out[start : start + int(size)])
+            offset = start + int(size) + 1
+    return producers
+
+
+def recorded_producer(content: bytes) -> str | None:
+    try:
+        manifest = json.loads(content)
+    except ValueError:
+        return None
+    producer = manifest.get("producer") if isinstance(manifest, dict) else None
+    return producer.strip().lower() if isinstance(producer, str) else None
+
+
+@dataclass(frozen=True)
+class Findings:
+    unrecorded: list[str]
+    claims_ci: list[str]
+    added: list[str]
+    irregular: list[str]
+    fresh: list[str]
+    moved: list[str]
+
+
+def orphan_companions(unread: Iterable[str], owners: Iterable[str], moved: Iterable[str]) -> list[str]:
+    present = set(owners)
+    relocated = set(moved)
+    orphans = []
+    for path in unread:
+        suffix = next((suffix for suffix in COMPANION_SUFFIXES if path.endswith(suffix)), None)
+        if suffix is not None and path not in relocated and path.removesuffix(suffix) + ".json" not in present:
+            orphans.append(path)
+    return orphans
+
+
+def _in_commit(repo: Path, commit: str, path: str) -> bool:
+    return (
+        subprocess.run(["git", "-C", str(repo), "cat-file", "-e", f"{commit}:{path}"], capture_output=True).returncode
+        == 0
+    )
+
+
+def _name(path: str) -> str:
+    return path.rpartition("/")[2]
+
+
+def producer_findings(repo: Path, base: str, head: str) -> Findings:
+    diff = changes(repo, base, head)
+    merge_base = subprocess.run(
+        ["git", "-C", str(repo), "merge-base", base, head], check=True, capture_output=True, encoding="utf-8"
+    ).stdout.strip()
+    removals: dict[tuple[str, str], list[str]] = {}
+    removed_blobs: dict[str, str] = {}
+    for change in diff:
+        if change.status != "D" or change.path.startswith(VENDOR_PREFIX):
+            continue
+        if is_primary_bundle(change.path):
+            removals.setdefault((_name(change.path), change.old_blob), []).append(change.path)
+        if is_primary_bundle(change.path) or is_bundle_companion(change.path):
+            removed_blobs[change.path] = change.old_blob
+    arrivals = {change.path: change for change in diff if change.status == "A"}
+    paired: set[str] = set()
+
+    def sibling_moves(old_stem: str, new_stem: str) -> list[tuple[str, str]] | None:
+        moves = []
+        for suffix in COMPANION_SUFFIXES:
+            old = old_stem + suffix
+            if not _in_commit(repo, merge_base, old):
+                continue
+            new = arrivals.get(new_stem + suffix)
+            if new is None or removed_blobs.get(old) != new.new_blob or new.path in paired:
+                return None
+            moves.append((old, new.path))
+        return moves
+
+    spent: set[str] = set()
+    for new in sorted(path for path in arrivals if is_primary_bundle(path)):
+        for old in removals.get((_name(new), arrivals[new].new_blob), []):
+            moves = sibling_moves(old.removesuffix(".json"), new.removesuffix(".json")) if old not in spent else None
+            if moves is not None and not any(arrived in paired or gone in spent for gone, arrived in moves):
+                spent.update({old, *(gone for gone, _ in moves)})
+                paired.update({new, *(arrived for _, arrived in moves)})
+                break
+
+    def relocated(change: Change) -> bool:
+        return change.path in paired
+
+    added_primaries = {
+        change.path: change for change in diff if change.status == "A" and is_primary_bundle(change.path)
+    }
+    fresh = [path for path, change in added_primaries.items() if not relocated(change)]
+    irregular = sorted(
+        change.path
+        for change in diff
+        if change.path.startswith(BUNDLES_PREFIX)
+        and change.status in ("A", "M", "T")
+        and change.new_mode not in REGULAR_MODES
+    )
+
+    manifests = {
+        change.path: change
+        for change in diff
+        if change.status in ("A", "M", "T") and is_bundle_manifest(change.path) and change.new_blob != ZERO_BLOB
+    }
+    producers = blob_producers(repo, [change.new_blob for change in manifests.values()])
+    claims_ci = sorted(
+        path
+        for path, change in manifests.items()
+        if producers[change.new_blob] == CI_PRODUCER and not relocated(change)
+    )
+    unrecorded = sorted(
+        path
+        for path in fresh
+        if not (
+            (sibling := manifests.get(manifest_path(path))) is not None and producers[sibling.new_blob] in PRODUCERS
+        )
+    )
+    added = [change.path for change in diff if change.status == "A"]
+    return Findings(
+        unrecorded,
+        claims_ci,
+        added,
+        irregular,
+        fresh,
+        [change.path for change in diff if change.status == "A" and relocated(change)],
+    )
 
 
 VERIFIER_WORKFLOW = ".github/workflows/verify-seed-intake.yml"
@@ -102,27 +299,57 @@ def await_verifier(
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Refuse added files the review policy leaves unread unless the seed intake verifier matched them."
+        description="Require every added bundle to record its producer and prove producer ci claims against a seed-corpus run."
     )
     parser.add_argument("--policy", type=Path, default=Path(".github/review.yml"))
     parser.add_argument("--check", required=True, help="the attested_by check name")
     parser.add_argument("--base", required=True)
     parser.add_argument("--head", required=True)
     parser.add_argument("--repository", required=True)
+    parser.add_argument("--head-repository", default=os.environ.get("PR_HEAD_REPOSITORY"))
     args = parser.parse_args(argv)
 
     policy = yaml.safe_load(args.policy.read_text(encoding="utf-8"))
-    unread = unread_additions(added_paths(Path.cwd(), args.base, args.head), added_globs(policy, args.check))
-    if not unread:
-        print("No added file is one the review policy leaves unread.")
+    found = producer_findings(Path.cwd(), args.base, args.head)
+    left_unread = unread_additions(found.added, added_globs(policy, args.check))
+    print(f"{len(left_unread)} added files are left unread by the review policy and attested by {args.check}.")
+    if left_unread and (args.head_repository or "").lower() != args.repository.lower():
+        print("\n".join(left_unread))
+        print(
+            "::error::These additions do not come from a branch of this repository, and fork pull requests keep full review; "
+            "the review policy leaves them unread."
+        )
+        return 1
+    orphans = orphan_companions(left_unread, found.fresh, found.moved)
+    if orphans:
+        print("\n".join(orphans))
+        print(
+            "::error::These companion files are added without their bundle in the same pull request, so the bundle that vouches for them is not in this change."
+        )
+        return 1
+    if found.irregular:
+        print("\n".join(found.irregular))
+        print(
+            "::error::These files under results-data/bundles are not regular files; links and submodules are refused."
+        )
+        return 1
+    if found.unrecorded:
+        print("\n".join(found.unrecorded))
+        print(
+            "::error::These added bundles have no sibling manifest that records producer ci or manual. Stage them "
+            "with scripts/stage_seed_corpus_bundle.py, which stamps manual unless the seed workflow stamps ci."
+        )
+        return 1
+    if not found.claims_ci:
+        print("No manifest claims producer ci; manual and unrecorded producers need no proof.")
         return 0
-    print("\n".join(unread))
+    print("\n".join(found.claims_ci))
     if await_verifier(args.repository, args.head):
-        print("The seed intake verifier matched every added file with the scheduled producer artifacts.")
+        print("The seed intake verifier matched every ci claim with the producer artifacts of a seed-corpus run.")
         return 0
     print(
-        "::error::The review policy leaves these added files unread, but the seed intake verifier did not "
-        "match this head with a scheduled seed-corpus run. Only a verified scheduled seed branch may add them."
+        "::error::These manifests claim producer ci, but the seed intake verifier did not match this head with "
+        "a seed-corpus run on develop. Only a verified seed branch may claim ci; staged bundles record manual."
     )
     return 1
 

@@ -79,12 +79,19 @@ def _load_schema_policy_helpers():
 
 
 try:
-    from benchbox.core.results.provenance import FUNDING_SOURCES, PLAN_TIERS, RESULT_SOURCES, VENDOR_PROVENANCE_FIELDS
+    from benchbox.core.results.provenance import (
+        FUNDING_SOURCES,
+        PLAN_TIERS,
+        PRODUCERS,
+        RESULT_SOURCES,
+        VENDOR_PROVENANCE_FIELDS,
+    )
 except ImportError:
     FUNDING_SOURCES = ("employer", "personal", "free-trial", "vendor-sponsored", "grant", "unspecified")
     PLAN_TIERS = ("paid", "free", "trial", "unspecified")
     VENDOR_PROVENANCE_FIELDS = ("plan_tier", "preview_features", "vendor_permission", "vendor_notice", "self_run")
     RESULT_SOURCES = ("internal", "community", "vendor")
+    PRODUCERS = ("ci", "manual")
 
 try:
     from benchbox.utils.environment import EXECUTION_CLASSES
@@ -3905,6 +3912,10 @@ def _validate_manifest_provenance(manifest: dict[str, Any], primary_path: Path, 
             vr.error("Manifest submission_notes must be a string")
         elif len(notes) > SUBMISSION_NOTES_MAX_LEN:
             vr.error(f"Manifest submission_notes exceeds {SUBMISSION_NOTES_MAX_LEN} characters ({len(notes)})")
+
+    producer = manifest.get("producer")
+    if producer is not None and producer not in PRODUCERS:
+        vr.error(f"Invalid manifest producer {producer!r}: must be one of {sorted(PRODUCERS)}")
 
     result_source = manifest.get("result_source")
     if result_source is not None:
