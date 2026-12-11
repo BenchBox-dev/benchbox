@@ -39847,12 +39847,17 @@
       "title": "Enable Fractional Scale Factor Support"
     },
     "enable-sf1-power-plan-capture-in-scheduled-seed-20261209": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-12T02:44:37Z",
+        "generation": "a1bc23d5a9e84cd2afdfeef23b7775ec",
+        "renewals": 0,
+        "worker": "EnableSf1PowerPlans"
+      },
       "needs": [
         "plan-capture-scope-power-captures-throughput-20261210"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "After the SF 1 power-plan PR merges: measure, record per-sample results, and enable only the cells that meet the owner's gate in the scheduled seed"
     },
     "enable-ssb-clickhouse-embedded-platform-support": {
