@@ -29,7 +29,7 @@ def test_producer_policy_only_accepts_current_schema_version() -> None:
 
 
 @pytest.mark.parametrize(
-    "version", ["2.0", "2.1", "2.2", "2.3", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11"]
+    "version", ["2.0", "2.1", "2.2", "2.3", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12"]
 )
 def test_strict_runtime_policies_accept_known_v2_versions(version: str) -> None:
     assert RUNTIME_SCHEMA_POLICY.evaluate(version).accepted
@@ -54,7 +54,7 @@ def test_strict_runtime_policies_reject_unsupported_versions(version: object, re
         assert not decision.accepted
         assert decision.reason == reason
         assert (
-            "schema versions 2.0, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8, 2.9, 2.10, and 2.11"
+            "schema versions 2.0, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8, 2.9, 2.10, 2.11, and 2.12"
             in decision.error_message()
         )
 
