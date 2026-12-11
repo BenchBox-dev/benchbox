@@ -31889,6 +31889,15 @@
       "status": "done",
       "title": "ClickHouse tuning-ledger soundness follow-ups from #1275 (partition-key corroboration + applied_ledger_hash DDL ordering)"
     },
+    "clickhouse-upstream-q5-join-order-report-20261211": {
+      "claim": null,
+      "needs": [
+        "clickhouse-defaults-measure-20261211"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Report the ClickHouse 26.8 Data Vault Q5 join-order regression upstream"
+    },
     "close-pre-beta-release-blockers": {
       "claim": null,
       "needs": [],

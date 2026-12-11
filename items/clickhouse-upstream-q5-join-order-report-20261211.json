@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "Issue filed and linked on this item and on clickhouse-remove-speed-and-stale-overrides-20261211",
+    "The issue contains a reproduction, versions, measured timings and both plans; no agent attribution"
+  ],
+  "description": "Owner decision 2026-12-11: file a ClickHouse issue. ClickHouse 26.8 (query_plan_optimize_join_order_limit default 10, statistics-driven reordering since 25.12) picks a much worse order for the 14-way Data Vault Q5 join than the written order. File at github.com/ClickHouse/ClickHouse with a minimal reproduction (schema and data generation command, the query), the versions (25.8 and 26.8.x), timings at limit 10 and 0, both EXPLAIN PLAN outputs, and links to #122437 and #129254. Plain factual tone; identity Joe Harris; no agent attribution.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c76a2e5d1341e3b4b8217b58",
+      "at": "2026-12-11T14:56:05Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "6979713a6532aee5b94f5ad97d842051",
+      "session_id": "bb4225bcb1ad4a3e98f7e1626dfd4c03"
+    }
+  ]
+}
