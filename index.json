@@ -31762,6 +31762,13 @@
       "status": "done",
       "title": "ClickHouse server UAT cells refuse to reuse a database another benchmark created"
     },
+    "clickhouse-session-caps-platform-options-20261211": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Make ClickHouse max_threads, max_memory_usage and max_execution_time platform options; stop forcing max_threads"
+    },
     "clickhouse-session-policy-link-sqlglot-ast-gap-issue": {
       "claim": null,
       "needs": [],
