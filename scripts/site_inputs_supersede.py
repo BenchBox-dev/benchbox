@@ -24,7 +24,7 @@ def newest_certified_head(
     api_fn: Callable[[Sequence[str]], str] = site_inputs_parent._gh,
     trunk_runs_fn: Callable[..., list[dict]] = site_inputs_parent.recent_trunk_runs,
 ) -> str | None:
-    rows = trunk_runs_fn(repo, limit=20)
+    rows = [row for row in trunk_runs_fn(repo, limit=20) if row.get("event") == "push"]
     newest = str(rows[0].get("headSha", "")) if rows else ""
     if not SHA_RE.match(newest) or newest == core_sha:
         return None

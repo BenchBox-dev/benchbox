@@ -41,7 +41,7 @@ def test_run_builds_when_no_newer_run_is_queued() -> None:
 
 
 def _trunk_rows(*shas: str) -> Callable[..., list[dict]]:
-    return lambda repo, limit: [{"headSha": sha} for sha in shas]
+    return lambda repo, limit: [{"headSha": sha, "event": "push"} for sha in shas]
 
 
 def test_newest_certified_head_ignores_an_uncompleted_develop_head() -> None:
@@ -61,6 +61,14 @@ def test_newest_certified_head_is_none_for_the_run_commit_itself_or_no_runs() ->
 
     assert supersede.newest_certified_head("o/r", OLD, api, _trunk_rows(OLD, NEW)) is None
     assert supersede.newest_certified_head("o/r", OLD, api, _trunk_rows()) is None
+
+
+def test_newest_certified_head_skips_trunk_runs_that_were_not_pushes() -> None:
+    rows = lambda repo, limit: [
+        {"headSha": NEW, "event": "workflow_dispatch"},
+        {"headSha": OLD, "event": "push"},
+    ]
+    assert supersede.newest_certified_head("o/r", OLD, lambda args: "ahead", rows) is None
 
 
 def test_newest_certified_head_is_none_when_it_is_not_ahead_of_the_run_commit() -> None:
