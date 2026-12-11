@@ -69063,6 +69063,13 @@
       "status": "done",
       "title": "Vector Search Benchmark Support"
     },
+    "vector-search-constant-size-scale-adoption": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Adopt size-based Vector Search scaling and document it"
+    },
     "vector-search-refuse-platforms-without-vector-functions-20261126": {
       "claim": null,
       "needs": [],

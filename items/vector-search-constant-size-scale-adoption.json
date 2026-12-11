@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "benchbox-datagen 0.4.3 pinned; lock hashes equal PyPI; TPC-DI verification recorded for 0.4.3.",
+    "Native and legacy produce the same vector and query row counts for 64, 128, 768, 1,536 and 65,537 dimensions at SF 0.01 (test); 128-dimension output unchanged.",
+    "Widths above 65,536 are native; released-wheel N=3 on quiet macOS arm64 and hosted Linux x86_64 at SF 1 for 1,536 and 131,072 dimensions meets the original rows; a miss blocks that width.",
+    "Old Vector Search caches with non-default dimensions regenerate (test).",
+    "BenchBox help text, ADR and changelog fragment updated; benchbox-site PR merged updating vector-search.md and sf1-calibrated-sizes.md.",
+    "Merged PRs with required CI green and hosted review SHIP."
+  ],
+  "description": "## Problem\nVector Search scale is a vector count (1,000,000 per SF at any dimension count), so output grows with dimensions and breaks the BenchBox convention that SF 1 is about 1 GB. The owner decided (2026-12-11, \"bytes_constant\", recorded on datagen-bb-legacy-only-options-native) that SF means about 1 GB at any dimension count: vectors = 1,000,000 x 128 / dimensions x SF. The library change ships as benchbox-datagen 0.4.3 (library tracker item vector-search-constant-size-scale).\n\n## Outcome\nBenchBox generates and documents size-based Vector Search scaling; widths above 65,536 run natively against the normal rows; users can see how scale, dimensions and vector counts relate.\n\n## Change\n- Pin benchbox-datagen 0.4.3 following the 0.4.1 pin pattern (#4982): verified sets, TPC-DI re-verification, uv.lock hashes equal PyPI.\n- Apply the same formula in the legacy Vector Search generator (benchbox/core/vector_search/generator.py BASE_VECTORS) so both backends agree, and bump the Vector Search manifest generator version so old caches regenerate.\n- Remove NATIVE_MAX_VECTOR_DIMENSIONS gating; measure widths above 65,536 on the released wheel.\n- Documentation:\n  - BenchBox: --benchmark-option dimensions help text, the datagen ADR (docs/internal/adr/adr-benchbox-datagen.md) scale section, and a changelog.d fragment stating that non-default dimensions now produce fewer or more vectors per SF.\n  - benchbox.dev (BenchBox-dev/benchbox-site, by PR): docs/benchmarks/vector-search.md scale-factor table and examples (vectors per SF at 64, 128, 768 and 1,536 dimensions, the formula, and the change from earlier releases); docs/benchmarks/sf1-calibrated-sizes.md note that Vector Search holds about 1 GB per SF at any dimension count.\n\n## Decision gates\n- If a published result used non-default dimensions, stop and ask the owner about re-baselining (none known on 2026-12-11).\n\n## Guardrails\n- Linked worktree after make agent-write-preflight; heavy work through make heavy-run; never edit gates or budgets.\n- Commits as the configured human identity; no agent attribution in commits, PR text or comments.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:25d85bc239784184333ca953",
+      "at": "2026-12-11T23:24:33Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "f19dfe00f80041a9b808141ed5b831e4",
+      "session_id": "bd5556d797f14f48a27abd9f0d537a7b"
+    }
+  ]
+}
