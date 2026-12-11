@@ -52677,9 +52677,7 @@
     },
     "pvm-current-22-qualify-and-measure": {
       "claim": null,
-      "needs": [
-        "pvm-historical-swap-results-supplement"
-      ],
+      "needs": [],
       "priority": "medium-high",
       "status": "open",
       "title": "Qualify and measure the matched Polars 2.2.0 upgrade on four SF10 workloads"
