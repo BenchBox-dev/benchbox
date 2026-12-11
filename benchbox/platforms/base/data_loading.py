@@ -1562,6 +1562,9 @@ class ClickHouseNativeHandler(FileFormatHandler):
                 insert_format = csv_config["format"]
                 settings = {**_CLICKHOUSE_CSV_INSERT_SETTINGS, "format_csv_delimiter": csv_config["delimiter"]}
             settings["max_insert_block_size"] = self._server_insert_block_size()
+            record_load_settings = getattr(self.adapter, "record_load_settings", None)
+            if record_load_settings is not None:
+                record_load_settings(insert_format, settings)
             for file_path in file_paths:
                 if file_path.stat().st_size == 0:
                     continue

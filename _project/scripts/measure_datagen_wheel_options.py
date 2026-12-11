@@ -25,6 +25,14 @@ TSBS_OPTION_SETS = {
     "hosts3_days1_interval60": {"num_hosts": 3, "duration_days": 1, "interval_seconds": 60},
     "days7": {"duration_days": 7},
     "interval60": {"interval_seconds": 60},
+    "start_time": {"start_time": "2024-06-15T06:00:00"},
+}
+TABLE_SUBSETS = {
+    "ssb_lineorder": ("ssb", ["lineorder"]),
+    "ssb_dimensions": ("ssb", ["date", "customer", "supplier", "part"]),
+    "coffeeshop_order_lines": ("coffeeshop", ["order_lines"]),
+    "amplab_uservisits": ("amplab", ["uservisits"]),
+    "vector_search_queries": ("vector_search", ["vector_queries"]),
 }
 
 SKEW_BUDGETS = {
@@ -40,12 +48,17 @@ SYNTHETIC_BUDGETS = {
     (10.0, "parquet"): (60.0, 1024),
 }
 
+TABLES_KEY = "__tables__"
+
 GROUPS: dict[str, list[tuple[str, str, dict | None]]] = {
     "nyctaxi": [("nyctaxi", "nyctaxi", None)],
     "flightdata": [("flightdata", "flightdata", None)],
     "tpch_skew": [(f"tpch_skew:{name}", "tpch_skew", {"preset": name}) for name in SKEW_PRESETS],
     "vector_search": [(f"vector_search:dimensions={d}", "vector_search", {"dimensions": d}) for d in VECTOR_DIMENSIONS],
     "tsbs_devops": [(f"tsbs_devops:{name}", "tsbs_devops", dict(opts)) for name, opts in TSBS_OPTION_SETS.items()],
+    "table_subsets": [
+        (f"{name}", benchmark, {TABLES_KEY: tables}) for name, (benchmark, tables) in TABLE_SUBSETS.items()
+    ],
 }
 FLIGHTDATA_BUDGETS = {
     **SYNTHETIC_BUDGETS,
@@ -58,8 +71,9 @@ CHILD = """
 import json, resource, sys, time
 import benchbox_datagen
 benchmark, scale, fmt, out, threads, options = sys.argv[1], float(sys.argv[2]), sys.argv[3], sys.argv[4], sys.argv[5], json.loads(sys.argv[6])
+tables = (options or {}).pop("__tables__", None)
 start = time.monotonic()
-stats = benchbox_datagen.write_tables(benchmark, scale, out, format=fmt, threads=None if threads == "default" else int(threads), options=options)
+stats = benchbox_datagen.write_tables(benchmark, scale, out, format=fmt, threads=None if threads == "default" else int(threads), options=options or None, tables=tables)
 wall = time.monotonic() - start
 peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
 if sys.platform != "darwin":
@@ -70,7 +84,10 @@ print(json.dumps({"wall_s": wall, "peak_rss_mib": peak / (1 << 20), "rows": sum(
 ROWS = """
 import json, sys
 import benchbox_datagen
-print(sum(benchbox_datagen.row_counts(sys.argv[1], float(sys.argv[2]), options=json.loads(sys.argv[3])).values()))
+options = json.loads(sys.argv[3]) or {}
+tables = options.pop("__tables__", None)
+counts = benchbox_datagen.row_counts(sys.argv[1], float(sys.argv[2]), options=options or None)
+print(sum(rows for table, rows in counts.items() if tables is None or table in tables))
 """
 
 

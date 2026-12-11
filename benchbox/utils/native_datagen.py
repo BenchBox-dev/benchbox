@@ -326,13 +326,6 @@ class NativeDatagenMixin(DatagenBackendBinding):
             )
 
 
-def native_generation_applies(generator: Any, tables: Collection[str] | None, all_tables: Collection[str]) -> bool:
-    if not generator.uses_native_datagen:
-        return False
-    is_subset = tables is not None and set(tables) != set(all_tables)
-    return not (is_subset and resolve_bound_backend(generator).is_default)
-
-
 def native_source_options(entry_metadata: Mapping[str, Any] | None) -> ConversionOptions:
     from benchbox.utils.format_converters.base import ConversionOptions
 
@@ -396,6 +389,7 @@ def generate_native_benchmark_tables(
         extra_metadata={
             "row_counts_source": "measured",
             **dict(getattr(generator, "extra_manifest_metadata", None) or {}),
+            **({"native_table_selection": selected} if selected is not None else {}),
             **({"native_options": dict(options)} if options else {}),
             **({"native_seed": seed} if seed is not None else {}),
             **(
@@ -496,15 +490,6 @@ def data_organization_in_effect(benchmark: Any) -> bool:
     return _environment_data_organization_in_effect()
 
 
-def settle_default_datagen_binding(
-    benchmark: Any, generator: Any, generated: Collection[str], expected_tables: Collection[str]
-) -> None:
-    requested = resolve_bound_backend(generator)
-    if requested.is_default:
-        complete = set(generated) == set(expected_tables)
-        benchmark.datagen_binding = requested if complete else BoundDatagenBackend("legacy")
-
-
 def bind_default_datagen_backend(benchmark: Any, benchmark_key: str, *, compression: bool | None = None) -> None:
     generator = _instance_component(benchmark, "data_generator")
     backend = get_default_datagen_backend(
@@ -543,8 +528,6 @@ __all__ = [
     "load_benchbox_datagen",
     "read_parquet_writer",
     "write_native_obt",
-    "settle_default_datagen_binding",
     "generate_native_benchmark_tables",
-    "native_generation_applies",
     "write_native_tables",
 ]

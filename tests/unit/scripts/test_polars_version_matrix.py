@@ -17,6 +17,7 @@ from scripts import (
     run_version_matrix,
 )
 from scripts.polars_matrix_spec import POLARS, SETUP_ENGINES, PolarsMatrixSpec, round_order
+from scripts.version_matrix_specs import POLARS_22, POLARS_STUDIES, SPECS
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -40,7 +41,21 @@ def _small_spec(qualification_sha: str = "") -> PolarsMatrixSpec:
     )
 
 
-def _qualification(tmp_path: Path, *, clean: bool = True, divergences: dict[str, Any] | None = None) -> Path:
+COMMIT = "0123456789abcdef0123456789abcdef01234567"
+BOUND_PINS = {**PINS, "benchbox_commit": COMMIT}
+
+
+def _bound_spec() -> PolarsMatrixSpec:
+    return replace(_small_spec(), qualification_sha256=None, qualification_commit_bound=True)
+
+
+def _qualification(
+    tmp_path: Path,
+    *,
+    clean: bool = True,
+    divergences: dict[str, Any] | None = None,
+    commit: str | None = None,
+) -> Path:
     rows = [
         {"version": version, "setup": setup, "benchmark": "tpch", "clean": clean}
         for version, setup in (("1.31.0", "A"), ("2.0.0", "A"), ("2.0.0", "B"), ("2.0.0", "C"))
@@ -51,6 +66,8 @@ def _qualification(tmp_path: Path, *, clean: bool = True, divergences: dict[str,
         "reference": {"row_counts": REFERENCE},
         "known_divergences": divergences or {},
     }
+    if commit is not None:
+        payload["probe"] = {"benchbox_commit": commit}
     path = tmp_path / "qualification.json"
     path.write_text(json.dumps(payload), encoding="utf-8")
     return path
@@ -92,13 +109,21 @@ def _record(
     }
 
 
-def _write_manifest(tmp_path: Path, spec: PolarsMatrixSpec, records: list[dict[str, Any]], name: str = "m") -> Path:
+def _write_manifest(
+    tmp_path: Path,
+    spec: PolarsMatrixSpec,
+    records: list[dict[str, Any]],
+    name: str = "m",
+    qualification: dict[str, Any] | None = None,
+    pins: dict[str, Any] = PINS,
+) -> Path:
     manifest = {
         "spec": spec.snapshot(),
+        "qualification": qualification,
         "complete": True,
         "workload_seed": None,
         "shuffle_seed": 7,
-        "pins": PINS,
+        "pins": pins,
         "records": records,
     }
     path = tmp_path / f"{name}.json"
@@ -119,6 +144,34 @@ TIMINGS = {
     ("2.0.0", "A"): [50.0, 51.0, 52.0],
     ("2.0.0", "B"): [95.0, 96.0, 97.0],
     ("2.0.0", "C"): [90.0, 105.0, 120.0],
+}
+
+DECEMBER_SNAPSHOT = {
+    "platform": "polars-df",
+    "versions": ["1.31.0", "1.35.2", "1.40.1", "1.44.2", "2.0.0", "2.1.0"],
+    "setups": {
+        "A": ["1.31.0", "1.35.2", "1.40.1", "1.44.2", "2.0.0", "2.1.0"],
+        "B": ["2.0.0", "2.1.0"],
+        "C": ["1.31.0", "1.40.1", "1.44.2", "2.0.0", "2.1.0"],
+    },
+    "engines": {"A": "default", "B": "in-memory", "C": "streaming"},
+    "benchmarks": [
+        {"id": "tpch", "scale": 10.0},
+        {"id": "tpcds", "scale": 10.0},
+        {"id": "clickbench", "scale": 10.0},
+        {"id": "ssb", "scale": 10.0},
+    ],
+    "expected_queries": {"tpch": 22, "tpcds": 103, "clickbench": 43, "ssb": 13},
+    "rounds": 3,
+    "iterations": 3,
+    "thread_count": 10,
+    "cell_timeout_s": 1800.0,
+    "rss_limit_gib": 14.0,
+    "swap_limit_gib": 1.0,
+    "safety_swap_gib": 6.0,
+    "reference_version": "1.44.2",
+    "mover_effect": 0.10,
+    "qualification_sha256": "4f6921d677fdd71125ddb962d06895d202ca143b63d1b486faa5f6e5491a259b",
 }
 
 
@@ -926,3 +979,283 @@ def test_shared_analyzer_serves_the_polars_spec(
     assert all(cell["qualified"] for cell in result["cells"])
     assert {cell["benchmark"] for cell in result["cells"]} == set(ran.benchmark_ids)
     assert (output_dir / "polars-version-matrix-comparisons.csv").is_file()
+
+
+def test_december_spec_snapshot_is_unchanged() -> None:
+    assert POLARS.snapshot() == DECEMBER_SNAPSHOT
+    assert SPECS["polars"] is POLARS
+    assert POLARS_STUDIES["polars"] is POLARS
+
+
+def test_the_second_study_compares_the_three_versions_in_the_three_setups() -> None:
+    assert SPECS["polars-22"] is POLARS_22
+    assert POLARS_22.versions == ("1.44.2", "2.1.0", "2.2.0")
+    assert POLARS_22.setups == {
+        "A": ("1.44.2", "2.1.0", "2.2.0"),
+        "B": ("2.1.0", "2.2.0"),
+        "C": ("1.44.2", "2.1.0", "2.2.0"),
+    }
+    assert POLARS_22.reference_version == "1.44.2"
+    assert POLARS_22.expected_queries == POLARS.expected_queries
+    assert POLARS_22.qualification_sha256 is None
+    assert POLARS_22.snapshot() != POLARS.snapshot()
+
+
+def test_the_two_studies_do_not_share_output_names() -> None:
+    assert POLARS.analysis_stem != POLARS_22.analysis_stem
+    december = {POLARS.bundle_filename(b, v) for b in POLARS.benchmark_ids for v in POLARS.versions}
+    second = {POLARS_22.bundle_filename(b, v) for b in POLARS_22.benchmark_ids for v in POLARS_22.versions}
+    assert december.isdisjoint(second)
+
+
+def test_the_runner_defaults_to_the_december_spec_and_selects_the_second_study(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert runner.main(["--output-dir", "unused", "--shuffle-seed", "1", "--dry-run"]) == 0
+    assert capsys.readouterr().out.splitlines() == GOLDEN_DRY_RUN.read_text(encoding="utf-8").splitlines()
+
+    assert runner.main(["--study", "polars-22", "--output-dir", "unused", "--shuffle-seed", "1", "--dry-run"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0].startswith("# 3 rounds x 32 cells = 96 invocations")
+    assert not any("polars==2.0.0" in line or "polars==1.31.0" in line for line in lines)
+    assert any("polars==2.2.0" in line for line in lines)
+
+
+def test_the_analyzer_writes_the_second_study_under_its_own_names(tmp_path: Path) -> None:
+    records = [
+        {**_record(index, cell.version, cell.setup, 100.0), "benchmark": cell.benchmark}
+        for cell in POLARS_22.cells()
+        for index in (1, 2, 3)
+    ]
+    rows = [
+        {"version": c.version, "setup": c.setup, "benchmark": c.benchmark, "clean": True} for c in POLARS_22.cells()
+    ]
+    reference = {benchmark: {"0:1": 4, "0:2": 5} for benchmark in POLARS_22.benchmark_ids}
+    qualification = tmp_path / "qualification.json"
+    qualification.write_text(
+        json.dumps(
+            {
+                "scale_factor": 10.0,
+                "eligibility": rows,
+                "reference": {"row_counts": reference},
+                "probe": {"benchbox_commit": COMMIT},
+            }
+        ),
+        encoding="utf-8",
+    )
+    recorded = {"sha256": hashlib.sha256(qualification.read_bytes()).hexdigest(), "benchbox_commit": COMMIT}
+    manifest = _write_manifest(tmp_path, POLARS_22, records, qualification=recorded, pins=BOUND_PINS)
+    out = tmp_path / "out"
+
+    assert (
+        analyzer.main(
+            ["--study", "polars-22", str(manifest), "--qualification", str(qualification), "--output-dir", str(out)]
+        )
+        == 0
+    )
+
+    assert sorted(path.name for path in out.iterdir()) == [
+        "polars-22-version-matrix-analysis.json",
+        "polars-22-version-matrix-comparisons.csv",
+    ]
+
+
+def _bound_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, head: str, dirty: str = "") -> dict[str, Any]:
+    _, _, ran = _resumable(monkeypatch, tmp_path)
+    qualification = _qualification(tmp_path, commit=COMMIT)
+    monkeypatch.setattr(
+        run_version_matrix,
+        "_git",
+        lambda repo_root, *arguments: dirty if arguments[0] == "status" else head,
+    )
+    spec = _bound_spec()
+    manifest = run_version_matrix.run_polars_matrix(
+        spec,
+        output_dir=tmp_path / "out",
+        repo_root=tmp_path / "repo",
+        shuffle_seed=7,
+        first_round=1,
+        rounds=1,
+        qualification=qualification,
+    )
+    assert len(ran) == len(spec.cells())
+    return manifest
+
+
+def test_the_runner_records_the_qualification_hash_and_commit_in_the_manifest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    manifest = _bound_run(tmp_path, monkeypatch, head=COMMIT)
+
+    assert manifest["qualification"] == {
+        "sha256": hashlib.sha256((tmp_path / "qualification.json").read_bytes()).hexdigest(),
+        "benchbox_commit": COMMIT,
+    }
+    assert (tmp_path / "out" / "qualification.json").is_file()
+
+
+def test_the_runner_refuses_a_qualification_gated_at_another_commit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with pytest.raises(ValueError, match="gated at commit"):
+        _bound_run(tmp_path, monkeypatch, head="f" * 40)
+
+    assert not (tmp_path / "out" / run_version_matrix.MANIFEST_NAME).exists()
+
+
+def test_the_runner_refuses_a_dirty_checkout_before_checking_the_qualification_commit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with pytest.raises(ValueError, match="uncommitted changes"):
+        _bound_run(tmp_path, monkeypatch, head=COMMIT, dirty=" M scripts/run_version_matrix.py")
+
+
+def test_the_december_spec_still_requires_its_pinned_qualification_hash(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    qualification = _qualification(tmp_path)
+    _resumable(monkeypatch, tmp_path)
+
+    with pytest.raises(ValueError, match="differs from the spec"):
+        run_version_matrix.run_polars_matrix(
+            _small_spec("0" * 64),
+            output_dir=tmp_path / "out",
+            repo_root=tmp_path / "repo",
+            shuffle_seed=7,
+            first_round=1,
+            rounds=1,
+            qualification=qualification,
+        )
+
+
+def test_resume_refuses_a_different_qualification_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _resumable(monkeypatch, tmp_path)
+    qualification = _qualification(tmp_path, commit=COMMIT)
+    monkeypatch.setattr(
+        run_version_matrix, "_git", lambda repo_root, *arguments: "" if arguments[0] == "status" else COMMIT
+    )
+    spec = _bound_spec()
+    output_dir = tmp_path / "out"
+    output_dir.mkdir()
+    (output_dir / run_version_matrix.MANIFEST_NAME).write_text(
+        json.dumps(
+            {
+                "spec": spec.snapshot(),
+                "qualification": {"sha256": "0" * 64, "benchbox_commit": COMMIT},
+                "shuffle_seed": 7,
+                "first_round": 1,
+                "rounds": 1,
+                "pins": PINS,
+                "host": {},
+                "round_order": {},
+                "records": [],
+                "complete": False,
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="qualification differs"):
+        run_version_matrix.run_polars_matrix(
+            spec,
+            output_dir=output_dir,
+            repo_root=tmp_path / "repo",
+            shuffle_seed=7,
+            first_round=1,
+            rounds=1,
+            qualification=qualification,
+            resume=True,
+        )
+
+
+def _bound_analysis(tmp_path: Path, recorded: dict[str, Any] | None) -> dict[str, Any]:
+    qualification_path = _qualification(tmp_path, commit=COMMIT)
+    spec = _bound_spec()
+    digest = hashlib.sha256(qualification_path.read_bytes()).hexdigest()
+    manifest = _write_manifest(
+        tmp_path,
+        spec,
+        _full_records(TIMINGS),
+        qualification=recorded or {"sha256": digest, "benchbox_commit": COMMIT},
+        pins=BOUND_PINS,
+    )
+    return analyzer.analyze(spec, [manifest], qualification_path)
+
+
+def test_the_analyzer_accepts_the_qualification_file_the_manifest_recorded(tmp_path: Path) -> None:
+    result = _bound_analysis(tmp_path, None)
+
+    assert all(cell["qualified"] for cell in result["cells"])
+
+
+@pytest.mark.parametrize(
+    ("recorded", "message"),
+    [
+        ({"sha256": "0" * 64, "benchbox_commit": COMMIT}, "differs from the hash"),
+        ({"sha256": "", "benchbox_commit": COMMIT}, "differs from the hash"),
+    ],
+)
+def test_the_analyzer_rejects_a_qualification_file_that_differs_from_the_manifest(
+    tmp_path: Path, recorded: dict[str, Any], message: str
+) -> None:
+    with pytest.raises(ValueError, match=message):
+        _bound_analysis(tmp_path, recorded)
+
+
+def test_the_analyzer_rejects_a_manifest_that_recorded_no_qualification(tmp_path: Path) -> None:
+    qualification_path = _qualification(tmp_path, commit=COMMIT)
+    spec = _bound_spec()
+    manifest = _write_manifest(tmp_path, spec, _full_records(TIMINGS))
+
+    with pytest.raises(ValueError, match="differs from the hash"):
+        analyzer.analyze(spec, [manifest], qualification_path)
+
+
+def test_runs_that_started_above_normal_pressure_are_listed_without_changing_their_outcome(tmp_path: Path) -> None:
+    records = _full_records(TIMINGS)
+    for record in records:
+        record["pressure_before"] = 1
+    elevated = next(r for r in records if (r["version"], r["setup"], r["round"]) == ("2.0.0", "B", 2))
+    elevated["pressure_before"] = 2
+    critical = next(r for r in records if (r["version"], r["setup"], r["round"]) == ("2.0.0", "A", 3))
+    critical["pressure_before"] = 4
+
+    result = _analyze(tmp_path, records)
+
+    assert _cell(result, "2.0.0", "B")["started_at_elevated_pressure"] == [{"round": 2, "pressure_before": 2}]
+    assert "started_at_elevated_pressure" not in _cell(result, "1.31.0", "A")
+    assert result["started_at_elevated_pressure"] == [
+        {"benchmark": "tpch", "version": "2.0.0", "setup": "A", "round": 3, "pressure_before": 4},
+        {"benchmark": "tpch", "version": "2.0.0", "setup": "B", "round": 2, "pressure_before": 2},
+    ]
+    assert all(cell["qualified"] for cell in result["cells"])
+
+
+def test_a_matrix_without_elevated_pressure_has_no_pressure_section(tmp_path: Path) -> None:
+    records = _full_records(TIMINGS)
+    for record in records:
+        record["pressure_before"] = 1
+
+    result = _analyze(tmp_path, records)
+
+    assert "started_at_elevated_pressure" not in result
+
+
+def test_the_analyzer_rejects_a_manifest_that_ran_at_another_commit_than_the_qualification(tmp_path: Path) -> None:
+    qualification_path = _qualification(tmp_path, commit=COMMIT)
+    spec = _bound_spec()
+    recorded = {"sha256": hashlib.sha256(qualification_path.read_bytes()).hexdigest(), "benchbox_commit": COMMIT}
+    manifest = _write_manifest(tmp_path, spec, _full_records(TIMINGS), qualification=recorded)
+
+    with pytest.raises(ValueError, match="ran at a commit other than"):
+        analyzer.analyze(spec, [manifest], qualification_path)
+
+
+def test_the_analyzer_rejects_a_qualification_file_without_a_commit(tmp_path: Path) -> None:
+    qualification_path = _qualification(tmp_path)
+    spec = _bound_spec()
+    recorded = {"sha256": hashlib.sha256(qualification_path.read_bytes()).hexdigest(), "benchbox_commit": None}
+    manifest = _write_manifest(tmp_path, spec, _full_records(TIMINGS), qualification=recorded)
+
+    with pytest.raises(ValueError, match="qualification commit differs"):
+        analyzer.analyze(spec, [manifest], qualification_path)

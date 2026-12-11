@@ -28,6 +28,7 @@ core:
   - "docs/internal/dependency-audit-raw.md"
   - "docs/internal/agent-instruction*.md"
   - "docs/README.md"
+  - "docs/internal/adr/adr-develop-corpus-archive.md"
   - "docs/internal/adr/adr-independent-publication-authorities.md"
   - "docs/internal/adr/adr-published-results-slim-corpus-branch.md"
   - "docs/internal/dev-loop-property-ledger.md"

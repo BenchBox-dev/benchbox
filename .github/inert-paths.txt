@@ -32,6 +32,7 @@ except	_project/release-evidence/README.md
 except	_project/specs/uat-framework.md
 except	_sources/tpc-h/PATCHES.md
 except	_sources/tpc-di/databricks-tpc-di/PROVENANCE.md
+except	docs/internal/adr/adr-develop-corpus-archive.md
 except	docs/internal/adr/adr-independent-publication-authorities.md
 except	docs/internal/adr/adr-published-results-slim-corpus-branch.md
 except	docs/internal/dev-loop-property-ledger.md

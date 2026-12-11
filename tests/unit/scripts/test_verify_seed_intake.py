@@ -808,7 +808,7 @@ def test_canonical_bundle_validation_precedes_a_primary_role(tmp_path: Path) -> 
 def test_capture_cell_needs_a_companion_even_if_primary_omits_the_request(tmp_path: Path, flag: bool) -> None:
     def change(files: dict[str, bytes]) -> None:
         primary = json.loads(files[NEW])
-        primary["config"]["capture_plans"] = flag
+        primary["execution"]["capture_plans"] = flag
         files[NEW] = canon(primary)
         del files[NEW_PLANS]
 
@@ -858,6 +858,51 @@ def test_official_cell_can_publish_its_primary_without_a_plan(tmp_path: Path) ->
     cell.files[path.name] = canon(primary)
     verifier.collect_new_files([cell], errors, verifier.Git(world.repo), "main")
     assert any("no plans companion" in reason for reason in errors)
+
+
+def test_cell_the_workflow_runs_without_capture_publishes_its_primary_alone(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    world.build()
+    path = FIXTURE.parents[3] / "tpcdi/duckdb/sf5/tpcdi_sf5_duckdb_sql_20261208_155953_76f52b33.json"
+    manifest_name = path.name.replace(".json", ".manifest.json")
+    source = json.loads(path.read_bytes())
+
+    def cell_with(capture_plans: bool) -> verifier.Cell:
+        primary = json.loads(json.dumps(source))
+        primary["execution"]["capture_plans"] = capture_plans
+        data = canon(primary)
+        manifest = canon(
+            {
+                "bundle_file": path.name,
+                "bundle_hash": sha(data),
+                "companion_hashes": {},
+                "manifest_version": "1.0",
+                "producer": "ci",
+                "funding": "unspecified",
+                "result_source": "internal",
+                "submitted_by": "maintainer",
+            }
+        )
+        return verifier.Cell(
+            "tpcdi--duckdb--sf5",
+            {path.name: data, manifest_name: manifest},
+            {"tpcdi--duckdb--sf5.txt": b"tpcdi / duckdb / sf5\teligible\n"},
+        )
+
+    errors: list[str] = []
+    verifier.collect_new_files([cell_with(False)], errors, verifier.Git(world.repo), "main")
+    assert errors == []
+    verifier.collect_new_files([cell_with(True)], errors, verifier.Git(world.repo), "main")
+    assert any("no plans companion" in reason for reason in errors)
+
+
+def test_only_official_and_explicitly_uncaptured_cells_may_omit_plans() -> None:
+    workflow = (Path(verifier.__file__).resolve().parents[1] / verifier.SEED_WORKFLOW).read_bytes()
+    cells = verifier._uncaptured_cells(workflow)
+    assert ("tpcdi", "duckdb", "5") in cells
+    assert ("tpch", "clickhouse-local", "1.0") in cells
+    assert ("tpch", "duckdb", "0.01") not in cells
+    assert ("ssb", "duckdb", "0.01") not in cells
 
 
 def test_partial_diagnostics_do_not_establish_query_coverage() -> None:

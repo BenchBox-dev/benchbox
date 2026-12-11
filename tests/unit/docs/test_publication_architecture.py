@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[3]
 ADR = ROOT / "docs/internal/adr/adr-independent-publication-authorities.md"
 THREAT_MODEL = ROOT / "docs/internal/independent-publication-threat-model.md"
 OPERATIONS = ROOT / "docs/internal/independent-publication-contract.md"
+DEVELOP_CORPUS_ADR = ROOT / "docs/internal/adr/adr-develop-corpus-archive.md"
 HOSTED_PLANNING = ROOT / "docs/internal/hosted-results-planning.md"
 PHASE3_THREAT_MODEL = ROOT / "docs/reference/threat-model.md"
 PHASE3_RUNBOOK = ROOT / "docs/internal/results-phase-3-runbook.md"
@@ -35,12 +36,28 @@ def test_adr_names_all_authority_surfaces_and_corpus_ownership() -> None:
         "Accepted corpus archive",
         "Publication desired state",
         "Observed live state",
-        "`published-results` owns the accepted corpus archive",
         "`develop` owns Explorer code and admission policy",
         "every validator-clean result",
-        "exact `published-results` commit",
     }
     assert not (required - set(filter(lambda phrase: phrase in text, required)))
+
+
+def test_develop_results_data_is_the_sole_acceptance_authority() -> None:
+    adr = _normalized(DEVELOP_CORPUS_ADR)
+    operations = _normalized(OPERATIONS)
+    threat_model = _normalized(THREAT_MODEL)
+
+    assert "`develop:results-data/` is the sole accepted corpus archive" in adr
+    assert "binds accepted and withdrawn entries to an immutable `develop` commit" in adr
+    assert "present in `results-data/` at the pinned `develop` SHA" in operations
+    assert "one exact `develop` SHA (code and `results-data/`)" in operations
+    assert "| `develop` `results-data/` | Corpus acceptance authority." in threat_model
+    assert "No publication consumes an unpinned `develop` reference." in threat_model
+    assert "`published-results` branch is a read-only historical archive and accepts nothing" in operations
+    assert "`published-results` branch is a read-only historical archive and accepts nothing" in threat_model
+    for text in (operations, threat_model):
+        assert "pinned `published-results`" not in text
+        assert "`develop` and `published-results` SHAs" not in text
 
 
 def test_states_are_orthogonal_and_only_receipt_proves_live() -> None:
@@ -58,7 +75,7 @@ def test_states_are_orthogonal_and_only_receipt_proves_live() -> None:
     ):
         assert state in combined
     assert "Only an attested live receipt proves publication" in combined
-    assert "A `published-results` merge proves acceptance only" in combined
+    assert "A `develop` merge of `results-data/` proves acceptance only" in _normalized(OPERATIONS)
 
 
 def test_threat_model_covers_required_control_plane_failures() -> None:

@@ -85,8 +85,6 @@ NATIVE_DEFAULT_BELOW_SCALE_FACTOR: Mapping[str, float] = MappingProxyType(
     {"flightdata": FLIGHTDATA_SYNTHETIC_BELOW_SCALE_FACTOR}
 )
 
-TSBS_NATIVE_UNSUPPORTED_OPTIONS: tuple[str, ...] = ("start_time",)
-
 DEFAULT_DATAGEN_BACKENDS: Mapping[str, DatagenBackend] = MappingProxyType(
     {
         "tpch": "native",
@@ -163,14 +161,7 @@ NATIVE_BACKEND_SPECS: Mapping[str, NativeBackendSpec] = MappingProxyType(
 )
 
 
-def tsbs_overrides_unsupported_natively(options: Mapping[str, Any] | None) -> list[str]:
-    values = options or {}
-    return [name for name in TSBS_NATIVE_UNSUPPORTED_OPTIONS if values.get(name) is not None]
-
-
 def native_benchmark_options_supported(benchmark: str | None, options: Mapping[str, Any] | None) -> bool:
-    if benchmark == "tsbs_devops":
-        return not tsbs_overrides_unsupported_natively(options)
     if benchmark != "vector_search":
         return True
     dimensions = (options or {}).get("dimensions")

@@ -15,12 +15,12 @@ pytestmark = [pytest.mark.integration, pytest.mark.medium]
 ROOT = Path(__file__).resolve().parents[3]
 
 
-DELIVERY_CATALOG_REV = "865e31173a897df811308e501b97b966539ee395"
-SOURCE_REV = "b34da157672be241ca416e992043cbe68f82b35b"
-TRACTABLE_VERSION = "1.3.3"
+DELIVERY_CATALOG_REV = "d4f0afb0a5804dd97799e264323ed05782f7d940"
+SOURCE_REV = "864fdf23ebe5129434e24779ab543a7a4c8f593b"
+TRACTABLE_VERSION = "1.4.0"
 SCRIPTS_PROJECT = ROOT / "_project/scripts"
 WHEEL = SCRIPTS_PROJECT / f"vendor/tractable-{TRACTABLE_VERSION}-py3-none-any.whl"
-WHEEL_SHA256 = "3a1c328d9f075c29d497718dd8af2adb1faf9d557c8734ef4b26d4980ae80387"
+WHEEL_SHA256 = "3e759d469692b4fa2a2452c9afd52860804ca2a592dccb8b71c846a055bdd93b"
 REQUIRED_BATCH_TOOLS = {"register_batch", "prepare", "bind_batch_pr", "abort_batch"}
 
 
@@ -181,7 +181,8 @@ def test_installed_runtime_handshake_exposes_registered_batch_tools(tmp_path: Pa
         listed = _rpc(proc, "tools/list", {}, request_id=2)
         tools = listed["result"]["tools"]
         names = {tool["name"] for tool in tools}
-        assert len(tools) == 22
+        assert len(tools) == 23
+        assert "record_decision" in names
         assert names >= REQUIRED_BATCH_TOOLS
         drop_schema = next(tool for tool in tools if tool["name"] == "drop")["inputSchema"]
         assert "reason" in drop_schema["required"]
@@ -211,6 +212,6 @@ def test_rollout_evidence_records_active_runtime_capability() -> None:
     runtime = evidence["runtime"]
     assert runtime["dependency_metadata_version"] == TRACTABLE_VERSION
     assert runtime["schema_version"] == 4
-    assert runtime["tool_count"] == 22
+    assert runtime["tool_count"] == 23
     assert set(runtime["registered_batch_tools"]) == REQUIRED_BATCH_TOOLS
     assert evidence["verification"]["active_runtime_blocker"] is None

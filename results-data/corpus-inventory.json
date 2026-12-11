@@ -1,6 +1,6 @@
 {
   "schema_version": "2.5",
-  "generated_at": "2026-12-10T22:41:28.598288+00:00",
+  "generated_at": "2026-12-11T13:03:10.311513+00:00",
   "bundles": [
     {
       "file": "amplab_sf01_bigquery_sql_20260920_000055_35490af7.json",
@@ -5395,7 +5395,7 @@
       "bundle_sha256": "d8bd50cebb57da14a15637f6e10d31210354e846cfd3d716818b4412e8c77c87"
     },
     {
-      "file": "tpcdi_sf5_duckdb_sql_20261210_085202_e3271b43.json",
+      "file": "tpcdi/duckdb/sf5/tpcdi_sf5_duckdb_sql_20261210_085202_e3271b43.json",
       "benchmark": "tpcdi",
       "benchmark_name": "TPC-DI",
       "platform": "DuckDB",

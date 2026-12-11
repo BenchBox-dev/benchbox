@@ -33,7 +33,7 @@ Checkouts are classified into four classes based on their actual git requirement
 - **Tree-only (T):** Needs only the checked-out commit tree (`HEAD`). `git show HEAD:...`,
   `git ls-files`, `git check-attr`, and compilation require no commit history. Safe for `fetch-depth: 1`.
 - **Exact-object / Ref (X):** Needs specific commits, trees, or objects from another ref
-  (e.g. comparing against `published-results` tip or reading an exact recorded SHA from a fixture).
+  (e.g. comparing against the `develop` tip or reading an exact recorded SHA from a fixture).
   Safe with a shallow checkout plus a targeted `git fetch --depth=1 origin <ref>`.
 - **Ancestry / Range (A):** Uses `git merge-base`, `git rev-list`, `git log A..B`, `A...B` three-dot diffs,
   or `git merge-base --is-ancestor`. Must retain sufficient commit ancestry or full depth.
@@ -50,9 +50,9 @@ Checkouts are classified into four classes based on their actual git requirement
 | `ci.yml` | `correctness-gate` | T | 0 | 1 | Same as trunk correctness-gate. |
 | `comment-policy-nightly.yml` | `scan` | T | 0 | 1 | Runs `scripts/run_comment_policy.py --full` which compares HEAD against HEAD. |
 | `nightly-v2.yml` | `drift` | T | 0 | 1 | Scans the develop checkout; no extra fetch. |
-| `ci.yml` | `code-test` | T (blocked) | 0 | 1 (after test fix) | Fast tier; blocked by `test_check_corpus_bijection` needing recorded commit object. |
+| `ci.yml` | `code-test` | T (blocked) | 0 | 1 (after test fix) | Fast tier; the corpus bijection tests that need the recorded commit are now medium tier, so a shallow checkout needs a fresh audit of the remaining fast tests. |
 | `trunk.yml` | `fast` | T (blocked) | 0 | 1 (after test fix) | Fast tier; same dependency as code-test. |
-| `ci.yml` | `medium-collect` | T (blocked) | 0 | 1 (after test fix) | Pytest collection; blocked by `test_ledger_seed` import-time fetch. |
+| `ci.yml` | `medium-collect` | T (blocked) | 0 | 1 (after test fix) | Pytest collection; `test_ledger_seed` no longer fetches at import time, so a shallow checkout needs a fresh audit of the remaining collection-time git use. |
 | `trunk.yml` | `medium-collect` | T (blocked) | 0 | 1 (after test fix) | Same as ci.yml medium-collect. |
 | `trunk-coverage.yml` | `medium-collect` | T (blocked) | 0 | 1 (after test fix) | Same as ci.yml medium-collect. |
 | `ci.yml` | `medium-test` | A+X (blocked) | 0 | 1 (after test fix) | 4 shards; blocked by 3 tests needing history or base ref. |
@@ -95,13 +95,13 @@ Audit of the test suite identified three test modules with hidden git history de
      if fetched at depth 1, `git merge-base` finds no common ancestor and fails.
    - **Remediation:** Accept `BENCHBOX_BASE_REF` or skip explicitly with a documented reason when running in a shallow environment without base ancestry.
 
-3. **`tests/unit/scripts/publication/test_ledger_seed.py:38-70`**
-   - **Behavior:** At module import time, runs `git cat-file -e RECORDED_SOURCE` (from `publication/ledger-seed.json`).
-     If the commit is missing, it executes an unbounded `git fetch --no-tags origin published-results:refs/remotes/origin/published-results`.
-   - **Failure in shallow clone:** Causes every test collection step (`medium-collect`) and medium shard to pull the full
-     git history of the `published-results` branch over the network.
-   - **Remediation:** Guard the import-time fetch so it does not run during test collection, or pre-fetch only the specific recorded commit object.
+3. **`tests/unit/scripts/publication/test_ledger_seed.py`**
+   - **Behavior:** At module import time, runs `git cat-file -e` on `RECORDED_SOURCE` (from `publication/ledger-seed.json`)
+     and fetches nothing. The seed records a `develop` commit that is an ancestor of the checkout, so a full-history
+     checkout always has it; in a shallow checkout the recorded-source tests skip, and the guard test fails unless
+     `BENCHBOX_ALLOW_MISSING_DEVELOP_HISTORY=1`. The module is medium tier, which runs only in full-history jobs.
 
-4. **`tests/unit/scripts/publication/test_check_corpus_bijection.py:53-56`**
-   - **Behavior:** Marked `fast`; runs `git ls-tree` and `git show` on `RECORDED_SOURCE` without a fetch fallback.
-   - **Remediation:** Pre-fetch the specific recorded object or isolate the test to avoid requiring full history in the fast tier.
+4. **`tests/unit/scripts/publication/test_check_corpus_bijection.py`**
+   - **Behavior:** Fast tier; needs only the checked-out tree. The two bijection tests that read `RECORDED_SOURCE`
+     with `git ls-tree` and `git show` live in the medium-tier `test_ledger_seed.py` under its `skip_no_ref` guard,
+     so shallow fast-tier jobs such as the nightly Windows run never collect them.

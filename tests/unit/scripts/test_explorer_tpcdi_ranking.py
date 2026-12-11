@@ -15,9 +15,11 @@ from _project.scripts.explorer_pipeline.pipeline import (
     _public_bundle_data,
 )
 from _project.scripts.explorer_pipeline.transformer import _tpc_di_rps
+from benchbox.core.results import corpus_rule
 from benchbox.core.results.anonymization import PUBLIC_REDACTED_VALUE, AnonymizationConfig, AnonymizationManager
 from benchbox.core.results.corpus_rule import tpcdi_evidence_problems
 from benchbox.core.tpcdi.metric import compute_metric
+from benchbox.validation import bundle as validation_bundle
 from tests.fixtures.tpcdi_result import build_complete_payload, complete_payload, open_tpcdi_status
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcdi]
@@ -74,6 +76,12 @@ def _tpcdi_database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, runs: dict[
     return tmp_path / "out" / "results.duckdb"
 
 
+def _ranking_database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, runs: dict[str, dict]) -> Path:
+    monkeypatch.setattr(corpus_rule, "tpcdi_evidence_problems", lambda *_args, **_kwargs: ())
+    monkeypatch.setattr(validation_bundle._corpus_rule, "tpcdi_evidence_problems", lambda *_args, **_kwargs: ())
+    return _tpcdi_database(tmp_path, monkeypatch, runs)
+
+
 def test_the_lane_score_and_identity_median_are_tpc_di_rps_and_rank_higher_first(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -83,7 +91,7 @@ def test_the_lane_score_and_identity_median_are_tpc_di_rps_and_rank_higher_first
     }
     runs["engine-a"]["benchmark"]["id"] = "tpc_di"
     rates = {name: payload["summary"]["tpc_metrics"]["tpc_di_rps"] for name, payload in runs.items()}
-    db = _tpcdi_database(tmp_path, monkeypatch, runs)
+    db = _ranking_database(tmp_path, monkeypatch, runs)
 
     with duckdb.connect(str(db), read_only=True) as con:
         lane_scores = con.execute("SELECT lane, score, score_source FROM result_lane_scores ORDER BY score").fetchall()
@@ -107,7 +115,7 @@ def test_tpcdi_alias_copy_does_not_add_a_vote_to_the_identity_median(
     slow["run"]["id"] += "-slow"
     alias = deepcopy(runs["engine-a"])
     alias["benchmark"]["id"] = "tpc_di"
-    db = _tpcdi_database(tmp_path, monkeypatch, {**runs, "engine-a-alias": alias, "engine-a-slow": slow})
+    db = _ranking_database(tmp_path, monkeypatch, {**runs, "engine-a-alias": alias, "engine-a-slow": slow})
 
     scores = [bundle["summary"]["tpc_metrics"]["tpc_di_rps"] for bundle in (runs["engine-a"], slow)]
     with duckdb.connect(str(db), read_only=True) as con:
@@ -125,7 +133,7 @@ def test_tpcdi_alias_with_conflicting_evidence_refuses_snapshot(
     conflict["benchmark"]["id"] = "tpc_di"
 
     with pytest.raises(DuplicateResultIdError, match=r"duplicate TPC-DI run\.id .* with differing evidence"):
-        _tpcdi_database(tmp_path, monkeypatch, {"first": first, "conflict": conflict})
+        _ranking_database(tmp_path, monkeypatch, {"first": first, "conflict": conflict})
     assert not (tmp_path / "out" / "results.duckdb").exists()
 
 

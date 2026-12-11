@@ -21,6 +21,7 @@ from benchbox.core.runner.conversion import FormatConversionOrchestrator
 from benchbox.core.runner.runner import LifecyclePhases, _validate_manifest_if_present, run_benchmark_lifecycle
 from benchbox.core.schemas import BenchmarkConfig, DatabaseConfig
 from benchbox.core.tsbs_devops.benchmark import TSBSDevOpsBenchmark
+from benchbox.core.vector_search.benchmark import VectorSearchBenchmark
 from benchbox.utils.datagen_backend import (
     NATIVE_BACKEND_NAME,
     NATIVE_SYNTHETIC_BENCHMARKS,
@@ -52,7 +53,11 @@ BENCHMARK_CLASSES = {
     "tsbs_devops": TSBSDevOpsBenchmark,
 }
 GOLDEN_SCALES = [0.01, 0.1]
-SUBSET_SELECTIONS = {"coffeeshop": (CoffeeShopBenchmark, ["order_lines"]), "amplab": (AMPLabBenchmark, ["rankings"])}
+SUBSET_SELECTIONS = {
+    "coffeeshop": (CoffeeShopBenchmark, ["order_lines"]),
+    "amplab": (AMPLabBenchmark, ["rankings"]),
+    "vector_search": (VectorSearchBenchmark, ["vector_queries"]),
+}
 
 
 def _manifest(directory: Path) -> dict[str, Any]:
@@ -157,6 +162,28 @@ def test_api_rejects_compression_on_explicit_native_and_defaults_to_legacy(bench
     assert _manifest(tmp_path / "default").get("generator_backend", "legacy") == "legacy"
 
 
+@pytest.mark.parametrize("benchmark_name", sorted(SUBSET_SELECTIONS))
+@pytest.mark.parametrize("explicit", [False, True])
+def test_partial_table_selection_generates_only_those_tables_natively(
+    benchmark_name: str, explicit: bool, tmp_path: Path
+) -> None:
+    cls, tables = SUBSET_SELECTIONS[benchmark_name]
+    kwargs = {"datagen_backend": "native"} if explicit else {}
+    subset = cls(scale_factor=0.01, output_dir=tmp_path / "subset", **kwargs)
+    generated = subset.generate_data(tables)
+    assert set(generated) == set(tables)
+    manifest = _manifest(tmp_path / "subset")
+    assert manifest["generator_backend"] == NATIVE_BACKEND_NAME
+    assert set(manifest["tables"]) == set(tables)
+    assert resolve_bound_backend(subset).is_native
+    assert not _runner_accepts_cached_data(subset, benchmark_name)
+    full = cls(scale_factor=0.01, output_dir=tmp_path / "full", **kwargs)
+    full_paths = full.generate_data()
+    assert _runner_accepts_cached_data(full, benchmark_name)
+    for table in tables:
+        assert _digest(Path(generated[table])) == _digest(Path(full_paths[table]))
+
+
 def test_top_level_apis_accept_the_backend_choice(tmp_path: Path) -> None:
     for name, cls, scale in (
         ("coffeeshop", CoffeeShop, 0.01),
@@ -206,13 +233,41 @@ def test_tsbs_overrides_generate_natively_and_keep_queries_in_step(override: str
     assert resolve_datagen_backend("tsbs_devops", scale_factor=0.01, benchmark_options=options).backend == "native"
 
 
-def test_tsbs_start_time_stays_on_legacy_and_is_refused_on_explicit_native(tmp_path: Path) -> None:
-    options = {"start_time": datetime(2024, 2, 1), "duration_days": 1, "interval_seconds": 3600}
-    TSBSDevOpsBenchmark(scale_factor=0.01, output_dir=tmp_path / "default", **options).generate_data()
-    assert _manifest(tmp_path / "default").get("generator_backend", "legacy") == "legacy"
-    with pytest.raises(DatagenBackendError, match=r"TSBS DevOps option\(s\).*start_time.*--datagen-backend legacy"):
-        TSBSDevOpsBenchmark(scale_factor=0.01, output_dir=tmp_path / "native", datagen_backend="native", **options)
-    assert resolve_datagen_backend("tsbs_devops", scale_factor=0.01, benchmark_options=options).backend == "legacy"
+@pytest.mark.parametrize(
+    "start_time",
+    [
+        datetime(2024, 2, 1, 6),
+        datetime(2024, 2, 1, 6, 0, 0, 750_000),
+        datetime.fromisoformat("2024-02-01T06:00:00+05:00"),
+    ],
+)
+def test_tsbs_start_time_generates_natively_as_wall_clock_seconds(start_time: datetime, tmp_path: Path) -> None:
+    options = {"start_time": start_time, "duration_days": 1, "interval_seconds": 3600}
+    for kwargs in ({}, {"datagen_backend": "native"}):
+        directory = tmp_path / ("explicit" if kwargs else "default")
+        benchmark = TSBSDevOpsBenchmark(scale_factor=0.01, output_dir=directory, **options, **kwargs)
+        benchmark.generate_data()
+        manifest = _manifest(directory)
+        assert manifest["generator_backend"] == NATIVE_BACKEND_NAME
+        assert manifest["native_options"] == {
+            "duration_days": 1,
+            "interval_seconds": 3600,
+            "start_time": "2024-02-01T06:00:00",
+        }
+        times = [line.split(",")[0] for line in (directory / "cpu.csv").read_text(encoding="utf-8").splitlines()[1:]]
+        assert times[0] == "2024-02-01 06:00:00"
+        assert times[-1] == "2024-02-02 05:00:00"
+        assert benchmark.query_manager.start_time == start_time
+        assert benchmark.data_generator.manifest_matches_datagen_identity(manifest)
+    assert resolve_datagen_backend("tsbs_devops", scale_factor=0.01, benchmark_options=options).backend == "native"
+
+
+def test_tsbs_default_start_time_is_not_recorded_and_other_start_times_change_identity(tmp_path: Path) -> None:
+    default = TSBSDevOpsBenchmark(scale_factor=0.01, output_dir=tmp_path / "a", start_time=datetime(2024, 1, 1))
+    default.generate_data()
+    assert "native_options" not in _manifest(tmp_path / "a")
+    later = TSBSDevOpsBenchmark(scale_factor=0.01, output_dir=tmp_path / "a", start_time=datetime(2024, 1, 2))
+    assert not later.data_generator.manifest_matches_datagen_identity(_manifest(tmp_path / "a"))
 
 
 def test_tsbs_zero_interval_means_the_default_interval(tmp_path: Path) -> None:

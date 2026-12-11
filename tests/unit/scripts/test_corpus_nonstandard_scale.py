@@ -403,7 +403,7 @@ def _run_mirror(root: Path, payload: dict, *, partial: bool) -> subprocess.Compl
 
 @pytest.fixture(scope="module")
 def slim_mirror(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    return _slim_mirror(tmp_path_factory.mktemp("published-results"))
+    return _slim_mirror(tmp_path_factory.mktemp("minimal-corpus"))
 
 
 @pytest.mark.parametrize("partial", [False, True], ids=["strict", "partial"])
