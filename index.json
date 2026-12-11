@@ -37282,15 +37282,10 @@
       "title": "Return develop's trunk run to green after the data-organization environment leak and harden the remaining test"
     },
     "develop-trunk-red-theseus-034-release-check-20261210": {
-      "claim": {
-        "expires_at": "2026-12-12T03:22:06Z",
-        "generation": "7ef03b85ca4c4764bbaa7d553db902db",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:9e73ed15d62556cefcc39ce3"
-      },
+      "claim": null,
       "needs": [],
       "priority": "critical",
-      "status": "active",
+      "status": "done",
       "title": "Develop is red: every medium-test shard fails the Theseus release check after the 0.3.4 promotion"
     },
     "devloop-trunk-revert-nested-worktree": {

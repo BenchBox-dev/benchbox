@@ -4,6 +4,7 @@
     "A trunk.yml run on develop after the fix completes with success.",
     "The release check still fails a Theseus commit whose required checks did not run (test)."
   ],
+  "closing_note": "Fixed by #4951 (merge e33c670f37def5ee17b886aa6fa3d21b72546f41, 2026-12-10T17:20Z). Cause: scripts/theseus_release_check.py fetched /commits/{sha}/check-runs?per_page=100 with no paging. Theseus 977df117 had 102 check runs (mostly repeated review-gate and review-verdict runs), and 'test (py3.11)' and 'build and installed-wheel smoke' were on page 2. Theseus 'ci' had passed on that commit at 12:45Z. The check now asks for each required check by name (check_name filter). Reverting #4934 would not have helped: the previous pin 4d27931a had 159 check runs. The owner chose fix-forward; the trunk path rule required the PR to touch a streak file, so #4951 also updates docs/internal/review-v2.md (follow-up: trunk-fix-forward-relatedness-rejects-exposed-defect-fixes-20261211). Acceptance: trunk.yml run 48602769196 on e33c670f completed success; tests test_a_missing_required_run_fails_without_waiting and test_no_evidence_anywhere_fails still refuse a commit whose required checks did not run; new regression test test_required_checks_past_the_first_hundred_check_runs_are_found fails on the old code.",
   "context": "OWNER 2026-12-10: \"It's being fixed in 4951\". The owner is handling this through #4951; no work here beyond confirming trunk goes green.",
   "description": "## Problem\nTrunk runs on develop failed from #4934 (\"ci: promote Theseus 0.3.4\", 925ed02a97, merged 2026-12-10T13:24Z; first red run 48555938411; also db984f6803). In all four medium-test shards (jobs 149196668171, 149196668288, 149196668314, 149196668338) the Theseus release check fails for commit 977df117127ac366aeea3e38328ee9744b711516: \"test (py3.11): no check run\" and \"build and installed-wheel smoke: no check run\". While develop is red, make pr-arm refuses every PR (#4930, #4942 and others are blocked).\n\n## Change\nFind why the promoted Theseus commit has no test and build check runs (checks never ran, renamed, or the pin names the wrong commit). Then either promote a Theseus commit that has those check runs green, or fix the release check if it looks for the wrong names. Clear develop by the trunk procedure.\n\n## Decision gates\n- Clearing develop by reverting #4934 (make trunk-revert PR=4934) or by fix-forward authorization is the owner's choice; ask before either.\n- Do not weaken the release check to pass a commit whose checks did not run.\n\n## Guardrails\n- Linked worktree only; the primary clone is read-only.\n- No gate, budget or baseline edits without a recorded owner decision; no stand-in approvals or hold-label changes.\n- Commits as Joe Harris <joeharris76@gmail.com>; no attribution; durable text carries no item ids or process words.",
   "sessions": [
@@ -30,6 +31,15 @@
       "generation": "7ef03b85ca4c4764bbaa7d553db902db",
       "op": "take",
       "op_id": "1921b44e191c4cf39395052438de7540",
+      "session_id": "83f4dbc9a3924ba8842596e432df8282"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:9e73ed15d62556cefcc39ce3",
+      "at": "2026-12-11T03:22:09Z",
+      "client": "omp-coding-agent",
+      "generation": "7ef03b85ca4c4764bbaa7d553db902db",
+      "op": "finish",
+      "op_id": "ad420fa8b13a43f381dd0ed7bd92da4b",
       "session_id": "83f4dbc9a3924ba8842596e432df8282"
     }
   ]
