@@ -5,7 +5,7 @@
     "Theseus unit tests pass and hosted theseus-review SHIP on the PR",
     "Owner choice recorded here"
   ],
-  "context": "Filed 2026-12-10. No existing Theseus item covered it (searched corpus, adoption, bar).\n\n2026-12-11: filed from another session's unfiled draft in a shared /tmp directory by mistake. Owner decision 2026-12-11: keep it open for triage. First step: confirm it is not already tracked in the Theseus repository's tracker; if it is, drop this copy with a pointer to that item.\n\nBlocked 2026-12-11 on its first decision gate: the owner chooses whether the reviewer treats a documented owner decision as binding or applies only the five-point bar. Ask through the choice dialog, record the answer here, then set the item open.",
+  "context": "Filed 2026-12-10. No existing Theseus item covered it (searched corpus, adoption, bar).\n\n2026-12-11: filed from another session's unfiled draft in a shared /tmp directory by mistake. Owner decision 2026-12-11: keep it open for triage. First step: confirm it is not already tracked in the Theseus repository's tracker; if it is, drop this copy with a pointer to that item.\n\nBlocked 2026-12-11 on its first decision gate: the owner chooses whether the reviewer treats a documented owner decision as binding or applies only the five-point bar. Ask through the choice dialog, record the answer here, then set the item open.\n\nOwner decision 2026-12-11 (choice dialog): the reviewer treats only the documented five-point bar as binding on data PRs. Contradictions of recorded owner decisions stay with theseus-owner-ruling-not-carried-to-reraised-finding-20261205. Implementation belongs in a Theseus session (owner, 2026-12-11: excluded from the BenchBox implementation round).",
   "description": "## Problem\nBenchBox now documents the five-point acceptance bar for pull requests that add result bundles (docs/agent/maintainer-bundles.md, BenchBox #4887). The hosted reviewer does not know it, so it invented its own bar on BenchBox #4814 (finding D1 demanded a corpus note contrary to the owner's recorded decision; cleared by dispute and re-review).\n\n## Change\nDecide how a consumer policy points the reviewer at a repository document for data PRs (the five points: byte identity to canonical staging, regenerated inventory/compliance/ledger with checks green, ranking-effect section, known-limitation section without editing bundles, run-manifest exclusions explained), and implement it in the consumer-policy mechanism.\n\n## Decision gates\n- Owner chooses whether the reviewer may treat a documented owner decision as binding (no finding contradicting it) or only the bar's five points. If only the five points, owner-decision contradictions stay with theseus-owner-ruling-not-carried-to-reraised-finding-20261205.\n- If the policy mechanism cannot reference repository docs, record that and stop.\n\n## Verification\nA replay of the #4814 case yields no corpus-note finding while a PR missing the ranking-effect section is still flagged; Theseus tests pass; the bar's text is cited from its BenchBox location, not copied.\n\n## Guardrails\nNo secrets; no review, lock or ruleset overrides; one PR per change; hosted review SHIP before merge; never edit stored bundles.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/pull/4887"
@@ -33,6 +33,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "b726bcd4d08a6256df43e5e307a9b5b0",
+      "session_id": "c980f905a9254d5b96ed2597dd326bdd"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfb5d443198c383954886ea0",
+      "at": "2026-12-11T17:44:14Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c534192dbd1278de9fb2e4a9b4dd2ddb",
       "session_id": "c980f905a9254d5b96ed2597dd326bdd"
     }
   ]

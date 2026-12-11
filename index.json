@@ -34293,7 +34293,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "blocked",
+      "status": "open",
       "title": "Let the hosted reviewer judge corpus-data pull requests by the documented acceptance bar"
     },
     "corpus-datafusion-q15-zero-row-bundles-20261017": {
