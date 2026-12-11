@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "The curated section includes the bullets and passes curated_section_from_file and curation_problems with no problems",
+    "Every claim in the bullets matches the merged behaviour (checked against the merged PRs)",
+    "The section is the one passed to make release-prep VERSION=0.6.0"
+  ],
+  "description": "Owner decision 2026-12-11: add a Changed bullet to the approved curated 0.6.0 section (session-local file benchbox-0.6.0-section.md, used by make release-prep SECTION_FILE=...). Content: ClickHouse runs now use the server's default join and thread settings, so some ClickHouse results are not comparable with 0.5.x; the previous settings are available through tuning configs and platform options. Add one Added bullet for ClickHouse settings in tuning configs if the fragments do not already produce it. Keep the approved style: plain English, end-user relevance, no implementation detail.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c76a2e5d1341e3b4b8217b58",
+      "at": "2026-12-11T14:56:09Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "2d69cd38c7e5a272bf834f131f5d5e7d",
+      "session_id": "bb4225bcb1ad4a3e98f7e1626dfd4c03"
+    }
+  ]
+}

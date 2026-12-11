@@ -54408,6 +54408,17 @@
       "status": "done",
       "title": "Prevent delegated agents' relative-path edits from landing in the primary clone"
     },
+    "release-0-6-0-changelog-clickhouse-defaults-20261211": {
+      "claim": null,
+      "needs": [
+        "clickhouse-remove-speed-and-stale-overrides-20261211",
+        "clickhouse-tuning-config-settings-maps-20261211",
+        "clickhouse-session-caps-platform-options-20261211"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Add the ClickHouse vendor-defaults change to the curated 0.6.0 changelog section"
+    },
     "release-accounting-drift-correction": {
       "claim": null,
       "needs": [
