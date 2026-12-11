@@ -268,7 +268,7 @@ class TestClickHouseAdapter:
 
         adapter.configure_for_benchmark(connection, "olap")
 
-        assert mock_client.execute.call_count == 11
+        assert mock_client.execute.call_count == 10
         executed_sql = " ".join(call[0][0] for call in mock_client.execute.call_args_list)
         assert "grace_hash" not in executed_sql
         assert "optimize_aggregation_in_order" not in executed_sql
@@ -276,7 +276,7 @@ class TestClickHouseAdapter:
 
         mock_client.reset_mock()
         adapter.configure_for_benchmark(connection, "read_primitives")
-        assert mock_client.execute.call_count == 11
+        assert mock_client.execute.call_count == 10
 
     @patch("benchbox.platforms.clickhouse.setup.ClickHouseClient")
     def test_configure_for_benchmark_tuning_enabled_applies_olap_pack(self, mock_client_class):
@@ -299,7 +299,7 @@ class TestClickHouseAdapter:
 
         mock_client.reset_mock()
         adapter.configure_for_benchmark(connection, "read_primitives")
-        assert mock_client.execute.call_count == 11
+        assert mock_client.execute.call_count == 10
 
     @patch("benchbox.platforms.clickhouse.setup.ClickHouseClient")
     def test_configure_for_benchmark_join_memory_uses_50_pct_multiplier(self, mock_client_class):
@@ -354,7 +354,7 @@ class TestClickHouseAdapter:
             assert "enable_multiple_joins_emulation" not in executed_sql
 
             assert "max_memory_usage" in executed_sql
-            assert "max_threads" in executed_sql
+            assert "max_threads" not in executed_sql
 
     @pytest.mark.skipif(not CHDB_AVAILABLE, reason=f"{CHDB_SKIP_REASON} (required to execute real ClickHouse DDL)")
     def test_tuned_ddl_executes_against_real_chdb(self, tmp_path, request):
@@ -1365,3 +1365,57 @@ class TestClickHouseWorkloadCoverage:
         assert result["status"] == "FAILED"
         assert result["error"] == "boom"
         assert result["error_type"] == "RuntimeError"
+
+
+_SESSION_CAP_MODES = [
+    "server",
+    pytest.param("local", marks=pytest.mark.skipif(not CHDB_AVAILABLE, reason=CHDB_SKIP_REASON)),
+]
+
+
+class TestClickHouseSessionCapOptions:
+    @pytest.mark.parametrize("platform", ["clickhouse-server", "clickhouse-local"])
+    def test_platform_options_accepted_and_typed(self, platform):
+        from benchbox.core.hooks.platform_hooks import PlatformHookRegistry
+
+        parsed = PlatformHookRegistry.parse_options(
+            platform, [("max_threads", "6"), ("max_memory_usage", "4GB"), ("max_execution_time", "120")]
+        )
+        assert {key: parsed[key] for key in ("max_threads", "max_memory_usage", "max_execution_time")} == {
+            "max_threads": 6,
+            "max_memory_usage": "4GB",
+            "max_execution_time": 120,
+        }
+
+    @pytest.mark.parametrize("mode", _SESSION_CAP_MODES)
+    def test_options_reach_session_settings(self, mode):
+        adapter = ClickHouseAdapter.from_config(
+            {
+                "_deployment_selector": mode,
+                "max_threads": 6,
+                "max_memory_usage": "4GB",
+                "max_execution_time": 120,
+                "strict_validation": False,
+                "disable_result_cache": False,
+            }
+        )
+        connection = Mock()
+        adapter.validate_session_cache_control = Mock(return_value={"validated": True, "cache_disabled": True})
+        adapter.configure_for_benchmark(connection, "tpch")
+        statements = [call[0][0] for call in connection.execute.call_args_list]
+        assert "SET max_threads = 6" in statements
+        assert "SET max_execution_time = 120" in statements
+        assert f"SET max_memory_usage = {4 * 1024**3}" in statements
+
+    @pytest.mark.parametrize("mode", _SESSION_CAP_MODES)
+    def test_defaults_do_not_set_threads(self, mode):
+        adapter = ClickHouseAdapter.from_config(
+            {"_deployment_selector": mode, "strict_validation": False, "disable_result_cache": False}
+        )
+        connection = Mock()
+        adapter.validate_session_cache_control = Mock(return_value={"validated": True, "cache_disabled": True})
+        adapter.configure_for_benchmark(connection, "tpch")
+        statements = [call[0][0] for call in connection.execute.call_args_list]
+        assert not any("max_threads" in statement for statement in statements)
+        assert f"SET max_memory_usage = {8 * 1024**3}" in statements
+        assert "SET max_execution_time = 300" in statements

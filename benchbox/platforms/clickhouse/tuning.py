@@ -86,12 +86,14 @@ class ClickHouseTuningMixin:
         settings = {
             "max_memory_usage": self._parse_memory_setting(self.max_memory_usage),
             "max_execution_time": self.max_execution_time,
-            "max_threads": self.max_threads,
             "use_uncompressed_cache": 0,
             "enable_optimize_predicate_expression": 1,
             "allow_experimental_correlated_subqueries": 1,
             "join_use_nulls": 1,
         }
+
+        if self.max_threads is not None:
+            settings["max_threads"] = self.max_threads
 
         if self.disable_result_cache:
             settings.update(

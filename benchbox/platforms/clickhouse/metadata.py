@@ -89,6 +89,9 @@ class ClickHouseMetadataMixin:
             "very_verbose",
             "optimize_after_load",
             "force_recreate",
+            "max_threads",
+            "max_memory_usage",
+            "max_execution_time",
         ]:
             if key in config:
                 adapter_config[key] = config[key]
