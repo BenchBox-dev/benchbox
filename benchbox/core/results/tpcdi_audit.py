@@ -58,7 +58,7 @@ def tpcdi_bundle_view(state: Mapping[str, Any]) -> dict[str, Any]:
         "result_schema_version": CURRENT_SCHEMA_VERSION,
         "benchmark": benchmark,
         "execution": {"mode": context_mode},
-        "platform": {"config": {"execution_mode": platform_mode}},
+        "platform": {"name": state.get("platform"), "config": {"execution_mode": platform_mode}},
         "config": {"mode": config_mode},
         "summary": {"tpc_metrics": state.get("tpcdi_metrics") or {}},
         "queries": [_query_view(row) for row in rows if isinstance(row, Mapping)] if isinstance(rows, list) else [],
