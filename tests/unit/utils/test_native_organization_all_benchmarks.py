@@ -448,3 +448,17 @@ def test_parquet_identity_of_organized_data_depends_on_the_generator_options(tmp
         return manifest.extra_fields["parquet_data_generation_identity_hash"]
 
     assert stamped(4) != stamped(8)
+
+
+def test_reading_no_organization_does_not_load_the_data_organization_package(monkeypatch) -> None:
+    import sys
+
+    from benchbox.core.native_organization import pop_data_organization_config
+    from benchbox.utils.native_datagen import DATA_ORGANIZATION_ENV
+
+    monkeypatch.delenv(DATA_ORGANIZATION_ENV, raising=False)
+    monkeypatch.setitem(sys.modules, "benchbox.core.data_organization", None)
+    kwargs = {"scale_factor": 1}
+
+    assert pop_data_organization_config(kwargs, __name__) is None
+    assert kwargs == {"scale_factor": 1}

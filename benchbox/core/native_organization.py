@@ -18,18 +18,19 @@ if TYPE_CHECKING:
 
 
 def pop_data_organization_config(kwargs: dict[str, Any], logger_name: str) -> DataOrganizationConfig | None:
+    config = kwargs.pop("data_organization", None)
+    raw_config = os.getenv(DATA_ORGANIZATION_ENV) if config is None else None
+    if not isinstance(config, dict) and not raw_config:
+        return config
     from benchbox.core.data_organization.config import DataOrganizationConfig
 
-    config = kwargs.pop("data_organization", None)
     if isinstance(config, dict):
         return DataOrganizationConfig.from_dict(config)
-    raw_config = os.getenv(DATA_ORGANIZATION_ENV)
-    if config is None and raw_config:
-        try:
-            return DataOrganizationConfig.from_dict(json.loads(raw_config))
-        except Exception as exc:
-            logging.getLogger(logger_name).warning("Ignoring invalid %s: %s", DATA_ORGANIZATION_ENV, exc)
-    return config
+    try:
+        return DataOrganizationConfig.from_dict(json.loads(str(raw_config)))
+    except Exception as exc:
+        logging.getLogger(logger_name).warning("Ignoring invalid %s: %s", DATA_ORGANIZATION_ENV, exc)
+        return None
 
 
 class NativeOrganizationMixin:
