@@ -304,6 +304,7 @@ def generate_native_benchmark_tables(
     expected_rows: Mapping[str, int],
     tables: Collection[str] | None = None,
     options: Mapping[str, bool | float | int | str] | None = None,
+    identity_options: Mapping[str, bool | float | int | str] | None = None,
     entry_metadata: Mapping[str, Any] | None = None,
     seed: int | None = None,
 ) -> dict[str, Path]:
@@ -314,6 +315,7 @@ def generate_native_benchmark_tables(
             "remove the table selection or pass --datagen-backend legacy."
         )
     generation = write_native_tables(benchmark, generator.scale_factor, output_dir, options=options, seed=seed)
+    identity_configuration = {**({"seed": seed} if seed is not None else {}), **(identity_options or {})}
     manifest = DataGenerationManifest(
         output_dir=output_dir,
         benchmark=benchmark,
@@ -322,18 +324,19 @@ def generate_native_benchmark_tables(
         extra_metadata={
             "row_counts_source": "measured",
             **({"native_options": dict(options)} if options else {}),
+            **({"native_seed": seed} if seed is not None else {}),
             **(
                 {
-                    "native_seed": seed,
+                    "data_generation_configuration": identity_configuration,
                     "data_generation_identity_hash": compute_datagen_identity_hash(
                         benchmark,
-                        {"seed": seed},
+                        identity_configuration,
                         backend=NATIVE_BACKEND_NAME,
                         backend_version=generation.version,
                         scale_factor=generator.scale_factor,
                     ),
                 }
-                if seed is not None
+                if identity_configuration
                 else {}
             ),
         },

@@ -480,7 +480,7 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      `native-datagen-parity` job covers each consumer on the shipped default
      with a data-identity and query-parity test per consumer.
    - **Unsupported options on `native`:** Options not implemented by
-     `benchbox-datagen` — including TSBS configuration overrides, Vector Search
+     `benchbox-datagen` — including the TSBS DevOps `start_time` override, Vector Search
      dimensions above 65,536, and non-moderate or custom `tpch_skew` configurations —
      are rejected on `native` with an actionable error and remain supported on
      explicit `--datagen-backend legacy` with no automatic backend switch.
@@ -809,9 +809,12 @@ every supported platform:
     DevOps 1.1 s against 149.0 s and 33.9 s against 1,477.8 s (48555820166).
     Every native Parquet and delimited cell met its wall and peak RSS budget.
     CoffeeShop, ClickBench, Join Order synthetic, AMPLab and TSBS DevOps
-    therefore default to `native`; TSBS DevOps configuration overrides
-    (`num_hosts`, `duration_days`, `start_time`, `interval_seconds` other than
-    10) and partial table selections stay on `legacy`.
+    therefore default to `native`; the TSBS DevOps `start_time` override and
+    partial table selections stay on `legacy`. TSBS DevOps `num_hosts`,
+    `duration_days` and `interval_seconds` generate on `native`: BenchBox passes
+    each value that differs from its default to the library, records it as
+    `native_options` and in the data identity, and treats an `interval_seconds`
+    of 0 as the default 10.
 
 ## Consequences
 

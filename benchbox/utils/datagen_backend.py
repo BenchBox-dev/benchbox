@@ -77,9 +77,7 @@ NATIVE_SYNTHETIC_BENCHMARKS: tuple[str, ...] = (
     "tsbs_devops",
 )
 
-TSBS_NATIVE_UNSUPPORTED_OPTIONS: tuple[str, ...] = ("num_hosts", "duration_days", "start_time")
-
-TSBS_NATIVE_INTERVAL_SECONDS = 10
+TSBS_NATIVE_UNSUPPORTED_OPTIONS: tuple[str, ...] = ("start_time",)
 
 DEFAULT_DATAGEN_BACKENDS: Mapping[str, DatagenBackend] = MappingProxyType(
     {
@@ -157,11 +155,7 @@ NATIVE_BACKEND_SPECS: Mapping[str, NativeBackendSpec] = MappingProxyType(
 
 def tsbs_overrides_unsupported_natively(options: Mapping[str, Any] | None) -> list[str]:
     values = options or {}
-    unsupported = [name for name in TSBS_NATIVE_UNSUPPORTED_OPTIONS if values.get(name) is not None]
-    interval = values.get("interval_seconds")
-    if interval is not None and interval != TSBS_NATIVE_INTERVAL_SECONDS:
-        unsupported.append("interval_seconds")
-    return unsupported
+    return [name for name in TSBS_NATIVE_UNSUPPORTED_OPTIONS if values.get(name) is not None]
 
 
 def native_benchmark_options_supported(benchmark: str | None, options: Mapping[str, Any] | None) -> bool:

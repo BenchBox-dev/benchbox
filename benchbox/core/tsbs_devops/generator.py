@@ -34,6 +34,10 @@ DEFAULT_DURATION_DAYS = 2
 DEFAULT_INTERVAL_SECONDS = 10
 
 
+def default_num_hosts(scale_factor: float) -> int:
+    return max(10, int(DEFAULT_HOSTS * scale_factor))
+
+
 def _load_generator_specs() -> dict:
     with (Path(__file__).with_name("generator_specs.yaml")).open(encoding="utf-8") as handle:
         return yaml.safe_load(handle) or {}
@@ -70,18 +74,11 @@ class TSBSDevOpsDataGenerator(NativeDatagenMixin, CompressionMixin, VerbosityMix
         self.scale_factor = scale_factor
         self.output_dir = normalize_output_dir(output_dir) or Path.cwd() / "tsbs_devops_data"
 
-        self.native_unsupported_options = tsbs_overrides_unsupported_natively(
-            {
-                "num_hosts": num_hosts,
-                "duration_days": duration_days,
-                "interval_seconds": interval_seconds,
-                "start_time": start_time,
-            }
-        )
+        self.native_unsupported_options = tsbs_overrides_unsupported_natively({"start_time": start_time})
 
-        self.num_hosts = num_hosts or max(10, int(DEFAULT_HOSTS * scale_factor))
+        self.num_hosts = num_hosts or default_num_hosts(scale_factor)
         self.duration_days = duration_days or DEFAULT_DURATION_DAYS
-        self.interval_seconds = interval_seconds
+        self.interval_seconds = interval_seconds or DEFAULT_INTERVAL_SECONDS
         self.start_time = start_time or datetime(2024, 1, 1, 0, 0, 0)
 
         self.seed = seed
@@ -165,8 +162,19 @@ class TSBSDevOpsDataGenerator(NativeDatagenMixin, CompressionMixin, VerbosityMix
             )
         super().require_native_compatible_options()
 
+    @property
+    def native_options(self) -> dict[str, int]:
+        options = {
+            "num_hosts": (self.num_hosts, default_num_hosts(self.scale_factor)),
+            "duration_days": (self.duration_days, DEFAULT_DURATION_DAYS),
+            "interval_seconds": (self.interval_seconds, DEFAULT_INTERVAL_SECONDS),
+        }
+        return {name: value for name, (value, default) in options.items() if value != default}
+
     def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
-        if self.uses_native_datagen and manifest.get("native_seed") != self.seed:
+        if self.uses_native_datagen and (
+            manifest.get("native_seed") != self.seed or (manifest.get("native_options") or {}) != self.native_options
+        ):
             return False
         return super().manifest_matches_datagen_identity(manifest)
 
@@ -186,6 +194,8 @@ class TSBSDevOpsDataGenerator(NativeDatagenMixin, CompressionMixin, VerbosityMix
             label="TSBS DevOps",
             all_tables=TABLE_ORDER,
             expected_rows=expected_rows,
+            options=self.native_options,
+            identity_options=self.native_options,
             seed=self.seed,
             entry_metadata={
                 "csv_delimiter": ",",
