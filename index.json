@@ -36453,10 +36453,10 @@
     },
     "datagen-p3-synthetic-cutover": {
       "claim": {
-        "expires_at": "2026-12-08T14:15:38Z",
-        "generation": "392dd30ea5244ae5a38e017d3f24e436",
+        "expires_at": "2026-12-12T02:21:01Z",
+        "generation": "6265c3a52c6449609c087750e70d0837",
         "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1df848f4f6cb9a3e66f4f8d0"
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:25d85bc239784184333ca953"
       },
       "needs": [
         "datagen-lib-synthetic-h2odb",
