@@ -60,6 +60,7 @@ def _column_definitions(contract: dict[str, Any]) -> dict[str, list[dict[str, An
         "benchmark_matrix_cells": tables["benchmark_matrix_cells"]["added_columns"],
         "result_lane_scores": tables["result_lane_scores"]["columns"],
         "identity_medians": tables["identity_medians"]["columns"],
+        "result_producer": tables["result_producer"]["columns"],
     }
 
 
@@ -81,7 +82,7 @@ def _schema_at_next_version(checker: Any, contract: dict[str, Any]) -> Any:
                 f"ALTER TABLE {table} ADD COLUMN {column['name']} {column['type']}"
                 f"{'' if column['nullable'] else default}"
             )
-    for table in ("result_lane_scores", "identity_medians"):
+    for table in ("result_lane_scores", "identity_medians", "result_producer"):
         con.execute(_ddl(table, definitions[table], contract["tables"][table].get("primary_key")))
     return con
 
@@ -116,6 +117,7 @@ def test_fixture_carries_every_field_the_site_and_pipeline_agree_on(contract) ->
         "score",
         "score_source",
     }
+    assert {column["name"] for column in definitions["result_producer"]} == {"result_id", "producer"}
 
 
 def test_the_new_columns_only_add_to_the_current_schema(contract, checker) -> None:
@@ -155,11 +157,17 @@ def test_fixture_rows_load_into_the_schema_at_the_next_version(contract, checker
         _insert_with_defaults(con, "results", row)
     for row in contract["rows"]["benchmark_rankings"]:
         _insert_with_defaults(con, "benchmark_rankings", row)
-    for table in ("result_lane_scores", "identity_medians"):
+    for table in ("result_lane_scores", "identity_medians", "result_producer"):
         for row in contract["rows"][table]:
             con.execute(
                 f"INSERT INTO {table} ({', '.join(row)}) VALUES ({', '.join('?' for _ in row)})", list(row.values())
             )
+    producers = con.execute("SELECT result_id, producer FROM result_producer ORDER BY result_id").fetchall()
+    assert producers == [
+        ("example-pre-release", "manual"),
+        ("example-ranked-release", "ci"),
+        ("example-version-not-recorded", "not_recorded"),
+    ]
     joined = con.execute(
         "SELECT r.result_id, m.rank, m.ranking_exclusion_reason FROM benchmark_rankings r JOIN identity_medians m "
         "USING (cohort_key, lane, variant_id, tuning_mode, comparison_version) ORDER BY r.result_id"
@@ -196,6 +204,9 @@ def test_fixture_rows_obey_the_declared_vocabularies(contract) -> None:
     for row in contract["rows"]["result_lane_scores"]:
         assert row["lane"] in lanes
         assert row["score_source"] in score_sources
+    producers = {column["name"]: column for column in contract["tables"]["result_producer"]["columns"]}
+    for row in contract["rows"]["result_producer"]:
+        assert row["producer"] in producers["producer"]["allowed_values"]
 
 
 def test_fixture_medians_pick_one_release_per_identity(contract) -> None:
