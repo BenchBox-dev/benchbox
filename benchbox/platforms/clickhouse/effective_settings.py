@@ -9,6 +9,7 @@ from benchbox.platforms.spark_effective_config import (
     SNAPSHOT_RUN_START,
     STATUS_CAPTURED,
     STATUS_NOT_READABLE,
+    redact_spark_conf_value,
     redact_spark_conf_values,
 )
 
@@ -47,7 +48,7 @@ class EffectiveClickHouseSettings:
             before, after = configured.get(key), run_start.get(key)
             if before != after:
                 entry = {"key": key, "kind": CHANGED_BEFORE_RUN, "snapshot": SNAPSHOT_RUN_START}
-                entry["actual"] = after if after is not None else "<unset>"
+                entry["actual"] = redact_spark_conf_value(key, after) if after is not None else "<unset>"
                 found.append(entry)
         return found
 

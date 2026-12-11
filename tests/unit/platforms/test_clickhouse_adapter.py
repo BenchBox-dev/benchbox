@@ -1183,6 +1183,26 @@ class TestClickHouseMetadataCoverage:
         ]
         assert any("max_threads" in line for line in adapter.effective_session_config_report())
 
+    def test_effective_session_config_redacts_discrepancy_values(self):
+        adapter = _DummyClickHouseMetadata(deployment_mode="server")
+        rows = [[], [("s3_secret_access_key", "hunter2"), ("user_files_path", "/home/runner/files")]]
+
+        class Conn:
+            def execute(self, _sql):
+                return rows.pop(0)
+
+        connection = Conn()
+        adapter.capture_effective_session_config(connection, "after_configuration")
+        adapter.capture_effective_session_config(connection, "run_start")
+        payload = adapter.effective_session_config_payload()
+        report = "\n".join(adapter.effective_session_config_report())
+
+        actual = {entry["key"]: entry["actual"] for entry in payload["discrepancies"]}
+        assert "hunter2" not in actual["s3_secret_access_key"]
+        assert "/home/runner" not in actual["user_files_path"]
+        assert "hunter2" not in report
+        assert "/home/runner" not in report
+
     def test_effective_session_config_unreadable_connection_is_reported(self):
         adapter = _DummyClickHouseMetadata(deployment_mode="local")
 
