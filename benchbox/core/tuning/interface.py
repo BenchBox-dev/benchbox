@@ -898,6 +898,74 @@ def _canonicalize_spark_config(raw: Any, allow_unknown_keys: bool = False) -> di
     return dict(sorted(canonical.items()))
 
 
+_CLICKHOUSE_SETTING_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+
+def clickhouse_benchmark_key(benchmark: object) -> str:
+    return "".join(character for character in str(benchmark).lower() if character.isalnum())
+
+
+def clickhouse_query_key(query_id: object) -> str:
+    return str(query_id).strip().lower().removeprefix("q")
+
+
+def _canonicalize_clickhouse_settings(raw: Any, label: str) -> dict[str, str | int | float]:
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise ValueError(f"Invalid '{label}' map: expected a mapping of ClickHouse setting name to value")
+    canonical: dict[str, str | int | float] = {}
+    for key, value in raw.items():
+        if not isinstance(key, str) or not _CLICKHOUSE_SETTING_NAME.fullmatch(key.strip()):
+            raise ValueError(f"Invalid '{label}' map: '{key}' is not a ClickHouse setting name")
+        name = key.strip()
+        if name in canonical:
+            raise ValueError(f"Invalid '{label}' map: duplicate setting '{name}'")
+        if isinstance(value, bool):
+            canonical[name] = int(value)
+        elif isinstance(value, int | float | str):
+            canonical[name] = value
+        else:
+            raise ValueError(
+                f"Invalid '{label}' map: setting '{name}' has unsupported value type {type(value).__name__}; "
+                "use only bool, int, float, or str"
+            )
+    return dict(sorted(canonical.items()))
+
+
+def _canonicalize_clickhouse_query_settings(raw: Any) -> dict[str, dict[str, dict[str, str | int | float]]]:
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise ValueError(
+            "Invalid 'clickhouse_query_settings' map: expected a mapping of benchmark to query id to settings"
+        )
+    canonical: dict[str, dict[str, dict[str, str | int | float]]] = {}
+    for benchmark, queries in raw.items():
+        benchmark_key = clickhouse_benchmark_key(benchmark)
+        if not benchmark_key:
+            raise ValueError("Invalid 'clickhouse_query_settings' map: every benchmark key must be a non-empty string")
+        if not isinstance(queries, dict):
+            raise ValueError(
+                f"Invalid 'clickhouse_query_settings' map: benchmark '{benchmark}' must map query ids to settings"
+            )
+        by_query = canonical.setdefault(benchmark_key, {})
+        for query_id, settings in queries.items():
+            query_key = clickhouse_query_key(query_id)
+            if not query_key:
+                raise ValueError(
+                    f"Invalid 'clickhouse_query_settings' map: benchmark '{benchmark}' has an empty query id"
+                )
+            if query_key in by_query:
+                raise ValueError(
+                    f"Invalid 'clickhouse_query_settings' map: duplicate query '{query_id}' for benchmark '{benchmark}'"
+                )
+            by_query[query_key] = _canonicalize_clickhouse_settings(
+                settings, f"clickhouse_query_settings.{benchmark}.{query_id}"
+            )
+    return {benchmark: dict(sorted(queries.items())) for benchmark, queries in sorted(canonical.items())}
+
+
 @dataclass
 class PlatformOptimizationConfiguration:
     z_ordering_enabled: bool = False
@@ -915,11 +983,15 @@ class PlatformOptimizationConfiguration:
     materialized_views_enabled: bool = False
     spark: dict[str, str] = field(default_factory=dict)
     spark_allow_unknown_keys: bool = False
+    clickhouse_settings: dict[str, str | int | float] = field(default_factory=dict)
+    clickhouse_query_settings: dict[str, dict[str, dict[str, str | int | float]]] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if not isinstance(self.spark_allow_unknown_keys, bool):
             raise ValueError("Invalid 'spark_allow_unknown_keys': expected true or false")
         self.spark = _canonicalize_spark_config(self.spark, self.spark_allow_unknown_keys)
+        self.clickhouse_settings = _canonicalize_clickhouse_settings(self.clickhouse_settings, "clickhouse_settings")
+        self.clickhouse_query_settings = _canonicalize_clickhouse_query_settings(self.clickhouse_query_settings)
         valid_modes = {"off", "auto", "force"}
         valid_methods = {"auto", "ctas", "z_order", "hilbert", "liquid_clustering", "vacuum_sort"}
         valid_dbx_strategies = {"z_order", "liquid_clustering", "liquid_clustering_auto", "none"}
@@ -1023,6 +1095,13 @@ class PlatformOptimizationConfiguration:
             result["spark"] = dict(sorted(self.spark.items()))
         if self.spark_allow_unknown_keys:
             result["spark_allow_unknown_keys"] = True
+        if self.clickhouse_settings:
+            result["clickhouse_settings"] = dict(sorted(self.clickhouse_settings.items()))
+        if self.clickhouse_query_settings:
+            result["clickhouse_query_settings"] = {
+                benchmark: {query: dict(sorted(settings.items())) for query, settings in sorted(queries.items())}
+                for benchmark, queries in sorted(self.clickhouse_query_settings.items())
+            }
         return result
 
     @classmethod
@@ -1059,6 +1138,8 @@ class PlatformOptimizationConfiguration:
             materialized_views_enabled=data.get("materialized_views_enabled", False),
             spark=data.get("spark"),
             spark_allow_unknown_keys=data.get("spark_allow_unknown_keys", False),
+            clickhouse_settings=data.get("clickhouse_settings"),
+            clickhouse_query_settings=data.get("clickhouse_query_settings"),
         )
 
 
@@ -1474,6 +1555,13 @@ class UnifiedTuningConfiguration:
                 f"'spark' session-config map is not applied by platform '{platform}'; run on spark or velox to apply it"
             )
         resolved_key = resolve_platform_key(platform_key)
+        if (
+            self.platform_optimizations.clickhouse_settings or self.platform_optimizations.clickhouse_query_settings
+        ) and resolved_key != "clickhouse":
+            warnings.append(
+                f"'clickhouse_settings' and 'clickhouse_query_settings' are not applied by platform '{platform}'; "
+                "run on a ClickHouse platform to apply them"
+            )
         if resolved_key != "citus":
             for flag in ("reference", "columnar"):
                 tables = sorted(name for name, tuning in self.table_tunings.items() if getattr(tuning, flag))

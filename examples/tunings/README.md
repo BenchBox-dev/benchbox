@@ -26,7 +26,12 @@ a matching `<benchmark>_notuning.yaml`):
   `clickhouse-cloud` and the `chdb` alias. TPC-H, SSB and TPC-DS set a MergeTree sort
   key per fact table; TPC-H also partitions `LINEITEM` and `ORDERS` by month.
   All constraints are disabled, because the sort key is ClickHouse's primary
-  index
+  index. `legacy_join_settings.yaml` is not a layout template and is passed by path; it sets
+  `platform_optimizations.clickhouse_query_settings` (benchmark, then query id, then ClickHouse
+  settings) to restore the earlier per-query join settings: Data Vault Q5 (`grace_hash` with 8
+  buckets and `query_plan_optimize_join_order_limit: 0`) and Q21 (`grace_hash`), TPC-H Q21 (`hash`)
+  and TPC-Havoc 5_v8 (`grace_hash`). Session settings go under `clickhouse_settings`; both maps apply
+  only to tuned runs and are recorded as executed tuning
 - `starrocks/` - `tpch`, `ssb`. Sets a date-leading `ORDER BY` sort key on
   `LINEITEM` (TPC-H) and `lineorder` (SSB) and keeps the order-key hash
   distribution. All constraints are disabled, so tables use the duplicate key model

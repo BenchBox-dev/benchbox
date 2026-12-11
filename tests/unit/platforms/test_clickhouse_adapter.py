@@ -452,8 +452,8 @@ class TestClickHouseAdapter:
             adapter = ClickHouseAdapter(_deployment_selector="local")
 
             result = adapter._apply_setting_with_validation(mock_connection, "join_algorithm", "hash")
-            assert result is False
-            mock_connection.execute.assert_not_called()
+            assert result is True
+            mock_connection.execute.assert_called_once_with("SET join_algorithm = 'hash'")
 
             mock_connection.reset_mock()
 

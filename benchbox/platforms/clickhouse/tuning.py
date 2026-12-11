@@ -81,6 +81,11 @@ class ClickHouseTuningMixin:
 
         return config
 
+    def user_tuning_configuration(self) -> UnifiedTuningConfiguration | None:
+        if not getattr(self, "tuning_enabled", False):
+            return None
+        return getattr(self, "unified_tuning_configuration", None)
+
     def configure_for_benchmark(self, connection: Any, benchmark_type: str) -> None:
 
         settings = {
@@ -116,6 +121,10 @@ class ClickHouseTuningMixin:
                 "max_bytes_before_external_group_by": int(self._parse_memory_setting(self.max_memory_usage) * 0.5),
                 "max_bytes_before_external_sort": int(self._parse_memory_setting(self.max_memory_usage) * 0.5),
             }
+
+        user_config = self.user_tuning_configuration()
+        if user_config is not None:
+            tuned_settings.update(user_config.platform_optimizations.clickhouse_settings)
 
         critical_failures = []
         harness = harness_connection(connection)
@@ -226,10 +235,7 @@ class ClickHouseTuningMixin:
             return int(memory_str)
 
     def _apply_setting_with_validation(self, connection: Any, setting: str, value: Any) -> bool:
-        local_incompatible_settings = {
-            "join_algorithm",
-            "enable_multiple_joins_emulation",
-        }
+        local_incompatible_settings = {"enable_multiple_joins_emulation"}
 
         if self.deployment_mode == "local" and setting in local_incompatible_settings:
             self.logger.debug(f"Skipping {setting} in local mode (known incompatible)")
