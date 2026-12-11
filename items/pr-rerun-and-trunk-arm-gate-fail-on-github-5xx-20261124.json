@@ -4,7 +4,7 @@
     "Test: a persistent 503 fails after the bounded retries with a message naming the endpoint and status.",
     "Test: a 404 fails immediately without retry."
   ],
-  "context": "2026-12-09 related evidence: make pr-arm PR=4873 WAIT=90 exited 4 after transient network errors in the trunk gate (\"the trunk state could not be read: gh run list failed: transient network error cannot be waited out inside the wait budget after 2 attempt(s) (the next retry needs 15s but 11s of the wait remain)\", then \"reading PR 4873 failed ... after 1 attempt(s)\"). The trunk gate now retries, but a read failing at the end of the budget ends the run with no arm; a second pr-arm armed at once. Unverified observation: the command took 11,861 s wall time against WAIT=90 (5,400 s); the host was under memory pressure and may have slept, so the overrun cause is not established.",
+  "context": "2026-12-09 related evidence: make pr-arm PR=4873 WAIT=90 exited 4 after transient network errors in the trunk gate (\"the trunk state could not be read: gh run list failed: transient network error cannot be waited out inside the wait budget after 2 attempt(s) (the next retry needs 15s but 11s of the wait remain)\", then \"reading PR 4873 failed ... after 1 attempt(s)\"). The trunk gate now retries, but a read failing at the end of the budget ends the run with no arm; a second pr-arm armed at once. Unverified observation: the command took 11,861 s wall time against WAIT=90 (5,400 s); the host was under memory pressure and may have slept, so the overrun cause is not established.\n\nAnother instance, 2026-12-10: `make pr-arm` for #4951 stopped with \"trunk-arm-gate: refusing: listing recent develop commits failed: Get https://api.github.com/repos/BenchBox-dev/benchbox/commits?sha=develop&per_page=100: net/http: TLS handshake timeout\". This is a network error in the trunk gate (scripts/trunk_revert.py), the same path this item retries. A plain re-run succeeded. A related CI-side gap (the Theseus wheel download not retrying a 503) is tracked separately in theseus-bootstrap-download-retries-transient-5xx-20261211.",
   "description": "## Problem\nOn 2026-11-24 `make pr-rerun PR=4491` stopped with \"pr-rerun refused: gh pr failed: HTTP 503\", and `make pr-arm` stopped with \"trunk-arm-gate: refusing: reading PR 4491 failed: HTTP 503\". pr-arm's main wait already backs off on transient GitHub failures (pr-arm-github-rate-limit-backoff-20261112), but these two calls do not use that handling.\n\n## Change\npr-rerun: route _read_pull_request (scripts/pr_rerun.py, through _invoke/_json) to the existing _invoke_read in the same file, which already uses gh_transient.RetryingRunner. Trunk gate: wrap trunk_revert._check (scripts/trunk_revert.py), which pr-arm calls for the trunk-arm-gate refusal. Use the same bounds as pr-arm.\n\nGuardrails: work in a linked worktree (make worktree-create), never the primary clone; heavy test runs only through lock-taking entry points; never set BENCHBOX_SKIP_TEST_LOCK or force admission; stage explicit paths; add a changelog.d fragment if users can see the change; no explanatory comments (make comment-policy-check). Retry only 5xx, rate-limit and network errors, never 4xx; keep retries bounded and within WAIT for pr-arm.\n\n## Decision gates\n- Retry only HTTP 5xx, rate-limit and network errors through the existing gh_transient.RetryingRunner bounds; a 4xx (including 404) fails at once. Changing which errors are retried, or the retry bounds, needs an owner decision.\n- pr-arm never extends WAIT on its own: when a retry would not fit in the remaining budget it ends with the existing transient outcome and the command to re-run. Changing that behavior is an owner decision.\n\n## Verification rubric\nPass: pr-rerun's PR read and the trunk gate both use the bounded transient retry; tests show 503-then-success succeeds, persistent 503 fails after the bounded retries with a message naming the endpoint and status, and 404 fails without retry; existing pr-arm and pr-rerun tests pass unchanged. Fail: unbounded or 4xx retries, a retry that exceeds WAIT, swallowed errors, or tests that only check the call was made.",
   "links": [
     "scripts/gh_transient.py",
@@ -52,6 +52,14 @@
       "op": "update",
       "op_id": "7ff6a8a53af64f93a5486f38cce388e2",
       "session_id": "960031a656ea4c33aa0cf72bea71a985"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:9e73ed15d62556cefcc39ce3",
+      "at": "2026-12-11T03:22:16Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "19afec2b182a433497bffbf0e3c50c1a",
+      "session_id": "83f4dbc9a3924ba8842596e432df8282"
     }
   ]
 }
