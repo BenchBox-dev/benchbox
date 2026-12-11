@@ -79,3 +79,28 @@ class TestLiveClickHouseQueryExecution:
             assert result is not None
         finally:
             clickhouse_adapter.close_connection(connection)
+
+
+class TestLiveClickHouseEffectiveSettings:
+    def test_changed_settings_are_captured_for_the_session(self, clickhouse_adapter):
+        connection = clickhouse_adapter.create_connection()
+        try:
+            clickhouse_adapter.capture_effective_session_config(connection, "after_configuration")
+            connection.execute("SET join_use_nulls = 1")
+            clickhouse_adapter.capture_effective_session_config(connection, "run_start")
+            payload = clickhouse_adapter.effective_session_config_payload()
+        finally:
+            clickhouse_adapter.close_connection(connection)
+
+        assert payload["snapshots"]["after_configuration"]["status"] == "captured"
+        assert payload["snapshots"]["run_start"]["values"]["join_use_nulls"] == "1"
+
+    def test_platform_info_reads_version_from_the_server_connection(self, clickhouse_adapter):
+        connection = clickhouse_adapter.create_connection()
+        try:
+            info = clickhouse_adapter.get_platform_info(connection)
+        finally:
+            clickhouse_adapter.close_connection(connection)
+
+        assert info["platform_version"]
+        assert info["compute_configuration"]["system_settings"]["max_memory_usage"]

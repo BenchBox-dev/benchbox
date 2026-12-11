@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "text": "ClickHouse server results now record the engine version and system settings, which were never collected because the capture called a cursor the driver does not have"
+    },
+    {
+      "category": "added",
+      "text": "ClickHouse results record the session settings that differ from the engine defaults, and the applied ledger lists the harness's joined-subquery alias, local stream and load settings"
+    }
+  ]
+}
