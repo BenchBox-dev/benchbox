@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "The scheduled seed corpus no longer requests plan capture for its TPC-DI cell, whose ETL steps have no plannable queries, so its results pass seed intake verification."
+    }
+  ]
+}

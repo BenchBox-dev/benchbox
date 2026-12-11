@@ -118,6 +118,7 @@ jobs:
             scale_factor: "5"
             extras: duckdb
             official: false
+            capture_plans: false
 
           - benchmark: ssb
             platform: duckdb
@@ -220,7 +221,9 @@ jobs:
               command+=(--capture-plans --no-analyze-plans --plan-config scope:power)
             fi
           else
-            command+=(--capture-plans)
+            if [ "${{ matrix.capture_plans }}" != "false" ]; then
+              command+=(--capture-plans)
+            fi
           fi
           if [ "${{ matrix.benchmark }}" = "tpcdi" ]; then
             command+=(--platform-option allow_third_party_extensions=true)

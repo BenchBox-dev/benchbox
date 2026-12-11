@@ -22,7 +22,10 @@ A complete specification defines:
    - `context`: Retained background the implementer will need.
 
 Split work so each item is independently implementable and closable; use
-`needs` for ordering, not a work breakdown inside one item.
+`needs` for ordering, not a work breakdown inside one item. Keep each item's
+writable text well under tractable 1.4.0's 8 KiB cap (16 KiB detail cap) by
+linking long specification documents via `links`, and keep credentials, raw
+logs, and host configuration out of tracker text.
 
 ## Before finalizing
 

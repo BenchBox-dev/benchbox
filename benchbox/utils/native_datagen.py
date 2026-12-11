@@ -173,6 +173,8 @@ class DatagenBackendBinding:
 
 
 class NativeDatagenMixin(DatagenBackendBinding):
+    native_options_in_identity = False
+
     def require_native_compatible_options(self) -> None:
         if self.should_use_compression():
             raise DatagenBackendError(
@@ -368,6 +370,7 @@ def generate_native_benchmark_tables(
         **({"seed": seed} if seed is not None else {}),
         **({"options": dict(options)} if options else {}),
     }
+    hashed_configuration = identity_configuration if generator.native_options_in_identity else {"seed": seed}
     formats, layout_metadata = generator._native_layout_metadata(
         benchmark, generator.scale_factor, generation, identity_configuration
     )
@@ -385,18 +388,19 @@ def generate_native_benchmark_tables(
         extra_metadata={
             "row_counts_source": "measured",
             **({"native_options": dict(options)} if options else {}),
+            **({"native_seed": seed} if seed is not None else {}),
             **(
                 {
-                    "native_seed": seed,
+                    "data_generation_configuration": hashed_configuration,
                     "data_generation_identity_hash": compute_datagen_identity_hash(
                         benchmark,
-                        {"seed": seed},
+                        hashed_configuration,
                         backend=NATIVE_BACKEND_NAME,
                         backend_version=generation.version,
                         scale_factor=generator.scale_factor,
                     ),
                 }
-                if seed is not None
+                if seed is not None or (generator.native_options_in_identity and options)
                 else {}
             ),
             **layout_metadata,
