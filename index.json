@@ -35814,12 +35814,17 @@
       "title": "Generate TPC-DI data with benchbox-datagen by default and remove the Java requirement"
     },
     "datagen-bb-tpcds-native-subfloor": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-12T04:11:53Z",
+        "generation": "7c1f6d11f262460583a5fa07acca8b51",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:25d85bc239784184333ca953"
+      },
       "needs": [
         "datagen-p3-tpc-default-cutover"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Prove TPC-DS fractional scales below 0.01 or surface an actionable limit"
     },
     "datagen-bb-tpcds-obt-native-switch": {
