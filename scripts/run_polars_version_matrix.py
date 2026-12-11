@@ -42,7 +42,7 @@ from scripts.run_version_matrix import (
     swap_out_bytes,
     verify_installation,
 )
-from scripts.version_matrix_specs import POLARS
+from scripts.version_matrix_specs import POLARS_STUDIES
 
 __all__ = [
     "CRITICAL_PRESSURE",
@@ -94,7 +94,7 @@ CLI_DESCRIPTION = (
 
 
 def main(argv: list[str] | None = None) -> int:
-    return run_version_matrix.main(argv, spec=POLARS, description=CLI_DESCRIPTION)
+    return run_version_matrix.main(argv, studies=POLARS_STUDIES, description=CLI_DESCRIPTION)
 
 
 if __name__ == "__main__":

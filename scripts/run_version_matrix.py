@@ -15,7 +15,7 @@ import sys
 import threading
 import time
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from importlib import metadata
@@ -872,6 +872,20 @@ def _stopped_outside_runner(spec: MatrixSpec, in_flight: dict[str, Any]) -> dict
     }
 
 
+def _qualification_record(spec: MatrixSpec, qualification: Path, repo_root: Path) -> dict[str, str | None]:
+    raw = qualification.read_bytes()
+    digest = hashlib.sha256(raw).hexdigest()
+    if not spec.qualification_commit_bound:
+        if digest != spec.qualification_sha256:
+            raise ValueError(f"qualification file hash {digest} differs from the spec")
+        return {"sha256": digest, "benchbox_commit": None}
+    recorded = json.loads(raw).get("probe", {}).get("benchbox_commit")
+    head = _git(repo_root, "rev-parse", "HEAD")
+    if recorded != head:
+        raise ValueError(f"qualification was gated at commit {recorded}, but the checkout is at {head}")
+    return {"sha256": digest, "benchbox_commit": recorded}
+
+
 def run_polars_matrix(
     spec: MatrixSpec,
     *,
@@ -894,9 +908,9 @@ def run_polars_matrix(
         raise ValueError(f"output directory must be new or empty: {output_dir}")
     if _git(repo_root, "status", "--porcelain", "--untracked-files=no"):
         raise ValueError("the checkout has uncommitted changes")
-    qualification_sha = hashlib.sha256(qualification.read_bytes()).hexdigest()
-    if qualification_sha != spec.qualification_sha256:
-        raise ValueError(f"qualification file hash {qualification_sha} differs from the spec")
+    qualification_record = _qualification_record(spec, qualification, repo_root)
+    if resumed is not None and resumed.get("qualification", qualification_record) != qualification_record:
+        raise ValueError("cannot resume: qualification differs from the recorded matrix")
     output_dir.mkdir(parents=True, exist_ok=True)
     shutil.copy(qualification, output_dir / "qualification.json")
     log_path = output_dir / "matrix.log"
@@ -924,6 +938,7 @@ def run_polars_matrix(
         "schema_version": "1",
         "created_at": datetime.now(tz=timezone.utc).isoformat(),
         "spec": spec.snapshot(),
+        "qualification": qualification_record,
         "shuffle_seed": shuffle_seed,
         "workload_seed": None,
         "first_round": first_round,
@@ -1030,9 +1045,22 @@ def _run_and_settle(
     return manifest if removed else None
 
 
-def main(argv: list[str] | None = None, *, spec: MatrixSpec | None = None, description: str = CLI_DESCRIPTION) -> int:
+def main(
+    argv: list[str] | None = None,
+    *,
+    spec: MatrixSpec | None = None,
+    studies: Mapping[str, MatrixSpec] | None = None,
+    description: str = CLI_DESCRIPTION,
+) -> int:
     parser = argparse.ArgumentParser(description=description)
-    if spec is None:
+    if studies is not None:
+        parser.add_argument(
+            "--study",
+            choices=sorted(studies),
+            default=next(iter(studies)),
+            help="Study spec to run (default: %(default)s)",
+        )
+    elif spec is None:
         parser.add_argument("--engine", choices=sorted(SPECS), required=True, help="Engine spec to run")
     parser.add_argument("--output-dir", type=Path, required=True, help="New output root outside the checkout")
     parser.add_argument(
@@ -1055,7 +1083,7 @@ def main(argv: list[str] | None = None, *, spec: MatrixSpec | None = None, descr
         help="Run only this benchmark of the spec; repeat to select several",
     )
     args = parser.parse_args(argv)
-    selected = spec or SPECS[args.engine]
+    selected = spec or (studies[args.study] if studies is not None else SPECS[args.engine])
     if args.benchmark:
         try:
             selected = selected.select(args.benchmark)

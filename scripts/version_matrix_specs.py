@@ -70,6 +70,12 @@ class MatrixSpec:
     qualification_sha256: str | None = None
     expected_queries: tuple[tuple[str, int], ...] = ()
     evidence_validations: tuple[str, ...] = ()
+    study: str | None = None
+    qualification_commit_bound: bool = False
+
+    @property
+    def key(self) -> str:
+        return self.study or self.engine
 
     @property
     def baseline_version(self) -> str:
@@ -85,7 +91,7 @@ class MatrixSpec:
 
     @property
     def analysis_stem(self) -> str:
-        return f"{self.engine}-version-matrix"
+        return f"{self.key}-version-matrix"
 
     @property
     def speedup_field(self) -> str:
@@ -102,7 +108,7 @@ class MatrixSpec:
 
     def bundle_filename(self, benchmark: str, version: str) -> str:
         scale = scale_token(self.scales[benchmark])
-        return f"{benchmark}_sf{scale}_{self.engine}_v{version_token(version)}_median.json"
+        return f"{benchmark}_sf{scale}_{self.key}_v{version_token(version)}_median.json"
 
     @property
     def effective_rounds(self) -> int:
@@ -150,7 +156,7 @@ class MatrixSpec:
         return self.effective_rounds * per_benchmark * len(self.benchmarks)
 
     def snapshot(self) -> dict[str, object]:
-        return {
+        snapshot: dict[str, object] = {
             "platform": self.platform,
             "versions": list(self.versions),
             "setups": {setup: list(versions) for setup, versions in self.setup_versions},
@@ -168,6 +174,9 @@ class MatrixSpec:
             "mover_effect": self.mover_effect,
             "qualification_sha256": self.qualification_sha256,
         }
+        if self.qualification_commit_bound:
+            snapshot["qualification_commit_bound"] = True
+        return snapshot
 
     def accepts_without_evidence(self, validation: str | None) -> bool:
         return validation == self.required_validation
@@ -231,4 +240,18 @@ POLARS = MatrixSpec(
     evidence_validations=("uncertain", "not_run"),
 )
 
-SPECS: dict[str, MatrixSpec] = {spec.engine: spec for spec in (DUCKDB, POLARS)}
+POLARS_22 = replace(
+    POLARS,
+    study="polars-22",
+    versions=("1.44.2", "2.1.0", "2.2.0"),
+    setup_versions=(
+        ("A", ("1.44.2", "2.1.0", "2.2.0")),
+        ("B", ("2.1.0", "2.2.0")),
+        ("C", ("1.44.2", "2.1.0", "2.2.0")),
+    ),
+    qualification_sha256=None,
+    qualification_commit_bound=True,
+)
+
+SPECS: dict[str, MatrixSpec] = {spec.key: spec for spec in (DUCKDB, POLARS, POLARS_22)}
+POLARS_STUDIES: dict[str, MatrixSpec] = {spec.key: spec for spec in (POLARS, POLARS_22)}
