@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "The owner's decision on the path rule is recorded on this item.",
+    "If changed: tests show an exposed-defect fix is accepted and an unrelated PR is still refused, and merge-authority.md matches."
+  ],
+  "description": "## Problem\n`scripts/trunk_revert.py` `fix_forward_relatedness_refusal` accepts a fix-forward authorization only when the PR shares at least one path with the red streak on develop. On 2026-12-10, develop went red after the Theseus 0.3.4 promotion (#4934). The defect was in `scripts/theseus_release_check.py`, which read only 100 check runs, and the promotion did not change that file. The fix (#4951) was refused until it also touched a streak file (`docs/internal/review-v2.md`), and the owner had to post the authorization twice. `docs/agent/merge-authority.md` says the rule \"narrows which PRs qualify but does not bound what a PR changes\", so padding a PR satisfies it. The rule therefore adds friction without adding assurance.\n\n## Change\nBring the owner the evidence and options: keep the rule as is; also accept PRs that change a file the failing trunk job executes (taken from the failed job's step commands); or drop the rule and rely on the owner's instruction, which the doc already calls \"the control\". Implement the owner's choice.\n\n## Decision gates\n- Any change to trunk-gate admission is the owner's decision (merge authority). Until then, keep the current rule.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`; the primary clone is read-only.\n- Heavy work (test tiers, benchmarks, UAT) only through lock-taking entry points or `make heavy-run`; never set BENCHBOX_SKIP_TEST_LOCK or force heavy admission.\n- Stage explicit paths, never `git add -A`; commit as Joe Harris <joeharris76@gmail.com>, with no agent attribution.\n- Durable text (commits, PR bodies, comments) carries no item ids, session or process labels.\n- No explanatory comments or docstrings (`make comment-policy-check`); a changelog.d fragment only when users can see the change.\n- No gate, ruleset, settings, baseline or waiver change without a recorded owner decision; no stand-in reviews; never bypass a check.\n\n## Verification rubric\nPass:\n- The decision is recorded.\n- If the rule changes, tests in `tests/unit/scripts/` cover the accepted and refused cases.\n- `docs/agent/merge-authority.md` matches the code.\n\nFail: a rule change without an owner decision, or docs that disagree with the code.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:9e73ed15d62556cefcc39ce3",
+      "at": "2026-12-11T03:21:48Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "4be1f31eb3774753be157b850bb41491",
+      "session_id": "83f4dbc9a3924ba8842596e432df8282"
+    }
+  ]
+}

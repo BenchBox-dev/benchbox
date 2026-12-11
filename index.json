@@ -66015,6 +66015,13 @@
       "status": "done",
       "title": "Let an owner-authorized fix-forward PR be armed while Trunk is red, without a revert"
     },
+    "trunk-fix-forward-relatedness-rejects-exposed-defect-fixes-20261211": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "The trunk fix-forward path rule refuses a fix whose defect the red streak exposed but did not change"
+    },
     "trunk-lane-changes-run-before-merge-20261025": {
       "claim": null,
       "needs": [],
