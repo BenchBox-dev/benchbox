@@ -1,12 +1,12 @@
 {
   "schema_version": 2,
-  "generated_at": "2026-12-11T13:05:13.062542+00:00",
-  "source": "7219b8f7020440a00e7d1138d76557e4c3c19f79",
+  "generated_at": "2026-12-11T13:36:54.125649+00:00",
+  "source": "599be0d7c09a1fe2c2a7e39024735bdfd694f8ca",
   "source_ref": "origin/develop",
-  "source_resolved_at": "2026-12-11T13:05:13.062542+00:00",
+  "source_resolved_at": "2026-12-11T13:36:54.125649+00:00",
   "source_resolved_from": "origin/develop",
   "main_source": "working-tree",
-  "bidirectional": false,
+  "bidirectional": true,
   "union": [
     "results-data/bundles/amplab_sf001_clickhouse_local_sql_20260825_175441_e89a4de7.json",
     "results-data/bundles/amplab_sf001_datafusion_sql_20260826_111320_d8167419.json",
@@ -390,7 +390,6 @@
     "results-data/bundles/ssb_sf1_sqlite_sql_20260826_173350_a6b8db82.json",
     "results-data/bundles/tpcdi/duckdb/sf5/tpcdi_sf5_duckdb_sql_20261208_155953_76f52b33.json",
     "results-data/bundles/tpcdi/duckdb/sf5/tpcdi_sf5_duckdb_sql_20261210_085202_e3271b43.json",
-    "results-data/bundles/tpcdi_sf5_duckdb_sql_20261210_085202_e3271b43.json",
     "results-data/bundles/tpcds/clickhouse-local/sf1/tpcds_sf1_clickhouse_local_sql_20261001_142742_4eb148cf.json",
     "results-data/bundles/tpcds/datafusion/sf1/tpcds_sf1_datafusion_sql_20260901_123155_6bed4cfc.json",
     "results-data/bundles/tpcds/datafusion/sf1/tpcds_sf1_datafusion_sql_20261001_142302_754e0bfc.json",
@@ -1010,8 +1009,7 @@
     "results-data/bundles/ssb_sf1_snowflake_sql_20260919_225814_ec4b3865.json": "accepted",
     "results-data/bundles/ssb_sf1_sqlite_sql_20260826_173350_a6b8db82.json": "accepted",
     "results-data/bundles/tpcdi/duckdb/sf5/tpcdi_sf5_duckdb_sql_20261208_155953_76f52b33.json": "accepted",
-    "results-data/bundles/tpcdi/duckdb/sf5/tpcdi_sf5_duckdb_sql_20261210_085202_e3271b43.json": "legacy_overlay",
-    "results-data/bundles/tpcdi_sf5_duckdb_sql_20261210_085202_e3271b43.json": "published_only",
+    "results-data/bundles/tpcdi/duckdb/sf5/tpcdi_sf5_duckdb_sql_20261210_085202_e3271b43.json": "accepted",
     "results-data/bundles/tpcds/clickhouse-local/sf1/tpcds_sf1_clickhouse_local_sql_20261001_142742_4eb148cf.json": "accepted",
     "results-data/bundles/tpcds/datafusion/sf1/tpcds_sf1_datafusion_sql_20260901_123155_6bed4cfc.json": "accepted",
     "results-data/bundles/tpcds/datafusion/sf1/tpcds_sf1_datafusion_sql_20261001_142302_754e0bfc.json": "accepted",
@@ -1632,7 +1630,6 @@
     "results-data/bundles/ssb_sf1_sqlite_sql_20260826_173350_a6b8db82.json": "0f7dac407862742403cca3253a5b47465320eb1262052236fdd67bcf1201769f",
     "results-data/bundles/tpcdi/duckdb/sf5/tpcdi_sf5_duckdb_sql_20261208_155953_76f52b33.json": "d8bd50cebb57da14a15637f6e10d31210354e846cfd3d716818b4412e8c77c87",
     "results-data/bundles/tpcdi/duckdb/sf5/tpcdi_sf5_duckdb_sql_20261210_085202_e3271b43.json": "1740c2fb37a24a6825b47c597ba186aecd14284e3c6006fd880d9a8da852d1f6",
-    "results-data/bundles/tpcdi_sf5_duckdb_sql_20261210_085202_e3271b43.json": "1740c2fb37a24a6825b47c597ba186aecd14284e3c6006fd880d9a8da852d1f6",
     "results-data/bundles/tpcds/clickhouse-local/sf1/tpcds_sf1_clickhouse_local_sql_20261001_142742_4eb148cf.json": "751221ac37fb7b9b54406a3d52e42635ef8717e06e583420acceafa773c38313",
     "results-data/bundles/tpcds/datafusion/sf1/tpcds_sf1_datafusion_sql_20260901_123155_6bed4cfc.json": "e7ccec583a82ac6c876ce8b57aabc9bed5014efe4f32385f4a0c6edeaaf0904e",
     "results-data/bundles/tpcds/datafusion/sf1/tpcds_sf1_datafusion_sql_20261001_142302_754e0bfc.json": "603aa5a4bea3188bc1d33cccce1a94a4b1df41147c58bfcf90f3a219a7db1575",
@@ -1870,11 +1867,7 @@
     "results-data/bundles/write_primitives_sf1_databricks_sql_20261001_184834_88ba12ba.json": "8880ffca0b8f7eb4871c811047e7d12c6923fe800c4b7cbe8c5dc57eedeeecc4",
     "results-data/bundles/write_primitives_sf1_snowflake_sql_20261001_083039_3c313d6f.json": "ef408a5198ea75118a64138e4e6e34b0b1581be097744a4a283f45dc3bdd6862"
   },
-  "published_only": [
-    "results-data/bundles/tpcdi_sf5_duckdb_sql_20261210_085202_e3271b43.json"
-  ],
-  "legacy_overlay": [
-    "results-data/bundles/tpcdi/duckdb/sf5/tpcdi_sf5_duckdb_sql_20261210_085202_e3271b43.json"
-  ],
-  "count": 619
+  "published_only": [],
+  "legacy_overlay": [],
+  "count": 618
 }
