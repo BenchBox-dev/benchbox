@@ -31,10 +31,13 @@ a matching `<benchmark>_notuning.yaml`):
   settings) to restore the earlier per-query join settings: Data Vault Q5 (`grace_hash` with 8
   buckets and `query_plan_optimize_join_order_limit: 0`) and Q21 (`grace_hash`), TPC-H Q21 (`hash`)
   and TPC-Havoc 5_v8 (`grace_hash`). Session settings go under `clickhouse_settings`; both maps apply
-  only to tuned runs and are recorded as executed tuning. The maps reject settings BenchBox owns:
-  cache controls, settings that change results or accepted SQL (such as `join_use_nulls` and
-  `max_result_rows`), and the run budget (`max_memory_usage`, `max_execution_time`), which is set
-  with `--platform-option`. Other platforms record both maps as dropped
+  only to tuned runs and are recorded as executed tuning. The maps accept a known list of
+  performance settings (`CLICKHOUSE_PERFORMANCE_SETTINGS` in `benchbox/core/tuning/interface.py`);
+  set `clickhouse_allow_unknown_settings: true` to apply others. Settings BenchBox owns are always
+  rejected: cache controls, settings that change results or accepted SQL (such as `join_use_nulls`,
+  `count_distinct_implementation` and every `*_overflow_mode`), and the run budget
+  (`max_memory_usage`, `max_execution_time`), which is set with `--platform-option`. Other platforms
+  record both maps as dropped
 - `starrocks/` - `tpch`, `ssb`. Sets a date-leading `ORDER BY` sort key on
   `LINEITEM` (TPC-H) and `lineorder` (SSB) and keeps the order-key hash
   distribution. All constraints are disabled, so tables use the duplicate key model
