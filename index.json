@@ -37399,6 +37399,13 @@
       "status": "done",
       "title": "Derive credential/secondary-port literals (password=, http_port=, be_http_port=) from canonical sources"
     },
+    "derive-ledger-from-inventory-remove-seed-file-20261211": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Derive the publication ledger from inventory digests and remove ledger-seed.json"
+    },
     "derived-benchmark-data-copies-20261122": {
       "claim": null,
       "needs": [],

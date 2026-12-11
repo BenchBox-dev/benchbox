@@ -1,0 +1,25 @@
+{
+  "acceptance": [
+    "corpus_bijection, verify_seed_intake.py and ledger-seed-gates use the derived ledger; publication/ledger-seed.json and make ledger-seed-recut are deleted",
+    "No accepted or withdrawn path or digest is lost: the derived ledger equals the last checked-in seed at the migration base",
+    "A withdrawn bundle still fails closed when re-added, and a digest mismatch fails results-data",
+    "Data PRs no longer need a ledger re-cut step; SEED_CORPUS_SPEC and contributor docs are updated"
+  ],
+  "description": "publication/ledger-seed.json is a checked-in list of accepted and withdrawn corpus paths with digests. Every data PR must re-cut it (make ledger-seed-recut), and it goes stale between merges (it still listed the pre-move flat TPC-DI path after #4947). Replace it with a ledger derived at check time from results-data/corpus-inventory.json digests plus a small checked-in withdrawal list, and point the corpus_bijection attestation, verify_seed_intake.py and the ledger gates at the derived form. Owner decision 2026-12-11: keep the seed file for now; this item tracks removing it later.",
+  "links": [
+    "publication/ledger-seed.json",
+    "scripts/publication/create_ledger_seed.py",
+    "scripts/verify_seed_intake.py",
+    "results-data/corpus-inventory.json"
+  ],
+  "sessions": [
+    {
+      "actor": "coreclose",
+      "at": "2026-12-11T13:36:30Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "c28060dae77a4f17aa49d0e7e808edee",
+      "session_id": "b7f0932edcb7431086ebfd8d1cdf7ade"
+    }
+  ]
+}
