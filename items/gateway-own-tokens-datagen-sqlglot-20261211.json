@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "clients.json lists review-datagen and review-sqlglot with the same models as review-ci; review_gateway_host.sh check passes",
+    "After a review run in each repository, the gateway log shows client review-datagen and review-sqlglot and no review-ci request from those runs",
+    "client.token is unchanged (same sha256 before and after)"
+  ],
+  "context": "Guardrails: commit as Joe Harris <joeharris76@gmail.com>, no agent trailers; stage explicit paths; never force-push or bypass a gate; never print a token or secret; omp 19.4.9 is red, never pin it; post an omp candidate check line only if it reports result=releasable; an owner adjudication is 'Review adjudication: WITHDRAW D<n> - <reason>' with reason <=200 chars, posted only per the recorded owner decision; resolve the threads of fixed or withdrawn findings before merging. Never write token values to the tracker, logs or chat.",
+  "description": "benchbox-datagen and benchbox-sqlglot authenticate to the review gateway with review-ci's token (confirmed from gateway request logs), so rotating review-ci would break them and neither can be revoked alone. Host steps, no code: create ~/.omp/review-gateway/datagen-client.token and sqlglot-client.token (umask 077, openssl rand -base64 36), run review_gateway_host.sh gateway, set each repository's review-environment REVIEW_GATEWAY_TOKEN (sqlglot via theseus infra seed/setup if its review.yml has an infra section, else gh secret set), then confirm the new client names in the gateway log.\nDecision gate: settled 2026-12-11 — create tokens and set secrets; do NOT rotate review-ci.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1b1a98ae0e45d278774b61ee",
+      "at": "2026-12-11T17:52:21Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "0c209695295a4ad0a23d71a509b81fc5",
+      "session_id": "f59c1f3659d14dc59ffc9efb470d1aa8"
+    }
+  ]
+}
