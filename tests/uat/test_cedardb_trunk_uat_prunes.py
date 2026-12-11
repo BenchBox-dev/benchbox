@@ -95,6 +95,7 @@ def test_cedardb_flightdata_sf1_is_pruned_with_server_side_evidence():
     [
         ("read_primitives", 1.0),
         ("flightdata", 0.01),
+        ("flightdata", 0.1),
         ("tpch", 0.01),
         ("datavault", 1.0),
     ],
@@ -119,7 +120,7 @@ def test_stage2_enumeration_keeps_only_the_passing_cedardb_cells():
         (cell.benchmark, cell.scale) for cell in enumerate_cells_with_pruning(stage).cells if cell.platform == "cedardb"
     }
 
-    assert len(cells) == 33
+    assert len(cells) == 34
     assert cells.isdisjoint(_PRUNED_CELLS)
     assert ("flightdata", 1.0) not in cells
 

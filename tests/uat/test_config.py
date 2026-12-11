@@ -606,11 +606,9 @@ def test_release_gate_stages_include_cedardb_presto_and_trino():
     assert stage3.scales.rungs == (0.01,)
 
 
-def test_release_gate_stage1_prunes_measured_runtime_envelopes(monkeypatch):
-    from tests.uat import compatibility
+def test_release_gate_stage1_prunes_measured_runtime_envelopes():
     from tests.uat.phases.enumerate import enumerate_cells_with_pruning
 
-    monkeypatch.setattr(compatibility, "_BTS_OUTAGE_PRUNED_SCALES", ())
     stage1 = config.load_config(_RELEASE_GATE_CONFIGS_DIR / "release-gate-01-native-dataframe.yaml")
     result = enumerate_cells_with_pruning(stage1)
 
@@ -636,13 +634,11 @@ def test_release_gate_stage1_prunes_measured_runtime_envelopes(monkeypatch):
     assert stage1.report.cross_scale_coverage_min_pairs == int(0.8 * eligible) == 90
 
 
-def test_release_gate_cross_scale_floors_are_tuned_and_achievable(monkeypatch):
+def test_release_gate_cross_scale_floors_are_tuned_and_achievable():
     import math
 
-    from tests.uat import compatibility
     from tests.uat.phases.enumerate import enumerate_cells_with_pruning
 
-    monkeypatch.setattr(compatibility, "_BTS_OUTAGE_PRUNED_SCALES", ())
     minimums = {
         "release-gate-01-native-dataframe.yaml": 8,
         "release-gate-02-docker-nonoltp.yaml": 4,
