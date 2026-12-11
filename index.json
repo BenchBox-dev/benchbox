@@ -56742,6 +56742,13 @@
       "status": "done",
       "title": "The hosted review job fails outright when GitHub returns a 503 while it prepares the review"
     },
+    "reviewer-false-positive-invisible-character-on-ascii-files-20261210": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Stop the reviewer reporting invisible characters in ASCII-only files"
+    },
     "revisit-extras-naming-topology-e-g-dataframe-pandas-vs-panda": {
       "claim": null,
       "needs": [],
