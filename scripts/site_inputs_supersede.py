@@ -18,11 +18,18 @@ SITE_INPUTS_WORKFLOW = "site-inputs.yml"
 TRUNK_COMPLETION_EVENT = "workflow_run"
 
 
-def trunk_head(repo: str, api_fn: Callable[[Sequence[str]], str] = site_inputs_parent._gh) -> str:
-    sha = api_fn(["api", f"repos/{repo}/commits/{TRUNK_BRANCH}", "--jq", ".sha"]).strip()
-    if not SHA_RE.match(sha):
-        raise site_inputs_parent.ParentResolutionError(f"cannot resolve {TRUNK_BRANCH} head")
-    return sha
+def newest_certified_head(
+    repo: str,
+    core_sha: str,
+    api_fn: Callable[[Sequence[str]], str] = site_inputs_parent._gh,
+    trunk_runs_fn: Callable[..., list[dict]] = site_inputs_parent.recent_trunk_runs,
+) -> str | None:
+    rows = [row for row in trunk_runs_fn(repo, limit=20) if row.get("event") == "push"]
+    newest = str(rows[0].get("headSha", "")) if rows else ""
+    if not SHA_RE.match(newest) or newest == core_sha:
+        return None
+    status = api_fn(["api", f"repos/{repo}/compare/{core_sha}...{newest}", "--jq", ".status"]).strip()
+    return newest if status == "ahead" else None
 
 
 def queued_trunk_run_ids(repo: str, api_fn: Callable[[Sequence[str]], str] = site_inputs_parent._gh) -> list[int]:
@@ -56,28 +63,20 @@ def queued_trunk_run_ids(repo: str, api_fn: Callable[[Sequence[str]], str] = sit
     return ids
 
 
-def head_will_build(
-    repo: str, head: str, trunk_runs_fn: Callable[..., list[dict]] = site_inputs_parent.recent_trunk_runs
-) -> bool:
-    return any(row.get("headSha") == head for row in trunk_runs_fn(repo, commit=head))
-
-
 def newer_queued_run(run_id: int, queued_ids: Sequence[int]) -> int | None:
     newer = [queued for queued in queued_ids if queued > run_id]
     return max(newer) if newer else None
 
 
-def decide_skip(
-    core_sha: str, run_id: int, head: str, queued_ids: Sequence[int], head_builds: bool = True
-) -> str | None:
-    if head == core_sha or not head_builds:
+def decide_skip(core_sha: str, run_id: int, newest_head: str | None, queued_ids: Sequence[int]) -> str | None:
+    if newest_head is None:
         return None
     newer = newer_queued_run(run_id, queued_ids)
     if newer is None:
         return None
     return (
-        f"Skipping site-inputs for {core_sha}: {TRUNK_BRANCH} has moved to {head} "
-        f"and newer site-inputs run {newer} is queued for it, so no bundle is built for this commit."
+        f"Skipping site-inputs for {core_sha}: {TRUNK_BRANCH} has a newer certified head {newest_head} "
+        f"and newer site-inputs run {newer} is queued, so no bundle is built for this commit."
     )
 
 
@@ -92,13 +91,11 @@ def main(argv: Sequence[str] | None = None, environ: dict[str, str] | None = Non
         print("site-inputs supersede check needs a full core SHA and a repository", file=sys.stderr)
         return 1
     try:
-        head = trunk_head(args.repo)
         message = decide_skip(
             args.core_sha,
             args.run_id,
-            head,
+            newest_certified_head(args.repo, args.core_sha),
             queued_trunk_run_ids(args.repo),
-            head_will_build(args.repo, head),
         )
     except site_inputs_parent.ParentResolutionError as error:
         print(str(error), file=sys.stderr)

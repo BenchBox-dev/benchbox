@@ -43,11 +43,11 @@ jobs:
     outputs:
       skip: ${{ steps.supersede.outputs.skip }}
     steps:
-      - name: Checkout trunk head
+      - name: Checkout develop
         if: github.event_name != 'workflow_dispatch'
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: develop
 
       - name: Skip when a newer develop head is queued
         id: supersede
