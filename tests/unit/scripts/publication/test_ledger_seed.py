@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -22,6 +23,14 @@ COMMIT_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 
 ACCEPTED_REF = "origin/develop"
 
+_bijection_spec = importlib.util.spec_from_file_location(
+    "check_corpus_bijection", REPO_ROOT / "scripts" / "publication" / "check_corpus_bijection.py"
+)
+assert _bijection_spec is not None and _bijection_spec.loader is not None
+bijection = importlib.util.module_from_spec(_bijection_spec)
+sys.modules[_bijection_spec.name] = bijection
+_bijection_spec.loader.exec_module(bijection)
+
 
 def _recorded_source() -> str:
     try:
@@ -38,32 +47,10 @@ _ALLOW_MISSING_REF = os.environ.get("BENCHBOX_ALLOW_MISSING_PUBLISHED_REF") == "
 def _recorded_source_available() -> bool:
     if not COMMIT_SHA_RE.match(RECORDED_SOURCE):
         return False
-    try:
-        subprocess.run(
-            ["git", "cat-file", "-e", RECORDED_SOURCE],
-            cwd=REPO_ROOT,
-            check=True,
-            capture_output=True,
-        )
-        return True
-    except subprocess.CalledProcessError:
-        try:
-            subprocess.run(
-                ["git", "fetch", "--no-tags", "origin", "develop:refs/remotes/origin/develop"],
-                cwd=REPO_ROOT,
-                check=True,
-                capture_output=True,
-                text=True,
-            )
-            subprocess.run(
-                ["git", "cat-file", "-e", RECORDED_SOURCE],
-                cwd=REPO_ROOT,
-                check=True,
-                capture_output=True,
-            )
-            return True
-        except (subprocess.CalledProcessError, FileNotFoundError):
-            return False
+    present = subprocess.run(
+        ["git", "cat-file", "-e", f"{RECORDED_SOURCE}^{{commit}}"], cwd=REPO_ROOT, capture_output=True, check=False
+    )
+    return present.returncode == 0
 
 
 REF_AVAILABLE = _recorded_source_available()
@@ -258,6 +245,30 @@ def test_cli_expect_source_rejects_moved_ref(tmp_path: Path) -> None:
     assert result.returncode != 0
     assert "moved" in result.stderr
     assert not out.exists()
+
+
+@skip_no_ref
+def test_bijection_accepted_paths_from_recorded_source() -> None:
+    paths = bijection.accepted_paths_from_ref(RECORDED_SOURCE)
+    assert paths, "recorded snapshot must contain primary bundles"
+    assert all(p.startswith(CORPUS_PREFIX) and p.endswith(".json") for p in paths)
+
+
+@skip_no_ref
+def test_bijection_recorded_source_passes_path_stage(capsys: pytest.CaptureFixture[str]) -> None:
+    rc = bijection.main(
+        [
+            "--accepted-ref",
+            RECORDED_SOURCE,
+            "--expect-source",
+            RECORDED_SOURCE,
+            "--bundles-dir",
+            str(REPO_ROOT / CORPUS_PREFIX),
+            "--ledger-seed",
+            str(SEED_PATH),
+        ]
+    )
+    assert rc == 0, capsys.readouterr().out
 
 
 @skip_no_ref

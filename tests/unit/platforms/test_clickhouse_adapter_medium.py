@@ -81,7 +81,31 @@ class TestClickHouseWorkloadCoverage:
         statement = connection.execute.call_args_list[0].args[0]
         assert "join_algorithm" not in statement
         assert "query_plan_optimize_join_order_limit" not in statement
-        assert adapter._applied_tuning_ledger.statements == []
+        assert not any(
+            "join_algorithm" in entry.statement or "join_order" in entry.statement
+            for entry in adapter._applied_tuning_ledger.statements
+        )
+
+    @pytest.mark.parametrize("deployment_mode", ["server", "local"])
+    def test_joined_subquery_alias_setting_is_a_recorded_harness_entry(self, deployment_mode):
+        from benchbox.core.tuning.applied_ledger import HARNESS_DEFAULT, AppliedTuningLedger
+
+        adapter = self._adapter(deployment_mode=deployment_mode)
+        adapter._applied_tuning_ledger = AppliedTuningLedger()
+        connection = Mock()
+        connection.execute.return_value = [(1,)]
+
+        for query_id in ("1", "2"):
+            adapter.execute_query(connection, "SELECT 1", query_id, benchmark_type="tpch", validate_row_count=False)
+
+        recorded = [
+            entry
+            for entry in adapter._applied_tuning_ledger.statements
+            if "joined_subquery_requires_alias = 0" in entry.statement
+        ]
+        assert len(recorded) == 1
+        assert recorded[0].status == HARNESS_DEFAULT
+        assert recorded[0].mechanism == "harness_required"
 
     @pytest.mark.parametrize(
         ("mode", "unvalidated", "expected_status"),

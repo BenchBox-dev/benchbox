@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "text": "ClickHouse server and local runs no longer set max_threads, so the engine picks its own thread count; max_threads, max_memory_usage (default 8GB) and max_execution_time (default 300 s) are now platform options"
+    }
+  ]
+}
