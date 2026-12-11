@@ -57336,10 +57336,15 @@
       "title": "Run timeout step 4: UAT cells pass --timeout; the outside kill becomes the backstop"
     },
     "runbook-manifest-check-misstates-maintainer-bundles-20261211": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-12T23:25:28Z",
+        "generation": "a1e59e855dca44d09bb508a16aaa57db",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfb5d443198c383954886ea0"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Phase 2 runbook tells reviewers every added maintainer bundle has a manifest, but seed bundles land without one"
     },
     "runtime-module-refactor-batch-two": {
