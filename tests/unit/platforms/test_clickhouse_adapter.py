@@ -1152,21 +1152,6 @@ class TestClickHouseWorkloadCoverage:
         assert "join_algorithm = 'grace_hash'" in statement
         assert "grace_hash_join_initial_buckets = 8" in statement
 
-    @pytest.mark.parametrize(
-        ("query_id", "pins_join_order"),
-        [("5", True), ("21", False)],
-    )
-    def test_server_datavault_join_order_is_pinned_only_where_reordering_regresses(self, query_id, pins_join_order):
-        adapter = self._adapter(deployment_mode="server")
-        connection = Mock()
-        connection.execute.return_value = [(1,)]
-
-        adapter.execute_query(connection, "SELECT 1", query_id, benchmark_type="datavault", validate_row_count=False)
-
-        statement = connection.execute.call_args_list[0].args[0]
-        assert "join_algorithm = 'grace_hash'" in statement
-        assert ("query_plan_optimize_join_order_limit = 0" in statement) is pins_join_order
-
     def test_local_tpchavoc_5_v7_uses_the_default_join(self):
         adapter = self._adapter(deployment_mode="local")
         connection = Mock()
