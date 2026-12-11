@@ -64909,7 +64909,8 @@
       "needs": [
         "tpcdi-19-platform-datafusion-20261120",
         "tpcdi-20-platform-clickhouse-local-20261120",
-        "tpcdi-21-platform-postgresql-20261120"
+        "tpcdi-21-platform-postgresql-20261120",
+        "tpcdi-platforms-1-closeout-20261211"
       ],
       "priority": "high",
       "status": "open",
