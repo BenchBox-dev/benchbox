@@ -4,7 +4,7 @@
     "A file with a real zero-width or control character is still flagged (test)",
     "Theseus tests pass"
   ],
-  "context": "Filed 2026-12-10; related to the dispute-round cost in theseus-owner-ruling-not-carried-to-reraised-finding-20261205.\n\n2026-12-11: filed from another session's unfiled draft in a shared /tmp directory by mistake. Owner decision 2026-12-11: keep it open for triage. First step: confirm it is not already tracked in the Theseus repository's tracker; if it is, drop this copy with a pointer to that item.",
+  "context": "Filed 2026-12-10; related to the dispute-round cost in theseus-owner-ruling-not-carried-to-reraised-finding-20261205.\n\n2026-12-11: filed from another session's unfiled draft in a shared /tmp directory by mistake. Owner decision 2026-12-11: keep it open for triage. First step: confirm it is not already tracked in the Theseus repository's tracker; if it is, drop this copy with a pointer to that item.\n\nOwner 2026-12-11: implement in a Theseus session, not in the BenchBox implementation round.",
   "description": "## Problem\nOn BenchBox #4886 (2026-12-10) the hosted reviewer raised three Medium findings for an 'invalid invisible character' in files that contain only ASCII. Each was cleared by a dispute and re-review, costing review rounds.\n\n## Change\nReproduce with the #4886 head and find where the claim originates (model output vs a deterministic check); make the finding require a verifiable non-ASCII or control code point at the cited location, or drop it.\n\n## Decision gates\n- If the claim comes from a deterministic check: fix the check. If from model text only: add a verification step that rejects findings whose cited characters are absent. If not reproducible: record the review ids and close.\n\n## Verification\nA replay on #4886's head raises no such finding; a file that really contains a zero-width character is still flagged.\n\n## Guardrails\nNo secrets; no review, lock or ruleset overrides; one PR per change; hosted review SHIP before merge; never edit stored bundles.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/pull/4886"
@@ -24,6 +24,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "60a7d32588cafdb609cbc45c31efd693",
+      "session_id": "c980f905a9254d5b96ed2597dd326bdd"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfb5d443198c383954886ea0",
+      "at": "2026-12-11T17:44:22Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "159ef641f33924db11bda82adc03c84c",
       "session_id": "c980f905a9254d5b96ed2597dd326bdd"
     }
   ]
