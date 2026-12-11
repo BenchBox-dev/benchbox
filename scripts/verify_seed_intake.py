@@ -742,7 +742,7 @@ def collect_new_files(cells: list[Cell], errors: list[str], git: Git, source: st
                     if uncaptured is None:
                         uncaptured = _uncaptured_cells(git.blob(source, SEED_WORKFLOW))
                     if (
-                        payload["config"].get("capture_plans") is True
+                        payload["execution"].get("capture_plans") is True
                         or any(row.get("plan_capture_error") is not None for row in payload["queries"])
                         or (cell.benchmark, cell.platform, cell.scale) not in uncaptured
                     ):

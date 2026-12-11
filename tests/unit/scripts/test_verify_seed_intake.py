@@ -808,7 +808,7 @@ def test_canonical_bundle_validation_precedes_a_primary_role(tmp_path: Path) -> 
 def test_capture_cell_needs_a_companion_even_if_primary_omits_the_request(tmp_path: Path, flag: bool) -> None:
     def change(files: dict[str, bytes]) -> None:
         primary = json.loads(files[NEW])
-        primary["config"]["capture_plans"] = flag
+        primary["execution"]["capture_plans"] = flag
         files[NEW] = canon(primary)
         del files[NEW_PLANS]
 
@@ -865,30 +865,34 @@ def test_cell_the_workflow_runs_without_capture_publishes_its_primary_alone(tmp_
     world.build()
     path = FIXTURE.parents[3] / "tpcdi/duckdb/sf5/tpcdi_sf5_duckdb_sql_20261208_155953_76f52b33.json"
     manifest_name = path.name.replace(".json", ".manifest.json")
-    manifest = canon(
-        {
-            "bundle_file": path.name,
-            "bundle_hash": sha(path.read_bytes()),
-            "companion_hashes": {},
-            "manifest_version": "1.0",
-            "producer": "ci",
-            "funding": "unspecified",
-            "result_source": "internal",
-            "submitted_by": "maintainer",
-        }
-    )
-    cell = verifier.Cell(
-        "tpcdi--duckdb--sf5",
-        {path.name: path.read_bytes(), manifest_name: manifest},
-        {"tpcdi--duckdb--sf5.txt": b"tpcdi / duckdb / sf5\teligible\n"},
-    )
+    source = json.loads(path.read_bytes())
+
+    def cell_with(capture_plans: bool) -> verifier.Cell:
+        primary = json.loads(json.dumps(source))
+        primary["execution"]["capture_plans"] = capture_plans
+        data = canon(primary)
+        manifest = canon(
+            {
+                "bundle_file": path.name,
+                "bundle_hash": sha(data),
+                "companion_hashes": {},
+                "manifest_version": "1.0",
+                "producer": "ci",
+                "funding": "unspecified",
+                "result_source": "internal",
+                "submitted_by": "maintainer",
+            }
+        )
+        return verifier.Cell(
+            "tpcdi--duckdb--sf5",
+            {path.name: data, manifest_name: manifest},
+            {"tpcdi--duckdb--sf5.txt": b"tpcdi / duckdb / sf5\teligible\n"},
+        )
+
     errors: list[str] = []
-    verifier.collect_new_files([cell], errors, verifier.Git(world.repo), "main")
+    verifier.collect_new_files([cell_with(False)], errors, verifier.Git(world.repo), "main")
     assert errors == []
-    primary = json.loads(cell.files[path.name])
-    primary["config"]["capture_plans"] = True
-    cell.files[path.name] = canon(primary)
-    verifier.collect_new_files([cell], errors, verifier.Git(world.repo), "main")
+    verifier.collect_new_files([cell_with(True)], errors, verifier.Git(world.repo), "main")
     assert any("no plans companion" in reason for reason in errors)
 
 
