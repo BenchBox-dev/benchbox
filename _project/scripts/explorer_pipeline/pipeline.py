@@ -175,7 +175,8 @@ def _is_duplicate_bundle(
     bundle: dict[str, Any],
     public_raw: bytes,
     entry: ManifestEntry,
-    seen: dict[tuple[str, str], tuple[Path, str]],
+    producer: str,
+    seen: dict[tuple[str, str], tuple[Path, str, str]],
 ) -> bool:
     fingerprints = []
     if execution := _tpcdi_execution_fingerprint(bundle_path, bundle, entry):
@@ -185,10 +186,15 @@ def _is_duplicate_bundle(
     )
     for kind, key, digest, content in fingerprints:
         if previous := seen.get((kind, key)):
-            previous_path, previous_digest = previous
+            previous_path, previous_digest, previous_producer = previous
             if previous_digest != digest:
                 raise DuplicateResultIdError(
                     f"duplicate {kind} {key!r} with differing {content}: {previous_path} and {bundle_path}"
+                )
+            if previous_producer != producer:
+                raise DuplicateResultIdError(
+                    f"duplicate {kind} {key!r} with differing producer ({previous_producer!r} and {producer!r}): "
+                    f"{previous_path} and {bundle_path}"
                 )
             logger.warning(
                 "Skipping bundle %s - %s %r already published from %s with identical content",
@@ -198,7 +204,7 @@ def _is_duplicate_bundle(
                 previous_path,
             )
             return True
-    seen.update(((kind, key), (bundle_path, digest)) for kind, key, digest, _ in fingerprints)
+    seen.update(((kind, key), (bundle_path, digest, producer)) for kind, key, digest, _ in fingerprints)
     return False
 
 
@@ -721,7 +727,7 @@ class ExplorerPipeline:
             data_by_result: dict[str, dict[str, Any]] = {}
             producers: dict[str, str] = {}
             skipped_bundles = 0
-            seen_bundles: dict[tuple[str, str], tuple[Path, str]] = {}
+            seen_bundles: dict[tuple[str, str], tuple[Path, str, str]] = {}
 
             for bundle_path in bundle_files:
                 try:
@@ -811,12 +817,7 @@ class ExplorerPipeline:
                         continue
 
                     producer = _manifest_producer(bundle_path)
-                    if _is_duplicate_bundle(bundle_path, bundle_data, public_raw, entry, seen_bundles):
-                        if producers.get(result_id, producer) != producer:
-                            raise DuplicateResultIdError(
-                                f"duplicate result_id {result_id!r} records producer {producers[result_id]!r} "
-                                f"and {producer!r}: {bundle_path}"
-                            )
+                    if _is_duplicate_bundle(bundle_path, bundle_data, public_raw, entry, producer, seen_bundles):
                         skipped_bundles += 1
                         continue
 

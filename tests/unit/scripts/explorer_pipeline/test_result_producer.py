@@ -3,6 +3,7 @@ from __future__ import annotations
 import copy
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import duckdb
 import pytest
@@ -11,7 +12,7 @@ from _project.scripts.explorer_pipeline.contract import (
     EXPLORER_PRODUCER_READ_MODEL_VERSION,
     EXPLORER_READ_MODEL_VERSION,
 )
-from _project.scripts.explorer_pipeline.pipeline import DuplicateResultIdError, ExplorerPipeline
+from _project.scripts.explorer_pipeline.pipeline import DuplicateResultIdError, ExplorerPipeline, _is_duplicate_bundle
 from tests.unit.scripts.explorer_pipeline.conftest import MINIMAL_BUNDLE
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
@@ -88,3 +89,28 @@ def test_identical_duplicates_that_record_different_producers_are_refused(
             run()
     else:
         run()
+
+
+@pytest.mark.parametrize(("second", "conflict"), [("manual", True), ("ci", False)])
+def test_tpcdi_duplicates_by_run_id_must_agree_on_the_producer(tmp_path: Path, second: str, conflict: bool) -> None:
+    seen: dict = {}
+    published = []
+    for index, (spelling, producer) in enumerate((("tpcdi", "ci"), ("TPC-DI", second))):
+        bundle = copy.deepcopy(MINIMAL_BUNDLE)
+        bundle["benchmark"] = {**bundle["benchmark"], "id": spelling}
+        bundle["run"]["id"] = "shared-run"
+        path = tmp_path / f"bundle{index}.json"
+        entry = SimpleNamespace(result_id=f"result-{index}", trust_label="community", visibility="public")
+
+        def check(path: Path = path, bundle: dict = bundle, entry: SimpleNamespace = entry, producer: str = producer):
+            return _is_duplicate_bundle(
+                path, bundle, json.dumps(bundle).encode() + str(index).encode(), entry, producer, seen
+            )
+
+        if index == 1 and conflict:
+            with pytest.raises(DuplicateResultIdError):
+                check()
+        else:
+            published.append(check())
+
+    assert published == ([False] if conflict else [False, True])
