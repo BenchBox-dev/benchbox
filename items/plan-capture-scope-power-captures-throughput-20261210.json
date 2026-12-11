@@ -4,6 +4,7 @@
     "After the fix the same runs produce only ':power' entries, with throughput and maintenance capturing nothing; default (no scope) capture is unchanged; tests drive the real throughput stream path, not only stand-ins.",
     "scripts/verify_seed_intake.py check_plans accepts the post-fix companion; the measurement is then re-dispatched and recorded on enable-sf1-power-plan-capture-in-scheduled-seed-20261209."
   ],
+  "closing_note": "Fixed in #4938 (ee72b4c292): scope:power now reaches the adapter via BenchmarkConfig/RunConfig, so throughput streams stop capturing. Local DuckDB SF0.01 repro: TPC-H power22/throughput44 and TPC-DS power412/throughput206 before; only :power after. check_plans accepts the anonymized companions.",
   "context": "Guardrails: no change to official timing, phase semantics, the 2,000,000-byte cap, the verifier's refusal of non-power entries, or default capture; no filtering of entries after the fact as a substitute for not capturing them (capture cost must also stop). Run BASE_REF complexity-check and the stand-in test files before handoff.",
   "description": "In official combined runs with --capture-plans --plan-config scope:power, the companion still holds a plan for every throughput-stream query (measurement run 48540608032: TPC-H power=22 throughput=88; TPC-DS power=103 throughput=824, 11 capture failures). #4860 gates capture on _plan_capture_in_scope (benchbox/platforms/base/result_capture.py) and the phase set in execution.py, but the throughput streams capture through a path that does not consult it (candidates: the stream workers' connection adapters and cursor recording, _phase_recorded_queries, _capture_recorded_plans/run_plan_capture_phase, or a phase value that stays 'power' or None while streams run). The intake verifier refuses non-power entries under power scope, so no seed cell can enable capture until this is fixed.",
   "sessions": [
@@ -22,6 +23,15 @@
       "generation": "fa870a1529c84fdd8e76dbe45a2207d6",
       "op": "take",
       "op_id": "eefa6d8330c94538bae046bf28b403cd",
+      "session_id": "23d79cd930c74f739470a2939ae729fb"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:938f1c4bd6c337953d2ae5a9",
+      "at": "2026-12-11T01:55:16Z",
+      "client": "omp-coding-agent",
+      "generation": "fa870a1529c84fdd8e76dbe45a2207d6",
+      "op": "finish",
+      "op_id": "ca9146c91bc34717a2ea1e60d064e42d",
       "session_id": "23d79cd930c74f739470a2939ae729fb"
     }
   ]
