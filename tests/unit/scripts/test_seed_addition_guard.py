@@ -496,3 +496,59 @@ def test_a_second_copy_of_a_moved_bundle_is_not_a_move(tmp_path: Path) -> None:
     head = _commit(repo, "move and copy")
 
     assert guard.producer_findings(repo, base, head).unrecorded == [f"{other}.json"]
+
+
+def test_a_bundle_cannot_be_moved_in_from_outside_the_corpus(tmp_path: Path) -> None:
+    repo, base = _repo(tmp_path, {"tests/fixtures/shared.json": '{"run": 1}\n'})
+    target = f"{BUNDLE}.json"
+    (repo / target).parent.mkdir(parents=True)
+    (repo / "tests/fixtures/shared.json").rename(repo / target)
+    head = _commit(repo, "move in")
+
+    assert guard.producer_findings(repo, base, head).unrecorded == [target]
+
+
+def test_a_ci_manifest_from_another_bundle_does_not_ride_along_with_a_moved_bundle(tmp_path: Path) -> None:
+    first = "results-data/bundles/tpch/duckdb/sf1/tpch_sf1_duckdb_sql_20261206_064641_a110d817.json"
+    second = "results-data/bundles/tpch/duckdb/sf10/tpch_sf10_duckdb_sql_20261206_064641_a110d817.json"
+    third = "results-data/bundles/tpch/duckdb/sf100/tpch_sf100_duckdb_sql_20261206_064641_a110d817.json"
+    repo, base = _repo(tmp_path, {first: '{"run": 1}\n', _sibling(second): _manifest("ci")})
+    (repo / third).parent.mkdir(parents=True)
+    (repo / first).rename(repo / third)
+    (repo / _sibling(second)).rename(repo / _sibling(third))
+    head = _commit(repo, "swap")
+
+    findings = guard.producer_findings(repo, base, head)
+
+    assert findings.claims_ci == [_sibling(third)]
+
+
+def test_a_plans_file_moved_from_elsewhere_is_not_tied_to_a_moved_bundle(tmp_path: Path) -> None:
+    flat = "results-data/bundles/tpch_sf1_duckdb_sql_20261206_064641_a110d817.json"
+    plans = "results-data/bundles/other/duckdb/sf1/tpch_sf1_duckdb_sql_20261206_064641_a110d817.plans.json"
+    repo, base = _repo(tmp_path, {flat: '{"run": 1}\n', plans: "{}\n"})
+    (repo / BUNDLE).parent.mkdir(parents=True)
+    (repo / flat).rename(repo / f"{BUNDLE}.json")
+    (repo / plans).rename(repo / f"{BUNDLE}.plans.json")
+    head = _commit(repo, "move")
+
+    assert f"{BUNDLE}.plans.json" not in guard.producer_findings(repo, base, head).moved
+
+
+def test_unread_additions_from_a_fork_are_refused_even_with_a_manual_producer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, base = _repo(tmp_path)
+    head = _seed(repo, _added(f"{BUNDLE}.json", "manual"))
+    policy = tmp_path / "review.yml"
+    policy.write_text(
+        "evidence:\n  validated_additions:\n    - name: x\n      added:\n"
+        "        - results-data/bundles/tpch/*/*/*_[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].json\n"
+        "      attested_by: results-data\n",
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(repo)
+    argv = ["--policy", str(policy), "--check", "results-data", "--base", base, "--head", head, "--repository", "o/r"]
+
+    assert guard.main([*argv, "--head-repository", "fork/r"]) == 1
+    assert guard.main([*argv, "--head-repository", "O/R"]) == 0

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import time
@@ -34,6 +35,7 @@ def unread_additions(paths: Iterable[str], globs: Sequence[str]) -> list[str]:
 
 
 BUNDLES_PREFIX = "results-data/bundles/"
+VENDOR_PREFIX = BUNDLES_PREFIX + "vendor/"
 MANIFEST_SUFFIX = ".manifest.json"
 COMPANION_SUFFIXES = (".plans.json", ".tuning.json", MANIFEST_SUFFIX, ".override.json", ".applied.json")
 SUBMISSION_MANIFEST = "submission-manifest.json"
@@ -61,6 +63,11 @@ def is_primary_bundle(path: str) -> bool:
         and name != SUBMISSION_MANIFEST
         and not name.endswith(COMPANION_SUFFIXES)
     )
+
+
+def is_bundle_companion(path: str) -> bool:
+    name = path.rpartition("/")[2]
+    return path.startswith(BUNDLES_PREFIX) and name != SUBMISSION_MANIFEST and name.endswith(COMPANION_SUFFIXES)
 
 
 def is_bundle_manifest(path: str) -> bool:
@@ -155,40 +162,37 @@ def producer_findings(repo: Path, base: str, head: str) -> Findings:
         ["git", "-C", str(repo), "merge-base", base, head], check=True, capture_output=True, encoding="utf-8"
     ).stdout.strip()
     removals: dict[tuple[str, str], list[str]] = {}
+    removed_blobs: dict[str, str] = {}
     for change in diff:
-        if change.status == "D":
+        if change.status != "D" or change.path.startswith(VENDOR_PREFIX):
+            continue
+        if is_primary_bundle(change.path):
             removals.setdefault((_name(change.path), change.old_blob), []).append(change.path)
+        if is_primary_bundle(change.path) or is_bundle_companion(change.path):
+            removed_blobs[change.path] = change.old_blob
     arrivals = {change.path: change for change in diff if change.status == "A"}
     paired: set[str] = set()
-    taken: set[str] = set()
 
-    def claim(new: str, old: str) -> None:
-        paired.add(new)
-        taken.add(old)
+    def sibling_moves(old_stem: str, new_stem: str) -> list[tuple[str, str]] | None:
+        moves = []
+        for suffix in COMPANION_SUFFIXES:
+            old = old_stem + suffix
+            if not _in_commit(repo, merge_base, old):
+                continue
+            new = arrivals.get(new_stem + suffix)
+            if new is None or removed_blobs.get(old) != new.new_blob or new.path in paired:
+                return None
+            moves.append((old, new.path))
+        return moves
 
-    def free_removal(new: str) -> str | None:
-        return next((old for old in removals.get((_name(new), arrivals[new].new_blob), []) if old not in taken), None)
-
-    def pair_with_manifest(new: str, old: str) -> bool:
-        old_manifest = manifest_path(old)
-        if not _in_commit(repo, merge_base, old_manifest):
-            return True
-        new_manifest = arrivals.get(manifest_path(new))
-        if new_manifest is None or old_manifest in taken or new_manifest.path in paired:
-            return False
-        if old_manifest not in removals.get((_name(old_manifest), new_manifest.new_blob), []):
-            return False
-        claim(new_manifest.path, old_manifest)
-        return True
-
+    spent: set[str] = set()
     for new in sorted(path for path in arrivals if is_primary_bundle(path)):
         for old in removals.get((_name(new), arrivals[new].new_blob), []):
-            if old not in taken and pair_with_manifest(new, old):
-                claim(new, old)
+            moves = sibling_moves(old.removesuffix(".json"), new.removesuffix(".json")) if old not in spent else None
+            if moves is not None and not any(arrived in paired or gone in spent for gone, arrived in moves):
+                spent.update({old, *(gone for gone, _ in moves)})
+                paired.update({new, *(arrived for _, arrived in moves)})
                 break
-    for new in sorted(set(arrivals) - paired):
-        if not is_primary_bundle(new) and (old := free_removal(new)) is not None:
-            claim(new, old)
 
     def relocated(change: Change) -> bool:
         return change.path in paired
@@ -205,12 +209,6 @@ def producer_findings(repo: Path, base: str, head: str) -> Findings:
         and change.new_mode not in REGULAR_MODES
     )
 
-    def relocated_manifest(change: Change) -> bool:
-        if not relocated(change):
-            return False
-        sibling = added_primaries.get(change.path.removesuffix(MANIFEST_SUFFIX) + ".json")
-        return _name(change.path) != SUBMISSION_MANIFEST and sibling is not None and relocated(sibling)
-
     manifests = {
         change.path: change
         for change in diff
@@ -220,7 +218,7 @@ def producer_findings(repo: Path, base: str, head: str) -> Findings:
     claims_ci = sorted(
         path
         for path, change in manifests.items()
-        if producers[change.new_blob] == CI_PRODUCER and not relocated_manifest(change)
+        if producers[change.new_blob] == CI_PRODUCER and not relocated(change)
     )
     unrecorded = sorted(
         path
@@ -308,12 +306,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--base", required=True)
     parser.add_argument("--head", required=True)
     parser.add_argument("--repository", required=True)
+    parser.add_argument("--head-repository", default=os.environ.get("PR_HEAD_REPOSITORY"))
     args = parser.parse_args(argv)
 
     policy = yaml.safe_load(args.policy.read_text(encoding="utf-8"))
     found = producer_findings(Path.cwd(), args.base, args.head)
     left_unread = unread_additions(found.added, added_globs(policy, args.check))
     print(f"{len(left_unread)} added files are left unread by the review policy and attested by {args.check}.")
+    if left_unread and args.head_repository and args.head_repository.lower() != args.repository.lower():
+        print("\n".join(left_unread))
+        print(
+            "::error::These additions come from a fork, and fork pull requests keep full review; the review policy "
+            "leaves them unread."
+        )
+        return 1
     orphans = orphan_companions(left_unread, found.fresh, found.moved)
     if orphans:
         print("\n".join(orphans))
