@@ -5,7 +5,7 @@
     "Under (b), CI refuses a newly added primary bundle without a manifest on a same-repository PR and seed runs still pass.",
     "The PR merges into develop and its trunk run passes; the closing note records the PR, merge commit and trunk run."
   ],
-  "context": "Defect introduced by PR #4950 (runbook wording), found on 2026-12-11 by counting manifests on develop.\n\nBlocked 2026-12-11 on the owner decision between (a) runbook correction only and (b) CI-enforced manifests for new same-repository bundles. Ask through the choice dialog; record the answer here, then set the item open.",
+  "context": "Defect introduced by PR #4950 (runbook wording), found on 2026-12-11 by counting manifests on develop.\n\nBlocked 2026-12-11 on the owner decision between (a) runbook correction only and (b) CI-enforced manifests for new same-repository bundles. Ask through the choice dialog; record the answer here, then set the item open.\n\nOwner decision 2026-12-11 (choice dialog, after a tradeoff summary): (b). Require a .manifest.json for every newly added primary bundle on every PR into develop, enforced by the ci.yml results-data step over the PR diff, and make the seed path always write one. Existing bundles are not backfilled. Reason given: without a manifest the trust label is assumed (Explorer default maintainer-run), no bundle_hash binds the reviewed bytes, producer shows not recorded, and since 2026-12-06 only 16 of 34 seed primaries landed with a manifest.",
   "description": "## Problem\nPR #4950 added to `docs/internal/results-phase-2-runbook.md` section 1.2: \"Its reviewer confirms by hand that every added primary bundle has its `.manifest.json`\". That does not match the corpus: on develop at 2026-12-11, 60 of 201 nested primary bundles have no same-stem `.manifest.json`, including 29 from December 2026 seed runs (36 TPC-H, 21 SSB, 2 TPC-DS, 1 TPC-DI). Fork submissions require a manifest (`Validate Submission --require-manifest`); maintainer and seed bundles evidently do not. A reviewer following the runbook would block every seed PR.\n\n## Expected outcome\nThe runbook states the actual manifest rule for same-repository PRs, and the rule is either enforced or explicitly not required.\n\n## Decision gates (owner)\n- Owner decides one: (a) correct the runbook so manifests are required only for fork submissions; or (b) require a manifest for every newly added primary bundle on every PR into develop, enforced by the `ci.yml` results-data step over the PR diff, with the seed workflow made to write one. Ask through the choice dialog and record the answer on this item before editing. Until then this item is blocked.\n- Under (b), never backfill manifests for the 60 existing bundles in the same change; existing bytes stay as accepted.\n\n## Verification rubric\n- (a): the runbook sentence is replaced; `tests/unit/docs/test_publication_architecture.py` and `tests/unit/scripts/test_soundness_manifest.py` pass.\n- (b): a test shows a same-repository PR adding a primary bundle without a manifest is refused and one with a manifest passes; a dispatched or scheduled seed run produces bundles that pass the new check.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`; the primary clone stays read-only. Commit as Joe Harris with no agent attribution; stage paths explicitly.\n- No explanatory comments or docstrings (`make comment-policy-check`). Add a `changelog.d/` fragment only if the change is user-facing; otherwise an internal fragment.\n- Do not edit ADRs or dated historical records (decision records, CORPUS_NOTES history, changelog); they describe what was true then.\n- Do not change the `published-results` ref, its history, rulesets, or its place on the protected-branch lists: it stays an inert, protected archive (owner decision recorded on retire-published-results-mirror-and-freeze-20261124).\n- Land through `make pr-preflight`, `make pr-open`, `make pr-arm`; resolve review threads only after the bot reviews the new head without raising the finding again.",
   "sessions": [
     {
@@ -22,6 +22,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "b443c90e0e219686ab8eb28f0a747b8b",
+      "session_id": "c980f905a9254d5b96ed2597dd326bdd"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfb5d443198c383954886ea0",
+      "at": "2026-12-11T17:45:43Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "19b64b2e708c751c16469dedda9e1005",
       "session_id": "c980f905a9254d5b96ed2597dd326bdd"
     }
   ]

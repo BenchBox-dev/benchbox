@@ -57222,7 +57222,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "blocked",
+      "status": "open",
       "title": "Phase 2 runbook tells reviewers every added maintainer bundle has a manifest, but seed bundles land without one"
     },
     "runtime-module-refactor-batch-two": {
