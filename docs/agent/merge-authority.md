@@ -113,7 +113,8 @@ provider the owner disabled; the owner's `disabled-providers` file decides.
 
 ## Owner adjudication
 
-The owner resolves an escalated finding, or a finding carried as a claimed prior
+The owner withdraws any finding open on the current head's latest review, escalated
+or not, and maintains an escalated finding or one carried as a claimed prior
 from the local findings record, with a top-level PR comment that is
 exactly `Review adjudication: WITHDRAW D<n> - <reason>` or `Review adjudication:
 MAINTAIN D<n> - <reason>`, posted from an attester account after the latest

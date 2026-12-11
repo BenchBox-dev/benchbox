@@ -811,11 +811,12 @@ not rejudged.
 A finding that stays open in both dispute rounds of one patch digest is
 escalated: the verdict record lists it under `escalated` and the status
 description ends `; escalated D<n>`. The gate's waiting message then names the
-owner action. The owner (an attester account, as for stand-ins) resolves it with
+owner action. The owner (an attester account, as for stand-ins) rules with
 a top-level PR comment that is exactly `Review adjudication: WITHDRAW D<n> -
 <reason>` or `Review adjudication: MAINTAIN D<n> - <reason>`, unedited, posted
-after the review that escalated it and while that review's head is still
-the PR head. The verdict workflow admits the comment, runs `plan` with no
+after the head's latest review and while that review's head is still the PR
+head; the next paragraph says which findings each ruling applies to. The
+verdict workflow admits the comment, runs `plan` with no
 reviewer attempt, and posts a carry-kind review and status with an
 `adjudicated` entry. `WITHDRAW` removes the finding from the open set (SHIP when
 none remain); `MAINTAIN` keeps it open, closes its dispute, and leaves the head

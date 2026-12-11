@@ -55,10 +55,11 @@ finding"). Recheck these when the pinned Theseus version changes.
    exactly, the comment is unedited, posted after the review that listed the
    finding, and the finding is still open; any other top-level comment is not
    a dispute. Two dispute re-reviews of one patch that leave a finding open
-   escalate it; then only an attester's
-   `Review adjudication: WITHDRAW|MAINTAIN D<n> - <reason>` settles it. The same
-   comment settles a finding carried as a claimed prior from the local record
-   without escalation.
+   escalate it. Only an attester's
+   `Review adjudication: WITHDRAW|MAINTAIN D<n> - <reason>` rules on a finding:
+   `WITHDRAW` applies to any finding open on the head's latest review, escalated
+   or not, and `MAINTAIN` to an escalated finding or one carried as a claimed
+   prior from the local record.
 3. **"Reviewer process is blocked".** A review reporting "review stopped, a
    reviewer process is blocked" does not retry by itself. Comment `/review` to
    restart it.
