@@ -160,6 +160,18 @@ def test_nonstandard_combined_stages_without_a_ranked_lane(tmp_path, monkeypatch
     assert validator.bundle_lanes(staged) == ()
 
 
+@pytest.mark.parametrize("bench_id", ["tpch", "tpcds"])
+def test_staging_writes_an_internal_manifest_binding_the_staged_bytes(tmp_path, monkeypatch, bench_id):
+    data = _bundle(Case("nonstandard", bench_id, 2.0, "combined", True, (), None))
+    path = _write(tmp_path / "source", "result.json", data)
+    assert _staged(tmp_path, path, monkeypatch)
+    manifest = json.loads((tmp_path / "staged" / "result.manifest.json").read_text(encoding="utf-8"))
+    assert manifest["result_source"] == "internal"
+    assert manifest["submitted_by"] == "maintainer"
+    assert manifest["bundle_file"] == "result.json"
+    assert manifest["bundle_hash"] == hashlib.sha256((tmp_path / "staged" / "result.json").read_bytes()).hexdigest()
+
+
 @pytest.mark.parametrize("case", CASES, ids=lambda case: case.name)
 def test_every_path_admits_the_same_results_into_the_same_lane_with_the_same_label(
     case: Case, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

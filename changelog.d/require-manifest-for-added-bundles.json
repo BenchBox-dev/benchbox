@@ -1,0 +1,1 @@
+{"schema":1,"internal":"CI now requires a same-stem manifest for every newly added corpus bundle, and the Validate Submission workflow reuses validate_submission.py for the deleted-bundle companion rule."}
