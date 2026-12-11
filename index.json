@@ -42921,10 +42921,15 @@
       "title": "Re-evaluate can_approve_pull_request_reviews once review enforcement is live"
     },
     "github-wait-conditional-requests-20261209": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-12T00:31:39Z",
+        "generation": "14dcc23ace704c738b5626939f5e9007",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:25d85bc239784184333ca953"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Make agent waits on GitHub cheap: conditional requests and one shared wait command for PR merge and trunk"
     },
     "github-wait-on-forwarded-events-20261209": {
