@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "The owner's chosen option is recorded on this item.",
+    "The retirement check either reaches every branch it keeps for this case, or the unreachable branch is removed, with tests for the chosen behaviour.",
+    "The baseline reason names what the case watches."
+  ],
+  "description": "## Problem\n`scripts/check_sqlglot_repro_retirement.py` `observe_case` transpiles with `ErrorLevel.RAISE`. Since upstream sqlglot v30.39.0 (tobymao/sqlglot#9524), the MySQL generator reports PERCENTILE_CONT and PERCENTILE_DISC as unsupported, so the `mysql-percentile-decorator` case stops at `UnsupportedError`. The branch that detects the CASE/NULL decoration (`SyntheticPercentileDecorator`) is therefore no longer reached for this case. The baseline was updated to expect `UnsupportedError` with decision `retain`. The case now only proves that MySQL is unsupported; it no longer shows whether the decoration that the H2O variants work around is still generated.\n\n## Change\nDecide what the case should watch, then make the check match. Options: (a) keep RAISE and remove the now-unreachable decoration branch; (b) observe at WARN level so both the unsupported warning and the decoration are recorded; (c) retarget the case to a MySQL-family dialect BenchBox actually ships (SingleStore, Doris or StarRocks) where the decoration matters.\n\n## Decision gates\n- The choice among (a), (b) and (c) is the owner's. Changing a retirement case's expected outcome follows the manual review rule: a changed observation fails the check and a maintainer reviews it.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`; the primary clone is read-only.\n- Heavy work (test tiers, benchmarks, UAT) only through lock-taking entry points or `make heavy-run`; never set BENCHBOX_SKIP_TEST_LOCK or force heavy admission.\n- Stage explicit paths, never `git add -A`; commit as Joe Harris <joeharris76@gmail.com>, with no agent attribution.\n- Durable text (commits, PR bodies, comments) carries no item ids, session or process labels.\n- No explanatory comments or docstrings (`make comment-policy-check`); a changelog.d fragment only when users can see the change.\n- No gate, ruleset, settings, baseline or waiver change without a recorded owner decision; no stand-in reviews; never bypass a check.\n\n## Verification rubric\nPass:\n- The chosen behaviour is covered by `tests/unit/scripts/test_check_sqlglot_repro_retirement.py`.\n- `make sqlglot-repro-retirement-check` passes.\n- The case's reason in `scripts/sqlglot_runtime_baseline.json` states what it now watches.\n\nFail: dead branches left in place, or an expectation changed without a cited cause.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:9e73ed15d62556cefcc39ce3",
+      "at": "2026-12-11T03:21:41Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "a943d5aea17a495ea05234305fba7fa4",
+      "session_id": "83f4dbc9a3924ba8842596e432df8282"
+    }
+  ]
+}

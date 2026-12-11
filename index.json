@@ -60712,6 +60712,13 @@
       "status": "done",
       "title": "Extend SQLGlot repro harness to cover wrapper call shapes (cross-dialect probes)"
     },
+    "sqlglot-retirement-mysql-percentile-case-observation-20261211": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "The mysql-percentile-decorator retirement case no longer observes the CASE/NULL decoration it was written to watch"
+    },
     "sqlglot-rewrites-into-fork": {
       "claim": null,
       "needs": [
