@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "With develop adding a model, check reports degraded naming 'gateway'; with no change it stays healthy",
+    "The existing host tests (including the identical-models tests) pass unchanged",
+    "The PR merges through the BenchBox flow (pr-open, pr-arm)"
+  ],
+  "context": "Guardrails: commit as Joe Harris <joeharris76@gmail.com>, no agent trailers; stage explicit paths; never force-push or bypass a gate; never print a token or secret; omp 19.4.9 is red, never pin it; post an omp candidate check line only if it reports result=releasable; an owner adjudication is 'Review adjudication: WITHDRAW D<n> - <reason>' with reason <=200 chars, posted only per the recorded owner decision; resolve the threads of fixed or withdrawn findings before merging.",
+  "description": "The host check catches stale providers and builds but not a model added on develop that the running clients.json lacks. In _project/scripts/review_gateway_host.sh, move the gateway-clients call out of cmd_gateway into write_clients OUT; in health_collect write the expected file to scratch and compare jq -cS 'map_values(.models)' with the live clients.json, reporting degraded \"clients.json is stale against develop; run 'gateway'\". Add one test in tests/unit/scripts/test_review_gateway_host.py. In docs/internal/review-gateway-host.md: add models in BenchBox develop first (after any omp pin they need) then run gateway; removals can land anywhere; update all four overlays (BenchBox, Theseus, datagen, sqlglot) together; each repository's omp pin must list its overlay's models; a new consumer repository gets its own <name>-client.token, never client.token. Keep the 'all clients identical' rule and its tests unchanged.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1b1a98ae0e45d278774b61ee",
+      "at": "2026-12-11T17:52:26Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "5e33026055fa42d387f41633bdd63cfd",
+      "session_id": "f59c1f3659d14dc59ffc9efb470d1aa8"
+    }
+  ]
+}

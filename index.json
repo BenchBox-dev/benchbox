@@ -43203,6 +43203,13 @@
       "status": "open",
       "title": "Keep gateway runs out of the internal cost total and its log line"
     },
+    "gateway-stale-model-list-check-20261211": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Detect a stale gateway model list and document how reviewer models change"
+    },
     "gateway-transport-options-connector-5": {
       "claim": null,
       "needs": [],
