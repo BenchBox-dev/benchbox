@@ -65,6 +65,15 @@ class ClickHouseLocalAdapter(ClickHouseAdapter):
         config[DEPLOYMENT_SELECTOR_OPTION] = "local"
         return super().from_config(config)
 
+    def tpcdi_hooks(self) -> Any:
+        from benchbox.platforms.clickhouse_local_tpcdi import ClickHouseLocalTPCDIHooks
+
+        return ClickHouseLocalTPCDIHooks(self)
+
+    def get_table_row_count(self, connection: Any, table: str) -> int:
+        exists = connection.execute(f"EXISTS TABLE {table}").fetchone()
+        return super().get_table_row_count(connection, table if exists and int(exists[0]) else table.lower())
+
     def ensure_stream_sessions_supported(self, connection: Any = None) -> None:
         database_path = getattr(connection, "db_path", None) if connection is not None else self.get_database_path()
         if not database_path:

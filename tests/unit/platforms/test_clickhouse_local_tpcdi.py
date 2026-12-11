@@ -1,0 +1,196 @@
+from __future__ import annotations
+
+from datetime import date, datetime, timezone
+from decimal import Decimal
+
+import pytest
+
+from benchbox.core.tpcdi.etl import staging
+from benchbox.core.tpcdi.etl.render import execute_sql
+from benchbox.core.tpcdi.hooks import TPCDIRuntime
+from benchbox.core.tpcdi.phases import run_initialization
+from benchbox.core.tpcdi.platform_profile import profile_for
+from benchbox.platforms.clickhouse_local import ClickHouseLocalAdapter
+from benchbox.sql_compat.rules.query_adapter.clickhouse_local_tpcdi_rewrites import TPCDI_PROFILE
+
+pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcdi]
+
+
+@pytest.fixture
+def warehouse(tmp_path):
+    pytest.importorskip("chdb")
+    adapter = ClickHouseLocalAdapter(database_path=str(tmp_path / "db"))
+    connection = adapter.create_connection()
+    runtime = TPCDIRuntime(TPCDI_PROFILE, adapter.tpcdi_hooks(), visibility_active=True)
+    runtime.hooks.prepare_session(connection)
+    yield adapter, connection, runtime
+    connection.close()
+
+
+def test_profile_is_registered_under_the_adapter_platform_key():
+    assert profile_for("clickhouse-local") is TPCDI_PROFILE
+    assert TPCDI_PROFILE.dialect == "clickhouse"
+
+
+def test_initialization_creates_lowercase_wide_typed_tables(warehouse):
+    _, connection, runtime = warehouse
+    run_initialization(connection, runtime=runtime)
+
+    columns = dict(
+        connection.execute(
+            "SELECT name, type FROM system.columns WHERE database = currentDatabase() AND table = 'dimtime'"
+        ).fetchall()
+    )
+
+    assert columns["timevalue"] == "Time"
+    assert (
+        dict(
+            connection.execute(
+                "SELECT name, type FROM system.columns WHERE database = currentDatabase() AND table = 'dimdate'"
+            ).fetchall()
+        )["datevalue"]
+        == "Date32"
+    )
+    assert connection.execute("EXISTS TABLE DimDate").fetchone()[0] == 0
+
+
+def test_pre_epoch_dates_survive_the_warehouse_columns(warehouse):
+    _, connection, runtime = warehouse
+    run_initialization(connection, runtime=runtime)
+
+    execute_sql(
+        connection,
+        "INSERT INTO DimCompany (SK_CompanyID, CompanyID, Status, Name, Industry, SPrating, isLowGrade, CEO, "
+        "AddressLine1, AddressLine2, PostalCode, City, StateProv, Country, Description, FoundingDate, IsCurrent, "
+        "BatchID, EffectiveDate, EndDate) VALUES (1, 1, 'ACTV', 'n', 'i', NULL, NULL, 'c', 'a', NULL, 'p', 'c', 's', "
+        "'US', 'd', DATE '1800-01-01', TRUE, 1, DATE '1950-01-01', DATE '9999-12-31')",
+        runtime,
+    )
+
+    assert connection.execute("SELECT foundingdate, enddate FROM dimcompany").fetchall() == [
+        (date(1800, 1, 1), date(9999, 12, 31))
+    ]
+
+
+def test_delimited_files_keep_quotes_and_surrounding_whitespace(warehouse, tmp_path):
+    _, connection, runtime = warehouse
+    path = tmp_path / "StatusType.txt"
+    path.write_text('"A| "quoted, name |\n', encoding="utf-8")
+    run_initialization(connection, runtime=runtime)
+    step = staging.STEPS_BY_NAME["status_type"]
+
+    staging.run_step(
+        runtime.hooks.writer_session(connection), step, runtime, {step.parameter: str(path)}, table_exists=True
+    )
+
+    assert connection.execute("SELECT st_id, st_name FROM statustype").fetchall() == [('"A', ' "quoted, name ')]
+
+
+def test_finwire_rows_load_with_their_timestamps(warehouse, tmp_path):
+    _, connection, runtime = warehouse
+    (tmp_path / "FINWIRE2017Q1").write_text("20170102-030405CMPfirst\n", encoding="utf-8")
+    run_initialization(connection, runtime=runtime)
+    step = staging.STEPS_BY_NAME["finwire"]
+
+    staging.run_step(
+        runtime.hooks.writer_session(connection),
+        step,
+        runtime,
+        {step.parameter: str(tmp_path / step.source)},
+        table_exists=True,
+    )
+
+    assert connection.execute("SELECT rectype, recdate, value, rects FROM finwire").fetchall() == [
+        ("CMP", date(2017, 1, 2), "first", datetime(2017, 1, 2, 3, 4, 5, tzinfo=timezone.utc))
+    ]
+
+
+def test_bound_parameters_use_typed_placeholders(warehouse):
+    _, connection, runtime = warehouse
+    run_initialization(connection, runtime=runtime)
+    execute_sql(
+        connection,
+        "INSERT INTO DImessages (BatchID, MessageSource, MessageText, MessageType) "
+        "VALUES ($batch_id, 'src', 'text', 'Status')",
+        runtime,
+        {"batch_id": 4},
+    )
+
+    assert connection.execute("SELECT max(batchid) FROM dimessages").fetchone()[0] == 4
+
+
+def test_shadow_publish_swaps_tables_and_drops_the_clone(warehouse):
+    _, connection, runtime = warehouse
+    run_initialization(connection, runtime=runtime)
+    hooks = runtime.hooks
+    execute_sql(connection, "INSERT INTO StatusType VALUES ('A', 'old')", runtime)
+
+    hooks.clone_table(connection, "StatusType", "StatusType__shadow")
+    connection.execute("ALTER TABLE StatusType__shadow UPDATE st_name = 'new' WHERE 1")
+    assert connection.execute("SELECT st_name FROM statustype").fetchall() == [("old",)]
+    hooks.publish(connection, {"StatusType": "StatusType__shadow"})
+
+    assert connection.execute("SELECT st_name FROM statustype").fetchall() == [("new",)]
+    assert connection.execute("EXISTS TABLE StatusType__shadow").fetchone()[0] == 0
+
+
+def test_visibility_session_reads_only_committed_state_until_the_swap(warehouse):
+    _, connection, runtime = warehouse
+    hooks = runtime.hooks
+    run_initialization(connection, runtime=runtime)
+    execute_sql(connection, "INSERT INTO StatusType VALUES ('A', 'old')", runtime)
+    reader = hooks.visibility_session(connection)
+    try:
+        hooks.clone_table(connection, "StatusType", "StatusType__shadow")
+        connection.execute("INSERT INTO StatusType__shadow VALUES ('B', 'added')")
+        before = hooks.execute(reader, "SELECT st_id FROM statustype ORDER BY st_id").fetchall()
+        hooks.publish(connection, {"StatusType": "StatusType__shadow"})
+        after = hooks.execute(reader, "SELECT st_id FROM statustype ORDER BY st_id").fetchall()
+    finally:
+        reader.close()
+
+    assert (before, after) == ([("A",)], [("A",), ("B",)])
+
+
+def test_client_side_xml_rows_load_as_text(warehouse):
+    pa = pytest.importorskip("pyarrow")
+    _, connection, runtime = warehouse
+
+    runtime.hooks.load_arrow(connection, "tpcdi_src_xml", pa.table({"customerid": ["7", None]}))
+
+    assert connection.execute("SELECT customerid FROM tpcdi_src_xml ORDER BY customerid").fetchall() == [
+        ("7",),
+        (None,),
+    ]
+
+
+def test_exported_tables_keep_exact_decimals(warehouse):
+    _, connection, runtime = warehouse
+    run_initialization(connection, runtime=runtime)
+    execute_sql(connection, "INSERT INTO TaxRate VALUES ('T1', 'name', CAST(0.12345 AS DECIMAL(6, 5)))", runtime)
+
+    exported = runtime.hooks.export_arrow(connection, "TaxRate")
+
+    assert exported.column("tx_rate").to_pylist() == [Decimal("0.12345")]
+
+
+def test_exported_timestamps_carry_no_time_zone(warehouse):
+    _, connection, runtime = warehouse
+    run_initialization(connection, runtime=runtime)
+    execute_sql(
+        connection,
+        "INSERT INTO FinWire VALUES ('CMP', DATE '1967-01-02', 'v', TIMESTAMP '1967-01-02 03:04:05')",
+        runtime,
+    )
+
+    exported = runtime.hooks.export_arrow(connection, "FinWire")
+
+    assert exported.column("rects").to_pylist() == [datetime(1967, 1, 2, 3, 4, 5)]
+
+
+def test_row_counts_resolve_spec_spelled_table_names(warehouse):
+    adapter, connection, runtime = warehouse
+    run_initialization(connection, runtime=runtime)
+    execute_sql(connection, "INSERT INTO StatusType VALUES ('A', 'x')", runtime)
+
+    assert adapter.get_table_row_count(connection, "StatusType") == 1

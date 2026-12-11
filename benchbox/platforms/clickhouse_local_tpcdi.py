@@ -1,0 +1,186 @@
+from __future__ import annotations
+
+import re
+import tempfile
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from threading import Lock
+from typing import TYPE_CHECKING, Any
+
+from benchbox.core.tpcdi.hooks import TPCDIHooks
+from benchbox.platforms.clickhouse.statements import prepare_clickhouse_statements
+from benchbox.utils.dialect_utils import apply_rewrite
+
+if TYPE_CHECKING:
+    import pyarrow as pa
+
+    from benchbox.core.tpcdi.etl.ingest_spec import IngestSpec
+
+PLATFORM = "clickhouse-local"
+TPCDI_BENCHMARK_ID = "tpcdi"
+SESSION_SETTINGS = {
+    "session_timezone": "'UTC'",
+    "enable_time_time64_type": 1,
+    "join_use_nulls": 1,
+    "insert_null_as_default": 0,
+    "mutations_sync": 2,
+    "input_format_csv_empty_as_default": 0,
+}
+_CREATE_TABLE = re.compile(r"^\s*CREATE\s+TABLE\b", re.IGNORECASE)
+_DROP_TABLE = re.compile(r"^\s*DROP\s+TABLE\b", re.IGNORECASE)
+_SQL_TYPES = {
+    "VARCHAR": "String",
+    "BOOLEAN": "Bool",
+    "SMALLINT": "Int16",
+    "INTEGER": "Int32",
+    "BIGINT": "Int64",
+    "DATE": "Date32",
+    "TIME": "Time",
+    "TIMESTAMP": "DateTime64(6)",
+}
+WIDE_DECIMAL_PRECISION = 18
+_DECIMAL = re.compile(r"^DECIMAL\((\d+),\s*(\d+)\)$")
+
+
+def _column_type(sql_type: str) -> str:
+    decimal = _DECIMAL.match(sql_type)
+    base = f"Decimal({max(int(decimal[1]), WIDE_DECIMAL_PRECISION)}, {decimal[2]})" if decimal else _SQL_TYPES[sql_type]
+    return f"Nullable({base})"
+
+
+def _client(connection: Any) -> Any:
+    return connection.client if isinstance(connection, _WriterSession) else connection
+
+
+def _literal(text: str) -> str:
+    return "'" + text.replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+
+class _WriterSession:
+    def __init__(self, client: Any):
+        self.client = client
+
+    def execute(self, sql: str, parameters: Mapping[str, Any] | None = None) -> Any:
+        folded = apply_rewrite("lowercase_identifiers", sql, "clickhouse", patterns=[r"^.*$"])
+        return self.client.execute(folded, dict(parameters) if parameters else None)
+
+
+class _VisibilitySession:
+    def __init__(self, client: Any):
+        self.client = client
+
+    def close(self) -> None:
+        self.client.close()
+
+
+class ClickHouseLocalTPCDIHooks(TPCDIHooks):
+    platform = PLATFORM
+
+    def __init__(self, adapter: Any) -> None:
+        self._adapter = adapter
+        self._visibility_lock = Lock()
+
+    def prepare_session(self, connection: Any) -> None:
+        for setting, value in SESSION_SETTINGS.items():
+            connection.execute(f"SET {setting} = {value}")
+
+    def writer_session(self, connection: Any) -> _WriterSession:
+        return _WriterSession(connection)
+
+    def visibility_session(self, connection: Any) -> _VisibilitySession:
+        client = self._adapter.new_stream_connection(connection, benchmark_type=TPCDI_BENCHMARK_ID)
+        self.prepare_session(client)
+        return _VisibilitySession(client)
+
+    def execute(self, connection: Any, sql: str, parameters: Mapping[str, Any] | None = None) -> Any:
+        bound = dict(parameters) if parameters else None
+        if isinstance(connection, _WriterSession):
+            return self._run(connection.client, sql, bound)
+        if isinstance(connection, _VisibilitySession):
+            with self._visibility_lock:
+                return self._run(connection.client, sql, bound)
+        return self._run(connection, sql, bound)
+
+    @staticmethod
+    def _run(client: Any, sql: str, bound: dict[str, Any] | None) -> Any:
+        result = None
+        if _CREATE_TABLE.match(sql) or _DROP_TABLE.match(sql):
+            folded = apply_rewrite("lowercase_identifiers", sql, "clickhouse", patterns=[r"^.*$"])
+            statements = [sql, folded] if _DROP_TABLE.match(sql) else [folded]
+        else:
+            statements = [sql]
+        for statement in dict.fromkeys(statements):
+            for prepared in prepare_clickhouse_statements(statement):
+                result = client.execute(prepared, bound)
+        return result
+
+    def load_files(self, connection: Any, relation: str, spec: IngestSpec, paths: Sequence[str]) -> None:
+        client = _client(connection)
+        if not paths:
+            raise FileNotFoundError(f"No input matches {spec.parameter}")
+        columns = [(name.lower(), _column_type(sql_type)) for name, sql_type in spec.columns]
+        definition = [f"{name} {column_type}" for name, column_type in columns]
+        if spec.filename:
+            definition.append("filename String")
+        client.execute(f"CREATE TABLE {relation} ({', '.join(definition)}) ENGINE = MergeTree ORDER BY tuple()")
+        structure = _literal(", ".join(f"{name} {column_type}" for name, column_type in columns))
+        settings = [
+            f"format_csv_delimiter = {_literal(spec.delimiter)}",
+            "format_csv_allow_double_quotes = 0",
+            "format_csv_allow_single_quotes = 0",
+            "input_format_csv_allow_variable_number_of_columns = 1",
+            "input_format_csv_trim_whitespaces = 0",
+            f"input_format_csv_skip_first_lines = {int(spec.header)}",
+        ]
+        if spec.null_string is not None:
+            settings.append(f"format_csv_null_representation = {_literal(spec.null_string)}")
+        names = ", ".join(name for name, _ in columns)
+        for path in paths:
+            tagged = f", {_literal(path)} AS filename" if spec.filename else ""
+            client.execute(
+                f"INSERT INTO {relation} SELECT {names}{tagged} FROM file({_literal(path)}, 'CSV', {structure}) "
+                f"SETTINGS {', '.join(settings)}"
+            )
+
+    def load_arrow(self, connection: Any, relation: str, table: pa.Table) -> None:
+        client = _client(connection)
+        import pyarrow.parquet as parquet
+
+        definition = ", ".join(f"{name} Nullable(String)" for name in table.column_names)
+        client.execute(f"CREATE TABLE {relation} ({definition}) ENGINE = MergeTree ORDER BY tuple()")
+        with tempfile.TemporaryDirectory() as scratch:
+            path = Path(scratch) / "source.parquet"
+            parquet.write_table(table, path)
+            client.execute(f"INSERT INTO {relation} SELECT * FROM file({_literal(str(path))}, 'Parquet')")
+
+    def clone_table(self, connection: Any, table: str, clone: str) -> None:
+        client = _client(connection)
+        source = table.lower()
+        client.execute(f"DROP TABLE IF EXISTS {clone}")
+        client.execute(f"CREATE TABLE {clone} AS {source}")
+        client.execute(f"INSERT INTO {clone} SELECT * FROM {source}")
+
+    def publish(self, connection: Any, swaps: Mapping[str, str]) -> None:
+        client = _client(connection)
+        with self._visibility_lock:
+            for table, clone in swaps.items():
+                client.execute(f"EXCHANGE TABLES {table.lower()} AND {clone}")
+        for clone in swaps.values():
+            self.drop_table(connection, clone)
+
+    def drop_table(self, connection: Any, table: str) -> None:
+        client = _client(connection)
+        client.execute(f"DROP TABLE IF EXISTS {table}")
+
+    def export_arrow(self, connection: Any, table: str) -> Any:
+        client = _client(connection)
+        import pyarrow as pa
+
+        arrow = client.execute_arrow(f"SELECT * FROM {table.lower()}")
+        naive = [
+            pa.field(field.name, pa.timestamp(field.type.unit), field.nullable)
+            if pa.types.is_timestamp(field.type)
+            else field
+            for field in arrow.schema
+        ]
+        return arrow.cast(pa.schema(naive))

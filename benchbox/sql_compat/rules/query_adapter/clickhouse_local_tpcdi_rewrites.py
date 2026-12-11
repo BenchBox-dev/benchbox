@@ -1,0 +1,58 @@
+from __future__ import annotations
+
+from benchbox.core.tpcdi.platform_profile import APPLY_SHADOW_SWAP, XML_CLIENT, TPCDIPlatformProfile
+from benchbox.core.tpcdi.schema import CORE_TABLES, TABLES
+
+PLACEHOLDER_TYPES = {
+    "batch_id": "INT",
+    "batch": "INT",
+    "latest_batch": "INT",
+    "value": "BIGINT",
+}
+
+TPCDI_PROFILE = TPCDIPlatformProfile(
+    platform="clickhouse-local",
+    dialect="clickhouse",
+    admitted=False,
+    strategies={
+        "ingest": "chdb_csv",
+        "xml": XML_CLIENT,
+        "apply": APPLY_SHADOW_SWAP,
+        "boolean": "boolean",
+    },
+    etl_rewrites=(
+        ("exact_decimal_quotients", {"decimal_scaled_integers": True}),
+        (
+            "update_to_rebuild",
+            {
+                "columns": {
+                    table: {column["name"]: column["type"] for column in spec["columns"]}
+                    for table, spec in CORE_TABLES.items()
+                }
+            },
+        ),
+        ("range_windows_to_self_join", {}),
+        ("wide_date_types", {}),
+        ("alias_qualified_projections", {"top_level": True}),
+        ("lowercase_identifiers", {"patterns": [r"^.*$"]}),
+        ("type_placeholders", {"types": PLACEHOLDER_TYPES, "default": "VARCHAR"}),
+    ),
+    appendix_modifications=(
+        "cast_message_data_to_bigint",
+        "aggregate_correlated_scalar_subqueries",
+        "decorrelate_aggregate_scalar_subqueries",
+        "alias_qualified_projections",
+        "lowercase_identifiers",
+    ),
+    type_map={"TIME": "Time", "DATE": "Date32", "TIMESTAMP": "DateTime64(6)"},
+    ddl_options={
+        "layouts": {
+            spec["name"]: {
+                "engine": "MergeTree()",
+                "sort_by": ["tuple()"],
+                "nullable_columns": [column["name"] for column in spec["columns"] if not column.get("not_null")],
+            }
+            for spec in TABLES.values()
+        }
+    },
+)
