@@ -4,6 +4,7 @@
     "Every behavior of the removed shell loop is covered by a unit test of the script.",
     "Trust-boundary and Validate Submission workflow tests pass; the PR merges and its trunk run passes."
   ],
+  "closing_note": "Done. PR #5003 merged into develop as 82df7e1f8a on 2026-12-11; trunk run 48891012089 passed; hosted review SHIP on e5f212cc55. The inline awk companion loop and legacy submission-manifest.json check in validate-submission.yml are gone; the step runs scripts/validate_submission.py --deleted-corpus-paths from the trusted base checkout in the same runpy call as --corpus-changed-paths (pull_request_target trust model unchanged). deleted_bundle_companion_rejections now also refuses a deletion that leaves a same-directory submission-manifest.json referencing the bundle, with case-insensitive suffix/legacy-name matching and exact-case stems, as the shell did. The 12 shell-loop tests in test_validate_submission_changed_bundles.py were replaced by CLI tests in test_validate_submission_corpus_allowlist.py (case, non-ASCII and backslash stems, many files, every legacy-manifest case); windows-antipatterns baseline lowered 2 to 1; the unusual-stem test writes UTF-8 and skips the backslash stem on Windows.",
   "context": "Follow-up noted while landing PR #4950 (2026-12-10).",
   "description": "## Problem\nPR #4950 added `scripts/validate_submission.py --deleted-corpus-paths`, which refuses a deleted primary bundle whose same-stem companion remains, and `ci.yml` runs it on every PR. `.github/workflows/validate-submission.yml` still implements the same rule as an inline awk loop in its changed-bundle step, plus a legacy `submission-manifest.json` check next to it. Two implementations of one rule can drift.\n\n## Expected outcome\n`validate-submission.yml` calls `validate_submission.py --deleted-corpus-paths` for the companion rule; the shell loop is removed. The legacy `submission-manifest.json` handling either moves into the script or stays, with the reason in the PR body.\n\n## Decision gates\n- If the shell loop enforces anything the script does not (case rules, legacy manifest directories), port that behavior into `deleted_bundle_companion_rejections` with a test first; do not drop it.\n- `validate-submission.yml` runs under `pull_request_target`: keep the script executed from the trusted base checkout exactly as the existing `--corpus-changed-paths` call does. Any change to which checkout runs code is out of scope and needs a security review.\n\n## Verification rubric\n- `tests/unit/scripts/test_validate_submission_corpus_allowlist.py` covers every case the shell loop handled (companion left behind, case-insensitive suffix, legacy manifest).\n- `tests/unit/workflows/test_corpus_trust_boundary.py` and the Validate Submission workflow tests pass.\n- A fork-style dry run (or the workflow's own test harness) shows a deletion leaving a companion is still refused.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`; the primary clone stays read-only. Commit as Joe Harris with no agent attribution; stage paths explicitly.\n- No explanatory comments or docstrings (`make comment-policy-check`). Add a `changelog.d/` fragment only if the change is user-facing; otherwise an internal fragment.\n- Do not edit ADRs or dated historical records (decision records, CORPUS_NOTES history, changelog); they describe what was true then.\n- Do not change the `published-results` ref, its history, rulesets, or its place on the protected-branch lists: it stays an inert, protected archive (owner decision recorded on retire-published-results-mirror-and-freeze-20261124).\n- Land through `make pr-preflight`, `make pr-open`, `make pr-arm`; resolve review threads only after the bot reviews the new head without raising the finding again.",
   "sessions": [
@@ -22,6 +23,15 @@
       "generation": "9591b3c9e8ce49ce836d19069f1c9368",
       "op": "take",
       "op_id": "ece1d575235aaf2e4b581cea1619e582",
+      "session_id": "c980f905a9254d5b96ed2597dd326bdd"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfb5d443198c383954886ea0",
+      "at": "2026-12-11T23:25:38Z",
+      "client": "omp-coding-agent",
+      "generation": "9591b3c9e8ce49ce836d19069f1c9368",
+      "op": "finish",
+      "op_id": "51bf54e4032a3a7f57df12404ffde332",
       "session_id": "c980f905a9254d5b96ed2597dd326bdd"
     }
   ]
