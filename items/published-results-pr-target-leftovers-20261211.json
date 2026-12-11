@@ -5,6 +5,7 @@
     "pr-base-branch-policy.md, merge-authority.md, dev-loop-worktrees.md and ci-checkout-depth.md no longer describe published-results as a live PR base or fetch target.",
     "The PR merges into develop and its trunk run passes; the closing note records the PR, merge commit and trunk run."
   ],
+  "closing_note": "Done. PR #5004 merged into develop as 709a8080a1 on 2026-12-11; trunk run 48888517956 passed. AGENTS.md: 'Dev PRs target develop'. scripts/pr_open_rest.py INTEGRATION_BRANCHES is {develop}, with test_a_parent_stacked_on_the_retired_published_results_branch_is_refused; protected-branch lists in branch_prune_merged.py and cloud_handoff.py keep published-results. pr-base-branch-policy.md, ci-checkout-depth.md no longer present it as a live base or fetch target. Per the decision gate's read-path rule, merge-authority.md and dev-loop-worktrees.md keep it as 'the retired published-results archive (pull requests merged before its retirement)', because worktree_audit.py STRUCTURAL_BASES still accepts such PRs as worktree-finish evidence (local review findings D1/D2).",
   "context": "Found in the post-retirement sweep on 2026-12-11 after PR #4950 merged as e6b7d0d0e0.",
   "description": "## Problem\nAfter PR #4950, CI no longer accepts `published-results` as a ready-PR base and nothing writes to it, but these still present it as a live target:\n- `AGENTS.md` (loaded by the `CLAUDE.md` adapter): \"Dev PRs target `develop` (or `published-results`)\".\n- `scripts/pr_open_rest.py`: `INTEGRATION_BRANCHES = {\"develop\", \"published-results\"}`, so `make pr-open` would accept a PR CI then refuses.\n- `docs/internal/pr-base-branch-policy.md`: base table row \"`published-results` | Published-results lane only\" and the guard notes that follow.\n- `docs/agent/merge-authority.md` (merge-time head rule naming `published-results`), `docs/internal/dev-loop-worktrees.md` (integration-evidence base list), `docs/internal/ci-checkout-depth.md` (published-results tip comparison and the unbounded `published-results` fetch, which `test_ledger_seed.py` no longer performs).\n\n## Expected outcome\nNo live rule, tool or runbook offers `published-results` as a PR base or integration branch. Protected-branch lists (`scripts/branch_prune_merged.py`, `scripts/cloud_handoff.py`) keep it, because the archive stays protected.\n\n## Decision gates\n- `AGENTS.md` is repository policy: the wording change is in scope because the owner retired the lane, but any change beyond removing the `published-results` target needs owner approval.\n- If `pr_open_rest.py` or `dev-loop-worktrees.md` evidence code still validates merged PRs into `published-results` for historical audits, keep that read path and remove only the new-PR path; say which in the PR body.\n\n## Verification rubric\n- `make pr-open` (or its unit tests in `tests/unit/scripts/`) refuses a PR whose base is `published-results`; add one test for that edge if none exists.\n- `git grep -n published-results AGENTS.md scripts/pr_open_rest.py docs/internal/pr-base-branch-policy.md docs/agent/merge-authority.md docs/internal/dev-loop-worktrees.md docs/internal/ci-checkout-depth.md` shows only archive or protected-branch mentions.\n- The tests of each changed script pass, plus `make comment-policy-check`.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`; the primary clone stays read-only. Commit as Joe Harris with no agent attribution; stage paths explicitly.\n- No explanatory comments or docstrings (`make comment-policy-check`). Add a `changelog.d/` fragment only if the change is user-facing; otherwise an internal fragment.\n- Do not edit ADRs or dated historical records (decision records, CORPUS_NOTES history, changelog); they describe what was true then.\n- Do not change the `published-results` ref, its history, rulesets, or its place on the protected-branch lists: it stays an inert, protected archive (owner decision recorded on retire-published-results-mirror-and-freeze-20261124).\n- Land through `make pr-preflight`, `make pr-open`, `make pr-arm`; resolve review threads only after the bot reviews the new head without raising the finding again.",
   "sessions": [
@@ -23,6 +24,15 @@
       "generation": "087dc763f512423a88bce82164107f02",
       "op": "take",
       "op_id": "b9c3cef0515aa3e7367f2c663171937e",
+      "session_id": "c980f905a9254d5b96ed2597dd326bdd"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfb5d443198c383954886ea0",
+      "at": "2026-12-11T23:25:24Z",
+      "client": "omp-coding-agent",
+      "generation": "087dc763f512423a88bce82164107f02",
+      "op": "finish",
+      "op_id": "97bc19c8dbd2ad19447e5367ee67980d",
       "session_id": "c980f905a9254d5b96ed2597dd326bdd"
     }
   ]

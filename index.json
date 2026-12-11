@@ -52737,15 +52737,10 @@
       "title": "published-results can hold bundles that never reach develop, and nothing syncs them back"
     },
     "published-results-pr-target-leftovers-20261211": {
-      "claim": {
-        "expires_at": "2026-12-12T23:25:17Z",
-        "generation": "087dc763f512423a88bce82164107f02",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfb5d443198c383954886ea0"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Agent rules, PR tooling and runbooks still treat published-results as a PR target"
     },
     "published-results-prs-receive-zero-ci-20260805": {
