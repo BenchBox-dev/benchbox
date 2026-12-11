@@ -41,6 +41,21 @@ COMPANION_SUFFIXES = (".plans.json", ".tuning.json", MANIFEST_SUFFIX, ".override
 SUBMISSION_MANIFEST = "submission-manifest.json"
 PRODUCERS = ("ci", "manual")
 CI_PRODUCER = "ci"
+UNREAD_RESULT_SOURCES = ("internal", "community")
+VENDOR_SEGMENT = "vendor"
+STAMPED_VALUES = {"funding": "unspecified", "submitted_by": "maintainer", "manifest_version": "1.0"}
+STAMPED_MANIFEST_KEYS = frozenset(
+    {
+        "bundle_file",
+        "bundle_hash",
+        "companion_hashes",
+        "manifest_version",
+        "producer",
+        "funding",
+        "result_source",
+        "submitted_by",
+    }
+)
 ZERO_BLOB = "0" * 40
 BLOB_BATCH = 25
 REGULAR_MODES = ("100644", "100755")
@@ -92,9 +107,9 @@ def changes(repo: Path, base: str, head: str) -> list[Change]:
     return parsed
 
 
-def blob_producers(repo: Path, blobs: Iterable[str]) -> dict[str, str | None]:
+def blob_records(repo: Path, blobs: Iterable[str]) -> dict[str, dict[str, Any]]:
     unique = sorted(set(blobs))
-    producers: dict[str, str | None] = {}
+    records: dict[str, dict[str, Any]] = {}
     for first in range(0, len(unique), BLOB_BATCH):
         batch = unique[first : first + BLOB_BATCH]
         out = subprocess.run(
@@ -110,18 +125,33 @@ def blob_producers(repo: Path, blobs: Iterable[str]) -> dict[str, str | None]:
             if kind != "blob":
                 raise ValueError(f"{blob} is a {kind}, not a blob")
             start = newline + 1
-            producers[blob] = recorded_producer(out[start : start + int(size)])
+            records[blob] = parse_manifest(out[start : start + int(size)])
             offset = start + int(size) + 1
-    return producers
+    return records
 
 
-def recorded_producer(content: bytes) -> str | None:
+def parse_manifest(content: bytes) -> dict[str, Any]:
     try:
         manifest = json.loads(content)
     except ValueError:
-        return None
-    producer = manifest.get("producer") if isinstance(manifest, dict) else None
-    return producer.strip().lower() if isinstance(producer, str) else None
+        return {}
+    return manifest if isinstance(manifest, dict) else {}
+
+
+def stamped_only(record: Mapping[str, Any]) -> bool:
+    allowed = STAMPED_MANIFEST_KEYS | (
+        {"known_defects"} if recorded_field(record, "producer") == CI_PRODUCER else set()
+    )
+    return (
+        set(record) <= allowed
+        and record.get("result_source", "internal") in UNREAD_RESULT_SOURCES
+        and all(record.get(key, value) == value for key, value in STAMPED_VALUES.items())
+    )
+
+
+def recorded_field(record: Mapping[str, Any], field: str) -> str | None:
+    value = record.get(field)
+    return value.strip().lower() if isinstance(value, str) else None
 
 
 @dataclass(frozen=True)
@@ -132,6 +162,7 @@ class Findings:
     irregular: list[str]
     fresh: list[str]
     moved: list[str]
+    records: dict[str, dict[str, Any]]
 
 
 def orphan_companions(unread: Iterable[str], owners: Iterable[str], moved: Iterable[str]) -> list[str]:
@@ -214,7 +245,8 @@ def producer_findings(repo: Path, base: str, head: str) -> Findings:
         for change in diff
         if change.status in ("A", "M", "T") and is_bundle_manifest(change.path) and change.new_blob != ZERO_BLOB
     }
-    producers = blob_producers(repo, [change.new_blob for change in manifests.values()])
+    records = blob_records(repo, [change.new_blob for change in manifests.values()])
+    producers = {blob: recorded_field(record, "producer") for blob, record in records.items()}
     claims_ci = sorted(
         path
         for path, change in manifests.items()
@@ -235,6 +267,7 @@ def producer_findings(repo: Path, base: str, head: str) -> Findings:
         irregular,
         fresh,
         [change.path for change in diff if change.status == "A" and relocated(change)],
+        {path: records[change.new_blob] for path, change in manifests.items() if change.status == "A"},
     )
 
 
@@ -318,6 +351,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(
             "::error::These additions do not come from a branch of this repository, and fork pull requests keep full review; "
             "the review policy leaves them unread."
+        )
+        return 1
+    vendored = [path for path in left_unread if VENDOR_SEGMENT in path.split("/")]
+    if vendored:
+        print("\n".join(vendored))
+        print("::error::These unread additions sit under a vendor path segment; vendor results keep the full review.")
+        return 1
+    foreign = [path for path in left_unread if path in found.records and not stamped_only(found.records[path])]
+    if foreign:
+        print("\n".join(foreign))
+        print(
+            "::error::These manifests carry fields or values beyond what the stager stamps (known_defects is allowed "
+            "only with producer ci), or a result_source other than internal or community (vendor results keep the full review). Those values change a "
+            "published result and the review policy leaves them unread; such bundles keep the full review."
         )
         return 1
     orphans = orphan_companions(left_unread, found.fresh, found.moved)

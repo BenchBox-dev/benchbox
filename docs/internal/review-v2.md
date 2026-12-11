@@ -426,13 +426,14 @@ sweep and health jobs. Steps:
    set to the head; a model SHIP on that review clears `review-gate` like any other
    review, so a fork PR no longer needs an owner stand-in. The sweep retries a fork only
    when a maintainer-requested review covers its current head. The owner accepted this
-   behaviour. `evidence.validated_additions` (Theseus 0.3.4) declares one entry,
+   behaviour. `evidence.validated_additions` (Theseus 0.3.6) declares one entry,
    `results-seed-bundles`: a pull request that only adds result bundles
-   (`*_<8 hex>.json`) and their `.plans.json` files under
-   `results-data/bundles/<benchmark>/<platform>/<scale>/`, for the seeded benchmarks
-   `tpch`, `tpcds`, `tpcdi` and `ssb` only, and changes the corpus
-   inventory, the compliance classes and `publication/ledger-seed.json` is reviewed on
-   those three files, with the added bundle diffs left out of the brief and the status
+   (`*_<8 hex>.json`) and their `.plans.json` and `.manifest.json` files under
+   `results-data/bundles/<benchmark>/<platform>/sf*/` (the scale segment must start with `sf`, so a scale directory named `vendor` never matches), for every benchmark id the registry
+   names (each listed explicitly, so `vendor/` and the version-matrix subtrees never match), and
+   changes the corpus inventory (a `derived` file, attested by `results-data` and not read),
+   the compliance classes and `publication/ledger-seed.json` (both reviewed) is reviewed on
+   those two files, with the added bundle diffs and the inventory left out of the brief and the status
    reading "metadata reviewed · data attested by results-data, not read", only when the
    `results-data` Actions job succeeded for the exact head; with that job missing, pending or
    failed the pull request gets an ordinary full review. The required
@@ -445,11 +446,13 @@ sweep and health jobs. Steps:
    `chore/seed-corpus-*` branch) to have succeeded, having matched every added file, plans
    included, byte for byte with the artifacts of a `seed-corpus.yml` run on `develop`, from
    the schedule or a dispatch and on any attempt; the guard waits up to 15 minutes for it.
+   The guard also fails when an added manifest carries a field or value the stager does not stamp (for example
+   `cpu_attestation`, a `funding` other than `unspecified`, or `known_defects` without producer `ci`) or records a `result_source` other than `internal` or `community` (vendor results keep the full review, and any unread addition with a `vendor` path segment is refused), because those values change a published result and the reviewer does not read them.
    A `manual` bundle needs no proof, and its data is attested by the structural validators
    alone (the data review policy in `adr-develop-corpus-archive.md`). The check proves where
    a `ci` claim came from, not that the measurements are right; they are not reproduced. Any other change,
    including a modified or renamed bundle, an `.override.json`,
-   `.manifest.json`, `.tuning.json` or `.applied.json` companion, a bundle in any other
+   `.tuning.json` or `.applied.json` companion, a bundle in any other
    subtree (such as `vendor/` or `duckdb-version-matrix/`), or a bundle matching a
    soundness or data path, gets the ordinary full review. Every later
    step is skipped unless the plan decides `review` or a post. For a plan that
@@ -1112,8 +1115,10 @@ sound, and it does not apply to an inline brief or to a verdict that does not sh
   Two cases leave changed files unread, and their attestations differ. Generated baseline
   data (`evidence.derived_paths`, below) is rebuilt byte for byte from verified source
   runs. Added seed bundles and plans (`evidence.validated_additions`, `results-seed-bundles`)
-  are matched byte for byte with the scheduled producer run's artifacts by the required
-  `results-data` job; their numbers are not reproduced.
+  are attested by the required `results-data` job: each bundle must record its producer, and a
+  bundle claiming `ci` is matched byte for byte with the artifacts of a `seed-corpus.yml` run on
+  `develop`, while a `manual` bundle is attested by the structural validators alone; their
+  numbers are not reproduced.
   `evidence.derived_paths` names the fast-tier baseline data (`tests/fixtures/fast_tier_baseline/`
   `manifest.json` and `tests-NN.json`), its `SUMMARY.md`, and the CI job
   `Reproduce the fast-tier duration baseline`, which rebuilds the data and the summary byte for byte
