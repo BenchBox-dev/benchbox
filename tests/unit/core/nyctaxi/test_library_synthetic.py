@@ -129,3 +129,12 @@ def test_synthetic_cache_identity_includes_the_seed_and_the_table_selection(tmp_
     assert benchmark(seed=3).manifest_matches_datagen_identity(manifest)
     assert not benchmark(seed=4).manifest_matches_datagen_identity(manifest)
     assert not benchmark(seed=3, taxi_types=[TaxiType.YELLOW, TaxiType.FHV]).manifest_matches_datagen_identity(manifest)
+
+
+def test_synthetic_cache_identity_includes_year_and_months(tmp_path, tlc_unreachable):
+    NYCTaxiBenchmark(scale_factor=0.01, output_dir=tmp_path, allow_synthetic_fallback=True).generate_data()
+    manifest = load_manifest(tmp_path / MANIFEST_FILENAME)
+
+    for override in ({"year": 2020}, {"months": [1, 2]}):
+        benchmark = NYCTaxiBenchmark(scale_factor=0.01, output_dir=tmp_path, allow_synthetic_fallback=True, **override)
+        assert not benchmark.manifest_matches_datagen_identity(manifest)

@@ -494,6 +494,12 @@ def resolve_datagen_backend(
             mechanism="legacy",
         )
 
+    below = NATIVE_DEFAULT_BELOW_SCALE_FACTOR.get(benchmark_key, 0.0)
+    if benchmark_key in NATIVE_SOURCE_BENCHMARKS and (scale_factor is None or float(scale_factor) >= below):
+        raise DatagenBackendError(
+            f"Benchmark '{benchmark_key}' downloads real data at this scale; benchbox-datagen only generates its "
+            "synthetic fallback (allow_synthetic_fallback=true). Omit --datagen-backend."
+        )
     if not benchmark_key:
         raise DatagenBackendError(
             "--datagen-backend native requires a benchmark name. Specify --benchmark or use --datagen-backend legacy."

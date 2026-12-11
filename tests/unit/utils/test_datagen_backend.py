@@ -633,3 +633,10 @@ def test_flightdata_defaults_to_native_only_where_the_corpus_is_synthetic(scale:
 def test_nyctaxi_never_defaults_to_native_because_its_source_is_the_tlc_download() -> None:
     assert get_default_datagen_backend("nyctaxi", scale_factor=0.01) == "legacy"
     assert resolve_datagen_backend("nyctaxi", requested=None, scale_factor=0.01).backend == "legacy"
+
+
+def test_explicit_native_is_refused_where_nyctaxi_and_flightdata_download_real_data() -> None:
+    with pytest.raises(DatagenBackendError, match="downloads real data"):
+        resolve_datagen_backend("nyctaxi", requested="native", scale_factor=0.01)
+    with pytest.raises(DatagenBackendError, match="downloads real data"):
+        resolve_datagen_backend("flightdata", requested="native", scale_factor=1.0)

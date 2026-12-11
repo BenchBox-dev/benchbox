@@ -431,6 +431,8 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
         if sources & {"synthetic", "mixed"}:
             return (
                 manifest.get("generator_backend") == NATIVE_BACKEND_NAME
+                and self.year == PINNED_SOURCE_YEAR
+                and (not self.months or sorted(self.months) == PINNED_SOURCE_MONTHS)
                 and self.allow_synthetic_fallback
                 and sources == {"synthetic"}
                 and manifest.get("native_seed") == self.seed
