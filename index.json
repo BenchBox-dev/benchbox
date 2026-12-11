@@ -36113,7 +36113,7 @@
         "datagen-library-tracker-bootstrap-20261209"
       ],
       "priority": "medium",
-      "status": "blocked",
+      "status": "open",
       "title": "Use benchbox-datagen for nyctaxi and flightdata synthetic data; no silent synthetic fallback"
     },
     "datagen-bb-pin-030": {
