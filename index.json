@@ -19401,14 +19401,85 @@
       "terminal_outcome": "deliver"
     },
     "tpcdi-platforms-1": {
-      "accepted_members": {},
+      "accepted_members": {
+        "tpcdi-19-platform-datafusion-20261120": "725fa72ac820da0a2d6add3dfa8ef11b23110d3f"
+      },
       "batch_schema": 2,
       "delivery_boundary": "final-pr",
       "develop_ref": "refs/remotes/origin/develop",
       "final_pr_history": [],
-      "integrated_members": {},
+      "integrated_members": {
+        "tpcdi-19-platform-datafusion-20261120": {
+          "accepted_head": "725fa72ac820da0a2d6add3dfa8ef11b23110d3f",
+          "changed_files": [
+            "benchbox/core/results/corpus_rule.py",
+            "benchbox/core/results/corpus_rule_data.json",
+            "benchbox/core/tpcdi/appendix.py",
+            "benchbox/core/tpcdi/audit.py",
+            "benchbox/core/tpcdi/audit_modifications.py",
+            "benchbox/core/tpcdi/benchmark.py",
+            "benchbox/core/tpcdi/etl/apply.py",
+            "benchbox/core/tpcdi/etl/historical.py",
+            "benchbox/core/tpcdi/etl/incremental.py",
+            "benchbox/core/tpcdi/etl/ingest_spec.py",
+            "benchbox/core/tpcdi/etl/render.py",
+            "benchbox/core/tpcdi/etl/staging.py",
+            "benchbox/core/tpcdi/export.py",
+            "benchbox/core/tpcdi/hooks.py",
+            "benchbox/core/tpcdi/phases.py",
+            "benchbox/core/tpcdi/platform_power.py",
+            "benchbox/core/tpcdi/platform_profile.py",
+            "benchbox/core/tpcdi/result_block.py",
+            "benchbox/core/tpcdi/run_gate.py",
+            "benchbox/core/tpcdi/schema.py",
+            "benchbox/core/tpcdi/visibility.py",
+            "benchbox/core/tpcdi/xml_client.py",
+            "benchbox/platforms/base/adapter.py",
+            "benchbox/platforms/base/execution.py",
+            "benchbox/platforms/datafusion.py",
+            "benchbox/platforms/datafusion_tpcdi.py",
+            "benchbox/platforms/duckdb.py",
+            "benchbox/platforms/duckdb_tpcdi.py",
+            "benchbox/sql_compat/rules/query_adapter/datafusion_tpcdi_rewrites.py",
+            "benchbox/sql_compat/rules/query_adapter/duckdb_tpcdi_rewrites.py",
+            "benchbox/utils/dialect_utils.py",
+            "changelog.d/tpcdi-platform-seam.json",
+            "scripts/generate_corpus_rule_data.py",
+            "scripts/tpcdi/EXPECTED_DIFFERENCES_NONE.yaml",
+            "scripts/tpcdi/compare_warehouses.py",
+            "tests/fixtures/tpcdi_result.py",
+            "tests/integration/core/test_tpcdi_etl_historical_digen_output.py",
+            "tests/integration/core/test_tpcdi_etl_incremental_dims_digen_output.py",
+            "tests/integration/core/test_tpcdi_etl_incremental_facts_digen_output.py",
+            "tests/integration/core/test_tpcdi_etl_staging_digen_output.py",
+            "tests/integration/core/test_tpcdi_phases_digen_output.py",
+            "tests/uat/test_phases.py",
+            "tests/unit/core/results/test_corpus_rule.py",
+            "tests/unit/core/results/test_tpcdi_evidence_rule.py",
+            "tests/unit/core/results/test_tpcdi_provenance.py",
+            "tests/unit/core/test_tpcdi_run_gate.py",
+            "tests/unit/core/tpcdi/test_compare_export.py",
+            "tests/unit/core/tpcdi/test_etl_incremental.py",
+            "tests/unit/core/tpcdi/test_export.py",
+            "tests/unit/core/tpcdi/test_native_source.py",
+            "tests/unit/core/tpcdi/test_phases_and_audit.py",
+            "tests/unit/core/tpcdi/test_platform_seam.py",
+            "tests/unit/core/tpcdi/test_visibility.py",
+            "tests/unit/core/tpcdi/test_xml_client.py",
+            "tests/unit/platforms/test_datafusion_tpcdi.py",
+            "tests/unit/sql_compat/golden_corpus/_tpcdi_platform.py",
+            "tests/unit/sql_compat/golden_corpus/area_tpcdi_appendix.py",
+            "tests/unit/sql_compat/golden_corpus/area_tpcdi_etl.py",
+            "tests/unit/sql_compat/golden_corpus/area_tpcdi_phases.py",
+            "tests/unit/sql_compat/golden_corpus/recorded/area_tpcdi_appendix.json",
+            "tests/unit/utils/test_dialect_utils.py"
+          ],
+          "integration_head": "7ea676a673c584b77517964e512912fa947f12a4",
+          "integration_seq": 7
+        }
+      },
       "integration_branch": "feat/tpcdi-platforms-1",
-      "integration_head": "9e1367bb29167fa8588defa33799b0c59b556da2",
+      "integration_head": "7ea676a673c584b77517964e512912fa947f12a4",
       "integration_log": [
         {
           "at": "2026-12-05T19:29:26Z",
@@ -21090,6 +21161,15 @@
           "op_id": "ad70ce364fff4a39b40b1249ccdd0394",
           "previous_head": "a9154a632898e680f1a81f6f66cfa8e2fd6c1583",
           "seq": 6
+        },
+        {
+          "at": "2026-12-11T18:47:06Z",
+          "head": "7ea676a673c584b77517964e512912fa947f12a4",
+          "kind": "prepare",
+          "member": "tpcdi-19-platform-datafusion-20261120",
+          "op_id": "2a98ec3e850a4be4b4701c0272ae65c7",
+          "previous_head": "9e1367bb29167fa8588defa33799b0c59b556da2",
+          "seq": 7
         }
       ],
       "integration_worktree": "/Users/joe/Developer/worktrees/BenchBox.wt-tpcdi-platforms-1",
@@ -64519,12 +64599,7 @@
       "title": "TPC-DI step 27: reopen TPC-DI for DuckDB (run gate, registry, label)"
     },
     "tpcdi-19-platform-datafusion-20261120": {
-      "claim": {
-        "expires_at": "2026-12-12T18:47:02Z",
-        "generation": "e47c5346dc8a41be8ac4a75e771ba558",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f3b81ba96a07287f8c114f4c"
-      },
+      "claim": null,
       "needs": [
         "sqlglot-fork-tpcdi-datafusion-exact-arithmetic-and-predicates",
         "sqlglot-fork-tpcdi-shared-and-datafusion-rewrites-20261205",
@@ -64532,7 +64607,7 @@
         "tpcdi-explorer-ranking-tests-isolate-evidence-20261211"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "open",
       "title": "TPC-DI step 33: DataFusion: ETL, visibility and full audit"
     },
     "tpcdi-20-platform-clickhouse-local-20261120": {
