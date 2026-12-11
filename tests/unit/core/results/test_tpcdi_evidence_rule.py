@@ -23,6 +23,7 @@ from benchbox.core.results.bundle_json_schema import build_result_bundle_schema
 from benchbox.core.results.database import ResultDatabase
 from benchbox.core.results.loader import ResultLoadError, load_result_file
 from benchbox.core.results.result_outcome import facts_from_json, facts_to_json
+from benchbox.core.results.tpcdi_audit import tpcdi_bundle_view
 from benchbox.validation.bundle import validate_bundles
 from tests.fixtures.tpcdi_result import (
     close_tpcdi_status,
@@ -1066,6 +1067,21 @@ def test_native_audit_verdict_survives_result_reload(tmp_path: Path, monkeypatch
     assert payload["summary"]["validation"] == "passed"
     reloaded, _ = load_result_file(_write(tmp_path, payload))
     assert reloaded.validation_status == "passed"
+
+
+def test_the_in_memory_result_view_checks_the_etl_platform_against_its_platform(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    open_tpcdi_status(monkeypatch)
+    payload = complete_payload()
+    _block(payload)["etl"]["platform"] = payload["platform"]["name"]
+    reloaded, _ = load_result_file(_write(tmp_path, payload))
+    assert corpus_rule.tpcdi_evidence_problems(tpcdi_bundle_view(vars(reloaded))) == ()
+
+    vars(reloaded)["tpcdi"]["etl"]["platform"] = "otherengine"
+    assert "The ETL provenance does not match the shipped TPC-DI profile." in corpus_rule.tpcdi_evidence_problems(
+        tpcdi_bundle_view(vars(reloaded))
+    )
 
 
 def test_2_10_accepts_digen_but_not_the_native_source(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
