@@ -47,32 +47,10 @@ _ALLOW_MISSING_REF = os.environ.get("BENCHBOX_ALLOW_MISSING_PUBLISHED_REF") == "
 def _recorded_source_available() -> bool:
     if not COMMIT_SHA_RE.match(RECORDED_SOURCE):
         return False
-    try:
-        subprocess.run(
-            ["git", "cat-file", "-e", RECORDED_SOURCE],
-            cwd=REPO_ROOT,
-            check=True,
-            capture_output=True,
-        )
-        return True
-    except subprocess.CalledProcessError:
-        try:
-            subprocess.run(
-                ["git", "fetch", "--no-tags", "origin", "develop:refs/remotes/origin/develop"],
-                cwd=REPO_ROOT,
-                check=True,
-                capture_output=True,
-                text=True,
-            )
-            subprocess.run(
-                ["git", "cat-file", "-e", RECORDED_SOURCE],
-                cwd=REPO_ROOT,
-                check=True,
-                capture_output=True,
-            )
-            return True
-        except (subprocess.CalledProcessError, FileNotFoundError):
-            return False
+    present = subprocess.run(
+        ["git", "cat-file", "-e", f"{RECORDED_SOURCE}^{{commit}}"], cwd=REPO_ROOT, capture_output=True, check=False
+    )
+    return present.returncode == 0
 
 
 REF_AVAILABLE = _recorded_source_available()
