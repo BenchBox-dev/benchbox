@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any, Iterator, Sequence
 import numpy as np
 import yaml
 
+from benchbox.core.data_organization.native import NativeOrganizationMixin, pop_data_organization_config
 from benchbox.core.tpch.generator import TPCHDataGenerator
 from benchbox.core.tpch_skew.distributions import (
     ExponentialDistribution,
@@ -34,7 +35,6 @@ from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
     NativeGeneration,
     native_source_options,
-    pop_data_organization_config,
     write_native_tables,
 )
 from benchbox.utils.verbosity import VerbosityMixin, compute_verbosity
@@ -55,7 +55,7 @@ _TPCH_BASE_ROW_COUNTS = dict(_GENERATOR_SPECS["base_row_counts"])
 _COLUMN_INDICES = _GENERATOR_SPECS["column_indices"]
 
 
-class TPCHSkewDataGenerator(NativeDatagenMixin, VerbosityMixin):
+class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, VerbosityMixin):
     def __init__(
         self,
         scale_factor: float = 1.0,

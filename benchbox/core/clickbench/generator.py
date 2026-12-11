@@ -8,13 +8,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional, Union
 
 from benchbox.core.clickbench.schema import TABLES as SCHEMA_TABLES
+from benchbox.core.data_organization.native import NativeOrganizationMixin, pop_data_organization_config
 from benchbox.core.manifest_utils import write_delimited_manifest
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
     generate_native_benchmark_tables,
-    pop_data_organization_config,
 )
 
 if TYPE_CHECKING:
@@ -46,7 +46,9 @@ def format_clickbench_row(record: list, delimiter: str = "|") -> str:
     return delimiter.join(quote_clickbench_field(value, delimiter) for value in record) + _CSV_LINE_TERMINATOR
 
 
-class ClickBenchDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin):
+class ClickBenchDataGenerator(
+    NativeOrganizationMixin, NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin
+):
     def __init__(self, scale_factor: float = 1.0, output_dir: Optional[Path] = None, **kwargs) -> None:
 
         self._data_organization_config = pop_data_organization_config(kwargs, __name__)

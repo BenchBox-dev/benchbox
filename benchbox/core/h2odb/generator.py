@@ -10,6 +10,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Union
 
+from benchbox.core.data_organization.native import NativeOrganizationMixin, pop_data_organization_config
 from benchbox.core.h2odb.schema import TABLES as SCHEMA_TABLES
 from benchbox.core.manifest_utils import write_generator_manifest
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
@@ -18,7 +19,6 @@ from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
     generate_native_benchmark_tables,
     native_generation_applies,
-    pop_data_organization_config,
 )
 
 if TYPE_CHECKING:
@@ -30,7 +30,7 @@ PathLike = Union[Path, "CloudPath"]
 H2ODB_TABLES = ("trips",)
 
 
-class H2ODataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin):
+class H2ODataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin):
     def __init__(
         self,
         scale_factor: float = 1.0,

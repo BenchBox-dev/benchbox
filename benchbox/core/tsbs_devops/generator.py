@@ -12,6 +12,7 @@ from typing import Any, Union
 import numpy as np
 import yaml
 
+from benchbox.core.data_organization.native import NativeOrganizationMixin, pop_data_organization_config
 from benchbox.core.manifest_utils import write_generator_manifest
 from benchbox.core.tsbs_devops.schema import (
     TABLE_ORDER,
@@ -29,7 +30,6 @@ from benchbox.utils.generation_marker import generation_in_progress
 from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
     generate_native_benchmark_tables,
-    pop_data_organization_config,
 )
 from benchbox.utils.verbosity import VerbosityMixin, compute_verbosity
 
@@ -54,7 +54,7 @@ SERVICES = list(_GENERATOR_SPECS["services"])
 ENVIRONMENTS = list(_GENERATOR_SPECS["environments"])
 
 
-class TSBSDevOpsDataGenerator(NativeDatagenMixin, CompressionMixin, VerbosityMixin):
+class TSBSDevOpsDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionMixin, VerbosityMixin):
     def __init__(
         self,
         scale_factor: float = 1.0,

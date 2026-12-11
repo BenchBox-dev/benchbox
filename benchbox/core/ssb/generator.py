@@ -11,6 +11,7 @@ import random
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from benchbox.core.data_organization.native import NativeOrganizationMixin, pop_data_organization_config
 from benchbox.core.ssb.row_counts import ssb_specification_row_counts
 from benchbox.core.ssb.schema import TABLES
 from benchbox.utils.arrow_rows import ArrowRowWriter
@@ -22,13 +23,12 @@ from benchbox.utils.file_format import detect_compression, validate_tbl_compress
 from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
     generate_native_benchmark_tables,
-    pop_data_organization_config,
 )
 
 SSB_TABLES = ("date", "customer", "supplier", "part", "lineorder")
 
 
-class SSBDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin):
+class SSBDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin):
     def __init__(
         self,
         scale_factor: float = 1.0,

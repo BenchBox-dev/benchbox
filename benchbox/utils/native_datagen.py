@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import logging
 import os
 import shutil
 from collections.abc import Collection, Iterable, Iterator, Mapping
@@ -34,8 +33,6 @@ from benchbox.utils.datagen_manifest import (
 from benchbox.utils.datagen_version import compute_datagen_identity_hash
 
 if TYPE_CHECKING:
-    import pyarrow as pa
-
     from benchbox.utils.format_converters.base import ConversionOptions
 
 DELIMITED_EXTENSIONS: dict[str, str] = {
@@ -253,38 +250,6 @@ class NativeDatagenMixin(DatagenBackendBinding):
             ),
         }
 
-    def _finish_native_table(self, table_name: str, table: pa.Table) -> pa.Table:
-        return table
-
-    def _organize_native_tables(
-        self,
-        output_dir: Path,
-        generation: NativeGeneration,
-        schemas: Mapping[str, Mapping[str, Any]],
-        source_options: ConversionOptions,
-    ) -> dict[str, Path]:
-        from benchbox.core.data_organization.sorting import SortedParquetWriter
-        from benchbox.utils.format_converters.base import normalize_schema_columns
-
-        config = getattr(self, "_data_organization_config", None)
-        assert config is not None
-        registry = {
-            table: {"name": table, "columns": normalize_schema_columns(dict(schema))}
-            for table, schema in schemas.items()
-        }
-        writer = SortedParquetWriter(
-            config, schema_registry=registry, source_options=source_options, finish_table=self._finish_native_table
-        )
-        paths = {table: file.path for table, file in generation.files.items()}
-        for table, file in generation.files.items():
-            if (
-                config.get_sort_columns_for_table(table)
-                or config.get_partition_columns_for_table(table)
-                or config.get_cluster_columns_for_table(table)
-            ):
-                paths[table] = writer.write_sorted_parquet(table, [file.path], output_dir)
-        return paths
-
     def _native_table_paths_from_manifest(self, output_dir: Path) -> dict[str, Path] | None:
         if getattr(self, "_data_organization_config", None) is None or not self.uses_native_datagen:
             return None
@@ -501,20 +466,6 @@ def bind_datagen_backend(benchmark: Any, backend: str, version: str | None) -> N
 DATA_ORGANIZATION_ENV = "BENCHBOX_DATA_ORGANIZATION_CONFIG_JSON"
 
 
-def pop_data_organization_config(kwargs: dict[str, Any], logger_name: str) -> Any:
-    from benchbox.core.data_organization.config import DataOrganizationConfig
-
-    config = kwargs.pop("data_organization", None)
-    if isinstance(config, dict):
-        return DataOrganizationConfig.from_dict(config)
-    if config is None and (raw_config := os.getenv(DATA_ORGANIZATION_ENV)):
-        try:
-            return DataOrganizationConfig.from_dict(json.loads(raw_config))
-        except Exception as exc:
-            logging.getLogger(logger_name).warning("Ignoring invalid %s: %s", DATA_ORGANIZATION_ENV, exc)
-    return config
-
-
 def _environment_data_organization_in_effect() -> bool:
     return bool(os.getenv(DATA_ORGANIZATION_ENV))
 
@@ -570,7 +521,6 @@ __all__ = [
     "data_organization_in_effect",
     "inherit_datagen_binding",
     "native_source_options",
-    "pop_data_organization_config",
     "DELIMITED_EXTENSIONS",
     "PARQUET_ROW_GROUP_ROWS",
     "PARQUET_WRITER_METADATA_KEY",

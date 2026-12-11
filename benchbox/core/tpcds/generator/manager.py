@@ -6,6 +6,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+from benchbox.core.data_organization.native import pop_data_organization_config
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.data_validation import BenchmarkDataValidator
@@ -20,7 +21,7 @@ from benchbox.utils.datagen_manifest import (
 )
 from benchbox.utils.file_format import is_tpc_format
 from benchbox.utils.generation_marker import track_generation
-from benchbox.utils.native_datagen import NativeDatagenMixin, pop_data_organization_config, write_native_tables
+from benchbox.utils.native_datagen import NativeDatagenMixin, write_native_tables
 from benchbox.utils.printing import emit
 
 from ..compliance import TpcdsComplianceClass, validate_tpcds_scale

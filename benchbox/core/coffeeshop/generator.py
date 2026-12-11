@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import TypeVar
 
 from benchbox.core.coffeeshop.schema import TABLES as SCHEMA_TABLES
+from benchbox.core.data_organization.native import NativeOrganizationMixin, pop_data_organization_config
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.coffeeshop_seed_loader import (
     LocationSeed,
@@ -24,7 +25,6 @@ from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
     generate_native_benchmark_tables,
     native_generation_applies,
-    pop_data_organization_config,
 )
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 
@@ -41,7 +41,9 @@ class _ProductWindow:
 T = TypeVar("T")
 
 
-class CoffeeShopDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin):
+class CoffeeShopDataGenerator(
+    NativeOrganizationMixin, NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin
+):
     SF1_ORDER_COUNT = 8_500_000
 
     MONTH_WEIGHTS: dict[int, float] = {

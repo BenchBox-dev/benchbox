@@ -12,6 +12,7 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 
+from benchbox.core.data_organization.native import NativeOrganizationMixin, pop_data_organization_config
 from benchbox.core.manifest_utils import write_delimited_manifest
 from benchbox.core.vector_search.schema import TABLES as SCHEMA_TABLES
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
@@ -21,7 +22,6 @@ from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
     generate_native_benchmark_tables,
     native_generation_applies,
-    pop_data_organization_config,
 )
 
 try:
@@ -54,7 +54,9 @@ def _array_to_csv(arr: np.ndarray) -> str:
     return f"[{vals}]"
 
 
-class VectorSearchDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin):
+class VectorSearchDataGenerator(
+    NativeOrganizationMixin, NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin
+):
     def __init__(
         self,
         scale_factor: float = 1.0,
