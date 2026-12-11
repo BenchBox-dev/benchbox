@@ -67845,7 +67845,9 @@
     },
     "uat-clickhouse-server-datavault-sf1-timeout-20261211": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "clickhouse-remove-speed-and-stale-overrides-20261211"
+      ],
       "priority": "high",
       "status": "open",
       "title": "Fix clickhouse-server datavault SF1 trunk UAT timeout since ClickHouse 26.8"
