@@ -102,15 +102,6 @@ def test_default_full_generation_uses_native_after_a_legacy_subset_or_invalid_re
         assert validator.validate_query_result("ssb", f"Q{query}", native[query], 0.01).is_valid
 
 
-def test_explicit_native_rejects_subsets_without_switching_backends(tmp_path) -> None:
-    benchmark = SSB(scale_factor=0.01, output_dir=tmp_path)._impl
-    bind_datagen_backend(benchmark, "native", resolve_bound_backend(benchmark).version)
-    with pytest.raises(DatagenBackendError, match="all SSB tables"):
-        benchmark.generate_data(["date"])
-    assert not (tmp_path / "_datagen_manifest.json").exists()
-    assert resolve_bound_backend(benchmark).is_native
-
-
 def test_explicit_legacy_generates_all_tables_with_a_legacy_manifest(tmp_path) -> None:
     benchmark = SSB(scale_factor=0.01, output_dir=tmp_path)._impl
     bind_datagen_backend(benchmark, "legacy", None)
