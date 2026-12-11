@@ -4,6 +4,7 @@
     "After a review run in each repository, the gateway log shows client review-datagen and review-sqlglot and no review-ci request from those runs",
     "client.token is unchanged (same sha256 before and after)"
   ],
+  "closing_note": "Created datagen-client.token and sqlglot-client.token on the host (no trailing newline, 0600) and ran review_gateway_host.sh gateway: clients.json lists review-datagen and review-sqlglot with the same 6 models as review-ci, and check passes (every client 6/6). Delivered: datagen via gh secret set (review environment, 2026-12-11T18:02:00Z); sqlglot via theseus infra seed + infra setup --apply --only REVIEW_GATEWAY_TOKEN (18:02:11Z). Gateway log (pid 2062): review-sqlglot first at 13:18:45-05:00 and review-datagen at 13:38:12-05:00, 3 requests each, with no review-ci request within 60 s of either. client.token sha256 prefix 3032885e246c8de6 before and after: review-ci was not rotated, per the owner decision.",
   "context": "Guardrails: commit as Joe Harris <joeharris76@gmail.com>, no agent trailers; stage explicit paths; never force-push or bypass a gate; never print a token or secret; omp 19.4.9 is red, never pin it; post an omp candidate check line only if it reports result=releasable; an owner adjudication is 'Review adjudication: WITHDRAW D<n> - <reason>' with reason <=200 chars, posted only per the recorded owner decision; resolve the threads of fixed or withdrawn findings before merging. Never write token values to the tracker, logs or chat.",
   "description": "benchbox-datagen and benchbox-sqlglot authenticate to the review gateway with review-ci's token (confirmed from gateway request logs), so rotating review-ci would break them and neither can be revoked alone. Host steps, no code: create ~/.omp/review-gateway/datagen-client.token and sqlglot-client.token (umask 077; `openssl rand -base64 36 | tr -d '\\n' > <file>`, as cmd_gateway writes client.token), run review_gateway_host.sh gateway, set each repository's review-environment REVIEW_GATEWAY_TOKEN (sqlglot, whose review.yml has an infra section: `theseus infra seed REVIEW_GATEWAY_TOKEN --config <sqlglot main>/.github/review.yml --from-file ~/.omp/review-gateway/sqlglot-client.token` then `theseus infra setup --config <same> --apply --only REVIEW_GATEWAY_TOKEN`; datagen, which has none: `gh secret set REVIEW_GATEWAY_TOKEN --env review --repo BenchBox-dev/benchbox-datagen < ~/.omp/review-gateway/datagen-client.token`). Leave REVIEW_GATEWAY_URL unchanged, then confirm the new client names in the gateway log.\nDecision gate: settled 2026-12-11 — create tokens and set secrets; do NOT rotate review-ci.",
   "sessions": [
@@ -30,6 +31,15 @@
       "generation": "a32db6d978724768a5ac73c12a98616b",
       "op": "take",
       "op_id": "f240c46a44cd49f59de79c772c3cdc0b",
+      "session_id": "f59c1f3659d14dc59ffc9efb470d1aa8"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1b1a98ae0e45d278774b61ee",
+      "at": "2026-12-11T18:42:50Z",
+      "client": "omp-coding-agent",
+      "generation": "a32db6d978724768a5ac73c12a98616b",
+      "op": "finish",
+      "op_id": "ee0b25223429456a8a21cd0e35265e3d",
       "session_id": "f59c1f3659d14dc59ffc9efb470d1aa8"
     }
   ]
