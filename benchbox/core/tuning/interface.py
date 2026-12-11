@@ -908,11 +908,15 @@ _CLICKHOUSE_RESULT_SETTINGS = frozenset(
         "joined_subquery_requires_alias",
         "transform_null_in",
         "join_default_strictness",
+        "join_any_take_last_row",
         "cast_keep_nullable",
+        "aggregate_functions_null_for_empty",
+        "data_type_default_nullable",
         "allow_experimental_correlated_subqueries",
         "max_result_rows",
         "max_result_bytes",
-        "result_overflow_mode",
+        "limit",
+        "offset",
         "readonly",
     }
 )
@@ -943,7 +947,7 @@ def _canonicalize_clickhouse_settings(raw: Any, label: str) -> dict[str, str | i
                 f"Invalid '{label}' map: '{name}' is a cache control that BenchBox sets so cached results "
                 "never enter timings, and a tuning file cannot change it"
             )
-        if lowered in _CLICKHOUSE_RESULT_SETTINGS:
+        if lowered in _CLICKHOUSE_RESULT_SETTINGS or lowered.endswith("_overflow_mode"):
             raise ValueError(
                 f"Invalid '{label}' map: '{name}' changes query results or the SQL BenchBox accepts, so BenchBox "
                 "sets it and a tuning file cannot change it"

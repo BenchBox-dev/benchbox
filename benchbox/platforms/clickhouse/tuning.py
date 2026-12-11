@@ -256,9 +256,7 @@ class ClickHouseTuningMixin:
     def _format_setting_value(self, value: Any) -> Any:
         if not isinstance(value, str):
             return value
-        if len(value) >= 2 and value[0] in {"'", '"'} and value[-1] == value[0]:
-            return value
-        return "'" + value.replace("'", "''") + "'"
+        return "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'"
 
     _supported_tuning_type_names = ("PARTITIONING", "SORTING", "CLUSTERING", "DISTRIBUTION")
 

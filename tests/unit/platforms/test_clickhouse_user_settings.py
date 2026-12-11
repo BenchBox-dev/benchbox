@@ -79,6 +79,16 @@ def test_session_settings_are_executed_and_recorded_as_tuning(deployment_mode):
         assert statement in _executed_tuning(adapter)
 
 
+def test_session_string_values_are_escaped_into_one_set_statement():
+    adapter = _adapter("server", _config(clickhouse_settings={"join_algorithm": "'hash', join_use_nulls = '0'"}))
+
+    statements = _configure(adapter)
+
+    assert "SET join_algorithm = '\\'hash\\', join_use_nulls = \\'0\\''" in statements
+    assert "SET join_use_nulls = 1" in statements
+    assert not any(statement.startswith("SET join_use_nulls = 0") for statement in statements)
+
+
 def test_session_settings_change_the_applied_ledger_hash():
     baseline = _adapter("server", _config())
     tuned = _adapter("server", _config(clickhouse_settings={"max_threads": 2}))
