@@ -10,9 +10,9 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Union
 
-from benchbox.core.data_organization.native import NativeOrganizationMixin, pop_data_organization_config
 from benchbox.core.h2odb.schema import TABLES as SCHEMA_TABLES
 from benchbox.core.manifest_utils import write_generator_manifest
+from benchbox.core.native_organization import NativeOrganizationMixin
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.native_datagen import (
@@ -40,8 +40,6 @@ class H2ODataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionM
         quiet: bool = False,
         **kwargs,
     ) -> None:
-
-        self._data_organization_config = pop_data_organization_config(kwargs, __name__)
 
         super().__init__(**kwargs)
 
@@ -99,7 +97,6 @@ class H2ODataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionM
             output_dir,
             label="H2ODB",
             schemas=SCHEMA_TABLES,
-            all_tables=H2ODB_TABLES,
             tables=tables,
             expected_rows={"trips": int(self.base_trips * self.scale_factor)},
         )

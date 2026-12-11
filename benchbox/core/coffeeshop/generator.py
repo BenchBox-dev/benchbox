@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import TypeVar
 
 from benchbox.core.coffeeshop.schema import TABLES as SCHEMA_TABLES
-from benchbox.core.data_organization.native import NativeOrganizationMixin, pop_data_organization_config
+from benchbox.core.native_organization import NativeOrganizationMixin
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.coffeeshop_seed_loader import (
     LocationSeed,
@@ -121,8 +121,6 @@ class CoffeeShopDataGenerator(
         **kwargs,
     ) -> None:
 
-        self._data_organization_config = pop_data_organization_config(kwargs, __name__)
-
         super().__init__(**kwargs)
 
         self.scale_factor = scale_factor
@@ -179,7 +177,6 @@ class CoffeeShopDataGenerator(
             output_dir,
             label="CoffeeShop",
             schemas=SCHEMA_TABLES,
-            all_tables=COFFEESHOP_TABLES,
             tables=tables,
             expected_rows=self._expected_native_rows(),
             entry_metadata={"csv_delimiter": ",", "csv_has_header": False},

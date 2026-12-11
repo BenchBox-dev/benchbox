@@ -11,7 +11,7 @@ import random
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from benchbox.core.data_organization.native import NativeOrganizationMixin, pop_data_organization_config
+from benchbox.core.native_organization import NativeOrganizationMixin
 from benchbox.core.ssb.row_counts import ssb_specification_row_counts
 from benchbox.core.ssb.schema import TABLES
 from benchbox.utils.arrow_rows import ArrowRowWriter
@@ -38,8 +38,6 @@ class SSBDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionM
         quiet: bool = False,
         **kwargs,
     ) -> None:
-        self._data_organization_config = pop_data_organization_config(kwargs, __name__)
-
         super().__init__(**kwargs)
 
         self.scale_factor = scale_factor
@@ -134,7 +132,6 @@ class SSBDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionM
             "ssb",
             output_dir,
             label="SSB",
-            all_tables=SSB_TABLES,
             tables=tables,
             expected_rows=ssb_specification_row_counts(self.scale_factor),
             schemas=TABLES,

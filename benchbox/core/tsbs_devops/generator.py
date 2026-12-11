@@ -12,8 +12,8 @@ from typing import Any, Union
 import numpy as np
 import yaml
 
-from benchbox.core.data_organization.native import NativeOrganizationMixin, pop_data_organization_config
 from benchbox.core.manifest_utils import write_generator_manifest
+from benchbox.core.native_organization import NativeOrganizationMixin
 from benchbox.core.tsbs_devops.schema import (
     TABLE_ORDER,
     TSBS_DEVOPS_SCHEMA,
@@ -69,8 +69,6 @@ class TSBSDevOpsDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compr
         force_regenerate: bool = False,
         **kwargs,
     ) -> None:
-        self._data_organization_config = pop_data_organization_config(kwargs, __name__)
-
         super().__init__(**kwargs)
 
         self.scale_factor = scale_factor
@@ -192,7 +190,6 @@ class TSBSDevOpsDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compr
             self.output_dir,
             label="TSBS DevOps",
             schemas=TSBS_DEVOPS_SCHEMA,
-            all_tables=TABLE_ORDER,
             expected_rows=expected_rows,
             seed=self.seed,
             entry_metadata={

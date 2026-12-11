@@ -20,7 +20,7 @@ from typing import Any, NoReturn
 
 import yaml
 
-from benchbox.core.data_organization.native import pop_data_organization_config
+from benchbox.core.native_organization import pop_data_organization_config
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.data_validation import BenchmarkDataValidator

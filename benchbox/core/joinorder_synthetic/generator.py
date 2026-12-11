@@ -8,7 +8,7 @@ import random
 from pathlib import Path
 from typing import TYPE_CHECKING, Union
 
-from benchbox.core.data_organization.native import NativeOrganizationMixin, pop_data_organization_config
+from benchbox.core.native_organization import NativeOrganizationMixin
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 
 if TYPE_CHECKING:
@@ -38,8 +38,6 @@ class JoinOrderGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compressio
         force_regenerate: bool = False,
         **kwargs,
     ) -> None:
-        self._data_organization_config = pop_data_organization_config(kwargs, __name__)
-
         super().__init__(**kwargs)
 
         self.scale_factor = scale_factor
@@ -114,7 +112,6 @@ class JoinOrderGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compressio
             output_dir,
             label="Join Order",
             schemas={name: self.schema.get_table_info(name) for name in self.schema.get_table_names()},
-            all_tables=self.base_row_counts,
             expected_rows=self._expected_native_rows(),
             entry_metadata={"csv_delimiter": ",", "csv_null_marker": ""},
         )

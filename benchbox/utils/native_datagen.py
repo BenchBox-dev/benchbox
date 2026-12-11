@@ -343,7 +343,6 @@ def generate_native_benchmark_tables(
     output_dir: Path,
     *,
     label: str,
-    all_tables: Collection[str],
     expected_rows: Mapping[str, int],
     schemas: Mapping[str, Mapping[str, Any]],
     tables: Collection[str] | None = None,
@@ -352,7 +351,7 @@ def generate_native_benchmark_tables(
     seed: int | None = None,
 ) -> dict[str, Path]:
     generator.require_native_compatible_options()
-    if tables is not None and set(tables) != set(all_tables):
+    if tables is not None and set(tables) != set(schemas):
         raise DatagenBackendError(
             f"--datagen-backend native generates all {label} tables together; "
             "remove the table selection or pass --datagen-backend legacy."

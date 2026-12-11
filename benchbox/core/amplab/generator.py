@@ -10,8 +10,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Union
 
 from benchbox.core.amplab.schema import TABLES as SCHEMA_TABLES
-from benchbox.core.data_organization.native import NativeOrganizationMixin, pop_data_organization_config
 from benchbox.core.manifest_utils import write_delimited_manifest
+from benchbox.core.native_organization import NativeOrganizationMixin
 from benchbox.utils.arrow_rows import ArrowRowWriter
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
@@ -40,8 +40,6 @@ class AMPLabDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compressi
         quiet: bool = False,
         **kwargs,
     ) -> None:
-
-        self._data_organization_config = pop_data_organization_config(kwargs, __name__)
 
         super().__init__(**kwargs)
 
@@ -205,7 +203,6 @@ class AMPLabDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compressi
             output_dir,
             label="AMPLab",
             schemas=SCHEMA_TABLES,
-            all_tables=AMPLAB_TABLES,
             tables=tables,
             expected_rows={
                 "rankings": int(self.base_rankings * self.scale_factor),

@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any, Iterator, Sequence
 import numpy as np
 import yaml
 
-from benchbox.core.data_organization.native import NativeOrganizationMixin, pop_data_organization_config
+from benchbox.core.native_organization import NativeOrganizationMixin, pop_data_organization_config
 from benchbox.core.tpch.generator import TPCHDataGenerator
 from benchbox.core.tpch_skew.distributions import (
     ExponentialDistribution,

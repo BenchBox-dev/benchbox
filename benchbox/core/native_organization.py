@@ -7,19 +7,19 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from benchbox.core.data_organization.config import DataOrganizationConfig
-from benchbox.core.data_organization.sorting import SortedParquetWriter
-from benchbox.utils.format_converters.base import normalize_schema_columns
 from benchbox.utils.native_datagen import DATA_ORGANIZATION_ENV
 
 if TYPE_CHECKING:
     import pyarrow as pa
 
+    from benchbox.core.data_organization.config import DataOrganizationConfig
     from benchbox.utils.format_converters.base import ConversionOptions
     from benchbox.utils.native_datagen import NativeGeneration
 
 
 def pop_data_organization_config(kwargs: dict[str, Any], logger_name: str) -> DataOrganizationConfig | None:
+    from benchbox.core.data_organization.config import DataOrganizationConfig
+
     config = kwargs.pop("data_organization", None)
     if isinstance(config, dict):
         return DataOrganizationConfig.from_dict(config)
@@ -35,6 +35,10 @@ def pop_data_organization_config(kwargs: dict[str, Any], logger_name: str) -> Da
 class NativeOrganizationMixin:
     _data_organization_config: DataOrganizationConfig | None
 
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        self._data_organization_config = pop_data_organization_config(kwargs, type(self).__module__)
+        super().__init__(*args, **kwargs)
+
     def _finish_native_table(self, table_name: str, table: pa.Table) -> pa.Table:
         return table
 
@@ -45,6 +49,9 @@ class NativeOrganizationMixin:
         schemas: Mapping[str, Mapping[str, Any]],
         source_options: ConversionOptions,
     ) -> dict[str, Path]:
+        from benchbox.core.data_organization.sorting import SortedParquetWriter
+        from benchbox.utils.format_converters.base import normalize_schema_columns
+
         config = self._data_organization_config
         assert config is not None
         registry = {

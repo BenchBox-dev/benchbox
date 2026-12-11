@@ -12,8 +12,8 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 
-from benchbox.core.data_organization.native import NativeOrganizationMixin, pop_data_organization_config
 from benchbox.core.manifest_utils import write_delimited_manifest
+from benchbox.core.native_organization import NativeOrganizationMixin
 from benchbox.core.vector_search.schema import TABLES as SCHEMA_TABLES
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
@@ -67,8 +67,6 @@ class VectorSearchDataGenerator(
         quiet: bool = False,
         **kwargs,
     ) -> None:
-        self._data_organization_config = pop_data_organization_config(kwargs, __name__)
-
         super().__init__(**kwargs)
 
         if scale_factor <= 0:
@@ -126,7 +124,6 @@ class VectorSearchDataGenerator(
             output_dir,
             label="Vector Search",
             schemas=SCHEMA_TABLES,
-            all_tables=VECTOR_SEARCH_TABLES,
             tables=tables,
             expected_rows={
                 "vectors": max(1, int(BASE_VECTORS * self.scale_factor)),
