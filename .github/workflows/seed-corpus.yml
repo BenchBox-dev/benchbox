@@ -74,6 +74,7 @@ jobs:
             official: true
             phases: generate,load,power,throughput
             streams: 2
+            plan_capture: power
           - benchmark: tpch
             platform: clickhouse-local
             scale_factor: "1.0"
@@ -96,6 +97,7 @@ jobs:
             official: true
             phases: generate,load,power,throughput,maintenance
             streams: 4
+            plan_capture: power
           - benchmark: tpcds
             platform: clickhouse-local
             scale_factor: "1"
@@ -214,6 +216,9 @@ jobs:
           if [ "${{ matrix.official }}" = "true" ]; then
             command+=(--official)
             command+=(--streams "${{ matrix.streams }}")
+            if [ "${{ matrix.plan_capture }}" = "power" ]; then
+              command+=(--capture-plans --no-analyze-plans --plan-config scope:power)
+            fi
           else
             command+=(--capture-plans)
           fi
@@ -262,7 +267,7 @@ jobs:
         run: |
           DEST="$(mktemp -d "$RUNNER_TEMP/seed-bundle.XXXXXX")"
           echo "stage_dir=$DEST" >> "$GITHUB_OUTPUT"
-          uv run -- python scripts/stage_seed_corpus_bundle.py "$RESULT_FILE" "$DEST"
+          uv run -- python scripts/stage_seed_corpus_bundle.py --producer ci "$RESULT_FILE" "$DEST"
         id: stage
 
       - name: Record a failed cell
@@ -296,6 +301,7 @@ jobs:
     needs: generate-seed-corpus
     if: always() && github.event.inputs.plan_capture_measurement != 'true'
     permissions:
+      actions: read
       contents: write
       pull-requests: write
 
@@ -314,12 +320,10 @@ jobs:
         with:
           token: ${{ secrets.CROSS_SURFACE_BASELINE_PR_TOKEN }}
 
-      - name: Download all bundle artifacts
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
-        with:
-          pattern: seed-bundle--*
-          path: results-data/bundles/
-          merge-multiple: false
+      - name: Stage bundle artifacts in the nested corpus layout
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/stage_seed_bundles.py --repository "$GITHUB_REPOSITORY" --run-id "$GITHUB_RUN_ID"
 
       - name: Download cell statuses
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
@@ -327,23 +331,6 @@ jobs:
           pattern: seed-status--*
           path: seed-status/
           merge-multiple: true
-
-      - name: Flatten artifact subdirectories
-        shell: bash
-        run: |
-          shopt -s nullglob
-          for artifact_dir in results-data/bundles/seed-bundle--*/; do
-            name=$(basename "$artifact_dir")
-            rest="${name#seed-bundle--}"
-            benchmark="${rest%%--*}"; rest="${rest#*--}"
-            platform="${rest%%--*}"; rest="${rest#*--}"
-            scale="${rest#sf}"
-
-            dest="results-data/bundles/${benchmark}/${platform}/sf${scale}"
-            mkdir -p "$dest"
-            mv "$artifact_dir"* "$dest/" 2>/dev/null || true
-            rmdir "$artifact_dir" 2>/dev/null || true
-          done
 
       - name: Install uv
         uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
@@ -360,8 +347,8 @@ jobs:
       - name: Re-cut the publication ledger seed
         shell: bash
         run: |
-          git fetch --no-tags origin published-results:refs/remotes/origin/published-results
-          uv run -- python scripts/publication/create_ledger_seed.py --accepted-ref origin/published-results
+          git fetch --no-tags origin develop:refs/remotes/origin/develop
+          uv run -- python scripts/publication/create_ledger_seed.py --accepted-ref origin/develop
 
       - name: Run the publication gate suites
         env:
@@ -373,11 +360,21 @@ jobs:
         id: check
         shell: bash
         run: |
-          git add results-data/bundles/ results-data/corpus-inventory.json results-data/compliance-classes.json
-          if git diff --cached --quiet; then
+          git add results-data/bundles/
+          if git diff --cached --quiet -- results-data/bundles/; then
+            {
+              echo '### No bundle was staged'
+              echo
+              echo 'No pull request was opened because no cell produced a bundle.'
+              echo
+              if [ -d seed-status ]; then
+                find seed-status -type f -name '*.txt' -exec cat {} + | LC_ALL=C sort \
+                  | awk -F '\t' '$2 != "eligible" {print "- `" $1 "`: `" $2 "`"}'
+              fi
+            } >> "$GITHUB_STEP_SUMMARY"
             echo "no_changes=true" >> "$GITHUB_OUTPUT"
           else
-            git add publication/ledger-seed.json
+            git add results-data/corpus-inventory.json results-data/compliance-classes.json publication/ledger-seed.json
             echo "no_changes=false" >> "$GITHUB_OUTPUT"
           fi
 
@@ -431,20 +428,17 @@ jobs:
           ### Ledger seed
 
           `publication/ledger-seed.json` was re-cut against the current
-          `published-results` tip, and the publication gate suites
+          `develop` tip, and the publication gate suites
           (`make ledger-seed-gates`) passed before this PR was opened. New
           bundles appear in the seed as `legacy_overlay` until they reach
-          `published-results`.
+          `develop`.
 
           ### Merging
 
-          Merge into `develop` triggers `sync-results-data-to-published`, which
-          opens a mirror PR onto the `published-results` corpus branch. That
-          workflow merges its own mirror PR once `corpus-mirror/validate-bundles`
-          passes and the proposal is fresh.
-          After it merges, run `make ledger-seed-recut` on a branch from
-          `develop` and open a PR with the re-cut `publication/ledger-seed.json`,
-          so the new bundles move from `legacy_overlay` to `accepted`.
+          After this PR merges into `develop`, run `make ledger-seed-recut` on a
+          branch from `develop` and open a PR with the re-cut
+          `publication/ledger-seed.json`, so the new bundles move from
+          `legacy_overlay` to `accepted`.
           EOF
           gh pr create \
             --title "chore(data): seed corpus bundles (run ${{ github.run_number }})" \
@@ -502,12 +496,13 @@ jobs:
       - name: Install BenchBox
         run: uv sync --extra ${{ matrix.extras }}
 
-      - name: Run with plan capture on, then off
+      - name: Run three paired samples with power-only plan capture on, then off
         shell: bash
         run: |
           mkdir -p "$MEASURE_DIR"
           run_cell() {
             local mode="$1"
+            local sample="$2"
             local started finished
             command=(uv run benchbox run \
               --platform "${{ matrix.platform }}" \
@@ -521,25 +516,33 @@ jobs:
               command+=(--benchmark-option tpch_refresh_functions=true)
             fi
             if [ "$mode" = "on" ]; then
-              command+=(--capture-plans --no-analyze-plans)
+              command+=(--capture-plans --no-analyze-plans --plan-config scope:power)
             fi
-            export BENCHBOX_OUTPUT_DIR="$MEASURE_DIR/$mode"
+            export BENCHBOX_OUTPUT_DIR="$MEASURE_DIR/$mode-$sample"
             started=$(python3 -c 'import time; print(time.monotonic())')
             "${command[@]}"
             finished=$(python3 -c 'import time; print(time.monotonic())')
-            echo "$started $finished" | awk '{printf "%.3f\n", $2 - $1}' > "$MEASURE_DIR/wall-$mode.txt"
+            echo "$started $finished" | awk '{printf "%.3f\n", $2 - $1}' > "$MEASURE_DIR/wall-$mode-$sample.txt"
           }
-          run_cell on
-          run_cell off
+          for sample in 1 2 3; do
+            run_cell on "$sample"
+            run_cell off "$sample"
+          done
 
       - name: Measure capture overhead and companion size
         shell: bash
         run: |
+          wall_off=()
+          wall_on=()
+          for sample in 1 2 3; do
+            wall_off+=("$(cat "$MEASURE_DIR/wall-off-$sample.txt")")
+            wall_on+=("$(cat "$MEASURE_DIR/wall-on-$sample.txt")")
+          done
           uv run -- python scripts/measure_seed_plan_capture.py \
             --cell "$MEASURE_CELL" \
-            --wall-seconds-off "$(cat "$MEASURE_DIR/wall-off.txt")" \
-            --wall-seconds-on "$(cat "$MEASURE_DIR/wall-on.txt")" \
-            --results-dir "$MEASURE_DIR/on/results" \
+            --wall-seconds-off "${wall_off[@]}" \
+            --wall-seconds-on "${wall_on[@]}" \
+            --results-dir "$MEASURE_DIR/on-3/results" \
             --output "$MEASURE_DIR/report.json"
 
       - name: Upload measurement report
@@ -550,6 +553,6 @@ jobs:
           path: |
             ${{ env.MEASURE_DIR }}/report.json
             ${{ env.MEASURE_DIR }}/wall-*.txt
-            ${{ env.MEASURE_DIR }}/on/results/*.plans.json
+            ${{ env.MEASURE_DIR }}/on-3/results/*.plans.json
           if-no-files-found: warn
           retention-days: 14

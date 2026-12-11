@@ -35,6 +35,32 @@ PR_NUMBER = re.compile(r"PR #(?P<number>[0-9]+)")
 STALLED_EXIT = 3
 CREATE_TIMEOUT_SECONDS = 180.0
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
+FINDING_HEADER = re.compile(
+    r"^  \[(?P<severity>Critical|High|Medium|Low|Info)\] "
+    r"(?:(?P<id>[^\s:]+) )?(?P<file>\S+):(?P<line>[0-9]+) (?P<title>\S.*)$",
+    re.IGNORECASE,
+)
+HOST_SUFFIXES = (
+    "ts.net|com|net|org|io|dev|ai|app|cloud|local|localhost|internal|lan|corp|home|intranet|private|test|example|arpa"
+)
+SECRET_SHAPED = re.compile(
+    r"[A-Za-z][A-Za-z0-9+-]*://\S+"
+    r"|\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b"
+    r"|(?<![\w:])\[?(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}\]?"
+    rf"|\b(?:[a-z0-9-]+\.)*[a-z0-9-]+\.(?:{HOST_SUFFIXES})(?::\d+)?(?![\w.])"
+    r"|\b(?:[A-Za-z0-9_-]*(?:key|token|secret|password)[A-Za-z0-9_-]*)\s*[=:]\s*\S+"
+    r"|\b[A-Za-z0-9_+/=-]{32,}\b",
+    re.IGNORECASE,
+)
+LONG_TOKEN = r"|\b[A-Za-z0-9_+/=-]{32,}\b"
+PATH_SECRET_SHAPED = re.compile(SECRET_SHAPED.pattern.removesuffix(LONG_TOKEN), re.IGNORECASE)
+REVIEW_NOTE = re.compile(
+    r"^(?:Local review\b|Refusing\b|The local review\b|Escalated\b|pr-open:|PR_BODY_FILE\b|REPO must\b"
+    r"|origin remote\b|Could not resolve\b|Push failed\b|READY=1\b|Opened as a draft\b)"
+)
+TITLE_LIMIT = 200
+FIELD_LIMIT = 120
+NOTE_LIMIT = 300
 
 
 class HandoffError(Exception):
@@ -89,6 +115,23 @@ def parse_report(message: str) -> tuple[str, str]:
     if state.strip() not in (*FINAL_STATES, "pending"):
         return "error", f"unreadable report: {first[:200]!r}"
     return state.strip(), description.strip()
+
+
+def _redacted(text: str, limit: int, pattern: re.Pattern[str] = SECRET_SHAPED) -> str:
+    return pattern.sub("<redacted>", text.strip())[:limit]
+
+
+def review_finding_lines(output: str) -> list[str]:
+    lines = []
+    for raw in ANSI.sub("", output).replace("\r", "\n").splitlines():
+        match = FINDING_HEADER.match(raw)
+        if match is not None:
+            ident = _redacted(match["id"] or "-", FIELD_LIMIT)
+            location = f"{_redacted(match['file'], FIELD_LIMIT, PATH_SECRET_SHAPED)}:{match['line']}"
+            lines.append(f"{ident} {match['severity'].title()} {location} {_redacted(match['title'], TITLE_LIMIT)}")
+        elif REVIEW_NOTE.match(raw):
+            lines.append(f"note: {_redacted(raw, NOTE_LIMIT)}")
+    return lines
 
 
 def final_exit(state: str) -> int | None:
@@ -341,8 +384,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     wait_parser.add_argument("--sha", required=True)
     wait_parser.add_argument("--timeout-minutes", type=float, default=90.0)
     wait_parser.add_argument("--interval-seconds", type=float, default=60.0)
+    findings_parser = commands.add_parser("findings")
+    findings_parser.add_argument("log", type=Path)
     args = parser.parse_args(argv)
     try:
+        if args.command == "findings":
+            try:
+                output = args.log.read_text(encoding="utf-8", errors="replace")
+            except OSError as exc:
+                raise HandoffError(f"cannot read {args.log}: {exc.strerror}") from exc
+            print("\n".join(review_finding_lines(output)))
+            return 0
         if args.command == "start":
             return start(args.dry_run, args.model, args.effort or "")
         return wait(args.sha, args.timeout_minutes, args.interval_seconds)

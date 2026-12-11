@@ -390,6 +390,7 @@ class ScaleFactorRule:
     maximum: float
     standard: tuple[float, ...]
     exact: bool
+    test: tuple[float, ...] = ()
 
 
 def get_scale_factor_rule(benchmark_id: str) -> ScaleFactorRule:
@@ -399,6 +400,7 @@ def get_scale_factor_rule(benchmark_id: str) -> ScaleFactorRule:
         raise ValueError(f"Unknown benchmark '{benchmark_id}'. Available: {available}")
 
     options = tuple(sorted(float(opt) for opt in meta.get("scale_options") or ()))
+    test = tuple(sorted(float(opt) for opt in meta.get("test_scales") or ()))
     if meta.get("scale_policy") == "fixed":
         return ScaleFactorRule(minimum=options[0], maximum=options[-1], standard=options, exact=True)
 
@@ -414,8 +416,9 @@ def get_scale_factor_rule(benchmark_id: str) -> ScaleFactorRule:
     return ScaleFactorRule(
         minimum=float(min_scale if min_scale is not None else 0.01),
         maximum=MAX_SCALE_FACTOR,
-        standard=options,
+        standard=tuple(opt for opt in options if opt not in test),
         exact=False,
+        test=test,
     )
 
 
@@ -466,11 +469,23 @@ def validate_scale_factor(
         raise ScaleFactorOutOfRangeError(
             benchmark_id, scale_factor, rule.minimum, rule.maximum, list(rule.standard), reason=reason
         )
+    if benchmark_id.lower() == "tpcdi":
+        from benchbox.core.tpcdi.compliance import DIGEN_MIN_SCALE, TPCDI_TEST_SCALE_REASON
+
+        if 0 < sf < DIGEN_MIN_SCALE and sf not in rule.test:
+            raise ScaleFactorOutOfRangeError(
+                benchmark_id,
+                scale_factor,
+                rule.minimum,
+                rule.maximum,
+                list(rule.standard),
+                reason=TPCDI_TEST_SCALE_REASON.format(scales=", ".join(f"{test:g}" for test in rule.test)),
+            )
     if benchmark_id.lower() in ("tpcds", "tpcds_obt"):
         from benchbox.core.tpcds.compliance import validate_tpcds_scale
 
         validate_tpcds_scale(sf)
-    return _is_standard_scale(rule, sf)
+    return _is_standard_scale(rule, sf) or sf in rule.test
 
 
 def nonstandard_scale_note(benchmark_id: str, scale_factor: float) -> str | None:

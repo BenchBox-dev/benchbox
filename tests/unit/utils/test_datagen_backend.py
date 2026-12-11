@@ -16,6 +16,7 @@ from benchbox.utils.datagen_backend import (
     NATIVE_BACKEND_NAME,
     NATIVE_BACKEND_SPECS,
     NATIVE_ONLY_BENCHMARKS,
+    NATIVE_SYNTHETIC_BENCHMARKS,
     NATIVE_WHEEL_PLATFORMS,
     TPCDS_DERIVED_BENCHMARKS,
     TPCH_DERIVED_BENCHMARKS,
@@ -59,10 +60,11 @@ def test_tpc_default_backend_is_native_on_wheel_platforms_and_ignores_installed_
         "tpch_skew": "native",
         "h2odb": "native",
         "vector_search": "native",
+        **dict.fromkeys(NATIVE_SYNTHETIC_BENCHMARKS, "native"),
         **dict.fromkeys(DERIVED_TPC_BENCHMARKS, "native"),
     }
     checker = MagicMock(side_effect=AssertionError("default resolution must not probe installed extras"))
-    for benchmark in ("tpch", "tpcds", "ssb", "tpch_skew", "h2odb", "vector_search"):
+    for benchmark in ("tpch", "tpcds", "ssb", "tpch_skew", "h2odb", "vector_search", *NATIVE_SYNTHETIC_BENCHMARKS):
         for system, machine in (("Darwin", "arm64"), ("Linux", "x86_64"), ("Windows", "AMD64")):
             assert get_default_datagen_backend(benchmark, platform_system=system, platform_machine=machine) == "native"
             selection = resolve_datagen_backend(
@@ -76,7 +78,7 @@ def test_tpc_default_backend_is_native_on_wheel_platforms_and_ignores_installed_
             )
             assert selection.backend == "native"
             assert selection.source == "default"
-    for benchmark in ("clickbench", "unknown_bench"):
+    for benchmark in ("nyctaxi", "unknown_bench"):
         assert get_default_datagen_backend(benchmark) == "legacy"
         selection = resolve_datagen_backend(benchmark, requested=None, scale_factor=1.0, extra_checker=checker)
         assert selection.backend == "legacy"
@@ -86,7 +88,7 @@ def test_tpc_default_backend_is_native_on_wheel_platforms_and_ignores_installed_
 
 def test_default_backend_stays_legacy_where_no_wheel_exists_and_explicit_native_fails() -> None:
     for system, machine in (("FreeBSD", "arm64"), ("Linux", "riscv64"), ("Linux", "ppc64le"), ("Windows", "x86")):
-        for benchmark in ("tpch", "tpcds", "ssb", "tpch_skew", "h2odb", "vector_search"):
+        for benchmark in ("tpch", "tpcds", "ssb", "tpch_skew", "h2odb", "vector_search", *NATIVE_SYNTHETIC_BENCHMARKS):
             assert get_default_datagen_backend(benchmark, platform_system=system, platform_machine=machine) == "legacy"
             selection = resolve_datagen_backend(
                 benchmark,
@@ -111,9 +113,10 @@ def test_default_backend_stays_legacy_where_no_wheel_exists_and_explicit_native_
 def test_default_backend_stays_legacy_for_tpcds_below_the_floor() -> None:
     kwargs = {"platform_system": "Linux", "platform_machine": "x86_64"}
     assert get_default_datagen_backend("tpcds", scale_factor=0.005, **kwargs) == "legacy"
+    assert get_default_datagen_backend("tpcds", scale_factor=0.009, **kwargs) == "native"
     assert get_default_datagen_backend("tpcds", scale_factor=0.01, **kwargs) == "native"
     assert get_default_datagen_backend("tpcds", scale_factor=1.0, **kwargs) == "native"
-    with pytest.raises(DatagenBackendError, match="scale_factor >= 0.01"):
+    with pytest.raises(DatagenBackendError, match="scale_factor >= 0.009"):
         resolve_datagen_backend("tpcds", requested="native", scale_factor=0.005, **kwargs)
 
 
@@ -223,7 +226,7 @@ def test_explicit_native_fails_loudly_for_unsupported_benchmark() -> None:
     with pytest.raises(
         DatagenBackendError, match="does not support --datagen-backend native.*--datagen-backend legacy"
     ):
-        resolve_datagen_backend("clickbench", requested="native", scale_factor=1.0)
+        resolve_datagen_backend("nyctaxi", requested="native", scale_factor=1.0)
 
 
 def test_explicit_native_accepts_tpcds_subscales_down_to_the_floor() -> None:
@@ -241,7 +244,7 @@ def test_explicit_native_accepts_tpcds_subscales_down_to_the_floor() -> None:
 
 
 def test_explicit_native_fails_loudly_for_tpcds_below_the_floor() -> None:
-    with pytest.raises(DatagenBackendError, match="scale_factor >= 0.01.*--datagen-backend legacy"):
+    with pytest.raises(DatagenBackendError, match="scale_factor >= 0.009.*--datagen-backend legacy"):
         resolve_datagen_backend(
             "tpcds", requested="native", scale_factor=0.005, platform_system="Linux", platform_machine="x86_64"
         )
@@ -543,7 +546,7 @@ def test_cli_run_rejects_unsupported_native_backend() -> None:
         [
             "run",
             "--benchmark",
-            "clickbench",
+            "nyctaxi",
             "--scale",
             "0.01",
             "--phases",

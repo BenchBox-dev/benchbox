@@ -630,8 +630,8 @@ def test_release_gate_stage1_prunes_measured_runtime_envelopes():
     for cell in result.cells:
         by_pair.setdefault((cell.platform, cell.benchmark), set()).add(cell.scale)
     eligible = sum(1 for scales in by_pair.values() if set(stage1.scales.rungs).issubset(scales))
-    assert eligible == 112
-    assert stage1.report.cross_scale_coverage_min_pairs == int(0.8 * eligible) == 89
+    assert eligible == 113
+    assert stage1.report.cross_scale_coverage_min_pairs == int(0.8 * eligible) == 90
 
 
 def test_release_gate_cross_scale_floors_are_tuned_and_achievable():
@@ -889,7 +889,7 @@ def test_scale_specific_runtime_envelope_prunes_only_that_scale(monkeypatch):
     scale_pruned = {
         (cell.platform, cell.benchmark, cell.scale)
         for cell in enumerate_cells_with_pruning(cfg).compatibility_pruned
-        if ".sf" in cell.rule_id
+        if ".sf" in cell.rule_id and cell.rule_id.endswith(".release_gate_runtime_envelope")
     }
     assert scale_pruned == {
         ("sqlite", "datavault", 1.0),

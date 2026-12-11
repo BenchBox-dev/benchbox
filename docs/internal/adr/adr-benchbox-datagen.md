@@ -480,8 +480,8 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      `native-datagen-parity` job covers each consumer on the shipped default
      with a data-identity and query-parity test per consumer.
    - **Unsupported options on `native`:** Options not implemented by
-     `benchbox-datagen` — including TSBS configuration overrides, Vector Search
-     dimensions above 65,536, and non-moderate or custom `tpch_skew` configurations —
+     `benchbox-datagen` — including TSBS configuration overrides and Vector Search
+     dimensions above 65,536 —
      are rejected on `native` with an actionable error and remain supported on
      explicit `--datagen-backend legacy` with no automatic backend switch.
    - **Official TPC-H and TPC-DS runs (`--official`):** Official runs use
@@ -553,8 +553,9 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      cap, uses a constant-memory sampler, preserves the legacy floating-point
      rank-to-key projection, applies only a narrow supplier-bridge repair, and
      rejects linked-table requests that cannot produce four distinct suppliers.
-     Non-moderate or custom `tpch_skew` configurations are rejected on `native`
-     and preserved on explicit `--datagen-backend legacy` (decision 4).
+     Every preset and custom `tpch_skew` configuration generates on `native`:
+     BenchBox passes the complete skew configuration and its seed to the
+     library and records them as `native_options` and `native_seed`.
 7. **Retire the generators after validation, and keep everything the library reads.**
    Keep existing generators available during the library buildout. Retire
    each group when its own requirements are met:
@@ -797,6 +798,21 @@ every supported platform:
     RSS 958.7 MiB on macOS and 820.3 MiB on Linux against 512 MiB, wall time
     56.5 s on macOS and 21.2 s on Linux, with SF 10 not measured. This
     exception covers `vector_search` only.
+  - **Synthetic cutover evidence (2026-12-10).** Same-runner runs on
+    GitHub-hosted `ubuntu-latest` x86_64 with 4 CPUs and the 0.4.0 wheel,
+    N=3 medians, delimited output, native against the legacy generator
+    (generation only), wall time at SF 1 and SF 10: CoffeeShop 1.3 s against
+    88.0 s and 17.7 s against 855.6 s (run 48555798039); ClickBench 1.0 s
+    against 84.3 s and 17.1 s against 850.6 s (48555803829); Join Order
+    synthetic 0.6 s against 24.1 s at SF 1, with the legacy SF 10 run killed
+    by the runner after peaking at 3,066 MiB at SF 1 (48555808493); AMPLab
+    1.1 s against 28.1 s and 12.7 s against 270.6 s (48555813999); TSBS
+    DevOps 1.1 s against 149.0 s and 33.9 s against 1,477.8 s (48555820166).
+    Every native Parquet and delimited cell met its wall and peak RSS budget.
+    CoffeeShop, ClickBench, Join Order synthetic, AMPLab and TSBS DevOps
+    therefore default to `native`; TSBS DevOps configuration overrides
+    (`num_hosts`, `duration_days`, `start_time`, `interval_seconds` other than
+    10) and partial table selections stay on `legacy`.
 
 ## Consequences
 

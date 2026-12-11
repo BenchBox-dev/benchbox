@@ -1,6 +1,6 @@
 # Public corpus refresh
 
-The public corpus on `published-results` goes stale when nobody *submits*,
+The public corpus on `develop` goes stale when nobody *submits*,
 not when CI stops running. Nightly tests do not publish bundles. This page
 is the publication calendar.
 
@@ -8,10 +8,8 @@ is the publication calendar.
 
 Monthly, on the 1st at 07:00 UTC, via `.github/workflows/seed-corpus.yml`
 (`schedule` plus the existing `workflow_dispatch`). Each run opens a PR
-against `develop`. Merging that PR triggers
-`sync-results-data-to-published.yml`, which opens a mirror PR onto
-`published-results` and merges it once `corpus-mirror/validate-bundles`
-passes and the proposal is fresh.
+against `develop`. Merging that PR accepts the bundles; the next site-inputs
+build picks them up.
 
 Do not add a second nightly UAT gate for this. Generation already lives in
 `seed-corpus.yml`; the schedule is what was missing.
@@ -37,9 +35,7 @@ blocks the seed PR at the corpus validator; rerun that cell before merging.
 
 TPC-H SF10 / SF100 and extra TPC-DS platforms stay operator-run (too large
 for a GitHub-hosted monthly job). They still publish through
-`benchbox submit` onto `published-results`, as in PR #1786. Those direct
-operator submissions remain archive-only unless a separate reviewed PR
-promotes them into `develop`'s curated release-preview corpus.
+`benchbox submit` as a PR against `develop`.
 
 ## Operator trigger
 
@@ -49,22 +45,21 @@ gh workflow run seed-corpus.yml
 
 To seed one benchmark only, add `-f benchmark=tpch`, replacing `tpch` with the benchmark name.
 
-After the develop PR merges, confirm that the mirror workflow merged its PR
-onto `published-results`. `corpus-drift-check.yml` remains the loud canary if
-a push-triggered mirror is dropped.
+The staging step stamps `producer: ci` in each bundle's manifest (`--producer ci`).
+The seed PR's `results-data` job passes only after `verify-seed-intake.yml` matched the head with that
+run's producer artifacts. The verifier accepts a run on `develop` from the schedule or a dispatch and
+from any run attempt, and gates nothing but `ci` claims; the PR branch is `chore/seed-corpus-<date>-<run number>`.
+A seed PR whose files the review policy's `validated_additions` entry covers is reviewed on its metadata only; any other file in it gets a full review. See [Bundle producer](../agent/maintainer-bundles.md#bundle-producer).
 
-The mirror workflow captures the accepted `published-results` commit before it
-builds its union overlay and compares that ref again before pushing the draft
-branch. If the accepted branch moved during the run, the workflow reports both
-SHAs, opens no stale mirror PR, and must be rerun after the accepted
-publication settles. This is a freshness/reconciliation check; it does not
-change the immutable snapshot used to reproduce an existing ledger seed.
+After the develop PR merges, nothing else needs to run: `develop:results-data/` is
+the only accepted corpus.
 
-For scheduled seed intake, `Seed intake handoff` requests review only after
-`Verify seed intake` has finished successfully. It looks up the exact-head
-receipt on that run and rechecks the open PR's head and base before dispatch.
-A missing receipt, closed PR, or changed head or base leaves the ordinary
-review path in place. A manual producer run does not qualify as scheduled intake.
+`Seed intake handoff` runs when `CI` completes for a pull request. It requests
+review only when the `results-data` job succeeded on the exact current head of
+an open same-repository pull request against `develop` that adds files the
+review policy leaves unread. It rechecks the pull request's head before
+dispatch, so a failed job, a closed pull request, a fork, or a head that moved
+since the job ran leaves the ordinary review path in place.
 
 ## Freshness ownership
 

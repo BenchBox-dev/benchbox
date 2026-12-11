@@ -10,4 +10,3 @@ compatibility:
 targets:
   claude: true
   codex: true
-  gemini: true

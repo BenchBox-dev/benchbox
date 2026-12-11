@@ -3,7 +3,9 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import statistics
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -39,6 +41,8 @@ def measure_companion(path: Path) -> dict[str, Any]:
         "capture_error_entries": len(errors) if isinstance(errors, list) else 0,
         "capture_failures": reported_failures if isinstance(reported_failures, int) else 0,
         "truncated": bool(payload.get("truncated")) if isinstance(payload, dict) else False,
+        "raw_explain_omitted": isinstance(payload, dict) and payload.get("raw_explain_omitted") is True,
+        "raw_text_kept": not (isinstance(payload, dict) and payload.get("raw_explain_omitted") is True),
         "capture_time_ms_total": round(sum(capture_ms), 1),
     }
 
@@ -48,20 +52,28 @@ def find_companion(results_dir: Path) -> Path | None:
     return candidates[0] if candidates else None
 
 
+def _added_percent(off: float, on: float) -> float | None:
+    return round((on - off) / off * 100, 2) if off > 0 else None
+
+
 def build_report(
     cell: str,
-    wall_seconds_off: float,
-    wall_seconds_on: float,
+    wall_seconds_off: Sequence[float],
+    wall_seconds_on: Sequence[float],
     companion: Path | None,
 ) -> dict[str, Any]:
-    added = wall_seconds_on - wall_seconds_off
-    added_pct = round(added / wall_seconds_off * 100, 2) if wall_seconds_off > 0 else None
+    if not wall_seconds_off or len(wall_seconds_off) != len(wall_seconds_on):
+        raise ValueError("wall times must be paired: one capture-off and one capture-on time per sample")
+    per_sample = [_added_percent(off, on) for off, on in zip(wall_seconds_off, wall_seconds_on, strict=True)]
+    measurable = [pct for pct in per_sample if pct is not None]
+    added_pct = round(statistics.median(measurable), 2) if len(measurable) == len(per_sample) else None
     report: dict[str, Any] = {
         "cell": cell,
-        "wall_seconds_capture_off": round(wall_seconds_off, 3),
-        "wall_seconds_capture_on": round(wall_seconds_on, 3),
-        "added_wall_seconds": round(added, 3),
-        "added_wall_percent": added_pct,
+        "samples": len(wall_seconds_off),
+        "wall_seconds_capture_off": [round(value, 3) for value in wall_seconds_off],
+        "wall_seconds_capture_on": [round(value, 3) for value in wall_seconds_on],
+        "added_wall_percent_per_sample": per_sample,
+        "median_added_wall_percent": added_pct,
         "companion_present": companion is not None,
     }
     report["within_byte_cap"] = False
@@ -90,11 +102,13 @@ def render_summary(report: dict[str, Any]) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cell", required=True)
-    parser.add_argument("--wall-seconds-off", type=float, required=True)
-    parser.add_argument("--wall-seconds-on", type=float, required=True)
+    parser.add_argument("--wall-seconds-off", type=float, nargs="+", required=True)
+    parser.add_argument("--wall-seconds-on", type=float, nargs="+", required=True)
     parser.add_argument("--results-dir", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args(argv)
+    if len(args.wall_seconds_off) != len(args.wall_seconds_on):
+        parser.error("--wall-seconds-off and --wall-seconds-on must list the same number of samples")
 
     report = build_report(
         args.cell,

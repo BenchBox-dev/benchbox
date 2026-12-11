@@ -45,7 +45,7 @@ def test_joinorder_benchmark_propagates_compression(tmp_path) -> None:
         parallel=2,
     )
 
-    generator = benchmark._generator
+    generator = benchmark.data_generator
 
     assert benchmark.parallel == 2
     assert generator.compress_data is True
@@ -64,7 +64,7 @@ def test_joinorder_benchmark_propagates_compression_gzip(tmp_path) -> None:
         parallel=2,
     )
 
-    generator = benchmark._generator
+    generator = benchmark.data_generator
 
     assert benchmark.parallel == 2
     assert generator.compress_data is True
@@ -88,7 +88,7 @@ def test_get_benchmark_instance_handles_joinorder_compression() -> None:
 
     instance = get_benchmark_instance(config, profile)
 
-    generator = instance._generator
+    generator = instance.data_generator
 
     assert isinstance(instance, JoinOrderSyntheticBenchmark)
     assert instance.parallel == profile.cpu_cores_logical
@@ -118,8 +118,8 @@ def test_joinorder_invalid_parallel_raises(tmp_path: Path) -> None:
 
 def test_joinorder_generate_data_logs_and_returns_files(tmp_path: Path) -> None:
     benchmark = JoinOrderSyntheticBenchmark(scale_factor=0.1, output_dir=tmp_path)
-    benchmark._generator = MagicMock()
-    benchmark._generator.generate_data.return_value = [tmp_path / "title.csv"]
+    benchmark.data_generator = MagicMock()
+    benchmark.data_generator.generate_data.return_value = [tmp_path / "title.csv"]
 
     with patch.object(benchmark, "log_verbose") as log_verbose:
         result = benchmark.generate_data()
@@ -137,9 +137,9 @@ def test_joinorder_schema_and_query_helpers_delegate_to_components(tmp_path: Pat
     benchmark._schema.get_table_info.return_value = {"name": "title"}
     benchmark._schema.get_relationship_tables.return_value = ["movie_info_idx"]
     benchmark._schema.get_dimension_tables.return_value = ["title"]
-    benchmark._generator = MagicMock()
-    benchmark._generator.get_total_size_estimate.return_value = 1024
-    benchmark._generator.get_table_row_count.return_value = 42
+    benchmark.data_generator = MagicMock()
+    benchmark.data_generator.get_total_size_estimate.return_value = 1024
+    benchmark.data_generator.get_table_row_count.return_value = 42
     benchmark._query_manager = MagicMock()
     benchmark._query_manager.get_query.return_value = "SELECT * FROM title"
     benchmark._query_manager.get_all_queries.return_value = {"1a": "SELECT * FROM title"}

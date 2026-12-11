@@ -101,8 +101,8 @@ ledger-seed-gates:
 
 .PHONY: ledger-seed-recut
 ledger-seed-recut:
-	git fetch --no-tags origin published-results:refs/remotes/origin/published-results
-	uv run -- python scripts/publication/create_ledger_seed.py --accepted-ref origin/published-results
+	git fetch --no-tags origin develop:refs/remotes/origin/develop
+	uv run -- python scripts/publication/create_ledger_seed.py --accepted-ref origin/develop
 	$(MAKE) ledger-seed-gates
 
 ROW_COUNT_REFERENCE_SCRIPT_tpch := generate_tpch_subscale_row_counts.py

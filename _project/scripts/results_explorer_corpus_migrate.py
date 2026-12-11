@@ -23,7 +23,7 @@ from benchbox.core.results.anonymization import (
     public_pseudonym_salt_path,
     resolve_public_pseudonym_salt,
 )
-from benchbox.core.results.canonical_json import canonical_json_bytes
+from benchbox.core.results.canonical_json import canonical_companion_bytes, canonical_json_bytes
 from benchbox.validation.bundle import discover_bundles
 
 BUNDLES_DIR = Path("results-data/bundles")
@@ -151,7 +151,7 @@ def migrate(*, bundles_dir: Path, write: bool, manifest_path: Path) -> dict[str,
                 continue
             companion_data, companion_raw = _load_json(companion)
             public_companion = _public_companion_payload(companion, companion_data, manager)
-            public_companion_raw = canonical_json_bytes(public_companion)
+            public_companion_raw = canonical_companion_bytes(companion.name, public_companion)
             companion_new_hashes[companion.name] = _sha256(public_companion_raw)
             if companion_raw != public_companion_raw:
                 companion_changes.append(

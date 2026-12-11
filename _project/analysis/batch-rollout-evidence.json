@@ -23,13 +23,13 @@
   "catalog": {
     "repository": "https://github.com/joeharris76/skill-sync-skills",
     "canonical_branch": "main",
-    "merge_revision": "e08d07d9486afdc42b5877bd01946317ebc32f38",
-    "parent_revision": "86abe4367c8fbd45caa1b82de5a4806c9d172b0e",
+    "merge_revision": "865e31173a897df811308e501b97b966539ee395",
+    "parent_revision": "d8a287dcf9e81b083fb01c7ac05559759808abbe",
     "canonical_path": "skills/todo",
     "pr": {
-      "number": 182,
-      "url": "https://github.com/joeharris76/skill-sync-skills/pull/182",
-      "merge_revision": "e08d07d9486afdc42b5877bd01946317ebc32f38"
+      "number": 184,
+      "url": "https://github.com/joeharris76/skill-sync-skills/pull/184",
+      "merge_revision": "865e31173a897df811308e501b97b966539ee395"
     }
   },
   "artifact": {
@@ -128,15 +128,15 @@
     }
   },
   "benchbox_pin": {
-    "before": "3b684e08b884f17f87e7855faa2364d1b67263ff",
-    "after": "e08d07d9486afdc42b5877bd01946317ebc32f38",
+    "before": "e08d07d9486afdc42b5877bd01946317ebc32f38",
+    "after": "865e31173a897df811308e501b97b966539ee395",
     "config": "skill-sync.conf",
     "apply": "./tools/skill-sync apply"
   },
   "mirrors": {
     "tracked_target": {
       "root": ".claude/skills/todo",
-      "receipt_revision": "e08d07d9486afdc42b5877bd01946317ebc32f38",
+      "receipt_revision": "865e31173a897df811308e501b97b966539ee395",
       "files": {
         "SKILL.md": "6bd0f0d9ea104b72a92f2bd0ff457baf7231ea59aae17e5dfe8a398e00002482",
         "references/batch.md": "ea5eddf2fd576bd67d3bcfbba4482925e2be81c0f6ac2f5b1997e363530347bb",
@@ -156,7 +156,7 @@
     "agents_target": {
       "root": ".agents/skills/todo",
       "materialized": true,
-      "receipt_revision": "e08d07d9486afdc42b5877bd01946317ebc32f38",
+      "receipt_revision": "865e31173a897df811308e501b97b966539ee395",
       "files": {
         "SKILL.md": "6bd0f0d9ea104b72a92f2bd0ff457baf7231ea59aae17e5dfe8a398e00002482",
         "references/batch.md": "ea5eddf2fd576bd67d3bcfbba4482925e2be81c0f6ac2f5b1997e363530347bb",

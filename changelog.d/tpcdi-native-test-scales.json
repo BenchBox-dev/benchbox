@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "TPC-DI runs at the test scales 0.01, 0.1 and 1 on DuckDB without Java. BenchBox derives them from the native scale factor 3 output with a seeded, deterministic downsample that picks securities in seeded order per batch until a proportional trade budget is met, samples trades and watch pairs inside them and cash transactions by account under one per-batch budget each, keeps every daily market row of the securities reached, keeps every foreign key closed and at least one row of each rare audit case, and passes the full audit. Results carry the Subscale label and the unofficial_subscale class. The staging manifest and result evidence record the native source version, the digest of the scale factor 3 data files, the seed, the target scale and the sampler version; the sample's identity does not depend on the native library version.",
+      "benchmarks": [
+        "tpcdi"
+      ]
+    },
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "The TPC-DI registry accepts scales from 0.01. Only the test scales 0.01, 0.1 and 1 are classed as subscale; other scales below 3 are refused. A test-scale result needs a downsampled source; native and DIGen sources at those scales are refused.",
+      "benchmarks": [
+        "tpcdi"
+      ]
+    }
+  ]
+}

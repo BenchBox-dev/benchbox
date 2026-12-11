@@ -42,7 +42,7 @@ from benchbox.core.results.schema_policy import (
     supports_row_count_validation,
     supports_stream_checks,
     supports_tpcdi_block,
-    tpcdi_source_version_problem,
+    tpcdi_version_problem,
     two_run_field_problem,
 )
 from benchbox.core.results.status import normalize_validation_status
@@ -175,7 +175,7 @@ def _validate_versioned_query_extensions(data: dict[str, Any]) -> None:
         raise ValueError(f"run.{run_problems[0]}")
     if "tpcdi" in _mapping_or_empty(data.get("benchmark")) and not supports_tpcdi_block(version):
         raise ValueError("benchmark.tpcdi requires schema version 2.10 or later")
-    source_problem = tpcdi_source_version_problem(data.get("benchmark"), version)
+    source_problem = tpcdi_version_problem(data.get("benchmark"), version)
     if source_problem:
         raise ValueError(source_problem)
     if isinstance(data.get("validation"), dict) and "qualification" in data["validation"]:

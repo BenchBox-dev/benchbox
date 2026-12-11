@@ -109,6 +109,8 @@ help:
 	@echo "  make pr-refresh      Merge origin/develop into current branch and re-run pr-open (arm afterwards with pr-arm)"
 	@echo "  make pr-status       List your open PRs vs develop with CI + auto-merge state"
 	@echo "  make pr-status PR=n|RUN=id [REPO=owner/repo] [LINES=40]  Print the failing lines of each failed CI job of the PR head (or of one run): failed step, error lines, failed test ids; read-only, works while a run is in progress"
+	@echo "  make pr-status PR=n FOR=merged|closed [WAIT=minutes]  Wait (1-120 minutes, default 30) until the PR is merged or closed; backs off on 403/429/5xx; the last stdout line is gh-wait: state=... target=... sha=... conclusion=...; exits 0 when reached, 1 on an error or a PR closed without merging, 2 on timeout, 4 when GitHub stayed unreadable. Use it, never a hand-written gh loop"
+	@echo "  make trunk-status [SHA=sha FOR=completed [WAIT=minutes]]  Report whether develop is red; with SHA and FOR=completed, wait until the trunk.yml run on that commit has completed (same last line and exit codes as pr-status FOR=)"
 	@echo "  make pr-review-followups-list        List un-actioned bot/agent review comments on merged PRs"
 	@echo "  make pr-review-followups             Action each comment, reply with marker, submit PR"
 	@echo "  make dev-loop-metrics  Dev-loop comparison: T1/T2 p95, retry rate, red trunk incidents, merges/day (DEV_LOOP_METRICS_DAYS=$(DEV_LOOP_METRICS_DAYS), or DEV_LOOP_METRICS_ARGS='--since ... --until ...')"

@@ -25,6 +25,7 @@ file	_project/scripts/batch_scope_paths.py
 file	_project/scripts/pyproject.toml
 file	_project/scripts/uv.lock
 glob	_project/scripts/vendor/tractable-*.whl
+file	scripts/gh_conditional.py
 file	scripts/gh_transient.py
 file	scripts/local_review.py
 file	scripts/remote_closeout.py
@@ -107,7 +108,6 @@ file	benchbox/core/results/comparison_identity.py
 file	benchbox/core/results/comparison_identity.json
 file	benchbox/core/results/result_outcome.py
 file	benchbox/core/results/submit_classification.py
-file	scripts/check_mirror_validator_parity.py
 file	scripts/check_corpus_rule_readers.py
 file	quality/corpus-rule-allowlist.json
 file	scripts/corpus_outcome_probe.py
@@ -126,7 +126,6 @@ file	scripts/check_docs_ownership.py
 file	quality/docs-ownership.json
 file	make/site-inputs.mk
 file	.github/workflows/validate-submission.yml
-file	.github/workflows/sync-results-data-to-published.yml
 file	_project/scripts/soundness_paths.py
 file	_project/scripts/inert_paths.py
 file	.github/inert-paths.txt

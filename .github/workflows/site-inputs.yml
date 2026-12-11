@@ -31,15 +31,47 @@ permissions:
   actions: read
 
 jobs:
-  build:
-    name: build bundle
+  gate:
+    name: skip superseded run
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 5
     if: >
       github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.event == 'push' &&
        github.event.workflow_run.head_branch == 'develop' &&
        github.event.workflow_run.conclusion == 'success')
+    outputs:
+      skip: ${{ steps.supersede.outputs.skip }}
+    steps:
+      - name: Checkout develop
+        if: github.event_name != 'workflow_dispatch'
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: develop
+
+      - name: Skip when a newer develop head is queued
+        id: supersede
+        if: github.event_name != 'workflow_dispatch'
+        continue-on-error: true
+        env:
+          CORE_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_ID: ${{ github.run_id }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/site_inputs_supersede.py --core-sha "$CORE_SHA" --run-id "$RUN_ID" --repo "$REPO"
+
+  build:
+    name: build bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    needs: gate
+    if: >
+      !cancelled() &&
+      needs.gate.outputs.skip != 'true' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_branch == 'develop' &&
+        github.event.workflow_run.conclusion == 'success'))
     outputs:
       core_sha: ${{ steps.shas.outputs.core_sha }}
       failure_class: ${{ steps.shas.outputs.failure_class }}

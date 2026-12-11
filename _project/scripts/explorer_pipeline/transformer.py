@@ -53,7 +53,7 @@ from benchbox.core.cost.pricing import (
 )
 from benchbox.core.results import corpus_rule, corpus_score
 from benchbox.core.results.anonymization import AnonymizationManager, find_public_path_leaks
-from benchbox.core.results.canonical_json import canonical_json_bytes
+from benchbox.core.results.canonical_json import canonical_companion_bytes
 from benchbox.core.results.execution_variant import (
     published_variant_id,
     read_execution_environment,
@@ -284,7 +284,7 @@ def _public_companion_bytes(
             f"public {suffix.removesuffix('.json').lstrip('.')} privacy check failed for fields: "
             + ", ".join(sorted(set(leaks)))
         )
-    return canonical_json_bytes(public_payload)
+    return canonical_companion_bytes(_companion_path(bundle_path, suffix).name, public_payload)
 
 
 _PASS_STATUSES = {"SUCCESS", "PASS", "pass", "success"}

@@ -22,7 +22,12 @@ from benchbox.core.tpcdi.audit import FINAL_BATCH, AuditOutcome, AuditResult, au
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
 from benchbox.core.tpcdi.phases import PhaseRecord
 from benchbox.core.tpcdi.platform_power import timed_row
-from benchbox.core.tpcdi.reference_counts import REFERENCE_SOURCES
+from benchbox.core.tpcdi.reference_counts import (
+    DOWNSAMPLE_REFERENCES,
+    NATIVE_SOURCE_DATA_SHA256,
+    REFERENCE_SOURCES,
+)
+from benchbox.core.tpcdi.sources import downsample
 from benchbox.core.tpcdi.tools import TOOLS_ARCHIVE_SHA256, TOOLS_DIGEN_VERSION, TOOLS_PDGF_VERSION
 from benchbox.core.tpcdi.validity import evaluate_validity
 from benchbox.core.tpcdi.visibility import VisibilityExecution, evaluate_visibility
@@ -50,6 +55,30 @@ def native_manifest(scale_factor: float = 3) -> dict[str, Any]:
             "row_counts": {"historical": counts["rh"], "incremental_1": counts["ri1"], "incremental_2": counts["ri2"]},
         },
         "tables": {"digen_report": {"formats": {"txt": [{"checksum": report}]}}},
+    }
+
+
+def downsampled_manifest(scale_factor: float) -> dict[str, Any]:
+    _, counts = _source_reference(scale_factor, "benchbox-datagen")
+    pinned = DOWNSAMPLE_REFERENCES[downsample.DOWNSAMPLER_VERSION].get(float(scale_factor))
+    if pinned is not None:
+        counts = pinned["row_counts"]
+    return {
+        "scale_factor": scale_factor,
+        "manifest_hash": pinned["manifest_hash"] if pinned is not None else "c" * 64,
+        "source": {
+            "provider": "benchbox-datagen-downsampled",
+            "data_generation_version": 1,
+            "downsampler_version": downsample.DOWNSAMPLER_VERSION,
+            "seed": downsample.DEFAULT_SEED,
+            "target_scale": scale_factor,
+            "source_scale_factor": downsample.SOURCE_SCALE,
+            "source_data_sha256": NATIVE_SOURCE_DATA_SHA256[downsample.SOURCE_SCALE],
+            "source_provider": "benchbox-datagen",
+            "source_library_version": "0.3.0",
+            "row_counts": {"historical": counts["rh"], "incremental_1": counts["ri1"], "incremental_2": counts["ri2"]},
+        },
+        "tables": {},
     }
 
 
@@ -199,7 +228,13 @@ def build_complete_payload(
         def get_target_dialect(self) -> str:
             return "duckdb"
 
-    manifest = native_manifest(scale_factor) if native else digen_manifest(scale_factor)
+    manifest = (
+        downsampled_manifest(scale_factor)
+        if scale_factor < downsample.SOURCE_SCALE
+        else native_manifest(scale_factor)
+        if native
+        else digen_manifest(scale_factor)
+    )
     initialization = _record(phases.INITIALIZATION_PHASE, 0, 1)
     measured = (
         _record(phases.HISTORICAL_PHASE, 1, 1 + eh),

@@ -20,7 +20,7 @@ IGNORED_SUFFIXES = (".manifest.json", ".applied.json", ".plans.json", ".tuning.j
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 COMMIT_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 
-ACCEPTED_REF = "origin/published-results"
+ACCEPTED_REF = "origin/develop"
 
 
 def _recorded_source() -> str:
@@ -49,7 +49,7 @@ def _recorded_source_available() -> bool:
     except subprocess.CalledProcessError:
         try:
             subprocess.run(
-                ["git", "fetch", "--no-tags", "origin", "published-results:refs/remotes/origin/published-results"],
+                ["git", "fetch", "--no-tags", "origin", "develop:refs/remotes/origin/develop"],
                 cwd=REPO_ROOT,
                 check=True,
                 capture_output=True,

@@ -24,6 +24,7 @@ from benchbox.core.results.builder import (
 )
 from benchbox.core.results.metrics import percentile_ms, sample_stdev_ms
 from benchbox.core.results.models import QUERY_RUN_TYPE_MEASUREMENT
+from benchbox.core.results.plans_companion import plan_capture_in_scope
 from benchbox.core.results.query_execution import (
     query_duration_ms_from_legacy,
     query_execution_from_legacy_dict,
@@ -848,6 +849,11 @@ class ResultCaptureMixin:
         self.query_plans_captured += 1
         return plan, capture_time_ms
 
+    def _plan_capture_in_scope(self) -> bool:
+        return plan_capture_in_scope(
+            getattr(self, "plan_capture_scope", None), getattr(self, "_plan_capture_phase", None)
+        )
+
     @excluded_from_query_timer
     def _merge_plan_capture_into_result(
         self,
@@ -857,6 +863,8 @@ class ResultCaptureMixin:
         query_id: str,
     ) -> None:
         if not getattr(self, "capture_plans", False) or result.get("status") != "SUCCESS":
+            return
+        if not self._plan_capture_in_scope():
             return
         if getattr(self, "_plan_capture_phase_active", False):
             recorded_id = result.get("query_id") or query_id
@@ -1557,7 +1565,10 @@ class ResultCaptureMixin:
         from benchbox.core.results.schema import compute_plan_capture_stats
 
         plans_captured, capture_failures, _errors = compute_plan_capture_stats(
-            query_results, self.capture_plans, existing_errors=list(self.plan_capture_errors)
+            query_results,
+            self.capture_plans,
+            existing_errors=list(self.plan_capture_errors),
+            scope=getattr(self, "plan_capture_scope", None),
         )
         total_queries = plans_captured + capture_failures
         summary_message = f"Query plans: {plans_captured}/{total_queries} captured"

@@ -274,6 +274,7 @@ class FormatConversionOrchestrator:
             table_format="parquet",
             compression=options.compression or "none",
             options=manifest.extra_fields.get("native_options"),
+            seed=manifest.extra_fields.get("native_seed"),
         )
         results: dict[str, ConversionResult] = {}
         for table_name, table_file in generation.files.items():
@@ -547,8 +548,11 @@ class FormatConversionOrchestrator:
             return
         configuration: dict[str, Any] | None = None
         raw_skew = manifest.extra_fields.get("skew_configuration")
+        native_seed = manifest.extra_fields.get("native_seed")
         if isinstance(raw_skew, dict):
             configuration = raw_skew
+        elif native_seed is not None:
+            configuration = {"seed": native_seed}
         elif layout:
             configuration = {"data_organization": layout, "parquet_table_layouts": table_layouts}
         backend = manifest.extra_fields.get("generator_backend")

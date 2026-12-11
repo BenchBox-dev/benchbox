@@ -175,7 +175,7 @@ def _is_duplicate_bundle(
     bundle: dict[str, Any],
     public_raw: bytes,
     entry: ManifestEntry,
-    seen: dict[tuple[str, str], tuple[Path, str]],
+    seen: dict[tuple[str, str], tuple[Path, str, str]],
 ) -> bool:
     fingerprints = []
     if execution := _tpcdi_execution_fingerprint(bundle_path, bundle, entry):
@@ -185,10 +185,15 @@ def _is_duplicate_bundle(
     )
     for kind, key, digest, content in fingerprints:
         if previous := seen.get((kind, key)):
-            previous_path, previous_digest = previous
+            previous_path, previous_digest, previous_producer = previous
             if previous_digest != digest:
                 raise DuplicateResultIdError(
                     f"duplicate {kind} {key!r} with differing {content}: {previous_path} and {bundle_path}"
+                )
+            if previous_producer != entry.producer:
+                raise DuplicateResultIdError(
+                    f"duplicate {kind} {key!r} with differing producer ({previous_producer!r} and {entry.producer!r}): "
+                    f"{previous_path} and {bundle_path}"
                 )
             logger.warning(
                 "Skipping bundle %s - %s %r already published from %s with identical content",
@@ -198,7 +203,7 @@ def _is_duplicate_bundle(
                 previous_path,
             )
             return True
-    seen.update(((kind, key), (bundle_path, digest)) for kind, key, digest, _ in fingerprints)
+    seen.update(((kind, key), (bundle_path, digest, entry.producer)) for kind, key, digest, _ in fingerprints)
     return False
 
 
@@ -236,6 +241,23 @@ def _manifest_trust_label(bundle_path: Path, default: str) -> str:
     return COMMUNITY_TRUST_LABEL
 
 
+PRODUCERS = ("ci", "manual")
+PRODUCER_NOT_RECORDED = "not_recorded"
+
+
+def _producer(bundle_path: Path) -> str:
+    manifest_path = _find_submission_manifest(bundle_path)
+    if manifest_path is None:
+        return PRODUCER_NOT_RECORDED
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return PRODUCER_NOT_RECORDED
+    recorded = manifest.get("producer") if isinstance(manifest, dict) else None
+    token = recorded.strip().lower() if isinstance(recorded, str) else ""
+    return token if token in PRODUCERS else PRODUCER_NOT_RECORDED
+
+
 def _public_applied_receipt(
     bundle_path: Path,
     bundle_data: dict[str, Any] | None,
@@ -266,6 +288,13 @@ def _public_override_display(
             f"{bundle_path}: public override display privacy check failed for fields: " + ", ".join(sorted(set(leaks)))
         )
     return display
+
+
+OVERRIDE_FIELDS = ("override_rules", "override_evidence", "override_approver", "override_expires")
+
+
+def _override_fields(display: dict[str, Any]) -> dict[str, Any]:
+    return {field: display[field] for field in OVERRIDE_FIELDS}
 
 
 def _public_bundle_data(
@@ -703,7 +732,7 @@ class ExplorerPipeline:
             details_map: dict[str, DetailResult] = {}
             data_by_result: dict[str, dict[str, Any]] = {}
             skipped_bundles = 0
-            seen_bundles: dict[tuple[str, str], tuple[Path, str]] = {}
+            seen_bundles: dict[tuple[str, str], tuple[Path, str, str]] = {}
 
             for bundle_path in bundle_files:
                 try:
@@ -741,16 +770,11 @@ class ExplorerPipeline:
                         result_id=result_id,
                         data=public_bundle,
                     )
-                    entry = entry.model_copy(update={"applied_receipt": public_receipt})
-                    public_override = _public_override_display(bundle_path)
                     entry = entry.model_copy(
-                        update={
-                            "override_rules": public_override["override_rules"],
-                            "override_evidence": public_override["override_evidence"],
-                            "override_approver": public_override["override_approver"],
-                            "override_expires": public_override["override_expires"],
-                        }
+                        update={"applied_receipt": public_receipt, "producer": _producer(bundle_path)}
                     )
+                    public_override = _public_override_display(bundle_path)
+                    entry = entry.model_copy(update=_override_fields(public_override))
 
                     detail = self._transformer.to_detail_result(
                         bundle_path,
@@ -761,14 +785,7 @@ class ExplorerPipeline:
                         data=public_bundle,
                     )
                     detail = detail.model_copy(update={"applied_receipt": public_receipt})
-                    detail = detail.model_copy(
-                        update={
-                            "override_rules": public_override["override_rules"],
-                            "override_evidence": public_override["override_evidence"],
-                            "override_approver": public_override["override_approver"],
-                            "override_expires": public_override["override_expires"],
-                        }
-                    )
+                    detail = detail.model_copy(update=_override_fields(public_override))
 
                     if (
                         read_model_version < EXPLORER_QPH_READ_MODEL_VERSION
