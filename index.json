@@ -47552,15 +47552,10 @@
       "title": "Minimize Emoji Usage ✅ COMPLETED"
     },
     "mirror-era-validator-vendoring-vestiges-20261211": {
-      "claim": {
-        "expires_at": "2026-12-12T23:25:03Z",
-        "generation": "582d7bd6279c4d869bc6ff507e649f91",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfb5d443198c383954886ea0"
-      },
+      "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Retire or rename mirror-era validator vendoring checks and names left after the published-results retirement"
     },
     "mirror-gated-on-corpus-publication-fixed-point": {
