@@ -141,3 +141,34 @@ REFERENCE_SOURCES: dict[str, dict[int, SourceReference]] = {
     "digen": DIGEN_SOURCE_REFERENCES,
     "benchbox-datagen": NATIVE_SOURCE_REFERENCES,
 }
+
+NATIVE_SOURCE_DATA_SHA256: dict[int, str] = {
+    3: "e425f25db3da7b0aa4e36a3bbe16b0e33ff0d3a7460d58266fbea6a73f483b72",
+}
+
+
+class DownsampleReference(TypedDict):
+    seed: int
+    manifest_hash: str
+    row_counts: dict[str, int]
+
+
+DOWNSAMPLE_REFERENCES: dict[str, dict[float, DownsampleReference]] = {
+    "8": {
+        0.01: {
+            "seed": 20261201,
+            "manifest_hash": "7cb63ad2587fb0ed7dd8ac3dca74a9693db6d7afc180c754be9ef780b74e6679",
+            "row_counts": {"rh": 143234, "ri1": 1932, "ri2": 1928},
+        },
+        0.1: {
+            "seed": 20261201,
+            "manifest_hash": "ca71a81905f617af3b7e01d3f53190d2a72d4df90f5486397c16858522f27553",
+            "row_counts": {"rh": 300543, "ri1": 4631, "ri2": 4623},
+        },
+        1.0: {
+            "seed": 20261201,
+            "manifest_hash": "cf1c8c792e86617978ef3b892eb78e3527fe3aff7bfc1559b65994ff3de27e44",
+            "row_counts": {"rh": 1628608, "ri1": 9772, "ri2": 9763},
+        },
+    },
+}

@@ -227,6 +227,37 @@ GitHub failure, and prints the cause with the reset or retry guidance instead of
 opening a draft as if the review were unavailable.
 Do not write a polling loop around `make pr-arm`.
 
+### After arming: no polling, one wait command for the rest
+
+An armed PR needs no polling: GitHub merges it when the required checks pass,
+and re-arming is never needed unless a check fails or the head changes. When a
+step needs the result (the merge commit of a merged PR, or the conclusion of the
+`trunk.yml` run on that commit), use the wait modes of `make pr-status` and `make trunk-status`, never a hand-written
+`gh pr view` or `gh run list` loop; every such loop spends the account's shared
+5,000 requests an hour.
+
+| Command | Waits until |
+| --- | --- |
+| `make pr-status PR=<n> FOR=merged` | the PR is merged (a PR closed without merging ends it as an error) |
+| `make pr-status PR=<n> FOR=closed` | the PR is merged or closed |
+| `make trunk-status SHA=<40-hex sha> FOR=completed` | the `trunk.yml` run on that commit has completed, whatever its conclusion |
+
+Without `FOR`, both targets behave as before. `WAIT=<minutes>` (1 to 120, default 30) bounds the wait; it checks every 3
+minutes. A 403 or 429 rate limit and an HTTP 5xx are backed off inside `WAIT`
+with the same helper `make pr-arm` uses. The last stdout line is machine-readable:
+`gh-wait: state=<state> target=<pr:N|trunk:SHA> sha=<sha> conclusion=<value>`,
+with `state` one of `merged`, `closed`, `completed`, `timeout`, `transient` or
+`error`; for a merged PR `sha` is the merge commit, for a trunk run `conclusion`
+is the run's conclusion. Exit 0 means the state was reached; 1 an error or a PR
+closed without merging; 2 the wait expired; 4 GitHub stayed unreadable.
+
+The GitHub reads in the wait modes, in the trunk checks and in the cycles of
+`make pr-arm WAIT=` that only keep waiting send the ETag back as
+`If-None-Match` (`scripts/gh_conditional.py`); an answer of 304 Not Modified
+reuses the body read earlier in the same process and does not count against the
+rate limit. A cached read only ever keeps a wait going: the read that decides
+whether to arm, and the trunk check before it, are always fresh.
+
 ## Stale base guard
 
 The `develop` ruleset does not require branches to be up to date, so a PR can

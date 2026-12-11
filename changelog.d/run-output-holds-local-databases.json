@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "`benchbox run --output <dir>` now keeps local database files (DuckDB, SQLite, DataFusion, DuckLake, Spark, Polars and chDB) under that directory, so a run with a fresh output directory loads its own data instead of silently reusing a database from an earlier run and dropping its data-generation hash. Runs without --output keep using the shared databases directory."
+    }
+  ]
+}

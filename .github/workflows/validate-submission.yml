@@ -4,7 +4,6 @@ on:
   pull_request_target:
     branches:
       - develop
-      - published-results
     paths:
       - "results-data/bundles/**"
       - "results-data/corpus/**"
@@ -18,7 +17,7 @@ jobs:
   validate:
     name: Validate result bundles
     runs-on: ubuntu-latest
-    if: ${{ github.event.pull_request.base.ref == 'published-results' || github.event.pull_request.head.repo.full_name != github.repository }}
+    if: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
 
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -70,7 +69,6 @@ jobs:
           echo "Cleaned $CORPUS_CHANGED_PATHS_FILE and $CORPUS_SUBTREE_PATHS_FILE"
 
       - name: Refuse fork submissions that change files outside results data
-        if: ${{ github.event.pull_request.base.ref == 'develop' }}
         run: |
           set -euo pipefail
           CHANGED_NAMES=$(mktemp)
@@ -91,10 +89,6 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           MERGE_SHA: ${{ env.MERGE_SHA }}
-          IS_FORK: ${{ github.event.pull_request.head.repo.fork }}
-          BASE_REF: ${{ github.event.pull_request.base.ref }}
-          HEAD_REF: ${{ github.head_ref }}
-          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
           set -euo pipefail
           CHANGED_GUARD=$(git diff --name-only "$BASE_SHA...${MERGE_SHA:-HEAD}" -- \
@@ -114,21 +108,10 @@ jobs:
             scripts/generate_corpus_inventory.py \
             .github/workflows/validate-submission.yml)
           if [ -n "$CHANGED_GUARD" ]; then
-            TRUSTED_MIRROR="false"
-            if [ "$BASE_REF" = "published-results" ] && [ "$IS_FORK" = "false" ] && [ "$PR_AUTHOR" = "github-actions[bot]" ]; then
-              case "$HEAD_REF" in
-                auto/results-mirror-*) TRUSTED_MIRROR="true" ;;
-              esac
-            fi
-            if [ "$TRUSTED_MIRROR" = "true" ]; then
-              echo "Trusted bot-created same-repo mirror PR ($HEAD_REF) validator/workflow mirror - allowed:"
-              printf '%s\n' "$CHANGED_GUARD"
-            else
-              echo "::error::This submission PR modifies validator/workflow files, which is not allowed:"
-              printf '%s\n' "$CHANGED_GUARD"
-              echo "Revert these files and open a separate develop PR for validator/workflow changes."
-              exit 1
-            fi
+            echo "::error::This submission PR modifies validator/workflow files, which is not allowed:"
+            printf '%s\n' "$CHANGED_GUARD"
+            echo "Revert these files and open a separate develop PR for validator/workflow changes."
+            exit 1
           else
             echo "No validator/workflow files changed - proceeding."
           fi
@@ -138,34 +121,20 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           MERGE_SHA: ${{ env.MERGE_SHA }}
           AUTHOR_ASSOCIATION: ${{ github.event.pull_request.author_association }}
-          IS_FORK: ${{ github.event.pull_request.head.repo.fork }}
-          BASE_REF: ${{ github.event.pull_request.base.ref }}
-          HEAD_REF: ${{ github.head_ref }}
-          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
           set -euo pipefail
           VENDOR_CHANGES=$(git diff --name-only "$BASE_SHA...${MERGE_SHA:-HEAD}" -- \
             'results-data/bundles/vendor/**')
           if [ -n "$VENDOR_CHANGES" ]; then
-            TRUSTED_MIRROR="false"
-            if [ "$BASE_REF" = "published-results" ] && [ "$IS_FORK" = "false" ] && [ "$PR_AUTHOR" = "github-actions[bot]" ]; then
-              case "$HEAD_REF" in
-                auto/results-mirror-*) TRUSTED_MIRROR="true" ;;
-              esac
-            fi
             case "$AUTHOR_ASSOCIATION" in
               OWNER | MEMBER | COLLABORATOR)
                 echo "Maintainer ($AUTHOR_ASSOCIATION) vendor/ addition - allowed."
                 ;;
               *)
-                if [ "$TRUSTED_MIRROR" = "true" ]; then
-                  echo "Trusted bot-created same-repo mirror PR ($HEAD_REF) vendor/ addition - allowed."
-                else
-                  echo "::error::This PR adds or modifies files under results-data/bundles/vendor/, which grants the ranking-eligible vendor-supplied label. Only maintainers may do this:"
-                  printf '%s\n' "$VENDOR_CHANGES"
-                  echo "Community submissions belong in results-data/bundles/ (not vendor/). Author association: ${AUTHOR_ASSOCIATION}."
-                  exit 1
-                fi
+                echo "::error::This PR adds or modifies files under results-data/bundles/vendor/, which grants the ranking-eligible vendor-supplied label. Only maintainers may do this:"
+                printf '%s\n' "$VENDOR_CHANGES"
+                echo "Community submissions belong in results-data/bundles/ (not vendor/). Author association: ${AUTHOR_ASSOCIATION}."
+                exit 1
                 ;;
             esac
           fi
@@ -385,32 +354,18 @@ jobs:
         if: steps.changed.outputs.has_bundles == 'true'
         id: validate
         env:
-          IS_FORK: ${{ github.event.pull_request.head.repo.fork }}
-          BASE_REF: ${{ github.event.pull_request.base.ref }}
-          HEAD_REF: ${{ github.head_ref }}
-          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           BASE_SHA: ${{ env.BASE_SHA }}
           MERGE_SHA: ${{ env.MERGE_SHA }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           CORPUS_SUBTREE_PATHS_FILE: ${{ env.CORPUS_SUBTREE_PATHS_FILE }}
         run: |
           set -euo pipefail
-          REQUIRE_MANIFEST="--require-manifest"
-          ALLOW_PARTIAL_VALIDATION=""
-          if [ "${BASE_REF:-}" = "published-results" ] && [ "$IS_FORK" = "false" ] && [ "$PR_AUTHOR" = "github-actions[bot]" ]; then
-            case "$HEAD_REF" in
-              auto/results-mirror-*)
-                REQUIRE_MANIFEST=""
-                ALLOW_PARTIAL_VALIDATION="--allow-partial-validation"
-                ;;
-            esac
-          fi
           _BASE_SHA="${BASE_SHA:-HEAD}"
           _MERGE_SHA="${MERGE_SHA:-HEAD}"
           _HEAD_SHA="${HEAD_SHA:-HEAD}"
-          xargs -d '\n' uv run -- python scripts/validate_submission.py $REQUIRE_MANIFEST $ALLOW_PARTIAL_VALIDATION --pr-comment /tmp/pr_comment.md < /tmp/changed_bundles.txt \
+          xargs -d '\n' uv run -- python scripts/validate_submission.py --require-manifest --pr-comment /tmp/pr_comment.md < /tmp/changed_bundles.txt \
             | tee /tmp/validation_output.txt
-          uv run -- python scripts/publication/validator_parity.py --base-sha "$_BASE_SHA" --merge-sha "$_MERGE_SHA" --head-sha "$_HEAD_SHA" --corpus-changed-paths "${CORPUS_SUBTREE_PATHS_FILE:-/tmp/corpus_subtree_paths.txt}" $REQUIRE_MANIFEST $ALLOW_PARTIAL_VALIDATION
+          uv run -- python scripts/publication/validator_parity.py --base-sha "$_BASE_SHA" --merge-sha "$_MERGE_SHA" --head-sha "$_HEAD_SHA" --corpus-changed-paths "${CORPUS_SUBTREE_PATHS_FILE:-/tmp/corpus_subtree_paths.txt}" --require-manifest
 
       - name: Check override approvals
         if: steps.validate.outcome == 'success'
@@ -444,10 +399,6 @@ jobs:
           OVERRIDES=$(printf '%s\n%s' "$OVERRIDES" "$ASSOCIATED" | sed '/^[[:space:]]*$/d' | sort -u)
           if [ -z "$OVERRIDES" ]; then
             echo "No override artifacts changed or associated."
-            exit 0
-          fi
-          if [ "${PR_AUTHOR:-}" = "github-actions[bot]" ]; then
-            echo "Mirror-lane bot PR: overrides advisory, no approval required."
             exit 0
           fi
           failed=0

@@ -63,3 +63,14 @@ def test_click_param_types_convert() -> None:
 
     with pytest.raises(click.BadParameter):
         mod.FORCE.convert("bad", None, None)
+
+
+def test_plan_config_scope_power_is_parsed_and_defaults_to_all() -> None:
+    from benchbox.cli.composite_params import PlanCaptureConfig
+
+    assert PlanCaptureConfig.parse(None).scope == "all"
+    assert PlanCaptureConfig.parse("scope:power").scope == "power"
+    combined = PlanCaptureConfig.parse("queries:1,6,strict:true,scope:power")
+    assert (combined.queries, combined.strict, combined.scope) == (["1", "6"], True, "power")
+    with pytest.raises(click.BadParameter, match="scope"):
+        PlanCaptureConfig.parse("scope:throughput")

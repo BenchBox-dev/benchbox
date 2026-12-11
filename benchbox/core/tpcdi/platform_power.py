@@ -33,6 +33,7 @@ def timed_row(
         "position": position,
         "iteration": 1,
         "run_type": "measurement",
+        "plan_capture_not_applicable": True,
     }
 
 

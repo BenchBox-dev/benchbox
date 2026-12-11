@@ -246,12 +246,7 @@ class RankingConfig:
 
 def _workload_metadata(result: Any) -> dict[str, Any]:
     effective_revisions, _ = effective_results_query_revisions(result)
-    fields = {
-        "query_revisions": effective_revisions,
-        "data_generator_backend": getattr(result, "data_generator_backend", None),
-        "data_generation_hash": getattr(result, "data_generation_hash", None),
-    }
-    return {key: value for key, value in fields.items() if value}
+    return {"query_revisions": effective_revisions} if effective_revisions else {}
 
 
 class ResultDatabase:

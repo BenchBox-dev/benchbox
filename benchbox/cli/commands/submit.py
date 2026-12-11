@@ -42,7 +42,11 @@ from benchbox.core.results.anonymization import (
     require_public_pseudonym_salt,
     resolve_public_pseudonym_salt,
 )
-from benchbox.core.results.canonical_json import canonical_json_file_bytes, canonical_json_text
+from benchbox.core.results.canonical_json import (
+    canonical_companion_text,
+    canonical_json_file_bytes,
+    canonical_json_text,
+)
 from benchbox.core.results.loader import (
     ResultLoadError,
     UnsupportedSchemaError,
@@ -195,6 +199,7 @@ def _build_submission_manifest(
         "submission_path": submission_path,
         "submitted_by": _resolve_submitted_by(submitted_by),
         "result_source": "community",
+        "producer": "manual",
         "funding": resolved_funding,
     }
     if submission_notes:
@@ -337,7 +342,7 @@ def _stage_submission_bundle(
     for comp in companions:
         staged_comp = staging_dir / comp.name
         comp_anonymized = _anonymize_companion_file(comp, manager)
-        staged_comp.write_text(canonical_json_text(comp_anonymized), encoding="utf-8")
+        staged_comp.write_text(canonical_companion_text(comp.name, comp_anonymized), encoding="utf-8")
         staged_companions.append(staged_comp)
 
     return staged_source_path, staged_companions

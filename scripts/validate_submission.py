@@ -196,6 +196,22 @@ def corpus_permit_rejections(changed_paths) -> list[str]:
     return rejections
 
 
+def deleted_bundle_companion_rejections(deleted_paths, corpus_paths) -> list[str]:
+    companions_by_stem: dict[str, list[str]] = {}
+    for path in corpus_paths:
+        for suffix in _PUBLIC_COMPANION_SUFFIXES:
+            if path.lower().endswith(suffix):
+                companions_by_stem.setdefault(path[: -len(suffix)], []).append(path)
+    rejections: list[str] = []
+    for deleted in deleted_paths:
+        lower = deleted.lower()
+        if not lower.endswith(".json") or lower.endswith(_PUBLIC_COMPANION_SUFFIXES):
+            continue
+        for companion in sorted(companions_by_stem.get(deleted[: -len(".json")], [])):
+            rejections.append(f"{companion}: deleting {deleted} also requires deleting its same-stem companion")
+    return rejections
+
+
 def executable_mode(path: Path) -> bool:
     try:
         mode = path.stat().st_mode
@@ -245,6 +261,7 @@ class _Args:
     def __init__(self) -> None:
         self.pr_comment_path: Path | None = None
         self.corpus_changed_paths_path: Path | None = None
+        self.deleted_corpus_paths_path: Path | None = None
         self.require_manifest = False
         self.allow_partial_validation = False
         self.trust_internal_source = False
@@ -260,6 +277,10 @@ def _parse_args(args: list[str], parsed: _Args) -> int | None:
             continue
         if args[i] == "--corpus-changed-paths" and i + 1 < len(args):
             parsed.corpus_changed_paths_path = Path(args[i + 1])
+            i += 2
+            continue
+        if args[i] == "--deleted-corpus-paths" and i + 1 < len(args):
+            parsed.deleted_corpus_paths_path = Path(args[i + 1])
             i += 2
             continue
         if args[i] == "--require-manifest":
@@ -292,30 +313,38 @@ def main(argv: list[str] | None = None) -> int:
         return decided
     pr_comment_path = parsed.pr_comment_path
     corpus_changed_paths_path = parsed.corpus_changed_paths_path
+    deleted_corpus_paths_path = parsed.deleted_corpus_paths_path
     require_manifest = parsed.require_manifest
     allow_partial_validation = parsed.allow_partial_validation
     trust_internal_source = parsed.trust_internal_source
     positional = parsed.positional
 
-    if not positional and corpus_changed_paths_path is None:
+    if not positional and corpus_changed_paths_path is None and deleted_corpus_paths_path is None:
         print(
             "Usage: validate_submission.py [--pr-comment <path>] [--require-manifest] "
             "[--allow-partial-validation] [--trust-internal-source] [--corpus-changed-paths <file>] "
-            "[--rules-version] <dir-or-files...>",
+            "[--deleted-corpus-paths <file>] [--rules-version] <dir-or-files...>",
             file=sys.stderr,
         )
         return 1
 
     rejected: list[str] = []
-    if corpus_changed_paths_path is not None:
+    for flag, listing in (
+        ("--corpus-changed-paths", corpus_changed_paths_path),
+        ("--deleted-corpus-paths", deleted_corpus_paths_path),
+    ):
+        if listing is None:
+            continue
         try:
-            changed_paths = [
-                line for line in corpus_changed_paths_path.read_text(encoding="utf-8").splitlines() if line.strip()
-            ]
+            listed = [line for line in listing.read_text(encoding="utf-8").splitlines() if line.strip()]
         except OSError as exc:
-            print(f"Error: cannot read --corpus-changed-paths file: {exc}", file=sys.stderr)
+            print(f"Error: cannot read {flag} file: {exc}", file=sys.stderr)
             return 1
-        rejected = corpus_permit_rejections(changed_paths)
+        if flag == "--corpus-changed-paths":
+            rejected.extend(corpus_permit_rejections(listed))
+        else:
+            corpus_paths = [path.as_posix() for path in Path(CORPUS_RELATIVE_ROOT).rglob("*") if path.is_file()]
+            rejected.extend(deleted_bundle_companion_rejections(listed, corpus_paths))
 
     paths: list[Path] = []
     for arg in positional:

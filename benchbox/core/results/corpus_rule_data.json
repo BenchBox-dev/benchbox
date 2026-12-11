@@ -131,16 +131,21 @@
       ]
     },
     "tpcdi": {
-      "minimum": 3.0,
+      "minimum": 0.01,
       "standard": [
         3.0,
         5.0,
         10.0,
         100.0
+      ],
+      "test": [
+        0.01,
+        0.1,
+        1.0
       ]
     },
     "tpcds": {
-      "minimum": 0.01,
+      "minimum": 0.009,
       "standard": [
         0.01,
         0.1,
@@ -156,7 +161,7 @@
       ]
     },
     "tpcds_obt": {
-      "minimum": 0.01,
+      "minimum": 0.009,
       "standard": [
         0.01,
         0.1,
@@ -964,9 +969,55 @@
     }
   },
   "tpcdi_source": {
+    "downsample": {
+      "downsampler_versions": [
+        "8"
+      ],
+      "provider": "benchbox-datagen-downsampled",
+      "references": {
+        "8": {
+          "0.01": {
+            "manifest_hash": "7cb63ad2587fb0ed7dd8ac3dca74a9693db6d7afc180c754be9ef780b74e6679",
+            "row_counts": {
+              "rh": 143234,
+              "ri1": 1932,
+              "ri2": 1928
+            },
+            "seed": 20261201
+          },
+          "0.1": {
+            "manifest_hash": "ca71a81905f617af3b7e01d3f53190d2a72d4df90f5486397c16858522f27553",
+            "row_counts": {
+              "rh": 300543,
+              "ri1": 4631,
+              "ri2": 4623
+            },
+            "seed": 20261201
+          },
+          "1.0": {
+            "manifest_hash": "cf1c8c792e86617978ef3b892eb78e3527fe3aff7bfc1559b65994ff3de27e44",
+            "row_counts": {
+              "rh": 1628608,
+              "ri1": 9772,
+              "ri2": 9763
+            },
+            "seed": 20261201
+          }
+        }
+      },
+      "source_data_sha256": "e425f25db3da7b0aa4e36a3bbe16b0e33ff0d3a7460d58266fbea6a73f483b72",
+      "source_provider": "benchbox-datagen",
+      "source_scale_factor": 3,
+      "target_scales": [
+        0.01,
+        0.1,
+        1.0
+      ]
+    },
     "providers": [
       "digen",
-      "benchbox-datagen"
+      "benchbox-datagen",
+      "benchbox-datagen-downsampled"
     ],
     "references": {
       "benchbox-datagen": {

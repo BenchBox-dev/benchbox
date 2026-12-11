@@ -330,6 +330,11 @@ again.
    closer and the owner. After reporting, push again only when the closer
    hands back a review finding or CI failure, after disabling auto-merge.
 
+   A cloud session redirects `make pr-open` output to a log it never displays and,
+   when pr-open refuses, reports `python3 scripts/cloud_handoff.py findings <log>`:
+   one line per local-review finding of id, severity, file:line and title, never a
+   finding body, with URLs, addresses and secret-shaped text redacted.
+
    `make pr-open` first runs the same review driver as CI on the committed
    `HEAD`, from a trusted export of `origin/develop` (see
    `docs/internal/review-v2.md`, Local pre-PR review), and refuses before

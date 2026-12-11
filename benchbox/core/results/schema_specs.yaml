@@ -55,6 +55,7 @@ config_key_order:
 - table_format_partition_cols
 - query_parameters
 - query_generator
+- plan_capture_scope
 - mode
 - execution_engine
 - test_type

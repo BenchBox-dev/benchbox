@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "Explorer read model 25 adds a result_producer table that carries each result's recorded producer (ci, manual, or not_recorded); the default read model stays at 24."
+    }
+  ]
+}

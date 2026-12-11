@@ -19,11 +19,31 @@ SUBSCALE_COMPLIANCE_CLASS = "unofficial_subscale"
 NONSTANDARD_COMPLIANCE_CLASS = "unofficial_nonstandard"
 UNOFFICIAL_COMPLIANCE_CLASSES = frozenset({SUBSCALE_COMPLIANCE_CLASS, NONSTANDARD_COMPLIANCE_CLASS})
 RANKING_EXCLUDED_COMPLIANCE_CLASSES = frozenset({NONSTANDARD_COMPLIANCE_CLASS})
-SUBSCALE_TPC_BENCHMARKS = frozenset({"tpch", "tpcds"})
+SUBSCALE_UPPER_BOUNDS = {"tpch": 1.0, "tpcds": 1.0}
 
 
 def normalize_tpc_benchmark_id(benchmark_id: Any) -> str:
     return "".join(character for character in str(benchmark_id or "").lower() if character.isalnum())
+
+
+def _scale_table(benchmark_id: Any, scale: float) -> tuple[bool | None, bool]:
+    try:
+        return _corpus_rule.is_standard_scale(benchmark_id, scale), _corpus_rule.is_test_scale(benchmark_id, scale)
+    except RuntimeError as error:
+        try:
+            from benchbox.core.benchmark_registry import get_scale_factor_rule
+        except ImportError:
+            raise error from None
+        try:
+            rule = get_scale_factor_rule(str(benchmark_id))
+        except ValueError:
+            return None, False
+        benchmark = _corpus_rule.normalize_benchmark_id(benchmark_id)
+        scales = {"scales": {benchmark: {"standard": rule.standard, "test": rule.test}}}
+        return (
+            _corpus_rule.is_standard_scale(benchmark, scale, scales),
+            _corpus_rule.is_test_scale(benchmark, scale, scales),
+        )
 
 
 def is_subscale_tpc(benchmark_id: Any, scale_factor: Any) -> bool:
@@ -31,7 +51,11 @@ def is_subscale_tpc(benchmark_id: Any, scale_factor: Any) -> bool:
         scale = float(scale_factor)
     except (TypeError, ValueError):
         return False
-    return normalize_tpc_benchmark_id(benchmark_id) in SUBSCALE_TPC_BENCHMARKS and 0 < scale < 1.0
+    benchmark = normalize_tpc_benchmark_id(benchmark_id)
+    bound = SUBSCALE_UPPER_BOUNDS.get(benchmark)
+    if bound is not None:
+        return 0 < scale < bound
+    return benchmark == "tpcdi" and _scale_table(benchmark, scale)[1]
 
 
 def is_nonstandard_scale(benchmark_id: Any, scale_factor: Any) -> bool:
@@ -41,22 +65,8 @@ def is_nonstandard_scale(benchmark_id: Any, scale_factor: Any) -> bool:
         scale = float(scale_factor)
     except (TypeError, ValueError):
         return False
-    try:
-        return _corpus_rule.is_standard_scale(benchmark_id, scale) is False
-    except RuntimeError as error:
-        try:
-            from benchbox.core.benchmark_registry import get_scale_factor_rule
-        except ImportError:
-            raise error from None
-        try:
-            rule = get_scale_factor_rule(str(benchmark_id))
-        except ValueError:
-            return False
-        benchmark = _corpus_rule.normalize_benchmark_id(benchmark_id)
-        return (
-            _corpus_rule.is_standard_scale(benchmark, scale, {"scales": {benchmark: {"standard": rule.standard}}})
-            is False
-        )
+    standard, test = _scale_table(benchmark_id, scale)
+    return standard is False and not test
 
 
 def effective_compliance_class(benchmark_id: Any, scale_factor: Any, recorded: Any) -> str | None:

@@ -125,3 +125,33 @@ def test_targeted_rebuild_never_notifies_the_site_or_the_incident() -> None:
     for step in jobs["build"]["steps"]:
         if step.get("name") in ("Dispatch to site repo", "Send core-bundle dispatch", "Bridge disabled notice"):
             assert "inputs.core_sha == ''" in step["if"]
+
+
+def test_build_waits_for_the_supersede_gate_and_runs_only_when_it_does_not_skip() -> None:
+    jobs = _jobs()
+    assert jobs["build"]["needs"] == "gate"
+    condition = " ".join(jobs["build"]["if"].split())
+    assert "!cancelled()" in condition
+    assert "needs.gate.outputs.skip != 'true'" in condition
+    assert jobs["gate"]["outputs"]["skip"] == "${{ steps.supersede.outputs.skip }}"
+
+
+def test_supersede_gate_fails_open_and_adds_no_secret_or_permission() -> None:
+    gate = _jobs()["gate"]
+    assert "permissions" not in gate
+    assert "secrets." not in str(gate)
+    step = next(step for step in gate["steps"] if step.get("id") == "supersede")
+    assert step["continue-on-error"] is True
+    assert "scripts/site_inputs_supersede.py" in step["run"]
+    assert step["env"]["CORE_SHA"] == "${{ github.event.workflow_run.head_sha }}"
+
+
+def test_skipped_build_leaves_the_incident_reporters_idle() -> None:
+    jobs = _jobs()
+    assert jobs["close-failure"]["if"] == "success() && inputs.core_sha == ''"
+    assert jobs["close-failure"]["needs"] == "build"
+
+
+def test_supersede_gate_reads_its_script_from_develop_not_the_run_commit() -> None:
+    checkout = _jobs()["gate"]["steps"][0]
+    assert checkout["with"] == {"ref": "develop"}

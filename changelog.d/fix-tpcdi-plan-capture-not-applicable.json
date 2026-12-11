@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "TPC-DI runs with --capture-plans no longer report the historical load and the two incremental updates as failed plan captures; those multi-statement ETL phases have no single plannable query and are excluded from the plan-capture counts."
+    }
+  ]
+}

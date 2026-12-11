@@ -8,7 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -33,6 +33,8 @@ from benchbox.utils.run_deadline import current_run_deadline, run_child
 BENCHMARK_ID = "tpcdi"
 PROVIDER = "digen"
 NATIVE_PROVIDER = NATIVE_BACKEND_NAME
+NATIVE_DOWNSAMPLED_PROVIDER = f"{NATIVE_BACKEND_NAME}-downsampled"
+DIGEN_DOWNSAMPLED_PROVIDER = f"{PROVIDER}-downsampled"
 TOOL_NAME = "DIGen"
 
 SUPPORTED_JAVA_MAJORS = (8,)
@@ -124,7 +126,7 @@ class DigenReport:
 @dataclass(frozen=True)
 class DigenResult:
     output_dir: Path
-    scale_factor: int
+    scale_factor: int | float
     manifest_path: Path
     manifest_hash: str
     row_counts: dict[str, int]
@@ -144,7 +146,7 @@ class DigenResult:
 
     @property
     def is_native(self) -> bool:
-        return self.provider == NATIVE_PROVIDER
+        return self.provider in (NATIVE_PROVIDER, NATIVE_DOWNSAMPLED_PROVIDER)
 
     def as_record(self) -> dict[str, Any]:
         record: dict[str, Any] = {
@@ -353,21 +355,50 @@ def _staging_files(output_dir: Path) -> list[Path]:
     )
 
 
-def _provenance(provider: str, library_version: str | None) -> dict[str, Any]:
+def _scale_token(scale_factor: Any) -> int | float:
+    value = float(scale_factor)
+    return int(value) if value.is_integer() else value
+
+
+DOWNSAMPLED_IDENTITY_KEYS = (
+    "provider",
+    "downsampler_version",
+    "seed",
+    "target_scale",
+    "source_scale_factor",
+    "source_data_sha256",
+)
+
+
+def source_data_sha256(manifest: Mapping[str, Any]) -> str:
+    listed = sorted(
+        (str(entry["path"]), int(entry["size_bytes"]), str(entry.get("checksum")), int(entry["row_count"]))
+        for table in manifest.get("tables", {}).values()
+        for entries in table.get("formats", {}).values()
+        for entry in entries
+        if entry["path"] != REPORT_NAME
+    )
+    return hashlib.sha256(json.dumps(listed, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+def _provenance(source: Mapping[str, Any]) -> dict[str, Any]:
+    provider = source.get("provider")
     if provider == NATIVE_PROVIDER:
-        return {"provider": provider, "library_version": library_version}
-    return {"tools_sha256": TOOLS_ARCHIVE_SHA256}
+        return {"provider": provider, "library_version": source.get("library_version")}
+    if provider == PROVIDER:
+        return {"tools_sha256": TOOLS_ARCHIVE_SHA256}
+    return {key: source.get(key) for key in DOWNSAMPLED_IDENTITY_KEYS}
 
 
 def _identity(
-    scale_factor: int,
+    scale_factor: Any,
     files: list[tuple[str, int, str, int]],
     row_counts: Mapping[str, int],
     provenance: Mapping[str, Any],
 ) -> str:
     payload = {
         "benchmark": BENCHMARK_ID,
-        "scale_factor": scale_factor,
+        "scale_factor": _scale_token(scale_factor),
         **provenance,
         "row_counts": dict(row_counts),
         "files": [list(entry) for entry in files],
@@ -387,14 +418,14 @@ def datagen_cache_key(scale_factor: Any) -> str:
     return hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
-def write_staging_manifest(
+def write_manifest(
     output_dir: Path,
-    report: DigenReport,
+    scale_factor: Any,
+    row_counts: Mapping[str, int],
+    source: Mapping[str, Any],
+    created_at: str | None = None,
     *,
-    java: JavaRuntime | None,
-    licence_notice_shown: bool,
-    licence_notice_text: str | None,
-    library_version: str | None = None,
+    check: Callable[[Mapping[str, int]], None] | None = None,
 ) -> tuple[Path, str, int, int]:
     entries: list[tuple[Path, str, int, int]] = []
     listed: list[tuple[str, int, str, int]] = []
@@ -405,36 +436,23 @@ def write_staging_manifest(
         entries.append((path, checksum, size, lines))
         listed.append((relative, 0 if relative == REPORT_NAME else size, checksum, lines))
         size_bytes += size
-    check_payload(output_dir, report, {path.relative_to(output_dir).as_posix(): rows for path, _, _, rows in entries})
-    native = library_version is not None
-    provider = NATIVE_PROVIDER if native else PROVIDER
-    manifest_hash = _identity(report.scale_factor, listed, report.row_counts, _provenance(provider, library_version))
-    source: dict[str, Any] = {
-        "provider": provider,
-        "data_generation_version": DATA_GENERATION_VERSION,
-        "row_counts": report.row_counts,
-        "report_checksum_basis": "normalised",
-    }
-    if native:
-        source["library_version"] = library_version
-    else:
-        source.update(
-            digen_version=report.digen_version,
-            pdgf_version=report.pdgf_version,
-            tools_sha256=TOOLS_ARCHIVE_SHA256,
-            java_major=None if java is None else java.major,
-            licence_notice_shown=licence_notice_shown,
-            licence_notice=licence_notice_text,
-        )
+    if check is not None:
+        check({path.relative_to(output_dir).as_posix(): rows for path, _, _, rows in entries})
+    manifest_hash = _identity(scale_factor, listed, row_counts, _provenance(source))
+    native = source.get("provider") == NATIVE_PROVIDER
     manifest = DataGenerationManifest(
         output_dir=output_dir,
         benchmark=BENCHMARK_ID,
-        scale_factor=report.scale_factor,
+        scale_factor=scale_factor,
         formats=["csv"],
         stamp=False,
         generator_backend=NATIVE_BACKEND_NAME if native else None,
-        generator_backend_version=library_version,
-        extra_metadata={"manifest_hash": manifest_hash, "source": source},
+        generator_backend_version=source.get("library_version") if native else None,
+        extra_metadata={
+            "manifest_hash": manifest_hash,
+            "source": {**source, "row_counts": dict(row_counts)},
+            **({} if created_at is None else {"created_at": created_at}),
+        },
     )
     for path, checksum, size, records in entries:
         relative = path.relative_to(output_dir)
@@ -449,6 +467,37 @@ def write_staging_manifest(
             metadata={"batch": batch} if batch else None,
         )
     return Path(manifest.write()), manifest_hash, len(entries), size_bytes
+
+
+def write_staging_manifest(
+    output_dir: Path,
+    report: DigenReport,
+    *,
+    java: JavaRuntime | None,
+    licence_notice_shown: bool,
+    licence_notice_text: str | None,
+    library_version: str | None = None,
+) -> tuple[Path, str, int, int]:
+    source: dict[str, Any] = {"data_generation_version": DATA_GENERATION_VERSION, "report_checksum_basis": "normalised"}
+    if library_version is not None:
+        source.update(provider=NATIVE_PROVIDER, library_version=library_version)
+    else:
+        source.update(
+            provider=PROVIDER,
+            digen_version=report.digen_version,
+            pdgf_version=report.pdgf_version,
+            tools_sha256=TOOLS_ARCHIVE_SHA256,
+            java_major=None if java is None else java.major,
+            licence_notice_shown=licence_notice_shown,
+            licence_notice=licence_notice_text,
+        )
+    return write_manifest(
+        output_dir,
+        report.scale_factor,
+        report.row_counts,
+        source,
+        check=lambda records: check_payload(output_dir, report, records),
+    )
 
 
 def verify_staging(output_dir: Path | str) -> dict[str, Any]:
@@ -499,33 +548,25 @@ def verify_staging(output_dir: Path | str) -> dict[str, Any]:
         for name, (size, checksum, records) in expected.items()
     )
     row_counts = source.get("row_counts", {})
-    provenance = _provenance(str(source.get("provider")), source.get("library_version"))
-    if _identity(int(manifest["scale_factor"]), listed, row_counts, provenance) != manifest.get("manifest_hash"):
+    if _identity(manifest["scale_factor"], listed, row_counts, _provenance(source)) != manifest.get("manifest_hash"):
         raise StagingTamperedError(f"{manifest_path} does not match its manifest_hash")
     return manifest
 
 
-def staging_source_identity(manifest: Mapping[str, Any]) -> dict[str, Any]:
-    source = manifest.get("source", {})
-    identity: dict[str, Any] = {
-        "provider": source.get("provider"),
-        "manifest_hash": manifest.get("manifest_hash"),
-        "data_generation_version": source.get("data_generation_version"),
-    }
-    if source.get("provider") == NATIVE_PROVIDER:
-        identity["library_version"] = source.get("library_version")
-    else:
-        for key in ("digen_version", "pdgf_version", "tools_sha256", "java_major"):
-            identity[key] = source.get(key)
-    return identity
+def source_generator(source: Mapping[str, Any]) -> tuple[str, str | None]:
+    provider = source.get("provider")
+    if provider == NATIVE_PROVIDER:
+        return NATIVE_BACKEND_NAME, source.get("library_version")
+    if provider == NATIVE_DOWNSAMPLED_PROVIDER:
+        return NATIVE_BACKEND_NAME, source.get("source_library_version")
+    return "legacy", None
 
 
-def _result_from_manifest(
-    output_dir: Path, manifest: Mapping[str, Any], seconds: float, *, reused: bool
-) -> DigenResult:
+def result_from_manifest(output_dir: Path, manifest: Mapping[str, Any], seconds: float, *, reused: bool) -> DigenResult:
     source = manifest.get("source", {})
     provider = str(source.get("provider"))
-    native = provider == NATIVE_PROVIDER
+    generator, library_version = source_generator(source)
+    native = generator == NATIVE_BACKEND_NAME
     sizes = [
         int(entry["size_bytes"])
         for table in manifest.get("tables", {}).values()
@@ -534,12 +575,12 @@ def _result_from_manifest(
     ]
     return DigenResult(
         output_dir=output_dir,
-        scale_factor=int(manifest["scale_factor"]),
+        scale_factor=_scale_token(manifest["scale_factor"]),
         manifest_path=output_dir / MANIFEST_FILENAME,
         manifest_hash=str(manifest["manifest_hash"]),
         row_counts=dict(source.get("row_counts", {})),
         provider=provider,
-        library_version=source.get("library_version") if native else None,
+        library_version=library_version,
         digen_version=None if native else str(source.get("digen_version")),
         pdgf_version=None if native else str(source.get("pdgf_version")),
         tools_sha256=None if native else str(source.get("tools_sha256")),
@@ -581,7 +622,7 @@ def _is_digen_output(name: str) -> bool:
     return name in REQUIRED_ENTRIES or name == MANIFEST_FILENAME or name.endswith("_audit.csv")
 
 
-def _prepare_output_dir(output_dir: Path) -> None:
+def prepare_output_dir(output_dir: Path) -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
     children = [child for child in output_dir.iterdir() if child.name != GENERATION_IN_PROGRESS_MARKER]
     foreign = sorted(child.name for child in children if not _is_digen_output(child.name))
@@ -639,9 +680,9 @@ def _generate_native(scale: int, output: Path, started: float) -> DigenResult:
     library_version = str(module.__version__)
     reusable = _reusable_staging(output, scale, library_version=library_version)
     if reusable is not None:
-        return _result_from_manifest(output, reusable, elapsed_seconds(started), reused=True)
+        return result_from_manifest(output, reusable, elapsed_seconds(started), reused=True)
     with track_generation(output):
-        _prepare_output_dir(output)
+        prepare_output_dir(output)
         _check_deadline()
         deadline = current_run_deadline()
         if deadline is None:
@@ -724,7 +765,7 @@ def generate(
         return _generate_native(scale, output, started)
     reusable = _reusable_staging(output, scale)
     if reusable is not None:
-        return _result_from_manifest(output, reusable, elapsed_seconds(started), reused=True)
+        return result_from_manifest(output, reusable, elapsed_seconds(started), reused=True)
 
     environment = os.environ if environ is None else environ
     java = find_supported_java(environment)
@@ -736,7 +777,7 @@ def generate(
     try:
         shutil.copytree(tools_dir, workdir / tools_dir.name)
         with track_generation(output):
-            _prepare_output_dir(output)
+            prepare_output_dir(output)
             completed = _run_digen(_digen_command(java, scale, output, environment), workdir / tools_dir.name)
             if completed.returncode != 0:
                 tail = f"{completed.stdout or ''}{completed.stderr or ''}"[-OUTPUT_TAIL_CHARACTERS:]

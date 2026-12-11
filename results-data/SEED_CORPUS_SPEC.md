@@ -174,7 +174,7 @@ by stream count, because both composite metrics already contain the stream count
 | Visibility | `public-curated` |
 | Supported identities | DuckDB, DataFusion, Polars DataFrame, ClickHouse Local, and CedarDB and Trino (pinned local containers); no cloud credentials |
 
-The monthly schedule keeps published-results from stalling until someone remembers
+The monthly schedule keeps the accepted corpus from stalling until someone remembers
 to dispatch. Maintainers can still run a full or single-benchmark refresh via
 `workflow_dispatch`.
 
@@ -223,12 +223,10 @@ gate when changed.
    restore or schedule change. Prefer `results-data/corpus-inventory.json` and
    `results-data/README.md` for what is currently committed.
 3. The workflow re-cuts `publication/ledger-seed.json` against the current
-   `published-results` tip and runs `make ledger-seed-gates` before it opens
-   its PR. New bundles enter the seed as `legacy_overlay`. After the seed PR
-   merges, the mirror workflow merges its own
-   PR onto `published-results`; then run `make ledger-seed-recut` on a branch
-   from `develop` and open a PR with the result, which moves those bundles to
-   `accepted`.
+   `develop` tip and runs `make ledger-seed-gates` before it opens its PR.
+   New bundles enter the seed as `legacy_overlay`. After the seed PR merges,
+   run `make ledger-seed-recut` on a branch from `develop` and open a PR with
+   the result, which moves those bundles to `accepted`.
 
 ### Version-over-version cohorts
 

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "Staged bundle manifests and benchbox submit manifests record a producer (ci or manual), and the corpus inventory reports each bundle's producer, or not_recorded when none was recorded."
+    }
+  ]
+}

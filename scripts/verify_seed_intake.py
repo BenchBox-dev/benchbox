@@ -30,6 +30,12 @@ from benchbox.core.results.loader import (
     _lookup_plan_entry,
     reconstruct_benchmark_results,
 )
+from benchbox.core.results.plans_companion import (
+    NON_POWER_PHASES,
+    PLAN_CAPTURE_SCOPE_POWER,
+    PLAN_CAPTURE_SCOPES,
+    RAW_EXPLAIN_OMITTED_KEY,
+)
 from benchbox.core.results.query_execution import query_execution_from_compact_v2
 from benchbox.core.results.query_normalizer import normalize_query_id
 from benchbox.core.results.query_plan_models import FINGERPRINT_VERSION, FingerprintIntegrity
@@ -50,8 +56,25 @@ INVENTORY_PATH = "results-data/corpus-inventory.json"
 COMPLIANCE_PATH = "results-data/compliance-classes.json"
 LEDGER_PATH = "publication/ledger-seed.json"
 DERIVED_ROLES = {INVENTORY_PATH: "inventory", COMPLIANCE_PATH: "compliance", LEDGER_PATH: "ledger"}
-CONTROL_SUFFIXES = (".manifest.json", ".applied.json", ".override.json", ".tuning.json")
+CONTROL_SUFFIXES = (".applied.json", ".override.json", ".tuning.json")
 PLANS_SUFFIX = ".plans.json"
+MANIFEST_SUFFIX = ".manifest.json"
+CI_PRODUCER = "ci"
+MANIFEST_KEYS = frozenset(
+    {
+        "bundle_file",
+        "bundle_hash",
+        "companion_hashes",
+        "funding",
+        "known_defects",
+        "manifest_version",
+        "producer",
+        "result_source",
+        "submitted_by",
+    }
+)
+MANIFEST_ATTRIBUTION = {"funding": "unspecified", "result_source": "internal", "submitted_by": "maintainer"}
+MANIFEST_VERSION = "1.0"
 REGULAR_MODE = "100644"
 COMMIT_RE = re.compile(r"[0-9a-f]{40}")
 RUN_ID_RE = re.compile(r"[a-f0-9]{8}")
@@ -287,13 +310,31 @@ def file_role(name: str) -> str | None:
         return None
     if name.endswith(PLANS_SUFFIX):
         return "plans"
+    if name.lower().endswith(MANIFEST_SUFFIX) and name.lower() != "submission-manifest.json":
+        return "manifest" if name.endswith(MANIFEST_SUFFIX) else None
     if name.lower() == "submission-manifest.json" or name.lower().endswith((*CONTROL_SUFFIXES, PLANS_SUFFIX)):
         return None
     return "primary"
 
 
 def primary_name(name: str) -> str:
-    return name.removesuffix(PLANS_SUFFIX) + ".json"
+    return name.removesuffix(PLANS_SUFFIX).removesuffix(MANIFEST_SUFFIX) + ".json"
+
+
+def check_manifest(manifest: dict[str, Any], owner: str, files: dict[str, bytes]) -> None:
+    if set(manifest) - MANIFEST_KEYS:
+        raise Refusal(f"manifest keys {sorted(set(manifest) - MANIFEST_KEYS)} are not produced by the seed workflow")
+    if manifest.get("producer") != CI_PRODUCER:
+        raise Refusal(f"a seed-corpus manifest must record producer {CI_PRODUCER!r}")
+    if {key: manifest.get(key) for key in MANIFEST_ATTRIBUTION} != MANIFEST_ATTRIBUTION:
+        raise Refusal("manifest does not carry the maintainer attribution the stager writes")
+    if manifest.get("manifest_version") != MANIFEST_VERSION or manifest.get("bundle_file") != owner:
+        raise Refusal(f"manifest does not describe {owner}")
+    companions = {
+        name: sha256_hex(data) for name, data in files.items() if name != owner and file_role(name) != "manifest"
+    }
+    if manifest.get("bundle_hash") != sha256_hex(files[owner]) or manifest.get("companion_hashes") != companions:
+        raise Refusal("manifest hashes differ from the staged bytes")
 
 
 def check_primary(cell: Cell, name: str, payload: dict[str, Any], corpus: Any) -> None:
@@ -350,6 +391,9 @@ def check_plans(primary: dict[str, Any], payload: dict[str, Any]) -> None:
         raise Refusal("plans version does not match primary result")
     if payload.get("truncated", False) is not False:
         raise Refusal("companion declares truncated or indeterminate plan evidence")
+    omitted = payload.get(RAW_EXPLAIN_OMITTED_KEY)
+    if omitted is not None and omitted is not True:
+        raise Refusal(f"companion {RAW_EXPLAIN_OMITTED_KEY} must be true when present")
     findings = unanonymized_plans_findings(payload)
     findings.extend(f"private path leak at {path}" for path in sorted(set(find_public_path_leaks(payload))))
     if findings:
@@ -417,7 +461,18 @@ def check_plans(primary: dict[str, Any], payload: dict[str, Any]) -> None:
             raise Refusal(f"plan entry {key!r} has no matching logical plan")
         _check_serialized_dag(key, entry, plan)
 
-    check_plan_attachments(primary["queries"], payload)
+    check_plan_attachments(primary["queries"], payload, power_only=_power_only_capture(primary, queries))
+
+
+def _power_only_capture(primary: dict[str, Any], queries: dict[str, Any]) -> bool:
+    config = primary.get("config")
+    scope = config.get("plan_capture_scope") if isinstance(config, dict) else None
+    if scope is not None and scope not in PLAN_CAPTURE_SCOPES:
+        raise Refusal(f"unknown plan_capture_scope {scope!r}")
+    power_only = scope == PLAN_CAPTURE_SCOPE_POWER
+    if power_only and any(key.rpartition(":")[2] in NON_POWER_PHASES for key in queries):
+        raise Refusal("companion declares power-only capture but holds entries outside the power phase")
+    return power_only
 
 
 def _plan_identifier(value: Any) -> bool:
@@ -559,7 +614,7 @@ def _diagnostic_coverage(
     return observed
 
 
-def check_plan_attachments(rows: list[dict[str, Any]], payload: dict[str, Any]) -> None:
+def check_plan_attachments(rows: list[dict[str, Any]], payload: dict[str, Any], *, power_only: bool = False) -> None:
     indexed = _index_plan_entries(payload)
     pending = {id(entry): key for key, entry in payload["queries"].items()}
     uncaptured: dict[str, list[tuple[_CoverageKey, dict[str, Any]]]] = {}
@@ -573,6 +628,8 @@ def check_plan_attachments(rows: list[dict[str, Any]], payload: dict[str, Any]) 
         )
         qid = normalize_query_id(execution.query_id)
         stream, test_type = row.get("stream", 0), row.get("test_type")
+        if power_only and test_type in NON_POWER_PHASES:
+            eligible = False
         group = (qid, str(stream), str(test_type or ""), row_run(row))
         if eligible:
             expected.add(group)
@@ -640,6 +697,20 @@ def _official_cells(workflow: bytes) -> set[tuple[str, str, str]]:
     }
 
 
+def check_cell_manifests(cell: Cell, primaries: dict[str, dict[str, Any]], errors: list[str]) -> None:
+    for name in cell.files:
+        if file_role(name) == "manifest" and primary_name(name) not in primaries:
+            errors.append(f"{cell.prefix + name}: manifest has no primary {primary_name(name)} in the same cell")
+    for owner in primaries:
+        manifest_name = owner.removesuffix(".json") + MANIFEST_SUFFIX
+        try:
+            if manifest_name not in cell.files:
+                raise Refusal(f"missing manifest recording producer {CI_PRODUCER!r}")
+            check_manifest(json_object(cell.files[manifest_name], cell.prefix + manifest_name), owner, cell.files)
+        except (Refusal, ValueError, TypeError, KeyError, AttributeError) as exc:
+            errors.append(f"{cell.prefix + manifest_name}: {exc}")
+
+
 def collect_new_files(cells: list[Cell], errors: list[str], git: Git, source: str) -> dict[str, bytes]:
     corpus = load_repo_module("results-data/validate_corpus.py")
     new_files: dict[str, bytes] = {}
@@ -689,6 +760,7 @@ def collect_new_files(cells: list[Cell], errors: list[str], git: Git, source: st
                 errors.append(f"{path}: {exc}")
         if len(primaries) != 1:
             errors.append(f"{cell.label}: eligible cell must contribute exactly one valid primary file")
+        check_cell_manifests(cell, primaries, errors)
         for name, data in cell.files.items():
             if file_role(name) != "plans":
                 continue
@@ -905,7 +977,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--report", required=True, help="Path of the machine-readable JSON report")
     parser.add_argument("--repo", default=".", help="Trusted checkout holding both commits (default: .)")
-    parser.add_argument("--accepted-ref", default="origin/published-results", help="Trusted accepted-results ref")
+    parser.add_argument("--accepted-ref", default="origin/develop", help="Trusted accepted-results ref")
     parser.add_argument(
         "--expect-accepted-source", default=None, help="Fail unless the accepted ref resolves to this SHA"
     )

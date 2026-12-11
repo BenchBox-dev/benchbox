@@ -19,7 +19,14 @@ from benchbox.utils.coffeeshop_seed_loader import (
 )
 from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.datagen_manifest import DataGenerationManifest, resolve_compression_metadata
+from benchbox.utils.native_datagen import (
+    NativeDatagenMixin,
+    generate_native_benchmark_tables,
+    native_generation_applies,
+)
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
+
+COFFEESHOP_TABLES = ("dim_locations", "dim_products", "order_lines")
 
 
 @dataclass(frozen=True)
@@ -32,7 +39,7 @@ class _ProductWindow:
 T = TypeVar("T")
 
 
-class CoffeeShopDataGenerator(CompressionMixin, CloudStorageGeneratorMixin):
+class CoffeeShopDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin):
     SF1_ORDER_COUNT = 8_500_000
 
     MONTH_WEIGHTS: dict[int, float] = {
@@ -143,11 +150,39 @@ class CoffeeShopDataGenerator(CompressionMixin, CloudStorageGeneratorMixin):
         else:
             table_paths = local_generator(self.output_dir)
 
-        self._write_manifest(table_paths)
+        if not self._native_applies(tables):
+            self._write_manifest(table_paths)
         return {name: str(path) for name, path in table_paths.items()}
+
+    def _native_applies(self, tables: list[str] | None) -> bool:
+        return native_generation_applies(self, tables, COFFEESHOP_TABLES)
+
+    def _expected_native_rows(self) -> dict[str, int]:
+        lines_per_period = self._order_line_sequence
+        periods, remainder = divmod(self.calculate_order_count(self.scale_factor), len(lines_per_period))
+        return {
+            "dim_locations": len(self._location_seeds),
+            "dim_products": self._product_count(),
+            "order_lines": periods * sum(lines_per_period) + sum(lines_per_period[:remainder]),
+        }
+
+    def _generate_native(self, output_dir: Path, tables: list[str] | None) -> dict[str, Path]:
+        return generate_native_benchmark_tables(
+            self,
+            "coffeeshop",
+            output_dir,
+            label="CoffeeShop",
+            all_tables=COFFEESHOP_TABLES,
+            tables=tables,
+            expected_rows=self._expected_native_rows(),
+            entry_metadata={"csv_delimiter": ",", "csv_has_header": False},
+        )
 
     def _generate_data_local(self, output_dir: Path, tables: list[str] | None) -> dict[str, Path]:
         output_dir.mkdir(parents=True, exist_ok=True)
+
+        if self._native_applies(tables):
+            return self._generate_native(output_dir, tables)
 
         requested = {"dim_locations", "dim_products", "order_lines"} if tables is None else set(tables)
 
@@ -212,13 +247,15 @@ class CoffeeShopDataGenerator(CompressionMixin, CloudStorageGeneratorMixin):
                     ]
                 )
 
-        total_products = sum(
+        self._table_row_counts["dim_products"] = self._product_count()
+        return path
+
+    def _product_count(self) -> int:
+        return sum(
             len(window.seeds_by_subcategory[sub])
             for window in self._product_windows
             for sub in window.seeds_by_subcategory
         )
-        self._table_row_counts["dim_products"] = total_products
-        return path
 
     def _write_order_lines(self, output_dir: Path) -> Path:
         filename = self.get_compressed_filename("order_lines.csv")
