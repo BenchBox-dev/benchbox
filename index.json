@@ -64520,8 +64520,8 @@
     },
     "tpcdi-19-platform-datafusion-20261120": {
       "claim": {
-        "expires_at": "2026-12-11T11:36:04Z",
-        "generation": "2b0c75ac741e45fdab141de5d7c14f98",
+        "expires_at": "2026-12-12T18:47:02Z",
+        "generation": "e47c5346dc8a41be8ac4a75e771ba558",
         "renewals": 0,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f3b81ba96a07287f8c114f4c"
       },
