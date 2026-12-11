@@ -95,13 +95,14 @@ Audit of the test suite identified three test modules with hidden git history de
      if fetched at depth 1, `git merge-base` finds no common ancestor and fails.
    - **Remediation:** Accept `BENCHBOX_BASE_REF` or skip explicitly with a documented reason when running in a shallow environment without base ancestry.
 
-3. **`tests/unit/scripts/publication/test_ledger_seed.py:38-70`**
-   - **Behavior:** At module import time, runs `git cat-file -e RECORDED_SOURCE` (from `publication/ledger-seed.json`).
-     If the commit is missing, it executes an unbounded `git fetch --no-tags origin published-results:refs/remotes/origin/published-results`.
-   - **Failure in shallow clone:** Causes every test collection step (`medium-collect`) and medium shard to pull the full
-     git history of the `published-results` branch over the network.
-   - **Remediation:** Guard the import-time fetch so it does not run during test collection, or pre-fetch only the specific recorded commit object.
+3. **`tests/unit/scripts/publication/test_ledger_seed.py`**
+   - **Behavior:** At module import time, checks that `RECORDED_SOURCE` (from `publication/ledger-seed.json`) is present
+     and, if not, fetches that one commit with `ensure_commit` (`tests/utilities/git_objects.py`): `--depth=1` in a
+     shallow clone, a plain fetch of the commit otherwise.
+   - **Remaining cost:** The fetch still runs at collection time when the commit is absent, but it fetches one commit,
+     not a branch history.
 
-4. **`tests/unit/scripts/publication/test_check_corpus_bijection.py:53-56`**
-   - **Behavior:** Marked `fast`; runs `git ls-tree` and `git show` on `RECORDED_SOURCE` without a fetch fallback.
-   - **Remediation:** Pre-fetch the specific recorded object or isolate the test to avoid requiring full history in the fast tier.
+4. **`tests/unit/scripts/publication/test_check_corpus_bijection.py`**
+   - **Behavior:** Marked `fast`; runs `git ls-tree` and `git show` on `RECORDED_SOURCE`. Its `recorded_source` fixture
+     fetches that commit with `ensure_commit` and fails the test if it cannot, so a shallow checkout such as the nightly
+     Windows job no longer depends on another module having fetched it.

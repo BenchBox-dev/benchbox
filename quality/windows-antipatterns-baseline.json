@@ -372,7 +372,7 @@
       "WA003": 2
     },
     "tests/unit/scripts/publication/test_ledger_seed.py": {
-      "WA007": 4
+      "WA007": 3
     },
     "tests/unit/scripts/publication/test_override_companion_exclusion.py": {
       "WA007": 1

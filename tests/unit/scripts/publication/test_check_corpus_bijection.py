@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.utilities.git_objects import ensure_commit
+
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
@@ -20,6 +22,12 @@ sys.modules[spec.name] = bijection
 spec.loader.exec_module(bijection)
 
 RECORDED_SOURCE = str(json.loads(SEED_PATH.read_text(encoding="utf-8"))["source"])
+
+
+@pytest.fixture(scope="module")
+def recorded_source() -> str:
+    assert ensure_commit(REPO_ROOT, RECORDED_SOURCE), f"recorded ledger source {RECORDED_SOURCE} cannot be fetched"
+    return RECORDED_SOURCE
 
 
 def test_check_bijection_exact_pass() -> None:
@@ -49,9 +57,8 @@ def test_bundle_files_in_dir_rejects_duplicate_basename(tmp_path: Path) -> None:
         bijection.bundle_files_in_dir(tmp_path)
 
 
-def test_accepted_paths_from_recorded_source(tmp_path: Path) -> None:
-    del tmp_path
-    paths = bijection.accepted_paths_from_ref(RECORDED_SOURCE)
+def test_accepted_paths_from_recorded_source(recorded_source: str) -> None:
+    paths = bijection.accepted_paths_from_ref(recorded_source)
     assert paths, "recorded snapshot must contain primary bundles"
     assert all(p.startswith("results-data/bundles/") and p.endswith(".json") for p in paths)
 
@@ -71,13 +78,13 @@ def test_main_expect_source_rejects_moved_ref(capsys: pytest.CaptureFixture[str]
     assert "moved" in capsys.readouterr().out
 
 
-def test_main_recorded_source_passes_path_stage(capsys: pytest.CaptureFixture[str]) -> None:
+def test_main_recorded_source_passes_path_stage(recorded_source: str, capsys: pytest.CaptureFixture[str]) -> None:
     rc = bijection.main(
         [
             "--accepted-ref",
-            RECORDED_SOURCE,
+            recorded_source,
             "--expect-source",
-            RECORDED_SOURCE,
+            recorded_source,
             "--bundles-dir",
             str(REPO_ROOT / "results-data" / "bundles"),
             "--ledger-seed",

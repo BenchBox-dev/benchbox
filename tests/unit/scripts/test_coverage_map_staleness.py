@@ -135,17 +135,24 @@ def test_decide_is_healthy_for_a_current_map_with_passing_runs() -> None:
 
 def test_ensure_issue_creates_exactly_one_labelled_issue(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     gh_calls: list[list[str]] = []
-    json_calls: list[list[str]] = []
+
+    def fake_gh(_repo: Path, *args: str) -> str:
+        gh_calls.append(list(args))
+        if args[:2] == ("issue", "create"):
+            if "--json" in args:
+                raise stale.sel.SelectionError("gh issue create --repo failed: unknown flag: --json")
+            return "https://github.com/o/r/issues/7\n"
+        return ""
+
     monkeypatch.setattr(stale, "open_issues", lambda _repo, _slug, _label: [])
-    monkeypatch.setattr(stale, "_gh", _record(gh_calls))
-    monkeypatch.setattr(stale, "_gh_json", _record_json(json_calls, {"number": 7}))
+    monkeypatch.setattr(stale, "_gh", fake_gh)
     result = stale.ensure_issue(
         repo, "o/r", "ci-coverage-map", "stale", "no coverage map published", None, None, [], "u"
     )
     assert result == {"action": "created", "issue": 7}
     assert stale.STALENESS_LABEL == "ci-coverage-map"
     assert stale.STALENESS_MARKER in stale.render_body("no coverage map published", None, None, [], "u")
-    create = next(call for call in json_calls if call[:2] == ["issue", "create"])
+    create = next(call for call in gh_calls if call[:2] == ["issue", "create"])
     assert "--label" in create and "ci-coverage-map" in create
 
 
@@ -175,11 +182,3 @@ def _record(calls: list[list[str]]) -> object:
         return ""
 
     return _gh
-
-
-def _record_json(calls: list[list[str]], payload: object) -> object:
-    def _gh_json(_repo: Path, *args: str) -> object:
-        calls.append(list(args))
-        return payload
-
-    return _gh_json
