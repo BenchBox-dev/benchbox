@@ -306,10 +306,12 @@ class TPCDSDataGenerator(
 
     def _generate_native(self, target_dir: Path) -> dict[str, list[Path]]:
         (target_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
-        generation = write_native_tables("tpcds", self.scale_factor, target_dir, compression=self.native_compression())
+        generation = write_native_tables(
+            "tpcds", self.scale_factor, target_dir, compression=self.native_compression(), parts=self._native_parts()
+        )
         self.datagen_binding = BoundDatagenBackend(resolve_bound_backend(self).name or "native", generation.version)
         formats, layout_metadata = self._native_layout_metadata("tpcds", self.scale_factor, generation)
-        paths = {table: [file.path] for table, file in generation.files.items()}
+        paths = {table: file.paths for table, file in generation.files.items()}
         if layout_metadata:
             with self._native_organization_dir(target_dir, formats[0]) as organization_dir:
                 paths = self._apply_data_organization(organization_dir, paths)
@@ -333,7 +335,7 @@ class TPCDSDataGenerator(
             parquet_row_group_size=layout_metadata.get("data_organization", {}).get("row_group_size"),
         )
         for table, table_file in generation.files.items():
-            self._add_native_manifest_entry(manifest, table, table_file, paths[table][0], formats[0])
+            self._add_native_manifest_entry(manifest, table, table_file, paths[table], formats[0])
         require_manifest_files(manifest.file_counts()[1], label="TPC-DS", output_dir=target_dir)
         manifest.write()
         return paths

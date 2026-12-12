@@ -44,8 +44,10 @@ def test_datagen_writes_native_output_with_the_default_compression_config(
     assert len(manifests) == 1
     manifest = json.loads(manifests[0].read_text(encoding="utf-8"))
     assert manifest["generator_backend"] == "benchbox-datagen"
-    tables = sorted(path for path in manifests[0].parent.glob("*.tbl"))
-    assert len(tables) == 8
+    assert len(manifest["tables"]) == 8
+    for entries in manifest["tables"].values():
+        for entry in entries["formats"]["tbl"]:
+            assert (manifests[0].parent / entry["path"]).is_file()
     assert not list(manifests[0].parent.glob("*.zst")) and not list(manifests[0].parent.glob("*.gz"))
 
 

@@ -872,20 +872,22 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
         temporary_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
         temporary_path.replace(manifest_path)
 
-    def _prune_stale_table_artifacts(self, target_dir: Path) -> list[Path]:
-        table_files = (
-            "customer",
-            "lineitem",
-            "nation",
-            "orders",
-            "part",
-            "partsupp",
-            "region",
-            "supplier",
-        )
+    @staticmethod
+    def prune_table_artifacts(
+        target_dir: Path, *, use_compression: bool, expect_sharded: bool, replace_all: bool
+    ) -> list[Path]:
         return prune_stale_table_artifacts(
             target_dir=target_dir,
-            table_names=table_files,
+            table_names=(
+                "customer",
+                "lineitem",
+                "nation",
+                "orders",
+                "part",
+                "partsupp",
+                "region",
+                "supplier",
+            ),
             pattern=TableArtifactPattern(
                 single_suffix=".tbl",
                 raw_shard_glob_template="{table}.tbl.*",
@@ -893,6 +895,14 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
                 shard_regex_template=r"^{table}\.tbl\.\d+(?:\.[a-z0-9]+)?$",
             ),
             compression_extensions=COMPRESSION_EXTENSIONS,
+            use_compression=use_compression,
+            expect_sharded=expect_sharded,
+            replace_all=replace_all,
+        )
+
+    def _prune_stale_table_artifacts(self, target_dir: Path) -> list[Path]:
+        return self.prune_table_artifacts(
+            target_dir,
             use_compression=self.should_use_compression(),
             expect_sharded=int(getattr(self, "parallel", 1) or 1) > 1,
             replace_all=self.uses_native_datagen
@@ -1140,9 +1150,13 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             details=f"scale_factor={self.scale_factor}",
         )
         (target_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
-        generation = write_native_tables("tpch", self.scale_factor, target_dir, compression=self.native_compression())
+        generation = write_native_tables(
+            "tpch", self.scale_factor, target_dir, compression=self.native_compression(), parts=self._native_parts()
+        )
         formats, layout_metadata = self._native_layout_metadata("tpch", self.scale_factor, generation)
-        paths: dict[str, Path | list[Path]] = {table: file.path for table, file in generation.files.items()}
+        paths: dict[str, Path | list[Path]] = {
+            table: self._native_table_paths(file) for table, file in generation.files.items()
+        }
         if layout_metadata:
             with self._native_organization_dir(target_dir, formats[0]) as organization_dir:
                 paths = self._apply_data_organization(organization_dir, paths)
@@ -1161,9 +1175,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             parquet_row_group_size=layout_metadata.get("data_organization", {}).get("row_group_size"),
         )
         for table, table_file in generation.files.items():
-            path = paths[table]
-            assert isinstance(path, Path)
-            self._add_native_manifest_entry(manifest, table, table_file, path, formats[0])
+            self._add_native_manifest_entry(manifest, table, table_file, paths[table], formats[0])
         require_manifest_files(manifest.file_counts()[1], label="TPC-H", output_dir=target_dir)
         manifest.write()
         self.log_operation_complete("TPC-H data generation (benchbox-datagen)")

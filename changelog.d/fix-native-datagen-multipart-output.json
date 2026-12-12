@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Native data generation now splits TPC-H, TPC-DS and TPC-H Skew delimited tables into the configured number of parallel parts, as the legacy generators did, instead of writing one file per table. A TPC-H scale factor 10 lineitem table is no longer a single 7.7 GB file. Existing single-file native data is still reused, since the parts concatenate to byte-identical content.",
+      "benchmarks": ["tpch", "tpcds", "tpch_skew"]
+    }
+  ]
+}

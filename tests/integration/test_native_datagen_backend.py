@@ -43,6 +43,7 @@ pytestmark = [
 LARGEST_LOCAL_SCALE = 1.0
 REFRESH_PARITY_SCALES = (0.01, 1.0)
 CHUNK = 1 << 22
+PARITY_PARALLEL = 4
 COMPARE_BUCKET_ROWS = 16_000_000
 
 
@@ -81,8 +82,21 @@ def _manifest_files(manifest: dict) -> dict[str, list[dict]]:
     return files
 
 
-def _generate(cls, scale: float, directory: Path, *, native: bool):
-    benchmark = cls(scale_factor=scale, output_dir=directory)
+def _paths_sha256(paths: list[Path]) -> str:
+    digest = hashlib.sha256()
+    for path in paths:
+        with path.open("rb") as handle:
+            while chunk := handle.read(CHUNK):
+                digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _concatenated_sha256(directory: Path, entries: list[dict]) -> str:
+    return _paths_sha256([directory / entry["path"] for entry in entries])
+
+
+def _generate(cls, scale: float, directory: Path, *, native: bool, parallel: int = 1):
+    benchmark = cls(scale_factor=scale, output_dir=directory, parallel=parallel)
     bind_datagen_backend(benchmark, "native" if native else "legacy", None)
     benchmark.generate_data()
     return benchmark
@@ -257,8 +271,8 @@ def _build_pair(cls, scale: float, tmp_path_factory: pytest.TempPathFactory) -> 
     root = tmp_path_factory.mktemp(f"{cls.__name__.lower()}-{scale:g}")
     legacy_dir = root / "legacy"
     native_dir = root / "native"
-    legacy = _generate(cls, scale, legacy_dir, native=False)
-    native = _generate(cls, scale, native_dir, native=True)
+    legacy = _generate(cls, scale, legacy_dir, native=False, parallel=PARITY_PARALLEL)
+    native = _generate(cls, scale, native_dir, native=True, parallel=PARITY_PARALLEL)
     return ParityPair(legacy, native, legacy_dir, native_dir, scale), root
 
 
@@ -309,8 +323,14 @@ def test_tpch_native_backend_matches_legacy_dbgen_through_benchbox(tpch_pair: Pa
     assert "generator_backend" not in legacy_manifest
     assert native_manifest["generator_backend"] == NATIVE_BACKEND_NAME
     assert native_manifest["generator_backend_version"] == benchbox_datagen.__version__
+    assert native_manifest["parallel"] == legacy_manifest["parallel"] == PARITY_PARALLEL
     assert _row_counts(native_manifest) == _row_counts(legacy_manifest)
     assert _table_hashes(tpch_pair.native_dir, native_manifest) == _table_hashes(tpch_pair.legacy_dir, legacy_manifest)
+    native_files = _manifest_files(native_manifest)
+    assert len(native_files["lineitem"]) == PARITY_PARALLEL
+    assert [entry["size_bytes"] for entry in native_files["lineitem"]] == [
+        (tpch_pair.native_dir / entry["path"]).stat().st_size for entry in native_files["lineitem"]
+    ]
 
 
 @pytest.mark.tpch
@@ -318,13 +338,15 @@ def test_tpch_native_delimited_output_is_thread_invariant_and_matches_dbgen(
     tpch_pair: ParityPair, tmp_path: Path
 ) -> None:
     expected = {
-        table: _sha256(tpch_pair.legacy_dir / entries[0]["path"])
+        table: _concatenated_sha256(tpch_pair.legacy_dir, entries)
         for table, entries in _manifest_files(_manifest(tpch_pair.legacy_dir)).items()
     }
     for threads in (1, None):
-        generation = write_native_tables("tpch", tpch_pair.scale, tmp_path / f"threads-{threads}", threads=threads)
-        assert {table: _sha256(file.path) for table, file in generation.files.items()} == expected
-        shutil.rmtree(tmp_path / f"threads-{threads}")
+        for parts in (1, PARITY_PARALLEL):
+            output = tmp_path / f"threads-{threads}-parts-{parts}"
+            generation = write_native_tables("tpch", tpch_pair.scale, output, threads=threads, parts=parts)
+            assert {table: _paths_sha256(file.paths) for table, file in generation.files.items()} == expected
+            shutil.rmtree(output)
 
 
 @pytest.mark.tpch
@@ -389,8 +411,8 @@ def test_tpcds_native_backend_matches_legacy_dsdgen_through_benchbox(tpcds_pair:
         legacy_rows = sum(entry["row_count"] for entry in legacy_files[table])
         native_rows = sum(entry["row_count"] for entry in native_files[table])
         assert native_rows == legacy_rows, table
-        legacy_hash = _sha256(tpcds_pair.legacy_dir / legacy_files[table][0]["path"])
-        native_hash = _sha256(tpcds_pair.native_dir / native_files[table][0]["path"])
+        legacy_hash = _concatenated_sha256(tpcds_pair.legacy_dir, legacy_files[table])
+        native_hash = _concatenated_sha256(tpcds_pair.native_dir, native_files[table])
         assert native_hash == legacy_hash, table
 
 
