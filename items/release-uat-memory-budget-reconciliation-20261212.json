@@ -3,6 +3,17 @@
     "Per-engine evidence includes SHAs, limits, same-shard sequence, host headroom, exit causes, timings and output correctness. Inconclusive or regression is not authority to retain.",
     "Trunk and release workflows agree, ratchet/tests and provisioning notes match, comparison break disclosed. Stage2 LakeSail and stage3 OLAP pass with chosen limits; changes reviewed and merged."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-12T14:00:38Z",
+      "session": "8f9dca626e1c4431b921de6d2d62b246",
+      "source": "Owner choice dialog 2026-12-12, release review remediation",
+      "text": "Compare at 6 GiB first, including fresh versus shared servers. Restore 6 where sound; explicitly authorize retaining the current UAT-only allocation per engine only if measurements show a capacity need, not a regression. Document the comparison break."
+    }
+  ],
   "description": "Measure #4525 and #4544 on the same images and runner shape, fresh vs shared server at 6g first. Compare failure points, cgroup peak, OOM and query telemetry and previous good behavior; distinguish regression vs real capacity. Restore 6g when sound; retain 12g LakeSail or 10g Doris UAT-only only on measured capacity need. No new increases, timeout/floor changes, force admission, unverified prune or broad restart workaround.",
   "sessions": [
     {
@@ -11,6 +22,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "1e74c64f8ba4322367e31445e06a7c5f",
+      "session_id": "8f9dca626e1c4431b921de6d2d62b246"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
+      "at": "2026-12-12T14:00:38Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "4d57c0ece957add6a777b88185bc57c6",
       "session_id": "8f9dca626e1c4431b921de6d2d62b246"
     }
   ]
