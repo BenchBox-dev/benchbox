@@ -68,6 +68,27 @@ class NativeTableFile:
 
 
 @dataclass(frozen=True)
+class NativeTable:
+    parts: tuple[NativeTableFile, ...]
+
+    @property
+    def path(self) -> Path:
+        return self.parts[0].path
+
+    @property
+    def paths(self) -> list[Path]:
+        return [part.path for part in self.parts]
+
+    @property
+    def rows(self) -> int:
+        return sum(part.rows for part in self.parts)
+
+    @property
+    def size_bytes(self) -> int:
+        return sum(part.size_bytes for part in self.parts)
+
+
+@dataclass(frozen=True)
 class NativeLibraryRequest:
     benchmark: str
     scale_factor: float
@@ -78,7 +99,7 @@ class NativeLibraryRequest:
 @dataclass(frozen=True)
 class NativeGeneration:
     version: str
-    files: dict[str, NativeTableFile]
+    files: dict[str, NativeTable]
 
 
 def load_benchbox_datagen() -> ModuleType:
@@ -104,6 +125,7 @@ def write_native_tables(
     options: Mapping[str, bool | float | int | str] | None = None,
     seed: int | None = None,
     tables: Sequence[str] | None = None,
+    parts: int = 1,
 ) -> NativeGeneration:
     benchmark_key = benchmark.strip().lower()
     validate_native_scale(benchmark_key, scale_factor)
@@ -121,16 +143,14 @@ def write_native_tables(
         format=table_format,
         compression=compression,
         threads=threads,
+        parts=parts,
         **library_options,
     )
-    files: dict[str, NativeTableFile] = {}
+    table_parts: dict[str, list[NativeTableFile]] = {}
     for stat in stats:
         path = Path(stat.path)
         if table_format == "tbl":
-            plain = strip_compression_suffix(path)
-            target = plain.with_suffix(DELIMITED_EXTENSIONS[benchmark_key])
-            if plain != path:
-                target = target.with_name(target.name + path.suffix)
+            target = _delimited_target(path, DELIMITED_EXTENSIONS[benchmark_key])
             if target != path:
                 path = path.replace(target)
             plain_target = strip_compression_suffix(path)
@@ -140,8 +160,21 @@ def write_native_tables(
             ):
                 if stale != path:
                     stale.unlink(missing_ok=True)
-        files[stat.table] = NativeTableFile(path=path, rows=stat.rows, size_bytes=stat.bytes)
-    return NativeGeneration(version=str(module.__version__), files=files)
+        table_parts.setdefault(stat.table, []).append(NativeTableFile(path=path, rows=stat.rows, size_bytes=stat.bytes))
+    return NativeGeneration(
+        version=str(module.__version__),
+        files={table: NativeTable(tuple(table_files)) for table, table_files in table_parts.items()},
+    )
+
+
+def _delimited_target(path: Path, extension: str) -> Path:
+    plain = strip_compression_suffix(path)
+    stem, dot, index = plain.name.rpartition(".")
+    if dot and index.isdigit():
+        target = plain.with_name(f"{Path(stem).with_suffix(extension).name}.{index}")
+    else:
+        target = plain.with_suffix(extension)
+    return target.with_name(target.name + path.suffix) if plain != path else target
 
 
 @dataclass(frozen=True)
@@ -203,6 +236,15 @@ class NativeDatagenMixin(DatagenBackendBinding):
         if not self.should_use_compression() or getattr(self, "_data_organization_config", None) is not None:
             return None
         return {"codec": self.compression_type, "level": self.get_compressor().level}
+
+    def _native_parts(self) -> int:
+        if getattr(self, "_data_organization_config", None) is not None:
+            return 1
+        return int(getattr(self, "parallel", 1) or 1)
+
+    @staticmethod
+    def _native_table_paths(table: NativeTable) -> Path | list[Path]:
+        return table.path if len(table.parts) == 1 else table.paths
 
     def _native_layout(self, tables: Iterable[str]) -> dict[str, Any] | None:
         config = getattr(self, "_data_organization_config", None)
@@ -274,15 +316,16 @@ class NativeDatagenMixin(DatagenBackendBinding):
             ),
         }
 
-    def _native_table_paths_from_manifest(self, output_dir: Path) -> dict[str, Path] | None:
-        if getattr(self, "_data_organization_config", None) is None or not self.uses_native_datagen:
+    def _native_table_paths_from_manifest(self, output_dir: Path) -> dict[str, Path | list[Path]] | None:
+        if not self.uses_native_datagen:
             return None
         manifest = json.loads((output_dir / MANIFEST_FILENAME).read_text(encoding="utf-8"))
-        return {
-            table: output_dir / entries[0]["path"]
-            for table in manifest["tables"]
-            if (entries := get_table_files(manifest, table))
-        }
+        paths: dict[str, Path | list[Path]] = {}
+        for table in manifest["tables"]:
+            files = [output_dir / entry["path"] for entry in get_table_files(manifest, table)]
+            if files:
+                paths[table] = files[0] if len(files) == 1 else files
+        return paths
 
     @staticmethod
     @contextmanager
@@ -306,19 +349,22 @@ class NativeDatagenMixin(DatagenBackendBinding):
         self,
         manifest: DataGenerationManifest,
         table: str,
-        file: NativeTableFile,
-        output: Path,
+        file: NativeTable,
+        output: Path | list[Path],
         output_format: str,
         source_metadata: Mapping[str, Any] | None = None,
     ) -> None:
+        if isinstance(output, list):
+            output = output[0]
         if output == file.path:
-            manifest.add_entry(
-                table,
-                output,
-                row_count=file.rows,
-                size_bytes=file.size_bytes,
-                metadata=dict(source_metadata) if source_metadata else None,
-            )
+            for part in file.parts:
+                manifest.add_entry(
+                    table,
+                    part.path,
+                    row_count=part.rows,
+                    size_bytes=part.size_bytes,
+                    metadata=dict(source_metadata) if source_metadata else None,
+                )
         else:
             metadata = None
             if output_format == "parquet":
@@ -535,6 +581,7 @@ __all__ = [
     "NativeGeneration",
     "NativeLibraryRequest",
     "NativeObtGeneration",
+    "NativeTable",
     "NativeTableFile",
     "load_benchbox_datagen",
     "read_parquet_writer",

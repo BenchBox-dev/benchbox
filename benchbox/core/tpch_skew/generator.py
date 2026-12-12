@@ -31,6 +31,7 @@ from benchbox.utils.datagen_backend import (
 from benchbox.utils.datagen_manifest import (
     MANIFEST_FILENAME,
     DataGenerationManifest,
+    get_table_files,
     manifest_matches_compression,
     require_manifest_files,
     resolve_compression_metadata,
@@ -118,7 +119,7 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
         suffix = self.get_compressor().get_file_extension() if self.native_compression() else ""
         return f"{table}.tbl{suffix}"
 
-    def generate(self) -> dict[str, Path]:
+    def generate(self) -> dict[str, Path | list[Path]]:
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
         if not self.force_regenerate and self._check_existing_data():
@@ -157,7 +158,7 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
         self.log_verbose("✅ Skewed TPC-H data generation complete")
         return skewed_tables
 
-    def _generate_native(self) -> dict[str, Path]:
+    def _generate_native(self) -> dict[str, Path | list[Path]]:
         (self.output_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
         generation = write_native_tables(
             "tpch_skew",
@@ -166,11 +167,14 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
             compression=self.native_compression(),
             options=self.skew_config.native_options(),
             seed=self.skew_config.seed,
+            parts=self._native_parts(),
         )
         formats, layout_metadata = self._native_layout_metadata(
             "tpch_skew", self.scale_factor, generation, self.skew_config.datagen_identity()
         )
-        paths = {table: file.path for table, file in generation.files.items()}
+        paths: dict[str, Path | list[Path]] = {
+            table: self._native_table_paths(file) for table, file in generation.files.items()
+        }
         if layout_metadata:
             with self._native_organization_dir(self.output_dir, formats[0]) as organization_dir:
                 paths = self._organize_native_tables(
@@ -192,8 +196,6 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
             return False
         from benchbox.utils.datagen_version import manifest_datagen_is_current
 
-        if any(not (self.output_dir / self._table_filename(table)).exists() for table in _TPCH_BASE_ROW_COUNTS):
-            return False
         manifest_path = self.output_dir / "_datagen_manifest.json"
         if not manifest_path.is_file():
             return False
@@ -201,6 +203,8 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
             logging.getLogger(__name__).debug("ignoring unreadable skew manifest: %s", exc)
+            return False
+        if not self._table_files_present(manifest):
             return False
         bound = resolve_bound_backend(self)
         return bool(
@@ -211,6 +215,16 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
             )
             and self.manifest_matches_datagen_identity(manifest)
         )
+
+    def _table_files_present(self, manifest: dict[str, Any]) -> bool:
+        if self.uses_native_datagen and self._data_organization_config is None:
+            files = [
+                self.output_dir / entry["path"]
+                for table in manifest.get("tables", {})
+                for entry in get_table_files(manifest, table)
+            ]
+            return bool(files) and all(path.is_file() for path in files)
+        return all((self.output_dir / self._table_filename(table)).exists() for table in _TPCH_BASE_ROW_COUNTS)
 
     def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
         layout = self._native_layout(manifest.get("tables", {})) if self.uses_native_datagen else None
@@ -260,7 +274,7 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
 
     def _write_manifest(
         self,
-        table_paths: dict[str, Path],
+        table_paths: dict[str, Path | list[Path]],
         *,
         native: NativeGeneration | None = None,
         formats: list[str] | None = None,
@@ -287,6 +301,7 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
             output_dir=self.output_dir,
             benchmark="tpch_skew",
             scale_factor=self.scale_factor,
+            parallel=self.parallel if native is not None else None,
             seed=self.skew_config.seed,
             compression=resolve_compression_metadata(self),
             generator_backend=backend,
