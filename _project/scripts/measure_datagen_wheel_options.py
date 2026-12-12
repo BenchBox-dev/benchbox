@@ -17,7 +17,7 @@ MIB = 1 << 20
 PROBE_SCALE = 0.01
 
 SKEW_PRESETS = ("none", "light", "moderate", "heavy", "extreme", "realistic")
-VECTOR_DIMENSIONS = (1, 2, 7, 128, 1536)
+VECTOR_DIMENSIONS = (1, 2, 7, 128, 1536, 131072)
 TSBS_OPTION_SETS = {
     "hosts10": {"num_hosts": 10},
     "days3_interval1800": {"duration_days": 3, "interval_seconds": 1800},
