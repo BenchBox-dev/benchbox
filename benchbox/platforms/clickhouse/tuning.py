@@ -131,6 +131,8 @@ class ClickHouseTuningMixin:
         harness = harness_connection(connection)
         for setting, value in settings.items():
             success = self._apply_setting_with_validation(harness, setting, value)
+            if not success and setting == "join_use_nulls":
+                raise ConfigurationError("ClickHouse requires join_use_nulls = 1 for outer join correctness")
             if (
                 not success
                 and setting in {"max_memory_usage", "max_execution_time", "max_threads"}

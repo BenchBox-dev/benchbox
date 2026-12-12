@@ -56,7 +56,9 @@ def _run_query(adapter: ClickHouseAdapter, benchmark_type: str, query_id: str) -
 
 def _query_entries(adapter: ClickHouseAdapter) -> list:
     return [
-        entry for entry in adapter._applied_tuning_ledger.statements if not entry.statement.startswith("every query")
+        entry
+        for entry in adapter._applied_tuning_ledger.statements
+        if not entry.statement.startswith("query compatibility")
     ]
 
 
@@ -273,8 +275,16 @@ def test_predicate_expression_setting_is_not_forced_but_can_be_tuned(mode):
     assert "SET enable_optimize_predicate_expression = 0" in _configure(tuned)
 
 
-@pytest.mark.parametrize("sql", ["(SELECT 1)", "SELECT 1; (SELECT 2)", "CREATE TABLE t (a Int8) ENGINE = Memory"])
-def test_query_settings_that_cannot_be_attached_fail_without_executing_or_recording(sql):
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "(SELECT 1)",
+        "SELECT 1; (SELECT 2)",
+        "CREATE TABLE t (a Int8) ENGINE = Memory",
+        "INSERT INTO t SELECT 1; SELECT count() FROM t",
+    ],
+)
+def test_unattached_query_settings_fail_before_execution(sql):
     adapter = _adapter("server", _config(clickhouse_query_settings=_Q7_SETTINGS))
     connection = Mock()
 
@@ -294,6 +304,43 @@ def test_untargeted_unsupported_shape_still_runs():
     connection.execute.return_value = [(1,)]
 
     assert _run_result(adapter, connection, "(SELECT 1)", "8")["status"] == "SUCCESS"
+    assert not adapter._applied_tuning_ledger.statements
+
+
+@pytest.mark.parametrize("mode", ["server", "local"])
+def test_null_join_rejection_stops_setup(mode):
+    adapter = _adapter(mode, None)
+    raw = Mock()
+
+    def execute(sql):
+        if sql.startswith("SET join_use_nulls"):
+            raise RuntimeError("readonly")
+        return []
+
+    raw.execute.side_effect = execute
+    with pytest.raises(ConfigurationError, match="join_use_nulls"):
+        adapter.configure_for_benchmark(raw, "tpch")
+
+
+@pytest.mark.parametrize("row_count", [True, False])
+def test_validation_failure_excludes_query_settings_from_hash(row_count):
+    adapter = _adapter("server", _config(clickhouse_query_settings=_Q7_SETTINGS))
+    raw = Mock()
+    raw.execute.return_value = [(1,)]
+    invalid = Mock(is_valid=False, expected_row_count=2, error_message="wrong count")
+
+    def reject(result, query_id, rows):
+        result.update(status="FAILED", error="wrong values")
+
+    with (
+        patch.object(adapter, "_validate_row_count_and_log", return_value=invalid),
+        patch.object(adapter, "_apply_result_validation", side_effect=reject),
+    ):
+        result = adapter.execute_query(raw, "SELECT 1", "7", benchmark_type="datavault", validate_row_count=row_count)
+    assert result["status"] == "FAILED"
+    assert result["error"] == ("wrong count" if row_count else "wrong values")
+    assert [entry.status for entry in _query_entries(adapter)] == ["failed"]
+    assert adapter._applied_tuning_ledger.applied_ledger_hash() is None
 
 
 def test_rewrite_failure_does_not_change_applied_hash():

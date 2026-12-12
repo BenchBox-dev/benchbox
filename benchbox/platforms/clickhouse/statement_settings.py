@@ -54,21 +54,18 @@ def user_statement_settings(
     return dict(by_benchmark.get(clickhouse_query_key(query_id), {}))
 
 
-def require_attached_settings(statements: list[str], settings: Mapping[str, str | int | float]) -> None:
-    if not settings:
-        return
-    expected = {name: str(value) for name, value in settings.items()}
-    found_query = False
+def require_attached_settings(
+    statements: list[str], settings: Mapping[str, str | int | float], session: Mapping[str, str | int]
+) -> bool:
+    session_applied = True
     for statement in statements:
-        attached = clickhouse_attached_settings(statement)
-        if attached is None:
-            continue
-        found_query = True
-        missing = [name for name, value in expected.items() if attached.get(name) != value]
+        attached = clickhouse_attached_settings(statement) or {}
+        missing = [name for name, value in settings.items() if attached.get(name) != str(value)]
         if missing:
             raise ConfigurationError(f"ClickHouse could not apply query settings: {', '.join(missing)}")
-    if not found_query:
-        raise ConfigurationError(f"No query can apply ClickHouse settings: {', '.join(expected)}")
+        if any(attached.get(name) != str(value) for name, value in session.items()):
+            session_applied = False
+    return session_applied
 
 
 def record_failed_settings(

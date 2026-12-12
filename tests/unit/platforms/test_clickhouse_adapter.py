@@ -282,7 +282,7 @@ class TestClickHouseAdapter:
     def test_configure_for_benchmark_tuning_enabled_applies_olap_pack(self, mock_client_class):
         mock_client = Mock()
         mock_client_class.return_value = mock_client
-        mock_client.execute.side_effect = [[], None, None]
+        mock_client.execute.return_value = []
 
         adapter = ClickHouseAdapter(_deployment_selector="server", strict_validation=False)
         adapter.tuning_enabled = True
@@ -292,8 +292,8 @@ class TestClickHouseAdapter:
 
         adapter.configure_for_benchmark(connection, "olap")
 
-        assert mock_client.execute.call_count > 5
         executed_sql = " ".join(call[0][0] for call in mock_client.execute.call_args_list)
+        assert "SET join_use_nulls = 1" in executed_sql
         assert "grace_hash" not in executed_sql
         assert "optimize_aggregation_in_order" in executed_sql
 

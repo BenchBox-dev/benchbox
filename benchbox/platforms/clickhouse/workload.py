@@ -767,7 +767,6 @@ class ClickHouseWorkloadMixin:
         start_time = mono_time()
         ledger_for_settings = getattr(self, "_applied_tuning_ledger", None)
         user_settings = user_statement_settings(self.user_tuning_configuration(), benchmark_type, query_id)
-        settings_applied = False
         try:
             harness_settings = {
                 name: value
@@ -777,16 +776,14 @@ class ClickHouseWorkloadMixin:
             additional_settings = {**harness_settings, **user_settings}
             transformed_query = rewrite_query_for_clickhouse(query, additional_settings)
             statements = prepare_clickhouse_statements(transformed_query) or [transformed_query]
-            require_attached_settings(statements, user_settings)
+            session_applied = False
+            if additional_settings or ledger_for_settings is not None:
+                session_applied = require_attached_settings(statements, additional_settings, SESSION_SETTINGS)
             ledger = RequestLedger()
             rows, arrow = self._query_fetchers(connection, statements, ledger)
             start_time = mono_time()
             fetched = fetch_result(self.fetch_mode, fetch_rows=rows, fetch_arrow=arrow)
             execution_time = elapsed_seconds(start_time)
-            record_harness_settings(ledger_for_settings, "every query", SESSION_SETTINGS)
-            record_harness_statement_settings(ledger_for_settings, benchmark_type, query_id, harness_settings)
-            record_user_statement_settings(ledger_for_settings, benchmark_type, query_id, user_settings)
-            settings_applied = True
             actual_row_count = fetched.row_count
 
             validation_result = None
@@ -796,6 +793,8 @@ class ClickHouseWorkloadMixin:
                 )
 
                 if not validation_result.is_valid:
+                    if user_settings:
+                        record_failed_settings(ledger_for_settings, benchmark_type, query_id, user_settings, "RowCount")
                     return {
                         "query_id": query_id,
                         "status": "FAILED",
@@ -837,7 +836,7 @@ class ClickHouseWorkloadMixin:
             execution_time = elapsed_seconds(start_time)
             error_type = type(e).__name__
             error_message = str(e) or repr(e) or error_type
-            if user_settings and not settings_applied:
+            if user_settings:
                 error_message = record_failed_settings(
                     ledger_for_settings, benchmark_type, query_id, user_settings, error_type
                 )
@@ -852,7 +851,13 @@ class ClickHouseWorkloadMixin:
             }
 
         self._merge_plan_capture_into_result(result_dict, connection, transformed_query, query_id)
-
+        if result_dict["status"] == "SUCCESS":
+            if session_applied:
+                record_harness_settings(ledger_for_settings, "query compatibility", SESSION_SETTINGS)
+            record_harness_statement_settings(ledger_for_settings, benchmark_type, query_id, harness_settings)
+            record_user_statement_settings(ledger_for_settings, benchmark_type, query_id, user_settings)
+        elif user_settings:
+            record_failed_settings(ledger_for_settings, benchmark_type, query_id, user_settings, "ResultValidation")
         return result_dict
 
 
