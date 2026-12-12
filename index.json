@@ -65961,7 +65961,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Repair TPC-DI qualification evidence and requalify both SQL adapters before merging #5032"
     },
     "tpcdi-platform-config-overrides-20261211": {
