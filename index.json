@@ -48222,6 +48222,16 @@
       "status": "open",
       "title": "Native TPC-H and TPC-DS manifests carry no CSV dialect, so every load falls back to the file-extension heuristic"
     },
+    "native-vector-byte-cap-adoption": {
+      "claim": null,
+      "needs": [
+        "native-wheel-budget-pin",
+        "vector-search-constant-size-scale-adoption"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Adopt byte-capped Parquet and qualify wide vectors"
+    },
     "native-wheel-budget-pin": {
       "claim": null,
       "needs": [],
