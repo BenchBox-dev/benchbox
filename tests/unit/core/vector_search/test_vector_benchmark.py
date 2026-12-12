@@ -797,3 +797,10 @@ class TestVectorSearchScale:
             )
             is None
         )
+
+    @pytest.mark.parametrize("dimensions", [0, -1, 1_048_577])
+    def test_dimensions_outside_the_supported_range_are_rejected(self, dimensions, tmp_path):
+        from benchbox.core.vector_search.generator import VectorSearchDataGenerator
+
+        with pytest.raises(ValueError, match="between 1 and 1048576"):
+            VectorSearchDataGenerator(scale_factor=0.01, output_dir=tmp_path, dimensions=dimensions)

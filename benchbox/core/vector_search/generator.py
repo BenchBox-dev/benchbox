@@ -33,6 +33,8 @@ BASE_VECTORS = 1_000_000
 
 DEFAULT_DIMENSIONS = 128
 
+MAX_DIMENSIONS = 1_048_576
+
 NUM_CATEGORIES = 10
 
 _SEED = 42
@@ -75,8 +77,8 @@ class VectorSearchDataGenerator(
 
         if scale_factor <= 0:
             raise ValueError(f"scale_factor must be positive, got {scale_factor}")
-        if dimensions < 1:
-            raise ValueError(f"dimensions must be >= 1, got {dimensions}")
+        if not 1 <= dimensions <= MAX_DIMENSIONS:
+            raise ValueError(f"dimensions must be between 1 and {MAX_DIMENSIONS}, got {dimensions}")
 
         self.scale_factor = scale_factor
         self.output_dir = create_path_handler(output_dir) if output_dir else Path.cwd()
