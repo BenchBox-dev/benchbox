@@ -34,7 +34,9 @@ from benchbox.utils.datagen_version import compute_datagen_identity_hash
 from benchbox.utils.file_format import COMPRESSION_EXTENSIONS, strip_compression_suffix
 
 if TYPE_CHECKING:
-    pass
+    import pyarrow as pa
+
+    from benchbox.core.data_organization.sorting import SortedParquetWriter
 
 DELIMITED_EXTENSIONS: dict[str, str] = {
     "tpch": ".tbl",
@@ -254,13 +256,32 @@ class NativeDatagenMixin(DatagenBackendBinding):
         )
         if manifest.get("data_organization") != expected_layout:
             return False
-        if self.uses_native_datagen or expected_layout is None or expected_layout["format"] != "parquet":
+        if self.uses_native_datagen or expected_layout is None:
             return True
-        return manifest.get("version") == 2 and all(
-            (entries := get_table_files(manifest, table, "parquet"))
-            and all(entry.get("metadata", {}).get("parquet_writer") for entry in entries)
-            for table in expected_layout["tables"]
-        )
+        if manifest.get("version") != 2:
+            return False
+        output_format = expected_layout["format"]
+        for table in expected_layout["tables"]:
+            entries = get_table_files(manifest, table, output_format)
+            if not entries:
+                return False
+            if output_format == "parquet":
+                if not all(entry.get("metadata", {}).get("parquet_writer") for entry in entries):
+                    return False
+            elif not all(
+                entry.get("is_directory") is True
+                and (
+                    output_format != "iceberg"
+                    or (
+                        isinstance(path := entry.get("path"), str)
+                        and len(parts := Path(path).parts) == 4
+                        and parts[:2] == ("organized", "iceberg")
+                    )
+                )
+                for entry in entries
+            ):
+                return False
+        return True
 
     def _legacy_layout_metadata(
         self, benchmark: str, table_paths: Mapping[str, Path | list[Path]], *, output_format: str = "parquet"
@@ -335,6 +356,32 @@ class NativeDatagenMixin(DatagenBackendBinding):
                 raise
         else:
             yield output_dir
+
+    @contextmanager
+    def _legacy_organization_dir(self, target_dir: Path) -> Iterator[Path]:
+        config = self._data_organization_config
+        assert config is not None
+        if config.output_format == "iceberg":
+            with self._native_organization_dir(target_dir, "iceberg") as path:
+                yield path
+        else:
+            yield target_dir
+
+    def _organization_writer(self, lake_rows: dict[Path, int] | None) -> SortedParquetWriter:
+        from benchbox.core.data_organization.sorting import SortedParquetWriter
+
+        config = self._data_organization_config
+        schema_registry = self._build_schema_registry()
+        if lake_rows is None or config.output_format == "parquet":
+            return SortedParquetWriter(config, schema_registry)
+
+        class LakeWriter(SortedParquetWriter):
+            def _write_table(self, table_name: str, arrow_table: pa.Table, output_dir: Path) -> Path:
+                path = super()._write_table(table_name, arrow_table, output_dir)
+                lake_rows[path] = arrow_table.num_rows
+                return path
+
+        return LakeWriter(config, schema_registry)
 
     def _organized_parquet_entry_metadata(self, footer: Any) -> dict[str, Any]:
         config = getattr(self, "_data_organization_config", None)

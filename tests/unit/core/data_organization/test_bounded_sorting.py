@@ -166,27 +166,90 @@ def test_wide_vectors_bound_decoded_source_batches(tmp_path: Path, monkeypatch: 
     assert pq.read_table(output).cast(table.schema).equals(table.sort_by("id"))
 
 
+def test_scatter_batch_and_group_limits_include_index_workspace(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rows = 16_384
+    table = pa.table({"flag": [True, False] * (rows // 2)})
+    source = tmp_path / "flags.parquet"
+    pq.write_table(table, source)
+    limit = 400_000
+    monkeypatch.setenv("BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES", str(limit))
+    batches = []
+    original = SortedParquetWriter._positioned_batches
+
+    def observe(*args):
+        for batch in original(*args):
+            batches.append((batch.num_rows, batch.nbytes))
+            yield batch
+
+    monkeypatch.setattr(SortedParquetWriter, "_positioned_batches", staticmethod(observe))
+    config = DataOrganizationConfig(sort_columns=[SortColumn("flag")], row_group_size=1024)
+    output = SortedParquetWriter(config).write_sorted_from_parquet("t", source, tmp_path / "out")
+    assert sum(count for count, _ in batches) == rows
+    assert max(rows * 4 + 2 * size + count * 16 for count, size in batches) <= limit
+    assert pq.read_table(output).equals(table.sort_by("flag"))
+
+    oversized = DataOrganizationConfig(sort_columns=[SortColumn("flag")], row_group_size=rows)
+    with pytest.raises(RuntimeError, match="safety limit"):
+        SortedParquetWriter(oversized).write_sorted_from_parquet("t", source, tmp_path / "oversized")
+
+
+@pytest.mark.parametrize("method", ["z_order", "hilbert"])
+def test_clustering_budget_covers_sorted_key_copies(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, method: str
+) -> None:
+    rows = 256
+    source = tmp_path / "keys.parquet"
+    pq.write_table(pa.table({"x": range(3000, 3000 - rows, -1), "y": range(4000, 4000 + rows)}), source)
+    monkeypatch.setenv("BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES", "19000")
+    config = DataOrganizationConfig(
+        sort_columns=[SortColumn("x")],
+        table_cluster_configs={"t": ["x", "y"]},
+        table_clustering_methods={"t": method},
+        row_group_size=16,
+    )
+    with pytest.raises(RuntimeError, match="safety limit"):
+        SortedParquetWriter(config).write_sorted_from_parquet("t", source, tmp_path / "out")
+
+
 def test_scatter_reads_payload_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    scans = 0
+    scans = []
+    probes = []
 
     class CountingParquetFile(pq.ParquetFile):
+        def __init__(self, *args, read_dictionary=None, **kwargs):
+            super().__init__(*args, read_dictionary=read_dictionary, **kwargs)
+            self.dictionary_columns = read_dictionary
+
         def iter_batches(self, batch_size=65_536, row_groups=None, columns=None, **kwargs):
-            nonlocal scans
             if columns is None or "label" in columns:
-                scans += 1
+                scans.append(("iter_batches", row_groups, columns))
             yield from super().iter_batches(batch_size, row_groups, columns, **kwargs)
 
         def read(self, columns=None, **kwargs):
-            nonlocal scans
             if columns is None or "label" in columns:
-                scans += 1
+                scans.append(("read", None, columns))
             return super().read(columns, **kwargs)
+
+        def read_row_group(self, i, columns=None, **kwargs):
+            if self.dictionary_columns == ["label"] and columns == ["label"]:
+                probes.append(i)
+            elif columns is None or "label" in columns:
+                scans.append(("read_row_group", i, columns))
+            return super().read_row_group(i, columns, **kwargs)
+
+        def read_row_groups(self, row_groups, columns=None, **kwargs):
+            if columns is None or "label" in columns:
+                scans.append(("read_row_groups", row_groups, columns))
+            return super().read_row_groups(row_groups, columns, **kwargs)
 
     source = _source(tmp_path)
     monkeypatch.setattr(sorting, "ParquetFile", CountingParquetFile)
     config = DataOrganizationConfig(sort_columns=[SortColumn("x")], row_group_size=2)
     output = SortedParquetWriter(config).write_sorted_from_parquet("t", source, tmp_path / "out")
-    assert scans == 1
+    assert scans == [("iter_batches", None, None)]
+    assert probes == list(range(pq.read_metadata(source).num_row_groups))
     assert pq.read_table(output).equals(pq.read_table(source).sort_by([("x", "ascending")]))
 
 

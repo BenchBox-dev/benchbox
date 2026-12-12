@@ -18,6 +18,9 @@ from benchbox.core.write_primitives.catalog.loader import (
 from benchbox.core.write_primitives.dataframe_operations import (
     WriteOperationType,
 )
+from benchbox.utils.datagen_manifest import DataGenerationManifest
+from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER
+from benchbox.utils.native_datagen import bind_datagen_backend
 
 from ._mock_manager import MockDataFrameWriteOperationsManager, make_result
 
@@ -325,12 +328,13 @@ def test_parquet_discovery_rejects_the_entire_set_if_a_shard_changes(
 
 
 @pytest.mark.parametrize(
-    ("manifest_scale_offset", "missing_shard", "expected_key"),
+    ("manifest_scale_offset", "missing_shard", "unfinished", "expected_key"),
     [
-        (None, False, 1),
-        (0, False, 7),
-        (1, False, 99),
-        (0, True, 99),
+        (None, False, False, 99),
+        (0, False, False, 7),
+        (1, False, False, 99),
+        (0, True, False, 99),
+        (0, False, True, 99),
     ],
 )
 def test_source_discovery_respects_local_tbl_manifest(
@@ -339,6 +343,7 @@ def test_source_discovery_respects_local_tbl_manifest(
     monkeypatch: pytest.MonkeyPatch,
     manifest_scale_offset: int | None,
     missing_shard: bool,
+    unfinished: bool,
     expected_key: int,
 ) -> None:
     from benchbox.utils.scale_factor import format_scale_factor
@@ -351,19 +356,80 @@ def test_source_discovery_respects_local_tbl_manifest(
     _write_lineitem_manifest(fallback, ["lineitem.parquet"], scale)
     run = tmp_path / "run"
     run.mkdir()
-    tbl = run / "lineitem.tbl"
+    root = run / f"tpch_{format_scale_factor(scale)}"
+    root.mkdir()
+    tbl = root / "lineitem.tbl"
     row = "1|2|3|4|5|6|0.01|0.02|N|O|1996-01-01|1996-01-02|1996-01-03|NONE|AIR|c|\n"
     tbl.write_text(row, encoding="utf-8")
     if manifest_scale_offset is not None:
-        listed = run / "listed.tbl"
+        listed = root / "listed.tbl"
         listed.write_text(row.replace("1|", "7|", 1), encoding="utf-8")
         paths = [listed.name, "missing.tbl"] if missing_shard else [listed.name]
-        _write_lineitem_manifest(run, paths, scale + manifest_scale_offset, "tbl")
+        _write_lineitem_manifest(root, paths, scale + manifest_scale_offset, "tbl")
+    if unfinished:
+        (root / GENERATION_IN_PROGRESS_MARKER).touch()
 
     resolved = wp_benchmark._resolve_aggregate_source_path("lineitem", None, run, None)
 
     assert isinstance(resolved, Path)
     assert pq.read_table(resolved).column("l_orderkey").to_pylist() == [expected_key]
+
+
+@pytest.mark.parametrize(
+    ("backend", "run_name", "source_format"),
+    [
+        ("legacy", "run", "tbl"),
+        ("legacy", "write_primitives_sf1", "tbl"),
+        ("native", "run", "tbl"),
+        ("native", "write_primitives_sf1", "parquet"),
+    ],
+)
+def test_sketch_uses_the_source_recorded_by_the_primitives_generator(
+    tmp_path: Path, backend: str, run_name: str, source_format: str
+) -> None:
+    run = tmp_path / run_name
+    benchmark = WritePrimitivesBenchmark(scale_factor=1, output_dir=run)
+    bind_datagen_backend(benchmark, backend, "0.3.0" if backend == "native" else None)
+    generator = benchmark.data_generator
+    source = Path(generator.source_dir)
+    source.mkdir(parents=True)
+    tbl = source / "lineitem.tbl"
+    parquet = source / "lineitem.parquet"
+    row = "1|2|3|4|5|6|0.01|0.02|N|O|1996-01-01|1996-01-02|1996-01-03|NONE|AIR|c|\n"
+    if source_format == "tbl":
+        selected, alternate, alternate_format = tbl, parquet, "parquet"
+        tbl.write_text(row, encoding="utf-8")
+    else:
+        selected, alternate, alternate_format = parquet, tbl, "tbl"
+        pq.write_table(pa.table({"l_orderkey": [1]}), parquet)
+    manifest = DataGenerationManifest(output_dir=source, benchmark="tpch", scale_factor=1, generator_backend=backend)
+    manifest.add_entry("lineitem", selected, row_count=1, format=source_format)
+    manifest.write()
+    generator._write_manifest({"lineitem": selected})
+
+    if alternate_format == "parquet":
+        pq.write_table(pa.table({"l_orderkey": [99]}), alternate)
+    else:
+        alternate.write_text(row.replace("1|", "99|", 1), encoding="utf-8")
+    if source != run:
+        manifest.add_entry("lineitem", alternate, row_count=1, format=alternate_format)
+        converted = manifest.to_dict() | {"format_preference": [alternate_format, source_format]}
+        (source / "_datagen_manifest.json").write_text(json.dumps(converted), encoding="utf-8")
+
+    resolved = benchmark._resolve_aggregate_source_path("lineitem", None, run, None)
+
+    assert isinstance(resolved, Path)
+    assert pq.read_table(resolved).column("l_orderkey").to_pylist() == [1]
+
+    marker = source / GENERATION_IN_PROGRESS_MARKER
+    marker.touch()
+    with pytest.raises(RuntimeError, match="Generation is unfinished|Could not locate lineitem"):
+        benchmark._resolve_aggregate_source_path("lineitem", None, run, None)
+    marker.unlink()
+
+    selected.unlink()
+    with pytest.raises(RuntimeError, match="Could not locate lineitem"):
+        benchmark._resolve_aggregate_source_path("lineitem", None, run, None)
 
 
 @pytest.mark.parametrize("manifest", ["{}", "{", '{"benchmark":"tpcds","scale_factor":1}'])

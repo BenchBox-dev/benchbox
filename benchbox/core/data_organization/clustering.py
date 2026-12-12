@@ -2,11 +2,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
-
-_Z_ORDER_KEY_COLUMN = "__benchbox_z_order_key__"
-_HILBERT_KEY_COLUMN = "__benchbox_hilbert_key__"
 
 
 def z_order_key(values: list[int], bits: int = 32) -> int:
@@ -33,7 +31,7 @@ class ZOrderClusterer:
         if missing:
             raise ValueError(f"Cluster columns not found in table: {missing}")
 
-        keys: list[int] = []
+        keys = np.empty(table.num_rows, dtype=np.uint64)
         for row_idx in range(table.num_rows):
             row_values: list[int] = []
             for col in cluster_columns:
@@ -51,11 +49,9 @@ class ZOrderClusterer:
                         f"Z-order currently supports integer/boolean columns only. "
                         f"Column '{col}' had value type {type(as_py).__name__}."
                     )
-            keys.append(z_order_key(row_values, bits=self.bits))
+            keys[row_idx] = z_order_key(row_values, bits=self.bits)
 
-        keyed = table.append_column(_Z_ORDER_KEY_COLUMN, pa.array(keys, type=pa.uint64()))
-        indices = pc.sort_indices(keyed, sort_keys=[(_Z_ORDER_KEY_COLUMN, "ascending")])
-        return keyed.take(indices).drop([_Z_ORDER_KEY_COLUMN])
+        return table.take(pc.sort_indices(pa.array(keys)))
 
 
 def hilbert_index_2d(x: int, y: int, bits: int = 16) -> int:
@@ -98,7 +94,7 @@ class HilbertClusterer:
             raise ValueError(f"Cluster columns not found in table: {missing}")
 
         n = 1 << self.bits
-        keys: list[int] = []
+        keys = np.empty(table.num_rows, dtype=np.uint64)
         for row_idx in range(table.num_rows):
             coords: list[int] = []
             for col in cluster_columns:
@@ -117,8 +113,6 @@ class HilbertClusterer:
                         f"Column '{col}' had value type {type(value).__name__}."
                     )
 
-            keys.append(hilbert_index_2d(coords[0], coords[1], bits=self.bits))
+            keys[row_idx] = hilbert_index_2d(coords[0], coords[1], bits=self.bits)
 
-        keyed = table.append_column(_HILBERT_KEY_COLUMN, pa.array(keys, type=pa.uint64()))
-        indices = pc.sort_indices(keyed, sort_keys=[(_HILBERT_KEY_COLUMN, "ascending")])
-        return keyed.take(indices).drop([_HILBERT_KEY_COLUMN])
+        return table.take(pc.sort_indices(pa.array(keys)))

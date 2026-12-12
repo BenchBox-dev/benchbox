@@ -14,6 +14,7 @@ from benchbox.core.write_primitives.benchmark import (
     _check_validation_query,
     _resolve_validation_sql,
 )
+from benchbox.utils.datagen_manifest import DataGenerationManifest
 from benchbox.utils.duckdb_extensions import THIRD_PARTY_ENABLE_HINT
 
 pytestmark = [
@@ -311,20 +312,6 @@ class TestGetEffectiveWriteSql:
 
 
 class TestAggregateStateSourceConversion:
-    def test_find_aggregate_tbl_sources_requires_actual_matches(self, tmp_path):
-        stale_root = tmp_path / "stale_root"
-        stale_root.mkdir()
-        good_root = tmp_path / "good_root"
-        good_root.mkdir()
-        shard_2 = good_root / "lineitem.tbl.2"
-        shard_1 = good_root / "lineitem.tbl.1"
-        shard_2.write_text("2|", encoding="utf-8")
-        shard_1.write_text("1|", encoding="utf-8")
-
-        files = WritePrimitivesBenchmark._find_aggregate_tbl_sources("lineitem", [stale_root, good_root])
-
-        assert files == [shard_1, shard_2]
-
     def test_resolve_aggregate_source_path_reads_gzip_shard_from_datagen_dir(self, wp, tmp_path):
         wp.scale_factor = 0.01
         output_dir = tmp_path / "run"
@@ -334,6 +321,9 @@ class TestAggregateStateSourceConversion:
         gz_file = datagen_root / "lineitem.tbl.1.gz"
         row = b"1|2|3|4|5|6|0.01|0.02|N|O|1996-01-01|1996-01-02|1996-01-03|NONE|AIR|c|\n"
         gz_file.write_bytes(gzip.compress(row))
+        manifest = DataGenerationManifest(output_dir=datagen_root, benchmark="tpch", scale_factor=0.01)
+        manifest.add_entry("lineitem", gz_file, row_count=1)
+        manifest.write()
 
         result = wp._resolve_aggregate_source_path("lineitem", adapter=None, output_dir=output_dir, spark=None)
 

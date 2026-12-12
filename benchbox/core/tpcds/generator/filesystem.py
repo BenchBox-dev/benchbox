@@ -5,7 +5,7 @@ import logging
 import shutil
 from pathlib import Path
 
-from benchbox.utils.datagen_manifest import require_manifest_files, stamp_organized_parquet_layout
+from benchbox.utils.datagen_manifest import compute_entry_size, require_manifest_files, stamp_organized_parquet_layout
 from benchbox.utils.file_format import COMPRESSION_EXTENSIONS, detect_compression, strip_compression_suffix
 from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER
 from benchbox.utils.printing import emit
@@ -154,7 +154,7 @@ class FileArtifactMixin:
                 valid_dat = [f for f in dat_files if self._is_valid_data_file(f)]
                 emit(f"✓ File format validation passed: {len(valid_dat)} .dat files, 0 compressed files")
 
-    def _write_manifest(self, output_dir: Path, table_paths: dict[str, list[Path]]) -> None:
+    def _manifest_header(self) -> dict:
         from datetime import datetime, timezone
 
         compliance_class = getattr(self, "compliance_class", None)
@@ -166,7 +166,7 @@ class FileArtifactMixin:
             else "unknown"
         )
 
-        manifest = {
+        return {
             "benchmark": "tpcds",
             "scale_factor": self.scale_factor,
             "compliance_class": compliance_str,
@@ -248,22 +248,44 @@ class FileArtifactMixin:
             },
             "tables": {},
         }
+
+    def _write_manifest(
+        self,
+        output_dir: Path,
+        table_paths: dict[str, list[Path]],
+        *,
+        lake_rows: dict[Path, int] | None = None,
+    ) -> None:
+        manifest = self._manifest_header()
         try:
             from benchbox.utils.datagen_version import current_datagen_stamp
 
             manifest.update(current_datagen_stamp("tpcds"))
         except Exception as exc:
             logging.getLogger(__name__).debug("datagen stamp unavailable for tpcds: %s", exc)
-        if any(path.suffix == ".parquet" for paths in table_paths.values() for path in paths):
-            manifest.update(self._legacy_layout_metadata("tpcds", table_paths))
+        output_format = self._data_organization_config.output_format if lake_rows else "parquet"
+        if lake_rows or any(path.suffix == ".parquet" for paths in table_paths.values() for path in paths):
+            manifest.update(self._legacy_layout_metadata("tpcds", table_paths, output_format=output_format))
+        lake_rows = lake_rows or {}
         for table, file_paths in table_paths.items():
             entries = self._manifest_entries.get(table)
-            if entries and not any(path.suffix == ".parquet" for path in file_paths):
+            if entries and not any(path in lake_rows or path.suffix == ".parquet" for path in file_paths):
                 for e in entries:
                     manifest["tables"].setdefault(table, []).append(e)
                 continue
 
             for file_path in file_paths:
+                if file_path in lake_rows:
+                    manifest["tables"].setdefault(table, []).append(
+                        {
+                            "path": file_path.resolve().relative_to(output_dir.resolve()).as_posix(),
+                            "size_bytes": compute_entry_size(file_path),
+                            "row_count": lake_rows[file_path],
+                            "format": output_format,
+                            "is_directory": True,
+                        }
+                    )
+                    continue
                 size = file_path.stat().st_size if file_path.exists() else 0
                 if file_path.suffix == ".parquet":
                     import pyarrow.parquet as pq
@@ -322,20 +344,24 @@ class FileArtifactMixin:
         )
 
         if "data_organization" in manifest:
-            formats: set[str] = set()
-            for table, entries in manifest["tables"].items():
-                table_formats: dict[str, list[dict]] = {}
-                for entry in entries:
-                    table_formats.setdefault(entry.pop("format", "tbl"), []).append(entry)
-                formats.update(table_formats)
-                manifest["tables"][table] = {"formats": table_formats}
-            manifest["version"] = 2
-            manifest["formats"] = manifest["format_preference"] = sorted(formats)
-            stamp_organized_parquet_layout(manifest)
+            self._group_manifest_formats(manifest)
         out = output_dir / "_datagen_manifest.json"
 
         with open(out, "w", encoding="utf-8") as f:
             json.dump(manifest, f, indent=2)
+
+    @staticmethod
+    def _group_manifest_formats(manifest: dict) -> None:
+        formats: set[str] = set()
+        for table, entries in manifest["tables"].items():
+            table_formats: dict[str, list[dict]] = {}
+            for entry in entries:
+                table_formats.setdefault(entry.pop("format", "tbl"), []).append(entry)
+            formats.update(table_formats)
+            manifest["tables"][table] = {"formats": table_formats}
+        manifest["version"] = 2
+        manifest["formats"] = manifest["format_preference"] = sorted(formats)
+        stamp_organized_parquet_layout(manifest)
 
     def _get_sample_data_dir(self) -> Path | None:
 

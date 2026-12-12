@@ -746,8 +746,9 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
 
         if streaming_result is not None:
             if self._data_organization_config is not None:
-                streaming_result = self._apply_data_organization(target_dir, streaming_result)
-            self._write_manifest(target_dir, streaming_result)
+                streaming_result = self._organize_legacy_tables(target_dir, streaming_result)
+            else:
+                self._write_manifest(target_dir, streaming_result)
             self.log_operation_complete("TPC-H data generation (streaming)")
             return streaming_result
 
@@ -945,9 +946,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
         self._normalize_table_delimiters(table_paths, precompressed_tables)
 
         if self._data_organization_config is not None:
-            table_paths = self._apply_data_organization(target_dir, table_paths)
-            self._write_manifest(target_dir, table_paths)
-            return table_paths
+            return self._organize_legacy_tables(target_dir, table_paths)
 
         if self.should_use_compression():
             compressed_paths = self._compress_table_paths(target_dir, table_paths, precompressed_tables)
@@ -975,15 +974,24 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
                 if normalize_tbl_trailing_delimiters(file_path):
                     self.log_verbose(f"Stripped trailing row delimiters from {file_path.name}")
 
+    def _organize_legacy_tables(
+        self, target_dir: Path, table_paths: dict[str, Path | list[Path]]
+    ) -> dict[str, Path | list[Path]]:
+        lake_rows: dict[Path, int] = {}
+        with self._legacy_organization_dir(target_dir) as organization_dir:
+            paths = self._apply_data_organization(organization_dir, table_paths, lake_rows=lake_rows)
+            self._write_manifest(target_dir, paths, lake_rows=lake_rows)
+        return paths
+
     def _apply_data_organization(
         self,
         target_dir: Path,
         table_paths: dict[str, Path | list[Path]],
+        *,
+        lake_rows: dict[Path, int] | None = None,
     ) -> dict[str, Path | list[Path]]:
-        from benchbox.core.data_organization.sorting import SortedParquetWriter
-
         config = self._data_organization_config
-        writer = SortedParquetWriter(config, schema_registry=self._build_schema_registry())
+        writer = self._organization_writer(lake_rows)
         result = dict(table_paths)
 
         for table_name, paths in table_paths.items():
@@ -1197,7 +1205,12 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
         return paths
 
     def _write_manifest(
-        self, output_dir: Path, table_paths: dict[str, Path | list[Path]], *, stamp: bool = True
+        self,
+        output_dir: Path,
+        table_paths: dict[str, Path | list[Path]],
+        *,
+        stamp: bool = True,
+        lake_rows: dict[Path, int] | None = None,
     ) -> None:
         if not table_paths:
             return
@@ -1234,11 +1247,11 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
                 continue
 
             first_file_path = file_path_or_paths
-            if first_file_path.is_dir() and output_format in {"delta", "iceberg"}:
+            if lake_rows is not None and first_file_path in lake_rows:
                 manifest.add_entry(
                     table,
                     first_file_path,
-                    row_count=self._lake_table_row_count(first_file_path, output_format),
+                    row_count=lake_rows[first_file_path],
                     size_bytes=compute_entry_size(first_file_path),
                     format=output_format,
                 )
@@ -1299,22 +1312,6 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
 
         require_manifest_files(manifest.file_counts()[1], label="TPC-H", output_dir=output_dir)
         manifest.write()
-
-    @staticmethod
-    def _lake_table_row_count(path: Path, output_format: str) -> int:
-        if output_format == "delta":
-            from deltalake import DeltaTable
-
-            return DeltaTable(str(path)).to_pyarrow_dataset().count_rows()
-
-        from pyiceberg.table import StaticTable
-
-        from benchbox.utils.iceberg_layout import resolve_iceberg_metadata_file
-
-        metadata = resolve_iceberg_metadata_file(path)
-        if metadata is None:
-            raise FileNotFoundError(f"No Iceberg metadata in {path}")
-        return StaticTable.from_metadata(str(metadata)).scan().count()
 
     def _manifest_row_count(self, file_path: Path, fallback: int) -> int:
         file_path = Path(file_path)

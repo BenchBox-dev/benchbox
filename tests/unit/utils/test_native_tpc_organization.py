@@ -355,6 +355,47 @@ def test_legacy_tpch_streaming_organizes_compressed_rows_and_rejects_false_histo
     assert not generator.manifest_matches_datagen_identity(historical)
 
 
+@pytest.mark.parametrize(("output_format", "dependency"), [("delta", "deltalake"), ("iceberg", "pyiceberg")])
+def test_legacy_tpcds_reuses_mixed_lake_and_delimited_manifest(tmp_path, monkeypatch, output_format, dependency):
+    from benchbox.core.manifest.io import load_manifest
+    from benchbox.core.manifest.models import ManifestV2
+
+    pytest.importorskip(dependency)
+    if output_format == "iceberg":
+        pytest.importorskip("sqlalchemy")
+    reason = tmp_path / "reason.dat"
+    reason.write_text("2|B|second|\n1|A|first|\n", encoding="utf-8")
+    income = tmp_path / "income_band.dat"
+    income.write_text("1|0|100|\n", encoding="utf-8")
+    generator = TPCDSDataGenerator(
+        scale_factor=0.01,
+        output_dir=tmp_path,
+        compress_data=False,
+        data_organization=DataOrganizationConfig(
+            output_format=output_format, table_configs={"reason": [SortColumn("r_reason_sk")]}
+        ),
+    )
+    generator.datagen_binding = BoundDatagenBackend("legacy", None)
+    generator.validator.table_expectations.clear()
+    monkeypatch.setattr(generator, "dsdgen_available", True)
+    paths = generator._apply_organization_to_existing(tmp_path)
+
+    manifest_path = tmp_path / "_datagen_manifest.json"
+    manifest = load_manifest(manifest_path)
+    assert isinstance(manifest, ManifestV2)
+    (entry,) = manifest.tables["reason"].formats[output_format]
+    (stored,) = paths["reason"]
+    assert tmp_path / entry.path == stored
+    assert entry.is_directory
+    assert entry.row_count == 2
+    assert entry.size_bytes == sum(path.stat().st_size for path in stored.rglob("*") if path.is_file())
+    assert manifest.tables["income_band"].formats["tbl"][0].path == income.name
+
+    original = manifest_path.read_bytes()
+    assert generator.generate() == paths
+    assert manifest_path.read_bytes() == original
+
+
 def test_legacy_tpcds_mixed_conversion_preserves_organized_parquet_metadata(tmp_path):
     from benchbox.core.manifest.io import load_manifest
     from benchbox.core.manifest.models import ManifestV2
@@ -450,19 +491,19 @@ def test_failed_iceberg_layout_removes_only_its_own_work_directory(tmp_path, mon
     assert (sibling / "notes.txt").read_bytes() == b"keep"
 
 
-def test_aggregate_state_finds_native_source_under_a_relocated_output_root(tmp_path):
+def test_aggregate_state_rejects_unmanifested_source_under_a_relocated_output_root(tmp_path, monkeypatch):
     from benchbox.core.write_primitives.benchmark import WritePrimitivesBenchmark
     from benchbox.utils.scale_factor import format_scale_factor
 
+    monkeypatch.chdir(tmp_path)
     source = tmp_path / f"tpch_{format_scale_factor(0.01)}"
     source.mkdir()
     row = "1|2|3|4|5.00|6.00|0.01|0.02|N|O|1996-01-01|1996-01-02|1996-01-03|NONE|AIR|c|"
     (source / "lineitem.tbl").write_text(row + "\n", encoding="utf-8")
     benchmark = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path)
 
-    source_path = benchmark._resolve_aggregate_source_path("lineitem", None, tmp_path, None)
-    assert isinstance(source_path, Path)
-    assert pq.read_table(source_path).column("l_orderkey").to_pylist() == [1]
+    with pytest.raises(RuntimeError, match="Could not locate lineitem"):
+        benchmark._resolve_aggregate_source_path("lineitem", None, tmp_path, None)
 
 
 def test_wrapper_identity_defers_to_the_implementation_before_its_generator():

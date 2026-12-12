@@ -38,6 +38,8 @@ class TPCDSDataGenerator(
     StreamingGenerationMixin,
     FileArtifactMixin,
 ):
+    _legacy_organized_formats = frozenset({"parquet", "delta", "iceberg"})
+
     def __init__(
         self,
         scale_factor: float = 1.0,
@@ -261,24 +263,26 @@ class TPCDSDataGenerator(
         organized_tables = self._tables_with_organization()
         self._ensure_raw_sort_inputs(target_dir, organized_tables)
         raw_table_paths = self._gather_existing_table_files(target_dir, use_compression=False)
-        table_paths = self._apply_data_organization(target_dir, raw_table_paths)
-        if self.should_use_compression():
-            compressed_paths = self._gather_existing_table_files(target_dir, use_compression=True)
-            for table, files in compressed_paths.items():
-                if table not in organized_tables:
-                    table_paths[table] = files
-        self._write_manifest(target_dir, table_paths)
+        lake_rows: dict[Path, int] = {}
+        with self._legacy_organization_dir(target_dir) as organization_dir:
+            table_paths = self._apply_data_organization(organization_dir, raw_table_paths, lake_rows=lake_rows)
+            if self.should_use_compression():
+                compressed_paths = self._gather_existing_table_files(target_dir, use_compression=True)
+                for table, files in compressed_paths.items():
+                    if table not in organized_tables:
+                        table_paths[table] = files
+            self._write_manifest(target_dir, table_paths, lake_rows=lake_rows)
         return table_paths
 
     def _apply_data_organization(
         self,
         target_dir: Path,
         table_paths: dict[str, list[Path]],
+        *,
+        lake_rows: dict[Path, int] | None = None,
     ) -> dict[str, list[Path]]:
-        from benchbox.core.data_organization.sorting import SortedParquetWriter
-
         config = self._data_organization_config
-        writer = SortedParquetWriter(config, schema_registry=self._build_schema_registry())
+        writer = self._organization_writer(lake_rows)
         result = dict(table_paths)
 
         for table_name, source_files in table_paths.items():

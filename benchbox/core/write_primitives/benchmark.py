@@ -5,6 +5,7 @@
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
 import importlib
+import os
 import re
 import time
 from dataclasses import dataclass
@@ -1494,14 +1495,22 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
     def _resolve_aggregate_source_path(
         self, source_table: str, adapter: Any, output_dir: Path, spark: Any
     ) -> Path | list[Path]:
-        from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, read_source_manifest
+        from benchbox.utils.datagen_manifest import read_source_manifest
+        from benchbox.utils.generation_marker import generation_in_progress
         from benchbox.utils.scale_factor import format_scale_factor
 
         scale = self.scale_factor
         scale_label = f"tpch_{format_scale_factor(scale)}"
-        candidate_roots = dict.fromkeys(
-            (
-                Path(self.data_generator.source_dir),
+        source_dir = Path(self.data_generator.source_dir)
+        if generation_in_progress(output_dir):
+            raise RuntimeError(f"Generation is unfinished in {output_dir}")
+
+        run_manifest = read_source_manifest(output_dir)
+        if run_manifest.get("benchmark") == "write_primitives":
+            candidate_roots = (output_dir,)
+        else:
+            candidate_roots = (
+                source_dir,
                 output_dir,
                 output_dir / scale_label,
                 output_dir.parent / scale_label,
@@ -1509,46 +1518,62 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
                 output_dir / "datagen" / scale_label,
                 Path.cwd() / "benchmark_runs" / "datagen" / scale_label,
             )
-        )
-        for root in candidate_roots:
-            manifest = read_source_manifest(root)
-            if manifest or (root / MANIFEST_FILENAME).exists():
-                if manifest.get("benchmark") != "tpch" or manifest.get("scale_factor") != scale:
+
+        for root in dict.fromkeys(candidate_roots):
+            if generation_in_progress(root):
+                continue
+            manifest = run_manifest if root == output_dir else read_source_manifest(root)
+            if manifest.get("scale_factor") != scale:
+                continue
+            if root == output_dir and manifest.get("benchmark") == "write_primitives":
+                fixture_root = source_dir
+                if generation_in_progress(fixture_root):
                     continue
-                paths = self._find_aggregate_manifest_sources(source_table, root, manifest, "parquet")
-                if paths:
-                    return paths[0] if len(paths) == 1 else paths
-                tbl_files = self._find_aggregate_manifest_sources(source_table, root, manifest, "tbl")
+            elif manifest.get("benchmark") == "tpch":
+                fixture_root = root
             else:
-                tbl_files = self._find_aggregate_tbl_sources(source_table, [root])
-            if tbl_files:
+                continue
+            paths = self._find_aggregate_manifest_sources(source_table, root, manifest, fixture_root)
+            if paths:
+                if paths[0].suffix == ".parquet":
+                    return paths[0] if len(paths) == 1 else paths
                 cache_dir = output_dir / "_aggregate_state_sources" / source_table
-                return self._convert_aggregate_tbl_sources(source_table, tbl_files, cache_dir)
+                return self._convert_aggregate_tbl_sources(source_table, paths, cache_dir)
 
         raise RuntimeError(
             f"Could not locate {source_table} TPC-H fixture for scale {scale} "
-            f"under any of {[str(root) for root in candidate_roots]}"
+            f"using a completed dataset manifest under any of {[str(root) for root in candidate_roots]}"
         )
 
     @staticmethod
     def _find_aggregate_manifest_sources(
-        source_table: str, root: Path, manifest: dict[str, Any], source_format: str
+        source_table: str, root: Path, manifest: dict[str, Any], source_dir: Path
     ) -> list[Path]:
-        import pyarrow.parquet as pq
-
+        from benchbox.utils.datagen_manifest import get_table_files
         from benchbox.utils.file_format import detect_data_format
 
         tables = manifest.get("tables")
         table = tables.get(source_table) if isinstance(tables, dict) else None
-        if isinstance(table, dict):
-            formats = table.get("formats")
-            entries = formats.get(source_format) if isinstance(formats, dict) else None
-        else:
+        if isinstance(table, list):
             entries = table
-        if not isinstance(entries, list):
+            source_format = "tbl"
+        elif isinstance(table, dict):
+            formats = table.get("formats")
+            preference = manifest.get("format_preference") or manifest.get("formats") or []
+            if not isinstance(formats, dict) or not isinstance(preference, list):
+                return []
+            if not all(isinstance(fmt, str) for fmt in preference):
+                return []
+            entries = get_table_files(manifest, source_table)
+            source_format = next((fmt for fmt, files in formats.items() if files is entries), None)
+        else:
+            return []
+        if source_format not in {"tbl", "parquet"} or not isinstance(entries, list):
             return []
 
-        resolved_root = root.resolve()
+        manifest_root = root.resolve()
+        source_root = source_dir.resolve()
+        source_prefix = Path(os.path.relpath(source_dir, root))
         paths: dict[Path, None] = {}
         for entry in entries:
             raw_path = entry.get("path") if isinstance(entry, dict) else None
@@ -1558,14 +1583,24 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             matches_format = (
                 path.suffix == ".parquet" if source_format == "parquet" else detect_data_format(path) == "tbl"
             )
-            if path.is_absolute() or ".." in path.parts or not matches_format:
+            if path.is_absolute() or not matches_format:
+                return []
+            if path.is_relative_to(source_prefix):
+                resolved_root = source_root
+                relative_path = path.relative_to(source_prefix)
+            else:
+                resolved_root = manifest_root
+                relative_path = path
+            if ".." in relative_path.parts:
                 return []
             try:
-                resolved = (resolved_root / path).resolve(strict=True)
+                resolved = (resolved_root / relative_path).resolve(strict=True)
             except (OSError, RuntimeError):
                 return []
             if (
                 not resolved.is_relative_to(resolved_root)
+                or detect_data_format(resolved) != source_format
+                or (source_format == "parquet" and resolved.suffix != ".parquet")
                 or re.search(r"[*?{}\[\]\\]", resolved.as_posix())
                 or not resolved.is_file()
                 or resolved in paths
@@ -1576,6 +1611,8 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
                 if type(size_bytes) is not int or resolved.stat().st_size != size_bytes:
                     return []
                 if source_format == "parquet":
+                    import pyarrow.parquet as pq
+
                     row_count = entry.get("row_count")
                     if type(row_count) is not int or pq.read_metadata(resolved).num_rows != row_count:
                         return []
@@ -1612,24 +1649,6 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             )
             staged.replace(target_file)
         return target_file
-
-    @staticmethod
-    def _find_aggregate_tbl_sources(source_table: str, candidate_roots: list[Path]) -> list[Path]:
-        patterns = (
-            f"{source_table}.tbl",
-            f"{source_table}.tbl.[0-9]*",
-            f"{source_table}.tbl.gz",
-            f"{source_table}.tbl.[0-9]*.gz",
-            f"{source_table}.tbl.zst",
-            f"{source_table}.tbl.[0-9]*.zst",
-        )
-        for root in candidate_roots:
-            if not root.exists():
-                continue
-            files = sorted({path for pattern in patterns for path in root.glob(pattern) if path.is_file()})
-            if files:
-                return files
-        return []
 
     @staticmethod
     def _tbl_column_specs(source_table: str) -> list[tuple[str, str]]:

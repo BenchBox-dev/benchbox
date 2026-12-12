@@ -325,6 +325,7 @@ def test_generate_local_with_data_organization(tmp_gen, tmp_path):
     from types import SimpleNamespace
 
     tmp_gen._data_organization_config = SimpleNamespace(
+        output_format="parquet",
         get_sort_columns_for_table=lambda _: [],
         get_partition_columns_for_table=lambda _: [],
         get_cluster_columns_for_table=lambda _: [],

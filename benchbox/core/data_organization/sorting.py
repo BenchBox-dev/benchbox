@@ -163,17 +163,16 @@ class SortedParquetWriter:
         if rows and working_row_bytes > _SOURCE_BATCH_BYTES:
             raise RuntimeError(f"Decoded Parquet row width {working_row_bytes:,} exceeds source batch byte limit")
         retained = rows * (4 if rows < 1 << 32 else 8)
+        indexed_row_bytes = 2 * working_row_bytes + 3 * 8
         batch_rows = min(
             _SOURCE_BATCH_ROWS,
             max(1, _SOURCE_BATCH_BYTES // working_row_bytes),
-            max(1, (self._memory_limit() - retained) // (2 * working_row_bytes)),
+            max(1, (self._memory_limit() - retained) // indexed_row_bytes),
         )
         group_rows = self.config.row_group_size
         if rows and self.config.caps_parquet_row_group_bytes:
             group_rows = min(group_rows, max(1, PARQUET_ROW_GROUP_BYTES // row_bytes))
-        self._check_in_memory_limit(
-            retained + 2 * working_row_bytes * max(min(group_rows, rows), min(batch_rows, rows))
-        )
+        self._check_in_memory_limit(retained + indexed_row_bytes * min(rows, max(group_rows, batch_rows)))
         destinations = self._destination_positions(
             parquet, sort_columns, partition_columns, cluster_columns, clustering_method, widths
         )
@@ -228,10 +227,15 @@ class SortedParquetWriter:
         present = parquet.schema_arrow.names
         rows = parquet.metadata.num_rows
         key_bytes = rows * sum(widths[name] for name in key_names if name in widths)
-        position_bytes = rows * (16 if not cluster_columns else 32)
-        self._check_in_memory_limit(key_bytes + position_bytes)
+        projected_copies = 1
+        workspace_per_row = 16
+        if cluster_columns:
+            projected_copies = 3 if sort_columns or partition_columns else 2
+            workspace_per_row = 48
+        workspace_bytes = rows * workspace_per_row
+        self._check_in_memory_limit(projected_copies * key_bytes + workspace_bytes)
         keys = parquet.read(columns=[name for name in key_names if name in present])
-        self._check_in_memory_limit(keys.nbytes + position_bytes)
+        self._check_in_memory_limit(projected_copies * keys.nbytes + workspace_bytes)
         if not cluster_columns:
             return self._invert(self._sort_order(keys, sort_columns, partition_columns).to_numpy(), rows)
         keyed = keys.append_column(_POSITION_COLUMN, pa.array(np.arange(rows, dtype=np.uint64)))
@@ -345,14 +349,18 @@ class SortedParquetWriter:
                 sink = stack.enter_context(pa.OSFile(str(path), "wb"))
                 writers[start] = stack.enter_context(pa.ipc.new_stream(sink, scatter_schema))
             for batch in batches:
-                positions = batch.column(batch.num_columns - 1).to_numpy()
-                buckets = (positions // group_rows - groups.start) // groups_per_shard
+                buckets = batch.column(batch.num_columns - 1).to_numpy() // group_rows
+                buckets -= groups.start
+                buckets //= groups_per_shard
                 order = np.argsort(buckets, kind="stable")
                 sorted_batch = batch.take(pa.array(order))
-                present, starts = np.unique(buckets[order], return_index=True)
-                for bucket, start, stop in zip(present, starts, (*starts[1:], len(order)), strict=True):
-                    shard = groups.start + int(bucket) * groups_per_shard
-                    writers[shard].write_batch(sorted_batch.slice(int(start), int(stop - start)))
+                start = 0
+                for bucket, shard in enumerate(shards, start=1):
+                    stop = int(buckets.searchsorted(np.uint64(bucket), sorter=order))
+                    if stop > start:
+                        writers[shard].write_batch(sorted_batch.slice(start, stop - start))
+                        start = stop
+                del batch, buckets, order, sorted_batch
         for start, path in paths.items():
             if groups_per_shard == 1:
                 writer.write_table(self._read_group(path).cast(output_schema), row_group_size=group_rows)
