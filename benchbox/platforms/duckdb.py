@@ -1140,6 +1140,12 @@ class DuckDBAdapter(PlatformAdapter):
                 "dry_run": True,
             }
 
+        if query_id == "5_v1" and benchmark_type == "tpchavoc":
+            self.logger.warning(
+                "TPC-Havoc 5_v1 exhausted temporary storage on DuckDB 2.0.1 at SF1. "
+                "Set a safe max_temp_directory_size before running it. See duckdb/duckdb#30056."
+            )
+
         ledger = RequestLedger()
         start_time = mono_time()
 

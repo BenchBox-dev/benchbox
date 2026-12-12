@@ -266,6 +266,19 @@ def _write_exit_markers(log_fh, timeout_result: TimeoutResult, timeout_s: int, m
     return False
 
 
+def _cell_environment(
+    runs_dir: Path, platform: str, benchmark: str, release_gate_runtime_envelopes: bool, log_fh
+) -> dict[str, str]:
+    env = os.environ.copy()
+    env["BENCHBOX_OUTPUT_DIR"] = str(runs_dir)
+    env.pop("BENCHBOX_UAT_DUCKDB_SKIP_5_V1", None)
+    if release_gate_runtime_envelopes and platform == "duckdb" and benchmark == "tpchavoc":
+        env["BENCHBOX_UAT_DUCKDB_SKIP_5_V1"] = "1"
+        log_fh.write("# Skipping 5_v1: DuckDB 2.0.1 exhausted 83 GiB of temporary storage (duckdb/duckdb#30056).\n")
+    log_fh.write(f"# BENCHBOX_OUTPUT_DIR={runs_dir}\n")
+    return env
+
+
 def run_cell(
     platform: str,
     benchmark: str,
@@ -278,6 +291,7 @@ def run_cell(
     log_dir: Path | str | None = None,
     benchmark_runs_dir: Path | str | None = None,
     extra_args=(),
+    release_gate_runtime_envelopes: bool = False,
     local_managed_platform: bool = False,
     official: bool = False,
     streams: int | None = None,
@@ -317,9 +331,7 @@ def run_cell(
 
     with log_path.open("w", encoding="utf-8") as log_fh:
         log_fh.write(f"# {' '.join(argv)}\n")
-        env = os.environ.copy()
-        env["BENCHBOX_OUTPUT_DIR"] = str(runs_dir)
-        log_fh.write(f"# BENCHBOX_OUTPUT_DIR={runs_dir}\n")
+        env = _cell_environment(runs_dir, platform, benchmark, release_gate_runtime_envelopes, log_fh)
         log_fh.flush()
         stderr_start_size = log_path.stat().st_size
         guard = {"memory_limit_bytes": int(memory_limit_gib * 1024**3)} if memory_limit_gib > 0 else {}

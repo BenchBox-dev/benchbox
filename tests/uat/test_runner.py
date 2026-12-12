@@ -120,6 +120,25 @@ def test_run_cell_writes_log_and_returns_result(tmp_path: Path):
     assert str(result_path.parent) in log_text
 
 
+@pytest.mark.parametrize("release_gate", [True, False])
+def test_duckdb_tpchavoc_logs_the_release_exclusion_only_when_applied(tmp_path, release_gate, monkeypatch):
+    monkeypatch.delenv("BENCHBOX_UAT_DUCKDB_SKIP_5_V1", raising=False)
+    completed = TimeoutResult(exit_code=0, timed_out=False, elapsed_s=0.1, stdout=b"", stderr=b"")
+    with patch.object(runner, "run_with_timeout", return_value=completed) as run:
+        result = runner.run_cell(
+            "duckdb",
+            "tpchavoc",
+            1.0,
+            timeout_s=10,
+            log_dir=tmp_path,
+            benchmark_runs_dir=tmp_path,
+            release_gate_runtime_envelopes=release_gate,
+        )
+    assert (run.call_args.kwargs["env"].get("BENCHBOX_UAT_DUCKDB_SKIP_5_V1") == "1") is release_gate
+    log = result.log_path.read_text(encoding="utf-8")
+    assert ("Skipping 5_v1: DuckDB 2.0.1 exhausted 83 GiB" in log) is release_gate
+
+
 def test_run_cell_sets_benchbox_output_dir_for_subprocess(tmp_path: Path):
     result_path = tmp_path / "shared-runs" / "results" / "duckdb_tpch_env.json"
     _write_result_json(result_path)

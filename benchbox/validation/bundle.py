@@ -541,7 +541,6 @@ CANONICAL_LOGICAL_QUERY_IDS: dict[str, frozenset[str]] = {
 
 TPCHAVOC_CANONICAL_VARIANTS = frozenset(f"{query}_v{variant}" for query in range(1, 23) for variant in range(1, 11))
 TPCHAVOC_DOCUMENTED_SKIPS: dict[str, frozenset[str]] = {
-    "duckdb": frozenset(["5_v1"]),
     "sqlite": frozenset(["5_v8"]),
     "starrocks": frozenset(["1_v7", "8_v1"]),
     "datafusion": frozenset(
@@ -1919,6 +1918,7 @@ def _validate_query_coverage(
     vr: ValidationResult,
     *,
     allow_partial_validation: bool = False,
+    release_gate_runtime_envelopes: bool = False,
 ) -> None:
     if allow_partial_validation:
         return
@@ -1946,6 +1946,8 @@ def _validate_query_coverage(
         platform = data.get("platform")
         platform_name = platform.get("name") if isinstance(platform, dict) else None
         documented_skips = _tpchavoc_documented_skips(platform_name)
+        if release_gate_runtime_envelopes and isinstance(platform_name, str) and platform_name.lower() == "duckdb":
+            documented_skips = frozenset({"5_v1"})
         successful = {
             _normalize_coverage_query_id(q.get("id"))
             for q in queries
@@ -3402,6 +3404,7 @@ def _validate_bundle(
     vr: ValidationResult,
     *,
     allow_partial_validation: bool = False,
+    release_gate_runtime_envelopes: bool = False,
     internal_source: bool = False,
     manifest_present: bool = False,
 ) -> None:
@@ -3462,7 +3465,12 @@ def _validate_bundle(
     _warn_empty_result_rows(data, vr)
     _warn_timing_plateau(data, vr)
     _warn_small_scale_floor(data, vr)
-    _validate_query_coverage(data, vr, allow_partial_validation=allow_partial_validation)
+    _validate_query_coverage(
+        data,
+        vr,
+        allow_partial_validation=allow_partial_validation,
+        release_gate_runtime_envelopes=release_gate_runtime_envelopes,
+    )
     _validate_execution_consistency(data, vr, allow_partial_validation=allow_partial_validation)
     _validate_tpchavoc_variant_row_counts(data, vr, allow_partial_validation=allow_partial_validation)
     for message in override_artifact_errors(vr.path):
@@ -3974,6 +3982,7 @@ def validate_bundles(
     require_manifest: bool = False,
     *,
     allow_partial_validation: bool = False,
+    release_gate_runtime_envelopes: bool = False,
     trust_internal_source: bool = False,
     vendor_conditions_declared: bool = False,
 ) -> list[ValidationResult]:
@@ -4010,6 +4019,7 @@ def validate_bundles(
             data,
             vr,
             allow_partial_validation=allow_partial_validation,
+            release_gate_runtime_envelopes=release_gate_runtime_envelopes,
             internal_source=trust_internal_source and _manifest_declares_internal_source(bundle_path),
             manifest_present=vendor_conditions_declared or _manifest_covers_bundle(bundle_path),
         )

@@ -134,6 +134,33 @@ def test_run_validate_writes_rollup_and_computes_counts_without_subprocess(tmp_p
     assert "# benchmark=tpcds: total=1 submittable=0 clean=0 advisory_only=0 validator_clean_rate=n/a" in text
 
 
+@pytest.mark.parametrize(
+    ("platform", "missing", "release_gate", "passes"),
+    [
+        ("DuckDB", "5_v1", True, True),
+        ("DuckDB", "5_v1", False, False),
+        ("DuckDB", "5_v2", True, False),
+        ("SQLite", "5_v1", True, False),
+    ],
+)
+def test_tpchavoc_spill_exception_is_release_only(tmp_path, platform, missing, release_gate, passes):
+    from benchbox.validation.bundle import TPCHAVOC_CANONICAL_VARIANTS
+
+    data = _minimal_bundle(platform=platform, benchmark="tpchavoc")
+    data["queries"] = [
+        {**data["queries"][0], "id": variant, "status": "SUCCESS"}
+        for variant in sorted(TPCHAVOC_CANONICAL_VARIANTS - {missing})
+    ]
+    data["summary"]["queries"] = {"total": 219, "passed": 219, "failed": 0}
+    source = _write_bundle(tmp_path / "result.json", data)
+
+    result = validate._validate_publishable_form(source, release_gate_runtime_envelopes=release_gate)[0]
+    if passes:
+        assert not result.errors
+    else:
+        assert any(missing in error and "canonical queries" in error for error in result.errors)
+
+
 def test_run_validate_all_clean_passes_floor(tmp_path: Path):
     result_path = _write_bundle(tmp_path / "clean.json", _minimal_bundle())
 

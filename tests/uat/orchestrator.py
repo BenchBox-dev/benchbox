@@ -469,6 +469,7 @@ def _run_sweep_phases(
                 result_paths,
                 output_tsv=output_tsv,
                 floor=config.validate.validator_clean_rate_floor,
+                release_gate_runtime_envelopes=config.compatibility.release_gate_runtime_envelopes,
             )
             phase_exit_codes[phase] = vr.exit_code()
             validate_result = vr

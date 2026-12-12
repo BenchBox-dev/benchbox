@@ -820,6 +820,16 @@ class TestDuckDBAdapter:
 
         mock_connection.execute.assert_called_once_with("SET threads TO 1")
 
+    @pytest.mark.parametrize("version", ["2.0.0", "2.0.1"])
+    def test_tpchavoc_spill_warning_does_not_skip_execution(self, version, caplog):
+        adapter = DuckDBAdapter(fetch_mode="rows")
+        connection = Mock()
+        connection.execute.return_value.fetchall.return_value = [(1,)]
+        with patch.object(adapter._duckdb_module, "__version__", version):
+            result = adapter.execute_query(connection, "SELECT 1", "5_v1", benchmark_type="tpchavoc")
+        assert result["status"] == "SUCCESS"
+        assert "max_temp_directory_size" in caplog.text
+
     @patch("benchbox.platforms.duckdb.duckdb")
     def test_execute_query_success(self, mock_duckdb):
         mock_connection = Mock()
