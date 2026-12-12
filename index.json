@@ -37382,7 +37382,10 @@
         "datagen-bb-legacy-only-options-native",
         "datagen-bb-nyctaxi-flightdata-native",
         "datagen-ssb-synthetic-reference-rebaseline",
-        "datagen-bb-ssb-native-options"
+        "datagen-bb-ssb-native-options",
+        "native-query-draws-integration",
+        "native-datagen-multipart-output-20261212",
+        "dataframe-loads-native-parquet-decimal-20261212"
       ],
       "priority": "low",
       "status": "open",
