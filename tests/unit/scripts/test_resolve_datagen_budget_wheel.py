@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import io
-import json
 from pathlib import Path
 
 import pytest
@@ -10,12 +8,19 @@ from _project.scripts import resolve_datagen_budget_wheel as resolver
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
-LINUX_DIGEST = "b" * 64
+LINUX_DIGEST = "6596e8b5ea9317ad99216b6f9d8ac78a86392e4aefc89fabcb42591212359580"
 
 
-def write_project(root: Path, *, locked_version: str = "9.8.7", linux_wheel: bool = True) -> None:
+def write_project(
+    root: Path,
+    *,
+    pinned: str = "0.4.3",
+    locked_version: str = "0.4.3",
+    linux_wheel: bool = True,
+    digest: str = LINUX_DIGEST,
+) -> None:
     (root / "pyproject.toml").write_text(
-        "[project]\ndependencies = [\"benchbox-datagen==9.8.7; sys_platform == 'linux'\"]\n", encoding="utf-8"
+        f"[project]\ndependencies = [\"benchbox-datagen=={pinned}; sys_platform == 'linux'\"]\n", encoding="utf-8"
     )
     wheels = [
         f'{{ url = "https://files.pythonhosted.org/benchbox_datagen-{locked_version}-cp311-abi3-macosx_11_0_arm64.whl", '
@@ -24,7 +29,7 @@ def write_project(root: Path, *, locked_version: str = "9.8.7", linux_wheel: boo
     if linux_wheel:
         wheels.append(
             f'{{ url = "https://files.pythonhosted.org/benchbox_datagen-{locked_version}-cp311-abi3-manylinux_2_28_x86_64.whl", '
-            f'hash = "sha256:{LINUX_DIGEST}" }}'
+            f'hash = "sha256:{digest}" }}'
         )
     (root / "uv.lock").write_text(
         '[[package]]\nname = "benchbox-datagen"\n'
@@ -37,7 +42,24 @@ def write_project(root: Path, *, locked_version: str = "9.8.7", linux_wheel: boo
 @pytest.mark.parametrize("requested", ["", "project"])
 def test_default_follows_project_pin_and_picks_runner_wheel(tmp_path: Path, requested: str) -> None:
     write_project(tmp_path)
-    assert resolver.select_release(tmp_path, requested) == ("9.8.7", LINUX_DIGEST, "", "uv.lock")
+    assert resolver.select_release(tmp_path, requested) == (
+        "0.4.3",
+        LINUX_DIGEST,
+        "78393b5a12a9f5f578832ac09b3ddade28ede5a7",
+        "uv.lock",
+    )
+
+
+def test_unknown_release_cannot_supply_a_mutable_harness(tmp_path: Path) -> None:
+    write_project(tmp_path, pinned="9.8.7", locked_version="9.8.7")
+    with pytest.raises(ValueError, match="no verified harness"):
+        resolver.select_release(tmp_path, "project")
+
+
+def test_release_must_match_the_lock_digest(tmp_path: Path) -> None:
+    write_project(tmp_path, digest="c" * 64)
+    with pytest.raises(ValueError, match="lock digest conflicts"):
+        resolver.select_release(tmp_path, "project")
 
 
 def test_historical_dispatch_does_not_borrow_current_lock_hash(tmp_path: Path) -> None:
@@ -62,9 +84,7 @@ def test_default_rejects_lock_without_runner_wheel(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("published_digest", [None, "c" * 64, LINUX_DIGEST])
-def test_pypi_must_publish_the_exact_locked_wheel(
-    monkeypatch: pytest.MonkeyPatch, published_digest: str | None
-) -> None:
+def test_pypi_must_publish_the_exact_locked_wheel(published_digest: str | None) -> None:
     filename = "benchbox_datagen-9.8.7-cp311-abi3-manylinux_2_28_x86_64.whl"
     url = f"https://files.pythonhosted.org/packages/{filename}"
     files = (
@@ -72,11 +92,8 @@ def test_pypi_must_publish_the_exact_locked_wheel(
         if published_digest is None
         else [{"filename": filename, "url": url, "digests": {"sha256": published_digest}, "yanked": False}]
     )
-    payload = json.dumps({"urls": files}).encode()
-
-    monkeypatch.setattr(resolver, "urlopen", lambda *_args, **_kwargs: io.BytesIO(payload))
     if published_digest == LINUX_DIGEST:
-        assert resolver.verify_pypi_wheel("9.8.7", LINUX_DIGEST) == url
+        assert resolver.verify_pypi_wheel("9.8.7", LINUX_DIGEST, files) == url
     else:
         with pytest.raises(ValueError, match="missing or conflicts with its pinned digest"):
-            resolver.verify_pypi_wheel("9.8.7", LINUX_DIGEST)
+            resolver.verify_pypi_wheel("9.8.7", LINUX_DIGEST, files)
