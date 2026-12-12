@@ -4,7 +4,7 @@
     "Validate references, native hash and query evidence for each distinct affected local cell. Reconcile one for one, including excluded cloud/real inputs with reason.",
     "Confirm history and native runs share appropriate deployed cohorts with provenance retained. Distinct decimal vs float types remain distinct."
   ],
-  "context": "Supersedes split cohorts and retired mirror. Decisions: 12/01 SSB once after switch; lock quiet Mac load <3 recorded, hosted Linux and strict memory. 12/07 local reviewed publication only, no cloud or input replacement. 12/10 develop authority. Earlier evidence: a29cd92dd5d187aea7033727376fc21d8970243b",
+  "context": "Supersedes split cohorts and retired mirror. Decisions: 12/01 SSB once after switch; lock quiet Mac load <3 recorded, hosted Linux and strict memory. 12/07 local reviewed publication only, no cloud or input replacement. 12/10 develop authority. Earlier evidence: a29cd92dd5d187aea7033727376fc21d8970243b\n\nCoordinate with native-layout-publication-reconciliation. Receipt depends on all results; independently verified eligible synthetic cells may be published before aggregate closure.",
   "description": "Reconcile eligible SSB and synthetic cells individually after their respective switches. Do not hold independent replays for unrelated options. Publish verified eligible local results add-only to develop with producer manifests, anonymization, companion files, validation and metadata review. No mirror (#5004), no cloud runs/spend, no historical deletion or synthetic substitution for real inputs. Preserve generator provenance, not generator-only cohorts (ADR 4). Check deployed Explorer/export.",
   "sessions": [
     {
@@ -77,6 +77,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "f68426fa3c58413bbc9d6baf70169d7c",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-12T13:42:33Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f9453fd786594827932d95f029bc6225",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
