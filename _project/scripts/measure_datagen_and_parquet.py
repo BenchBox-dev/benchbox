@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from benchbox.utils.clock import elapsed_seconds, mono_time
-from benchbox.utils.datagen_backend import manifest_backend_name, resolve_bound_backend
+from benchbox.utils.datagen_backend import backend_omits_dbgen_version, manifest_backend_name, resolve_bound_backend
 from benchbox.utils.datagen_manifest import get_table_files
 from benchbox.utils.native_datagen import bind_datagen_backend
 from benchbox.utils.process_group import kill_process_group
@@ -278,10 +278,13 @@ def _run_worker(
 
         manifest_path = data_dir / "_datagen_manifest.json"
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        files = _table_sizes(data_dir, manifest, set(get_table_schemas_from_benchmark(instance)))
-        total_bytes = sum(files.values())
         generator = getattr(target, "data_generator", target)
         backend = manifest.get("generator_backend") or manifest_backend_name(resolve_bound_backend(generator).name)
+        expected = set(get_table_schemas_from_benchmark(instance))
+        if bench == "tpcds" and backend_omits_dbgen_version(backend):
+            expected.discard("dbgen_version")
+        files = _table_sizes(data_dir, manifest, expected)
+        total_bytes = sum(files.values())
         if datagen_backend is not None and backend != datagen_backend:
             raise RuntimeError(f"Expected {datagen_backend} generation for {bench}, got {backend}")
         print(
@@ -416,9 +419,11 @@ def run_step(
     ) as proc:
         try:
             stdout, stderr = proc.communicate(timeout=timeout_s)
-        except subprocess.TimeoutExpired:
+        except BaseException as exc:
             kill_process_group(proc)
             proc.communicate()
+            if not isinstance(exc, subprocess.TimeoutExpired):
+                raise
             return {"status": "capped_timeout", "timeout_s": timeout_s, "wall_s": round(elapsed_seconds(t0), 2)}
     dt = elapsed_seconds(t0)
     payload: dict[str, Any] = {
