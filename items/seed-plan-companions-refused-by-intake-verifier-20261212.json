@@ -3,6 +3,7 @@
     "Run-2 power plans have distinct keys and verify",
     "Varying per-iteration plans are fixed at the source and verify"
   ],
+  "context": "PR #5031. All 22 official DuckDB power queries were duplicated across runs 1 and 2, sharing stream 0, iteration 1 and measurement type; neither refresh functions nor Q15 variants account for the duplicates. Polars top-k optimized explain prints volatile dynamic_pred UUIDs; #3887 (d1a724dec7) introduced preserving only the latest body and prior fingerprints, and #4793 (e2bd89bcf4) introduced the intake refusal. Neither #4937 nor #4860 introduced the lossy representation. Rebuilt companions from recorded primary rows and replayed plan bodies passed check_plans for DuckDB (44 keys) and both Polars scales (22 each), injecting different predicate UUIDs across iterations in the replay. DataFusion, SSB and Trino companions from #5027 had no fingerprint variation; any platform can trigger the general refusal if it emits different fingerprints in one execution group.",
   "description": "Seed PR #5027 failed intake on three plans companions. (1) TPC-H DuckDB SF1 official: power stream 0 executes twice (run 1 and run 2) but the plans key Q<n>#0:power carries no run, so one entry maps to two primary executions. (2) polars-df: plans companion records fingerprint_varied/fingerprint_variants whose earlier fingerprints have no bodies; the verifier refuses them.",
   "sessions": [
     {
@@ -20,6 +21,14 @@
       "generation": "d6c83abbf0b940a7b4d719a4e8587989",
       "op": "take",
       "op_id": "94bcb2c669684595bda3d14cd9655613",
+      "session_id": "366a4f120f0d4a1eb90672097286efc3"
+    },
+    {
+      "actor": "SeedPlanCompanions",
+      "at": "2026-12-12T13:46:09Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "eaa3a2bb8b6043f98655089e6bd0573f",
       "session_id": "366a4f120f0d4a1eb90672097286efc3"
     }
   ]
