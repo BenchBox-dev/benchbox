@@ -63,6 +63,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       version: ${{ steps.resolve.outputs.version }}
+      python_version: ${{ steps.python.outputs.python-version }}
       tag_commit: ${{ steps.resolve.outputs.tag_commit }}
       wheel_sha256: ${{ steps.resolve.outputs.wheel_sha256 }}
       wheel_url: ${{ steps.resolve.outputs.wheel_url }}
@@ -74,6 +75,11 @@ jobs:
           persist-credentials: false
       - name: Install uv
         uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+      - name: Select the measurement interpreter
+        id: python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.11'
       - name: Check the project lock without updating it
         if: ${{ inputs.library_version == '' || inputs.library_version == 'project' }}
         run: uv lock --check
@@ -81,7 +87,7 @@ jobs:
         id: resolve
         env:
           VERSION_CHOICE: ${{ inputs.library_version }}
-        run: uv run --no-project --python 3.11 --with packaging==26.3 -- python _project/scripts/resolve_datagen_budget_wheel.py "$VERSION_CHOICE"
+        run: uv run --no-project --python "$(command -v python)" --with packaging==26.3 -- python _project/scripts/resolve_datagen_budget_wheel.py "$VERSION_CHOICE"
 
   wheel:
     name: Released wheel budgets
@@ -119,12 +125,12 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
-          python-version: '3.11'
+          python-version: ${{ needs.wheel-plan.outputs.python_version }}
       - name: Install uv
         uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
       - name: Install the hash-pinned released wheel
         run: |
-          uv venv --python 3.11 "$RUNNER_TEMP/venv"
+          uv venv --python "$(command -v python)" "$RUNNER_TEMP/venv"
           printf 'benchbox-datagen @ %s --hash=sha256:%s\n' "$WHEEL_URL" "$WHEEL_SHA256" > "$RUNNER_TEMP/wheel.txt"
           uv pip install --no-config --python "$RUNNER_TEMP/venv/bin/python" \
             --default-index https://pypi.org/simple --only-binary :all: --require-hashes -r "$RUNNER_TEMP/wheel.txt"
@@ -204,13 +210,11 @@ jobs:
         env:
           OPTION_GROUPS: ${{ inputs.option_groups }}
         run: |
-          for g in $OPTION_GROUPS; do
-            case "$g" in
-              nyctaxi|flightdata|tpch_skew|vector_search|tsbs_devops) ;;
-              *) echo "unknown option group: $g" >&2; exit 2 ;;
-            esac
-          done
-          echo "groups=$(jq -cn --arg g "$OPTION_GROUPS" '$g | split(" ") | map(select(length > 0))')" >> "$GITHUB_OUTPUT"
+          groups=$(jq -cn --arg g "$OPTION_GROUPS" '
+            ["nyctaxi","flightdata","tpch_skew","vector_search","tsbs_devops"] as $allowed
+            | [$g | scan("\\S+") | . as $name
+              | if $allowed | index($name) then $name else error("unknown option group: " + $name) end]')
+          echo "groups=$groups" >> "$GITHUB_OUTPUT"
 
   options:
     name: Released wheel option budgets (${{ matrix.group }})
@@ -239,12 +243,12 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
-          python-version: '3.11'
+          python-version: ${{ needs.wheel-plan.outputs.python_version }}
       - name: Install uv
         uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
       - name: Install the hash-pinned released wheel
         run: |
-          uv venv --python 3.11 "$RUNNER_TEMP/venv"
+          uv venv --python "$(command -v python)" "$RUNNER_TEMP/venv"
           printf 'benchbox-datagen @ %s --hash=sha256:%s\n' "$WHEEL_URL" "$WHEEL_SHA256" > "$RUNNER_TEMP/wheel.txt"
           uv pip install --no-config --python "$RUNNER_TEMP/venv/bin/python" \
             --default-index https://pypi.org/simple --only-binary :all: --require-hashes -r "$RUNNER_TEMP/wheel.txt"
