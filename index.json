@@ -19402,7 +19402,8 @@
     },
     "tpcdi-platforms-1": {
       "accepted_members": {
-        "tpcdi-19-platform-datafusion-20261120": "725fa72ac820da0a2d6add3dfa8ef11b23110d3f"
+        "tpcdi-19-platform-datafusion-20261120": "725fa72ac820da0a2d6add3dfa8ef11b23110d3f",
+        "tpcdi-20-platform-clickhouse-local-20261120": "4020d2c6844143cd35c778108ad6122c63cae356"
       },
       "batch_schema": 2,
       "delivery_boundary": "final-pr",
@@ -19476,10 +19477,26 @@
           ],
           "integration_head": "7ea676a673c584b77517964e512912fa947f12a4",
           "integration_seq": 7
+        },
+        "tpcdi-20-platform-clickhouse-local-20261120": {
+          "accepted_head": "4020d2c6844143cd35c778108ad6122c63cae356",
+          "changed_files": [
+            "benchbox/platforms/clickhouse/client.py",
+            "benchbox/platforms/clickhouse_local.py",
+            "benchbox/platforms/clickhouse_local_tpcdi.py",
+            "benchbox/sql_compat/rules/query_adapter/clickhouse_local_tpcdi_rewrites.py",
+            "changelog.d/tpcdi-clickhouse-local.json",
+            "tests/unit/platforms/test_clickhouse_local_tpcdi.py",
+            "tests/unit/sql_compat/golden_corpus/area_tpcdi_clickhouse_local.py",
+            "tests/unit/sql_compat/golden_corpus/frozen/area_tpcdi_clickhouse_local.json",
+            "tests/unit/sql_compat/golden_corpus/recorded/area_tpcdi_clickhouse_local.json"
+          ],
+          "integration_head": "11ebe500aa92b69e46af8aee8a8fea4c3ea108d3",
+          "integration_seq": 12
         }
       },
       "integration_branch": "feat/tpcdi-platforms-1",
-      "integration_head": "6c29cd89529ae65c7a262a2403c664794baa4d11",
+      "integration_head": "11ebe500aa92b69e46af8aee8a8fea4c3ea108d3",
       "integration_log": [
         {
           "at": "2026-12-05T19:29:26Z",
@@ -21422,6 +21439,15 @@
             "tpcdi-19-platform-datafusion-20261120"
           ],
           "seq": 11
+        },
+        {
+          "at": "2026-12-12T05:32:33Z",
+          "head": "11ebe500aa92b69e46af8aee8a8fea4c3ea108d3",
+          "kind": "prepare",
+          "member": "tpcdi-20-platform-clickhouse-local-20261120",
+          "op_id": "aa963faa34f747be9b43966005cccd6a",
+          "previous_head": "6c29cd89529ae65c7a262a2403c664794baa4d11",
+          "seq": 12
         }
       ],
       "integration_worktree": "/Users/joe/Developer/worktrees/BenchBox.wt-tpcdi-platforms-1",
@@ -64970,19 +64996,14 @@
       "title": "TPC-DI step 33: DataFusion: ETL, visibility and full audit"
     },
     "tpcdi-20-platform-clickhouse-local-20261120": {
-      "claim": {
-        "expires_at": "2026-12-13T04:55:51Z",
-        "generation": "13345a0da3c34211b69e957fcce03eeb",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203"
-      },
+      "claim": null,
       "needs": [
         "tpcdi-32-core-docs-and-adr-20261120",
         "sqlglot-fork-tpcdi-clickhouse-and-postgres-rewrites-20261205",
         "tpcdi-19-platform-datafusion-20261120"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "open",
       "title": "TPC-DI step 34: ClickHouse Local: ETL, visibility and full audit"
     },
     "tpcdi-21-platform-postgresql-20261120": {
