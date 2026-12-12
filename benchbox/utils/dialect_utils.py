@@ -1141,6 +1141,22 @@ def is_create_table(ddl: str) -> bool:
     return body.lstrip().upper().startswith("CREATE TABLE")
 
 
+def clickhouse_attached_settings(statement: str) -> dict[str, str] | None:
+    from benchbox._vendor import sqlglot
+    from benchbox._vendor.sqlglot import exp
+
+    node = sqlglot.parse_one(statement, read="clickhouse")
+    if not isinstance(node, exp.Query):
+        return None
+    while isinstance(node, exp.SetOperation) and not node.args.get("settings"):
+        node = node.expression
+    return {
+        item.this.name: item.expression.name
+        for item in node.args.get("settings") or ()
+        if isinstance(item, exp.EQ) and isinstance(item.expression, exp.Literal)
+    }
+
+
 def is_unfiltered_update_or_delete(sql: str, dialect: str) -> bool:
     from benchbox._vendor import sqlglot
     from benchbox._vendor.sqlglot import exp

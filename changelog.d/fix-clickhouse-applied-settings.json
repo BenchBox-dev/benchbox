@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "ClickHouse reports a failure when it cannot apply requested settings. Failed queries no longer count their settings as applied tuning. Untuned runs leave predicate optimization to ClickHouse."
+    }
+  ]
+}

@@ -575,6 +575,14 @@ class RecordingConnection(_RecordingProxy):
     def execute(self, statement: Any, *args: Any, **kwargs: Any) -> Any:
         return self._run(self._conn.execute, statement, args, kwargs)
 
+    def execute_setting(self, statement: str, name: str) -> None:
+        try:
+            self._conn.execute(statement)
+        except Exception as exc:
+            self._ledger.record(f"SET {name}", self._phase, status=STATEMENT_FAILED, error=type(exc).__name__)
+            raise
+        self._ledger.record(statement, self._phase)
+
     def cursor(self, *args: Any, **kwargs: Any) -> Any:
         return _RecordingCursor(
             self._conn.cursor(*args, **kwargs),

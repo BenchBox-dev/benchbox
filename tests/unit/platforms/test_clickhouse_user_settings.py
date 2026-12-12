@@ -6,6 +6,7 @@ from unittest.mock import Mock, patch
 import pytest
 
 from benchbox.cli.config import ConfigManager
+from benchbox.core.exceptions import ConfigurationError
 from benchbox.core.tuning.applied_ledger import EXECUTED, HARNESS_DEFAULT, SESSION_CONFIG_MECHANISM, AppliedTuningLedger
 from benchbox.core.tuning.interface import PlatformOptimizationConfiguration, UnifiedTuningConfiguration
 from benchbox.platforms.clickhouse import ClickHouseAdapter
@@ -165,6 +166,7 @@ def test_harness_runs_tpch_q21_at_vendor_defaults():
 
     assert "join_algorithm" not in statement
     assert _query_entries(adapter) == []
+    assert adapter._applied_tuning_ledger.applied_ledger_hash() is None
 
 
 @pytest.mark.usefixtures("tpch_q21_requirement")
@@ -215,3 +217,156 @@ def test_legacy_join_example_validates_and_reproduces_the_previous_join_settings
     tpchavoc = _run_query(local, "tpchavoc", "5_v8")
     assert "join_algorithm = 'grace_hash'" in tpchavoc
     assert "grace_hash_join_initial_buckets = 8" in tpchavoc
+
+
+def _run_result(adapter: ClickHouseAdapter, connection: Mock, sql: str, query_id: str = "7") -> dict:
+    return adapter.execute_query(connection, sql, query_id, benchmark_type="datavault", validate_row_count=False)
+
+
+_Q7_SETTINGS = {"datavault": {"7": {"query_plan_optimize_join_order_limit": 0}}}
+
+
+def test_rejected_user_session_setting_fails_configuration():
+    adapter = _adapter("server", _config(clickhouse_settings={"max_threads": 2, "join_algorithm": "secret-value"}))
+    raw = Mock()
+
+    def execute(statement, *args, **kwargs):
+        if statement.startswith("SET join_algorithm"):
+            raise RuntimeError("unknown value secret-value")
+        return []
+
+    raw.execute.side_effect = execute
+
+    with pytest.raises(ConfigurationError) as caught:
+        adapter.configure_for_benchmark(adapter._session_recording_connection(raw), "tpch")
+
+    assert "join_algorithm" in str(caught.value)
+    assert "secret-value" not in str(caught.value)
+    assert "SET join_algorithm = 'secret-value'" not in _executed_tuning(adapter)
+    failed = [entry for entry in adapter._applied_tuning_ledger.statements if entry.status == "failed"]
+    assert len(failed) == 1
+    assert "secret-value" not in str(failed[0].to_dict())
+
+
+def test_rejected_harness_default_tuning_setting_stays_a_warning(caplog):
+    adapter = _adapter("server", _config())
+    raw = Mock()
+
+    def execute(statement, *args, **kwargs):
+        if statement.startswith("SET optimize_aggregation_in_order"):
+            raise RuntimeError("unknown setting")
+        return []
+
+    raw.execute.side_effect = execute
+
+    adapter.configure_for_benchmark(adapter._session_recording_connection(raw), "tpch")
+    assert "Failed to set optimize_aggregation_in_order" in caplog.text
+
+
+@pytest.mark.parametrize("mode", ["server", "local"])
+def test_predicate_expression_setting_is_not_forced_but_can_be_tuned(mode):
+    baseline = _adapter(mode, _config(), tuning_enabled=False)
+    assert not any("enable_optimize_predicate_expression" in s for s in _configure(baseline))
+
+    tuned = _adapter(mode, _config(clickhouse_settings={"enable_optimize_predicate_expression": 0}))
+
+    assert "SET enable_optimize_predicate_expression = 0" in _configure(tuned)
+
+
+@pytest.mark.parametrize("sql", ["(SELECT 1)", "SELECT 1; (SELECT 2)", "CREATE TABLE t (a Int8) ENGINE = Memory"])
+def test_query_settings_that_cannot_be_attached_fail_without_executing_or_recording(sql):
+    adapter = _adapter("server", _config(clickhouse_query_settings=_Q7_SETTINGS))
+    connection = Mock()
+
+    result = _run_result(adapter, connection, sql)
+
+    assert result["status"] == "FAILED"
+    assert "query_plan_optimize_join_order_limit" in result["error"]
+    connection.execute.assert_not_called()
+    assert [entry.status for entry in _query_entries(adapter)] == ["failed"]
+    assert adapter._applied_tuning_ledger.applied_ledger_hash() is None
+    assert adapter._applied_tuning_ledger.tuning_statements == []
+
+
+def test_untargeted_unsupported_shape_still_runs():
+    adapter = _adapter("server", _config(clickhouse_query_settings=_Q7_SETTINGS))
+    connection = Mock()
+    connection.execute.return_value = [(1,)]
+
+    assert _run_result(adapter, connection, "(SELECT 1)", "8")["status"] == "SUCCESS"
+
+
+def test_rewrite_failure_does_not_change_applied_hash():
+    adapter = _adapter("server", _config(clickhouse_query_settings=_Q7_SETTINGS))
+    with patch(
+        "benchbox.platforms.clickhouse.workload.rewrite_query_for_clickhouse", side_effect=ValueError("private")
+    ):
+        result = _run_result(adapter, Mock(), "SELECT 1")
+    assert result["status"] == "FAILED"
+    assert "private" not in result["error"]
+    assert adapter._applied_tuning_ledger.applied_ledger_hash() is None
+
+
+def test_rejected_explicit_thread_limit_fails_configuration():
+    adapter = _adapter("server", _config(), tuning_enabled=False)
+    adapter.platform_config["max_threads"] = adapter.max_threads = 2
+    raw = Mock()
+
+    def execute(sql):
+        if sql.startswith("SET max_threads"):
+            raise RuntimeError("denied")
+        return []
+
+    raw.execute.side_effect = execute
+    with pytest.raises(ConfigurationError, match="max_threads"):
+        adapter.configure_for_benchmark(raw, "tpch")
+
+
+def test_rejected_query_is_recorded_as_failed_not_applied():
+    adapter = _adapter("server", _config(clickhouse_query_settings=_Q7_SETTINGS))
+    connection = Mock()
+    connection.execute.side_effect = RuntimeError("unknown setting")
+
+    result = _run_result(adapter, connection, "SELECT 1")
+
+    assert result["status"] == "FAILED"
+    assert [entry.status for entry in _query_entries(adapter)] == ["failed"]
+    assert adapter._applied_tuning_ledger.applied_ledger_hash() is None
+    assert adapter._applied_tuning_ledger.tuning_statements == []
+
+
+def test_multi_statement_records_settings_only_after_every_statement_succeeds():
+    adapter = _adapter("server", _config(clickhouse_query_settings=_Q7_SETTINGS))
+    failing = Mock()
+    failing.execute.side_effect = [[(1,)], RuntimeError("boom")]
+
+    assert _run_result(adapter, failing, "SELECT 1; SELECT 2")["status"] == "FAILED"
+    assert [entry.status for entry in _query_entries(adapter)] == ["failed"]
+    assert adapter._applied_tuning_ledger.applied_ledger_hash() is None
+
+    passing = Mock()
+    passing.execute.return_value = [(1,)]
+
+    assert _run_result(adapter, passing, "SELECT 1; SELECT 2")["status"] == "SUCCESS"
+    assert all("query_plan_optimize_join_order_limit = 0" in c.args[0] for c in passing.execute.call_args_list[:2])
+    assert [entry.status for entry in _query_entries(adapter)] == ["failed", EXECUTED]
+
+
+def test_arrow_execution_records_settings_only_after_success():
+    import pyarrow as pa
+
+    adapter = _adapter("local", _config(clickhouse_query_settings=_Q7_SETTINGS))
+    adapter.fetch_mode = "arrow"
+    failing = Mock()
+    failing.execute_arrow.side_effect = RuntimeError("boom")
+
+    assert _run_result(adapter, failing, "SELECT 1")["status"] == "FAILED"
+    assert [entry.status for entry in _query_entries(adapter)] == ["failed"]
+    assert adapter._applied_tuning_ledger.applied_ledger_hash() is None
+
+    passing = Mock()
+    passing.execute_arrow.return_value = pa.table({"a": [1]})
+
+    assert _run_result(adapter, passing, "SELECT 1")["status"] == "SUCCESS"
+    assert "query_plan_optimize_join_order_limit = 0" in passing.execute_arrow.call_args.args[0]
+    assert [entry.status for entry in _query_entries(adapter)] == ["failed", EXECUTED]

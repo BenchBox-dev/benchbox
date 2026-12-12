@@ -268,15 +268,15 @@ class TestClickHouseAdapter:
 
         adapter.configure_for_benchmark(connection, "olap")
 
-        assert mock_client.execute.call_count == 10
         executed_sql = " ".join(call[0][0] for call in mock_client.execute.call_args_list)
+        assert "enable_optimize_predicate_expression" not in executed_sql
         assert "grace_hash" not in executed_sql
         assert "optimize_aggregation_in_order" not in executed_sql
         assert "join_use_nulls" in executed_sql
 
         mock_client.reset_mock()
         adapter.configure_for_benchmark(connection, "read_primitives")
-        assert mock_client.execute.call_count == 10
+        assert not any("optimize_aggregation_in_order" in call.args[0] for call in mock_client.execute.call_args_list)
 
     @patch("benchbox.platforms.clickhouse.setup.ClickHouseClient")
     def test_configure_for_benchmark_tuning_enabled_applies_olap_pack(self, mock_client_class):
@@ -299,7 +299,7 @@ class TestClickHouseAdapter:
 
         mock_client.reset_mock()
         adapter.configure_for_benchmark(connection, "read_primitives")
-        assert mock_client.execute.call_count == 10
+        assert not any("optimize_aggregation_in_order" in call.args[0] for call in mock_client.execute.call_args_list)
 
     @patch("benchbox.platforms.clickhouse.setup.ClickHouseClient")
     def test_configure_for_benchmark_join_memory_uses_50_pct_multiplier(self, mock_client_class):
