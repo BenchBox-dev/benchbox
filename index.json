@@ -31701,6 +31701,15 @@
       "status": "done",
       "title": "Fix ClickHouse JOIN memory limit - restore max_bytes_in_join to 50% and verify grace_hash"
     },
+    "clickhouse-legacy-join-settings-effect-26-8-20261212": {
+      "claim": null,
+      "needs": [
+        "measurement-uat-cells-fail-on-cell-failure-20261212"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Measure the legacy ClickHouse join settings on 26.8 and chDB 4.5 for the tuning page"
+    },
     "clickhouse-local-qualification-result-description-20261205": {
       "claim": null,
       "needs": [],
