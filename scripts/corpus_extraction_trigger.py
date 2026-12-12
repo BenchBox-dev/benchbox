@@ -9,10 +9,14 @@ import statistics
 import subprocess
 import sys
 import time
+from collections import Counter
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from ci_units import UNITS
 
 DATA_PATH_PREFIX = "results-data/"
 CI_WORKFLOW_FILE = "ci.yml"
@@ -27,6 +31,8 @@ CI_WINDOW_MONTHS = 3
 PR_LIMIT = 1000
 GH_ATTEMPTS = 3
 GH_RETRY_SECONDS = 20
+
+Delay = tuple[date, float | None | Literal["not_collected"]]
 
 
 @dataclass
@@ -99,31 +105,70 @@ def tree_size_bytes(root: Path) -> int:
 def results_data_signal(size_bytes: int) -> Signal:
     return Signal(
         name="results_data_size",
-        threshold=f"results-data/ larger than {RESULTS_DATA_LIMIT_BYTES // 1_000_000} MB (du -sb) on develop",
+        threshold=f"results-data/ larger than {RESULTS_DATA_LIMIT_BYTES // 1_000_000} MB on develop",
         held=size_bytes > RESULTS_DATA_LIMIT_BYTES,
         detail={"bytes": size_bytes, "mb": round(size_bytes / 1_000_000, 2)},
     )
 
 
-def ci_run_seconds(run: dict[str, Any]) -> float:
-    return (parse_time(run["updated_at"]) - parse_time(run["created_at"])).total_seconds()
+def required_ci_seconds(run: dict[str, Any], jobs: list[dict[str, Any]], merged_at: datetime) -> float | None:
+    completed = {
+        job["name"]: parse_time(job["completed_at"])
+        for job in jobs
+        if job["name"] in UNITS
+        and job["head_sha"] == run["head_sha"]
+        and job["conclusion"] == "success"
+        and job["completed_at"]
+    }
+    if len(completed) != len(UNITS):
+        return None
+    created_at = parse_time(run["created_at"])
+    if min(completed.values()) < created_at or max(completed.values()) > merged_at:
+        return None
+    return (max(completed.values()) - created_at).total_seconds()
 
 
-def first_run_by_sha(runs: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
-    first: dict[str, dict[str, Any]] = {}
-    for run in runs:
-        known = first.get(run["head_sha"])
-        if known is None or parse_time(run["created_at"]) < parse_time(known["created_at"]):
-            first[run["head_sha"]] = run
-    return first
+def initial_ci_seconds(repo: str, head: str, merged_at: datetime) -> float | None:
+    endpoint = f"repos/{repo}/actions/workflows/{CI_WORKFLOW_FILE}/runs?event=pull_request&head_sha={head}&per_page=100"
+    runs = gh_lines("api", "--paginate", endpoint, "--jq", ".workflow_runs[] | {id, head_sha, created_at}")
+    matching = (run for run in runs if run["head_sha"] == head and parse_time(run["created_at"]) <= merged_at)
+    initial = min(matching, key=lambda run: (parse_time(run["created_at"]), run["id"]), default=None)
+    if initial is None:
+        return None
+    jobs = gh_lines(
+        "api",
+        "--paginate",
+        f"repos/{repo}/actions/runs/{initial['id']}/attempts/1/jobs?per_page=100",
+        "--jq",
+        ".jobs[] | {name, head_sha, conclusion, completed_at}",
+    )
+    return required_ci_seconds(initial, jobs, merged_at)
 
 
-def code_pr_delays(merged_prs: list[dict[str, Any]], runs: list[dict[str, Any]]) -> list[tuple[date, float]]:
-    first = first_run_by_sha(runs)
+def delay_group(data_merges: dict[date, int], week: date) -> str | None:
+    merges = data_merges.get(week, 0)
+    if merges >= BUSY_WEEK_MIN_DATA_MERGES:
+        return "busy"
+    return "quiet" if merges == 0 else None
+
+
+def code_pr_delays(repo: str, merged_prs: list[dict[str, Any]], months: list[date], today: date) -> list[Delay]:
+    data_merges = weekly_data_merges(merged_prs)
+    candidates: list[tuple[date, datetime, str]] = []
+    counts: Counter[tuple[date, str]] = Counter()
+    for pr in merged_prs:
+        merged_at = parse_time(pr["mergedAt"])
+        week = week_start(merged_at.date())
+        if month_start(week) not in months or week + timedelta(days=7) > today:
+            continue
+        group = delay_group(data_merges, week)
+        if not touches_data(pr) and group is not None:
+            candidates.append((week, merged_at, pr["headRefOid"]))
+            counts[month_start(week), group] += 1
+    comparable = {month for month in months if min(counts[month, "busy"], counts[month, "quiet"]) >= MIN_PRS_PER_GROUP}
     return [
-        (week_start(parse_time(pr["mergedAt"]).date()), ci_run_seconds(first[pr["headRefOid"]]))
-        for pr in merged_prs
-        if not touches_data(pr) and pr["headRefOid"] in first
+        (week, initial_ci_seconds(repo, head, merged_at) if month_start(week) in comparable else "not_collected")
+        for week, merged_at, head in candidates
     ]
 
 
@@ -137,38 +182,48 @@ def weekly_data_merges(merged_prs: list[dict[str, Any]]) -> dict[date, int]:
 
 
 def month_delay_ratio(
-    delays: list[tuple[date, float]],
+    delays: list[Delay],
     data_merges: dict[date, int],
     month: date,
     today: date,
 ) -> dict[str, Any]:
     end = next_month(month)
-    busy: list[float] = []
-    quiet: list[float] = []
+    samples: dict[str, list[float]] = {"busy": [], "quiet": []}
+    missing = dict.fromkeys(samples, 0)
+    not_collected = dict.fromkeys(samples, 0)
     for week, seconds in delays:
         if not month <= week < end or week + timedelta(days=7) > today:
             continue
-        merges = data_merges.get(week, 0)
-        if merges >= BUSY_WEEK_MIN_DATA_MERGES:
-            busy.append(seconds)
-        elif merges == 0:
-            quiet.append(seconds)
+        group = delay_group(data_merges, week)
+        if group is None:
+            continue
+        if seconds is None:
+            missing[group] += 1
+        elif seconds == "not_collected":
+            not_collected[group] += 1
+        else:
+            samples[group].append(seconds)
+    busy, quiet = samples["busy"], samples["quiet"]
     result: dict[str, Any] = {
         "busy_samples": len(busy),
         "quiet_samples": len(quiet),
+        "busy_missing": missing["busy"],
+        "quiet_missing": missing["quiet"],
+        "busy_not_collected": not_collected["busy"],
+        "quiet_not_collected": not_collected["quiet"],
         "busy_median_s": statistics.median(busy) if busy else None,
         "quiet_median_s": statistics.median(quiet) if quiet else None,
         "ratio": None,
         "elevated": False,
     }
     if len(busy) >= MIN_PRS_PER_GROUP and len(quiet) >= MIN_PRS_PER_GROUP and result["quiet_median_s"] > 0:
-        result["ratio"] = round(result["busy_median_s"] / result["quiet_median_s"], 3)
+        result["ratio"] = result["busy_median_s"] / result["quiet_median_s"]
         result["elevated"] = result["ratio"] >= CI_DELAY_MIN_RATIO
     return result
 
 
 def ci_delay_signal(
-    delays: list[tuple[date, float]],
+    delays: list[Delay],
     data_merges: dict[date, int],
     months: list[date],
     today: date,
@@ -177,15 +232,16 @@ def ci_delay_signal(
     recent = months[-CI_DELAY_CONSECUTIVE_MONTHS:]
     held = len(recent) == CI_DELAY_CONSECUTIVE_MONTHS and all(per_month[month]["elevated"] for month in recent)
     notes = [
-        f"{month.strftime('%Y-%m')}: no verdict, needs {MIN_PRS_PER_GROUP} code PRs in weeks with and in weeks without data merges"
+        f"{month:%Y-%m}: no verdict, needs at least {MIN_PRS_PER_GROUP} usable code PR timings per group "
+        "and a positive quiet median"
         for month in months
         if per_month[month]["ratio"] is None
     ]
     return Signal(
         name="ci_delay",
         threshold=(
-            f"median CI workflow creation to completion (required checks) at least {round((CI_DELAY_MIN_RATIO - 1) * 100)}% higher in weeks with "
-            f"{BUSY_WEEK_MIN_DATA_MERGES} or more data merges than in weeks with none, "
+            f"median creation to required CI completion at least {round((CI_DELAY_MIN_RATIO - 1) * 100)}% higher "
+            f"in weeks with {BUSY_WEEK_MIN_DATA_MERGES} or more data merges than in weeks with none, "
             f"{CI_DELAY_CONSECUTIVE_MONTHS} consecutive months"
         ),
         held=held,
@@ -216,7 +272,7 @@ def evaluate(
     today: date,
     all_prs: list[dict[str, Any]],
     merged_prs: list[dict[str, Any]],
-    delays: list[tuple[date, float]],
+    delays: list[Delay],
     results_data_bytes: int,
 ) -> list[Signal]:
     months = last_complete_months(today, CI_WINDOW_MONTHS)
@@ -284,26 +340,18 @@ def list_prs(repo: str, qualifier: str, start: date, end: date) -> list[dict[str
     return prs
 
 
-def list_ci_runs(repo: str, start: date, end: date) -> list[dict[str, Any]]:
-    runs: list[dict[str, Any]] = []
-    for window in day_slices(start, end, 1):
-        endpoint = (
-            f"repos/{repo}/actions/workflows/{CI_WORKFLOW_FILE}/runs"
-            f"?event=pull_request&status=success&created={window}&per_page=100"
-        )
-        runs += gh_lines("api", "--paginate", endpoint, "--jq", ".workflow_runs[] | {head_sha, created_at, updated_at}")
-    return runs
-
-
 def collect(repo: str, today: date, results_data: Path) -> list[Signal]:
-    start = last_complete_months(today, CI_WINDOW_MONTHS)[0] - timedelta(days=7)
-    all_prs = list_prs(repo, "created", start, today)
-    merged_prs = [pr for pr in list_prs(repo, "merged", start, today) if pr.get("mergedAt")]
+    months = last_complete_months(today, CI_WINDOW_MONTHS)
+    start = months[0]
+    all_prs = list_prs(repo, "created", start, month_start(today) - timedelta(days=1))
+    merged_prs = [
+        pr for pr in list_prs(repo, "merged", start, week_start(today) - timedelta(days=1)) if pr.get("mergedAt")
+    ]
     return evaluate(
         today=today,
         all_prs=all_prs,
         merged_prs=merged_prs,
-        delays=code_pr_delays(merged_prs, list_ci_runs(repo, start, today)),
+        delays=code_pr_delays(repo, merged_prs, months, today),
         results_data_bytes=tree_size_bytes(results_data),
     )
 

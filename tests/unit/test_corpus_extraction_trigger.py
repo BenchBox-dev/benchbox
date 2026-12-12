@@ -61,29 +61,47 @@ def test_tree_size_sums_regular_files(tmp_path: Path) -> None:
     assert trigger.tree_size_bytes(tmp_path) == 15
 
 
-def _ci_run(sha: str, created: str, updated: str) -> dict[str, str]:
-    return {"head_sha": sha, "created_at": f"2026-11-02T{created}:00Z", "updated_at": f"2026-11-02T{updated}:00Z"}
-
-
-def test_ci_run_seconds_spans_creation_to_completion() -> None:
-    assert trigger.ci_run_seconds(_ci_run("a", "10:00", "10:40")) == 40 * 60
-
-
-def test_first_run_per_head_wins_so_a_later_text_edit_run_cannot_replace_it() -> None:
-    runs = [_ci_run("a", "10:00", "10:10"), _ci_run("a", "11:00", "11:30"), _ci_run("b", "09:00", "09:05")]
-    first = trigger.first_run_by_sha(runs)
-    assert first["a"]["created_at"].endswith("10:00:00Z")
-    assert set(first) == {"a", "b"}
-
-
-def test_code_pr_delays_skip_data_prs_and_prs_without_a_run() -> None:
-    merged = [
-        {"mergedAt": "2026-11-04T08:00:00Z", "files": CODE_FILE, "headRefOid": "a"},
-        {"mergedAt": "2026-11-04T08:00:00Z", "files": DATA_FILE, "headRefOid": "b"},
-        {"mergedAt": "2026-11-05T08:00:00Z", "files": CODE_FILE, "headRefOid": "c"},
+@pytest.mark.parametrize("core_result", ["success", "failure", "missing", "stale", "after_merge"])
+def test_initial_ci_uses_required_jobs_on_exact_head(core_result: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    runs = [
+        {"head_sha": "old", "created_at": "2026-11-01T10:00:00Z", "id": 0},
+        {"head_sha": "head", "created_at": "2026-11-02T11:00:00Z", "id": 2},
+        {"head_sha": "head", "created_at": "2026-11-02T10:00:00Z", "id": 1},
     ]
-    runs = [_ci_run("a", "10:00", "10:20"), _ci_run("b", "10:00", "10:20")]
-    assert trigger.code_pr_delays(merged, runs) == [(date(2026, 11, 2), 1200.0)]
+    jobs = [
+        {"name": name, "head_sha": "head", "conclusion": "success", "completed_at": "2026-11-02T10:02:00Z"}
+        for name in ("explorer", "results-data", "docs", "tooling")
+    ]
+    if core_result != "missing":
+        jobs.append(
+            {
+                "name": "core",
+                "head_sha": "old" if core_result == "stale" else "head",
+                "conclusion": "failure" if core_result == "failure" else "success",
+                "completed_at": "2026-11-04T10:20:00Z" if core_result == "after_merge" else "2026-11-02T10:20:00Z",
+            }
+        )
+    jobs.append(
+        {"name": "optional", "head_sha": "head", "conclusion": "failure", "completed_at": "2026-11-03T10:00:00Z"}
+    )
+
+    def lines(*args: str) -> list[dict[str, object]]:
+        if "head_sha=head" in args[2]:
+            return runs
+        assert args[2] == "repos/o/r/actions/runs/1/attempts/1/jobs?per_page=100"
+        return jobs
+
+    monkeypatch.setattr(trigger, "gh_lines", lines)
+    merged_at = datetime(2026, 11, 3, 12, tzinfo=timezone.utc)
+    expected = 1200 if core_result == "success" else None
+    assert trigger.initial_ci_seconds("o/r", "head", merged_at) == expected
+
+
+def test_initial_ci_without_matching_run_is_missing(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        trigger, "gh_lines", lambda *_: [{"head_sha": "old", "created_at": "2026-11-01T10:00:00Z", "id": 0}]
+    )
+    assert trigger.initial_ci_seconds("o/r", "head", datetime(2026, 11, 3, tzinfo=timezone.utc)) is None
 
 
 def test_day_slices_cover_the_range_without_overlap() -> None:
@@ -122,6 +140,47 @@ def test_ci_delay_holds_when_two_recent_months_are_25_percent_slower() -> None:
     signal = trigger.ci_delay_signal(delays, merges, MONTHS, TODAY)
     assert signal.held
     assert signal.detail["per_month"]["2026-10"]["ratio"] == 1.25
+
+
+@pytest.mark.parametrize(("ratio", "elevated"), [(1.2496, False), (1.25, True)])
+def test_month_delay_threshold_does_not_round(ratio: float, elevated: bool) -> None:
+    delays, merges = _month_inputs(ratio * 5000, 5000, MONTHS[2])
+    result = trigger.month_delay_ratio(delays, merges, MONTHS[2], TODAY)
+    assert result["ratio"] == ratio
+    assert result["elevated"] is elevated
+
+
+def test_month_delay_counts_only_complete_busy_and_quiet_weeks_by_monday() -> None:
+    october = date(2026, 10, 26)
+    busy, mixed, quiet, partial = (date(2026, 11, day) for day in (2, 9, 16, 30))
+    result = trigger.month_delay_ratio(
+        [(october, 500), (busy, 12), (busy, None), (mixed, 500), (quiet, 8), (quiet, None), (partial, 500)],
+        {busy: 3, mixed: 2},
+        MONTHS[2],
+        date(2026, 12, 2),
+    )
+    assert (result["busy_samples"], result["quiet_samples"]) == (1, 1)
+    assert (result["busy_missing"], result["quiet_missing"]) == (1, 1)
+    assert (result["busy_median_s"], result["quiet_median_s"]) == (12, 8)
+    assert result["ratio"] is None
+
+
+def test_insufficient_candidates_leave_timings_uncollected(monkeypatch: pytest.MonkeyPatch) -> None:
+    def unexpected(*_: object) -> float:
+        pytest.fail("no CI query can make this month comparable")
+
+    monkeypatch.setattr(trigger, "initial_ci_seconds", unexpected)
+    merged = [
+        {"mergedAt": "2026-11-02T12:00:00Z", "files": CODE_FILE, "headRefOid": "a"},
+        {"mergedAt": "2026-11-10T12:00:00Z", "files": DATA_FILE, "headRefOid": "b"},
+        {"mergedAt": "2026-11-10T12:00:00Z", "files": CODE_FILE, "headRefOid": "c"},
+    ]
+    delays = trigger.code_pr_delays("o/r", merged, MONTHS, TODAY)
+    result = trigger.ci_delay_signal(delays, trigger.weekly_data_merges(merged), MONTHS, TODAY)
+    november = result.detail["per_month"]["2026-11"]
+    assert november["quiet_not_collected"] == 1
+    assert november["quiet_missing"] == 0
+    assert november["ratio"] is None
 
 
 def test_ci_delay_needs_both_recent_months() -> None:
@@ -169,7 +228,6 @@ def test_main_writes_summary_and_json(tmp_path: Path, monkeypatch: pytest.Monkey
     data.mkdir()
     (data / "f").write_bytes(b"z")
     monkeypatch.setattr(trigger, "list_prs", lambda repo, qualifier, start, end: [])
-    monkeypatch.setattr(trigger, "list_ci_runs", lambda repo, start, end: [])
     out = tmp_path / "out"
     assert (
         trigger.main(["--repo", "o/r", "--results-data", str(data), "--out-dir", str(out), "--today", "2026-12-10"])
