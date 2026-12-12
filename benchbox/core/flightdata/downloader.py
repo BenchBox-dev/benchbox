@@ -721,7 +721,7 @@ class FlightDataDownloader(CompressionMixin, VerbosityMixin):
     def _open_existing_csv_for_read(self, path: Path) -> Any:
         compression_type = self.compression_manager.detect_compression(path)
         compressor = self.compression_manager.get_compressor(compression_type)
-        return compressor.open_for_read(path, "rt")
+        return io.TextIOWrapper(compressor.open_for_read(path, "rb"), encoding="utf-8", newline="")
 
     def _record_existing_csv_file(self, table_name: str, path: Path) -> None:
         if path in self._table_file_row_counts:
