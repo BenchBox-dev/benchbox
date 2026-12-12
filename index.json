@@ -65026,7 +65026,9 @@
     },
     "tpcdi-19-platform-datafusion-20261120-deferral-1": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "tpcdi-19-platform-datafusion-20261120"
+      ],
       "priority": "medium",
       "status": "open",
       "title": "Evaluate structured TPC-DI ETL rule IDs after platform qualification"
