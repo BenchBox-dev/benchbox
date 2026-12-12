@@ -2,7 +2,7 @@
   "acceptance": [
     "cedardb/flightdata@1 is back in the stage 2 gate with the coverage floor at 38, and it passes in three consecutive scheduled trunk UAT runs."
   ],
-  "context": "Hosted run 48983680412 job 150662138410: all 41 SHA-verified archives, SF1 passed in 772.32s at 8 GiB, 1200s, no restarts or OOM. Review found release cache absent and trunk partial; address via owner-approved prefetch. Verify fetch and transform timing in cell log, floor 38; confirm three scheduled runs separately.",
+  "context": "Hosted run 48983680412 job 150662138410: all 41 SHA-verified archives, SF1 passed in 772.32s at 8 GiB, 1200s, no restarts or OOM. Review found release cache absent and trunk partial; address via owner-approved prefetch. Verify fetch and transform timing in cell log, floor 38; confirm three scheduled runs separately.\n\nBudget guard: cold verified prefetch can take 45 minutes. Run before the CedarDB job, not within its 360 minutes including 330 minute retry budget. Verify locally before sweep and fail if incomplete. No time or coverage concession.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
@@ -55,6 +55,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "faed42ad6a94285b54537739509a81ce",
+      "session_id": "8f9dca626e1c4431b921de6d2d62b246"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
+      "at": "2026-12-12T16:13:45Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "eb57bbd53c7741224caae72c664d5c10",
       "session_id": "8f9dca626e1c4431b921de6d2d62b246"
     }
   ]
