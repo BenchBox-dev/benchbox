@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Compare v0.5.1, #4987 and #5001 by deployment and variant; remove claims that 5_v8 still requires grace_hash. Verify example and changelog checks, review and merge.",
+    "Refresh curated 0.6.0 facts from candidate schema_policy.py and _vendor/sqlglot.json, warn thread changes affect all server/local queries. Run release section validator, deliver the exact file and SHA to release owner; recheck at admission.",
+    "Local correction draft cites pinned source/image and separates measured timings from unknowns. Add paired results only if validated. No cross-version regression claim without matched receipts."
+  ],
+  "description": "The legacy YAML is a source example, not a v0.5.1 replay. Correct the README, contradictory 5_v7 fragment and evidence labels. Distinguish timed benchmark from fresh sweep client. Keep external issue #140281 correction LOCAL ONLY. No public issue edit, release or tag.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
+      "at": "2026-12-12T14:03:39Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "aa64cfcda0132c11ac5793c5e67dac6a",
+      "session_id": "9c36365d9fa546f2a91bfb66030fe451"
+    }
+  ]
+}
