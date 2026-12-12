@@ -51,14 +51,17 @@ def _obt_catalog_digest() -> str:
 
 def current_query_generation_stamp(benchmark: str | None) -> dict[str, Any] | None:
     if benchmark == "tpcds_obt":
-        source = current_query_generation_stamp("tpcds")
-        if source is None:
+        from benchbox.utils.datagen_backend import resolve_installed_package_version
+
+        version = resolve_installed_package_version("benchbox-datagen")
+        if version is None:
             return None
         catalog = _obt_catalog_digest()
         return {
-            **source,
+            "query_generation_version": QUERY_GENERATION_VERSION,
+            "native_generator_version": version,
             "catalog_sha256": catalog,
-            "query_generation_hash": _digest([source["query_generation_hash"], catalog]),
+            "query_generation_hash": _digest([str(QUERY_GENERATION_VERSION), benchmark, version, catalog]),
         }
     name = _canonical(benchmark)
     if name is None:

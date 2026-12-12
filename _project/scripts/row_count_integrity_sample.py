@@ -14,7 +14,7 @@ from benchbox.core.expected_results.row_count_references import (
     MIN_AGREEMENT_DRAWS,
     QUERY_IDS,
 )
-from benchbox.core.expected_results.structural_bounds import structural_bound
+from benchbox.core.expected_results.structural_bounds import structural_bound, structural_bounds_identity
 
 SAMPLE_RANDOM_SEED = 20261125
 TPCDS_SEEDLESS_STREAMS = 9
@@ -239,6 +239,12 @@ def integrity_section(
     import benchbox
 
     query_ids = QUERY_IDS[benchmark_id]
+    identity = structural_bounds_identity(benchmark_id)
+    if not identity or identity != generator["query_generation"]["query_generation_hash"]:
+        raise SystemExit(f"{benchmark_id}: regenerate the structural bounds table for the current query generation")
+    bounds = {query_id: bound for query_id in query_ids if (bound := structural_bound(benchmark_id, query_id))}
+    if not bounds:
+        raise SystemExit(f"{benchmark_id}: the structural bounds table has no applicable bounds")
     groups = sample_groups(benchmark_id)
     draws = draws_of(groups)
     sql_for_draw = sql_factory(benchmark_id, benchmark, scale_factor, groups)
@@ -267,9 +273,8 @@ def integrity_section(
     violations = [
         f"{label} Q{query_id}: {count} against {bound.describe()}"
         for label, counts in duckdb_counts.items()
-        for query_id, count in counts.items()
-        if (bound := structural_bound(benchmark_id, query_id))
-        and ((bound.limit is not None and count > bound.limit) or (bound.one_row and count != 1))
+        for query_id, bound in bounds.items()
+        if ((count := counts[query_id]) != 1 if bound.one_row else bound.limit is not None and count > bound.limit)
     ]
     if violations:
         raise SystemExit(
@@ -291,7 +296,7 @@ def integrity_section(
             "engines": {engine: versions[engine] for engine in gen.REFERENCE_ENGINES},
             "agreement": agreement_record(list(gen.REFERENCE_ENGINES), len(subset), len(subset) * len(query_ids)),
             "agreement_draws": [draw.label for draw in subset],
-            "structural_check": {"statements": len(draws) * len(query_ids), "violations": 0},
+            "structural_check": {"statements": len(duckdb_counts) * len(bounds), "violations": 0},
             "data_stamp": generator["data_stamp"],
             "query_generation": generator["query_generation"],
             "data_checksum": checksum["sha256"],

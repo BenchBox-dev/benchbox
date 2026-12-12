@@ -11,6 +11,7 @@ import zstandard
 
 from benchbox.core.expected_results import row_count_references as references
 from benchbox.core.expected_results.query_generation import current_query_generation_hash
+from benchbox.core.expected_results.structural_bounds import StructuralBound
 from benchbox.utils.datagen_backend import DatagenBackendSelection, manifest_backend_name
 from benchbox.utils.datagen_version import current_datagen_stamp
 
@@ -236,7 +237,8 @@ def test_tpc_reference_reruns_stream_and_sample_evidence_after_rebuilding(tmp_pa
     monkeypatch.setattr(sample, "draws_of", lambda groups: [draw])
     monkeypatch.setattr(sample, "agreement_subset", lambda draws: draws)
     monkeypatch.setattr(sample, "sql_factory", lambda *args: lambda draw: lambda *args: "sample")
-    monkeypatch.setattr(sample, "structural_bound", lambda *args: None)
+    monkeypatch.setattr(sample, "structural_bound", lambda *args: StructuralBound(limit=3))
+    monkeypatch.setattr(sample, "structural_bounds_identity", lambda benchmark: "test-query-generation")
     monkeypatch.setattr(loader, "REFERENCE_ENGINES", ("duckdb",))
 
     def load(*args, backend):
@@ -248,7 +250,11 @@ def test_tpc_reference_reruns_stream_and_sample_evidence_after_rebuilding(tmp_pa
     monkeypatch.setattr(loader, "data_checksum", lambda path: {"sha256": "same-source"})
     monkeypatch.setattr(loader, "open_counters", lambda roots: ({"duckdb": lambda sql: observed}, lambda: None))
     monkeypatch.setattr(loader, "engine_versions", lambda: {"duckdb": "1"})
-    monkeypatch.setattr(loader, "generator_identity", lambda *args: {"data_stamp": {}, "query_generation": {}})
+    monkeypatch.setattr(
+        loader,
+        "generator_identity",
+        lambda *args: {"data_stamp": {}, "query_generation": {"query_generation_hash": "test-query-generation"}},
+    )
     monkeypatch.setattr(loader, "build_payload", lambda **kwargs: kwargs)
     monkeypatch.setattr(loader, "write", lambda payload: payload)
 
@@ -262,6 +268,43 @@ def test_tpc_reference_reruns_stream_and_sample_evidence_after_rebuilding(tmp_pa
     assert rebuilt["integrity"]["invariant_counts"] == {"1": 3}
     if producer is tpcds_generator:
         assert rebuilt["streams"][1]["row_counts"] == {"1": 3}
+
+
+@pytest.mark.parametrize(("count", "error"), [(100, None), (101, "Q1: 101"), (None, "no applicable bounds")])
+def test_obt_integrity_only_reports_applied_structural_checks(tmp_path, monkeypatch, count, error) -> None:
+    sample = tpch_generator.sample
+    draw = SimpleNamespace(group="seedless", label="draw")
+    query_ids = ("2",) if count is None else ("1", "2")
+    monkeypatch.setattr(sample, "QUERY_IDS", {"tpcds_obt": query_ids})
+    monkeypatch.setattr(sample, "draws_of", lambda groups: [draw])
+    monkeypatch.setattr(sample, "sql_factory", lambda *args: None)
+    monkeypatch.setattr(sample, "counts_for_draws", lambda *args, **kwargs: {"draw": {"1": count, "2": 200}})
+    monkeypatch.setattr(sample.gen, "REFERENCE_ENGINES", ("duckdb",))
+
+    def sample_integrity() -> dict:
+        integrity, _, _ = sample.integrity_section(
+            "tpcds_obt",
+            0.01,
+            None,
+            {},
+            {},
+            tmp_path / "unused-cache.json",
+            tmp_path,
+            versions={"duckdb": "1"},
+            generator={
+                "data_stamp": {},
+                "query_generation": {"query_generation_hash": current_query_generation_hash("tpcds_obt")},
+            },
+            checksum={"sha256": "source"},
+            regenerate="unused",
+        )
+        return integrity
+
+    if error:
+        with pytest.raises(SystemExit, match=error):
+            sample_integrity()
+    else:
+        assert sample_integrity()["sample"]["structural_check"] == {"statements": 1, "violations": 0}
 
 
 def test_ssb_recomputes_row_counts_and_digests_for_a_replacement_load(tmp_path, monkeypatch) -> None:
