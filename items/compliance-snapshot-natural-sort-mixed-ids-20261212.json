@@ -1,4 +1,5 @@
 {
+  "closing_note": "Merged in PR 5018 (8e1ac89274defffb57a8c37676daa578ba321f2b). Natural sort key now tags parts by type; snapshot runs on run 48920892039 bundles; existing compliance-classes.json unchanged.",
   "description": "Seed run 48920892039: corpus_compliance_snapshot.py --write failed in explorer_pipeline _build_benchmark_summaries with TypeError str vs int. _natural_sort_key returned [int|str,...] with empty parts dropped, so TPC-DS combined-phase IDs (numeric '14a' vs data-maintenance names 'QDF_CS','QLF_I') compared int against str. Fix: tag parts as (0,int,'')/(1,0,str). Mixed IDs are legitimate TPC-DS names, not producer error. Existing compliance-classes.json unchanged. CROSS_SURFACE_BASELINE_PR_TOKEN annotation was only the step's echo text; the secret is set (PR_TOKEN: ***) and the step passed.",
   "sessions": [
     {
@@ -16,6 +17,15 @@
       "generation": "0a34efc159634e939f81081d0db5294d",
       "op": "take",
       "op_id": "84c8d801bed34b4a9489be9dcdec72e8",
+      "session_id": "7475c7eec36341f2ba1e732ac1f4aabb"
+    },
+    {
+      "actor": "SeedSnapshotSort",
+      "at": "2026-12-12T04:28:30Z",
+      "client": "omp-coding-agent",
+      "generation": "0a34efc159634e939f81081d0db5294d",
+      "op": "finish",
+      "op_id": "f1787272f0be411491c917658c1f377b",
       "session_id": "7475c7eec36341f2ba1e732ac1f4aabb"
     }
   ]

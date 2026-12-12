@@ -34110,15 +34110,10 @@
       "title": "Reduce complexity in validation, analysis, and remaining scattered functions (complexity batch 7)"
     },
     "compliance-snapshot-natural-sort-mixed-ids-20261212": {
-      "claim": {
-        "expires_at": "2026-12-13T03:14:34Z",
-        "generation": "0a34efc159634e939f81081d0db5294d",
-        "renewals": 0,
-        "worker": "SeedSnapshotSort"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Compliance snapshot natural sort crashes on mixed digit/letter query IDs"
     },
     "comprehensive-docs-quality-audit": {
