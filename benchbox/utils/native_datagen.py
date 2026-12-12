@@ -33,7 +33,7 @@ from benchbox.utils.datagen_manifest import (
 from benchbox.utils.datagen_version import compute_datagen_identity_hash
 
 if TYPE_CHECKING:
-    from benchbox.utils.format_converters.base import ConversionOptions
+    pass
 
 DELIMITED_EXTENSIONS: dict[str, str] = {
     "tpch": ".tbl",
@@ -62,6 +62,14 @@ class NativeTableFile:
     path: Path
     rows: int
     size_bytes: int
+
+
+@dataclass(frozen=True)
+class NativeLibraryRequest:
+    benchmark: str
+    scale_factor: float
+    options: Mapping[str, bool | float | int | str] | None = None
+    seed: int | None = None
 
 
 @dataclass(frozen=True)
@@ -324,17 +332,6 @@ class NativeDatagenMixin(DatagenBackendBinding):
             )
 
 
-def native_source_options(entry_metadata: Mapping[str, Any] | None) -> ConversionOptions:
-    from benchbox.utils.format_converters.base import ConversionOptions
-
-    metadata = entry_metadata or {}
-    return ConversionOptions(
-        delimiter=metadata.get("csv_delimiter", "|"),
-        has_header=metadata.get("csv_has_header", False),
-        null_marker=metadata.get("csv_null_marker") or "",
-    )
-
-
 def generate_native_benchmark_tables(
     generator: Any,
     benchmark: str,
@@ -377,7 +374,10 @@ def generate_native_benchmark_tables(
     if layout_metadata:
         with generator._native_organization_dir(output_dir, formats[0]) as organization_dir:
             paths = generator._organize_native_tables(
-                organization_dir, generation, schemas, native_source_options(entry_metadata)
+                organization_dir,
+                generation,
+                schemas,
+                NativeLibraryRequest(benchmark, generator.scale_factor, options, seed),
             )
     manifest = DataGenerationManifest(
         output_dir=output_dir,
@@ -514,12 +514,12 @@ __all__ = [
     "bind_default_datagen_backend",
     "data_organization_in_effect",
     "inherit_datagen_binding",
-    "native_source_options",
     "DELIMITED_EXTENSIONS",
     "PARQUET_ROW_GROUP_ROWS",
     "PARQUET_WRITER_METADATA_KEY",
     "NativeDatagenMixin",
     "NativeGeneration",
+    "NativeLibraryRequest",
     "NativeObtGeneration",
     "NativeTableFile",
     "load_benchbox_datagen",

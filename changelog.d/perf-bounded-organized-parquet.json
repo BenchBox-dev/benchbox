@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "Sorted, partitioned and clustered Parquet from benchbox-datagen (SSB, TPC-H Skew, H2ODB, Vector Search and the synthetic benchmarks) is now ordered without loading a whole table into memory: the library's own Parquet is read, only the ordering columns are held, and rows are written one row group at a time. The output files are byte-identical to before.",
+      "benchmarks": ["ssb", "tpch_skew", "h2odb", "vector_search", "coffeeshop", "clickbench", "joinorder_synthetic", "amplab", "tsbs_devops"]
+    }
+  ]
+}
