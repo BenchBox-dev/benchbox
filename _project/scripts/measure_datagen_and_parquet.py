@@ -16,7 +16,9 @@ from typing import Any
 
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.datagen_backend import manifest_backend_name, resolve_bound_backend
+from benchbox.utils.datagen_manifest import get_table_files
 from benchbox.utils.native_datagen import bind_datagen_backend
+from benchbox.utils.process_group import kill_process_group
 
 BENCHMARKS = [
     "tpch",
@@ -240,6 +242,26 @@ def _run_legacy_reference_worker(bench: str, sf: float, data_dir: Path, pq_dir: 
     )
 
 
+def _table_sizes(data_dir: Path, manifest: dict[str, Any], expected: set[str]) -> dict[Path, int]:
+    if not expected or set(manifest["tables"]) != expected:
+        raise ValueError("Generated tables differ from the requested benchmark")
+    files: dict[Path, int] = {}
+    root = data_dir.resolve()
+    for table in sorted(expected):
+        entries = get_table_files(manifest, table)
+        if not entries:
+            raise ValueError(f"Missing files for {table}")
+        for entry in entries:
+            path = (root / entry["path"]).resolve(strict=True)
+            if not path.is_relative_to(root) or path in files or not path.is_file():
+                raise ValueError(f"Invalid table file for {table}: {path}")
+            size = path.stat().st_size
+            if not size or size != entry["size_bytes"]:
+                raise ValueError(f"Empty or incomplete table file for {table}: {path}")
+            files[path] = size
+    return files
+
+
 def _run_worker(
     mode: str, bench: str, sf: float, data_dir: Path, pq_dir: Path, row_group_size: int, datagen_backend: str | None
 ) -> None:
@@ -252,16 +274,16 @@ def _run_worker(
             bind_datagen_backend(target, datagen_backend, None)
         target.generate_data()
         dt = elapsed_seconds(t0)
-        files = [p for p in data_dir.rglob("*") if p.is_file() and p.name != "_datagen_manifest.json"]
-        total_bytes = sum(p.stat().st_size for p in files)
+        from benchbox.core.runner.runner import get_table_schemas_from_benchmark
+
         manifest_path = data_dir / "_datagen_manifest.json"
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.exists() else {}
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        files = _table_sizes(data_dir, manifest, set(get_table_schemas_from_benchmark(instance)))
+        total_bytes = sum(files.values())
         generator = getattr(target, "data_generator", target)
         backend = manifest.get("generator_backend") or manifest_backend_name(resolve_bound_backend(generator).name)
         if datagen_backend is not None and backend != datagen_backend:
             raise RuntimeError(f"Expected {datagen_backend} generation for {bench}, got {backend}")
-        if not total_bytes:
-            raise RuntimeError(f"No data generated for {bench}")
         print(
             "RESULT:"
             + json.dumps(
@@ -389,25 +411,30 @@ def run_step(
     else:
         cmd = worker_cmd
     t0 = mono_time()
-    try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout_s)
-    except subprocess.TimeoutExpired:
-        return {"status": "capped_timeout", "timeout_s": timeout_s, "wall_s": round(elapsed_seconds(t0), 2)}
+    with subprocess.Popen(
+        cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True
+    ) as proc:
+        try:
+            stdout, stderr = proc.communicate(timeout=timeout_s)
+        except subprocess.TimeoutExpired:
+            kill_process_group(proc)
+            proc.communicate()
+            return {"status": "capped_timeout", "timeout_s": timeout_s, "wall_s": round(elapsed_seconds(t0), 2)}
     dt = elapsed_seconds(t0)
     payload: dict[str, Any] = {
         "status": "ok" if proc.returncode == 0 else "error",
         "returncode": proc.returncode,
         "proc_wall_s": round(dt, 4),
-        "peak_rss_mib": _parse_peak_rss_mib(proc.stderr),
+        "peak_rss_mib": _parse_peak_rss_mib(stderr),
     }
-    for line in proc.stdout.splitlines():
+    for line in stdout.splitlines():
         if line.startswith("RESULT:"):
             payload.update(json.loads(line[len("RESULT:") :]))
             break
     else:
         payload["status"] = "error"
     if proc.returncode != 0:
-        payload["stderr_tail"] = proc.stderr[-800:]
+        payload["stderr_tail"] = stderr[-800:]
     if payload.get("errors"):
         payload["status"] = "error"
     return payload
@@ -495,15 +522,60 @@ def _measurement_selection(parser: argparse.ArgumentParser, args: argparse.Names
     return scales, benches
 
 
-def _require_success(results: dict[str, Any], skip_convert: bool) -> None:
+def _require_success(results: dict[str, Any], args: argparse.Namespace) -> None:
     failed = [
         f"{bench} {sf_key}"
         for sf_key, cells in results.items()
         for bench, cell in cells.items()
-        if cell["generate"]["status"] != "ok" or (not skip_convert and cell["convert"]["status"] != "ok")
+        if cell["generate"]["status"] != "ok"
+        or (not args.skip_convert and cell["convert"]["status"] != "ok")
+        or (args.verify_except_all and cell.get("except_all", {}).get("passed") is not True)
     ]
     if failed:
         sys.exit(f"Incomplete measurements: {', '.join(failed)}")
+
+
+def _new_report(args: argparse.Namespace) -> dict[str, Any]:
+    import duckdb
+    import pyarrow
+
+    return {
+        "host": {
+            "platform": platform.platform(),
+            "machine": platform.machine(),
+            "python": sys.version.split()[0],
+            "pyarrow": pyarrow.__version__,
+            "duckdb": duckdb.__version__,
+            "cpus": os.cpu_count(),
+        },
+        "repeats": args.repeats,
+        "row_group_size": args.row_group_size,
+        "sf1_timeout_s": args.sf1_timeout,
+        "sf10_timeout_s": args.sf10_timeout,
+        "results": {},
+    }
+
+
+def _record_cell(
+    report: dict[str, Any],
+    sf_key: str,
+    bench: str,
+    gen_runs: list[dict[str, Any]],
+    conv_runs: list[dict[str, Any]],
+    except_all_res: dict[str, Any] | None,
+) -> None:
+    gen_summary = _summarize_runs(gen_runs)
+    conv_summary = _summarize_runs(conv_runs)
+    entry: dict[str, Any] = {"generate": gen_summary, "convert": conv_summary}
+    if except_all_res is not None:
+        entry["except_all"] = except_all_res
+    report["results"][sf_key][bench] = entry
+    print(
+        f"  gen={gen_summary['status']} med_wall={gen_summary['median_wall_s']}s med_rss={gen_summary['median_peak_rss_mib']}MiB | "
+        f"conv={conv_summary['status']} med_wall={conv_summary['median_wall_s']}s med_rss={conv_summary['median_peak_rss_mib']}MiB"
+        + (f" | except_all={except_all_res['passed']}" if except_all_res is not None else ""),
+        flush=True,
+    )
 
 
 def main() -> None:
@@ -542,25 +614,19 @@ def main() -> None:
     scales, benches = _measurement_selection(parser, args)
     out_path = Path(args.out) if args.out else None
 
-    import duckdb
-    import pyarrow
+    report = _new_report(args)
+    _measure_cells(args, report, scales, benches, out_path)
+    if out_path is not None:
+        print(f"Wrote report to {out_path}", flush=True)
+    else:
+        print(json.dumps(report, indent=2), flush=True)
+    if args.require_success:
+        _require_success(report["results"], args)
 
-    report: dict[str, Any] = {
-        "host": {
-            "platform": platform.platform(),
-            "machine": platform.machine(),
-            "python": sys.version.split()[0],
-            "pyarrow": pyarrow.__version__,
-            "duckdb": duckdb.__version__,
-            "cpus": os.cpu_count(),
-        },
-        "repeats": args.repeats,
-        "row_group_size": args.row_group_size,
-        "sf1_timeout_s": args.sf1_timeout,
-        "sf10_timeout_s": args.sf10_timeout,
-        "results": {},
-    }
 
+def _measure_cells(
+    args: argparse.Namespace, report: dict[str, Any], scales: list[float], benches: list[str], out_path: Path | None
+) -> None:
     with tempfile.TemporaryDirectory(prefix="benchbox-datagen-measure-") as tmp_root_str:
         work_root = Path(tmp_root_str)
         for sf in scales:
@@ -646,33 +712,9 @@ def main() -> None:
                         shutil.rmtree(data_dir, ignore_errors=True)
 
                 shutil.rmtree(shared_data_dir, ignore_errors=True)
-                gen_summary = _summarize_runs(gen_runs)
-                conv_summary = _summarize_runs(conv_runs)
-                entry: dict[str, Any] = {
-                    "generate": gen_summary,
-                    "convert": conv_summary,
-                }
-                if except_all_res is not None:
-                    entry["except_all"] = except_all_res
-                report["results"][sf_key][bench] = entry
-                print(
-                    f"  gen={gen_summary['status']} med_wall={gen_summary['median_wall_s']}s med_rss={gen_summary['median_peak_rss_mib']}MiB | "
-                    f"conv={conv_summary['status']} med_wall={conv_summary['median_wall_s']}s med_rss={conv_summary['median_peak_rss_mib']}MiB"
-                    + (f" | except_all={except_all_res['passed']}" if except_all_res is not None else ""),
-                    flush=True,
-                )
+                _record_cell(report, sf_key, bench, gen_runs, conv_runs, except_all_res)
                 if out_path is not None:
                     out_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
-
-    rendered = json.dumps(report, indent=2)
-    if out_path is not None:
-        out_path.write_text(rendered, encoding="utf-8")
-        print(f"Wrote report to {out_path}", flush=True)
-    else:
-        print(rendered, flush=True)
-
-    if args.require_success:
-        _require_success(report["results"], args.skip_convert)
 
 
 if __name__ == "__main__":
