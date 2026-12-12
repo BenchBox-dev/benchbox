@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from dataclasses import replace
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
@@ -11,7 +12,7 @@ from benchbox.core.tpcds.generator.manager import TPCDSDataGenerator
 from benchbox.core.tpch.generator import TPCHDataGenerator
 from benchbox.core.tpch_skew.generator import TPCHSkewDataGenerator
 from benchbox.utils.datagen_backend import BoundDatagenBackend
-from benchbox.utils.native_datagen import bind_datagen_backend, write_native_tables
+from benchbox.utils.native_datagen import bind_datagen_backend, native_raw_table_inventory, write_native_tables
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -19,11 +20,16 @@ PARTITIONED_TABLES = {"customer": 10, "nation": 25}
 
 
 def _fake_library(
-    monkeypatch: pytest.MonkeyPatch, calls: list[dict[str, object]], rows: dict[str, int] | None = None
+    monkeypatch: pytest.MonkeyPatch,
+    calls: list[dict[str, object]],
+    rows: dict[str, int] | None = None,
+    *,
+    sharded: set[str] | None = None,
 ) -> None:
     module = ModuleType("benchbox_datagen")
     module.__version__ = "0.1.0"
     table_rows = PARTITIONED_TABLES if rows is None else rows
+    sharded = set(table_rows) - {"nation", "region"} if sharded is None else sharded
 
     def write_tables(
         benchmark,
@@ -41,7 +47,7 @@ def _fake_library(
         codec_suffix = ".gz" if compression else ""
         stats = []
         for table, count in table_rows.items():
-            splits = 1 if table in {"nation", "region"} else parts
+            splits = parts if table in sharded else 1
             base, extra = divmod(count, splits)
             for index in range(splits):
                 share = base + (1 if index < extra else 0)
@@ -52,6 +58,7 @@ def _fake_library(
         return stats
 
     module.write_tables = write_tables
+    module.table_scales = lambda *_: {table: {"source_rows": 1_000_000} for table in sharded}
     monkeypatch.setattr("benchbox.utils.native_datagen.load_benchbox_datagen", lambda: module)
 
 
@@ -200,6 +207,42 @@ def test_tpcds_requests_its_configured_parts_and_records_parallel(
     assert [entry["row_count"] for entry in manifest["tables"]["item"]["formats"]["tbl"]] == [3, 3]
 
 
+@pytest.mark.parametrize(("cached", "requested"), [(1, 4), (4, 1), (4, 4)])
+def test_tpcds_regenerates_only_when_shardable_tables_have_the_wrong_layout(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, cached: int, requested: int
+) -> None:
+    calls: list[dict[str, object]] = []
+    rows = {"inventory": 8, "item": 8}
+    _fake_library(monkeypatch, calls, rows, sharded={"inventory"})
+    generator = TPCDSDataGenerator(scale_factor=1, output_dir=tmp_path, parallel=cached)
+    generator.datagen_binding = BoundDatagenBackend("native", "0.1.0")
+    generator.validator.table_expectations = {
+        table: replace(generator.validator.table_expectations[table], expected_rows=count)
+        for table, count in rows.items()
+    }
+    generator.generate()
+    before = _manifest(tmp_path)
+    generator.parallel = requested
+
+    expected = (
+        [tmp_path / "inventory.dat"]
+        if requested == 1
+        else [tmp_path / f"inventory.dat.{index}" for index in range(1, requested + 1)]
+    )
+    assert generator.generate() == {"inventory": expected, "item": [tmp_path / "item.dat"]}
+    assert len(calls) == (1 if cached == requested else 2)
+    assert _manifest(tmp_path)["base_constants_hash"] == before["base_constants_hash"]
+
+
+def test_native_tpch_identity_accepts_a_legacy_subset(tmp_path: Path) -> None:
+    generator = _native_tpch(tmp_path, parallel=1)
+    nation = tmp_path / "nation.tbl"
+    nation.write_bytes(b"legacy")
+    manifest = {"benchmark": "tpch", "tables": {"nation": [{"path": nation.name, "size_bytes": 6}]}}
+
+    assert generator.manifest_matches_datagen_identity(manifest)
+
+
 def test_tpch_skew_writes_and_reuses_multi_part_tables(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     calls: list[dict[str, object]] = []
     skew_tables = {
@@ -283,44 +326,146 @@ def test_skew_regenerates_an_incomplete_delimited_cache(
     assert len(calls) == 2
 
 
-def test_skew_refuses_nonempty_output_collision_without_deleting_valid_files(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+@pytest.mark.parametrize(
+    ("generator_class", "table", "suffix"),
+    [
+        (TPCHDataGenerator, "orders", "tbl"),
+        (TPCDSDataGenerator, "inventory", "dat"),
+        (TPCHSkewDataGenerator, "orders", "tbl"),
+    ],
+)
+@pytest.mark.parametrize("alternate_codec", [False, True])
+def test_native_output_collisions_preserve_cache_until_all_reserved_paths_are_safe(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, generator_class, table: str, suffix: str, alternate_codec: bool
 ) -> None:
     calls: list[dict[str, object]] = []
-    _fake_library(monkeypatch, calls, {"orders": 8, "nation": 25})
-    generator = TPCHSkewDataGenerator(scale_factor=0.01, output_dir=tmp_path, parallel=2, force_regenerate=True)
+    _fake_library(monkeypatch, calls, {table: 8})
+    generator = generator_class(scale_factor=1, output_dir=tmp_path, parallel=2, force_regenerate=True)
     generator.datagen_binding = BoundDatagenBackend("native", "0.1.0")
     generator.generate()
     before = _manifest(tmp_path)
-    blocked = tmp_path / "orders.tbl.2"
-    blocked.unlink()
+    blocked = tmp_path / f"{table}.{suffix}.2{'.gz' if alternate_codec else ''}"
+    if not alternate_codec:
+        blocked.unlink()
     blocked.mkdir()
     (blocked / "keep").write_text("user data", encoding="utf-8")
+    empty = tmp_path / f"{table}.{suffix}.2.zst"
+    empty.mkdir()
 
-    with pytest.raises(IsADirectoryError, match="orders.tbl.2"):
+    with pytest.raises(IsADirectoryError, match=blocked.name):
         generator.generate()
 
     assert _manifest(tmp_path) == before
-    assert (tmp_path / "orders.tbl.1").is_file()
+    assert (tmp_path / f"{table}.{suffix}.1").is_file()
     assert (blocked / "keep").read_text(encoding="utf-8") == "user data"
+    assert empty.is_dir()
+
+    (blocked / "keep").unlink()
+    generator.generate()
+
+    assert not empty.exists()
+    if alternate_codec:
+        assert not blocked.exists()
+    else:
+        assert blocked.is_file()
+    assert len(calls) == 2
 
 
-def test_skew_rejects_incomplete_organized_directory(tmp_path: Path) -> None:
-    generator = TPCHSkewDataGenerator(scale_factor=0.01, output_dir=tmp_path)
+@pytest.mark.parametrize(
+    "damage",
+    ["missing_raw", "missing_file", "gapped", "prefix", "duplicate", "size", "dimension_shard", "organized_directory"],
+)
+def test_organized_cache_validates_the_recorded_raw_layout(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, damage: str
+) -> None:
+    from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn
+
+    calls: list[dict[str, object]] = []
+    _fake_library(monkeypatch, calls, {"orders": 12, "nation": 25, "region": 5})
+    generator = _native_tpch(tmp_path, parallel=3)
+    generator.generate()
+    manifest = _manifest(tmp_path)
+    fmt = "iceberg" if damage == "organized_directory" else "parquet"
+    generator._data_organization_config = DataOrganizationConfig(
+        table_configs={"orders": [SortColumn("o_orderkey")]}, output_format=fmt
+    )
+    manifest["data_organization"] = generator._native_layout(manifest["tables"])
+    formats = manifest["tables"]["orders"]["formats"]
+    raw = formats["tbl"]
+    organized = tmp_path / f"orders.{fmt}"
+    is_directory = fmt == "iceberg"
+    if is_directory:
+        organized.mkdir()
+        artifact = organized / "data"
+    else:
+        artifact = organized
+    artifact.write_bytes(b"organized")
+    formats[fmt] = [
+        {"path": organized.name, "size_bytes": artifact.stat().st_size, "row_count": 12, "is_directory": is_directory}
+    ]
+    generator.parallel = 1
+
+    assert generator.manifest_matches_datagen_identity(manifest)
+    raw.reverse()
+    assert native_raw_table_inventory(tmp_path, manifest, "orders").paths == [
+        tmp_path / f"orders.tbl.{index}" for index in range(1, 4)
+    ]
+    if damage == "missing_raw":
+        del formats["tbl"]
+    elif damage == "missing_file":
+        (tmp_path / raw[0]["path"]).unlink()
+    elif damage == "gapped":
+        del raw[1]
+    elif damage == "prefix":
+        del raw[0]
+    elif damage == "duplicate":
+        raw[0] = raw[1]
+    elif damage == "dimension_shard":
+        dimension = manifest["tables"]["nation"]["formats"]["tbl"][0]
+        (tmp_path / dimension["path"]).rename(tmp_path / "nation.tbl.1")
+        dimension["path"] = "nation.tbl.1"
+    elif damage == "organized_directory":
+        artifact.unlink()
+    else:
+        (tmp_path / raw[0]["path"]).write_bytes(b"short")
+
+    assert not generator.manifest_matches_datagen_identity(manifest)
+    if damage != "organized_directory":
+        table = "nation" if damage == "dimension_shard" else "orders"
+        with pytest.raises(ValueError):
+            native_raw_table_inventory(tmp_path, manifest, table)
+
+
+@pytest.mark.parametrize(
+    ("generator_class", "organized_table", "column", "plain_table"),
+    [(TPCHDataGenerator, "region", "r_regionkey", "orders"), (TPCDSDataGenerator, "item", "i_item_sk", "store_sales")],
+)
+def test_native_reuse_ignores_manifest_preference(
+    tmp_path: Path, generator_class, organized_table: str, column: str, plain_table: str
+) -> None:
+    from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn
+
+    pytest.importorskip("benchbox_datagen")
+    generator = generator_class(
+        scale_factor=0.01,
+        output_dir=tmp_path,
+        parallel=2,
+        data_organization=DataOrganizationConfig(table_configs={organized_table: [SortColumn(column)]}),
+    )
     generator.datagen_binding = BoundDatagenBackend("native")
-    directory = tmp_path / "orders.iceberg"
-    directory.mkdir()
-    manifest = {
-        "data_organization": {"format": "iceberg", "tables": {"orders": {}}},
-        "tables": {
-            "orders": {"formats": {"iceberg": [{"path": directory.name, "is_directory": True, "size_bytes": 4}]}},
-        },
-    }
-    artifact = directory / "content"
-    artifact.write_bytes(b"data")
-    assert generator._table_files_present(manifest)
-    artifact.unlink()
-    assert not generator._table_files_present(manifest)
+    expected = generator.generate()
+    manifest = _manifest(tmp_path)
+    manifest["tables"][plain_table]["formats"]["csv"] = [{"path": "missing.csv"}]
+    manifest["format_preference"] = ["csv", "tbl", "parquet"]
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    assert generator.generate() == expected
+    assert _manifest(tmp_path) == manifest
+
+    del manifest["tables"][organized_table]["formats"]["tbl"]
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    assert generator.generate() == expected
+    assert _manifest(tmp_path)["tables"][organized_table]["formats"]["tbl"]
 
 
 def test_skew_does_not_accept_a_surviving_shard_as_a_whole_table(
@@ -545,6 +690,7 @@ def test_dataframe_discovery_rejects_unreadable_manifest_entries(
 def test_dataframe_distinct_shards_with_same_name_keep_distinct_rows(tmp_path: Path) -> None:
     pq = pytest.importorskip("pyarrow.parquet")
     from benchbox.core.dataframe.data_loader import DataFrameDataLoader
+    from benchbox.platforms.base.data_loading import CsvDialect
 
     entries = []
     for value in (11, 22):
@@ -560,7 +706,8 @@ def test_dataframe_distinct_shards_with_same_name_keep_distinct_rows(tmp_path: P
     loader = DataFrameDataLoader(cache_dir=cache)
 
     sources = loader._discover_files(tmp_path)
-    output, _ = loader._convert_table_files("orders", sources["orders"], ["id", "text"], None, None, "|", cache)
+    dialect = CsvDialect(delimiter="|", has_header=False, null_marker="", normalize_booleans=False, quote=None)
+    output, _ = loader._convert_table_files("orders", sources["orders"], ["id", "text"], None, None, dialect, cache)
 
     assert [pq.read_table(path)["id"].to_pylist() for path in output] == [[11], [22]]
 

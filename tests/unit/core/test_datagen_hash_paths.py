@@ -134,12 +134,11 @@ def test_attach_datagen_version_matches_canonical_benchmark_id(
 
         stub_bytes = b"PAR1canonical"
         stub_sha = hashlib.sha256(stub_bytes).hexdigest()
-        manifest["manifest_hash"] = benchmark._data_manifest.manifest_hash
-        manifest["tables"] = {}
         for table in benchmark._data_manifest.tables:
             (tmp_path / table.file).write_bytes(stub_bytes)
             object.__setattr__(table, "sha256", stub_sha)
-            manifest["tables"][table.name] = {"formats": {"parquet": [{"path": table.file}]}}
+        benchmark._write_datagen_manifest(tmp_path)
+        manifest = json.loads((tmp_path / "_datagen_manifest.json").read_text(encoding="utf-8"))
     elif benchmark_id == "tpcds_obt":
         from benchbox.core.tpcds_obt.schema import OBT_TABLE_NAME, get_obt_columns
 
@@ -807,6 +806,66 @@ def test_ensure_data_generated_forces_regen_only_for_unmanifested_or_own_stale_d
     assert (generated, reused) == (True, False)
     assert seen_force == expected_force
     assert benchmark.force_regenerate is False
+
+
+@pytest.mark.parametrize("requested", [None, "tbl"])
+def test_runner_loads_only_the_selected_manifest_shards(tmp_path: Path, requested: str | None) -> None:
+    parts = [tmp_path / f"orders.tbl.{i}" for i in (1, 2)]
+    for i, path in enumerate(parts):
+        path.write_bytes(bytes([i]))
+    manifest = {
+        "version": 2,
+        "benchmark": "tpch",
+        "scale_factor": 1.0,
+        "formats": ["tbl", "parquet"],
+        "format_preference": ["parquet", "tbl"],
+        "tables": {
+            "orders": {
+                "formats": {
+                    "tbl": [{"path": path.name, "size_bytes": 1, "row_count": 1} for path in parts],
+                    "parquet": [{"path": "orders.parquet", "size_bytes": 4, "row_count": 2}],
+                }
+            }
+        },
+        **current_datagen_stamp("tpch"),
+    }
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    config = BenchmarkConfig(
+        name="tpch", display_name="TPC-H", scale_factor=1.0, options={"table_format": requested, "no_regenerate": True}
+    )
+    benchmark = SimpleNamespace(output_dir=tmp_path, tables=None)
+    assert _ensure_data_generated(benchmark, config, platform_name="duckdb") == (False, True)
+    assert benchmark.tables == {"orders": parts}
+    assert _populated_tables_are_valid(benchmark, config, platform_name="duckdb") == (True, True)
+
+    (tmp_path / "orders.parquet").write_bytes(b"PAR1")
+    parts[1].unlink()
+    benchmark.tables = None
+    with pytest.raises(RuntimeError, match="invalid or stale"):
+        _ensure_data_generated(benchmark, config, platform_name="duckdb")
+
+
+def test_runner_validates_each_tables_platform_choice_independently(tmp_path: Path) -> None:
+    from benchbox.utils.datagen_manifest import DataGenerationManifest
+
+    manifest = DataGenerationManifest(
+        output_dir=tmp_path,
+        benchmark="tpch",
+        scale_factor=1.0,
+        formats=["parquet", "tbl"],
+        parquet_writer="benchbox-pyarrow-streaming-v2",
+        parquet_row_group_size=122_880,
+    )
+    for filename in ["orders.tbl", "orders.parquet", "nation.parquet"]:
+        path = tmp_path / filename
+        path.write_bytes(b"data")
+        manifest.add_entry(path.stem, path, row_count=1, format=path.suffix[1:])
+    manifest.write()
+    (tmp_path / "orders.parquet").unlink()
+    benchmark = SimpleNamespace(output_dir=tmp_path, tables=None)
+    config = BenchmarkConfig(name="tpch", display_name="TPC-H", scale_factor=1.0, options={"no_regenerate": True})
+    assert _ensure_data_generated(benchmark, config, platform_name="duckdb") == (False, True)
+    assert benchmark.tables == {"orders": tmp_path / "orders.tbl", "nation": tmp_path / "nation.parquet"}
 
 
 def test_external_table_probe_does_not_mutate_wrapper_tables(tmp_path: Path) -> None:

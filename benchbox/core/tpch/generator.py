@@ -36,7 +36,7 @@ from benchbox.utils.datagen_manifest import (
 from benchbox.utils.file_format import COMPRESSION_EXTENSIONS, detect_data_format
 from benchbox.utils.filesystem_flush import flush_filesystem
 from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER, track_generation
-from benchbox.utils.native_datagen import NativeDatagenMixin, write_native_tables
+from benchbox.utils.native_datagen import NativeDatagenMixin, clear_native_output_collisions, write_native_tables
 from benchbox.utils.run_deadline import bind_run_deadline, current_run_deadline, run_child, stream_child
 from benchbox.utils.scale_factor import format_scale_factor
 from benchbox.utils.stale_artifact_pruning import TableArtifactPattern, prune_stale_table_artifacts
@@ -664,6 +664,13 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
         if not os.access(target_dir, os.W_OK):
             raise PermissionError(f"Output directory {target_dir} is not writable")
 
+        if self.uses_native_datagen:
+            if inventory := self._reusable_native_tables(target_dir, "tpch", self.validator):
+                self.log_verbose(f"Valid TPC-H data found for scale factor {self.scale_factor}; skipping generation")
+                return {table: artifact.value for table, artifact in inventory.items()}
+            clear_native_output_collisions(target_dir, "tpch", _TPCH_BASE_ROW_COUNTS)
+            return self._regenerate_tracked(target_dir, output_dir, None)
+
         bound_backend = resolve_bound_backend(self)
         should_regenerate, validation_result = self.validator.should_regenerate_data(
             target_dir,
@@ -673,12 +680,8 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             expected_compression=resolve_compression_metadata(self) if self._data_organization_config is None else None,
         )
 
-        existing_manifest = self._load_existing_manifest(target_dir) if not should_regenerate else None
-        if self.uses_native_datagen and (
-            existing_manifest is None or not self.manifest_matches_datagen_identity(existing_manifest)
-        ):
-            should_regenerate = True
         if not should_regenerate:
+            existing_manifest = self._load_existing_manifest(target_dir)
             if self.verbose_enabled:
                 self.logger.info("✅ Valid TPC-H data found for scale factor %s", self.scale_factor)
                 self.validator.print_validation_report(validation_result, verbose=False)
@@ -696,6 +699,11 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
                 self._write_manifest(target_dir, existing_paths, stamp=False)
             return existing_paths
 
+        return self._regenerate_tracked(target_dir, output_dir, validation_result)
+
+    def _regenerate_tracked(
+        self, target_dir: Path, output_dir: Path | None, validation_result: Any
+    ) -> dict[str, Path | list[Path]]:
         with track_generation(target_dir):
             try:
                 return self._regenerate(target_dir, output_dir, validation_result)

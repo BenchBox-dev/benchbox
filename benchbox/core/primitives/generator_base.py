@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Union
 
 from benchbox.core.data_fetch.locking import interprocess_lock
+from benchbox.core.exceptions import NativeStagingSourceError
 from benchbox.core.tpch.generator import TPCHDataGenerator
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler, is_cloud_path
@@ -22,18 +23,18 @@ from benchbox.utils.datagen_backend import resolve_bound_backend
 from benchbox.utils.datagen_manifest import (
     DataGenerationManifest,
     ManifestTableEntry,
-    checked_table_paths,
-    get_table_files,
     read_source_generator,
     read_source_manifest,
     require_manifest_files,
     resolve_compression_metadata,
     select_source_provenance,
 )
-from benchbox.utils.file_format import detect_compression, strip_compression_suffix
+from benchbox.utils.file_format import detect_compression
 from benchbox.utils.generation_marker import generation_in_progress
+from benchbox.utils.native_datagen import native_raw_table_inventory
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 from benchbox.utils.scale_factor import format_scale_factor
+from benchbox.utils.table_inventory import TableInventory
 from benchbox.utils.verbosity import VerbosityMixin, compute_verbosity
 
 _BULK_LOAD_SOURCE_ORDER = "numeric-table-parts-v1"
@@ -147,7 +148,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
     def _source_provenance(source: dict[str, Any]) -> dict[str, Any]:
         return select_source_provenance(source, _SOURCE_PROVENANCE_KEYS)
 
-    def generate(self) -> dict[str, Path]:
+    def generate(self) -> dict[str, Path | list[Path]]:
         with interprocess_lock(self._generation_lock_target()):
             return self._generate_locked()
 
@@ -157,7 +158,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         digest = hashlib.sha256(str(self.output_dir).encode("utf-8")).hexdigest()
         return Path(tempfile.gettempdir()) / "benchbox-primitives-locks" / digest
 
-    def _generate_locked(self) -> dict[str, Path]:
+    def _generate_locked(self) -> dict[str, Path | list[Path]]:
         self.log_verbose(f"Generating {self._display_name} data at scale factor {self.scale_factor}...")
 
         self.tpch_generator.output_dir = self.source_dir
@@ -201,21 +202,12 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
     def _generate_staging_table_files(self) -> dict[str, Path]:
         staging_files: dict[str, Path] = {}
 
-        orders_files = sorted(self.source_dir.glob("orders.tbl*"))
-        if orders_files:
-            self.log_verbose("Generating orders_stage.tbl from orders data...")
-            orders_stage_path = self._write_staging_file("orders_stage.tbl", "orders.tbl*")
-            staging_files["orders_stage"] = orders_stage_path
-        else:
-            self.log_verbose("No orders data found, skipping orders_stage.tbl generation")
-
-        lineitem_files = sorted(self.source_dir.glob("lineitem.tbl*"))
-        if lineitem_files:
-            self.log_verbose("Generating lineitem_stage.tbl from lineitem data...")
-            lineitem_stage_path = self._write_staging_file("lineitem_stage.tbl", "lineitem.tbl*")
-            staging_files["lineitem_stage"] = lineitem_stage_path
-        else:
-            self.log_verbose("No lineitem data found, skipping lineitem_stage.tbl generation")
+        for table, paths in self._staging_sources("orders", "lineitem").items():
+            if paths:
+                self.log_verbose(f"Generating {table}_stage.tbl from {table} data...")
+                staging_files[f"{table}_stage"] = self._write_staging_file(f"{table}_stage.tbl", paths)
+            else:
+                self.log_verbose(f"No {table} data found, skipping {table}_stage.tbl generation")
 
         return staging_files
 
@@ -246,32 +238,29 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         bound = resolve_bound_backend(getattr(self, "tpch_generator", None))
         return _BULK_LOAD_SOURCE_ORDER if bound.is_native else "legacy"
 
-    def _ordered_tbl_files(self, file_pattern: str) -> list[Path]:
+    def _staging_sources(self, *tables: str) -> dict[str, list[Path]]:
+        source_dir = self.source_dir
         if self._bulk_load_source_order() == "legacy":
-            return sorted(self.source_dir.glob(file_pattern))
+            return {table: sorted(source_dir.glob(f"{table}.tbl*")) for table in tables}
 
-        filename = file_pattern.removesuffix("*")
-        table = Path(filename).stem
-        manifest = read_source_manifest(self.source_dir)
-        entries = get_table_files(manifest, table, "tbl")
-        if not entries:
-            whole = self.source_dir / filename
-            if whole.is_file():
-                return [whole]
-            raise ValueError(f"No recorded delimited source for native staging table {table!r}")
+        root = Path(str(source_dir))
+        manifest = read_source_manifest(root)
+        if manifest.get("benchmark") != self.get_data_source_benchmark():
+            raise NativeStagingSourceError(f"Native staging requires a TPC-H source manifest at {root}")
+        sources: dict[str, list[Path]] = {}
+        for table in tables:
+            try:
+                sources[table] = native_raw_table_inventory(root, manifest, table).paths
+            except (OSError, ValueError) as exc:
+                raise NativeStagingSourceError(f"Invalid native delimited source for {table!r}: {exc}") from exc
+        return sources
 
-        def part_index(path: Path) -> int:
-            suffix = strip_compression_suffix(path).suffix.removeprefix(".")
-            return int(suffix) if suffix.isdecimal() else 0
-
-        return sorted(checked_table_paths(Path(str(self.source_dir)), entries, check_sizes=True), key=part_index)
-
-    def _write_staging_file(self, filename: str, file_pattern: str, limit: int = 1_000_000) -> PathLike:
+    def _write_staging_file(self, filename: str, paths: list[Path], limit: int = 1_000_000) -> PathLike:
         output_path = self.output_dir / filename
         written = 0
 
         with open(output_path, "wb") as sink:
-            for file_path in self._ordered_tbl_files(file_pattern):
+            for file_path in paths:
                 if written >= limit:
                     break
                 with self._open_tbl_binary(file_path) as stream:
@@ -300,19 +289,21 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
 
         return output_path
 
-    def _write_manifest(self, table_paths: dict[str, Path]) -> None:
+    def _write_manifest(self, table_paths: dict[str, Path | list[Path]]) -> None:
         if not table_paths:
             return
 
         source = read_source_manifest(self.source_dir) if resolve_bound_backend(self.tpch_generator).is_native else {}
         manifest = self._new_staging_manifest(source)
+        inventory = self.tpch_generator._native_manifest_inventory(Path(str(self.source_dir)), source) if source else {}
+        if inventory is None:
+            raise NativeStagingSourceError("Cannot publish staging data from an incomplete TPC-H source")
 
         file_count = 0
         for table_name, file_path in table_paths.items():
-            source_entries = get_table_files(source, table_name) if source else []
-            if source_entries:
-                self._copy_source_entries(manifest, table_name, source, source_entries)
-                file_count += len(source_entries)
+            if table_name in inventory:
+                self._copy_source_entries(manifest, table_name, inventory[table_name])
+                file_count += len(inventory[table_name].paths)
                 continue
             if table_name in ["orders_stage", "orders"]:
                 expected_rows = self._get_tpch_row_count("orders")
@@ -385,17 +376,10 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         self,
         manifest: DataGenerationManifest,
         table_name: str,
-        source: dict[str, Any],
-        source_entries: list[dict[str, Any]],
+        inventory: TableInventory,
     ) -> None:
-        table_formats = source["tables"][table_name]
-        source_format = (
-            next((key for key, entries in table_formats.get("formats", {}).items() if entries is source_entries), "tbl")
-            if isinstance(table_formats, dict)
-            else "tbl"
-        )
-        for entry in source_entries:
-            path = self.source_dir / entry["path"]
+        source_format = inventory.format
+        for entry, path in zip(inventory.entries, inventory.paths, strict=True):
             if is_cloud_path(self.output_dir):
                 manifest.add_entry(
                     table_name,
@@ -573,18 +557,16 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         return self._bulk_load_source_order() == "legacy"
 
     def generate_bulk_load_files(self) -> dict[str, Path]:
-        self.files_dir.mkdir(parents=True, exist_ok=True)
-        self.log_verbose(f"Bulk load files directory: {self.files_dir}")
-
-        generated_files: dict[str, Path] = {}
-
-        orders_files = sorted(self.source_dir.glob("orders.tbl*"))
+        orders_files = self._staging_sources("orders")["orders"]
         if not orders_files:
             self.log_verbose("No TPC-H orders data files found, skipping bulk load file generation")
-            return generated_files
+            return {}
 
+        self.files_dir.mkdir(parents=True, exist_ok=True)
+        self.log_verbose(f"Bulk load files directory: {self.files_dir}")
         self.log_verbose(f"Reading source data from {len(orders_files)} file(s)")
-        rows = self._read_tbl_files("orders.tbl*", limit=1_000_000)
+        rows = self._read_tbl_files(orders_files, limit=1_000_000)
+        generated_files: dict[str, Path] = {}
 
         size_configs = [
             ("small", 1_000),
@@ -680,41 +662,19 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
                 rows.append(tuple(row))
         return rows
 
-    def _read_tbl_files(self, file_pattern: str, limit: int = 1_000_000) -> list[tuple]:
-        files = self._ordered_tbl_files(file_pattern)
+    def _read_tbl_files(self, files: list[Path], limit: int = 1_000_000) -> list[tuple]:
         rows = []
 
         for file_path in files:
             if len(rows) >= limit:
                 break
 
-            compression = detect_compression(file_path)
-            if compression == "zstd":
+            with self._open_tbl_binary(file_path) as stream:
+                text = io.TextIOWrapper(stream, encoding="utf-8")
                 try:
-                    import zstandard as zstd
-
-                    with open(file_path, "rb") as f_in:
-                        dctx = zstd.ZstdDecompressor()
-                        with dctx.stream_reader(f_in) as reader:
-                            text_stream = io.TextIOWrapper(reader, encoding="utf-8")
-                            rows.extend(self._parse_tbl_stream(text_stream, limit - len(rows)))
-                except ImportError:
-                    self.log_verbose(f"zstandard not available, skipping {file_path}")
-                    continue
-            elif compression == "gzip":
-                with gzip.open(file_path, "rt", encoding="utf-8") as f:
-                    rows.extend(self._parse_tbl_stream(f, limit - len(rows)))
-            elif compression == "bzip2":
-                with bz2.open(file_path, "rt", encoding="utf-8") as f:
-                    rows.extend(self._parse_tbl_stream(f, limit - len(rows)))
-            elif compression == "xz":
-                import lzma
-
-                with lzma.open(file_path, "rt", encoding="utf-8") as f:
-                    rows.extend(self._parse_tbl_stream(f, limit - len(rows)))
-            else:
-                with open(file_path, encoding="utf-8") as f:
-                    rows.extend(self._parse_tbl_stream(f, limit - len(rows)))
+                    rows.extend(self._parse_tbl_stream(text, limit - len(rows)))
+                finally:
+                    text.detach()
 
         return rows
 

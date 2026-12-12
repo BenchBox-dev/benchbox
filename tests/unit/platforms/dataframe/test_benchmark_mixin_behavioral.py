@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from types import SimpleNamespace
 from typing import Any
 
@@ -498,6 +499,39 @@ class TestDataclassDefaults:
         assert options.prefer_parquet is False
         assert options.cache_dir == Path("/tmp/cache")
         assert options.verbose is True
+
+
+@pytest.mark.parametrize("manifest_source", [True, False])
+def test_direct_load_rejects_duplicate_shards_across_table_case_aliases(tmp_path, manifest_source):
+    source = tmp_path / "items.tbl"
+    source.write_text("1|row|\n")
+    (tmp_path / "nested").mkdir()
+    alias = tmp_path / "nested" / ".." / source.name
+    if manifest_source:
+        manifest = {"tables": {"Items": [{"path": source.name}], "items": [{"path": str(alias)}]}}
+        (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest))
+        benchmark = _make_benchmark({})
+    else:
+        benchmark = _make_benchmark({"Items": source, "items": [alias]})
+
+    adapter = StubAdapter()
+    options = DataFrameRunOptions(prefer_parquet=False, cache_dir=tmp_path / "cache")
+    with pytest.raises(ValueError, match="duplicate source file"):
+        adapter._load_data_phase(adapter.create_context(), _make_config(), benchmark, tmp_path, options)
+
+
+def test_direct_load_keeps_distinct_shards_across_table_case_aliases(tmp_path):
+    first = tmp_path / "first.tbl"
+    second = tmp_path / "second.tbl"
+    first.write_text("1|first|\n")
+    second.write_text("2|second|\n")
+    benchmark = _make_benchmark({"Items": first, "items": [second]})
+    adapter = StubAdapter()
+    options = DataFrameRunOptions(prefer_parquet=False, cache_dir=tmp_path / "cache")
+
+    adapter._load_data_phase(adapter.create_context(), _make_config(), benchmark, tmp_path, options)
+
+    assert adapter.loaded_tables == {"items": [first, second]}
 
 
 class TestDataLoadingError:

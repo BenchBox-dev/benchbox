@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -904,21 +905,17 @@ class TestDataFrameDataLoader:
         assert schema_info["trips"] == ["pickup_datetime", "total_amount"]
         assert pyarrow_types["trips"]["pickup_datetime"] == "timestamp[us]"
 
-    def test_get_source_files_from_benchmark(self):
-
+    def test_get_source_files_from_benchmark(self, tmp_path: Path):
+        customer = tmp_path / "customer.tbl"
+        orders = tmp_path / "orders.tbl"
+        customer.touch()
+        orders.touch()
         loader = DataFrameDataLoader()
 
         benchmark = MagicMock()
-        benchmark.tables = {
-            "customer": "/data/customer.tbl",
-            "orders": "/data/orders.tbl",
-        }
+        benchmark.tables = {"customer": str(customer), "orders": str(orders)}
 
-        files = loader._get_source_files(benchmark, None)
-
-        assert "customer" in files
-        assert "orders" in files
-        assert files["customer"] == [Path("/data/customer.tbl")]
+        assert loader._get_source_files(benchmark, None) == {"customer": [customer], "orders": [orders]}
 
     def test_get_source_files_rejects_directory_path(self):
 
@@ -967,6 +964,98 @@ class TestDataFrameDataLoader:
             assert "nation" in files
             assert files["region"] == [tmpdir / "region.tbl"]
             assert files["nation"] == [tmpdir / "nation.tbl"]
+
+    @pytest.mark.parametrize("entry_point", ["manifest_discovery", "manifest_prepare", "supplied_prepare"])
+    def test_rejects_resolved_duplicates_across_case_aliases(self, tmp_path: Path, entry_point: str):
+        shard = tmp_path / "items.tbl.1"
+        shard.write_text("1|row|\n", encoding="utf-8")
+        (tmp_path / "nested").mkdir()
+        alias = tmp_path / "nested" / ".." / shard.name
+        benchmark = SimpleNamespace(name="example")
+        if entry_point == "supplied_prepare":
+            benchmark.tables = {"Items": shard, "items": [alias]}
+        else:
+            manifest = {"tables": {"Items": [{"path": shard.name}], "items": [{"path": str(alias)}]}}
+            (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+        loader = DataFrameDataLoader(cache_dir=tmp_path / "cache", prefer_parquet=False)
+        with pytest.raises(ValueError, match="duplicate source file"):
+            if entry_point == "manifest_discovery":
+                loader._discover_files(tmp_path)
+            else:
+                loader.prepare_benchmark_data(benchmark, 1.0, tmp_path)
+
+    def test_prepare_manifest_selects_supported_formats_per_table(self, tmp_path: Path):
+        for name in ("items.parquet", "items.csv", "labels.dat", "labels.vortex"):
+            (tmp_path / name).touch()
+        (tmp_path / "items.partitioned").mkdir()
+        manifest = {
+            "format_preference": ["vortex", "parquet", "csv", "dat"],
+            "tables": {
+                "ITEMS": {
+                    "formats": {
+                        "csv": [{"path": "items.csv"}],
+                        "parquet": [{"path": "items.parquet"}],
+                    }
+                },
+                "LABELS": {
+                    "formats": {
+                        "vortex": [{"path": "labels.vortex"}],
+                        "parquet": [{"path": "items.partitioned", "is_directory": True}],
+                        "dat": [{"path": "labels.dat"}],
+                    }
+                },
+            },
+        }
+        (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        loader = DataFrameDataLoader(cache_dir=tmp_path / "cache", prefer_parquet=False)
+
+        assert loader.prepare_benchmark_data(SimpleNamespace(name="example"), 1.0, tmp_path) == {
+            "items": [tmp_path / "items.parquet"],
+            "labels": [tmp_path / "labels.dat"],
+        }
+
+    @pytest.mark.parametrize("parquet_first", [True, False])
+    def test_prepare_mixed_tables_reuses_parquet_and_converts_every_raw_part(self, tmp_path: Path, parquet_first):
+        pa = pytest.importorskip("pyarrow")
+        pq = pytest.importorskip("pyarrow.parquet")
+        parquet = tmp_path / "items.parquet"
+        pq.write_table(pa.table({"id": [7]}), parquet)
+        raw = [tmp_path / f"orders.tbl.{i}" for i in (1, 2)]
+        for i, path in enumerate(raw):
+            path.write_bytes(f"{i}|\n".encode())
+        tables = {"items": parquet, "orders": raw} if parquet_first else {"orders": raw, "items": parquet}
+        benchmark = SimpleNamespace(
+            name="example",
+            tables=tables,
+            get_schema=lambda: {"orders": {"columns": [{"name": "id", "type": "INTEGER"}]}},
+        )
+        loader = DataFrameDataLoader(cache_dir=tmp_path / "cache")
+        for _ in range(2):
+            result = loader.prepare_benchmark_data(benchmark, 1.0)
+            assert result["items"] == [parquet]
+            assert [pq.read_table(path)["id"].to_pylist() for path in result["orders"]] == [[0], [1]]
+
+    def test_prepare_merges_distinct_same_basename_rows_across_case_aliases(self, tmp_path: Path):
+        pq = pytest.importorskip("pyarrow.parquet")
+        shards = []
+        for value in (11, 22):
+            folder = tmp_path / str(value)
+            folder.mkdir()
+            shard = folder / "items.tbl.1"
+            shard.write_text(f"{value}|\n", encoding="utf-8")
+            shards.append(shard)
+        benchmark = SimpleNamespace(
+            name="example",
+            tables={"Items": shards[0], "items": [shards[1]]},
+            get_schema=lambda: {"items": {"columns": [{"name": "id", "type": "INTEGER"}]}},
+        )
+        loader = DataFrameDataLoader(cache_dir=tmp_path / "cache")
+
+        prepared = loader.prepare_benchmark_data(benchmark, 1.0)
+
+        assert isinstance(prepared["items"], list)
+        assert [pq.read_table(path)["id"].to_pylist() for path in prepared["items"]] == [[11], [22]]
 
     def test_prepare_benchmark_data_cached(self):
 
@@ -1093,6 +1182,18 @@ class TestSourceHash:
             (tmpdir / "a.tbl").write_text("different data")
             hash3 = _compute_source_hash(tmpdir, tables)
             assert hash3 != hash1
+
+    def test_cache_distinguishes_equal_size_same_name_shards_from_different_directories(self, tmp_path):
+        import os
+
+        paths = [tmp_path / name / "orders.tbl.1" for name in ("first", "second")]
+        for index, path in enumerate(paths):
+            path.parent.mkdir()
+            path.write_text(str(index))
+            os.utime(path, (1000, 1000))
+        assert _compute_source_hash(tmp_path, {"orders": paths}) != _compute_source_hash(
+            tmp_path, {"orders": paths[::-1]}
+        )
 
     def test_compute_source_hash_stable_order(self):
 

@@ -6,12 +6,14 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from benchbox.core.exceptions import NativeStagingSourceError
 from benchbox.core.write_primitives.benchmark import (
     OperationResult,
     WritePrimitivesBenchmark,
     _check_validation_query,
     _resolve_validation_sql,
 )
+from benchbox.utils.datagen_backend import BoundDatagenBackend
 from benchbox.utils.duckdb_extensions import THIRD_PARTY_ENABLE_HINT
 
 pytestmark = [
@@ -178,6 +180,13 @@ class TestEnsureAuxiliaryDataFiles:
             patch.object(wp.data_generator, "_release_bulk_load_lock"),
         ):
             wp.ensure_auxiliary_data_files()
+
+    def test_propagates_invalid_native_source_inventory(self, wp):
+        from benchbox.core.runner.runner import _run_ensure_auxiliary_hook
+
+        wp.data_generator.tpch_generator.datagen_binding = BoundDatagenBackend("native")
+        with pytest.raises(NativeStagingSourceError, match="TPC-H source manifest"):
+            _run_ensure_auxiliary_hook(wp)
 
     def test_skips_regeneration_when_another_process_generated(self, wp):
         call_count = {"n": 0}

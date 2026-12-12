@@ -500,28 +500,6 @@ def _select_file_based_entries(formats_dict: dict, preferred_order: list) -> lis
     return []
 
 
-def checked_table_paths(
-    root: Path, entries: list[dict[str, Any]], *, allow_directories: bool = False, check_sizes: bool = False
-) -> list[Path]:
-    paths = []
-    seen = set()
-    for entry in entries:
-        path = root / entry["path"]
-        resolved = path.resolve()
-        if resolved in seen:
-            raise ValueError(f"Manifest lists duplicate source file {path}")
-        seen.add(resolved)
-        if entry.get("is_directory"):
-            if not allow_directories or not path.is_dir():
-                raise ValueError(f"Manifest has no complete file-based source at {path}")
-        elif not path.is_file():
-            raise ValueError(f"Manifest source is not a file: {path}")
-        if check_sizes and compute_entry_size(path) != entry.get("size_bytes"):
-            raise ValueError(f"Manifest source size differs at {path}")
-        paths.append(path)
-    return paths
-
-
 def get_available_formats(manifest: dict[str, Any], table_name: str | None = None) -> list[str]:
     if table_name:
         tables = manifest.get("tables", {})

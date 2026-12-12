@@ -24,30 +24,19 @@ def get_preferred_format(
         return None
 
     platform_formats = get_supported_formats(platform_name, table_mode=table_mode, platform_config=platform_config)
-
-    def _manifest_preference() -> str | None:
-        for fmt in manifest.format_preference:
-            if fmt in available_formats and fmt in platform_formats:
-                return fmt
-        return None
-
-    def _platform_preference() -> str | None:
-        for fmt in platform_formats:
-            if fmt in available_formats:
-                return fmt
-        return None
-
-    selection_order = (
-        (_platform_preference, _manifest_preference)
-        if prefer_platform_defaults
-        else (_manifest_preference, _platform_preference)
+    return preferred_available_format(
+        available_formats, manifest.format_preference, platform_formats, prefer_platform_defaults
     )
-    for selector in selection_order:
-        selected = selector()
-        if selected:
-            return selected
 
-    return available_formats[0]
+
+def preferred_available_format(
+    available: list[str], preference: list[str], supported: list[str], prefer_platform_defaults: bool
+) -> str:
+    if not prefer_platform_defaults:
+        for fmt in preference:
+            if fmt in available and fmt in supported:
+                return fmt
+    return next((fmt for fmt in supported if fmt in available), available[0])
 
 
 def get_files_for_format(

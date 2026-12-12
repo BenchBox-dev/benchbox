@@ -26,15 +26,18 @@ from typing import Any, Protocol
 from benchbox.core.loaded_tables import is_data_loading_skipped
 from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY, merge_entry_metadata, partition_files_by_header
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, load_manifest as load_datagen_manifest
 from benchbox.utils.duckdb_extensions import fetch_duckdb_arrow_table, finish_unfinished_result
 from benchbox.utils.file_format import (
     get_column_names_with_trailing,
     get_data_extension,
     get_delimiter_for_file,
     has_trailing_delimiter,
+    strip_compression_suffix,
 )
 from benchbox.utils.iceberg_layout import resolve_iceberg_metadata_file
 from benchbox.utils.printing import quiet_console
+from benchbox.utils.table_inventory import table_formats, table_inventory
 
 logger = logging.getLogger(__name__)
 
@@ -2304,26 +2307,69 @@ def run_staged_table_loads(
     return table_stats, total_time, per_table_timings if record_timings else None
 
 
+_DELIMITED_FORMATS = frozenset({"csv", "dat", "tbl"})
+_DELIMITED_FILENAME = re.compile(r"(?P<whole>.+\.(?:csv|dat|tbl))(?:\.[1-9][0-9]*)?", re.IGNORECASE)
+_TPCDS_SHARD_FILENAME = re.compile(r"(?P<table>.+)_[1-9][0-9]*_[1-9][0-9]*\.dat", re.IGNORECASE)
+
+
+def _manifest_delimited_paths(root: Path, manifest_path: Path) -> Iterator[Path]:
+    manifest = load_datagen_manifest(manifest_path)
+    for table, data in manifest["tables"].items():
+        if not _DELIMITED_FORMATS.isdisjoint(table_formats(data)):
+            yield from table_inventory(root, manifest, table, supported=_DELIMITED_FORMATS, check_sizes=False).paths
+
+
+def _filesystem_delimited_paths(root: Path) -> Iterator[Path]:
+    files: dict[Path, Path] = {}
+    superseded: set[Path] = set()
+    for directory, subdirs, filenames in os.walk(root):
+        subdirs[:] = [name for name in subdirs if not name.startswith(".") and name not in {"cache", "_cache"}]
+        for name in filenames:
+            if name.startswith("."):
+                continue
+            path = Path(directory) / name
+            uncompressed = strip_compression_suffix(path)
+            match = _DELIMITED_FILENAME.fullmatch(uncompressed.name)
+            if match is None or not path.is_file():
+                continue
+            whole = match["whole"]
+            if whole != uncompressed.name:
+                superseded.add(path.with_name(whole))
+            elif tpcds_shard := _TPCDS_SHARD_FILENAME.fullmatch(whole):
+                superseded.add(path.with_name(f"{tpcds_shard['table']}.dat"))
+            current = files.get(uncompressed)
+            if current is None or (path != uncompressed, path) < (current != uncompressed, current):
+                files[uncompressed] = path
+    for uncompressed, path in files.items():
+        if uncompressed not in superseded:
+            yield path
+
+
 class SchemaHelpersMixin:
-    def _calculate_data_size(self, data_dir: Path) -> float:
+    def _calculate_data_size(self, data_dir: Path | str) -> float:
         from benchbox.utils.cloud_storage import is_cloud_path
 
+        if is_cloud_path(str(data_dir)) or not isinstance(data_dir, os.PathLike):
+            return 0.0
+
+        data_dir = Path(data_dir)
         total_size = 0
+        seen: set[tuple[int, int]] = set()
         try:
-            if is_cloud_path(str(data_dir)):
-                return 0.0
-
-            if not hasattr(data_dir, "rglob"):
-                return 0.0
-
-            for file_path in data_dir.rglob("*"):
-                if file_path.is_file() and file_path.suffix in [".csv", ".tbl"]:
-                    total_size += file_path.stat().st_size
-        except (AttributeError, NotImplementedError, OSError):
+            manifest_path = data_dir / MANIFEST_FILENAME
+            paths = (
+                _manifest_delimited_paths(data_dir, manifest_path)
+                if manifest_path.exists()
+                else _filesystem_delimited_paths(data_dir)
+            )
+            for path in paths:
+                stat = path.stat()
+                identity = (stat.st_dev, stat.st_ino)
+                if identity not in seen:
+                    seen.add(identity)
+                    total_size += stat.st_size
+        except (AttributeError, KeyError, NotImplementedError, OSError, TypeError, ValueError):
             return 0.0
-        except Exception:
-            return 0.0
-
         return total_size / (1024 * 1024)
 
     def _get_platform_metadata(self, connection: Any) -> dict[str, Any]:

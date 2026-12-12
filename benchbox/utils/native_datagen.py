@@ -25,17 +25,18 @@ from benchbox.utils.datagen_backend import (
 from benchbox.utils.datagen_manifest import (
     MANIFEST_FILENAME,
     DataGenerationManifest,
-    checked_table_paths,
     compute_entry_size,
-    get_table_files,
+    manifest_matches_compression,
     require_manifest_files,
     resolve_compression_metadata,
 )
-from benchbox.utils.datagen_version import compute_datagen_identity_hash
-from benchbox.utils.file_format import COMPRESSION_EXTENSIONS, strip_compression_suffix
+from benchbox.utils.datagen_version import compute_datagen_identity_hash, manifest_datagen_is_current
+from benchbox.utils.file_format import COMPRESSION_EXTENSIONS, detect_compression, strip_compression_suffix
+from benchbox.utils.generation_marker import generation_in_progress
+from benchbox.utils.table_inventory import TableInventory, table_inventory
 
 if TYPE_CHECKING:
-    pass
+    from benchbox.utils.data_validation import BenchmarkDataValidator
 
 DELIMITED_EXTENSIONS: dict[str, str] = {
     "tpch": ".tbl",
@@ -168,23 +169,78 @@ def write_native_tables(
     )
 
 
-def _table_parts_match(manifest: dict[str, Any], table: str, count: int, output_dir: Path) -> bool:
-    entries = get_table_files(manifest, table, "tbl")
-    if len(entries) != count:
-        return False
-    benchmark = manifest["benchmark"]
-    suffix = DELIMITED_EXTENSIONS[benchmark]
-    try:
-        paths = checked_table_paths(output_dir, entries, check_sizes=True)
-    except (ValueError, OSError):
-        return False
-    if count == 1:
-        name = strip_compression_suffix(paths[0]).name
-        return name == f"{table}{suffix}" or (benchmark == "tpcds" and name == f"{table}_1_1.dat")
-    names = {strip_compression_suffix(path).name for path in paths}
-    if names == {f"{table}{suffix}.{index}" for index in range(1, count + 1)}:
-        return True
-    return benchmark == "tpcds" and names == {f"{table}_{index}_{count}.dat" for index in range(1, count + 1)}
+_TPCH_WHOLE_TABLES = frozenset({"nation", "region"})
+_NATIVE_MULTIPART_BENCHMARKS = frozenset({"tpch", "tpch_skew", "tpcds"})
+
+
+def _native_table_part_count(benchmark: str, table: str, parts: int, scales: Mapping[str, Any]) -> int:
+    if benchmark == "tpcds":
+        return parts if scales.get(table, {}).get("source_rows", 0) >= 1_000_000 else 1
+    return 1 if table in _TPCH_WHOLE_TABLES else parts
+
+
+def _native_table_scales(benchmark: str, scale: float, parts: int) -> Mapping[str, Any]:
+    return load_benchbox_datagen().table_scales(benchmark, scale) if benchmark == "tpcds" and parts > 1 else {}
+
+
+def native_raw_table_inventory(
+    root: Path, manifest: dict[str, Any], table: str, *, expected_parts: int | None = None
+) -> TableInventory:
+    if table not in manifest.get("tables", {}):
+        raise ValueError(f"Manifest has no native source table {table!r}")
+    inventory = table_inventory(root, manifest, table, requested="tbl")
+    benchmark = manifest.get("benchmark")
+    if benchmark not in _NATIVE_MULTIPART_BENCHMARKS:
+        return inventory
+    if benchmark != "tpcds" and table in _TPCH_WHOLE_TABLES:
+        expected_parts = 1
+    recorded = manifest.get("parallel")
+    if expected_parts is None and recorded is not None:
+        if type(recorded) is not int or recorded < 1:
+            raise ValueError(f"Invalid native source part count: {recorded!r}")
+        scales = _native_table_scales(benchmark, manifest.get("scale_factor", 1.0), recorded)
+        expected_parts = _native_table_part_count(benchmark, table, recorded, scales)
+    count = len(inventory.paths)
+    if expected_parts is not None and count != expected_parts:
+        raise ValueError(f"Native source table {table!r} has {count} files; expected {expected_parts}")
+
+    basename = f"{table}{DELIMITED_EXTENSIONS[benchmark]}"
+    expected_names = [basename] if count == 1 else [f"{basename}.{i}" for i in range(1, count + 1)]
+    names = [strip_compression_suffix(path).name for path in inventory.paths]
+    if benchmark == "tpcds" and expected_names[0] not in names:
+        expected_names = [f"{table}_{i}_{count}.dat" for i in range(1, count + 1)]
+    if names == expected_names:
+        return inventory
+    by_name = {name: index for index, name in enumerate(names)}
+    if by_name.keys() != set(expected_names):
+        raise ValueError(f"Native source table {table!r} has an incomplete or invalid shard layout")
+    return TableInventory(
+        inventory.format,
+        [inventory.entries[by_name[name]] for name in expected_names],
+        [inventory.paths[by_name[name]] for name in expected_names],
+    )
+
+
+def clear_native_output_collisions(root: Path, benchmark: str, tables: Collection[str]) -> None:
+    if not root.exists():
+        return
+    suffixes = {".tbl", DELIMITED_EXTENSIONS[benchmark]}
+    empty_dirs = []
+    for path in root.iterdir():
+        if not path.is_symlink() and not path.is_dir():
+            continue
+        stem, dot, extension = strip_compression_suffix(path).name.partition(".")
+        extension, index_dot, index = extension.partition(".")
+        reserved = stem in tables and dot + extension in suffixes and (not index_dot or index.isdecimal())
+        if not reserved and benchmark == "tpcds" and dot + extension == ".dat" and not index_dot:
+            legacy = stem.rsplit("_", 2)
+            reserved = len(legacy) == 3 and legacy[0] in tables and all(item.isdecimal() for item in legacy[1:])
+        if reserved:
+            if path.is_symlink() or next(path.iterdir(), None) is not None:
+                raise IsADirectoryError(f"Cannot generate native {benchmark} data over directory {path}")
+            empty_dirs.append(path)
+    for path in empty_dirs:
+        path.rmdir()
 
 
 def _delimited_target(path: Path, extension: str) -> Path:
@@ -290,50 +346,58 @@ class NativeDatagenMixin(DatagenBackendBinding):
             **({"row_group_size": config.row_group_size} if config.output_format == "parquet" else {}),
         }
 
-    def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
+    def _manifest_identity_matches(self, manifest: dict[str, Any]) -> bool:
         expected_layout = self._native_layout(manifest.get("tables", {})) if self.uses_native_datagen else None
-        return manifest.get("data_organization") == expected_layout and self._native_parts_match(manifest)
+        return manifest.get("data_organization") == expected_layout
 
-    def _native_parts_match(self, manifest: dict[str, Any]) -> bool:
-        if not self.uses_native_datagen:
-            return True
-        benchmark = manifest.get("benchmark")
+    def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
+        if self.uses_native_datagen and manifest.get("benchmark") in _NATIVE_MULTIPART_BENCHMARKS:
+            return self._native_manifest_inventory(Path(str(self.output_dir)), manifest) is not None
+        return self._manifest_identity_matches(manifest)
+
+    def _native_manifest_inventory(self, root: Path, manifest: dict[str, Any]) -> dict[str, TableInventory] | None:
         tables = manifest.get("tables", {})
+        if not tables or not self._manifest_identity_matches(manifest):
+            return None
+        benchmark = manifest.get("benchmark")
+        if (
+            benchmark in {"tpch", "tpch_skew"}
+            and manifest_backend_name(manifest.get("generator_backend")) == NATIVE_BACKEND_NAME
+            and not _TPCH_WHOLE_TABLES.issubset(tables)
+        ):
+            return None
         parts = self._native_parts()
-        if benchmark in {"tpch", "tpch_skew"}:
-            dimensions = {"nation", "region"}
-            if (
-                manifest_backend_name(manifest.get("generator_backend")) == NATIVE_BACKEND_NAME
-                and not dimensions <= tables.keys()
-            ):
-                return False
-            expected = {table: 1 if table in dimensions else parts for table in tables}
-        elif benchmark == "tpcds":
-            scales = load_benchbox_datagen().table_scales(benchmark, self.scale_factor) if parts > 1 else {}
-            expected = {
-                table: parts if scales.get(table, {}).get("source_rows", 0) >= 1_000_000 else 1
-                for table in tables
-                if table != "dbgen_version"
-            }
-        else:
-            return True
         layout = manifest.get("data_organization") or {}
         organized = layout.get("tables", {})
-        output_dir = Path(str(self.output_dir))
-        for table in organized:
-            entries = get_table_files(manifest, table, layout["format"])
-            if len(entries) != 1:
-                return False
+        scales = _native_table_scales(benchmark, self.scale_factor, parts) if tables.keys() - organized.keys() else {}
+        codec = (self.native_compression() or {}).get("codec")
+        result = {}
+        for table in tables:
             try:
-                checked_table_paths(output_dir, entries, allow_directories=True, check_sizes=True)
-                checked_table_paths(output_dir, get_table_files(manifest, table, "tbl"), check_sizes=True)
-            except (ValueError, OSError):
-                return False
-        return all(
-            _table_parts_match(manifest, table, count, output_dir)
-            for table, count in expected.items()
-            if table not in organized
-        )
+                expected = None if table in organized else _native_table_part_count(benchmark, table, parts, scales)
+                raw = native_raw_table_inventory(root, manifest, table, expected_parts=expected)
+                if any(detect_compression(path) != codec for path in raw.paths):
+                    return None
+                if table not in organized:
+                    result[table] = raw
+                    continue
+                fmt = layout["format"]
+                artifact = table_inventory(
+                    root, manifest, table, requested=fmt, allow_directories=fmt in {"delta", "iceberg"}
+                )
+                if len(artifact.paths) != 1:
+                    return None
+                organized_rows = artifact.entries[0].get("row_count")
+                if (
+                    organized_rows is not None
+                    and all("row_count" in entry for entry in raw.entries)
+                    and sum(entry["row_count"] for entry in raw.entries) != organized_rows
+                ):
+                    return None
+                result[table] = artifact
+            except (KeyError, ValueError, OSError):
+                return None
+        return result
 
     def _native_layout_metadata(
         self,
@@ -375,22 +439,53 @@ class NativeDatagenMixin(DatagenBackendBinding):
             ),
         }
 
-    @staticmethod
-    def _cached_table_format(manifest: dict[str, Any], table: str) -> str:
-        layout = manifest.get("data_organization") or {}
-        return layout["format"] if table in layout.get("tables", {}) else "tbl"
-
     def _native_table_paths_from_manifest(self, output_dir: Path) -> dict[str, Path | list[Path]] | None:
         if not self.uses_native_datagen:
             return None
-        manifest = json.loads((output_dir / MANIFEST_FILENAME).read_text(encoding="utf-8"))
-        paths: dict[str, Path | list[Path]] = {}
-        for table in manifest["tables"]:
-            entries = get_table_files(manifest, table, self._cached_table_format(manifest, table))
-            files = [output_dir / entry["path"] for entry in entries]
-            if files:
-                paths[table] = files[0] if len(files) == 1 else files
-        return paths
+        try:
+            manifest = json.loads((output_dir / MANIFEST_FILENAME).read_text(encoding="utf-8"))
+            layout = manifest.get("data_organization") or {}
+            organized = layout.get("tables", {})
+            paths = {}
+            for table in manifest["tables"]:
+                fmt = layout["format"] if table in organized else "tbl"
+                paths[table] = table_inventory(
+                    output_dir, manifest, table, requested=fmt, allow_directories=fmt in {"delta", "iceberg"}
+                ).value
+            return paths
+        except (KeyError, OSError, ValueError):
+            return None
+
+    def _reusable_native_tables(
+        self, root: Path, benchmark: str, validator: BenchmarkDataValidator | None = None
+    ) -> dict[str, TableInventory] | None:
+        if self.force_regenerate or generation_in_progress(root):
+            return None
+        try:
+            manifest = json.loads((root / MANIFEST_FILENAME).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        if not isinstance(manifest, dict):
+            return None
+        bound = resolve_bound_backend(self)
+        if (
+            manifest.get("benchmark") != benchmark
+            or manifest.get("scale_factor") != self.scale_factor
+            or (
+                self._data_organization_config is None
+                and not manifest_matches_compression(manifest, resolve_compression_metadata(self))
+            )
+            or not manifest_datagen_is_current(
+                manifest, benchmark=benchmark, expected_backend=bound.name, expected_backend_version=bound.version
+            )
+        ):
+            return None
+        inventory = self._native_manifest_inventory(root, manifest)
+        if inventory and validator:
+            selected = {table: artifact.entries for table, artifact in inventory.items()}
+            if not validator._validate_with_manifest(root, {**manifest, "tables": selected}).valid:
+                return None
+        return inventory
 
     @staticmethod
     @contextmanager
@@ -475,6 +570,7 @@ def generate_native_benchmark_tables(
     if selected is not None and len(selected) == len(schemas):
         selected = None
     required_rows = {table: rows for table, rows in expected_rows.items() if selected is None or table in selected}
+    clear_native_output_collisions(output_dir, benchmark, schemas.keys() if selected is None else selected)
     (output_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
     generation = write_native_tables(
         benchmark,
@@ -648,6 +744,7 @@ __all__ = [
     "NativeTable",
     "NativeTableFile",
     "load_benchbox_datagen",
+    "native_raw_table_inventory",
     "read_parquet_writer",
     "write_native_obt",
     "generate_native_benchmark_tables",

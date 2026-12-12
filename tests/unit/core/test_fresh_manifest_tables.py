@@ -9,7 +9,8 @@ from pathlib import Path
 import pytest
 
 from benchbox.core.read_primitives.benchmark import ReadPrimitivesBenchmark
-from benchbox.core.runner.runner import _populate_tables_from_manifest
+from benchbox.core.runner.runner import _ensure_data_generated
+from benchbox.core.schemas import BenchmarkConfig
 from benchbox.platforms.base.data_loading import normalize_table_paths
 from benchbox.read_primitives import ReadPrimitives
 from benchbox.utils.datagen_manifest import DataGenerationManifest, load_manifest
@@ -66,11 +67,17 @@ def test_fresh_mapping_matches_manifest_reuse(tmp_path: Path, monkeypatch, compr
     assert manifest.manifest_path.read_bytes() == producer_manifest_bytes
     assert load_manifest(manifest.manifest_path)["benchmark"] == "tpch"
 
-    reused = ReadPrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path)
-    summary = _populate_tables_from_manifest(reused)
-    assert summary is not None
-    assert summary["table_count"] == 2
-    assert summary["file_count"] == 4
+    reused = ReadPrimitivesBenchmark(
+        scale_factor=0.01,
+        output_dir=tmp_path,
+        parallel=3,
+        compress_data=compressed,
+        compression_type="gzip" if compressed else "none",
+    )
+    config = BenchmarkConfig(
+        name="read_primitives", display_name="Read Primitives", scale_factor=0.01, options={"no_regenerate": True}
+    )
+    assert _ensure_data_generated(reused, config) == (False, True)
     for table, value in fresh.items():
         fresh_paths = normalize_table_paths(value)
         assert fresh_paths == normalize_table_paths(reused.tables[table])

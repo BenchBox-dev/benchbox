@@ -11,6 +11,10 @@ class BenchBoxError(Exception):
     pass
 
 
+class NativeStagingSourceError(BenchBoxError, ValueError):
+    pass
+
+
 class InsufficientMemoryError(BenchBoxError):
     pass
 
