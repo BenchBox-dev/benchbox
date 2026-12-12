@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -64,16 +66,33 @@ def test_rejects_invalid_parquet(tmp_path: Path, defect: str, reason: str) -> No
         if defect == "extra":
             (tmp_path / "extra.parquet").touch()
     with pytest.raises((ValueError, OSError), match=reason):
-        harness._validate(tmp_path, path.name, 4 if defect == "rows" else 3, _SCHEMA, _SORT, 2)
+        harness._validate(tmp_path, path.name, 4 if defect == "rows" else 3, _SCHEMA, _SORT, 2, (0, 0))
 
 
 def test_detects_sort_inversion_between_batches(tmp_path: Path) -> None:
     path = tmp_path / "table.parquet"
-    values = [*range(65_536), -1]
+    values = [*range(4096), -1]
     arrow = pa.table({"key": values}).replace_schema_metadata(_WRITER_STAMP)
-    pq.write_table(arrow, path, compression="none", row_group_size=65_536)
+    pq.write_table(arrow, path, compression="none", row_group_size=4096)
     with pytest.raises(ValueError, match="not globally sorted"):
-        harness._validate(tmp_path, path.name, len(values), _SCHEMA, _SORT, 65_536)
+        harness._validate(tmp_path, path.name, len(values), _SCHEMA, _SORT, 4096, (0, 0))
+
+
+@pytest.mark.parametrize("corrupt", [False, True])
+def test_payload_validation_compares_multisets_including_duplicate_keys(tmp_path: Path, corrupt: bool) -> None:
+    path = tmp_path / "table.parquet"
+    schema = pa.schema([("key", pa.int64()), ("embedding", pa.list_(pa.float32(), 2))])
+    original = pa.table({"key": [2, 1, 1], "embedding": [[2, 0], [1, 0], [1, 0]]}, schema=schema)
+    sorted_data = pa.table(
+        {"key": [1, 1, 2], "embedding": [[1, 0], [0, 0] if corrupt else [1, 0], [2, 0]]}, schema=schema
+    ).replace_schema_metadata(_WRITER_STAMP)
+    pq.write_table(sorted_data, path, compression="none", row_group_size=2)
+    expected = harness._payload_fingerprint(original.to_batches(max_chunksize=1))
+    if corrupt:
+        with pytest.raises(ValueError, match="changed the input payload"):
+            harness._validate(tmp_path, path.name, 3, schema, _SORT, 2, expected)
+    else:
+        assert harness._validate(tmp_path, path.name, 3, schema, _SORT, 2, expected)["rows"] == 3
 
 
 def test_vector_conversion_writes_fixed_size_float32_embeddings(tmp_path: Path) -> None:
@@ -100,7 +119,8 @@ def paired_samples() -> list[dict[str, Any]]:
             "reported_parallel": None if backend == "native" else 1,
             "table_rows": {"table": 2, "other": 6},
             "wall_s": (1 if backend == "native" else 10) + repetition,
-            "peak_rss_mib": (2 if backend == "native" else 20) + repetition,
+            "sampled_tree_peak_rss_mib": (2 if backend == "native" else 20) + repetition,
+            "worker_peak_rss_mib": (1 if backend == "native" else 19) + repetition,
             "parquet_bytes": 100,
         }
         for repetition in range(3)
@@ -120,13 +140,28 @@ def test_valid_pairs_score_measured_median_and_peak(
         "native_beats_legacy": True,
         "native_meets_budget": meets,
         "summaries": {
-            "native": {"median_wall_s": 2, "max_peak_rss_mib": 4},
-            "legacy": {"median_wall_s": 11, "max_peak_rss_mib": 22},
+            "native": {"median_wall_s": 2, "max_sampled_tree_rss_mib": 4, "max_worker_rss_mib": 3},
+            "legacy": {"median_wall_s": 11, "max_sampled_tree_rss_mib": 22, "max_worker_rss_mib": 21},
         },
     }
 
 
-@pytest.mark.parametrize(("field", "value"), [("wall_s", 11), ("peak_rss_mib", 22)])
+def test_worker_high_water_rejects_a_peak_missed_by_the_sampler(paired_samples: list[dict[str, Any]]) -> None:
+    paired_samples[1]["worker_peak_rss_mib"] = 9
+    result = harness._compare(paired_samples, 3, (2, 4))
+    assert result["native_beats_legacy"] is True
+    assert result["native_meets_budget"] is False
+
+
+def test_correctness_only_run_can_validate_work_too_short_to_sample(paired_samples: list[dict[str, Any]]) -> None:
+    paired_samples[1]["sampled_tree_peak_rss_mib"] = None
+    result = harness._compare(paired_samples, 3, (2, 4))
+    assert result["comparable"]
+    assert result["native_beats_legacy"] is None
+    assert result["native_meets_budget"] is None
+
+
+@pytest.mark.parametrize(("field", "value"), [("wall_s", 11), ("sampled_tree_peak_rss_mib", 22)])
 def test_matching_legacy_is_not_an_improvement(paired_samples: list[dict[str, Any]], field: str, value: int) -> None:
     for sample in paired_samples:
         if sample["backend"] == "native":
@@ -246,6 +281,70 @@ def test_budget_applies_once_to_canonical_plain_rows_for_default_layout(
     case: str, scale: float, rows: int, memory_cap: str | None, budget: tuple[float, int] | None
 ) -> None:
     assert harness._budget(case, scale, rows, memory_cap) == budget
+
+
+def test_budget_host_requires_actual_maintainer_or_hosted_workflow_context() -> None:
+    assert harness._budget_host("darwin", "arm64", {}, 2.99, True)
+    assert not harness._budget_host("darwin", "arm64", {}, 3, True)
+    assert not harness._budget_host("darwin", "arm64", {"BENCHBOX_TEST_SESSION_OWNER": "stale"}, 0, False)
+    assert not harness._budget_host("darwin", "x86_64", {}, 0, True)
+    hosted = {
+        "GITHUB_ACTIONS": "true",
+        "GITHUB_EVENT_NAME": "workflow_dispatch",
+        "GITHUB_REPOSITORY": "BenchBox-dev/BenchBox",
+        "RUNNER_ENVIRONMENT": "github-hosted",
+        "RUNNER_ARCH": "X64",
+        "ImageOS": "ubuntu24",
+        "ImageVersion": "20261201",
+    }
+    assert harness._budget_host("linux", "x86_64", hosted, 0, False)
+    assert not harness._budget_host("linux", "x86_64", {}, 0, False)
+    assert not harness._budget_host("linux", "x86_64", {**hosted, "RUNNER_ENVIRONMENT": "self-hosted"}, 0, False)
+    assert not harness._budget_host("linux", "x86_64", {**hosted, "GITHUB_EVENT_NAME": "pull_request"}, 0, False)
+
+
+def test_qualification_refuses_an_unapproved_host_before_sampling(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    workdir = tmp_path / "uncreated"
+    monkeypatch.setattr(harness, "_budget_host", lambda *args: False)
+    monkeypatch.setattr(sys, "argv", ["measure", "--workdir", str(workdir), "--released-wheel", "released.whl"])
+    with pytest.raises(SystemExit) as exc:
+        harness.main()
+    assert exc.value.code == 2
+    assert "budget qualification requires quiet macOS arm64" in capsys.readouterr().err
+    assert not workdir.exists()
+
+
+def test_wheel_label_alone_does_not_verify_released_build(tmp_path: Path) -> None:
+    wheel = tmp_path / "benchbox_datagen-0.4.1-cp311-abi3-macosx_11_0_arm64.whl"
+    wheel.write_bytes(b"locally built artifact")
+    with pytest.raises(ValueError, match="does not match the released benchbox-datagen pin"):
+        harness._verified_wheel(wheel)
+
+
+def test_tsbs_worker_includes_host_generation_in_measured_work(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from benchbox.core.tsbs_devops import benchmark
+    from benchbox.core.tsbs_devops.generator import TSBSDevOpsDataGenerator
+
+    class SmallTSBS(benchmark.TSBSDevOpsBenchmark):
+        def __init__(self, **kwargs: Any) -> None:
+            super().__init__(num_hosts=2, duration_days=1, interval_seconds=43_200, **kwargs)
+
+    generate_hosts = TSBSDevOpsDataGenerator._generate_host_metadata
+    boundaries = []
+
+    def observe_hosts(generator: TSBSDevOpsDataGenerator) -> None:
+        boundaries.append(((tmp_path / harness.WORK_START).exists(), (tmp_path / harness.WORK_END).exists()))
+        generate_hosts(generator)
+
+    monkeypatch.setattr(benchmark, "TSBSDevOpsBenchmark", SmallTSBS)
+    monkeypatch.setattr(TSBSDevOpsDataGenerator, "_generate_host_metadata", observe_hosts)
+    harness._measure("tsbs_devops", 0.01, tmp_path, "legacy", 2)
+    receipt = json.loads((tmp_path / "receipt.json").read_text(encoding="utf-8"))
+    assert boundaries == [(True, False)]
+    assert receipt["table_rows"]["tags"] == 2
+    assert receipt["table_rows"]["cpu"] == 4
 
 
 def test_worker_removes_both_rayon_overrides_but_preserves_memory_cap(monkeypatch: pytest.MonkeyPatch) -> None:
