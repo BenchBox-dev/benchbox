@@ -48036,10 +48036,15 @@
       "title": "Move the publication ledger and seed source of truth from published-results to develop"
     },
     "migrate-ledger-seed-source-to-develop-20261208-deferral-1": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-13T15:09:57Z",
+        "generation": "790cf9a7fdeb4c5d827ed43aa5a705c4",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Confirm the first seed PR cut against develop passes Verify seed intake"
     },
     "migrate-local-sql-rewrites-into-sqlglot-fork-20261120": {
