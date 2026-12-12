@@ -37149,8 +37149,8 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "open",
-      "title": "Make benchbox-datagen TPC-DI generation no slower than DIGen at SF 100 on macOS arm64 and hosted Linux"
+      "status": "blocked",
+      "title": "Verify library receipt: tpcdi-sf100-throughput"
     },
     "datagen-lib-tpcds": {
       "claim": null,
