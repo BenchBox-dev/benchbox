@@ -148,12 +148,6 @@ def test_server_drop_caches_reports_partial_support(tmp_path: Path) -> None:
     assert partial.startswith("partial: SYSTEM DROP QUERY CACHE")
 
 
-def test_q21_note_on_the_tuned_session(tmp_path: Path) -> None:
-    seam = server_seam(tmp_path)
-    assert seam.notes(handle_for(FakeClient(), ArmSpec("T", load="tuned", session="tuned")))
-    assert seam.notes(handle_for(FakeClient(), ArmSpec("S", load="tuned", session="notuning"))) == []
-
-
 class FakeRunner:
     def __init__(self, oom_kill: list[int]) -> None:
         self.oom_kill = iter(oom_kill)

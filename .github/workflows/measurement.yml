@@ -12,6 +12,9 @@ on:
           - clickhouse-ssb-sf1
           - clickhouse-tpcds-sf1
           - clickhouse-tpch-q21
+          - clickhouse-defaults
+          - clickhouse-chdb-defaults
+          - clickhouse-uat-cells
           - starrocks-tpch-sf1
           - starrocks-ssb-sf1
       seed:
@@ -40,7 +43,7 @@ permissions:
 
 env:
   CLICKHOUSE_IMAGE: ghcr.io/benchbox-dev/clickhouse:26.8@sha256:e49863ded96abdc0545bcd0320c1b99c979c18f27915eb6519a5546760d24cb9
-  CLICKHOUSE_CONTAINER_MEMORY: 5376m
+  CLICKHOUSE_CONTAINER_MEMORY: ${{ (inputs.cell == 'clickhouse-defaults' || inputs.cell == 'clickhouse-uat-cells') && '12g' || '5376m' }}
   CLICKHOUSE_PASSWORD: benchbox
   STARROCKS_IMAGE: starrocks/allin1-ubuntu:4.1.8@sha256:9e529a11d3cfa878cf95b025376bb7cce06db56a9e3854537a33a52c7af568a4
   STARROCKS_CONTAINER_MEMORY: 8g
@@ -87,7 +90,7 @@ jobs:
         uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
 
       - name: Install dependencies
-        run: uv sync --group dev --extra duckdb --extra clickhouse --extra starrocks
+        run: uv sync --group dev --extra duckdb --extra clickhouse --extra clickhouse-server --extra clickhouse-local --extra starrocks
 
       - name: Prepare the run directory and record the runner
         run: |
@@ -171,6 +174,54 @@ jobs:
           uv run -- python -m scripts.tuning_evidence.capture "$OUT/harness/harness.json" --query 21 \
             --commit "$(git rev-parse HEAD)" --out "$OUT/capture" 2>&1 | tee "$OUT/capture.log"
 
+      - name: Run the ClickHouse vendor-defaults cell
+        if: ${{ inputs.cell == 'clickhouse-defaults' }}
+        run: |
+          rc=0
+          arms="--arm N=notuning --arm N2=notuning --baseline N --calibration-arm N2"
+          common="--scale 1 --rounds $ROUNDS --seed $SEED --timeout 300 --load-ceiling 12 --round-retries 5 --keep-databases"
+          uv run -- python -m scripts.tuning_evidence run --platform clickhouse-server --port 9000 --container ch \
+            --benchmark datavault --data-dir "$DATA/datavault_sf1" --queries 5,21 $arms $common \
+            --out "$OUT/datavault" 2>&1 | tee "$OUT/datavault.log" || rc=1
+          for query in 5 21; do
+            explain=""
+            if [ "$query" = 5 ]; then explain="--explain-join-order"; fi
+            uv run -- python -m scripts.tuning_evidence.capture "$OUT/datavault/harness.json" --query "$query" \
+              --benchmark "Data Vault" --candidates default,join_order_0,join_order_16 $explain \
+              --commit "$(git rev-parse HEAD)" --out "$OUT/datavault-capture-q$query" 2>&1 | tee "$OUT/datavault-capture-q$query.log" || rc=1
+          done
+          uv run -- python -m scripts.tuning_evidence run --platform clickhouse-server --port 9000 --container ch \
+            --benchmark tpch --data-dir "$DATA/tpch_sf1" --queries 21 $arms $common \
+            --out "$OUT/tpch" 2>&1 | tee "$OUT/tpch.log" || rc=1
+          uv run -- python -m scripts.tuning_evidence.capture "$OUT/tpch/harness.json" --query 21 \
+            --candidates default --commit "$(git rev-parse HEAD)" --out "$OUT/tpch-capture-q21" 2>&1 | tee "$OUT/tpch-capture.log" || rc=1
+          exit "$rc"
+
+      - name: Run the TPC-Havoc 5_v8 cell on clickhouse-local
+        if: ${{ inputs.cell == 'clickhouse-chdb-defaults' }}
+        run: |
+          export BENCHBOX_RESULTS_DIR="$OUT/results"
+          rc=0
+          uv run -- python -c 'import resource, subprocess, sys; status = subprocess.call(sys.argv[1:]); print("max_rss_kib", resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss); sys.exit(status)' \
+            benchbox run --platform clickhouse-local \
+            --benchmark tpchavoc --scale 1 --phases generate,load,power --queries 5_v8 --tuning notuning \
+            --seed "$SEED" --non-interactive --output "$DATA/tpchavoc_sf1" 2>&1 | tee "$OUT/tpchavoc-chdb.log" || rc=1
+          uv run -- python -c 'import chdb; print(chdb.__version__)' | tee "$OUT/env/chdb-version.txt"
+          exit "$rc"
+
+      - name: Run the ClickHouse UAT cells at the gate limits
+        if: ${{ inputs.cell == 'clickhouse-uat-cells' }}
+        env:
+          CLICKHOUSE_MEMORY_LIMIT: 12g
+        run: |
+          mkdir -p "$OUT/uat"
+          rc=0
+          for cell in clickhouse-server:datavault clickhouse-server:tpch clickhouse-server:tpchavoc clickhouse-local:tpchavoc clickhouse-local:tpch; do
+            make uat-cell PLATFORM="${cell%%:*}" BENCHMARK="${cell##*:}" SCALE=1 TIMEOUT_S=1200 LOG_DIR="$OUT/uat" \
+              2>&1 | tee "$OUT/uat/${cell/:/-}.out" || { rc=1; echo "::error::UAT cell $cell failed"; }
+          done
+          exit "$rc"
+
       - name: Start StarRocks under the compose memory limit
         if: ${{ startsWith(inputs.cell, 'starrocks-') }}
         run: |
@@ -233,6 +284,11 @@ jobs:
           if [ -f "$OUT/capture/capture.md" ]; then
             cat "$OUT/capture/capture.md" >> "$GITHUB_STEP_SUMMARY"
           fi
+          for report in "$OUT"/*/summary.md "$OUT"/*-capture-q*/capture.md; do
+            if [ "$CELL" = clickhouse-defaults ] && [ -f "$report" ]; then
+              { echo "## ${report#"$OUT"/}"; cat "$report"; } >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
 
       - name: Upload the run directory
         if: always()
