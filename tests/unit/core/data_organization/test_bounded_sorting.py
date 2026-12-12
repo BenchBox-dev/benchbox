@@ -95,7 +95,7 @@ def test_scratch_files_are_removed_when_interrupted_mid_write(tmp_path: Path, mo
 
 
 def test_many_groups_do_not_bypass_the_key_memory_limit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES", "1")
+    monkeypatch.setenv("BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES", "1024")
     config = DataOrganizationConfig(table_configs={"t": [SortColumn("x", SortOrder.ASC)]}, row_group_size=3)
     with pytest.raises(RuntimeError, match="safety limit"):
         SortedParquetWriter(config).write_sorted_from_parquet("t", _source(tmp_path), tmp_path / "out")
@@ -127,6 +127,28 @@ def test_default_layout_caps_wide_payloads_without_clamping_explicit_rows(
     assert pq.read_metadata(default_path).row_group(0).num_rows < 50
     assert pq.read_metadata(explicit_path).row_group(0).num_rows == 50
     assert pq.read_table(default_path).equals(table.sort_by("id"))
+
+
+def test_wide_vectors_bound_decoded_source_batches(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    dimensions = 65_536
+    rows = 3
+    payload = pa.FixedSizeListArray.from_arrays(pa.array([0.0] * (rows * dimensions), pa.float32()), dimensions)
+    table = pa.table({"id": [2, 0, 1], "vector": payload})
+    source = tmp_path / "wide.parquet"
+    pq.write_table(table, source)
+    monkeypatch.setattr(sorting, "_SOURCE_BATCH_BYTES", 524_288)
+
+    class BoundedBatchParquetFile(pq.ParquetFile):
+        def iter_batches(self, *args, **kwargs):
+            for batch in super().iter_batches(*args, **kwargs):
+                assert batch.nbytes <= 524_288
+                yield batch
+
+    monkeypatch.setattr(pq, "ParquetFile", BoundedBatchParquetFile)
+    output = SortedParquetWriter(DataOrganizationConfig(sort_columns=[SortColumn("id")])).write_sorted_from_parquet(
+        "t", source, tmp_path / "out"
+    )
+    assert pq.read_table(output).cast(table.schema).equals(table.sort_by("id"))
 
 
 def test_scatter_reads_payload_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

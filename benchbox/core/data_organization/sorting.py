@@ -35,6 +35,7 @@ _TRAILING_DELIMITER_COLUMN = "__benchbox_trailing_delimiter__"
 _DEFAULT_MAX_IN_MEMORY_BYTES = 2 * 1024 * 1024 * 1024
 _POSITION_COLUMN = "__benchbox_position__"
 _SOURCE_BATCH_ROWS = 16_384
+_SOURCE_BATCH_BYTES = 32 * 1024 * 1024
 _MAX_OPEN_GROUP_FILES = 64
 
 
@@ -145,15 +146,12 @@ class SortedParquetWriter:
     ) -> int:
         schema = self._target_schema(table_name, parquet.schema_arrow)
         rows = parquet.metadata.num_rows
+        row_bytes = self._estimated_parquet_row_bytes(parquet)
+        batch_rows = min(_SOURCE_BATCH_ROWS, max(1, _SOURCE_BATCH_BYTES // row_bytes))
         group_rows = self.config.row_group_size
         if rows and group_rows == PARQUET_ROW_GROUP_ROWS:
-            metadata = parquet.metadata
-            for index in range(metadata.num_row_groups):
-                group = metadata.row_group(index)
-                if group.total_byte_size:
-                    group_rows = min(group_rows, self._rows_for_byte_target(group.num_rows, group.total_byte_size))
-        if rows and group_rows >= rows:
-            self._check_in_memory_limit(self._uncompressed_size(parquet))
+            group_rows = min(group_rows, max(1, PARQUET_ROW_GROUP_BYTES // row_bytes))
+        self._check_in_memory_limit(row_bytes * min(group_rows, rows))
         destinations = self._destination_positions(
             parquet, sort_columns, partition_columns, cluster_columns, clustering_method
         )
@@ -168,7 +166,7 @@ class SortedParquetWriter:
                 if group_count:
                     scatter_schema = parquet.schema_arrow.append(pa.field(_POSITION_COLUMN, pa.uint64()))
                     self._write_scattered_groups(
-                        self._positioned_batches(parquet, destinations),
+                        self._positioned_batches(parquet, destinations, batch_rows),
                         scatter_schema,
                         group_rows,
                         range(group_count),
@@ -232,9 +230,28 @@ class SortedParquetWriter:
         return destinations
 
     @staticmethod
-    def _positioned_batches(parquet: pq.ParquetFile, destinations: np.ndarray) -> Iterator[pa.RecordBatch]:
+    def _estimated_parquet_row_bytes(parquet: pq.ParquetFile) -> int:
+        fixed_vector_bytes = sum(
+            field.type.list_size * field.type.value_type.bit_width // 8
+            for field in parquet.schema_arrow
+            if pa.types.is_fixed_size_list(field.type) and pa.types.is_floating(field.type.value_type)
+        )
+        if fixed_vector_bytes:
+            fixed_vector_bytes += 128
+        estimate = max(1, fixed_vector_bytes)
+        metadata = parquet.metadata
+        for index in range(metadata.num_row_groups):
+            group = metadata.row_group(index)
+            if group.num_rows:
+                estimate = max(estimate, -(-group.total_byte_size // group.num_rows))
+        return estimate
+
+    @staticmethod
+    def _positioned_batches(
+        parquet: pq.ParquetFile, destinations: np.ndarray, batch_rows: int
+    ) -> Iterator[pa.RecordBatch]:
         offset = 0
-        for batch in parquet.iter_batches(batch_size=_SOURCE_BATCH_ROWS):
+        for batch in parquet.iter_batches(batch_size=batch_rows):
             end = offset + batch.num_rows
             yield batch.append_column(_POSITION_COLUMN, pa.array(destinations[offset:end], type=pa.uint64()))
             offset = end
