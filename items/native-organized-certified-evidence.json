@@ -2,8 +2,10 @@
   "acceptance": [
     "Run nine harness cases plus TPC-H/DS, SF1 and SF10 on pinned release, N=3 each on hosted Linux x86_64 and quiet locked Mac arm64 (5-minute load <3 at admission, record before/after, watchdog and 50 GiB floor).",
     "Per cell record median wall, max peak memory, verified output, same-runner comparison and exact wheel digest. Both 2x plain budgets and faster native required unless documented unsupported legacy operation. Fail on missing proof; repair and repeat affected cells.",
-    "Recheck Vector Search on byte-capped release and reconcile documented exceptions. Publish corrected evidence and no universal speedup claims."
+    "Recheck Vector Search on byte-capped release and reconcile documented exceptions. Publish corrected evidence and no universal speedup claims.",
+    "Also measure plain TPC-H/DS tbl and Parquet SF1/10 on the final pinned release, N=3 per host; pair generation plus any required conversion on one runner. Apply plain ADR budgets, not 2x. Require strict memory and Mac wall; document Linux wall misses and require the recorded faster-than-legacy condition, otherwise diagnose and fix, then rerun before C retirement."
   ],
+  "context": "Run 48983258936 (0.4.2, 16622921655/16621197681) revealed Linux wall-only misses: TPCH SF1 tbl 3.565/3s; TPCDS SF1 tbl 4.647/3s, Parquet 4.298/4s, SF10 tbl 43.078/30s. SF1 legacy tbl medians 2.9719 / 3.4859 s and DS SF10 45.3126s on Intel 6975P-C vs native AMD EPYC 7763, both 4 CPUs. Legacy conversion skipped. This is not a same-runner comparison, a proven code regression, or grounds for the faster-than-legacy exception. Keep existing defaults; repeat plain alongside organized before retirement. Route any confirmed library defect to benchbox-datagen and require reviewed release + rerun. No waiver.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -56,6 +58,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "1b1b16f27e4243eba2c1645d97b7ec44",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-12T15:13:37Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f8755544cd1e403bb8a365c495b51810",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
