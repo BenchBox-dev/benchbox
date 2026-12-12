@@ -1,9 +1,8 @@
 {
   "acceptance": [
-    "Medians, peak memory, rows and run ids for each setting block versus default are recorded under _project/analysis/clickhouse-tuning-evidence-sf1/ and merged",
-    "Each arm's log shows every round completed; a green job alone is not evidence",
-    "The site page rows that say 'Not measured' are replaced with the measured numbers and engine versions, through a benchbox-site PR into next",
-    "The decision-gate outcome for the example file is recorded on this item"
+    "Record which guidance needs a measured claim. Without one stay blocked; no matrix.",
+    "If triggered compare only relevant blocks to defaults with same limits, settings, data, versions and retained per-round records. Require the complete Q5 block if applicable.",
+    "Record interpretation and link a site task for any documentation change. No unsupported replay or speed claims."
   ],
   "blocked_reason": "No current guidance requires a legacy speed claim. Reopen only for a concrete decision that needs a measured comparison.",
   "context": "Owner selected bounded scope. Do not run a blanket matrix. If triggered measure only relevant blocks (including the whole Q5 block when relevant); label others not measured. Site changes require a site task.",
@@ -34,6 +33,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "ed2db72bd2954ddf836a4eefcbd6dd01",
+      "session_id": "9c36365d9fa546f2a91bfb66030fe451"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
+      "at": "2026-12-12T14:05:05Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4fcd3311aa1b712b268f0a1669280507",
       "session_id": "9c36365d9fa546f2a91bfb66030fe451"
     }
   ]
