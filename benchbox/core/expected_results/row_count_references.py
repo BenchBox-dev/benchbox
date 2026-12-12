@@ -24,7 +24,7 @@ KIND_LABELS = {
     KIND_TPC_ANSWER_SET: "TPC answer set",
     KIND_ENGINE_AGREEMENT: "agreement with reference engines",
 }
-REFERENCE_BENCHMARKS = ("tpch", "tpcds", "ssb")
+REFERENCE_BENCHMARKS = ("tpch", "tpcds", "ssb", "tpcds_obt")
 NATIVE_REFERENCE_BENCHMARKS = ("ssb",)
 NATIVE_REFERENCE_BACKEND = "benchbox-datagen"
 
