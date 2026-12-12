@@ -276,8 +276,7 @@ def test_generate_local_no_regeneration_needed(tmp_gen, tmp_path):
     fake_paths = {"customer": [tmp_path / "customer.dat"]}
     mock_validation = MagicMock()
 
-    tmp_gen.validator = MagicMock()
-    tmp_gen.validator.should_regenerate_data.return_value = (False, mock_validation)
+    tmp_gen.validator.should_regenerate_data = MagicMock(return_value=(False, mock_validation))
     tmp_gen._gather_existing_table_files = MagicMock(return_value=fake_paths)
 
     result = tmp_gen._generate_local(tmp_path)
@@ -372,8 +371,7 @@ def test_generate_local_verbose_logs(tmp_gen, tmp_path):
     tmp_gen.output_dir = tmp_path
 
     fake_paths = {"customer": [tmp_path / "customer.dat"]}
-    tmp_gen.validator = MagicMock()
-    tmp_gen.validator.should_regenerate_data.return_value = (False, MagicMock(issues=[]))
+    tmp_gen.validator.should_regenerate_data = MagicMock(return_value=(False, MagicMock(issues=[])))
     tmp_gen.validator.print_validation_report = MagicMock()
     tmp_gen._gather_existing_table_files = MagicMock(return_value=fake_paths)
 

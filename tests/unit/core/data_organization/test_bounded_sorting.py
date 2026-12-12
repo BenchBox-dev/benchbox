@@ -107,7 +107,7 @@ def test_scratch_files_are_removed_when_interrupted_mid_write(tmp_path: Path, mo
 
 
 def test_many_groups_do_not_bypass_the_key_memory_limit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES", "1024")
+    monkeypatch.setenv("BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES", "6000")
     config = DataOrganizationConfig(table_configs={"t": [SortColumn("x", SortOrder.ASC)]}, row_group_size=3)
     with pytest.raises(RuntimeError, match="safety limit"):
         SortedParquetWriter(config).write_sorted_from_parquet("t", _source(tmp_path), tmp_path / "out")

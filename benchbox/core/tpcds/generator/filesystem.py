@@ -254,7 +254,8 @@ class FileArtifactMixin:
             manifest.update(current_datagen_stamp("tpcds"))
         except Exception as exc:
             logging.getLogger(__name__).debug("datagen stamp unavailable for tpcds: %s", exc)
-        manifest.update(self._legacy_parquet_layout_metadata("tpcds", table_paths))
+        if any(path.suffix == ".parquet" for paths in table_paths.values() for path in paths):
+            manifest.update(self._legacy_parquet_layout_metadata("tpcds", table_paths))
         for table, file_paths in table_paths.items():
             entries = self._manifest_entries.get(table)
             if entries and not any(path.suffix == ".parquet" for path in file_paths):
