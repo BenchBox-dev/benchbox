@@ -26,7 +26,7 @@ class TestVectorSearchDataGenerator:
         gen = VectorSearchDataGenerator(
             scale_factor=0.001,
             output_dir=tmp_path,
-            dimensions=4,
+            dimensions=128,
             compression_enabled=False,
         )
         from benchbox.core.vector_search import generator as _gmod
@@ -49,7 +49,7 @@ class TestVectorSearchDataGenerator:
         gen = VectorSearchDataGenerator(
             scale_factor=1.0,
             output_dir=tmp_path,
-            dimensions=4,
+            dimensions=128,
             compression_enabled=False,
         )
         rng = np.random.default_rng(42)
@@ -99,7 +99,7 @@ class TestVectorSearchDataGenerator:
             gen = VectorSearchDataGenerator(
                 scale_factor=1.0,
                 output_dir=out_dir,
-                dimensions=4,
+                dimensions=128,
                 compression_enabled=False,
             )
             rng = np.random.default_rng(42)
@@ -127,7 +127,7 @@ class TestVectorSearchDataGenerator:
 
         from benchbox.core.vector_search.generator import VectorSearchDataGenerator
 
-        dim = 8
+        dim = 128
         gen = VectorSearchDataGenerator(
             scale_factor=1.0,
             output_dir=tmp_path,
@@ -156,7 +156,7 @@ class TestVectorSearchDataGenerator:
         gen = VectorSearchDataGenerator(
             scale_factor=1.0,
             output_dir=tmp_path,
-            dimensions=4,
+            dimensions=128,
             compression_enabled=False,
         )
         from benchbox.core.vector_search import generator as _gmod
@@ -743,3 +743,57 @@ class TestRegistryIntegration:
 
         ai_ml = get_benchmarks_by_category("AI/ML")
         assert "vector_search" in ai_ml
+
+
+class TestVectorSearchScale:
+    @pytest.mark.parametrize(
+        ("dimensions", "vectors"),
+        [
+            (1, 128_000_000),
+            (64, 2_000_000),
+            (127, 1_007_874),
+            (128, 1_000_000),
+            (129, 992_248),
+            (768, 166_666),
+            (1_536, 83_333),
+            (65_537, 1_953),
+            (1_048_576, 122),
+        ],
+    )
+    def test_legacy_vector_count_follows_the_output_size_formula(self, dimensions, vectors):
+        from benchbox.core.vector_search.generator import vector_count
+
+        assert vector_count(1.0, dimensions) == vectors
+        assert vector_count(1e-12, dimensions) == 1
+
+    @pytest.mark.parametrize("dimensions", [64, 128, 768, 1_536, 65_537])
+    def test_native_and_legacy_report_the_same_row_counts(self, dimensions):
+        benchbox_datagen = pytest.importorskip("benchbox_datagen")
+        from benchbox.core.vector_search.generator import NUM_QUERY_VECTORS, vector_count
+
+        counts = dict(benchbox_datagen.row_counts("vector_search", 0.01, options={"dimensions": dimensions}))
+        assert counts == {"vectors": vector_count(0.01, dimensions), "vector_queries": NUM_QUERY_VECTORS}
+
+    @pytest.mark.parametrize("backend", ["legacy", "native"])
+    def test_caches_with_non_default_dimensions_regenerate(self, backend):
+        from benchbox.utils.datagen_version import current_datagen_stamp, describe_datagen_staleness
+
+        old = {
+            "benchmark": "vector_search",
+            **current_datagen_stamp("vector_search", backend=backend, backend_version="0.4.3"),
+        }
+        old["benchmark_datagen_version"] = 1 if backend == "legacy" else 2
+        assert (
+            describe_datagen_staleness(old, "vector_search", expected_backend=backend, expected_backend_version="0.4.3")
+            is not None
+        )
+        current = {
+            "benchmark": "vector_search",
+            **current_datagen_stamp("vector_search", backend=backend, backend_version="0.4.3"),
+        }
+        assert (
+            describe_datagen_staleness(
+                current, "vector_search", expected_backend=backend, expected_backend_version="0.4.3"
+            )
+            is None
+        )

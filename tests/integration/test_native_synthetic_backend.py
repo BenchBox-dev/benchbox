@@ -40,7 +40,7 @@ else:
 
 pytestmark = [pytest.mark.integration, pytest.mark.slow, pytest.mark.data_generation]
 
-DATAGEN_RELEASE = "0.4.2"
+DATAGEN_RELEASE = "0.4.3"
 GOLDENS: dict[str, dict[str, Any]] = json.loads(
     (Path(__file__).resolve().parents[1] / "fixtures" / "golden" / "native_synthetic_hashes.json").read_text(
         encoding="utf-8"

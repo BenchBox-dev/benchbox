@@ -24,7 +24,7 @@ else:
 
 pytestmark = [pytest.mark.integration, pytest.mark.slow, pytest.mark.data_generation]
 
-DATAGEN_RELEASE = "0.4.2"
+DATAGEN_RELEASE = "0.4.3"
 TABLES = ("nation", "region", "part", "supplier", "partsupp", "customer", "orders", "lineitem")
 ROW_COUNTS = {
     scale: dict(zip(TABLES, counts, strict=True))

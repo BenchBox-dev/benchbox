@@ -13,7 +13,7 @@ pytestmark = [
 
 
 _SMALL_CORPUS = 200
-_DIM = 64
+_DIM = 128
 
 
 def _vss_available() -> bool:

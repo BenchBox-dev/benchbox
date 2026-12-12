@@ -27,7 +27,7 @@ def test_native_ssb_has_its_own_generator_version_and_legacy_keeps_version_one()
         "ssb": 2,
         "tpch_skew": 2,
         "h2odb": 2,
-        "vector_search": 2,
+        "vector_search": 3,
         "coffeeshop": 2,
         "clickbench": 2,
         "joinorder_synthetic": 2,

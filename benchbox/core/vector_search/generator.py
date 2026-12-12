@@ -15,7 +15,6 @@ from benchbox.core.native_organization import NativeOrganizationMixin
 from benchbox.core.vector_search.schema import TABLES as SCHEMA_TABLES
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
-from benchbox.utils.datagen_backend import NATIVE_MAX_VECTOR_DIMENSIONS, DatagenBackendError
 from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
     generate_native_benchmark_tables,
@@ -32,11 +31,17 @@ NUM_QUERY_VECTORS = 100
 
 BASE_VECTORS = 1_000_000
 
+DEFAULT_DIMENSIONS = 128
+
 NUM_CATEGORIES = 10
 
 _SEED = 42
 
 VECTOR_SEARCH_TABLES = ("vectors", "vector_queries")
+
+
+def vector_count(scale_factor: float, dimensions: int) -> int:
+    return max(1, int(BASE_VECTORS * DEFAULT_DIMENSIONS / dimensions * scale_factor))
 
 
 def _generate_unit_vectors(n: int, dim: int, rng: np.random.Generator) -> np.ndarray:
@@ -96,13 +101,6 @@ class VectorSearchDataGenerator(
             self._write_manifest(table_paths)
         return {t: str(p) for t, p in table_paths.items()}
 
-    def require_native_compatible_options(self) -> None:
-        if self.dimensions > NATIVE_MAX_VECTOR_DIMENSIONS:
-            raise DatagenBackendError(
-                f"--datagen-backend native supports at most {NATIVE_MAX_VECTOR_DIMENSIONS} vector dimensions "
-                f"(got {self.dimensions}); use fewer dimensions or pass --datagen-backend legacy."
-            )
-
     def _generate_native(self, output_dir: Path, tables: list[str] | None) -> dict[str, Path]:
         return generate_native_benchmark_tables(
             self,
@@ -112,7 +110,7 @@ class VectorSearchDataGenerator(
             schemas=SCHEMA_TABLES,
             tables=tables,
             expected_rows={
-                "vectors": max(1, int(BASE_VECTORS * self.scale_factor)),
+                "vectors": vector_count(self.scale_factor, self.dimensions),
                 "vector_queries": NUM_QUERY_VECTORS,
             },
             options={"dimensions": self.dimensions},
@@ -156,7 +154,7 @@ class VectorSearchDataGenerator(
             self.output_dir = original_dir
 
     def _generate_vectors(self, output_dir: Path, rng: np.random.Generator) -> Path:
-        num_vectors = max(1, int(BASE_VECTORS * self.scale_factor))
+        num_vectors = vector_count(self.scale_factor, self.dimensions)
         filename = self.get_compressed_filename("vectors.csv")
         file_path = output_dir / filename
 
