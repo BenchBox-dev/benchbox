@@ -27432,7 +27432,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Adopt Theseus exact-head data review recovery in BenchBox"
     },
     "adopt-locked-todo-db-runtime-for-secondary-consumers": {

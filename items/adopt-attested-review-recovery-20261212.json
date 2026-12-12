@@ -3,6 +3,7 @@
     "Record release SHA and wheel digest; pin every required consumer. Prove both orderings and negative stale, failed, mixed, fork, vendor and duplicate cases.",
     "Update review policy wording; verify pinned workflow and record tests and merge SHA. Final proof on real seed."
   ],
+  "blocked_reason": "Requires release evidence from joeharris76/theseus/retry-attested-oversize-review-20261212",
   "description": "Require released verified joeharris76/theseus/retry-attested-oversize-review-20261212. Use normal pin and provenance procedure and existing #4949 handoff only. No bypass or weakened soundness, vendor or fork protections.",
   "sessions": [
     {
@@ -11,6 +12,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "f4e5edbadbef4268a08727bb4b654557",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-12T15:06:17Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "986f80d946794290846bb0b23629d9c2",
       "session_id": "1fe9413577f94f89a488f1453341b3cf"
     }
   ]
