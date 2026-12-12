@@ -37211,9 +37211,9 @@
     },
     "datagen-p1-parquet-corpus-rebaseline": {
       "claim": {
-        "expires_at": "2026-12-13T04:00:05Z",
-        "generation": "1d110fef70914ec28ca8a8cf31c870bb",
-        "renewals": 0,
+        "expires_at": "2026-12-13T04:00:31Z",
+        "generation": "a67779be5e9c4f239cbfb8a2cb74be37",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d"
       },
       "needs": [
