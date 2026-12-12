@@ -493,10 +493,10 @@ def test_stage_two_clickhouse_memory_leaves_runner_headroom():
 
 @pytest.mark.parametrize("workflow_name", ["release-v2.yml", "trunk-uat.yml"])
 @pytest.mark.parametrize(
-    ("stage", "engine", "service"),
-    [("uat-stage2", "lakesail", "lakesail-connect"), ("uat-stage3", "doris", "doris")],
+    ("stage", "engine", "service", "gib"),
+    [("uat-stage2", "lakesail", "lakesail-connect", 6), ("uat-stage3", "doris", "doris", 10)],
 )
-def test_joinorder_shards_use_the_measured_memory_limit(workflow_name, stage, engine, service):
+def test_joinorder_shards_use_the_measured_memory_limit(workflow_name, stage, engine, service, gib):
     from tests.uat import docker_assets
 
     workflow = yaml.safe_load((WORKFLOWS / workflow_name).read_text(encoding="utf-8"))
@@ -504,7 +504,7 @@ def test_joinorder_shards_use_the_measured_memory_limit(workflow_name, stage, en
     step = next(s for s in job["steps"] if "UAT_CONFIG" in s.get("env", {}))
     env = workflow.get("env", {}) | job.get("env", {}) | step["env"]
     limits = docker_assets.compose_declared_memory_limits(docker_assets.docker_platform_spec(engine), env=env)
-    assert docker_assets.parse_memory_bytes(limits[service]) == 6 * 1024**3
+    assert docker_assets.parse_memory_bytes(limits[service]) == gib * 1024**3
 
 
 def test_every_uat_job_frees_runner_disk_through_the_shared_environment_action():

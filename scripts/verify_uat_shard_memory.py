@@ -5,10 +5,27 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
+from tests.uat.config import load_config
+from tests.uat.phases.enumerate import Cell, enumerate_cells
+from tests.uat.phases.execute import _reorder_for_topology
+
 
 def _result_time(value: str) -> float:
     timestamp = datetime.fromisoformat(value)
     return (timestamp if timestamp.tzinfo else timestamp.replace(tzinfo=UTC)).timestamp()
+
+
+def _shared_plan(engine: str) -> list[Cell]:
+    if engine == "lakesail":
+        stage, platforms = "02-docker-nonoltp", {"lakesail"}
+    else:
+        stage, platforms = "03-docker-oltp", {"doris", "singlestore"}
+    config = load_config(Path("tests/uat/configs") / f"release-gate-{stage}.yaml")
+    pairs: dict[tuple[str, str], list[Cell]] = {}
+    for cell in enumerate_cells(config):
+        if cell.platform in platforms:
+            pairs.setdefault((cell.platform, cell.benchmark), []).append(cell)
+    return [cell for group in _reorder_for_topology(pairs).values() for cell in sorted(group, key=lambda c: c.scale)]
 
 
 def verify(root: Path, engine: str) -> str:
@@ -28,8 +45,16 @@ def verify(root: Path, engine: str) -> str:
     (joinorder,) = (c for c in cells if (c["platform"], c["benchmark"], c["scale"]) == (engine, "joinorder", 1))
     if joinorder["status"] != "passed" or joinorder["attempt"] != 1 or (root.name == "fresh" and len(cells) != 1):
         raise ValueError("expected a first-attempt JoinOrder pass, alone in the fresh arm")
-    if root.name == "shared" and not any(c["platform"] == engine for c in cells[: cells.index(joinorder)]):
-        raise ValueError("no preceding cell on the shared server")
+    finalized = json.loads(ledger.with_suffix(".jsonl.finalized").read_text(encoding="utf-8"))
+    summary = json.loads(ledger.with_name("uat_gate_summary.json").read_text(encoding="utf-8"))
+    if finalized["row_count"] != len(cells) or summary["verdict"] != "green" or summary["aborted"]:
+        raise ValueError("expected a finalized green sweep")
+    if root.name == "shared":
+        actual = [Cell(c["platform"], c["benchmark"], c["scale"]) for c in cells if c["status"] == "passed"]
+        if len(actual) != len(cells) or actual != _shared_plan(engine):
+            raise ValueError("shared ledger must pass every planned shard cell in release order")
+        if not any(c["platform"] == engine for c in cells[: cells.index(joinorder)]):
+            raise ValueError("no preceding cell on the shared server")
     result_path = root / "results" / Path(joinorder["result_path"]).name
     result = json.loads(result_path.read_text(encoding="utf-8"))
     begin = _result_time(result["execution"]["timestamp"])

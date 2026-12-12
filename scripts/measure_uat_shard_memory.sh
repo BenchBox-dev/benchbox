@@ -11,19 +11,21 @@ case "$arm" in fresh|shared) ;; *) exit 2 ;; esac
 export BENCHBOX_OUTPUT_DIR="$HOME/Developer/benchmark_runs/$arm"
 logs="$BENCHBOX_OUTPUT_DIR/logs"
 mkdir -p "$logs"
-config="$logs/$arm.yaml"
-if [[ $arm == fresh ]]; then platforms=$engine; fi
-uv run --no-sync -- python - "tests/uat/configs/release-gate-$stage.yaml" "$arm" > "$config" <<'PY'
+config="tests/uat/configs/release-gate-$stage.yaml"
+if [[ $arm == fresh ]]; then
+    platforms=$engine
+    uv run --no-sync -- python - "$config" > "$logs/fresh.yaml" <<'PY'
 import sys
 from pathlib import Path
 import yaml
 
 config = yaml.safe_load(Path(sys.argv[1]).read_text(encoding="utf-8"))
 config["execute"].pop("infrastructure_retry_job_budget_s", None)
-if sys.argv[2] == "fresh":
-    config.update(benchmarks={"include": ["joinorder"]}, scales={"rungs": [1.0]})
+config.update(benchmarks={"include": ["joinorder"]}, scales={"rungs": [1.0]})
 print(yaml.safe_dump(config))
 PY
+    config="$logs/fresh.yaml"
+fi
 
 {
     git rev-parse HEAD

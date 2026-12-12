@@ -1,1 +1,1 @@
-{"schema":1,"internal":"LakeSail and Doris release UAT use the same 6 GiB container limits as local UAT. Do not compare their timings directly with the temporary 12 GiB LakeSail or 10 GiB Doris release runs."}
+{"schema":1,"internal":"LakeSail release UAT returns to the local 6 GiB limit. Doris release UAT keeps 10 GiB because its shared server refused JoinOrder allocations at the local 6 GiB limit. Compare timings only within the same memory profile."}

@@ -30,6 +30,8 @@ def evidence(tmp_path):
             }
         )
     )
+    (run / "cells.jsonl.finalized").write_text('{"row_count":1}')
+    (run / "uat_gate_summary.json").write_text('{"verdict":"green","aborted":false}')
     return root
 
 
@@ -60,6 +62,21 @@ def test_measurement_requires_a_sampled_uninterrupted_server(evidence, actions, 
             verify(evidence, "doris")
     else:
         assert verify(evidence, "doris") == "sha256:image"
+
+
+@pytest.mark.parametrize("tail", [[], [{"benchmark": "ssb", "status": "failed"}], [{"benchmark": "ssb"}]])
+def test_shared_arm_rejects_missing_failed_or_out_of_order_cells(evidence, tail):
+    shared = evidence.with_name("shared")
+    evidence.rename(shared)
+    logs = shared / "logs"
+    (logs / "events.txt").write_text("1 actor start\n2 actor stop\n3 actor die\n4 actor destroy\n")
+    ledger = logs / "uat_test/cells.jsonl"
+    joinorder = json.loads(ledger.read_text(encoding="utf-8"))
+    cells = [joinorder | {"benchmark": "tpch"}, joinorder, *(joinorder | row for row in tail)]
+    ledger.write_text("\n".join(json.dumps(row) for row in cells))
+    ledger.with_suffix(".jsonl.finalized").write_text(json.dumps({"row_count": len(cells)}))
+    with pytest.raises(ValueError, match="every planned shard cell"):
+        verify(shared, "doris")
 
 
 def test_retry_is_not_a_fresh_measurement(evidence):
