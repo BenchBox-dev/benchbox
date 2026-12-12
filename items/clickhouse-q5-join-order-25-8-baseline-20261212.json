@@ -6,6 +6,17 @@
     "The decision-gate outcome is recorded here and on uat-clickhouse-server-datavault-sf1-timeout-20261211; any upstream comment was approved by the owner, posted as Joe Harris with no agent attribution, and its URL is recorded here",
     "The image override input leaves the default pin unchanged (unit test in tests/unit/test_measurement_workflow.py); make pr-preflight passes and the PR merges after hosted review"
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-12T14:00:58Z",
+      "session": "8f9dca626e1c4431b921de6d2d62b246",
+      "source": "Owner choice dialog 2026-12-12, release review remediation",
+      "text": "Accept 26.8 plus scheduled UAT for release. Keep 25.8 as follow-up; make no cross-version claim."
+    }
+  ],
   "description": "The upstream report https://github.com/ClickHouse/ClickHouse/issues/140281 gives Data Vault SF1 Q5 on 26.8.46.6 only: 88.0 s median at query_plan_optimize_join_order_limit=10 (default), single runs of 5.3 s at 0 and 0.5 s at 16, all with session max_threads=8, which the harness set then. The earlier figure of about 8.5 s on 25.8 was never re-measured, so it was left out. Criterion 0 of uat-clickhouse-server-datavault-sf1-timeout-20261211 also asks for a 25.8 versus 26.8 comparison.\n\nMethod: add a measurement.yml input that overrides the ClickHouse image for one dispatch only; the default pin stays unchanged. In one dispatch per version, measure 25.8 (the previous pin, clickhouse/clickhouse-server:25.8@sha256:0152dd511befe6a2c2ef53e930726179669b08116da78500b37c51c96ff5ee77, 25.8.33.6) and the pinned 26.8.46.6 on the same runner shape: Data Vault SF1 Q5, at least 7 timed rounds, once with --platform-option max_threads=8 (to match the upstream report) and once with max_threads unset. Record whether 25.8 has query_plan_optimize_join_order_limit and its default, from system.settings.\n\nDecision gate: a regression if the 26.8 default median is at least 2x the 25.8 default median under the same settings. Then comment upstream with both medians. Otherwise record that 25.8 is also slow and comment only if a maintainer asks. The owner approves the comment text before it is posted. Record the outcome on the datavault item.\n\nGuardrails: no timeout, memory limit, budget, floor or UAT cell limit is raised; heavy work only through make heavy-run or GitHub runners (measurement.yml), never with BENCHBOX_SKIP_TEST_LOCK or forced admission; no live-cloud spend without an owner instruction; identity Joe Harris, no agent attribution in commits, PR bodies or upstream comments; stage explicit paths only. Do not change the default pinned ClickHouse image.",
   "links": [
     "https://github.com/ClickHouse/ClickHouse/issues/140281",
@@ -27,6 +38,14 @@
       "op": "update",
       "op_id": "3513595e5029f7b8fccdb59fc5133006",
       "session_id": "9c36365d9fa546f2a91bfb66030fe451"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
+      "at": "2026-12-12T14:00:59Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "1831e28c2c2f1adf05ef86e4f17f6e75",
+      "session_id": "8f9dca626e1c4431b921de6d2d62b246"
     }
   ]
 }
