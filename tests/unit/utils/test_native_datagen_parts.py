@@ -42,7 +42,7 @@ def _fake_library(
         codec_suffix = ".gz" if compression else ""
         stats = []
         for table, count in table_rows.items():
-            splits = 1 if table == "nation" else parts
+            splits = 1 if table in {"nation", "region"} else parts
             base, extra = divmod(count, splits)
             for index in range(splits):
                 share = base + (1 if index < extra else 0)
@@ -197,23 +197,50 @@ def test_tpch_skew_writes_and_reuses_multi_part_tables(monkeypatch: pytest.Monke
     assert len(manifest["tables"]["lineitem"]["formats"]["tbl"]) == 3
 
 
-def test_cached_whole_table_data_is_reused_when_parts_are_now_requested(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+@pytest.mark.parametrize(("before_parts", "after_parts"), [(1, 4), (4, 1), (4, 3), (4, 4)])
+def test_tpch_cache_uses_actual_part_counts(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, before_parts: int, after_parts: int
 ) -> None:
+    from benchbox.core.runner.runner import _validate_manifest_if_present
+    from benchbox.core.schemas import BenchmarkConfig
+
     calls: list[dict[str, object]] = []
-    first = _native_tpch(tmp_path, parallel=1)
+    first = _native_tpch(tmp_path, parallel=before_parts)
     rows = {name: expectation.expected_rows for name, expectation in first.validator.table_expectations.items()}
     _fake_library(monkeypatch, calls, rows)
     first.generate()
-    reused = TPCHDataGenerator(scale_factor=0.01, output_dir=tmp_path, parallel=4)
-    bind_datagen_backend(SimpleNamespace(__dict__={"data_generator": reused}, data_generator=reused), "native", "0.1.0")
     before = _manifest(tmp_path)
+    before["parallel"] = after_parts
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(before), encoding="utf-8")
 
-    tables = reused.generate()
+    from benchbox import TPCH
 
-    assert len(calls) == 1
-    assert tables["customer"] == tmp_path / "customer.tbl"
+    benchmark = TPCH(scale_factor=0.01, output_dir=tmp_path, parallel=after_parts)
+    bind_datagen_backend(benchmark, "native", "0.1.0")
+    config = BenchmarkConfig(name="tpch", display_name="TPC-H", scale_factor=0.01)
+    assert _validate_manifest_if_present(benchmark, config, quiet=True)[0] is (before_parts == after_parts)
+
+    tables = benchmark._impl.data_generator.generate()
+    expected = (
+        tmp_path / "customer.tbl"
+        if after_parts == 1
+        else [tmp_path / f"customer.tbl.{index}" for index in range(1, after_parts + 1)]
+    )
+    assert tables["customer"] == expected
+    assert tables["nation"] == tmp_path / "nation.tbl"
+    assert tables["region"] == tmp_path / "region.tbl"
+    assert len(calls) == (1 if before_parts == after_parts else 2)
     assert _manifest(tmp_path)["base_constants_hash"] == before["base_constants_hash"]
+    assert benchmark._impl.data_generator.generate() == tables
+    assert len(calls) == (1 if before_parts == after_parts else 2)
+
+
+def test_tpcds_whole_tables_remain_reusable_with_parallel_parts_requested(tmp_path: Path) -> None:
+    generator = TPCDSDataGenerator(scale_factor=0.01, output_dir=tmp_path, parallel=4)
+    generator.datagen_binding = BoundDatagenBackend("native", None)
+    manifest = {"benchmark": "tpcds", "tables": {"item": {"formats": {"tbl": [{"path": "item.dat"}]}}}}
+
+    assert generator.manifest_matches_datagen_identity(manifest)
 
 
 def _digest(paths: list[Path]) -> str:

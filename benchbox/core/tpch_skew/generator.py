@@ -230,10 +230,10 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
         return all((self.output_dir / self._table_filename(table)).exists() for table in _TPCH_BASE_ROW_COUNTS)
 
     def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
-        layout = self._native_layout(manifest.get("tables", {})) if self.uses_native_datagen else None
-        if manifest.get("data_organization") != layout:
+        if not super().manifest_matches_datagen_identity(manifest):
             return False
         identity = self.skew_config.datagen_identity()
+        layout = manifest.get("data_organization")
         configuration = {**identity, "data_organization": layout} if layout else identity
         backend = manifest.get("generator_backend")
         backend_version = manifest.get("generator_backend_version")
