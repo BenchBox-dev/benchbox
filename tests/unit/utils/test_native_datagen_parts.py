@@ -63,6 +63,11 @@ def _native_tpch(tmp_path: Path, parallel: int) -> TPCHDataGenerator:
     return generator
 
 
+def _paths(value: Path | list[Path]) -> list[Path]:
+    assert isinstance(value, list)
+    return value
+
+
 def _manifest(directory: Path) -> dict:
     return json.loads((directory / "_datagen_manifest.json").read_text(encoding="utf-8"))
 
@@ -113,7 +118,7 @@ def test_tpch_manifest_lists_every_part_with_rows_and_sizes(monkeypatch: pytest.
     tables = generator.generate()
 
     assert calls[0]["parts"] == 3
-    assert [path.name for path in tables["customer"]] == ["customer.tbl.1", "customer.tbl.2", "customer.tbl.3"]
+    assert [path.name for path in _paths(tables["customer"])] == ["customer.tbl.1", "customer.tbl.2", "customer.tbl.3"]
     assert tables["nation"] == tmp_path / "nation.tbl"
     manifest = _manifest(tmp_path)
     assert manifest["parallel"] == 3
@@ -184,7 +189,7 @@ def test_tpch_skew_writes_and_reuses_multi_part_tables(monkeypatch: pytest.Monke
 
     assert len(calls) == 1
     assert calls[0]["parts"] == 3
-    assert [path.name for path in first["lineitem"]] == ["lineitem.tbl.1", "lineitem.tbl.2", "lineitem.tbl.3"]
+    assert [path.name for path in _paths(first["lineitem"])] == ["lineitem.tbl.1", "lineitem.tbl.2", "lineitem.tbl.3"]
     assert second == first
     manifest = _manifest(tmp_path)
     assert manifest["parallel"] == 3
