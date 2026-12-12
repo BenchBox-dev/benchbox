@@ -1,0 +1,12 @@
+{
+  "bundle_file": "ssb_sf01_datafusion_sql_20261212_070805_716340b6.json",
+  "bundle_hash": "03d4e9883abff5bf2cf5a6be3fcb218f7f3b9f952bba8d5909af2392e8479ca9",
+  "companion_hashes": {
+    "ssb_sf01_datafusion_sql_20261212_070805_716340b6.plans.json": "eec90edd22d7a1cb819579cee76195546e901fbeba5040b7edd31e094c75621a"
+  },
+  "funding": "unspecified",
+  "manifest_version": "1.0",
+  "producer": "ci",
+  "result_source": "internal",
+  "submitted_by": "maintainer"
+}
