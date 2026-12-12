@@ -39,6 +39,7 @@ def _fake_library(
         tables=None,
     ):
         calls.append({"benchmark": benchmark, "format": format, "parts": parts})
+        codec_suffix = ".gz" if compression else ""
         stats = []
         for table, count in table_rows.items():
             splits = 1 if table == "nation" else parts
@@ -46,7 +47,7 @@ def _fake_library(
             for index in range(splits):
                 share = base + (1 if index < extra else 0)
                 suffix = f".{index + 1}" if splits > 1 else ""
-                path = Path(output_dir) / f"{table}.tbl{suffix}"
+                path = Path(output_dir) / f"{table}.tbl{suffix}{codec_suffix}"
                 path.write_text("".join(f"{table}-{index}-{row}|\n" for row in range(share)), encoding="utf-8")
                 stats.append(SimpleNamespace(table=table, path=str(path), rows=share, bytes=path.stat().st_size))
         return stats
@@ -317,3 +318,13 @@ def test_tpch_skew_regeneration_removes_stale_part_files(monkeypatch: pytest.Mon
     generator.generate()
 
     assert sorted(path.name for path in tmp_path.glob("lineitem*")) == ["lineitem.tbl.1", "lineitem.tbl.2"]
+
+
+def test_compressed_part_files_keep_their_index_and_codec_suffix(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _fake_library(monkeypatch, [], {"item": 4})
+
+    generation = write_native_tables("tpcds", 1.0, tmp_path, compression={"codec": "gzip", "level": 1}, parts=2)
+
+    assert [part.path.name for part in generation.files["item"].parts] == ["item.dat.1.gz", "item.dat.2.gz"]
