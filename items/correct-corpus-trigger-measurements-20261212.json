@@ -9,6 +9,17 @@
     "Retain five fork data PRs each of three months, >250 MB, two months with >=25% delay, >=3 vs zero data merges, >=5 code PRs per group. Align ADR and extraction template with real inputs, reviewed ledger/outcome vs derived inventory and review timing. Do not attribute causality."
   ],
   "context": "Focused tests: 26 passed; Ruff and complexity checks passed. Read-only hosted spot check: BenchBox #5023, head e1e3e96d6529814873ae49073710ff095a96ef39, first full CI run 48936776043 created 05:32:46Z; first complete successful required job set was attempt 4, finishing 07:03:10Z (5,424 s), before merge. Later text-edit report and optional tails excluded. No test issue or seed run dispatched.\n\nRead-only recalculation on develop 2fc1c0282ae10b23226de0373f42804634e52b84 (UTC 2026-12-12), using the monitor CLI, hosted PR/Actions APIs, and the archived results-data tree at that SHA. Sep/Oct/Nov fork data PRs: 0/0/2 (not met); corpus: 45,561,870 bytes (not met). Sep: 149 busy timings (median 1,757s, 58 missing), 0 quiet timings (43 missing); no ratio. Oct: 997 busy candidates and no quiet candidates, so timings not collected; no ratio. Nov: 454 busy timings (median 1,599.5s, 8 missing), 114 quiet (median 1,067s, 2 missing), ratio 1.49906279. The two-month CI signal is unknown without an October comparison; November is association, not causation. No trigger workflow dispatched or issue created. Final focused verification: 28 passed, Ruff/complexity and comment policy passed. Publication remains pending.\n\nFinal head fb3f2eff43b507c162e99aec38a57bfebf20e433 was pushed on fix/corpus-trigger-measurements. Cloud handoff stalled with exit 3 after 59 minutes and supplied no final report: https://claude.ai/code/session_01XSrqkBRk526C6j12zF5igc. No local publication or bypass. Leave merge acceptance unmet.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-12T20:27:03Z",
+      "session": "1fe9413577f94f89a488f1453341b3cf",
+      "source": "Owner choice dialog after stopped cloud sessions",
+      "text": "Resume after verifying sessions and remote state. Avoid duplicate publishers. Normal publication, stop again on a new exit 3."
+    }
+  ],
   "description": "Monthly monitor currently uses successful workflow updated_at rather than required-check finish. Keep separate from publication. Use existing APIs and helpers, keep monthly issue-only action; no migration, additional scheduling, historical data rewrites or broadened permissions.",
   "sessions": [
     {
@@ -60,6 +71,14 @@
       "op": "release",
       "op_id": "e1a56e7a9caae90547ad87cd0dd8061d",
       "session_id": "2416b09f9b3f4be887f8db3397b786a2"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-12T20:27:03Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "90cdedfc24214843b64a9be7b80324ed",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
     }
   ]
 }
