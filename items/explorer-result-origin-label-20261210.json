@@ -63,6 +63,17 @@
       "op": "update",
       "op_id": "e7d36b791bfc4a22bbd090e957c8f79c",
       "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-12T15:13:24Z",
+      "client": "omp-coding-agent",
+      "displaced": "ExplorerOriginLabel",
+      "generation": "4772e9afca51421390662b2da9b1ad69",
+      "op": "takeover",
+      "op_id": "20d29be2a56a4beab7dc8a7f11aee89b",
+      "reason": "Completed worker cannot resume: model denied wake with HTTP 400. Production evidence collected independently after approval.",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
     }
   ]
 }

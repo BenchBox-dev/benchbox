@@ -42169,10 +42169,10 @@
     },
     "explorer-result-origin-label-20261210": {
       "claim": {
-        "expires_at": "2026-12-12T17:40:37Z",
-        "generation": "a468e806e07843ebb4c9cddd641bda37",
+        "expires_at": "2026-12-13T15:13:24Z",
+        "generation": "4772e9afca51421390662b2da9b1ad69",
         "renewals": 0,
-        "worker": "ExplorerOriginLabel"
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6"
       },
       "needs": [],
       "priority": "medium",
