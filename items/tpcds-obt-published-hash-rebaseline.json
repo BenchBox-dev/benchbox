@@ -5,7 +5,7 @@
     "Re-run native OBT bundles rank in the same Explorer cohorts as the pre-change bundles at the same platform and scale (ADR decision 4; owner 2026-12-10 \"adr4_same_cohort\"), and validate against the OBT row-count reference with status passed, not no_reference; no cohort is keyed on data_generation_hash (test and the built Explorer data).",
     "Cloud OBT bundles are kept and marked pre-change (owner 2026-12-04); none is re-run."
   ],
-  "context": "Owner 12/04 preserve cloud, 12/10 ADR4 same cohorts and local containers for Doris/LakeSail. 11 local cells already merged; recover original inventory and evidence at a29cd92dd5d187aea7033727376fc21d8970243b",
+  "context": "Owner 12/04 preserve cloud, 12/10 ADR4 same cohorts and local containers for Doris/LakeSail. 11 local cells already merged; recover original inventory and evidence at a29cd92dd5d187aea7033727376fc21d8970243b\n\ndevelop 2fc1c0282a: 30 OBT bundles. Local SF0.01 and 0.1 each DataFusion, DuckDB, LakeSail (one previous and one native each), Doris (two previous and one native); SF1 DataFusion, DuckDB and ClickHouse Local (two previous, one native each). Pre-change cloud SF1 BigQuery 480ffcea, Databricks d11b3297, Snowflake d35974f6 unchanged. All 11 native 0.4.0 cells in #4913 pass --require-manifest (0 warnings/errors/overrides); 93 ids x 4 streams all agree across native engines. Older 356-row SF1 workloads differ. #3550 ClickHouse e8646728 Q41 and Q44 FAILED (zero is not a count); Q44 now 10 in all four streams, not an engine disagreement. #4930 a31178ee9e restores shared cohorts. Independent 512-draw evidence NOT established.",
   "description": "Revalidate existing OBT results from #4913 and ranking change #4930; do not duplicate valid bundles. Publish verified eligible local results add-only to develop with producer manifests, anonymization, companion files, validation and metadata review. No mirror (#5004), no cloud runs/spend, no historical deletion or synthetic substitution for real inputs. Preserve generator provenance, not generator-only cohorts (ADR 4). Check deployed Explorer/export.",
   "sessions": [
     {
@@ -86,6 +86,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "63405b920bcf41938abd66443608ee00",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-12T13:58:59Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "7e600b02951c4b8dab30a884ef20aa4a",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
