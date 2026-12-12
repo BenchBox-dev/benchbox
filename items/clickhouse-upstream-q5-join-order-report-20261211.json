@@ -3,6 +3,7 @@
     "Issue filed and linked on this item and on clickhouse-remove-speed-and-stale-overrides-20261211",
     "The issue contains a reproduction, versions, measured timings and both plans; no agent attribution"
   ],
+  "closing_note": "Filed 2026-12-11 as Joe Harris: https://github.com/ClickHouse/ClickHouse/issues/140281. Contents: Data Vault SF1 Q5 (14-table inner join) reproduction with BenchBox data generation and the full query; ClickHouse 26.8.46.6 in a 12g container on a 4 vCPU GitHub runner; medians 88.0 s and 88.2 s at query_plan_optimize_join_order_limit=10 (default) over 7 rounds, single runs 5.3 s at 0 and 0.5 s at 16; EXPLAIN PLAN actions=1 at limits 10 and 0; links to #122437 and #129254; no agent attribution. Deviation from the item description: 25.8 was not re-measured, so the issue states 26.8 only; that measurement is clickhouse-q5-join-order-25-8-baseline-20261212, and following the issue is clickhouse-upstream-140281-followup-20261212. Linked on clickhouse-remove-speed-and-stale-overrides-20261211 and in PR #5001.",
   "context": "Upstream issue filed 2026-12-11 by Joe Harris: https://github.com/ClickHouse/ClickHouse/issues/140281 (Data Vault SF1 Q5, ClickHouse 26.8.46.6: 88.0 s median at query_plan_optimize_join_order_limit=10, 5.3 s at 0, 0.5 s at 16; both EXPLAIN plans; links #122437 and #129254). ClickHouse 25.8 was not re-measured, so the issue states 26.8 only.",
   "description": "Owner decision 2026-12-11: file a ClickHouse issue. ClickHouse 26.8 (query_plan_optimize_join_order_limit default 10, statistics-driven reordering since 25.12) picks a much worse order for the 14-way Data Vault Q5 join than the written order. File at github.com/ClickHouse/ClickHouse with a minimal reproduction (schema and data generation command, the query), the versions (25.8 and 26.8.x), timings at limit 10 and 0, both EXPLAIN PLAN outputs, and links to #122437 and #129254. Plain factual tone; identity Joe Harris; no agent attribution.",
   "sessions": [
@@ -29,6 +30,15 @@
       "generation": "8e9eec0d30e5405e9b35377ef5a9f3bf",
       "op": "take",
       "op_id": "7ef6cb35dd531989798a7251dc60d194",
+      "session_id": "9c36365d9fa546f2a91bfb66030fe451"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
+      "at": "2026-12-12T00:54:37Z",
+      "client": "omp-coding-agent",
+      "generation": "8e9eec0d30e5405e9b35377ef5a9f3bf",
+      "op": "finish",
+      "op_id": "77624fe69db0d36efc2a2e0fb2db47e1",
       "session_id": "9c36365d9fa546f2a91bfb66030fe451"
     }
   ]
