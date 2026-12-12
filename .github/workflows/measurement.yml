@@ -177,33 +177,37 @@ jobs:
       - name: Run the ClickHouse vendor-defaults cell
         if: ${{ inputs.cell == 'clickhouse-defaults' }}
         run: |
+          rc=0
           arms="--arm N=notuning --arm N2=notuning --baseline N --calibration-arm N2"
           common="--scale 1 --rounds $ROUNDS --seed $SEED --timeout 300 --load-ceiling 12 --round-retries 5 --keep-databases"
           uv run -- python -m scripts.tuning_evidence run --platform clickhouse-server --port 9000 --container ch \
             --benchmark datavault --data-dir "$DATA/datavault_sf1" --queries 5,21 $arms $common \
-            --out "$OUT/datavault" 2>&1 | tee "$OUT/datavault.log" || true
+            --out "$OUT/datavault" 2>&1 | tee "$OUT/datavault.log" || rc=1
           for query in 5 21; do
             explain=""
             if [ "$query" = 5 ]; then explain="--explain-join-order"; fi
             uv run -- python -m scripts.tuning_evidence.capture "$OUT/datavault/harness.json" --query "$query" \
               --benchmark "Data Vault" --candidates default,join_order_0,join_order_16 $explain \
-              --commit "$(git rev-parse HEAD)" --out "$OUT/datavault-capture-q$query" 2>&1 | tee "$OUT/datavault-capture-q$query.log" || true
+              --commit "$(git rev-parse HEAD)" --out "$OUT/datavault-capture-q$query" 2>&1 | tee "$OUT/datavault-capture-q$query.log" || rc=1
           done
           uv run -- python -m scripts.tuning_evidence run --platform clickhouse-server --port 9000 --container ch \
             --benchmark tpch --data-dir "$DATA/tpch_sf1" --queries 21 $arms $common \
-            --out "$OUT/tpch" 2>&1 | tee "$OUT/tpch.log" || true
+            --out "$OUT/tpch" 2>&1 | tee "$OUT/tpch.log" || rc=1
           uv run -- python -m scripts.tuning_evidence.capture "$OUT/tpch/harness.json" --query 21 \
-            --candidates default --commit "$(git rev-parse HEAD)" --out "$OUT/tpch-capture-q21" 2>&1 | tee "$OUT/tpch-capture.log" || true
+            --candidates default --commit "$(git rev-parse HEAD)" --out "$OUT/tpch-capture-q21" 2>&1 | tee "$OUT/tpch-capture.log" || rc=1
+          exit "$rc"
 
       - name: Run the TPC-Havoc 5_v8 cell on clickhouse-local
         if: ${{ inputs.cell == 'clickhouse-chdb-defaults' }}
         run: |
           export BENCHBOX_RESULTS_DIR="$OUT/results"
-          uv run -- python -c 'import resource, subprocess, sys; subprocess.call(sys.argv[1:]); print("max_rss_kib", resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss)' \
+          rc=0
+          uv run -- python -c 'import resource, subprocess, sys; status = subprocess.call(sys.argv[1:]); print("max_rss_kib", resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss); sys.exit(status)' \
             benchbox run --platform clickhouse-local \
             --benchmark tpchavoc --scale 1 --phases generate,load,power --queries 5_v8 --tuning notuning \
-            --seed "$SEED" --non-interactive --output "$DATA/tpchavoc_sf1" 2>&1 | tee "$OUT/tpchavoc-chdb.log" || true
+            --seed "$SEED" --non-interactive --output "$DATA/tpchavoc_sf1" 2>&1 | tee "$OUT/tpchavoc-chdb.log" || rc=1
           uv run -- python -c 'import chdb; print(chdb.__version__)' | tee "$OUT/env/chdb-version.txt"
+          exit "$rc"
 
       - name: Run the ClickHouse UAT cells at the gate limits
         if: ${{ inputs.cell == 'clickhouse-uat-cells' }}
@@ -211,10 +215,12 @@ jobs:
           CLICKHOUSE_MEMORY_LIMIT: 12g
         run: |
           mkdir -p "$OUT/uat"
+          rc=0
           for cell in clickhouse-server:datavault clickhouse-server:tpch clickhouse-server:tpchavoc clickhouse-local:tpchavoc clickhouse-local:tpch; do
             make uat-cell PLATFORM="${cell%%:*}" BENCHMARK="${cell##*:}" SCALE=1 TIMEOUT_S=1200 LOG_DIR="$OUT/uat" \
-              2>&1 | tee "$OUT/uat/${cell/:/-}.out" || true
+              2>&1 | tee "$OUT/uat/${cell/:/-}.out" || { rc=1; echo "::error::UAT cell $cell failed"; }
           done
+          exit "$rc"
 
       - name: Start StarRocks under the compose memory limit
         if: ${{ startsWith(inputs.cell, 'starrocks-') }}
