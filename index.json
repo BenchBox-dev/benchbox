@@ -47836,6 +47836,13 @@
       "status": "done",
       "title": "Name the failing qualification queries in the CLI failure summary instead of only 'qualification failed'"
     },
+    "native-datagen-multipart-output-20261212": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Write benchbox-datagen delimited output in parts, as the legacy generators did"
+    },
     "native-parity-measure-runner-cost-20261207": {
       "claim": null,
       "needs": [

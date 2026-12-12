@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "Native delimited output is split into the configured number of parts per large table and the manifest lists every part",
+    "Native parity CI still proves content identity with the legacy generators (concatenated parts) at every verified scale",
+    "Cache identity and stale-data detection handle the change without silently reusing single-file data",
+    "Loaders on every platform read multi-part native data; tests cover it"
+  ],
+  "description": "BenchBox calls benchbox-datagen write_tables without parts, so every table is one file (TPC-H SF10 lineitem 7.7 GB) and the recorded parallel setting is unused. The legacy generators wrote 10 parallel parts. Owner decision 2026-12-12: pass the parallel setting as parts for delimited output.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4e456652c853d42a4aaa8b1b",
+      "at": "2026-12-12T03:29:49Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "53d9292f0fd84c23bc766a5f476f6c55",
+      "session_id": "dffc10ebf7f64d98a713cd0bd9ab2b64"
+    }
+  ]
+}
