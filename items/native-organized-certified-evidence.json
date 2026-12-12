@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Run nine harness cases plus TPC-H/DS, SF1 and SF10 on pinned release, N=3 each on hosted Linux x86_64 and quiet locked Mac arm64 (5-minute load <3 at admission, record before/after, watchdog and 50 GiB floor).",
+    "Per cell record median wall, max peak memory, verified output, same-runner comparison and exact wheel digest. Both 2x plain budgets and faster native required unless documented unsupported legacy operation. Fail on missing proof; repair and repeat affected cells.",
+    "Recheck Vector Search on byte-capped release and reconcile documented exceptions. Publish corrected evidence and no universal speedup claims."
+  ],
+  "description": "Owner 2026-12-12: absolute_when_unavailable: matched legacy generation + conversion + organization on same runner where available. Only documented inability to deliver equivalent output permits absolute 2x budgets alone. Kills, timeouts and missing evidence are not proof. align_rows: default 122,880 rows with applicable byte cap; retain explicit overrides, invalidate incompatible caches, revalidate affected published cells. Supersede invalid #5028 comparison, not the owner thresholds. Keep native default. No certification until measurements pass.\nGuardrails: Use a preflighted BenchBox worktree. Merge to develop only with required CI and current hosted review; keep parity, budgets and historical evidence intact. Heavy work only under the lock; no cloud spend.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-12T13:36:10Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "e72243fbb5424e5dbed6e19125794094",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    }
+  ]
+}

@@ -48147,6 +48147,17 @@
       "status": "open",
       "title": "Bound organized writes on real defaults including TPC-H and TPC-DS"
     },
+    "native-organized-certified-evidence": {
+      "claim": null,
+      "needs": [
+        "native-organized-equivalent-comparator",
+        "native-wheel-budget-pin",
+        "native-organized-bounded-defaults"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Certify equivalent organized generation on both hosts"
+    },
     "native-organized-equivalent-comparator": {
       "claim": null,
       "needs": [],
