@@ -50,6 +50,14 @@ def check_harness(
     problems += [
         f"harness evidence blocker: {blocker}" for blocker in (payload.get("evidence") or {}).get("blockers", [])
     ]
+    results = payload.get("results", {})
+    if results.get("error") or results.get("sql_differs"):
+        problems.append(f"harness could not compare equivalent SQL: {results.get('error') or results['sql_differs']}")
+    mismatches = (results.get("correctness") or {}).get("mismatched_queries", {})
+    for arm, reported_queries in mismatches.items():
+        required = sorted(set(queries).intersection(reported_queries))
+        if required:
+            problems.append(f"arm {arm}: answer mismatch for queries {', '.join(required)}")
     arm_names = list(arms) or [arm["name"] for arm in payload.get("config", {}).get("arms", [])]
     if not arm_names:
         arm_names = list(payload.get("arms", {}))
@@ -270,6 +278,7 @@ def compare_runs(runs: Mapping[str, Path], query: str, arm: str) -> tuple[dict[s
             },
             "load_over_query_median": load / statistics.median(times) if load and times else None,
             "rows": sorted({e["rows"] for e in records if e["ok"]}),
+            "checksums": sorted({e["checksum"] for e in records if e["ok"] and e.get("checksum") is not None}),
             "peak_memory_bytes": capture_arm.get("peak_memory_bytes"),
             "plan_algorithms": (capture_arm.get("plan") or {}).get("algorithms"),
             "join_order_plans": {
@@ -287,6 +296,9 @@ def compare_runs(runs: Mapping[str, Path], query: str, arm: str) -> tuple[dict[s
     rows = {tuple(item["rows"]) for item in summary.values()}
     if len(rows) != 1:
         problems.append(f"the runs returned different Q{query} row counts: {sorted(rows)}")
+    checksums = {tuple(item["checksums"]) for item in summary.values()}
+    if len(checksums) != 1 or any(len(values) != 1 for values in checksums):
+        problems.append(f"the runs did not produce identical verified Q{query} answers")
     return summary, problems
 
 

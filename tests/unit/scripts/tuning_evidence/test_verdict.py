@@ -22,6 +22,7 @@ def execution(arm: str, query: str, phase: str, index: int, *, ok: bool = True, 
         "accepted": True,
         "ok": ok,
         "rows": 5 if ok else None,
+        "checksum": "same-answer" if ok else None,
         "error": None if ok else "Code: 241 memory limit exceeded",
         "elapsed_seconds": seconds,
     }
@@ -98,6 +99,14 @@ def test_an_aborted_run_or_an_oom_blocker_fails_the_harness_verdict() -> None:
     payload["evidence"] = {"blockers": ["the container recorded 1 OOM kills during the run"]}
     problems = verdict.check_harness(payload, queries=["5"], rounds=3, warmups=1)
     assert len(problems) == 2
+
+
+def test_harness_rejects_sql_and_answer_mismatches() -> None:
+    payload = harness_payload()
+    payload["results"] = {"sql_differs": True, "correctness": {"mismatched_queries": {"N2": ["5"]}}}
+    problems = verdict.check_harness(payload, queries=["5"], rounds=3, warmups=1)
+    assert any("equivalent SQL" in problem for problem in problems)
+    assert any("N2: answer mismatch" in problem for problem in problems)
 
 
 def test_exploratory_sweep_failures_are_allowed_but_required_ones_fail() -> None:
@@ -206,3 +215,10 @@ def test_q5_comparison_requires_identical_data_and_rows(tmp_path: Path) -> None:
     (runs["new"] / "data-manifest.txt").write_text("b", encoding="utf-8")
     _, problems = verdict.compare_runs(runs, "5", "N")
     assert problems and "identical data" in problems[0]
+
+    changed = harness_payload()
+    for record in changed["executions"]:
+        record["checksum"] = "different-answer"
+    (runs["new"] / "harness" / "harness.json").write_text(json.dumps(changed), encoding="utf-8")
+    _, problems = verdict.compare_runs(runs, "5", "N")
+    assert any("identical verified Q5 answers" in problem for problem in problems)
