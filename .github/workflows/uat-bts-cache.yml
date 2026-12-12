@@ -10,6 +10,11 @@ on:
         required: true
         type: string
 
+    outputs:
+      key:
+        description: Exact cache key for the complete verified archive set
+        value: ${{ jobs.prepare.outputs.key }}
+
 permissions:
   contents: read
 
@@ -17,6 +22,8 @@ jobs:
   prepare:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    outputs:
+      key: ${{ (steps.verify.outcome == 'success' || steps.save.outcome == 'success') && steps.complete.outputs.key || '' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -31,30 +38,47 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/bts-zips
-          key: ${{ steps.key.outputs.key }}
-          restore-keys: ${{ steps.key.outputs.key }}-partial-
+          key: ${{ steps.key.outputs.key }}-verified-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ${{ steps.key.outputs.key }}-verified-
+            ${{ steps.key.outputs.key }}
 
       - name: Prepare the admitted distribution
-        if: ${{ steps.lookup.outputs.cache-hit != 'true' }}
         uses: ./.github/actions/release-uat-env
         with:
           tag: ${{ inputs.tag }}
           head-sha: ${{ inputs.head-sha }}
 
+      - name: Check the restored complete set
+        id: verify
+        if: ${{ steps.lookup.outputs.cache-matched-key != '' && !contains(steps.lookup.outputs.cache-matched-key, '-partial-') }}
+        continue-on-error: true
+        env:
+          BENCHBOX_BTS_ZIP_CACHE_DIR: ${{ runner.temp }}/bts-zips
+        run: |
+          .venv/bin/python -c 'import sys; from benchbox.core.flightdata.prefetch import prefetch_pinned_zips; sys.exit("\n".join(prefetch_pinned_zips(rounds=0)) or 0)'
+
+      - name: Select the complete cache key
+        id: complete
+        env:
+          KEY: ${{ steps.verify.outcome == 'success' && steps.lookup.outputs.cache-matched-key || steps.verify.outcome == 'failure' && steps.lookup.outputs.cache-primary-key || steps.key.outputs.key }}
+        run: echo "key=$KEY" >> "$GITHUB_OUTPUT"
+
       - name: Download the pinned BTS archives
         id: fill
-        if: ${{ steps.lookup.outputs.cache-hit != 'true' }}
+        if: ${{ steps.complete.outputs.key != steps.lookup.outputs.cache-matched-key }}
         timeout-minutes: 60
         env:
           BENCHBOX_BTS_ZIP_CACHE_DIR: ${{ runner.temp }}/bts-zips
         run: .venv/bin/python -m benchbox.core.flightdata.prefetch
 
       - name: Save the pinned BTS archives
+        id: save
         if: ${{ steps.fill.outcome == 'success' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/bts-zips
-          key: ${{ steps.key.outputs.key }}
+          key: ${{ steps.complete.outputs.key }}
 
       - name: Save the partial BTS archives
         if: ${{ !cancelled() && steps.fill.outcome == 'failure' }}

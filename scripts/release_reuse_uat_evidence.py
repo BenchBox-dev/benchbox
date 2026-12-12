@@ -23,13 +23,14 @@ FINAL_TAG = re.compile(r"v(\d+\.\d+\.\d+)")
 RC_TAG = re.compile(r"v(\d+\.\d+\.\d+)rc(\d+)")
 GATE_JOB_NAME = "release UAT gate"
 WORKFLOW_FILE = "release-v2.yml"
+BTS_CACHE_WORKFLOW_PATH = ".github/workflows/uat-bts-cache.yml"
 GUARDED_TREES = (
     "tests/uat",
     "tests/utilities",
     "tests/__init__.py",
     "docker",
     ".github/actions/release-uat-env",
-    ".github/workflows/uat-bts-cache.yml",
+    BTS_CACHE_WORKFLOW_PATH,
     "Makefile",
     "make",
     "scripts/uat-bring-up",
@@ -737,14 +738,16 @@ def _evaluate_trunk_run(ctx: Context, run: dict[str, Any], report: Report) -> Tr
     if not isinstance(run_head, str) or not run_head:
         report.add(f"{label}: {TRUNK_WORKFLOW_FILE}", False, "the run records no head commit")
         return TrunkOutcome(None, decisive, False)
-    workflow_diff = _git("diff", "--quiet", run_head, ctx.head_sha, "--", TRUNK_WORKFLOW_PATH, cwd=ctx.repo_dir)
+    workflow_diff = _git(
+        "diff", "--quiet", run_head, ctx.head_sha, "--", TRUNK_WORKFLOW_PATH, BTS_CACHE_WORKFLOW_PATH, cwd=ctx.repo_dir
+    )
     if workflow_diff.returncode not in (0, 1):
         raise ValueError(f"git diff failed: {workflow_diff.stderr.strip()}")
     if not report.add(
         f"{label}: {TRUNK_WORKFLOW_FILE}",
         workflow_diff.returncode == 0,
-        f"the workflow file the run executed, at {run_head[:10]}, "
-        f"{'equals' if workflow_diff.returncode == 0 else 'differs from'} the one at the tagged commit",
+        f"the trunk and BTS cache workflows at run head {run_head[:10]} "
+        f"{'match' if workflow_diff.returncode == 0 else 'differ from'} the tagged commit",
     ):
         return TrunkOutcome(None, decisive, False)
     source = _verify_source(

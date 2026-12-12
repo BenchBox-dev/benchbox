@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import argparse
 import logging
 import time
 
@@ -15,17 +14,13 @@ _sleep = time.sleep
 logger = logging.getLogger(__name__)
 
 
-def _missing_archives() -> list[str]:
-    if zip_cache.cache_directory() is None:
-        raise RuntimeError(f"{zip_cache.BTS_ZIP_CACHE_ENV} must name the archive directory")
-    return [url for url, digest in downloader.PINNED_SOURCE_SHA256.items() if not zip_cache.has_verified(digest)]
-
-
 def prefetch_pinned_zips(
     *, rounds: int = PREFETCH_ROUNDS, pause_s: float = PREFETCH_ROUND_PAUSE_S, budget_s: float = PREFETCH_BUDGET_S
 ) -> list[str]:
+    if zip_cache.cache_directory() is None:
+        raise RuntimeError(f"{zip_cache.BTS_ZIP_CACHE_ENV} must name the directory to fill")
     deadline = downloader._monotonic() + budget_s
-    pending = _missing_archives()
+    pending = [url for url, digest in downloader.PINNED_SOURCE_SHA256.items() if not zip_cache.has_verified(digest)]
     for round_number in range(1, rounds + 1):
         still_missing = []
         for position, url in enumerate(pending):
@@ -49,14 +44,11 @@ def prefetch_pinned_zips(
     return pending
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--verify-only", action="store_true", help="Check cached archives without downloading any.")
-    args = parser.parse_args(argv)
+def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    missing = _missing_archives() if args.verify_only else prefetch_pinned_zips()
+    missing = prefetch_pinned_zips()
     if missing:
-        emit(f"{len(missing)} pinned BTS archive(s) missing or invalid:", stderr=True)
+        emit(f"{len(missing)} pinned BTS archive(s) could not be fetched:", stderr=True)
         for url in missing:
             emit(f"  {url}", stderr=True)
         return 1

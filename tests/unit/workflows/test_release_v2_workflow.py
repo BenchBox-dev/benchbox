@@ -359,7 +359,7 @@ def test_release_uat_jobs_use_the_local_environment_action_from_the_admitted_che
         names = [s.get("uses", "") for s in steps]
         assert "actions/checkout" in names[0]
         if name == "uat-stage2":
-            assert steps[1]["name"] == "Restore the pinned BTS archives"
+            assert steps[1]["name"] == "Restore the verified CedarDB archives"
             assert names[1].startswith("actions/cache/restore@")
             assert names[2] == "./.github/actions/release-uat-env"
         else:

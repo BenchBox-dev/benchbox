@@ -99,16 +99,14 @@ def test_the_downloader_without_a_cache_directory_still_fetches(tmp_path, monkey
 
 
 @pytest.mark.parametrize("contents", [None, b"corrupt", DATA])
-def test_verify_only_requires_intact_archives_without_fetching(cache, monkeypatch, capsys, contents):
+def test_zero_prefetch_rounds_check_archive_integrity_without_fetching(cache, monkeypatch, contents):
     monkeypatch.setattr(dl, "PINNED_SOURCE_SHA256", {URL: DIGEST})
     calls = _network(monkeypatch, [DATA])
     if contents is not None:
         cache.mkdir()
         (cache / f"{DIGEST}.zip").write_bytes(contents)
 
-    assert prefetch.main(["--verify-only"]) == (0 if contents == DATA else 1)
-    if contents != DATA:
-        assert URL in capsys.readouterr().err
+    assert prefetch.prefetch_pinned_zips(rounds=0) == ([] if contents == DATA else [URL])
     assert not calls
 
 

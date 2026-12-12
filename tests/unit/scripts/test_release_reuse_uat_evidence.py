@@ -842,7 +842,7 @@ def _only_run(world: World) -> int:
 
 
 def _non_ancestor(world: World) -> None:
-    other = _git(world.repo, "commit-tree", "-m", "unrelated", "4b825dc642cb6eb9a060e54bf8d69288fbee4904")
+    other = _git(world.repo, "commit-tree", "-m", "unrelated", f"{world.head}^{{tree}}")
     world.fake.trunk_run(201, other, world.trunk_dist, created="2026-11-05T02:00:00Z")
 
 
@@ -1090,8 +1090,9 @@ def test_trunk_evidence_is_never_used_for_a_commit_that_is_not_on_develop(world)
     assert not any("trunk-uat.yml" in endpoint for endpoint in world.fake.endpoints)
 
 
-def test_the_trunk_workflow_a_run_executed_must_equal_the_one_at_the_tagged_commit(world):
-    workflow = world.repo / ".github" / "workflows" / "trunk-uat.yml"
+@pytest.mark.parametrize("name", ["trunk-uat.yml", "uat-bts-cache.yml"])
+def test_the_trunk_workflows_a_run_executed_must_equal_the_ones_at_the_tagged_commit(world, name):
+    workflow = world.repo / ".github" / "workflows" / name
     workflow.parent.mkdir(parents=True, exist_ok=True)
     workflow.write_text("name: Trunk UAT\n")
     later = _commit(world.repo, "trunk workflow changes after the tag")
@@ -1099,9 +1100,7 @@ def test_the_trunk_workflow_a_run_executed_must_equal_the_one_at_the_tagged_comm
     world.fake.trunk_run(201, world.candidate, world.trunk_dist, created="2026-11-05T02:00:00Z", head_sha=later)
     reused, _, report = world.decide()
     assert not reused
-    assert f"the workflow file the run executed, at {later[:10]}, differs from the one at the tagged commit" in (
-        _failures(report)
-    )
+    assert f"workflows at run head {later[:10]} differ from the tagged commit" in _failures(report)
 
 
 def test_trunk_evidence_is_never_used_when_develop_is_not_fetched(world):

@@ -233,7 +233,16 @@ jobs:
         with:
           ref: ${{ needs.plan.outputs.source_sha }}
 
+      - name: Restore the verified CedarDB archives
+        if: matrix.shard == 'cedardb'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/bts-zips
+          key: ${{ needs.bts-cache.outputs.key }}
+          fail-on-cache-miss: true
+
       - name: Restore the pinned BTS archives
+        if: matrix.shard != 'cedardb'
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
@@ -252,7 +261,8 @@ jobs:
 
       - name: Verify the CedarDB FlightData archive cache
         if: matrix.shard == 'cedardb'
-        run: .venv/bin/python -m benchbox.core.flightdata.prefetch --verify-only
+        run: |
+          .venv/bin/python -c 'import sys; from benchbox.core.flightdata.prefetch import prefetch_pinned_zips; sys.exit("\n".join(prefetch_pinned_zips(rounds=0)) or 0)'
 
       - name: Run the stage 2 shard against the trunk distribution
         timeout-minutes: 345

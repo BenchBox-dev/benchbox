@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from scripts import release_reuse_uat_evidence as reuse, trunk_uat
+from scripts import release_probe_graph, release_reuse_uat_evidence as reuse, trunk_uat
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -215,14 +215,18 @@ def test_every_stage_survives_a_failed_cache_job_and_restores_the_archives_befor
 def test_cedardb_verifies_restored_archives_before_the_timed_sweep(workflow):
     job = _jobs(workflow)["uat-stage2"]
     steps = job["steps"]
-    restore = _step(job, "Restore the pinned BTS archives")
+    restore = _step(job, "Restore the verified CedarDB archives")
     prepare = _step(job, "Prepare the admitted distribution")
     verify = _step(job, "Verify the CedarDB FlightData archive cache")
     sweep = next(step for step in steps if "make uat-sweep" in step.get("run", ""))
     assert steps.index(restore) < steps.index(prepare) < steps.index(verify) < steps.index(sweep)
-    assert restore["with"] == _cache_steps(_jobs()["uat-stage1"])[0]["with"]
-    assert verify["if"] == "matrix.shard == 'cedardb'"
-    assert "benchbox.core.flightdata.prefetch --verify-only" in verify["run"]
+    assert restore["with"] == {
+        "key": "${{ needs.bts-cache.outputs.key }}",
+        "path": "${{ runner.temp }}/bts-zips",
+        "fail-on-cache-miss": True,
+    }
+    assert restore["if"] == verify["if"] == "matrix.shard == 'cedardb'"
+    assert "prefetch_pinned_zips(rounds=0)" in verify["run"]
     assert not verify.get("continue-on-error")
     cache_job = _jobs(workflow)["bts-cache"]
     assert cache_job["uses"] == "./.github/workflows/uat-bts-cache.yml"
@@ -230,7 +234,6 @@ def test_cedardb_verifies_restored_archives_before_the_timed_sweep(workflow):
     assert cache_job["if"] == job["if"]
     assert "bts-cache" in job["needs"]
     if workflow == RELEASE:
-        assert restore["if"] == verify["if"]
         assert verify["env"]["BENCHBOX_BTS_ZIP_CACHE_DIR"] == restore["with"]["path"]
         assert 'echo "BENCHBOX_BTS_ZIP_CACHE_DIR=$BENCHBOX_BTS_ZIP_CACHE_DIR" >> "$GITHUB_ENV"' in verify["run"]
 
@@ -246,13 +249,42 @@ def test_the_cache_job_computes_its_key_before_the_checkout_is_hidden_and_stages
     names = [step.get("name", "") for step in cache_job["steps"]]
     assert names.index("Name the cache key") < names.index("Prepare the admitted distribution")
     assert "hashFiles(" in _step(cache_job, "Name the cache key")["run"]
-    saves = [step for step in _cache_steps(cache_job) if "/save@" in step["uses"]]
-    assert saves
-    for save in saves:
-        assert "hashFiles" not in save["with"]["key"]
-        assert save["with"]["key"].startswith("${{ steps.key.outputs.key }}")
+    save = _step(cache_job, "Save the pinned BTS archives")
+    assert save["with"]["key"] == "${{ steps.complete.outputs.key }}"
     stage_key = _cache_steps(jobs["uat-stage1"])[0]["with"]["key"]
-    assert "downloader_specs.yaml" in stage_key
+    assert "key=" + stage_key in _step(cache_job, "Name the cache key")["run"]
+
+
+@pytest.mark.parametrize(
+    ("matched", "intact", "selected", "fill"),
+    [
+        ("", False, "base", True),
+        ("base-partial-123", False, "base", True),
+        ("base", True, "base", False),
+        ("base", False, "base-verified-456", True),
+        ("base-verified-123", False, "base-verified-456", True),
+        ("base-verified-123", True, "base-verified-123", False),
+    ],
+)
+def test_only_complete_verified_caches_are_reused_without_refilling(matched, intact, selected, fill):
+    job = _jobs(WORKFLOWS / "uat-bts-cache.yml")["prepare"]
+    steps = {
+        "key": {"outputs": {"key": "base"}},
+        "lookup": {"outputs": {"cache-matched-key": matched, "cache-primary-key": "base-verified-456"}},
+    }
+    context = {"steps": steps}
+    verify = _step(job, "Check the restored complete set")
+    checked = release_probe_graph.evaluate(verify["if"], context)
+    steps["verify"] = {"outcome": ("success" if intact else "failure") if checked else "skipped"}
+    complete = release_probe_graph.evaluate_template(_step(job, "Select the complete cache key")["env"]["KEY"], context)
+    assert complete == selected
+    steps["complete"] = {"outputs": {"key": complete}}
+    assert release_probe_graph.evaluate(_step(job, "Download the pinned BTS archives")["if"], context) is fill
+    steps["save"] = {"outcome": "success" if fill else "skipped"}
+    assert release_probe_graph.evaluate_template(job["outputs"]["key"], context) == selected
+    if fill:
+        steps["save"]["outcome"] = "skipped"
+        assert release_probe_graph.evaluate_template(job["outputs"]["key"], context) == ""
 
 
 def test_a_failed_download_still_saves_its_partial_progress_under_a_prefix_later_runs_restore():
@@ -263,8 +295,11 @@ def test_a_failed_download_still_saves_its_partial_progress_under_a_prefix_later
     partial = _step(cache_job, "Save the partial BTS archives")
     assert partial["if"] == "${{ !cancelled() && steps.fill.outcome == 'failure' }}"
     lookup = _step(cache_job, "Look up the pinned BTS archives")
-    assert lookup["with"]["restore-keys"] == "${{ steps.key.outputs.key }}-partial-"
-    assert partial["with"]["key"].startswith(lookup["with"]["restore-keys"])
+    assert lookup["with"]["restore-keys"].splitlines() == [
+        "${{ steps.key.outputs.key }}-verified-",
+        "${{ steps.key.outputs.key }}",
+    ]
+    assert partial["with"]["key"].startswith("${{ steps.key.outputs.key }}-partial-")
 
 
 def test_the_seed_workflow_fills_and_saves_the_cache_the_trunk_uat_stages_restore():
