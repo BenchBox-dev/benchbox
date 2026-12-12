@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shutil
 
 import pytest
 import yaml
@@ -24,6 +25,7 @@ def evidence(tmp_path):
     root = tmp_path / "fresh"
     run = root / "logs/uat_test"
     run.mkdir(parents=True)
+    (root / "logs/runner.txt").write_text("checkout 123 1 boot\n")
     (root / "results").mkdir()
     result = root / "results/cell_1234.json"
     result.write_text(
@@ -46,6 +48,7 @@ def evidence(tmp_path):
                 "attempt": 1,
                 "status": "passed",
                 "result_path": result.name,
+                "source_commit_sha": "checkout",
             }
         )
     )
@@ -82,7 +85,7 @@ def test_measurement_requires_a_sampled_uninterrupted_server(evidence, actions, 
         with pytest.raises(ValueError, match=error):
             verify(evidence, "doris")
     else:
-        assert verify(evidence, "doris") == "sha256:image"
+        assert verify(evidence, "doris") == ("checkout", "123", "1", "boot", "sha256:image")
 
 
 @pytest.fixture
@@ -107,10 +110,13 @@ def release_matrix(tmp_path, monkeypatch):
     return set_platforms
 
 
-@pytest.mark.parametrize("change", ["none", "missing", "failed", "reordered", "wrong-digest", "early-stop"])
+@pytest.mark.parametrize(
+    "change",
+    ["none", "missing", "failed", "reordered", "digest", "early-stop", "checkout", "run", "attempt", "VM", "image"],
+)
 def test_shared_ledger_must_match_the_complete_release_plan(evidence, release_matrix, change):
     shared = evidence.with_name("shared")
-    evidence.rename(shared)
+    shutil.copytree(evidence, shared)
     logs = shared / "logs"
     signal = 15 if change == "early-stop" else 20
     (logs / "events.txt").write_text(
@@ -121,6 +127,8 @@ def test_shared_ledger_must_match_the_complete_release_plan(evidence, release_ma
         "epoch container image pid host_available_kib limit_bytes current_bytes peak_bytes oom_kill\n"
         + "".join(f"{t} actor sha256:image 123 9000000 6442450944 1024 2048 0\n" for t in (2, 10, 19, 21))
     )
+    for filename in ("events.txt", "memory.txt"):
+        shutil.copyfile(logs / filename, evidence / "logs" / filename)
     ledger = logs / "uat_test/cells.jsonl"
     template = json.loads(ledger.read_bytes())
     cells = [
@@ -136,13 +144,29 @@ def test_shared_ledger_must_match_the_complete_release_plan(evidence, release_ma
     ledger.write_text("\n".join(json.dumps(row) for row in cells))
     ledger.with_suffix(".jsonl.finalized").write_text(json.dumps({"row_count": len(cells)}))
     _write_summary(ledger.parent)
-    if change == "wrong-digest":
+    if change == "digest":
         with ledger.open("ab") as stream:
             stream.write(b"\n")
+    fields = {"checkout": 0, "run": 1, "attempt": 2, "VM": 3}
+    if change in fields:
+        runner = logs / "runner.txt"
+        identity = runner.read_text(encoding="utf-8").split()
+        identity[fields[change]] = "other"
+        runner.write_text(" ".join(identity))
+        if change == "checkout":
+            ledger.write_text("\n".join(json.dumps(row | {"source_commit_sha": "other"}) for row in cells))
+            _write_summary(ledger.parent)
+    elif change == "image":
+        memory = logs / "memory.txt"
+        memory.write_bytes(memory.read_bytes().replace(b"sha256:image", b"sha256:other"))
     if change == "none":
-        assert verify(shared, "doris") == "sha256:image"
+        assert verify(shared, "doris") == ("checkout", "123", "1", "boot", "sha256:image")
     else:
-        errors = {"wrong-digest": "ledger digest", "early-stop": "overlapped container teardown"}
+        errors = {
+            "digest": "ledger digest",
+            "early-stop": "overlapped container teardown",
+            **dict.fromkeys((*fields, "image"), "same checkout, workflow attempt, VM and image"),
+        }
         with pytest.raises(ValueError, match=errors.get(change, "every planned shard cell")):
             verify(shared, "doris")
 

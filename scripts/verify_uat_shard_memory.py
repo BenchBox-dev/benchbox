@@ -42,7 +42,7 @@ def _shared_plan(engine: str) -> list[Cell]:
     return [cell for group in _reorder_for_topology(pairs).values() for cell in sorted(group, key=lambda c: c.scale)]
 
 
-def verify(root: Path, engine: str) -> str:
+def verify(root: Path, engine: str) -> tuple[str, str, str, str, str]:
     if root.name not in {"fresh", "shared"}:
         raise ValueError("expected evidence in a fresh or shared directory")
     logs = root / "logs"
@@ -96,6 +96,18 @@ def verify(root: Path, engine: str) -> str:
     if end >= timestamps[1]:
         raise ValueError("JoinOrder overlapped container teardown")
 
+    observed_image = _sampled_image(logs, events[0][1][:12], start, die, begin, end)
+    with (logs / "runner.txt").open(encoding="utf-8") as runner:
+        checkout, run_id, attempt, boot_id = runner.readline().split()
+    if any(c["source_commit_sha"] != checkout for c in cells):
+        raise ValueError("ledger checkout does not match the runner")
+    identity = checkout, run_id, attempt, boot_id, observed_image
+    if root.name == "shared" and identity != verify(root.with_name("fresh"), engine):
+        raise ValueError("fresh and shared must use the same checkout, workflow attempt, VM and image")
+    return identity
+
+
+def _sampled_image(logs: Path, container_id: str, start: float, die: float, begin: float, end: float) -> str:
     previous = start
     first = None
     observed_image = None
@@ -104,7 +116,7 @@ def verify(root: Path, engine: str) -> str:
         for line in stream:
             epoch, container, image, pid, host, limit, current, peak, kills = line.split()
             if not (
-                container == events[0][1][:12]
+                container == container_id
                 and int(pid) > 0
                 and int(host) > 0
                 and int(limit) == 6 * 1024**3
@@ -128,7 +140,4 @@ if __name__ == "__main__":
         path, platforms = release_shard(sys.argv[2])
         print(path, ",".join(platforms))
         sys.exit(0)
-    root = Path(sys.argv[1])
-    image = verify(root, sys.argv[2])
-    if root.name == "shared" and image != verify(root.with_name("fresh"), sys.argv[2]):
-        sys.exit("fresh and shared servers used different images")
+    verify(Path(sys.argv[1]), sys.argv[2])

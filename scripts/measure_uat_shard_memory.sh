@@ -35,7 +35,9 @@ else
 fi
 
 {
-    git rev-parse HEAD
+    checkout=$(git rev-parse HEAD)
+    read -r boot_id < /proc/sys/kernel/random/boot_id
+    printf '%s %s %s %s\n' "$checkout" "${GITHUB_RUN_ID:?}" "${GITHUB_RUN_ATTEMPT:?}" "$boot_id"
     echo "${ImageOS:?} ${ImageVersion:?} $(uname -r) $(nproc) CPUs"
     free -b
     df -h "$logs"
