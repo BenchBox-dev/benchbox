@@ -37377,7 +37377,7 @@
         "datagen-bb-ssb-native-options"
       ],
       "priority": "low",
-      "status": "blocked",
+      "status": "open",
       "title": "Retire the legacy Python SSB and synthetic generators"
     },
     "datagen-p3-legacy-retirement-decision": {
