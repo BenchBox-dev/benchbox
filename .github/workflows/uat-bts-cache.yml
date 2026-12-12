@@ -43,9 +43,7 @@ jobs:
         with:
           path: ${{ runner.temp }}/bts-zips
           key: ${{ steps.key.outputs.key }}-verified-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            ${{ steps.key.outputs.key }}-verified-
-            ${{ steps.key.outputs.key }}
+          restore-keys: ${{ steps.key.outputs.key }}-verified-
 
       - name: Prepare the admitted distribution
         uses: ./.github/actions/release-uat-env
@@ -55,21 +53,37 @@ jobs:
 
       - name: Check the restored complete set
         id: verify
-        if: ${{ steps.lookup.outputs.cache-matched-key != '' && !contains(steps.lookup.outputs.cache-matched-key, '-partial-') }}
+        if: ${{ steps.lookup.outputs.cache-matched-key != '' }}
         continue-on-error: true
         env:
           BENCHBOX_BTS_ZIP_CACHE_DIR: ${{ runner.temp }}/bts-zips
-        run: |
+        run: &verify-archives |
           .venv/bin/python -c 'import sys; from benchbox.core.flightdata.prefetch import prefetch_pinned_zips; sys.exit("\n".join(prefetch_pinned_zips(rounds=0)) or 0)'
+
+      - name: Restore the exact pinned seed before partial progress
+        id: seed
+        if: ${{ steps.verify.outcome != 'success' }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/bts-zips
+          key: ${{ steps.key.outputs.key }}
+
+      - name: Check the restored seed
+        id: verify-seed
+        if: ${{ steps.seed.outputs.cache-hit == 'true' }}
+        continue-on-error: true
+        env:
+          BENCHBOX_BTS_ZIP_CACHE_DIR: ${{ runner.temp }}/bts-zips
+        run: *verify-archives
 
       - name: Select the complete cache key
         id: complete
         env:
-          KEY: ${{ (inputs.run-scoped-key || steps.verify.outcome == 'failure') && steps.lookup.outputs.cache-primary-key || steps.verify.outcome == 'success' && steps.lookup.outputs.cache-matched-key || steps.key.outputs.key }}
+          KEY: ${{ !inputs.run-scoped-key && steps.verify.outcome == 'success' && steps.lookup.outputs.cache-matched-key || steps.lookup.outputs.cache-primary-key }}
         run: echo "key=$KEY" >> "$GITHUB_OUTPUT"
 
-      - name: Recover partial progress before repairing a complete entry
-        if: ${{ steps.verify.outcome == 'failure' }}
+      - name: Recover partial progress before filling missing archives
+        if: &needs-fill ${{ steps.verify.outcome != 'success' && steps.verify-seed.outcome != 'success' }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/bts-zips
@@ -78,7 +92,7 @@ jobs:
 
       - name: Download the pinned BTS archives
         id: fill
-        if: ${{ steps.verify.outcome != 'success' }}
+        if: *needs-fill
         timeout-minutes: 60
         env:
           BENCHBOX_BTS_ZIP_CACHE_DIR: ${{ runner.temp }}/bts-zips

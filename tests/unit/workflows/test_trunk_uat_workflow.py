@@ -259,23 +259,26 @@ def test_the_cache_job_computes_its_key_before_the_checkout_is_hidden_and_stages
 
 
 @pytest.mark.parametrize(
-    ("matched", "intact", "selected", "fill"),
+    ("matched", "intact", "seed_status", "selected", "fill"),
     [
-        ("", False, "base", True),
-        ("base-partial-123", False, "base", True),
-        ("base", True, "base", False),
-        ("base", False, "base-verified-456", True),
-        ("base-verified-123", False, "base-verified-456", True),
-        ("base-verified-123", True, "base-verified-123", False),
+        ("", False, "skipped", "base-verified-456", True),
+        ("", False, "success", "base-verified-456", False),
+        ("", False, "failure", "base-verified-456", True),
+        ("base-verified-123", False, "failure", "base-verified-456", True),
+        ("base-verified-123", False, "success", "base-verified-456", False),
+        ("base-verified-123", True, "skipped", "base-verified-123", False),
     ],
 )
 @pytest.mark.parametrize("direct_release", [False, True])
-def test_only_complete_verified_caches_are_reused_without_refilling(matched, intact, selected, fill, direct_release):
+def test_only_complete_verified_caches_are_reused_without_refilling(
+    matched, intact, seed_status, selected, fill, direct_release
+):
     job = _jobs(WORKFLOWS / "uat-bts-cache.yml")["prepare"]
     steps = {
         "key": {"outputs": {"key": "base"}},
         "lookup": {"outputs": {"cache-matched-key": matched, "cache-primary-key": "base-verified-456"}},
     }
+    steps["verify-seed"] = {"outcome": seed_status}
     context = {"steps": steps, "inputs": {"run-scoped-key": direct_release}}
     if direct_release:
         selected = "base-verified-456"
@@ -286,8 +289,12 @@ def test_only_complete_verified_caches_are_reused_without_refilling(matched, int
     assert complete == selected
     steps["complete"] = {"outputs": {"key": complete}}
     assert release_probe_graph.evaluate(_step(job, "Download the pinned BTS archives")["if"], context) is fill
-    recover = _step(job, "Recover partial progress before repairing a complete entry")
-    assert release_probe_graph.evaluate(recover["if"], context) is (checked and not intact)
+    recover = _step(job, "Recover partial progress before filling missing archives")
+    seed = _step(job, "Restore the exact pinned seed before partial progress")
+    assert job["steps"].index(seed) < job["steps"].index(recover)
+    assert "restore-keys" not in seed["with"]
+    assert release_probe_graph.evaluate(seed["if"], context) is not intact
+    assert release_probe_graph.evaluate(recover["if"], context) is fill
     save = _step(job, "Save the pinned BTS archives")
     assert release_probe_graph.evaluate(save["if"], context) is (matched != selected)
     steps["confirm"] = {"outputs": {"cache-hit": "true"}}
@@ -304,10 +311,7 @@ def test_a_failed_download_still_saves_its_partial_progress_under_a_prefix_later
     partial = _step(cache_job, "Save the partial BTS archives")
     assert partial["if"] == "${{ !cancelled() && steps.fill.outcome == 'failure' }}"
     lookup = _step(cache_job, "Look up the pinned BTS archives")
-    assert lookup["with"]["restore-keys"].splitlines() == [
-        "${{ steps.key.outputs.key }}-verified-",
-        "${{ steps.key.outputs.key }}",
-    ]
+    assert lookup["with"]["restore-keys"] == "${{ steps.key.outputs.key }}-verified-"
     assert partial["with"]["key"].startswith("${{ steps.key.outputs.key }}-partial-")
 
 

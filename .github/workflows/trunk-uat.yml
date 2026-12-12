@@ -151,7 +151,9 @@ jobs:
         with:
           path: ${{ runner.temp }}/bts-zips
           key: ${{ needs.bts-cache.outputs.key || format('bts-zips-v1-{0}', hashFiles('benchbox/core/flightdata/downloader_specs.yaml')) }}
-          restore-keys: bts-zips-v1-${{ hashFiles('benchbox/core/flightdata/downloader_specs.yaml') }}-partial-
+          restore-keys: |
+            bts-zips-v1-${{ hashFiles('benchbox/core/flightdata/downloader_specs.yaml') }}
+            bts-zips-v1-${{ hashFiles('benchbox/core/flightdata/downloader_specs.yaml') }}-partial-
 
       - name: Point the sweep at the BTS archive cache
         run: echo "BENCHBOX_BTS_ZIP_CACHE_DIR=$RUNNER_TEMP/bts-zips" >> "$GITHUB_ENV"
@@ -248,7 +250,9 @@ jobs:
         with:
           path: ${{ runner.temp }}/bts-zips
           key: ${{ needs.bts-cache.outputs.key || format('bts-zips-v1-{0}', hashFiles('benchbox/core/flightdata/downloader_specs.yaml')) }}
-          restore-keys: bts-zips-v1-${{ hashFiles('benchbox/core/flightdata/downloader_specs.yaml') }}-partial-
+          restore-keys: |
+            bts-zips-v1-${{ hashFiles('benchbox/core/flightdata/downloader_specs.yaml') }}
+            bts-zips-v1-${{ hashFiles('benchbox/core/flightdata/downloader_specs.yaml') }}-partial-
 
       - name: Point the sweep at the BTS archive cache
         run: echo "BENCHBOX_BTS_ZIP_CACHE_DIR=$RUNNER_TEMP/bts-zips" >> "$GITHUB_ENV"
@@ -346,7 +350,9 @@ jobs:
         with:
           path: ${{ runner.temp }}/bts-zips
           key: ${{ needs.bts-cache.outputs.key || format('bts-zips-v1-{0}', hashFiles('benchbox/core/flightdata/downloader_specs.yaml')) }}
-          restore-keys: bts-zips-v1-${{ hashFiles('benchbox/core/flightdata/downloader_specs.yaml') }}-partial-
+          restore-keys: |
+            bts-zips-v1-${{ hashFiles('benchbox/core/flightdata/downloader_specs.yaml') }}
+            bts-zips-v1-${{ hashFiles('benchbox/core/flightdata/downloader_specs.yaml') }}-partial-
 
       - name: Point the sweep at the BTS archive cache
         run: echo "BENCHBOX_BTS_ZIP_CACHE_DIR=$RUNNER_TEMP/bts-zips" >> "$GITHUB_ENV"

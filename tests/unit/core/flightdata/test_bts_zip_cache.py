@@ -3,6 +3,8 @@ from __future__ import annotations
 import hashlib
 import io
 import urllib.error
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -77,13 +79,15 @@ def test_a_corrupt_cache_entry_is_discarded_and_refetched(cache, monkeypatch):
 def test_closed_timing_stream_preserves_fetched_bytes_and_checksum_errors(cache, monkeypatch):
     closed = io.StringIO()
     closed.close()
-    monkeypatch.setattr(dl.sys, "__stderr__", closed)
+    stream = Mock(wraps=closed)
+    monkeypatch.setattr(dl, "sys", SimpleNamespace(__stderr__=stream))
     monkeypatch.setenv("BENCHBOX_BTS_TIMING", "1")
     _network(monkeypatch, [b"republished", DATA])
     source = dl.FlightDataDownloader(scale_factor=0.1, output_dir=cache)
     with pytest.raises(dl.ChecksumMismatchError):
         source._fetch_bts_zip(URL)
     assert source._fetch_bts_zip(URL) == DATA
+    assert stream.write.call_count == 2
 
 
 def test_a_republished_archive_is_refused_and_never_cached(cache, monkeypatch):
