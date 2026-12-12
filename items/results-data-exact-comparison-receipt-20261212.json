@@ -4,6 +4,17 @@
     "Prove a stale head success cannot clear a changed merge comparison without revalidation. Use a protected merge candidate gate or equally enforced comparison. No rule changes or queue activation by agent. Record owner dependency and remain unactivated until proof exists.",
     "Focused positive and negative tests, hosted control, documented rollout and reviewed producer merge; do not conflate base receipt with merge authority."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-12T19:43:32Z",
+      "session": "1fe9413577f94f89a488f1453341b3cf",
+      "source": "Owner choice dialog 2026-12-12",
+      "text": "Authorize trusted exact-file validator receipts and a required gate bound to the tested merge comparison; reuse existing evidence, otherwise full review. No protected rules changes or merge queue activation without separate owner action."
+    }
+  ],
   "description": "Theseus #174 exposed that a named green check cannot prove omitted files or bind a later merge. Coordinate the contract with joeharris76/theseus retry-attested-oversize-review-20261212; build on trusted base guard and intake proof. Roll out evidence before enabling scoped recovery. No credentials or candidate code in trusted step.",
   "sessions": [
     {
@@ -12,6 +23,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "cc83a31009f04e8292db039406398a42",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-12T19:43:32Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "dbc34c66af5243e9ba2c521b0af52930",
       "session_id": "1fe9413577f94f89a488f1453341b3cf"
     }
   ]
