@@ -90,17 +90,21 @@ def _assert_output(directory: Path, scale: float, fmt: str) -> dict:
     assert manifest["generator_backend_version"] == DATAGEN_RELEASE
     assert manifest["benchmark_datagen_version"] == 2
     assert manifest["row_counts_source"] == "measured"
-    recorded = {table: entry["formats"][fmt][0]["row_count"] for table, entry in manifest["tables"].items()}
+    entries = {table: files["formats"][fmt] for table, files in manifest["tables"].items()}
+    recorded = {table: sum(entry["row_count"] for entry in files) for table, files in entries.items()}
     assert recorded == ROW_COUNTS[scale]
     for table, digest in GOLDENS[scale][fmt].items():
-        path = directory / f"{table}.{fmt}"
-        with path.open("rb") as stream:
-            assert hashlib.file_digest(stream, "sha256").hexdigest() == digest, table
-        if fmt == "parquet":
-            count = pq.read_metadata(path).num_rows
-        else:
+        paths = [directory / entry["path"] for entry in entries[table]]
+        assert all(path.name.startswith(f"{table}.{fmt}") for path in paths), table
+        content = hashlib.sha256()
+        count = 0
+        for path in paths:
             with path.open("rb") as stream:
-                count = sum(1 for _ in stream)
+                while chunk := stream.read(1 << 22):
+                    content.update(chunk)
+                    count += 0 if fmt == "parquet" else chunk.count(b"\n")
+            count += pq.read_metadata(path).num_rows if fmt == "parquet" else 0
+        assert content.hexdigest() == digest, table
         assert count == ROW_COUNTS[scale][table], table
     return manifest
 

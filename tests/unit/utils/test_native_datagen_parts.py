@@ -328,3 +328,27 @@ def test_compressed_part_files_keep_their_index_and_codec_suffix(
     generation = write_native_tables("tpcds", 1.0, tmp_path, compression={"codec": "gzip", "level": 1}, parts=2)
 
     assert [part.path.name for part in generation.files["item"].parts] == ["item.dat.1.gz", "item.dat.2.gz"]
+
+
+def test_tpch_skew_cache_survives_a_conversion_to_a_directory_format(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    calls: list[dict[str, object]] = []
+    _fake_library(monkeypatch, calls, {"lineitem": 8, "nation": 25})
+    generator = TPCHSkewDataGenerator(scale_factor=0.01, output_dir=tmp_path, parallel=2)
+    generator.datagen_binding = BoundDatagenBackend("native", "0.1.0")
+    first = generator.generate()
+    manifest = _manifest(tmp_path)
+    for table, entry in manifest["tables"].items():
+        converted = tmp_path / f"{table}_delta"
+        converted.mkdir()
+        entry["formats"]["delta"] = [
+            {"path": converted.name, "size_bytes": 0, "row_count": 1, "format": "delta", "is_directory": True}
+        ]
+    manifest["format_preference"] = ["delta", "tbl"]
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    second = generator.generate()
+
+    assert len(calls) == 1
+    assert second == first

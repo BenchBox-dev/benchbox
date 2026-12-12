@@ -224,7 +224,7 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
             files = [
                 self.output_dir / entry["path"]
                 for table in manifest.get("tables", {})
-                for entry in get_table_files(manifest, table)
+                for entry in get_table_files(manifest, table, "tbl")
             ]
             return bool(files) and all(path.is_file() for path in files)
         return all((self.output_dir / self._table_filename(table)).exists() for table in _TPCH_BASE_ROW_COUNTS)

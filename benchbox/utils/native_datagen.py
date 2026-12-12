@@ -320,9 +320,10 @@ class NativeDatagenMixin(DatagenBackendBinding):
         if not self.uses_native_datagen:
             return None
         manifest = json.loads((output_dir / MANIFEST_FILENAME).read_text(encoding="utf-8"))
+        output_format = None if getattr(self, "_data_organization_config", None) is not None else "tbl"
         paths: dict[str, Path | list[Path]] = {}
         for table in manifest["tables"]:
-            files = [output_dir / entry["path"] for entry in get_table_files(manifest, table)]
+            files = [output_dir / entry["path"] for entry in get_table_files(manifest, table, output_format)]
             if files:
                 paths[table] = files[0] if len(files) == 1 else files
         return paths
