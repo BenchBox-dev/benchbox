@@ -4,6 +4,17 @@
   ],
   "blocked_reason": "Await library evidence: remove-carried-scaling-patches",
   "context": "Owner move_open_keep_receipts. Original decisions and evidence retained in this item history at 62d0cabb3f2a06dd546f6ecebe938af43b17239c. Confirm matching released version, evidence and any applicable BenchBox adoption before closing.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-12T13:38:34Z",
+      "session": "cd40a78bf71940c1b904f4261ede50a0",
+      "source": "Owner choice dialog 2026-12-12",
+      "text": "move_open_keep_receipts"
+    }
+  ],
   "description": "Core dependency receipt only. Implementation and full rubric moved to BenchBox-dev/benchbox-datagen todo-state remove-carried-scaling-patches. No library implementation or settings work here. Use a preflighted BenchBox worktree. Merge to develop only with required CI and current hosted review; keep parity, budgets and historical evidence intact. Heavy work only under the lock; no cloud spend.",
   "sessions": [
     {
@@ -52,6 +63,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "3cc809f8b08b440ca07a5f17439e2363",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-12T13:38:34Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "1637ffb3555a498d9ab762eb6e95cac3",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
