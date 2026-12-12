@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "Real SQL schema tests for ordinary and TPC-DI sessions, result metadata agrees. Check unaffected Parquet behavior, reuse SF3 evidence only if path unchanged.",
+    "Disclose comparison impact, run targeted checks and land through review. Document any wider policy with source."
+  ],
+  "description": "Review #5020 and prior decisions; use engine Utf8View defaults outside TPC-DI unless a documented wider mandate exists. Preserve TPC-DI capacity behavior under 8 GiB and Parquet semantics. Record effective override, no new toggles.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
+      "at": "2026-12-12T13:59:53Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "dc805d201d61d8ce33ce15797006514e",
+      "session_id": "8f9dca626e1c4431b921de6d2d62b246"
+    }
+  ]
+}

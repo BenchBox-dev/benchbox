@@ -36534,6 +36534,13 @@
       "status": "done",
       "title": "DataFusion and PostgreSQL lowering truncate integer division in TPC-DS ratio queries (Q21, Q78, Q83) unlike DuckDB"
     },
+    "datafusion-neutral-string-defaults-review-20261212": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Restrict DataFusion plain SQL strings to demonstrated TPC-DI need"
+    },
     "datafusion-normalize-seed-corpus-table-paths": {
       "claim": null,
       "needs": [],
