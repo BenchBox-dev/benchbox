@@ -32009,7 +32009,7 @@
         "clickhouse-remove-speed-and-stale-overrides-20261211"
       ],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Measure the legacy ClickHouse join settings on 26.8 and chDB 4.5 for the tuning page"
     },
     "clickhouse-local-qualification-result-description-20261205": {
