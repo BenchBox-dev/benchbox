@@ -162,8 +162,8 @@ results or initiate extraction. Each signal is measured as follows:
 | Code CI timing | In each of the last two complete calendar months, the median is at least 25% higher in weeks with three or more data merges into `develop` than in weeks with none, with at least five usable code PRs per group in each month | Actions API: from creation of the first full `ci.yml` run for that PR and head to the earliest complete set of successful required jobs in any matching run. No optional jobs, text-edit runs, other workflows or review time. |
 
 A partial rerun replaces only the jobs it repeats. Successes never carry
-between run IDs. A branch name alone cannot identify a PR. Runs without an
-unambiguous PR association cannot supply a timing. For changes beyond the
+between run IDs. Count only runs linked to the PR during its final period
+targeting `develop`. A branch name alone cannot identify a PR. For changes beyond the
 file-list limit, compare the corpus tree at the PR merge base and head, not
 the eventual squash commit.
 

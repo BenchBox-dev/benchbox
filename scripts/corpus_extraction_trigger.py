@@ -34,7 +34,10 @@ PR_FILES_LIMIT = 3000
 GH_ATTEMPTS = 3
 GH_RETRY_SECONDS = 20
 CI_READ_WORKERS = 4
-RUN_FIELDS = ".workflow_runs[] | {id, head_sha, created_at, display_title, run_attempt, prs: [.pull_requests[].number]}"
+RUN_FIELDS = (
+    ".workflow_runs[] | {id, head_sha, created_at, display_title, run_attempt, "
+    'prs: [.pull_requests[] | if .base.ref == "develop" then .number else null end]}'
+)
 
 Delay = tuple[date, float | None | Literal["not_collected"]]
 
@@ -179,6 +182,18 @@ def initial_ci_seconds(
         and run["prs"] == [pr["number"]]
     )
     ordered = sorted(matching, key=lambda run: (run["created_at"], run["id"]))
+    if not ordered:
+        return None
+    changes = gh_lines(
+        "api",
+        "--paginate",
+        f"repos/{repo}/issues/{pr['number']}/timeline?per_page=100",
+        "--jq",
+        '.[] | select(.event == "base_ref_changed") | {created_at}',
+    )
+    if changes:
+        retarget = max(parse_time(change["created_at"]) for change in changes)
+        ordered = [run for run in ordered if parse_time(run["created_at"]) >= retarget]
     earliest = None
     for run in ordered:
         if earliest is not None and parse_time(run["created_at"]) >= earliest:

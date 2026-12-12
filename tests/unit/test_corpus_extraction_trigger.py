@@ -111,6 +111,8 @@ def test_initial_ci_uses_required_jobs_on_exact_head(core_result: str, monkeypat
     def lines(*args: str) -> list[dict[str, object]]:
         if "head_sha=head" in args[2]:
             return runs
+        if "/timeline?" in args[2]:
+            return []
         if "/runs/2/" in args[2]:
             return []
         assert args[2] in {
@@ -131,6 +133,8 @@ def test_replacement_run_preserves_initial_start_without_combining_run_ids(monke
     runs = [{**run, "id": i, "created_at": f"2026-11-02T10:0{i}:00Z"} for i in range(3)]
 
     def jobs(*args: str) -> list[dict[str, str]]:
+        if "/timeline?" in args[2]:
+            return []
         run_id = int(args[2].split("/runs/")[1].split("/")[0])
         names = [trigger.UNITS[:1], trigger.UNITS[1:], trigger.UNITS][run_id]
         return [
@@ -140,6 +144,26 @@ def test_replacement_run_preserves_initial_start_without_combining_run_ids(monke
 
     monkeypatch.setattr(trigger, "gh_lines", jobs)
     assert trigger.initial_ci_seconds("o/r", PR, datetime(2026, 11, 3, tzinfo=timezone.utc), runs) == 720
+
+
+@pytest.mark.parametrize("new_run", [True, False])
+def test_only_the_final_develop_target_counts(new_run: bool, monkeypatch: pytest.MonkeyPatch) -> None:
+    run = {"head_sha": "head", "run_attempt": 1, "display_title": "CI", "prs": [7]}
+    runs = [{**run, "id": 1, "created_at": "2026-11-02T09:30:00Z"}]
+    if new_run:
+        runs.append({**run, "id": 2, "created_at": "2026-11-02T11:00:00Z"})
+
+    def lines(*args: str) -> list[dict[str, str]]:
+        if "/timeline?" in args[2]:
+            return [{"created_at": "2026-11-02T10:30:00Z"}, {"created_at": "2026-11-02T09:15:00Z"}]
+        end = "2026-11-02T09:32:00Z" if "/runs/1/" in args[2] else "2026-11-02T11:30:00Z"
+        return [
+            {"name": name, "head_sha": "head", "conclusion": "success", "completed_at": end} for name in trigger.UNITS
+        ]
+
+    monkeypatch.setattr(trigger, "gh_lines", lines)
+    actual = trigger.initial_ci_seconds("o/r", PR, datetime(2026, 11, 3, tzinfo=timezone.utc), runs)
+    assert actual == (1800 if new_run else None)
 
 
 def test_initial_ci_without_matching_run_is_missing(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -246,6 +270,8 @@ def test_code_pr_opened_before_bulk_window_still_uses_its_first_run(monkeypatch:
     def lines(*args: str) -> list[dict[str, object]]:
         if "head_sha=head" in args[2]:
             return [newer_run, earlier_run]
+        if "/timeline?" in args[2]:
+            return []
         assert "/runs/1/" in args[2]
         return [
             {"name": unit, "head_sha": head, "conclusion": "success", "completed_at": "2026-10-01T12:20:00Z"}
@@ -344,7 +370,7 @@ def test_large_pr_uses_its_own_diff_even_if_squash_dropped_the_data(
     def fetch(_command: str, path: str) -> dict[str, object]:
         if path.endswith("/compare/target...head?per_page=1"):
             return {"merge_base_commit": {"sha": "common"}}
-        digest = "new" if changed and path.endswith("/trees/head") else "old"
+        digest = "new" if path.endswith("/trees/target") or (changed and path.endswith("/trees/head")) else "old"
         return {"truncated": False, "tree": [{"path": "results-data", "sha": digest}]}
 
     monkeypatch.setattr(trigger, "gh_json", fetch)
