@@ -4,6 +4,7 @@
     "A local replay of that receipt against origin/develop passes, and a replay with a mismatched --expect-accepted-source fails closed; both outputs are recorded.",
     "Any refusal along the way is traced to its cause and either fixed under its own PR or filed as its own item."
   ],
+  "closing_note": "#5013 https://github.com/BenchBox-dev/benchbox/pull/5013#issuecomment-7639610981 producer 48895617052 attempt 1 base ddff4d3537aef315d50f5f7c57556940e7946c5f, head 431c448d84a8e4147ae72c593f42b74eeee07da6, Verify seed intake 48902184734 success. Verified SHA256 of both original archive downloads. Ran scripts/verify_seed_intake.py --archives with recorded validator and isolated origin/develop 868ad01d518cfd030eef03df55b75f44104c6625. Expected source 868ad01d518cfd030eef03df55b75f44104c6625: exit 0 pass (0 errors); sorted JSON diff against hosted verified receipt empty. Changing only expected source to ddff4d3537aef315d50f5f7c57556940e7946c5f: exit 1 fail (1 error), Refusal: accepted ref resolves to 868ad01d518cfd030eef03df55b75f44104c6625, expected ddff4d3537aef315d50f5f7c57556940e7946c5f. Earlier #4923 predates migration; #5027 companion failures tracked separately in seed-plan-companions-refused-by-intake-verifier-20261212.",
   "context": "Use #5013 receipt 7639610981, producer 48895617052, verifier 48902184734 now. Artifacts expire Dec 25. Isolate historical checkout, retain recorded validator, producer and accepted revisions. Prove expected-source success and mismatched-source refusal separately; never move shared refs or reconstruct trusted inputs.",
   "description": "## Problem\nPR #4950 (merged as e6b7d0d0e0) moved the publication ledger seed and seed intake verification from `published-results` to develop (owner decision 2026-12-10). The latest seed receipt, from #4923, recorded a `published-results` commit as its ledger source. That commit is not reachable from develop, so a replay of that receipt is refused under the new ref. The parent item's \"a replay of the latest seed receipt passes\" acceptance could therefore not be shown, and was deferred here.\n\n## Expected outcome\nThe first seed PR whose `publication/ledger-seed.json` was re-cut against develop passes \"Verify seed intake\" end to end. Its replay passes, and a deliberately mismatched replay fails closed.\n\n## Decision gates\n- Wait for the first `seed-corpus.yml` run on develop after e6b7d0d0e0 that opens a seed PR (scheduled or dispatched).\n- If Verify seed intake refuses it, decide by the refusal text: a ledger-source or reachability refusal means the migration is incomplete; fix it in `verify_seed_intake.py` / `create_ledger_seed.py` under its own PR. A refusal about bundles, companions or evidence is a separate defect; file or link its own item and keep this one open.\n- If no seed PR has been opened by 2027-01-08 (one week after the January schedule), record that and ask the owner whether to dispatch one.\n\n## Verification rubric\n- Record the seed run id, the seed PR number and head SHA, and the Verify seed intake run id and conclusion (success).\n- Replay locally with `scripts/verify_seed_intake.py --base <base> --head <head> --artifacts <downloaded> --archives --report <file>` against `origin/develop`: exit 0 and the report shows the develop accepted SHA.\n- Mismatched replay: the same command with `--expect-accepted-source` set to a different develop SHA exits non-zero with the accepted-ref refusal. Record both outputs.\n\n## Guardrails\n- Do not change receipt rules, the review policy, the seed schedule, or `verify_seed_intake.py` refusal logic to make a replay pass.\n- Never edit a seed PR's ledger or bundles by hand to get it through intake; a failing seed PR is evidence, not something to patch over.\n- A dispatched `seed-corpus.yml` run on develop counts as evidence (owner, 2026-12-10, recorded on verify-tpcds-sf1-scheduled-seed-20261207); live-cloud cells and heavy local runs need the usual approval and `make heavy-run`.\n- If the held seed review-policy work or seed-capture-requested-without-companion-refused-20261211 is editing `verify_seed_intake.py`, coordinate with its owner before changing the same file.",
   "links": [
@@ -50,6 +51,15 @@
       "generation": "790cf9a7fdeb4c5d827ed43aa5a705c4",
       "op": "take",
       "op_id": "cacdfc609d194166aed17e7729ec50ae",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-12T15:11:10Z",
+      "client": "omp-coding-agent",
+      "generation": "790cf9a7fdeb4c5d827ed43aa5a705c4",
+      "op": "finish",
+      "op_id": "d71e368008c44f3fba010236ddef443c",
       "session_id": "1fe9413577f94f89a488f1453341b3cf"
     }
   ]
