@@ -28875,6 +28875,13 @@
       "status": "open",
       "title": "Verify Glue job arguments preserve explicit Spark settings"
     },
+    "baseline-livy-evidence-20261212": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Check Fabric and Synapse Spark session configuration timing"
+    },
     "baseline-synapse-hook-evidence-20261212": {
       "claim": null,
       "needs": [],
