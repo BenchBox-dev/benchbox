@@ -9,6 +9,8 @@ import row_count_reference_generation as gen
 
 from benchbox.core.expected_results.row_count_references import QUERY_IDS
 from benchbox.core.tpcds_obt.benchmark import TPCDSOBTBenchmark
+from benchbox.core.tpcds_obt.schema import OBT_TABLE_NAME
+from benchbox.utils.datagen_manifest import get_table_files
 
 BENCHMARK = "tpcds_obt"
 REGENERATE = "make row-count-references-regen BENCHMARK=tpcds_obt SCALE=<scale factor> WORK_DIR=<durable directory>"
@@ -19,24 +21,23 @@ def generate(scale_factor: float, work_dir: Path) -> Path:
     benchmark = TPCDSOBTBenchmark(scale_factor=scale_factor, output_dir=work_dir / "bench")
     if set(benchmark.get_queries()) != set(QUERY_IDS[BENCHMARK]):
         raise SystemExit("OBT statement IDs differ from the reference inventory")
-    roots = gen.load_engines(work_dir, BENCHMARK, scale_factor, "native")
-    sources = [gen.datagen_directory(root) for root in roots.values()]
-    checksums = [gen.data_checksum(source) for source in sources]
-    identities = {
-        json.loads((source / gen.MANIFEST_NAME).read_bytes())["data_generation_identity_hash"] for source in sources
-    }
-    if len(identities) != 1 or any(checksum != checksums[0] for checksum in checksums[1:]):
-        raise SystemExit(f"OBT SF {scale_factor:g}: reference engines loaded different source data")
+    roots = {"duckdb": gen.load_engine(work_dir, "duckdb", BENCHMARK, scale_factor, backend="native")}
+    source = gen.datagen_directory(roots["duckdb"])
+    checksum = gen.data_checksum(source)
+    manifest = json.loads((source / gen.MANIFEST_NAME).read_bytes())
+    files = [source / entry["path"] for entry in get_table_files(manifest, OBT_TABLE_NAME, "parquet")]
+    if not files or manifest["output_format"] != "parquet":
+        raise SystemExit("The OBT reference requires native Parquet data")
     generator = gen.generator_identity(
         BENCHMARK,
         "benchbox-datagen direct OBT, all channels, full dimensions",
         "native DSQGEN parameter log and OBT catalog statements",
-        sources[0],
+        source,
     )
-    generator["data_stamp"]["data_generation_identity_hash"] = identities.pop()
+    generator["data_stamp"]["data_generation_identity_hash"] = manifest["data_generation_identity_hash"]
     versions = gen.engine_versions()
     cache_path = gen.evidence_cache_path(work_dir, roots)
-    counters, close = gen.open_counters(roots)
+    counters, close = gen.open_counters(roots, parquet_sources={OBT_TABLE_NAME: files})
     try:
         integrity, counts, draws = sample.integrity_section(
             BENCHMARK,
@@ -48,7 +49,7 @@ def generate(scale_factor: float, work_dir: Path) -> Path:
             work_dir,
             versions=versions,
             generator=generator,
-            checksum=checksums[0],
+            checksum=checksum,
             regenerate=REGENERATE,
         )
     finally:
@@ -70,7 +71,7 @@ def generate(scale_factor: float, work_dir: Path) -> Path:
             streams=streams,
             versions=versions,
             generator=generator,
-            checksum=checksums[0],
+            checksum=checksum,
             agreement=gen.agreement_record(BENCHMARK, sorted(streams)),
             integrity=integrity,
             regenerate=REGENERATE,

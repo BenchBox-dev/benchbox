@@ -248,7 +248,7 @@ FetchRows = Callable[[str], list[tuple[Any, ...]]]
 
 
 def _open_engines(
-    root_by_engine: Mapping[str, Path], *, materialize: bool
+    root_by_engine: Mapping[str, Path], *, materialize: bool, parquet_sources: Mapping[str, list[Path]] | None = None
 ) -> tuple[dict[str, Callable[[str], Any]], Callable[[], None]]:
     import duckdb
     from datafusion import RuntimeEnvBuilder, SessionConfig, SessionContext
@@ -272,12 +272,21 @@ def _open_engines(
             else (lambda sql: len(connection.execute(sql).fetchall()))
         )
         closers.append(connection.close)
-    if "datafusion" in root_by_engine:
-        directory = next((root_by_engine["datafusion"] / "databases").glob("*/*.datafusion"))
+    if "datafusion" in root_by_engine or parquet_sources:
+        if parquet_sources:
+            directory = next(iter(parquet_sources.values()))[0].parent
+        else:
+            directory = next((root_by_engine["datafusion"] / "databases").glob("*/*.datafusion"))
+            parquet_sources = {path.stem: [path] for path in sorted(directory.glob("*.parquet"))}
         runtime = RuntimeEnvBuilder().with_fair_spill_pool(4 * 1024**3).with_temp_file_path(directory.parent)
         context = SessionContext(SessionConfig().with_target_partitions(2), runtime)
-        for parquet_file in sorted(directory.glob("*.parquet")):
-            context.register_parquet(parquet_file.stem, str(parquet_file))
+        for table, files in parquet_sources.items():
+            if len(files) == 1:
+                context.register_parquet(table, str(files[0]))
+            else:
+                import pyarrow.dataset as ds
+
+                context.register_dataset(table, ds.dataset(files, format="parquet"))
         runners["datafusion"] = (
             (lambda sql: [tuple(row.values()) for batch in context.sql(sql).collect() for row in batch.to_pylist()])
             if materialize
@@ -291,8 +300,10 @@ def _open_engines(
     return runners, close_all
 
 
-def open_counters(root_by_engine: Mapping[str, Path]) -> tuple[dict[str, CountQuery], Callable[[], None]]:
-    return _open_engines(root_by_engine, materialize=False)
+def open_counters(
+    root_by_engine: Mapping[str, Path], *, parquet_sources: Mapping[str, list[Path]] | None = None
+) -> tuple[dict[str, CountQuery], Callable[[], None]]:
+    return _open_engines(root_by_engine, materialize=False, parquet_sources=parquet_sources)
 
 
 def open_fetchers(root_by_engine: Mapping[str, Path]) -> tuple[dict[str, FetchRows], Callable[[], None]]:
