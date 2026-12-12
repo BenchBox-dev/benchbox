@@ -18,14 +18,7 @@ if TYPE_CHECKING:
 
 PLATFORM = "clickhouse-local"
 TPCDI_BENCHMARK_ID = "tpcdi"
-SESSION_SETTINGS = {
-    "session_timezone": "'UTC'",
-    "enable_time_time64_type": 1,
-    "join_use_nulls": 1,
-    "insert_null_as_default": 0,
-    "mutations_sync": 2,
-    "input_format_csv_empty_as_default": 0,
-}
+SESSION_SETTINGS = {"session_timezone": "UTC", "join_use_nulls": 1}
 _CREATE_TABLE = re.compile(r"^\s*CREATE\s+TABLE\b", re.IGNORECASE)
 _DROP_TABLE = re.compile(r"^\s*DROP\s+TABLE\b", re.IGNORECASE)
 _SQL_TYPES = {
@@ -80,9 +73,12 @@ class ClickHouseLocalTPCDIHooks(TPCDIHooks):
         self._adapter = adapter
         self._visibility_lock = Lock()
 
+    def harness_settings(self) -> Mapping[str, str | int]:
+        return SESSION_SETTINGS
+
     def prepare_session(self, connection: Any) -> None:
-        for setting, value in SESSION_SETTINGS.items():
-            connection.execute(f"SET {setting} = {value}")
+        for setting, value in self.harness_settings().items():
+            connection.execute(f"SET {setting} = {_literal(value) if isinstance(value, str) else value}")
 
     def writer_session(self, connection: Any) -> _WriterSession:
         return _WriterSession(connection)

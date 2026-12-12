@@ -188,6 +188,21 @@ def test_exported_timestamps_carry_no_time_zone(warehouse):
     assert exported.column("rects").to_pylist() == [datetime(1967, 1, 2, 3, 4, 5)]
 
 
+def test_harness_settings_are_the_only_session_settings(warehouse):
+    adapter, connection, runtime = warehouse
+    assert dict(runtime.hooks.harness_settings()) == {"session_timezone": "UTC", "join_use_nulls": 1}
+    assert connection.execute("SELECT getSetting('join_use_nulls'), getSetting('session_timezone')").fetchall() == [
+        (1, "UTC")
+    ]
+
+
+def test_nonexistent_local_times_keep_their_wall_clock(warehouse):
+    _, connection, _ = warehouse
+    assert connection.execute("SELECT toString(parseDateTime64('20170312-023000', '%Y%m%d-%H%i%S'))").fetchall() == [
+        ("2017-03-12 02:30:00.000000",)
+    ]
+
+
 def test_row_counts_resolve_spec_spelled_table_names(warehouse):
     adapter, connection, runtime = warehouse
     run_initialization(connection, runtime=runtime)
