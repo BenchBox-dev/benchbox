@@ -36652,7 +36652,8 @@
         "datagen-p3-tpc-default-cutover",
         "datagen-bb-native-tpc-compression",
         "datagen-bb-native-tpc-data-organization",
-        "datagen-bb-tpcds-native-subfloor"
+        "datagen-bb-tpcds-native-subfloor",
+        "native-organized-bounded-defaults"
       ],
       "priority": "medium",
       "status": "open",
