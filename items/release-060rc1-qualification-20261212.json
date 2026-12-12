@@ -3,6 +3,17 @@
     "Record both run links, event, attempts, source SHAs, all shards/gate/record and Data Vault SF1 result. No count for empty green workflow.",
     "Newest eligible ancestor release-canary green under 48 hours from start at tag time; dispatch if needed. Check release blockers, drift, artifact match and exact version. No bypass of release-v2 fallback."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-12T14:01:05Z",
+      "session": "8f9dca626e1c4431b921de6d2d62b246",
+      "source": "Owner choice dialog 2026-12-12, release review remediation",
+      "text": "Allow rc1 prep after corrections, before streak completion. Require two consecutive executed greens before tagging, at least one scheduled, with the last covering the candidate. Earlier dispatch counts as stability evidence only if it passes."
+    }
+  ],
   "description": "Verify actual executed consecutive trunk UAT passes, at least one schedule; dispatch 48976112295 eligible only if green. Last covers candidate, no skipped/deferred/partial attempts, no red in between. Check cell artifacts, source, coverage, run cost gate and reusable input differences. Requalify changed input. Do not manufacture a change to defeat the skip policy.",
   "sessions": [
     {
@@ -11,6 +22,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "545fc3a0a41fba797300913eb3aa6a02",
+      "session_id": "8f9dca626e1c4431b921de6d2d62b246"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
+      "at": "2026-12-12T14:01:05Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "3ca398fda9bd47bac8ad7b34cc7439d8",
       "session_id": "8f9dca626e1c4431b921de6d2d62b246"
     }
   ]
