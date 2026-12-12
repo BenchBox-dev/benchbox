@@ -48188,6 +48188,16 @@
       "status": "open",
       "title": "Preserve selected tables through native Parquet conversion"
     },
+    "native-query-draws-integration": {
+      "claim": null,
+      "needs": [
+        "native-dynamic-query-inventory",
+        "tpcds-power-test-throwaway-stream-default-scale"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Route all dynamic query generation through verified Rust draws"
+    },
     "native-queue-local-landing": {
       "claim": null,
       "needs": [
