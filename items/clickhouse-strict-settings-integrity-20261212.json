@@ -4,6 +4,17 @@
     "Untuned server and local do not force optimizer or thread count; explicit settings still work. Cover row/Arrow and multi-statement handling where applicable.",
     "Focused tests and comment policy pass; clean preflight or cloud receipt, hosted review and CI on final head, merged into develop with evidence."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-12T14:05:08Z",
+      "session": "9c36365d9fa546f2a91bfb66030fe451",
+      "source": "Owner choice dialog 2026-12-12, ClickHouse delivery after adversarial review",
+      "text": "Fail explicitly requested settings that cannot be applied to a selected query or session. Record failures but never hash them as applied. Remove forced predicate optimization; retain cache, correctness and stream limits."
+    }
+  ],
   "description": "#4999 records execution before rewrite and ignores session SET failures. In clickhouse/workload.py, statement_settings.py and tuning.py use existing ledger outcomes, not a second recording path. Remove forced enable_optimize_predicate_expression; no changes to cache, correctness, stream caps or budgets. No live cloud or bypass of host admission. Gate: fail explicit requests that cannot be honored on the selected query/session; unrelated query IDs do not invalidate a subset run.",
   "sessions": [
     {
@@ -12,6 +23,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "143edbd860d3feedac8155583ce9eee0",
+      "session_id": "9c36365d9fa546f2a91bfb66030fe451"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
+      "at": "2026-12-12T14:05:08Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "100ff78c1ee0a6c80d99410cfca13f83",
       "session_id": "9c36365d9fa546f2a91bfb66030fe451"
     }
   ]
