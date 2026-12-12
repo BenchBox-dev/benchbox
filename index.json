@@ -28931,6 +28931,13 @@
       "status": "open",
       "title": "Check PySpark and LakeSail DataFrame parity with SQL defaults"
     },
+    "baseline-sqlite-evidence-20261212": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Assess SQLite durability and concurrency changes in baseline runs"
+    },
     "baseline-synapse-hook-evidence-20261212": {
       "claim": null,
       "needs": [],
