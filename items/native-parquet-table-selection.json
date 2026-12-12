@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "SSB lineorder-only native manifest converts to only lineorder Parquet, matching rows and content; disk, returned tables and persisted manifest agree.",
+    "Full selection and absence retain all tables; test a second subset including seed/options and prove unrelated tables are not generated."
+  ],
+  "description": "conversion.py drops native_table_selection written by native_datagen.py, generating extra tables. Pass the exact selection through without changing full, legacy or layout paths.\nGuardrails: Use a preflighted BenchBox worktree. Merge to develop only with required CI and current hosted review; keep parity, budgets and historical evidence intact. Heavy work only under the lock; no cloud spend.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-12T13:35:54Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "881ce40a564047d28c263b4b67d948bb",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    }
+  ]
+}

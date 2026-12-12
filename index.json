@@ -48149,6 +48149,13 @@
       "status": "open",
       "title": "Determine why native datagen parity still consumes 466–563 runner-seconds"
     },
+    "native-parquet-table-selection": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Preserve selected tables through native Parquet conversion"
+    },
     "native-queue-local-landing": {
       "claim": null,
       "needs": [
