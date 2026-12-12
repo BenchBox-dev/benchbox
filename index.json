@@ -32029,12 +32029,17 @@
       "title": "Follow ClickHouse issue 140281 and re-measure Data Vault Q5 when a fix ships"
     },
     "clickhouse-upstream-q5-join-order-report-20261211": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-13T00:54:33Z",
+        "generation": "8e9eec0d30e5405e9b35377ef5a9f3bf",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77"
+      },
       "needs": [
         "clickhouse-defaults-measure-20261211"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Report the ClickHouse 26.8 Data Vault Q5 join-order regression upstream"
     },
     "close-pre-beta-release-blockers": {
