@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -50,7 +51,153 @@ def export_of(database: Path, directory: Path, monkeypatch) -> Path:
 
 
 def compare(left: Path, right: Path) -> int:
-    return harness.main([str(left), str(right), "--expected", str(NO_DIFFERENCES)])
+    return harness.main([str(left), str(right)])
+
+
+def replace_export_table(directory: Path, name: str, table) -> None:
+    from pyarrow import parquet
+
+    path = directory / f"{name}.parquet"
+    parquet.write_table(table, path)
+    manifest_path = directory / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["tables"][name] = {"rows": table.num_rows, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+
+def test_extra_export_columns_are_reported_in_tables_and_messages(tmp_path, monkeypatch, capsys):
+    left = build_warehouse(tmp_path / "left.duckdb")
+    right = build_warehouse(tmp_path / "right.duckdb")
+    with duckdb.connect(str(right)) as connection:
+        connection.execute("ALTER TABLE StatusType ADD COLUMN ETLExtra INTEGER")
+        connection.execute("ALTER TABLE DImessages ADD COLUMN TraceID VARCHAR")
+
+    assert compare(left, export_of(right, tmp_path / "export", monkeypatch)) == 1
+    output = capsys.readouterr().out
+    assert "kind=column_only_right ETLExtra" in output
+    assert "kind=column_only_right TraceID" in output
+
+
+def test_scale_six_tax_rate_is_not_rounded_before_comparison(tmp_path, monkeypatch, capsys):
+    left = build_warehouse(tmp_path / "left.duckdb")
+    right = build_warehouse(tmp_path / "right.duckdb")
+    with duckdb.connect(str(left)) as connection:
+        connection.execute("INSERT INTO TaxRate VALUES ('US1', 'Federal', 0.12345)")
+    with duckdb.connect(str(right)) as connection:
+        connection.execute("ALTER TABLE TaxRate ALTER COLUMN TX_RATE TYPE DECIMAL(18,6)")
+        connection.execute("INSERT INTO TaxRate VALUES ('US1', 'Federal', 0.123451)")
+
+    assert compare(left, export_of(right, tmp_path / "export", monkeypatch)) == 1
+    output = capsys.readouterr().out
+    assert "kind=column_type TX_RATE DECIMAL(6,5) vs DECIMAL(18,6)" in output
+    assert "kind=column_value TX_RATE" in output
+
+
+def test_export_refuses_decimals_that_duckdb_would_read_as_doubles(tmp_path, monkeypatch, capsys):
+    from decimal import Decimal
+
+    import pyarrow as pa
+
+    left = build_warehouse(tmp_path / "left.duckdb")
+    directory = export_of(left, tmp_path / "export", monkeypatch)
+    replace_export_table(
+        directory,
+        "TaxRate",
+        pa.table(
+            {
+                "TX_ID": ["US1"],
+                "TX_NAME": ["Federal"],
+                "TX_RATE": pa.array([Decimal("0.12345")], type=pa.decimal256(39, 5)),
+            }
+        ),
+    )
+
+    assert compare(left, directory) == 2
+    assert "cannot read these decimals losslessly: TX_RATE" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("payloads", [(), ("7",), ("7", "8")])
+def test_prospect_messages_preserve_presence_multiplicity_and_payloads(tmp_path, monkeypatch, capsys, payloads):
+    left = build_warehouse(tmp_path / "left.duckdb")
+    right = build_warehouse(tmp_path / "right.duckdb")
+    for path, values in ((left, ("7", "7")), (right, payloads)):
+        with duckdb.connect(str(path)) as connection:
+            for value in values:
+                connection.execute(
+                    "INSERT INTO DImessages VALUES (current_timestamp, 2, 'Prospect', 'Inserted rows', 'Status', ?)",
+                    [value],
+                )
+
+    directory = export_of(right, tmp_path / "export", monkeypatch)
+    assert compare(left, directory) == 1
+    assert "FINDING table=DImessages kind=messages" in capsys.readouterr().out
+    if not payloads:
+        assert compare(left, right) == 0
+        assert "ACCEPTED table=DImessages kind=messages" in capsys.readouterr().out
+
+
+def test_native_clickhouse_arrow_dates_and_widened_decimals_compare_losslessly(tmp_path, monkeypatch, capsys):
+    chdb = pytest.importorskip("chdb")
+    left = build_warehouse(tmp_path / "left.duckdb")
+    with duckdb.connect(str(left)) as connection:
+        connection.execute("INSERT INTO TaxRate VALUES ('US1', 'Federal', 0.12345)")
+        connection.execute(
+            "INSERT INTO DimSecurity VALUES "
+            "(1, 'X', 'COMMON', 'ACTIVE', 'Example', 'NYSE', 1, 100, "
+            "DATE '1950-01-01', DATE '1950-01-02', 0.12, true, 1, DATE '1899-12-31', DATE '9999-12-31')"
+        )
+    exported = export_of(left, tmp_path / "export", monkeypatch)
+    table = chdb.query(
+        "SELECT toInt64(1) sk_securityid, 'X' symbol, 'COMMON' issue, 'ACTIVE' status, 'Example' name, "
+        "'NYSE' exchangeid, toInt64(1) sk_companyid, toInt64(100) sharesoutstanding, "
+        "toDate32('1950-01-01') firsttrade, toDate32('1950-01-02') firsttradeonexchange, "
+        "toDecimal64('0.12', 2) dividend, true iscurrent, toInt32(1) batchid, "
+        "toDate32('1899-12-31') effectivedate, toDate32('9999-12-31') enddate",
+        "ArrowTable",
+    )
+    replace_export_table(exported, "DimSecurity", table)
+    replace_export_table(
+        exported,
+        "TaxRate",
+        chdb.query("SELECT 'US1' tx_id, 'Federal' tx_name, toDecimal64('0.12345', 5) tx_rate", "ArrowTable"),
+    )
+
+    assert compare(left, exported) == 0
+    assert "RESULT: 0 unaccepted differences" in capsys.readouterr().out
+
+
+def test_datafusion_export_preserves_matching_lowercase_columns(tmp_path, monkeypatch, capsys):
+    datafusion = pytest.importorskip("datafusion")
+    from benchbox.platforms.datafusion import PLAIN_STRING_TYPES_SETTING, DataFusionConnectionCompat
+    from benchbox.platforms.datafusion_tpcdi import DataFusionTPCDIHooks
+
+    left = build_warehouse(tmp_path / "left.duckdb")
+    statements = (
+        "INSERT INTO TaxRate VALUES ('US1', 'Federal', 0.12345)",
+        "INSERT INTO DimTime VALUES (100, TIME '12:34:56', 12, '12', 34, '34', 56, '56', true, true)",
+    )
+    with duckdb.connect(str(left)) as connection:
+        for statement in statements:
+            connection.execute(statement)
+    directory = export_of(left, tmp_path / "export", monkeypatch)
+    config = datafusion.SessionConfig().with_target_partitions(1).set(PLAIN_STRING_TYPES_SETTING, "false")
+    connection = DataFusionConnectionCompat(datafusion.SessionContext(config))
+    profile = profile_for("datafusion")
+    assert profile is not None
+    TPCDISchemaManager().create_schema(connection, profile.dialect)
+    for statement in statements:
+        connection.execute(statement)
+    connection.execute(
+        "INSERT INTO DImessages VALUES "
+        "(TIMESTAMP '2026-02-01 00:00:00', 2, 'Visibility_2', 'rows', 'Visibility_2', '0'), "
+        "(TIMESTAMP '2026-02-01 00:00:00', 2, 'Visibility_1', 'rows', 'PCR', 'x')"
+    )
+    hooks = DataFusionTPCDIHooks()
+    for name in ("TaxRate", "DimTime", "DImessages"):
+        replace_export_table(directory, name, hooks.export_arrow(connection, name))
+
+    assert compare(left, directory) == 0
+    assert "RESULT: 0 unaccepted differences" in capsys.readouterr().out
 
 
 def test_the_shipped_none_list_holds_no_expected_differences():

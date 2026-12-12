@@ -18,7 +18,7 @@ import yaml
 
 from benchbox.core.tpcdi.appendix import load_appendix_sql
 from benchbox.core.tpcdi.platform_profile import TPCDIPlatformProfile, profile_for
-from benchbox.core.tpcdi.schema import CORE_TABLES, TABLE_ORDER, TPCDISchemaManager
+from benchbox.core.tpcdi.schema import CORE_TABLES
 from benchbox.utils.dialect_utils import SQLTranslationError
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -54,6 +54,7 @@ MESSAGE_COLUMNS = ("batchid", "messagetype", "messagesource", "messagetext")
 AUDIT_ABSENT = "<absent>"
 RUN_DURATION_MESSAGE_TYPES = ("Visibility_1", "Visibility_2")
 EXPORT_MANIFEST = "manifest.json"
+VISIBILITY_TYPES_SQL = ", ".join(f"'{message_type}'" for message_type in RUN_DURATION_MESSAGE_TYPES)
 
 KINDS: dict[str, set[str]] = {
     "table_missing": {"table", "side"},
@@ -67,6 +68,7 @@ KINDS: dict[str, set[str]] = {
 ENTRY_COMMON = {"id", "kind", "clause", "reason", "departure"}
 SIDES = {"left", "right"}
 
+NAIVE_TIMESTAMP_TYPES = {"TIMESTAMP_S", "TIMESTAMP_MS", "TIMESTAMP", "TIMESTAMP_NS"}
 INTEGER_TYPES = {
     "TINYINT",
     "SMALLINT",
@@ -82,6 +84,7 @@ INTEGER_TYPES = {
 DECIMAL_PATTERN = re.compile(r"^DECIMAL\((\d+),\s*(\d+)\)$", re.IGNORECASE)
 
 AuditRunner = Callable[[Path], list[tuple]]
+Normalizer = Callable[[str, str, str], str]
 
 
 class ConfigError(Exception):
@@ -250,16 +253,39 @@ def normalized(reference: str, own_type: str, other_type: str) -> str:
     return f"CAST({value} AS HUGEINT)"
 
 
+def exact_common_type(left_type: str, right_type: str) -> str | None:
+    if left_type == right_type:
+        return left_type
+    if left_type in INTEGER_TYPES and right_type in INTEGER_TYPES:
+        return "BIGNUM" if "UHUGEINT" in (left_type, right_type) else "HUGEINT"
+    left, right = DECIMAL_PATTERN.fullmatch(left_type), DECIMAL_PATTERN.fullmatch(right_type)
+    if left and right:
+        left_precision, left_scale = map(int, left.groups())
+        right_precision, right_scale = map(int, right.groups())
+        scale = max(left_scale, right_scale)
+        precision = max(left_precision - left_scale, right_precision - right_scale) + scale
+        return f"DECIMAL({precision},{scale})" if precision <= 38 else None
+    if {left_type, right_type} == {"TIME", "TIME_NS"}:
+        return "TIME_NS"
+    return None
+
+
+def exact_normalized(reference: str, own_type: str, other_type: str) -> str:
+    target = exact_common_type(own_type, other_type)
+    assert target is not None
+    return reference if own_type == target else f"CAST({reference} AS {target})"
+
+
 def stored(catalog: str) -> str:
     return f"{catalog}_file"
 
 
-def connect(left: Path, right: Path) -> duckdb.DuckDBPyConnection:
+def connect(left: Path, right: Path, *, raw_export: bool = False) -> duckdb.DuckDBPyConnection:
     connection = duckdb.connect(":memory:")
     for catalog, path in zip(CATALOGS, (left, right), strict=True):
         connection.execute(f"ATTACH '{path}' AS {stored(catalog)} (READ_ONLY)")
         connection.execute(f"ATTACH ':memory:' AS {catalog}")
-    resolve = all(SECURITY_TABLE in list_tables(connection, stored(catalog)) for catalog in CATALOGS)
+    resolve = not raw_export and all(SECURITY_TABLE in list_tables(connection, stored(catalog)) for catalog in CATALOGS)
     for catalog in CATALOGS:
         tables = list_tables(connection, stored(catalog))
         for lowered, table in tables.items():
@@ -316,10 +342,11 @@ def multiset_difference(
     left_cols: dict[str, tuple[str, str]],
     right_cols: dict[str, tuple[str, str]],
     columns: Sequence[str],
+    normalize: Normalizer,
 ) -> str:
     def grouped(catalog: str, table: str, own: dict[str, tuple[str, str]], other: dict[str, tuple[str, str]]) -> str:
         values = [
-            f"{normalized(quote(own[name][0]), own[name][1], other[name][1])} AS {quote(name)}" for name in columns
+            f"{normalize(quote(own[name][0]), own[name][1], other[name][1])} AS {quote(name)}" for name in columns
         ]
         return f"SELECT {', '.join([*values, 'count(*) AS n'])} FROM {source(catalog, table)} GROUP BY ALL"
 
@@ -381,6 +408,8 @@ def structure_differences(
     right_cols: dict[str, tuple[str, str]],
     entries: Sequence[Expected],
     used: set[str],
+    *,
+    raw_export: bool,
 ) -> list[Difference]:
     found: list[Difference] = []
     for side, present, absent in (("left", left_cols, right_cols), ("right", right_cols, left_cols)):
@@ -396,12 +425,25 @@ def structure_differences(
         if lowered not in right_cols:
             continue
         right_type = right_cols[lowered][1]
-        if type_family(left_type) == type_family(right_type):
+        if (
+            raw_export
+            and table.lower() == MESSAGES_TABLE
+            and lowered == "messagedateandtime"
+            and {left_type, right_type} <= NAIVE_TIMESTAMP_TYPES
+        ):
+            continue
+        comparable = not raw_export or exact_common_type(left_type, right_type) is not None
+        if comparable and (
+            type_family(left_type) == type_family(right_type)
+            or (raw_export and {left_type, right_type} == {"TIME", "TIME_NS"})
+        ):
             continue
         chosen = [
             entry
             for entry in entries_of(entries, "column_type", table=table, column=name)
-            if matches(entry.fields["left_type"], left_type) and matches(entry.fields["right_type"], right_type)
+            if comparable
+            and matches(entry.fields["left_type"], left_type)
+            and matches(entry.fields["right_type"], right_type)
         ]
         used.update(entry.id for entry in chosen)
         found.append(
@@ -424,6 +466,7 @@ def equality(
     own_alias: str,
     other_alias: str,
     null_safe: bool,
+    normalize: Normalizer,
 ) -> str:
     operator = "IS NOT DISTINCT FROM" if null_safe else "="
     terms = []
@@ -431,8 +474,8 @@ def equality(
         own_name, own_type = own_cols[lowered]
         other_name, other_type = other_cols[lowered]
         terms.append(
-            f"{normalized(f'{own_alias}.{quote(own_name)}', own_type, other_type)} {operator} "
-            f"{normalized(f'{other_alias}.{quote(other_name)}', other_type, own_type)}"
+            f"{normalize(f'{own_alias}.{quote(own_name)}', own_type, other_type)} {operator} "
+            f"{normalize(f'{other_alias}.{quote(other_name)}', other_type, own_type)}"
         )
     return " AND ".join(terms) if terms else "TRUE"
 
@@ -444,14 +487,23 @@ def compare_table(
     right_table: str,
     entries: Sequence[Expected],
     used: set[str],
+    *,
+    raw_export: bool,
 ) -> TableReport:
+    normalize = exact_normalized if raw_export else normalized
     left_cols = list_columns(connection, "lhs", left_table)
     right_cols = list_columns(connection, "rhs", right_table)
     left_rows = connection.execute(f"SELECT count(*) FROM {source('lhs', left_table)}").fetchone()[0]
     right_rows = connection.execute(f"SELECT count(*) FROM {source('rhs', right_table)}").fetchone()[0]
     report = TableReport(left_table, left_rows, right_rows, [])
-    report.differences.extend(structure_differences(left_table, left_cols, right_cols, entries, used))
-    common = [name for name in left_cols if name in right_cols]
+    report.differences.extend(
+        structure_differences(left_table, left_cols, right_cols, entries, used, raw_export=raw_export)
+    )
+    common = [
+        name
+        for name, (_, left_type) in left_cols.items()
+        if name in right_cols and (not raw_export or exact_common_type(left_type, right_cols[name][1]) is not None)
+    ]
     key = [name for name in NATURAL_KEYS.get(table, ()) if name in common]
     if key and len(key) != len(NATURAL_KEYS[table]):
         key = []
@@ -470,7 +522,7 @@ def compare_table(
     ):
         chosen = entries_on_side(entries_of(entries, "rows_only", table=left_table), side)
         if key:
-            match = equality(own_cols, other_cols, key, "t", "o", null_safe=False)
+            match = equality(own_cols, other_cols, key, "t", "o", null_safe=raw_export, normalize=normalize)
             total, unexplained, accepted_by = tally(
                 connection,
                 f"{source(catalog, own_table)} t",
@@ -483,7 +535,7 @@ def compare_table(
             own, other = ("left_n", "right_n") if side == "left" else ("right_n", "left_n")
             total, unexplained, accepted_by = tally(
                 connection,
-                multiset_difference(left_table, right_table, left_cols, right_cols, match_columns),
+                multiset_difference(left_table, right_table, left_cols, right_cols, match_columns, normalize),
                 f"COALESCE({own}, 0) > COALESCE({other}, 0)",
                 chosen,
                 used,
@@ -501,7 +553,7 @@ def compare_table(
         return report
     join = (
         f"{source('lhs', left_table)} l JOIN {source('rhs', right_table)} r ON "
-        f"{equality(left_cols, right_cols, key, 'l', 'r', null_safe=False)}"
+        f"{equality(left_cols, right_cols, key, 'l', 'r', null_safe=raw_export, normalize=normalize)}"
     )
     for lowered in common:
         if lowered in key:
@@ -509,8 +561,8 @@ def compare_table(
         left_name, left_type = left_cols[lowered]
         right_name, right_type = right_cols[lowered]
         flagged = (
-            f"NOT ({normalized(f'l.{quote(left_name)}', left_type, right_type)} IS NOT DISTINCT FROM "
-            f"{normalized(f'r.{quote(right_name)}', right_type, left_type)})"
+            f"NOT ({normalize(f'l.{quote(left_name)}', left_type, right_type)} IS NOT DISTINCT FROM "
+            f"{normalize(f'r.{quote(right_name)}', right_type, left_type)})"
         )
         chosen = entries_of(entries, "column_value", table=left_table, column=left_name)
         total, unexplained, accepted_by = tally(connection, join, flagged, chosen, used)
@@ -521,13 +573,28 @@ def compare_table(
     return report
 
 
-def message_groups(catalog: str, table: str, columns: dict[str, tuple[str, str]]) -> str:
-    batch, kind, message_source, text = (quote(columns[name][0]) for name in MESSAGE_COLUMNS)
-    return (
-        f"SELECT CAST({batch} AS BIGINT) AS batchid, CAST({kind} AS VARCHAR) AS messagetype, "
-        f"CAST({message_source} AS VARCHAR) AS messagesource, CAST({text} AS VARCHAR) AS messagetext, "
-        f"count(*) AS n FROM {source(catalog, table)} GROUP BY ALL"
-    )
+def message_groups(
+    catalog: str,
+    table: str,
+    columns: dict[str, tuple[str, str]],
+    other: dict[str, tuple[str, str]],
+    fields: Sequence[str],
+    *,
+    raw_export: bool,
+) -> str:
+    values = []
+    for name in fields:
+        column, own_type = columns[name]
+        value = quote(column)
+        if raw_export:
+            value = exact_normalized(value, own_type, other[name][1])
+            if name == "messagedata":
+                kind = quote(columns["messagetype"][0])
+                value = f"CASE WHEN {kind} IN ({VISIBILITY_TYPES_SQL}) THEN NULL ELSE {value} END"
+        else:
+            value = f"CAST({value} AS {'BIGINT' if name == 'batchid' else 'VARCHAR'})"
+        values.append(f"{value} AS {name}")
+    return f"SELECT {', '.join(values)}, count(*) AS n FROM {source(catalog, table)} GROUP BY ALL"
 
 
 def compare_messages(
@@ -537,40 +604,46 @@ def compare_messages(
     entries: Sequence[Expected],
     used: set[str],
     report: Report,
+    *,
+    raw_export: bool,
 ) -> TableReport:
     left_cols = list_columns(connection, "lhs", left_table)
     right_cols = list_columns(connection, "rhs", right_table)
-    table = TableReport(left_table, None, None, list(MESSAGE_COLUMNS))
-    absent = [name for name in MESSAGE_COLUMNS if name not in left_cols or name not in right_cols]
+    fields = (*MESSAGE_COLUMNS, "messagedata") if raw_export else MESSAGE_COLUMNS
+    table = TableReport(left_table, None, None, list(fields))
+    if raw_export:
+        table.differences.extend(
+            structure_differences(left_table, left_cols, right_cols, entries, used, raw_export=True)
+        )
+    absent = [name for name in fields if name not in left_cols or name not in right_cols]
     if absent:
         table.differences.append(Difference(left_table, "messages_columns_missing", ", ".join(absent), 1, 1))
         return table
     table.left_rows = connection.execute(f"SELECT count(*) FROM {source('lhs', left_table)}").fetchone()[0]
     table.right_rows = connection.execute(f"SELECT count(*) FROM {source('rhs', right_table)}").fetchone()[0]
-    on = " AND ".join(f"l.{name} IS NOT DISTINCT FROM r.{name}" for name in MESSAGE_COLUMNS)
-    pick = ", ".join(f"COALESCE(l.{name}, r.{name}) AS {name}" for name in MESSAGE_COLUMNS)
+    if raw_export and any(exact_common_type(left_cols[name][1], right_cols[name][1]) is None for name in fields):
+        return table
+    left_groups = message_groups("lhs", left_table, left_cols, right_cols, fields, raw_export=raw_export)
+    right_groups = message_groups("rhs", right_table, right_cols, left_cols, fields, raw_export=raw_export)
+    on = " AND ".join(f"l.{name} IS NOT DISTINCT FROM r.{name}" for name in fields)
+    pick = ", ".join(f"COALESCE(l.{name}, r.{name}) AS {name}" for name in fields)
     grouped = (
         f"(SELECT {pick}, l.n AS left_count, r.n AS right_count "
-        f"FROM ({message_groups('lhs', left_table, left_cols)}) l "
-        f"FULL JOIN ({message_groups('rhs', right_table, right_cols)}) r ON {on}) g"
+        f"FROM ({left_groups}) l FULL JOIN ({right_groups}) r ON {on}) g"
     )
-    sampled = ", ".join(f"'{message_type}'" for message_type in RUN_DURATION_MESSAGE_TYPES)
     total, unexplained, accepted_by = tally(
         connection,
         grouped,
         "left_count IS NULL OR right_count IS NULL OR "
-        f"(left_count <> right_count AND (messagetype IS NULL OR messagetype NOT IN ({sampled})))",
+        f"(left_count <> right_count AND (messagetype IS NULL OR messagetype NOT IN ({VISIBILITY_TYPES_SQL})))",
         entries_of(entries, "messages"),
         used,
     )
     if total:
         table.differences.append(Difference(left_table, "messages", f"{total} groups", total, unexplained, accepted_by))
-    for side, catalog, name, cols in (
-        ("left", "lhs", left_table, left_cols),
-        ("right", "rhs", right_table, right_cols),
-    ):
+    for side, groups in (("left", left_groups), ("right", right_groups)):
         rows = connection.execute(
-            f"SELECT batchid, messagetype, sum(n) FROM ({message_groups(catalog, name, cols)}) "
+            f"SELECT batchid, messagetype, sum(n) FROM ({groups}) "
             "GROUP BY batchid, messagetype ORDER BY batchid, messagetype"
         ).fetchall()
         report.messages[side] = {f"batch {batch} {kind}": int(count) for batch, kind, count in rows}
@@ -619,25 +692,29 @@ def verify_export_manifest(directory: Path) -> dict[str, dict]:
         parquet = directory / f"{name}.parquet"
         if not parquet.is_file():
             raise ConfigError(f"{directory}: {parquet.name} is listed in the manifest but missing")
-        if hashlib.sha256(parquet.read_bytes()).hexdigest() != entry["sha256"]:
+        with parquet.open("rb") as handle:
+            checksum = hashlib.file_digest(handle, "sha256").hexdigest()
+        if checksum != entry["sha256"]:
             raise ConfigError(f"{parquet}: checksum differs from the manifest")
     return tables
 
 
 def load_export(directory: Path, database: Path) -> Path:
     tables = verify_export_manifest(directory)
-    ddl = dict(zip(TABLE_ORDER, TPCDISchemaManager().get_create_table_ddl("duckdb"), strict=True))
     connection = duckdb.connect(str(database))
     try:
-        for key, schema in CORE_TABLES.items():
+        for schema in CORE_TABLES.values():
             name = schema["name"]
             if name not in tables:
                 raise ConfigError(f"{directory}: the export has no table {name}")
-            connection.execute(ddl[key])
-            select = ", ".join(f"CAST({quote(column['name'])} AS {column['type']})" for column in schema["columns"])
-            connection.execute(
-                f"INSERT INTO {quote(name)} SELECT {select} FROM read_parquet(?)", [str(directory / f"{name}.parquet")]
-            )
+            parquet = str(directory / f"{name}.parquet")
+            oversized = connection.execute(
+                "SELECT name FROM parquet_schema(?) WHERE precision > 38", [parquet]
+            ).fetchall()
+            if oversized:
+                columns = ", ".join(column for (column,) in oversized)
+                raise ConfigError(f"{name}: DuckDB cannot read these decimals losslessly: {columns}")
+            connection.execute(f"CREATE TABLE {quote(name)} AS SELECT * FROM read_parquet(?)", [parquet])
             loaded = connection.execute(f"SELECT count(*) FROM {quote(name)}").fetchone()[0]
             if loaded != tables[name]["rows"]:
                 raise ConfigError(f"{name}: loaded {loaded} rows but the manifest lists {tables[name]['rows']}")
@@ -704,8 +781,10 @@ def compare(
     right_name: str = "right",
     audit: AuditRunner | None = None,
     scope: Collection[str] | None = None,
+    *,
+    raw_export: bool = False,
 ) -> Report:
-    connection = connect(left, right)
+    connection = connect(left, right, raw_export=raw_export)
     report = Report(left_name, right_name)
     used: set[str] = set()
     try:
@@ -722,9 +801,25 @@ def compare(
                 )
                 continue
             if lowered == MESSAGES_TABLE:
-                table = compare_messages(connection, left_tables[lowered], right_tables[lowered], entries, used, report)
+                table = compare_messages(
+                    connection,
+                    left_tables[lowered],
+                    right_tables[lowered],
+                    entries,
+                    used,
+                    report,
+                    raw_export=raw_export,
+                )
             else:
-                table = compare_table(connection, lowered, left_tables[lowered], right_tables[lowered], entries, used)
+                table = compare_table(
+                    connection,
+                    lowered,
+                    left_tables[lowered],
+                    right_tables[lowered],
+                    entries,
+                    used,
+                    raw_export=raw_export,
+                )
             report.tables.append(table)
     finally:
         connection.close()
@@ -816,7 +911,7 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     )
     parser.add_argument("left", type=Path)
     parser.add_argument("right", type=Path, nargs="?")
-    parser.add_argument("--expected", type=Path, default=DEFAULT_EXPECTED)
+    parser.add_argument("--expected", type=Path, help="Override expected differences (default: none for exports)")
     parser.add_argument("--departures", type=Path, default=DEFAULT_DEPARTURES)
     parser.add_argument("--left-name", default="benchbox")
     parser.add_argument("--right-name", default="duckdb-implementation")
@@ -866,28 +961,25 @@ def run_modified_audit(arguments: argparse.Namespace) -> int:
 
 
 def run_comparison(arguments: argparse.Namespace) -> int:
+    right = arguments.right
+    raw_export = right.is_dir()
+    expected = arguments.expected or (None if raw_export else DEFAULT_EXPECTED)
     try:
-        entries = load_expected(arguments.expected, arguments.departures)
-    except (ConfigError, OSError, yaml.YAMLError) as error:
+        entries = load_expected(expected, arguments.departures) if expected is not None else []
+        with tempfile.TemporaryDirectory() as scratch:
+            report = compare(
+                arguments.left,
+                load_export(right, Path(scratch) / "export.duckdb") if raw_export else right,
+                entries,
+                arguments.left_name,
+                arguments.right_name,
+                partial(run_official_audit, memory_limit=arguments.memory_limit) if arguments.audit else None,
+                export_scope() if raw_export else None,
+                raw_export=raw_export,
+            )
+    except (ConfigError, OSError, duckdb.Error, yaml.YAMLError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
-    with tempfile.TemporaryDirectory() as scratch:
-        right, scope = arguments.right, None
-        if right.is_dir():
-            try:
-                right, scope = load_export(right, Path(scratch) / "export.duckdb"), export_scope()
-            except (ConfigError, OSError, duckdb.Error) as error:
-                print(f"error: {error}", file=sys.stderr)
-                return 2
-        report = compare(
-            arguments.left,
-            right,
-            entries,
-            arguments.left_name,
-            arguments.right_name,
-            partial(run_official_audit, memory_limit=arguments.memory_limit) if arguments.audit else None,
-            scope,
-        )
     print(render(report))
     if arguments.json:
         arguments.json.write_text(json.dumps(asdict(report), indent=2, default=str), encoding="utf-8")
