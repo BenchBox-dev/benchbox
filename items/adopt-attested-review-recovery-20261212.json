@@ -4,7 +4,7 @@
     "Update review policy wording; verify pinned workflow and record tests and merge SHA. Final proof on real seed."
   ],
   "blocked_reason": "Requires release evidence from joeharris76/theseus/retry-attested-oversize-review-20261212",
-  "context": "Apply docs/internal/review-v2.md bump procedure: check Theseus main ancestry, release test matrix, reviewer gate and both wheels, pre-existing open lock findings, source/delta and matcher before adoption. Run workflow consistency, verdict, gate, lock, handoff and policy tests. Promotion SHIP must bind exact head and lock; no stand-ins or bypass. After merge verify fresh status-free heads for positive and known-defect controls: HAS_APP true, bot statuses, required gate success for clean, defect identified and gate not successful for negative; record workflow links. Do not merge defective controls or re-use old statuses. Keep policy/roles unchanged.\n\nVerified original #5027 retry archive 16604164392: PR 5027, head 278d5335ee67ba086f33ecd9bfc7d38f643a946c, outcome pending, pending_cause oversize, attempted_at null, retries empty. Matches upstream #174 state precondition but NOT the successful validation condition. Do not retry this bad input. Verify the new clean seed with the released pin.",
+  "context": "Apply docs/internal/review-v2.md bump procedure: check Theseus main ancestry, release test matrix, reviewer gate and both wheels, pre-existing open lock findings, source/delta and matcher before adoption. Run workflow consistency, verdict, gate, lock, handoff and policy tests. Promotion SHIP must bind exact head and lock; no stand-ins or bypass. After merge verify fresh status-free heads for positive and known-defect controls: HAS_APP true, bot statuses, required gate success for clean, defect identified and gate not successful for negative; record workflow links. Do not merge defective controls or re-use old statuses. Keep policy/roles unchanged.\n\nVerified original #5027 retry archive 16604164392: PR 5027, head 278d5335ee67ba086f33ecd9bfc7d38f643a946c, outcome pending, pending_cause oversize, attempted_at null, retries empty. Matches upstream #174 state precondition but NOT the successful validation condition. Do not retry this bad input. Verify the new clean seed with the released pin.\n\nTheseus #174 D1-D9 supersede the initial expectation for legacy state: do not infer full scope from legacy oversize. Bind workflow and PR context explicitly after the pin is active; never include syntax that the current reviewer cannot parse in a pin-only PR. Green gate review requires current attestation. #5027 remains superseded evidence only.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
@@ -56,6 +56,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "d9e1d5c2227f4c27b3df5d679192f3c1",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-12T15:54:38Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "8a4695d77da4466c969310c7fb141422",
       "session_id": "1fe9413577f94f89a488f1453341b3cf"
     }
   ]
