@@ -1,0 +1,1 @@
+{"schema":1,"internal":"LakeSail and Doris release UAT use the same 6 GiB container limits as local UAT. Do not compare their timings directly with the temporary 12 GiB LakeSail or 10 GiB Doris release runs."}
