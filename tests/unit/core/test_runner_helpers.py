@@ -334,7 +334,7 @@ class TestLoadOnlyModeHelper:
             close_connection=Mock(),
             create_schema=Mock(return_value=0.25),
             load_data=Mock(return_value=({"customer": 2}, 0.5, {"customer": {"total_ms": 300}})),
-            _calculate_data_size=Mock(return_value=1.5),
+            _benchmark_data_size=Mock(return_value=1.5),
         )
 
         result, postload = _execute_load_only_mode(

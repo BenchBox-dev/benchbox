@@ -196,6 +196,8 @@ def native_raw_table_inventory(
         expected_parts = 1
     recorded = manifest.get("parallel")
     if expected_parts is None and recorded is not None:
+        if len(inventory.paths) == 1 and strip_compression_suffix(inventory.paths[0]).name == f"{table}.tbl":
+            recorded = 1
         if type(recorded) is not int or recorded < 1:
             raise ValueError(f"Invalid native source part count: {recorded!r}")
         scales = _native_table_scales(benchmark, manifest.get("scale_factor", 1.0), recorded)
@@ -367,37 +369,40 @@ class NativeDatagenMixin(DatagenBackendBinding):
         ):
             return None
         parts = self._native_parts()
-        layout = manifest.get("data_organization") or {}
-        organized = layout.get("tables", {})
+        organized = (manifest.get("data_organization") or {}).get("tables", {})
         scales = _native_table_scales(benchmark, self.scale_factor, parts) if tables.keys() - organized.keys() else {}
-        codec = (self.native_compression() or {}).get("codec")
         result = {}
         for table in tables:
             try:
                 expected = None if table in organized else _native_table_part_count(benchmark, table, parts, scales)
-                raw = native_raw_table_inventory(root, manifest, table, expected_parts=expected)
-                if any(detect_compression(path) != codec for path in raw.paths):
-                    return None
-                if table not in organized:
-                    result[table] = raw
-                    continue
-                fmt = layout["format"]
-                artifact = table_inventory(
-                    root, manifest, table, requested=fmt, allow_directories=fmt in {"delta", "iceberg"}
-                )
-                if len(artifact.paths) != 1:
-                    return None
-                organized_rows = artifact.entries[0].get("row_count")
-                if (
-                    organized_rows is not None
-                    and all("row_count" in entry for entry in raw.entries)
-                    and sum(entry["row_count"] for entry in raw.entries) != organized_rows
-                ):
-                    return None
-                result[table] = artifact
+                _, result[table] = self._native_table_inventories(root, manifest, table, expected_parts=expected)
             except (KeyError, ValueError, OSError):
                 return None
         return result
+
+    def _native_table_inventories(
+        self, root: Path, manifest: dict[str, Any], table: str, *, expected_parts: int | None = None
+    ) -> tuple[TableInventory, TableInventory]:
+        layout = manifest.get("data_organization") or {}
+        organized = table in layout.get("tables", {})
+        raw = native_raw_table_inventory(root, manifest, table, expected_parts=expected_parts)
+        codec = (self.native_compression() or {}).get("codec")
+        if any(detect_compression(path) != codec for path in raw.paths):
+            raise ValueError(f"Native source table {table!r} has unexpected compression")
+        if not organized:
+            return raw, raw
+        fmt = layout["format"]
+        artifact = table_inventory(root, manifest, table, requested=fmt, allow_directories=fmt in {"delta", "iceberg"})
+        if len(artifact.paths) != 1:
+            raise ValueError(f"Native source table {table!r} does not have exactly one organized artifact")
+        organized_rows = artifact.entries[0].get("row_count")
+        if (
+            organized_rows is not None
+            and all("row_count" in entry for entry in raw.entries)
+            and sum(entry["row_count"] for entry in raw.entries) != organized_rows
+        ):
+            raise ValueError(f"Native source table {table!r} has inconsistent raw and organized row counts")
+        return raw, artifact
 
     def _native_layout_metadata(
         self,

@@ -37,7 +37,7 @@ from benchbox.utils.file_format import (
 )
 from benchbox.utils.iceberg_layout import resolve_iceberg_metadata_file
 from benchbox.utils.printing import quiet_console
-from benchbox.utils.table_inventory import table_formats, table_inventory
+from benchbox.utils.table_inventory import ManifestPaths, table_formats, table_inventory
 
 logger = logging.getLogger(__name__)
 
@@ -442,6 +442,8 @@ class ManifestFileSource:
         self,
         manifest_path: Path,
         table_names: list[str],
+        *,
+        selected_formats: Mapping[str, str] | None = None,
     ) -> dict[str, dict[str, Any]]:
         if not manifest_path.exists():
             return {}
@@ -453,12 +455,13 @@ class ManifestFileSource:
                 return {}
             result: dict[str, dict[str, Any]] = {}
             for table_name in table_names:
-                fmt = self._resolve_format_for_table(manifest, table_name, get_preferred_format)
                 table_formats_obj = manifest.tables.get(table_name)
                 if not table_formats_obj:
                     continue
-                entries = table_formats_obj.formats.get(fmt or "", []) if fmt else []
-                if not entries:
+                selected_format = selected_formats.get(table_name) if selected_formats is not None else None
+                fmt = selected_format or self._resolve_format_for_table(manifest, table_name, get_preferred_format)
+                entries = table_formats_obj.formats.get(fmt, []) if fmt else []
+                if not entries and selected_format is None:
                     for format_files in table_formats_obj.formats.values():
                         if format_files:
                             entries = format_files
@@ -572,12 +575,23 @@ class DataSourceResolver:
 
         manifest_path = Path(data_dir) / "_datagen_manifest.json"
         table_names = list(source.tables.keys())
-        if not source.table_formats:
+        benchmark_tables = getattr(benchmark, "tables", None)
+        selected_formats = (
+            benchmark_tables.formats
+            if source.source_type == "benchmark_tables" and isinstance(benchmark_tables, ManifestPaths)
+            else None
+        )
+        if selected_formats is not None:
+            source.table_formats = {name.lower(): fmt.lower() for name, fmt in selected_formats.items()}
+        elif not source.table_formats:
             source.table_formats = self._manifest_source.read_format_hints(manifest_path, benchmark, table_names)
         if not source.table_metadata:
-            source.table_metadata = self._manifest_source.read_table_metadata_hints(manifest_path, table_names)
+            source.table_metadata = self._manifest_source.read_table_metadata_hints(
+                manifest_path, table_names, selected_formats=selected_formats
+            )
 
-        self._select_manifest_override_tables(source, benchmark, data_dir)
+        if selected_formats is None:
+            self._select_manifest_override_tables(source, benchmark, data_dir)
 
         return source
 
@@ -1085,7 +1099,7 @@ class DuckDBParquetHandler(FileFormatHandler):
         escaped_path = escape_sql_string_literal(str(file_path))
 
         insert_sql = f"""
-            INSERT INTO {validated_table}
+            INSERT INTO {validated_table} BY NAME
             SELECT * FROM read_parquet('{escaped_path}')
         """
 
@@ -1112,7 +1126,7 @@ class DuckDBParquetHandler(FileFormatHandler):
         validated_table = validate_sql_identifier(table_name, "table name")
         escaped_paths = [escape_sql_string_literal(str(p)) for p in file_paths]
         paths_array = "[" + ", ".join(f"'{p}'" for p in escaped_paths) + "]"
-        insert_sql = f"INSERT INTO {validated_table} SELECT * FROM read_parquet({paths_array})"
+        insert_sql = f"INSERT INTO {validated_table} BY NAME SELECT * FROM read_parquet({paths_array})"
 
         if hasattr(self.adapter, "dry_run_mode") and self.adapter.dry_run_mode:
             self.adapter.capture_sql(insert_sql, "load_data_bulk", validated_table)
@@ -1512,43 +1526,53 @@ class ClickHouseNativeHandler(FileFormatHandler):
             if self._uses_client_insert():
                 return self._load_via_client_insert(validated_table, [file_path], connection)
 
-            escaped_path = escape_sql_string_literal(str(file_path))
-
-            base_ext = FileFormatRegistry.get_base_data_extension(file_path)
-            if base_ext == ".parquet":
-                load_query = f"""
-                    INSERT INTO {validated_table}
-                    SELECT * FROM file('{escaped_path}', 'Parquet')
-                """
-            else:
-                csv_config = self._get_csv_loading_config(validated_table)
-                delimiter = csv_config["delimiter"]
-                csv_format = csv_config["format"]
-
-                if delimiter == ",":
-                    load_query = f"""
-                        INSERT INTO {validated_table}
-                        SELECT * FROM file('{escaped_path}', '{csv_format}')
-                    """
-                else:
-                    escaped_delimiter = escape_sql_string_literal(delimiter)
-                    load_query = f"""
-                        INSERT INTO {validated_table}
-                        SELECT * FROM file('{escaped_path}', '{csv_format}')
-                        SETTINGS format_csv_delimiter='{escaped_delimiter}'
-                    """
-
-            before_result = connection.execute(f"SELECT COUNT(*) FROM {validated_table}")
-            before = before_result[0][0] if before_result and before_result[0] else 0
-            connection.execute(load_query)
-            after_result = connection.execute(f"SELECT COUNT(*) FROM {validated_table}")
-            after = after_result[0][0] if after_result and after_result[0] else 0
-
-            return after - before
+            return self._load_local_files(validated_table, [file_path], connection)
 
         except Exception as e:
             logger.error(f"ClickHouse file loading failed: {e}")
             raise
+
+    def _local_insert_sql(self, validated_table: str, file_path: Path) -> str:
+        path = str(file_path)
+        archive, sep, _ = path.partition("::")
+        is_archive = sep and archive.lower().endswith((".zip", ".tar", ".7z", ".tar.gz"))
+        if any(char in path for char in "*?{") or is_archive:
+            raise DataLoadingError(f"ClickHouse file() cannot use this path as a literal filename: {file_path}")
+        escaped_path = escape_sql_string_literal(path.replace("\\", "\\\\"))
+        if FileFormatRegistry.get_base_data_extension(file_path) == ".parquet":
+            return f"INSERT INTO {validated_table} SELECT * FROM file('{escaped_path}', 'Parquet')"
+
+        csv_config = self._get_csv_loading_config(validated_table)
+        delimiter = csv_config["delimiter"]
+        csv_format = csv_config["format"]
+        insert_sql = f"INSERT INTO {validated_table} SELECT * FROM file('{escaped_path}', '{csv_format}')"
+        if delimiter != ",":
+            escaped_delimiter = escape_sql_string_literal(delimiter)
+            insert_sql += f" SETTINGS format_csv_delimiter='{escaped_delimiter}'"
+        return insert_sql
+
+    def _load_local_files(
+        self, validated_table: str, file_paths: list[Path], connection: Any, *, dry_run: bool = False
+    ) -> int:
+        statements = [
+            self._local_insert_sql(validated_table, path)
+            for path in file_paths
+            if dry_run or len(file_paths) == 1 or path.stat().st_size
+        ]
+        if dry_run:
+            if hasattr(self.adapter, "capture_sql"):
+                for insert_sql in statements:
+                    self.adapter.capture_sql(insert_sql, "load_data_bulk", validated_table)
+            return 1000 * len(statements)
+
+        count_sql = f"SELECT COUNT(*) FROM {validated_table}"
+        before_result = connection.execute(count_sql)
+        before = before_result[0][0] if before_result and before_result[0] else 0
+        for insert_sql in statements:
+            connection.execute(insert_sql)
+        after_result = connection.execute(count_sql)
+        after = after_result[0][0] if after_result and after_result[0] else 0
+        return after - before
 
     def _load_via_client_insert(self, validated_table: str, file_paths: list[Path], connection: Any) -> int:
         row_count = 0
@@ -1648,48 +1672,14 @@ class ClickHouseNativeHandler(FileFormatHandler):
         if len(file_paths) == 1:
             return self.load_table(table_name, file_paths[0], connection, benchmark, logger)
 
-        parents = {p.parent for p in file_paths}
-        if len(parents) != 1:
-            return super().load_table_bulk(table_name, file_paths, connection, benchmark, logger)
-
-        names = [p.name for p in file_paths]
-        common_prefix = os.path.commonprefix(names)
-        if not common_prefix:
-            return super().load_table_bulk(table_name, file_paths, connection, benchmark, logger)
-
-        parent = file_paths[0].parent
-        glob_pattern = str(parent / (common_prefix + "*"))
-
-        validated_table = validate_sql_identifier(table_name, "table name")
-        escaped_glob = escape_sql_string_literal(glob_pattern)
-
-        base_ext = FileFormatRegistry.get_base_data_extension(file_paths[0])
-        if base_ext == ".parquet":
-            insert_sql = f"INSERT INTO {validated_table} SELECT * FROM file('{escaped_glob}', 'Parquet')"
-        else:
-            csv_config = self._get_csv_loading_config(validated_table)
-            delimiter = csv_config["delimiter"]
-            csv_format = csv_config["format"]
-            if delimiter == ",":
-                insert_sql = f"INSERT INTO {validated_table} SELECT * FROM file('{escaped_glob}', '{csv_format}')"
-            else:
-                escaped_delimiter = escape_sql_string_literal(delimiter)
-                insert_sql = (
-                    f"INSERT INTO {validated_table} SELECT * FROM file('{escaped_glob}', '{csv_format}')"
-                    f" SETTINGS format_csv_delimiter='{escaped_delimiter}'"
-                )
-
-        if hasattr(self.adapter, "dry_run_mode") and self.adapter.dry_run_mode:
-            if hasattr(self.adapter, "capture_sql"):
-                self.adapter.capture_sql(insert_sql, "load_data_bulk", validated_table)
-            return 1000 * len(file_paths)
-
-        before_result = connection.execute(f"SELECT COUNT(*) FROM {validated_table}")
-        before = before_result[0][0] if before_result and before_result[0] else 0
-        connection.execute(insert_sql)
-        after_result = connection.execute(f"SELECT COUNT(*) FROM {validated_table}")
-        after = after_result[0][0] if after_result and after_result[0] else 0
-        return after - before
+        if not file_paths:
+            return 0
+        return self._load_local_files(
+            validate_sql_identifier(table_name, "table name"),
+            file_paths,
+            connection,
+            dry_run=getattr(self.adapter, "dry_run_mode", False),
+        )
 
 
 class InMemoryDataHandler:
@@ -2123,10 +2113,12 @@ class DataLoader:
                 if is_table_format_dir(pp):
                     shard_paths.append(pp)
                     continue
-                data_globs = ["*.tbl*", "*.csv*", "*.parquet*", "*.tsv*", "*.dat*"]
-                dir_files: list[Path] = []
-                for pattern in data_globs:
-                    dir_files.extend(pp.glob(pattern))
+                if data_source.table_formats.get(table_name.lower()) == "parquet":
+                    dir_files = list(pp.rglob("*.parquet"))
+                else:
+                    dir_files = []
+                    for pattern in ("*.tbl*", "*.csv*", "*.parquet*", "*.tsv*", "*.dat*"):
+                        dir_files.extend(pp.glob(pattern))
                 if not dir_files:
                     raise DataLoadingError(
                         f"Table '{table_name}': shard path is a directory with no data files: {pp}. "
@@ -2316,7 +2308,7 @@ def _manifest_delimited_paths(root: Path, manifest_path: Path) -> Iterator[Path]
     manifest = load_datagen_manifest(manifest_path)
     for table, data in manifest["tables"].items():
         if not _DELIMITED_FORMATS.isdisjoint(table_formats(data)):
-            yield from table_inventory(root, manifest, table, supported=_DELIMITED_FORMATS, check_sizes=False).paths
+            yield from table_inventory(root, manifest, table, supported=_DELIMITED_FORMATS, require_sizes=False).paths
 
 
 def _filesystem_delimited_paths(root: Path) -> Iterator[Path]:
@@ -2345,23 +2337,63 @@ def _filesystem_delimited_paths(root: Path) -> Iterator[Path]:
             yield path
 
 
+def _selected_table_files(tables: Mapping[str, Path | str | Sequence[Path | str]]) -> Iterator[Path]:
+    from benchbox.utils.cloud_storage import is_cloud_path
+
+    for value in tables.values():
+        for entry in (value,) if isinstance(value, (Path, str)) else value:
+            if is_cloud_path(str(entry)):
+                raise ValueError("Cannot measure a cloud table file locally")
+            path = Path(entry)
+            if path.is_dir():
+                yield from (file for file in path.rglob("*") if file.is_file())
+            else:
+                yield path
+
+
 class SchemaHelpersMixin:
-    def _calculate_data_size(self, data_dir: Path | str) -> float:
+    def _benchmark_data_size(self, benchmark: Any) -> float:
+        root = getattr(benchmark, "output_dir", None)
+        tables = getattr(benchmark, "tables", None)
+        if isinstance(root, Path) and tables and not isinstance(tables, ManifestPaths):
+            resolver = DataSourceResolver(
+                platform_name=self.platform_name,
+                table_mode=self.table_mode,
+                platform_config=self.platform_config,
+                requested_format=self.requested_table_format,
+            )
+            source = BenchmarkTablesSource().get_data_source(benchmark, root)
+            if source:
+                resolver._select_manifest_override_tables(source, benchmark, root)
+                tables = source.tables
+        return self._calculate_data_size(root, tables=tables)
+
+    def _calculate_data_size(
+        self,
+        data_dir: Path | str | None,
+        *,
+        tables: Mapping[str, Path | str | Sequence[Path | str]] | None = None,
+    ) -> float:
         from benchbox.utils.cloud_storage import is_cloud_path
 
-        if is_cloud_path(str(data_dir)) or not isinstance(data_dir, os.PathLike):
+        if is_cloud_path(str(data_dir)):
             return 0.0
 
-        data_dir = Path(data_dir)
         total_size = 0
         seen: set[tuple[int, int]] = set()
         try:
-            manifest_path = data_dir / MANIFEST_FILENAME
-            paths = (
-                _manifest_delimited_paths(data_dir, manifest_path)
-                if manifest_path.exists()
-                else _filesystem_delimited_paths(data_dir)
-            )
+            if tables:
+                paths = _selected_table_files(tables)
+            elif isinstance(data_dir, os.PathLike):
+                root = Path(data_dir)
+                manifest_path = root / MANIFEST_FILENAME
+                paths = (
+                    _manifest_delimited_paths(root, manifest_path)
+                    if manifest_path.exists()
+                    else _filesystem_delimited_paths(root)
+                )
+            else:
+                return 0.0
             for path in paths:
                 stat = path.stat()
                 identity = (stat.st_dev, stat.st_ino)

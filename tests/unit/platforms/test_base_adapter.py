@@ -1792,7 +1792,7 @@ class TestCalculateDataSize:
                 "orders": {
                     "formats": {
                         "parquet": [{"path": "orders.parquet"}],
-                        "tbl": [{"path": "orders.tbl.1.gz"}, {"path": "orders.tbl.2.gz"}],
+                        "tbl": [{"path": "orders.tbl.1.gz", "size_bytes": 5}, {"path": "orders.tbl.2.gz"}],
                     },
                 },
                 "customer": [{"path": "customer.csv"}],
@@ -1801,10 +1801,13 @@ class TestCalculateDataSize:
         }
         (tmp_path / MANIFEST_FILENAME).write_text(json.dumps(manifest))
 
-        assert adapter._calculate_data_size(tmp_path) * 1024**2 == 23
+        assert adapter._calculate_data_size(tmp_path, tables={}) * 1024**2 == 23
 
+        (tmp_path / "orders.tbl.1.gz").write_bytes(b"x" * 6)
+        assert adapter._calculate_data_size(tmp_path) == 0.0
+
+        (tmp_path / "orders.tbl.1.gz").write_bytes(b"x" * 5)
         (tmp_path / "orders.tbl.2.gz").unlink()
-
         assert adapter._calculate_data_size(tmp_path) == 0.0
 
     def test_calculate_data_size_cloud_path(self):

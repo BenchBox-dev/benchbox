@@ -343,7 +343,7 @@ def test_bounded_readers_take_the_same_prefix_from_whole_and_numbered_parts(tmp_
 
     _write_native_source_manifest(
         gen.source_dir,
-        parts=1,
+        parts=12,
         tables={"orders": [{"path": whole.name, "size_bytes": whole.stat().st_size}]},
     )
     paths = gen._staging_sources("orders")["orders"]
@@ -362,6 +362,7 @@ def test_bounded_readers_take_the_same_prefix_from_whole_and_numbered_parts(tmp_
     whole.write_bytes(b"stale\n")
     (gen.source_dir / "orders.tbl.sha256").write_text("checksum", encoding="utf-8")
     _write_native_source_manifest(gen.source_dir, parts=len(rows), tables=tables)
+    gen.tpch_generator.parallel = 1
 
     paths = gen._staging_sources("orders")["orders"]
     assert gen._read_tbl_files(paths, limit=5) == expected
@@ -374,6 +375,7 @@ def test_bounded_readers_take_the_same_prefix_from_whole_and_numbered_parts(tmp_
 def test_native_staging_rejects_incomplete_raw_inventory(tmp_path: Path, broken_source: str):
     gen = _make_gen(tmp_path)
     gen.tpch_generator.datagen_binding = BoundDatagenBackend("native")
+    gen.tpch_generator.parallel = 2
     root = gen.source_dir
     root.mkdir(parents=True)
     (root / "orders.tbl").write_bytes(b"unrecorded\n")
@@ -426,6 +428,10 @@ def test_native_staging_uses_recorded_raw_files_after_organized_cache_reuse(tmp_
     staged = gen._generate_staging_table_files()["orders_stage"]
     with raw_orders.open("rb") as raw, staged.open("rb") as stage:
         assert stage.readline() == raw.readline().rstrip(b"|\r\n") + b"\n"
+
+    (gen.source_dir / "orders.tbl.3").unlink()
+    with pytest.raises(NativeStagingSourceError, match="orders"):
+        gen._staging_sources("orders")
 
 
 class TestCheckBulkLoadFilesExist:

@@ -31,7 +31,6 @@ from benchbox.utils.datagen_manifest import (
 )
 from benchbox.utils.file_format import detect_compression
 from benchbox.utils.generation_marker import generation_in_progress
-from benchbox.utils.native_datagen import native_raw_table_inventory
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 from benchbox.utils.scale_factor import format_scale_factor
 from benchbox.utils.table_inventory import TableInventory
@@ -250,8 +249,9 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         sources: dict[str, list[Path]] = {}
         for table in tables:
             try:
-                sources[table] = native_raw_table_inventory(root, manifest, table).paths
-            except (OSError, ValueError) as exc:
+                raw, _ = self.tpch_generator._native_table_inventories(root, manifest, table)
+                sources[table] = raw.paths
+            except (KeyError, OSError, ValueError) as exc:
                 raise NativeStagingSourceError(f"Invalid native delimited source for {table!r}: {exc}") from exc
         return sources
 

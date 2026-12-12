@@ -743,7 +743,7 @@ class DataFrameDataLoader:
         benchmark_name = normalize_benchmark_id(raw_name)
 
         sources = self._get_source_files(benchmark, data_dir)
-        source_files = self._filter_source_files_for_benchmark(benchmark, sources)
+        source_files: dict[str, Path | list[Path]] = dict(sources)
         if not source_files:
             raise ValueError("No source data files found")
 
@@ -830,7 +830,7 @@ class DataFrameDataLoader:
         resolved = grouped_source_paths(tables) if isinstance(tables, dict) else {}
 
         if not resolved and data_dir and data_dir.exists():
-            return self._discover_files(data_dir)
+            return self._discover_files(data_dir, self._expected_benchmark_tables(benchmark))
 
         if not resolved:
             return {}
@@ -877,34 +877,14 @@ class DataFrameDataLoader:
 
         return expected
 
-    def _filter_source_files_for_benchmark(
-        self,
-        benchmark: Any,
-        source_files: dict[str, list[Path]],
-    ) -> dict[str, Path | list[Path]]:
-        expected_tables = self._expected_benchmark_tables(benchmark)
-        filtered: dict[str, Path | list[Path]] = {}
-        dropped: list[str] = []
-        for table_name, paths in source_files.items():
-            if expected_tables and table_name not in expected_tables:
-                dropped.append(table_name)
-                continue
-            filtered[table_name] = paths
-
-        if dropped:
-            logger.info(
-                "Filtered %d non-benchmark source tables from DataFrame conversion: %s",
-                len(dropped),
-                ", ".join(sorted(set(dropped))),
-            )
-        return filtered
-
-    def _discover_files(self, data_dir: Path) -> dict[str, list[Path]]:
+    def _discover_files(self, data_dir: Path, expected: set[str] | None = None) -> dict[str, list[Path]]:
         files: dict[str, list[Path]] = {}
         if manifest := read_source_manifest(data_dir):
             for table in manifest.get("tables", {}):
+                if expected and table.lower() not in expected:
+                    continue
                 paths = table_inventory(
-                    data_dir, manifest, table, supported=_SOURCE_FILE_FORMATS, check_sizes=False
+                    data_dir, manifest, table, supported=_SOURCE_FILE_FORMATS, require_sizes=False
                 ).paths
                 normalized = table.lower()
                 if normalized in files:
@@ -926,6 +906,8 @@ class DataFrameDataLoader:
                 table_name = file_path.stem.lower()
                 files.setdefault(table_name, []).append(file_path)
 
+        if expected:
+            files = {name: paths for name, paths in files.items() if name in expected}
         for table, paths in files.items():
             if len(paths) > 1:
                 files[table] = source_paths(paths, check_files=False)

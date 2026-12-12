@@ -91,7 +91,7 @@ from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER, gene
 from benchbox.utils.printing import emit
 from benchbox.utils.query_generation import resolve_query_generator_provenance
 from benchbox.utils.run_deadline import enter_run_phase
-from benchbox.utils.table_inventory import TableInventory, table_inventory
+from benchbox.utils.table_inventory import ManifestPaths, TableInventory, table_inventory
 from benchbox.utils.toggles import is_probe_requested
 from benchbox.utils.verbosity import VerbosityMixin, VerbositySettings
 
@@ -543,6 +543,8 @@ def _manifest_table_formats(
         get_supported_formats(platform, table_mode=mode, platform_config=platform_config) if use_platform else []
     )
     preference = manifest.get("format_preference") or []
+    layout = manifest.get("data_organization") or {}
+    organized = layout.get("tables", {})
     selected = {}
     for table, data in (manifest.get("tables") or {}).items():
         if isinstance(data, list):
@@ -550,6 +552,8 @@ def _manifest_table_formats(
         available = list(data.get("formats", {}))
         if requested in available:
             selected[table] = requested
+        elif table in organized and (not supported or layout["format"] in supported):
+            selected[table] = layout["format"]
         elif use_platform and available:
             selected[table] = preferred_available_format(available, preference, supported, mode == "native")
     return selected
@@ -563,6 +567,25 @@ def _identity_format(selected: Mapping[str, str], options: Mapping[str, Any]) ->
     if "parquet" in formats:
         return "parquet"
     return next(iter(formats)) if len(formats) == 1 else None
+
+
+def _selected_datagen_hash(manifest: Mapping[str, Any], tables: Any, effective_format: str | None) -> str | None:
+    from benchbox.utils.datagen_version import compute_datagen_identity_hash, resolve_manifest_datagen_hash
+
+    if not isinstance(tables, ManifestPaths) or len(set(tables.formats.values())) <= 1:
+        return resolve_manifest_datagen_hash(manifest, table_format=effective_format)
+    layouts = manifest.get("parquet_table_layouts") or {}
+    selected = {name: (fmt, layouts.get(name) if fmt == "parquet" else None) for name, fmt in tables.formats.items()}
+    return compute_datagen_identity_hash(
+        manifest.get("benchmark"),
+        configuration={
+            "source": resolve_manifest_datagen_hash(manifest, table_format="tbl"),
+            "tables": selected,
+        },
+        backend=manifest.get("generator_backend"),
+        backend_version=manifest.get("generator_backend_version"),
+        scale_factor=manifest.get("scale_factor"),
+    )
 
 
 def _manifest_identity_matches(benchmark: Any, manifest: dict[str, Any]) -> bool:
@@ -588,7 +611,7 @@ def _attach_datagen_version(
             return result
         if getattr(result, "data_generation_version", None) is not None:
             return result
-        from benchbox.utils.datagen_version import manifest_datagen_is_current, resolve_manifest_datagen_hash
+        from benchbox.utils.datagen_version import manifest_datagen_is_current
 
         output_dir = getattr(benchmark, "output_dir", None) if benchmark is not None else None
         if output_dir is None:
@@ -602,8 +625,14 @@ def _attach_datagen_version(
             manifest = _json.load(handle)
         config_options = (getattr(config, "options", None) or {}) if config is not None else {}
         bound_backend = resolve_bound_backend(benchmark, config_options)
-        selected = _manifest_table_formats(manifest, config_options, getattr(result, "platform", None), platform_config)
-        effective_table_format = _identity_format(selected, config_options)
+        tables = getattr(benchmark, "tables", None)
+        if isinstance(tables, ManifestPaths):
+            effective_table_format = _identity_format(tables.formats, {})
+        else:
+            selected = _manifest_table_formats(
+                manifest, config_options, getattr(result, "platform", None), platform_config
+            )
+            effective_table_format = _identity_format(selected, config_options)
         if not manifest_datagen_is_current(
             manifest,
             expected_backend=bound_backend.name,
@@ -616,10 +645,7 @@ def _attach_datagen_version(
         if not _manifest_identity_matches(benchmark, manifest):
             return result
         result.data_generation_version = manifest.get("data_generation_version")
-        result.data_generation_hash = resolve_manifest_datagen_hash(
-            manifest,
-            table_format=effective_table_format,
-        )
+        result.data_generation_hash = _selected_datagen_hash(manifest, tables, effective_table_format)
         result.data_generator_backend = str(manifest.get("generator_backend") or "legacy")
         generator_version = manifest.get("generator_backend_version")
         result.data_generator_backend_version = str(generator_version) if generator_version is not None else None
@@ -646,6 +672,9 @@ def _pre_run_data_stamp(benchmark: Any, established: bool, table_format: str | N
         with manifest_path.open("r", encoding="utf-8") as handle:
             manifest = json.load(handle)
         pre_run_backend = resolve_bound_backend(benchmark)
+        tables = getattr(benchmark, "tables", None)
+        if isinstance(tables, ManifestPaths):
+            table_format = _identity_format(tables.formats, {})
         if not manifest_datagen_is_current(
             manifest,
             expected_backend=pre_run_backend.name,
@@ -992,12 +1021,7 @@ def _execute_load_only_mode(
                 statistics_time_seconds = (statistics_phase.duration_ms or 0) / 1000.0
 
         total_rows = sum(table_stats.values()) if table_stats else 0
-        data_size_mb = 0.0
-        if hasattr(benchmark, "output_dir") and hasattr(adapter, "_calculate_data_size"):
-            try:
-                data_size_mb = adapter._calculate_data_size(benchmark.output_dir)
-            except Exception:
-                data_size_mb = 0.0
+        data_size_mb = adapter._benchmark_data_size(benchmark) if hasattr(adapter, "_benchmark_data_size") else 0.0
 
         result_obj = benchmark.create_enhanced_benchmark_result(
             platform=getattr(adapter, "platform_name", "load_only"),
@@ -1366,8 +1390,14 @@ def _run_data_generation_phase(
         manifest_result = _run_manifest_validation(benchmark, benchmark_config)
         validation_records.append(("post_generation_manifest", manifest_result))
 
-    if phases.generate:
-        _run_format_conversion(benchmark, benchmark_config)
+    if phases.generate and _run_format_conversion(benchmark, benchmark_config) is not None:
+        _, converted, _ = _validate_manifest_if_present(
+            benchmark, benchmark_config, platform_name=platform_name, platform_config=platform_config
+        )
+        requested = benchmark_config.options["table_format"].lower()
+        if not converted or not converted.tables or any(t.format != requested for t in converted.tables.values()):
+            raise RuntimeError(f"Conversion did not produce a complete {requested} inventory")
+        converted.bind(benchmark)
 
     return time.monotonic() - datagen_start, freshly_generated, manifest_reused
 
@@ -1963,11 +1993,7 @@ def run_benchmark_lifecycle(
 
     from benchbox.core.validation import stream_checks
 
-    data_stamp = _pre_run_data_stamp(
-        benchmark,
-        dataset_identity_established,
-        table_format,
-    )
+    data_stamp = _pre_run_data_stamp(benchmark, dataset_identity_established, table_format)
 
     try:
         with (
@@ -2198,7 +2224,8 @@ def _ensure_data_generated(
     no_regenerate_flag = bool(options.get("no_regenerate"))
     populated_tables_invalid = False
 
-    if getattr(benchmark, "tables", None) and not force_regenerate_flag:
+    existing = getattr(benchmark, "tables", None)
+    if existing and not isinstance(existing, ManifestPaths) and not force_regenerate_flag:
         tables_usable, tables_reuse_manifest = _populated_tables_are_valid(
             benchmark,
             config,
@@ -2226,7 +2253,7 @@ def _ensure_data_generated(
             platform_config=platform_config,
         )
         if manifest_data is not None:
-            benchmark.tables = manifest_data.paths
+            manifest_data.bind(benchmark)
             _emit_manifest_reuse_message(benchmark, manifest_data.summary())
 
             _run_ensure_auxiliary_hook(benchmark)
@@ -2268,7 +2295,7 @@ def _ensure_data_generated(
         )
         if generated is None:
             raise RuntimeError("Native data generation produced a missing or stale manifest")
-        benchmark.tables = generated.paths
+        generated.bind(benchmark)
     emit(f"✅ Data generation completed in {time.monotonic() - _gen_start:.2f}s")
     return True, False
 
@@ -2341,8 +2368,13 @@ class _ManifestInventory:
     tables: dict[str, TableInventory]
 
     @property
-    def paths(self) -> dict[str, Path | list[Path]]:
-        return {name: inventory.value for name, inventory in self.tables.items()}
+    def paths(self) -> ManifestPaths:
+        return ManifestPaths(self.tables)
+
+    def bind(self, benchmark: Any) -> None:
+        descriptor = getattr(type(benchmark), "tables", None)
+        owner = benchmark._impl if isinstance(descriptor, property) and descriptor.fset is None else benchmark
+        owner.tables = self.paths
 
     def summary(self) -> dict[str, Any]:
         return {

@@ -8,6 +8,7 @@ import pytest
 from benchbox.cli.orchestrator import BenchmarkOrchestrator
 from benchbox.core.schemas import BenchmarkConfig
 from benchbox.core.tpch.generator import TPCHDataGenerator
+from benchbox.utils.datagen_backend import BoundDatagenBackend
 from benchbox.utils.datagen_manifest import DataGenerationManifest
 from benchbox.utils.output_path import normalize_output_root
 
@@ -109,26 +110,35 @@ class TestAuxiliaryBearingBenchmarks:
 
         assert Path(str(generator.source_dir)) == datagen / f"{SOURCE_FOLDER}__backend_native"
 
-    def test_derived_manifest_records_the_generator_of_the_source_folder(self, orchestrator, tmp_path, name):
+    def test_derived_manifest_records_the_generator_of_the_source_folder(self, orchestrator, name):
         generator = orchestrator._get_benchmark_instance(_config(name), None).data_generator
+        generator.tpch_generator.datagen_binding = BoundDatagenBackend("native", "0.2.0")
         source = Path(str(generator.source_dir))
         source.mkdir(parents=True)
-        orders = source / "orders.tbl"
-        orders.write_text("1|row|\n", encoding="utf-8")
-        DataGenerationManifest(
+        manifest = DataGenerationManifest(
             output_dir=source,
             benchmark="tpch",
             scale_factor=SCALE,
             parallel=1,
             generator_backend="native",
             generator_backend_version="0.2.0",
-        ).write()
+        )
+        paths = {}
+        for table, rows in EXPECTED_ROWS.items():
+            path = source / f"{table}.tbl"
+            path.write_bytes(b"1|row|\n" * rows)
+            manifest.add_entry(table, path, row_count=rows)
+            paths[table] = path
+        manifest.write()
         Path(str(generator.output_dir)).mkdir(parents=True)
 
-        generator._write_manifest({"orders": orders})
+        generator._write_manifest(paths)
 
         derived = json.loads((Path(str(generator.output_dir)) / "_datagen_manifest.json").read_text(encoding="utf-8"))
         assert (derived["generator_backend"], derived["generator_backend_version"]) == ("native", "0.2.0")
+        orders = derived["tables"]["orders"]["formats"]["tbl"][0]
+        assert orders["row_count"] == EXPECTED_ROWS["orders"]
+        assert (Path(str(generator.output_dir)) / orders["path"]).samefile(paths["orders"])
 
     def test_output_path_keeps_auxiliary_folder_beside_source(self, orchestrator, tmp_path, name):
         orchestrator.set_custom_output_dir(normalize_output_root(str(tmp_path / "out"), name, SCALE))

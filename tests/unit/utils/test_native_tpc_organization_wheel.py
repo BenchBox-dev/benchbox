@@ -15,6 +15,68 @@ from benchbox.utils.native_datagen import ORGANIZED_PARQUET_WRITER, bind_datagen
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 
+@pytest.mark.parametrize("name", ["tpch", "tpch_skew"])
+def test_public_native_inventory_survives_conversion_and_reuse(tmp_path: Path, name: str):
+    pytest.importorskip("benchbox_datagen")
+    from benchbox.core.runner.runner import (
+        LifecyclePhases,
+        ValidationOptions,
+        _ensure_data_generated,
+        _run_data_generation_phase,
+    )
+    from benchbox.core.schemas import BenchmarkConfig
+    from benchbox.platforms.base.data_loading import DataSourceResolver
+    from benchbox.tpch import TPCH
+    from benchbox.tpch_skew import TPCHSkew
+
+    cls = TPCH if name == "tpch" else TPCHSkew
+    config = BenchmarkConfig(name=name, display_name=name, scale_factor=0.01, options={"table_format": "parquet"})
+    for fresh in (True, False):
+        benchmark = cls(scale_factor=0.01, output_dir=tmp_path, parallel=2)
+        bind_datagen_backend(benchmark, "native", None)
+        _, generated, reused = _run_data_generation_phase(
+            benchmark,
+            config,
+            LifecyclePhases(generate=fresh),
+            ValidationOptions(),
+            None,
+            None,
+            [],
+            platform_name="duckdb",
+        )
+        assert (generated, reused) == (fresh, not fresh)
+        source = DataSourceResolver(platform_name="duckdb").resolve(benchmark, tmp_path)
+        assert source is not None
+        assert source.table_formats["orders"] == "parquet"
+        assert source.tables["orders"] == [benchmark.tables["orders"]]
+        assert pq.read_metadata(benchmark.tables["orders"]).num_rows == 15_000
+
+        if not fresh:
+            config.options = {"no_regenerate": True}
+            assert _ensure_data_generated(benchmark, config, platform_name="duckdb") == (False, True)
+            orders = benchmark.tables["orders"]
+            assert isinstance(orders, list)
+            assert [path.name for path in orders] == ["orders.tbl.1", "orders.tbl.2"]
+
+
+def test_duckdb_default_keeps_explicit_native_organization(tmp_path: Path):
+    pytest.importorskip("benchbox_datagen")
+    from benchbox.core.runner.runner import _ensure_data_generated
+    from benchbox.core.schemas import BenchmarkConfig
+    from benchbox.tpch import TPCH
+
+    layout = DataOrganizationConfig(table_configs={"region": [SortColumn("r_regionkey", SortOrder.DESC)]})
+    config = BenchmarkConfig(name="tpch", display_name="TPC-H", scale_factor=0.01)
+    for fresh in (True, False):
+        benchmark = TPCH(scale_factor=0.01, output_dir=tmp_path, parallel=2, data_organization=layout)
+        bind_datagen_backend(benchmark, "native", None)
+        assert _ensure_data_generated(benchmark, config, platform_name="duckdb") == (fresh, not fresh)
+        assert pq.read_table(benchmark.tables["region"]).column("r_regionkey").to_pylist() == [4, 3, 2, 1, 0]
+        orders = benchmark.tables["orders"]
+        assert isinstance(orders, list)
+        assert [path.name for path in orders] == ["orders.tbl.1", "orders.tbl.2"]
+
+
 def test_read_primitives_native_organization_keeps_delimited_inputs(monkeypatch, tmp_path: Path):
     wheel = pytest.importorskip("benchbox_datagen")
     monkeypatch.setenv(

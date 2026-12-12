@@ -34,12 +34,16 @@ def test_filter_source_files_for_benchmark_drops_non_schema_tables(tmp_path: Pat
     loader = DataFrameDataLoader(cache_dir=tmp_path)
     benchmark = _BenchmarkStub()
 
-    source_files = {
-        "store_sales": [tmp_path / "store_sales.dat"],
-        "tpcds_sales_returns_obt": [tmp_path / "tpcds_sales_returns_obt.dat"],
-    }
+    import json
 
-    filtered = loader._filter_source_files_for_benchmark(benchmark, source_files)
+    (tmp_path / "store_sales.dat").write_bytes(b"1|")
+    (tmp_path / "tpcds_sales_returns_obt.dat").write_bytes(b"2|")
+    tables = {
+        "store_sales": [{"path": "store_sales.dat", "size_bytes": 2}],
+        "tpcds_sales_returns_obt": [{"path": "tpcds_sales_returns_obt.dat", "size_bytes": 10}],
+    }
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps({"tables": tables}), encoding="utf-8")
+    filtered = loader._get_source_files(benchmark, tmp_path)
 
     assert set(filtered.keys()) == {"store_sales"}
 
@@ -49,10 +53,10 @@ def test_filter_source_files_for_benchmark_warns_when_expected_tables_unavailabl
 ) -> None:
     loader = DataFrameDataLoader(cache_dir=tmp_path)
     benchmark = _SchemaLessBenchmarkStub()
-    source_files = {"table_a": [tmp_path / "table_a.dat"]}
+    (tmp_path / "table_a.tbl").touch()
 
     with caplog.at_level("WARNING"):
-        filtered = loader._filter_source_files_for_benchmark(benchmark, source_files)
+        filtered = loader._get_source_files(benchmark, tmp_path)
 
     assert set(filtered.keys()) == {"table_a"}
     assert "source filtering is disabled" in caplog.text

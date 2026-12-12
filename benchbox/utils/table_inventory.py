@@ -20,6 +20,12 @@ class TableInventory:
         return self.paths[0] if len(self.paths) == 1 else self.paths
 
 
+class ManifestPaths(dict[str, Path | list[Path]]):
+    def __init__(self, tables: Mapping[str, TableInventory]) -> None:
+        super().__init__((name, table.value) for name, table in tables.items())
+        self.formats = {name: table.format for name, table in tables.items()}
+
+
 def source_paths(paths: Iterable[Path], *, check_files: bool = True) -> list[Path]:
     files = cast(list[Path], paths) if isinstance(paths, list) else list(paths)
     seen = set()
@@ -82,7 +88,7 @@ def table_inventory(
     requested: str | None = None,
     supported: Collection[str] | None = None,
     allow_directories: bool = False,
-    check_sizes: bool = True,
+    require_sizes: bool = True,
 ) -> TableInventory:
     fmt, entries = _select_entries(manifest, table, requested, supported, allow_directories)
     paths = source_paths((root / entry["path"] for entry in entries), check_files=not allow_directories)
@@ -93,6 +99,6 @@ def table_inventory(
                     raise ValueError(f"Manifest source is not a directory: {path}")
             elif not path.is_file():
                 raise ValueError(f"Manifest source is not a file: {path}")
-        if check_sizes and compute_entry_size(path) != entry.get("size_bytes"):
+        if (require_sizes or "size_bytes" in entry) and compute_entry_size(path) != entry.get("size_bytes"):
             raise ValueError(f"Manifest source size differs at {path}")
     return TableInventory(fmt, entries, paths)

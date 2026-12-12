@@ -30,6 +30,7 @@ from benchbox.platforms.base.data_loading import (
     escape_sql_string_literal,
     validate_sql_identifier,
 )
+from benchbox.utils.table_inventory import ManifestPaths, TableInventory
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -1237,6 +1238,16 @@ class TestDataSourceResolver:
         assert source.tables["lineitem"] == [first, second]
         assert source.table_formats["lineitem"] == "tbl"
 
+        from benchbox.platforms.base.data_loading import SchemaHelpersMixin
+
+        benchmark.output_dir = tmp_path
+        adapter = SchemaHelpersMixin()
+        adapter.platform_name = "bigquery"
+        adapter.table_mode = "native"
+        adapter.platform_config = {}
+        adapter.requested_table_format = None
+        assert adapter._benchmark_data_size(benchmark) * 1024**2 == 2
+
         external = tmp_path / "external.tbl.gz"
         external.write_bytes(b"c")
         benchmark.tables = {"lineitem": external}
@@ -1386,14 +1397,20 @@ class TestDataSourceResolver:
         resolver = DataSourceResolver(platform_name="snowflake")
         assert resolver._manifest_source is resolver.providers[2]
 
-    def test_athena_external_replaces_non_parquet_benchmark_tables_with_manifest_selection(self, tmp_path):
+    @pytest.mark.parametrize("selected", [False, True], ids=["plain_mapping", "selected_inventory"])
+    def test_athena_external_overrides_only_unselected_benchmark_tables(self, tmp_path, selected):
 
         benchmark = MagicMock()
         tbl_file = tmp_path / "lineitem.tbl"
         parquet_file = tmp_path / "lineitem.parquet"
         tbl_file.write_text("1|x|\n")
         parquet_file.write_bytes(b"PAR1")
-        benchmark.tables = {"lineitem": tbl_file}
+        tbl_entries = [{"path": "lineitem.tbl", "size_bytes": 5, "row_count": 1, "metadata": {"csv_has_header": False}}]
+        benchmark.tables = (
+            ManifestPaths({"lineitem": TableInventory("tbl", tbl_entries, [tbl_file])})
+            if selected
+            else {"lineitem": tbl_file}
+        )
 
         manifest_data = {
             "version": 2,
@@ -1403,7 +1420,7 @@ class TestDataSourceResolver:
             "tables": {
                 "lineitem": {
                     "formats": {
-                        "tbl": [{"path": "lineitem.tbl", "size_bytes": 5, "row_count": 1}],
+                        "tbl": tbl_entries,
                         "parquet": [{"path": "lineitem.parquet", "size_bytes": 4, "row_count": 1}],
                     }
                 }
@@ -1416,8 +1433,13 @@ class TestDataSourceResolver:
 
         assert ds is not None
         assert ds.source_type == "benchmark_tables"
-        assert ds.tables == {"lineitem": [parquet_file]}
-        assert ds.table_formats.get("lineitem") == "parquet"
+        if selected:
+            assert ds.tables == {"lineitem": [tbl_file]}
+            assert ds.table_formats == {"lineitem": "tbl"}
+            assert ds.table_metadata == {"lineitem": {"csv_has_header": False}}
+        else:
+            assert ds.tables == {"lineitem": [parquet_file]}
+            assert ds.table_formats == {"lineitem": "parquet"}
 
     def test_redshift_native_replaces_directory_benchmark_tables_with_manifest_selection(self, tmp_path):
 

@@ -2,6 +2,7 @@
 
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
+import json
 from datetime import datetime
 from typing import Any
 from unittest.mock import Mock, patch
@@ -20,8 +21,10 @@ from benchbox.core.results.models import (
     TableCreationStats,
     TableGenerationStats,
     TableLoadingStats,
+    ValidationPhase,
 )
 from benchbox.platforms.base import PlatformAdapter
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
 
 pytestmark = [
     pytest.mark.unit,
@@ -460,8 +463,6 @@ class TestEnhancedBenchmarkIntegration:
         self.mock_benchmark = Mock()
         self.mock_benchmark._name = "TestBenchmark"
         self.mock_benchmark.scale_factor = 0.1
-        self.mock_benchmark.output_dir = "/tmp/test"
-        self.mock_benchmark.tables = {"test_table": [{"id": 1, "name": "test1"}, {"id": 2, "name": "test2"}]}
 
         self.mock_benchmark.get_queries.return_value = {
             "Q1": "SELECT COUNT(*) FROM test_table",
@@ -485,6 +486,8 @@ class TestEnhancedBenchmarkIntegration:
                     }
                 },
                 execution_phases=kwargs.get("phases", ExecutionPhases(setup=SetupPhase())),
+                data_size_mb=kwargs.get("data_size_mb", 0.0),
+                validation_status=kwargs.get("validation_status", "PASSED"),
                 total_queries=len(query_results),
                 successful_queries=len([r for r in query_results if r.get("status") == "SUCCESS"]),
                 failed_queries=len([r for r in query_results if r.get("status") != "SUCCESS"]),
@@ -513,12 +516,39 @@ class TestEnhancedBenchmarkIntegration:
         )
 
         self.adapter.get_effective_tuning_configuration = Mock(return_value=None)
-        self.adapter._calculate_data_size = Mock(return_value=1.0)
         self.adapter._get_platform_metadata = Mock(return_value={})
         self.adapter._hash_connection_config = Mock(return_value="abc123")
 
+    @pytest.mark.parametrize("validation_fails", [False, True], ids=["success", "validation_failure"])
     @patch("uuid.uuid4")
-    def test_run_enhanced_benchmark_success(self, mock_uuid):
+    def test_run_enhanced_benchmark_reports_selected_size(self, mock_uuid, tmp_path, validation_fails):
+        parquet_parts = [tmp_path / "part1.parquet", tmp_path / "part2.parquet"]
+        parquet_parts[0].write_bytes(b"x" * 7)
+        parquet_parts[1].write_bytes(b"x" * 13)
+        (tmp_path / "unselected.csv").write_bytes(b"x" * 101)
+        manifest = {
+            "tables": {
+                "test_table": {
+                    "formats": {
+                        "tbl": [{"path": "missing.tbl", "size_bytes": 100}],
+                        "parquet": [{"path": path.name, "size_bytes": path.stat().st_size} for path in parquet_parts],
+                    },
+                },
+            },
+        }
+        (tmp_path / MANIFEST_FILENAME).write_text(json.dumps(manifest))
+        self.mock_benchmark.output_dir = tmp_path
+        self.mock_benchmark.tables = {"test_table": parquet_parts}
+        if validation_fails:
+            self.adapter._create_enhanced_validation_phase = Mock(
+                return_value=ValidationPhase(
+                    duration_ms=0,
+                    row_count_validation="FAILED",
+                    schema_validation="PASSED",
+                    data_integrity_checks="PASSED",
+                )
+            )
+
         mock_uuid_obj = Mock()
         mock_uuid_obj.__getitem__ = Mock(return_value="test123")
         mock_uuid.return_value = mock_uuid_obj
@@ -535,6 +565,12 @@ class TestEnhancedBenchmarkIntegration:
         assert results.benchmark_name == "TestBenchmark"
         assert results.platform == "TestDB"
         assert results.scale_factor == 0.1
+        assert results.data_size_mb * 1024**2 == 20
+        if validation_fails:
+            assert results.validation_status == "FAILED"
+            assert results.total_queries == 0
+            return
+
         assert results.total_queries == 2
         assert results.successful_queries == 2
         assert results.failed_queries == 0

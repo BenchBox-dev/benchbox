@@ -105,7 +105,7 @@ class TestLoadOnlyLifecycleParity:
             close_connection=Mock(),
             create_schema=Mock(return_value=0.25),
             load_data=Mock(return_value=({"t": 3}, 0.5, None)),
-            _calculate_data_size=Mock(return_value=1.5),
+            _benchmark_data_size=Mock(return_value=1.5),
         )
         benchmark = _StubBenchmark(tmp_path)
 

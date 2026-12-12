@@ -985,6 +985,19 @@ class TestDataFrameDataLoader:
             else:
                 loader.prepare_benchmark_data(benchmark, 1.0, tmp_path)
 
+    def test_discovery_checks_every_recorded_shard_size(self, tmp_path: Path):
+        parts = [tmp_path / f"orders.tbl.{i}" for i in (1, 2)]
+        for part in parts:
+            part.write_bytes(b"1|\n")
+        entries = [{"path": part.name, "size_bytes": 3} for part in parts]
+        manifest = {"tables": {"orders": {"formats": {"tbl": entries}}}}
+        (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        loader = DataFrameDataLoader(cache_dir=tmp_path / "cache")
+        assert loader._discover_files(tmp_path) == {"orders": parts}
+        parts[1].write_bytes(b"1")
+        with pytest.raises(ValueError, match="size differs"):
+            loader._discover_files(tmp_path)
+
     def test_prepare_manifest_selects_supported_formats_per_table(self, tmp_path: Path):
         for name in ("items.parquet", "items.csv", "labels.dat", "labels.vortex"):
             (tmp_path / name).touch()
@@ -1034,7 +1047,9 @@ class TestDataFrameDataLoader:
         for _ in range(2):
             result = loader.prepare_benchmark_data(benchmark, 1.0)
             assert result["items"] == [parquet]
-            assert [pq.read_table(path)["id"].to_pylist() for path in result["orders"]] == [[0], [1]]
+            orders = result["orders"]
+            assert isinstance(orders, list)
+            assert [pq.read_table(path)["id"].to_pylist() for path in orders] == [[0], [1]]
 
     def test_prepare_merges_distinct_same_basename_rows_across_case_aliases(self, tmp_path: Path):
         pq = pytest.importorskip("pyarrow.parquet")

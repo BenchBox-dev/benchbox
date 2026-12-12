@@ -189,6 +189,28 @@ class TestBuildExternalScanExpressionParquet:
         assert fmt == "parquet"
         conn.close()
 
+    @pytest.mark.parametrize("parts", [1, 2])
+    def test_partitioned_parquet_load_preserves_partition_column(self, tmp_path, parts):
+        from benchbox.platforms.base.data_loading import DataLoader, DataSource, DuckDBParquetHandler
+
+        directory = tmp_path / "events"
+        with duckdb.connect(":memory:") as conn:
+            conn.execute("CREATE TABLE events (day INTEGER, id INTEGER)")
+            for day in range(parts):
+                partition = directory / f"day={day}"
+                partition.mkdir(parents=True)
+                conn.execute(f"COPY (SELECT {day + 10} AS id) TO ? (FORMAT PARQUET)", [str(partition / "part.parquet")])
+            expected = [(day, day + 10) for day in range(parts)]
+            expr, *_ = _build_duckdb_external_scan_expression(
+                conn, [directory], delta_extension_loaded=False, vortex_extension_loaded=False
+            )
+            assert conn.execute(f"SELECT day, id FROM {expr} ORDER BY day").fetchall() == expected
+            adapter = DuckDBAdapter()
+            loader = DataLoader(adapter, object(), conn, tmp_path, lambda *_: DuckDBParquetHandler(adapter))
+            source = DataSource("benchmark_tables", {"events": [directory]}, {"events": "parquet"})
+            assert loader._load_file_based_data(source) == {"events": parts}
+            assert conn.execute("SELECT * FROM events ORDER BY day").fetchall() == expected
+
     def test_parquet_directory_scan(self, tmp_path):
 
         pq_dir = tmp_path / "data"

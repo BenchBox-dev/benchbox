@@ -334,7 +334,7 @@ def _try_parquet_scan(source_paths: list[Path]) -> str | None:
     parquet_paths: list[Path] = []
     for path in source_paths:
         if path.is_dir():
-            parquet_paths.extend(sorted(path.glob("*.parquet")))
+            parquet_paths.extend(sorted(path.rglob("*.parquet")))
         elif path.suffix.lower() == ".parquet":
             parquet_paths.append(path)
     if not parquet_paths:

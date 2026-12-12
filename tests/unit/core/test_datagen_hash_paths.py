@@ -868,6 +868,33 @@ def test_runner_validates_each_tables_platform_choice_independently(tmp_path: Pa
     assert benchmark.tables == {"orders": tmp_path / "orders.tbl", "nation": tmp_path / "nation.parquet"}
 
 
+def test_organized_selection_respects_platform_and_hashes_only_selected_layouts(tmp_path: Path) -> None:
+    from benchbox.core.runner.runner import _manifest_table_formats, _selected_datagen_hash
+    from benchbox.utils.table_inventory import ManifestPaths, TableInventory
+
+    manifest = {
+        "benchmark": "tpch",
+        "tables": {name: {"formats": {"tbl": [], "delta": [], "parquet": []}} for name in ("orders", "region")},
+        "data_organization": {"tables": {"region": {}}, "format": "delta"},
+        "data_generation_identity_hash": "raw",
+        "parquet_data_generation_identity_hash": "converted",
+        "parquet_table_layouts": {"region": {"row_group_size": 100}, "orders": {"row_group_size": 200}},
+    }
+    assert _manifest_table_formats(manifest, {}, "redshift", None) == {"orders": "tbl", "region": "tbl"}
+    manifest["data_organization"]["format"] = "parquet"
+    selected = _manifest_table_formats(manifest, {}, "duckdb", None)
+    assert selected == {"orders": "tbl", "region": "parquet"}
+    paths = ManifestPaths(
+        {name: TableInventory(fmt, [], [tmp_path / f"{name}.{fmt}"]) for name, fmt in selected.items()}
+    )
+    mixed = _selected_datagen_hash(manifest, paths, "parquet")
+    assert mixed and mixed not in {"raw", "converted"}
+    manifest["parquet_table_layouts"]["orders"]["row_group_size"] = 300
+    assert _selected_datagen_hash(manifest, paths, "parquet") == mixed
+    manifest["parquet_table_layouts"]["region"]["row_group_size"] = 400
+    assert _selected_datagen_hash(manifest, paths, "parquet") != mixed
+
+
 def test_external_table_probe_does_not_mutate_wrapper_tables(tmp_path: Path) -> None:
     from benchbox.core.runner.runner import _populated_tables_are_valid
     from benchbox.tpchavoc import TPCHavoc
