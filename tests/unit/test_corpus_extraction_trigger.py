@@ -14,6 +14,7 @@ TODAY = date(2026, 12, 10)
 MONTHS = [date(2026, 9, 1), date(2026, 10, 1), date(2026, 11, 1)]
 DATA_FILE = [{"path": "results-data/bundles/duckdb/run.json"}]
 CODE_FILE = [{"path": "benchbox/core/x.py"}]
+PR = {"number": 7, "headRefOid": "head", "createdAt": "2026-11-02T09:00:00Z"}
 
 
 def _pr(created: str, *, fork: bool = True, files: list[dict[str, str]] = DATA_FILE) -> dict[str, object]:
@@ -69,6 +70,14 @@ def test_initial_ci_uses_required_jobs_on_exact_head(core_result: str, monkeypat
         {"head_sha": "head", "created_at": "2026-11-02T10:00:00Z", "id": 1, "display_title": "CI", "run_attempt": 2},
         {"head_sha": "head", "created_at": "2026-11-02T09:00:00Z", "id": 3, "display_title": "CI (text edit)"},
     ]
+    for run in runs:
+        run["prs"] = [7]
+    runs.extend(
+        [
+            {**runs[2], "id": 4, "created_at": "2026-11-02T09:30:00Z", "prs": [8]},
+            {**runs[2], "id": 5, "created_at": "2026-11-02T08:30:00Z"},
+        ]
+    )
     jobs = [
         {
             "name": name,
@@ -109,14 +118,14 @@ def test_initial_ci_uses_required_jobs_on_exact_head(core_result: str, monkeypat
     monkeypatch.setattr(trigger, "gh_lines", lines)
     merged_at = datetime(2026, 11, 3, 12, tzinfo=timezone.utc)
     expected = 1200 if core_result in {"success", "retried"} else None
-    assert trigger.initial_ci_seconds("o/r", "head", merged_at) == expected
+    assert trigger.initial_ci_seconds("o/r", PR, merged_at) == expected
 
 
 def test_initial_ci_without_matching_run_is_missing(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         trigger, "gh_lines", lambda *_: [{"head_sha": "old", "created_at": "2026-11-01T10:00:00Z", "id": 0}]
     )
-    assert trigger.initial_ci_seconds("o/r", "head", datetime(2026, 11, 3, tzinfo=timezone.utc)) is None
+    assert trigger.initial_ci_seconds("o/r", PR, datetime(2026, 11, 3, tzinfo=timezone.utc)) is None
 
 
 def test_day_slices_cover_the_range_without_overlap() -> None:
@@ -178,6 +187,7 @@ def test_month_delay_counts_only_complete_busy_and_quiet_weeks_by_monday() -> No
     assert (result["busy_missing"], result["quiet_missing"]) == (1, 1)
     assert (result["busy_median_s"], result["quiet_median_s"]) == (12, 8)
     assert result["ratio"] is None
+    assert result["elevated"] is None
 
 
 def test_insufficient_candidates_leave_timings_uncollected(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -201,13 +211,14 @@ def test_insufficient_candidates_leave_timings_uncollected(monkeypatch: pytest.M
 def test_code_pr_opened_before_bulk_window_still_uses_its_first_run(monkeypatch: pytest.MonkeyPatch) -> None:
     head = "head"
     merged_at = datetime(2026, 11, 3, tzinfo=timezone.utc)
-    candidate = (merged_at.date(), merged_at, {"headRefOid": head, "createdAt": "2026-10-01T09:00:00Z"})
+    candidate = (merged_at.date(), merged_at, {**PR, "createdAt": "2026-10-01T09:00:00Z"})
     newer_run = {
         "head_sha": head,
         "created_at": "2026-11-02T10:00:00Z",
         "id": 2,
         "display_title": "CI",
         "run_attempt": 1,
+        "prs": [7],
     }
     earlier_run = {**newer_run, "created_at": "2026-10-01T12:00:00Z", "id": 1}
 
@@ -291,6 +302,45 @@ def test_ci_collection_error_does_not_discard_other_signals(tmp_path: Path, monk
     assert [signal.held for signal in signals] == [True, False, None]
     assert signals[-1].detail == {}
     assert "did not complete" in signals[-1].notes[0]
+
+
+@pytest.mark.parametrize("renamed", [True, False])
+def test_file_search_counts_data_outside_the_first_projection(renamed: bool, monkeypatch: pytest.MonkeyPatch) -> None:
+    files = [{"path": "archive/a", "changeType": "RENAMED" if renamed else "ADDED"}]
+    pr = {**PR, "files": files, "changedFiles": 1 if renamed else 2}
+    paths = [{"path": "archive/a", "previous_filename": "results-data/a"}] if renamed else files + DATA_FILE
+    monkeypatch.setattr(trigger, "gh_json", lambda *_: [pr])
+    monkeypatch.setattr(trigger, "gh_lines", lambda *_: paths)
+    assert trigger.touches_data(trigger.list_prs("o/r", "merged", TODAY, TODAY)[0])
+
+
+@pytest.mark.parametrize("changed", [True, False])
+def test_large_squash_merge_uses_the_corpus_subtree(changed: bool, monkeypatch: pytest.MonkeyPatch) -> None:
+    pr = {**PR, "files": CODE_FILE, "changedFiles": 3807, "mergeCommit": {"oid": "merged"}}
+
+    def fetch(_command: str, path: str) -> dict[str, object]:
+        if path.endswith("/commits/merged"):
+            return {"parents": [{"sha": "parent"}]}
+        digest = "new" if changed and path.endswith("/trees/merged") else "old"
+        return {"truncated": False, "tree": [{"path": "results-data", "sha": digest}]}
+
+    monkeypatch.setattr(trigger, "gh_json", fetch)
+    trigger._complete_file_evidence("o/r", pr)
+    assert trigger.touches_data(pr) is changed
+
+
+@pytest.mark.parametrize("missing", ["created", "merged"])
+def test_incomplete_search_preserves_independent_signals(
+    missing: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def search(_repo: str, qualifier: str, *_dates: date) -> list[dict[str, object]]:
+        if qualifier == missing:
+            raise trigger.CITimingUnavailable("truncated search")
+        return [] if qualifier == "merged" else _fork_prs({"2026-09": 5, "2026-10": 5, "2026-11": 5})
+
+    monkeypatch.setattr(trigger, "list_prs", search)
+    signals = trigger.collect("o/r", TODAY, tmp_path)
+    assert [s.held for s in signals] == [None if missing == "created" else True, False, None]
 
 
 def test_ci_delay_needs_five_code_prs_in_each_group() -> None:

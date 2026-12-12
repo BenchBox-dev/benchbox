@@ -30,10 +30,14 @@ CI_DELAY_MIN_RATIO = 1.25
 CI_DELAY_CONSECUTIVE_MONTHS = 2
 CI_WINDOW_MONTHS = 3
 PR_LIMIT = 1000
+PR_FILES_LIMIT = 3000
 GH_ATTEMPTS = 3
 GH_RETRY_SECONDS = 20
 CI_READ_WORKERS = 4
-RUN_FIELDS = ".workflow_runs[] | {id, head_sha, created_at, display_title, run_attempt}"
+RUN_FIELDS = (
+    ".workflow_runs[] | {id, head_sha, created_at, display_title, run_attempt, head_branch, "
+    "source: .head_repository.full_name, prs: [.pull_requests[].number]}"
+)
 
 Delay = tuple[date, float | None | Literal["not_collected"]]
 
@@ -81,10 +85,24 @@ def week_start(day: date) -> date:
 
 
 def touches_data(pr: dict[str, Any]) -> bool:
-    return any(str(item.get("path", "")).startswith(DATA_PATH_PREFIX) for item in pr.get("files") or [])
+    if "merged_data_change" in pr:
+        return pr["merged_data_change"]
+    return any(
+        path.startswith(DATA_PATH_PREFIX)
+        for item in pr["files"]
+        for path in (item["path"], item.get("previous_filename") or "")
+    )
 
 
-def fork_data_signal(prs: list[dict[str, Any]], months: list[date]) -> Signal:
+def fork_data_signal(prs: list[dict[str, Any]] | None, months: list[date]) -> Signal:
+    signal = Signal(
+        name="fork_data_prs",
+        threshold=f"{FORK_PRS_PER_MONTH} or more fork data PRs in each of {FORK_CONSECUTIVE_MONTHS} consecutive months",
+        held=None,
+    )
+    if prs is None:
+        signal.notes.append("Fork PR collection did not complete; no threshold verdict.")
+        return signal
     counts = dict.fromkeys(months, 0)
     for pr in prs:
         if not pr.get("isCrossRepository") or not touches_data(pr):
@@ -92,15 +110,11 @@ def fork_data_signal(prs: list[dict[str, Any]], months: list[date]) -> Signal:
         opened = month_start(parse_time(pr["createdAt"]).date())
         if opened in counts:
             counts[opened] += 1
-    held = len(months) >= FORK_CONSECUTIVE_MONTHS and all(
+    signal.held = len(months) >= FORK_CONSECUTIVE_MONTHS and all(
         counts[month] >= FORK_PRS_PER_MONTH for month in months[-FORK_CONSECUTIVE_MONTHS:]
     )
-    return Signal(
-        name="fork_data_prs",
-        threshold=f"{FORK_PRS_PER_MONTH} or more fork data PRs in each of {FORK_CONSECUTIVE_MONTHS} consecutive months",
-        held=held,
-        detail={"per_month": {month.strftime("%Y-%m"): counts[month] for month in months}},
-    )
+    signal.detail = {"per_month": {month.strftime("%Y-%m"): counts[month] for month in months}}
+    return signal
 
 
 def tree_size_bytes(root: Path) -> int:
@@ -144,8 +158,10 @@ def ci_runs(repo: str, query: str) -> list[dict[str, Any]]:
 
 
 def initial_ci_seconds(
-    repo: str, head: str, merged_at: datetime, runs: list[dict[str, Any]] | None = None
+    repo: str, pr: dict[str, Any], merged_at: datetime, runs: list[dict[str, Any]] | None = None
 ) -> float | None:
+    head = pr["headRefOid"]
+    opened = parse_time(pr["createdAt"])
     if runs is None:
         runs = ci_runs(repo, f"head_sha={head}")
     matching = (
@@ -153,7 +169,8 @@ def initial_ci_seconds(
         for run in runs
         if run["head_sha"] == head
         and run["display_title"] != TEXT_EDIT_RUN_NAME
-        and parse_time(run["created_at"]) <= merged_at
+        and opened <= parse_time(run["created_at"]) <= merged_at
+        and _matches_pr(run, pr)
     )
     initial = min(matching, key=lambda run: (parse_time(run["created_at"]), run["id"]), default=None)
     if initial is None:
@@ -170,6 +187,13 @@ def initial_ci_seconds(
         if seconds is not None:
             return seconds
     return None
+
+
+def _matches_pr(run: dict[str, Any], pr: dict[str, Any]) -> bool:
+    if run["prs"]:
+        return run["prs"] == [pr["number"]]
+    source = (pr.get("headRepository") or {}).get("nameWithOwner")
+    return bool(source and run["source"] == source and run["head_branch"] == pr["headRefName"])
 
 
 def delay_group(data_merges: dict[date, int], week: date) -> str | None:
@@ -225,7 +249,7 @@ def time_code_pr(
     head = pr["headRefOid"]
     opened = parse_time(pr["createdAt"])
     runs = by_head.get(head) if opened.date() >= start else None
-    return week, initial_ci_seconds(repo, head, merged_at, runs)
+    return week, initial_ci_seconds(repo, pr, merged_at, runs)
 
 
 def weekly_data_merges(merged_prs: list[dict[str, Any]]) -> dict[date, int]:
@@ -270,7 +294,7 @@ def month_delay_ratio(
         "busy_median_s": statistics.median(busy) if busy else None,
         "quiet_median_s": statistics.median(quiet) if quiet else None,
         "ratio": None,
-        "elevated": False,
+        "elevated": None,
     }
     if len(busy) >= MIN_PRS_PER_GROUP and len(quiet) >= MIN_PRS_PER_GROUP and result["quiet_median_s"] > 0:
         result["ratio"] = result["busy_median_s"] / result["quiet_median_s"]
@@ -333,7 +357,7 @@ def render_markdown(signals: list[Signal], today: date, develop_sha: str) -> str
 def evaluate(
     *,
     today: date,
-    all_prs: list[dict[str, Any]],
+    all_prs: list[dict[str, Any]] | None,
     merged_prs: list[dict[str, Any]],
     delays: list[Delay] | None,
     results_data_bytes: int,
@@ -377,8 +401,37 @@ def day_slices(start: date, end: date, step_days: int) -> list[str]:
     return slices
 
 
+def _data_tree(repo: str, sha: str) -> str | None:
+    tree = gh_json("api", f"repos/{repo}/git/trees/{sha}")
+    if tree["truncated"]:
+        raise CITimingUnavailable(f"Incomplete root tree for {sha}")
+    return next((entry["sha"] for entry in tree["tree"] if entry["path"] == DATA_PATH_PREFIX.rstrip("/")), None)
+
+
+def _complete_file_evidence(repo: str, pr: dict[str, Any]) -> None:
+    if touches_data(pr):
+        return
+    count = pr["changedFiles"]
+    if len(pr["files"]) == count and not any(f["changeType"] == "RENAMED" for f in pr["files"]):
+        return
+    if count > PR_FILES_LIMIT and pr.get("mergeCommit"):
+        sha = pr["mergeCommit"]["oid"]
+        parent = gh_json("api", f"repos/{repo}/git/commits/{sha}")["parents"][0]["sha"]
+        pr["merged_data_change"] = _data_tree(repo, parent) != _data_tree(repo, sha)
+        return
+    pr["files"] = gh_lines(
+        "api",
+        "--paginate",
+        f"repos/{repo}/pulls/{pr['number']}/files?per_page=100",
+        "--jq",
+        ".[] | {path: .filename, previous_filename}",
+    )
+    if len(pr["files"]) != count and not touches_data(pr):
+        raise CITimingUnavailable(f"Incomplete changed files for PR #{pr['number']}")
+
+
 def list_prs(repo: str, qualifier: str, start: date, end: date) -> list[dict[str, Any]]:
-    fields = "number,createdAt,mergedAt,isCrossRepository,files,headRefOid"
+    fields = "number,createdAt,mergedAt,isCrossRepository,files,changedFiles,headRefOid,headRefName,headRepository,mergeCommit"
     prs: list[dict[str, Any]] = []
     for window in day_slices(start, end, 1):
         found = gh_json(
@@ -396,10 +449,14 @@ def list_prs(repo: str, qualifier: str, start: date, end: date) -> list[dict[str
             fields,
         )
         if len(found) >= PR_LIMIT:
-            raise RuntimeError(
+            raise CITimingUnavailable(
                 f"{qualifier} {window} reached the {PR_LIMIT} pull request limit; results would be truncated"
             )
-        prs += found
+        for pr in found:
+            if qualifier == "created" and not pr["isCrossRepository"]:
+                continue
+            _complete_file_evidence(repo, pr)
+            prs.append(pr)
     return prs
 
 
@@ -409,9 +466,14 @@ def collect(repo: str, today: date, results_data: Path) -> list[Signal]:
     with ThreadPoolExecutor(max_workers=2) as pool:
         created = pool.submit(list_prs, repo, "created", start, month_start(today) - timedelta(days=1))
         merged = pool.submit(list_prs, repo, "merged", start, week_start(today) - timedelta(days=1))
-        all_prs = created.result()
-        merged_prs = [pr for pr in merged.result() if pr.get("mergedAt")]
     try:
+        all_prs = created.result()
+    except (CITimingUnavailable, subprocess.CalledProcessError) as exc:
+        print(f"Fork evidence unavailable: {exc}", file=sys.stderr)
+        all_prs = None
+    merged_prs = []
+    try:
+        merged_prs = [pr for pr in merged.result() if pr.get("mergedAt")]
         delays = code_pr_delays(repo, merged_prs, months, today)
     except (CITimingUnavailable, subprocess.CalledProcessError) as exc:
         print(f"CI timing evidence unavailable: {exc}", file=sys.stderr)
