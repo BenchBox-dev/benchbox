@@ -28917,6 +28917,13 @@
       "status": "open",
       "title": "Check implicit join settings across Presto, Trino and Starburst"
     },
+    "baseline-questdb-evidence-20261212": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Classify QuestDB JoinOrder variants and frame settings"
+    },
     "baseline-spark-df-evidence-20261212": {
       "claim": null,
       "needs": [],
