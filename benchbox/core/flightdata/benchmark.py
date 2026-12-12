@@ -358,7 +358,7 @@ class FlightDataBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseB
 
         rows_loaded = 0
         rows_skipped = 0
-        with open(data_file, newline="", encoding="utf-8") as f:
+        with self.downloader._open_existing_csv_for_read(data_file) as f:
             reader = csv.reader(f)
             next(reader, None)
             for row in reader:

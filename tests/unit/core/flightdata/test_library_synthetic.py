@@ -1,6 +1,8 @@
+import contextlib
 import csv
 import gzip
 import os
+import sqlite3
 
 import benchbox_datagen
 import pandas as pd
@@ -132,6 +134,26 @@ def test_cache_identity_includes_the_seed(tmp_path):
     assert not FlightDataBenchmark(scale_factor=0.01, output_dir=tmp_path, seed=2).manifest_matches_datagen_identity(
         manifest
     )
+
+
+@pytest.mark.parametrize(("codec", "suffix"), [("gzip", ".gz"), ("zstd", ".zst")])
+def test_setup_database_reuses_and_loads_compressed_tables(tmp_path, codec, suffix):
+    options = {
+        "scale_factor": 0.01,
+        "output_dir": tmp_path,
+        "seed": 42,
+        "compress_data": True,
+        "compression_type": codec,
+    }
+    paths = FlightDataBenchmark(**options).generate_data()
+    assert all(path.suffix == suffix for path in paths)
+    stamps = {path: path.stat().st_mtime_ns for path in paths}
+    repeated = FlightDataBenchmark(**options)
+    with contextlib.closing(sqlite3.connect(":memory:")) as connection:
+        repeated.setup_database(connection)
+        for table, expected in benchbox_datagen.row_counts("flightdata", 0.01).items():
+            assert connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone() == (expected,)
+    assert {path: path.stat().st_mtime_ns for path in repeated.tables.values()} == stamps
 
 
 def test_cached_synthetic_tables_follow_requested_compression(tmp_path):
