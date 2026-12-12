@@ -24,6 +24,7 @@ on:
         options:
           - "0.1.0"
           - "0.3.0"
+          - "0.4.3"
         required: false
         default: "0.1.0"
       option_groups:
@@ -44,8 +45,8 @@ permissions:
 
 env:
   LIBRARY_VERSION: ${{ inputs.library_version || '0.1.0' }}
-  LIBRARY_TAG_COMMIT: ${{ inputs.library_version == '0.3.0' && '9299dc33874c1986b4db19ca329942337e087b3d' || '12f681bec0aa4b248001804d84bf0b1ad908eda3' }}
-  WHEEL_SHA256: ${{ inputs.library_version == '0.3.0' && '056c02bf52e1fbf691d2480857778e7cd33e3449c6232da4b46830e14f67ac54' || 'bd2dc129491d86f9388916462cc9765674ad38cfe1467bb33d8c5fb37feb9ff8' }}
+  LIBRARY_TAG_COMMIT: ${{ inputs.library_version == '0.4.3' && '78393b5a12a9f5f578832ac09b3ddade28ede5a7' || inputs.library_version == '0.3.0' && '9299dc33874c1986b4db19ca329942337e087b3d' || '12f681bec0aa4b248001804d84bf0b1ad908eda3' }}
+  WHEEL_SHA256: ${{ inputs.library_version == '0.4.3' && '6596e8b5ea9317ad99216b6f9d8ac78a86392e4aefc89fabcb42591212359580' || inputs.library_version == '0.3.0' && '056c02bf52e1fbf691d2480857778e7cd33e3449c6232da4b46830e14f67ac54' || 'bd2dc129491d86f9388916462cc9765674ad38cfe1467bb33d8c5fb37feb9ff8' }}
   HOST_CLASS: github-hosted ubuntu-latest x86_64
 
 defaults:

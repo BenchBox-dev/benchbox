@@ -485,9 +485,10 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      `native-datagen-parity` job covers each consumer on the shipped default
      with a data-identity and query-parity test per consumer.
    - **Unsupported options on `native`:** Options not implemented by
-     `benchbox-datagen` — Vector Search dimensions above 65,536 — are rejected
-     on `native` with an actionable error and remain supported on explicit
-     `--datagen-backend legacy` with no automatic backend switch.
+     `benchbox-datagen` are rejected on `native` with an actionable error and
+     remain supported on explicit `--datagen-backend legacy` with no automatic
+     backend switch. Vector Search dimensions above 65,536 are rejected on
+     `native` and default to `legacy`.
    - **Official TPC-H and TPC-DS runs (`--official`):** Official runs use
      `benchbox-datagen` like every run. `--official` does not change backend
      selection, an explicit `--datagen-backend native` with `--official` is
@@ -846,12 +847,25 @@ every supported platform:
     requested tables are generated, their bytes equal a full run's, and the
     manifest lists only them. CoffeeShop `order_lines` no longer pulls in the
     two dimension tables as the legacy generator did.
-  - **Vector Search above 65,536 dimensions (blocked).** The 0.4.1 library
-    accepts up to 1,048,576 dimensions, but the approved 5 s and 512 MiB rows
-    cannot be met: at 65,537 dimensions the delimited output is about 0.76 MB
-    per vector (about 760 GB at SF 1) and the library emits about 265 MiB/s
-    (Parquet 280 MiB/s) at 230-265 MiB peak RSS, so SF 1 would need roughly
-    45 minutes and SF 10 about 7.6 TB of disk. The option stays on `legacy`.
+  - **Vector Search scale (library 0.4.3).** Owner decision 2026-12-11: a
+    Vector Search scale factor means about 1 GB of raw output at any dimension
+    count, not a vector count. The `vectors` table has
+    `max(1, floor(1,000,000 * 128 / dimensions * SF))` rows on both backends and
+    `vector_queries` keeps its 100 rows. Output at the default 128 dimensions
+    is unchanged; row counts for every other dimension differ from earlier
+    releases, so the generator data version is bumped and older caches with
+    non-default dimensions regenerate. Owner decision 2026-12-12:
+    `native` keeps its 65,536-dimension limit, and widths above it use the
+    `legacy` generator by default and when `native` is requested explicitly
+    (an actionable error), until a library release bounds Parquet row groups
+    by bytes. Released-wheel 0.4.3 measurements at SF 1, N=3: at 131,072
+    dimensions delimited 6.1-6.5 s on macOS arm64 and 9.4-9.5 s on hosted
+    Linux, Parquet peak RSS 669 MiB and 559 MiB, and 4,968 MiB at SF 10 on
+    Linux, so that width does not meet the 5 s, 6 s and 512 MiB rows. At 1,536
+    dimensions the owner keeps the documented exception at the new numbers:
+    SF 1 Parquet peak RSS 644 MiB on macOS and 571 MiB on Linux against
+    512 MiB, delimited 4.95 s on macOS and 7.97 s on Linux (5 s row), with SF
+    10 not measured.
 
 ## Consequences
 

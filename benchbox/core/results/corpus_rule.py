@@ -64,7 +64,7 @@ SCORE_TPC_DI_RPS = "tpc_di_rps"
 HELD_NO_TIMED_PHASE = "no_timed_phase"
 HELD_GATEWAY_ROUTED = "gateway_routed"
 HELD_UNVERIFIED_NATIVE_QUERY_GENERATOR = "unverified_native_query_generator"
-VERIFIED_QUERY_GENERATOR_VERSIONS = frozenset({"0.1.0", "0.3.0", "0.4.0", "0.4.1", "0.4.2"})
+VERIFIED_QUERY_GENERATOR_VERSIONS = frozenset({"0.1.0", "0.3.0", "0.4.0", "0.4.1", "0.4.2", "0.4.3"})
 HELD_KNOWN_DEFECT = "known_defect"
 HELD_FAILED_VALIDATION = "failed_validation"
 
@@ -90,7 +90,7 @@ TPCDI_CLOSED_REFUSAL = "TPC-DI results are not accepted until BenchBox reopens T
 TPCDI_BUNDLE_REFUSAL = "TPC-DI bundles are not accepted while BenchBox reworks TPC-DI."
 TPCDI_CLOSED_STATUS = "document_only"
 TPCDI_UPDATE_LIMIT_SECONDS = 3600
-TPCDI_VERIFIED_NATIVE_VERSIONS = frozenset({"0.3.0", "0.4.0", "0.4.1", "0.4.2"})
+TPCDI_VERIFIED_NATIVE_VERSIONS = frozenset({"0.3.0", "0.4.0", "0.4.1", "0.4.2", "0.4.3"})
 TPCDI_INCREMENTAL_TARGET_SECONDS = 1800
 TPCDI_TENTHS_PER_SECOND = 10
 TPCDI_ELAPSED_KEYS = ("eh", "ei1", "ei2")

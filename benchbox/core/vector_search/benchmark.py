@@ -243,7 +243,10 @@ BenchmarkHookRegistry.register_option_specs(
         name="dimensions",
         parser=parse_int,
         default=DEFAULT_DIMENSIONS,
-        help="Embedding vector dimensions",
+        help=(
+            "Embedding vector dimensions (1 to 1048576). The scale factor sets raw output size, about 1 GB per SF at "
+            "any dimension count: vectors = max(1, floor(1000000 * 128 / dimensions * SF)); 100 query vectors always"
+        ),
     ),
     benchmark_class=VectorSearchBenchmark,
 )

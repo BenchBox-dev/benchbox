@@ -32,11 +32,19 @@ NUM_QUERY_VECTORS = 100
 
 BASE_VECTORS = 1_000_000
 
+DEFAULT_DIMENSIONS = 128
+
+MAX_DIMENSIONS = 1_048_576
+
 NUM_CATEGORIES = 10
 
 _SEED = 42
 
 VECTOR_SEARCH_TABLES = ("vectors", "vector_queries")
+
+
+def vector_count(scale_factor: float, dimensions: int) -> int:
+    return max(1, int(BASE_VECTORS * DEFAULT_DIMENSIONS / dimensions * scale_factor))
 
 
 def _generate_unit_vectors(n: int, dim: int, rng: np.random.Generator) -> np.ndarray:
@@ -70,8 +78,8 @@ class VectorSearchDataGenerator(
 
         if scale_factor <= 0:
             raise ValueError(f"scale_factor must be positive, got {scale_factor}")
-        if dimensions < 1:
-            raise ValueError(f"dimensions must be >= 1, got {dimensions}")
+        if not 1 <= dimensions <= MAX_DIMENSIONS:
+            raise ValueError(f"dimensions must be between 1 and {MAX_DIMENSIONS}, got {dimensions}")
 
         self.scale_factor = scale_factor
         self.output_dir = create_path_handler(output_dir) if output_dir else Path.cwd()
@@ -100,7 +108,8 @@ class VectorSearchDataGenerator(
         if self.dimensions > NATIVE_MAX_VECTOR_DIMENSIONS:
             raise DatagenBackendError(
                 f"--datagen-backend native supports at most {NATIVE_MAX_VECTOR_DIMENSIONS} vector dimensions "
-                f"(got {self.dimensions}); use fewer dimensions or pass --datagen-backend legacy."
+                f"(got {self.dimensions}); widths above {NATIVE_MAX_VECTOR_DIMENSIONS} currently use the legacy "
+                "generator, so omit --datagen-backend or pass --datagen-backend legacy."
             )
 
     def _generate_native(self, output_dir: Path, tables: list[str] | None) -> dict[str, Path]:
@@ -112,7 +121,7 @@ class VectorSearchDataGenerator(
             schemas=SCHEMA_TABLES,
             tables=tables,
             expected_rows={
-                "vectors": max(1, int(BASE_VECTORS * self.scale_factor)),
+                "vectors": vector_count(self.scale_factor, self.dimensions),
                 "vector_queries": NUM_QUERY_VECTORS,
             },
             options={"dimensions": self.dimensions},
@@ -156,7 +165,7 @@ class VectorSearchDataGenerator(
             self.output_dir = original_dir
 
     def _generate_vectors(self, output_dir: Path, rng: np.random.Generator) -> Path:
-        num_vectors = max(1, int(BASE_VECTORS * self.scale_factor))
+        num_vectors = vector_count(self.scale_factor, self.dimensions)
         filename = self.get_compressed_filename("vectors.csv")
         file_path = output_dir / filename
 
