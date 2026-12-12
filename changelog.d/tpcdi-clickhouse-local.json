@@ -6,6 +6,7 @@
       "breaking": false,
       "text": "ClickHouse Local (chDB) can now run TPC-DI: it passes the full audit at scale factor 3 and its warehouse matches DuckDB's row for row on the same source files.",
       "details": [
+        "TPC-DI now has beta status with three audited SQL platforms: DuckDB, DataFusion and ClickHouse Local.",
         "Audit modifications that only change syntax are recorded in the result."
       ],
       "platforms": ["clickhouse-local"],

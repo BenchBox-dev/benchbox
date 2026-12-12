@@ -14,6 +14,7 @@ from benchbox.core.benchmark_registry import get_benchmark_metadata
 from benchbox.core.tpcdi import compliance
 from benchbox.core.tpcdi.etl import staging
 from benchbox.core.tpcdi.etl.staging import INGEST_STEPS, STEPS_BY_NAME, ThirdPartyExtensionRequired
+from benchbox.core.tpcdi.platform_profile import admitted_platforms
 from benchbox.core.tpcdi.sources import downsample
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcdi]
@@ -132,7 +133,11 @@ def test_registry_scales_are_the_compliance_values():
     ]
     assert entry["min_scale"] == min(downsample.TARGET_SCALES)
     assert entry["test_scales"] == list(downsample.TARGET_SCALES)
-    assert entry["support_status"] == "experimental"
+
+
+def test_tpcdi_beta_requires_three_audited_platforms():
+    assert len(admitted_platforms()) >= 3
+    assert get_benchmark_metadata("tpcdi")["support_status"] == "beta"
 
 
 def test_xml_refusal_message_is_the_owners_text():
