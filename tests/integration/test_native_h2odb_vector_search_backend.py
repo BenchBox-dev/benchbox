@@ -53,6 +53,26 @@ GOLDENS: dict[tuple[str, float], dict[str, dict[str, str]]] = {
             "trips": "e43b000ff50f08db1a954e9a1ecca05b3602b87fe294d0ccaf33e807d24ad91e",
         },
     },
+    ("vector_search_16", 0.01): {
+        "tbl": {
+            "vectors": "d5c2b30105a306b14ee8152999cc7ba18ba6f30294f1a85bbd32d6460964486b",
+            "vector_queries": "2e69cae7296ac80e066a86f4d2259e6c92daadf2178ca0b6389874b0d0e62172",
+        },
+        "parquet": {
+            "vectors": "449726c1f589ab4d40941fe3c7bda7f2de99929d5eff7e64ec06015014469afe",
+            "vector_queries": "8c099d6ee38093d9819083176b57622ecb7a6394f133ec401da142d16b3e45df",
+        },
+    },
+    ("vector_search_16", 0.1): {
+        "tbl": {
+            "vectors": "4d0cc70ccf57a66edcc2161ca352d0d5129fcc233b6d2faec71a543a26af73e3",
+            "vector_queries": "2e69cae7296ac80e066a86f4d2259e6c92daadf2178ca0b6389874b0d0e62172",
+        },
+        "parquet": {
+            "vectors": "3baf535e70fd9fbb969ee3b94cf6c438f2e9594e0e45819c832af67b64695b98",
+            "vector_queries": "8c099d6ee38093d9819083176b57622ecb7a6394f133ec401da142d16b3e45df",
+        },
+    },
     ("vector_search_128", 0.01): {
         "tbl": {
             "vectors": "4c6aa0f0fe110dc7823ac89ca2afc44e3b92181c394615f67ef3fccf9e6cd092",
@@ -131,7 +151,7 @@ def test_h2odb_default_matches_release_goldens(scale: float, tmp_path: Path) -> 
 
 
 @pytest.mark.parametrize("scale", [0.01, 0.1])
-@pytest.mark.parametrize("dimensions", [128])
+@pytest.mark.parametrize("dimensions", [16, 128])
 def test_vector_search_default_matches_release_goldens(scale: float, dimensions: int, tmp_path: Path) -> None:
     benchmark = VectorSearch(scale_factor=scale, output_dir=tmp_path, dimensions=dimensions)
     paths = benchmark.generate_data()
