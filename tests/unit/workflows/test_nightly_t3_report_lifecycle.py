@@ -2,17 +2,18 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 import subprocess
-import sys
+from contextlib import redirect_stdout
 from datetime import datetime, timedelta, timezone
+from io import StringIO
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 import yaml
 
-from tests.utilities.posix_shell import run_posix_shell, skip_without_posix_shell
+from scripts import scheduled_incident_report as reporter
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
@@ -44,32 +45,6 @@ DOMAIN_JOBS = [
 ]
 SUPPORT_JOBS = ["mirror-cedardb", "throughput-signal", "drift-gate"]
 
-GH_STUB = (
-    f"#!{sys.executable}\n"
-    "import json, os, sys\n"
-    "from pathlib import Path\n"
-    "args = sys.argv[1:]\n"
-    "with Path(os.environ['GH_CALLS']).open('a') as output:\n"
-    "    output.write(json.dumps(args) + '\\n')\n"
-    "state = json.loads(os.environ['GH_STATE'])\n"
-    "label = args[args.index('--label') + 1] if '--label' in args else None\n"
-    "if args[:2] == ['issue', 'list'] and label == state['label']:\n"
-    "    if args[args.index('--state') + 1] == 'open':\n"
-    "        if state.get('open'):\n"
-    "            print(state['open'])\n"
-    "    else:\n"
-    "        print(json.dumps(state.get('closed', [])))\n"
-    "elif args[:2] == ['issue', 'view']:\n"
-    "    print(state.get('recorded_comment', ''))\n"
-    "elif args[:1] == ['api']:\n"
-    "    print(json.dumps(state.get('run_jobs', [])))\n"
-)
-
-
-def _report_script() -> str:
-    workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
-    return workflow["jobs"]["report"]["steps"][0]["run"]
-
 
 def _closed_days_ago(number: int, days: float) -> dict[str, Any]:
     closed = datetime.now(timezone.utc) - timedelta(days=days)
@@ -81,7 +56,6 @@ def _signature_comment(signature: str) -> str:
 
 
 def _run_report(
-    tmp_path: Path,
     results: dict[str, str],
     *,
     label: str,
@@ -89,50 +63,50 @@ def _run_report(
     closed: list[dict[str, Any]] | None = None,
     recorded_comment: str = "",
     run_jobs: list[dict[str, Any]] | None = None,
-) -> tuple[subprocess.CompletedProcess[str], list[list[str]]]:
-    skip_without_posix_shell()
-    if shutil.which("jq") is None:
-        pytest.skip("report execution requires jq")
-    tmp_path.mkdir(parents=True, exist_ok=True)
-    gh = tmp_path / "gh"
-    gh.write_text(GH_STUB, encoding="utf-8")
-    gh.chmod(0o755)
-    needs = {job: {"result": "skipped"} for job in DOMAIN_JOBS + SUPPORT_JOBS}
-    for job, result in results.items():
-        needs[job] = {"result": result}
-    calls_path = tmp_path / "gh-calls.jsonl"
-    state = {
-        "label": label,
-        "open": open_issue,
-        "closed": closed or [],
-        "recorded_comment": recorded_comment,
-        "run_jobs": run_jobs or [],
+    workflow: str = "nightly-v2",
+    event: str = "schedule",
+    ref: str = "refs/heads/develop",
+    log: str = "",
+    api_error: bool = False,
+    assignment_error: bool = False,
+) -> tuple[str, list[list[str]]]:
+    calls: list[list[str]] = []
+
+    def gh(*args: str) -> str:
+        calls.append(list(args))
+        if args[:2] == ("issue", "list"):
+            if args[args.index("--label") + 1] != label:
+                return "[]"
+            if "closed" in args:
+                return json.dumps(closed or [])
+            return json.dumps([{"number": open_issue}] if open_issue else [])
+        if args[:2] == ("issue", "view"):
+            return json.dumps({"body": "", "comments": [{"body": recorded_comment}, {"body": "triaged"}]})
+        if args[0] == "api":
+            if api_error:
+                raise subprocess.CalledProcessError(1, args)
+            if args[-1].endswith("/logs"):
+                return log
+            return json.dumps([{"jobs": []}, {"jobs": run_jobs or []}])
+        if assignment_error and ("--assignee" in args or "--add-assignee" in args):
+            raise subprocess.CalledProcessError(1, args)
+        return ""
+
+    needs = {job: {"result": "skipped"} for job in DOMAIN_JOBS + SUPPORT_JOBS} if workflow == "nightly-v2" else {}
+    needs.update({key: {"result": value} for key, value in results.items()})
+    env = {
+        "NEEDS_JSON": json.dumps(needs),
+        "GITHUB_REPOSITORY": "example/repo",
+        "GITHUB_RUN_ID": "123",
+        "GITHUB_REF": ref,
+        "GITHUB_EVENT_NAME": event,
+        "GITHUB_SHA": "abc",
+        "RUN_URL": "https://example.test/run/123",
+        "DOC_URL": "https://example.test/docs",
     }
-    result = run_posix_shell(
-        'set -eo pipefail\nexport PATH="$PWD:$PATH"\n' + _report_script(),
-        cwd=tmp_path,
-        env={
-            **os.environ,
-            "NEEDS_JSON": json.dumps(needs),
-            "GH_CALLS": str(calls_path),
-            "GH_STATE": json.dumps(state),
-            "GITHUB_REPOSITORY": "example/repo",
-            "GITHUB_RUN_ID": "123",
-            "GITHUB_SHA": "abc",
-            "RUN_URL": "https://example.test/run/123",
-            "DOC_URL": "https://example.test/docs",
-        },
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert result.returncode == 0, result.stdout + result.stderr
-    calls = (
-        [json.loads(line) for line in calls_path.read_text(encoding="utf-8").splitlines()]
-        if calls_path.exists()
-        else []
-    )
-    return result, calls
+    with patch.dict(os.environ, env, clear=True), patch.object(reporter, "_gh", gh), redirect_stdout(StringIO()) as out:
+        reporter.main(workflow)
+    return out.getvalue(), calls
 
 
 MUTATING = {("issue", "create"), ("issue", "comment"), ("issue", "close"), ("issue", "reopen"), ("label", "create")}
@@ -146,18 +120,16 @@ def _body(args: list[str]) -> str:
     return args[args.index("--body") + 1]
 
 
-def test_report_permissions_are_unchanged_and_no_label_is_created_beyond_the_existing_call() -> None:
-    workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
-    report = workflow["jobs"]["report"]
-    assert report["permissions"] == {"actions": "read", "contents": "read", "issues": "write"}
-    issue_writers = {name for name, job in workflow["jobs"].items() if (job.get("permissions") or {}).get("issues")}
-    assert issue_writers == {"report"}
-    assert set(report["env"]) == {"GH_TOKEN", "NEEDS_JSON", "RUN_URL", "DOC_URL"}
-    assert _report_script().count("gh label create") == 1
+@pytest.mark.parametrize("workflow", ["nightly-v2", "trunk-uat", "docker-integration", "tpcds-official-qualification"])
+def test_reporter_checks_out_without_credentials_and_receives_results(workflow):
+    report = yaml.safe_load((WORKFLOW.parent / f"{workflow}.yml").read_text(encoding="utf-8"))["jobs"]["report"]
+    assert report["steps"][0]["with"]["persist-credentials"] is False
+    assert report["steps"][-1]["run"] == f"python3 scripts/scheduled_incident_report.py {workflow}"
+    assert report["env"]["NEEDS_JSON"] == "${{ toJSON(needs) }}"
 
 
-def test_failure_without_an_issue_creates_one(tmp_path: Path) -> None:
-    _, calls = _run_report(tmp_path, {"matrix": "failure"}, label="t3:matrix")
+def test_failure_without_an_issue_creates_one() -> None:
+    _, calls = _run_report({"matrix": "failure"}, label="t3:matrix")
     creates = [args for args in calls if args[:2] == ["issue", "create"]]
     assert len(creates) == 1
     assert "t3:matrix" in creates[0]
@@ -165,9 +137,8 @@ def test_failure_without_an_issue_creates_one(tmp_path: Path) -> None:
     assert [args[:2] for args in _mutations(calls)] == [["issue", "create"]]
 
 
-def test_failure_after_a_recent_close_reopens_and_comments(tmp_path: Path) -> None:
+def test_failure_after_a_recent_close_reopens_and_comments() -> None:
     _, calls = _run_report(
-        tmp_path,
         {"matrix": "failure"},
         label="t3:matrix",
         closed=[_closed_days_ago(11, 30), _closed_days_ago(12, 3)],
@@ -178,14 +149,13 @@ def test_failure_after_a_recent_close_reopens_and_comments(tmp_path: Path) -> No
     assert not any(args[:2] == ["issue", "create"] for args in calls)
 
 
-def test_failure_after_an_old_close_creates_a_new_issue(tmp_path: Path) -> None:
-    _, calls = _run_report(tmp_path, {"matrix": "failure"}, label="t3:matrix", closed=[_closed_days_ago(12, 20)])
+def test_failure_after_an_old_close_creates_a_new_issue() -> None:
+    _, calls = _run_report({"matrix": "failure"}, label="t3:matrix", closed=[_closed_days_ago(12, 20)])
     assert [args[:2] for args in _mutations(calls)] == [["issue", "create"]]
 
 
-def test_failure_on_open_issue_with_same_signature_adds_no_comment(tmp_path: Path) -> None:
+def test_failure_on_open_issue_with_same_signature_adds_no_comment() -> None:
     _, calls = _run_report(
-        tmp_path,
         {"matrix": "failure"},
         label="t3:matrix",
         open_issue=42,
@@ -194,9 +164,8 @@ def test_failure_on_open_issue_with_same_signature_adds_no_comment(tmp_path: Pat
     assert _mutations(calls) == []
 
 
-def test_failure_on_open_issue_with_new_signature_comments(tmp_path: Path) -> None:
+def test_failure_on_open_issue_with_new_signature_comments() -> None:
     _, calls = _run_report(
-        tmp_path,
         {"throughput-cedardb": "failure", "mirror-cedardb": "failure"},
         label="t3:throughput-cedardb",
         open_issue=42,
@@ -207,33 +176,32 @@ def test_failure_on_open_issue_with_new_signature_comments(tmp_path: Path) -> No
     assert "<!-- t3-signature: mirror-cedardb,throughput-cedardb -->" in _body(mutations[0])
 
 
-def test_failure_on_open_issue_without_a_recorded_signature_comments(tmp_path: Path) -> None:
-    _, calls = _run_report(tmp_path, {"matrix": "failure"}, label="t3:matrix", open_issue=42)
+def test_failure_on_open_issue_without_a_recorded_signature_comments() -> None:
+    _, calls = _run_report({"matrix": "failure"}, label="t3:matrix", open_issue=42)
     assert [args[:3] for args in _mutations(calls)] == [["issue", "comment", "42"]]
 
 
-def test_success_on_open_issue_comments_and_closes(tmp_path: Path) -> None:
-    _, calls = _run_report(tmp_path, {"matrix": "success"}, label="t3:matrix", open_issue=42)
+def test_success_on_open_issue_comments_and_closes() -> None:
+    _, calls = _run_report({"matrix": "success"}, label="t3:matrix", open_issue=42)
     mutations = _mutations(calls)
     assert [args[:3] for args in mutations] == [["issue", "comment", "42"], ["issue", "close", "42"]]
     assert "passed" in _body(mutations[0])
 
 
-def test_success_without_an_issue_changes_nothing(tmp_path: Path) -> None:
-    _, calls = _run_report(tmp_path, {"matrix": "success"}, label="t3:matrix")
+def test_success_without_an_issue_changes_nothing() -> None:
+    _, calls = _run_report({"matrix": "success"}, label="t3:matrix")
     assert _mutations(calls) == []
 
 
-def test_cancelled_on_open_issue_comments_without_closing(tmp_path: Path) -> None:
-    _, calls = _run_report(tmp_path, {"windows": "cancelled"}, label="t3:windows", open_issue=42)
+def test_cancelled_on_open_issue_comments_without_closing() -> None:
+    _, calls = _run_report({"windows": "cancelled"}, label="t3:windows", open_issue=42)
     mutations = _mutations(calls)
     assert [args[:3] for args in mutations] == [["issue", "comment", "42"]]
     assert "no verdict (cancelled or timed out)" in _body(mutations[0])
 
 
-def test_cancelled_without_an_issue_changes_nothing(tmp_path: Path) -> None:
+def test_cancelled_without_an_issue_changes_nothing() -> None:
     _, calls = _run_report(
-        tmp_path,
         {"windows": "cancelled"},
         label="t3:windows",
         closed=[_closed_days_ago(5, 1)],
@@ -244,9 +212,8 @@ def test_cancelled_without_an_issue_changes_nothing(tmp_path: Path) -> None:
     assert _mutations(calls) == []
 
 
-def test_execution_timeout_cancelled_job_opens_an_issue_with_timeout_signature(tmp_path: Path) -> None:
+def test_execution_timeout_cancelled_job_opens_an_issue_with_timeout_signature() -> None:
     _, calls = _run_report(
-        tmp_path,
         {"windows": "cancelled"},
         label="t3:windows",
         run_jobs=[
@@ -272,35 +239,34 @@ def test_report_job_is_skipped_when_the_workflow_is_cancelled() -> None:
     assert "liveness" in report["needs"]
 
 
-def test_a_failure_result_names_the_job_result_in_the_issue_body(tmp_path: Path) -> None:
-    _, calls = _run_report(tmp_path, {"matrix": "failure"}, label="t3:matrix")
+def test_a_failure_result_names_the_job_result_in_the_issue_body() -> None:
+    _, calls = _run_report({"matrix": "failure"}, label="t3:matrix")
     creates = [args for args in calls if args[:2] == ["issue", "create"]]
     assert len(creates) == 1
     assert "Domain job result: failure." in _body(creates[0])
 
 
-def test_a_failed_domain_is_reported_even_when_the_liveness_domain_is_alive(tmp_path: Path) -> None:
+def test_a_failed_domain_is_reported_even_when_the_liveness_domain_is_alive() -> None:
     results = {"liveness": "success", "matrix": "failure"}
-    _, matrix_calls = _run_report(tmp_path / "matrix", results, label="t3:matrix")
+    _, matrix_calls = _run_report(results, label="t3:matrix")
     assert [args[:2] for args in _mutations(matrix_calls)] == [["issue", "create"]]
-    _, liveness_calls = _run_report(tmp_path / "liveness", results, label="t3:liveness")
+    _, liveness_calls = _run_report(results, label="t3:liveness")
     assert [args for args in _mutations(liveness_calls) if "t3:liveness" in args] == []
 
 
-def test_a_passing_liveness_domain_never_closes_or_hides_another_domains_failure(tmp_path: Path) -> None:
+def test_a_passing_liveness_domain_never_closes_or_hides_another_domains_failure() -> None:
     results = {"liveness": "success", "matrix": "failure"}
-    _, calls = _run_report(tmp_path / "matrix", results, label="t3:matrix", open_issue=7)
+    _, calls = _run_report(results, label="t3:matrix", open_issue=7)
     assert [args[:3] for args in _mutations(calls)] == [["issue", "comment", "7"]]
 
 
-def test_skipped_changes_nothing_even_with_an_open_issue(tmp_path: Path) -> None:
-    _, calls = _run_report(tmp_path, {"drift": "skipped"}, label="t3:drift", open_issue=42)
+def test_skipped_changes_nothing_even_with_an_open_issue() -> None:
+    _, calls = _run_report({"drift": "skipped"}, label="t3:drift", open_issue=42)
     assert _mutations(calls) == []
 
 
-def test_cancelled_leg_never_masks_a_failure_or_closes(tmp_path: Path) -> None:
+def test_cancelled_leg_never_masks_a_failure_or_closes() -> None:
     _, calls = _run_report(
-        tmp_path,
         {"throughput-cedardb": "success", "mirror-cedardb": "cancelled"},
         label="t3:throughput-cedardb",
         open_issue=42,
@@ -308,18 +274,16 @@ def test_cancelled_leg_never_masks_a_failure_or_closes(tmp_path: Path) -> None:
     assert [args[:3] for args in _mutations(calls)] == [["issue", "comment", "42"]]
 
 
-def test_replay_of_a_close_and_reopen_timeline_reopens_instead_of_creating(tmp_path: Path) -> None:
+def test_replay_of_a_close_and_reopen_timeline_reopens_instead_of_creating() -> None:
     label = "t3:windows"
-    (tmp_path / "green").mkdir()
-    _, green = _run_report(tmp_path / "green", {"windows": "success"}, label=label, open_issue=2827)
+    _, green = _run_report({"windows": "success"}, label=label, open_issue=2827)
     assert [args[:3] for args in _mutations(green)] == [["issue", "comment", "2827"], ["issue", "close", "2827"]]
 
-    (tmp_path / "red").mkdir()
     closed_eight_hours_ago = {
         "number": 2827,
         "closedAt": (datetime.now(timezone.utc) - timedelta(hours=8)).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
-    _, red = _run_report(tmp_path / "red", {"windows": "failure"}, label=label, closed=[closed_eight_hours_ago])
+    _, red = _run_report({"windows": "failure"}, label=label, closed=[closed_eight_hours_ago])
     mutations = _mutations(red)
     assert [args[:3] for args in mutations] == [["issue", "reopen", "2827"], ["issue", "comment", "2827"]]
     assert not any(args[:2] == ["issue", "create"] for args in red)
@@ -333,16 +297,11 @@ def test_replay_of_a_close_and_reopen_timeline_reopens_instead_of_creating(tmp_p
     ],
 )
 def test_signature_separates_mirror_legs_from_database_legs(
-    tmp_path: Path, domain_job: str, mirror_job: str, domain_label: str
+    domain_job: str, mirror_job: str, domain_label: str
 ) -> None:
-    mirror_only = tmp_path / "mirror"
-    database_only = tmp_path / "database"
-    both = tmp_path / "both"
-    for path in (mirror_only, database_only, both):
-        path.mkdir()
-    _, mirror_calls = _run_report(mirror_only, {mirror_job: "failure", domain_job: "success"}, label=domain_label)
-    _, database_calls = _run_report(database_only, {mirror_job: "success", domain_job: "failure"}, label=domain_label)
-    _, both_calls = _run_report(both, {mirror_job: "failure", domain_job: "failure"}, label=domain_label)
+    _, mirror_calls = _run_report({mirror_job: "failure", domain_job: "success"}, label=domain_label)
+    _, database_calls = _run_report({mirror_job: "success", domain_job: "failure"}, label=domain_label)
+    _, both_calls = _run_report({mirror_job: "failure", domain_job: "failure"}, label=domain_label)
 
     def marker(calls: list[list[str]]) -> str:
         creates = (args for args in calls if args[:2] == ["issue", "create"] and domain_label in args)
@@ -354,9 +313,8 @@ def test_signature_separates_mirror_legs_from_database_legs(
     assert len({marker(mirror_calls), marker(database_calls), marker(both_calls)}) == 3
 
 
-def test_mirror_leg_failure_after_database_leg_failure_comments_on_open_issue(tmp_path: Path) -> None:
+def test_mirror_leg_failure_after_database_leg_failure_comments_on_open_issue() -> None:
     _, calls = _run_report(
-        tmp_path,
         {"throughput-cedardb": "failure", "mirror-cedardb": "failure"},
         label="t3:throughput-cedardb",
         open_issue=42,
@@ -373,40 +331,38 @@ def test_report_needs_every_domain_and_helper_job() -> None:
 
 
 @pytest.mark.parametrize("job", DOMAIN_JOBS)
-def test_report_domain_loop_covers_every_domain_job(tmp_path: Path, job: str) -> None:
-    _, calls = _run_report(tmp_path, {job: "failure"}, label=f"t3:{job}")
+def test_report_domain_loop_covers_every_domain_job(job: str) -> None:
+    _, calls = _run_report({job: "failure"}, label=f"t3:{job}")
     creates = [args for args in calls if args[:2] == ["issue", "create"]]
     assert len(creates) == 1, job
 
 
-def test_obt_execution_gate_failure_opens_its_domain_issue(tmp_path: Path) -> None:
-    _, calls = _run_report(tmp_path, {"sql-execution-gate-obt": "failure"}, label="t3:sql-execution-gate-obt")
+def test_obt_execution_gate_failure_opens_its_domain_issue() -> None:
+    _, calls = _run_report({"sql-execution-gate-obt": "failure"}, label="t3:sql-execution-gate-obt")
     creates = [args for args in calls if args[:2] == ["issue", "create"]]
     assert len(creates) == 1
     assert "t3:sql-execution-gate-obt" in creates[0]
 
 
-def test_drift_gate_failure_reports_a_failed_selection_not_a_skip(tmp_path: Path) -> None:
-    result, calls = _run_report(tmp_path, {"drift-gate": "failure", "drift": "skipped"}, label="t3:drift")
+def test_drift_gate_failure_reports_a_failed_selection_not_a_skip() -> None:
+    result, calls = _run_report({"drift-gate": "failure", "drift": "skipped"}, label="t3:drift")
     creates = [args for args in calls if args[:2] == ["issue", "create"]]
     assert len(creates) == 1
     body = _body(creates[0])
     assert "Drift selection (drift-gate) failed" in body
     assert "<!-- t3-signature: drift-gate -->" in body
-    assert "Drift not selected" not in result.stdout
+    assert "Drift not selected" not in result
 
 
-def test_deliberately_skipped_drift_changes_nothing_and_is_logged_as_not_selected(tmp_path: Path) -> None:
-    result, calls = _run_report(
-        tmp_path, {"drift-gate": "success", "drift": "skipped"}, label="t3:drift", open_issue=42
-    )
+def test_deliberately_skipped_drift_changes_nothing_and_is_logged_as_not_selected() -> None:
+    result, calls = _run_report({"drift-gate": "success", "drift": "skipped"}, label="t3:drift", open_issue=42)
     assert _mutations(calls) == []
-    assert "t3:drift: skipped" in result.stdout
-    assert "Drift not selected" in result.stdout
+    assert "t3:drift: skipped" in result
+    assert "Drift not selected" in result
 
 
-def test_throughput_signal_failure_opens_a_throughput_issue_naming_it(tmp_path: Path) -> None:
-    _, calls = _run_report(tmp_path, {"throughput": "success", "throughput-signal": "failure"}, label="t3:throughput")
+def test_throughput_signal_failure_opens_a_throughput_issue_naming_it() -> None:
+    _, calls = _run_report({"throughput": "success", "throughput-signal": "failure"}, label="t3:throughput")
     creates = [args for args in calls if args[:2] == ["issue", "create"]]
     assert len(creates) == 1
     body = _body(creates[0])
@@ -414,8 +370,8 @@ def test_throughput_signal_failure_opens_a_throughput_issue_naming_it(tmp_path: 
     assert "<!-- t3-signature: throughput-signal -->" in body
 
 
-def test_cancelled_helper_leg_never_closes_the_domain_issue(tmp_path: Path) -> None:
-    _, calls = _run_report(tmp_path, {"drift-gate": "cancelled", "drift": "skipped"}, label="t3:drift", open_issue=42)
+def test_cancelled_helper_leg_never_closes_the_domain_issue() -> None:
+    _, calls = _run_report({"drift-gate": "cancelled", "drift": "skipped"}, label="t3:drift", open_issue=42)
     assert [args[:3] for args in _mutations(calls)] == [["issue", "comment", "42"]]
 
 
@@ -425,3 +381,101 @@ def test_runbook_documents_the_lifecycle() -> None:
     for needle in ("14 days", "reopen", "signature", "no verdict", "skipped", "mirror"):
         assert needle in issues
     assert "## Owner response policy" in text
+
+
+CASES = [
+    ("nightly-v2", "matrix", "t3:matrix | macos-latest py3.12", "t3:matrix"),
+    ("nightly-v2", "mirror-questdb", "mirror-questdb / mirror (questdb)", "t3:mirror-questdb"),
+    ("nightly-v2", "mirror-postgres17", "mirror-postgres17 / mirror (postgres17)", "t3:mirror-postgres17"),
+    ("nightly-v2", "throughput-signal", "throughput-signal", "t3:throughput"),
+    ("docker-integration", "postgres17", "postgres17", "incident:docker-integration-red"),
+    ("trunk-uat", "uat-stage2", "UAT stage 2 clickhouse-server", "incident:trunk-uat-red"),
+    (
+        "tpcds-official-qualification",
+        "qualification-report",
+        "qualification-report",
+        "incident:tpcds-official-qualification-red",
+    ),
+]
+
+
+@pytest.mark.parametrize("workflow,key,name,label", CASES)
+def test_timeout_requires_started_steps_and_reopens_only_recent_issues(workflow, key, name, label):
+    def run(steps, days):
+        return _run_report(
+            {key: "cancelled"},
+            workflow=workflow,
+            label=label,
+            closed=[_closed_days_ago(42, days)],
+            run_jobs=[{"name": name, "steps": steps, "conclusion": "cancelled"}],
+        )[1]
+
+    assert not _mutations(run([], 2))
+    reopened = run([{"name": "Build"}], 13)
+    assert ["issue", "reopen", "42"] in reopened
+    assert ["issue", "edit", "42", "--add-assignee", "joeharris76"] in reopened
+    created = _mutations(run([{"name": "Build"}], 15))[0]
+    assert created[:2] == ["issue", "create"] and label in created
+    assert created[-2:] == ["--assignee", "joeharris76"]
+    assert f"timeout:{key}" in _body(created)
+
+
+@pytest.mark.parametrize("workflow,key,name,label", CASES)
+def test_failure_signature_changes_with_cause_not_log_path(workflow, key, name, label):
+    def report(cell, path, previous):
+        _, calls = _run_report(
+            {key: "failure"},
+            label=label,
+            workflow=workflow,
+            open_issue=8,
+            run_jobs=[{"name": name, "id": 4, "conclusion": "failure"}],
+            recorded_comment=previous,
+            log=f"2026-12-09T23:33:18.5824106Z [sweep] FAILED CELL {cell} status=failed exit=1 log={path}",
+        )
+        return _mutations(calls)
+
+    first = report("cedardb/tpcds@1", "/tmp/day1", "")[0]
+    assert first[:3] == ["issue", "comment", "8"]
+    assert "FAILED CELL cedardb/tpcds" in _body(first)
+    assert report("cedardb/tpcds@1", "/tmp/day2", _body(first)) == []
+    changed = report("cedardb/tpch@1", "/tmp/day3", _body(first))[0]
+    assert "FAILED CELL cedardb/tpch" in _body(changed)
+
+
+@pytest.mark.parametrize("workflow,key,name,label", CASES)
+def test_only_develop_schedule_or_nightly_develop_dispatch_can_report(workflow, key, name, label):
+    def calls(event, ref):
+        return _run_report({key: "failure"}, workflow=workflow, label=label, event=event, ref=ref)[1]
+
+    assert not calls("workflow_dispatch", "refs/heads/feature")
+    assert not calls("schedule", "refs/heads/feature")
+    assert not calls("pull_request", "refs/heads/develop")
+    assert bool(_mutations(calls("workflow_dispatch", "refs/heads/develop"))) == (workflow == "nightly-v2")
+
+
+def test_jobs_api_failure_warns_and_preserves_open_incident():
+    output, calls = _run_report({"windows": "cancelled"}, label="t3:windows", api_error=True, open_issue=42)
+    assert "::warning::" in output
+    assert [args[:2] for args in _mutations(calls)] == [["issue", "comment"]]
+
+
+def test_assignment_lookup_failure_does_not_lose_incident():
+    output, calls = _run_report({"matrix": "failure"}, label="t3:matrix", assignment_error=True)
+    assert "::warning::" in output
+    assert calls[-1][:2] == ["issue", "create"] and "--assignee" not in calls[-1]
+    output, calls = _run_report(
+        {"matrix": "failure"}, label="t3:matrix", assignment_error=True, closed=[_closed_days_ago(3, 1)]
+    )
+    assert "::warning::" in output
+    assert ["issue", "reopen", "3"] in calls
+    assert not any(call[:2] == ["issue", "create"] for call in calls)
+
+
+def test_mirror_failure_is_reported_in_both_cedardb_domains():
+    _, calls = _run_report(
+        {"mirror-cedardb": "failure", "throughput-cedardb": "success"}, label="t3:throughput-cedardb"
+    )
+    assert {call[call.index("--label") + 1] for call in _mutations(calls)} == {
+        "t3:throughput-cedardb",
+        "t3:fullspec-cedardb",
+    }

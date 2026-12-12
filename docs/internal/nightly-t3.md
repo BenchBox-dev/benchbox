@@ -268,20 +268,25 @@ keeps at most one open issue carrying that domain's `t3:<domain>` label and adds
 no other labels. The job reads each domain's result and decides as follows:
 
 1. A failed domain with an open issue comments only when the failure signature
-   differs from the signature recorded in the last bot comment. The signature is
-   the sorted names of the failed jobs for the domain, stored in the comment as a
-   hidden `t3-signature` marker. `throughput-cedardb` and `fullspec-cedardb` list
+   differs from the latest `t3-signature` marker in the issue or its comments.
+   The signature combines the failed job names with a digest of the reported
+   causes. The reporter shows the first failed cell or test summary from each
+   failed job, falling back to an error or failed step. If GitHub cannot list
+   jobs, the reporter warns and uses job results alone. `throughput-cedardb` and `fullspec-cedardb` list
    their image mirror job and their database job separately, so a mirror failure
    and a database failure carry different signatures.
 2. A failed domain with no open issue reopens the issue for that label that was
    closed most recently, if it was closed within the last 14 days, and comments
-   on it. Otherwise it creates a new issue.
+   on it. Otherwise it creates a new issue. Nightly T3, Docker integration,
+   trunk UAT and TPC-DS official qualification all use this window and assign
+   new and reopened incidents to `joeharris76`. Assignment failure warns but
+   does not prevent reporting.
 3. A passing domain closes its open issue with a link to the passing run.
 4. A domain whose job result is `cancelled` after starting execution (such as a
    `timeout-minutes` kill) opens or updates its issue with signature `timeout:<job>`.
    A queue-cancelled job (zero executed steps) with an open issue gets one comment
    per run, "no verdict (cancelled or timed out)", and never creates, reopens, or
-   closes an issue. A cancelled image mirror job also counts as no verdict for its domain.
+   closes an issue. The same distinction applies to image mirrors and helper jobs.
 5. A skipped domain (drift on a non-Monday, or an unselected domain during single-domain
    dispatch) changes nothing. For drift the report log records the `drift-gate`
    selection, so a deliberate skip (`run=false`) is distinguishable from a failed selection.

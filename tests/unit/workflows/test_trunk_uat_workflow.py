@@ -47,7 +47,6 @@ def test_report_job_guards_schedule_only_and_scopes_issue_write_permission():
     assert "needs.plan.result != 'success'" in report["if"]
     assert "needs.plan.outputs.action == 'run'" in report["if"]
     assert report["permissions"] == {"actions": "read", "contents": "read", "issues": "write"}
-    assert "timeout:${job}" in report["steps"][0]["run"]
     issue_writers = {name for name, job in jobs.items() if (job.get("permissions") or {}).get("issues")}
     assert issue_writers == {"report"}
 
