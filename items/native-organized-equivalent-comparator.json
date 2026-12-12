@@ -4,6 +4,7 @@
     "Reject empty, missing, wrong-schema/count, unsorted, stale, wrong-backend or unexpected output and killed, partial or mismatched runs. Prove with negative cases and real small native+legacy case. Never call incomparable runs faster.",
     "Capture every sample, elapsed, peak RSS including workers with documented accounting, bytes, version/digest, host/load, effective layout and failure reason. Correct #5028 claims before merge."
   ],
+  "context": "PR #5028 ed32073160: 19 tests passed, H2ODB and vector SF.01 smoke N=3, typed fixed-size float32 and matching default CPU policy. Old cross-host comparison invalid (zero legacy Parquet bytes). No performance claims. Exact preflight https://claude.ai/code/session_01XSrqkCtoGgMhS1gu1fbnUD stalled; review/CI still pending. Do not arm until resolved.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -48,6 +49,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "fae106221bbc4ae08fb905f3d251172e",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-12T16:09:09Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f3b41337627d412bba6abfb29ee6dd6b",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
