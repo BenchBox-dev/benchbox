@@ -5,7 +5,7 @@
     "Merged PR with required CI green and hosted review SHIP."
   ],
   "context": "Check both power sequence builders; generate order without unused SQL draws. Preserve seeds, variants and executed SQL. Use a preflighted BenchBox worktree. Merge to develop only with required CI and current hosted review; keep parity, budgets and historical evidence intact. Heavy work only under the lock; no cloud spend.",
-  "description": "## Problem\nbenchbox/core/tpcds/power_test.py _build_query_sequence draws a throwaway query stream without passing the scale factor, so it defaults to SF 1.0. Its SQL is discarded, but the draw still adds SF 1.0 entries to wrapped_queries, so a TPC-DS run at any other scale records bogus SF 1 query entries (seen in the SF 10 DataFusion bundle published in #4963, query 46).\n\n## Outcome\nA TPC-DS power run records only queries generated at its own scale factor.\n\n## Change\nPass the run's scale factor to the sequence draw, or build the order without generating SQL; add a test that a non-SF-1 run records no SF 1 entries.\n\n## Guardrails\n- Linked worktree after make agent-write-preflight; commits as the configured human identity; no agent attribution.\n- Existing published bundles are not rewritten; if result consumers use wrapped_queries scale entries, stop and ask the owner.",
+  "description": "## Problem\nbenchbox/core/tpcds/power_test.py _build_query_sequence draws a throwaway query stream without passing the scale factor, so it defaults to SF 1.0. Its SQL is discarded, but the draw still adds SF 1.0 entries to wrapped_queries, so a TPC-DS run at any other scale records bogus SF 1 query entries (seen in the SF 10 DataFusion bundle published in #4963, query 46).\n\n## Outcome\nA TPC-DS power run records only queries generated at its own scale factor.\n\n## Change\nPass the run's scale factor to the sequence draw, or build the order without generating SQL; add a test that a non-SF-1 run records no SF 1 entries.\n\n## Guardrails\n- Linked worktree after make agent-write-preflight; commits as the configured human identity; no agent attribution.\n- Existing published bundles are not rewritten; if result consumers use wrapped_queries scale entries, stop and ask the owner. Keep both sequence paths consistent. Use a preflighted BenchBox worktree. Merge to develop only with required CI and current hosted review; keep parity, budgets and historical evidence intact. Heavy work only under the lock; no cloud spend.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -21,6 +21,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "efc8de70f696485aab5ad51a61700cd1",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-12T13:42:37Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "437f4b1068f241898a52712c55fe4331",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
