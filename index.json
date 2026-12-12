@@ -30892,6 +30892,13 @@
       "status": "done",
       "title": "Close three local/CI parity gaps beyond WS3/WS5: Make inventory in guards-fix, brittle inventory assertion, local lane-isolation check"
     },
+    "ci-macos-binary-framing-cancellations-20261212": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Find why the macOS TPC-H binary framing job is cancelled on PR runs"
+    },
     "ci-markdown-routed-as-code-20261015": {
       "claim": null,
       "needs": [],

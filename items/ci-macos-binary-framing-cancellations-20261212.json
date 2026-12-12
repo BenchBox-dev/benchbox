@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "The cause is identified from at least three cancelled runs, with run ids and the cancelling event recorded here",
+    "Either a fix PR merged after hosted review with a following PR run showing the job completing, or an owner decision recorded with record_decision"
+  ],
+  "description": "On PRs #4998 and #4999 (2026-12-11) the 'TPC-H binary framing (macos-latest)' job ended cancelled while the Windows job passed, for example run 48815157288. It is not a required check, so merges went ahead, but a cancelled job gives no signal. Cause not investigated: candidates are the job timeout, a concurrency group cancelling it, or the runner queue.\n\nDecision gate: if the cause is a timeout, propose the cheapest fix that keeps the check meaningful (never raise a budget without the owner); if the job is redundant, link ci-delete-framing-job-when-bundled-tools-retire-20261205 and record that here.\n\nGuardrails: do not raise job timeouts or mark the job optional without an owner instruction; read-only until the cause is known.",
+  "links": [
+    ".github/workflows/ci.yml"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
+      "at": "2026-12-12T00:53:45Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "dc8227a8c1b498a223546cc903734685",
+      "session_id": "9c36365d9fa546f2a91bfb66030fe451"
+    }
+  ]
+}
