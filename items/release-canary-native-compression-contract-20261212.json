@@ -6,7 +6,7 @@
   "acceptance_met": [
     "Real native SF0.01 compressed output decodes correctly with matching manifest and cache identity, including format changes. Test NYC opt-in and no-opt-in failure. Run affected fast tests and explicit resource_heavy selection, no deselected-only proof."
   ],
-  "context": "Revised #5030 at f27526874f543194aa6793c508e70fe9d31d2755 restores the positive native compression canary rather than dropping it. 22 targeted including explicit resource_heavy passed, preflight 428 passed / 6 skipped. Waiting on hosted review and PR checks before dispatch.",
+  "context": "Revised #5030 at f27526874f543194aa6793c508e70fe9d31d2755 restores the positive native compression canary rather than dropping it. 22 targeted including explicit resource_heavy passed, preflight 428 passed / 6 skipped. Waiting on hosted review and PR checks before dispatch.\n\nAdditional review found plain-only setup_database and reuse path. b172631367 fixes both. 128 tests passed including gzip and zstd across repeated generation, identical mtimes, actual SQLite setup and native row counts for every table; ruff check and format passed. No unbounded download.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
@@ -51,6 +51,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "5cac85026dbdf1b391f90cc62a13b373",
+      "session_id": "8f9dca626e1c4431b921de6d2d62b246"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
+      "at": "2026-12-12T14:37:13Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "2973f7ff1ff4cc2bb1695e95cdf6b8d4",
       "session_id": "8f9dca626e1c4431b921de6d2d62b246"
     }
   ]
