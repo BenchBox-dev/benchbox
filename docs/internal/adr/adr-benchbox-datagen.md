@@ -848,8 +848,8 @@ every supported platform:
     manifest lists only them. CoffeeShop `order_lines` no longer pulls in the
     two dimension tables as the legacy generator did.
   - **Vector Search scale (library 0.4.3).** Owner decision 2026-12-11: a
-    Vector Search scale factor means about 1 GB of raw output at any dimension
-    count, not a vector count. The `vectors` table has
+    Vector Search scale factor targets a fixed number of vector components
+    rather than a fixed number of vectors. The `vectors` table has
     `max(1, floor(1,000,000 * 128 / dimensions * SF))` rows on both backends and
     `vector_queries` keeps its 100 rows. Output at the default 128 dimensions
     is unchanged; row counts for every other dimension differ from earlier
@@ -864,8 +864,15 @@ every supported platform:
     Linux, so that width does not meet the 5 s, 6 s and 512 MiB rows. At 1,536
     dimensions the owner keeps the documented exception at the new numbers:
     SF 1 Parquet peak RSS 644 MiB on macOS and 571 MiB on Linux against
-    512 MiB, delimited 4.95 s on macOS and 7.97 s on Linux (5 s row), with SF
-    10 not measured.
+    512 MiB, delimited 4.95 s on macOS and 7.97 s on Linux (5 s row). Hosted
+    Linux SF 10 also missed the delimited wall-time row (median 78.35 s
+    against 50 s); Parquet met both SF 10 rows. The total footprint is not
+    constant: each row adds an ID, category and document ID, and narrow
+    vectors have many more rows. Hosted Linux N=3 also missed the wall-time
+    rows at dimensions 1, 2 and 7 in both formats at SF 1 and SF 10, and at
+    128 dimensions in delimited at both scales. For example, at one dimension
+    SF 1 delimited was 4.96 GB and 18.53 s. No matching narrow-width legacy
+    measurements were collected; these rows are not certified.
 
 ## Consequences
 
