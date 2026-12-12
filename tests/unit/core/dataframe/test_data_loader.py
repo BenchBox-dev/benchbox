@@ -1547,7 +1547,8 @@ class TestStreamingConversionMatchesEager:
             for i in range(self.ROWS):
                 key = "" if i == 3 else str(i)
                 marker = "__NULL__" if i % 4 == 0 else f"s{i}"
-                lines.append(f"{key}|{marker}|{i % 24:02d}:30:00|tag{i}|{i * 1.5}|")
+                tag = "__NULL__" if i == 1 else f"tag{i}"
+                lines.append(f"{key}|{marker}|{i % 24:02d}:30:00|{tag}|{i * 1.5}|")
             source.write_text("\n".join(lines) + "\n", encoding="utf-8")
         target = tmp_path / f"{name}.parquet"
         status, rows = FormatConverter.convert_csv_to_parquet(
@@ -1591,6 +1592,15 @@ class TestStreamingConversionMatchesEager:
         assert rows[0]["s"] is None and rows[1]["s"] == "s1"
         assert rows[1]["t"] == "01:30:00"
         assert set(rows[0]) == {"k", "s", "t", "tag", "x"}
+        assert rows[1]["tag"] is None and rows[2]["tag"] == "tag2" and rows[9]["tag"] == "tag9"
+
+    def test_dictionary_column_with_marker_stays_dictionary_encoded(self, tmp_path):
+        import pyarrow as pa
+
+        streamed, _ = self._convert(
+            tmp_path, "streamed", DataFrameWriteConfiguration(row_group_size=self.ROW_GROUP_SIZE)
+        )
+        assert pa.types.is_dictionary(streamed.schema_arrow.field("tag").type)
 
     def test_default_row_group_size_applies_without_write_config(self, tmp_path):
         streamed, _ = self._convert(tmp_path, "streamed", None)
