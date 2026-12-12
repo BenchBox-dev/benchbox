@@ -48226,7 +48226,7 @@
         "tpcds-power-test-throwaway-stream-default-scale"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Route all dynamic query generation through verified Rust draws"
     },
     "native-queue-local-landing": {

@@ -3,6 +3,7 @@
     "For every inventory row exercise actual public caller with Python draw and C tools absent. Verify against frozen fixture, including TSBS overrides, seeds and historical replay. Keep static templates, dialect translation, licenses and accurate version evidence.",
     "Official, qualification and DataFrame paths agree. Reject unsupported requests explicitly. Confirm released wheel pin and independent TPC-DI verification."
   ],
+  "blocked_reason": "Require reviewed published Rust dynamic-query-draws version and inventory; then lift cross-store hold.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -30,6 +31,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "b6c0e82499ba4227a955e9996f2b62cc",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-12T13:42:24Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f8fea78c3e68446db8c592c7e1456421",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
