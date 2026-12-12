@@ -19496,7 +19496,7 @@
         }
       },
       "integration_branch": "feat/tpcdi-platforms-1",
-      "integration_head": "d45ceda766c281aa31d654c99d7b01884ef503ac",
+      "integration_head": "25a7a0dd25e3007a420c35f75a7c652a5cc751b5",
       "integration_log": [
         {
           "at": "2026-12-05T19:29:26Z",
@@ -21526,6 +21526,25 @@
           "op_id": "ec2d604dfcba403e904b3d1902ba30ec",
           "previous_head": "11ebe500aa92b69e46af8aee8a8fea4c3ea108d3",
           "seq": 13
+        },
+        {
+          "at": "2026-12-12T05:52:00Z",
+          "changed_files": [
+            "benchbox/core/results/corpus_rule_data.json",
+            "benchbox/platforms/datafusion_tpcdi.py",
+            "benchbox/sql_compat/rules/query_adapter/clickhouse_local_tpcdi_rewrites.py",
+            "tests/unit/core/tpcdi/test_platform_seam.py",
+            "tests/unit/platforms/test_datafusion_tpcdi.py"
+          ],
+          "head": "25a7a0dd25e3007a420c35f75a7c652a5cc751b5",
+          "kind": "fix",
+          "op_id": "6b70df278e2c456bab032c7364d71ab1",
+          "previous_head": "d45ceda766c281aa31d654c99d7b01884ef503ac",
+          "requires_acceptance": [
+            "tpcdi-19-platform-datafusion-20261120",
+            "tpcdi-20-platform-clickhouse-local-20261120"
+          ],
+          "seq": 14
         }
       ],
       "integration_worktree": "/Users/joe/Developer/worktrees/BenchBox.wt-tpcdi-platforms-1",
