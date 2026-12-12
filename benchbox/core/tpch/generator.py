@@ -28,6 +28,7 @@ from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, resolve_bound_ba
 from benchbox.utils.datagen_manifest import (
     MANIFEST_FILENAME,
     DataGenerationManifest,
+    compute_entry_size,
     get_table_files,
     load_manifest,
     require_manifest_files,
@@ -114,6 +115,8 @@ def _stage_distributions(source: Path, work_dir: Path) -> None:
 
 
 class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin, VerbosityMixin):
+    _legacy_organized_formats = frozenset({"parquet", "delta", "iceberg"})
+
     def __init__(
         self,
         scale_factor: float = 1.0,
@@ -679,7 +682,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             or (
                 self._data_organization_config is not None
                 and self._data_organization_config.has_sorting
-                and self._data_organization_config.output_format == "parquet"
+                and self._data_organization_config.output_format in self._legacy_organized_formats
             )
             or (existing_manifest is not None and existing_manifest.get("data_organization"))
         ) and (existing_manifest is None or not self.manifest_matches_datagen_identity(existing_manifest)):
@@ -1199,6 +1202,8 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
         if not table_paths:
             return
 
+        config = self._data_organization_config
+        output_format = config.output_format if config is not None else "parquet"
         manifest = DataGenerationManifest(
             output_dir=output_dir,
             benchmark="tpch",
@@ -1208,7 +1213,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             seed=getattr(self, "seed", None),
             extra_metadata={
                 "row_counts_source": _MEASURED_ROW_COUNTS_SOURCE,
-                **self._legacy_parquet_layout_metadata("tpch", table_paths),
+                **self._legacy_layout_metadata("tpch", table_paths, output_format=output_format),
             },
             stamp=stamp,
         )
@@ -1229,6 +1234,16 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
                 continue
 
             first_file_path = file_path_or_paths
+            if first_file_path.is_dir() and output_format in {"delta", "iceberg"}:
+                manifest.add_entry(
+                    table,
+                    first_file_path,
+                    row_count=self._lake_table_row_count(first_file_path, output_format),
+                    size_bytes=compute_entry_size(first_file_path),
+                    format=output_format,
+                )
+                continue
+
             filename = first_file_path.name
             is_sharded = False
             pattern = ""
@@ -1284,6 +1299,22 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
 
         require_manifest_files(manifest.file_counts()[1], label="TPC-H", output_dir=output_dir)
         manifest.write()
+
+    @staticmethod
+    def _lake_table_row_count(path: Path, output_format: str) -> int:
+        if output_format == "delta":
+            from deltalake import DeltaTable
+
+            return DeltaTable(str(path)).to_pyarrow_dataset().count_rows()
+
+        from pyiceberg.table import StaticTable
+
+        from benchbox.utils.iceberg_layout import resolve_iceberg_metadata_file
+
+        metadata = resolve_iceberg_metadata_file(path)
+        if metadata is None:
+            raise FileNotFoundError(f"No Iceberg metadata in {path}")
+        return StaticTable.from_metadata(str(metadata)).scan().count()
 
     def _manifest_row_count(self, file_path: Path, fallback: int) -> int:
         file_path = Path(file_path)

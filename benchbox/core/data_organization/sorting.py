@@ -13,6 +13,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.csv as csv
 import pyarrow.parquet as pq
+from pyarrow.parquet import ParquetFile
 
 from benchbox.core.data_organization.clustering import HilbertClusterer, ZOrderClusterer
 from benchbox.core.data_organization.config import (
@@ -78,7 +79,7 @@ class SortedParquetWriter:
         return self._write_table(table_name, arrow_table, output_dir)
 
     def write_sorted_from_parquet(self, table_name: str, source: Path, output_dir: Path) -> Path:
-        with pq.ParquetFile(source) as parquet:
+        with ParquetFile(source) as parquet:
             return self._write_from_parquet(table_name, source, parquet, output_dir)
 
     def _write_from_parquet(self, table_name: str, source: Path, parquet: pq.ParquetFile, output_dir: Path) -> Path:
@@ -295,7 +296,7 @@ class SortedParquetWriter:
     @classmethod
     def _measure_binary_widths(cls, source: Path, parquet: pq.ParquetFile, offsets: dict[str, int]) -> dict[str, int]:
         maxima = dict.fromkeys(offsets, 0)
-        with pq.ParquetFile(source, read_dictionary=list(offsets)) as reader:
+        with ParquetFile(source, read_dictionary=list(offsets)) as reader:
             for index in range(parquet.metadata.num_row_groups):
                 group = parquet.metadata.row_group(index)
                 cls._check_in_memory_limit(

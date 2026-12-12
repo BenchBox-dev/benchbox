@@ -168,27 +168,25 @@ def test_wide_vectors_bound_decoded_source_batches(tmp_path: Path, monkeypatch: 
 
 def test_scatter_reads_payload_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     scans = 0
-    original = SortedParquetWriter._positioned_batches
 
-    def observe(*args):
-        nonlocal scans
-        scans += 1
-        yield from original(*args)
+    class CountingParquetFile(pq.ParquetFile):
+        def iter_batches(self, batch_size=65_536, row_groups=None, columns=None, **kwargs):
+            nonlocal scans
+            if columns is None or "label" in columns:
+                scans += 1
+            yield from super().iter_batches(batch_size, row_groups, columns, **kwargs)
 
-    reader_scans = 0
-
-    class SinglePassParquetFile(pq.ParquetFile):
-        def iter_batches(self, *args, **kwargs):
-            nonlocal reader_scans
-            reader_scans += 1
-            yield from super().iter_batches(*args, **kwargs)
+        def read(self, columns=None, **kwargs):
+            nonlocal scans
+            if columns is None or "label" in columns:
+                scans += 1
+            return super().read(columns, **kwargs)
 
     source = _source(tmp_path)
-    monkeypatch.setattr(SortedParquetWriter, "_positioned_batches", staticmethod(observe))
-    monkeypatch.setattr(pq, "ParquetFile", SinglePassParquetFile)
+    monkeypatch.setattr(sorting, "ParquetFile", CountingParquetFile)
     config = DataOrganizationConfig(sort_columns=[SortColumn("x")], row_group_size=2)
     output = SortedParquetWriter(config).write_sorted_from_parquet("t", source, tmp_path / "out")
-    assert scans == reader_scans == 1
+    assert scans == 1
     assert pq.read_table(output).equals(pq.read_table(source).sort_by([("x", "ascending")]))
 
 

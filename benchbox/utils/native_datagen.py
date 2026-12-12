@@ -198,6 +198,7 @@ class DatagenBackendBinding:
 
 
 class NativeDatagenMixin(DatagenBackendBinding):
+    _legacy_organized_formats = frozenset({"parquet"})
     native_options_in_identity = False
     native_organized_parquet_source = False
 
@@ -246,10 +247,14 @@ class NativeDatagenMixin(DatagenBackendBinding):
 
     def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
         layout = self._native_layout(manifest.get("tables", {}))
-        expected_layout = layout if self.uses_native_datagen or (layout and layout["format"] == "parquet") else None
+        expected_layout = (
+            layout
+            if self.uses_native_datagen or (layout and layout["format"] in self._legacy_organized_formats)
+            else None
+        )
         if manifest.get("data_organization") != expected_layout:
             return False
-        if self.uses_native_datagen or expected_layout is None:
+        if self.uses_native_datagen or expected_layout is None or expected_layout["format"] != "parquet":
             return True
         return manifest.get("version") == 2 and all(
             (entries := get_table_files(manifest, table, "parquet"))
@@ -257,20 +262,19 @@ class NativeDatagenMixin(DatagenBackendBinding):
             for table in expected_layout["tables"]
         )
 
-    def _legacy_parquet_layout_metadata(
-        self, benchmark: str, table_paths: Mapping[str, Path | list[Path]]
+    def _legacy_layout_metadata(
+        self, benchmark: str, table_paths: Mapping[str, Path | list[Path]], *, output_format: str = "parquet"
     ) -> dict[str, Any]:
-        parquet_tables = (
+        def matches(path: Path) -> bool:
+            return path.suffix == ".parquet" if output_format == "parquet" else path.is_dir()
+
+        organized_tables = (
             table
             for table, paths in table_paths.items()
-            if (
-                paths.suffix == ".parquet"
-                if isinstance(paths, Path)
-                else bool(paths) and all(path.suffix == ".parquet" for path in paths)
-            )
+            if (matches(paths) if isinstance(paths, Path) else bool(paths) and all(matches(path) for path in paths))
         )
-        layout = self._native_layout(parquet_tables)
-        if layout is None or layout["format"] != "parquet":
+        layout = self._native_layout(organized_tables)
+        if layout is None or layout["format"] != output_format:
             return {}
         configuration = {"data_organization": layout}
         return {

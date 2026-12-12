@@ -1494,6 +1494,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
     def _resolve_aggregate_source_path(
         self, source_table: str, adapter: Any, output_dir: Path, spark: Any
     ) -> Path | list[Path]:
+        from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, read_source_manifest
         from benchbox.utils.scale_factor import format_scale_factor
 
         scale = self.scale_factor
@@ -1510,11 +1511,16 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             )
         )
         for root in candidate_roots:
-            paths = self._find_aggregate_parquet_sources(source_table, root, scale)
-            if paths:
-                return paths[0] if len(paths) == 1 else paths
-
-            tbl_files = self._find_aggregate_tbl_sources(source_table, [root])
+            manifest = read_source_manifest(root)
+            if manifest or (root / MANIFEST_FILENAME).exists():
+                if manifest.get("benchmark") != "tpch" or manifest.get("scale_factor") != scale:
+                    continue
+                paths = self._find_aggregate_manifest_sources(source_table, root, manifest, "parquet")
+                if paths:
+                    return paths[0] if len(paths) == 1 else paths
+                tbl_files = self._find_aggregate_manifest_sources(source_table, root, manifest, "tbl")
+            else:
+                tbl_files = self._find_aggregate_tbl_sources(source_table, [root])
             if tbl_files:
                 cache_dir = output_dir / "_aggregate_state_sources" / source_table
                 return self._convert_aggregate_tbl_sources(source_table, tbl_files, cache_dir)
@@ -1525,17 +1531,18 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         )
 
     @staticmethod
-    def _find_aggregate_parquet_sources(source_table: str, root: Path, scale: float) -> list[Path]:
-        from benchbox.utils.datagen_manifest import read_source_manifest
+    def _find_aggregate_manifest_sources(
+        source_table: str, root: Path, manifest: dict[str, Any], source_format: str
+    ) -> list[Path]:
+        import pyarrow.parquet as pq
 
-        manifest = read_source_manifest(root)
-        if manifest.get("benchmark") != "tpch" or manifest.get("scale_factor") != scale:
-            return []
+        from benchbox.utils.file_format import detect_data_format
+
         tables = manifest.get("tables")
         table = tables.get(source_table) if isinstance(tables, dict) else None
         if isinstance(table, dict):
             formats = table.get("formats")
-            entries = formats.get("parquet") if isinstance(formats, dict) else None
+            entries = formats.get(source_format) if isinstance(formats, dict) else None
         else:
             entries = table
         if not isinstance(entries, list):
@@ -1548,7 +1555,10 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             if not isinstance(raw_path, str) or not raw_path or "\x00" in raw_path:
                 return []
             path = Path(raw_path)
-            if path.is_absolute() or ".." in path.parts or path.suffix != ".parquet":
+            matches_format = (
+                path.suffix == ".parquet" if source_format == "parquet" else detect_data_format(path) == "tbl"
+            )
+            if path.is_absolute() or ".." in path.parts or not matches_format:
                 return []
             try:
                 resolved = (resolved_root / path).resolve(strict=True)
@@ -1556,10 +1566,20 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
                 return []
             if (
                 not resolved.is_relative_to(resolved_root)
-                or re.search(r"[*?{}\[\]\\]", str(resolved))
+                or re.search(r"[*?{}\[\]\\]", resolved.as_posix())
                 or not resolved.is_file()
                 or resolved in paths
             ):
+                return []
+            try:
+                size_bytes = entry.get("size_bytes")
+                if type(size_bytes) is not int or resolved.stat().st_size != size_bytes:
+                    return []
+                if source_format == "parquet":
+                    row_count = entry.get("row_count")
+                    if type(row_count) is not int or pq.read_metadata(resolved).num_rows != row_count:
+                        return []
+            except (OSError, ValueError):
                 return []
             paths[resolved] = None
         return list(paths)

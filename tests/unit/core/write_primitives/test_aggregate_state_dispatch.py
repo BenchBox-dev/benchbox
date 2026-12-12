@@ -255,13 +255,17 @@ def test_dispatch_skipped_on_spark_version_for_topk(
     assert manager.last_merge_path is None
 
 
-def _write_lineitem_manifest(root: Path, paths: list[str], scale: float) -> None:
+def _write_lineitem_manifest(root: Path, paths: list[str], scale: float, source_format: str = "parquet") -> None:
+    entries = [
+        {"path": path, "size_bytes": (root / path).stat().st_size if (root / path).is_file() else 0, "row_count": 1}
+        for path in paths
+    ]
     (root / "_datagen_manifest.json").write_text(
         json.dumps(
             {
                 "benchmark": "tpch",
                 "scale_factor": scale,
-                "tables": {"lineitem": {"formats": {"parquet": [{"path": path} for path in paths]}}},
+                "tables": {"lineitem": {"formats": {source_format: entries}}},
             }
         ),
         encoding="utf-8",
@@ -279,7 +283,11 @@ def test_parquet_discovery_rejects_the_entire_set_if_a_shard_path_is_invalid(
     pq.write_table(pa.table({"l_orderkey": [1]}), external)
     pq.write_table(pa.table({"l_orderkey": [2]}), root / "good.parquet")
     pq.write_table(pa.table({"l_orderkey": [3]}), root / "literal[1].parquet")
-    (root / "link.parquet").symlink_to(external)
+    if invalid_path == "symlink":
+        try:
+            (root / "link.parquet").symlink_to(external)
+        except OSError:
+            pytest.skip("Symbolic links unavailable")
     paths = {
         "absolute": str(external),
         "parent": "../other.parquet",
@@ -294,8 +302,44 @@ def test_parquet_discovery_rejects_the_entire_set_if_a_shard_path_is_invalid(
         wp_benchmark._resolve_aggregate_source_path("lineitem", None, root, None)
 
 
-def test_source_discovery_uses_local_tbl_before_fallback_parquet(
-    wp_benchmark: WritePrimitivesBenchmark, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("change", ["size", "row_count", "corrupt_footer"])
+def test_parquet_discovery_rejects_the_entire_set_if_a_shard_changes(
+    wp_benchmark: WritePrimitivesBenchmark, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, change: str
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    root = tmp_path / "run"
+    root.mkdir()
+    changed = root / "changed.parquet"
+    pq.write_table(pa.table({"l_orderkey": [1]}), root / "good.parquet")
+    pq.write_table(pa.table({"l_orderkey": [2]}), changed)
+    if change == "row_count":
+        pq.write_table(pa.table({"l_orderkey": pa.array([], type=pa.int64())}), changed)
+    elif change == "corrupt_footer":
+        changed.write_bytes(b"not parquet")
+    _write_lineitem_manifest(root, ["good.parquet", changed.name], wp_benchmark.scale_factor)
+    if change == "size":
+        pq.write_table(pa.table({"l_orderkey": [2], "extra": ["replacement"]}), changed)
+
+    with pytest.raises(RuntimeError, match="Could not locate lineitem"):
+        wp_benchmark._resolve_aggregate_source_path("lineitem", None, root, None)
+
+
+@pytest.mark.parametrize(
+    ("manifest_scale_offset", "missing_shard", "expected_key"),
+    [
+        (None, False, 1),
+        (0, False, 7),
+        (1, False, 99),
+        (0, True, 99),
+    ],
+)
+def test_source_discovery_respects_local_tbl_manifest(
+    wp_benchmark: WritePrimitivesBenchmark,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    manifest_scale_offset: int | None,
+    missing_shard: bool,
+    expected_key: int,
 ) -> None:
     from benchbox.utils.scale_factor import format_scale_factor
 
@@ -308,17 +352,30 @@ def test_source_discovery_uses_local_tbl_before_fallback_parquet(
     run = tmp_path / "run"
     run.mkdir()
     tbl = run / "lineitem.tbl"
-    tbl.write_text("1|2|3|4|5|6|0.01|0.02|N|O|1996-01-01|1996-01-02|1996-01-03|NONE|AIR|c|\n", encoding="utf-8")
+    row = "1|2|3|4|5|6|0.01|0.02|N|O|1996-01-01|1996-01-02|1996-01-03|NONE|AIR|c|\n"
+    tbl.write_text(row, encoding="utf-8")
+    if manifest_scale_offset is not None:
+        listed = run / "listed.tbl"
+        listed.write_text(row.replace("1|", "7|", 1), encoding="utf-8")
+        paths = [listed.name, "missing.tbl"] if missing_shard else [listed.name]
+        _write_lineitem_manifest(run, paths, scale + manifest_scale_offset, "tbl")
 
     resolved = wp_benchmark._resolve_aggregate_source_path("lineitem", None, run, None)
 
     assert isinstance(resolved, Path)
-    assert pq.read_table(resolved).column("l_orderkey").to_pylist() == [1]
+    assert pq.read_table(resolved).column("l_orderkey").to_pylist() == [expected_key]
 
-    _write_lineitem_manifest(fallback, ["lineitem.parquet"], scale + 1)
-    tbl.unlink()
+
+@pytest.mark.parametrize("manifest", ["{}", "{", '{"benchmark":"tpcds","scale_factor":1}'])
+def test_unusable_manifest_disqualifies_local_globs(
+    wp_benchmark: WritePrimitivesBenchmark, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, manifest: str
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "lineitem.tbl").write_text("not a fixture\n", encoding="utf-8")
+    (tmp_path / "_datagen_manifest.json").write_text(manifest, encoding="utf-8")
+
     with pytest.raises(RuntimeError, match="Could not locate lineitem"):
-        wp_benchmark._resolve_aggregate_source_path("lineitem", None, run, None)
+        wp_benchmark._resolve_aggregate_source_path("lineitem", None, tmp_path, None)
 
 
 def test_multipart_discovery_ignores_partial_cache_and_reads_exact_manifest_shards(
@@ -331,7 +388,7 @@ def test_multipart_discovery_ignores_partial_cache_and_reads_exact_manifest_shar
     _write_lineitem_manifest(tmp_path, [str(path.relative_to(tmp_path)) for path in paths], wp_benchmark.scale_factor)
     stale_cache = tmp_path / "_aggregate_state_sources" / "lineitem"
     stale_cache.mkdir(parents=True)
-    (stale_cache / "0.parquet").symlink_to(paths[0])
+    (stale_cache / "0.parquet").write_bytes(paths[0].read_bytes())
 
     resolved = wp_benchmark._resolve_aggregate_source_path("lineitem", None, tmp_path, None)
 
