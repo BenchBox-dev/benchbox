@@ -34,10 +34,7 @@ PR_FILES_LIMIT = 3000
 GH_ATTEMPTS = 3
 GH_RETRY_SECONDS = 20
 CI_READ_WORKERS = 4
-RUN_FIELDS = (
-    ".workflow_runs[] | {id, head_sha, created_at, display_title, run_attempt, head_branch, "
-    "source: .head_repository.full_name, prs: [.pull_requests[].number]}"
-)
+RUN_FIELDS = ".workflow_runs[] | {id, head_sha, created_at, display_title, run_attempt, prs: [.pull_requests[].number]}"
 
 Delay = tuple[date, float | None | Literal["not_collected"]]
 
@@ -85,8 +82,8 @@ def week_start(day: date) -> date:
 
 
 def touches_data(pr: dict[str, Any]) -> bool:
-    if "merged_data_change" in pr:
-        return pr["merged_data_change"]
+    if "data_tree_changed" in pr:
+        return pr["data_tree_changed"]
     return any(
         path.startswith(DATA_PATH_PREFIX)
         for item in pr["files"]
@@ -132,21 +129,30 @@ def results_data_signal(size_bytes: int) -> Signal:
     )
 
 
-def required_ci_seconds(run: dict[str, Any], jobs: list[dict[str, Any]], merged_at: datetime) -> float | None:
-    completed = {
-        job["name"]: parse_time(job["completed_at"])
-        for job in jobs
-        if job["name"] in UNITS
-        and job["head_sha"] == run["head_sha"]
-        and job["conclusion"] == "success"
-        and job["completed_at"]
-    }
-    if len(completed) != len(UNITS):
-        return None
+def _required_completion(repo: str, run: dict[str, Any], merged_at: datetime) -> datetime | None:
+    completed: dict[str, datetime] = {}
     created_at = parse_time(run["created_at"])
-    if min(completed.values()) < created_at or max(completed.values()) > merged_at:
-        return None
-    return (max(completed.values()) - created_at).total_seconds()
+    for attempt in range(1, run["run_attempt"] + 1):
+        jobs = gh_lines(
+            "api",
+            "--paginate",
+            f"repos/{repo}/actions/runs/{run['id']}/attempts/{attempt}/jobs?per_page=100",
+            "--jq",
+            ".jobs[] | {name, head_sha, conclusion, completed_at}",
+        )
+        for job in jobs:
+            name = job["name"]
+            if name not in UNITS:
+                continue
+            completed.pop(name, None)
+            if job["head_sha"] != run["head_sha"] or job["conclusion"] != "success" or not job["completed_at"]:
+                continue
+            end = parse_time(job["completed_at"])
+            if created_at <= end <= merged_at:
+                completed[name] = end
+        if len(completed) == len(UNITS):
+            return max(completed.values())
+    return None
 
 
 def ci_runs(repo: str, query: str) -> list[dict[str, Any]]:
@@ -170,30 +176,17 @@ def initial_ci_seconds(
         if run["head_sha"] == head
         and run["display_title"] != TEXT_EDIT_RUN_NAME
         and opened <= parse_time(run["created_at"]) <= merged_at
-        and _matches_pr(run, pr)
+        and run["prs"] == [pr["number"]]
     )
-    initial = min(matching, key=lambda run: (parse_time(run["created_at"]), run["id"]), default=None)
-    if initial is None:
-        return None
-    for attempt in range(1, initial["run_attempt"] + 1):
-        jobs = gh_lines(
-            "api",
-            "--paginate",
-            f"repos/{repo}/actions/runs/{initial['id']}/attempts/{attempt}/jobs?per_page=100",
-            "--jq",
-            ".jobs[] | {name, head_sha, conclusion, completed_at}",
-        )
-        seconds = required_ci_seconds(initial, jobs, merged_at)
-        if seconds is not None:
-            return seconds
-    return None
-
-
-def _matches_pr(run: dict[str, Any], pr: dict[str, Any]) -> bool:
-    if run["prs"]:
-        return run["prs"] == [pr["number"]]
-    source = (pr.get("headRepository") or {}).get("nameWithOwner")
-    return bool(source and run["source"] == source and run["head_branch"] == pr["headRefName"])
+    ordered = sorted(matching, key=lambda run: (run["created_at"], run["id"]))
+    earliest = None
+    for run in ordered:
+        if earliest is not None and parse_time(run["created_at"]) >= earliest:
+            break
+        completion = _required_completion(repo, run, merged_at)
+        if completion is not None and (earliest is None or completion < earliest):
+            earliest = completion
+    return (earliest - parse_time(ordered[0]["created_at"])).total_seconds() if earliest is not None else None
 
 
 def delay_group(data_merges: dict[date, int], week: date) -> str | None:
@@ -414,10 +407,11 @@ def _complete_file_evidence(repo: str, pr: dict[str, Any]) -> None:
     count = pr["changedFiles"]
     if len(pr["files"]) == count and not any(f["changeType"] == "RENAMED" for f in pr["files"]):
         return
-    if count > PR_FILES_LIMIT and pr.get("mergeCommit"):
-        sha = pr["mergeCommit"]["oid"]
-        parent = gh_json("api", f"repos/{repo}/git/commits/{sha}")["parents"][0]["sha"]
-        pr["merged_data_change"] = _data_tree(repo, parent) != _data_tree(repo, sha)
+    if count > PR_FILES_LIMIT:
+        head = pr["headRefOid"]
+        comparison = gh_json("api", f"repos/{repo}/compare/{pr['baseRefOid']}...{head}?per_page=1")
+        base = comparison["merge_base_commit"]["sha"]
+        pr["data_tree_changed"] = _data_tree(repo, base) != _data_tree(repo, head)
         return
     pr["files"] = gh_lines(
         "api",
@@ -431,7 +425,7 @@ def _complete_file_evidence(repo: str, pr: dict[str, Any]) -> None:
 
 
 def list_prs(repo: str, qualifier: str, start: date, end: date) -> list[dict[str, Any]]:
-    fields = "number,createdAt,mergedAt,isCrossRepository,files,changedFiles,headRefOid,headRefName,headRepository,mergeCommit"
+    fields = "number,createdAt,mergedAt,isCrossRepository,files,changedFiles,headRefOid,baseRefOid"
     prs: list[dict[str, Any]] = []
     for window in day_slices(start, end, 1):
         found = gh_json(

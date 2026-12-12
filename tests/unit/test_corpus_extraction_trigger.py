@@ -66,7 +66,7 @@ def test_tree_size_sums_regular_files(tmp_path: Path) -> None:
 def test_initial_ci_uses_required_jobs_on_exact_head(core_result: str, monkeypatch: pytest.MonkeyPatch) -> None:
     runs = [
         {"head_sha": "old", "created_at": "2026-11-01T10:00:00Z", "id": 0, "display_title": "CI"},
-        {"head_sha": "head", "created_at": "2026-11-02T11:00:00Z", "id": 2, "display_title": "CI"},
+        {"head_sha": "head", "created_at": "2026-11-02T11:00:00Z", "id": 2, "display_title": "CI", "run_attempt": 1},
         {"head_sha": "head", "created_at": "2026-11-02T10:00:00Z", "id": 1, "display_title": "CI", "run_attempt": 2},
         {"head_sha": "head", "created_at": "2026-11-02T09:00:00Z", "id": 3, "display_title": "CI (text edit)"},
     ]
@@ -76,6 +76,7 @@ def test_initial_ci_uses_required_jobs_on_exact_head(core_result: str, monkeypat
         [
             {**runs[2], "id": 4, "created_at": "2026-11-02T09:30:00Z", "prs": [8]},
             {**runs[2], "id": 5, "created_at": "2026-11-02T08:30:00Z"},
+            {**runs[2], "id": 6, "created_at": "2026-11-02T09:05:00Z", "prs": []},
         ]
     )
     jobs = [
@@ -89,6 +90,8 @@ def test_initial_ci_uses_required_jobs_on_exact_head(core_result: str, monkeypat
         for name in trigger.UNITS
         if name != "core"
     ]
+    if core_result == "split":
+        jobs.append({**jobs[0], "name": "core", "conclusion": "failure"})
     if core_result == "retried":
         jobs.extend([{**job, "run_attempt": 2} for job in jobs])
     if core_result != "missing":
@@ -108,6 +111,8 @@ def test_initial_ci_uses_required_jobs_on_exact_head(core_result: str, monkeypat
     def lines(*args: str) -> list[dict[str, object]]:
         if "head_sha=head" in args[2]:
             return runs
+        if "/runs/2/" in args[2]:
+            return []
         assert args[2] in {
             "repos/o/r/actions/runs/1/attempts/1/jobs?per_page=100",
             "repos/o/r/actions/runs/1/attempts/2/jobs?per_page=100",
@@ -117,8 +122,24 @@ def test_initial_ci_uses_required_jobs_on_exact_head(core_result: str, monkeypat
 
     monkeypatch.setattr(trigger, "gh_lines", lines)
     merged_at = datetime(2026, 11, 3, 12, tzinfo=timezone.utc)
-    expected = 1200 if core_result in {"success", "retried"} else None
+    expected = 1200 if core_result in {"success", "retried", "split"} else None
     assert trigger.initial_ci_seconds("o/r", PR, merged_at) == expected
+
+
+def test_replacement_run_preserves_initial_start_without_combining_run_ids(monkeypatch: pytest.MonkeyPatch) -> None:
+    run = {"head_sha": "head", "run_attempt": 1, "display_title": "CI", "prs": [7]}
+    runs = [{**run, "id": i, "created_at": f"2026-11-02T10:0{i}:00Z"} for i in range(3)]
+
+    def jobs(*args: str) -> list[dict[str, str]]:
+        run_id = int(args[2].split("/runs/")[1].split("/")[0])
+        names = [trigger.UNITS[:1], trigger.UNITS[1:], trigger.UNITS][run_id]
+        return [
+            {"name": name, "head_sha": "head", "conclusion": "success", "completed_at": f"2026-11-02T10:1{run_id}:00Z"}
+            for name in names
+        ]
+
+    monkeypatch.setattr(trigger, "gh_lines", jobs)
+    assert trigger.initial_ci_seconds("o/r", PR, datetime(2026, 11, 3, tzinfo=timezone.utc), runs) == 720
 
 
 def test_initial_ci_without_matching_run_is_missing(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -315,13 +336,15 @@ def test_file_search_counts_data_outside_the_first_projection(renamed: bool, mon
 
 
 @pytest.mark.parametrize("changed", [True, False])
-def test_large_squash_merge_uses_the_corpus_subtree(changed: bool, monkeypatch: pytest.MonkeyPatch) -> None:
-    pr = {**PR, "files": CODE_FILE, "changedFiles": 3807, "mergeCommit": {"oid": "merged"}}
+def test_large_pr_uses_its_own_diff_even_if_squash_dropped_the_data(
+    changed: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pr = {**PR, "files": CODE_FILE, "changedFiles": 3807, "baseRefOid": "target", "mergeCommit": {"oid": "merged"}}
 
     def fetch(_command: str, path: str) -> dict[str, object]:
-        if path.endswith("/commits/merged"):
-            return {"parents": [{"sha": "parent"}]}
-        digest = "new" if changed and path.endswith("/trees/merged") else "old"
+        if path.endswith("/compare/target...head?per_page=1"):
+            return {"merge_base_commit": {"sha": "common"}}
+        digest = "new" if changed and path.endswith("/trees/head") else "old"
         return {"truncated": False, "tree": [{"path": "results-data", "sha": digest}]}
 
     monkeypatch.setattr(trigger, "gh_json", fetch)
