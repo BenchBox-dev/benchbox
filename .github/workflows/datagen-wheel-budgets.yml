@@ -24,8 +24,25 @@ on:
         options:
           - "0.1.0"
           - "0.3.0"
+          - "0.4.1"
         required: false
         default: "0.1.0"
+      organized:
+        description: "Benchmarks to measure sorted Parquet for"
+        type: string
+        default: ""
+      organized_backend:
+        description: "native or legacy"
+        type: string
+        default: "native"
+      organized_scales:
+        description: "scales"
+        type: string
+        default: "1"
+      organized_timeout:
+        description: "per-run timeout seconds"
+        type: string
+        default: "7200"
       option_groups:
         description: "Space-separated option groups to measure on the released wheel: nyctaxi flightdata tpch_skew vector_search tsbs_devops"
         type: string
@@ -36,7 +53,7 @@ on:
       - .github/workflows/datagen-wheel-budgets.yml
 
 concurrency:
-  group: datagen-wheel-budgets-${{ github.ref }}
+  group: datagen-wheel-budgets-${{ github.ref }}-${{ github.run_id }}
   cancel-in-progress: true
 
 permissions:
@@ -45,7 +62,7 @@ permissions:
 env:
   LIBRARY_VERSION: ${{ inputs.library_version || '0.1.0' }}
   LIBRARY_TAG_COMMIT: ${{ inputs.library_version == '0.3.0' && '9299dc33874c1986b4db19ca329942337e087b3d' || '12f681bec0aa4b248001804d84bf0b1ad908eda3' }}
-  WHEEL_SHA256: ${{ inputs.library_version == '0.3.0' && '056c02bf52e1fbf691d2480857778e7cd33e3449c6232da4b46830e14f67ac54' || 'bd2dc129491d86f9388916462cc9765674ad38cfe1467bb33d8c5fb37feb9ff8' }}
+  WHEEL_SHA256: ${{ inputs.library_version == '0.4.1' && 'e4b42b5ab396708b62e4f689a714fc26e0aaa878e76ba11636c02de0f47ac5fe' || inputs.library_version == '0.3.0' && '056c02bf52e1fbf691d2480857778e7cd33e3449c6232da4b46830e14f67ac54' || 'bd2dc129491d86f9388916462cc9765674ad38cfe1467bb33d8c5fb37feb9ff8' }}
   HOST_CLASS: github-hosted ubuntu-latest x86_64
 
 defaults:
@@ -232,6 +249,40 @@ jobs:
           name: datagen-wheel-options-${{ matrix.group }}-${{ github.run_id }}
           path: out/
           retention-days: 90
+
+  organized:
+    name: Sorted Parquet through BenchBox
+    if: ${{ inputs.organized != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+      - run: uv sync --group dev
+      - name: Record
+        run: |
+          mkdir -p out
+          { echo "cpu: $(lscpu | sed -n 's/^Model name:[[:space:]]*//p')"; echo "cpus: $(nproc)"; echo "disk_free: $(df -h "$RUNNER_TEMP" | tail -1)"; echo "load_before: $(cat /proc/loadavg)"; uv run -- python -c 'import benchbox_datagen as d; print("library:", d.__version__)'; } | tee out/host.txt
+      - name: Measure
+        run: |
+          mkdir -p "$RUNNER_TEMP/scratch"
+          cases=(); for c in ${{ inputs.organized }}; do cases+=(--case "$c"); done
+          rc=0
+          uv run -- python _project/scripts/measure_datagen_organized.py "${cases[@]}" --workdir "$RUNNER_TEMP/scratch" --scales ${{ inputs.organized_scales }} --backend ${{ inputs.organized_backend }} --timeout ${{ inputs.organized_timeout }} --runs 3 > out/organized.json 2> out/organized.stderr || rc=$?
+          echo "load_after: $(cat /proc/loadavg)" | tee -a out/host.txt
+          [ -s out/organized.json ] || exit 1
+          exit "$rc"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: organized-${{ inputs.organized_backend }}-${{ github.run_id }}
+          path: out/
+          retention-days: 30
 
   converter:
     name: Legacy Parquet converter budget
