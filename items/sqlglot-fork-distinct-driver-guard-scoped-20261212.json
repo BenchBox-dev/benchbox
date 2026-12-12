@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "The TPC-DI audit driver shape is rewritten to FROM (SELECT DISTINCT BatchID FROM Audit ...) AS a",
+    "Shapes with aggregates, windows, bare or qualified stars, TABLESAMPLE, or driver-alias references to other columns stay refused, with tests",
+    "DuckDB execution test shows equal results before and after on the audit driver shape",
+    "Fork PR merged, release published, BenchBox adoption merged with golden corpus unchanged or re-recorded"
+  ],
+  "context": "Found 2026-12-12 while qualifying PostgreSQL TPC-DI at SF3. Hand-applying the derived form fixed only Prospect SK_RecordDateID (timeout to 5.2 s); 21 other branches stay slow because of per-row DimDate lookups without indexes. Evidence: ~/Developer/benchmark_runs/tpcdi-p1-postgresql (scripts/, pg3b.log, loop.log).",
+  "description": "In benchbox-sqlglot 30.40.0.3, distinct_driver_to_derived_table refuses any SELECT that contains a subquery anywhere (engine_rewrites.py around line 1656, _own_nodes walks nested subqueries), and its column check also collects columns from nested subqueries (around line 1661). Every TPC-DI audit driver branch (SELECT DISTINCT BatchID, CASE WHEN <correlated subqueries on a.BatchID> ... FROM Audit a) is therefore refused, so the rewrite never applies to the shape it was written for. Fix: check only the select's own scope; allow scalar subqueries in the projection when every reference to the driver alias inside them is one of the given columns.",
+  "links": [
+    "tpcdi-21-platform-postgresql-20261120"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "at": "2026-12-12T12:52:12Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "e600bb8ead6d4fae88780f6b94522b56",
+      "session_id": "c80b0542c84343bc9364bdae7392a791"
+    }
+  ]
+}
