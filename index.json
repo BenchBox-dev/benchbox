@@ -36598,9 +36598,9 @@
     },
     "datagen-bb-native-tpc-compression": {
       "claim": {
-        "expires_at": "2026-12-13T04:27:11Z",
-        "generation": "bbf651cfb2394c249f3f2ff244758758",
-        "renewals": 0,
+        "expires_at": "2026-12-13T04:27:28Z",
+        "generation": "8704ba9b9e5f42e2a7fde1ab67d4dad9",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d"
       },
       "needs": [
