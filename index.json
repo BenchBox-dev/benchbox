@@ -48159,7 +48159,8 @@
       "needs": [
         "native-organized-equivalent-comparator",
         "native-wheel-budget-pin",
-        "native-organized-bounded-defaults"
+        "native-organized-bounded-defaults",
+        "native-vector-byte-cap-adoption"
       ],
       "priority": "high",
       "status": "open",
