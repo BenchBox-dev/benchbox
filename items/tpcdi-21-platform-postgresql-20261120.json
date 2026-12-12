@@ -5,7 +5,7 @@
     "Audit substitutions, approved modifications and platform choices are recorded in the result.",
     "Original and modified audit agree at SF3 and SF5 on the approved reference for any substitution changing semantics. An appropriate known-bad warehouse/control also fails both versions for the intended reason; record SQL hashes, modifications and results. Unexplained disagreement stops the member."
   ],
-  "context": "Full pre-compaction instructions and history: show_item(tpcdi-21-platform-postgresql-20261120, field=description or context, rev=fa498a06907a21fe9734a4ef69781bb05ab81da5). 2026-12-12 owner choice: abort-single-pr for DataFusion and ClickHouse Local only; PostgreSQL deferred. See tpcdi-platform-config-overrides-20261211 for settings, evidence and exceptions. No batch 2 before a new request.",
+  "context": "Full original instructions, decisions and history are in the pinned GitHub item linked below, under description and context. 2026-12-12 owner choice: abort-single-pr for DataFusion and ClickHouse Local only; PostgreSQL deferred. See tpcdi-platform-config-overrides-20261211 for settings, evidence and exceptions. No batch 2 before a new request.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
@@ -189,6 +189,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "be18f721b096446d92886765c843efb4",
+      "session_id": "c80b0542c84343bc9364bdae7392a791"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "at": "2026-12-12T13:30:33Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "951ae1a33e8e45178b03a27c76db4086",
       "session_id": "c80b0542c84343bc9364bdae7392a791"
     }
   ]
