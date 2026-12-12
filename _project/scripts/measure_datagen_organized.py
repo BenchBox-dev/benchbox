@@ -18,7 +18,6 @@ import sys
 import tempfile
 import tomllib
 from collections.abc import Iterable, Iterator, Mapping
-from contextlib import contextmanager
 from dataclasses import replace
 from datetime import timedelta
 from functools import partial
@@ -183,21 +182,6 @@ def _vector_parquet(source: Path, output: Path, schema: pa.Schema, group_rows: i
             writer.write_batch(batch, row_group_size=group_rows)
 
 
-@contextmanager
-def _retain_sort_input(reference: Path) -> Iterator[None]:
-    write_sorted = SortedParquetWriter.write_sorted_from_parquet
-
-    def retain(writer: SortedParquetWriter, table_name: str, source: Path, output_dir: Path) -> Path:
-        os.link(source, reference)
-        return write_sorted(writer, table_name, source, output_dir)
-
-    SortedParquetWriter.write_sorted_from_parquet = retain
-    try:
-        yield
-    finally:
-        SortedParquetWriter.write_sorted_from_parquet = write_sorted
-
-
 def _payload_fingerprint(batches: Iterable[pa.RecordBatch]) -> tuple[int, int]:
     rows = total = 0
     encode = json.JSONEncoder(ensure_ascii=False, separators=(",", ":"), default=str).encode
@@ -316,6 +300,22 @@ def _generated_rows(
     return counts
 
 
+def _check_skew_rows(scale: float, counts: dict[str, int]) -> None:
+    lineitems = {0.01: 60_175, 0.1: 600_572, 1.0: 6_001_215, 10.0: 59_986_052}
+    expected = {
+        "nation": 25,
+        "region": 5,
+        "supplier": int(10_000 * scale),
+        "customer": int(150_000 * scale),
+        "part": int(200_000 * scale),
+        "partsupp": int(800_000 * scale),
+        "orders": int(1_500_000 * scale),
+        "lineitem": lineitems[scale],
+    }
+    if counts != expected:
+        raise ValueError(f"TPC-H Skew rows differ from the specification: {counts}")
+
+
 def _match_ssb_domains(generator: Any, scale: float) -> None:
     counts = ssb_specification_row_counts(scale)
     generator._DATE_END = generator._DATE_START + timedelta(days=counts["date"] - 1)
@@ -364,11 +364,9 @@ def _measure(case: str, scale: float, root: Path, backend: str, group_rows: int)
 
     benchmark = None if case == "tsbs_devops" else make_benchmark()
     schemas = None if benchmark is None else get_table_schemas_from_benchmark(benchmark)
-    manifest_name = "joinorder" if (case, backend) == ("joinorder_synthetic", "legacy") else case
-    cpu_scope = _cpu_scope()
+    receipt: dict[str, Any] = {"cpu_scope": _cpu_scope()}
     manifest = None
     legacy_output = None
-    reference = root / "native-sort-input"
     baseline_rss = _worker_peak_rss()
     (root / WORK_START).touch()
     start = mono_time()
@@ -381,8 +379,7 @@ def _measure(case: str, scale: float, root: Path, backend: str, group_rows: int)
         if not data.is_relative_to(root):
             raise ValueError(f"generator output is outside sample directory: {data}")
         if backend == "native":
-            with _retain_sort_input(reference):
-                _generate_seeded_native(case, benchmark)
+            _generate_seeded_native(case, benchmark)
         else:
             benchmark.generate_data()
             manifest = _manifest(data)
@@ -418,9 +415,33 @@ def _measure(case: str, scale: float, root: Path, backend: str, group_rows: int)
         worker_peak = _worker_peak_rss()
     finally:
         (root / WORK_END).touch()
+    receipt.update(
+        wall_s=wall,
+        worker_setup_peak_rss_mib=baseline_rss / MIB,
+        worker_peak_rss_mib=worker_peak / MIB,
+    )
+    _finish_sample(case, scale, root, benchmark, schemas, layout, manifest or _manifest(data), legacy_output, receipt)
+
+
+def _finish_sample(
+    case: str,
+    scale: float,
+    root: Path,
+    benchmark: Any,
+    schemas: dict[str, Any],
+    layout: DataOrganizationConfig,
+    manifest: ManifestV2,
+    legacy_output: tuple[Path, Path] | None,
+    receipt: dict[str, Any],
+) -> None:
+    import benchbox_datagen
+
+    table = CASES[case][1]
+    data = Path(benchmark.output_dir).resolve()
+    backend = "legacy" if legacy_output is not None else "native"
+    version = benchbox_datagen.__version__ if backend == "native" else None
+    manifest_name = "joinorder" if (case, backend) == ("joinorder_synthetic", "legacy") else case
     expected_schema = _output_schema(case, benchmark, schemas[table])
-    if manifest is None:
-        manifest = _manifest(data)
     extras = manifest.extra_fields
     expected_backend = NATIVE_BACKEND_NAME if backend == "native" else "legacy"
     if (
@@ -435,6 +456,8 @@ def _measure(case: str, scale: float, root: Path, backend: str, group_rows: int)
     counts = _generated_rows(data, manifest, widths, table if backend == "native" else None)
     if case == "ssb" and counts != ssb_specification_row_counts(scale):
         raise ValueError(f"SSB rows differ from the specification: {counts}")
+    if case == "tpch_skew" and scale in {0.01, 0.1, 1.0, 10.0}:
+        _check_skew_rows(scale, counts)
     if legacy_output is not None:
         if extras.get("data_organization"):
             raise ValueError("legacy manifest already contains organized output")
@@ -451,21 +474,19 @@ def _measure(case: str, scale: float, root: Path, backend: str, group_rows: int)
         if (
             physical["tables"] != {table: table_layout}
             or physical["compression"] != "none"
-            or physical["row_group_size"] != group_rows
+            or physical["row_group_size"] != layout.row_group_size
             or physical["format"] != "parquet"
         ):
             raise ValueError("wrong native organization layout")
         (entry,) = manifest.tables[table].formats["parquet"]
         output = data / entry.path
-        with pq.ParquetFile(reference) as original:
-            fingerprint = _payload_fingerprint(original.iter_batches(batch_size=1024))
-        reference.unlink()
+        stream = benchbox_datagen.generate_table(case, table, scale, seed=SEED, options=extras.get("native_options"))
+        with pa.RecordBatchReader.from_stream(stream) as original:
+            fingerprint = _payload_fingerprint(original)
     (root / "receipt.json").write_text(
         json.dumps(
             {
-                "wall_s": wall,
-                "worker_setup_peak_rss_mib": baseline_rss / MIB,
-                "worker_peak_rss_mib": worker_peak / MIB,
+                **receipt,
                 "expected_payload": fingerprint,
                 "output": str(output.relative_to(root)),
                 "expected_rows": counts[table],
@@ -475,7 +496,6 @@ def _measure(case: str, scale: float, root: Path, backend: str, group_rows: int)
                 "generation_identity": extras.get("data_generation_identity_hash"),
                 "layout": extras.get("data_organization"),
                 "table_rows": counts,
-                "cpu_scope": cpu_scope,
                 "reported_parallel": manifest.parallel,
                 "reported_seed": extras.get("native_seed"),
             }
@@ -680,7 +700,11 @@ def _compare(samples: list[dict[str, Any]], runs: int, budget: tuple[float, int]
         }
     native, legacy = summaries["native"], summaries["legacy"]
     native_tree, legacy_tree = native["max_sampled_tree_rss_mib"], legacy["max_sampled_tree_rss_mib"]
-    covered = native_tree is not None and legacy_tree is not None
+    covered = (
+        native_tree is not None
+        and legacy_tree is not None
+        and all(s["worker_peak_rss_mib"] > s["worker_setup_peak_rss_mib"] for s in samples)
+    )
     return {
         "comparable": True,
         "summaries": summaries,
@@ -711,6 +735,32 @@ def _budget_host(system: str, machine: str, environ: Mapping[str, str], load_5m:
         and environ.get("ImageOS", "").startswith("ubuntu")
         and bool(environ.get("ImageVersion"))
     )
+
+
+def _standard_runner(jobs: list[dict[str, Any]], runner: str, head: str) -> bool:
+    return any(
+        job["runner_name"] == runner
+        and job["head_sha"] == head
+        and job["status"] == "in_progress"
+        and job["labels"] == ["ubuntu-latest"]
+        for job in jobs
+    )
+
+
+def _checkout_head() -> str:
+    return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO, encoding="utf-8").strip()
+
+
+def _require_qualified_checkout(head: str) -> None:
+    if _checkout_head() != head or subprocess.check_output(["git", "status", "--porcelain"], cwd=REPO):
+        raise ValueError("budget qualification requires an unchanged clean checkout")
+    if sys.platform == "linux":
+        run = int(os.environ["GITHUB_RUN_ID"])
+        attempt = int(os.environ["GITHUB_RUN_ATTEMPT"])
+        endpoint = f"repos/BenchBox-dev/benchbox/actions/runs/{run}/attempts/{attempt}/jobs?per_page=100"
+        jobs = json.loads(subprocess.check_output(["gh", "api", endpoint]))["jobs"]
+        if not _standard_runner(jobs, os.environ["RUNNER_NAME"], head):
+            raise ValueError("budget qualification requires the standard ubuntu-latest runner for this commit")
 
 
 def _owns_host_lock() -> bool:
@@ -800,6 +850,7 @@ def main() -> int:
     if os.name != "posix":
         parser.error("budget qualification requires quiet macOS arm64 or hosted Linux; diagnostics require POSIX")
     initial_load = os.getloadavg()
+    head = _checkout_head()
     if args.released_wheel is not None:
         if not _budget_host(sys.platform, platform.machine(), os.environ, initial_load[1], _owns_host_lock()):
             parser.error(
@@ -807,11 +858,10 @@ def main() -> int:
                 "the GitHub-hosted Ubuntu x86_64 workflow_dispatch runner"
             )
         try:
+            _require_qualified_checkout(head)
             wheel = _verified_wheel(args.released_wheel)
         except (BadZipFile, OSError, ValueError, importlib.metadata.PackageNotFoundError) as exc:
             parser.error(str(exc))
-    workdir = args.workdir.resolve()
-    workdir.mkdir(parents=True, exist_ok=True)
     report: dict[str, Any] = {
         "host": {
             "hostname": platform.node(),
@@ -820,11 +870,7 @@ def main() -> int:
             "loadavg_start": initial_load,
             "cpus": os.cpu_count(),
             "python": platform.python_version(),
-            "git_head": subprocess.check_output(
-                ["git", "rev-parse", "HEAD"],
-                cwd=REPO,
-                encoding="utf-8",
-            ).strip(),
+            "git_head": head,
             "github": {
                 key: os.environ.get(key)
                 for key in ("GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "GITHUB_JOB", "RUNNER_NAME", "ImageVersion")
@@ -844,12 +890,31 @@ def main() -> int:
             "payload_accounting": "Typed row count and order-independent sum of SHA-256 row digests "
             "against each backend's own input, checked after measurement.",
             "rss_accounting": "Both comparisons use the larger of the worker OS high-water mark at work completion "
-            "(includes setup but excludes validation) and the work-window sampled process-tree peak. "
+            "and the work-window sampled process-tree peak. No verdict if setup could explain the high-water mark. "
             "Tree samples are taken every 20 ms; shared pages may be counted more than once "
             "and transient child peaks may be missed.",
         },
         "results": [],
     }
+    _run_pairs(report, args, budgets, wheel)
+    if wheel is not None:
+        _require_qualified_checkout(head)
+    report["ok"] = all(
+        r["comparable"] and (r["native_budget"] is None or (r["native_beats_legacy"] and r["native_meets_budget"]))
+        for r in report["results"]
+    )
+    print(json.dumps(report, indent=2))
+    return 0 if report["ok"] else 1
+
+
+def _run_pairs(
+    report: dict[str, Any],
+    args: argparse.Namespace,
+    budgets: dict[tuple[str, float], tuple[float, int] | None],
+    wheel: dict[str, str] | None,
+) -> None:
+    workdir = args.workdir.resolve()
+    workdir.mkdir(parents=True, exist_ok=True)
     for (case, scale), budget in budgets.items():
         samples = [
             _sample(case, scale, workdir, backend, args.timeout, args.row_group_rows, repetition)
@@ -875,12 +940,6 @@ def main() -> int:
                 **comparison,
             }
         )
-    report["ok"] = all(
-        r["comparable"] and (r["native_budget"] is None or (r["native_beats_legacy"] and r["native_meets_budget"]))
-        for r in report["results"]
-    )
-    print(json.dumps(report, indent=2))
-    return 0 if report["ok"] else 1
 
 
 if __name__ == "__main__":

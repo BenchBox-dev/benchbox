@@ -120,6 +120,7 @@ def paired_samples() -> list[dict[str, Any]]:
             "table_rows": {"table": 2, "other": 6},
             "wall_s": (1 if backend == "native" else 10) + repetition,
             "sampled_tree_peak_rss_mib": (2 if backend == "native" else 20) + repetition,
+            "worker_setup_peak_rss_mib": 0.5,
             "worker_peak_rss_mib": (1 if backend == "native" else 19) + repetition,
             "parquet_bytes": 100,
         }
@@ -144,6 +145,34 @@ def test_valid_pairs_score_measured_median_and_peak(
             "legacy": {"median_wall_s": 11, "max_sampled_tree_rss_mib": 22, "max_worker_rss_mib": 21},
         },
     }
+
+
+def test_setup_peak_cannot_win_or_fail_a_comparison(paired_samples: list[dict[str, Any]]) -> None:
+    paired_samples[0]["worker_setup_peak_rss_mib"] = paired_samples[0]["worker_peak_rss_mib"] = 100
+    result = harness._compare(paired_samples, 3, (2, 4))
+    assert result["native_beats_legacy"] is None and result["native_meets_budget"] is None
+
+
+def test_skew_rejects_matching_but_undersized_workloads() -> None:
+    counts = {
+        "nation": 24,
+        "region": 5,
+        "supplier": 10000,
+        "customer": 150000,
+        "part": 200000,
+        "partsupp": 800000,
+        "orders": 1500000,
+        "lineitem": 6001215,
+    }
+    with pytest.raises(ValueError, match="TPC-H Skew"):
+        harness._check_skew_rows(1.0, counts)
+
+
+def test_larger_runner_or_different_checkout_cannot_qualify() -> None:
+    job = {"runner_name": "host", "status": "in_progress", "head_sha": "abc", "labels": ["ubuntu-latest"]}
+    assert harness._standard_runner([job], "host", "abc")
+    assert not harness._standard_runner([job], "host", "xyz")
+    assert not harness._standard_runner([{**job, "labels": ["large-ubuntu"]}], "host", "abc")
 
 
 def test_worker_high_water_rejects_a_peak_missed_by_the_sampler(paired_samples: list[dict[str, Any]]) -> None:
