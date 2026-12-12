@@ -4,6 +4,17 @@
     "Full selection and absence retain all tables; test a second subset including seed/options and prove unrelated tables are not generated."
   ],
   "context": "f3e12f09298c79e7feb28f0068c19cec0a4efc2c on fix/native-selection-parquet; 8 passed; Ruff and comment policy clean. Hosted preflight pending session_01XSrqkEGM6tBekpeXut1xMV. Reclaim at merge for verification.\n\nPR #5033 refreshed 7aab6d552c: stale subset Parquet entries removed from reconverted manifest without deleting unrelated files. 97 targeted tests and Ruff/format/comment policy passed. Hosted review pending.\n\nExact-head cloud preflight 7aab6d552c stalled after 90 minutes, no final report, handoff error 3: https://claude.ai/code/session_01XSrqkEg4s6kHgSp9nLQMVf . No arm or local bypass.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-12T16:59:26Z",
+      "session": "cd40a78bf71940c1b904f4261ede50a0",
+      "source": "2026-12-12 owner choice dialog: locked",
+      "text": "Recover stalled cloud preflights one at a time via normal lock-taking local make pr-preflight while the Mac is too busy for timing. SSB has priority when quiet. No admission, measurement, review or CI exceptions."
+    }
+  ],
   "description": "conversion.py drops native_table_selection written by native_datagen.py, generating extra tables. Pass the exact selection through without changing full, legacy or layout paths.\nGuardrails: Use a preflighted BenchBox worktree. Merge to develop only with required CI and current hosted review; keep parity, budgets and historical evidence intact. Heavy work only under the lock; no cloud spend.",
   "sessions": [
     {
@@ -54,6 +65,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "58ed62c095734ed7b066843147be5da7",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-12T16:59:26Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "a742ede740784fe7877e51840e37d8c8",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
