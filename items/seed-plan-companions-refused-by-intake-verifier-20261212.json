@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "Run-2 power plans have distinct keys and verify",
+    "Varying per-iteration plans are fixed at the source and verify"
+  ],
+  "description": "Seed PR #5027 failed intake on three plans companions. (1) TPC-H DuckDB SF1 official: power stream 0 executes twice (run 1 and run 2) but the plans key Q<n>#0:power carries no run, so one entry maps to two primary executions. (2) polars-df: plans companion records fingerprint_varied/fingerprint_variants whose earlier fingerprints have no bodies; the verifier refuses them.",
+  "sessions": [
+    {
+      "actor": "SeedPlanCompanions",
+      "at": "2026-12-12T13:02:10Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "694eee1acb4845c2b084e43a1406bfc1",
+      "session_id": "366a4f120f0d4a1eb90672097286efc3"
+    }
+  ]
+}

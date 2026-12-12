@@ -58510,6 +58510,13 @@
       "status": "dropped",
       "title": "Decide how an owner-submitted seed bundle proves its provenance to the seed-addition guard"
     },
+    "seed-plan-companions-refused-by-intake-verifier-20261212": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Seed plans companions refused by the intake verifier"
+    },
     "seed-review-rerun-on-results-data-success-20261210": {
       "claim": null,
       "needs": [],
