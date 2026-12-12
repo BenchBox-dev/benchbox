@@ -41,6 +41,27 @@ AUDIT_MODIFICATIONS: Mapping[str, AuditModification] = {
             arguments=lambda: {"columns": flag_columns()},
         ),
         AuditModification(
+            id="cast_message_data_to_bigint",
+            rewrite="cast_compared_columns",
+            description="Cast DImessages.MessageData to BIGINT where it is compared with a number, as DuckDB "
+            "implicitly does, on platforms with no common type for text and integers",
+            arguments=lambda: {"columns": {"MessageData": "BIGINT"}},
+        ),
+        AuditModification(
+            id="type_union_null_batch_column",
+            rewrite="cast_union_null_columns",
+            description="Type the NULL Batch column of the audit's UNION branches as INTEGER where the platform "
+            "types an all-NULL column as text",
+            arguments=lambda: {"columns": {"Batch": "INT"}},
+        ),
+        AuditModification(
+            id="distinct_batches_from_derived_table",
+            rewrite="distinct_driver_to_derived_table",
+            description="Select the distinct BatchIDs before evaluating a test's correlated subqueries, where the "
+            "platform evaluates them for every driver row before DISTINCT",
+            arguments=lambda: {"columns": ["BatchID"]},
+        ),
+        AuditModification(
             id="aggregate_correlated_scalar_subqueries",
             rewrite="aggregate_correlated_scalar_subqueries",
             description="Wrap correlated scalar subqueries in an aggregate where the platform requires one",
@@ -57,6 +78,13 @@ AUDIT_MODIFICATIONS: Mapping[str, AuditModification] = {
             rewrite="lowercase_identifiers",
             description="Lowercase identifiers where the platform's names are case-sensitive",
             arguments=lambda: {"patterns": [LOWERCASE_ALL_IDENTIFIERS]},
+        ),
+        AuditModification(
+            id="alias_qualified_projections",
+            rewrite="alias_qualified_projections",
+            description="Name every qualified column a nested SELECT projects after the column, where the platform "
+            "otherwise names it with its qualifier",
+            arguments=dict,
         ),
     )
 }
