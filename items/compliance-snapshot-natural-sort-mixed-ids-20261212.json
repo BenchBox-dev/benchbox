@@ -8,6 +8,15 @@
       "op": "create",
       "op_id": "7dfa3657582e4712a05455d8552bec1a",
       "session_id": "7475c7eec36341f2ba1e732ac1f4aabb"
+    },
+    {
+      "actor": "SeedSnapshotSort",
+      "at": "2026-12-12T03:14:34Z",
+      "client": "omp-coding-agent",
+      "generation": "0a34efc159634e939f81081d0db5294d",
+      "op": "take",
+      "op_id": "84c8d801bed34b4a9489be9dcdec72e8",
+      "session_id": "7475c7eec36341f2ba1e732ac1f4aabb"
     }
   ]
 }
