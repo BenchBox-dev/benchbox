@@ -55050,6 +55050,16 @@
       "status": "open",
       "title": "Prepare a version-matched 0.6.0rc1 candidate after corrections"
     },
+    "release-060rc1-qualification-20261212": {
+      "claim": null,
+      "needs": [
+        "release-060rc1-candidate-20261212",
+        "uat-clickhouse-server-datavault-sf1-timeout-20261211"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Qualify exact rc1 distribution and verify fresh release canary"
+    },
     "release-accounting-drift-correction": {
       "claim": null,
       "needs": [
