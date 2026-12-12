@@ -46856,6 +46856,15 @@
       "status": "done",
       "title": "Measure runner demand and decide on GitHub Team"
     },
+    "measurement-uat-cells-fail-on-cell-failure-20261212": {
+      "claim": null,
+      "needs": [
+        "clickhouse-remove-speed-and-stale-overrides-20261211"
+      ],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "Make the measurement workflow fail when a ClickHouse UAT or vendor-defaults cell fails"
+    },
     "measurement-workflow-offers-duckdb-sf10-cells-that-cannot-finish-20261119": {
       "claim": null,
       "needs": [],

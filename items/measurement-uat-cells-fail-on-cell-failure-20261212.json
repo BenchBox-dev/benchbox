@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "A measurement.yml run in which one cell fails ends with a failed job, while the remaining cells still run and upload their logs (shown by a unit test of the summarising script, or by a dispatched run with a deliberately failing cell linked here)",
+    "The step summary lists every cell with platform, benchmark, status and elapsed seconds",
+    "No `|| true` remains on a command whose failure means the measurement is invalid; any kept `|| true` has a reason a reviewer accepts",
+    "tests/unit/test_measurement_workflow.py covers the new behaviour; actionlint reports no new findings; make pr-preflight passes and the PR merges after hosted review"
+  ],
+  "description": "In .github/workflows/measurement.yml the clickhouse-uat-cells step runs each `make uat-cell ... || true`, and the clickhouse-defaults step ends its harness and capture commands with `|| true`. A failing cell therefore yields a green run. Run 48817035538 reported success while every clickhouse-server cell failed in under 45 s with Code 210 (no server started), and that run was reported as a pass. Defect, not a policy change.\n\nFix: keep running the remaining cells, then fail the job when any cell status is not passed, and publish a status table (platform, benchmark, status, elapsed_s) to the step summary. Apply the same rule to every measurement cell that uses `|| true`.\n\nGuardrails: no timeout, memory limit, budget, floor or UAT cell limit is raised; heavy work only through make heavy-run or GitHub runners (measurement.yml), never with BENCHBOX_SKIP_TEST_LOCK or forced admission; no live-cloud spend without an owner instruction; identity Joe Harris, no agent attribution in commits, PR bodies or upstream comments; stage explicit paths only.",
+  "links": [
+    ".github/workflows/measurement.yml",
+    "tests/unit/test_measurement_workflow.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
+      "at": "2026-12-12T00:53:22Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "0e659ff1a0571fe7f64bbe9a81805657",
+      "session_id": "9c36365d9fa546f2a91bfb66030fe451"
+    }
+  ]
+}
