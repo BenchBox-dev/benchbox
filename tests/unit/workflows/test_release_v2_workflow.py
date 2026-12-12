@@ -175,11 +175,14 @@ def test_release_uat_environment_installs_the_admitted_wheel_and_records_its_dig
     assert "benchbox.checkout" in run
 
 
-def test_release_uat_stages_start_together_and_each_shards_one_stage_config():
+def test_release_uat_stages_wait_for_their_inputs_and_each_shards_one_stage_config():
     jobs = _jobs()
     for number, name in enumerate(UAT_STAGE_JOBS, start=1):
         job = jobs[name]
-        assert set(job["needs"]) == {"admit", "uat-reuse", "cancel-trunk-uat"}
+        prerequisites = {"admit", "uat-reuse", "cancel-trunk-uat"}
+        if name == "uat-stage2":
+            prerequisites.add("bts-cache")
+        assert set(job["needs"]) == prerequisites
         run = _step_commands(job)
         assert f"release-gate-0{number}-" in "\n".join(
             str(step.get("env", {}).get("UAT_CONFIG", "")) for step in job["steps"]
@@ -355,7 +358,12 @@ def test_release_uat_jobs_use_the_local_environment_action_from_the_admitted_che
         steps = _jobs()[name]["steps"]
         names = [s.get("uses", "") for s in steps]
         assert "actions/checkout" in names[0]
-        assert names[1] == "./.github/actions/release-uat-env"
+        if name == "uat-stage2":
+            assert steps[1]["name"] == "Restore the verified CedarDB archives"
+            assert names[1].startswith("actions/cache/restore@")
+            assert names[2] == "./.github/actions/release-uat-env"
+        else:
+            assert names[1] == "./.github/actions/release-uat-env"
 
 
 def test_release_uat_jobs_always_restore_the_checkout_package():
@@ -376,7 +384,7 @@ def test_workflow_attests_the_staged_distributions():
 
 def test_only_admission_checks_out_the_mutable_tag_ref():
     for name, job in _jobs().items():
-        for step in job["steps"]:
+        for step in job.get("steps", []):
             if "actions/checkout" not in step.get("uses", ""):
                 continue
             ref = step.get("with", {}).get("ref")

@@ -11,8 +11,10 @@ import http.client
 import io
 import json
 import logging
+import os
 import random
 import shutil
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -27,6 +29,7 @@ import yaml
 from benchbox.core.data_fetch.errors import ChecksumMismatchError
 from benchbox.core.flightdata import zip_cache
 from benchbox.utils import tls
+from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.datagen_manifest import (
     MANIFEST_FILENAME,
@@ -202,6 +205,16 @@ def fetch_bts_zip(url: str, deadline: float | None = None) -> bytes:
             raise ChecksumMismatchError(path=url, expected_sha256=expected_sha256, actual_sha256=actual_sha256)
         zip_cache.store_verified(expected_sha256, zip_bytes)
     return zip_bytes
+
+
+def _log_bts_timing(url: str, phase: str, start: float) -> None:
+    if os.environ.get("BENCHBOX_BTS_TIMING") == "1":
+        stream = sys.__stderr__ or sys.stderr
+        if stream is None:
+            return
+        with contextlib.suppress(OSError, ValueError):
+            stream.write(f"BTS {phase} {elapsed_seconds(start):.3f}s {url}\n")
+            stream.flush()
 
 
 class _ZipPrefetcher:
@@ -810,7 +823,11 @@ class FlightDataDownloader(CompressionMixin, VerbosityMixin):
         return rows
 
     def _fetch_bts_zip(self, url: str) -> bytes:
-        return fetch_bts_zip(url)
+        start = mono_time()
+        try:
+            return fetch_bts_zip(url)
+        finally:
+            _log_bts_timing(url, "archive_fetch", start)
 
     @contextlib.contextmanager
     def _prefetching_months(self) -> Iterator[None]:
@@ -835,6 +852,7 @@ class FlightDataDownloader(CompressionMixin, VerbosityMixin):
         zip_bytes = prefetcher.take(url) if prefetcher is not None else None
         if zip_bytes is None:
             zip_bytes = self._fetch_bts_zip(url)
+        start = mono_time()
         actual_sha256 = hashlib.sha256(zip_bytes).hexdigest()
         rows_written = 0
         with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
@@ -851,6 +869,7 @@ class FlightDataDownloader(CompressionMixin, VerbosityMixin):
                         writer.writerow(row)
                         rows_written += 1
 
+        _log_bts_timing(url, "transform", start)
         self._content_hashes[url] = actual_sha256
         return rows_written
 
