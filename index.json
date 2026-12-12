@@ -28875,6 +28875,13 @@
       "status": "open",
       "title": "Verify Glue job arguments preserve explicit Spark settings"
     },
+    "baseline-synapse-hook-evidence-20261212": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Reconcile the Synapse Spark hook with the base adapter lifecycle"
+    },
     "batch-1642-provenance-and-audit-trail-correction": {
       "claim": null,
       "needs": [],

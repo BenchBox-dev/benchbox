@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Exercise the actual base call with the returned connection and benchmark type, not a direct string-only call. Identify failure point and supported contract.",
+    "Pin source and engine versions. Compare untuned, explicit and tuned paths with existing offline fixtures or source evidence. Report actual inputs, known defaults, applied ledger, publication visibility and any unknowns with file references.",
+    "If evidence disproves the lead, record why and stop. Otherwise link the smallest corrective task with a same-budget verification plan. Require owner approval per family and a tuning-policy generation decision before changing defaults."
+  ],
+  "description": "Read-only follow-up to cross-platform-harness-defaults-audit-20261212 at 2fc1c0282a. Static leads, not live observations. Paths relative to benchbox/platforms unless qualified. P = performance/resource, C = correctness, B = budget, H = hygiene, ? = unknown. Investigate the title only. No adapter changes, cloud spend, credentials, budget changes or publication of raw configuration.\n\n**Fabric Spark / Synapse Spark**, `azure/fabric_spark_adapter.py:184–215,232–262,302–312,440–477`; `azure/synapse_spark_adapter.py:177–202,260–281,301–312,416–450`; `azure/_livy_mixin.py:88–94`: **P:** both initially send three AQE flags, default true; format-specific catalog/extensions are **C**. Fabric normally opens Livy during schema/load, before the optimizer map is built; the full pack can then reach a **replacement** session but is not applied to the already-open one. **Synapse static lifecycle defect:** the base hook calls `(connection, benchmark_type)`; Synapse treats the first argument as a string and calls `.lower()` on the connection. The successful connection path returns a dict. Existing tests call the hook with `\"tpch\"` directly (`tests/unit/platforms/azure/test_synapse_spark_adapter.py:405,435`). File the signature/lifecycle defect separately, then make creation and recreation use the same policy and validate each session’s effective config.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
+      "at": "2026-12-12T14:22:49Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "0377dfc34970b58291a2fa5fd0cc9fba",
+      "session_id": "9c36365d9fa546f2a91bfb66030fe451"
+    }
+  ]
+}
