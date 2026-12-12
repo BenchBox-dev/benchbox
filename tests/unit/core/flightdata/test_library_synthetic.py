@@ -131,3 +131,26 @@ def test_cache_identity_includes_the_seed(tmp_path):
     assert not FlightDataBenchmark(scale_factor=0.01, output_dir=tmp_path, seed=2).manifest_matches_datagen_identity(
         manifest
     )
+
+
+def test_compression_below_sf_point_one_fails_with_a_remedy_that_works(tmp_path):
+    from benchbox.utils.datagen_backend import DatagenBackendError
+
+    benchmark = FlightDataBenchmark(scale_factor=0.01, output_dir=tmp_path, compress_data=True)
+
+    with pytest.raises(DatagenBackendError, match="remove the compression setting") as caught:
+        benchmark.generate_data()
+
+    assert "legacy" not in str(caught.value)
+
+
+def test_fallback_data_covers_exactly_the_months_the_queries_filter_on(tmp_path, bts_unreachable):
+    benchmark = FlightDataBenchmark(scale_factor=0.1, output_dir=tmp_path, allow_synthetic_fallback=True)
+
+    benchmark.generate_data()
+
+    flights = pd.read_csv(tmp_path / "flights.csv", usecols=["flight_date"])
+    dates = pd.to_datetime(flights["flight_date"])
+    assert dates.min().date().isoformat() >= benchmark._query_start_date
+    assert dates.max().date().isoformat() < benchmark._query_end_date
+    assert sorted({(d.year, d.month) for d in dates}) == sorted(benchmark.downloader.months)
