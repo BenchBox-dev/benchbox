@@ -19479,7 +19479,7 @@
         }
       },
       "integration_branch": "feat/tpcdi-platforms-1",
-      "integration_head": "590f9a140414a8ed952f9db69377f6069d6ee3c1",
+      "integration_head": "fee514677bbc70e7882f1c7ff82e72bd08f09aad",
       "integration_log": [
         {
           "at": "2026-12-05T19:29:26Z",
@@ -21390,6 +21390,22 @@
           "op_id": "6af9cdb121df43919cc53efa0182f7c7",
           "previous_head": "3ea5becbe6bb71bc23da51bd308a4f93b726a34c",
           "seq": 9
+        },
+        {
+          "at": "2026-12-12T04:02:04Z",
+          "changed_files": [
+            "benchbox/core/tpcdi/hooks.py",
+            "benchbox/core/tpcdi/run_gate.py",
+            "tests/unit/core/test_tpcdi_run_gate.py"
+          ],
+          "head": "fee514677bbc70e7882f1c7ff82e72bd08f09aad",
+          "kind": "fix",
+          "op_id": "a68a5f842c90430a8da44e825461c09a",
+          "previous_head": "590f9a140414a8ed952f9db69377f6069d6ee3c1",
+          "requires_acceptance": [
+            "tpcdi-19-platform-datafusion-20261120"
+          ],
+          "seq": 10
         }
       ],
       "integration_worktree": "/Users/joe/Developer/worktrees/BenchBox.wt-tpcdi-platforms-1",
