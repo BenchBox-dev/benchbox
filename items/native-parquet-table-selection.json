@@ -3,6 +3,7 @@
     "SSB lineorder-only native manifest converts to only lineorder Parquet, matching rows and content; disk, returned tables and persisted manifest agree.",
     "Full selection and absence retain all tables; test a second subset including seed/options and prove unrelated tables are not generated."
   ],
+  "closing_note": "#5033 merged 81972fc15640c1116f5351a589c1ec0297d8574c after current SHIP and CI. Fresh and stale SSB and Vector Search subsets retain only selected tables and full-generation bytes without deleting other files. 97 targeted tests, locked local preflight 439 passed, Ruff, format, comment policy passed.",
   "context": "f3e12f09298c79e7feb28f0068c19cec0a4efc2c on fix/native-selection-parquet; 8 passed; Ruff and comment policy clean. Hosted preflight pending session_01XSrqkEGM6tBekpeXut1xMV. Reclaim at merge for verification.\n\nPR #5033 refreshed 7aab6d552c: stale subset Parquet entries removed from reconverted manifest without deleting unrelated files. 97 targeted tests and Ruff/format/comment policy passed. Hosted review pending.\n\nExact-head cloud preflight 7aab6d552c stalled after 90 minutes, no final report, handoff error 3: https://claude.ai/code/session_01XSrqkEg4s6kHgSp9nLQMVf . No arm or local bypass.",
   "decisions": [
     {
@@ -82,6 +83,15 @@
       "generation": "b918b6f684184ae5b792c5b2d42cc62d",
       "op": "take",
       "op_id": "0a97a92732744c3d9b4f7ce0bcf44c01",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-12T17:04:15Z",
+      "client": "omp-coding-agent",
+      "generation": "b918b6f684184ae5b792c5b2d42cc62d",
+      "op": "finish",
+      "op_id": "081dafcc99294fa1aabda29f0a2eceb1",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
