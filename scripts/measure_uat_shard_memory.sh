@@ -33,15 +33,24 @@ fi
     df -h "$logs"
 } | tee "$logs/runner.txt"
 
-filter="label=com.docker.compose.service=$service"
-docker events --filter type=container --filter "$filter" \
+project=$(uv run --no-sync -- python - "$config" "$engine" <<'PY'
+import sys
+from tests.uat.config import load_config
+from tests.uat.docker_assets import compose_project_name
+
+config = load_config(sys.argv[1])
+print(compose_project_name(config.name, sys.argv[2], config.cleanup.docker_project_prefix))
+PY
+)
+filters=(--filter "label=com.docker.compose.project=$project" --filter "label=com.docker.compose.service=$service")
+docker events --filter type=container "${filters[@]}" \
     --filter event=start --filter event=oom --filter event=die --filter event=destroy \
     --format '{{.TimeNano}} {{.Actor.ID}} {{.Action}} {{index .Actor.Attributes "exitCode"}}' > "$logs/events.txt" &
 events_pid=$!
 (
     echo 'epoch container image pid host_available_kib limit_bytes current_bytes peak_bytes oom_kill'
     while :; do
-        id=$(docker ps -q --filter "$filter")
+        id=$(docker ps -q "${filters[@]}")
         if [[ -n $id ]]; then
             read -r image pid < <(docker inspect --format '{{.Image}} {{.State.Pid}}' "$id") || continue
             path=$(awk -F: '$1==0 {print $3}' "/proc/$pid/cgroup" 2>/dev/null) || continue
@@ -58,7 +67,8 @@ events_pid=$!
 sample_pid=$!
 trap 'kill "$sample_pid" "$events_pid" 2>/dev/null || true; wait || true' EXIT
 make uat-sweep CONFIG="$config" PLATFORMS="$platforms"
-grep -q ' die ' "$logs/events.txt"
-awk 'NR > 1 && $6 != 6442450944 { exit 1 } END { if (NR < 2) exit 1 }' "$logs/memory.txt"
-jq -es --arg engine "$engine" 'any(.[]; .platform == $engine and .benchmark == "joinorder" and .scale == 1 and .status == "passed")' \
-    "$logs"/uat_*/cells.jsonl
+for _ in {1..5}; do
+    grep -Eq ' destroy([[:space:]]|$)' "$logs/events.txt" && break
+    sleep 1
+done
+uv run --no-sync -- python -m scripts.verify_uat_shard_memory "$BENCHBOX_OUTPUT_DIR" "$engine"

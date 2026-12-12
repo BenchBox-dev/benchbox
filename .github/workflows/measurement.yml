@@ -89,18 +89,30 @@ jobs:
           echo "BENCHBOX_BTS_ZIP_CACHE_DIR=$RUNNER_TEMP/bts-zips" >> "$GITHUB_ENV"
       - name: Measure JoinOrder on a fresh server
         id: fresh
+        timeout-minutes: 35
         run: bash scripts/measure_uat_shard_memory.sh "${CELL%-uat-memory}" fresh
-      - name: Measure JoinOrder in release shard order
-        if: ${{ !cancelled() && (steps.fresh.outcome == 'success' || steps.fresh.outcome == 'failure') }}
-        run: bash scripts/measure_uat_shard_memory.sh "${CELL%-uat-memory}" shared
-      - name: Upload both server lifetimes
+      - name: Upload the fresh server evidence
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: measurement-${{ inputs.cell }}-${{ github.run_id }}
+          name: measurement-${{ inputs.cell }}-fresh-${{ github.run_id }}
           path: |
-            ~/Developer/benchmark_runs/*/logs/
-            ~/Developer/benchmark_runs/*/results/*joinorder*.json
+            ~/Developer/benchmark_runs/fresh/logs/
+            ~/Developer/benchmark_runs/fresh/results/*joinorder*.json
+          if-no-files-found: error
+          retention-days: 90
+      - name: Measure JoinOrder in release shard order
+        if: ${{ !cancelled() && (steps.fresh.outcome == 'success' || steps.fresh.outcome == 'failure') }}
+        timeout-minutes: 275
+        run: bash scripts/measure_uat_shard_memory.sh "${CELL%-uat-memory}" shared
+      - name: Upload the shared server evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: measurement-${{ inputs.cell }}-shared-${{ github.run_id }}
+          path: |
+            ~/Developer/benchmark_runs/shared/logs/
+            ~/Developer/benchmark_runs/shared/results/*joinorder*.json
           if-no-files-found: error
           retention-days: 90
 
