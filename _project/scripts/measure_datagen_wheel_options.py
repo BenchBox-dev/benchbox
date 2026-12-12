@@ -64,6 +64,8 @@ FLIGHTDATA_BUDGETS = {
     **SYNTHETIC_BUDGETS,
     (1.0, "tbl"): (45.0, 768),
     (1.0, "parquet"): (60.0, 768),
+    (10.0, "tbl"): (450.0, 1024),
+    (10.0, "parquet"): (600.0, 1024),
 }
 TABLE_BY_GROUP = {"tpch_skew": SKEW_BUDGETS, "flightdata": FLIGHTDATA_BUDGETS}
 
