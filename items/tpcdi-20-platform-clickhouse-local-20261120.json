@@ -156,6 +156,15 @@
       "op_id": "d1eeba79a33a4888a3187245bb99ca77",
       "reason": "The tractable MCP server restarted at 2026-12-11 19:32 (tool inventory reload), so the previous worker identity f3b81ba96a07287f8c114f4c no longer exists; the same leader session continues under worker 8ee6541d04e3bffa62306203.",
       "session_id": "c80b0542c84343bc9364bdae7392a791"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "at": "2026-12-12T04:55:51Z",
+      "client": "omp-coding-agent",
+      "generation": "13345a0da3c34211b69e957fcce03eeb",
+      "op": "take",
+      "op_id": "29b7fed342a04959826a9e17ad62aa2e",
+      "session_id": "c80b0542c84343bc9364bdae7392a791"
     }
   ]
 }

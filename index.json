@@ -64958,14 +64958,19 @@
       "title": "TPC-DI step 33: DataFusion: ETL, visibility and full audit"
     },
     "tpcdi-20-platform-clickhouse-local-20261120": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-13T04:55:51Z",
+        "generation": "13345a0da3c34211b69e957fcce03eeb",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203"
+      },
       "needs": [
         "tpcdi-32-core-docs-and-adr-20261120",
         "sqlglot-fork-tpcdi-clickhouse-and-postgres-rewrites-20261205",
         "tpcdi-19-platform-datafusion-20261120"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "TPC-DI step 34: ClickHouse Local: ETL, visibility and full audit"
     },
     "tpcdi-21-platform-postgresql-20261120": {
