@@ -21197,9 +21197,9 @@
         "tpcdi-20-platform-clickhouse-local-20261120",
         "tpcdi-21-platform-postgresql-20261120"
       ],
-      "owner": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f3b81ba96a07287f8c114f4c",
-      "owner_epoch": 2,
-      "owner_generation": "9ab0be363c1f456280ce4b977a5a19df",
+      "owner": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "owner_epoch": 3,
+      "owner_generation": "6705d18d003740d19482160364b9d174",
       "project_id": "tpcdi-correction-plan-20261120",
       "recoveries": [
         {
@@ -21221,6 +21221,16 @@
           "previous_owner": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566",
           "reason": "The previous leader was this task before an OMP process restart; its tracker worker 72196cb0 is gone and cannot resume. The registered integration checkout and head ff7830a8c3 are unchanged.",
           "session_id": "2b78068b513d465a8fea2af957c8aa83"
+        },
+        {
+          "at": "2026-12-12T03:47:33Z",
+          "client": "omp-coding-agent",
+          "epoch": 3,
+          "new_owner": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+          "op_id": "d1eeba79a33a4888a3187245bb99ca77",
+          "previous_owner": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f3b81ba96a07287f8c114f4c",
+          "reason": "The tractable MCP server restarted at 2026-12-11 19:32 (tool inventory reload), so the previous worker identity f3b81ba96a07287f8c114f4c no longer exists; the same leader session continues under worker 8ee6541d04e3bffa62306203.",
+          "session_id": "c80b0542c84343bc9364bdae7392a791"
         }
       ],
       "repository": "https://github.com/BenchBox-dev/BenchBox.git",
