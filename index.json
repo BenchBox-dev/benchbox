@@ -45753,6 +45753,13 @@
       "status": "done",
       "title": "Owner decision: legacy-overlay entries moved to accepted during the ledger seed recuts"
     },
+    "ledger-seed-moved-ref-tests-assume-head-differs-20261212": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Moved-ref ledger seed tests assume HEAD differs from the recorded source"
+    },
     "ledger-seed-recut-after-published-results-advance-20261111": {
       "claim": null,
       "needs": [
