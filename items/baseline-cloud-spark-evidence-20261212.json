@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Compare TPC-H, TPC-DS and SSB at two scales; inspect actual per-job config, ordering against explicit overrides and the benchmark/scale chosen by the CLI.",
+    "Pin source and engine versions. Compare untuned, explicit and tuned paths with existing offline fixtures or source evidence. Report actual inputs, known defaults, applied ledger, publication visibility and any unknowns with file references.",
+    "If evidence disproves the lead, record why and stop. Otherwise link the smallest corrective task with a same-budget verification plan. Require owner approval per family and a tuning-policy generation decision before changing defaults."
+  ],
+  "description": "Read-only follow-up to cross-platform-harness-defaults-audit-20261212 at 2fc1c0282a. Static leads, not live observations. Paths relative to benchbox/platforms unless qualified. P = performance/resource, C = correctness, B = budget, H = hygiene, ? = unknown. Investigate the title only. No adapter changes, cloud spend, credentials, budget changes or publication of raw configuration.\n\n**EMR Serverless**, `aws/emr_serverless_adapter.py:75–81,151–152,382–434`: **P/B:** sends the generated pack as `--conf` on each measured Spark job, after free-form submission parameters. The job script separately configures the Glue/Iceberg catalog and Hive support **C**. The `EMR`-specific optimizer branch does **not** cover `EMR_SERVERLESS`. File gating the optimizer pack, resolving option precedence, and capturing submitted vs accepted settings for a pinned application release.\n**Dataproc / Dataproc Serverless**, `gcp/dataproc_adapter.py:135–136,211–225,339–349`; `gcp/dataproc_serverless_adapter.py:89,135–136,209–217`: **P/B:** cluster jobs send `pyspark_job.properties`; Serverless sends `runtime_config.properties`. Cluster bootstrap also references the map, but can precede configuration, so it is not evidence that cluster-wide settings changed. Cluster variant adds dynamic partition pruning. File separate cluster/job and Serverless payload/readback checks, including accepted resource sizes and defaults under the chosen image/runtime.\n**Quanton**, `onehouse/quanton_adapter.py:153–155,303–310,329–337`; `onehouse/onehouse_client.py:236–247`: **P/B:** submits the pack on measured SQL jobs, including pruning and a 64 MiB AQE advisory size; DDL also takes the map, but initial load-time DDL precedes configuration. File gating it and verifying the effective settings on the job, not on the client.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
+      "at": "2026-12-12T14:22:34Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "799fa38d47f1963a780a5b1a68aa3511",
+      "session_id": "9c36365d9fa546f2a91bfb66030fe451"
+    }
+  ]
+}

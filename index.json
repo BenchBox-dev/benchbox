@@ -28854,6 +28854,13 @@
       "status": "open",
       "title": "Add Apache DataFusion Ballista Distributed Query Platform Adapter"
     },
+    "baseline-cloud-spark-evidence-20261212": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Trace Cloud Spark optimizer settings from CLI to submitted jobs"
+    },
     "batch-1642-provenance-and-audit-trail-correction": {
       "claim": null,
       "needs": [],
