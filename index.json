@@ -32105,17 +32105,12 @@
       "title": "Record ClickHouse effective settings and unrecorded harness settings in results"
     },
     "clickhouse-remove-speed-and-stale-overrides-20261211": {
-      "claim": {
-        "expires_at": "2026-12-13T05:25:14Z",
-        "generation": "91a0ee2cdaf949bca5d60565bfeb4fef",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77"
-      },
+      "claim": null,
       "needs": [
         "clickhouse-defaults-measure-20261211"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Remove the ClickHouse speed pin and stale join overrides from the harness"
     },
     "clickhouse-sample-stddev-null-semantics-20261209": {
