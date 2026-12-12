@@ -66058,6 +66058,13 @@
       "status": "done",
       "title": "TPC-DS power preflight pre-generates base ids instead of multi-part query parts"
     },
+    "tpcds-power-test-throwaway-stream-default-scale": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Stop TPC-DS power runs from recording a throwaway query stream at SF 1"
+    },
     "tpcds-pyspark-compatibility": {
       "claim": null,
       "needs": [],

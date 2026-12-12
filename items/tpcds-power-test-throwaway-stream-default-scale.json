@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "A TPC-DS power run at SF 0.1 and SF 10 records no SF 1.0 wrapped_queries entries (test).",
+    "Executed query text and query order are unchanged (test).",
+    "Merged PR with required CI green and hosted review SHIP."
+  ],
+  "description": "## Problem\nbenchbox/core/tpcds/power_test.py _build_query_sequence draws a throwaway query stream without passing the scale factor, so it defaults to SF 1.0. Its SQL is discarded, but the draw still adds SF 1.0 entries to wrapped_queries, so a TPC-DS run at any other scale records bogus SF 1 query entries (seen in the SF 10 DataFusion bundle published in #4963, query 46).\n\n## Outcome\nA TPC-DS power run records only queries generated at its own scale factor.\n\n## Change\nPass the run's scale factor to the sequence draw, or build the order without generating SQL; add a test that a non-SF-1 run records no SF 1 entries.\n\n## Guardrails\n- Linked worktree after make agent-write-preflight; commits as the configured human identity; no agent attribution.\n- Existing published bundles are not rewritten; if result consumers use wrapped_queries scale entries, stop and ask the owner.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-12T04:00:10Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "9906528a19c34db397ff0bb71f3e5b79",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    }
+  ]
+}
