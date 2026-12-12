@@ -1,10 +1,11 @@
 {
   "acceptance": [
-    "Medians, peak memory, rows and run ids for each setting versus default are recorded under _project/analysis/clickhouse-tuning-evidence-sf1/ and merged",
+    "Medians, peak memory, rows and run ids for each setting block versus default are recorded under _project/analysis/clickhouse-tuning-evidence-sf1/ and merged",
+    "Each arm's log shows every round completed; a green job alone is not evidence",
     "The site page rows that say 'Not measured' are replaced with the measured numbers and engine versions, through a benchbox-site PR into next",
     "The decision-gate outcome for the example file is recorded on this item"
   ],
-  "description": "The tuning page on benchbox-site (docs/platforms/clickhouse-tuning.md) says 'Not measured' for join_algorithm=grace_hash with grace_hash_join_initial_buckets=8 on Data Vault Q5 and Q21 (ClickHouse 26.8.46.6) and on TPC-Havoc 5_v8 (chDB 4.5.0). Users who apply examples/tunings/clickhouse/legacy_join_settings.yaml have no current number for these settings.\n\nMethod: measurement.yml capture with the setting as a candidate next to default, same runner shape, at least 7 rounds.\n\nDecision gate: if a setting is slower than the default on every measured query, propose removing it from the example file in a follow-up PR; otherwise keep it and record the effect.\n\nGuardrails: no timeout, memory limit, budget, floor or UAT cell limit is raised; heavy work only through make heavy-run or GitHub runners (measurement.yml), never with BENCHBOX_SKIP_TEST_LOCK or forced admission; no live-cloud spend without an owner instruction; identity Joe Harris, no agent attribution in commits, PR bodies or upstream comments; stage explicit paths only.",
+  "description": "The draft tuning page (benchbox-site branch docs/clickhouse-tuning-page; site item clickhouse-tuning-modifications-page-20261211) says 'Not measured on 26.8' for join_algorithm=grace_hash with grace_hash_join_initial_buckets=8 on Data Vault Q5 and Q21 (ClickHouse 26.8.46.6), and 'Not measured on chDB 4.5.0' for TPC-Havoc 5_v8. examples/tunings/clickhouse/legacy_join_settings.yaml applies Q5 as one block (grace_hash, buckets 8, query_plan_optimize_join_order_limit=0), so measure what the file does.\n\nMethod: server: measurement.yml capture with candidates default, grace_hash_8 and a new grace_hash_8_join_order_0 candidate (the file's Q5 block) in scripts/tuning_evidence/capture.py, at least 7 rounds, same runner shape, max_threads unset. chDB: the clickhouse-chdb-defaults cell run with --tuning notuning and with --tuning examples/tunings/clickhouse/legacy_join_settings.yaml, at least 7 executions each.\n\nDecision gate: if a setting block is slower than the default on every measured query, propose removing it from the example file in a follow-up PR; otherwise keep it and record the effect.\n\nGuardrails: no timeout, memory limit, budget, floor or UAT cell limit is raised; heavy work only through make heavy-run or GitHub runners (measurement.yml), never with BENCHBOX_SKIP_TEST_LOCK or forced admission; no live-cloud spend without an owner instruction; identity Joe Harris, no agent attribution in commits, PR bodies or upstream comments; stage explicit paths only.",
   "links": [
     "examples/tunings/clickhouse/legacy_join_settings.yaml"
   ],
@@ -15,6 +16,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "1dc07d16489240aa86f840769c1980e8",
+      "session_id": "9c36365d9fa546f2a91bfb66030fe451"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
+      "at": "2026-12-12T01:04:31Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5814261cd2ad67826f5aed25e2480da4",
       "session_id": "9c36365d9fa546f2a91bfb66030fe451"
     }
   ]
