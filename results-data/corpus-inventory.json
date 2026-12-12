@@ -1,6 +1,6 @@
 {
   "schema_version": "2.5",
-  "generated_at": "2026-12-12T00:49:06.470985+00:00",
+  "generated_at": "2026-12-12T02:02:56.260694+00:00",
   "bundles": [
     {
       "file": "amplab_sf01_bigquery_sql_20260920_000055_35490af7.json",
@@ -4819,38 +4819,6 @@
       "bundle_sha256": "46db15c1ade303878b48461686b8c3b8e0eaf416494e399fec92d6a62ab4089f"
     },
     {
-      "file": "ssb/duckdb/sf10/ssb_sf10_duckdb_sql_20261210_155640_d29d0168.json",
-      "benchmark": "ssb",
-      "benchmark_name": "Star Schema",
-      "platform": "DuckDB",
-      "comparison_version": "1.2.2",
-      "version_is_release": true,
-      "scale_factor": 10.0,
-      "phase": "power",
-      "timestamp": "2026-12-10T15:56:40.885381",
-      "query_count": 39,
-      "trust_label": "maintainer-run",
-      "producer": "manual",
-      "funding": "unspecified",
-      "bundle_sha256": "dd79c8314b9a5ffcd8edb00d276f7bbe0ab2c73133e386fc9aa1ea0c87376313"
-    },
-    {
-      "file": "ssb/duckdb/sf10/ssb_sf10_duckdb_sql_20261210_155738_50d2c62e.json",
-      "benchmark": "ssb",
-      "benchmark_name": "Star Schema",
-      "platform": "DuckDB",
-      "comparison_version": "1.4.4",
-      "version_is_release": true,
-      "scale_factor": 10.0,
-      "phase": "power",
-      "timestamp": "2026-12-10T15:57:38.813267",
-      "query_count": 39,
-      "trust_label": "maintainer-run",
-      "producer": "manual",
-      "funding": "unspecified",
-      "bundle_sha256": "be0a3113d54574086600ea9a29b68ac156205a358bc5183c103883a9912dfc15"
-    },
-    {
       "file": "ssb/duckdb/sf10/ssb_sf10_duckdb_sql_20261210_155834_7487d77f.json",
       "benchmark": "ssb",
       "benchmark_name": "Star Schema",
@@ -4913,6 +4881,38 @@
       "producer": "manual",
       "funding": "unspecified",
       "bundle_sha256": "1365907bbb887a7f1502ce65bcf1b9820199e8298a588b2d1848d305f96bd2d3"
+    },
+    {
+      "file": "ssb/duckdb/sf10/ssb_sf10_duckdb_sql_20261211_210229_d5268a71.json",
+      "benchmark": "ssb",
+      "benchmark_name": "Star Schema",
+      "platform": "DuckDB",
+      "comparison_version": "1.4.4",
+      "version_is_release": true,
+      "scale_factor": 10.0,
+      "phase": "power",
+      "timestamp": "2026-12-11T21:02:29.606298",
+      "query_count": 39,
+      "trust_label": "maintainer-run",
+      "producer": "manual",
+      "funding": "unspecified",
+      "bundle_sha256": "d261be06a4dd064a560fb9c1a0683d4ad564e40b804e273ba4c23ca4ac229e6f"
+    },
+    {
+      "file": "ssb/duckdb/sf10/ssb_sf10_duckdb_sql_20261211_210244_a11f8b00.json",
+      "benchmark": "ssb",
+      "benchmark_name": "Star Schema",
+      "platform": "DuckDB",
+      "comparison_version": "1.2.2",
+      "version_is_release": true,
+      "scale_factor": 10.0,
+      "phase": "power",
+      "timestamp": "2026-12-11T21:02:44.581360",
+      "query_count": 39,
+      "trust_label": "maintainer-run",
+      "producer": "manual",
+      "funding": "unspecified",
+      "bundle_sha256": "650b89ef7fc5252c680b31b2431d0f61cf659f9582dec172931ddd0168475de6"
     },
     {
       "file": "ssb_sf001_pandas_df_20260826_213835_c9150a2d.json",
