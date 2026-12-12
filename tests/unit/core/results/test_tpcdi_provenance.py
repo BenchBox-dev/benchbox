@@ -107,6 +107,19 @@ def test_a_result_is_checked_against_the_strategies_of_its_own_platform() -> Non
     assert not _provenance_refused(_payload(name="DataFusion", platform="datafusion", strategies=own))
 
 
+def test_audit_requires_the_platforms_own_rewrites_in_order() -> None:
+    profile = profile_for("datafusion")
+    assert profile is not None
+    payload = _payload(name="DataFusion", platform="datafusion", strategies=profile.strategy_labels())
+    audit = payload["benchmark"]["tpcdi"]["audit"]
+    audit["approved_modifications"] = list(profile.appendix_modifications)
+    assert not tpcdi_evidence_problems(payload)
+    audit["approved_modifications"].reverse()
+    assert any("approved sequence" in problem for problem in tpcdi_evidence_problems(payload))
+    audit["approved_modifications"] = ["lowercase_identifiers"]
+    assert any("approved registry" in problem for problem in tpcdi_evidence_problems(payload))
+
+
 def test_a_result_claiming_another_platforms_strategies_is_rejected() -> None:
     claimed = profile_for("duckdb").strategy_labels()
     assert _provenance_refused(_payload(name="DataFusion", platform="datafusion", strategies=claimed))

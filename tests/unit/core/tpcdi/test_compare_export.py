@@ -92,8 +92,15 @@ def test_visibility_message_counts_depend_on_run_time_and_are_not_compared(tmp_p
 
     assert compare(left, exported) == 0
     output = capsys.readouterr().out
-    assert "Visibility_2" not in output
+    assert "batch 2 Visibility_2" in output
     assert "batch 2 PCR" in output
+
+
+def test_missing_visibility_message_group_is_a_finding(tmp_path, capsys):
+    left = build_warehouse(tmp_path / "left.duckdb")
+    right = build_warehouse(tmp_path / "right.duckdb", visibility_2=0)
+    assert compare(left, right) == 1
+    assert "FINDING table=DImessages" in capsys.readouterr().out
 
 
 def test_an_export_whose_file_changed_after_the_manifest_is_refused(tmp_path, monkeypatch, capsys):

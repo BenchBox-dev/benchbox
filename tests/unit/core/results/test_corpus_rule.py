@@ -433,6 +433,9 @@ def test_no_rule_label_or_test_names_a_platform() -> None:
     etl = data["tpcdi_etl"]
     if etl.get("canonical_dialect") == "duckdb":
         del etl["canonical_dialect"]
+    modifications = data["tpcdi_audit"]["approved_modifications"]
+    assert modifications.keys() == etl["strategies"].keys()
+    data["tpcdi_audit"]["approved_modifications"] = list(modifications.values())
     del etl["strategies"]
     text = MODULE_PATH.read_text(encoding="utf-8") + json.dumps(data)
 

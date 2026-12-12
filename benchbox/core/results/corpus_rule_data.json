@@ -322,14 +322,21 @@
     "data_set": "DimCustomer"
   },
   "tpcdi_audit": {
-    "approved_modifications": [
-      "aggregate_correlated_scalar_subqueries",
-      "alias_qualified_projections",
-      "cast_message_data_to_bigint",
-      "decorrelate_aggregate_scalar_subqueries",
-      "flag_comparisons_to_boolean",
-      "lowercase_identifiers"
-    ],
+    "approved_modifications": {
+      "clickhouse-local": [
+        "cast_message_data_to_bigint",
+        "aggregate_correlated_scalar_subqueries",
+        "decorrelate_aggregate_scalar_subqueries",
+        "alias_qualified_projections",
+        "lowercase_identifiers"
+      ],
+      "datafusion": [
+        "flag_comparisons_to_boolean",
+        "aggregate_correlated_scalar_subqueries",
+        "decorrelate_aggregate_scalar_subqueries"
+      ],
+      "duckdb": []
+    },
     "roles_by_mode": {
       "dataframe": "duckdb-export",
       "sql": "sut"

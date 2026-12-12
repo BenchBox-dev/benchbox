@@ -8,7 +8,6 @@ from typing import Any
 
 from benchbox.core.results.tpcdi_audit import UNAUDITED_VALIDATION_STATUS
 from benchbox.core.tpcdi.appendix import APPENDIX_FILES, appendix_path, load_appendix_sql
-from benchbox.core.tpcdi.audit_modifications import approved_modification_ids
 from benchbox.core.tpcdi.etl.render import execute_sql
 from benchbox.core.tpcdi.etl.staging import execute_with_files
 from benchbox.core.tpcdi.hooks import TPCDIRuntime, default_runtime
@@ -20,7 +19,6 @@ AUDIT_FILE_PATTERN = "*_audit.csv"
 OK_RESULT = "OK"
 FAILED_STATUS = "FAILED"
 FINAL_BATCH = 3
-APPROVED_AUDIT_MODIFICATIONS: tuple[str, ...] = approved_modification_ids()
 
 _COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
 _UNION = re.compile(r"\bunion\b", re.IGNORECASE)

@@ -523,11 +523,10 @@ def compare_table(
 
 def message_groups(catalog: str, table: str, columns: dict[str, tuple[str, str]]) -> str:
     batch, kind, message_source, text = (quote(columns[name][0]) for name in MESSAGE_COLUMNS)
-    excluded = ", ".join(f"'{message_type}'" for message_type in RUN_DURATION_MESSAGE_TYPES)
     return (
         f"SELECT CAST({batch} AS BIGINT) AS batchid, CAST({kind} AS VARCHAR) AS messagetype, "
         f"CAST({message_source} AS VARCHAR) AS messagesource, CAST({text} AS VARCHAR) AS messagetext, "
-        f"count(*) AS n FROM {source(catalog, table)} WHERE CAST({kind} AS VARCHAR) NOT IN ({excluded}) GROUP BY ALL"
+        f"count(*) AS n FROM {source(catalog, table)} GROUP BY ALL"
     )
 
 
@@ -555,10 +554,12 @@ def compare_messages(
         f"FROM ({message_groups('lhs', left_table, left_cols)}) l "
         f"FULL JOIN ({message_groups('rhs', right_table, right_cols)}) r ON {on}) g"
     )
+    sampled = ", ".join(f"'{message_type}'" for message_type in RUN_DURATION_MESSAGE_TYPES)
     total, unexplained, accepted_by = tally(
         connection,
         grouped,
-        "left_count IS DISTINCT FROM right_count",
+        "left_count IS NULL OR right_count IS NULL OR "
+        f"(left_count <> right_count AND (messagetype IS NULL OR messagetype NOT IN ({sampled})))",
         entries_of(entries, "messages"),
         used,
     )

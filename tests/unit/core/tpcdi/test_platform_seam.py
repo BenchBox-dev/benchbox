@@ -9,8 +9,7 @@ import pytest
 from benchbox.core.run_service import RunRefusedError
 from benchbox.core.tpcdi import run_gate
 from benchbox.core.tpcdi.appendix import load_appendix_sql
-from benchbox.core.tpcdi.audit import APPROVED_AUDIT_MODIFICATIONS
-from benchbox.core.tpcdi.audit_modifications import AUDIT_MODIFICATIONS, approved_modification_ids
+from benchbox.core.tpcdi.audit_modifications import AUDIT_MODIFICATIONS
 from benchbox.core.tpcdi.etl import apply, staging
 from benchbox.core.tpcdi.etl.historical import TransformStep
 from benchbox.core.tpcdi.etl.incremental import INCREMENTAL_INGEST_STEPS, INCREMENTAL_STEPS
@@ -163,13 +162,12 @@ def test_the_command_line_gate_follows_the_admitted_profiles(monkeypatch):
 
 
 def test_audit_modifications_are_a_registry_and_duckdb_uses_none():
-    assert approved_modification_ids() == APPROVED_AUDIT_MODIFICATIONS
     assert {"flag_comparisons_to_boolean", "aggregate_correlated_scalar_subqueries", "lowercase_identifiers"} <= set(
         AUDIT_MODIFICATIONS
     )
     assert "type_union_null_batch_column" in AUDIT_MODIFICATIONS
-    assert "type_union_null_batch_column" not in APPROVED_AUDIT_MODIFICATIONS
-    assert set(profile_for("datafusion").appendix_modifications) <= set(APPROVED_AUDIT_MODIFICATIONS)
+    for platform in admitted_platforms():
+        assert set(profile_for(platform).appendix_modifications) <= AUDIT_MODIFICATIONS.keys()
     assert load_appendix_sql("audit", "duckdb").modifications == ()
 
 

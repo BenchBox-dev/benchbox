@@ -20,8 +20,8 @@ from benchbox.core.results.tpcdi_audit import TPCDI_AUDIT_ROLE_EXPORT, TPCDI_AUD
 from benchbox.core.schemas import MIN_THROUGHPUT_STREAMS
 from benchbox.core.tpc_spec import min_streams_for_scale
 from benchbox.core.tpcdi.appendix import load_appendix_sql
-from benchbox.core.tpcdi.audit import APPROVED_AUDIT_MODIFICATIONS, audit_inventory
-from benchbox.core.tpcdi.platform_profile import admitted_platforms, profile_for
+from benchbox.core.tpcdi.audit import audit_inventory
+from benchbox.core.tpcdi.platform_profile import admitted_platforms, profile_for, tpcdi_profiles
 from benchbox.core.tpcdi.reference_counts import DOWNSAMPLE_REFERENCES, NATIVE_SOURCE_DATA_SHA256, REFERENCE_SOURCES
 from benchbox.core.tpcdi.result_block import _etl_evidence
 from benchbox.core.tpcdi.sources.digen import NATIVE_DOWNSAMPLED_PROVIDER, NATIVE_PROVIDER, PROVIDER as DIGEN_PROVIDER
@@ -96,7 +96,11 @@ def build_data() -> dict[str, Any]:
             "clauses": {str(batch): clauses for batch, clauses in CLAUSES.items()},
         },
         "tpcdi_audit": {
-            "approved_modifications": list(APPROVED_AUDIT_MODIFICATIONS),
+            "approved_modifications": {
+                key: list(profile.appendix_modifications)
+                for key, profile in tpcdi_profiles().items()
+                if profile.admitted
+            },
             "roles_by_mode": {"sql": TPCDI_AUDIT_ROLE_SUT, "dataframe": TPCDI_AUDIT_ROLE_EXPORT},
             "sql_sha256": audit_appendix.stored_sha256,
             "substitutions": [asdict(step) for step in audit_appendix.pre_steps],

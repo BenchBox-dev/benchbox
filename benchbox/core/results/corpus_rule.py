@@ -580,8 +580,11 @@ def _tpcdi_audit_detail_problems(audit: Mapping[str, Any], inventory: Mapping[st
     return problems
 
 
-def _tpcdi_approved_modification_problems(audit: Mapping[str, Any], inventory: Mapping[str, Any]) -> list[str]:
-    registry = inventory.get("approved_modifications")
+def _tpcdi_approved_modification_problems(
+    audit: Mapping[str, Any], inventory: Mapping[str, Any], platform: str
+) -> list[str]:
+    profiles = _mapping(inventory.get("approved_modifications"))
+    registry = next((ids for key, ids in profiles.items() if _platform_key(key) == platform), None)
     if not isinstance(registry, list):
         return ["The approved audit modifications registry is missing from the rule data."]
     modifications = audit.get("approved_modifications")
@@ -594,6 +597,8 @@ def _tpcdi_approved_modification_problems(audit: Mapping[str, Any], inventory: M
     unknown = sorted({str(item) for item in modifications if item not in registry})
     if unknown:
         problems.append(f"The audit names modifications that are not in the approved registry: {', '.join(unknown)}.")
+    elif not repeated and modifications != registry:
+        problems.append("The audit modifications do not match the platform's approved sequence.")
     return problems
 
 
@@ -1084,7 +1089,8 @@ def tpcdi_evidence_problems(data: Mapping[str, Any], rule_data: Mapping[str, Any
     inventory = _mapping(rule.get("tpcdi_audit"))
     audit_problems = [*_tpcdi_audit_problems(audit), *_tpcdi_audit_detail_problems(audit, inventory)]
     problems.extend(audit_problems)
-    problems.extend(_tpcdi_approved_modification_problems(audit, inventory))
+    audit_platform = _platform_key(_mapping(block.get("etl")).get("platform") or platform)
+    problems.extend(_tpcdi_approved_modification_problems(audit, inventory, audit_platform))
     problems.extend(_tpcdi_audit_receipt_problems(data, audit, inventory))
     problems.extend(_tpcdi_update_problems(block))
     visibility = _mapping(block.get("visibility"))
