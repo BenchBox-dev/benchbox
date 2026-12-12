@@ -210,6 +210,7 @@
     "docs/internal/doc-contracts.md": "core-only",
     "docs/internal/docs-history-filter-runbook.md": "core-only",
     "docs/internal/duplication-residuals.md": "core-only",
+    "docs/internal/dynamic-query-inventory.md": "core-only",
     "docs/internal/gateway-uat-runbook.md": "core-only",
     "docs/internal/generator-volume-gate.md": "core-only",
     "docs/internal/github-org-transfer.md": "core-only",

@@ -1,0 +1,195 @@
+{
+  "source": {"benchbox": "2fc1c0282ae10b23226de0373f42804634e52b84", "numpy": "1.26.4", "python": "3.11.17"},
+  "tsbs_devops": [
+    {
+      "config": {"duration_days": 1, "num_hosts": 1, "seed": 0},
+      "overrides": {},
+      "cases": {
+        "by-region": [{"end_minute_ceiling": "2024-01-01 16:00:00", "end_time": "2024-01-01 16:00:00", "hostname": "host_0", "region": "us-west-2", "start_minute": "2024-01-01 15:00:00", "start_time": "2024-01-01 15:00:00"}, "0a2fa15feb0c51c051312d6aeecdf2b7213df75517010a1bfa482a0c9ceda1ee"],
+        "by-service": [{"end_minute_ceiling": "2024-01-01 11:00:00", "end_time": "2024-01-01 11:00:00", "hostname": "host_0", "region": "us-east-1", "start_minute": "2024-01-01 10:00:00", "start_time": "2024-01-01 10:00:00"}, "51e87e0425fcc01c74556fad573cadb2758ab94e3f625649b72012971d2445cb"],
+        "cpu-max-all-1-hr": [{"end_minute_ceiling": "2024-01-01 15:00:00", "end_time": "2024-01-01 15:00:00", "hostname": "host_0", "region": "eu-west-1", "start_minute": "2024-01-01 14:00:00", "start_time": "2024-01-01 14:00:00"}, "62f6ee7ae23fe3cfb475acf4b30254f9cd496cdbbf04904a12c657d0a295bede"],
+        "cpu-max-all-8-hr": [{"end_minute_ceiling": "2024-01-01 10:00:00", "end_time": "2024-01-01 10:00:00", "hostname": "host_0", "region": "ap-southeast-1", "start_minute": "2024-01-01 02:00:00", "start_time": "2024-01-01 02:00:00"}, "18e29b4b0ba4f0cc5bf3d256feab4f03d048288ccf707d57f25f1bca29a60e43"],
+        "disk-iops-1-hr": [{"end_minute_ceiling": "2024-01-01 17:00:00", "end_time": "2024-01-01 17:00:00", "hostname": "host_0", "region": "eu-west-1", "start_minute": "2024-01-01 16:00:00", "start_time": "2024-01-01 16:00:00"}, "9a8845ad2770701c488d0a7efdc2504f9d9422e9e2a31d11c24227199baf02f1"],
+        "disk-latency": [{"end_minute_ceiling": "2024-01-01 18:00:00", "end_time": "2024-01-01 18:00:00", "hostname": "host_0", "region": "eu-west-1", "start_minute": "2024-01-01 17:00:00", "start_time": "2024-01-01 17:00:00"}, "6a42da13bbaa195302e2e65053d59096c128b98d946640316064edd5ec6dc7a1"],
+        "double-groupby-1-hr": [{"end_minute_ceiling": "2024-01-01 07:00:00", "end_time": "2024-01-01 07:00:00", "hostname": "host_0", "region": "eu-west-1", "start_minute": "2024-01-01 06:00:00", "start_time": "2024-01-01 06:00:00"}, "21a0718b1064a0b0961db8eec734a7a7fb3b0442f8a14e8e01e3a8659854f5b4"],
+        "double-groupby-5-min": [{"end_minute_ceiling": "2024-01-01 18:05:00", "end_time": "2024-01-01 18:05:00", "hostname": "host_0", "region": "eu-west-1", "start_minute": "2024-01-01 18:00:00", "start_time": "2024-01-01 18:00:00"}, "cd1cdec0a00f2dddbc25cf6472eee35a1c5eaa92584817e6eb36f46c08b47174"],
+        "high-cpu-1-hr": [{"end_minute_ceiling": "2024-01-01 19:00:00", "end_time": "2024-01-01 19:00:00", "hostname": "host_0", "region": "ap-southeast-1", "start_minute": "2024-01-01 18:00:00", "start_time": "2024-01-01 18:00:00"}, "6ac82c7eba30bf2cdde03cef2d0fd0726aac61729066c2ae68bdd8b61f30a9a4"],
+        "high-cpu-12-hr": [{"end_minute_ceiling": "2024-01-01 16:00:00", "end_time": "2024-01-01 16:00:00", "hostname": "host_0", "region": "eu-west-1", "start_minute": "2024-01-01 04:00:00", "start_time": "2024-01-01 04:00:00"}, "12f1afa5fabc67ee8cbfc8cbb7d5c1e4856bb7c33cfc2d818820c13ee8213d09"],
+        "lastpoint": [{"end_minute_ceiling": "2024-01-02 00:00:00", "end_time": "2024-01-02 00:00:00", "hostname": "host_0", "region": "eu-west-1", "start_minute": "2024-01-01 00:00:00", "start_time": "2024-01-01 00:00:00"}, "722ea223d2302abb58968bed9f4b5bd9602c0c3bd7f0e616ea0cca3f0fdeb996"],
+        "low-memory-hosts": [{"end_minute_ceiling": "2024-01-01 10:00:00", "end_time": "2024-01-01 10:00:00", "hostname": "host_0", "region": "us-east-1", "start_minute": "2024-01-01 09:00:00", "start_time": "2024-01-01 09:00:00"}, "d4a2b23fe20dd997570afe7f3e59443c6aa622cf118c7b376fceb5c14a1d7bda"],
+        "mem-by-host-1-hr": [{"end_minute_ceiling": "2024-01-01 02:00:00", "end_time": "2024-01-01 02:00:00", "hostname": "host_0", "region": "ap-southeast-1", "start_minute": "2024-01-01 01:00:00", "start_time": "2024-01-01 01:00:00"}, "2d2062295f2e67aa7a684cb24dba6085b285ecaa08712cae9d4ab1aec399bdfa"],
+        "net-errors": [{"end_minute_ceiling": "2024-01-01 09:00:00", "end_time": "2024-01-01 09:00:00", "hostname": "host_0", "region": "eu-west-1", "start_minute": "2024-01-01 08:00:00", "start_time": "2024-01-01 08:00:00"}, "ee05263894512524ec155a21587b1303c023975d7ed10a9843004b6d3da854cc"],
+        "net-throughput-1-hr": [{"end_minute_ceiling": "2024-01-01 20:00:00", "end_time": "2024-01-01 20:00:00", "hostname": "host_0", "region": "us-east-1", "start_minute": "2024-01-01 19:00:00", "start_time": "2024-01-01 19:00:00"}, "9e42d8f87e7f7b977b8d4e6b0e53ba912fa403a5b8804b2720289f0692d557a4"],
+        "resource-utilization": [{"end_minute_ceiling": "2024-01-01 23:00:00", "end_time": "2024-01-01 23:00:00", "hostname": "host_0", "region": "ap-southeast-1", "start_minute": "2024-01-01 22:00:00", "start_time": "2024-01-01 22:00:00"}, "f214cb5b2eb9e296fddd53a6f341c14c12bc502d9ad929305d3ac6566be070e3"],
+        "single-host-1-hr": [{"end_minute_ceiling": "2024-01-01 17:00:00", "end_time": "2024-01-01 17:00:00", "hostname": "host_0", "region": "eu-west-1", "start_minute": "2024-01-01 16:00:00", "start_time": "2024-01-01 16:00:00"}, "851e44c53da61ca7d8e0aa51c5ebd3d9e19a8d870487908ce4ce45f7f22a8e07"],
+        "single-host-12-hr": [{"end_minute_ceiling": "2024-01-01 17:00:00", "end_time": "2024-01-01 17:00:00", "hostname": "host_0", "region": "us-east-1", "start_minute": "2024-01-01 05:00:00", "start_time": "2024-01-01 05:00:00"}, "be9a6f4a8e3d8a9ad72c58ac8ede68c49631654118bb602f431bfd51c79a1a5a"]
+      }
+    },
+    {
+      "config": {"duration_days": 3, "num_hosts": 7, "seed": 4294967297, "start_time": "2024-02-28T23:40:45"},
+      "overrides": {},
+      "cases": {
+        "by-region": [{"end_minute_ceiling": "2024-02-29 10:41:00", "end_time": "2024-02-29 10:40:45", "hostname": "host_6", "region": "eu-west-1", "start_minute": "2024-02-29 09:40:00", "start_time": "2024-02-29 09:40:45"}, "57f04f94e140d0720a442de955e0016a2d36de321d7726b67ab4d835b1eb55ad"],
+        "by-service": [{"end_minute_ceiling": "2024-02-29 12:41:00", "end_time": "2024-02-29 12:40:45", "hostname": "host_2", "region": "us-west-2", "start_minute": "2024-02-29 11:40:00", "start_time": "2024-02-29 11:40:45"}, "80755b7cde08854897577f9801f9a0797f80f7fc054d8ab6bb2902efc5ffbbf0"],
+        "cpu-max-all-1-hr": [{"end_minute_ceiling": "2024-03-01 18:41:00", "end_time": "2024-03-01 18:40:45", "hostname": "host_1", "region": "us-east-1", "start_minute": "2024-03-01 17:40:00", "start_time": "2024-03-01 17:40:45"}, "4055e67dea5d232d931ac04ebd3385f2298df8569a2594fe3b2c1c91f5ea5c14"],
+        "cpu-max-all-8-hr": [{"end_minute_ceiling": "2024-03-01 20:41:00", "end_time": "2024-03-01 20:40:45", "hostname": "host_3", "region": "us-east-1", "start_minute": "2024-03-01 12:40:00", "start_time": "2024-03-01 12:40:45"}, "257ad5a521460ad79c0d5051a29540318c01d534d1782811e967b9a2df630aba"],
+        "disk-iops-1-hr": [{"end_minute_ceiling": "2024-03-02 19:41:00", "end_time": "2024-03-02 19:40:45", "hostname": "host_3", "region": "eu-west-1", "start_minute": "2024-03-02 18:40:00", "start_time": "2024-03-02 18:40:45"}, "c319e330142debbb498d9367f284ba4edae9754a9dfc9dbb5b1a23ef37e1cbdd"],
+        "disk-latency": [{"end_minute_ceiling": "2024-02-29 08:41:00", "end_time": "2024-02-29 08:40:45", "hostname": "host_4", "region": "ap-southeast-1", "start_minute": "2024-02-29 07:40:00", "start_time": "2024-02-29 07:40:45"}, "9fa1904dad4434b8b70871f49742043b7ebc52dd1ab58c2a73d41f9ac7c6c332"],
+        "double-groupby-1-hr": [{"end_minute_ceiling": "2024-02-29 21:41:00", "end_time": "2024-02-29 21:40:45", "hostname": "host_4", "region": "us-east-1", "start_minute": "2024-02-29 20:40:00", "start_time": "2024-02-29 20:40:45"}, "bca734de83e9dcb46a1efa868ecd65b1d1777fe8869aecc03331a99cadcf8fa6"],
+        "double-groupby-5-min": [{"end_minute_ceiling": "2024-03-01 10:46:00", "end_time": "2024-03-01 10:45:45", "hostname": "host_3", "region": "eu-west-1", "start_minute": "2024-03-01 10:40:00", "start_time": "2024-03-01 10:40:45"}, "b995a10bef7d32078fb19ab97b025dea6c9db733612a219f83c6a84a8cf78a92"],
+        "high-cpu-1-hr": [{"end_minute_ceiling": "2024-02-29 19:41:00", "end_time": "2024-02-29 19:40:45", "hostname": "host_4", "region": "us-west-2", "start_minute": "2024-02-29 18:40:00", "start_time": "2024-02-29 18:40:45"}, "87244f8eec80e682bf93072d9cc7fcf61857aa98261b86d5764ffe507514e6a7"],
+        "high-cpu-12-hr": [{"end_minute_ceiling": "2024-03-01 10:41:00", "end_time": "2024-03-01 10:40:45", "hostname": "host_0", "region": "eu-west-1", "start_minute": "2024-02-29 22:40:00", "start_time": "2024-02-29 22:40:45"}, "e20864f1db902da38ca15d37cbb160212ae1906205b538cf55dfacd83c57f816"],
+        "lastpoint": [{"end_minute_ceiling": "2024-02-29 23:41:00", "end_time": "2024-02-29 23:40:45", "hostname": "host_3", "region": "us-east-1", "start_minute": "2024-02-28 23:40:00", "start_time": "2024-02-28 23:40:45"}, "999620be03c925220e276bb2753a3bd7321b714804e955822380b1eaaac3596b"],
+        "low-memory-hosts": [{"end_minute_ceiling": "2024-03-02 06:41:00", "end_time": "2024-03-02 06:40:45", "hostname": "host_3", "region": "eu-west-1", "start_minute": "2024-03-02 05:40:00", "start_time": "2024-03-02 05:40:45"}, "fc7d233a9ec14883b051e4710cf1f2dbb16033d062be6d5e019dcbf641591b03"],
+        "mem-by-host-1-hr": [{"end_minute_ceiling": "2024-03-01 21:41:00", "end_time": "2024-03-01 21:40:45", "hostname": "host_2", "region": "us-east-1", "start_minute": "2024-03-01 20:40:00", "start_time": "2024-03-01 20:40:45"}, "109e4cf2d048f633cbfb296b12a03ad73fb938b733ca38832bf3da90d5eb0462"],
+        "net-errors": [{"end_minute_ceiling": "2024-03-01 21:41:00", "end_time": "2024-03-01 21:40:45", "hostname": "host_5", "region": "eu-west-1", "start_minute": "2024-03-01 20:40:00", "start_time": "2024-03-01 20:40:45"}, "bf8a66fba0dfd8c292e8edb28a0994d613e78cb635c0ec395d3950e5fc6ae27c"],
+        "net-throughput-1-hr": [{"end_minute_ceiling": "2024-03-01 09:41:00", "end_time": "2024-03-01 09:40:45", "hostname": "host_1", "region": "ap-southeast-1", "start_minute": "2024-03-01 08:40:00", "start_time": "2024-03-01 08:40:45"}, "9a6ec1a6a633e8fb436f64d7097f3c816d96c674f6fd374c716468dc529cb1e2"],
+        "resource-utilization": [{"end_minute_ceiling": "2024-03-01 12:41:00", "end_time": "2024-03-01 12:40:45", "hostname": "host_0", "region": "us-west-2", "start_minute": "2024-03-01 11:40:00", "start_time": "2024-03-01 11:40:45"}, "8ab45c6af2609641bc472064080267e481c5b380077861a50109393ea3070ec7"],
+        "single-host-1-hr": [{"end_minute_ceiling": "2024-02-29 18:41:00", "end_time": "2024-02-29 18:40:45", "hostname": "host_4", "region": "ap-southeast-1", "start_minute": "2024-02-29 17:40:00", "start_time": "2024-02-29 17:40:45"}, "3b8b0fe212a92238af3f55febac72038ab1c76e1fb2e6dacefe794863ed8184b"],
+        "single-host-12-hr": [{"end_minute_ceiling": "2024-03-02 04:41:00", "end_time": "2024-03-02 04:40:45", "hostname": "host_2", "region": "eu-west-1", "start_minute": "2024-03-01 16:40:00", "start_time": "2024-03-01 16:40:45"}, "56cc905e26e5d2412a7c0faeda5c585f7c7cbb8729d1eb0d9176d207ec50b81b"]
+      }
+    },
+    {
+      "config": {"duration_days": 3, "num_hosts": 7, "seed": 4294967297, "start_time": "2024-02-28T23:40:45"},
+      "overrides": {"duration_hours": 5, "duration_minutes": 122, "end_minute_ceiling": "ignored", "end_time": "2024-03-01 00:04:01", "hostname": "host_manual", "region": "local", "start_minute": "ignored", "start_time": "2024-02-29 23:59:59"},
+      "cases": {
+        "double-groupby-5-min": [{"duration_hours": 5, "duration_minutes": 122, "end_minute_ceiling": "2024-03-01 00:05:00", "end_time": "2024-03-01 00:04:01", "hostname": "host_manual", "region": "local", "start_minute": "2024-02-29 23:59:00", "start_time": "2024-02-29 23:59:59"}, "7033ea6da84f9b989f3916c7709d60e91dc91da6cf3ca21cf3fc77f25fb88eca"]
+      }
+    },
+    {
+      "config": {"duration_days": 3, "num_hosts": 7, "seed": 4294967297, "start_time": "2024-02-28T23:40:45"},
+      "overrides": {"duration_hours": 5, "duration_minutes": 122, "hostname": "host_manual"},
+      "cases": {
+        "by-region": [{"duration_hours": 5, "duration_minutes": 122, "end_minute_ceiling": "2024-02-29 10:41:00", "end_time": "2024-02-29 10:40:45", "hostname": "host_manual", "region": "eu-west-1", "start_minute": "2024-02-29 09:40:00", "start_time": "2024-02-29 09:40:45"}, "57f04f94e140d0720a442de955e0016a2d36de321d7726b67ab4d835b1eb55ad"]
+      }
+    }
+  ],
+  "nyctaxi": [
+    {
+      "config": {"include_cross_type_queries": true, "include_fhv_queries": true, "include_green_queries": true, "include_hvfhv_queries": true, "seed": 0},
+      "overrides": {},
+      "cases": {
+        "airport-trips": [{"end_date": "2019-10-13", "start_date": "2019-07-15", "zone_id": 262}, "c2b90db6dc8eafad61ccfa3a3b4b55e90c8f87528b55d2322ba1457d1915cbc6"],
+        "borough-summary": [{"end_date": "2019-10-03", "start_date": "2019-07-05", "zone_id": 162}, "54083cdb1d5a81ee97e56d2f9a49384845d3e4b212734361cd783470c15d8e87"],
+        "cross-fare-comparison": [{"end_date": "2019-10-24", "start_date": "2019-09-24", "zone_id": 262}, "78ddb20ced84c9a35a19852c465b75a8451682f786fd0517cde8334ee56db66c"],
+        "cross-geographic-coverage": [{"end_date": "2019-12-15", "start_date": "2019-11-15", "zone_id": 263}, "f4a1ec86d0ba2d3d29997b85dd5f46a9728d8c5c6748697a3ef04c14e2750d08"],
+        "cross-market-share": [{"end_date": "2020-01-01", "start_date": "2019-01-01", "zone_id": 261}, "60ea308225e5bbf4192ea356fadd3d543a5f78264b7f19557398fb67832b889d"],
+        "cross-peak-hour-patterns": [{"end_date": "2019-10-29", "start_date": "2019-09-29", "zone_id": 261}, "5668000d2123e4b3ab562c2a0d7ef768aca7dd6f07adcc4295f4f9823cc6a325"],
+        "cross-volume-trends": [{"end_date": "2020-12-31", "start_date": "2019-01-01", "zone_id": 162}, "b0130f84a033485e22c5765e8fc4c5116ade7808b64624fdcf5ac0a9a6aff3df"],
+        "cross-weekday-weekend": [{"end_date": "2019-11-06", "start_date": "2019-08-08", "zone_id": 138}, "4931d61add47f8ce985113708b342651cee24d84a249c325fa38f1e15b7ab6db"],
+        "distance-distribution": [{"end_date": "2019-07-08", "start_date": "2019-06-08", "zone_id": 162}, "8c20150710372dd4c09da78ddbcb4bd16a8046f1dc3ca2d4098cfb89642338a0"],
+        "fare-distribution": [{"end_date": "2019-07-31", "start_date": "2019-07-01", "zone_id": 138}, "f60a49167297cc6b8ab7d2bde2f15af6561e5fadc0b2278bd797e6bd526e04e5"],
+        "fhv-base-volume": [{"end_date": "2019-09-29", "start_date": "2019-07-01", "zone_id": 186}, "7d4d9592b8e3888c39e1c20f7c9f49d94d3ed0251af9d04c003a0ddd51d54b33"],
+        "fhv-shared-ride-rate": [{"end_date": "2019-05-31", "start_date": "2019-03-02", "zone_id": 162}, "277a00c9834ac5f91bf57591c11bf7b863067f9191b18ce29a3ca07ae9e6dc64"],
+        "fhv-top-zones": [{"end_date": "2019-11-02", "start_date": "2019-10-03", "zone_id": 262}, "f253e073d0f01429f43e3e3ab455196771054c78a65f17312a0a0acf16d04593"],
+        "full-scan-count": [{"end_date": "2019-12-17", "start_date": "2019-11-17", "zone_id": 262}, "83146b7c8965a6d497f10bb592f4fc52fb2fb7917b53148c568ee5c096b9c605"],
+        "green-airport-outer-boro": [{"end_date": "2019-04-13", "start_date": "2019-01-13", "zone_id": 261}, "98c6cf1cf9020a5fd91a89726c3edeef3c291e10cfe07f80f97b2e05e13d779f"],
+        "green-borough-trips": [{"end_date": "2019-05-25", "start_date": "2019-02-24", "zone_id": 132}, "f298ffba952e3441a0d9949eabbf45a3aaa87781841044299f503d560c6ec934"],
+        "green-top-zones": [{"end_date": "2019-06-06", "start_date": "2019-05-07", "zone_id": 132}, "f1d3a81cd683124650fca5a8461db2cda0e2e401722d209569653a06045bf070"],
+        "green-trip-type-split": [{"end_date": "2019-10-15", "start_date": "2019-07-17", "zone_id": 162}, "760fa0e16b0e46296ec465308217c68e09e9390c74e8c7052658c3ac94fc4142"],
+        "hourly-zone-heatmap": [{"end_date": "2019-02-24", "start_date": "2019-02-17", "zone_id": 161}, "7ca063caa29778dfd1d0901446a4d9189cb5ad778d35a35f8d43202910081e7d"],
+        "hvfhv-base-dispatch-patterns": [{"end_date": "2019-05-28", "start_date": "2019-04-28", "zone_id": 234}, "131c8c10eaed26b5fffff90c5150d51823fa2d5ec76177a3de96c864f2a706f5"],
+        "hvfhv-driver-pay-analysis": [{"end_date": "2019-06-06", "start_date": "2019-05-07", "zone_id": 186}, "d8410bab63825d11ae6e62e86ea593e17c34e5acf0152f04f617e330dba5e1ba"],
+        "hvfhv-shared-ride-rate": [{"end_date": "2019-03-13", "start_date": "2019-02-11", "zone_id": 262}, "09d8ba7e9910412d00ddefd4f0eea9280e8f8a92beeea2dac67aa1ef0e70689d"],
+        "hvfhv-wait-time-analysis": [{"end_date": "2019-06-10", "start_date": "2019-05-11", "zone_id": 132}, "f27eeb01ac3bf31338fac5fb38d99d863e18609a70b179dc6ce56b01680077df"],
+        "monthly-year-over-year": [{"end_date": "2020-12-31", "start_date": "2019-01-01", "zone_id": 162}, "1aea4c2c854bb36fdc8778439d1a9220fce5c267ed52b026b1d2956d393340f5"],
+        "passenger-count-analysis": [{"end_date": "2019-03-06", "start_date": "2019-02-04", "zone_id": 162}, "d5ca4aaff42671eed3882033d8c925b3a04ce658aa7357b5e6e1c8c2ebb95478"],
+        "rate-code-summary": [{"end_date": "2019-08-20", "start_date": "2019-05-22", "zone_id": 261}, "81fe393801bfb18e4461cd435b5c3f590031a2dbb555aeda5ea3516e76d758bb"],
+        "revenue-by-payment-type": [{"end_date": "2019-07-27", "start_date": "2019-06-27", "zone_id": 138}, "a3a4356187c7ca7c5aac518a85a474742281c5e64db9a5da4331d6768b735db4"],
+        "rush-hour-analysis": [{"end_date": "2019-06-26", "start_date": "2019-05-27", "zone_id": 237}, "068a1c8f3014f186cfb329bdf79d29e273c47f787d07280155036b68ed63e799"],
+        "single-day-summary": [{"end_date": "2019-08-26", "start_date": "2019-08-25", "zone_id": 261}, "b27c13ad59078040e7d2db914f12ec884e4e4250702d0db28d5816076007a386"],
+        "surcharge-revenue": [{"end_date": "2020-01-01", "start_date": "2019-01-01", "zone_id": 132}, "167b6f9c9abad68df7bc262763cdbb0bd993a58e596a569f21ff4655ea1320da"],
+        "tip-analysis": [{"end_date": "2019-11-23", "start_date": "2019-10-24", "zone_id": 263}, "17eef0779b68cce35556028f641d9142f900ca7b9f5533dde322ca95e76af5fb"],
+        "top-dropoff-zones": [{"end_date": "2019-11-26", "start_date": "2019-10-27", "zone_id": 236}, "7ee836b869a240031d16ac88a528f96d26e3ede1537ed8d39094481a8d8dc65c"],
+        "top-pickup-zones": [{"end_date": "2019-04-22", "start_date": "2019-03-23", "zone_id": 262}, "393ff3a53519e2ca5f70c345a63aef045a9207bd4a3d28039f6313209eea3538"],
+        "top-routes": [{"end_date": "2019-12-27", "start_date": "2019-11-27", "zone_id": 237}, "55b49028bdce4a41c9812fe25b0075e251b782c4fabade358cce081b5a0d6ff5"],
+        "trip-duration-analysis": [{"end_date": "2019-07-08", "start_date": "2019-06-08", "zone_id": 161}, "7795d5e9e64414e52f34ae486535a7fd7b66fcd50e47a9d74dfb6ffd7a33767b"],
+        "trips-by-day-of-week": [{"end_date": "2019-11-09", "start_date": "2019-08-11", "zone_id": 234}, "ff433925ac164016eea4c40dd2530ce98406379a1414f6baa8a25c87ec1afb77"],
+        "trips-per-day": [{"end_date": "2020-01-01", "start_date": "2019-01-01", "zone_id": 230}, "96c991010b513c45ed49ac9e2612dd871211833fc311d21007306e8d2e0aaa40"],
+        "trips-per-hour": [{"end_date": "2019-04-17", "start_date": "2019-03-18", "zone_id": 239}, "502f06803aeae3b9d1b4333042e4803ce161d75f9bc5fd763da50f1750c85cbb"],
+        "trips-per-month": [{"end_date": "2020-01-01", "start_date": "2019-01-01", "zone_id": 161}, "aa8b69252fc0a038d84f3b1f5eae4b340d8920ba86fc95ab4aa15265f8980698"],
+        "vendor-comparison": [{"end_date": "2019-06-30", "start_date": "2019-05-31", "zone_id": 262}, "f88a0207f66873b203b595bc5fdcd0e0c24b5d71c6f9ac799dd30e9ebde91218"],
+        "weekday-weekend-comparison": [{"end_date": "2019-03-21", "start_date": "2019-02-19", "zone_id": 237}, "56c02986c6ee136e6d5e67cc1a3ad98bf7c10c93ec3e08748caad8b293200646"],
+        "zone-detail": [{"end_date": "2019-04-26", "start_date": "2019-03-27", "zone_id": 163}, "b79850e081d81e6adf67d0760873836e2f491421953318013f38ca7baba68c45"]
+      }
+    },
+    {
+      "config": {"end_date": "2021-01-01", "include_cross_type_queries": true, "include_fhv_queries": true, "include_green_queries": true, "include_hvfhv_queries": true, "seed": 4294967297, "start_date": "2020-01-01"},
+      "overrides": {},
+      "cases": {
+        "airport-trips": [{"end_date": "2020-11-11", "start_date": "2020-08-13", "zone_id": 163}, "273f440abe96ec9b1c191c992769c490cb4004cc24391aa6b1b8e019e69e3701"],
+        "borough-summary": [{"end_date": "2020-09-23", "start_date": "2020-06-25", "zone_id": 138}, "b92228d65d7e9393315b091fb238cb0373012d70e41d73595af3d7a36a23c16a"],
+        "cross-fare-comparison": [{"end_date": "2020-10-08", "start_date": "2020-09-08", "zone_id": 163}, "ae7de5f0b883790d2bff09cf6860f1a4c327d7998177377318ae976a269d454c"],
+        "cross-geographic-coverage": [{"end_date": "2020-10-09", "start_date": "2020-09-09", "zone_id": 163}, "fc0bc46cb64e746168d28256e678a79e7d0250808aa06cdefd26410e6e4f8486"],
+        "cross-market-share": [{"end_date": "2020-12-31", "start_date": "2020-01-01", "zone_id": 164}, "1662f8ff92f4d23b68e26b998a8a511cb327743fe31198523551bd36c648b034"],
+        "cross-peak-hour-patterns": [{"end_date": "2020-06-20", "start_date": "2020-05-21", "zone_id": 132}, "cac2c8cfaffec1006a5ed0bd06d6eb98021e8e79d6ffbd8bc930fa5befafe5ed"],
+        "cross-volume-trends": [{"end_date": "2021-12-31", "start_date": "2020-01-01", "zone_id": 164}, "2b4a205cc9a961cbaf4fbd5be8140333d122d32f5489794da5c6a9b79d6bebea"],
+        "cross-weekday-weekend": [{"end_date": "2020-10-10", "start_date": "2020-07-12", "zone_id": 234}, "af6fa99453e41d3daf7ee818a9b4d707a0ec61336d0d90fc686241e1b94e2806"],
+        "distance-distribution": [{"end_date": "2020-07-10", "start_date": "2020-06-10", "zone_id": 261}, "2d58086acf79cb1c6c8884cf093417d5e6126edb4b3f8dba9479f5c315a80920"],
+        "fare-distribution": [{"end_date": "2020-04-13", "start_date": "2020-03-14", "zone_id": 230}, "1eea2dcd301645327b4b0cc25cf7297402c50b8e71765746659f4982d1154917"],
+        "fhv-base-volume": [{"end_date": "2020-04-18", "start_date": "2020-01-19", "zone_id": 138}, "3fc49ba0270ab7f57a572911ea3757db0535dbe32b557882084c77636fcbbb39"],
+        "fhv-shared-ride-rate": [{"end_date": "2020-07-01", "start_date": "2020-04-02", "zone_id": 163}, "2ad76baaebc0ecb25f5aed0caa3c12cdfd58a01df98245b065175ff618723605"],
+        "fhv-top-zones": [{"end_date": "2020-08-03", "start_date": "2020-07-04", "zone_id": 132}, "352ff509496b1582ae96024c27277c2f64c35755b978c2ccd45ed893235550e3"],
+        "full-scan-count": [{"end_date": "2020-11-08", "start_date": "2020-10-09", "zone_id": 239}, "83146b7c8965a6d497f10bb592f4fc52fb2fb7917b53148c568ee5c096b9c605"],
+        "green-airport-outer-boro": [{"end_date": "2020-11-04", "start_date": "2020-08-06", "zone_id": 239}, "83173783f77f47ad775459c02fcc4ab6a9ca7385b3010775f75641b275a4b549"],
+        "green-borough-trips": [{"end_date": "2020-08-09", "start_date": "2020-05-11", "zone_id": 263}, "2965183f307695531dc19838fa00631842ba1c2bc2d6265ffa794cc3f9c35474"],
+        "green-top-zones": [{"end_date": "2020-04-15", "start_date": "2020-03-16", "zone_id": 162}, "80c9ecc166519ee746f682a14df394cc6955b1db885cf1d530c47125038d23bc"],
+        "green-trip-type-split": [{"end_date": "2020-12-01", "start_date": "2020-09-02", "zone_id": 230}, "a4687e0f4363c1c552de22c79b0fd64df85bb47405079d36d666785d11dac3fd"],
+        "hourly-zone-heatmap": [{"end_date": "2020-02-03", "start_date": "2020-01-27", "zone_id": 186}, "3c3dd98e33245a527b400adcdceda57275c8fafaceaf0358f1dd612780934c0b"],
+        "hvfhv-base-dispatch-patterns": [{"end_date": "2020-08-03", "start_date": "2020-07-04", "zone_id": 261}, "54720fe472429aff8e658663c4a68673a679a561fef2383ee2850afeb8973ac9"],
+        "hvfhv-driver-pay-analysis": [{"end_date": "2020-08-15", "start_date": "2020-07-16", "zone_id": 234}, "0fe816684e6dd3eae757f7dd09b514ccc57c1ac3e20dffed95bb4453d37c9b8f"],
+        "hvfhv-shared-ride-rate": [{"end_date": "2020-08-03", "start_date": "2020-07-04", "zone_id": 164}, "debd57ef3e6da922a9f755c358bfcfac4f2eb17e8126ecf9fc6fb68bca0246ed"],
+        "hvfhv-wait-time-analysis": [{"end_date": "2020-06-05", "start_date": "2020-05-06", "zone_id": 163}, "1f559b902555bedd18e192675bad78128d87fde5e8f869501fb1bb4e0046596b"],
+        "monthly-year-over-year": [{"end_date": "2021-12-31", "start_date": "2020-01-01", "zone_id": 162}, "ba66ea63e85e9ad271df801e26fb879feb4f4dd7cb3f7d82b29d46a14d284b1d"],
+        "passenger-count-analysis": [{"end_date": "2020-03-24", "start_date": "2020-02-23", "zone_id": 138}, "6b620eee0f065a8991192bbc1095fbd6cccd551c2ebbc450c1470dbd941fc9f1"],
+        "rate-code-summary": [{"end_date": "2020-05-11", "start_date": "2020-02-11", "zone_id": 239}, "880ad7efed89db3546403062412028cc0279efaee1e1cc30b22ae2c807790323"],
+        "revenue-by-payment-type": [{"end_date": "2020-09-09", "start_date": "2020-08-10", "zone_id": 132}, "25130abb3813d4726786bba39c976eece17d311c7ac6d35fdcbb1d8ec27f3e32"],
+        "rush-hour-analysis": [{"end_date": "2020-08-06", "start_date": "2020-07-07", "zone_id": 163}, "c086ed06268b7e32fde04099eba292a85b31d4cb9dde8731118c7bb3935dc5b1"],
+        "single-day-summary": [{"end_date": "2020-07-17", "start_date": "2020-07-16", "zone_id": 263}, "4c3f2864222e209d648af68ea604669b1d819bebd6c4168530abae349cd59f47"],
+        "surcharge-revenue": [{"end_date": "2020-12-31", "start_date": "2020-01-01", "zone_id": 186}, "37e42ae1a9407ff0d78b0ef453e14b246b815f49f29238a36b4ede9552a53892"],
+        "tip-analysis": [{"end_date": "2020-05-14", "start_date": "2020-04-14", "zone_id": 237}, "008ac66d2e676537b7ceb0fe2f960eb82607108c3d9b4a58db1d827d19a65d89"],
+        "top-dropoff-zones": [{"end_date": "2020-02-15", "start_date": "2020-01-16", "zone_id": 138}, "35477fd99da4ad59106dbdbc90abdc0c58d56517627094e43ab4de8986c4bd52"],
+        "top-pickup-zones": [{"end_date": "2020-10-08", "start_date": "2020-09-08", "zone_id": 132}, "6eb2459f887f76d0202c6b230964e2b033e5aa0ff03a0b50f8696185f75ae32f"],
+        "top-routes": [{"end_date": "2020-03-10", "start_date": "2020-02-09", "zone_id": 186}, "8dceb8fef8c0ebb2b3d9befb028284bf98305aa3b78d4c69dfd174d73356d0e2"],
+        "trip-duration-analysis": [{"end_date": "2020-05-10", "start_date": "2020-04-10", "zone_id": 262}, "2308815dd612a41e7ea4e55369bce974d7a5e337d88fbbe71a44024148608b3c"],
+        "trips-by-day-of-week": [{"end_date": "2020-04-22", "start_date": "2020-01-23", "zone_id": 237}, "54cd85930258527d660be035b7789594070dc5ff7c6c9bc5c89f47df1c30746d"],
+        "trips-per-day": [{"end_date": "2020-12-31", "start_date": "2020-01-01", "zone_id": 239}, "73532e9f34c99ea206a004b872ea7d3829a9e21f7eaf924ea0f4189d0ce877f1"],
+        "trips-per-hour": [{"end_date": "2020-11-25", "start_date": "2020-10-26", "zone_id": 132}, "e78030e11be33018cab26f932f3f4179b494b69fdf835d9ae269add1141aed87"],
+        "trips-per-month": [{"end_date": "2020-12-31", "start_date": "2020-01-01", "zone_id": 263}, "8494109f732b6c7d112999ab6deae77a3a361560e2304ebc3a7f97fba3f97734"],
+        "vendor-comparison": [{"end_date": "2020-08-22", "start_date": "2020-07-23", "zone_id": 186}, "b408670029544cad5f08b714d5891a6ce3a65a0ceb041508bedfbc0bf676a1bd"],
+        "weekday-weekend-comparison": [{"end_date": "2020-06-04", "start_date": "2020-05-05", "zone_id": 236}, "8fd77ad6cd3380c2282635fa7297c257d0f341a588b9ee8b17c85648eec9faa6"],
+        "zone-detail": [{"end_date": "2020-07-04", "start_date": "2020-06-04", "zone_id": 261}, "7274dac58e911cd819787173bb5f065882aea53ef89a43538b61d3c3995b81c1"]
+      }
+    },
+    {
+      "config": {"end_date": "2020-03-01", "seed": 42, "start_date": "2020-02-29"},
+      "overrides": {},
+      "cases": {
+        "single-day-summary": [{"end_date": "2020-03-01", "start_date": "2020-02-29", "zone_id": 239}, "5d5e32dad7bb4c6c8cce6e118935744be2935baf2c93b42ac912ebb173fbf5d4"],
+        "zone-detail": [{"end_date": "2020-03-30", "start_date": "2020-02-29", "zone_id": 234}, "ef793cc8401ecb21e308fbe76edd9a1e88fd65430cd14e27d56c0686910d1dc2"]
+      }
+    },
+    {
+      "config": {"end_date": "2021-01-01", "include_cross_type_queries": true, "include_fhv_queries": true, "include_green_queries": true, "include_hvfhv_queries": true, "seed": 4294967297, "start_date": "2020-01-01"},
+      "overrides": {"duration_days": 2, "end_date": "2020-03-02", "start_date": "2020-02-29", "zone_id": 999},
+      "cases": {
+        "zone-detail": [{"duration_days": 2, "end_date": "2020-03-02", "start_date": "2020-02-29", "zone_id": 999}, "14966ccf67280bbad0012ab7caee48b43df552775028a80854985252b114ca23"]
+      }
+    },
+    {
+      "config": {"end_date": "2021-01-01", "include_cross_type_queries": true, "include_fhv_queries": true, "include_green_queries": true, "include_hvfhv_queries": true, "seed": 4294967297, "start_date": "2020-01-01"},
+      "overrides": {"duration_days": 2, "zone_id": 999},
+      "cases": {
+        "zone-detail": [{"duration_days": 2, "end_date": "2020-07-04", "start_date": "2020-06-04", "zone_id": 999}, "c630759dde9b466452a0a5bfd80fe9103abb62f63220096fa01f11c9541119ee"]
+      }
+    }
+  ],
+  "tpcds_order": [
+    {"expected": [39, 14, 1, 97, 64, 23, 6], "input": [97, 1, 14, 23, 39, 64, 6], "mode": "random", "seed": 0},
+    {"expected": [1, 6, 23, 64, 97, 14, 39], "input": [97, 1, 14, 23, 39, 64, 6], "mode": "tpcds", "seed": 0},
+    {"expected": [97, 23, 14, 6, 1, 39, 64], "input": [97, 1, 14, 23, 39, 64, 6], "mode": "random", "seed": 19620718},
+    {"expected": [1, 6, 39, 64, 23, 97, 14], "input": [97, 1, 14, 23, 39, 64, 6], "mode": "tpcds", "seed": 19620718},
+    {"expected": [14, 6, 97, 23, 64, 39, 1], "input": [97, 1, 14, 23, 39, 64, 6], "mode": "random", "seed": 4294967297},
+    {"expected": [97, 39, 64, 23, 6, 1, 14], "input": [97, 1, 14, 23, 39, 64, 6], "mode": "tpcds", "seed": 4294967297}
+  ]
+}
