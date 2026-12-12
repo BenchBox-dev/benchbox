@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import os
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -209,6 +212,22 @@ def test_every_stage_survives_a_failed_cache_job_and_restores_the_archives_befor
     assert job["steps"][restore]["continue-on-error"] is True
     assert "downloader_specs.yaml" in job["steps"][restore]["with"]["key"]
     assert "BENCHBOX_BTS_ZIP_CACHE_DIR" in _step(job, "Point the sweep at the BTS archive cache")["run"]
+    advertised = _step(job, "Restore the advertised BTS archives")
+    assert job["steps"].index(advertised) < restore
+    assert advertised["with"] == {"path": "${{ runner.temp }}/bts-zips", "key": "${{ needs.bts-cache.outputs.key }}"}
+    for shard, key, hit, use_advertised, use_fallback in (
+        ("other", "verified", "true", True, False),
+        ("other", "verified", "", True, True),
+        ("other", "", "", False, True),
+        ("cedardb", "verified", "", False, False),
+    ):
+        context = {
+            "matrix": {"shard": shard},
+            "needs": {"bts-cache": {"outputs": {"key": key}}},
+            "steps": {"advertised": {"outputs": {"cache-hit": hit}}},
+        }
+        assert release_probe_graph.evaluate(advertised["if"], context) is use_advertised
+        assert release_probe_graph.evaluate(job["steps"][restore]["if"], context) is use_fallback
 
 
 @pytest.mark.parametrize("workflow", [TRUNK_UAT, RELEASE])
@@ -252,8 +271,8 @@ def test_the_cache_job_computes_its_key_before_the_checkout_is_hidden_and_stages
     assert "hashFiles(" in _step(cache_job, "Name the cache key")["run"]
     save = _step(cache_job, "Save the pinned BTS archives")
     assert save["with"]["key"] == "${{ steps.complete.outputs.key }}"
-    stage_key = _cache_steps(jobs["uat-stage1"])[0]["with"]["key"]
-    assert "needs.bts-cache.outputs.key || format('bts-zips-v1-{0}', hashFiles(" in stage_key
+    stage_key = _step(jobs["uat-stage1"], "Restore the pinned BTS archives")["with"]["key"]
+    assert "key=" + stage_key in _step(cache_job, "Name the cache key")["run"]
     confirm = _step(cache_job, "Confirm the saved archives are available to the shards")
     assert confirm["with"] == {**save["with"], "lookup-only": True, "fail-on-cache-miss": True}
 
@@ -282,9 +301,7 @@ def test_only_complete_verified_caches_are_reused_without_refilling(
     context = {"steps": steps, "inputs": {"run-scoped-key": direct_release}}
     if direct_release:
         selected = "base-verified-456"
-    verify = _step(job, "Check the restored complete set")
-    checked = release_probe_graph.evaluate(verify["if"], context)
-    steps["verify"] = {"outcome": ("success" if intact else "failure") if checked else "skipped"}
+    steps["verify"] = {"outcome": "success" if intact else "failure"}
     complete = release_probe_graph.evaluate_template(_step(job, "Select the complete cache key")["env"]["KEY"], context)
     assert complete == selected
     steps["complete"] = {"outputs": {"key": complete}}
@@ -301,6 +318,29 @@ def test_only_complete_verified_caches_are_reused_without_refilling(
     assert release_probe_graph.evaluate_template(job["outputs"]["key"], context) == selected
     steps["confirm"]["outputs"]["cache-hit"] = ""
     assert release_probe_graph.evaluate_template(job["outputs"]["key"], context) == ""
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="The hosted cache action extracts archives with GNU tar on Ubuntu")
+@pytest.mark.parametrize(
+    "step_name",
+    [
+        "Restore the exact pinned seed before partial progress",
+        "Recover partial progress before filling missing archives",
+    ],
+)
+def test_recovery_restores_a_missing_month_without_overwriting_a_verified_one(tmp_path, step_name):
+    step = _step(_jobs(WORKFLOWS / "uat-bts-cache.yml")["prepare"], step_name)
+    source, cache = tmp_path / "snapshot", tmp_path / "cache"
+    source.mkdir()
+    cache.mkdir()
+    (source / "a.zip").write_bytes(b"damaged")
+    (source / "b.zip").write_bytes(b"month b")
+    (cache / "a.zip").write_bytes(b"verified month a")
+    archive = tmp_path / "cache.tar"
+    subprocess.run(["tar", "-cf", archive, "a.zip", "b.zip"], cwd=source, check=True)
+    subprocess.run(["tar", "-xf", archive], cwd=cache, env={**os.environ, **step["env"]}, check=True)
+    assert (cache / "a.zip").read_bytes() == b"verified month a"
+    assert (cache / "b.zip").read_bytes() == b"month b"
 
 
 def test_a_failed_download_still_saves_its_partial_progress_under_a_prefix_later_runs_restore():
