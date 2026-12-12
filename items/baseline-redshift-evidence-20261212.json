@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Trace explicit statement timeout through initial and OLAP session hooks, plus workload routing. Keep cache controls separate from timeout choices.",
+    "Pin source and engine versions. Compare untuned, explicit and tuned paths with existing offline fixtures or source evidence. Report actual inputs, known defaults, applied ledger, publication visibility and any unknowns with file references.",
+    "If evidence disproves the lead, record why and stop. Otherwise link the smallest corrective task with a same-budget verification plan. Require owner approval per family and a tuning-policy generation decision before changing defaults."
+  ],
+  "description": "Read-only follow-up to cross-platform-harness-defaults-audit-20261212 at 2fc1c0282a. Static leads, not live observations. Paths relative to benchbox/platforms unless qualified. P = performance/resource, C = correctness, B = budget, H = hygiene, ? = unknown. Investigate the title only. No adapter changes, cloud spend, credentials, budget changes or publication of raw configuration.\n\n**Snowflake / Redshift** — `snowflake.py:181–192,1380–1450`; `redshift.py:1094–1100,1132–1138,1770–1821`: **H/B/C:** cache off and receipt, 30-minute statement budget; Snowflake sets UTC/autocommit and tags, warehouse mutation and nondeterminism suppression opt-in. Redshift pins `query_group='benchbox'` **P/?** (WLM effect depends on deployment), and OLAP identifier/date/float output settings **C**; default DDL requests AUTO distribution/sort. The 30-minute hook overwrites Redshift’s earlier explicit statement timeout. File that precedence defect, then verify budget and cache controls for fresh sessions and non-OLAP API callers.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
+      "at": "2026-12-12T14:23:34Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "9a06731cde56503a6cc17625dc31fec4",
+      "session_id": "9c36365d9fa546f2a91bfb66030fe451"
+    }
+  ]
+}

@@ -28924,6 +28924,13 @@
       "status": "open",
       "title": "Classify QuestDB JoinOrder variants and frame settings"
     },
+    "baseline-redshift-evidence-20261212": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Check Redshift timeout precedence and workload routing"
+    },
     "baseline-spark-df-evidence-20261212": {
       "claim": null,
       "needs": [],
