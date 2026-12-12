@@ -15,6 +15,10 @@ ROOT = Path(__file__).resolve().parents[3]
 
 NOT_CARRIED = {
     "tests/integration/worktree/batch_loop_support.py": "builds a scratch repository from fixtures",
+    "tests/integration/worktree/test_worktree_reap.py": "writes its own .gitignore in a scratch repository",
+    "tests/unit/core/tuning/test_tuning_mode_vocabulary.py": "names .gitignore only in a failure message",
+    "tests/unit/scripts/test_check_windows_antipatterns.py": "writes its own .gitignore in a scratch tree",
+    "tests/unit/scripts/test_comment_cleanup_scope.py": "writes its own .gitignore in a scratch tree",
     "tests/unit/scripts/test_changelog_fragments.py": "tests the changelog fragment script",
     "tests/unit/scripts/test_changelog_gate_cli.py": "tests the changelog gate script",
     "tests/unit/scripts/test_check_complexity.py": "tests the complexity checker; names the soundness manifest only to pin the checker's own entries",

@@ -3,10 +3,12 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Any
 
-from benchbox.core.tpcdi.hooks import TPCDIRuntime
+from benchbox.core.tpcdi.hooks import TPCDIHooks, TPCDIRuntime
 from benchbox.core.tpcdi.platform_profile import admitted_platforms, profile_for
 
 TPCDI_PHASES = ("generate", "load", "power")
+TPCDI_SESSION_SCOPE = "tpcdi session"
+HARNESS_REQUIRED_MECHANISM = "harness_required"
 
 TPCDI_PLATFORM_REFUSAL = (
     "TPC-DI is unavailable while BenchBox reworks it to run the specification's workload "
@@ -26,6 +28,22 @@ def _phase_names(phases: str | Iterable[str] | None) -> list[str]:
     return [name.strip().lower() for name in items if name and name.strip()]
 
 
+def _record_harness_settings(adapter: Any, hooks: TPCDIHooks) -> None:
+    from benchbox.core.tuning.applied_ledger import HARNESS_DEFAULT, PHASE_SESSION
+
+    settings = hooks.harness_settings()
+    ledger = getattr(adapter, "_applied_tuning_ledger", None)
+    if ledger is None or not settings:
+        return
+    rendered = ", ".join(
+        f"{name} = {value!r}" if isinstance(value, str) else f"{name} = {value}" for name, value in settings.items()
+    )
+    statement = f"{TPCDI_SESSION_SCOPE} SETTINGS {rendered}"
+    if any(entry.statement == statement for entry in ledger.statements):
+        return
+    ledger.record(statement, PHASE_SESSION, status=HARNESS_DEFAULT, mechanism=HARNESS_REQUIRED_MECHANISM)
+
+
 def tpcdi_runtime(adapter: Any) -> TPCDIRuntime:
     from benchbox.core.run_service import RunRefusedError
 
@@ -34,6 +52,7 @@ def tpcdi_runtime(adapter: Any) -> TPCDIRuntime:
     profile = profile_for(hooks.platform) if hooks is not None else None
     if profile is None or not profile.admitted:
         raise RunRefusedError(TPCDI_PLATFORM_REFUSAL)
+    _record_harness_settings(adapter, hooks)
     return TPCDIRuntime(profile, hooks)
 
 

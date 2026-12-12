@@ -12,11 +12,19 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Union
 
 from benchbox.base import BaseBenchmark, GeneratorOutputDirMixin
+from benchbox.core.library_synthetic import (
+    LibrarySyntheticSource,
+    library_synthetic_provenance,
+    settle_source_binding,
+)
 from benchbox.core.nyctaxi.downloader import (
+    PINNED_SOURCE_MONTHS,
+    PINNED_SOURCE_YEAR,
     FHVDataDownloader,
     GreenTaxiDataDownloader,
     HVFHVDataDownloader,
     NYCTaxiDataDownloader,
+    TripSourceUnavailable,
 )
 from benchbox.core.nyctaxi.queries import NYCTaxiQueryManager
 from benchbox.core.nyctaxi.schema import (
@@ -26,7 +34,9 @@ from benchbox.core.nyctaxi.schema import (
 )
 from benchbox.core.query_catalog_base import TranslatableQueryMixin
 from benchbox.utils.compression_mixin import extract_compression_kwargs
+from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME
 from benchbox.utils.datagen_manifest import DataGenerationManifest, resolve_compression_metadata
+from benchbox.utils.native_datagen import load_benchbox_datagen
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 
 if TYPE_CHECKING:
@@ -49,11 +59,12 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
         months: list[int] | None = None,
         seed: int | None = None,
         verbose: int | bool = 0,
-        quiet: bool = False,
         force_regenerate: bool = False,
         taxi_types: list[TaxiType] | None = None,
+        allow_synthetic_fallback: bool = False,
         **kwargs: Any,
     ) -> None:
+        quiet = kwargs.pop("quiet", False)
         if year not in self.AVAILABLE_YEARS:
             raise ValueError(f"year must be in {self.AVAILABLE_YEARS[0]}-{self.AVAILABLE_YEARS[-1]}, got {year}")
 
@@ -84,60 +95,29 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
         self.logger = logging.getLogger("benchbox.core.nyctaxi.benchmark")
         compression_kwargs = extract_compression_kwargs(kwargs)
 
-        self.downloader = NYCTaxiDataDownloader(
-            scale_factor=scale_factor,
-            output_dir=self.output_dir,
-            year=year,
-            months=months,
-            seed=seed,
-            verbose=verbose,
-            quiet=quiet,
-            force_redownload=force_regenerate,
+        downloader_options = {
+            "scale_factor": scale_factor,
+            "output_dir": self.output_dir,
+            "year": year,
+            "months": months,
+            "seed": seed,
+            "verbose": verbose,
+            "quiet": quiet,
+            "force_redownload": force_regenerate,
             **compression_kwargs,
-        )
+        }
+        self.downloader = NYCTaxiDataDownloader(**downloader_options)
 
         self.green_downloader: GreenTaxiDataDownloader | None = None
         self.hvfhv_downloader: HVFHVDataDownloader | None = None
         self.fhv_downloader: FHVDataDownloader | None = None
 
         if TaxiType.GREEN in self.taxi_types:
-            self.green_downloader = GreenTaxiDataDownloader(
-                scale_factor=scale_factor,
-                output_dir=self.output_dir,
-                year=year,
-                months=months,
-                seed=seed,
-                verbose=verbose,
-                quiet=quiet,
-                force_redownload=force_regenerate,
-                **compression_kwargs,
-            )
-
+            self.green_downloader = GreenTaxiDataDownloader(**downloader_options)
         if TaxiType.HVFHV in self.taxi_types:
-            self.hvfhv_downloader = HVFHVDataDownloader(
-                scale_factor=scale_factor,
-                output_dir=self.output_dir,
-                year=year,
-                months=months,
-                seed=seed,
-                verbose=verbose,
-                quiet=quiet,
-                force_redownload=force_regenerate,
-                **compression_kwargs,
-            )
-
+            self.hvfhv_downloader = HVFHVDataDownloader(**downloader_options)
         if TaxiType.FHV in self.taxi_types:
-            self.fhv_downloader = FHVDataDownloader(
-                scale_factor=scale_factor,
-                output_dir=self.output_dir,
-                year=year,
-                months=months,
-                seed=seed,
-                verbose=verbose,
-                quiet=quiet,
-                force_redownload=force_regenerate,
-                **compression_kwargs,
-            )
+            self.fhv_downloader = FHVDataDownloader(**downloader_options)
 
         if months:
             start_month = min(months)
@@ -163,35 +143,90 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
         )
 
         self.tables: dict[str, Path] = {}
+        self.allow_synthetic_fallback = allow_synthetic_fallback
+        self._compression_kwargs = compression_kwargs
+        self._data_organization = kwargs.get("data_organization")
+        self._synthetic_stats: dict[str, Any] | None = None
 
     def generate_data(self) -> list[Union[str, Path]]:
         self.log_verbose(
             f"Generating NYC Taxi data (SF={self.scale_factor}, types={[t.value for t in self.taxi_types]})"
         )
 
-        self.tables = self.downloader.download()
+        self._synthetic_stats = None
+        try:
+            self.tables = self._download_tables()
+        except TripSourceUnavailable:
+            if not self.allow_synthetic_fallback:
+                raise
+            self.tables = self._generate_synthetic_tables()
+            settle_source_binding(self, synthetic=True)
+            return list(self.tables.values())
 
+        settle_source_binding(self, synthetic=False)
         if self.verbose_enabled:
             stats = self.downloader.get_download_stats()
             self.logger.info(f"Data ready: year={stats['year']}, sample_rate={stats['sample_rate']:.4f}")
+        self._write_manifest()
+        return list(self.tables.values())
+
+    def _download_tables(self) -> dict[str, Path]:
+        tables = self.downloader.download()
 
         if self.green_downloader is not None:
             self.log_verbose("Downloading Green Taxi data...")
-            green_path = self.green_downloader.download()
-            self.tables["green_trips"] = green_path
+            tables["green_trips"] = self.green_downloader.download()
 
         if self.hvfhv_downloader is not None:
             self.log_verbose("Downloading HVFHV data...")
-            hvfhv_path = self.hvfhv_downloader.download()
-            self.tables["hvfhv_trips"] = hvfhv_path
+            tables["hvfhv_trips"] = self.hvfhv_downloader.download()
 
         if self.fhv_downloader is not None:
             self.log_verbose("Downloading FHV data...")
-            fhv_path = self.fhv_downloader.download()
-            self.tables["fhv_trips"] = fhv_path
+            tables["fhv_trips"] = self.fhv_downloader.download()
 
-        self._write_manifest()
-        return list(self.tables.values())
+        return tables
+
+    def _generate_synthetic_tables(self) -> dict[str, Path]:
+        if self.year != PINNED_SOURCE_YEAR or (self.months and sorted(self.months) != PINNED_SOURCE_MONTHS):
+            raise ValueError(
+                "allow_synthetic_fallback generates calendar year "
+                f"{PINNED_SOURCE_YEAR} with every month through benchbox-datagen; "
+                f"got year={self.year}, months={self.months}"
+            )
+        self.log_verbose("TLC download failed; generating synthetic NYC Taxi data with benchbox-datagen")
+        for sidecar in self.output_dir.glob("_*_source_contract.json"):
+            sidecar.unlink()
+        source = LibrarySyntheticSource(
+            "nyctaxi",
+            "NYC Taxi",
+            self.scale_factor,
+            NYC_TAXI_SCHEMA,
+            seed=self.seed,
+            data_organization=self._data_organization,
+            **self._compression_kwargs,
+        )
+        active = self._get_active_tables()
+        provenance = library_synthetic_provenance()
+        tables = source.generate(
+            self.output_dir,
+            active,
+            extra_metadata={
+                "source_provenance": {table: provenance for table in active if table != "taxi_zones"},
+            },
+        )
+        row_counts = load_benchbox_datagen().row_counts("nyctaxi", float(self.scale_factor))
+        self._synthetic_stats = {
+            "source": "synthetic",
+            "scale_factor": self.scale_factor,
+            "sample_rate": self.downloader.sample_rate,
+            "year": self.year,
+            "months": self.months,
+            "seed": self.seed,
+            "row_counts": {table: row_counts[table] for table in active},
+            "source_provenance": provenance,
+        }
+        return tables
 
     def _write_manifest(self) -> None:
         if not self.tables:
@@ -363,7 +398,7 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
             "query_categories": self.query_manager.get_categories(),
             "tables": self._get_active_tables(),
             "taxi_types": [t.value for t in self.taxi_types],
-            "data_type": "real",
+            "data_type": "synthetic" if self._synthetic_stats else "real",
             "dimensions": {
                 "temporal": "pickup/dropoff timestamps",
                 "geographic": "TLC taxi zones",
@@ -388,7 +423,22 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
         return self.query_manager.get_queries_by_category(category)
 
     def get_download_stats(self) -> dict:
-        return self.downloader.get_download_stats()
+        return self._synthetic_stats or self.downloader.get_download_stats()
+
+    def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
+        provenance = manifest.get("source_provenance")
+        sources = {entry.get("source") for entry in provenance.values()} if isinstance(provenance, dict) else set()
+        if sources & {"synthetic", "mixed"}:
+            return (
+                manifest.get("generator_backend") == NATIVE_BACKEND_NAME
+                and self.year == PINNED_SOURCE_YEAR
+                and (not self.months or sorted(self.months) == PINNED_SOURCE_MONTHS)
+                and self.allow_synthetic_fallback
+                and sources == {"synthetic"}
+                and manifest.get("native_seed") == self.seed
+                and set(manifest.get("tables", {})) == set(self._get_active_tables())
+            )
+        return True
 
     def _load_data(self, connection: DatabaseConnection) -> None:
         logger = logging.getLogger(__name__)
@@ -490,6 +540,7 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
 from benchbox.core.hooks.benchmark_hooks import (
     BenchmarkHookRegistry,
     BenchmarkOptionSpec,
+    parse_bool,
     parse_enum_list,
     parse_int,
     parse_int_list,
@@ -524,6 +575,13 @@ BenchmarkHookRegistry.register_option_specs(
         parser=lambda v: v.strip().lower() in ("true", "1", "yes"),
         help="Force data regeneration",
         aliases=("force-regenerate",),
+    ),
+    BenchmarkOptionSpec(
+        name="allow_synthetic_fallback",
+        parser=parse_bool,
+        default=False,
+        help="Generate synthetic data with benchbox-datagen when a TLC download fails",
+        aliases=("allow-synthetic-fallback",),
     ),
     benchmark_class=NYCTaxiBenchmark,
 )

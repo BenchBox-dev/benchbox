@@ -12,6 +12,7 @@ from typing import Any
 from benchbox.core.deployment import DEPLOYMENT_SELECTOR_OPTION
 from benchbox.platforms.clickhouse import ClickHouseAdapter
 from benchbox.platforms.clickhouse.client import ClickHouseLocalClient
+from benchbox.platforms.clickhouse.statement_settings import record_harness_settings
 
 _IN_MEMORY_REQUIRES_PATH_MESSAGE = (
     "ClickHouse Local streams and refresh sessions need a persistent database path: every stream opens its own "
@@ -87,14 +88,20 @@ class ClickHouseLocalAdapter(ClickHouseAdapter):
             budget = self._parse_memory_setting(
                 self.platform_config.get("stream_max_memory_usage", STREAM_MAX_MEMORY_USAGE)
             )
-            settings = {
-                **_STREAM_SESSION_SETTINGS,
-                "max_memory_usage": budget,
+            user_config = self.user_tuning_configuration()
+            user_settings = user_config.platform_optimizations.clickhouse_settings if user_config else {}
+            spill = {
                 "max_bytes_before_external_group_by": budget // 2,
                 "max_bytes_before_external_sort": budget // 2,
             }
+            settings = {
+                **_STREAM_SESSION_SETTINGS,
+                "max_memory_usage": budget,
+                **{name: value for name, value in spill.items() if name not in user_settings},
+            }
             for setting, value in settings.items():
                 stream.execute(f"SET {setting} = {value}")
+            record_harness_settings(getattr(self, "_applied_tuning_ledger", None), "stream session", settings)
         except Exception:
             stream.close()
             raise

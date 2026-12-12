@@ -1,0 +1,10 @@
+{
+  "bundle_file": "tpch_sf001_spark_sql_20261210_183810_cb65798f.json",
+  "bundle_hash": "a40c545f24db19f143cf2493bdfacf3fd2f19fd94651405ce8e1b0f3c1f09e3f",
+  "companion_hashes": {},
+  "funding": "unspecified",
+  "manifest_version": "1.0",
+  "producer": "manual",
+  "result_source": "internal",
+  "submitted_by": "maintainer"
+}

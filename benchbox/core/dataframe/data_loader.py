@@ -12,7 +12,7 @@ import re
 import shutil
 import sys
 import uuid
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -48,6 +48,7 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_CACHE_DIR = Path("benchmark_runs") / "datagen"
 DATAFRAME_CACHE_VERSION = "v10"
+DEFAULT_PARQUET_ROW_GROUP_SIZE = 1024 * 1024
 
 _KNOWN_FORMAT_DIRS = frozenset(f.value for f in DataFormat)
 
@@ -307,33 +308,42 @@ class FormatConverter:
                 column_types=arrow_column_types,
             )
 
-            logger.debug(f"Reading {source_path}")
-            table = FormatConverter._read_csv_source(source_path, read_options, parse_options, convert_options, pv)
-            if table is None:
-                return ConversionStatus.FAILED, 0
-
-            if is_tbl_file and column_names and has_trailing:
-                table = table.select(column_names)
-
-            if null_marker and dialect_preserves_empty_strings(null_marker):
-                table = FormatConverter._null_marker_strings_to_null(table, null_marker)
-
-            table = FormatConverter._coerce_time_columns_to_string(table)
+            def finalize(table: Any) -> Any:
+                if is_tbl_file and column_names and has_trailing:
+                    table = table.select(column_names)
+                if null_marker and dialect_preserves_empty_strings(null_marker):
+                    table = FormatConverter._null_marker_strings_to_null(table, null_marker)
+                return FormatConverter._coerce_time_columns_to_string(table)
 
             if write_config:
-                table = FormatConverter._apply_write_config(table, write_config)
                 if write_config.compression != "zstd":
                     compression = write_config.compression
 
             target_path.parent.mkdir(parents=True, exist_ok=True)
+            logger.debug(f"Reading {source_path}")
 
-            write_kwargs = FormatConverter._build_write_kwargs(compression, write_config, table)
+            if write_config and write_config.sort_by:
+                table = FormatConverter._read_csv_source(source_path, read_options, parse_options, convert_options, pv)
+                if table is None:
+                    return ConversionStatus.FAILED, 0
+                table = FormatConverter._apply_write_config(finalize(table), write_config)
+                write_kwargs = FormatConverter._build_write_kwargs(compression, write_config, table)
+                logger.debug(f"Writing {target_path}")
+                with _atomic_cache_write(target_path) as tmp_path:
+                    pq.write_table(table, tmp_path, **write_kwargs)
+                row_count = table.num_rows
+            else:
+                row_count = FormatConverter._stream_csv_to_parquet(
+                    source_path,
+                    target_path,
+                    (read_options, parse_options, convert_options),
+                    finalize,
+                    compression,
+                    write_config,
+                )
+                if row_count is None:
+                    return ConversionStatus.FAILED, 0
 
-            logger.debug(f"Writing {target_path}")
-            with _atomic_cache_write(target_path) as tmp_path:
-                pq.write_table(table, tmp_path, **write_kwargs)
-
-            row_count = table.num_rows
             logger.info(f"Converted {source_path.name} → {target_path.name}: {row_count:,} rows")
 
             return ConversionStatus.SUCCESS, row_count
@@ -374,9 +384,10 @@ class FormatConverter:
             is_marker = pc.equal(column, null_marker)
             if not pc.any(is_marker).as_py():
                 continue
-            table = table.set_column(
-                index, schema_field.name, pc.if_else(is_marker, pa.scalar(None, type=value_type), column)
-            )
+            nulled = pc.if_else(is_marker, pa.scalar(None, type=value_type), column)
+            if value_type != schema_field.type:
+                nulled = nulled.cast(schema_field.type)
+            table = table.set_column(index, schema_field.name, nulled)
         return table
 
     @staticmethod
@@ -419,30 +430,72 @@ class FormatConverter:
         return write_kwargs
 
     @staticmethod
+    @contextmanager
+    def _csv_input(source_path: Path) -> Iterator[Any]:
+        compression_type = detect_compression(source_path)
+        if not compression_type:
+            yield source_path
+            return
+        compressor = CompressionManager().get_compressor(compression_type)
+        with compressor.open_for_read(source_path, mode="rb") as stream:
+            yield stream
+
+    @staticmethod
     def _read_csv_source(
         source_path: Path, read_options: Any, parse_options: Any, convert_options: Any, pv: Any
     ) -> Any:
-        compression_type = detect_compression(source_path)
-        if compression_type:
-            manager = CompressionManager()
-            try:
-                compressor = manager.get_compressor(compression_type)
-                with compressor.open_for_read(source_path, mode="rb") as stream:
-                    return pv.read_csv(
-                        stream,
-                        read_options=read_options,
-                        parse_options=parse_options,
-                        convert_options=convert_options,
-                    )
-            except CompressionError as err:
-                logger.error(f"Failed to read compressed file {source_path}: {err}")
-                return None
-        return pv.read_csv(
-            source_path,
-            read_options=read_options,
-            parse_options=parse_options,
-            convert_options=convert_options,
-        )
+        try:
+            with FormatConverter._csv_input(source_path) as source:
+                return pv.read_csv(
+                    source,
+                    read_options=read_options,
+                    parse_options=parse_options,
+                    convert_options=convert_options,
+                )
+        except CompressionError as err:
+            logger.error(f"Failed to read compressed file {source_path}: {err}")
+            return None
+
+    @staticmethod
+    def _stream_csv_to_parquet(
+        source_path: Path,
+        target_path: Path,
+        csv_options: tuple[Any, Any, Any],
+        finalize: Callable[[Any], Any],
+        compression: str,
+        write_config: DataFrameWriteConfiguration | None,
+    ) -> int | None:
+        import pyarrow.csv as pv
+        import pyarrow.parquet as pq
+
+        from benchbox.utils.format_converters.parquet_converter import _row_groups
+
+        read_options, parse_options, convert_options = csv_options
+        row_group_size = (write_config.row_group_size if write_config else None) or DEFAULT_PARQUET_ROW_GROUP_SIZE
+        try:
+            with FormatConverter._csv_input(source_path) as source:
+                reader = pv.open_csv(
+                    source,
+                    read_options=read_options,
+                    parse_options=parse_options,
+                    convert_options=convert_options,
+                )
+                schema = finalize(reader.schema.empty_table()).schema
+                write_kwargs = FormatConverter._build_write_kwargs(compression, write_config, schema.empty_table())
+                write_kwargs.pop("row_group_size", None)
+                row_count = 0
+                logger.debug(f"Streaming {target_path}")
+                with _atomic_cache_write(target_path) as tmp_path:
+                    with pq.ParquetWriter(tmp_path, schema, **write_kwargs) as writer:
+                        raw_schema = reader.schema
+                        for group in _row_groups(iter(reader), raw_schema, row_group_size):
+                            group = finalize(group)
+                            writer.write_table(group, row_group_size=row_group_size)
+                            row_count += group.num_rows
+                return row_count
+        except CompressionError as err:
+            logger.error(f"Failed to read compressed file {source_path}: {err}")
+            return None
 
     @staticmethod
     def _apply_write_config(

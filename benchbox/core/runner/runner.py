@@ -2563,6 +2563,10 @@ def _validate_manifest_if_present(
         if float(manifest.get("scale_factor", -1)) != float(config.scale_factor):
             return False, None, "foreign"
 
+        if manifest.get("native_table_selection"):
+            logger.warning("Cached data holds only the tables %s; regenerating", manifest["native_table_selection"])
+            return False, None, "present"
+
         from benchbox.utils.datagen_version import describe_datagen_staleness, manifest_datagen_is_current
 
         config_options = getattr(config, "options", None) or {}

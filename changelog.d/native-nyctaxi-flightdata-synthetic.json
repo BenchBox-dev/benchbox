@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "NYC Taxi fails with an actionable error when a TLC month cannot be downloaded instead of silently writing synthetic months. Set `allow_synthetic_fallback=true` to generate the whole dataset with benchbox-datagen when a download fails; it supports calendar year 2019 with every month, and the manifest records the synthetic source and generator version. FlightData below scale factor 0.1, and `allow_synthetic_fallback` up to scale factor 1, also generate with benchbox-datagen and record that provenance, and the Python synthetic generators for both benchmarks are removed."
+    }
+  ]
+}

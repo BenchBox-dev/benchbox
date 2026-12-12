@@ -55,7 +55,7 @@ def shadow_swap(connection: Any, sql: str, runtime: TPCDIRuntime, parameters: Ma
             clone = f"{table}{SHADOW_SUFFIX}"
             hooks.clone_table(connection, table, clone)
             clones[table] = clone
-        statements = render_sql(sql, runtime.profile, [(RETARGET_TABLES, {"tables": clones})])
+        statements = render_sql(sql, runtime.profile, after=[(RETARGET_TABLES, {"tables": clones})])
         execute_statements(connection, statements, runtime, parameters)
         hooks.publish(connection, clones)
     except BaseException:

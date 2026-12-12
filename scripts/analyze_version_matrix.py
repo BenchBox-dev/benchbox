@@ -11,6 +11,7 @@ import re
 import statistics
 import sys
 from collections import defaultdict
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +30,7 @@ CLI_DESCRIPTION = "Compute median engine version-matrix metrics from a run manif
 ACCEPTED_STATUSES = {"SUCCESS", "PASS", "PASSED"}
 EVIDENCE_REQUIRED = {"uncertain", "not_run", "no_reference"}
 PINNED_KEYS = ("benchbox_commit", "pyarrow", "thread_count", "datagen_manifests")
+NORMAL_PRESSURE = 1
 PAGINATION_REVISION = re.compile(r"limit-(\d+)-offset-(\d+)")
 
 CellKey = tuple[str, str, str]
@@ -246,7 +248,7 @@ def analyze(spec: MatrixSpec, manifest_path: Path) -> dict[str, Any]:
 def load_qualification(path: Path, spec: MatrixSpec) -> dict[str, Any]:
     raw = path.read_bytes()
     digest = hashlib.sha256(raw).hexdigest()
-    if digest != spec.qualification_sha256:
+    if not spec.qualification_commit_bound and digest != spec.qualification_sha256:
         raise ValueError(f"qualification file hash {digest} differs from the spec hash {spec.qualification_sha256}")
     payload = json.loads(raw)
     clean = {
@@ -260,6 +262,7 @@ def load_qualification(path: Path, spec: MatrixSpec) -> dict[str, Any]:
         "reference": reference,
         "divergences": divergences,
         "sha256": digest,
+        "benchbox_commit": payload.get("probe", {}).get("benchbox_commit"),
     }
 
 
@@ -285,9 +288,24 @@ def revised_reference(rows: int | None, revision: str) -> int | None:
     return max(0, min(limit, rows - offset))
 
 
+def _check_recorded_qualification(path: Path, manifest: dict[str, Any], qualification: dict[str, Any]) -> None:
+    recorded = manifest.get("qualification") or {}
+    if recorded.get("sha256") != qualification["sha256"]:
+        raise ValueError(
+            f"qualification file hash {qualification['sha256']} differs from the hash {recorded.get('sha256')} "
+            f"recorded in {path}"
+        )
+    commit = qualification["benchbox_commit"]
+    if commit is None or recorded.get("benchbox_commit") != commit:
+        raise ValueError(f"qualification commit differs from the commit recorded in {path}")
+    if manifest.get("pins", {}).get("benchbox_commit") != commit:
+        raise ValueError(f"{path} ran at a commit other than the qualification commit {commit}")
+
+
 def load_manifests(
-    paths: list[Path], spec: MatrixSpec, reference: dict[str, Any]
+    paths: list[Path], spec: MatrixSpec, qualification: dict[str, Any]
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    reference = qualification["reference"]
     manifests = [json.loads(path.read_text(encoding="utf-8")) for path in paths]
     if not manifests:
         raise ValueError("no manifests given")
@@ -300,6 +318,8 @@ def load_manifests(
             raise ValueError(f"{path} used a workload seed")
         if any(manifest["pins"].get(key) != manifests[0]["pins"].get(key) for key in PINNED_KEYS):
             raise ValueError(f"{path} has different pinned values from {paths[0]}")
+        if spec.qualification_commit_bound:
+            _check_recorded_qualification(path, manifest, qualification)
     records = []
     for path, manifest in zip(paths, manifests, strict=True):
         for record in manifest["records"]:
@@ -432,8 +452,14 @@ def assess_cells(
         if stats is None and not reasons:
             reasons.append("measured queries have no timing")
         qualified = not reasons
+        elevated = [
+            {"round": record["round"], "pressure_before": record["pressure_before"]}
+            for record in records
+            if (record.get("pressure_before") or 0) > NORMAL_PRESSURE
+        ]
         cells.append(
             {
+                **({"started_at_elevated_pressure": elevated} if elevated else {}),
                 "benchmark": cell.benchmark,
                 "version": cell.version,
                 "setup": cell.setup,
@@ -516,10 +542,16 @@ def align_to_reference_stream(root: Path, record: dict[str, Any], reference: dic
 
 def analyze_polars(spec: MatrixSpec, manifest_paths: list[Path], qualification_path: Path) -> dict[str, Any]:
     qualification = load_qualification(qualification_path, spec)
-    manifests, records = load_manifests(manifest_paths, spec, qualification["reference"])
+    manifests, records = load_manifests(manifest_paths, spec, qualification)
     cells = assess_cells(spec, qualification, group_records(records, spec))
     comparisons = compare_cells(spec, cells)
+    elevated = [
+        {"benchmark": cell["benchmark"], "version": cell["version"], "setup": cell["setup"], **run}
+        for cell in cells
+        for run in cell.get("started_at_elevated_pressure", ())
+    ]
     return {
+        **({"started_at_elevated_pressure": elevated} if elevated else {}),
         "schema_version": "1",
         "source_manifests": [path.name for path in manifest_paths],
         "shuffle_seeds": [manifest["shuffle_seed"] for manifest in manifests],
@@ -532,8 +564,8 @@ def analyze_polars(spec: MatrixSpec, manifest_paths: list[Path], qualification_p
     }
 
 
-def write_polars_outputs(result: dict[str, Any], output_dir: Path) -> None:
-    (output_dir / "polars-version-matrix-analysis.json").write_text(
+def write_polars_outputs(result: dict[str, Any], output_dir: Path, stem: str = "polars-version-matrix") -> None:
+    (output_dir / f"{stem}-analysis.json").write_text(
         json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
     fields = (
@@ -550,7 +582,7 @@ def write_polars_outputs(result: dict[str, Any], output_dir: Path) -> None:
         "ranges_overlap",
         "candidate_mover",
     )
-    with (output_dir / "polars-version-matrix-comparisons.csv").open("w", encoding="utf-8", newline="") as handle:
+    with (output_dir / f"{stem}-comparisons.csv").open("w", encoding="utf-8", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=fields)
         writer.writeheader()
         writer.writerows(result["comparisons"])
@@ -575,9 +607,22 @@ def write_outputs(spec: MatrixSpec, result: dict[str, Any], output_dir: Path) ->
         writer.writerows({key: cell.get(key) for key in fieldnames} for cell in result["cells"])
 
 
-def main(argv: list[str] | None = None, *, spec: MatrixSpec | None = None, description: str = CLI_DESCRIPTION) -> int:
+def main(
+    argv: list[str] | None = None,
+    *,
+    spec: MatrixSpec | None = None,
+    studies: Mapping[str, MatrixSpec] | None = None,
+    description: str = CLI_DESCRIPTION,
+) -> int:
     parser = argparse.ArgumentParser(description=description)
-    if spec is None:
+    if studies is not None:
+        parser.add_argument(
+            "--study",
+            choices=sorted(studies),
+            default=next(iter(studies)),
+            help="Study spec of the manifests (default: %(default)s)",
+        )
+    elif spec is None:
         parser.add_argument("--engine", choices=sorted(SPECS), required=True, help="Engine spec of the manifest")
     parser.add_argument("manifest", type=Path, help="matrix-manifest.json emitted by the runner")
     parser.add_argument("extra_manifests", type=Path, nargs="*", help="additional manifests for a setup matrix")
@@ -599,7 +644,7 @@ def main(argv: list[str] | None = None, *, spec: MatrixSpec | None = None, descr
         help="Benchmark the runner was limited to; repeat as given to the runner",
     )
     args = parser.parse_args(argv)
-    selected = spec or SPECS[args.engine]
+    selected = spec or (studies[args.study] if studies is not None else SPECS[args.engine])
     if args.benchmark:
         try:
             selected = selected.select(args.benchmark)
@@ -615,7 +660,7 @@ def main(argv: list[str] | None = None, *, spec: MatrixSpec | None = None, descr
         try:
             result = analyze_polars(selected, [args.manifest, *args.extra_manifests], args.qualification)
             args.output_dir.mkdir(parents=True, exist_ok=True)
-            write_polars_outputs(result, args.output_dir)
+            write_polars_outputs(result, args.output_dir, selected.analysis_stem)
         except (OSError, ValueError, json.JSONDecodeError, KeyError, TypeError) as exc:
             parser.error(str(exc))
         qualified = sum(1 for cell in result["cells"] if cell["qualified"])

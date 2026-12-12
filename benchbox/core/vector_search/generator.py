@@ -5,13 +5,10 @@
 from __future__ import annotations
 
 import csv
-import tempfile
 from pathlib import Path
 from typing import Union
 
 import numpy as np
-import pyarrow as pa
-import pyarrow.parquet as pq
 
 from benchbox.core.manifest_utils import write_delimited_manifest
 from benchbox.core.native_organization import NativeOrganizationMixin
@@ -22,8 +19,6 @@ from benchbox.utils.datagen_backend import NATIVE_MAX_VECTOR_DIMENSIONS, Datagen
 from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
     generate_native_benchmark_tables,
-    native_generation_applies,
-    write_native_tables,
 )
 
 try:
@@ -59,6 +54,8 @@ def _array_to_csv(arr: np.ndarray) -> str:
 class VectorSearchDataGenerator(
     NativeOrganizationMixin, NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin
 ):
+    native_library_nullability = True
+
     def __init__(
         self,
         scale_factor: float = 1.0,
@@ -95,12 +92,9 @@ class VectorSearchDataGenerator(
             lambda output_dir: self._generate_local(output_dir, tables),
             False,
         )
-        if not self._native_applies(tables):
+        if not self.uses_native_datagen:
             self._write_manifest(table_paths)
         return {t: str(p) for t, p in table_paths.items()}
-
-    def _native_applies(self, tables: list[str] | None) -> bool:
-        return native_generation_applies(self, tables, VECTOR_SEARCH_TABLES)
 
     def require_native_compatible_options(self) -> None:
         if self.dimensions > NATIVE_MAX_VECTOR_DIMENSIONS:
@@ -109,24 +103,6 @@ class VectorSearchDataGenerator(
                 f"(got {self.dimensions}); use fewer dimensions or pass --datagen-backend legacy."
             )
         super().require_native_compatible_options()
-
-    def _organize_native_tables(self, output_dir, generation, schemas, source_options):
-        with tempfile.TemporaryDirectory(prefix="vector_search_parquet_") as library_dir:
-            library = write_native_tables(
-                "vector_search",
-                self.scale_factor,
-                Path(library_dir),
-                table_format="parquet",
-                options={"dimensions": self.dimensions},
-            )
-            self._library_tables = {table: pq.read_table(file.path) for table, file in library.files.items()}
-            try:
-                return super()._organize_native_tables(output_dir, generation, schemas, source_options)
-            finally:
-                self._library_tables = {}
-
-    def _finish_native_table(self, table_name: str, table: pa.Table) -> pa.Table:
-        return self._library_tables[table_name]
 
     def _generate_native(self, output_dir: Path, tables: list[str] | None) -> dict[str, Path]:
         return generate_native_benchmark_tables(
@@ -155,7 +131,7 @@ class VectorSearchDataGenerator(
         output_dir: Path,
         tables: list[str] | None = None,
     ) -> dict[str, str]:
-        if self._native_applies(tables):
+        if self.uses_native_datagen:
             output_dir.mkdir(parents=True, exist_ok=True)
             return {table: str(path) for table, path in self._generate_native(output_dir, tables).items()}
 

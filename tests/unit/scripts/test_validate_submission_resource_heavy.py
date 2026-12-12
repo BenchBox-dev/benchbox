@@ -123,7 +123,7 @@ def test_cli_runs_from_develop_checkout_without_project_install(valid_bundle_fil
 
 def test_cli_runs_in_slim_no_project_checkout(tmp_path: Path) -> None:
     repo_root = Path(__file__).resolve().parents[3]
-    slim_root = tmp_path / "published-results"
+    slim_root = tmp_path / "minimal-validator-root"
     _copy_slim_validator(repo_root, slim_root)
 
     bundle = slim_root / "results-data" / "bundles" / "tpch_result.json"
@@ -153,7 +153,7 @@ def test_cli_runs_in_slim_no_project_checkout(tmp_path: Path) -> None:
 
 def test_slim_no_project_checkout_rejects_empty_public_result(tmp_path: Path) -> None:
     repo_root = Path(__file__).resolve().parents[3]
-    slim_root = tmp_path / "published-results"
+    slim_root = tmp_path / "minimal-validator-root"
     _copy_slim_validator(repo_root, slim_root)
     payload = _minimal_bundle()
     payload["summary"]["queries"] = {"total": 0, "passed": 0, "failed": 0}
@@ -185,7 +185,7 @@ def test_slim_no_project_checkout_rejects_empty_public_result(tmp_path: Path) ->
 
 def test_slim_no_project_checkout_rejects_false_clean_measurement(tmp_path: Path) -> None:
     repo_root = Path(__file__).resolve().parents[3]
-    slim_root = tmp_path / "published-results"
+    slim_root = tmp_path / "minimal-validator-root"
     _copy_slim_validator(repo_root, slim_root)
     payload = _minimal_bundle()
     payload["queries"][0]["status"] = "FAILED"

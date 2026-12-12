@@ -672,6 +672,12 @@ clickhouse-cloud|oauth_token|OAuth token for keyless authentication (alternative
 clickhouse-cloud|s3_staging_url|S3 URL for bulk data loading (e.g., s3://my-bucket/benchbox-staging/)|{}
 clickhouse-cloud|s3_region|AWS region for the S3 staging bucket|{'default': 'us-east-1'}
 clickhouse-cloud|gcs_staging_url|GCS URL for bulk data loading (e.g., gs://my-bucket/benchbox-staging/)|{}
+clickhouse-local|max_threads|ClickHouse max_threads session setting; unset leaves the engine's automatic thread count|{'parser': 'int'}
+clickhouse-local|max_memory_usage|ClickHouse max_memory_usage session setting (e.g. '8GB')|{'default': '8GB'}
+clickhouse-local|max_execution_time|ClickHouse max_execution_time session setting in seconds|{'parser': 'int', 'default': 300}
+clickhouse-server|max_threads|ClickHouse max_threads session setting; unset leaves the engine's automatic thread count|{'parser': 'int'}
+clickhouse-server|max_memory_usage|ClickHouse max_memory_usage session setting (e.g. '8GB')|{'default': '8GB'}
+clickhouse-server|max_execution_time|ClickHouse max_execution_time session setting in seconds|{'parser': 'int', 'default': 300}
 clickhouse-local|optimize_after_load|Run OPTIMIZE TABLE FINAL on each table after it loads, on tuned runs only; off by default, and its time is reported separately from load time|{'parser': 'parse_bool', 'default': False}
 clickhouse-server|optimize_after_load|Run OPTIMIZE TABLE FINAL on each table after it loads, on tuned runs only; off by default, and its time is reported separately from load time|{'parser': 'parse_bool', 'default': False}
 clickhouse-cloud|optimize_after_load|Run OPTIMIZE TABLE FINAL on each table after it loads, on tuned runs only; off by default, and its time is reported separately from load time|{'parser': 'parse_bool', 'default': False}
