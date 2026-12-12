@@ -3,6 +3,7 @@
     "Map every benchmark and derivative, including TSBS, SSB, DataFrames, power/throughput and qualification, to static, native or remaining dynamic behavior with file and caller evidence.",
     "Freeze independent seeded values, parameter overrides, streams, boundaries, supported versions and expected SQL digests before replacing any implementation. Publish manifest for benchbox-datagen dynamic-query-draws."
   ],
+  "closing_note": "#5034 merged 343985dcc17c6b4fba086cc99a50d52be9212142 after current SHIP and required checks. 23 IDs mapped, 25 new replay tests, 102 focused tests. Library consumes static fixtures, no cohort or generator changes.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -39,6 +40,15 @@
       "generation": "6d130a24fbe14436aa871f49fe4df076",
       "op": "take",
       "op_id": "f8e00f181d1d49d7b4bce212f82b7bbf",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-12T16:17:34Z",
+      "client": "omp-coding-agent",
+      "generation": "6d130a24fbe14436aa871f49fe4df076",
+      "op": "finish",
+      "op_id": "ff5dff52dde74c7c9563b0e2e2f4d390",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
