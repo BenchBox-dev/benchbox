@@ -50,7 +50,10 @@ class SortedParquetWriter:
         self,
         config: DataOrganizationConfig,
         schema_registry: dict[str, Any] | None = None,
+        *,
+        lake_rows: dict[Path, int] | None = None,
     ) -> None:
+        self.lake_rows = lake_rows
         self.config = config
         self.schema_registry = schema_registry or {}
 
@@ -130,6 +133,8 @@ class SortedParquetWriter:
             output_path = self._write_iceberg_table(table_name, arrow_table, output_dir)
         else:
             output_path = self._write_parquet_table(table_name, arrow_table, output_dir)
+        if self.lake_rows is not None and self.config.output_format != "parquet":
+            self.lake_rows[output_path] = arrow_table.num_rows
         self._log_written(output_path, arrow_table.num_rows)
         return output_path
 
@@ -325,6 +330,7 @@ class SortedParquetWriter:
                 cls._check_in_memory_limit(
                     sum(
                         column.total_uncompressed_size
+                        * (column.num_values if "DELTA_BYTE_ARRAY" in column.encodings else 1)
                         + (5 + 2 * offsets[column.path_in_schema]) * column.num_values
                         + offsets[column.path_in_schema]
                         - 1

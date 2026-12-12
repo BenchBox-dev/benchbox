@@ -174,12 +174,21 @@ class BenchmarkDataValidator:
         file_size_info = {}
         issues = []
 
+        resolved_tables: dict[str, list[Path]] | None = None
         if self.table_expectations:
+            resolved_tables = {}
             for table_name, expectation in self.table_expectations.items():
+                paths = self._resolve_table_files(data_path, table_name, expectation.expected_files)
+                if paths:
+                    resolved_tables[table_name] = paths
                 table_valid = self._validate_single_table(
-                    data_path, table_name, expectation, missing_tables, row_count_mismatches, file_size_info, issues
+                    paths, table_name, expectation, missing_tables, row_count_mismatches, file_size_info, issues
                 )
                 tables_validated[table_name] = table_valid
+            if self.benchmark_name == "tpcds":
+                version_files = self._resolve_table_files(data_path, "dbgen_version", ["dbgen_version.dat"])
+                if version_files:
+                    resolved_tables["dbgen_version"] = version_files
         else:
             data_files = (
                 list(data_path.glob("*.tbl"))
@@ -214,7 +223,7 @@ class BenchmarkDataValidator:
         )
 
         try:
-            self._write_manifest_from_scan(data_path)
+            self._write_manifest_from_scan(data_path, resolved_tables)
         except Exception as e:
             logger.debug(f"Skipping manifest write after scan: {e}")
 
@@ -222,7 +231,7 @@ class BenchmarkDataValidator:
 
     def _validate_single_table(
         self,
-        data_path: Path,
+        resolved_files: list[Path],
         table_name: str,
         expectation: TableExpectation,
         missing_tables: list[str],
@@ -231,7 +240,6 @@ class BenchmarkDataValidator:
         issues: list[str],
     ) -> bool:
         table_valid = True
-        resolved_files = self._resolve_table_files(data_path, table_name, expectation.expected_files)
 
         if not resolved_files:
             missing_tables.append(table_name)
@@ -532,7 +540,7 @@ class BenchmarkDataValidator:
             issues=issues,
         )
 
-    def _write_manifest_from_scan(self, data_dir: Path) -> None:
+    def _discover_scan_tables(self, data_dir: Path) -> dict[str, list[Path]]:
         tables: dict[str, list[Path]] = {}
         candidates = []
         for pattern in [
@@ -559,7 +567,11 @@ class BenchmarkDataValidator:
                 if len(parts) >= 3 and parts[-1].isdigit():
                     table = parts[0]
             tables.setdefault(table, []).append(fp)
+        return tables
 
+    def _write_manifest_from_scan(self, data_dir: Path, tables: dict[str, list[Path]] | None = None) -> None:
+        if tables is None:
+            tables = self._discover_scan_tables(data_dir)
         manifest = {
             "benchmark": self.benchmark_name,
             "scale_factor": self.scale_factor,

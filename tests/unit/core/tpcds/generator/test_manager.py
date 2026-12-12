@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import gzip
 import json
 import shutil
 from dataclasses import replace
@@ -276,20 +277,6 @@ def test_generate_delegates_correctly(tmp_gen, tmp_path):
     assert result == expected
 
 
-def test_generate_local_no_regeneration_needed(tmp_gen, tmp_path):
-    tmp_gen.dsdgen_available = True
-    tmp_gen.output_dir = tmp_path
-
-    fake_paths = {"customer": [tmp_path / "customer.dat"]}
-    mock_validation = MagicMock()
-
-    tmp_gen.validator.should_regenerate_data = MagicMock(return_value=(False, mock_validation))
-    tmp_gen._gather_existing_table_files = MagicMock(return_value=fake_paths)
-
-    result = tmp_gen._generate_local(tmp_path)
-    assert result == fake_paths
-
-
 def test_generate_local_with_sample_data(tmp_gen, tmp_path):
     tmp_gen.dsdgen_available = True
     tmp_gen.output_dir = tmp_path
@@ -373,20 +360,6 @@ def test_prepare_output_dir_non_writable_raises(tmp_gen, tmp_path, monkeypatch):
         tmp_gen._prepare_output_dir(target)
 
 
-def test_generate_local_verbose_logs(tmp_gen, tmp_path):
-    tmp_gen.dsdgen_available = True
-    tmp_gen.verbose = True
-    tmp_gen.output_dir = tmp_path
-
-    fake_paths = {"customer": [tmp_path / "customer.dat"]}
-    tmp_gen.validator.should_regenerate_data = MagicMock(return_value=(False, MagicMock(issues=[])))
-    tmp_gen.validator.print_validation_report = MagicMock()
-    tmp_gen._gather_existing_table_files = MagicMock(return_value=fake_paths)
-
-    result = tmp_gen._generate_local(tmp_path)
-    assert result == fake_paths
-
-
 def test_generate_local_after_native_dsdgen_with_compression(tmp_gen, tmp_path):
     tmp_gen.dsdgen_available = True
     tmp_gen.output_dir = tmp_path
@@ -465,6 +438,10 @@ def _write_compressed_tbl(path, rows):
 
 
 def _item_tbl_rows(gen):
+    return _tbl_rows(gen, "item")
+
+
+def _tbl_rows(gen, table):
     from benchbox.utils.format_converters.base import ArrowTypeMapper
 
     def value(column):
@@ -475,7 +452,7 @@ def _item_tbl_rows(gen):
             return "2000-01-01"
         return "v"
 
-    row = "|".join(value(column) for column in gen._build_schema_registry()["item"]["columns"])
+    row = "|".join(value(column) for column in gen._build_schema_registry()[table]["columns"])
     return [row for _ in range(3)]
 
 
@@ -584,6 +561,82 @@ def test_generate_local_organizes_only_validated_delimited_subset(subset_gen, tm
     assert pq.read_metadata(result["item"][0]).num_rows == 3
     assert result["customer"] == raw_paths["customer"]
     assert subset_gen._generate_local() == result
+
+
+@pytest.mark.parametrize("organize", [False, True])
+def test_generate_local_reuses_scan_validated_shards(subset_gen, tmp_path, monkeypatch, capsys, organize):
+    import pyarrow.parquet as pq
+
+    subset_gen.verbose = True
+    shard_paths = [tmp_path / f"store_sales_{index}_2.dat" for index in (1, 2)]
+    rows = _tbl_rows(subset_gen, "store_sales")
+    shard_paths[0].write_text(f"{rows[0]}\n", encoding="utf-8")
+    shard_paths[1].write_text(f"{rows[1]}\n{rows[2]}\n", encoding="utf-8")
+    customer = tmp_path / "customer.dat"
+    customer.write_text("a|b\n", encoding="utf-8")
+    version = tmp_path / "dbgen_version.dat"
+    version.write_text("3.2.0|2025-01-01|00:00:00|test|\n", encoding="utf-8")
+    sales = subset_gen.validator.TPCDS_TABLE_EXPECTATIONS["store_sales"]
+    del subset_gen.validator.table_expectations["item"]
+    subset_gen.validator.table_expectations["store_sales"] = replace(sales, expected_rows=3)
+    if organize:
+        subset_gen._data_organization_config = DataOrganizationConfig(
+            table_configs={"store_sales": [SortColumn(name="ss_item_sk")]}, row_group_size=1
+        )
+    monkeypatch.setattr(subset_gen, "_run_dsdgen_native", lambda _: pytest.fail("validated shards were not reused"))
+
+    result = subset_gen._generate_local()
+
+    assert set(result) == {"store_sales", "customer", "dbgen_version"}
+    assert result["customer"] == [customer]
+    assert result["dbgen_version"] == [version]
+    assert "Skipping data generation" in capsys.readouterr().out
+    if organize:
+        assert pq.read_metadata(result["store_sales"][0]).num_rows == 3
+    else:
+        assert result["store_sales"] == shard_paths
+    manifest = load_manifest(tmp_path / MANIFEST_FILENAME)
+    assert [entry["path"] for entry in get_table_files(manifest, "store_sales")] == [
+        path.name for path in result["store_sales"]
+    ]
+
+
+@pytest.mark.parametrize("already_organized", [False, True])
+def test_generate_local_regenerates_delimited_survivors_for_new_codec(
+    subset_gen, tmp_path, monkeypatch, already_organized
+):
+    import zstandard as zstd
+
+    subset_gen.compress_data = True
+    subset_gen.compression_type = "gzip"
+    subset_gen.compression_manager = CompressionManager()
+    rows = _item_tbl_rows(subset_gen)
+    gzip_paths = {"item": [tmp_path / "item.dat.gz"], "customer": [tmp_path / "customer.dat.gz"]}
+    with gzip.open(gzip_paths["item"][0], "wt", encoding="utf-8") as stream:
+        stream.write("\n".join(rows) + "\n")
+    with gzip.open(gzip_paths["customer"][0], "wt", encoding="utf-8") as stream:
+        stream.write("old|customer\n")
+    if already_organized:
+        subset_gen._data_organization_config = _item_layout(1)
+        subset_gen._apply_organization_to_existing(tmp_path, gzip_paths)
+    else:
+        subset_gen._write_manifest(tmp_path, gzip_paths)
+        subset_gen._data_organization_config = _item_layout(1)
+
+    def generate_zstd(directory):
+        _write_compressed_tbl(directory / "item.dat.zst", rows)
+        _write_compressed_tbl(directory / "customer.dat.zst", ["new|customer"])
+
+    monkeypatch.setattr(subset_gen, "_run_dsdgen_native", generate_zstd)
+    subset_gen.compression_type = "zstd"
+
+    result = subset_gen._generate_local()
+
+    with zstd.open(result["customer"][0], "rt") as stream:
+        assert stream.read() == "new|customer\n"
+    manifest = load_manifest(tmp_path / MANIFEST_FILENAME)
+    assert manifest["compression"]["type"] == "zstd"
+    assert get_table_files(manifest, "customer")[0]["path"] == "customer.dat.zst"
 
 
 def test_generate_local_switches_between_legacy_layout_and_native_raw(subset_gen, tmp_path, monkeypatch):

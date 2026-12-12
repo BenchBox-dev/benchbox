@@ -16,6 +16,7 @@ from benchbox.utils.datagen_manifest import (
     MANIFEST_FILENAME,
     DataGenerationManifest,
     get_table_files,
+    manifest_matches_compression,
     require_manifest_files,
     resolve_compression_metadata,
 )
@@ -151,43 +152,43 @@ class TPCDSDataGenerator(
         target_dir = self._prepare_output_dir(output_dir)
 
         bound_backend = resolve_bound_backend(self)
+        compression = resolve_compression_metadata(self)
         should_regenerate, validation_result = self.validator.should_regenerate_data(
             target_dir,
             self.force_regenerate,
             expected_backend=bound_backend.name,
             expected_backend_version=bound_backend.version,
-            expected_compression=resolve_compression_metadata(self) if self._data_organization_config is None else None,
+            expected_compression=compression if self._data_organization_config is None else None,
         )
 
-        cached_paths = None
-        if not should_regenerate:
-            manifest = self.validator._read_manifest(target_dir)
-            if manifest is not None:
-                cached_paths = {
-                    table: [target_dir / entry["path"] for entry in get_table_files(manifest, table)]
-                    for table in manifest["tables"]
-                }
+        manifest = None if should_regenerate else self.validator._read_manifest(target_dir)
+        if manifest is not None and self.validator._manifest_matches_config(manifest):
+            cached_paths = {
+                table: [target_dir / entry["path"] for entry in get_table_files(manifest, table)]
+                for table in manifest["tables"]
+            }
+            if validation_result.tables_validated.keys() <= cached_paths.keys():
                 identity_matches = self.manifest_matches_datagen_identity(manifest)
-                if identity_matches and (bound_backend.is_native or manifest.get("data_organization")):
-                    return cached_paths
-                should_regenerate = bound_backend.is_native or not self._validated_delimited_sources(
-                    target_dir, manifest, cached_paths, validation_result
-                )
-                if not should_regenerate:
+                if bound_backend.is_native:
                     if identity_matches:
                         return cached_paths
-                    should_regenerate = self._data_organization_config is None
-            elif bound_backend.is_native:
-                should_regenerate = True
-        if not should_regenerate:
-            if self.verbose:
-                emit(f"✅ Valid TPC-DS data found for scale factor {self.scale_factor}")
-                self.validator.print_validation_report(validation_result, verbose=False)
-                emit("   Skipping data generation")
-            if self._data_organization_config is not None:
-                self._manifest_entries.clear()
-                return self._apply_organization_to_existing(target_dir, cached_paths)
-            return self._gather_existing_table_files(target_dir)
+                elif self._delimited_compression_matches(manifest, cached_paths, compression):
+                    if (
+                        identity_matches
+                        and manifest.get("data_organization")
+                        and manifest_matches_compression(manifest, compression)
+                    ):
+                        return cached_paths
+                    if self._validated_delimited_sources(target_dir, manifest, cached_paths, validation_result):
+                        if self.verbose:
+                            emit(f"✅ Valid TPC-DS data found for scale factor {self.scale_factor}")
+                            self.validator.print_validation_report(validation_result, verbose=False)
+                            emit("   Skipping data generation")
+                        if identity_matches:
+                            return cached_paths
+                        if self._data_organization_config is not None:
+                            self._manifest_entries.clear()
+                            return self._apply_organization_to_existing(target_dir, cached_paths)
 
         self._log_regeneration_reason(validation_result)
 
@@ -199,6 +200,24 @@ class TPCDSDataGenerator(
                     (target_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
                     self._prune_stale_table_artifacts(target_dir)
                 raise
+
+    def _delimited_compression_matches(
+        self,
+        manifest: dict[str, Any],
+        table_paths: dict[str, list[Path]],
+        expected_compression: dict[str, Any],
+    ) -> bool:
+        layout = self._native_layout(table_paths)
+        organized_tables = layout["tables"] if layout else {}
+        expected_codec = expected_compression["type"]
+        compression_proven = expected_codec is None or manifest_matches_compression(manifest, expected_compression)
+        return all(
+            compression_proven and detect_compression(path) == expected_codec
+            for table, paths in table_paths.items()
+            if table not in organized_tables
+            for path in paths
+            if is_tpc_format(path)
+        )
 
     def _validated_delimited_sources(
         self,
@@ -274,7 +293,9 @@ class TPCDSDataGenerator(
         lake_rows: dict[Path, int] | None = None,
     ) -> dict[str, list[Path]]:
         config = self._data_organization_config
-        writer = self._organization_writer(lake_rows)
+        from benchbox.core.data_organization.sorting import SortedParquetWriter
+
+        writer = SortedParquetWriter(config, self._build_schema_registry(), lake_rows=lake_rows)
         result = dict(table_paths)
 
         for table_name, source_files in table_paths.items():

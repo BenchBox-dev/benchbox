@@ -62,6 +62,8 @@ _COLUMN_INDICES = _GENERATOR_SPECS["column_indices"]
 
 
 class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionMixin, VerbosityMixin):
+    declared_nullability = True
+
     def __init__(
         self,
         scale_factor: float = 1.0,

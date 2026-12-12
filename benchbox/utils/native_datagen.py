@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from tempfile import mkdtemp
 from types import ModuleType
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from benchbox.utils.datagen_backend import (
     NATIVE_BACKEND_NAME,
@@ -32,11 +32,6 @@ from benchbox.utils.datagen_manifest import (
 )
 from benchbox.utils.datagen_version import compute_datagen_identity_hash
 from benchbox.utils.file_format import COMPRESSION_EXTENSIONS, strip_compression_suffix
-
-if TYPE_CHECKING:
-    import pyarrow as pa
-
-    from benchbox.core.data_organization.sorting import SortedParquetWriter
 
 DELIMITED_EXTENSIONS: dict[str, str] = {
     "tpch": ".tbl",
@@ -200,6 +195,7 @@ class DatagenBackendBinding:
 
 
 class NativeDatagenMixin(DatagenBackendBinding):
+    declared_nullability = False
     _legacy_organized_formats = frozenset({"parquet"})
     native_options_in_identity = False
     native_organized_parquet_source = False
@@ -229,6 +225,7 @@ class NativeDatagenMixin(DatagenBackendBinding):
             return None
         return {
             "version": NATIVE_ORGANIZATION_VERSION,
+            **({"declared_nullability": True} if self.declared_nullability else {}),
             "tables": layout,
             "format": config.output_format,
             "compression": config.compression,
@@ -366,22 +363,6 @@ class NativeDatagenMixin(DatagenBackendBinding):
                 yield path
         else:
             yield target_dir
-
-    def _organization_writer(self, lake_rows: dict[Path, int] | None) -> SortedParquetWriter:
-        from benchbox.core.data_organization.sorting import SortedParquetWriter
-
-        config = self._data_organization_config
-        schema_registry = self._build_schema_registry()
-        if lake_rows is None or config.output_format == "parquet":
-            return SortedParquetWriter(config, schema_registry)
-
-        class LakeWriter(SortedParquetWriter):
-            def _write_table(self, table_name: str, arrow_table: pa.Table, output_dir: Path) -> Path:
-                path = super()._write_table(table_name, arrow_table, output_dir)
-                lake_rows[path] = arrow_table.num_rows
-                return path
-
-        return LakeWriter(config, schema_registry)
 
     def _organized_parquet_entry_metadata(self, footer: Any) -> dict[str, Any]:
         config = getattr(self, "_data_organization_config", None)

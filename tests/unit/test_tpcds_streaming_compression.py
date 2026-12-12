@@ -237,7 +237,7 @@ def test_generate_local_prefers_data_organization_over_compression(mock_find_dsd
 
     assert result == {"customer": [organized]}
     assert mock_gather.call_args_list[0] == call(tmp_path, use_compression=False)
-    mock_apply.assert_called_once_with(tmp_path, {"customer": [raw_customer]})
+    assert mock_apply.call_args.args == (tmp_path, {"customer": [raw_customer]})
     mock_compress.assert_not_called()
     mock_validate.assert_not_called()
-    mock_manifest.assert_called_once_with(tmp_path, {"customer": [organized]})
+    assert mock_manifest.call_args.args == (tmp_path, result)

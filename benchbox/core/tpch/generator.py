@@ -115,6 +115,8 @@ def _stage_distributions(source: Path, work_dir: Path) -> None:
 
 
 class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin, VerbosityMixin):
+    declared_nullability = True
+
     _legacy_organized_formats = frozenset({"parquet", "delta", "iceberg"})
 
     def __init__(
@@ -837,7 +839,10 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
         return table_paths
 
     def _refresh_reused_manifest(self, target_dir: Path, manifest: dict[str, Any]) -> None:
-        if manifest.get("row_counts_source") == _MEASURED_ROW_COUNTS_SOURCE:
+        if (
+            manifest.get("benchmark", "tpch") != "tpch"
+            or manifest.get("row_counts_source") == _MEASURED_ROW_COUNTS_SOURCE
+        ):
             return
 
         tables = manifest.get("tables")
@@ -991,7 +996,9 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
         lake_rows: dict[Path, int] | None = None,
     ) -> dict[str, Path | list[Path]]:
         config = self._data_organization_config
-        writer = self._organization_writer(lake_rows)
+        from benchbox.core.data_organization.sorting import SortedParquetWriter
+
+        writer = SortedParquetWriter(config, self._build_schema_registry(), lake_rows=lake_rows)
         result = dict(table_paths)
 
         for table_name, paths in table_paths.items():

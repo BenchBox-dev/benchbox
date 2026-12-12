@@ -321,7 +321,12 @@ class TestAggregateStateSourceConversion:
         gz_file = datagen_root / "lineitem.tbl.1.gz"
         row = b"1|2|3|4|5|6|0.01|0.02|N|O|1996-01-01|1996-01-02|1996-01-03|NONE|AIR|c|\n"
         gz_file.write_bytes(gzip.compress(row))
-        manifest = DataGenerationManifest(output_dir=datagen_root, benchmark="tpch", scale_factor=0.01)
+        manifest = DataGenerationManifest(
+            output_dir=datagen_root,
+            benchmark="tpch",
+            scale_factor=0.01,
+            extra_metadata={"row_counts_source": "measured", "generator_binary_sha256": "f" * 64},
+        )
         manifest.add_entry("lineitem", gz_file, row_count=1)
         manifest.write()
 

@@ -23,7 +23,6 @@ from benchbox.utils.datagen_manifest import (
     DataGenerationManifest,
     ManifestTableEntry,
     get_table_files,
-    read_source_generator,
     read_source_manifest,
     require_manifest_files,
     resolve_compression_metadata,
@@ -271,16 +270,27 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
 
         return output_path
 
-    def _write_manifest(self, table_paths: dict[str, Path]) -> None:
+    def _write_manifest(self, table_paths: dict[str, Path | list[Path]]) -> None:
         if not table_paths:
             return
 
-        source = read_source_manifest(self.source_dir) if resolve_bound_backend(self.tpch_generator).is_native else {}
+        source_dir = self.source_dir
+        source = read_source_manifest(source_dir)
+        source_benchmark = source.get("benchmark")
+        reusing_staging = source_dir == self.output_dir and source_benchmark == self._benchmark_name
+        if source.get("scale_factor") != self.scale_factor or (
+            source_benchmark != self.get_data_source_benchmark() and not reusing_staging
+        ):
+            source = {}
         manifest = self._new_staging_manifest(source)
 
         file_count = 0
         for table_name, file_path in table_paths.items():
-            source_entries = get_table_files(source, table_name) if source else []
+            source_entries = get_table_files(source, table_name)
+            if reusing_staging and not all(
+                (entry.get("metadata") or {}).get("row_counts_source") == "measured" for entry in source_entries
+            ):
+                source_entries = []
             if source_entries:
                 self._copy_source_entries(manifest, table_name, source, source_entries)
                 file_count += len(source_entries)
@@ -321,11 +331,6 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         native = resolve_bound_backend(self.tpch_generator).is_native
         if native and source.get("benchmark") != self.get_data_source_benchmark():
             raise RuntimeError("Native staging requires a current TPC-H source manifest")
-        source_backend, source_backend_version = (
-            (source.get("generator_backend"), source.get("generator_backend_version"))
-            if native
-            else read_source_generator(self.source_dir)
-        )
         metadata = {"source_provenance": self._source_provenance(source)} if native else {}
         if layout := source.get("data_organization"):
             metadata.update(
@@ -340,8 +345,8 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             compression=resolve_compression_metadata(self.tpch_generator),
             parallel=self.parallel,
             seed=getattr(self.tpch_generator, "seed", None),
-            generator_backend=source_backend,
-            generator_backend_version=source_backend_version,
+            generator_backend=source.get("generator_backend"),
+            generator_backend_version=source.get("generator_backend_version"),
             extra_metadata=metadata,
             formats=list(source["formats"]) if "formats" in source else None,
             parquet_writer=source.get("parquet_writer"),
@@ -363,6 +368,9 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         )
         for entry in source_entries:
             path = self.source_dir / entry["path"]
+            metadata = entry.get("metadata")
+            if source_format == "tbl" and source.get("row_counts_source") == "measured":
+                metadata = {**(metadata or {}), "row_counts_source": "measured"}
             if is_cloud_path(self.output_dir):
                 manifest.add_entry(
                     table_name,
@@ -370,7 +378,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
                     row_count=entry["row_count"],
                     size_bytes=entry["size_bytes"],
                     format=source_format,
-                    metadata=entry.get("metadata"),
+                    metadata=metadata,
                 )
             else:
                 manifest.extend(
@@ -381,7 +389,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
                             size_bytes=entry["size_bytes"],
                             row_count=entry["row_count"],
                             format=source_format,
-                            metadata=entry.get("metadata"),
+                            metadata=metadata,
                             is_directory=entry.get("is_directory"),
                         )
                     ],

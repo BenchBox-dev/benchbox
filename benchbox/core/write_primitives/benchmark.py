@@ -1538,26 +1538,27 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             else:
                 continue
             sources = self._find_aggregate_manifest_sources(source_table, root, manifest, fixture_root)
+            if (
+                not sources
+                and own_manifest
+                and fixture_root != root
+                and manifest_backend_name(manifest.get("generator_backend")) != NATIVE_BACKEND_NAME
+            ):
+                source_manifest = read_source_manifest(fixture_root)
+                if source_manifest.get("benchmark") == "tpch" and source_manifest.get("scale_factor") == scale:
+                    measured = self._find_aggregate_manifest_sources(
+                        source_table, fixture_root, source_manifest, fixture_root, source_format="tbl"
+                    )
+                    listed = self._find_aggregate_manifest_sources(
+                        source_table, root, manifest, fixture_root, source_format="tbl", allow_estimated=True
+                    )
+                    if measured.keys() == listed.keys():
+                        sources = {path: measured[path] for path in listed}
             if not sources:
                 continue
             first = next(iter(sources))
             if first.suffix == ".parquet":
                 return first if len(sources) == 1 else list(sources)
-            if own_manifest and manifest_backend_name(manifest.get("generator_backend")) != NATIVE_BACKEND_NAME:
-                if fixture_root == root:
-                    from benchbox.utils.format_converters.base import _count_source_lines
-
-                    sources = {path: _count_source_lines(path) for path in sources}
-                else:
-                    source_manifest = read_source_manifest(fixture_root)
-                    if source_manifest.get("benchmark") != "tpch" or source_manifest.get("scale_factor") != scale:
-                        continue
-                    measured = self._find_aggregate_manifest_sources(
-                        source_table, fixture_root, source_manifest, fixture_root, source_format="tbl"
-                    )
-                    if measured.keys() != sources.keys():
-                        continue
-                    sources = {path: measured[path] for path in sources}
             cache_dir = output_dir / "_aggregate_state_sources" / source_table
             return self._convert_aggregate_tbl_sources(source_table, sources, cache_dir)
 
@@ -1568,11 +1569,18 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
 
     @staticmethod
     def _find_aggregate_manifest_sources(
-        source_table: str, root: Path, manifest: dict[str, Any], source_dir: Path, *, source_format: str | None = None
+        source_table: str,
+        root: Path,
+        manifest: dict[str, Any],
+        source_dir: Path,
+        *,
+        source_format: str | None = None,
+        allow_estimated: bool = False,
     ) -> dict[Path, int]:
         from benchbox.utils.datagen_manifest import get_table_files
         from benchbox.utils.datagen_version import manifest_datagen_is_current
 
+        standalone_tpch = manifest.get("benchmark") == "tpch"
         tables = manifest.get("tables")
         table = tables.get(source_table) if isinstance(tables, dict) else None
         if isinstance(table, list):
@@ -1585,25 +1593,40 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
                 return {}
             if not all(isinstance(fmt, str) for fmt in preference):
                 return {}
-            entries = get_table_files(manifest, source_table, source_format)
+            entries = get_table_files(
+                manifest, source_table, source_format, skip_directory_only_formats=standalone_tpch
+            )
             if source_format is None:
                 source_format = next((fmt for fmt, files in formats.items() if files is entries), None)
+                if standalone_tpch and source_format not in {"tbl", "parquet"}:
+                    source_format = "tbl"
+                    entries = get_table_files(manifest, source_table, source_format)
         else:
             return {}
         if source_format not in {"tbl", "parquet"} or not isinstance(entries, list):
             return {}
-        if manifest.get("benchmark") == "tpch" and not manifest_datagen_is_current(
+        if standalone_tpch and not manifest_datagen_is_current(
             manifest, expected_backend=manifest.get("generator_backend"), expected_table_format=source_format
         ):
             return {}
 
+        if (
+            source_format == "tbl"
+            and not allow_estimated
+            and not (standalone_tpch and manifest.get("row_counts_source") == "measured")
+        ):
+            for entry in entries:
+                metadata = entry.get("metadata") if isinstance(entry, dict) else None
+                if not isinstance(metadata, dict) or metadata.get("row_counts_source") != "measured":
+                    return {}
+
         return WritePrimitivesBenchmark._validate_aggregate_source_entries(
-            entries, source_format, root.resolve(), source_dir.resolve(), Path(os.path.relpath(source_dir, root))
+            entries, source_format, source_dir.resolve(), Path(os.path.relpath(source_dir, root))
         )
 
     @staticmethod
     def _validate_aggregate_source_entries(
-        entries: list[Any], source_format: str, manifest_root: Path, source_root: Path, source_prefix: Path
+        entries: list[Any], source_format: str, source_root: Path, source_prefix: Path
     ) -> dict[Path, int]:
         from benchbox.utils.file_format import detect_data_format
 
@@ -1618,20 +1641,17 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             )
             if path.is_absolute() or not matches_format:
                 return {}
-            if path.is_relative_to(source_prefix):
-                resolved_root = source_root
-                relative_path = path.relative_to(source_prefix)
-            else:
-                resolved_root = manifest_root
-                relative_path = path
+            if not path.is_relative_to(source_prefix):
+                return {}
+            relative_path = path.relative_to(source_prefix)
             if ".." in relative_path.parts:
                 return {}
             try:
-                resolved = (resolved_root / relative_path).resolve(strict=True)
+                resolved = (source_root / relative_path).resolve(strict=True)
             except (OSError, RuntimeError):
                 return {}
             if (
-                not resolved.is_relative_to(resolved_root)
+                not resolved.is_relative_to(source_root)
                 or detect_data_format(resolved) != source_format
                 or (source_format == "parquet" and resolved.suffix != ".parquet")
                 or re.search(r"[*?{}\[\]\\]", resolved.as_posix())
@@ -1665,7 +1685,9 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         fingerprint = sha256()
         for path, row_count in tbl_files.items():
             stat = path.stat()
-            fingerprint.update(repr((str(path), stat.st_ino, stat.st_size, stat.st_mtime_ns, row_count)).encode())
+            fingerprint.update(
+                repr((str(path), stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns, row_count)).encode()
+            )
         target_file = cache_dir / f"{fingerprint.hexdigest()}.parquet"
         if target_file.is_file():
             try:
