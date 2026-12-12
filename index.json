@@ -36597,12 +36597,17 @@
       "title": "Remove the remaining legacy-default conditions for TPC-H and TPC-DS (data organization, compression, TPC-DS SF < 0.01)"
     },
     "datagen-bb-native-tpc-compression": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-13T04:27:11Z",
+        "generation": "bbf651cfb2394c249f3f2ff244758758",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d"
+      },
       "needs": [
         "datagen-p3-tpc-default-cutover"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Generate native TPC data with explicit compression"
     },
     "datagen-bb-native-tpc-data-organization": {
