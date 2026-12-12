@@ -98,6 +98,14 @@ class TestDataFusionRealConnection:
         assert result["rows_returned"] == 2
         assert result.get("error") is None
 
+    def test_sql_string_types_are_plain_utf8(self, ctx):
+        import pyarrow as pa
+
+        ctx.sql("CREATE TABLE plain_strings (name VARCHAR, note TEXT)").collect()
+        schema = ctx.sql("SELECT name, note, CAST(1 AS VARCHAR) AS cast_name FROM plain_strings").schema()
+
+        assert [field.type for field in schema] == [pa.string(), pa.string(), pa.string()]
+
     def test_configure_for_benchmark_is_no_op(self, adapter, ctx):
         adapter.configure_for_benchmark(ctx, "olap")
         adapter.configure_for_benchmark(ctx, "tpch")
