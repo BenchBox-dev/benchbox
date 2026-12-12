@@ -6,7 +6,7 @@
     "Every TPC-DI-only setting left in any platform hook is owner-approved, needed for correct results or to run at all, and recorded in the applied ledger as a harness setting",
     "No member lands with an unapproved override"
   ],
-  "context": "Decisions (owner choice dialog 2026-12-11): pg_indexes=remove-unless-needed; datafusion_utf8view=evaluate the impact of making it the default for datafusion for all benchmarks; rule question answered with: 'we have completed extensive work today to undo Clickhouse overrides. have you been adding them here in the mean time?'\n\nOwner decisions 2026-12-11 (choice dialog): clickhouse=minimal-recorded (drop insert_null_as_default, mutations_sync, input_format_csv_empty_as_default; keep only settings each proven by a run that fails without it, recorded in the applied ledger as harness settings; per-load file-format settings stay). pg_autocommit=keep-recorded (keep, recorded in the applied ledger as a harness setting). datafusion_utf8view=adapter-default (make map_string_types_to_utf8view=false the DataFusion adapter default for every benchmark via a develop PR with changelog; remove it from the TPC-DI hook). Evaluation evidence: TPC-H/TPC-DS SF1 x2 each config, results identical (sorted), timings within noise, TPC-DS peak RSS 2880/2890 -> 2432/2459 MiB; logs /tmp/df-utf8view-eval. PostgreSQL indexes removed on member branch 377974ac28.",
+  "context": "Decisions (owner choice dialog 2026-12-11): pg_indexes=remove-unless-needed; datafusion_utf8view=evaluate the impact of making it the default for datafusion for all benchmarks; rule question answered with: 'we have completed extensive work today to undo Clickhouse overrides. have you been adding them here in the mean time?'\n\nOwner decisions 2026-12-11 (choice dialog): clickhouse=minimal-recorded (drop insert_null_as_default, mutations_sync, input_format_csv_empty_as_default; keep only settings each proven by a run that fails without it, recorded in the applied ledger as harness settings; per-load file-format settings stay). pg_autocommit=keep-recorded (keep, recorded in the applied ledger as a harness setting). datafusion_utf8view=adapter-default (make map_string_types_to_utf8view=false the DataFusion adapter default for every benchmark via a develop PR with changelog; remove it from the TPC-DI hook). Evaluation evidence: TPC-H/TPC-DS SF1 x2 each config, results identical (sorted), timings within noise, TPC-DS peak RSS 2880/2890 -> 2432/2459 MiB; logs /tmp/df-utf8view-eval. PostgreSQL indexes removed on member branch 377974ac28.\n\n2026-12-12: batch head fee514677b adds TPCDIHooks.harness_settings(), recorded once per run in the applied ledger as harness_default/harness_required session entries (develop merge 590f9a1404 brought fork 30.40.0.2 via #5010). DataFusion adapter default is on branch feat/datafusion-plain-string-types (c830ba79a1) in cloud preflight; after it merges the TPC-DI hook drops its own SET. Members 20 and 21 dispatched with the rulings. Batch ownership recovered to worker 8ee6541d04e3bffa62306203 after the tractable server restart.",
   "description": "Owner rule (2026-12-11): no platform config override unless it is required and used by default on all benchmarks. The TPC-DI platform hooks add settings that only TPC-DI runs get. Inventory: PostgreSQL creates indexes on 7 dimension surrogate keys and switches the connection to autocommit; DataFusion sets datafusion.sql_parser.map_string_types_to_utf8view=false (needed to fit SF3 in 8 GiB); ClickHouse Local sets session_timezone, enable_time_time64_type, join_use_nulls, insert_null_as_default, mutations_sync, input_format_csv_empty_as_default plus per-load CSV format settings and widens staged decimals to precision 18. Develop work on 2026-12-11 (#4995, #4998, #4999) removed forced ClickHouse settings, made tuning settings opt-in, and requires harness-required settings to be recorded in the applied ledger.",
   "links": [
     "tpcdi-correction-plan-20261120",
@@ -29,6 +29,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "40ff885f18f0474ca8287b026fc4e15e",
+      "session_id": "c80b0542c84343bc9364bdae7392a791"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "at": "2026-12-12T04:02:30Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "599b49fd842a417d9690b5e8b4cced1b",
       "session_id": "c80b0542c84343bc9364bdae7392a791"
     }
   ]
