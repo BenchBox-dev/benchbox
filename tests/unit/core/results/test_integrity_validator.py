@@ -623,3 +623,13 @@ def test_native_tpcds_sf1_run_still_fails_when_another_table_is_missing() -> Non
     ResultIntegrityValidator()._check_sf1_row_counts(raw, get_spec("tpcds"), 1.0, checks)
     assert checks[0].status == CheckStatus.FAIL
     assert "item" in str(checks[0].details)
+
+
+def test_vector_search_sf1_does_not_expect_a_fixed_vector_count() -> None:
+    from benchbox.core.results.integrity_validator import _expected_row_counts
+
+    spec = get_spec("vector_search")
+    expected = _expected_row_counts({"benchmark": {"id": "vector_search"}}, spec, 1.0)
+    assert expected is not None
+    assert "vectors" not in expected
+    assert expected["vector_queries"] == 100

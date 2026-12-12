@@ -183,6 +183,8 @@ def _expected_row_counts(raw: dict[str, Any], spec: Any | None, scale_factor: fl
     recorded_backend = raw.get("benchmark", {}).get("data_generator_backend")
     if spec.benchmark_id.startswith("tpcds") and backend_omits_dbgen_version(recorded_backend):
         return {name: rows for name, rows in spec.sf1_row_counts.items() if name != "dbgen_version"}
+    if spec.benchmark_id == "vector_search":
+        return {name: rows for name, rows in spec.sf1_row_counts.items() if name != "vectors"}
     return spec.sf1_row_counts
 
 
