@@ -52,6 +52,8 @@ def generate_native_organized_parquet(
         generation = write_native_tables(
             request.benchmark, request.scale_factor, output_dir, options=request.options, seed=request.seed
         )
+        if set(generation.files) != set(schemas):
+            raise DatagenBackendError(f"Expected native delimited tables {list(schemas)}, got {list(generation.files)}")
         return generation, {table: file.path for table, file in generation.files.items()}
 
     with tempfile.TemporaryDirectory(prefix=".library-", dir=output_dir) as directory:
@@ -85,6 +87,8 @@ def generate_native_organized_parquet(
             if remaining
             else {}
         )
+        if set(plain) != set(remaining):
+            raise DatagenBackendError(f"Expected native delimited tables {remaining}, got {list(plain)}")
         paths = {table: file.path for table, file in plain.items()}
         paths.update({table: path.replace(output_dir / path.name) for table, path in staged.items()})
         return NativeGeneration(library.version, {**plain, **library.files}), paths

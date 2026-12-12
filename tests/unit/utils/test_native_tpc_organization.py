@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import sys
 from collections import Counter
 from decimal import Decimal
 from pathlib import Path
@@ -13,6 +12,7 @@ import pytest
 
 from benchbox.core.ai_primitives.benchmark import AIPrimitivesBenchmark
 from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn, SortOrder
+from benchbox.core.native_organization import generate_native_organized_parquet
 from benchbox.core.read_primitives.generator import ReadPrimitivesDataGenerator
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
 from benchbox.core.runner.runner import _manifest_identity_matches
@@ -23,14 +23,19 @@ from benchbox.core.tpch.generator import TPCHDataGenerator
 from benchbox.utils.datagen_backend import BoundDatagenBackend, DatagenBackendError
 from benchbox.utils.datagen_version import PARQUET_WRITER, manifest_datagen_is_current
 from benchbox.utils.format_converters import ConversionOptions
-from benchbox.utils.native_datagen import ORGANIZED_PARQUET_WRITER, bind_datagen_backend, read_parquet_writer
+from benchbox.utils.native_datagen import (
+    ORGANIZED_PARQUET_WRITER,
+    NativeLibraryRequest,
+    bind_datagen_backend,
+    read_parquet_writer,
+)
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 ROWS = ["2|A|second|", "1|B|first|", "3|B||", "2|A|second|"]
 
 
-def _install_input(monkeypatch, table, extra_table=None, *, rows=ROWS):
+def _install_input(monkeypatch, table, extra_table=None, *, rows=ROWS, wrong_extra_table=False):
     writes = []
 
     def write_tables(benchmark, scale, output_dir, **kwargs):
@@ -51,13 +56,26 @@ def _install_input(monkeypatch, table, extra_table=None, *, rows=ROWS):
             else:
                 path = output_dir / f"{name}.tbl"
                 path.write_bytes(("\n".join(table_rows) + "\n").encode())
-            stats.append(SimpleNamespace(table=name, path=path, rows=len(table_rows), bytes=path.stat().st_size))
+            reported = "unexpected" if wrong_extra_table and name == extra_table else name
+            stats.append(SimpleNamespace(table=reported, path=path, rows=len(table_rows), bytes=path.stat().st_size))
         return stats
 
-    monkeypatch.setitem(
-        sys.modules, "benchbox_datagen", SimpleNamespace(__version__="0.3.0", write_tables=write_tables)
+    monkeypatch.setattr(
+        "benchbox.utils.native_datagen.load_benchbox_datagen",
+        lambda: SimpleNamespace(__version__="0.3.0", write_tables=write_tables),
     )
     return writes
+
+
+@pytest.mark.parametrize("extra_table", [None, "nation"], ids=["missing", "wrong"])
+def test_split_native_generation_requires_the_complete_delimited_selection(tmp_path, monkeypatch, extra_table):
+    writes = _install_input(monkeypatch, "region", extra_table, wrong_extra_table=True)
+    config = DataOrganizationConfig(table_configs={"region": [SortColumn("r_regionkey")]})
+    schemas = {name: {"columns": []} for name in ("region", "nation")}
+    with pytest.raises(DatagenBackendError, match="Expected native delimited tables"):
+        generate_native_organized_parquet(NativeLibraryRequest("tpch", 0.01), tmp_path, config, schemas)
+    assert writes == ["tpch", "tpch"]
+    assert not (tmp_path / "region.parquet").exists()
 
 
 @pytest.mark.parametrize(
@@ -264,6 +282,40 @@ def test_ai_alias_rejects_cache_from_a_different_source_layout(tmp_path, monkeyp
     assert not unorganized.manifest_matches_datagen_identity(manifest)
     unorganized.generate_data()
     assert unorganized.tables["region"].read_text(encoding="utf-8").splitlines() == ROWS
+
+
+@pytest.mark.parametrize(
+    ("generator_type", "table", "key"),
+    [(TPCHDataGenerator, "region", "r_regionkey"), (TPCDSDataGenerator, "reason", "r_reason_sk")],
+)
+def test_legacy_organized_manifest_rejects_the_old_row_group_policy(tmp_path, generator_type, table, key):
+    def generator_for(config):
+        generator = generator_type(scale_factor=0.01, output_dir=tmp_path, data_organization=config)
+        generator.datagen_binding = BoundDatagenBackend("legacy", None)
+        return generator
+
+    raw = tmp_path / (f"{table}.tbl" if table == "region" else f"{table}.dat")
+    raw.write_text("\n".join(ROWS) + "\n", encoding="utf-8")
+    source_paths = {table: raw if table == "region" else [raw]}
+    manifest_path = tmp_path / "_datagen_manifest.json"
+    generator_for(None)._write_manifest(tmp_path, source_paths)
+    historical = json.loads(manifest_path.read_bytes())
+
+    config = DataOrganizationConfig(table_configs={table: [SortColumn(key)]})
+    generator = generator_for(config)
+    assert not generator.manifest_matches_datagen_identity(historical)
+    paths = generator._apply_data_organization(tmp_path, source_paths)
+    generator._write_manifest(tmp_path, paths)
+    manifest = json.loads(manifest_path.read_bytes())
+    assert generator.manifest_matches_datagen_identity(manifest)
+    assert manifest["data_organization"]["row_group_size"] == 122_880
+    assert manifest["parquet_table_layouts"][table]["row_group_size"] == len(ROWS)
+    assert not generator_for(None).manifest_matches_datagen_identity(manifest)
+    config.row_group_size = 1_000_000
+    assert not generator.manifest_matches_datagen_identity(manifest)
+    generator._write_manifest(tmp_path, generator._apply_data_organization(tmp_path, source_paths))
+    old_policy = json.loads(manifest_path.read_bytes())
+    assert manifest["data_generation_identity_hash"] != old_policy["data_generation_identity_hash"]
 
 
 def test_legacy_data_vault_consumes_raw_peer_of_organized_input(tmp_path):

@@ -25,7 +25,6 @@ from benchbox.utils.format_converters.base import ArrowTypeMapper, normalize_sch
 from benchbox.utils.native_datagen import (
     ORGANIZED_PARQUET_WRITER,
     PARQUET_ROW_GROUP_BYTES,
-    PARQUET_ROW_GROUP_ROWS,
     PARQUET_WRITER_METADATA_KEY,
 )
 
@@ -79,13 +78,17 @@ class SortedParquetWriter:
         return self._write_table(table_name, arrow_table, output_dir)
 
     def write_sorted_from_parquet(self, table_name: str, source: Path, output_dir: Path) -> Path:
+        with pq.ParquetFile(source) as parquet:
+            return self._write_from_parquet(table_name, source, parquet, output_dir)
+
+    def _write_from_parquet(self, table_name: str, source: Path, parquet: pq.ParquetFile, output_dir: Path) -> Path:
         sort_columns = self.config.get_sort_columns_for_table(table_name)
         partition_columns = self.config.get_partition_columns_for_table(table_name)
         cluster_columns = self.config.get_cluster_columns_for_table(table_name)
         clustering_method = self.config.get_clustering_method_for_table(table_name)
-        parquet = pq.ParquetFile(source)
+        widths = self._parquet_column_widths(source, parquet)
         if self.config.output_format != "parquet":
-            self._check_in_memory_limit(self._uncompressed_size(parquet))
+            self._check_in_memory_limit(parquet.metadata.num_rows * sum(widths.values()))
             arrow_table = parquet.read().cast(self._target_schema(table_name, parquet.schema_arrow))
             arrow_table = self._reorder_table(
                 arrow_table, sort_columns, partition_columns, cluster_columns, clustering_method
@@ -95,7 +98,14 @@ class SortedParquetWriter:
         output_path = output_dir / f"{table_name}.parquet"
         output_dir.mkdir(parents=True, exist_ok=True)
         rows = self._write_reordered_parquet(
-            table_name, parquet, output_path, sort_columns, partition_columns, cluster_columns, clustering_method
+            table_name,
+            parquet,
+            output_path,
+            sort_columns,
+            partition_columns,
+            cluster_columns,
+            clustering_method,
+            widths,
         )
         self._log_written(output_path, rows)
         return output_path
@@ -143,17 +153,28 @@ class SortedParquetWriter:
         partition_columns: list[str],
         cluster_columns: list[str],
         clustering_method: str,
+        widths: dict[str, int],
     ) -> int:
         schema = self._target_schema(table_name, parquet.schema_arrow)
         rows = parquet.metadata.num_rows
-        row_bytes = self._estimated_parquet_row_bytes(parquet)
-        batch_rows = min(_SOURCE_BATCH_ROWS, max(1, _SOURCE_BATCH_BYTES // row_bytes))
+        row_bytes = max(1, sum(widths.values()))
+        working_row_bytes = row_bytes + 8
+        if rows and working_row_bytes > _SOURCE_BATCH_BYTES:
+            raise RuntimeError(f"Decoded Parquet row width {working_row_bytes:,} exceeds source batch byte limit")
+        retained = rows * (4 if rows < 1 << 32 else 8)
+        batch_rows = min(
+            _SOURCE_BATCH_ROWS,
+            max(1, _SOURCE_BATCH_BYTES // working_row_bytes),
+            max(1, (self._memory_limit() - retained) // (2 * working_row_bytes)),
+        )
         group_rows = self.config.row_group_size
-        if rows and group_rows == PARQUET_ROW_GROUP_ROWS:
+        if rows and self.config.caps_parquet_row_group_bytes:
             group_rows = min(group_rows, max(1, PARQUET_ROW_GROUP_BYTES // row_bytes))
-        self._check_in_memory_limit(row_bytes * min(group_rows, rows))
+        self._check_in_memory_limit(
+            retained + 2 * working_row_bytes * max(min(group_rows, rows), min(batch_rows, rows))
+        )
         destinations = self._destination_positions(
-            parquet, sort_columns, partition_columns, cluster_columns, clustering_method
+            parquet, sort_columns, partition_columns, cluster_columns, clustering_method, widths
         )
         group_count = -(-rows // group_rows)
         compression = {"snappy": "SNAPPY", "gzip": "GZIP", "zstd": "ZSTD", "none": None}.get(self.config.compression)
@@ -200,19 +221,12 @@ class SortedParquetWriter:
         partition_columns: list[str],
         cluster_columns: list[str],
         clustering_method: str,
+        widths: dict[str, int],
     ) -> np.ndarray:
         key_names = list(dict.fromkeys([*partition_columns, *(sc.name for sc in sort_columns), *cluster_columns]))
         present = parquet.schema_arrow.names
-        metadata = parquet.metadata
-        rows = metadata.num_rows
-        key_prefixes = tuple(f"{name}." for name in key_names)
-        key_bytes = 0
-        for index in range(metadata.num_row_groups):
-            group = metadata.row_group(index)
-            for column_index in range(group.num_columns):
-                column = group.column(column_index)
-                if column.path_in_schema in key_names or column.path_in_schema.startswith(key_prefixes):
-                    key_bytes += column.total_uncompressed_size
+        rows = parquet.metadata.num_rows
+        key_bytes = rows * sum(widths[name] for name in key_names if name in widths)
         position_bytes = rows * (16 if not cluster_columns else 32)
         self._check_in_memory_limit(key_bytes + position_bytes)
         keys = parquet.read(columns=[name for name in key_names if name in present])
@@ -229,22 +243,77 @@ class SortedParquetWriter:
         destinations[order] = np.arange(rows, dtype=destinations.dtype)
         return destinations
 
+    @classmethod
+    def _parquet_column_widths(cls, source: Path, parquet: pq.ParquetFile) -> dict[str, int]:
+        widths = {}
+        variable = {}
+        variable_lists = {}
+        for field in parquet.schema_arrow:
+            dtype = field.type
+            if pa.types.is_dictionary(dtype):
+                dtype = dtype.value_type
+            if pa.types.is_string(dtype) or pa.types.is_binary(dtype):
+                variable[field.name] = 5
+            elif pa.types.is_large_string(dtype) or pa.types.is_large_binary(dtype):
+                variable[field.name] = 9
+            elif pa.types.is_fixed_size_list(dtype):
+                value_width = cls._fixed_parquet_width(dtype.value_type) - 1
+                widths[field.name] = 1 + dtype.list_size * value_width + (dtype.list_size + 7) // 8
+            elif pa.types.is_list(dtype) or pa.types.is_large_list(dtype):
+                variable_lists[field.name] = cls._fixed_parquet_width(dtype.value_type)
+            else:
+                widths[field.name] = cls._fixed_parquet_width(dtype)
+        if variable:
+            widths.update(cls._measure_binary_widths(source, parquet, variable))
+        for name, element_width in variable_lists.items():
+            max_elements = 0
+            for index in range(parquet.metadata.num_row_groups):
+                group = parquet.metadata.row_group(index)
+                leaves = [
+                    column
+                    for column_index in range(group.num_columns)
+                    if (column := group.column(column_index)).path_in_schema.startswith(f"{name}.")
+                ]
+                if len(leaves) != 1:
+                    raise RuntimeError(f"Cannot bound decoded Parquet list column {name}")
+                cls._check_in_memory_limit(leaves[0].num_values * element_width + 9 * group.num_rows)
+                column = parquet.read_row_group(index, columns=[name])[name]
+                length = pc.max(pc.list_value_length(column)).as_py() or 0
+                max_elements = max(max_elements, length)
+            widths[name] = 9 + max_elements * element_width
+        return widths
+
     @staticmethod
-    def _estimated_parquet_row_bytes(parquet: pq.ParquetFile) -> int:
-        fixed_vector_bytes = sum(
-            field.type.list_size * field.type.value_type.bit_width // 8
-            for field in parquet.schema_arrow
-            if pa.types.is_fixed_size_list(field.type) and pa.types.is_floating(field.type.value_type)
-        )
-        if fixed_vector_bytes:
-            fixed_vector_bytes += 128
-        estimate = max(1, fixed_vector_bytes)
-        metadata = parquet.metadata
-        for index in range(metadata.num_row_groups):
-            group = metadata.row_group(index)
-            if group.num_rows:
-                estimate = max(estimate, -(-group.total_byte_size // group.num_rows))
-        return estimate
+    def _fixed_parquet_width(dtype: pa.DataType) -> int:
+        if pa.types.is_boolean(dtype) or pa.types.is_null(dtype):
+            return 2
+        try:
+            return 1 + dtype.byte_width
+        except (TypeError, ValueError):
+            raise RuntimeError(f"Cannot bound decoded Parquet column of type {dtype}") from None
+
+    @classmethod
+    def _measure_binary_widths(cls, source: Path, parquet: pq.ParquetFile, offsets: dict[str, int]) -> dict[str, int]:
+        maxima = dict.fromkeys(offsets, 0)
+        with pq.ParquetFile(source, read_dictionary=list(offsets)) as reader:
+            for index in range(parquet.metadata.num_row_groups):
+                group = parquet.metadata.row_group(index)
+                cls._check_in_memory_limit(
+                    sum(
+                        column.total_uncompressed_size + 4 * column.num_values
+                        for column_index in range(group.num_columns)
+                        if (column := group.column(column_index)).path_in_schema in offsets
+                    )
+                )
+                projected = reader.read_row_group(index, columns=list(offsets))
+                for name in projected.column_names:
+                    column = projected[name]
+                    if not pa.types.is_dictionary(column.type):
+                        raise RuntimeError(f"Cannot bound dictionary decode for Parquet column {name}")
+                    for chunk in column.chunks:
+                        max_width = pc.max(pc.binary_length(chunk.dictionary)).as_py() or 0
+                        maxima[name] = max(maxima[name], max_width)
+        return {name: maxima[name] + offset for name, offset in offsets.items()}
 
     @staticmethod
     def _positioned_batches(
@@ -322,12 +391,7 @@ class SortedParquetWriter:
             self._check_in_memory_limit(sum(path.stat().st_size for path in source_files))
 
     @staticmethod
-    def _uncompressed_size(parquet: pq.ParquetFile) -> int:
-        metadata = parquet.metadata
-        return sum(metadata.row_group(i).total_byte_size for i in range(metadata.num_row_groups))
-
-    @staticmethod
-    def _check_in_memory_limit(total_size: int) -> None:
+    def _memory_limit() -> int:
         raw_limit = os.getenv("BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES")
         limit = _DEFAULT_MAX_IN_MEMORY_BYTES
         if raw_limit is not None:
@@ -338,6 +402,11 @@ class SortedParquetWriter:
             except ValueError:
                 logger.warning("Ignoring invalid BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES=%r", raw_limit)
 
+        return limit
+
+    @classmethod
+    def _check_in_memory_limit(cls, total_size: int) -> None:
+        limit = cls._memory_limit()
         if total_size > limit:
             raise RuntimeError(
                 "Data organization currently uses in-memory reordering; "
@@ -365,7 +434,7 @@ class SortedParquetWriter:
             {**(arrow_table.schema.metadata or {}), PARQUET_WRITER_METADATA_KEY: ORGANIZED_PARQUET_WRITER.encode()}
         )
         row_group_size = self.config.row_group_size
-        if row_group_size == PARQUET_ROW_GROUP_ROWS and arrow_table.nbytes:
+        if self.config.caps_parquet_row_group_bytes and arrow_table.nbytes:
             row_group_size = min(row_group_size, self._rows_for_byte_target(arrow_table.num_rows, arrow_table.nbytes))
         pq.write_table(
             arrow_table,

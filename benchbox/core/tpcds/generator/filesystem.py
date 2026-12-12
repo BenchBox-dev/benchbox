@@ -5,7 +5,7 @@ import logging
 import shutil
 from pathlib import Path
 
-from benchbox.utils.datagen_manifest import require_manifest_files
+from benchbox.utils.datagen_manifest import require_manifest_files, stamp_organized_parquet_layout
 from benchbox.utils.file_format import COMPRESSION_EXTENSIONS, detect_compression, strip_compression_suffix
 from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER
 from benchbox.utils.printing import emit
@@ -254,15 +254,30 @@ class FileArtifactMixin:
             manifest.update(current_datagen_stamp("tpcds"))
         except Exception as exc:
             logging.getLogger(__name__).debug("datagen stamp unavailable for tpcds: %s", exc)
+        manifest.update(self._legacy_parquet_layout_metadata("tpcds", table_paths))
         for table, file_paths in table_paths.items():
             entries = self._manifest_entries.get(table)
-            if entries:
+            if entries and not any(path.suffix == ".parquet" for path in file_paths):
                 for e in entries:
                     manifest["tables"].setdefault(table, []).append(e)
                 continue
 
             for file_path in file_paths:
                 size = file_path.stat().st_size if file_path.exists() else 0
+                if file_path.suffix == ".parquet":
+                    import pyarrow.parquet as pq
+
+                    footer = pq.read_metadata(file_path)
+                    manifest["tables"].setdefault(table, []).append(
+                        {
+                            "path": file_path.name,
+                            "size_bytes": size,
+                            "row_count": footer.num_rows,
+                            "format": "parquet",
+                            "metadata": self._organized_parquet_entry_metadata(footer),
+                        }
+                    )
+                    continue
                 row_count = 0
                 try:
                     compression = detect_compression(file_path)
@@ -305,6 +320,9 @@ class FileArtifactMixin:
             sum(len(entries) for entries in manifest["tables"].values()), label="TPC-DS", output_dir=output_dir
         )
 
+        if "data_organization" in manifest:
+            manifest["formats"] = ["parquet", "tbl"]
+            stamp_organized_parquet_layout(manifest)
         out = output_dir / "_datagen_manifest.json"
 
         with open(out, "w", encoding="utf-8") as f:

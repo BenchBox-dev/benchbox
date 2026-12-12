@@ -157,14 +157,21 @@ class TPCDSDataGenerator(
             expected_compression=resolve_compression_metadata(self) if self._data_organization_config is None else None,
         )
 
-        if not should_regenerate and self.uses_native_datagen:
+        if not should_regenerate:
             manifest = self.validator._read_manifest(target_dir)
-            if manifest is not None and self.manifest_matches_datagen_identity(manifest):
+            if (
+                manifest is not None
+                and self.manifest_matches_datagen_identity(manifest)
+                and (self.uses_native_datagen or manifest.get("data_organization"))
+            ):
                 return {
                     table: [target_dir / entry["path"] for entry in get_table_files(manifest, table)]
                     for table in manifest["tables"]
                 }
-            should_regenerate = True
+            if self.uses_native_datagen or (
+                manifest is not None and manifest.get("data_organization") and self._data_organization_config is None
+            ):
+                should_regenerate = True
         if not should_regenerate:
             if self.verbose:
                 emit(f"✅ Valid TPC-DS data found for scale factor {self.scale_factor}")
@@ -349,8 +356,6 @@ class TPCDSDataGenerator(
             formats=formats,
             generator_backend=NATIVE_BACKEND_NAME,
             generator_backend_version=generation.version,
-            parquet_writer=layout_metadata.get("parquet_writer"),
-            parquet_row_group_size=layout_metadata.get("data_organization", {}).get("row_group_size"),
         )
         for table, table_file in generation.files.items():
             self._add_native_manifest_entry(manifest, table, table_file, paths[table][0], formats[0])

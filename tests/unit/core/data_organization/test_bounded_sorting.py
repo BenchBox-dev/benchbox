@@ -42,6 +42,18 @@ def _expected(writer: SortedParquetWriter, source: Path, table: str, directory: 
     return writer._write_parquet_table(table, arrow, directory).read_bytes()
 
 
+def test_explicit_default_row_count_is_preserved_through_serialization(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(sorting, "PARQUET_ROW_GROUP_BYTES", 20)
+    source = _source(tmp_path, rows=10)
+    for config, expected_groups in (
+        (DataOrganizationConfig(sort_columns=[SortColumn("id")]), 10),
+        (DataOrganizationConfig(sort_columns=[SortColumn("id")], row_group_size=122_880), 1),
+    ):
+        writer = SortedParquetWriter(DataOrganizationConfig.from_dict(config.to_dict()))
+        output = writer.write_sorted_from_parquet("t", source, tmp_path / "out")
+        assert pq.read_metadata(output).num_row_groups == expected_groups
+
+
 @pytest.mark.parametrize(
     "layout",
     [
@@ -138,30 +150,74 @@ def test_wide_vectors_bound_decoded_source_batches(tmp_path: Path, monkeypatch: 
     pq.write_table(table, source)
     monkeypatch.setattr(sorting, "_SOURCE_BATCH_BYTES", 524_288)
 
-    class BoundedBatchParquetFile(pq.ParquetFile):
-        def iter_batches(self, *args, **kwargs):
-            for batch in super().iter_batches(*args, **kwargs):
-                assert batch.nbytes <= 524_288
-                yield batch
+    observed = []
+    original = SortedParquetWriter._positioned_batches
 
-    monkeypatch.setattr(pq, "ParquetFile", BoundedBatchParquetFile)
+    def observe(*args):
+        for batch in original(*args):
+            observed.append(batch.nbytes)
+            yield batch
+
+    monkeypatch.setattr(SortedParquetWriter, "_positioned_batches", staticmethod(observe))
     output = SortedParquetWriter(DataOrganizationConfig(sort_columns=[SortColumn("id")])).write_sorted_from_parquet(
         "t", source, tmp_path / "out"
     )
+    assert observed and max(observed) <= 524_288
     assert pq.read_table(output).cast(table.schema).equals(table.sort_by("id"))
 
 
 def test_scatter_reads_payload_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    class SinglePassParquetFile(pq.ParquetFile):
-        scanned = False
+    scans = 0
+    original = SortedParquetWriter._positioned_batches
 
+    def observe(*args):
+        nonlocal scans
+        scans += 1
+        yield from original(*args)
+
+    reader_scans = 0
+
+    class SinglePassParquetFile(pq.ParquetFile):
         def iter_batches(self, *args, **kwargs):
-            assert not self.scanned
-            self.scanned = True
+            nonlocal reader_scans
+            reader_scans += 1
             yield from super().iter_batches(*args, **kwargs)
 
     source = _source(tmp_path)
+    monkeypatch.setattr(SortedParquetWriter, "_positioned_batches", staticmethod(observe))
     monkeypatch.setattr(pq, "ParquetFile", SinglePassParquetFile)
     config = DataOrganizationConfig(sort_columns=[SortColumn("x")], row_group_size=2)
     output = SortedParquetWriter(config).write_sorted_from_parquet("t", source, tmp_path / "out")
+    assert scans == reader_scans == 1
     assert pq.read_table(output).equals(pq.read_table(source).sort_by([("x", "ascending")]))
+
+
+def test_repeated_dictionary_payload_obeys_decoded_batch_and_group_bounds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "dictionary.parquet"
+    table = pa.table({"id": list(range(63, -1, -1)), "payload": [b"x" * 1024] * 64})
+    pq.write_table(table, source, use_dictionary=True)
+    monkeypatch.setattr(sorting, "_SOURCE_BATCH_BYTES", 4096)
+    monkeypatch.setattr(sorting, "PARQUET_ROW_GROUP_BYTES", 8192)
+    monkeypatch.setenv("BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES", "16384")
+    observed = []
+    original = SortedParquetWriter._positioned_batches
+
+    def observe(*args):
+        for batch in original(*args):
+            observed.append(batch.column("payload").nbytes)
+            yield batch
+
+    monkeypatch.setattr(SortedParquetWriter, "_positioned_batches", staticmethod(observe))
+    writer = SortedParquetWriter(DataOrganizationConfig(sort_columns=[SortColumn("id")]))
+    output = writer.write_sorted_from_parquet("t", source, tmp_path / "out")
+    assert len(observed) > 1 and max(observed) <= 4096
+    with pq.ParquetFile(output) as parquet:
+        assert parquet.num_row_groups > 1
+        assert all(parquet.read_row_group(index).nbytes <= 8192 for index in range(parquet.num_row_groups))
+        assert parquet.read().equals(table.sort_by("id"))
+
+    explicit = SortedParquetWriter(DataOrganizationConfig(sort_columns=[SortColumn("id")], row_group_size=32))
+    with pytest.raises(RuntimeError, match="safety limit"):
+        explicit.write_sorted_from_parquet("t", source, tmp_path / "explicit")

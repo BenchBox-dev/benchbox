@@ -40,6 +40,27 @@ wheel = pytest.importorskip("benchbox_datagen")
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 
+def test_aggregate_state_resolves_relocated_native_organized_lineitem(tmp_path):
+    from benchbox.core.write_primitives.benchmark import WritePrimitivesBenchmark
+    from benchbox.utils.scale_factor import format_scale_factor
+
+    output_dir = tmp_path / "write-primitives"
+    relocated = output_dir.parent / "datagen" / f"tpch_{format_scale_factor(0.01)}"
+    tpch = TPCH(
+        scale_factor=0.01,
+        output_dir=relocated,
+        data_organization=DataOrganizationConfig(table_configs={"lineitem": [SortColumn("l_orderkey")]}),
+    )
+    bind_datagen_backend(tpch, "native", str(wheel.__version__))
+    tpch.generate_data()
+    assert not (relocated / "lineitem.tbl").exists()
+
+    benchmark = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=output_dir)
+    path = benchmark._resolve_aggregate_source_path("lineitem", None, output_dir, None)
+    assert path == relocated / "lineitem.parquet"
+    assert pq.read_metadata(path).num_rows > 0
+
+
 @dataclass(frozen=True)
 class Case:
     benchmark: str
@@ -299,7 +320,9 @@ def test_manifest_records_the_layout_and_the_run_reuses_it_only_for_the_same_lay
     assert entry["row_count"] == footer.num_rows
     assert entry["metadata"]["parquet_writer"] == ORGANIZED_PARQUET_WRITER
     assert entry["metadata"]["row_groups"] == footer.num_row_groups
-    assert entry["metadata"]["row_group_size"] == 1000
+    assert entry["metadata"]["row_group_size"] == max(
+        footer.row_group(index).num_rows for index in range(footer.num_row_groups)
+    )
     assert manifest_datagen_is_current(manifest, expected_backend="native", expected_table_format="parquet")
 
     config = BenchmarkConfig(name=case.benchmark, display_name=case.benchmark, scale_factor=case.scale)

@@ -293,8 +293,6 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
             generator_backend_version=version,
             extra_metadata={**metadata, **layout_metadata},
             formats=formats,
-            parquet_writer=layout_metadata.get("parquet_writer"),
-            parquet_row_group_size=layout_metadata.get("data_organization", {}).get("row_group_size"),
         )
         for table_name, file_path in table_paths.items():
             if native is not None:

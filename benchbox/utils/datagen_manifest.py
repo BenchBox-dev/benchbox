@@ -376,6 +376,7 @@ class DataGenerationManifest:
             datagen_stamp.pop("generator_binary_sha256", None)
 
         manifest.update(datagen_stamp)
+        stamp_organized_parquet_layout(manifest)
 
         if (
             "generator_binary_sha256" in self._extra_metadata
@@ -437,6 +438,43 @@ def read_source_generator(source_dir: PathLike) -> tuple[str | None, str | None]
     return (
         str(backend).strip().lower() if isinstance(backend, str) and backend.strip() else None,
         str(version).strip() if isinstance(version, str) and version.strip() else None,
+    )
+
+
+def stamp_organized_parquet_layout(manifest: dict[str, Any]) -> None:
+    if manifest.get("data_organization", {}).get("format") != "parquet":
+        return
+    from benchbox.utils.datagen_version import compute_datagen_identity_hash
+
+    layouts = {}
+    for table in manifest["data_organization"]["tables"]:
+        entries = get_table_files(manifest, table, "parquet")
+        if not entries:
+            continue
+        metadata = entries[0]["metadata"]
+        layouts[table] = {
+            "writer": metadata["parquet_writer"],
+            "row_group_size": metadata["row_group_size"],
+            "compression": metadata["compression"],
+        }
+    if not layouts:
+        return
+    writer = "+".join(sorted({layout["writer"] for layout in layouts.values()}))
+    sizes = {layout["row_group_size"] for layout in layouts.values()}
+    if len(sizes) == 1:
+        manifest["parquet_row_group_size"] = next(iter(sizes))
+    else:
+        manifest.pop("parquet_row_group_size", None)
+    manifest["parquet_writer"] = writer
+    manifest["parquet_table_layouts"] = layouts
+    manifest["parquet_data_generation_identity_hash"] = compute_datagen_identity_hash(
+        manifest["benchmark"],
+        {"source_identity": manifest["data_generation_identity_hash"], "parquet_table_layouts": layouts},
+        scale_factor=manifest["scale_factor"],
+        backend=manifest.get("generator_backend", "legacy"),
+        backend_version=manifest.get("generator_backend_version"),
+        parquet_writer=writer,
+        parquet_row_group_size=manifest.get("parquet_row_group_size"),
     )
 
 

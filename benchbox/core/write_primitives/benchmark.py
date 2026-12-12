@@ -1493,8 +1493,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         cache_dir = output_dir / "_aggregate_state_sources" / source_table
         if cache_dir.exists() and any(cache_dir.iterdir()):
             return cache_dir
-        cache_dir.mkdir(parents=True, exist_ok=True)
-
+        from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, get_table_files, load_manifest
         from benchbox.utils.scale_factor import format_scale_factor
 
         scale = float(getattr(self, "scale_factor", 0.01) or 0.01)
@@ -1507,10 +1506,30 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             output_dir / "datagen" / scale_label,
             Path.cwd() / "benchmark_runs" / "datagen" / scale_label,
         ]
+        for root in candidate_roots:
+            manifest_path = root / MANIFEST_FILENAME
+            if not manifest_path.is_file():
+                continue
+            manifest = load_manifest(manifest_path)
+            if manifest.get("benchmark") != "tpch" or manifest.get("scale_factor") != scale:
+                continue
+            paths = [
+                path
+                for entry in get_table_files(manifest, source_table, "parquet")
+                if (path := root / entry["path"]).suffix == ".parquet"
+            ]
+            if len(paths) == 1 and paths[0].is_file():
+                return paths[0]
+            if paths and all(path.is_file() for path in paths):
+                cache_dir.mkdir(parents=True, exist_ok=True)
+                for index, path in enumerate(paths):
+                    (cache_dir / f"{index}.parquet").symlink_to(path.resolve())
+                return cache_dir
+
         tbl_files = self._find_aggregate_tbl_sources(source_table, candidate_roots)
         if not tbl_files:
             raise RuntimeError(
-                f"Could not locate {source_table}.tbl fixture for scale {scale} "
+                f"Could not locate {source_table} TPC-H fixture for scale {scale} "
                 f"under any of {[str(r) for r in candidate_roots]}"
             )
 
@@ -1522,6 +1541,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         column_list = ", ".join(f"'{name}': '{type_}'" for name, type_ in column_specs)
         escaped_paths = [escape_sql_string_literal(str(path)) for path in tbl_files]
         path_list = "[" + ", ".join(f"'{path}'" for path in escaped_paths) + "]"
+        cache_dir.mkdir(parents=True, exist_ok=True)
         target_file = cache_dir / "data.parquet"
         conn = duckdb.connect()
         try:
