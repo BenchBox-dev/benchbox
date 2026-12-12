@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "Record producer SHA, run, attempt, all expected statuses and paths including three clean official TPC-DS SF1 results and both SF1 plan files. Check served-ready bytes, fingerprints and identity before merge. No relaxed cohorts, qualification, privacy or timing.",
+    "Require exact-head intake receipt matching artifacts, results-data success then metadata reviewed · data attested by results-data, not read, required checks and reviewed merge. Stop and diagnose real failures at source. Record PR, verdict URL, SHA and merge."
+  ],
+  "description": "Cross-store gate: confirm deployed benchbox-site/explorer-run-iteration-plan-selection-20261212 first. Supersede #5027 with fix pointer once proven; never edit producer evidence. Dispatch unfiltered seed-corpus.yml once on develop. No stand-ins, slicing, blind polling, fixes by reroll or manual relabeling.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-12T15:06:35Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "dd75e48e8e7a4f248848ef9b783e9ffd",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    }
+  ]
+}

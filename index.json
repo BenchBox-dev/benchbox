@@ -53348,6 +53348,16 @@
       "status": "done",
       "title": "Publish TPC-DS OBT SF 0.01 and SF 0.1 results to the corpus and Explorer"
     },
+    "publish-verified-power-seed-20261212": {
+      "claim": null,
+      "needs": [
+        "measure-corrected-sf1-plans-20261212",
+        "adopt-attested-review-recovery-20261212"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Publish one full monthly-equivalent seed after corrected plan and review proofs"
+    },
     "published-corpus-lacks-vendor-publication-fields-20261117": {
       "claim": null,
       "needs": [],
