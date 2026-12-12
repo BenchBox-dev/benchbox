@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Plans companions now key second-run TPC-H power plans separately and no longer vary across iterations on Polars top-k queries"
+    }
+  ]
+}

@@ -633,7 +633,7 @@ def check_plan_attachments(rows: list[dict[str, Any]], payload: dict[str, Any], 
         group = (qid, str(stream), str(test_type or ""), row_run(row))
         if eligible:
             expected.add(group)
-        entry = _lookup_plan_entry(indexed, execution.query_id, stream, test_type)
+        entry = _lookup_plan_entry(indexed, execution.query_id, stream, test_type, row.get("run"))
         result: dict[str, Any] = {}
         if entry is not None:
             _attach_plan(result, entry, iteration=row.get("iter"), run_type=row.get("run_type"))

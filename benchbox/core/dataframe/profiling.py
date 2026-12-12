@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import threading
 import time
 from collections.abc import Callable, Generator, Iterable
@@ -358,8 +359,11 @@ class DataFrameProfiler:
         self._profiles.clear()
 
 
+_POLARS_DYNAMIC_PREDICATE_ID = re.compile(r"(dynamic_pred: )[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
+
+
 def capture_polars_plan(lazy_frame: Any) -> QueryPlan:
-    optimized_plan = lazy_frame.explain(optimized=True)
+    optimized_plan = _POLARS_DYNAMIC_PREDICATE_ID.sub(r"\1<id>", lazy_frame.explain(optimized=True))
 
     logical_plan = lazy_frame.explain(optimized=False)
 

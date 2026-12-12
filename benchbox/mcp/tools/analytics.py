@@ -283,9 +283,10 @@ def _format_plan_response(query_plan: dict, format_lower: str, normalized_id: st
     return response
 
 
-def _split_variant_key(key: str) -> tuple[str, str | None]:
-    stream_id, sep, test_type = key.partition(":")
-    return stream_id, (test_type if sep else None)
+def _split_variant_key(key: str) -> tuple[str, str | None, int | None]:
+    stream_id, sep, rest = key.partition(":")
+    test_type, run_sep, _ = rest.partition(":")
+    return stream_id, (test_type if sep else None), (2 if run_sep else None)
 
 
 def _variant_test_types(data: dict[str, Any], normalized_id: str, key_stream: str) -> set[str]:
@@ -297,7 +298,7 @@ def _variant_test_types(data: dict[str, Any], normalized_id: str, key_stream: st
 
 
 def _find_variant_execution(
-    data: dict[str, Any], normalized_id: str, key_stream: str, key_test_type: str | None
+    data: dict[str, Any], normalized_id: str, key_stream: str, key_test_type: str | None, key_run: int | None
 ) -> dict | None:
     rows = [
         q
@@ -305,6 +306,7 @@ def _find_variant_execution(
         if normalize_query_id(q.get("id", "")) == normalized_id
         and str(q.get("stream", 0)) == key_stream
         and (not key_test_type or str(q.get("test_type", "")).lower() == key_test_type.lower())
+        and q.get("run") == key_run
     ]
     return _prefer_measurement(rows)
 
@@ -318,7 +320,7 @@ def _select_plan_variant(
 ) -> tuple[dict[str, Any] | None, list[str]]:
     matches = []
     for key in bucket:
-        key_stream, key_test_type = _split_variant_key(key)
+        key_stream, key_test_type, _ = _split_variant_key(key)
         if stream is not None and key_stream != stream:
             continue
         if test_type is not None:

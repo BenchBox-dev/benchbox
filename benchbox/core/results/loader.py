@@ -23,6 +23,7 @@ from benchbox.core.results.models import (
     ThroughputStream,
     ThroughputTestPhase,
 )
+from benchbox.core.results.plans_companion import plan_variant_segment
 from benchbox.core.results.query_execution import (
     ROW_COUNT_VALIDATION_STREAM_FIELDS,
     query_execution_from_compact_v2,
@@ -678,7 +679,7 @@ def _reconstruct_query_results(
 
         _attach_plan(
             result,
-            _lookup_plan_entry(plan_entries, query_id, q.get("stream", 0), q.get("test_type")),
+            _lookup_plan_entry(plan_entries, query_id, q.get("stream", 0), q.get("test_type"), q.get("run")),
             iteration=q.get("iter"),
             run_type=q.get("run_type"),
         )
@@ -744,15 +745,14 @@ def _index_plan_entries(plans_data: dict[str, Any] | None) -> dict[str, Any]:
 
 
 def _lookup_plan_entry(
-    plan_entries: dict[str, Any], query_id: Any, stream_id: Any, test_type: Any = None
+    plan_entries: dict[str, Any], query_id: Any, stream_id: Any, test_type: Any = None, run: Any = None
 ) -> dict[str, Any] | None:
     if query_id is None:
         return None
     entry = plan_entries.get(normalize_query_id(query_id))
     if entry is None or "plan" in entry:
         return entry
-    qualified_stream = f"{stream_id}:{test_type or ''}"
-    qualified = entry.get(qualified_stream)
+    qualified = entry.get(plan_variant_segment(stream_id, test_type, run))
     if qualified is not None:
         return qualified
     return entry.get(str(stream_id))

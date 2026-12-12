@@ -449,3 +449,19 @@ def test_capture_helpers_propagate_failures(helper, attrs):
 
     with pytest.raises(RuntimeError, match="boom"):
         helper(frame)
+
+
+def test_polars_plan_text_is_stable_across_dynamic_predicate_ids():
+    template = 'SORT BY [slice: (0, 20, dynamic_pred: {id}), descending: [true]] [col("revenue")]'
+    ids = ["5f14fd4f-496f-4166-9312-19da34f1a608", "0a1b2c3d-1111-2222-3333-444455556666"]
+    plans = []
+    for plan_id in ids:
+        frame = MagicMock()
+        frame.explain.side_effect = lambda optimized, plan_id=plan_id: (
+            template.format(id=plan_id) if optimized else "logical"
+        )
+        plans.append(capture_polars_plan(frame))
+
+    assert plans[0].plan_text == plans[1].plan_text
+    assert plans[0].plan_data == plans[1].plan_data
+    assert "dynamic_pred: <id>" in plans[0].plan_text
