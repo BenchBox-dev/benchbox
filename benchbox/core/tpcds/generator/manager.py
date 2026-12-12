@@ -91,6 +91,9 @@ class TPCDSDataGenerator(
     def _validate_parameters(self) -> None:
         self.compliance_class: TpcdsComplianceClass = validate_tpcds_scale(self.scale_factor)
 
+        if type(self.parallel) is not int:
+            raise ValueError(f"Parallel processes must be an integer, got {self.parallel!r}")
+
         if self.parallel < 1:
             raise ValueError(f"Parallel processes must be >= 1, got {self.parallel}")
 

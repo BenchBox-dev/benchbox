@@ -179,6 +179,9 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
         if self.scale_factor > 100000:
             raise ValueError(f"Scale factor {self.scale_factor} is too large (max 100000)")
 
+        if type(self.parallel) is not int:
+            raise ValueError(f"Parallel processes must be an integer, got {self.parallel!r}")
+
         if self.parallel < 1:
             raise ValueError(f"Parallel processes must be >= 1, got {self.parallel}")
 

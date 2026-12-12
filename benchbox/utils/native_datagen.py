@@ -167,6 +167,23 @@ def write_native_tables(
     )
 
 
+def _table_parts_match(manifest: dict[str, Any], table: str, count: int, output_dir: Path) -> bool:
+    entries = get_table_files(manifest, table, "tbl")
+    if len(entries) != count:
+        return False
+    if count == 1:
+        return True
+    paths = [Path(entry["path"]) for entry in entries]
+    if len({(output_dir / path).resolve() for path in paths}) != count:
+        return False
+    names = {strip_compression_suffix(path).name for path in paths}
+    benchmark = manifest["benchmark"]
+    suffix = DELIMITED_EXTENSIONS[benchmark]
+    if names == {f"{table}{suffix}.{index}" for index in range(1, count + 1)}:
+        return True
+    return benchmark == "tpcds" and names == {f"{table}_{index}_{count}.dat" for index in range(1, count + 1)}
+
+
 def _delimited_target(path: Path, extension: str) -> Path:
     plain = strip_compression_suffix(path)
     stem, dot, index = plain.name.rpartition(".")
@@ -238,9 +255,7 @@ class NativeDatagenMixin(DatagenBackendBinding):
         return {"codec": self.compression_type, "level": self.get_compressor().level}
 
     def _native_parts(self) -> int:
-        if getattr(self, "_data_organization_config", None) is not None:
-            return 1
-        return int(getattr(self, "parallel", 1) or 1)
+        return getattr(self, "parallel", 1)
 
     @staticmethod
     def _native_table_paths(table: NativeTable) -> Path | list[Path]:
@@ -277,7 +292,7 @@ class NativeDatagenMixin(DatagenBackendBinding):
         return manifest.get("data_organization") == expected_layout and self._native_parts_match(manifest)
 
     def _native_parts_match(self, manifest: dict[str, Any]) -> bool:
-        if not self.uses_native_datagen or manifest.get("data_organization"):
+        if not self.uses_native_datagen:
             return True
         benchmark = manifest.get("benchmark")
         tables = manifest.get("tables", {})
@@ -293,7 +308,13 @@ class NativeDatagenMixin(DatagenBackendBinding):
             }
         else:
             return True
-        return all(len(get_table_files(manifest, table, "tbl")) == count for table, count in expected.items())
+        organized = (manifest.get("data_organization") or {}).get("tables", {})
+        output_dir = Path(str(self.output_dir))
+        return all(
+            _table_parts_match(manifest, table, count, output_dir)
+            for table, count in expected.items()
+            if table not in organized
+        )
 
     def _native_layout_metadata(
         self,

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import sys
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
@@ -53,7 +52,7 @@ def _fake_library(
         return stats
 
     module.write_tables = write_tables
-    monkeypatch.setitem(sys.modules, "benchbox_datagen", module)
+    monkeypatch.setattr("benchbox.utils.native_datagen.load_benchbox_datagen", lambda: module)
 
 
 def _native_tpch(tmp_path: Path, parallel: int) -> TPCHDataGenerator:
@@ -144,12 +143,20 @@ def test_a_single_process_generator_still_writes_whole_tables(monkeypatch: pytes
     assert len(_manifest(tmp_path)["tables"]["customer"]["formats"]["tbl"]) == 1
 
 
-def test_data_organization_keeps_delimited_tables_whole(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    _fake_library(monkeypatch, [])
-    generator = _native_tpch(tmp_path, parallel=4)
-    generator._data_organization_config = object()
+def test_partial_organization_keeps_unorganized_tables_split(tmp_path: Path) -> None:
+    from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn
 
-    assert generator._native_parts() == 1
+    pytest.importorskip("benchbox_datagen")
+    generator = _native_tpch(tmp_path, parallel=3)
+    generator._data_organization_config = DataOrganizationConfig(table_configs={"region": [SortColumn("r_regionkey")]})
+
+    paths = generator.generate()
+    assert isinstance(paths["region"], Path) and paths["region"].suffix == ".parquet"
+    assert len(_paths(paths["lineitem"])) == 3
+    manifest = _manifest(tmp_path)
+    assert generator.manifest_matches_datagen_identity(manifest)
+    generator.parallel = 1
+    assert not generator.manifest_matches_datagen_identity(manifest)
 
 
 def test_tpcds_requests_its_configured_parts_and_records_parallel(
@@ -195,6 +202,36 @@ def test_tpch_skew_writes_and_reuses_multi_part_tables(monkeypatch: pytest.Monke
     manifest = _manifest(tmp_path)
     assert manifest["parallel"] == 3
     assert len(manifest["tables"]["lineitem"]["formats"]["tbl"]) == 3
+
+
+@pytest.mark.parametrize("damage", ["missing_table", "missing_file", "duplicate_part", "wrong_index"])
+def test_skew_regenerates_an_incomplete_delimited_cache(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, damage: str
+) -> None:
+    calls: list[dict[str, object]] = []
+    rows = dict.fromkeys(("customer", "lineitem", "nation", "orders", "part", "partsupp", "region", "supplier"), 8)
+    _fake_library(monkeypatch, calls, rows)
+    generator = TPCHSkewDataGenerator(scale_factor=0.01, output_dir=tmp_path, parallel=2)
+    generator.datagen_binding = BoundDatagenBackend("native", "0.1.0")
+    expected = generator.generate()
+    manifest = _manifest(tmp_path)
+    orders = manifest["tables"]["orders"]["formats"]["tbl"]
+    if damage == "missing_table":
+        del manifest["tables"]["orders"]
+    elif damage == "missing_file":
+        (tmp_path / orders[1]["path"]).unlink()
+    elif damage == "duplicate_part":
+        orders[1] = orders[0]
+    else:
+        wrong = tmp_path / "orders.tbl.3"
+        (tmp_path / orders[1]["path"]).rename(wrong)
+        orders[1]["path"] = wrong.name
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    if damage != "missing_file":
+        assert not generator.manifest_matches_datagen_identity(manifest)
+    assert generator.generate() == expected
+    assert len(calls) == 2
 
 
 @pytest.mark.parametrize(("before_parts", "after_parts"), [(1, 4), (4, 1), (4, 3), (4, 4)])
@@ -245,13 +282,19 @@ def test_tpcds_sf1_cache_checks_inventory_but_keeps_smaller_tables_whole(
     manifest = {
         "benchmark": "tpcds",
         "tables": {
-            "inventory": {"formats": {"tbl": [{"path": f"inventory.dat.{index}"} for index in range(cached)]}},
+            "inventory": {"formats": {"tbl": [{"path": f"inventory.dat.{index + 1}"} for index in range(cached)]}},
             "item": {"formats": {"tbl": [{"path": "item.dat"}]}},
             "store_sales": {"formats": {"tbl": [{"path": "store_sales.dat", "row_count": 2_880_404}]}},
         },
     }
 
     assert generator.manifest_matches_datagen_identity(manifest) is (cached == requested)
+
+
+@pytest.mark.parametrize("generator_class", [TPCHDataGenerator, TPCDSDataGenerator, TPCHSkewDataGenerator])
+def test_parallel_must_be_integral(generator_class, tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="integer"):
+        generator_class(output_dir=tmp_path, parallel=2.5)
 
 
 @pytest.mark.parametrize("parallel", [0, 65])
@@ -395,7 +438,11 @@ def test_tpch_skew_cache_survives_a_conversion_to_a_directory_format(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     calls: list[dict[str, object]] = []
-    _fake_library(monkeypatch, calls, {"lineitem": 8, "nation": 25})
+    _fake_library(
+        monkeypatch,
+        calls,
+        dict.fromkeys(("customer", "lineitem", "nation", "orders", "part", "partsupp", "region", "supplier"), 8),
+    )
     generator = TPCHSkewDataGenerator(scale_factor=0.01, output_dir=tmp_path, parallel=2)
     generator.datagen_binding = BoundDatagenBackend("native", "0.1.0")
     first = generator.generate()

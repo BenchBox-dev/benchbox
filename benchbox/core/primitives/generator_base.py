@@ -29,11 +29,14 @@ from benchbox.utils.datagen_manifest import (
     resolve_compression_metadata,
     select_source_provenance,
 )
-from benchbox.utils.file_format import detect_compression
+from benchbox.utils.file_format import detect_compression, strip_compression_suffix
 from benchbox.utils.generation_marker import generation_in_progress
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 from benchbox.utils.scale_factor import format_scale_factor
 from benchbox.utils.verbosity import VerbosityMixin, compute_verbosity
+
+_BULK_LOAD_SOURCE_ORDER = "numeric-table-parts-v1"
+
 
 _SOURCE_PROVENANCE_KEYS = (
     "generator_backend",
@@ -136,6 +139,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             and not generation_in_progress(self.source_dir)
             and self.tpch_generator.manifest_matches_datagen_identity(source)
             and manifest.get("source_provenance") == self._source_provenance(source)
+            and manifest.get("staging_source_order") == _BULK_LOAD_SOURCE_ORDER
         )
 
     @staticmethod
@@ -237,12 +241,19 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             with open(file_path, "rb") as stream:
                 yield stream
 
+    def _ordered_tbl_files(self, file_pattern: str) -> list[Path]:
+        def part_index(path: Path) -> int:
+            suffix = strip_compression_suffix(path).suffix.removeprefix(".")
+            return int(suffix) if suffix.isdecimal() else 0
+
+        return sorted(self.source_dir.glob(file_pattern), key=part_index)
+
     def _write_staging_file(self, filename: str, file_pattern: str, limit: int = 1_000_000) -> PathLike:
         output_path = self.output_dir / filename
         written = 0
 
         with open(output_path, "wb") as sink:
-            for file_path in sorted(self.source_dir.glob(file_pattern)):
+            for file_path in self._ordered_tbl_files(file_pattern):
                 if written >= limit:
                     break
                 with self._open_tbl_binary(file_path) as stream:
@@ -326,7 +337,11 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             if native
             else read_source_generator(self.source_dir)
         )
-        metadata = {"source_provenance": self._source_provenance(source)} if native else {}
+        metadata = (
+            {"source_provenance": self._source_provenance(source), "staging_source_order": _BULK_LOAD_SOURCE_ORDER}
+            if native
+            else {}
+        )
         if layout := source.get("data_organization"):
             metadata.update(
                 data_organization=layout, data_generation_identity_hash=source["data_generation_identity_hash"]
@@ -525,6 +540,8 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
 
                 with open(metadata_file, encoding="utf-8") as f:
                     metadata = json.load(f)
+                if metadata.get("source_order") != _BULK_LOAD_SOURCE_ORDER:
+                    return False
                 stored_sf = metadata.get("scale_factor")
                 if stored_sf != self.scale_factor:
                     self.log_verbose(
@@ -533,8 +550,9 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
                     return False
             except Exception as e:
                 self.log_verbose(f"Warning: Could not read metadata file: {e}")
-
-        return True
+                return False
+            return True
+        return False
 
     def generate_bulk_load_files(self) -> dict[str, Path]:
         self.files_dir.mkdir(parents=True, exist_ok=True)
@@ -619,6 +637,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
 
         metadata = {
             "scale_factor": self.scale_factor,
+            "source_order": _BULK_LOAD_SOURCE_ORDER,
             "generated_at": datetime.now(timezone.utc).isoformat(),
             "file_count": len(list(self.files_dir.glob("*"))),
         }
@@ -644,7 +663,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         return rows
 
     def _read_tbl_files(self, file_pattern: str, limit: int = 1_000_000) -> list[tuple]:
-        files = sorted(self.source_dir.glob(file_pattern))
+        files = self._ordered_tbl_files(file_pattern)
         rows = []
 
         for file_path in files:

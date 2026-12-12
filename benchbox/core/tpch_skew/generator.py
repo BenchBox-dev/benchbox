@@ -222,17 +222,26 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
         )
 
     def _table_files_present(self, manifest: dict[str, Any]) -> bool:
-        if self.uses_native_datagen and self._data_organization_config is None:
-            files = [
-                self.output_dir / entry["path"]
-                for table in manifest.get("tables", {})
-                for entry in get_table_files(manifest, table, "tbl")
-            ]
-            return bool(files) and all(path.is_file() for path in files)
+        if self.uses_native_datagen:
+            return all(
+                (self.output_dir / entry["path"]).exists()
+                for table in _TPCH_BASE_ROW_COUNTS
+                for entry in get_table_files(manifest, table, self._cached_table_format(manifest, table))
+            )
         return all((self.output_dir / self._table_filename(table)).exists() for table in _TPCH_BASE_ROW_COUNTS)
+
+    @staticmethod
+    def _cached_table_format(manifest: dict[str, Any], table: str) -> str:
+        layout = manifest.get("data_organization") or {}
+        return layout["format"] if table in layout.get("tables", {}) else "tbl"
 
     def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
         if not super().manifest_matches_datagen_identity(manifest):
+            return False
+        if self.uses_native_datagen and any(
+            not get_table_files(manifest, table, self._cached_table_format(manifest, table))
+            for table in _TPCH_BASE_ROW_COUNTS
+        ):
             return False
         identity = self.skew_config.datagen_identity()
         layout = manifest.get("data_organization")

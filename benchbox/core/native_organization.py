@@ -46,13 +46,13 @@ class NativeOrganizationMixin:
         generation: NativeGeneration,
         schemas: Mapping[str, Mapping[str, Any]],
         request: NativeLibraryRequest,
-    ) -> dict[str, Path]:
+    ) -> dict[str, Path | list[Path]]:
         from benchbox.core.data_organization.sorting import SortedParquetWriter
         from benchbox.utils.native_datagen import write_native_tables
 
         config = self._data_organization_config
         assert config is not None
-        paths = {table: file.path for table, file in generation.files.items()}
+        paths = {table: self._native_table_paths(file) for table, file in generation.files.items()}
         reordered = [
             table
             for table in generation.files

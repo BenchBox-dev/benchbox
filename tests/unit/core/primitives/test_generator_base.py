@@ -322,6 +322,23 @@ class TestCompressFile:
             gen._compress_file(source, "lz4")
 
 
+def test_bounded_readers_take_the_same_prefix_from_whole_and_numbered_parts(tmp_path: Path):
+    gen = _make_gen(tmp_path)
+    gen.source_dir.mkdir(parents=True, exist_ok=True)
+    whole = gen.source_dir / "orders.tbl"
+    rows = [f"{index}|row|\n".encode() for index in range(1, 13)]
+    whole.write_bytes(b"".join(rows))
+
+    expected = gen._read_tbl_files("orders.tbl*", limit=5)
+    expected_staging = gen._write_staging_file("orders_stage.tbl", "orders.tbl*", limit=5).read_bytes()
+    whole.unlink()
+    for index, row in reversed(list(enumerate(rows, start=1))):
+        (gen.source_dir / f"orders.tbl.{index}").write_bytes(row)
+
+    assert gen._read_tbl_files("orders.tbl*", limit=5) == expected
+    assert gen._write_staging_file("orders_stage.tbl", "orders.tbl*", limit=5).read_bytes() == expected_staging
+
+
 class TestCheckBulkLoadFilesExist:
     def test_returns_false_when_missing(self, tmp_path: Path):
         gen = _make_gen(tmp_path)
@@ -376,6 +393,9 @@ class TestCheckBulkLoadFilesExist:
         metadata = {"scale_factor": 0.01}
         with open(gen.files_dir / ".bulk_load_metadata.json", "w", encoding="utf-8") as f:
             json.dump(metadata, f)
+        assert gen.check_bulk_load_files_exist() is False
+
+        gen._write_bulk_load_metadata()
         assert gen.check_bulk_load_files_exist() is True
 
 
