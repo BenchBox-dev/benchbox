@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Converting a native dataset to Parquet now writes only the selected tables and keeps unrelated tables out of the manifest."
+    }
+  ]
+}
