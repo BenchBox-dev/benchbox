@@ -56412,9 +56412,9 @@
     },
     "results-data-exact-comparison-receipt-20261212": {
       "claim": {
-        "expires_at": "2026-12-13T20:16:00Z",
-        "generation": "d40933f8ae1a48f183dd55732de2d639",
-        "renewals": 0,
+        "expires_at": "2026-12-13T21:54:56Z",
+        "generation": "5e2c4a44f4264c388a194cb715923965",
+        "renewals": 1,
         "worker": "SeedReceiptProducer"
       },
       "needs": [],
