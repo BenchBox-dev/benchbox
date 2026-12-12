@@ -1,14 +1,14 @@
 {
   "acceptance": [
-    "The issue state and any linked fix version are checked and recorded here at least once per BenchBox release until closed; not_before is moved to the next check date each time",
-    "When a fix ships, Data Vault SF1 Q5 at defaults on the fixed version is measured with the reported session settings and with max_threads unset, and recorded with run ids under _project/analysis/clickhouse-tuning-evidence-sf1/cells/",
-    "Maintainer questions on the issue are answered as Joe Harris with measured data only, with the owner approving the text before posting"
+    "Record triggering request or released fix and affected version. No speculative image bump.",
+    "For a released fix, compare Q5 under matched recorded settings and unchanged limits and link measured receipts; otherwise supply only requested evidence.",
+    "Local reply draft only until separately approved; never publish as the owner automatically."
   ],
+  "blocked_reason": "Wait for a maintainer request or a released upstream fix under adoption review; no recurring poll.",
   "description": "Data Vault SF1 Q5 takes 88 s on ClickHouse 26.8.46.6 at the default query_plan_optimize_join_order_limit=10 (session max_threads=8 and max_memory_usage=8GB, as reported in https://github.com/ClickHouse/ClickHouse/issues/140281; open, no comments on 2026-12-11). Once #5001 merges, BenchBox runs this query at defaults, so a fix changes published numbers.\n\nGate: act only when the issue is closed with a fix in a released version, or a maintainer asks for more data. Then measure Q5 at defaults on the fixed version with measurement.yml and record it. Do not move the pinned image in this item; an image bump is its own change.\n\nGuardrails: no timeout, memory limit, budget, floor or UAT cell limit is raised; heavy work only through make heavy-run or GitHub runners (measurement.yml), never with BENCHBOX_SKIP_TEST_LOCK or forced admission; no live-cloud spend without an owner instruction; identity Joe Harris, no agent attribution in commits, PR bodies or upstream comments; stage explicit paths only.",
   "links": [
     "https://github.com/ClickHouse/ClickHouse/issues/140281"
   ],
-  "not_before": "2027-01-11T17:00:00Z",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
@@ -24,6 +24,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "be70402e74333825a73657fd2a461146",
+      "session_id": "9c36365d9fa546f2a91bfb66030fe451"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
+      "at": "2026-12-12T14:03:55Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "1924938e75f86bd5ab52f2108d921b7f",
       "session_id": "9c36365d9fa546f2a91bfb66030fe451"
     }
   ]
