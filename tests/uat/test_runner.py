@@ -30,6 +30,8 @@ def _write_result_json(
     scale_factor: float = 0.01,
     validation: str | None = None,
     translation_status: str | None = None,
+    benchmark: tuple[str, str] = ("tpch", "TPC-H"),
+    platform: str = "DuckDB",
 ) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     passed = 1 if failed == 0 else 0
@@ -46,12 +48,12 @@ def _write_result_json(
             "streams": 1,
         },
         "benchmark": {
-            "id": "tpch",
-            "name": "TPC-H",
+            "id": benchmark[0],
+            "name": benchmark[1],
             "scale_factor": scale_factor,
             "test_type": "power",
         },
-        "platform": {"name": "DuckDB"},
+        "platform": {"name": platform},
         "summary": {
             "queries": {"total": 1, "passed": passed, "failed": failed},
             "validation": {"status": validation},
@@ -128,17 +130,18 @@ def test_flightdata_cell_logs_fetch_and_transform_without_polluting_result_stdou
     with zipfile.ZipFile(archive, "w") as zipped:
         zipped.writestr("month.csv", "FlightDate\n2024-12-01\n")
     result_path = tmp_path / "results" / "flightdata.json"
-    _write_result_json(result_path)
+    _write_result_json(result_path, benchmark=("flightdata", "FlightData"), platform="CedarDB")
     child = """\
 import csv
 import sys
 from pathlib import Path
 from benchbox.core.flightdata.downloader import FlightDataDownloader
+from benchbox.utils.printing import silence_output
 
 url, result = sys.argv[1:]
 print(result)
 downloader = FlightDataDownloader(scale_factor=0.01, output_dir=Path.cwd())
-with open("flights.csv", "w", encoding="utf-8", newline="") as output:
+with silence_output(), open("flights.csv", "w", encoding="utf-8", newline="") as output:
     downloader._download_bts_month(csv.writer(output), url, 2024, 12, 1)
 """
     url = archive.as_uri()
