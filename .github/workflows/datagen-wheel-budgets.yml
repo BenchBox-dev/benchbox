@@ -71,11 +71,13 @@ jobs:
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
       - name: Resolve the wheel and verify PyPI provenance
         id: resolve
         env:
           VERSION_CHOICE: ${{ inputs.library_version }}
-        run: python3 _project/scripts/resolve_datagen_budget_wheel.py "$VERSION_CHOICE"
+        run: uv run --no-project --python 3.11 --with packaging==26.3 -- python _project/scripts/resolve_datagen_budget_wheel.py "$VERSION_CHOICE"
 
   wheel:
     name: Released wheel budgets
@@ -153,6 +155,9 @@ jobs:
             printf '%q ' "${args[@]}" >> out/commands.txt
             printf '\n' >> out/commands.txt
             "${args[@]}" > "out/$b.json" 2> "out/$b.stderr" || rc=$?
+            if [ "$rc" -eq 0 ]; then
+              jq -e '.results | type == "array" and length > 0' "out/$b.json" >/dev/null || rc=1
+            fi
             printf '%s\t%s\n' "$b" "$rc" | tee -a out/status.tsv
             [ "$rc" -eq 0 ] || status=1
           done
@@ -205,7 +210,7 @@ jobs:
   options:
     name: Released wheel option budgets (${{ matrix.group }})
     needs: [options-plan, wheel-plan]
-    if: ${{ needs.options-plan.outputs.groups != '[]' && needs.options-plan.outputs.groups != '' }}
+    if: ${{ !cancelled() && needs.options-plan.result == 'success' && needs.options-plan.outputs.groups != '[]' && needs.options-plan.outputs.groups != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 240
     env:
@@ -219,6 +224,9 @@ jobs:
       matrix:
         group: ${{ fromJSON(needs.options-plan.outputs.groups) }}
     steps:
+      - name: Require a verified release
+        if: ${{ needs.wheel-plan.result != 'success' }}
+        run: exit 1
       - name: Check out the measurement script
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:

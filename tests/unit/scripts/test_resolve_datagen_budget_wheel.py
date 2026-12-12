@@ -15,12 +15,13 @@ def write_project(
     root: Path,
     *,
     pinned: str = "0.4.3",
+    marker: str = "sys_platform == 'linux'",
     locked_version: str = "0.4.3",
     linux_wheel: bool = True,
     digest: str = LINUX_DIGEST,
 ) -> None:
     (root / "pyproject.toml").write_text(
-        f"[project]\ndependencies = [\"benchbox-datagen=={pinned}; sys_platform == 'linux'\"]\n", encoding="utf-8"
+        f'[project]\ndependencies = ["benchbox-datagen=={pinned}; {marker}"]\n', encoding="utf-8"
     )
     wheels = [
         f'{{ url = "https://files.pythonhosted.org/benchbox_datagen-{locked_version}-cp311-abi3-macosx_11_0_arm64.whl", '
@@ -48,6 +49,15 @@ def test_default_follows_project_pin_and_picks_runner_wheel(tmp_path: Path, requ
         "78393b5a12a9f5f578832ac09b3ddade28ede5a7",
         "uv.lock",
     )
+
+
+@pytest.mark.parametrize(
+    "marker", ["sys_platform == 'darwin'", "python_version >= '3.12'", "platform_machine == 'arm64'"]
+)
+def test_lock_cannot_select_an_inapplicable_wheel(tmp_path: Path, marker: str) -> None:
+    write_project(tmp_path, marker=marker)
+    with pytest.raises(ValueError, match="for the Linux runner"):
+        resolver.select_release(tmp_path, "project")
 
 
 def test_unknown_release_cannot_supply_a_mutable_harness(tmp_path: Path) -> None:

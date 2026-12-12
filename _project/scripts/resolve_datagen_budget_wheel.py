@@ -10,6 +10,8 @@ from typing import Any
 from urllib.parse import urlsplit
 from urllib.request import urlopen
 
+from packaging.requirements import Requirement
+
 PACKAGE = "benchbox-datagen"
 INDEX = "https://pypi.org/simple"
 RELEASES = {
@@ -39,14 +41,23 @@ def wheel_filename(version: str) -> str:
 def select_release(root: Path, requested: str) -> tuple[str, str, str, str]:
     with (root / "pyproject.toml").open("rb") as stream:
         dependencies = tomllib.load(stream)["project"]["dependencies"]
+    runner = {
+        "platform_python_implementation": "CPython",
+        "implementation_name": "cpython",
+        "sys_platform": "linux",
+        "platform_system": "Linux",
+        "platform_machine": "x86_64",
+        "os_name": "posix",
+        "python_version": "3.11",
+    }
     pins = [
-        match[1]
-        for dependency in dependencies
-        if (match := re.fullmatch(r"benchbox-datagen==([0-9]+\.[0-9]+\.[0-9]+)(?:\s*;.*)?", dependency))
+        str(req.specifier)
+        for req in map(Requirement, dependencies)
+        if req.name == PACKAGE and (req.marker is None or req.marker.evaluate(runner))
     ]
-    if len(pins) != 1:
-        raise ValueError(f"expected one exact {PACKAGE} project pin")
-    pinned = pins[0]
+    if len(pins) != 1 or not re.fullmatch(r"==[0-9]+\.[0-9]+\.[0-9]+", pins[0]):
+        raise ValueError(f"expected one exact {PACKAGE} project pin for the Linux runner")
+    pinned = pins[0][2:]
     version = pinned if requested in {"", "project"} else requested
     if version not in RELEASES:
         raise ValueError(f"no verified harness commit and wheel digest for {version}")
