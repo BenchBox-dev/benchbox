@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 from benchbox.core.tpcdi.hooks import TPCDIHooks
 from benchbox.core.tpcdi.platform_profile import SHARED_APPEND_TABLE
 from benchbox.platforms.clickhouse.statements import prepare_clickhouse_statements
+from benchbox.sql_compat.rules.ddl_optimize.clickhouse_local_tpcdi_ddl_rewrites import LOWERCASE_IDENTIFIERS
 from benchbox.utils.dialect_utils import apply_rewrite
 
 if TYPE_CHECKING:
@@ -108,9 +109,10 @@ class ClickHouseLocalTPCDIHooks(TPCDIHooks):
     @staticmethod
     def _run(client: Any, sql: str, bound: dict[str, Any] | None) -> Any:
         result = None
-        if _CREATE_TABLE.match(sql) or _DROP_TABLE.match(sql):
-            folded = apply_rewrite("lowercase_identifiers", sql, "clickhouse", patterns=[r"^.*$"])
-            statements = [sql, folded] if _DROP_TABLE.match(sql) else [folded]
+        dropping_table = _DROP_TABLE.match(sql)
+        if dropping_table or _CREATE_TABLE.match(sql):
+            folded = apply_rewrite(LOWERCASE_IDENTIFIERS, sql, "clickhouse", patterns=[r"^.*$"])
+            statements = [sql, folded] if dropping_table else [folded]
         else:
             statements = [sql]
         for statement in dict.fromkeys(statements):
