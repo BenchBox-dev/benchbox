@@ -36995,7 +36995,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "blocked",
+      "status": "open",
       "title": "Verify library receipt: review-gate-publishing-proof"
     },
     "datagen-lib-ssb-and-synthetic-framework": {
