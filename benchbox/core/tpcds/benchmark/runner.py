@@ -116,6 +116,7 @@ class TPCDSBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
 
         self.query_manager = TPCDSQueryManager()
         self.data_generator = TPCDSDataGenerator(
+            native_organized_parquet_source=True,
             scale_factor=scale_factor,
             parallel=parallel,
             output_dir=self.output_dir,

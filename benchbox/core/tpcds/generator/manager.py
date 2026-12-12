@@ -38,8 +38,6 @@ class TPCDSDataGenerator(
     StreamingGenerationMixin,
     FileArtifactMixin,
 ):
-    native_organized_parquet_source = True
-
     def __init__(
         self,
         scale_factor: float = 1.0,
@@ -48,9 +46,12 @@ class TPCDSDataGenerator(
         quiet: bool = False,
         parallel: int = 1,
         force_regenerate: bool = False,
+        *,
+        native_organized_parquet_source: bool = False,
         **kwargs,
     ) -> None:
         self._data_organization_config = pop_data_organization_config(kwargs, __name__)
+        self.native_organized_parquet_source = native_organized_parquet_source
 
         super().__init__(**kwargs)
 
@@ -309,9 +310,17 @@ class TPCDSDataGenerator(
     def _generate_native(self, target_dir: Path) -> dict[str, list[Path]]:
         (target_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
         config = self._data_organization_config
-        if config is not None and config.has_sorting and config.output_format == "parquet":
+        if (
+            self.native_organized_parquet_source
+            and config is not None
+            and config.has_sorting
+            and config.output_format == "parquet"
+        ):
             generation, organized = generate_native_organized_parquet(
-                NativeLibraryRequest("tpcds", self.scale_factor), target_dir, config, self._build_schema_registry()
+                NativeLibraryRequest("tpcds", self.scale_factor),
+                target_dir,
+                config,
+                {name: schema for name, schema in self._build_schema_registry().items() if name != "dbgen_version"},
             )
             paths = {table: [path] for table, path in organized.items()}
         else:
@@ -321,7 +330,7 @@ class TPCDSDataGenerator(
             paths = {table: [file.path] for table, file in generation.files.items()}
         self.datagen_binding = BoundDatagenBackend(resolve_bound_backend(self).name or "native", generation.version)
         formats, layout_metadata = self._native_layout_metadata("tpcds", self.scale_factor, generation)
-        if layout_metadata and formats[0] != "parquet":
+        if layout_metadata and not (self.native_organized_parquet_source and formats[0] == "parquet"):
             with self._native_organization_dir(target_dir, formats[0]) as organization_dir:
                 paths = self._apply_data_organization(organization_dir, paths)
         manifest = DataGenerationManifest(

@@ -40,8 +40,17 @@ def _install_input(monkeypatch, table, extra_table=None, *, rows=ROWS):
             inputs[extra_table] = ["7|", "8|", "7|", "9|"]
         stats = []
         for name, table_rows in inputs.items():
-            path = output_dir / f"{name}.tbl"
-            path.write_bytes(("\n".join(table_rows) + "\n").encode())
+            if kwargs.get("tables") is not None and name not in kwargs["tables"]:
+                continue
+            if kwargs["format"] == "parquet":
+                path = output_dir / f"{name}.parquet"
+                keys, names, comments = zip(*(row[:-1].split("|") for row in table_rows), strict=True)
+                pq.write_table(
+                    pa.table({"r_regionkey": [int(key) for key in keys], "r_name": names, "r_comment": comments}), path
+                )
+            else:
+                path = output_dir / f"{name}.tbl"
+                path.write_bytes(("\n".join(table_rows) + "\n").encode())
             stats.append(SimpleNamespace(table=name, path=path, rows=len(table_rows), bytes=path.stat().st_size))
         return stats
 

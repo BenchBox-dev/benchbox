@@ -114,8 +114,6 @@ def _stage_distributions(source: Path, work_dir: Path) -> None:
 
 
 class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin, VerbosityMixin):
-    native_organized_parquet_source = True
-
     def __init__(
         self,
         scale_factor: float = 1.0,
@@ -124,9 +122,12 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
         quiet: bool = False,
         parallel: int = 1,
         force_regenerate: bool = False,
+        *,
+        native_organized_parquet_source: bool = False,
         **kwargs,
     ) -> None:
         self._data_organization_config = pop_data_organization_config(kwargs, __name__)
+        self.native_organized_parquet_source = native_organized_parquet_source
 
         super().__init__(**kwargs)
 
@@ -1144,7 +1145,12 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
         (target_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
         config = self._data_organization_config
         paths: dict[str, Path | list[Path]]
-        if config is not None and config.has_sorting and config.output_format == "parquet":
+        if (
+            self.native_organized_parquet_source
+            and config is not None
+            and config.has_sorting
+            and config.output_format == "parquet"
+        ):
             generation, organized = generate_native_organized_parquet(
                 NativeLibraryRequest("tpch", self.scale_factor), target_dir, config, self._build_schema_registry()
             )
@@ -1155,7 +1161,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             )
             paths = {table: file.path for table, file in generation.files.items()}
         formats, layout_metadata = self._native_layout_metadata("tpch", self.scale_factor, generation)
-        if layout_metadata and formats[0] != "parquet":
+        if layout_metadata and not (self.native_organized_parquet_source and formats[0] == "parquet"):
             with self._native_organization_dir(target_dir, formats[0]) as organization_dir:
                 paths = self._apply_data_organization(organization_dir, paths)
         manifest = DataGenerationManifest(

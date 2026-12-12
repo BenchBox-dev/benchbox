@@ -151,9 +151,7 @@ class SortedParquetWriter:
             for index in range(metadata.num_row_groups):
                 group = metadata.row_group(index)
                 if group.total_byte_size:
-                    group_rows = min(
-                        group_rows, max(1, PARQUET_ROW_GROUP_BYTES * group.num_rows // group.total_byte_size)
-                    )
+                    group_rows = min(group_rows, self._rows_for_byte_target(group.num_rows, group.total_byte_size))
         if rows and group_rows >= rows:
             self._check_in_memory_limit(self._uncompressed_size(parquet))
         destinations = self._destination_positions(
@@ -330,6 +328,10 @@ class SortedParquetWriter:
                 "Reduce scale factor or increase BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES."
             )
 
+    @staticmethod
+    def _rows_for_byte_target(rows: int, size: int) -> int:
+        return max(1, PARQUET_ROW_GROUP_BYTES * rows // size)
+
     def _write_parquet_table(self, table_name: str, arrow_table: pa.Table, output_dir: Path) -> Path:
         output_path = output_dir / f"{table_name}.parquet"
         output_dir.mkdir(parents=True, exist_ok=True)
@@ -345,13 +347,16 @@ class SortedParquetWriter:
         arrow_table = arrow_table.replace_schema_metadata(
             {**(arrow_table.schema.metadata or {}), PARQUET_WRITER_METADATA_KEY: ORGANIZED_PARQUET_WRITER.encode()}
         )
+        row_group_size = self.config.row_group_size
+        if row_group_size == PARQUET_ROW_GROUP_ROWS and arrow_table.nbytes:
+            row_group_size = min(row_group_size, self._rows_for_byte_target(arrow_table.num_rows, arrow_table.nbytes))
         pq.write_table(
             arrow_table,
             output_path,
             compression=compression,
             use_dictionary=True,
             write_statistics=True,
-            row_group_size=self.config.row_group_size,
+            row_group_size=row_group_size,
         )
         return output_path
 
