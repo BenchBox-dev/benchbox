@@ -58523,7 +58523,7 @@
         "data-pr-metadata-only-review-all-producers-20261210"
       ],
       "priority": "medium-high",
-      "status": "blocked",
+      "status": "open",
       "title": "Seed corpus generates TPC-DI natively without Java and the tpcdi/duckdb/sf5 cell is re-dispatched"
     },
     "seed-corpus-tpch-official-20261016": {
