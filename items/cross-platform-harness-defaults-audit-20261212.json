@@ -1,10 +1,8 @@
 {
   "acceptance": [
-    "A findings document at _project/analysis/harness-defaults-audit/findings.md covers every adapter under benchbox/platforms/ with a row per setting or rewrite: platform, setting, BenchBox value, engine default, class (a)-(e), file:line evidence, recorded in the ledger yes/no",
-    "Each class (d) or (e) row names the benchmarks and queries it affects and whether results published under the current version used it",
-    "The owner's decision on extending the defaults policy is recorded on this item with record_decision for each platform family that has a class (d) finding",
-    "For each platform family the owner extends the policy to, one follow-up item exists with a measurement plan at vendor defaults, the budget gate and a ledger check; for the rest, the findings document states they stay as they are and why",
-    "The findings document is merged to develop through a PR that passes make pr-preflight and the hosted review; no adapter code changes in that PR"
+    "Start with Cloud Spark, then reconcile all SQL and DataFrame adapters to registry; record paths, affected workloads, untuned behavior, classification, recording and publication evidence. Name unknowns; never infer live defaults from static code.",
+    "Record findings and prior art with one evidence-backed follow-up per uncovered family or link an existing item. No changes to other adapters, live cloud spend or policy generation.",
+    "Require future family-specific owner approval and measured proof before any default changes; this read-only audit does not require those changes or block release."
   ],
   "context": "Raised 2026-12-12 at the owner's request after the ClickHouse vendor-defaults work (PRs #4995, #4998, #4999, #5001).",
   "description": "ClickHouse runs forced join settings and max_threads that the owner's 2026-12-11 defaults policy rejected: BenchBox must run vendor defaults and may deviate only for SQL correctness or a measured failure to finish within the documented budget, never for speed (recorded on release-v0-6-0-20261124 and in _project/decisions/clickhouse-vendor-defaults-2026-12-11.md). The ClickHouse decision record lands with PR #5001 (branch fix/clickhouse-vendor-join-defaults until it merges). This item finds out whether the same issue exists on other platforms.\n\nKnown leads (develop 26b291d483, unverified): benchbox/platforms/base/cloud_spark/mixins.py CloudSparkConfigMixin.configure_for_benchmark applies SparkConfigOptimizer (config.py: shuffle partitions, default parallelism, AQE, skew-join, broadcastTimeout) in every tuning mode for athena_spark, emr_serverless, dataproc, dataproc_serverless, fabric_spark and synapse_spark; glue_adapter.py:360 applies it at job creation. datafusion_tpch_rewrites.py rewrites Q11, Q16, Q18 and Q20 (classify: correctness or speed). Check what each adapter applies when duckdb threads, datafusion target_partitions (os.cpu_count() in datafusion.py), doris parallel_pipeline_task_num, dask threads_per_worker or pg-duckdb postgres_scan_threads is unset. Existing finding: databricks-notuning-autooptimize-and-dead-template-keys-20261013 (link, do not duplicate).\n\nPrior work, not to redo: local Spark, LakeSail and Velox already run engine defaults in notuning mode (done item spark-baseline-no-default-overrides, PR #3007, owner decision 2026-09-30, TUNING_POLICY_GENERATION bump); the AQE, CBO and shuffle settings in _spark_helpers.py apply only to tuned runs there. So the defaults rule exists for Spark local engines and for ClickHouse; this item checks the rest.\n\nScope: every SQL and DataFrame platform adapter under benchbox/platforms/. Read-only investigation: it changes no adapter code.\n\nMethod: for each platform, list every session, statement, per-query or per-benchmark setting and every query rewrite the harness applies when the user passes no tuning file or platform option. Classify each as (a) SQL correctness or syntax, (b) the documented run budget, (c) result hygiene such as cache disabling, (d) speed or resource shaping, or (e) unknown. For (d) and (e) record the engine default, the BenchBox value, whether the applied-tuning ledger records it, and whether it is published with results.\n\nDecision gate (owner): the defaults policy covers ClickHouse only. Before any removal, ask the owner through the blocking choice dialog whether the policy extends to the platforms with class (d) findings, one decision per platform family, and record each answer on this item with record_decision and its source. Without an extension, findings stay as report-only follow-ups.\n\nGuardrails: no timeout, memory limit, budget, floor or UAT cell limit is raised; heavy work only through make heavy-run or GitHub runners (measurement.yml), never with BENCHBOX_SKIP_TEST_LOCK or forced admission; no live-cloud spend without an owner instruction; identity Joe Harris, no agent attribution in commits, PR bodies or upstream comments; stage explicit paths only. Do not change adapter defaults, published results or tuning templates in this item. Any later change to baseline settings needs a TUNING_POLICY_GENERATION decision recorded with the owner.",
@@ -30,6 +28,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "b4145b46ec978c79e59a45295aa248aa",
+      "session_id": "9c36365d9fa546f2a91bfb66030fe451"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
+      "at": "2026-12-12T14:04:06Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "fdac121ce031a5bd0b909d21d41305cd",
       "session_id": "9c36365d9fa546f2a91bfb66030fe451"
     }
   ]
