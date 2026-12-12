@@ -276,6 +276,7 @@ def test_obt_integrity_only_reports_applied_structural_checks(tmp_path, monkeypa
     draw = SimpleNamespace(group="seedless", label="draw")
     query_ids = ("2",) if count is None else ("1", "2")
     monkeypatch.setattr(sample, "QUERY_IDS", {"tpcds_obt": query_ids})
+    monkeypatch.setattr(sample, "agreement_subset", lambda draws: draws)
     monkeypatch.setattr(sample, "draws_of", lambda groups: [draw])
     monkeypatch.setattr(sample, "sql_factory", lambda *args: None)
     monkeypatch.setattr(sample, "counts_for_draws", lambda *args, **kwargs: {"draw": {"1": count, "2": 200}})

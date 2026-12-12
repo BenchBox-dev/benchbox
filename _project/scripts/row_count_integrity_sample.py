@@ -271,10 +271,10 @@ def integrity_section(
             benchmark_id, scale_factor, disagreements, work_dir / f"sample-disagreements-sf{scale_factor:g}.txt"
         )
     violations = [
-        f"{label} Q{query_id}: {count} against {bound.describe()}"
+        f"{label} Q{query_id}: {counts[query_id]} against {bound.describe()}"
         for label, counts in duckdb_counts.items()
         for query_id, bound in bounds.items()
-        if ((count := counts[query_id]) != 1 if bound.one_row else bound.limit is not None and count > bound.limit)
+        if (counts[query_id] != 1 if bound.one_row else bound.limit is not None and counts[query_id] > bound.limit)
     ]
     if violations:
         raise SystemExit(
