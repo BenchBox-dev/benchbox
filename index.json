@@ -28882,6 +28882,13 @@
       "status": "open",
       "title": "Check Fabric and Synapse Spark session configuration timing"
     },
+    "baseline-spark-df-evidence-20261212": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Check PySpark and LakeSail DataFrame parity with SQL defaults"
+    },
     "baseline-synapse-hook-evidence-20261212": {
       "claim": null,
       "needs": [],

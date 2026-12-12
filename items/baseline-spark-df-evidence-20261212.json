@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Compare actual builder requests, not requested metadata, for SQL vs DF and local vs Connect. Preserve engine selection, cache controls and explicit settings.",
+    "Pin source and engine versions. Compare untuned, explicit and tuned paths with existing offline fixtures or source evidence. Report actual inputs, known defaults, applied ledger, publication visibility and any unknowns with file references.",
+    "If evidence disproves the lead, record why and stop. Otherwise link the smallest corrective task with a same-budget verification plan. Require owner approval per family and a tuning-policy generation decision before changing defaults."
+  ],
+  "description": "Read-only follow-up to cross-platform-harness-defaults-audit-20261212 at 2fc1c0282a. Static leads, not live observations. Paths relative to benchbox/platforms unless qualified. P = performance/resource, C = correctness, B = budget, H = hygiene, ? = unknown. Investigate the title only. No adapter changes, cloud spend, credentials, budget changes or publication of raw configuration.\n\n**Spark, PySpark SQL, LakeSail SQL, Velox** — `spark.py:200–226,403–438,555–575`; `pyspark/sql_adapter.py:14–43`; `lakesail.py:232–248,442–446`; `velox.py:317–345,470–489`: #3007 gated implicit AQE/CBO/shuffle/broadcast; explicit options still work. **H/P/C:** cache-disable request, master/heap/cores, catalog/extensions remain. Local Velox forces Gluten/columnar shuffle and off-heap memory (8g default at `velox.py:155`), part of selecting that engine and its resource shape. Arrow fetch can set a session option on demand (`base/spark_execution_mixin.py:417–428`). Keep distinct from optimizer tuning; verify on each deployment, especially Spark Connect where acceptance does not prove effect.\n**PySpark DF / LakeSail DF** — `dataframe/pyspark_df.py:65–99,125–135`; `pyspark/session.py:298–320`; `dataframe/lakesail_df.py:63–101`: **P:** both always request `cpu_count()` shuffle partitions (fallback 8) and AQE on by default; the shared PySpark builder already supports omission. PySpark DF also requests a 4g heap by default and cache off; LakeSail DF stores driver memory but does not send it in its remote builder. File #3007 parity for DF, preserving explicit choices, and stop treating LakeSail’s requested values as effective without server evidence.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
+      "at": "2026-12-12T14:22:58Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "be7f83a3763ed7b8c218e771638db6bc",
+      "session_id": "9c36365d9fa546f2a91bfb66030fe451"
+    }
+  ]
+}
