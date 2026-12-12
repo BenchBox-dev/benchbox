@@ -1,12 +1,19 @@
 from __future__ import annotations
 
 import json
+import shutil
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
 
+from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn
 from benchbox.core.tpcds.generator.manager import TPCDSDataGenerator
+from benchbox.utils.compression import CompressionManager
+from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, BoundDatagenBackend
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, get_table_files, load_manifest
+from benchbox.utils.native_datagen import NativeGeneration, NativeTableFile
 
 pytestmark = [
     pytest.mark.unit,
@@ -440,9 +447,6 @@ def test_init_with_valid_data_organization_env_var(tmp_path, monkeypatch):
 
 @pytest.fixture
 def tmp_tuned_gen(tmp_gen, tmp_path):
-    from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn
-    from benchbox.utils.compression import CompressionManager
-
     tmp_gen.compress_data = True
     tmp_gen.compression_type = "zstd"
     tmp_gen.compression_level = None
@@ -498,16 +502,124 @@ def test_generate_local_tuned_with_compression_from_empty_dir(tmp_tuned_gen, tmp
     assert manifest["tables"]["customer"]["formats"]["tbl"][0]["path"].endswith(".zst")
 
 
-def test_generate_local_tuned_reuse_applies_sorting(tmp_tuned_gen, tmp_path, monkeypatch):
-    _write_compressed_tbl(tmp_path / "item.dat.zst", _item_tbl_rows(tmp_tuned_gen))
-    _write_compressed_tbl(tmp_path / "customer.dat.zst", ["a|b"])
-    monkeypatch.setattr(
-        tmp_tuned_gen.validator, "should_regenerate_data", lambda target_dir, force, **kwargs: (False, None)
+@pytest.fixture
+def subset_gen(tmp_gen):
+    tmp_gen.dsdgen_available = True
+    tmp_gen._validate_parameters()
+    expectations = tmp_gen.validator.table_expectations
+    tmp_gen.validator.table_expectations = {
+        table: replace(expectations[table], expected_rows=rows) for table, rows in {"item": 3, "customer": 1}.items()
+    }
+    return tmp_gen
+
+
+def _write_subset(gen, directory):
+    item = directory / "item.dat"
+    customer = directory / "customer.dat"
+    item.write_text("\n".join(_item_tbl_rows(gen)) + "\n", encoding="utf-8")
+    customer.write_text("a|b\n", encoding="utf-8")
+    return {"item": [item], "customer": [customer]}
+
+
+def _item_layout(row_group_size):
+    return DataOrganizationConfig(table_configs={"item": [SortColumn(name="i_item_sk")]}, row_group_size=row_group_size)
+
+
+@pytest.mark.parametrize("restore", ["listed_only", "unlisted_raw_peer", "missing_listed_table", "stale_manifest"])
+def test_generate_local_rebuilds_restored_legacy_layout(subset_gen, tmp_path, monkeypatch, restore):
+    import pyarrow.parquet as pq
+
+    original = tmp_path / "original"
+    original.mkdir()
+    subset_gen._data_organization_config = _item_layout(3)
+    paths = subset_gen._apply_organization_to_existing(original, _write_subset(subset_gen, original))
+
+    restored = tmp_path / "restored"
+    restored.mkdir()
+    shutil.copy2(original / MANIFEST_FILENAME, restored)
+    shutil.copy2(paths["item"][0], restored)
+    if restore != "missing_listed_table":
+        shutil.copy2(paths["customer"][0], restored)
+    if restore == "unlisted_raw_peer":
+        (restored / "item.dat").write_text("unvalidated\n", encoding="utf-8")
+    if restore == "stale_manifest":
+        manifest_path = restored / MANIFEST_FILENAME
+        manifest = load_manifest(manifest_path)
+        manifest["data_generation_version"] = -1
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    assert subset_gen.validator.validate_data_directory(restored).valid == (
+        restore in {"listed_only", "unlisted_raw_peer"}
     )
 
-    result = tmp_tuned_gen._generate_local()
+    monkeypatch.setattr(subset_gen, "_run_dsdgen_native", lambda directory: _write_subset(subset_gen, directory))
+    row_group_size = 3 if restore == "stale_manifest" else 1
+    subset_gen._data_organization_config = _item_layout(row_group_size)
+    result = subset_gen._generate_local(restored)
 
-    assert result["item"][0].suffix == ".parquet"
-    assert (tmp_path / "item.parquet").exists()
-    manifest = json.loads((tmp_path / "_datagen_manifest.json").read_text())
-    assert manifest["tables"]["item"]["formats"]["parquet"][0]["path"].endswith(".parquet")
+    assert set(result) == {"item", "customer"}
+    footer = pq.read_metadata(result["item"][0])
+    assert (footer.num_rows, footer.num_row_groups) == (3, 3 // row_group_size)
+    assert (restored / "item.dat").read_bytes() == (original / "item.dat").read_bytes()
+    assert result["customer"][0].read_text(encoding="utf-8") == "a|b\n"
+    assert subset_gen.validator.validate_data_directory(restored).valid
+
+
+def test_generate_local_organizes_only_validated_delimited_subset(subset_gen, tmp_path, monkeypatch):
+    import pyarrow.parquet as pq
+
+    raw_paths = _write_subset(subset_gen, tmp_path)
+    item = raw_paths["item"][0]
+    compressed = item.with_suffix(".dat.zst")
+    _write_compressed_tbl(compressed, _item_tbl_rows(subset_gen))
+    raw_paths["item"] = [compressed]
+    subset_gen._write_manifest(tmp_path, raw_paths)
+    item.write_text("unvalidated\n", encoding="utf-8")
+    (tmp_path / "store.dat").write_text("unlisted\n", encoding="utf-8")
+    subset_gen.compression_manager = CompressionManager()
+    monkeypatch.setattr(subset_gen, "_run_dsdgen_native", lambda _: pytest.fail("valid raw subset was not reused"))
+    subset_gen._data_organization_config = _item_layout(1)
+    result = subset_gen._generate_local()
+
+    assert set(result) == {"item", "customer"}
+    assert pq.read_metadata(result["item"][0]).num_rows == 3
+    assert result["customer"] == raw_paths["customer"]
+    assert subset_gen._generate_local() == result
+
+
+def test_generate_local_switches_between_legacy_layout_and_native_raw(subset_gen, tmp_path, monkeypatch):
+    subset_gen._data_organization_config = _item_layout(1)
+    subset_gen._apply_organization_to_existing(tmp_path, _write_subset(subset_gen, tmp_path))
+
+    version = "0.0.0"
+
+    def write_native(benchmark, scale, directory, *, compression):
+        paths = _write_subset(subset_gen, directory)
+        return NativeGeneration(
+            version,
+            {
+                table: NativeTableFile(path, 3 if table == "item" else 1, path.stat().st_size)
+                for table, [path] in paths.items()
+            },
+        )
+
+    monkeypatch.setattr("benchbox.core.tpcds.generator.manager.write_native_tables", write_native)
+    subset_gen._data_organization_config = None
+    subset_gen.datagen_binding = BoundDatagenBackend(NATIVE_BACKEND_NAME, version)
+    native = subset_gen._generate_local()
+    manifest = load_manifest(tmp_path / MANIFEST_FILENAME)
+    assert manifest["generator_backend"] == NATIVE_BACKEND_NAME
+    assert get_table_files(manifest, "item", "tbl")[0]["path"] == native["item"][0].name
+    monkeypatch.setattr(
+        "benchbox.core.tpcds.generator.manager.write_native_tables",
+        lambda *args, **kwargs: pytest.fail("valid native subset was not reused"),
+    )
+    assert subset_gen._generate_local() == native
+
+    subset_gen.datagen_binding = BoundDatagenBackend("legacy", None)
+    subset_gen._data_organization_config = _item_layout(1)
+    monkeypatch.setattr(subset_gen, "_run_dsdgen_native", lambda directory: _write_subset(subset_gen, directory))
+    legacy = subset_gen._generate_local()
+
+    assert set(legacy) == set(native) == {"item", "customer"}
+    assert legacy["item"][0].suffix == ".parquet"
+    assert legacy["customer"][0].suffix == ".dat"

@@ -282,3 +282,63 @@ def test_repeated_dictionary_payload_obeys_decoded_batch_and_group_bounds(
     explicit = SortedParquetWriter(DataOrganizationConfig(sort_columns=[SortColumn("id")], row_group_size=32))
     with pytest.raises(RuntimeError, match="safety limit"):
         explicit.write_sorted_from_parquet("t", source, tmp_path / "explicit")
+
+
+@pytest.mark.parametrize("codec, extension", [("gzip", ".gz"), ("zstd", ".zst")])
+def test_compressed_tbl_rejects_decoded_input_over_budget(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, codec: str, extension: str
+) -> None:
+    source = tmp_path / f"source.tbl{extension}"
+    payload = "x" * 64
+    rows = [f"{i}|{payload}|\n" for i in range(255, -1, -1)]
+    with pa.CompressedOutputStream(str(source), codec) as compressed:
+        compressed.write("".join(rows).encode())
+    config = DataOrganizationConfig(sort_columns=[SortColumn("id")])
+    schema = {"t": {"columns": [{"name": "id", "type": "INTEGER"}, {"name": "payload", "type": "VARCHAR"}]}}
+    writer = SortedParquetWriter(config, schema)
+    monkeypatch.setenv("BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES", "8000")
+
+    with pytest.raises(RuntimeError, match="safety limit"):
+        writer.write_sorted_parquet("t", [source], tmp_path / "out")
+
+    monkeypatch.setenv("BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES", "100000")
+    output = writer.write_sorted_parquet("t", [source], tmp_path / "out")
+    assert pq.read_table(output).to_pydict() == {"id": list(range(256)), "payload": [payload] * 256}
+
+
+@pytest.mark.parametrize("output_format", ["delta", "iceberg"])
+def test_lake_reorder_budget_accounts_for_input_and_output_copies(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, output_format: str
+) -> None:
+    source = tmp_path / "source.parquet"
+    pq.write_table(pa.table({"id": range(999, -1, -1)}), source)
+    config = DataOrganizationConfig(output_format=output_format, sort_columns=[SortColumn("id")])
+    monkeypatch.setenv("BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES", "15000")
+
+    with pytest.raises(RuntimeError, match="safety limit"):
+        SortedParquetWriter(config).write_sorted_from_parquet("t", source, tmp_path / "out")
+    assert not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize("kind", ["binary", "list"])
+def test_width_probe_budget_includes_length_workspace(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    source = tmp_path / "source.parquet"
+    rows = 128
+    payload = (
+        pa.array([bytes([i % 256]) * 64 for i in range(2 * rows)])
+        if kind == "binary"
+        else pa.array([[i] for i in range(2 * rows)], type=pa.list_(pa.int32()))
+    )
+    pq.write_table(pa.table({"value": payload}), source, row_group_size=rows)
+    with pq.ParquetFile(source) as parquet:
+        if kind == "binary":
+            groups = [parquet.metadata.row_group(i) for i in range(parquet.num_row_groups)]
+            limit = max(group.column(0).total_uncompressed_size for group in groups) + 10 * rows
+        else:
+            limit = 14 * rows
+        monkeypatch.setenv("BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES", str(limit))
+
+        with pytest.raises(RuntimeError, match="safety limit"):
+            SortedParquetWriter._parquet_column_widths(source, parquet)

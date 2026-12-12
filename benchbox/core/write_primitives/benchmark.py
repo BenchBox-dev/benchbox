@@ -16,6 +16,8 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, Optional, Union
 
 if TYPE_CHECKING:
+    import pyarrow as pa
+
     from benchbox.core.write_primitives.dataframe_operations import (
         DataFrameWriteCapabilities,
         DataFrameWriteOperationsManager,
@@ -1495,6 +1497,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
     def _resolve_aggregate_source_path(
         self, source_table: str, adapter: Any, output_dir: Path, spark: Any
     ) -> Path | list[Path]:
+        from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, manifest_backend_name
         from benchbox.utils.datagen_manifest import read_source_manifest
         from benchbox.utils.generation_marker import generation_in_progress
         from benchbox.utils.scale_factor import format_scale_factor
@@ -1520,25 +1523,43 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             )
 
         for root in dict.fromkeys(candidate_roots):
-            if generation_in_progress(root):
+            if root != output_dir and generation_in_progress(root):
                 continue
             manifest = run_manifest if root == output_dir else read_source_manifest(root)
             if manifest.get("scale_factor") != scale:
                 continue
-            if root == output_dir and manifest.get("benchmark") == "write_primitives":
+            own_manifest = root == output_dir and manifest.get("benchmark") == "write_primitives"
+            if own_manifest:
                 fixture_root = source_dir
-                if generation_in_progress(fixture_root):
+                if fixture_root != root and generation_in_progress(fixture_root):
                     continue
             elif manifest.get("benchmark") == "tpch":
                 fixture_root = root
             else:
                 continue
-            paths = self._find_aggregate_manifest_sources(source_table, root, manifest, fixture_root)
-            if paths:
-                if paths[0].suffix == ".parquet":
-                    return paths[0] if len(paths) == 1 else paths
-                cache_dir = output_dir / "_aggregate_state_sources" / source_table
-                return self._convert_aggregate_tbl_sources(source_table, paths, cache_dir)
+            sources = self._find_aggregate_manifest_sources(source_table, root, manifest, fixture_root)
+            if not sources:
+                continue
+            first = next(iter(sources))
+            if first.suffix == ".parquet":
+                return first if len(sources) == 1 else list(sources)
+            if own_manifest and manifest_backend_name(manifest.get("generator_backend")) != NATIVE_BACKEND_NAME:
+                if fixture_root == root:
+                    from benchbox.utils.format_converters.base import _count_source_lines
+
+                    sources = {path: _count_source_lines(path) for path in sources}
+                else:
+                    source_manifest = read_source_manifest(fixture_root)
+                    if source_manifest.get("benchmark") != "tpch" or source_manifest.get("scale_factor") != scale:
+                        continue
+                    measured = self._find_aggregate_manifest_sources(
+                        source_table, fixture_root, source_manifest, fixture_root, source_format="tbl"
+                    )
+                    if measured.keys() != sources.keys():
+                        continue
+                    sources = {path: measured[path] for path in sources}
+            cache_dir = output_dir / "_aggregate_state_sources" / source_table
+            return self._convert_aggregate_tbl_sources(source_table, sources, cache_dir)
 
         raise RuntimeError(
             f"Could not locate {source_table} TPC-H fixture for scale {scale} "
@@ -1547,10 +1568,10 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
 
     @staticmethod
     def _find_aggregate_manifest_sources(
-        source_table: str, root: Path, manifest: dict[str, Any], source_dir: Path
-    ) -> list[Path]:
+        source_table: str, root: Path, manifest: dict[str, Any], source_dir: Path, *, source_format: str | None = None
+    ) -> dict[Path, int]:
         from benchbox.utils.datagen_manifest import get_table_files
-        from benchbox.utils.file_format import detect_data_format
+        from benchbox.utils.datagen_version import manifest_datagen_is_current
 
         tables = manifest.get("tables")
         table = tables.get(source_table) if isinstance(tables, dict) else None
@@ -1561,30 +1582,42 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             formats = table.get("formats")
             preference = manifest.get("format_preference") or manifest.get("formats") or []
             if not isinstance(formats, dict) or not isinstance(preference, list):
-                return []
+                return {}
             if not all(isinstance(fmt, str) for fmt in preference):
-                return []
-            entries = get_table_files(manifest, source_table)
-            source_format = next((fmt for fmt, files in formats.items() if files is entries), None)
+                return {}
+            entries = get_table_files(manifest, source_table, source_format)
+            if source_format is None:
+                source_format = next((fmt for fmt, files in formats.items() if files is entries), None)
         else:
-            return []
+            return {}
         if source_format not in {"tbl", "parquet"} or not isinstance(entries, list):
-            return []
+            return {}
+        if manifest.get("benchmark") == "tpch" and not manifest_datagen_is_current(
+            manifest, expected_backend=manifest.get("generator_backend"), expected_table_format=source_format
+        ):
+            return {}
 
-        manifest_root = root.resolve()
-        source_root = source_dir.resolve()
-        source_prefix = Path(os.path.relpath(source_dir, root))
-        paths: dict[Path, None] = {}
+        return WritePrimitivesBenchmark._validate_aggregate_source_entries(
+            entries, source_format, root.resolve(), source_dir.resolve(), Path(os.path.relpath(source_dir, root))
+        )
+
+    @staticmethod
+    def _validate_aggregate_source_entries(
+        entries: list[Any], source_format: str, manifest_root: Path, source_root: Path, source_prefix: Path
+    ) -> dict[Path, int]:
+        from benchbox.utils.file_format import detect_data_format
+
+        paths: dict[Path, int] = {}
         for entry in entries:
             raw_path = entry.get("path") if isinstance(entry, dict) else None
             if not isinstance(raw_path, str) or not raw_path or "\x00" in raw_path:
-                return []
+                return {}
             path = Path(raw_path)
             matches_format = (
                 path.suffix == ".parquet" if source_format == "parquet" else detect_data_format(path) == "tbl"
             )
             if path.is_absolute() or not matches_format:
-                return []
+                return {}
             if path.is_relative_to(source_prefix):
                 resolved_root = source_root
                 relative_path = path.relative_to(source_prefix)
@@ -1592,11 +1625,11 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
                 resolved_root = manifest_root
                 relative_path = path
             if ".." in relative_path.parts:
-                return []
+                return {}
             try:
                 resolved = (resolved_root / relative_path).resolve(strict=True)
             except (OSError, RuntimeError):
-                return []
+                return {}
             if (
                 not resolved.is_relative_to(resolved_root)
                 or detect_data_format(resolved) != source_format
@@ -1605,48 +1638,62 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
                 or not resolved.is_file()
                 or resolved in paths
             ):
-                return []
+                return {}
+            row_count = entry.get("row_count")
+            if type(row_count) is not int or row_count < 0:
+                return {}
             try:
                 size_bytes = entry.get("size_bytes")
                 if type(size_bytes) is not int or resolved.stat().st_size != size_bytes:
-                    return []
+                    return {}
                 if source_format == "parquet":
                     import pyarrow.parquet as pq
 
-                    row_count = entry.get("row_count")
-                    if type(row_count) is not int or pq.read_metadata(resolved).num_rows != row_count:
-                        return []
+                    if pq.read_metadata(resolved).num_rows != row_count:
+                        return {}
             except (OSError, ValueError):
-                return []
-            paths[resolved] = None
-        return list(paths)
+                return {}
+            paths[resolved] = row_count
+        return paths
 
-    def _convert_aggregate_tbl_sources(self, source_table: str, tbl_files: list[Path], cache_dir: Path) -> Path:
+    def _convert_aggregate_tbl_sources(self, source_table: str, tbl_files: dict[Path, int], cache_dir: Path) -> Path:
+        from contextlib import ExitStack
+
         import duckdb
-
-        from benchbox.platforms.base.data_loading import escape_sql_string_literal
+        import pyarrow.parquet as pq
 
         fingerprint = sha256()
-        for path in tbl_files:
+        for path, row_count in tbl_files.items():
             stat = path.stat()
-            fingerprint.update(repr((str(path.resolve()), stat.st_ino, stat.st_size, stat.st_mtime_ns)).encode())
+            fingerprint.update(repr((str(path), stat.st_ino, stat.st_size, stat.st_mtime_ns, row_count)).encode())
         target_file = cache_dir / f"{fingerprint.hexdigest()}.parquet"
         if target_file.is_file():
-            return target_file
+            try:
+                if pq.read_metadata(target_file).num_rows == sum(tbl_files.values()):
+                    return target_file
+            except (OSError, ValueError):
+                pass
 
-        column_specs = self._tbl_column_specs(source_table)
-        column_list = ", ".join(f"'{name}': '{type_}'" for name, type_ in column_specs)
-        escaped_paths = [escape_sql_string_literal(str(path)) for path in tbl_files]
-        path_list = "[" + ", ".join(f"'{path}'" for path in escaped_paths) + "]"
+        column_list = ", ".join(f"'{name}': '{type_}'" for name, type_ in self._tbl_column_specs(source_table))
         cache_dir.mkdir(parents=True, exist_ok=True)
         with TemporaryDirectory(dir=cache_dir) as staging, duckdb.connect() as conn:
             staged = Path(staging) / "data.parquet"
-            destination = escape_sql_string_literal(str(staged))
-            conn.execute(
-                f"COPY (SELECT * FROM read_csv({path_list}, delim='|', "
-                f"columns={{{column_list}}}, header=false)) "
-                f"TO '{destination}' (FORMAT PARQUET, COMPRESSION ZSTD)"
-            )
+            with ExitStack() as writers:
+                writer = None
+                for path, expected_rows in tbl_files.items():
+                    parsed: pa.RecordBatchReader = conn.sql(
+                        f"SELECT * FROM read_csv(?, delim='|', columns={{{column_list}}}, header=false)",
+                        params=[str(path)],
+                    ).to_arrow_reader(122_880)
+                    with parsed:
+                        if writer is None:
+                            writer = writers.enter_context(pq.ParquetWriter(staged, parsed.schema, compression="zstd"))
+                        actual_rows = 0
+                        for batch in parsed:
+                            writer.write_batch(batch)
+                            actual_rows += batch.num_rows
+                    if actual_rows != expected_rows:
+                        raise RuntimeError(f"{path}: expected {expected_rows} rows, parsed {actual_rows}")
             staged.replace(target_file)
         return target_file
 

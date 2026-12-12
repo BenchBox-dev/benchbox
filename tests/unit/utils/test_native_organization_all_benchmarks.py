@@ -232,6 +232,8 @@ def test_organized_native_output_matches_the_library_parquet_in_sorted_order(tmp
         str(field.type).replace("element", "item") for field in expected.schema
     ]
     assert organized.column_names == expected.column_names
+    if case.benchmark == "tpch_skew":
+        assert all(not field.nullable for field in organized.schema)
     assert _same_values(organized, expected)
     for field in expected.schema:
         assert organized.column(field.name).null_count == expected.column(field.name).null_count

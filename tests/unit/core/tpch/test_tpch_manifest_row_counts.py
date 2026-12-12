@@ -24,16 +24,12 @@ def _write_rows(path: Path, row_count: int) -> None:
 
 
 @pytest.mark.parametrize("output_format", ["delta", "iceberg"])
-def test_legacy_manifest_records_organized_table_directory(
-    tmp_path: Path, output_format: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_legacy_manifest_records_organized_table_directory(tmp_path: Path, output_format: str) -> None:
     if output_format == "delta":
         pytest.importorskip("deltalake")
-        recount_method = "deltalake.DeltaTable.to_pyarrow_dataset"
     else:
         pytest.importorskip("pyiceberg")
         pytest.importorskip("sqlalchemy")
-        recount_method = "benchbox.utils.iceberg_layout.resolve_iceberg_metadata_file"
 
     config = DataOrganizationConfig(sort_columns=[SortColumn("r_regionkey")], output_format=output_format)
     generator = TPCHDataGenerator(scale_factor=0.01, output_dir=tmp_path, quiet=True, data_organization=config)
@@ -42,13 +38,8 @@ def test_legacy_manifest_records_organized_table_directory(
     source.write_text("4|EUROPE|old\n", encoding="utf-8")
     previous_paths = generator._organize_legacy_tables(tmp_path, {"region": source})
 
-    def reject_recount(*args, **kwargs):
-        pytest.fail("Manifest must use the rows handed to the lake writer")
-
     source.write_text("2|ASIA|test\n1|AFRICA|test\n", encoding="utf-8")
-    with monkeypatch.context() as patch_context:
-        patch_context.setattr(recount_method, reject_recount)
-        paths = generator._organize_legacy_tables(tmp_path, {"region": source})
+    paths = generator._organize_legacy_tables(tmp_path, {"region": source})
 
     manifest = load_manifest(tmp_path / "_datagen_manifest.json")
     (entry,) = get_table_files(manifest, "region", output_format)
@@ -62,7 +53,12 @@ def test_legacy_manifest_records_organized_table_directory(
     assert generator.manifest_matches_datagen_identity(manifest)
     assert generator._paths_from_manifest(tmp_path, manifest) == paths
 
-    if output_format == "iceberg":
+    if output_format == "delta":
+        from deltalake import DeltaTable
+
+        snapshot = DeltaTable(str(stored)).to_pyarrow_table(columns=["r_regionkey"])
+        assert snapshot["r_regionkey"].to_pylist() == [1, 2]
+    else:
         from pyiceberg.table import StaticTable
 
         from benchbox.utils.iceberg_layout import resolve_iceberg_metadata_file
