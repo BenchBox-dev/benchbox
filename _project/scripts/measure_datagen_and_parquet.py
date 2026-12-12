@@ -15,6 +15,8 @@ from pathlib import Path
 from typing import Any
 
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.datagen_backend import manifest_backend_name, resolve_bound_backend
+from benchbox.utils.native_datagen import bind_datagen_backend
 
 BENCHMARKS = [
     "tpch",
@@ -238,23 +240,28 @@ def _run_legacy_reference_worker(bench: str, sf: float, data_dir: Path, pq_dir: 
     )
 
 
-def _run_worker(mode: str, bench: str, sf: float, data_dir: Path, pq_dir: Path, row_group_size: int) -> None:
+def _run_worker(
+    mode: str, bench: str, sf: float, data_dir: Path, pq_dir: Path, row_group_size: int, datagen_backend: str | None
+) -> None:
     if mode == "generate":
         data_dir.mkdir(parents=True, exist_ok=True)
         t0 = mono_time()
         instance = _make_benchmark(bench, sf, data_dir)
-        if bench == "clickbench":
-            instance._synthetic_gen.generate_data()
-        else:
-            instance.generate_data()
+        target = instance._synthetic_gen if bench == "clickbench" else instance
+        if datagen_backend is not None:
+            bind_datagen_backend(target, datagen_backend, None)
+        target.generate_data()
         dt = elapsed_seconds(t0)
         files = [p for p in data_dir.rglob("*") if p.is_file() and p.name != "_datagen_manifest.json"]
         total_bytes = sum(p.stat().st_size for p in files)
         manifest_path = data_dir / "_datagen_manifest.json"
-        tables: list[str] = []
-        if manifest_path.exists():
-            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-            tables = sorted((manifest.get("tables") or {}).keys())
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.exists() else {}
+        generator = getattr(target, "data_generator", target)
+        backend = manifest.get("generator_backend") or manifest_backend_name(resolve_bound_backend(generator).name)
+        if datagen_backend is not None and backend != datagen_backend:
+            raise RuntimeError(f"Expected {datagen_backend} generation for {bench}, got {backend}")
+        if not total_bytes:
+            raise RuntimeError(f"No data generated for {bench}")
         print(
             "RESULT:"
             + json.dumps(
@@ -262,7 +269,8 @@ def _run_worker(mode: str, bench: str, sf: float, data_dir: Path, pq_dir: Path, 
                     "wall_s": round(dt, 4),
                     "output_bytes": total_bytes,
                     "file_count": len(files),
-                    "tables": tables,
+                    "tables": sorted((manifest.get("tables") or {}).keys()),
+                    "generator_backend": backend,
                 }
             )
         )
@@ -275,6 +283,7 @@ def _run_worker(mode: str, bench: str, sf: float, data_dir: Path, pq_dir: Path, 
 
         instance = _make_benchmark(bench, sf, data_dir)
         manifest_path = data_dir / "_datagen_manifest.json"
+        source_tables = sorted(json.loads(manifest_path.read_text(encoding="utf-8"))["tables"])
         schemas = get_table_schemas_from_benchmark(instance)
         pq_dir.mkdir(parents=True, exist_ok=True)
         opts = ConversionOptions(
@@ -306,6 +315,8 @@ def _run_worker(mode: str, bench: str, sf: float, data_dir: Path, pq_dir: Path, 
         dt = elapsed_seconds(t0)
         pq_files = sorted(p for p in pq_dir.rglob("*.parquet") if p.is_file())
         pq_bytes = sum(p.stat().st_size for p in pq_files)
+        if not errors and (not pq_bytes or converted != source_tables):
+            errors.append("Conversion did not produce Parquet for every generated table")
         print(
             "RESULT:"
             + json.dumps(
@@ -353,6 +364,7 @@ def run_step(
     timeout_s: int,
     *,
     row_group_size: int = 122_880,
+    datagen_backend: str | None = None,
 ) -> dict[str, Any]:
     worker_cmd = [
         sys.executable,
@@ -370,6 +382,8 @@ def run_step(
         "--row-group-size",
         str(row_group_size),
     ]
+    if datagen_backend is not None:
+        worker_cmd.extend(("--datagen-backend", datagen_backend))
     if Path("/usr/bin/time").exists():
         cmd = ["/usr/bin/time", "-l" if sys.platform == "darwin" else "-v", *worker_cmd]
     else:
@@ -390,6 +404,8 @@ def run_step(
         if line.startswith("RESULT:"):
             payload.update(json.loads(line[len("RESULT:") :]))
             break
+    else:
+        payload["status"] = "error"
     if proc.returncode != 0:
         payload["stderr_tail"] = proc.stderr[-800:]
     if payload.get("errors"):
@@ -469,6 +485,27 @@ def _summarize_runs(runs: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def _measurement_selection(parser: argparse.ArgumentParser, args: argparse.Namespace) -> tuple[list[float], list[str]]:
+    scales = [float(x) for x in args.scales.split(",") if x.strip()]
+    benches = [x.strip() for x in args.benchmarks.split(",") if x.strip()]
+    if not benches or set(benches) - set(BENCHMARKS) or len(set(benches)) != len(benches):
+        parser.error("--benchmarks must list distinct supported benchmarks")
+    if not scales or len({f"{sf:g}" for sf in scales}) != len(scales) or args.repeats < 1:
+        parser.error("specify distinct scales and a positive repeat count")
+    return scales, benches
+
+
+def _require_success(results: dict[str, Any], skip_convert: bool) -> None:
+    failed = [
+        f"{bench} {sf_key}"
+        for sf_key, cells in results.items()
+        for bench, cell in cells.items()
+        if cell["generate"]["status"] != "ok" or (not skip_convert and cell["convert"]["status"] != "ok")
+    ]
+    if failed:
+        sys.exit(f"Incomplete measurements: {', '.join(failed)}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--worker-mode", default="")
@@ -483,6 +520,8 @@ def main() -> None:
     parser.add_argument("--sf10-timeout", type=int, default=300)
     parser.add_argument("--row-group-size", type=int, default=122_880)
     parser.add_argument("--skip-convert", action="store_true")
+    parser.add_argument("--datagen-backend", choices=("legacy",))
+    parser.add_argument("--require-success", action="store_true")
     parser.add_argument("--reuse-generated", action="store_true")
     parser.add_argument("--verify-except-all", action="store_true")
     parser.add_argument("--out", default="")
@@ -496,11 +535,11 @@ def main() -> None:
             Path(args.worker_data_dir),
             Path(args.worker_pq_dir),
             args.row_group_size,
+            args.datagen_backend,
         )
         return
 
-    scales = [float(x) for x in args.scales.split(",") if x.strip()]
-    benches = [x.strip() for x in args.benchmarks.split(",") if x.strip()]
+    scales, benches = _measurement_selection(parser, args)
     out_path = Path(args.out) if args.out else None
 
     import duckdb
@@ -538,7 +577,15 @@ def main() -> None:
                 manifest_backup: bytes | None = None
 
                 if args.reuse_generated:
-                    gen_res = run_step("generate", bench, sf, shared_data_dir, work_root / "unused", timeout_s)
+                    gen_res = run_step(
+                        "generate",
+                        bench,
+                        sf,
+                        shared_data_dir,
+                        work_root / "unused",
+                        timeout_s,
+                        datagen_backend=args.datagen_backend,
+                    )
                     gen_runs.append(gen_res)
                     manifest_file = shared_data_dir / "_datagen_manifest.json"
                     if manifest_file.exists():
@@ -552,7 +599,15 @@ def main() -> None:
                         gen_ok = gen_runs[0].get("status") == "ok"
                     else:
                         data_dir = work_root / f"{bench}_{sf_key}_r{rep}_data"
-                        gen_res = run_step("generate", bench, sf, data_dir, work_root / "unused", timeout_s)
+                        gen_res = run_step(
+                            "generate",
+                            bench,
+                            sf,
+                            data_dir,
+                            work_root / "unused",
+                            timeout_s,
+                            datagen_backend=args.datagen_backend,
+                        )
                         gen_runs.append(gen_res)
                         gen_ok = gen_res.get("status") == "ok"
 
@@ -615,6 +670,9 @@ def main() -> None:
         print(f"Wrote report to {out_path}", flush=True)
     else:
         print(rendered, flush=True)
+
+    if args.require_success:
+        _require_success(report["results"], args.skip_convert)
 
 
 if __name__ == "__main__":

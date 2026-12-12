@@ -19,6 +19,7 @@ def write_project(
     locked_version: str = "0.4.3",
     linux_wheel: bool = True,
     digest: str = LINUX_DIGEST,
+    lock_marker: str | None = None,
 ) -> None:
     (root / "pyproject.toml").write_text(
         f'[project]\ndependencies = ["benchbox-datagen=={pinned}; {marker}"]\n', encoding="utf-8"
@@ -35,7 +36,8 @@ def write_project(
     (root / "uv.lock").write_text(
         '[[package]]\nname = "benchbox-datagen"\n'
         f'version = "{locked_version}"\nsource = {{ registry = "https://pypi.org/simple" }}\n'
-        f"wheels = [{', '.join(wheels)}]\n",
+        + (f'resolution-markers = ["{lock_marker}"]\n' if lock_marker else "")
+        + f"wheels = [{', '.join(wheels)}]\n",
         encoding="utf-8",
     )
 
@@ -73,10 +75,11 @@ def test_release_must_match_the_lock_digest(tmp_path: Path) -> None:
 
 
 def test_disjoint_lock_fork_does_not_replace_the_runner_release(tmp_path: Path) -> None:
-    write_project(tmp_path)
+    write_project(tmp_path, lock_marker="sys_platform == 'linux'")
     with (tmp_path / "uv.lock").open("a", encoding="utf-8") as stream:
         stream.write(
-            '[[package]]\nname = "benchbox-datagen"\nversion = "0.4.2"\n'
+            '[[package]]\nname = "benchbox-datagen"\nversion = "0.4.3"\n'
+            'source = { registry = "https://darwin.example/simple" }\n'
             "resolution-markers = [\"sys_platform == 'darwin'\"]\n"
         )
     assert resolver.select_release(tmp_path, "project")[:2] == ("0.4.3", LINUX_DIGEST)
