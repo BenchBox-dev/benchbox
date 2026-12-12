@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Trace two distinct --conf values plus a conflicting default through the final job request. Demonstrate which survive and define the correct precedence.",
+    "Pin source and engine versions. Compare untuned, explicit and tuned paths with existing offline fixtures or source evidence. Report actual inputs, known defaults, applied ledger, publication visibility and any unknowns with file references.",
+    "If evidence disproves the lead, record why and stop. Otherwise link the smallest corrective task with a same-budget verification plan. Require owner approval per family and a tuning-policy generation decision before changing defaults."
+  ],
+  "description": "Read-only follow-up to cross-platform-harness-defaults-audit-20261212 at 2fc1c0282a. Static leads, not live observations. Paths relative to benchbox/platforms unless qualified. P = performance/resource, C = correctness, B = budget, H = hygiene, ? = unknown. Investigate the title only. No adapter changes, cloud spend, credentials, budget changes or publication of raw configuration.\n\n**Glue**, `aws/glue_adapter.py:123–132,353–398,604–605`: **P/B/H:** creates a Glue 4.0 job with two G.1X workers, a 60-minute timeout, and bookmarks off. **Payload defect:** writes `DefaultArguments[\"--conf\"]` repeatedly, so only the last map entry survives—`spark.network.timeout=600` with no user map—not the optimizer pack. No applied readback; configure hook only logs. File preserving explicit settings, removing implicit optimizer generation, and checking the resulting API payload.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
+      "at": "2026-12-12T14:22:44Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "d53abc17196163f089a97aaf9adfbbd9",
+      "session_id": "9c36365d9fa546f2a91bfb66030fe451"
+    }
+  ]
+}

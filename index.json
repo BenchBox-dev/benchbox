@@ -28868,6 +28868,13 @@
       "status": "open",
       "title": "Trace Cloud Spark optimizer settings from CLI to submitted jobs"
     },
+    "baseline-glue-evidence-20261212": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Verify Glue job arguments preserve explicit Spark settings"
+    },
     "batch-1642-provenance-and-audit-trail-correction": {
       "claim": null,
       "needs": [],
