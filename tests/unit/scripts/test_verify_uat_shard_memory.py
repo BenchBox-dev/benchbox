@@ -37,6 +37,7 @@ def evidence(tmp_path):
     ("actions", "seconds", "error"),
     [
         (["start", "die", "stop", "destroy"], [2, 10, 19.1, 21], None),
+        (["start", "stop", "die", "destroy"], [2, 10, 19.1, 21], None),
         (["start", "die", "start", "die", "destroy"], [2, 10, 19, 21], "uninterrupted"),
         (["start", "die", "destroy"], [2, 10, 19, 21], "teardown"),
         (["start", "die", "stop", "destroy"], [2], "do not cover"),

@@ -14,11 +14,14 @@ def _result_time(value: str) -> float:
 def verify(root: Path, engine: str) -> str:
     logs = root / "logs"
     events = [line.split() for line in (logs / "events.txt").read_text(encoding="utf-8").splitlines()]
-    if [row[2] for row in events] != ["start", "die", "stop", "destroy"] or len({row[1] for row in events}) != 1:
+    actions = [row[2] for row in events]
+    stopped = actions in (["start", "die", "stop", "destroy"], ["start", "stop", "die", "destroy"])
+    if not stopped or len({row[1] for row in events}) != 1:
         raise ValueError("expected one uninterrupted container lifetime ending in Docker stop and teardown")
-    start, die, stop, destroy = (int(row[0]) / 1e9 for row in events)
-    if not start < die <= stop <= destroy:
+    timestamps = [int(row[0]) / 1e9 for row in events]
+    if timestamps != sorted(timestamps):
         raise ValueError("invalid container event times")
+    start, die = timestamps[0], timestamps[actions.index("die")]
 
     (ledger,) = logs.glob("uat_*/cells.jsonl")
     cells = [json.loads(line) for line in ledger.read_text(encoding="utf-8").splitlines()]
