@@ -1,11 +1,10 @@
 {
   "acceptance": [
-    "Cargo.toml pins crates.io tpcdsgen with no `[patch]` or git dependency.",
-    "TPC-DS parity at SF 0.01, 0.05, 0.1, 0.25, 0.5 and 1 passes for all 24 tables; README carried-patch list is empty.",
-    "The tpchgen carried patch (upstream #679) is returned to crates.io when released, and the ADR byte-identity exception is removed with TPC-H parity re-run."
+    "Read library remove-carried-scaling-patches at completion and record its verified checks, release or PR and implications for BenchBox. Do not close on an unverified cross-store assertion."
   ],
-  "context": "2026-12-01: any library change here waits for the hosted review gate (owner decision 5). Upstream state: tpcgen-rs PRs #675, #677, #679 open, issue #678 open.\n\n2026-12-04: removed the need on datagen-lib-review-gate-and-publishing-setup; library merges already pass the hosted review gate. The item stays blocked on an upstream tpcgen-rs release containing #677.",
-  "description": "## Problem\nThe library carries tpcgen-rs PR #677 as a pinned fork commit. The carried-patch rule requires removing it when an upstream release contains it.\n\n## Change\nOn an upstream release containing #677: pin the crates.io version, delete the `[patch]` entry and the README entry, re-run parity.\n\n## Decision gates\n- Blocked until an upstream release contains #677 (no known date).\n- If upstream merges a different API, adapt only if the change stays small; otherwise report sizes to the owner.\n- If upstream rejects #677, report to the owner: the carried patch becomes permanent and needs a renewed decision.\n\n## Guardrails\n- BenchBox work only in a linked worktree; heavy work only through make heavy-run; never kill processes by name pattern.\n- No divergent fork of tpcgen-rs; carried patches only under the 2026-11-27 rule (<= ~200 changed lines, upstream PR, SHA pin, README entry); anything larger goes to the owner with sizes first.\n- Human commit identity, no agent attribution. Report only observed results.",
+  "blocked_reason": "Await library evidence: remove-carried-scaling-patches",
+  "context": "Owner move_open_keep_receipts. Original decisions and evidence retained in this item history at 62d0cabb3f2a06dd546f6ecebe938af43b17239c. Confirm matching released version, evidence and any applicable BenchBox adoption before closing.",
+  "description": "Core dependency receipt only. Implementation and full rubric moved to BenchBox-dev/benchbox-datagen todo-state remove-carried-scaling-patches. No library implementation or settings work here. Use a preflighted BenchBox worktree. Merge to develop only with required CI and current hosted review; keep parity, budgets and historical evidence intact. Heavy work only under the lock; no cloud spend.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:21d7fbbf00425cfd2c77a0af",
@@ -46,6 +45,14 @@
       "op": "update",
       "op_id": "f450e50c863d42a59656f70a151b1d62",
       "session_id": "43153d9e1b524223befc48a780a19ace"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-12T13:38:30Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3cc809f8b08b440ca07a5f17439e2363",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
 }

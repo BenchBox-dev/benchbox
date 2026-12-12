@@ -36972,7 +36972,7 @@
       ],
       "priority": "low",
       "status": "blocked",
-      "title": "Return tpcdsgen to the crates.io pin when upstream releases the Scaling override"
+      "title": "Verify library receipt: remove-carried-scaling-patches"
     },
     "datagen-lib-repo-skeleton": {
       "claim": null,
