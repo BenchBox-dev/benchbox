@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Trace primary and stream GUC requests and distinguish engine-routing requirements from tunable planner and layout choices.",
+    "Pin source and engine versions. Compare untuned, explicit and tuned paths with existing offline fixtures or source evidence. Report actual inputs, known defaults, applied ledger, publication visibility and any unknowns with file references.",
+    "If evidence disproves the lead, record why and stop. Otherwise link the smallest corrective task with a same-budget verification plan. Require owner approval per family and a tuning-policy generation decision before changing defaults."
+  ],
+  "description": "Read-only follow-up to cross-platform-harness-defaults-audit-20261212 at 2fc1c0282a. Static leads, not live observations. Paths relative to benchbox/platforms unless qualified. P = performance/resource, C = correctness, B = budget, H = hygiene, ? = unknown. Investigate the title only. No adapter changes, cloud spend, credentials, budget changes or publication of raw configuration.\n\n**PostgreSQL, CedarDB, Citus, ParadeDB, pg-duckdb, pg-mooncake, TimescaleDB** — `postgresql.py:343–346,467–539,818–835`; subclass paths `cedardb.py:39,142`, `citus.py:116–117,179`, `paradedb.py:95–96`, `pg_duckdb.py:251–252,292–320`, `pg_mooncake.py:124–125,181–194`, `timescaledb.py:118–120,226–227,304–364`: **P:** all inherit attempted GUCs `work_mem=256MB`, `maintenance_work_mem=512MB`, `effective_cache_size=1GB`, parallel gather `2`, on initial and new stream connections. Later PG planner pack is tuned-only; so are Citus placement intents. pg-duckdb routing is engine selection **C**, not proof every query uses DuckDB; Mooncake heap-load→columnstore mirror is a compatibility/engine path **C/P**; Timescale converts eligible time-column tables with 1-day chunks, compression off **P**. File a shared GUC baseline/readback change and separate extension-layout checks.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
+      "at": "2026-12-12T14:23:03Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "4a45b409d6461780ff63b16cb15117c8",
+      "session_id": "9c36365d9fa546f2a91bfb66030fe451"
+    }
+  ]
+}
