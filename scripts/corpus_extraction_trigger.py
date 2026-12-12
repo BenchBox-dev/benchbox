@@ -10,6 +10,7 @@ import subprocess
 import sys
 import time
 from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -31,15 +32,21 @@ CI_WINDOW_MONTHS = 3
 PR_LIMIT = 1000
 GH_ATTEMPTS = 3
 GH_RETRY_SECONDS = 20
+CI_READ_WORKERS = 4
+RUN_FIELDS = ".workflow_runs[] | {id, head_sha, created_at, display_title, run_attempt}"
 
 Delay = tuple[date, float | None | Literal["not_collected"]]
+
+
+class CITimingUnavailable(RuntimeError):
+    pass
 
 
 @dataclass
 class Signal:
     name: str
     threshold: str
-    held: bool
+    held: bool | None
     detail: dict[str, Any] = field(default_factory=dict)
     notes: list[str] = field(default_factory=list)
 
@@ -128,11 +135,19 @@ def required_ci_seconds(run: dict[str, Any], jobs: list[dict[str, Any]], merged_
     return (max(completed.values()) - created_at).total_seconds()
 
 
-def initial_ci_seconds(repo: str, head: str, merged_at: datetime) -> float | None:
-    endpoint = f"repos/{repo}/actions/workflows/{WORKFLOW_FILE}/runs?event=pull_request&head_sha={head}&per_page=100"
-    runs = gh_lines(
-        "api", "--paginate", endpoint, "--jq", ".workflow_runs[] | {id, head_sha, created_at, display_title}"
-    )
+def ci_runs(repo: str, query: str) -> list[dict[str, Any]]:
+    endpoint = f"repos/{repo}/actions/workflows/{WORKFLOW_FILE}/runs?event=pull_request&{query}&per_page=100"
+    runs = gh_lines("api", "--paginate", endpoint, "--jq", RUN_FIELDS)
+    if len(runs) >= PR_LIMIT:
+        raise CITimingUnavailable(f"CI run search {query} reached the {PR_LIMIT} result limit")
+    return runs
+
+
+def initial_ci_seconds(
+    repo: str, head: str, merged_at: datetime, runs: list[dict[str, Any]] | None = None
+) -> float | None:
+    if runs is None:
+        runs = ci_runs(repo, f"head_sha={head}")
     matching = (
         run
         for run in runs
@@ -143,19 +158,18 @@ def initial_ci_seconds(repo: str, head: str, merged_at: datetime) -> float | Non
     initial = min(matching, key=lambda run: (parse_time(run["created_at"]), run["id"]), default=None)
     if initial is None:
         return None
-    jobs = gh_lines(
-        "api",
-        "--paginate",
-        f"repos/{repo}/actions/runs/{initial['id']}/jobs?filter=all&per_page=100",
-        "--jq",
-        ".jobs[] | {name, head_sha, conclusion, completed_at, run_attempt}",
-    )
-    attempts: dict[int, list[dict[str, Any]]] = defaultdict(list)
-    for job in jobs:
-        if job["name"] in UNITS:
-            attempts[job["run_attempt"]].append(job)
-    elapsed = (required_ci_seconds(initial, jobs, merged_at) for jobs in attempts.values())
-    return min((seconds for seconds in elapsed if seconds is not None), default=None)
+    for attempt in range(1, initial["run_attempt"] + 1):
+        jobs = gh_lines(
+            "api",
+            "--paginate",
+            f"repos/{repo}/actions/runs/{initial['id']}/attempts/{attempt}/jobs?per_page=100",
+            "--jq",
+            ".jobs[] | {name, head_sha, conclusion, completed_at}",
+        )
+        seconds = required_ci_seconds(initial, jobs, merged_at)
+        if seconds is not None:
+            return seconds
+    return None
 
 
 def delay_group(data_merges: dict[date, int], week: date) -> str | None:
@@ -167,7 +181,7 @@ def delay_group(data_merges: dict[date, int], week: date) -> str | None:
 
 def code_pr_delays(repo: str, merged_prs: list[dict[str, Any]], months: list[date], today: date) -> list[Delay]:
     data_merges = weekly_data_merges(merged_prs)
-    candidates: list[tuple[date, datetime, str]] = []
+    candidates: list[tuple[date, datetime, dict[str, Any]]] = []
     counts: Counter[tuple[date, str]] = Counter()
     for pr in merged_prs:
         merged_at = parse_time(pr["mergedAt"])
@@ -176,13 +190,42 @@ def code_pr_delays(repo: str, merged_prs: list[dict[str, Any]], months: list[dat
             continue
         group = delay_group(data_merges, week)
         if not touches_data(pr) and group is not None:
-            candidates.append((week, merged_at, pr["headRefOid"]))
+            candidates.append((week, merged_at, pr))
             counts[month_start(week), group] += 1
     comparable = {month for month in months if min(counts[month, "busy"], counts[month, "quiet"]) >= MIN_PRS_PER_GROUP}
-    return [
-        (week, initial_ci_seconds(repo, head, merged_at) if month_start(week) in comparable else "not_collected")
-        for week, merged_at, head in candidates
-    ]
+    timed = [(week, merged_at, pr) for week, merged_at, pr in candidates if month_start(week) in comparable]
+    untimed: list[Delay] = [(week, "not_collected") for week, _, _ in candidates if month_start(week) not in comparable]
+    if not timed:
+        return untimed
+
+    start, end = min(comparable) - timedelta(days=7), max(merged_at.date() for _, merged_at, _ in timed)
+    windows = day_slices(start, end, 1)
+    by_head: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    if len(timed) > len(windows):
+        with ThreadPoolExecutor(max_workers=CI_READ_WORKERS) as pool:
+            for runs in pool.map(lambda window: ci_runs(repo, f"created={window}"), windows):
+                for run in runs:
+                    by_head[run["head_sha"]].append(run)
+    with ThreadPoolExecutor(max_workers=CI_READ_WORKERS) as pool:
+        timings = pool.map(lambda candidate: time_code_pr(repo, candidate, start, by_head), timed)
+        try:
+            return untimed + list(timings)
+        except subprocess.CalledProcessError:
+            pool.shutdown(wait=False, cancel_futures=True)
+            raise
+
+
+def time_code_pr(
+    repo: str,
+    candidate: tuple[date, datetime, dict[str, Any]],
+    start: date,
+    by_head: dict[str, list[dict[str, Any]]],
+) -> Delay:
+    week, merged_at, pr = candidate
+    head = pr["headRefOid"]
+    opened = parse_time(pr["createdAt"])
+    runs = by_head.get(head) if opened.date() >= start else None
+    return week, initial_ci_seconds(repo, head, merged_at, runs)
 
 
 def weekly_data_merges(merged_prs: list[dict[str, Any]]) -> dict[date, int]:
@@ -236,31 +279,37 @@ def month_delay_ratio(
 
 
 def ci_delay_signal(
-    delays: list[Delay],
+    delays: list[Delay] | None,
     data_merges: dict[date, int],
     months: list[date],
     today: date,
 ) -> Signal:
-    per_month = {month: month_delay_ratio(delays, data_merges, month, today) for month in months}
-    recent = months[-CI_DELAY_CONSECUTIVE_MONTHS:]
-    held = len(recent) == CI_DELAY_CONSECUTIVE_MONTHS and all(per_month[month]["elevated"] for month in recent)
-    notes = [
-        f"{month:%Y-%m}: no verdict, needs at least {MIN_PRS_PER_GROUP} usable code PR timings per group "
-        "and a positive quiet median"
-        for month in months
-        if per_month[month]["ratio"] is None
-    ]
-    return Signal(
+    signal = Signal(
         name="ci_delay",
         threshold=(
             f"median creation to required CI completion at least {round((CI_DELAY_MIN_RATIO - 1) * 100)}% higher "
             f"in weeks with {BUSY_WEEK_MIN_DATA_MERGES} or more data merges than in weeks with none, "
             f"{CI_DELAY_CONSECUTIVE_MONTHS} consecutive months"
         ),
-        held=held,
-        detail={"per_month": {month.strftime("%Y-%m"): per_month[month] for month in months}},
-        notes=notes,
+        held=None,
     )
+    if delays is None:
+        signal.notes.append("CI timing collection did not complete; no threshold verdict.")
+        return signal
+    per_month = {month.strftime("%Y-%m"): month_delay_ratio(delays, data_merges, month, today) for month in months}
+    recent = list(per_month.values())[-CI_DELAY_CONSECUTIVE_MONTHS:]
+    if any(month["ratio"] is not None and not month["elevated"] for month in recent):
+        signal.held = False
+    elif len(recent) == CI_DELAY_CONSECUTIVE_MONTHS and all(month["elevated"] for month in recent):
+        signal.held = True
+    signal.detail = {"per_month": per_month}
+    signal.notes = [
+        f"{month}: no verdict, needs at least {MIN_PRS_PER_GROUP} usable code PR timings per group "
+        "and a positive quiet median"
+        for month, result in per_month.items()
+        if result["ratio"] is None
+    ]
+    return signal
 
 
 def render_markdown(signals: list[Signal], today: date, develop_sha: str) -> str:
@@ -273,7 +322,8 @@ def render_markdown(signals: list[Signal], today: date, develop_sha: str) -> str
         "|---|---|---|",
     ]
     for signal in signals:
-        lines.append(f"| {signal.name} | {signal.threshold} | {'MET' if signal.held else 'not met'} |")
+        verdict = {None: "unknown", True: "MET", False: "not met"}[signal.held]
+        lines.append(f"| {signal.name} | {signal.threshold} | {verdict} |")
     for signal in signals:
         lines += ["", f"## {signal.name}", "", "```json", json.dumps(signal.detail, indent=2, sort_keys=True), "```"]
         lines += [f"- {note}" for note in signal.notes]
@@ -285,7 +335,7 @@ def evaluate(
     today: date,
     all_prs: list[dict[str, Any]],
     merged_prs: list[dict[str, Any]],
-    delays: list[Delay],
+    delays: list[Delay] | None,
     results_data_bytes: int,
 ) -> list[Signal]:
     months = last_complete_months(today, CI_WINDOW_MONTHS)
@@ -356,15 +406,21 @@ def list_prs(repo: str, qualifier: str, start: date, end: date) -> list[dict[str
 def collect(repo: str, today: date, results_data: Path) -> list[Signal]:
     months = last_complete_months(today, CI_WINDOW_MONTHS)
     start = months[0]
-    all_prs = list_prs(repo, "created", start, month_start(today) - timedelta(days=1))
-    merged_prs = [
-        pr for pr in list_prs(repo, "merged", start, week_start(today) - timedelta(days=1)) if pr.get("mergedAt")
-    ]
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        created = pool.submit(list_prs, repo, "created", start, month_start(today) - timedelta(days=1))
+        merged = pool.submit(list_prs, repo, "merged", start, week_start(today) - timedelta(days=1))
+        all_prs = created.result()
+        merged_prs = [pr for pr in merged.result() if pr.get("mergedAt")]
+    try:
+        delays = code_pr_delays(repo, merged_prs, months, today)
+    except (CITimingUnavailable, subprocess.CalledProcessError) as exc:
+        print(f"CI timing evidence unavailable: {exc}", file=sys.stderr)
+        delays = None
     return evaluate(
         today=today,
         all_prs=all_prs,
         merged_prs=merged_prs,
-        delays=code_pr_delays(repo, merged_prs, months, today),
+        delays=delays,
         results_data_bytes=tree_size_bytes(results_data),
     )
 

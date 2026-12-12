@@ -169,7 +169,8 @@ before merge is counted as missing evidence, not timed as zero. If either
 group has fewer than five eligible PRs even before checking CI, the monitor
 reports those candidate counts as not collected and makes no CI timing
 requests for the month. A month without both minimum samples and a positive
-quiet median has no CI verdict.
+quiet median has no CI verdict. If CI lookup fails, the CI signal is unknown;
+independently measured fork volume and corpus size still report normally.
 The ratio measures association, not whether the data merges caused a slowdown.
 
 The earlier trigger counted all pull requests into `published-results`, which

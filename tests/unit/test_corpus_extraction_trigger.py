@@ -66,7 +66,7 @@ def test_initial_ci_uses_required_jobs_on_exact_head(core_result: str, monkeypat
     runs = [
         {"head_sha": "old", "created_at": "2026-11-01T10:00:00Z", "id": 0, "display_title": "CI"},
         {"head_sha": "head", "created_at": "2026-11-02T11:00:00Z", "id": 2, "display_title": "CI"},
-        {"head_sha": "head", "created_at": "2026-11-02T10:00:00Z", "id": 1, "display_title": "CI"},
+        {"head_sha": "head", "created_at": "2026-11-02T10:00:00Z", "id": 1, "display_title": "CI", "run_attempt": 2},
         {"head_sha": "head", "created_at": "2026-11-02T09:00:00Z", "id": 3, "display_title": "CI (text edit)"},
     ]
     jobs = [
@@ -98,8 +98,12 @@ def test_initial_ci_uses_required_jobs_on_exact_head(core_result: str, monkeypat
     def lines(*args: str) -> list[dict[str, object]]:
         if "head_sha=head" in args[2]:
             return runs
-        assert args[2] == "repos/o/r/actions/runs/1/jobs?filter=all&per_page=100"
-        return jobs
+        assert args[2] in {
+            "repos/o/r/actions/runs/1/attempts/1/jobs?per_page=100",
+            "repos/o/r/actions/runs/1/attempts/2/jobs?per_page=100",
+        }
+        attempt = int(args[2].split("/")[-2])
+        return [job for job in jobs if job.get("run_attempt", attempt) == attempt]
 
     monkeypatch.setattr(trigger, "gh_lines", lines)
     merged_at = datetime(2026, 11, 3, 12, tzinfo=timezone.utc)
@@ -193,6 +197,32 @@ def test_insufficient_candidates_leave_timings_uncollected(monkeypatch: pytest.M
     assert november["ratio"] is None
 
 
+def test_code_pr_opened_before_bulk_window_still_uses_its_first_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    head = "head"
+    merged_at = datetime(2026, 11, 3, tzinfo=timezone.utc)
+    candidate = (merged_at.date(), merged_at, {"headRefOid": head, "createdAt": "2026-10-01T09:00:00Z"})
+    newer_run = {
+        "head_sha": head,
+        "created_at": "2026-11-02T10:00:00Z",
+        "id": 2,
+        "display_title": "CI",
+        "run_attempt": 1,
+    }
+    earlier_run = {**newer_run, "created_at": "2026-10-01T12:00:00Z", "id": 1}
+
+    def lines(*args: str) -> list[dict[str, object]]:
+        if "head_sha=head" in args[2]:
+            return [newer_run, earlier_run]
+        assert "/runs/1/" in args[2]
+        return [
+            {"name": unit, "head_sha": head, "conclusion": "success", "completed_at": "2026-10-01T12:20:00Z"}
+            for unit in ("core", "explorer", "results-data", "docs", "tooling")
+        ]
+
+    monkeypatch.setattr(trigger, "gh_lines", lines)
+    assert trigger.time_code_pr("o/r", candidate, date(2026, 10, 25), {head: [newer_run]}) == (candidate[0], 1200)
+
+
 def test_ci_delay_needs_both_recent_months() -> None:
     delays, merges = _combine(
         _month_inputs(1500, 1000, MONTHS[0]),
@@ -226,10 +256,11 @@ def test_evaluate_and_render_report_every_verdict() -> None:
         delays=[],
         results_data_bytes=1024,
     )
-    assert [s.held for s in signals] == [True, False, False]
+    assert [s.held for s in signals] == [True, False, None]
     text = trigger.render_markdown(signals, TODAY, "abc")
     assert text.count("| MET |") == 1
-    assert text.count("| not met |") == 2
+    assert text.count("| not met |") == 1
+    assert text.count("| unknown |") == 1
     assert "| fork_data_prs |" in text and "| ci_delay |" in text
 
 
@@ -246,6 +277,19 @@ def test_main_writes_summary_and_json(tmp_path: Path, monkeypatch: pytest.Monkey
     payload = json.loads((out / "signals.json").read_text(encoding="utf-8"))
     assert payload["any_held"] is False
     assert (out / "summary.md").read_text(encoding="utf-8").startswith("# Corpus extraction trigger signals")
+
+
+def test_ci_collection_error_does_not_discard_other_signals(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(trigger, "list_prs", lambda *_: _fork_prs({"2026-09": 5, "2026-10": 5, "2026-11": 5}))
+
+    def unavailable(*_: object) -> None:
+        raise trigger.CITimingUnavailable("incomplete Actions results")
+
+    monkeypatch.setattr(trigger, "code_pr_delays", unavailable)
+    signals = trigger.collect("o/r", TODAY, tmp_path)
+    assert [signal.held for signal in signals] == [True, False, None]
+    assert signals[-1].detail == {}
+    assert "did not complete" in signals[-1].notes[0]
 
 
 def test_ci_delay_needs_five_code_prs_in_each_group() -> None:
