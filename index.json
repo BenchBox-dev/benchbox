@@ -68566,7 +68566,9 @@
     "uat-clickhouse-server-datavault-sf1-timeout-20261211": {
       "claim": null,
       "needs": [
-        "clickhouse-remove-speed-and-stale-overrides-20261211"
+        "clickhouse-remove-speed-and-stale-overrides-20261211",
+        "clickhouse-strict-settings-integrity-20261212",
+        "clickhouse-q5-join-order-25-8-baseline-20261212"
       ],
       "priority": "high",
       "status": "open",
