@@ -20,6 +20,11 @@ _IDENTITY = {
 @pytest.fixture(scope="session")
 def moved_ref() -> str:
     source = str(json.loads(_SEED_PATH.read_text(encoding="utf-8"))["source"])
+    present = subprocess.run(
+        ["git", "cat-file", "-e", f"{source}^{{commit}}"], cwd=_REPO_ROOT, capture_output=True, check=False
+    )
+    if present.returncode != 0:
+        pytest.skip("recorded ledger source snapshot not reachable")
     return subprocess.run(
         ["git", "commit-tree", f"{source}^{{tree}}", "-p", source, "-m", "moved"],
         cwd=_REPO_ROOT,
