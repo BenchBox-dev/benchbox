@@ -28952,6 +28952,13 @@
       "status": "open",
       "title": "Check Redshift timeout precedence and workload routing"
     },
+    "baseline-routing-evidence-20261212": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Reconcile advertised DataFrame modes with usable CLI routes"
+    },
     "baseline-spark-df-evidence-20261212": {
       "claim": null,
       "needs": [],

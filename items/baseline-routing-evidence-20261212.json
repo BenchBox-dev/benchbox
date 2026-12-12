@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Enumerate each advertised mode and follow registry and generic factory paths. Identify unusable combinations without silently deleting capabilities.",
+    "Pin source and engine versions. Compare untuned, explicit and tuned paths with existing offline fixtures or source evidence. Report actual inputs, known defaults, applied ledger, publication visibility and any unknowns with file references.",
+    "If evidence disproves the lead, record why and stop. Otherwise link the smallest corrective task with a same-budget verification plan. Require owner approval per family and a tuning-policy generation decision before changing defaults."
+  ],
+  "description": "Read-only follow-up to cross-platform-harness-defaults-audit-20261212 at 2fc1c0282a. Static leads, not live observations. Paths relative to benchbox/platforms unless qualified. P = performance/resource, C = correctness, B = budget, H = hygiene, ? = unknown. Investigate the title only. No adapter changes, cloud spend, credentials, budget changes or publication of raw configuration.\n\n**Mode discrepancy:** the manifest supplies registry imports (`benchbox/core/platform_manifest.py:3735–3743`), but CLI DataFrame execution goes through `adapter_factory.py:43–56,97–118,149–153,182–223` and the seven-entry table in `benchbox/platforms/__init__.py:371–404`. It does **not** fall back to a registered cloud adapter. Thus `databricks`/`databricks-df`, Glue, EMR Serverless, Athena Spark, both Dataprocs, Fabric/Synapse Spark, Quanton, and Snowpark Connect advertise DataFrame capability without a generic CLI DataFrame route. The registered Databricks subclass is reachable through the platform registry, which is a different entry point. Conversely, Polars has a registry class but is DF-only in the manifest; its SQL method raises (`polars_platform.py:450–464`). File a capability/factory contract separately from changing optimizer defaults.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
+      "at": "2026-12-12T14:23:52Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "79dd2b8d746ae369034edd69779993c6",
+      "session_id": "9c36365d9fa546f2a91bfb66030fe451"
+    }
+  ]
+}
