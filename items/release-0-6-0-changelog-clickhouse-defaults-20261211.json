@@ -4,6 +4,11 @@
     "Every claim in the bullets matches the merged behaviour (checked against the merged PRs)",
     "The section is the one passed to make release-prep VERSION=0.6.0"
   ],
+  "acceptance_met": [
+    "The curated section includes the bullets and passes curated_section_from_file and curation_problems with no problems",
+    "The section is the one passed to make release-prep VERSION=0.6.0"
+  ],
+  "context": "2026-12-12 status: Changed bullet 'ClickHouse runs use server defaults' and Added bullet 'ClickHouse settings in tuning files' added to ~/.omp/agent/sessions/-Developer-BenchBox/2026-11-22T21-06-46-196Z_01a20515-3734-7023-a7f5-af658df1238b/local/benchbox-0.6.0-section.md; curated_section_from_file and curation_problems report no problems. #4995 and #4999 merged and match the bullets. Open: criterion 1 needs #5001 merged (removal of the join overrides), then tell the release owner session the bullets are in.",
   "description": "Owner decision 2026-12-11: add a Changed bullet to the approved curated 0.6.0 section (session-local file benchbox-0.6.0-section.md, used by make release-prep SECTION_FILE=...). Content: ClickHouse runs now use the server's default join and thread settings, so some ClickHouse results are not comparable with 0.5.x; the previous settings are available through tuning configs and platform options. Add one Added bullet for ClickHouse settings in tuning configs if the fragments do not already produce it. Keep the approved style: plain English, end-user relevance, no implementation detail.",
   "sessions": [
     {
@@ -13,6 +18,14 @@
       "op": "create",
       "op_id": "2d69cd38c7e5a272bf834f131f5d5e7d",
       "session_id": "bb4225bcb1ad4a3e98f7e1626dfd4c03"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
+      "at": "2026-12-12T00:54:17Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5de49d07fa55c1da941f6934c5c8dd14",
+      "session_id": "9c36365d9fa546f2a91bfb66030fe451"
     }
   ]
 }
