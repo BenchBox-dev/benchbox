@@ -41,6 +41,15 @@
       "recorded_at": "2026-12-12T21:57:27Z",
       "session": "88a36d8af8ad47aa81fe5ba6ce52aa83",
       "text": "Which source contract should govern: coordinate a dedicated base-owned single-job producer and corresponding Theseus path/run lookup using observed GitHub metadata (recommended), or preserve the current Theseus candidate unchanged and hold producer publication? No activation or weakening of provenance in either case."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "id": 5,
+      "kind": "decision",
+      "recorded_at": "2026-12-12T22:15:29Z",
+      "session": "1fe9413577f94f89a488f1453341b3cf",
+      "source": "Owner: proceed with your recommendation. apply the smallest correction that will work.",
+      "text": "Reuse trusted verify-seed-intake and full review. No general-CI receipt or separate workflow. Use head for Actions and base for validator. No activation, release, strike reset or changes to #174."
     }
   ],
   "description": "Theseus #174 exposed that a named green check cannot prove omitted files or bind a later merge. Coordinate the contract with joeharris76/theseus retry-attested-oversize-review-20261212; build on trusted base guard and intake proof. Roll out evidence before enabling scoped recovery. No credentials or candidate code in trusted step.",
@@ -167,6 +176,14 @@
       "op": "update",
       "op_id": "a01f8f359ff44afbaee832fb099947d3",
       "session_id": "88a36d8af8ad47aa81fe5ba6ce52aa83"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-12T22:15:29Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "1d2de7a31c6943d185ac8aa08cc72c4d",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
     }
   ]
 }
