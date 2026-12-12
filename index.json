@@ -48653,7 +48653,8 @@
       "needs": [
         "datagen-bb-tpcdi-native-switch",
         "datagen-p3-legacy-retirement-decision",
-        "datagen-bb-tpcdi-digen-phaseout"
+        "datagen-bb-tpcdi-digen-phaseout",
+        "datagen-p3-legacy-python-generator-retirement"
       ],
       "priority": "medium-high",
       "status": "open",
