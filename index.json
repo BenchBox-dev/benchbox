@@ -28854,6 +28854,13 @@
       "status": "open",
       "title": "Add Apache DataFusion Ballista Distributed Query Platform Adapter"
     },
+    "baseline-athena-spark-evidence-20261212": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Verify Athena Spark receipts against submitted requests"
+    },
     "baseline-cloud-spark-evidence-20261212": {
       "claim": null,
       "needs": [],
