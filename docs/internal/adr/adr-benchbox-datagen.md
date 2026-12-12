@@ -485,10 +485,9 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      `native-datagen-parity` job covers each consumer on the shipped default
      with a data-identity and query-parity test per consumer.
    - **Unsupported options on `native`:** Options not implemented by
-     `benchbox-datagen` — including the TSBS DevOps `start_time` override and Vector Search
-     dimensions above 65,536 —
-     are rejected on `native` with an actionable error and remain supported on
-     explicit `--datagen-backend legacy` with no automatic backend switch.
+     `benchbox-datagen` — Vector Search dimensions above 65,536 — are rejected
+     on `native` with an actionable error and remain supported on explicit
+     `--datagen-backend legacy` with no automatic backend switch.
    - **Official TPC-H and TPC-DS runs (`--official`):** Official runs use
      `benchbox-datagen` like every run. `--official` does not change backend
      selection, an explicit `--datagen-backend native` with `--official` is
@@ -815,12 +814,26 @@ every supported platform:
     DevOps 1.1 s against 149.0 s and 33.9 s against 1,477.8 s (48555820166).
     Every native Parquet and delimited cell met its wall and peak RSS budget.
     CoffeeShop, ClickBench, Join Order synthetic, AMPLab and TSBS DevOps
-    therefore default to `native`; the TSBS DevOps `start_time` override and
-    partial table selections stay on `legacy`. TSBS DevOps `num_hosts`,
-    `duration_days` and `interval_seconds` generate on `native`: BenchBox passes
-    each value that differs from its default to the library, records it as
-    `native_options` and in the data identity, and treats an `interval_seconds`
-    of 0 as the default 10.
+    therefore default to `native`. TSBS DevOps `num_hosts`,
+    `duration_days`, `interval_seconds` and `start_time` generate on `native`:
+    BenchBox passes each value that differs from its default to the library,
+    records it as `native_options` and in the data identity, and treats an
+    `interval_seconds` of 0 as the default 10. `start_time` is a wall-clock
+    value to whole seconds: BenchBox drops sub-second digits and any UTC offset
+    before passing it, as the legacy generator's formatted timestamps do, and
+    the library's day-hour load factor follows the wall-clock hour.
+  - **Partial table selection (library 0.4.1).** A request for some of a
+    benchmark's tables (SSB, H2ODB, Vector Search, CoffeeShop, AMPLab) is
+    generated on `native` through the library's `tables` selector: only the
+    requested tables are generated, their bytes equal a full run's, and the
+    manifest lists only them. CoffeeShop `order_lines` no longer pulls in the
+    two dimension tables as the legacy generator did.
+  - **Vector Search above 65,536 dimensions (blocked).** The 0.4.1 library
+    accepts up to 1,048,576 dimensions, but the approved 5 s and 512 MiB rows
+    cannot be met: at 65,537 dimensions the delimited output is about 0.76 MB
+    per vector (about 760 GB at SF 1) and the library emits about 265 MiB/s
+    (Parquet 280 MiB/s) at 230-265 MiB peak RSS, so SF 1 would need roughly
+    45 minutes and SF 10 about 7.6 TB of disk. The option stays on `legacy`.
 
 ## Consequences
 

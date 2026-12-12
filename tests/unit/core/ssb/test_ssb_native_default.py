@@ -14,7 +14,6 @@ from benchbox.core.validation.query_validation import QueryValidator
 from benchbox.core.validation.stream_checks import run_query_backend_context
 from benchbox.utils.datagen_backend import (
     NATIVE_BACKEND_NAME,
-    DatagenBackendError,
     resolve_bound_backend,
     resolve_datagen_backend,
 )
@@ -73,41 +72,45 @@ def test_a_legacy_bound_run_validates_against_the_legacy_references() -> None:
         assert not validator.validate_query_result("ssb", f"Q{query}", native[query], 0.1).is_valid
 
 
-@pytest.mark.parametrize("first_request", [["date"], ["unknown"]])
-def test_default_full_generation_uses_native_after_a_legacy_subset_or_invalid_request(tmp_path, first_request) -> None:
-    benchmark = SSB(scale_factor=0.01, output_dir=tmp_path)._impl
-    manifest = tmp_path / "_datagen_manifest.json"
-    register_all_providers()
-    validator = QueryValidator()
-    legacy = ssb_expected_row_counts(0.01)
-    native = ssb_expected_row_counts(0.01, native=True)
-    assert legacy is not None and native is not None
-    query = next(query for query in legacy if legacy[query] != native[query])
-    if first_request == ["date"]:
-        assert set(benchmark.generate_data(first_request)) == {"date"}
-        assert "generator_backend" not in json.loads(manifest.read_text(encoding="utf-8"))
-        assert not resolve_bound_backend(benchmark).is_native
-        with run_query_backend_context(resolve_bound_backend(benchmark)):
-            assert validator.validate_query_result("ssb", f"Q{query}", legacy[query], 0.01).is_valid
-    else:
-        with pytest.raises(ValueError, match="Invalid table names"):
-            benchmark.generate_data(first_request)
-        assert not manifest.exists()
+def test_a_table_subset_generates_only_the_requested_tables_natively(tmp_path) -> None:
+    subset_dir, full_dir = tmp_path / "subset", tmp_path / "full"
+    subset = SSB(scale_factor=0.01, output_dir=subset_dir)._impl
+    manifest = subset_dir / "_datagen_manifest.json"
+    generated = subset.generate_data(["supplier", "date"])
+    assert set(generated) == {"supplier", "date"}
+    recorded = json.loads(manifest.read_text(encoding="utf-8"))
+    assert recorded["generator_backend"] == NATIVE_BACKEND_NAME
+    assert set(recorded["tables"]) == {"supplier", "date"}
+    assert sorted(path.name for path in subset_dir.glob("*.tbl")) == ["date.tbl", "supplier.tbl"]
+    assert resolve_bound_backend(subset).is_native
 
+    full = SSB(scale_factor=0.01, output_dir=full_dir)._impl
+    assert set(full.generate_data()) == {"date", "customer", "supplier", "part", "lineorder"}
+    for table in ("supplier", "date"):
+        assert (subset_dir / f"{table}.tbl").read_bytes() == (full_dir / f"{table}.tbl").read_bytes()
+    assert set(json.loads((full_dir / "_datagen_manifest.json").read_text(encoding="utf-8"))["tables"]) == {
+        "date",
+        "customer",
+        "supplier",
+        "part",
+        "lineorder",
+    }
+
+
+def test_full_generation_after_a_subset_replaces_the_partial_manifest(tmp_path) -> None:
+    benchmark = SSB(scale_factor=0.01, output_dir=tmp_path)._impl
+    benchmark.generate_data(["date"])
     assert set(benchmark.generate_data()) == {"date", "customer", "supplier", "part", "lineorder"}
-    assert json.loads(manifest.read_text(encoding="utf-8"))["generator_backend"] == NATIVE_BACKEND_NAME
-    assert resolve_bound_backend(benchmark).is_native
-    with run_query_backend_context(resolve_bound_backend(benchmark)):
-        assert validator.validate_query_result("ssb", f"Q{query}", native[query], 0.01).is_valid
+    manifest = json.loads((tmp_path / "_datagen_manifest.json").read_text(encoding="utf-8"))
+    assert manifest["generator_backend"] == NATIVE_BACKEND_NAME
+    assert len(manifest["tables"]) == 5
 
 
-def test_explicit_native_rejects_subsets_without_switching_backends(tmp_path) -> None:
+def test_an_unknown_table_is_rejected_before_any_generation(tmp_path) -> None:
     benchmark = SSB(scale_factor=0.01, output_dir=tmp_path)._impl
-    bind_datagen_backend(benchmark, "native", resolve_bound_backend(benchmark).version)
-    with pytest.raises(DatagenBackendError, match="all SSB tables"):
-        benchmark.generate_data(["date"])
+    with pytest.raises(ValueError, match="Invalid table names"):
+        benchmark.generate_data(["unknown"])
     assert not (tmp_path / "_datagen_manifest.json").exists()
-    assert resolve_bound_backend(benchmark).is_native
 
 
 def test_explicit_legacy_generates_all_tables_with_a_legacy_manifest(tmp_path) -> None:

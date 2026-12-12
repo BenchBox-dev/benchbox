@@ -27,6 +27,8 @@ htmlcov/
 .coverage
 .coverage.*
 .cache
+/.benchbox-preflight-receipt
+/.benchbox-preflight-receipt.*
 nosetests.xml
 test-results.xml
 coverage.xml

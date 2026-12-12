@@ -118,11 +118,6 @@ def test_native_generation_is_repeatable(tmp_path: Path) -> None:
     }
 
 
-def test_native_rejects_table_subsets(tmp_path: Path) -> None:
-    with pytest.raises(DatagenBackendError, match="all SSB tables"):
-        _native_generator(0.01, tmp_path / "s").generate_data(["date"])
-
-
 def test_queries_return_the_recorded_native_row_counts(native_ssb, tmp_path: Path) -> None:
     scale, _, paths = native_ssb
     benchmark = SSBBenchmark(scale_factor=scale, output_dir=tmp_path / "bench")

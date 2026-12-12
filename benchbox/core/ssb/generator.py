@@ -17,7 +17,6 @@ from benchbox.core.ssb.schema import TABLES
 from benchbox.utils.arrow_rows import ArrowRowWriter
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
-from benchbox.utils.datagen_backend import resolve_bound_backend
 from benchbox.utils.datagen_manifest import require_manifest_files, resolve_compression_metadata
 from benchbox.utils.file_format import detect_compression, validate_tbl_compression_consistency
 from benchbox.utils.native_datagen import (
@@ -120,12 +119,6 @@ class SSBDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionM
 
         return {k: str(v) for k, v in result.items()}
 
-    def _native_applies(self, tables: list[str] | None) -> bool:
-        if not self.uses_native_datagen:
-            return False
-        is_subset = tables is not None and set(tables) != set(SSB_TABLES)
-        return not (is_subset and resolve_bound_backend(self).is_default)
-
     def _generate_native(self, output_dir: Path, tables: list[str] | None) -> dict[str, Path]:
         return generate_native_benchmark_tables(
             self,
@@ -139,7 +132,7 @@ class SSBDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionM
 
     def _generate_data_local(self, output_dir: Path, tables: list[str] | None = None) -> dict[str, Path]:
 
-        if self._native_applies(tables):
+        if self.uses_native_datagen:
             output_dir.mkdir(parents=True, exist_ok=True)
             return self._generate_native(output_dir, tables)
 

@@ -435,6 +435,29 @@ cmd_broker() {
   fi
 }
 
+write_clients() {
+  local out=$1 report=$2 named_clients=() name token_file
+  while read -r name token_file; do
+    [ "$name" != review-ci ] || continue
+    chmod 600 "$token_file"
+    named_clients+=(--client "$name=$token_file")
+  done < <(client_token_files)
+  "$THESEUS" gateway-clients \
+    --token-file "$CLIENT_TOKEN_FILE" ${named_clients[@]+"${named_clients[@]}"} \
+    --accounts "$ACCOUNTS_FILE" --omp-config "$DEVELOP_DIR/.github/review-omp-config.yml" --out "$out" \
+    ${EXCLUDE_ARGS[@]+"${EXCLUDE_ARGS[@]}"} --report "$report"
+}
+
+check_clients_current() {
+  local expected=$SCRATCH/expected-clients.json
+  if ! write_clients "$expected" "$SCRATCH/expected-report.json" >/dev/null 2>&1; then
+    note_degraded "cannot work out the expected clients from develop; run '$(basename "$0") gateway' for the cause"
+    return 0
+  fi
+  [ "$(jq -cS 'map_values(.models)' "$expected")" = "$(jq -cS 'map_values(.models)' "$CLIENTS_FILE")" ] \
+    || note_degraded "$CLIENTS_FILE grants other models than gateway would write now from develop's review-omp-config.yml, the broker logins and the owner denylist; run '$(basename "$0") gateway'"
+}
+
 cmd_gateway() {
   require_omp
   if ! { [ -s "$BROKER_TOKEN_FILE" ] && broker_ok; }; then
@@ -449,16 +472,7 @@ cmd_gateway() {
     openssl rand -base64 36 | tr -d '\n' > "$CLIENT_TOKEN_FILE"
   fi
   chmod 600 "$CLIENT_TOKEN_FILE"
-  local named_clients=() name token_file
-  while read -r name token_file; do
-    [ "$name" != review-ci ] || continue
-    chmod 600 "$token_file"
-    named_clients+=(--client "$name=$token_file")
-  done < <(client_token_files)
-  "$THESEUS" gateway-clients \
-    --token-file "$CLIENT_TOKEN_FILE" ${named_clients[@]+"${named_clients[@]}"} \
-    --accounts "$ACCOUNTS_FILE" --omp-config "$DEVELOP_DIR/.github/review-omp-config.yml" --out "$CLIENTS_FILE" \
-    ${EXCLUDE_ARGS[@]+"${EXCLUDE_ARGS[@]}"} --report "$SCRATCH/clients-report.json"
+  write_clients "$CLIENTS_FILE" "$SCRATCH/clients-report.json"
   echo "gateway: granted $(jq -r '.granted | join(" ")' "$SCRATCH/clients-report.json")"
   local staged changed=no config
   staged=$(mktemp)
@@ -547,6 +561,7 @@ health_collect() {
   load_denylist
   fetch_accounts
   require_valid_token_files
+  check_clients_current
   local report rc=0 problem name url
   report=$(provider_report --clients "$CLIENTS_FILE" --served-url "http://127.0.0.1:$GATEWAY_PORT" \
     --token-file "$CLIENT_TOKEN_FILE") || rc=$?

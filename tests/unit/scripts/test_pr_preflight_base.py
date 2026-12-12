@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib.util
 import itertools
+import json
 import os
 import shutil
 import subprocess
@@ -103,10 +104,12 @@ def _run_preflight(
     changed: tuple[str, ...] = (),
     deleted: tuple[str, ...] = (),
     collect_exit: int = 0,
+    pytest_leaf: str | None = None,
 ) -> tuple[list[str], str]:
     work = tmp_path / "work"
     (work / "scripts").mkdir(parents=True)
     shutil.copy(ROOT / "Makefile", work / "Makefile")
+    shutil.copy(ROOT / ".gitignore", work / ".gitignore")
     shutil.copytree(ROOT / "make", work / "make")
     for helper in ("check_primary_clone_clean.sh", "make_timing_shell.sh", "preflight_receipt.py"):
         shutil.copy(ROOT / "scripts" / helper, work / "scripts" / helper)
@@ -118,6 +121,9 @@ def _run_preflight(
     selection = _write_selection(tmp_path, changed, deleted)
     cases = "".join(f'*"preflight_targets.py {kind} "*) cat {path};; ' for kind, path in selection.items())
     cases += f'*"pytest --collect-only"*) exit {collect_exit};; '
+    if pytest_leaf is not None:
+        cases += '*"preflight_targets.py tests "*) echo tests/unit/test_selected.py;; '
+        cases += f'*"--phase preflight-pytest"*) {pytest_leaf};; '
     stub.write_text(f'#!/bin/sh\necho "$*" >> {log}\ncase "$*" in {cases}esac\n', encoding="utf-8")
     stub.chmod(0o755)
     git_log = tmp_path / "git.log"
@@ -130,6 +136,8 @@ def _run_preflight(
     )
     git_stub.chmod(0o755)
     _git(work, "init", "-q", "-b", "main")
+    _git(work, "add", ".gitignore", "Makefile", "make", "scripts")
+    _git(work, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "fixture")
     args = ["make", "-s", "pr-preflight"]
     if base is not None:
         args.append(f"BASE={base}")
@@ -306,3 +314,52 @@ def test_pr_preflight_accepts_a_collection_that_deselects_every_test(tmp_path: P
 
     assert len(_collect_calls(calls)) == 1
     assert STRATEGY_CALL in calls
+
+
+@pytest.mark.parametrize(
+    ("leaf", "make_exit", "receipt_exit"),
+    [
+        (None, 0, 0),
+        ("exit 0", 0, 0),
+        ("exit 1", 2, 1),
+        ('kill -TERM "$(ps -o ppid= -p "$PPID" | tr -d " ")"; exit 0', 2, 143),
+    ],
+)
+def test_receipt_reports_whether_preflight_finished(
+    tmp_path: Path, leaf: str | None, make_exit: int, receipt_exit: int
+) -> None:
+    _run_preflight(tmp_path, "HEAD", expect_code=make_exit, pytest_leaf=leaf)
+    path = tmp_path / "work" / ".benchbox-preflight-receipt"
+    receipt = json.loads(path.read_text(encoding="utf-8"))
+    assert (receipt["status"], receipt["exit_status"]) == ("failed" if receipt_exit else "passed", receipt_exit)
+    (shared,) = (tmp_path / "receipts").glob("*.json")
+    assert json.loads(shared.read_text(encoding="utf-8")) == receipt
+
+
+@pytest.mark.parametrize(("base", "peer_verify"), [("develop", 1), ("nonexistent-base", 1), ("broken-git", 0)])
+def test_preflight_startup_failure_cannot_reuse_a_passing_receipt(tmp_path: Path, base: str, peer_verify: int) -> None:
+    _run_preflight(tmp_path, "HEAD")
+    (receipt,) = (tmp_path / "receipts").glob("*.json")
+    assert json.loads(receipt.read_text(encoding="utf-8"))["status"] == "passed"
+    git = tmp_path / "bin" / "git"
+    real_git = shutil.which("git")
+    git.write_text(
+        f'#!/bin/sh\nif [ "$1" = fetch ]; then kill -TERM "$PPID"; exit 0; fi\n'
+        f'if [ "$1" = rev-parse ] && [ "{base}" = broken-git ]; then exit 1; fi\nexec {real_git} "$@"\n',
+        encoding="utf-8",
+    )
+    env = {k: v for k, v in os.environ.items() if k != "BENCHBOX_TEST_SESSION_OWNER" and not k.startswith("GIT_")}
+    env.update(BENCHBOX_PREFLIGHT_RECEIPT_DIR=str(receipt.parent), PATH=f"{git.parent}{os.pathsep}{env['PATH']}")
+    work = tmp_path / "work"
+    peer = tmp_path / "other-checkout"
+    _git(work, "worktree", "add", "-q", "--detach", str(peer), "HEAD")
+    subprocess.run(["make", "-s", "pr-preflight", f"BASE={base}"], cwd=work, env=env, check=False)
+    git.write_text(f'#!/bin/sh\nexec {real_git} "$@"\n', encoding="utf-8")
+    verify = [sys.executable, str(ROOT / "scripts" / "preflight_receipt.py"), "verify"]
+    assert subprocess.run(verify, cwd=work, env=env, check=False).returncode == 1
+    assert subprocess.run(verify, cwd=peer, env=env, check=False).returncode == peer_verify
+    subprocess.run(["make", "-s", "pr-preflight", "BASE=HEAD"], cwd=work, env=env, check=True)
+    assert subprocess.run(verify, cwd=work, env=env, check=False).returncode == 0
+    assert subprocess.run(verify, cwd=peer, env=env, check=False).returncode == 0
+    empty_cache = {**env, "BENCHBOX_PREFLIGHT_RECEIPT_DIR": str(tmp_path / "empty")}
+    assert subprocess.run(verify, cwd=work, env=empty_cache, check=False).returncode == 1

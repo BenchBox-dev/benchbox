@@ -1,5 +1,5 @@
 {
-  "read_model_version": 24,
+  "read_model_version": 25,
   "extends_version": 20,
   "tables": {
     "results": {
@@ -92,6 +92,13 @@
         {"name": "score_source", "type": "VARCHAR", "nullable": false, "description": "Where the score comes from, using the rule's score source names."}
       ]
     },
+    "result_producer": {
+      "primary_key": ["result_id"],
+      "columns": [
+        {"name": "result_id", "type": "VARCHAR", "nullable": false, "description": "Result the producer belongs to."},
+        {"name": "producer", "type": "VARCHAR", "nullable": false, "allowed_values": ["ci", "manual", "not_recorded"], "description": "Who produced the result's bundle as recorded in its manifest; 'not_recorded' when the manifest records no recognised producer."}
+      ]
+    },
     "identity_medians": {
       "primary_key": ["cohort_key", "lane", "variant_id", "tuning_mode", "comparison_version"],
       "columns": [
@@ -172,6 +179,11 @@
       {"result_id": "example-ranked-release", "lane": "power_only", "score": 1520.5, "score_source": "power_at_size_from_timings"},
       {"result_id": "example-version-not-recorded", "lane": "power_only", "score": 310.25, "score_source": "from_timings"},
       {"result_id": "example-version-not-recorded", "lane": "throughput", "score": 2210.0, "score_source": "from_timings"}
+    ],
+    "result_producer": [
+      {"result_id": "example-ranked-release", "producer": "ci"},
+      {"result_id": "example-pre-release", "producer": "manual"},
+      {"result_id": "example-version-not-recorded", "producer": "not_recorded"}
     ],
     "benchmark_rankings": [
       {"benchmark": "tpch", "scale_factor": 1.0, "phase": "power", "result_id": "example-ranked-release", "variant_id": "example-engine", "cohort_key": "tpch/sf1/power", "lane": "power_only", "tuning_mode": "notuning", "comparison_version": "1.2.0"},
