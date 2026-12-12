@@ -787,7 +787,6 @@ def main() -> int:
         parser.error("at least three paired runs are required")
     if not all(math.isfinite(n) and n > 0 for n in [args.timeout, args.row_group_rows, *args.scales]):
         parser.error("scales, timeout and row-group rows must be finite and positive")
-    initial_load = os.getloadavg()
     memory_cap_override = os.environ.get(MEMORY_CAP_ENV)
     cases = args.case or sorted(CASES)
     budgets = {
@@ -796,9 +795,12 @@ def main() -> int:
         for scale in args.scales
     }
     wheel = None
+    if args.released_wheel is not None and (explicit_rows or None in budgets.values()):
+        parser.error("budget qualification requires SF 1 or 10 and default layout and memory settings")
+    if os.name != "posix":
+        parser.error("budget qualification requires quiet macOS arm64 or hosted Linux; diagnostics require POSIX")
+    initial_load = os.getloadavg()
     if args.released_wheel is not None:
-        if explicit_rows or not all(budget is not None for budget in budgets.values()):
-            parser.error("budget qualification requires SF 1 or 10 and default layout and memory settings")
         if not _budget_host(sys.platform, platform.machine(), os.environ, initial_load[1], _owns_host_lock()):
             parser.error(
                 "budget qualification requires quiet macOS arm64 under make heavy-run or "
