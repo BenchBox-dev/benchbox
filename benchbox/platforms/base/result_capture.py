@@ -124,12 +124,12 @@ _WITH_LEADING_RE = re.compile(r"^WITH\b", re.IGNORECASE)
 _WORD_CHARS_RE = re.compile(r"\w")
 
 
-def _plan_capture_key(query_id: Any, sql: str) -> str:
+def _plan_capture_key(query_id: Any, sql: str, run: int | None = None) -> str:
     sql_digest = hashlib.sha256(str(sql).encode("utf-8")).hexdigest()[:16]
-    return f"{query_id}#{sql_digest}"
+    return f"{query_id}#{sql_digest}" + (f":r{run}" if run else "")
 
 
-_PLAN_CAPTURE_KEY_SUFFIX_RE = re.compile(r"#[0-9a-f]{16}$")
+_PLAN_CAPTURE_KEY_SUFFIX_RE = re.compile(r"#[0-9a-f]{16}(?::r[12])?$")
 
 
 def _plan_capture_public_id(query_id: str) -> str:
@@ -869,7 +869,7 @@ class ResultCaptureMixin:
         if getattr(self, "_plan_capture_phase_active", False):
             recorded_id = result.get("query_id") or query_id
             if recorded_id is not None:
-                capture_key = _plan_capture_key(recorded_id, query)
+                capture_key = _plan_capture_key(recorded_id, query, getattr(self, "_plan_capture_run", None))
                 result["_plan_capture_key"] = capture_key
                 with self._plan_capture_lock:
                     self._phase_recorded_queries.setdefault(capture_key, query)

@@ -23,7 +23,7 @@ from benchbox.core.results.models import (
     ThroughputStream,
     ThroughputTestPhase,
 )
-from benchbox.core.results.plans_companion import plan_variant_segment
+from benchbox.core.results.plans_companion import bound_plan_index
 from benchbox.core.results.query_execution import (
     ROW_COUNT_VALIDATION_STREAM_FIELDS,
     query_execution_from_compact_v2,
@@ -647,7 +647,7 @@ def _reconstruct_query_results(
     errors_list: list[dict[str, Any]],
     plans_data: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
-    plan_entries = _index_plan_entries(plans_data)
+    plan_entries = bound_plan_index(queries_list, (plans_data or {}).get("queries") or {})
     results: list[dict[str, Any]] = []
 
     query_errors_by_id: dict[str, deque[dict[str, Any]]] = defaultdict(deque)
@@ -679,7 +679,7 @@ def _reconstruct_query_results(
 
         _attach_plan(
             result,
-            _lookup_plan_entry(plan_entries, query_id, q.get("stream", 0), q.get("test_type"), q.get("run")),
+            plan_entries.get(id(q)),
             iteration=q.get("iter"),
             run_type=q.get("run_type"),
         )
@@ -729,33 +729,6 @@ def _attach_plan(
         result["plan_fingerprint_normalized"] = plan_entry["fingerprint_normalized"]
     if plan_entry.get("capture_time_ms") is not None:
         result["plan_capture_time_ms"] = plan_entry["capture_time_ms"]
-
-
-def _index_plan_entries(plans_data: dict[str, Any] | None) -> dict[str, Any]:
-    raw_entries: dict[str, Any] = (plans_data or {}).get("queries") or {}
-    indexed: dict[str, Any] = {}
-    for key, entry in raw_entries.items():
-        if "#" in key:
-            base_id, _, stream_id = key.rpartition("#")
-            bucket = indexed.setdefault(normalize_query_id(base_id), {})
-            bucket[stream_id] = entry
-        else:
-            indexed[normalize_query_id(key)] = entry
-    return indexed
-
-
-def _lookup_plan_entry(
-    plan_entries: dict[str, Any], query_id: Any, stream_id: Any, test_type: Any = None, run: Any = None
-) -> dict[str, Any] | None:
-    if query_id is None:
-        return None
-    entry = plan_entries.get(normalize_query_id(query_id))
-    if entry is None or "plan" in entry:
-        return entry
-    qualified = entry.get(plan_variant_segment(stream_id, test_type, run))
-    if qualified is not None:
-        return qualified
-    return entry.get(str(stream_id))
 
 
 def iter_query_results(results: Any) -> list[dict[str, Any]]:

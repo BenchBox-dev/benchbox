@@ -112,10 +112,13 @@ def test_unknown_plan_capture_scope_is_refused(fixture_pair: tuple[dict[str, Any
         verifier.check_plans(primary, plans)
 
 
-def test_power_scope_refuses_non_power_entries(fixture_pair: tuple[dict[str, Any], dict[str, Any]]) -> None:
+@pytest.mark.parametrize("suffix", ["throughput", "throughput:2", "maintenance:2:i3"])
+def test_power_scope_refuses_non_power_entries(
+    fixture_pair: tuple[dict[str, Any], dict[str, Any]], suffix: str
+) -> None:
     primary, plans = fixture_pair
     primary["config"]["plan_capture_scope"] = "power"
-    plans["queries"]["Q1#0:throughput"] = plans["queries"]["Q1#0:power"]
+    plans["queries"][f"Q1#0:{suffix}"] = plans["queries"]["Q1#0:power"]
     with pytest.raises(verifier.Refusal, match="outside the power phase"):
         verifier.check_plans(primary, plans)
 

@@ -4,7 +4,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "Plans companions now key second-run TPC-H power plans separately and no longer vary across iterations on Polars top-k queries"
+      "text": "TPC-H power plans identify the run where they were captured. Distinct iteration plans retain their bodies, and generated Polars cache and top-k IDs no longer change plan fingerprints."
     }
   ]
 }

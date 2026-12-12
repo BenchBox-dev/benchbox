@@ -2,6 +2,7 @@
 
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
+import json
 import sys
 from pathlib import Path
 
@@ -169,15 +170,34 @@ class TestAnalyticsHelperFunctions:
         assert _classify_regression_severity(15) == "low"
 
 
-def test_plan_variant_selection_separates_first_and_second_run():
-    from benchbox.mcp.tools.analytics import _select_plan_variant
+@pytest.mark.parametrize(
+    ("keys", "selector", "expected"),
+    [
+        (["0:power", "0:power:2:i3"], "power", 1),
+        (["0:power", "0:power:2:i3"], "power:2:i3", 23),
+        (["0:power:2:i3"], "power", "RESOURCE_NOT_FOUND"),
+        (["0:power:3", "0:power"], "power:2", "VALIDATION_ERROR"),
+        (["0:power:", "0:power"], "power:2", "VALIDATION_ERROR"),
+        (["0:power:2:extra"], "power:2", "VALIDATION_ERROR"),
+        (["3:throughput", "5:throughput:2"], "throughput", "VALIDATION_ERROR"),
+        (["5:throughput"], "throughput:2", 52),
+    ],
+)
+def test_plan_variant_runtime(tmp_path, keys, selector, expected):
+    from benchbox.mcp.tools.analytics import _get_query_plan_impl
 
-    bucket = {"0:power": {"plan": "first"}, "0:power:2": {"plan": "second"}}
-    data = {"queries": []}
-
-    entry, _ = _select_plan_variant(bucket, "0", "power", data, "Q1")
-    assert entry == {"plan": "first"}
-    entry, _ = _select_plan_variant(bucket, "0", "power:2", data, "Q1")
-    assert entry == {"plan": "second"}
-    entry, matches = _select_plan_variant(bucket, "0", None, data, "Q1")
-    assert entry is None and sorted(matches) == sorted(bucket)
+    path = tmp_path / "result.json"
+    row = {"id": "Q1", "stream": 0, "test_type": "power", "iter": 1, "ms": 1}
+    rows = [
+        row,
+        dict(row, run=2, iter=3, ms=23),
+        dict(row, stream=3, test_type="throughput"),
+        dict(row, stream=5, run=2, test_type="throughput", ms=52),
+    ]
+    path.write_text(json.dumps({"queries": rows}))
+    entries = {
+        f"Q1#{key}": {"plan": {"marker": key}, **({"iteration": 3} if key.endswith(":i3") else {})} for key in keys
+    }
+    path.with_suffix(".plans.json").write_text(json.dumps({"queries": entries}))
+    response = _get_query_plan_impl(path, path.name, "1", "json", test_type=selector)
+    assert response.get("runtime_ms", response.get("error_code")) == expected

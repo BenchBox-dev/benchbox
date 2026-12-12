@@ -464,4 +464,14 @@ def test_polars_plan_text_is_stable_across_dynamic_predicate_ids():
 
     assert plans[0].plan_text == plans[1].plan_text
     assert plans[0].plan_data == plans[1].plan_data
-    assert "dynamic_pred: <id>" in plans[0].plan_text
+    assert "dynamic_pred: <id:0>" in plans[0].plan_text
+
+
+def test_polars_cache_aliases_remain_distinct_and_literals_survive():
+    from benchbox.core.dataframe.profiling import _stable_polars_plan
+
+    a, b = "5f14fd4f-496f-4166-9312-19da34f1a608", "0a1b2c3d-1111-2222-3333-444455556666"
+    literal = f'FILTER col("CACHE[id: {a}]") == "dynamic_pred: {b}"'
+    text = f"  CACHE[id: {a}]\n  CACHE[id: {b}]\n  CACHE[id: {a}]\n{literal}"
+    assert _stable_polars_plan(text) == f"  CACHE[id: <id:0>]\n  CACHE[id: <id:1>]\n  CACHE[id: <id:0>]\n{literal}"
+    assert _stable_polars_plan(literal) != _stable_polars_plan(literal.replace(b, a))

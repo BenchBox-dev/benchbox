@@ -56,6 +56,40 @@ def _record(adapter, query_id: str, sql: str) -> str:
     return key
 
 
+def test_official_runs_explain_identical_power_sql_before_the_next_phase(file_adapter, monkeypatch):
+    conn = file_adapter.create_connection()
+    file_adapter.plan_capture_scope = "power"
+    file_adapter.analyze_plans = False
+    benchmark = type("Benchmark", (), {"tpch_refresh_first_set": 1})()
+    try:
+        _seed(conn, 10)
+        seen = _spy_data_state_at_capture(file_adapter, monkeypatch)
+        _begin_phase(file_adapter)
+
+        def power(_, connection, config):
+            result = file_adapter.execute_query(
+                connection, "SELECT id FROM t WHERE val > 2", "Q1", validate_row_count=False
+            )
+            result.update(test_type="power", run=config["_tpch_run"])
+            return [result]
+
+        def throughput(_, connection, config):
+            connection.execute("INSERT INTO t VALUES (100, 3)")
+            return []
+
+        monkeypatch.setattr(file_adapter, "_execute_tpch_power_test", power)
+        monkeypatch.setattr(file_adapter, "_execute_tpch_throughput_test", throughput)
+        config = {"benchmark_name": "tpch", "official": True, "options": {"requested_phases": ["power", "throughput"]}}
+        rows = file_adapter._execute_combined_test(benchmark, conn, config)
+        file_adapter._capture_plans_post_measurement(conn, file_adapter._phase_recorded_queries, rows)
+        assert list(seen.values()) == [10, 11]
+        assert [r["run"] for r in rows] == [1, 2]
+        assert rows[0]["query_plan"] is not rows[1]["query_plan"]
+        assert all(r["plan_fingerprint"] for r in rows)
+    finally:
+        conn.close()
+
+
 def test_combined_maintenance_mutation_captures_read_plan_before_mutation(file_adapter, monkeypatch):
     conn = file_adapter.create_connection()
     try:

@@ -63,28 +63,14 @@ def _results():
     )
 
 
-def test_same_stream_iterations_share_one_plan_entry():
-    payload = build_plans_payload(_results())
-
-    assert list(payload["queries"]) == ["Q1#0:"]
-
-
-def test_plan_entry_records_the_execution_it_came_from():
-    entry = build_plans_payload(_results())["queries"]["Q1#0:"]
-
-    assert entry["iteration"] == 2
-    assert entry["run_type"] == "measurement"
-
-
-def test_differing_iteration_fingerprints_are_flagged_additively():
-    entry = build_plans_payload(_results())["queries"]["Q1#0:"]
-
-    assert entry["fingerprint_varied"] is True
-    assert entry["fingerprint_variants"] == [
-        {"fingerprint": _plan("a").plan_fingerprint, "iteration": 1, "run_type": "measurement"},
-        {"fingerprint": _plan("b").plan_fingerprint, "iteration": 2, "run_type": "measurement"},
-    ]
-    assert entry["fingerprint"] == _plan("b").plan_fingerprint
+def test_distinct_iteration_bodies_retain_their_execution():
+    queries = build_plans_payload(_results())["queries"]
+    assert list(queries) == ["Q1#0::i1", "Q1#0::i2"]
+    for iteration, table in enumerate(("a", "b"), 1):
+        entry = queries[f"Q1#0::i{iteration}"]
+        assert entry["iteration"] == iteration
+        assert entry["plan"]["logical_root"]["table_name"] == table
+        assert entry["fingerprint"] == _plan(table).plan_fingerprint
 
 
 def test_identical_iteration_fingerprints_are_not_flagged():
@@ -121,7 +107,8 @@ def test_loader_attaches_plan_only_to_the_recorded_execution():
 
     rows = _reconstruct_query_results(compact, [], payload)
 
-    assert [row.get("query_plan") is not None for row in rows] == [False, False, True]
+    assert [row.get("query_plan") is not None for row in rows] == [False, True, True]
+    assert rows[1]["query_plan"].logical_root.table_name == "a"
     assert rows[2]["query_plan"].logical_root.table_name == "b"
     assert rows[2]["plan_fingerprint"] == _plan("b").plan_fingerprint
     assert "plan_capture_time_ms" not in rows[0]
@@ -172,8 +159,8 @@ def _power_row(run: int | None, plan: QueryPlanDAG) -> dict:
     return row
 
 
-def test_second_run_power_plans_get_their_own_entries_and_reattach_by_run():
-    from benchbox.core.results.loader import _index_plan_entries, _lookup_plan_entry
+@pytest.mark.parametrize("phase", ["power", ""])
+def test_second_run_power_plans_get_their_own_entries_and_reattach_by_run(phase):
 
     plan_a, plan_b = _plan("a"), _plan("b")
     results = make_benchmark_results(
@@ -190,10 +177,10 @@ def test_second_run_power_plans_get_their_own_entries_and_reattach_by_run():
         query_results=[_power_row(None, plan_a), _power_row(2, plan_b)],
     )
 
+    for row in results.query_results:
+        row["test_type"] = phase
     payload = build_plans_payload(results)
-    assert sorted(payload["queries"]) == ["Q1#0:power", "Q1#0:power:2"]
-    indexed = _index_plan_entries(payload)
-    first = _lookup_plan_entry(indexed, "Q1", 0, "power", None)
-    second = _lookup_plan_entry(indexed, "Q1", 0, "power", 2)
-    assert first["fingerprint"] == plan_a.plan_fingerprint
-    assert second["fingerprint"] == plan_b.plan_fingerprint
+    assert sorted(payload["queries"]) == [f"Q1#0:{phase}", f"Q1#0:{phase}:2"]
+    row = {"id": "Q1", "stream": 0, "iter": 1, "test_type": phase, "run_type": "measurement"}
+    rows = _reconstruct_query_results([row, dict(row, run=2)], [], payload)
+    assert [r["plan_fingerprint"] for r in rows] == [plan_a.plan_fingerprint, plan_b.plan_fingerprint]

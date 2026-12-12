@@ -314,16 +314,16 @@ committed; they form their own cohorts as described under the depth requirement.
 
 ### Query plans
 
-Every seed-corpus cell that is not `official: true` runs with `--capture-plans`
-(estimated `EXPLAIN` plans, no `ANALYZE`). Plan capture runs outside the query timer,
-so it does not change measured times. The staging script anonymizes the
+Non-official seed cells request plans unless the matrix sets `capture_plans: false`.
+Plan capture runs outside the query timer. The staging script anonymizes the
 `{run_id}.plans.json` companion next to the bundle, and the Explorer's plan viewer
 loads it. A plan that fails to capture is recorded in the companion and does not fail
 the cell.
 
-The official SF 1 cells do not capture plans. A multi-stream run keeps one plan per
-query per stream, so their companions would be several megabytes for TPC-H and tens
-of megabytes for TPC-DS, beyond what the Explorer's plan viewer loads.
+The official SF 1 DuckDB cells for TPC-H and TPC-DS request estimated power plans
+but no throughput or maintenance plans. TPC-H captures each power run separately:
+`Q1#0:power` and `Q1#0:power:2` describe different executions. Other official
+cells do not request plans.
 
 ## Storage Layout
 

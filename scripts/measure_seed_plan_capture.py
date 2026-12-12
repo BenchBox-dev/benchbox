@@ -25,7 +25,15 @@ def measure_companion(path: Path) -> dict[str, Any]:
     entries = [entry for entry in queries.values() if isinstance(entry, dict)] if isinstance(queries, dict) else []
     fingerprints = [entry["fingerprint"] for entry in entries if entry.get("fingerprint")]
     distinct = len(set(fingerprints))
-    varied = sum(1 for entry in entries if entry.get("fingerprint_varied"))
+    varied = (
+        sum(
+            1
+            for key, entry in (queries or {}).items()
+            if isinstance(entry, dict) and (entry.get("fingerprint_varied") or ":i" in key.partition("#")[2])
+        )
+        if isinstance(queries, dict)
+        else 0
+    )
     errors = payload.get("errors") if isinstance(payload, dict) else None
     reported_failures = payload.get("capture_failures") if isinstance(payload, dict) else None
     capture_ms = [

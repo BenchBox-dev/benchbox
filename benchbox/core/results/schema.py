@@ -1566,6 +1566,8 @@ def _build_plan_entry(qr: dict[str, Any], *, max_depth: int = DEFAULT_PLAN_MAX_D
         plan_entry["iteration"] = qr["iteration"]
     if qr.get("run_type"):
         plan_entry["run_type"] = qr["run_type"]
+    if qr.get("run") == 2:
+        plan_entry["run"] = 2
 
     if isinstance(query_plan, QueryPlanDAG):
         plan_entry["plan"] = query_plan.to_dict(max_depth=max_depth)
@@ -1588,21 +1590,21 @@ def _build_plan_entry(qr: dict[str, Any], *, max_depth: int = DEFAULT_PLAN_MAX_D
     return plan_entry
 
 
-def _distinct_fingerprint_variants(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    variants: list[dict[str, Any]] = []
-    seen: set[str] = set()
-    for qr in rows:
-        fingerprint = qr.get("plan_fingerprint")
-        if not fingerprint or fingerprint in seen:
-            continue
-        seen.add(fingerprint)
-        variant: dict[str, Any] = {"fingerprint": fingerprint}
-        if qr.get("iteration") is not None:
-            variant["iteration"] = qr["iteration"]
-        if qr.get("run_type"):
-            variant["run_type"] = qr["run_type"]
-        variants.append(variant)
-    return variants
+def _iteration_plan_entries(key: str, rows: list[dict[str, Any]], max_depth: int) -> dict[str, Any]:
+    entries: list[dict[str, Any]] = []
+    for row in reversed(rows):
+        entry = _build_plan_entry(row, max_depth=max_depth)
+        if not any(other["plan"] == entry["plan"] for other in entries):
+            entries.append(entry)
+    if len(entries) == 1:
+        return {key: entries[0]}
+    variants = {}
+    for entry in reversed(entries):
+        iteration = entry.get("iteration")
+        if type(iteration) is not int or iteration < 0 or iteration in variants:
+            raise ValueError(f"Distinct plans for {key} require distinct numeric iterations")
+        variants[iteration] = entry
+    return {f"{key}:i{iteration}": entry for iteration, entry in variants.items()}
 
 
 def build_plans_payload(result: BenchmarkResults) -> dict[str, Any] | None:
@@ -1628,7 +1630,7 @@ def build_plans_payload(result: BenchmarkResults) -> dict[str, Any] | None:
         rows_by_key: dict[str, list[dict[str, Any]]] = {}
         for qr in rows:
             test_type = qr.get("test_type")
-            if test_type:
+            if test_type or qr.get("run") == 2:
                 key = f"{query_id}#{plan_variant_segment(qr.get('stream_id', 0), test_type, qr.get('run'))}"
             elif not multi_stream:
                 key = query_id
@@ -1639,19 +1641,14 @@ def build_plans_payload(result: BenchmarkResults) -> dict[str, Any] | None:
             rows_by_key.setdefault(key, []).append(qr)
 
         for key, key_rows in rows_by_key.items():
-            entry = _build_plan_entry(key_rows[-1], max_depth=max_depth)
-            variants = _distinct_fingerprint_variants(key_rows)
-            if len(variants) > 1:
-                entry["fingerprint_varied"] = True
-                entry["fingerprint_variants"] = variants
-            plans_by_query[key] = entry
+            plans_by_query.update(_iteration_plan_entries(key, key_rows, max_depth))
 
     for error in result.plan_capture_errors or []:
         entry = {
             "query_id": error.get("query_id", "unknown"),
             "error": error.get("error", "Unknown error"),
         }
-        for key in ("stream_id", "iteration"):
+        for key in ("stream_id", "iteration", "test_type", "run_type", "run"):
             if key in error:
                 entry[key] = error[key]
         errors_list.append(entry)

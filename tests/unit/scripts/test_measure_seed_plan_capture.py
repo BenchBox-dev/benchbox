@@ -41,6 +41,14 @@ def test_measure_companion_counts_entries_rates_and_errors(tmp_path: Path) -> No
     assert measured["capture_time_ms_total"] == 20.0
 
 
+def test_measure_companion_counts_iteration_variants(tmp_path: Path) -> None:
+    path = tmp_path / "run.plans.json"
+    path.write_text(
+        json.dumps({"queries": {"1#0:power:i1": {"fingerprint": "a"}, "1#0:power:i3": {"fingerprint": "b"}}})
+    )
+    assert measure_companion(path)["fingerprint_variation_rate"] == 1
+
+
 def test_build_report_flags_overhead_and_byte_cap(tmp_path: Path) -> None:
     companion = _companion(tmp_path / "run.plans.json")
     report = build_report("tpch / duckdb / sf1.0", [100.0], [105.0], companion)

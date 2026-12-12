@@ -83,7 +83,7 @@ def test_empty_plan_text_gets_no_fingerprint():
     assert row == {}
 
 
-def test_plans_payload_flags_text_fingerprint_variation():
+def test_plans_payload_preserves_each_distinct_text_plan():
     rows = []
     for iteration, build in ((1, _grouped), (2, _filtered)):
         row = _captured_row(build())
@@ -103,14 +103,12 @@ def test_plans_payload_flags_text_fingerprint_variation():
     )
 
     queries = build_plans_payload(results)["queries"]
-    assert len(queries) == 1
-    entry = next(iter(queries.values()))
-
-    assert entry["fingerprint_varied"] is True
-    assert [v["fingerprint"] for v in entry["fingerprint_variants"]] == [r["plan_fingerprint"] for r in rows]
-    assert entry["fingerprint_kind"] == "text"
-    assert "fingerprint_version" not in entry
-    assert entry["plan_format"] == "text"
+    for row in rows:
+        entry = queries[f"Q1#0:power:i{row['iteration']}"]
+        assert entry["iteration"] == row["iteration"]
+        assert entry["fingerprint"] == row["plan_fingerprint"]
+        assert entry["plan"]["plan_text"] == row["query_plan"].plan_text
+        assert entry["fingerprint_kind"] == "text"
 
 
 def test_structured_plan_keeps_structural_fingerprint_without_text_kind():

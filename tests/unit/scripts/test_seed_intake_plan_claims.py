@@ -233,3 +233,9 @@ def test_second_run_power_rows_need_their_own_run_qualified_entries() -> None:
     with pytest.raises(verifier.Refusal, match="1 run/stream/test-type groups"):
         verifier.check_plan_attachments(rows, {"queries": {"Q1#0:power": entry("a")}})
     verifier.check_plan_attachments(rows, {"queries": {"Q1#0:power": entry("a"), "Q1#0:power:2": entry("b")}})
+    with pytest.raises(verifier.Refusal, match="ambiguous"):
+        verifier.check_plan_attachments(rows, {"queries": {"Q1#0:power": entry("a"), "Q1#0": entry("b")}})
+    with pytest.raises(verifier.Refusal, match="does not identify"):
+        verifier.check_plan_attachments(rows, {"queries": {"Q1#0:power": dict(entry("b"), run=2)}})
+    with pytest.raises(verifier.Refusal, match="iteration"):
+        verifier.check_plan_attachments(rows, {"queries": {"Q1#0:power:2:i3": dict(entry("b"), iteration=1)}})

@@ -1,7 +1,12 @@
 from __future__ import annotations
 
 import json
+import re
+from collections import defaultdict
+from collections.abc import Iterator
 from typing import Any
+
+from benchbox.core.results.query_normalizer import normalize_query_id
 
 PLANS_COMPANION_BYTE_CAP = 2_000_000
 RAW_EXPLAIN_OMITTED_KEY = "raw_explain_omitted"
@@ -15,6 +20,57 @@ REQUIRED_EMPTY_PLAN_FIELDS = frozenset({"optimization_hints"})
 def plan_variant_segment(stream_id: Any, test_type: Any, run: Any = None) -> str:
     segment = f"{stream_id}:{test_type or ''}"
     return f"{segment}:2" if run == 2 else segment
+
+
+_PLAN_VARIANT = re.compile(r"([0-9]+)(?::([^:#]*)(:2)?(?::i(0|[1-9][0-9]*))?)?")
+
+
+def plan_bindings(
+    rows: list[dict[str, Any]], queries: dict[str, Any]
+) -> Iterator[tuple[str, dict[str, Any], list[dict[str, Any]]]]:
+    if not queries:
+        return
+    by_id: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for row in rows:
+        by_id[normalize_query_id(row.get("id", ""))].append(row)
+    for key, entry in queries.items():
+        query_id, sep, segment = key.partition("#")
+        candidates = by_id.get(normalize_query_id(query_id), [])
+        run = None
+        if sep:
+            variant = _PLAN_VARIANT.fullmatch(segment)
+            if variant is None:
+                raise ValueError(f"Invalid plan variant {key!r}")
+            stream, phase, run, iteration = variant.groups()
+            if iteration is not None and (
+                type(entry.get("iteration")) is not int or entry["iteration"] != int(iteration)
+            ):
+                raise ValueError(f"Plan variant {key!r} does not match its iteration")
+            candidates = [
+                row
+                for row in candidates
+                if str(row.get("stream", 0)) == stream and (phase is None or phase == (row.get("test_type") or ""))
+            ]
+        expected_run = 2 if run or (candidates and all(row.get("run") == 2 for row in candidates)) else 1
+        matches = [
+            row
+            for row in candidates
+            if (row.get("run") or 1) == expected_run
+            and ("run" not in entry or entry["run"] == expected_run)
+            and ("iteration" not in entry or row.get("iter") == entry["iteration"])
+            and ("run_type" not in entry or row.get("run_type") == entry["run_type"])
+        ]
+        yield key, entry, matches
+
+
+def bound_plan_index(rows: list[dict[str, Any]], queries: dict[str, Any]) -> dict[int, dict[str, Any]]:
+    indexed: dict[int, dict[str, Any]] = {}
+    for key, entry, matches in plan_bindings(rows, queries):
+        if len(matches) > 1 or (matches and id(matches[0]) in indexed):
+            raise ValueError(f"plan entry {key!r} is ambiguous across primary result query executions")
+        if matches:
+            indexed[id(matches[0])] = entry
+    return indexed
 
 
 def plan_capture_in_scope(scope: str | None, phase: str | None) -> bool:

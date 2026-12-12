@@ -26,8 +26,6 @@ from benchbox.core.execution_variant import resolve_variant_platform_id
 from benchbox.core.results.corpus_rule import row_run
 from benchbox.core.results.loader import (
     _attach_plan,
-    _index_plan_entries,
-    _lookup_plan_entry,
     reconstruct_benchmark_results,
 )
 from benchbox.core.results.plans_companion import (
@@ -35,6 +33,7 @@ from benchbox.core.results.plans_companion import (
     PLAN_CAPTURE_SCOPE_POWER,
     PLAN_CAPTURE_SCOPES,
     RAW_EXPLAIN_OMITTED_KEY,
+    bound_plan_index,
 )
 from benchbox.core.results.query_execution import query_execution_from_compact_v2
 from benchbox.core.results.query_normalizer import normalize_query_id
@@ -470,7 +469,9 @@ def _power_only_capture(primary: dict[str, Any], queries: dict[str, Any]) -> boo
     if scope is not None and scope not in PLAN_CAPTURE_SCOPES:
         raise Refusal(f"unknown plan_capture_scope {scope!r}")
     power_only = scope == PLAN_CAPTURE_SCOPE_POWER
-    if power_only and any(key.rpartition(":")[2] in NON_POWER_PHASES for key in queries):
+    if power_only and any(
+        key.partition("#")[2].partition(":")[2].partition(":")[0] in NON_POWER_PHASES for key in queries
+    ):
         raise Refusal("companion declares power-only capture but holds entries outside the power phase")
     return power_only
 
@@ -614,8 +615,20 @@ def _diagnostic_coverage(
     return observed
 
 
+def _checked_plan_index(
+    rows: list[dict[str, Any]], queries: dict[str, Any], power_only: bool
+) -> dict[int, dict[str, Any]]:
+    try:
+        indexed = bound_plan_index(rows, queries)
+    except ValueError as exc:
+        raise Refusal(str(exc)) from exc
+    if power_only and any(id(row) in indexed and row.get("test_type") in NON_POWER_PHASES for row in rows):
+        raise Refusal("companion declares power-only capture but holds entries outside the power phase")
+    return indexed
+
+
 def check_plan_attachments(rows: list[dict[str, Any]], payload: dict[str, Any], *, power_only: bool = False) -> None:
-    indexed = _index_plan_entries(payload)
+    indexed = _checked_plan_index(rows, payload["queries"], power_only)
     pending = {id(entry): key for key, entry in payload["queries"].items()}
     uncaptured: dict[str, list[tuple[_CoverageKey, dict[str, Any]]]] = {}
     executions = [query_execution_from_compact_v2(row) for row in rows]
@@ -633,7 +646,7 @@ def check_plan_attachments(rows: list[dict[str, Any]], payload: dict[str, Any], 
         group = (qid, str(stream), str(test_type or ""), row_run(row))
         if eligible:
             expected.add(group)
-        entry = _lookup_plan_entry(indexed, execution.query_id, stream, test_type, row.get("run"))
+        entry = indexed.get(id(row))
         result: dict[str, Any] = {}
         if entry is not None:
             _attach_plan(result, entry, iteration=row.get("iter"), run_type=row.get("run_type"))
@@ -693,7 +706,8 @@ def _uncaptured_cells(workflow: bytes) -> set[tuple[str, str, str]]:
     return {
         (item["benchmark"], item["platform"], str(item["scale_factor"]))
         for item in matrix
-        if item.get("official") is True or item.get("capture_plans") is False
+        if (item.get("official") is True and item.get("plan_capture") != "power")
+        or (not item.get("official") and item.get("capture_plans") is False)
     }
 
 

@@ -1092,7 +1092,13 @@ class TestDriversMixin:
             if phase_round is not None and phase_key in result_attrs:
                 setattr(self, result_attrs[phase_key], None)
             console.print(f"[cyan]Phase: {phase_label}[/cyan]")
-            phase_results = getattr(self, method_name)(benchmark, connection, phase_config)
+            self._plan_capture_run = phase_round if official_plan else None
+            try:
+                phase_results = getattr(self, method_name)(benchmark, connection, phase_config)
+            finally:
+                self._plan_capture_run = None
+            if official_plan and phase_key == "power" and getattr(self, "_plan_capture_phase_active", False):
+                self._plan_capture_checkpoint(connection)
             all_results.extend(phase_results)
             if phase_key == "maintenance" and any(
                 result.get("test_type") == "maintenance" and result.get("query_id") != "maintenance_not_supported"
