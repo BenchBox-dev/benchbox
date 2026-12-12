@@ -23,6 +23,15 @@
       "session": "cd40a78bf71940c1b904f4261ede50a0",
       "source": "Owner choice dialog 2026-12-12",
       "text": "align_rows"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-12T16:59:30Z",
+      "session": "cd40a78bf71940c1b904f4261ede50a0",
+      "source": "2026-12-12 owner choice dialog: locked",
+      "text": "Recover stalled cloud preflights one at a time via normal lock-taking local make pr-preflight while the Mac is too busy for timing. SSB has priority when quiet. No admission, measurement, review or CI exceptions."
     }
   ],
   "description": "#5028 runs 48925948125 and 48925945565: all nine legacy SF1 cases emitted zero Parquet bytes and CPUs differed. Correct measure_datagen_organized.py and workflow, not a temporary branch. Owner 2026-12-12: absolute_when_unavailable: matched legacy generation + conversion + organization on same runner where available. Only documented inability to deliver equivalent output permits absolute 2x budgets alone. Kills, timeouts and missing evidence are not proof. align_rows: default 122,880 rows with applicable byte cap; retain explicit overrides, invalidate incompatible caches, revalidate affected published cells.\nGuardrails: Use a preflighted BenchBox worktree. Merge to develop only with required CI and current hosted review; keep parity, budgets and historical evidence intact. Heavy work only under the lock; no cloud spend.",
@@ -57,6 +66,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "f3b41337627d412bba6abfb29ee6dd6b",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-12T16:59:30Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "4597700248904544836d8717ebbfe058",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
