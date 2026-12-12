@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
+import yaml
+
 from tests.uat.config import load_config
+from tests.uat.orchestrator import shard_config
 from tests.uat.phases.enumerate import Cell, enumerate_cells
 from tests.uat.phases.execute import _reorder_for_topology
 
@@ -15,16 +19,26 @@ def _result_time(value: str) -> float:
     return (timestamp if timestamp.tzinfo else timestamp.replace(tzinfo=UTC)).timestamp()
 
 
+def release_shard(engine: str) -> tuple[Path, tuple[str, ...]]:
+    jobs = yaml.safe_load(Path(".github/workflows/release-v2.yml").read_text(encoding="utf-8"))["jobs"]
+    (match,) = (
+        (job, platforms)
+        for name, job in jobs.items()
+        if name.startswith("uat-stage")
+        for row in job["strategy"]["matrix"]["include"]
+        if engine in (platforms := tuple(row["platforms"].split(",")))
+    )
+    job, platforms = match
+    (config,) = (step["env"]["UAT_CONFIG"] for step in job["steps"] if "UAT_CONFIG" in step.get("env", {}))
+    return Path(config), platforms
+
+
 def _shared_plan(engine: str) -> list[Cell]:
-    if engine == "lakesail":
-        stage, platforms = "02-docker-nonoltp", {"lakesail"}
-    else:
-        stage, platforms = "03-docker-oltp", {"doris", "singlestore"}
-    config = load_config(Path("tests/uat/configs") / f"release-gate-{stage}.yaml")
+    path, platforms = release_shard(engine)
+    config = shard_config(load_config(path), platforms)
     pairs: dict[tuple[str, str], list[Cell]] = {}
     for cell in enumerate_cells(config):
-        if cell.platform in platforms:
-            pairs.setdefault((cell.platform, cell.benchmark), []).append(cell)
+        pairs.setdefault((cell.platform, cell.benchmark), []).append(cell)
     return [cell for group in _reorder_for_topology(pairs).values() for cell in sorted(group, key=lambda c: c.scale)]
 
 
@@ -41,12 +55,15 @@ def verify(root: Path, engine: str) -> str:
     start, die = timestamps[0], timestamps[actions.index("die")]
 
     (ledger,) = logs.glob("uat_*/cells.jsonl")
-    cells = [json.loads(line) for line in ledger.read_text(encoding="utf-8").splitlines()]
+    ledger_bytes = ledger.read_bytes()
+    cells = [json.loads(line) for line in ledger_bytes.splitlines()]
     (joinorder,) = (c for c in cells if (c["platform"], c["benchmark"], c["scale"]) == (engine, "joinorder", 1))
     if joinorder["status"] != "passed" or joinorder["attempt"] != 1 or (root.name == "fresh" and len(cells) != 1):
         raise ValueError("expected a first-attempt JoinOrder pass, alone in the fresh arm")
     finalized = json.loads(ledger.with_suffix(".jsonl.finalized").read_text(encoding="utf-8"))
     summary = json.loads(ledger.with_name("uat_gate_summary.json").read_text(encoding="utf-8"))
+    if hashlib.sha256(ledger_bytes).hexdigest() != summary["artifact_digests"]["cells_jsonl"]:
+        raise ValueError("ledger digest does not match the sweep summary")
     if finalized["row_count"] != len(cells) or summary["verdict"] != "green" or summary["aborted"]:
         raise ValueError("expected a finalized green sweep")
     if root.name == "shared":
@@ -59,6 +76,9 @@ def verify(root: Path, engine: str) -> str:
     result = json.loads(result_path.read_text(encoding="utf-8"))
     begin = _result_time(result["execution"]["timestamp"])
     end = _result_time(result["run"]["timestamp"])
+
+    if end > min(die, timestamps[actions.index("stop")]):
+        raise ValueError("JoinOrder overlapped container teardown")
 
     previous = start
     first = None
@@ -88,6 +108,10 @@ def verify(root: Path, engine: str) -> str:
 
 
 if __name__ == "__main__":
+    if sys.argv[1] == "--shard":
+        path, platforms = release_shard(sys.argv[2])
+        print(path, ",".join(platforms))
+        sys.exit(0)
     root = Path(sys.argv[1])
     image = verify(root, sys.argv[2])
     if root.name == "shared" and image != verify(root.with_name("fresh"), sys.argv[2]):

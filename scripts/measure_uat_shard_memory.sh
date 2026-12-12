@@ -3,15 +3,15 @@ set -euo pipefail
 engine=$1
 arm=$2
 case "$engine" in
-    lakesail) stage=02-docker-nonoltp; platforms=lakesail; service=lakesail-connect ;;
-    doris) stage=03-docker-oltp; platforms=doris,singlestore; service=doris ;;
+    lakesail) service=lakesail-connect ;;
+    doris) service=doris ;;
     *) exit 2 ;;
 esac
 case "$arm" in fresh|shared) ;; *) exit 2 ;; esac
 export BENCHBOX_OUTPUT_DIR="$HOME/Developer/benchmark_runs/$arm"
 logs="$BENCHBOX_OUTPUT_DIR/logs"
 mkdir -p "$logs"
-config="tests/uat/configs/release-gate-$stage.yaml"
+read -r config platforms < <(uv run --no-sync -- python -m scripts.verify_uat_shard_memory --shard "$engine")
 if [[ $arm == fresh ]]; then
     platforms=$engine
     uv run --no-sync -- python - "$config" > "$logs/fresh.yaml" <<'PY'

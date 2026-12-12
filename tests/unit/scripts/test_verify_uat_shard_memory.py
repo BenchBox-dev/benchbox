@@ -1,12 +1,20 @@
 from __future__ import annotations
 
+import hashlib
 import json
 
 import pytest
 
-from scripts.verify_uat_shard_memory import verify
+from scripts.verify_uat_shard_memory import _shared_plan, verify
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
+
+
+def _write_summary(run):
+    digest = hashlib.sha256((run / "cells.jsonl").read_bytes()).hexdigest()
+    (run / "uat_gate_summary.json").write_text(
+        json.dumps({"verdict": "green", "aborted": False, "artifact_digests": {"cells_jsonl": digest}})
+    )
 
 
 @pytest.fixture
@@ -31,7 +39,7 @@ def evidence(tmp_path):
         )
     )
     (run / "cells.jsonl.finalized").write_text('{"row_count":1}')
-    (run / "uat_gate_summary.json").write_text('{"verdict":"green","aborted":false}')
+    _write_summary(run)
     return root
 
 
@@ -64,19 +72,43 @@ def test_measurement_requires_a_sampled_uninterrupted_server(evidence, actions, 
         assert verify(evidence, "doris") == "sha256:image"
 
 
-@pytest.mark.parametrize("tail", [[], [{"benchmark": "ssb", "status": "failed"}], [{"benchmark": "ssb"}]])
-def test_shared_arm_rejects_missing_failed_or_out_of_order_cells(evidence, tail):
+@pytest.mark.parametrize("change", ["none", "missing", "failed", "reordered", "wrong-digest", "early-stop"])
+def test_shared_ledger_must_match_the_complete_release_plan(evidence, change):
     shared = evidence.with_name("shared")
     evidence.rename(shared)
     logs = shared / "logs"
-    (logs / "events.txt").write_text("1 actor start\n2 actor stop\n3 actor die\n4 actor destroy\n")
+    stop = 15 if change == "early-stop" else 21
+    (logs / "events.txt").write_text(
+        f"1000000000 actor start\n{stop}000000000 actor stop\n22000000000 actor die\n23000000000 actor destroy\n"
+    )
+    (logs / "memory.txt").write_text(
+        "epoch container image pid host_available_kib limit_bytes current_bytes peak_bytes oom_kill\n"
+        + "".join(f"{t} actor sha256:image 123 9000000 6442450944 1024 2048 0\n" for t in (2, 10, 19, 21))
+    )
     ledger = logs / "uat_test/cells.jsonl"
-    joinorder = json.loads(ledger.read_text(encoding="utf-8"))
-    cells = [joinorder | {"benchmark": "tpch"}, joinorder, *(joinorder | row for row in tail)]
+    template = json.loads(ledger.read_bytes())
+    cells = [
+        template | {"platform": cell.platform, "benchmark": cell.benchmark, "scale": cell.scale}
+        for cell in _shared_plan("doris")
+    ]
+    if change == "missing":
+        cells.pop()
+    elif change == "failed":
+        cells[-1]["status"] = "failed"
+    elif change == "reordered":
+        cells[-2], cells[-1] = cells[-1], cells[-2]
     ledger.write_text("\n".join(json.dumps(row) for row in cells))
     ledger.with_suffix(".jsonl.finalized").write_text(json.dumps({"row_count": len(cells)}))
-    with pytest.raises(ValueError, match="every planned shard cell"):
-        verify(shared, "doris")
+    _write_summary(ledger.parent)
+    if change == "wrong-digest":
+        with ledger.open("ab") as stream:
+            stream.write(b"\n")
+    if change == "none":
+        assert verify(shared, "doris") == "sha256:image"
+    else:
+        errors = {"wrong-digest": "ledger digest", "early-stop": "overlapped container teardown"}
+        with pytest.raises(ValueError, match=errors.get(change, "every planned shard cell")):
+            verify(shared, "doris")
 
 
 def test_retry_is_not_a_fresh_measurement(evidence):
