@@ -31840,7 +31840,7 @@
     "clickhouse-q5-join-order-25-8-baseline-20261212": {
       "claim": null,
       "needs": [
-        "measurement-uat-cells-fail-on-cell-failure-20261212"
+        "clickhouse-remove-speed-and-stale-overrides-20261211"
       ],
       "priority": "medium",
       "status": "open",

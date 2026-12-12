@@ -1,10 +1,12 @@
 {
   "acceptance": [
-    "Per-arm medians, rounds, peak memory and the run id for 25.8 at its default limit and at limit 10 are recorded under _project/analysis/clickhouse-tuning-evidence-sf1/cells/ and merged",
-    "The decision-gate outcome is recorded on this item and on uat-clickhouse-server-datavault-sf1-timeout-20261211",
-    "A comment with the 25.8 numbers is posted on ClickHouse issue 140281 as Joe Harris with no agent attribution, and its URL is recorded here"
+    "Per-arm medians, rounds, peak memory and run ids for 25.8.33.6 and 26.8.46.6, each with max_threads=8 and unset, are recorded under _project/analysis/clickhouse-tuning-evidence-sf1/cells/ and merged",
+    "Each arm's log shows every round completed; a green job alone is not evidence",
+    "The 25.8 value and existence of query_plan_optimize_join_order_limit are recorded from system.settings",
+    "The decision-gate outcome is recorded here and on uat-clickhouse-server-datavault-sf1-timeout-20261211; any upstream comment was approved by the owner, posted as Joe Harris with no agent attribution, and its URL is recorded here",
+    "The image override input leaves the default pin unchanged (unit test in tests/unit/test_measurement_workflow.py); make pr-preflight passes and the PR merges after hosted review"
   ],
-  "description": "The upstream report https://github.com/ClickHouse/ClickHouse/issues/140281 gives Data Vault SF1 Q5 on 26.8.46.6 only: 88.0 s median at query_plan_optimize_join_order_limit=10 (the default), 5.3 s at 0 and 0.5 s at 16. The earlier figure of about 8.5 s on 25.8 was never re-measured, so it was left out. Acceptance 0 of uat-clickhouse-server-datavault-sf1-timeout-20261211 also asks for a 25.8 versus 26.8 comparison.\n\nMethod: measurement.yml on a GitHub runner (4 vCPU, 12g container), same harness and seed as the clickhouse-defaults cell, ClickHouse 25.8 LTS pinned by digest, Data Vault SF1 Q5 at the 25.8 default limit and at 10, at least 7 timed rounds.\n\nDecision gate: if 25.8 at its default is within 2x of 26.8 at limit 0, comment on the upstream issue with the 25.8 numbers as a regression; otherwise comment only that 25.8 is also slow and record that the 26.8 report stands alone. Either way, record the result on the datavault item.\n\nGuardrails: no timeout, memory limit, budget, floor or UAT cell limit is raised; heavy work only through make heavy-run or GitHub runners (measurement.yml), never with BENCHBOX_SKIP_TEST_LOCK or forced admission; no live-cloud spend without an owner instruction; identity Joe Harris, no agent attribution in commits, PR bodies or upstream comments; stage explicit paths only. Do not change the pinned ClickHouse image.",
+  "description": "The upstream report https://github.com/ClickHouse/ClickHouse/issues/140281 gives Data Vault SF1 Q5 on 26.8.46.6 only: 88.0 s median at query_plan_optimize_join_order_limit=10 (default), single runs of 5.3 s at 0 and 0.5 s at 16, all with session max_threads=8, which the harness set then. The earlier figure of about 8.5 s on 25.8 was never re-measured, so it was left out. Criterion 0 of uat-clickhouse-server-datavault-sf1-timeout-20261211 also asks for a 25.8 versus 26.8 comparison.\n\nMethod: add a measurement.yml input that overrides the ClickHouse image for one dispatch only; the default pin stays unchanged. In one dispatch per version, measure 25.8 (the previous pin, clickhouse/clickhouse-server:25.8@sha256:0152dd511befe6a2c2ef53e930726179669b08116da78500b37c51c96ff5ee77, 25.8.33.6) and the pinned 26.8.46.6 on the same runner shape: Data Vault SF1 Q5, at least 7 timed rounds, once with --platform-option max_threads=8 (to match the upstream report) and once with max_threads unset. Record whether 25.8 has query_plan_optimize_join_order_limit and its default, from system.settings.\n\nDecision gate: a regression if the 26.8 default median is at least 2x the 25.8 default median under the same settings. Then comment upstream with both medians. Otherwise record that 25.8 is also slow and comment only if a maintainer asks. The owner approves the comment text before it is posted. Record the outcome on the datavault item.\n\nGuardrails: no timeout, memory limit, budget, floor or UAT cell limit is raised; heavy work only through make heavy-run or GitHub runners (measurement.yml), never with BENCHBOX_SKIP_TEST_LOCK or forced admission; no live-cloud spend without an owner instruction; identity Joe Harris, no agent attribution in commits, PR bodies or upstream comments; stage explicit paths only. Do not change the default pinned ClickHouse image.",
   "links": [
     "https://github.com/ClickHouse/ClickHouse/issues/140281",
     "_project/analysis/clickhouse-tuning-evidence-sf1/cells/clickhouse-defaults-26.8-gha.md"
@@ -16,6 +18,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "bad408f6e18e4bf87abdb5bf96a48a11",
+      "session_id": "9c36365d9fa546f2a91bfb66030fe451"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
+      "at": "2026-12-12T01:04:39Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3513595e5029f7b8fccdb59fc5133006",
       "session_id": "9c36365d9fa546f2a91bfb66030fe451"
     }
   ]
