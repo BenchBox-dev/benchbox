@@ -3,7 +3,7 @@
     "Record producer SHA, run, attempt, all expected statuses and paths including three clean official TPC-DS SF1 results and both SF1 plan files. Check served-ready bytes, fingerprints and identity before merge. No relaxed cohorts, qualification, privacy or timing.",
     "Require exact-head intake receipt matching artifacts, results-data success then metadata reviewed · data attested by results-data, not read, required checks and reviewed merge. Stop and diagnose real failures at source. Record PR, verdict URL, SHA and merge."
   ],
-  "blocked_reason": "Require verified deployment of BenchBox-dev/benchbox-site/explorer-run-iteration-plan-selection-20261212; then clear this block, retain core needs.",
+  "context": "Site dependency met: benchbox-site #365 merged ce703e1541baee3508fdd7fdc48e6ecbd8a49937, production deploy 48996711529 success; site item done. Legacy selector verified in production. New run data still requires live verification after publication. Retain core gates.",
   "description": "Cross-store gate: confirm deployed benchbox-site/explorer-run-iteration-plan-selection-20261212 first. Supersede #5027 with fix pointer once proven; never edit producer evidence. Dispatch unfiltered seed-corpus.yml once on develop. No stand-ins, slicing, blind polling, fixes by reroll or manual relabeling.",
   "sessions": [
     {
@@ -28,6 +28,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "b00611c59ad5425d96f1ca44d4541f1e",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-12T16:47:22Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4e2c3ea66018441d8dab8a79ca258843",
       "session_id": "1fe9413577f94f89a488f1453341b3cf"
     }
   ]
