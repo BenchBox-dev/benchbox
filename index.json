@@ -32224,7 +32224,7 @@
       "needs": [],
       "priority": "medium",
       "status": "open",
-      "title": "Stop make pr-open in cloud handoff from refusing an existing PR because GraphQL is unavailable"
+      "title": "Find why make pr-open in a cloud handoff refused to update #4999 when GraphQL was unavailable"
     },
     "cloud-handoff-progress-heartbeat-20261208": {
       "claim": null,

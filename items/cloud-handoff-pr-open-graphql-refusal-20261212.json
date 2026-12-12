@@ -1,14 +1,17 @@
 {
   "acceptance": [
-    "A unit test reproduces the refusal with a gh stub whose GraphQL calls fail, for a branch that already has a PR, and passes after the fix",
-    "pr-open on an existing PR with GraphQL unavailable updates the PR and reports the local review as unavailable, with exit 0",
-    "pr-arm still refuses without a hosted review success on the head (existing tests pass unchanged)",
-    "make pr-preflight passes and the PR merges after hosted review"
+    "The cause class (a, b or c) is recorded here with the refusal line and the hosted verdict at that head",
+    "For (b) or (c), a unit test reproduces the refusal with GraphQL unavailable and passes after the fix; for (a), the message names the blocking finding",
+    "With GraphQL unavailable and a hosted blocking finding on the same patch, pr-open still refuses (test)",
+    "pr-arm behaviour is unchanged (existing tests pass); make pr-preflight passes and the PR merges after hosted review"
   ],
-  "description": "In Claude cloud sessions gh GraphQL is unavailable. On 2026-12-11 make cloud-handoff for #4999 at 75c8aa0d1e passed preflight, then pr-open refused (exit 2) because the local review could not read review edit state; the handoff reported failure. Later handoffs for #4999 and #5001 on the same path succeeded with 'pr-open still opened the PR on the update path'. The behaviour is inconsistent and cost one extra handoff.\n\nFix: make the review-history check use the REST API, or treat 'GraphQL unavailable' as 'local review unavailable' on both the open and the update path so the hosted review decides. Do not weaken the hosted review gate.\n\nGuardrails: the hosted benchbox-review stays the merge gate; no change to pr-arm; no agent attribution; tests are pure unit tests.",
+  "description": "In Claude cloud sessions gh GraphQL is unavailable. On 2026-12-11 the cloud handoff for #4999 at 75c8aa0d1e passed preflight, then make pr-open refused ('local review could not read review edit state'), and the handoff reported failure. Later handoffs for #4999 and #5001 succeeded with the local review marked unavailable. The edit-state read lives in Theseus (src/theseus_reviewer/github.py review_edit_states, local.py), not in cloud_handoff.py, and the REST reviews API does not return edit history, so 'use REST' is not a fix. [INFERENCE] The hosted review on #4999 at 75c8aa0d1e was SHIP WITH FIXES with one blocking finding, so the refusal may be the intended guard against opening over a blocking finding.\n\nMethod: recover the exact refusal line from the failed handoff report and classify it. (a) Theseus availability=false because the hosted review held a blocking finding for the same patch: intended; improve only the message so it names the blocking finding. (b) scripts/gh_transient.py explain() treated a permanent GraphQL refusal as a transient lookup failure: fix the classification in BenchBox. (c) Theseus raised EditStateError instead of EditStateUnavailable for the cloud proxy's response: fix in Theseus, release, then bump the BenchBox pin.\n\nGuardrails: never open or update over a hosted blocking finding; the hosted benchbox-review stays the merge gate; no change to pr-arm; tests are pure unit tests; no agent attribution.",
   "links": [
     "scripts/cloud_handoff.py",
-    "make/pr-landing.mk"
+    "scripts/gh_transient.py",
+    "scripts/local_review.py",
+    "make/pr-landing.mk",
+    "https://github.com/joeharris76/theseus"
   ],
   "sessions": [
     {
@@ -17,6 +20,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "09f7adb10a263b594a358f3d011860fb",
+      "session_id": "9c36365d9fa546f2a91bfb66030fe451"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
+      "at": "2026-12-12T01:04:50Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "81d2c6b6899faaabe0d30c27ffc6aa1a",
       "session_id": "9c36365d9fa546f2a91bfb66030fe451"
     }
   ]
