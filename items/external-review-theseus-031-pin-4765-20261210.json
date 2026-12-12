@@ -6,6 +6,7 @@
   ],
   "context": "Owner decision D3 (2026-12-10, choice dialog): \"(Recommended) Reopen #4765 for an independent provenance review of the Theseus 0.3.1 build (live Dec 6-8) by codex or muse (not agy), and confirm #4403 (baseline JSON fixtures replaced 6x) stays closed\". GitHub issue #4765 was reopened on 2026-12-10. Conflict-of-interest guardrail: agy closed #4765 earlier and argued it was superseded, so agy MUST NOT claim or review this item.",
   "description": "## Problem\nGitHub soundness-review-gap issue `#4765` (commit `cab34ac4ba3cf6c2e939cee49d785066a68653d5`, PR `#4735`, `ci: promote Theseus 0.3.1`) was opened with `Reason class: override of a review High finding` (3 reviewer threads resolved with no later commit) covering `.github/theseus-lock.json`, `.github/workflows/review-gate.yml`, and `.github/workflows/review-verdict.yml`. Although later PRs replaced every file that commit touched, the Theseus `0.3.1` build ran live with reviewer secrets from `2026-12-06` through `2026-12-08`. It was prematurely closed `NOT_PLANNED` outside `docs/internal/merge-queue-governance.md:463-471` and has been reopened per owner decision D3 (`2026-12-10`).\n\n## Expected outcome\nAn independent reviewer (`codex` or `muse`, never `agy`) audits PR `#4735`, its 3 resolved High review threads, and the provenance/integrity of the Theseus `0.3.1` build used Dec 6–8, and either produces a clean attested external review comment closing `#4765` per `docs/internal/merge-queue-governance.md:463-471` or reports any provenance/security defect for remediation.\n\n## Decision gates\n- Owner decision D3 (`2026-12-10`): `#4765` must be reviewed by `codex` or `muse` (never `agy`); `#4403` stays closed as confirmed by the owner.\n- If the review finds any provenance mismatch, unverified artifact, or unresolved High defect affecting Dec 6–8 reviews, stop and escalate to the owner immediately rather than closing `#4765`.\n\n## Verification rubric\n- Live audit of PR `#4735` diff, all 3 review threads, and the `theseus 0.3.1` lockfile hash/release artifact provenance recorded on `#4765`.\n- Issue `#4765` closed strictly per `docs/internal/merge-queue-governance.md:463-471` (`External review: codex` or `External review: muse`, line starting `Verified clean`, no severity findings) by a listed attester.\n\n## Guardrails\n- `agy` MUST NOT claim, execute, or attest this review (conflict of interest — `agy` previously closed `#4765`).\n- Read-only review; never close `#4765` manually as `NOT_PLANNED` or bypass `docs/internal/merge-queue-governance.md:463-471`.",
+  "drop_reason": "Owner closed #4765 directly (2026-12-11) instead of an attested external review. Provenance verified: tag v0.3.1 resolves to 5990212e62, the commit pinned by the lock and both workflow callers; the release wheel SHA-256 matches the lock artifact hash; gate and guard checks on 5990212 passed. The overridden High findings concerned a stale provenance statement, not a code defect, and the pin was superseded by 0.3.3 (#4836) on 2026-12-08.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/issues/4765",
     "https://github.com/BenchBox-dev/benchbox/pull/4735",
@@ -20,6 +21,14 @@
       "op": "create",
       "op_id": "20261210000000000000000000000006",
       "session_id": "45f5a047cec04990ba49359736428528"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:6e1f7e5e2aa7177c5260f402",
+      "at": "2026-12-12T03:50:14Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "a2c7f82c35f34c51a0e5a9ea6ea0afa6",
+      "session_id": "ed50b64a0d624e3ba3fd9fc9f68cc646"
     }
   ]
 }

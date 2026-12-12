@@ -42082,7 +42082,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "dropped",
       "title": "Run independent codex/muse provenance review for soundness-gap issue #4765 (Theseus 0.3.1)"
     },
     "external-table-mode-for-spark-based-cloud-platforms-athena-s": {
