@@ -230,6 +230,18 @@ def test_parquet_conversion_preserves_table_selection(cls, table: str, options: 
     assert set(all_results) == set(full.get_schema())
     assert _digest(tmp_path / f"{table}.parquet") == _digest(full_dir / f"{table}.parquet")
 
+    stale = _manifest(tmp_path)
+    other = next(name for name in all_results if name != table)
+    parquet = _manifest(full_dir)["tables"][other]["formats"]["parquet"]
+    parquet[0]["path"] = f"full/{other}.parquet"
+    stale["tables"][other] = {"formats": {"parquet": parquet}}
+    manifest_path = tmp_path / MANIFEST_FILENAME
+    manifest_path.write_text(json.dumps(stale), encoding="utf-8")
+    converted = converter.convert_benchmark_tables(manifest_path, tmp_path, "parquet", subset.get_schema())
+    assert set(converted) == {table}
+    assert set(_manifest(tmp_path)["tables"]) == {table}
+    assert (full_dir / f"{other}.parquet").is_file()
+
 
 def test_top_level_apis_accept_the_backend_choice(tmp_path: Path) -> None:
     for name, cls, scale in (
