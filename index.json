@@ -28861,6 +28861,13 @@
       "status": "open",
       "title": "Verify Athena Spark receipts against submitted requests"
     },
+    "baseline-cloud-cache-evidence-20261212": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Verify cache and job evidence across managed SQL sessions"
+    },
     "baseline-cloud-spark-evidence-20261212": {
       "claim": null,
       "needs": [],

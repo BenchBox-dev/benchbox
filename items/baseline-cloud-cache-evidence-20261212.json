@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Trace request, readback and cache-hit visibility per service. Distinguish local and cloud connections; identify unverified cache controls instead of inferring misses.",
+    "Pin source and engine versions. Compare untuned, explicit and tuned paths with existing offline fixtures or source evidence. Report actual inputs, known defaults, applied ledger, publication visibility and any unknowns with file references.",
+    "If evidence disproves the lead, record why and stop. Otherwise link the smallest corrective task with a same-budget verification plan. Require owner approval per family and a tuning-policy generation decision before changing defaults."
+  ],
+  "description": "Read-only follow-up to cross-platform-harness-defaults-audit-20261212 at 2fc1c0282a. Static leads, not live observations. Paths relative to benchbox/platforms unless qualified. P = performance/resource, C = correctness, B = budget, H = hygiene, ? = unknown. Investigate the title only. No adapter changes, cloud spend, credentials, budget changes or publication of raw configuration.\n\n**Snowpark Connect**, `snowpark_connect.py:171–182,277–323,488–505`: Snowflake-backed SQL execution, not Apache Spark. **H:** sends cache disable via `self._session`, bypassing the wrapped connection supplied to the hook; no Spark optimization pack. File cache readback/receipt on its actual session and correct its mode claim.\n**BigQuery / Athena SQL** — `bigquery.py:141–150,1515–1535,1722–1734`; `athena.py:969–1003`: BigQuery job config sets interactive priority **P**, cache off **H**, Standard SQL/flattening **C**, and optional billed-byte cap **B**; partitioning/clustering require fields. Athena hook is a no-op, detects result reuse in statement metrics rather than proving prevention, and uses Hive external DDL **C**. File job/workgroup readback and cache-hit evidence, not a new optimizer pack.\n**Firebolt / Databend / InfluxDB** — `firebolt.py:668–692,1256–1260,1456–1495`; `databend/adapter.py:89,739–747`; `influxdb/adapter.py:363–375`: Firebolt Cloud cache-off with validation path and Databend best-effort cache-off **H**; no analogous Firebolt local or InfluxDB optimizer pack found. Databend/Firebolt type/constraint DDL adaptations are **C**. File cloud/local cache evidence and runtime/driver identity; no source-backed justification for adding performance settings.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
+      "at": "2026-12-12T14:23:39Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "bac88c87155f3419090c37a83c96e187",
+      "session_id": "9c36365d9fa546f2a91bfb66030fe451"
+    }
+  ]
+}
