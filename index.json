@@ -37210,14 +37210,19 @@
       "title": "Make PyArrow the single Parquet writer, read chunk files in parallel, and remove the DuckDB fallback path"
     },
     "datagen-p1-parquet-corpus-rebaseline": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-13T04:00:05Z",
+        "generation": "1d110fef70914ec28ca8a8cf31c870bb",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d"
+      },
       "needs": [
         "datagen-p3-tpc-default-cutover",
         "bundle-data-generation-hash-missing-from-corpus",
         "data-pr-metadata-only-review-all-producers-20261210"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Re-baseline local published Parquet corpus for 122,880-row-group streaming layout"
     },
     "datagen-p1-parquet-semantic-fixes": {
