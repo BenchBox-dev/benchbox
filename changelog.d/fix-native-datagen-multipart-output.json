@@ -4,7 +4,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "Native TPC-H and TPC-H Skew generation now split delimited tables according to the configured parallelism. Cached data is regenerated when the part count differs for a splittable table. The rows and logical data identity are unchanged. TPC-DS and the TPC-H nation and region tables remain whole.",
+      "text": "Native TPC-H, TPC-H Skew and TPC-DS generation now split supported delimited tables according to the configured parallelism. Cached data is regenerated when the part count differs for a splittable table. The rows and logical data identity are unchanged. Small TPC-DS tables and the TPC-H nation and region tables remain whole.",
       "benchmarks": ["tpch", "tpcds", "tpch_skew"]
     }
   ]

@@ -74,6 +74,8 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
         force_regenerate: bool = False,
         **kwargs,
     ) -> None:
+        if type(parallel) is not int or not 1 <= parallel <= 64:
+            raise ValueError(f"Parallel processes must be an integer between 1 and 64, got {parallel!r}")
         self.scale_factor = scale_factor
         self.output_dir = normalize_output_dir(output_dir) or Path.cwd() / "tpch_skew_data"
 

@@ -235,12 +235,46 @@ def test_tpch_cache_uses_actual_part_counts(
     assert len(calls) == (1 if before_parts == after_parts else 2)
 
 
-def test_tpcds_whole_tables_remain_reusable_with_parallel_parts_requested(tmp_path: Path) -> None:
-    generator = TPCDSDataGenerator(scale_factor=0.01, output_dir=tmp_path, parallel=4)
+@pytest.mark.parametrize(("cached", "requested"), [(1, 4), (4, 1), (4, 4), (1, 1)])
+def test_tpcds_sf1_cache_checks_inventory_but_keeps_smaller_tables_whole(
+    tmp_path: Path, cached: int, requested: int
+) -> None:
+    pytest.importorskip("benchbox_datagen")
+    generator = TPCDSDataGenerator(scale_factor=1.0, output_dir=tmp_path, parallel=requested)
     generator.datagen_binding = BoundDatagenBackend("native", None)
-    manifest = {"benchmark": "tpcds", "tables": {"item": {"formats": {"tbl": [{"path": "item.dat"}]}}}}
+    manifest = {
+        "benchmark": "tpcds",
+        "tables": {
+            "inventory": {"formats": {"tbl": [{"path": f"inventory.dat.{index}"} for index in range(cached)]}},
+            "item": {"formats": {"tbl": [{"path": "item.dat"}]}},
+            "store_sales": {"formats": {"tbl": [{"path": "store_sales.dat", "row_count": 2_880_404}]}},
+        },
+    }
 
-    assert generator.manifest_matches_datagen_identity(manifest)
+    assert generator.manifest_matches_datagen_identity(manifest) is (cached == requested)
+
+
+@pytest.mark.parametrize("parallel", [0, 65])
+def test_skew_rejects_invalid_parallel_before_touching_cached_data(tmp_path: Path, parallel: int) -> None:
+    existing = tmp_path / "lineitem.tbl"
+    existing.write_bytes(b"cached\n")
+    with pytest.raises(ValueError, match="between 1 and 64"):
+        TPCHSkewDataGenerator(output_dir=tmp_path, parallel=parallel, force_regenerate=True).generate()
+    assert existing.read_bytes() == b"cached\n"
+
+
+def test_skew_facade_returns_flat_part_paths(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    from benchbox import TPCHSkew
+
+    _fake_library(monkeypatch, [], {"lineitem": 8, "nation": 25})
+    benchmark = TPCHSkew(scale_factor=0.01, output_dir=tmp_path, parallel=2)
+    bind_datagen_backend(benchmark, "native", "0.1.0")
+
+    assert benchmark.generate_data() == [
+        tmp_path / "lineitem.tbl.1",
+        tmp_path / "lineitem.tbl.2",
+        tmp_path / "nation.tbl",
+    ]
 
 
 def _digest(paths: list[Path]) -> str:

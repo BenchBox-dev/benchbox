@@ -83,7 +83,7 @@ class TPCHSkewBenchmark(TPCHBenchmark):
 
         self._name = f"TPC-H Skew Benchmark ({self.skew_preset})"
 
-    def generate_data(self) -> list[Path | list[Path]]:
+    def generate_data(self) -> list[Path]:
         self.log_verbose(f"Generating TPC-H Skew data (preset: {self.skew_preset})")
         self.log_verbose(f"Skew factor: {self.skew_config.skew_factor}")
 
@@ -94,7 +94,7 @@ class TPCHSkewBenchmark(TPCHBenchmark):
             for table_name, file_path in self.tables.items():
                 self.logger.info(f"  - {table_name}: {file_path}")
 
-        return list(self.tables.values())
+        return [path for entry in self.tables.values() for path in (entry if isinstance(entry, list) else (entry,))]
 
     def get_skew_info(self) -> dict[str, Any]:
         return {

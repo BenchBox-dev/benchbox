@@ -277,18 +277,23 @@ class NativeDatagenMixin(DatagenBackendBinding):
         return manifest.get("data_organization") == expected_layout and self._native_parts_match(manifest)
 
     def _native_parts_match(self, manifest: dict[str, Any]) -> bool:
-        if (
-            not self.uses_native_datagen
-            or manifest.get("benchmark") not in {"tpch", "tpch_skew"}
-            or manifest.get("data_organization")
-        ):
+        if not self.uses_native_datagen or manifest.get("data_organization"):
             return True
+        benchmark = manifest.get("benchmark")
+        tables = manifest.get("tables", {})
         parts = self._native_parts()
-        return all(
-            len(get_table_files(manifest, table, "tbl")) == parts
-            for table in manifest.get("tables", {})
-            if table not in {"nation", "region"}
-        )
+        if benchmark in {"tpch", "tpch_skew"}:
+            expected = {table: parts for table in tables if table not in {"nation", "region"}}
+        elif benchmark == "tpcds":
+            scales = load_benchbox_datagen().table_scales(benchmark, self.scale_factor) if parts > 1 else {}
+            expected = {
+                table: parts if scales.get(table, {}).get("source_rows", 0) >= 1_000_000 else 1
+                for table in tables
+                if table != "dbgen_version"
+            }
+        else:
+            return True
+        return all(len(get_table_files(manifest, table, "tbl")) == count for table, count in expected.items())
 
     def _native_layout_metadata(
         self,
