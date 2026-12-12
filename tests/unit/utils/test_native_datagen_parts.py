@@ -303,3 +303,17 @@ def test_tpcds_regeneration_removes_stale_native_part_files(monkeypatch: pytest.
     generator.generate()
 
     assert sorted(path.name for path in tmp_path.glob("item*")) == ["item.dat"]
+
+
+def test_tpch_skew_regeneration_removes_stale_part_files(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    skew_tables = {"lineitem": 8, "nation": 25}
+    _fake_library(monkeypatch, [], skew_tables)
+    stale = [tmp_path / "lineitem.tbl", *(tmp_path / f"lineitem.tbl.{index}" for index in range(1, 5))]
+    for path in stale:
+        path.write_text("stale|\n", encoding="utf-8")
+    generator = TPCHSkewDataGenerator(scale_factor=0.01, output_dir=tmp_path, parallel=2, force_regenerate=True)
+    generator.datagen_binding = BoundDatagenBackend("native", "0.1.0")
+
+    generator.generate()
+
+    assert sorted(path.name for path in tmp_path.glob("lineitem*")) == ["lineitem.tbl.1", "lineitem.tbl.2"]

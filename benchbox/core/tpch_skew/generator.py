@@ -160,6 +160,9 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
 
     def _generate_native(self) -> dict[str, Path | list[Path]]:
         (self.output_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
+        TPCHDataGenerator.prune_table_artifacts(
+            self.output_dir, use_compression=False, expect_sharded=self.parallel > 1, replace_all=True
+        )
         generation = write_native_tables(
             "tpch_skew",
             self.scale_factor,

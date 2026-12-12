@@ -872,20 +872,22 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
         temporary_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
         temporary_path.replace(manifest_path)
 
-    def _prune_stale_table_artifacts(self, target_dir: Path) -> list[Path]:
-        table_files = (
-            "customer",
-            "lineitem",
-            "nation",
-            "orders",
-            "part",
-            "partsupp",
-            "region",
-            "supplier",
-        )
+    @staticmethod
+    def prune_table_artifacts(
+        target_dir: Path, *, use_compression: bool, expect_sharded: bool, replace_all: bool
+    ) -> list[Path]:
         return prune_stale_table_artifacts(
             target_dir=target_dir,
-            table_names=table_files,
+            table_names=(
+                "customer",
+                "lineitem",
+                "nation",
+                "orders",
+                "part",
+                "partsupp",
+                "region",
+                "supplier",
+            ),
             pattern=TableArtifactPattern(
                 single_suffix=".tbl",
                 raw_shard_glob_template="{table}.tbl.*",
@@ -893,6 +895,14 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
                 shard_regex_template=r"^{table}\.tbl\.\d+(?:\.[a-z0-9]+)?$",
             ),
             compression_extensions=COMPRESSION_EXTENSIONS,
+            use_compression=use_compression,
+            expect_sharded=expect_sharded,
+            replace_all=replace_all,
+        )
+
+    def _prune_stale_table_artifacts(self, target_dir: Path) -> list[Path]:
+        return self.prune_table_artifacts(
+            target_dir,
             use_compression=self.should_use_compression(),
             expect_sharded=int(getattr(self, "parallel", 1) or 1) > 1,
             replace_all=self.uses_native_datagen

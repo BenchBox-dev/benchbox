@@ -15,23 +15,20 @@ from benchbox.utils.stale_artifact_pruning import TableArtifactPattern, prune_st
 
 class FileArtifactMixin:
     def _prune_stale_table_artifacts(self, target_dir: Path) -> list[Path]:
-        patterns = [
+        patterns = (
             TableArtifactPattern(
                 single_suffix=".dat",
                 raw_shard_glob_template="{table}_*.dat",
                 compressed_shard_glob_template="{table}_*.dat{ext}",
                 shard_regex_template=r"^{table}_\d+_\d+\.dat(?:\.[a-z0-9]+)?$",
-            )
-        ]
-        if self.uses_native_datagen:
-            patterns.append(
-                TableArtifactPattern(
-                    single_suffix=".dat",
-                    raw_shard_glob_template="{table}.dat.*",
-                    compressed_shard_glob_template="{table}.dat.*{ext}",
-                    shard_regex_template=r"^{table}\.dat\.\d+(?:\.[a-z0-9]+)?$",
-                )
-            )
+            ),
+            TableArtifactPattern(
+                single_suffix=".dat",
+                raw_shard_glob_template="{table}.dat.*",
+                compressed_shard_glob_template="{table}.dat.*{ext}",
+                shard_regex_template=r"^{table}\.dat\.\d+(?:\.[a-z0-9]+)?$",
+            ),
+        )
         return [
             removed
             for pattern in patterns
