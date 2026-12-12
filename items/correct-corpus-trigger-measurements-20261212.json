@@ -13,6 +13,15 @@
       "op": "create",
       "op_id": "c0534b89b7ba423592e47b2c1959e91d",
       "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    },
+    {
+      "actor": "TriggerCorrection",
+      "at": "2026-12-12T15:09:08Z",
+      "client": "omp-coding-agent",
+      "generation": "9ea631130b2e448e8f046b6f814de837",
+      "op": "take",
+      "op_id": "88a6e417200c546c031566d7b6b28fab",
+      "session_id": "2416b09f9b3f4be887f8db3397b786a2"
     }
   ]
 }

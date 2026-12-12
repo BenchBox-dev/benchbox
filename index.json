@@ -35156,10 +35156,15 @@
       "title": "Ingest replacement TPC-H bundles so SF 0.01/0.1/1.0 cohorts return to at least 3 ranked identities"
     },
     "correct-corpus-trigger-measurements-20261212": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-13T15:09:07Z",
+        "generation": "9ea631130b2e448e8f046b6f814de837",
+        "renewals": 0,
+        "worker": "TriggerCorrection"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Correct extraction signal measurements and reconcile archive policy"
     },
     "correct-misstated-p50-in-behind-pr-throughput-decision": {
