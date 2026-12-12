@@ -47394,6 +47394,15 @@
       "status": "done",
       "title": "Measure actual uncompressed sizes at SF=1 for all benchmarks"
     },
+    "measure-corrected-sf1-plans-20261212": {
+      "claim": null,
+      "needs": [
+        "seed-staged-plan-readiness-20261212"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Remeasure all corrected DuckDB SF 1 power plan samples"
+    },
     "measure-first-ci-failure-after-preflight-receipt-20261205": {
       "claim": null,
       "needs": [],

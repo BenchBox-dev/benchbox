@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "Record source, run, event, all paired timings, final bytes, scope, counts, capture errors and verifier result per on-sample. Median added wall <=10%, every file <=2000000 bytes, complete power coverage and no failures.",
+    "On miss fix only demonstrated causes within limits, remeasure affected path and retain all results. If still outside stop publication and escalate with all samples. No proceeding on partial success."
+  ],
+  "description": "Use the existing develop measurement dispatch; no publication. Revalidate both benchmarks with three paired on/off samples on the corrected code. No cherry-picking, new exemptions, live spend or altered benchmarks.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-12T15:06:28Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "aed8ce1449c74e80a4fda2a63802799c",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    }
+  ]
+}
