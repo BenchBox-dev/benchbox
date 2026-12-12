@@ -4,6 +4,7 @@
     "Derived TPC consumers load the result correctly. OBT content identity is not changed solely by source compression. Required CI and hosted review pass; PR merged.",
     "No whole uncompressed dataset may be staged before compression. Prove bounded intermediate disk with a volume/bounded test that fits compressed output but not the complete raw corpus; retain decoded byte parity, codec/level, failure cleanup, mixed-option and consumer checks."
   ],
+  "closing_note": "Merged #4994 (1e12afdc55), pinned benchbox-datagen 0.4.2 (chunk-parallel compression; lock hashes equal PyPI; TPC-DI recorded-source check passed). gzip and zstd delimited output is native for TPC-H, TPC-DS, TPC-derived, SSB and the synthetics; tpcds_obt refuses explicit compression. Owner rule (2026-12-11): native beats same-runner legacy compressed generation, N=3, memory rows unchanged. Medians (Mac / Linux, native vs legacy): TPC-H SF 1 gzip 3.45 vs 34.3 / 8.9 vs 60.7; TPC-DS SF 1 gzip 3.20 vs 32.5 / 8.8 vs 56.2; SSB SF 1 gzip 1.52 vs 58.6 / 3.99 vs 116.5; TPC-H SF 10 gzip 26.3 vs 306.7 / 80.3 vs 567.5; TPC-DS SF 10 gzip 27.4 vs 891.2 / 81.4 vs 375.8; zstd the same pattern. Peak memory within the uncompressed rows (Mac max 1,419 MiB TPC-H SF 10; SSB 394 of 512). Mac SF 10 legacy is single runs at parallel=1.",
   "context": "History (summary; earlier notes are in this item's revisions):\n- Legacy-path compression correctness shipped separately in #4811 (a2c04ceaa6): compressed caches are not reused across codec or level, partial output is cleaned, converted caches are independent of raw compression.\n- Native compression needed a library compressed-text writer that never stages plain output; candidate b92a5a99 (staged plain output) was rejected. Re-serializing Arrow rows is wrong (TPC-H 17 vs 17.00, TPC-DS GMT -5 vs -5.00).\n- Library: compressed-text writer #54 (0.4.1); chunk-parallel compression #59 (0.4.2).\n\nOwner decisions 2026-12-11: \"implement_now_release_041\" (library changes released as 0.4.1); \"fix_042_then_rows_beat_legacy\" (library 0.4.2 with chunk-parallel compression; approved compressed rows require native to beat same-runner legacy compressed generation, N=3 on quiet Mac and hosted Linux; memory rows unchanged).",
   "description": "Resume scoped candidate b92a5a99c5; reuse BenchBox gzip/zstd codecs rather than adding a writer. Decision gate: stop for decoded or derived-data mismatch. No codec timing waiver or cache alias. Use a linked BenchBox worktree and agent-write-preflight. Use the shared heavy-work lock with admission, disk reserve and quiet-host requirements. Never waive CI, hosted review, correctness, or memory policy. Bind evidence to exact heads and released-wheel hashes; no user data removal or unapproved cloud spend.",
   "sessions": [
@@ -167,6 +168,15 @@
       "generation": "8704ba9b9e5f42e2a7fde1ab67d4dad9",
       "op": "take",
       "op_id": "4738b9eedf844f21b236d55edbead9a1",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-12T04:27:31Z",
+      "client": "omp-coding-agent",
+      "generation": "8704ba9b9e5f42e2a7fde1ab67d4dad9",
+      "op": "finish",
+      "op_id": "2bc7c06423d846d9902755968c374216",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
