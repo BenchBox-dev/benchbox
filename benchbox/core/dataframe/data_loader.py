@@ -561,18 +561,15 @@ class DataCache:
                 return False
 
             cache_dir = manifest_path.parent
-            for _table_name, table_info in manifest.tables.items():
-                if "files" in table_info:
-                    for file_name in table_info["files"]:
-                        file_path = cache_dir / file_name
-                        if not file_path.exists():
-                            logger.debug(f"Cache file missing: {file_path}")
-                            return False
-                else:
-                    file_path = cache_dir / table_info["file"]
-                    if not file_path.exists():
-                        logger.debug(f"Cache file missing: {file_path}")
+            seen = set()
+            for table_info in manifest.tables.values():
+                names = table_info["files"] if "files" in table_info else [table_info["file"]]
+                for name in names:
+                    path = cache_dir / name
+                    if name in seen or not path.is_file():
+                        logger.debug("Cache file missing or repeated: %s", path)
                         return False
+                    seen.add(name)
 
             return True
 
@@ -891,22 +888,34 @@ class DataFrameDataLoader:
         return filtered
 
     def _discover_files(self, data_dir: Path) -> dict[str, list[Path]]:
-        from benchbox.utils.datagen_manifest import get_table_files, read_source_manifest
+        from benchbox.utils.datagen_manifest import (
+            checked_table_paths,
+            get_available_formats,
+            get_table_files,
+            read_source_manifest,
+        )
 
         if manifest := read_source_manifest(data_dir):
             files = {}
-            for table in manifest.get("tables", {}):
-                entries = get_table_files(manifest, table, skip_directory_only_formats=True)
-                paths = [data_dir / entry["path"] for entry in entries]
-                if (
-                    not paths
-                    or any(entry.get("is_directory") for entry in entries)
-                    or any(not path.is_file() for path in paths)
-                ):
+            preference = manifest.get("format_preference") or manifest.get("formats") or []
+            for table, data in manifest.get("tables", {}).items():
+                if isinstance(data, list):
+                    entries = data
+                else:
+                    formats = [*preference, *get_available_formats(manifest, table)]
+                    entries = next(
+                        (
+                            selected
+                            for fmt in formats
+                            if fmt in {"tbl", "dat", "csv", "parquet"}
+                            and (selected := get_table_files(manifest, table, fmt))
+                            and not any(entry.get("is_directory") for entry in selected)
+                        ),
+                        [],
+                    )
+                if not entries:
                     raise ValueError(f"Manifest table {table!r} has no complete file-based source")
-                if len({path.resolve() for path in paths}) != len(paths):
-                    raise ValueError(f"Manifest table {table!r} lists duplicate source files")
-                files[table] = paths
+                files[table] = checked_table_paths(data_dir, entries)
             return files
 
         files: dict[str, list[Path]] = {}
@@ -977,6 +986,7 @@ class DataFrameDataLoader:
 
         converted_files: dict[str, Path | list[Path]] = {}
         table_metadata: dict[str, dict[str, Any]] = {}
+        reserved_names: set[str] = set()
 
         for table_name, source_path in source_files.items():
             source_list = source_path if isinstance(source_path, list) else [source_path]
@@ -996,6 +1006,7 @@ class DataFrameDataLoader:
                 null_marker=table_dialect.null_marker,
                 has_header=table_dialect.has_header,
                 file_headers=(table_metadata_hints.get(table_name.lower()) or {}).get(FILE_HEADERS_KEY),
+                reserved_names=reserved_names,
             )
 
             if len(converted_list) == 1:
@@ -1043,10 +1054,13 @@ class DataFrameDataLoader:
         null_marker: str | None = "",
         has_header: bool = False,
         file_headers: Mapping[str, bool] | None = None,
+        reserved_names: set[str] | None = None,
     ) -> tuple[list[Path], list[dict[str, Any]]]:
         converted_list: list[Path] = []
         table_entries: list[dict[str, Any]] = []
 
+        if reserved_names is None:
+            reserved_names = set()
         for source_entry in source_list:
             format_type = detect_data_format(source_entry)
             delimiter = "|" if format_type == "tbl" else (benchmark_delimiter or ",")
@@ -1059,7 +1073,13 @@ class DataFrameDataLoader:
             else:
                 base_name = Path(stripped_name).stem
 
-            target_path = cache_path / f"{base_name}.parquet"
+            name = f"{base_name}.parquet"
+            suffix = 1
+            while name in reserved_names:
+                name = f"{base_name}-{suffix}.parquet"
+                suffix += 1
+            reserved_names.add(name)
+            target_path = cache_path / name
 
             status, row_count = FormatConverter.convert_csv_to_parquet(
                 source_path=source_entry,

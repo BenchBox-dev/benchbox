@@ -22,6 +22,7 @@ from benchbox.utils.datagen_backend import resolve_bound_backend
 from benchbox.utils.datagen_manifest import (
     DataGenerationManifest,
     ManifestTableEntry,
+    checked_table_paths,
     get_table_files,
     read_source_generator,
     read_source_manifest,
@@ -254,16 +255,16 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         manifest = read_source_manifest(self.source_dir)
         entries = get_table_files(manifest, table, "tbl")
         if not entries:
-            parts = self.tpch_generator.parallel
-            if parts == 1:
-                return [self.source_dir / filename]
-            return [self.source_dir / f"{filename}.{index}" for index in range(1, parts + 1)]
+            whole = self.source_dir / filename
+            if whole.is_file():
+                return [whole]
+            raise ValueError(f"No recorded delimited source for native staging table {table!r}")
 
         def part_index(path: Path) -> int:
             suffix = strip_compression_suffix(path).suffix.removeprefix(".")
             return int(suffix) if suffix.isdecimal() else 0
 
-        return sorted((self.source_dir / entry["path"] for entry in entries), key=part_index)
+        return sorted(checked_table_paths(Path(str(self.source_dir)), entries, check_sizes=True), key=part_index)
 
     def _write_staging_file(self, filename: str, file_pattern: str, limit: int = 1_000_000) -> PathLike:
         output_path = self.output_dir / filename

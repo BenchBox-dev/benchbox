@@ -2617,7 +2617,10 @@ def _validate_manifest_if_present(
 
         tables = manifest.get("tables", {}) or {}
         for table_name in tables.keys():
-            for entry in get_table_files(manifest, table_name):
+            entries = get_table_files(manifest, table_name, expected_table_format) or get_table_files(
+                manifest, table_name
+            )
+            for entry in entries:
                 if not _validate_manifest_entry(entry, output_dir, table_name):
                     return False, None, "present"
 

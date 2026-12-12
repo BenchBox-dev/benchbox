@@ -25,6 +25,7 @@ from benchbox.utils.datagen_backend import (
 from benchbox.utils.datagen_manifest import (
     MANIFEST_FILENAME,
     DataGenerationManifest,
+    checked_table_paths,
     compute_entry_size,
     get_table_files,
     require_manifest_files,
@@ -173,12 +174,13 @@ def _table_parts_match(manifest: dict[str, Any], table: str, count: int, output_
         return False
     benchmark = manifest["benchmark"]
     suffix = DELIMITED_EXTENSIONS[benchmark]
-    paths = [Path(entry["path"]) for entry in entries]
+    try:
+        paths = checked_table_paths(output_dir, entries, check_sizes=True)
+    except (ValueError, OSError):
+        return False
     if count == 1:
         name = strip_compression_suffix(paths[0]).name
         return name == f"{table}{suffix}" or (benchmark == "tpcds" and name == f"{table}_1_1.dat")
-    if len({(output_dir / path).resolve() for path in paths}) != count:
-        return False
     names = {strip_compression_suffix(path).name for path in paths}
     if names == {f"{table}{suffix}.{index}" for index in range(1, count + 1)}:
         return True
@@ -315,8 +317,18 @@ class NativeDatagenMixin(DatagenBackendBinding):
             }
         else:
             return True
-        organized = (manifest.get("data_organization") or {}).get("tables", {})
+        layout = manifest.get("data_organization") or {}
+        organized = layout.get("tables", {})
         output_dir = Path(str(self.output_dir))
+        for table in organized:
+            entries = get_table_files(manifest, table, layout["format"])
+            if len(entries) != 1:
+                return False
+            try:
+                checked_table_paths(output_dir, entries, allow_directories=True, check_sizes=True)
+                checked_table_paths(output_dir, get_table_files(manifest, table, "tbl"), check_sizes=True)
+            except (ValueError, OSError):
+                return False
         return all(
             _table_parts_match(manifest, table, count, output_dir)
             for table, count in expected.items()
@@ -409,16 +421,15 @@ class NativeDatagenMixin(DatagenBackendBinding):
     ) -> None:
         if isinstance(output, list):
             output = output[0]
-        if output == file.path:
-            for part in file.parts:
-                manifest.add_entry(
-                    table,
-                    part.path,
-                    row_count=part.rows,
-                    size_bytes=part.size_bytes,
-                    metadata=dict(source_metadata) if source_metadata else None,
-                )
-        else:
+        for part in file.parts:
+            manifest.add_entry(
+                table,
+                part.path,
+                row_count=part.rows,
+                size_bytes=part.size_bytes,
+                metadata=dict(source_metadata) if source_metadata else None,
+            )
+        if output != file.path:
             metadata = None
             if output_format == "parquet":
                 import pyarrow.parquet as pq

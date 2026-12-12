@@ -338,7 +338,7 @@ def test_bounded_readers_take_the_same_prefix_from_whole_and_numbered_parts(tmp_
     for index, row in reversed(list(enumerate(rows, start=1))):
         shard = gen.source_dir / f"orders.tbl.{index}"
         shard.write_bytes(row)
-        entries.append({"path": shard.name})
+        entries.append({"path": shard.name, "size_bytes": len(row)})
     whole.write_bytes(b"stale\n")
     (gen.source_dir / "orders.tbl.sha256").write_text("checksum", encoding="utf-8")
     (gen.source_dir / "_datagen_manifest.json").write_text(
@@ -347,6 +347,41 @@ def test_bounded_readers_take_the_same_prefix_from_whole_and_numbered_parts(tmp_
 
     assert gen._read_tbl_files("orders.tbl*", limit=5) == expected
     assert gen._write_staging_file("orders_stage.tbl", "orders.tbl*", limit=5).read_bytes() == expected_staging
+
+
+def test_native_staging_uses_recorded_raw_files_after_organized_cache_reuse(tmp_path: Path):
+    pytest.importorskip("benchbox_datagen")
+    from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn
+    from benchbox.core.tpch.generator import TPCHDataGenerator
+    from benchbox.utils.datagen_backend import BoundDatagenBackend
+
+    gen = _make_gen(tmp_path)
+    bound = BoundDatagenBackend("native")
+    gen.tpch_generator.datagen_binding = bound
+    layout = DataOrganizationConfig(
+        table_configs={
+            table: [SortColumn(column)]
+            for table, column in {
+                "orders": "o_orderkey",
+                "lineitem": "l_orderkey",
+                "part": "p_partkey",
+                "partsupp": "ps_partkey",
+                "supplier": "s_suppkey",
+                "customer": "c_custkey",
+            }.items()
+        }
+    )
+    source = TPCHDataGenerator(scale_factor=0.01, output_dir=gen.source_dir, parallel=1, data_organization=layout)
+    source.datagen_binding = bound
+    first = source.generate()
+    raw_orders = gen.source_dir / "orders.tbl"
+    before = raw_orders.stat().st_mtime_ns
+
+    source.parallel = 4
+    gen.tpch_generator = source
+    assert source.generate() == first
+    assert raw_orders.stat().st_mtime_ns == before
+    assert gen._ordered_tbl_files("orders.tbl*") == [raw_orders]
 
 
 class TestCheckBulkLoadFilesExist:

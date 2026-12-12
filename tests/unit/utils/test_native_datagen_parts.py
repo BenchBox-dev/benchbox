@@ -158,6 +158,10 @@ def test_partial_skew_cache_returns_the_same_formats_it_validates(tmp_path: Path
 
     assert generator.generate() == expected
 
+    region = manifest["tables"]["region"]["formats"]["parquet"]
+    region.append(region[0])
+    assert not generator.manifest_matches_datagen_identity(manifest)
+
 
 def test_partial_organization_keeps_unorganized_tables_split(tmp_path: Path) -> None:
     from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn
@@ -172,6 +176,10 @@ def test_partial_organization_keeps_unorganized_tables_split(tmp_path: Path) -> 
     manifest = _manifest(tmp_path)
     assert generator.manifest_matches_datagen_identity(manifest)
     generator.parallel = 1
+    assert not generator.manifest_matches_datagen_identity(manifest)
+    generator.parallel = 3
+    manifest["format_preference"] = ["parquet", "tbl"]
+    _paths(paths["lineitem"])[1].unlink()
     assert not generator.manifest_matches_datagen_identity(manifest)
 
 
@@ -415,6 +423,10 @@ def test_tpcds_sf1_cache_checks_inventory_but_keeps_smaller_tables_whole(
         },
     }
 
+    for table in manifest["tables"].values():
+        for entry in table["formats"]["tbl"]:
+            (tmp_path / entry["path"]).write_bytes(b"data\n")
+            entry["size_bytes"] = 5
     assert generator.manifest_matches_datagen_identity(manifest) is (cached == requested)
 
 
@@ -528,6 +540,43 @@ def test_dataframe_discovery_rejects_unreadable_manifest_entries(
 
     with pytest.raises(ValueError, match=error):
         loader.prepare_benchmark_data(SimpleNamespace(name="tpch"), 0.01, tmp_path)
+
+
+def test_dataframe_distinct_shards_with_same_name_keep_distinct_rows(tmp_path: Path) -> None:
+    pq = pytest.importorskip("pyarrow.parquet")
+    from benchbox.core.dataframe.data_loader import DataFrameDataLoader
+
+    entries = []
+    for value in (11, 22):
+        folder = tmp_path / str(value)
+        folder.mkdir()
+        path = folder / "orders.tbl.1"
+        path.write_text(f"{value}|row|\n", encoding="utf-8")
+        entries.append({"path": str(path.relative_to(tmp_path))})
+    manifest = {"tables": {"orders": {"formats": {"tbl": entries}}}}
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    loader = DataFrameDataLoader(cache_dir=cache)
+
+    sources = loader._discover_files(tmp_path)
+    output, _ = loader._convert_table_files("orders", sources["orders"], ["id", "text"], None, None, "|", cache)
+
+    assert [pq.read_table(path)["id"].to_pylist() for path in output] == [[11], [22]]
+
+
+def test_dataframe_manifest_falls_back_from_unsupported_format(tmp_path: Path) -> None:
+    from benchbox.core.dataframe.data_loader import DataFrameDataLoader
+
+    paths = {"vortex": tmp_path / "orders.vortex", "parquet": tmp_path / "orders.parquet"}
+    for path in paths.values():
+        path.touch()
+    manifest = {
+        "format_preference": ["vortex", "parquet"],
+        "tables": {"orders": {"formats": {fmt: [{"path": path.name}] for fmt, path in paths.items()}}},
+    }
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    assert DataFrameDataLoader(cache_dir=tmp_path / "cache")._discover_files(tmp_path) == {"orders": [paths["parquet"]]}
 
 
 def test_dataframe_loader_reads_every_native_part(multi_part_tpch, tmp_path: Path) -> None:

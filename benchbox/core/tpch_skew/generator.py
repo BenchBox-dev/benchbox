@@ -31,7 +31,7 @@ from benchbox.utils.datagen_backend import (
 from benchbox.utils.datagen_manifest import (
     MANIFEST_FILENAME,
     DataGenerationManifest,
-    compute_entry_size,
+    checked_table_paths,
     get_table_files,
     manifest_matches_compression,
     require_manifest_files,
@@ -244,17 +244,17 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
             codec = detect_compression(self._table_filename(""))
             for table in _TPCH_BASE_ROW_COUNTS:
                 fmt = self._cached_table_format(manifest, table)
-                for entry in get_table_files(manifest, table, fmt):
-                    path = self.output_dir / entry["path"]
-                    if fmt in {"delta", "iceberg"} and entry.get("is_directory"):
-                        if not path.is_dir():
-                            return False
-                    elif not path.is_file():
-                        return False
-                    if fmt == "tbl" and detect_compression(path) != codec:
-                        return False
-                    if compute_entry_size(path) != entry.get("size_bytes"):
-                        return False
+                try:
+                    paths = checked_table_paths(
+                        self.output_dir,
+                        get_table_files(manifest, table, fmt),
+                        allow_directories=fmt in {"delta", "iceberg"},
+                        check_sizes=True,
+                    )
+                except (ValueError, OSError):
+                    return False
+                if fmt == "tbl" and any(detect_compression(path) != codec for path in paths):
+                    return False
             return True
         return all((self.output_dir / self._table_filename(table)).exists() for table in _TPCH_BASE_ROW_COUNTS)
 
