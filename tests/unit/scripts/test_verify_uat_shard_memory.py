@@ -4,8 +4,10 @@ import hashlib
 import json
 
 import pytest
+import yaml
 
-from scripts.verify_uat_shard_memory import _shared_plan, verify
+from scripts.verify_uat_shard_memory import _shared_plan, release_shard, verify
+from tests.uat.phases.enumerate import Cell
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -23,9 +25,18 @@ def evidence(tmp_path):
     run = root / "logs/uat_test"
     run.mkdir(parents=True)
     (root / "results").mkdir()
-    (root / "results/cell.json").write_text(
-        json.dumps({"execution": {"timestamp": "1970-01-01T00:00:03"}, "run": {"timestamp": "1970-01-01T00:00:19"}})
+    result = root / "results/cell_1234.json"
+    result.write_text(
+        json.dumps(
+            {
+                "benchmark": {"id": "joinorder", "scale_factor": 1.0},
+                "platform": {"name": "Apache Doris"},
+                "execution": {"timestamp": "1970-01-01T00:00:03"},
+                "run": {"id": "1234", "timestamp": "1970-01-01T00:00:19"},
+            }
+        )
     )
+    (root / "logs/joinorder.sha256").write_text(hashlib.sha256(result.read_bytes()).hexdigest())
     (run / "cells.jsonl").write_text(
         json.dumps(
             {
@@ -34,7 +45,7 @@ def evidence(tmp_path):
                 "scale": 1,
                 "attempt": 1,
                 "status": "passed",
-                "result_path": "cell.json",
+                "result_path": result.name,
             }
         )
     )
@@ -46,20 +57,22 @@ def evidence(tmp_path):
 @pytest.mark.parametrize(
     ("actions", "seconds", "error"),
     [
-        (["start", "die", "stop", "destroy"], [2, 10, 19.1, 21], None),
-        (["start", "stop", "die", "destroy"], [2, 10, 19.1, 21], None),
+        (["start", "kill", "die", "stop", "destroy"], [2, 10, 19.1, 21], None),
+        (["start", "kill", "stop", "die", "destroy"], [2, 10, 19.1, 21], None),
+        (["start", "kill", "kill", "stop", "die", "destroy"], [2, 10, 19.1, 21], None),
+        (["start", "die", "stop", "destroy"], [2, 10, 19.1, 21], "uninterrupted"),
         (["start", "die", "start", "die", "destroy"], [2, 10, 19, 21], "uninterrupted"),
         (["start", "die", "destroy"], [2, 10, 19, 21], "teardown"),
-        (["start", "die", "stop", "destroy"], [2], "do not cover"),
-        (["start", "die", "stop", "destroy"], [3.9, 10, 19, 21], "do not cover"),
-        (["start", "die", "stop", "destroy"], [2, 19, 21], "incomplete cgroup coverage"),
+        (["start", "kill", "die", "stop", "destroy"], [2], "do not cover"),
+        (["start", "kill", "die", "stop", "destroy"], [3.9, 10, 19, 21], "do not cover"),
+        (["start", "kill", "die", "stop", "destroy"], [2, 19, 21], "incomplete cgroup coverage"),
     ],
 )
 def test_measurement_requires_a_sampled_uninterrupted_server(evidence, actions, seconds, error):
     actor = "a" * 64
     logs = evidence / "logs"
     (logs / "events.txt").write_text(
-        "".join(f"{i * 1_000_000_000} {actor} {a}\n" for i, a in zip([1, 22, 23, 24, 25], actions, strict=False))
+        "".join(f"{i * 1_000_000_000} {actor} {a}\n" for i, a in zip([1, 20, 22, 23, 24, 25], actions, strict=False))
     )
     (logs / "memory.txt").write_text(
         "epoch container image pid host_available_kib limit_bytes current_bytes peak_bytes oom_kill\n"
@@ -72,14 +85,37 @@ def test_measurement_requires_a_sampled_uninterrupted_server(evidence, actions, 
         assert verify(evidence, "doris") == "sha256:image"
 
 
+@pytest.fixture
+def release_matrix(tmp_path, monkeypatch):
+    config_path, _ = release_shard("doris")
+    config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+    config.update(benchmarks={"include": ["tpch", "joinorder"]}, scales={"rungs": [0.01]})
+    fixture = tmp_path / "shard.yaml"
+    fixture.write_text(yaml.safe_dump(config))
+    workflow = tmp_path / ".github/workflows/release-v2.yml"
+    workflow.parent.mkdir(parents=True)
+    monkeypatch.chdir(tmp_path)
+
+    def set_platforms(*platforms):
+        job = {
+            "strategy": {"matrix": {"include": [{"platforms": ",".join(platforms)}]}},
+            "steps": [{"env": {"UAT_CONFIG": str(fixture)}}],
+        }
+        workflow.write_text(yaml.safe_dump({"jobs": {"uat-stage3": job}}))
+
+    set_platforms("doris", "singlestore")
+    return set_platforms
+
+
 @pytest.mark.parametrize("change", ["none", "missing", "failed", "reordered", "wrong-digest", "early-stop"])
-def test_shared_ledger_must_match_the_complete_release_plan(evidence, change):
+def test_shared_ledger_must_match_the_complete_release_plan(evidence, release_matrix, change):
     shared = evidence.with_name("shared")
     evidence.rename(shared)
     logs = shared / "logs"
-    stop = 15 if change == "early-stop" else 21
+    signal = 15 if change == "early-stop" else 20
     (logs / "events.txt").write_text(
-        f"1000000000 actor start\n{stop}000000000 actor stop\n22000000000 actor die\n23000000000 actor destroy\n"
+        f"1000000000 actor start\n{signal}000000000 actor kill\n21000000000 actor stop\n"
+        "22000000000 actor die\n23000000000 actor destroy\n"
     )
     (logs / "memory.txt").write_text(
         "epoch container image pid host_available_kib limit_bytes current_bytes peak_bytes oom_kill\n"
@@ -89,7 +125,7 @@ def test_shared_ledger_must_match_the_complete_release_plan(evidence, change):
     template = json.loads(ledger.read_bytes())
     cells = [
         template | {"platform": cell.platform, "benchmark": cell.benchmark, "scale": cell.scale}
-        for cell in _shared_plan("doris")
+        for cell in [Cell("doris", "tpch", 0.01), Cell("doris", "joinorder", 1.0), Cell("singlestore", "tpch", 0.01)]
     ]
     if change == "missing":
         cells.pop()
@@ -111,11 +147,49 @@ def test_shared_ledger_must_match_the_complete_release_plan(evidence, change):
             verify(shared, "doris")
 
 
+def test_release_matrix_order_controls_the_replay(release_matrix):
+    release_matrix("singlestore", "doris")
+    assert _shared_plan("doris") == [
+        Cell("singlestore", "tpch", 0.01),
+        Cell("doris", "tpch", 0.01),
+        Cell("doris", "joinorder", 1.0),
+    ]
+
+
+@pytest.mark.parametrize("field", ["digest", "benchmark", "scale", "platform", "id"])
+def test_rejects_substituted_result(evidence, field):
+    (evidence / "logs/events.txt").write_text(
+        "1000000000 c start\n20000000000 c kill\n21000000000 c stop\n22000000000 c die\n23000000000 c destroy\n"
+    )
+    path = evidence / "results/cell_1234.json"
+    result = json.loads(path.read_bytes())
+    if field == "benchmark":
+        result["benchmark"]["id"] = "tpch"
+    elif field == "scale":
+        result["benchmark"]["scale_factor"] = 0.1
+    elif field == "platform":
+        result["platform"]["name"] = "LakeSail"
+    elif field == "id":
+        result["run"]["id"] = "other"
+    path.write_text(json.dumps(result) + "\n")
+    if field != "digest":
+        (evidence / "logs/joinorder.sha256").write_text(hashlib.sha256(path.read_bytes()).hexdigest())
+    with pytest.raises(ValueError, match="result digest" if field == "digest" else "result identity"):
+        verify(evidence, "doris")
+
+
+def test_unknown_arm_cannot_skip_completeness(evidence):
+    renamed = evidence.rename(evidence.with_name("downloaded-artifact"))
+    with pytest.raises(ValueError, match="fresh or shared"):
+        verify(renamed, "doris")
+
+
 def test_retry_is_not_a_fresh_measurement(evidence):
     ledger = evidence / "logs/uat_test/cells.jsonl"
     ledger.write_text(json.dumps(json.loads(ledger.read_text(encoding="utf-8")) | {"attempt": 2}), encoding="utf-8")
     (evidence / "logs/events.txt").write_text(
-        "1 container start\n2 container die\n3 container stop\n4 container destroy\n", encoding="utf-8"
+        "1 container start\n2 container kill\n3 container die\n4 container stop\n5 container destroy\n",
+        encoding="utf-8",
     )
     with pytest.raises(ValueError, match="first-attempt"):
         verify(evidence, "doris")

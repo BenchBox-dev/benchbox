@@ -102,7 +102,7 @@ jobs:
             ~/Developer/benchmark_runs/fresh/results/*joinorder*.json
           if-no-files-found: error
           retention-days: 90
-      - name: Measure JoinOrder in release shard order
+      - name: Measure release shard order within the 275-minute diagnostic window
         if: ${{ !cancelled() && steps.fresh_upload.outcome == 'success' && (steps.fresh.outcome == 'success' || steps.fresh.outcome == 'failure') }}
         timeout-minutes: 275
         run: bash scripts/measure_uat_shard_memory.sh "${CELL%-uat-memory}" shared

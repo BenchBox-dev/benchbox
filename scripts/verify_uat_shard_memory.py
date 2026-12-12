@@ -43,10 +43,16 @@ def _shared_plan(engine: str) -> list[Cell]:
 
 
 def verify(root: Path, engine: str) -> str:
+    if root.name not in {"fresh", "shared"}:
+        raise ValueError("expected evidence in a fresh or shared directory")
     logs = root / "logs"
     events = [line.split() for line in (logs / "events.txt").read_text(encoding="utf-8").splitlines()]
     actions = [row[2] for row in events]
-    stopped = actions in (["start", "die", "stop", "destroy"], ["start", "stop", "die", "destroy"])
+    stopped = (
+        actions[:2] == ["start", "kill"]
+        and actions[-3:] in (["die", "stop", "destroy"], ["stop", "die", "destroy"])
+        and all(action == "kill" for action in actions[2:-3])
+    )
     if not stopped or len({row[1] for row in events}) != 1:
         raise ValueError("expected one uninterrupted container lifetime ending in Docker stop and teardown")
     timestamps = [int(row[0]) / 1e9 for row in events]
@@ -73,11 +79,21 @@ def verify(root: Path, engine: str) -> str:
         if not any(c["platform"] == engine for c in cells[: cells.index(joinorder)]):
             raise ValueError("no preceding cell on the shared server")
     result_path = root / "results" / Path(joinorder["result_path"]).name
-    result = json.loads(result_path.read_text(encoding="utf-8"))
+    result_bytes = result_path.read_bytes()
+    if hashlib.sha256(result_bytes).hexdigest() != (logs / "joinorder.sha256").read_text(encoding="utf-8").strip():
+        raise ValueError("JoinOrder result digest mismatch")
+    result = json.loads(result_bytes)
+    if (
+        result["benchmark"]["id"] != joinorder["benchmark"]
+        or result["benchmark"]["scale_factor"] != joinorder["scale"]
+        or result["platform"]["name"] != {"doris": "Apache Doris", "lakesail": "LakeSail"}[engine]
+        or not result_path.stem.endswith(f"_{result['run']['id']}")
+    ):
+        raise ValueError("JoinOrder result identity does not match the ledger")
     begin = _result_time(result["execution"]["timestamp"])
     end = _result_time(result["run"]["timestamp"])
 
-    if end > min(die, timestamps[actions.index("stop")]):
+    if end >= timestamps[1]:
         raise ValueError("JoinOrder overlapped container teardown")
 
     previous = start
