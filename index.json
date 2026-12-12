@@ -37400,7 +37400,11 @@
         "datagen-bb-tpcdi-digen-phaseout",
         "datagen-bb-retirement-release-policy",
         "datagen-bb-legacy-only-options-native",
-        "datagen-bb-freeze-query-replay-before-c-retirement"
+        "datagen-bb-freeze-query-replay-before-c-retirement",
+        "native-query-draws-integration",
+        "native-datagen-multipart-output-20261212",
+        "dataframe-loads-native-parquet-decimal-20261212",
+        "duckdb-sf10-tpch-defective-datagen-rerun"
       ],
       "priority": "low",
       "status": "open",
