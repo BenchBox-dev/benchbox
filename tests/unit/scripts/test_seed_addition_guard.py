@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import subprocess
 from pathlib import Path
@@ -351,6 +352,180 @@ def test_main_fails_an_added_bundle_without_a_producer(tmp_path: Path, monkeypat
 
 
 ROOT = Path(__file__).resolve().parents[3]
+
+
+def _comparison(
+    repo: Path,
+    *,
+    producer: str = "manual",
+    extra: dict[str, str] | None = None,
+    tree_edit: dict[str, str] | None = None,
+) -> tuple[dict, dict[str, str], dict[str, str]]:
+    repo, base = _repo(
+        repo,
+        {
+            ".github/review.yml": (ROOT / ".github/review.yml").read_text(encoding="utf-8"),
+            guard.INVENTORY: "{}",
+            "publication/ledger-seed.json": "{}",
+        },
+    )
+    omitted = {
+        BUNDLE + ".json": '{"run":1}',
+        BUNDLE + ".manifest.json": _manifest(producer).rstrip(),
+        BUNDLE + ".plans.json": "[]",
+        guard.INVENTORY: '{"count":1}',
+    }
+    head = _seed(repo, {**omitted, "publication/ledger-seed.json": '{"reviewed":true}', **(extra or {})})
+    tree = _seed(repo, tree_edit) if tree_edit else head
+    merge = _git(
+        repo,
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@example.com",
+        "commit-tree",
+        tree + "^{tree}",
+        "-p",
+        base,
+        "-p",
+        head,
+        "-m",
+        "synthetic",
+    )
+    _git(repo, "switch", "--detach", merge)
+    pr = {
+        "number": 19,
+        "head": {"sha": head, "repo": {"full_name": REPO}},
+        "base": {"sha": base, "repo": {"full_name": REPO}, "ref": "develop"},
+    }
+    ref = "refs/pull/19/merge"
+    env = {
+        "GITHUB_EVENT_NAME": "pull_request",
+        "GITHUB_REPOSITORY": REPO,
+        "GITHUB_JOB": "results-data",
+        "GITHUB_REF": ref,
+        "GITHUB_SHA": merge,
+        "GITHUB_WORKFLOW_REF": f"{REPO}/{guard.CI_WORKFLOW}@{ref}",
+        "GITHUB_WORKFLOW_SHA": merge,
+        "GITHUB_RUN_ID": "27",
+        "GITHUB_RUN_ATTEMPT": "1",
+    }
+    return {"number": 19, "pull_request": pr}, env, omitted
+
+
+@pytest.mark.parametrize("producer", ["ci", "manual"])
+def test_receipt_matches_validated_bytes_and_excludes_reviewed_metadata(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, producer: str
+) -> None:
+    event, env, omitted = _comparison(tmp_path, producer=producer)
+    monkeypatch.chdir(tmp_path)
+    pr = event["pull_request"]
+    event_path, outputs = tmp_path / "event", tmp_path / "outputs"
+    event_path.write_text(json.dumps(event), encoding="utf-8")
+    for key, val in {
+        **env,
+        "GITHUB_EVENT_PATH": str(event_path),
+        "GITHUB_OUTPUT": str(outputs),
+        "RUNNER_TEMP": str(tmp_path),
+    }.items():
+        monkeypatch.setenv(key, val)
+
+    monkeypatch.setenv("GITHUB_JOB", "short-checks")
+    guard.receipt_output("validated-digest")
+    digest = outputs.read_text(encoding="utf-8").strip().removeprefix("digest=")
+    monkeypatch.setenv("GITHUB_JOB", "results-data")
+    monkeypatch.setenv("VALIDATED_DIGEST", digest)
+    guard.receipt_output("comparison-receipt")
+    receipt = (tmp_path / "receipt.json").read_bytes()
+    assert hashlib.sha256(receipt).hexdigest() == digest
+    assert outputs.read_text(encoding="utf-8").splitlines()[-1] == "matched=true"
+    assert json.loads(receipt) == {
+        "schema_version": 1,
+        "repository": REPO,
+        "pr_number": 19,
+        "base_sha": pr["base"]["sha"],
+        "head_sha": pr["head"]["sha"],
+        "merge_sha": env["GITHUB_SHA"],
+        "job": "results-data",
+        "workflow": guard.CI_WORKFLOW,
+        "run_id": 27,
+        "run_attempt": 1,
+        "files": {p: hashlib.sha256(text.encode()).hexdigest() for p, text in omitted.items()},
+    }
+    with pytest.raises(FileExistsError):
+        guard.receipt_output("comparison-receipt")
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "wrong-base",
+        "fork",
+        "wrong-head",
+        "wrong-workflow",
+        "wrong-job",
+        "rerun",
+        "other-workflow-sha",
+        "unrelated",
+        "vendor",
+        "extra",
+        "missing",
+        "substituted",
+    ],
+)
+def test_unqualified_comparison_has_no_receipt(tmp_path: Path, case: str) -> None:
+    extra = {"scripts/unreviewed.py": "pass"} if case == "unrelated" else {}
+    if case == "vendor":
+        extra.update(_added(BUNDLE.replace("duckdb", "vendor") + ".json", "manual"))
+    tree_edit = {
+        "extra": {"unexpected.json": "{}"},
+        "missing": {guard.INVENTORY: "{}"},
+        "substituted": {BUNDLE + ".json": '{"run":2}'},
+    }.get(case)
+    event, env, _ = _comparison(tmp_path, extra=extra, tree_edit=tree_edit)
+    pr = event["pull_request"]
+    if case == "wrong-base":
+        pr["base"]["sha"] = pr["head"]["sha"]
+    if case == "wrong-head":
+        pr["head"]["sha"] = pr["base"]["sha"]
+    if case == "fork":
+        pr["head"]["repo"]["full_name"] = "fork/BenchBox"
+    env.update(
+        {
+            "wrong-workflow": {"GITHUB_WORKFLOW_REF": "another-workflow"},
+            "other-workflow-sha": {"GITHUB_WORKFLOW_SHA": pr["head"]["sha"]},
+            "wrong-job": {"GITHUB_JOB": "short-checks"},
+            "rerun": {"GITHUB_RUN_ATTEMPT": "2"},
+        }.get(case, {})
+    )
+    assert guard.comparison_receipt(tmp_path, event, env, workspace=False) is None
+
+
+def test_changed_validation_bytes_cannot_publish_and_missing_bytes_cannot_attest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    event, env, _ = _comparison(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    event_path = tmp_path / "event"
+    event_path.write_text(json.dumps(event), encoding="utf-8")
+    outputs = tmp_path / "outputs"
+    for key, val in {
+        **env,
+        "GITHUB_EVENT_PATH": str(event_path),
+        "GITHUB_OUTPUT": str(outputs),
+        "RUNNER_TEMP": str(tmp_path),
+    }.items():
+        monkeypatch.setenv(key, val)
+    monkeypatch.setenv("GITHUB_JOB", "short-checks")
+    (tmp_path / guard.INVENTORY).write_text("substituted", encoding="utf-8")
+    guard.receipt_output("validated-digest")
+    monkeypatch.setenv("VALIDATED_DIGEST", outputs.read_text(encoding="utf-8").strip().removeprefix("digest="))
+    monkeypatch.setenv("GITHUB_JOB", "results-data")
+    guard.receipt_output("comparison-receipt")
+    assert not (tmp_path / "receipt.json").exists()
+    assert "matched" not in outputs.read_text(encoding="utf-8")
+    (tmp_path / guard.INVENTORY).unlink()
+    assert guard.comparison_receipt(tmp_path, event, {**env, "GITHUB_JOB": "short-checks"}, workspace=True) is None
 
 
 def test_every_validated_addition_is_attested_by_the_results_data_job_that_runs_the_guard() -> None:

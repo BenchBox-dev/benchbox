@@ -573,6 +573,34 @@ If any of C2 to C10 cannot pass on GitHub-hosted runners, the fallback is the
 same `review` job without posting steps, plus a separate `post` job that holds
 the App key and reads the uploaded artifacts.
 
+### Exact comparison receipt (evidence only)
+
+On the first CI attempt for a qualifying same-repository PR to `develop`,
+`short-checks` hashes the checked-out files after corpus validation. The
+`results-data` job runs the existing producer guard, including seed-intake
+proof for `ci` claims. It checks that the synthetic commit has exactly the
+event base and head as parents, that the PR and tested comparison have the
+same changes, and that their Git blobs reproduce the validator's digest.
+A mixed change, fork, vendor addition, different comparison, or rerun
+does not qualify. A manual submission still needs all structural checks;
+its receipt does not certify that someone reproduced the measurements.
+
+After the aggregate succeeds, the job uploads an immutable Actions artifact
+named `validated-additions-<run_id>-<run_attempt>` containing only
+`receipt.json`. Schema 1 records `repository`, `pr_number`, `base_sha`,
+`head_sha`, `merge_sha`, `workflow`, `job`, `run_id`, `run_attempt`, and
+`files`. The `files` object maps every omitted addition and the changed
+derived inventory to lowercase SHA-256. Reviewed metadata is not omitted.
+
+**Rollout remains disabled.** A consumer must independently verify the
+trusted workflow version, successful producer job and attempt, artifact
+identity, sole archive member, exact file set, bytes and comparison. Reject
+duplicates, missing or extra files, stale identities and ambiguity. The
+receipt describes a past validation; it cannot prevent the base from moving.
+Before enabling a scoped verdict, the owner must provide a protected gate
+that enforces the same immutable comparison at merge. Otherwise keep full
+review. A strict branch rule, green job, merge ref or rerun is not that gate.
+
 ### Review driver
 
 `cli.py drive <phase>` is the one entrypoint that orchestrates a review. Each

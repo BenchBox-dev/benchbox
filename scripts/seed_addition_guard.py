@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -401,5 +403,117 @@ def main(argv: Sequence[str] | None = None) -> int:
     return 1
 
 
+CI_WORKFLOW = ".github/workflows/ci.yml"
+INVENTORY = "results-data/corpus-inventory.json"
+REVIEWED = {"results-data/compliance-classes.json", "publication/ledger-seed.json"}
+
+
+def comparison_receipt(
+    repo: Path, event: Mapping[str, Any], env: Mapping[str, str], *, workspace: bool
+) -> bytes | None:
+    pr = event["pull_request"]
+    number, repository = event["number"], env["GITHUB_REPOSITORY"]
+    base, head, merge = pr["base"]["sha"], pr["head"]["sha"], env["GITHUB_SHA"]
+    ref = f"refs/pull/{number}/merge"
+    if not (
+        type(number) is int
+        and number > 0
+        and pr["number"] == number
+        and env["GITHUB_EVENT_NAME"] == "pull_request"
+        and pr["base"]["ref"] == "develop"
+        and pr["base"]["repo"]["full_name"] == pr["head"]["repo"]["full_name"] == repository == "BenchBox-dev/BenchBox"
+        and env["GITHUB_REF"] == ref
+        and env.get("GITHUB_WORKFLOW_REF") == f"{repository}/{CI_WORKFLOW}@{ref}"
+        and env.get("GITHUB_WORKFLOW_SHA") == merge
+        and env.get("GITHUB_JOB") == ("short-checks" if workspace else "results-data")
+        and env["GITHUB_RUN_ATTEMPT"] == "1"
+        and re.fullmatch(r"[1-9][0-9]*", env["GITHUB_RUN_ID"])
+        and all(re.fullmatch(r"[0-9a-f]{40}", sha) for sha in (base, head, merge))
+    ):
+        return None
+    parents = subprocess.check_output(["git", "show", "-s", "--format=%H %P", "HEAD"], cwd=repo).decode().split()
+    if parents != [merge, base, head]:
+        return None
+    candidate = changes(repo, base, head)
+    if not candidate or changes(repo, base, merge) != candidate:
+        return None
+    policy = yaml.safe_load(subprocess.check_output(["git", "show", f"{base}:.github/review.yml"], cwd=repo))
+    entries = policy.get("evidence", {}).get("validated_additions", [])
+    if len(entries) != 1:
+        return None
+    entry = entries[0]
+    if (
+        entry["name"] != "results-seed-bundles"
+        or set(entry["derived"]) != {INVENTORY}
+        or set(entry["reviewed"]) != REVIEWED
+    ):
+        return None
+    added = set(unread_additions((c.path for c in candidate if c.status == "A"), added_globs(policy, "results-data")))
+    if not any(is_primary_bundle(path) for path in added):
+        return None
+    for c in candidate:
+        if c.new_mode != "100644" or VENDOR_SEGMENT in c.path.split("/") or not re.fullmatch(r"[\w./-]+", c.path):
+            return None
+        if c.path in added:
+            if not c.path.startswith(BUNDLES_PREFIX):
+                return None
+        elif c.path not in REVIEWED | {INVENTORY} or c.status != "M":
+            return None
+
+    files = {}
+    for c in candidate:
+        if c.path in REVIEWED:
+            continue
+        if workspace:
+            path = repo / c.path
+            if path.is_symlink() or not path.is_file():
+                return None
+            with path.open("rb") as stream:
+                files[c.path] = hashlib.file_digest(stream, "sha256").hexdigest()
+        else:
+            with subprocess.Popen(["git", "cat-file", "blob", c.new_blob], cwd=repo, stdout=subprocess.PIPE) as proc:
+                assert proc.stdout is not None
+                files[c.path] = hashlib.file_digest(proc.stdout, "sha256").hexdigest()
+                if proc.wait():
+                    raise ValueError("could not read comparison blob")
+    receipt = {
+        "schema_version": 1,
+        "repository": repository,
+        "pr_number": number,
+        "base_sha": base,
+        "head_sha": head,
+        "merge_sha": merge,
+        "workflow": CI_WORKFLOW,
+        "job": "results-data",
+        "run_id": int(env["GITHUB_RUN_ID"]),
+        "run_attempt": 1,
+        "files": files,
+    }
+    return json.dumps(receipt, sort_keys=True, separators=(",", ":")).encode()
+
+
+def receipt_output(mode: str) -> None:
+    env = os.environ
+    workspace = mode == "validated-digest"
+    event = json.loads(Path(env["GITHUB_EVENT_PATH"]).read_bytes())
+    receipt = comparison_receipt(Path.cwd(), event, env, workspace=workspace)
+    if receipt is None:
+        return
+    digest = hashlib.sha256(receipt).hexdigest()
+    if workspace:
+        output = f"digest={digest}"
+    elif digest == env["VALIDATED_DIGEST"]:
+        with (Path(env["RUNNER_TEMP"]) / "receipt.json").open("xb") as target:
+            target.write(receipt)
+        output = "matched=true"
+    else:
+        return
+    with Path(env["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as outputs:
+        print(output, file=outputs)
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    if sys.argv[1:] in (["validated-digest"], ["comparison-receipt"]):
+        receipt_output(sys.argv[1])
+    else:
+        sys.exit(main())

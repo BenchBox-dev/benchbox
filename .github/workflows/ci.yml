@@ -34,6 +34,7 @@ jobs:
       checks: read
       actions: read
     outputs:
+      validated-digest: ${{ steps.validated-bytes.outputs.digest }}
       comment-policy: ${{ steps.comment-policy.conclusion == 'success' && steps.notice-drift.conclusion == 'success' && 'success' || 'failure' }}
       copy-guard: ${{ steps.copy-guard.conclusion == 'success' && 'success' || 'failure' }}
       spellcheck: ${{ steps.spellcheck.conclusion || 'skipped' }}
@@ -203,6 +204,16 @@ jobs:
             tests/unit/workflows/test_corpus_trust_boundary.py \
             tests/unit/publication \
             tests/unit/explorer
+      - name: Bind the validated corpus bytes to the tested comparison
+        id: validated-bytes
+        if: ${{ success() && steps.results-tests.conclusion == 'success' && github.run_attempt == 1 && github.base_ref == 'develop' && github.event.pull_request.head.repo.full_name == github.repository }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          git diff --quiet "$BASE_SHA" "$GITHUB_SHA" -- .github/workflows/ci.yml || exit 0
+          git show "$BASE_SHA:scripts/seed_addition_guard.py" > "$RUNNER_TEMP/receipt-producer.py"
+          /usr/bin/python3 -I "$RUNNER_TEMP/receipt-producer.py" validated-digest
       - name: Set up Python 3.11 for docs
         id: docs-python
         if: ${{ !cancelled() && steps.uv.conclusion == 'success' && needs.ci-paths.outputs.unit-docs == 'true' }}
@@ -2372,6 +2383,13 @@ jobs:
             exit 1
           fi
 
+      - name: Match validated bytes against the candidate and merge objects
+        id: receipt
+        if: ${{ success() && needs.short-checks.result == 'success' && needs.short-checks.outputs.results-data-check == 'success' && needs.short-checks.outputs.validated-digest != '' && github.run_attempt == 1 }}
+        env:
+          VALIDATED_DIGEST: ${{ needs.short-checks.outputs.validated-digest }}
+        run: /usr/bin/python3 -I "$RUNNER_TEMP/seed_addition_guard.py" comparison-receipt
+
       - name: Aggregate results-data result
         id: aggregate
         env:
@@ -2390,6 +2408,14 @@ jobs:
             fi
             exit "$rc"
           }
+
+      - name: Publish the exact comparison receipt
+        if: ${{ success() && steps.aggregate.outcome == 'success' && steps.receipt.outputs.matched == 'true' }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: validated-additions-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/receipt.json
+          if-no-files-found: error
 
       - name: Cancel superseded run so the aggregate concludes cancelled
         if: always() && cancelled() && steps.aggregate.outputs.superseded == 'true'

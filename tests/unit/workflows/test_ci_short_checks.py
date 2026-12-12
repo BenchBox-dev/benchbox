@@ -68,7 +68,7 @@ def test_each_gate_enforces_exactly_its_own_checks(gate: str) -> None:
 
 def test_every_check_reports_an_output_built_from_all_of_its_steps() -> None:
     outputs = _jobs()[JOB]["outputs"]
-    assert set(outputs) == set(CHECK_STEPS)
+    assert set(outputs) == {*CHECK_STEPS, "validated-digest"}
     for check, step_ids in CHECK_STEPS.items():
         for step_id in step_ids:
             assert f"steps.{step_id}.conclusion" in outputs[check], f"{check} ignores {step_id}"
