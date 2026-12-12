@@ -54,6 +54,7 @@ from benchbox.utils.file_format import (
 logger = logging.getLogger(__name__)
 
 _CSV_TO_PARQUET_STREAM_THRESHOLD = 256 * 1024 * 1024
+PLAIN_STRING_TYPES_SETTING = "datafusion.sql_parser.map_string_types_to_utf8view"
 
 if TYPE_CHECKING:
     from benchbox.core.tuning.interface import TuningColumn
@@ -454,10 +455,12 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         config = config.with_information_schema(True)
 
         config = config.with_batch_size(self.batch_size)
+        config = config.set(PLAIN_STRING_TYPES_SETTING, "false")
 
         config_applied = [
             f"target_partitions={self.target_partitions}",
             f"batch_size={self.batch_size}",
+            f"{PLAIN_STRING_TYPES_SETTING}=false",
             f"parquet_pruning={'enabled' if self.parquet_pushdown else 'disabled'}",
             f"repartition_joins={'enabled' if self.repartition_joins else 'disabled'}",
         ]
