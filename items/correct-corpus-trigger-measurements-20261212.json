@@ -51,6 +51,15 @@
       "op": "update",
       "op_id": "2aadafeef933912e597cdd7bbe4e0f2b",
       "session_id": "2416b09f9b3f4be887f8db3397b786a2"
+    },
+    {
+      "actor": "TriggerCorrection",
+      "at": "2026-12-12T16:51:23Z",
+      "client": "omp-coding-agent",
+      "generation": "9ea631130b2e448e8f046b6f814de837",
+      "op": "release",
+      "op_id": "e1a56e7a9caae90547ad87cd0dd8061d",
+      "session_id": "2416b09f9b3f4be887f8db3397b786a2"
     }
   ]
 }
