@@ -1,0 +1,10 @@
+{
+  "bundle_file": "ssb_sf10_duckdb_sql_20261211_210229_d5268a71.json",
+  "bundle_hash": "d261be06a4dd064a560fb9c1a0683d4ad564e40b804e273ba4c23ca4ac229e6f",
+  "companion_hashes": {},
+  "funding": "unspecified",
+  "manifest_version": "1.0",
+  "producer": "manual",
+  "result_source": "internal",
+  "submitted_by": "maintainer"
+}

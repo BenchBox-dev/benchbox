@@ -1,0 +1,10 @@
+{
+  "bundle_file": "ssb_sf001_datafusion_sql_20261210_111000_420f4686.json",
+  "bundle_hash": "c06ebf546b3e53083f1b0ff60536bf6eaef3e4f9d883fdffffdaa051fa83ad67",
+  "companion_hashes": {},
+  "funding": "unspecified",
+  "manifest_version": "1.0",
+  "producer": "manual",
+  "result_source": "internal",
+  "submitted_by": "maintainer"
+}
