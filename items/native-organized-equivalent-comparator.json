@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Time end-to-end equivalent work including legacy conversion and sort; pairing uses same physical runner, equivalent inputs/seed, settings, codecs, sorted keys, schema, row expectations and separate fresh directories. Validate outside timing.",
+    "Reject empty, missing, wrong-schema/count, unsorted, stale, wrong-backend or unexpected output and killed, partial or mismatched runs. Prove with negative cases and real small native+legacy case. Never call incomparable runs faster.",
+    "Capture every sample, elapsed, peak RSS including workers with documented accounting, bytes, version/digest, host/load, effective layout and failure reason. Correct #5028 claims before merge."
+  ],
+  "description": "#5028 runs 48925948125 and 48925945565: all nine legacy SF1 cases emitted zero Parquet bytes and CPUs differed. Correct measure_datagen_organized.py and workflow, not a temporary branch. Owner 2026-12-12: absolute_when_unavailable: matched legacy generation + conversion + organization on same runner where available. Only documented inability to deliver equivalent output permits absolute 2x budgets alone. Kills, timeouts and missing evidence are not proof. align_rows: default 122,880 rows with applicable byte cap; retain explicit overrides, invalidate incompatible caches, revalidate affected published cells.\nGuardrails: Use a preflighted BenchBox worktree. Merge to develop only with required CI and current hosted review; keep parity, budgets and historical evidence intact. Heavy work only under the lock; no cloud spend.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-12T13:36:02Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "53dd89874c9540f7a845943c3a451682",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    }
+  ]
+}

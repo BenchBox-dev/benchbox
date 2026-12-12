@@ -48140,6 +48140,13 @@
       "status": "open",
       "title": "Write benchbox-datagen delimited output in parts, as the legacy generators did"
     },
+    "native-organized-equivalent-comparator": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Require equivalent organized Parquet before comparing generation times"
+    },
     "native-parity-measure-runner-cost-20261207": {
       "claim": null,
       "needs": [
