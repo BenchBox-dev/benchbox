@@ -135,10 +135,8 @@ def test_registry_scales_are_the_compliance_values():
 
 
 def test_default_runtime_requests_webbed_when_it_is_not_loaded(monkeypatch):
-    from benchbox.platforms import duckdb_tpcdi
-
     requests = []
-    monkeypatch.setattr(duckdb_tpcdi, "install_webbed", requests.append)
+    monkeypatch.setattr(staging, "install_webbed", requests.append)
     with duckdb.connect() as connection:
         staging.prepare_xml_reader(connection, allow_third_party_extensions=True)
         assert requests == [connection]

@@ -21,9 +21,6 @@ class TPCDIHooks:
     def prepare_session(self, connection: Any) -> None:
         return None
 
-    def prepare_xml(self, connection: Any) -> None:
-        raise NotImplementedError(f"{self.platform} prepares no native XML reader")
-
     def writer_session(self, connection: Any) -> Any:
         return connection
 
@@ -64,8 +61,6 @@ class TPCDIRuntime:
 
 
 def default_runtime() -> TPCDIRuntime:
-    from benchbox.platforms.duckdb_tpcdi import DuckDBTPCDIHooks
-
     profile = profile_for(DEFAULT_PLATFORM)
     assert profile is not None
-    return TPCDIRuntime(profile, DuckDBTPCDIHooks(None))
+    return TPCDIRuntime(profile, TPCDIHooks())

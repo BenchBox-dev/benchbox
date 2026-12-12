@@ -15,6 +15,7 @@ from benchbox.core.results.tpcdi_audit import legacy_tpcdi_note
 from benchbox.core.tpcdi import audit, benchmark as benchmark_module, phases, platform_power
 from benchbox.core.tpcdi.audit import AuditOutcome, AuditResult, audit_inventory, audit_test_specs, is_evaluable
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
+from benchbox.core.tpcdi.etl import staging
 from benchbox.core.tpcdi.etl.render import default_profile
 from benchbox.core.tpcdi.etl.staging import ThirdPartyExtensionRequired
 from benchbox.core.tpcdi.phases import POWER_WITHOUT_INITIALIZATION_MESSAGE, PhaseOrderError, PhaseRecord
@@ -327,7 +328,7 @@ def test_power_without_initialization_is_refused_with_the_owner_message(tmp_path
 
 def test_an_initialization_serves_one_power_phase_only(tmp_path, monkeypatch):
     monkeypatch.setattr(phases, "verify_staging", lambda _output_dir: {"scale_factor": 3})
-    monkeypatch.setattr(duckdb_tpcdi, "install_webbed", lambda _connection: None)
+    monkeypatch.setattr(staging, "install_webbed", lambda _connection: None)
     benchmark = TPCDIBenchmark(scale_factor=3, output_dir=tmp_path)
     connection = duckdb.connect()
 
@@ -341,7 +342,7 @@ def test_the_xml_reader_is_ready_before_initialization_starts(tmp_path, monkeypa
     events: list[str] = []
     initialize = benchmark_module.run_initialization
     monkeypatch.setattr(phases, "verify_staging", lambda _output_dir: {"scale_factor": 3})
-    monkeypatch.setattr(duckdb_tpcdi, "install_webbed", lambda _connection: events.append("install"))
+    monkeypatch.setattr(staging, "install_webbed", lambda _connection: events.append("install"))
     monkeypatch.setattr(
         benchmark_module,
         "run_initialization",

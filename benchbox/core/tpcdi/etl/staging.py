@@ -8,11 +8,11 @@ from typing import TYPE_CHECKING, Any
 from benchbox.core.tpcdi import xml_client
 from benchbox.core.tpcdi.etl import apply
 from benchbox.core.tpcdi.etl.ingest_spec import parse_ingest_spec, resolve_paths
-from benchbox.core.tpcdi.etl.render import execute_statements, render_sql, statement_parameters
+from benchbox.core.tpcdi.etl.render import execute_sql, execute_statements, render_sql, statement_parameters
 from benchbox.core.tpcdi.hooks import TPCDIRuntime, default_runtime
-from benchbox.core.tpcdi.platform_profile import TPCDIPlatformProfile
+from benchbox.core.tpcdi.platform_profile import XML_NATIVE, TPCDIPlatformProfile
 from benchbox.utils.clock import elapsed_seconds, mono_time
-from benchbox.utils.duckdb_extensions import THIRD_PARTY_EXTENSION_OPTION
+from benchbox.utils.duckdb_extensions import THIRD_PARTY_EXTENSION_OPTION, install_webbed
 
 if TYPE_CHECKING:
     from benchbox.core.tpcdi.etl.historical import TransformStep
@@ -23,6 +23,7 @@ SOURCE_RELATION_PREFIX = "tpcdi_src_"
 REPLACE_TABLE_FUNCTION = "replace_table_function"
 REPLACE_CTE = "replace_cte"
 XML_FIELDS_CTE = "fields"
+WEBBED_LOADED_SQL = "SELECT count(*) FROM duckdb_extensions() WHERE extension_name = 'webbed' AND loaded"
 
 XML_REFUSAL_MESSAGE = (
     'TPC-DI on DuckDB reads CustomerMgmt.xml with the community extension "webbed". '
@@ -240,7 +241,10 @@ def prepare_xml_reader(
         return
     if not allow_third_party_extensions:
         raise ThirdPartyExtensionRequired(xml_refusal_message())
-    runtime.hooks.prepare_xml(connection)
+    if runtime.profile.strategies["xml"] != XML_NATIVE:
+        raise NotImplementedError(f"{runtime.profile.platform} prepares no native XML reader")
+    if not execute_sql(connection, WEBBED_LOADED_SQL, runtime).fetchone()[0]:
+        install_webbed(connection)
 
 
 def load_batch(

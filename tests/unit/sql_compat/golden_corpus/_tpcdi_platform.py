@@ -9,10 +9,9 @@ from benchbox.core.tpcdi.audit import AUDIT_SQL
 from benchbox.core.tpcdi.etl.historical import HISTORICAL_STEPS
 from benchbox.core.tpcdi.etl.incremental import INCREMENTAL_INGEST_DIR, INCREMENTAL_INGEST_STEPS, INCREMENTAL_STEPS
 from benchbox.core.tpcdi.etl.render import render_sql
-from benchbox.core.tpcdi.etl.staging import INGEST_STEPS, render_step
+from benchbox.core.tpcdi.etl.staging import INGEST_STEPS, WEBBED_LOADED_SQL, render_step
 from benchbox.core.tpcdi.phases import COMPLETION_RECORD_SQL, LATEST_BATCH_SQL
 from benchbox.core.tpcdi.platform_profile import profile_for
-from benchbox.platforms.duckdb_tpcdi import WEBBED_LOADED_SQL
 from benchbox.utils.dialect_utils import split_sql_statements
 
 STEPS = (
