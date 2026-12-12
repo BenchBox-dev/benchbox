@@ -29,9 +29,8 @@ def render_sql(
         profile.dialect,
         source_dialect=SOURCE_DIALECT,
         identify=False,
-        strict=True,
+        strict="raise_unsupported",
         rewrites=[*before, *profile.etl_rewrites, *after],
-        unsupported="raise",
     )
     return split_sql_statements(translated, profile.dialect)
 

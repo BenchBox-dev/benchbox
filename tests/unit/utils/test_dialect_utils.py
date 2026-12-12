@@ -680,20 +680,19 @@ class TestSQLTranslation:
                 target_dialect="postgres",
                 source_dialect="duckdb",
                 identify=False,
-                strict=True,
-                unsupported="raise",
+                strict="raise_unsupported",
             )
 
     def test_unsupported_raise_leaves_translatable_sql_unchanged(self):
         query = "SELECT a + 1 AS b FROM t"
 
         assert translate_sql_query(
-            query, target_dialect="duckdb", source_dialect="duckdb", identify=False, strict=True, unsupported="raise"
+            query, target_dialect="duckdb", source_dialect="duckdb", identify=False, strict="raise_unsupported"
         ) == translate_sql_query(query, target_dialect="duckdb", source_dialect="duckdb", identify=False, strict=True)
 
-    def test_an_unknown_unsupported_mode_is_refused(self):
-        with pytest.raises(ValueError, match="unsupported-construct mode"):
-            translate_sql_query("SELECT 1", target_dialect="duckdb", source_dialect="duckdb", unsupported="warn")
+    def test_an_unknown_strictness_is_refused(self):
+        with pytest.raises(ValueError, match="Unknown SQL translation strictness"):
+            translate_sql_query("SELECT 1", target_dialect="duckdb", source_dialect="duckdb", strict="warn")
 
 
 class TestTranslationScopeMetadata:

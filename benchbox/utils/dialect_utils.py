@@ -11,7 +11,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import asdict, dataclass
 from functools import cache
-from typing import Any, Callable
+from typing import Any, Callable, Literal
 
 _SELECT_TRANSFORMS_MARKER = "_benchbox_select_transforms"
 
@@ -493,17 +493,16 @@ def translate_sql_type(type_sql: str, target_dialect: str, source_dialect: str) 
 
 
 STATEMENT_SEPARATOR = ";\n"
-UNSUPPORTED_RAISE = "raise"
 
 
-def _unsupported_options(unsupported: str | None) -> dict[str, Any]:
-    if unsupported is None:
-        return {}
-    if unsupported != UNSUPPORTED_RAISE:
-        raise ValueError(f"Unknown unsupported-construct mode: {unsupported!r}")
-    from benchbox._vendor.sqlglot.errors import ErrorLevel
-
-    return {"unsupported_level": ErrorLevel.RAISE}
+def _translation_strict_mode(strict: bool | Literal["raise_unsupported"] | None) -> bool:
+    if strict is None:
+        return current_sql_translation_strict_mode()
+    if isinstance(strict, bool):
+        return strict
+    if strict == "raise_unsupported":
+        return True
+    raise ValueError(f"Unknown SQL translation strictness: {strict!r}")
 
 
 def _adapt_expression_for_target(expression, tgt: str, date_columns: Iterable[str] | None):
@@ -556,19 +555,18 @@ def translate_sql_query(
     target_dialect: str,
     source_dialect: str = "netezza",
     identify: bool = True,
-    strict: bool | None = None,
+    strict: bool | Literal["raise_unsupported"] | None = None,
     scope: str | None = None,
     date_columns: Iterable[str] | None = None,
     rewrites: Sequence[tuple[str, dict]] | None = None,
     pretty: bool = False,
     schema_columns: SchemaColumns | None = None,
-    unsupported: str | None = None,
 ) -> str:
 
     logger = logging.getLogger(__name__)
     src = resolve_sql_dialect(source_dialect)
     tgt = resolve_sql_dialect(target_dialect)
-    strict_mode = current_sql_translation_strict_mode() if strict is None else strict
+    strict_mode = _translation_strict_mode(strict)
     fingerprint = _fingerprint_sql(query) if translation_collection_active() else None
     sqlite_version = sqlite_engine_version() if tgt == "sqlite" else None
 
@@ -594,7 +592,11 @@ def translate_sql_query(
         logger.warning("SQLGlot not available, returning original query")
         return query
 
-    generation_options = _unsupported_options(unsupported)
+    generation_options: dict[str, Any] = {}
+    if strict == "raise_unsupported":
+        from benchbox._vendor.sqlglot.errors import ErrorLevel
+
+        generation_options["unsupported_level"] = ErrorLevel.RAISE
     try:
         should_identify = identify and (tgt not in NO_IDENTIFY_DIALECTS)
         translated_statements: list[str] = []
