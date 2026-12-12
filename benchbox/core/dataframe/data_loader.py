@@ -894,11 +894,20 @@ class DataFrameDataLoader:
         from benchbox.utils.datagen_manifest import get_table_files, read_source_manifest
 
         if manifest := read_source_manifest(data_dir):
-            return {
-                table: [data_dir / entry["path"] for entry in entries]
-                for table in manifest.get("tables", {})
-                if (entries := get_table_files(manifest, table, skip_directory_only_formats=True))
-            }
+            files = {}
+            for table in manifest.get("tables", {}):
+                entries = get_table_files(manifest, table, skip_directory_only_formats=True)
+                paths = [data_dir / entry["path"] for entry in entries]
+                if (
+                    not paths
+                    or any(entry.get("is_directory") for entry in entries)
+                    or any(not path.is_file() for path in paths)
+                ):
+                    raise ValueError(f"Manifest table {table!r} has no complete file-based source")
+                if len({path.resolve() for path in paths}) != len(paths):
+                    raise ValueError(f"Manifest table {table!r} lists duplicate source files")
+                files[table] = paths
+            return files
 
         files: dict[str, list[Path]] = {}
 

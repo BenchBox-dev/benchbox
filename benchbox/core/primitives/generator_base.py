@@ -249,11 +249,21 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         if self._bulk_load_source_order() == "legacy":
             return sorted(self.source_dir.glob(file_pattern))
 
+        filename = file_pattern.removesuffix("*")
+        table = Path(filename).stem
+        manifest = read_source_manifest(self.source_dir)
+        entries = get_table_files(manifest, table, "tbl")
+        if not entries:
+            parts = self.tpch_generator.parallel
+            if parts == 1:
+                return [self.source_dir / filename]
+            return [self.source_dir / f"{filename}.{index}" for index in range(1, parts + 1)]
+
         def part_index(path: Path) -> int:
             suffix = strip_compression_suffix(path).suffix.removeprefix(".")
             return int(suffix) if suffix.isdecimal() else 0
 
-        return sorted(self.source_dir.glob(file_pattern), key=part_index)
+        return sorted((self.source_dir / entry["path"] for entry in entries), key=part_index)
 
     def _write_staging_file(self, filename: str, file_pattern: str, limit: int = 1_000_000) -> PathLike:
         output_path = self.output_dir / filename

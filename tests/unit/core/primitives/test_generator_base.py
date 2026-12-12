@@ -334,9 +334,16 @@ def test_bounded_readers_take_the_same_prefix_from_whole_and_numbered_parts(tmp_
 
     expected = gen._read_tbl_files("orders.tbl*", limit=5)
     expected_staging = gen._write_staging_file("orders_stage.tbl", "orders.tbl*", limit=5).read_bytes()
-    whole.unlink()
+    entries = []
     for index, row in reversed(list(enumerate(rows, start=1))):
-        (gen.source_dir / f"orders.tbl.{index}").write_bytes(row)
+        shard = gen.source_dir / f"orders.tbl.{index}"
+        shard.write_bytes(row)
+        entries.append({"path": shard.name})
+    whole.write_bytes(b"stale\n")
+    (gen.source_dir / "orders.tbl.sha256").write_text("checksum", encoding="utf-8")
+    (gen.source_dir / "_datagen_manifest.json").write_text(
+        json.dumps({"tables": {"orders": {"formats": {"tbl": entries}}}}), encoding="utf-8"
+    )
 
     assert gen._read_tbl_files("orders.tbl*", limit=5) == expected
     assert gen._write_staging_file("orders_stage.tbl", "orders.tbl*", limit=5).read_bytes() == expected_staging

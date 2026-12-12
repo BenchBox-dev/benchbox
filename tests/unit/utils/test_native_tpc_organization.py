@@ -30,14 +30,14 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 ROWS = ["2|A|second|", "1|B|first|", "3|B||", "2|A|second|"]
 
 
-def _install_input(monkeypatch, table, extra_table=None, *, rows=ROWS):
+def _install_input(monkeypatch, table, extra_table=None, *, rows=ROWS, extra_rows=("7|", "8|", "7|", "9|")):
     writes = []
 
     def write_tables(benchmark, scale, output_dir, **kwargs):
         writes.append(benchmark)
         inputs = {table: rows}
         if extra_table is not None:
-            inputs[extra_table] = ["7|", "8|", "7|", "9|"]
+            inputs[extra_table] = extra_rows
         stats = []
         for name, table_rows in inputs.items():
             path = output_dir / f"{name}.tbl"
@@ -194,12 +194,13 @@ def test_native_organized_table_format_can_be_read_and_reused(tmp_path, monkeypa
     pytest.importorskip(dependency)
     if output_format == "iceberg":
         pytest.importorskip("sqlalchemy")
-    writes = _install_input(monkeypatch, "region")
+    writes = _install_input(monkeypatch, "region", "nation", extra_rows=("7|A|1|first|",))
     generator = TPCHDataGenerator(
         scale_factor=0.01,
         output_dir=tmp_path,
         data_organization=DataOrganizationConfig(
-            output_format=output_format, table_configs={"region": [SortColumn("r_regionkey")]}
+            output_format=output_format,
+            table_configs={"region": [SortColumn("r_regionkey")], "nation": [SortColumn("n_nationkey")]},
         ),
     )
     generator.datagen_binding = BoundDatagenBackend("native", "0.3.0")
@@ -240,7 +241,7 @@ def test_native_organized_table_format_can_be_read_and_reused(tmp_path, monkeypa
 
 
 def test_ai_alias_rejects_cache_from_a_different_source_layout(tmp_path, monkeypatch):
-    _install_input(monkeypatch, "region")
+    _install_input(monkeypatch, "region", "nation")
     organized = {"table_configs": {"region": [{"name": "r_regionkey", "order": "desc"}]}}
 
     ai = AIPrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path, data_organization=organized)

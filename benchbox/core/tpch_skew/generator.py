@@ -31,12 +31,14 @@ from benchbox.utils.datagen_backend import (
 from benchbox.utils.datagen_manifest import (
     MANIFEST_FILENAME,
     DataGenerationManifest,
+    compute_entry_size,
     get_table_files,
     manifest_matches_compression,
     require_manifest_files,
     resolve_compression_metadata,
 )
 from benchbox.utils.datagen_version import compute_datagen_identity_hash
+from benchbox.utils.file_format import detect_compression
 from benchbox.utils.generation_marker import generation_in_progress, track_generation
 from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
@@ -160,7 +162,23 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
         self.log_verbose("✅ Skewed TPC-H data generation complete")
         return skewed_tables
 
+    def _clear_native_output_collisions(self) -> None:
+        codec_suffix = self.get_compressor().get_file_extension() if self.native_compression() else ""
+        empty_dirs = []
+        for table in _TPCH_BASE_ROW_COUNTS:
+            parts = self.parallel if table not in {"nation", "region"} else 1
+            indexes = (f".{index}" for index in range(1, parts + 1)) if parts > 1 else ("",)
+            for index in indexes:
+                path = self.output_dir / f"{table}.tbl{index}{codec_suffix}"
+                if path.is_dir():
+                    if path.is_symlink() or next(path.iterdir(), None) is not None:
+                        raise IsADirectoryError(f"Cannot generate native TPC-H Skew data over directory {path}")
+                    empty_dirs.append(path)
+        for path in empty_dirs:
+            path.rmdir()
+
     def _generate_native(self) -> dict[str, Path | list[Path]]:
+        self._clear_native_output_collisions()
         (self.output_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
         TPCHDataGenerator.prune_table_artifacts(
             self.output_dir, use_compression=False, expect_sharded=self.parallel > 1, replace_all=True
@@ -223,6 +241,7 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
 
     def _table_files_present(self, manifest: dict[str, Any]) -> bool:
         if self.uses_native_datagen:
+            codec = detect_compression(self._table_filename(""))
             for table in _TPCH_BASE_ROW_COUNTS:
                 fmt = self._cached_table_format(manifest, table)
                 for entry in get_table_files(manifest, table, fmt):
@@ -230,7 +249,11 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
                     if fmt in {"delta", "iceberg"} and entry.get("is_directory"):
                         if not path.is_dir():
                             return False
-                    elif not path.is_file() or path.stat().st_size != entry.get("size_bytes"):
+                    elif not path.is_file():
+                        return False
+                    if fmt == "tbl" and detect_compression(path) != codec:
+                        return False
+                    if compute_entry_size(path) != entry.get("size_bytes"):
                         return False
             return True
         return all((self.output_dir / self._table_filename(table)).exists() for table in _TPCH_BASE_ROW_COUNTS)

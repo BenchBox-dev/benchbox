@@ -299,7 +299,13 @@ class NativeDatagenMixin(DatagenBackendBinding):
         tables = manifest.get("tables", {})
         parts = self._native_parts()
         if benchmark in {"tpch", "tpch_skew"}:
-            expected = {table: 1 if table in {"nation", "region"} else parts for table in tables}
+            dimensions = {"nation", "region"}
+            if (
+                manifest_backend_name(manifest.get("generator_backend")) == NATIVE_BACKEND_NAME
+                and not dimensions <= tables.keys()
+            ):
+                return False
+            expected = {table: 1 if table in dimensions else parts for table in tables}
         elif benchmark == "tpcds":
             scales = load_benchbox_datagen().table_scales(benchmark, self.scale_factor) if parts > 1 else {}
             expected = {

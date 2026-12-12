@@ -222,7 +222,16 @@ def test_tpch_skew_writes_and_reuses_multi_part_tables(monkeypatch: pytest.Monke
 
 @pytest.mark.parametrize(
     "damage",
-    ["missing_table", "missing_file", "duplicate_part", "wrong_index", "directory", "size", "duplicate_nation"],
+    [
+        "missing_table",
+        "missing_file",
+        "duplicate_part",
+        "wrong_index",
+        "directory",
+        "size",
+        "duplicate_nation",
+        "codec",
+    ],
 )
 def test_skew_regenerates_an_incomplete_delimited_cache(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, damage: str
@@ -250,19 +259,60 @@ def test_skew_regenerates_an_incomplete_delimited_cache(
         shard.mkdir()
     elif damage == "size":
         (tmp_path / orders[1]["path"]).write_bytes(b"short\n")
+    elif damage == "codec":
+        shard = tmp_path / orders[1]["path"]
+        shard.rename(shard.with_name(shard.name + ".gz"))
+        orders[1]["path"] += ".gz"
     else:
         wrong = tmp_path / "orders.tbl.3"
         (tmp_path / orders[1]["path"]).rename(wrong)
         orders[1]["path"] = wrong.name
     (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
-    if damage not in {"missing_file", "directory", "size"}:
+    if damage not in {"missing_file", "directory", "size", "codec"}:
         assert not generator.manifest_matches_datagen_identity(manifest)
-    if damage == "directory":
-        assert not generator._check_existing_data()
-        return
     assert generator.generate() == expected
     assert len(calls) == 2
+
+
+def test_skew_refuses_nonempty_output_collision_without_deleting_valid_files(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    calls: list[dict[str, object]] = []
+    _fake_library(monkeypatch, calls, {"orders": 8, "nation": 25})
+    generator = TPCHSkewDataGenerator(scale_factor=0.01, output_dir=tmp_path, parallel=2, force_regenerate=True)
+    generator.datagen_binding = BoundDatagenBackend("native", "0.1.0")
+    generator.generate()
+    before = _manifest(tmp_path)
+    blocked = tmp_path / "orders.tbl.2"
+    blocked.unlink()
+    blocked.mkdir()
+    (blocked / "keep").write_text("user data", encoding="utf-8")
+
+    with pytest.raises(IsADirectoryError, match="orders.tbl.2"):
+        generator.generate()
+
+    assert _manifest(tmp_path) == before
+    assert (tmp_path / "orders.tbl.1").is_file()
+    assert (blocked / "keep").read_text(encoding="utf-8") == "user data"
+
+
+def test_skew_rejects_incomplete_organized_directory(tmp_path: Path) -> None:
+    generator = TPCHSkewDataGenerator(scale_factor=0.01, output_dir=tmp_path)
+    generator.datagen_binding = BoundDatagenBackend("native")
+    directory = tmp_path / "orders.iceberg"
+    directory.mkdir()
+    manifest = {
+        "data_organization": {"format": "iceberg", "tables": {"orders": {}}},
+        "tables": {
+            "orders": {"formats": {"iceberg": [{"path": directory.name, "is_directory": True, "size_bytes": 4}]}},
+        },
+    }
+    artifact = directory / "content"
+    artifact.write_bytes(b"data")
+    assert generator._table_files_present(manifest)
+    artifact.unlink()
+    assert not generator._table_files_present(manifest)
 
 
 def test_skew_does_not_accept_a_surviving_shard_as_a_whole_table(
@@ -283,6 +333,25 @@ def test_skew_does_not_accept_a_surviving_shard_as_a_whole_table(
     assert not generator.manifest_matches_datagen_identity(manifest)
     assert generator.generate()["orders"] == tmp_path / "orders.tbl"
     assert len(calls) == 2
+
+
+@pytest.mark.parametrize("table", ["nation", "region"])
+def test_native_tpch_rejects_cache_that_omits_a_dimension(tmp_path: Path, table: str) -> None:
+    from benchbox import TPCH
+    from benchbox.core.runner.runner import _validate_manifest_if_present
+    from benchbox.core.schemas import BenchmarkConfig
+
+    pytest.importorskip("benchbox_datagen")
+    benchmark = TPCH(scale_factor=0.01, output_dir=tmp_path, parallel=2)
+    bind_datagen_backend(benchmark, "native", None)
+    benchmark.generate_data()
+    config = BenchmarkConfig(name="tpch", display_name="TPC-H", scale_factor=0.01)
+    assert _validate_manifest_if_present(benchmark, config, quiet=True)[0]
+    manifest = _manifest(tmp_path)
+    del manifest["tables"][table]
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    assert not _validate_manifest_if_present(benchmark, config, quiet=True)[0]
 
 
 @pytest.mark.parametrize(("before_parts", "after_parts"), [(1, 4), (4, 1), (4, 3), (4, 4)])
@@ -436,6 +505,29 @@ def test_duckdb_loads_every_native_part(multi_part_tpch) -> None:
 
     assert loaded == expected
     assert {table.lower(): rows for table, rows in table_stats.items()} == expected
+
+
+@pytest.mark.parametrize(("directory_only", "error"), [(False, "duplicate"), (True, "file-based")])
+def test_dataframe_discovery_rejects_unreadable_manifest_entries(
+    tmp_path: Path, directory_only: bool, error: str
+) -> None:
+    from benchbox.core.dataframe.data_loader import DataFrameDataLoader
+
+    shard = tmp_path / "orders.tbl.1"
+    shard.write_text("1|row|\n", encoding="utf-8")
+    directory = tmp_path / "orders.iceberg"
+    directory.mkdir()
+    formats = (
+        {"iceberg": [{"path": directory.name, "is_directory": True}]}
+        if directory_only
+        else {"tbl": [{"path": shard.name}, {"path": str(shard)}]}
+    )
+    manifest = {"tables": {"orders": {"formats": formats}}}
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    loader = DataFrameDataLoader(platform="polars-df", cache_dir=tmp_path / "cache")
+
+    with pytest.raises(ValueError, match=error):
+        loader.prepare_benchmark_data(SimpleNamespace(name="tpch"), 0.01, tmp_path)
 
 
 def test_dataframe_loader_reads_every_native_part(multi_part_tpch, tmp_path: Path) -> None:
