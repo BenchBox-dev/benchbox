@@ -200,7 +200,7 @@ jobs:
           git diff --no-renames --name-only -z --diff-filter=d "$BASE_SHA...$MERGE_SHA" -- 'results-data/bundles/**' | tr '\0' '\n' > "$LIVE_PATHS"
           git diff --no-renames --name-only -z --diff-filter=D "$BASE_SHA...$MERGE_SHA" -- 'results-data/bundles/**' | tr '\0' '\n' > "$DELETED_PATHS"
           uv run -- python -I -c 'import os, runpy, sys; script = os.path.abspath(sys.argv.pop(1)); os.chdir(os.environ["CORPUS_PAYLOAD"]); runpy.run_path(script, run_name="__main__")' \
-            scripts/validate_submission.py --corpus-changed-paths "$LIVE_PATHS"
+            scripts/validate_submission.py --corpus-changed-paths "$LIVE_PATHS" --deleted-corpus-paths "$DELETED_PATHS"
           uv run -- python scripts/validate_submission.py --corpus-changed-paths "$DELETED_PATHS"
 
       - name: Find changed bundles
@@ -215,9 +215,6 @@ jobs:
           EFFECTIVE_MERGE="${MERGE_SHA:-HEAD}"
           BUNDLE_DIFF=$(git diff --no-renames --name-only --diff-filter=ACMRD "$BASE_SHA...$EFFECTIVE_MERGE" -- ':(icase,glob)results-data/bundles/*.json' ':(icase,glob)results-data/bundles/**/*.json')
           LIVE_DIFF=$(git diff --no-renames --name-only --diff-filter=ACMR "$BASE_SHA...$EFFECTIVE_MERGE" -- ':(icase,glob)results-data/bundles/*.json' ':(icase,glob)results-data/bundles/**/*.json')
-          DELETED_DIFF_FILE=$(mktemp)
-          git diff --no-renames --name-only -z --diff-filter=D "$BASE_SHA...$EFFECTIVE_MERGE" -- \
-            ':(icase,glob)results-data/bundles/*.json' ':(icase,glob)results-data/bundles/**/*.json' > "$DELETED_DIFF_FILE"
           CHANGED=$(printf '%s\n' "$LIVE_DIFF" \
             | grep -vi '\.plans\.json$' \
             | grep -vi '\.tuning\.json$' \
@@ -226,41 +223,6 @@ jobs:
             | grep -vi '\.manifest\.json$' \
             | grep -vi '\.override\.json$' \
             | grep -vi 'submission-manifest\.json$' \
-            || true)
-
-          while IFS= read -r -d '' deleted_bundle; do
-              stem="${deleted_bundle:0:${#deleted_bundle}-5}"
-              for suffix in ".manifest.json" ".plans.json" ".tuning.json" ".applied.json" ".override.json"; do
-                companion=$(git ls-tree -rz --name-only "$EFFECTIVE_MERGE" -- results-data/bundles \
-                  | STEM="$stem" SUFFIX="$suffix" awk -v RS='\0' \
-                    'length($0) == length(ENVIRON["STEM"]) + length(ENVIRON["SUFFIX"]) && \
-                     substr($0, 1, length(ENVIRON["STEM"])) == ENVIRON["STEM"] && \
-                     tolower(substr($0, length(ENVIRON["STEM"]) + 1)) == tolower(ENVIRON["SUFFIX"]) { if (!found) { print; found=1 } }')
-                if [ -n "$companion" ]; then
-                  echo "::error file=${companion}::Deleting ${deleted_bundle} also requires deleting its same-stem companion"
-                  exit 1
-                fi
-              done
-
-              deleted_dir="${deleted_bundle%/*}"
-              deleted_name="${deleted_bundle##*/}"
-              expected_manifest_lower=$(printf '%s' "$deleted_dir/submission-manifest.json" | tr 'A-Z' 'a-z')
-              legacy_listing=$(mktemp)
-              git ls-tree -rz --name-only "$EFFECTIVE_MERGE" -- "$deleted_dir" > "$legacy_listing"
-              while IFS= read -r -d '' legacy_manifest; do
-                if [ "$(printf '%s' "$legacy_manifest" | tr 'A-Z' 'a-z')" != "$expected_manifest_lower" ]; then
-                  continue
-                fi
-                legacy_manifest_text=$(git cat-file -p "$EFFECTIVE_MERGE:${legacy_manifest}")
-                referenced_bundle=$(printf '%s' "$legacy_manifest_text" | python3 -c "import json, sys; data = json.load(sys.stdin); print(data.get('bundle_file', '') if isinstance(data, dict) else '')" 2>/dev/null || true)
-                if [ "$referenced_bundle" = "$deleted_name" ]; then
-                  echo "::error file=${legacy_manifest}::Deleting ${deleted_bundle} also requires deleting its referencing legacy manifest"
-                  exit 1
-                fi
-              done < <(grep -zi 'submission-manifest\.json$' "$legacy_listing" || true)
-          done < <(grep -vizE '\.(manifest|plans|tuning|applied|override)\.json$' "$DELETED_DIFF_FILE" \
-            | grep -viz 'corpus-inventory\.json$' \
-            | grep -viz 'submission-manifest\.json$' \
             || true)
 
           CHANGED_MANIFESTS=$(printf '%s\n' "$BUNDLE_DIFF" \

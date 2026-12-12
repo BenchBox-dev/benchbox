@@ -1056,6 +1056,12 @@ SESSION_CONFIG_CAPABILITIES: dict[str, TuningCapability] = {
         "and recorded in the applied-tuning ledger.",
     ),
     "velox": _session("spark_session_config", "Applied the same way as on Spark; spark.gluten.* keys are accepted."),
+    "clickhouse": _session(
+        "clickhouse_session_config",
+        "Each setting in platform_optimizations.clickhouse_settings is applied with SET after the connection is "
+        "configured, and each entry in clickhouse_query_settings is appended to that benchmark query as a SETTINGS "
+        "clause. Both are recorded in the applied-tuning ledger and apply on every ClickHouse deployment mode.",
+    ),
 }
 
 

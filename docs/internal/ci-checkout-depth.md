@@ -33,7 +33,7 @@ Checkouts are classified into four classes based on their actual git requirement
 - **Tree-only (T):** Needs only the checked-out commit tree (`HEAD`). `git show HEAD:...`,
   `git ls-files`, `git check-attr`, and compilation require no commit history. Safe for `fetch-depth: 1`.
 - **Exact-object / Ref (X):** Needs specific commits, trees, or objects from another ref
-  (e.g. comparing against `published-results` tip or reading an exact recorded SHA from a fixture).
+  (e.g. comparing against the `develop` tip or reading an exact recorded SHA from a fixture).
   Safe with a shallow checkout plus a targeted `git fetch --depth=1 origin <ref>`.
 - **Ancestry / Range (A):** Uses `git merge-base`, `git rev-list`, `git log A..B`, `A...B` three-dot diffs,
   or `git merge-base --is-ancestor`. Must retain sufficient commit ancestry or full depth.
@@ -99,7 +99,7 @@ Audit of the test suite identified three test modules with hidden git history de
    - **Behavior:** At module import time, runs `git cat-file -e` on `RECORDED_SOURCE` (from `publication/ledger-seed.json`)
      and fetches nothing. The seed records a `develop` commit that is an ancestor of the checkout, so a full-history
      checkout always has it; in a shallow checkout the recorded-source tests skip, and the guard test fails unless
-     `BENCHBOX_ALLOW_MISSING_PUBLISHED_REF=1`. The module is medium tier, which runs only in full-history jobs.
+     `BENCHBOX_ALLOW_MISSING_DEVELOP_HISTORY=1`. The module is medium tier, which runs only in full-history jobs.
 
 4. **`tests/unit/scripts/publication/test_check_corpus_bijection.py`**
    - **Behavior:** Fast tier; needs only the checked-out tree. The two bijection tests that read `RECORDED_SOURCE`

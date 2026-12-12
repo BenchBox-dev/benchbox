@@ -82,7 +82,7 @@ def test_writer_emits_hash_format_validator_accepts(monkeypatch: pytest.MonkeyPa
     rc, output = _run_validator([bundle_path])
 
     assert rc == 0, (
-        f"Vendored published-results validator rejected develop's bundle. "
+        f"The validator rejected the bundle that benchbox submit wrote. "
         f"This is the same class of release-blocker as the 2026-04-29 dry-run. "
         f"Output:\n{output}"
     )

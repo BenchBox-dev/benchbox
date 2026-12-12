@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "TSBS DevOps `start_time` and requests for some of a benchmark's tables (SSB, H2ODB, Vector Search, CoffeeShop, AMPLab) now generate with benchbox-datagen instead of the bundled Python generators. `start_time` is recorded in the data manifest and identity; a table subset generates only the requested tables, and CoffeeShop `order_lines` no longer also generates its dimension tables.",
+      "benchmarks": [
+        "tsbs_devops",
+        "ssb",
+        "h2odb",
+        "vector_search",
+        "coffeeshop",
+        "amplab"
+      ]
+    }
+  ]
+}

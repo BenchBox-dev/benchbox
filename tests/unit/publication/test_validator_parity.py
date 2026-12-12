@@ -280,7 +280,7 @@ def test_a_bundle_submission_passes_the_parity_corpus_check_with_the_paths_the_w
     tmp_path: Path, monkeypatch
 ) -> None:
     skip_without_posix_shell()
-    repo = tmp_path / "published-results"
+    repo = tmp_path / "corpus-repo"
     (repo / "results-data/corpus").mkdir(parents=True)
     (repo / "results-data/bundles").mkdir(parents=True)
     _git(repo.parent, "init", "-q", str(repo))

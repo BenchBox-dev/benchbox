@@ -753,8 +753,8 @@ def _variant_aware_identity(payload: dict, platform_name: str, bundle: pathlib.P
         from benchbox.core.results.execution_variant import published_variant_id
     except ModuleNotFoundError as exc:
         raise CorpusReadError(
-            "execution-variant identity needs the full benchbox package (not mirrored to published-results); "
-            f"run this gate from develop: {exc}"
+            "execution-variant identity needs the full benchbox package; "
+            f"run this gate from a full develop checkout: {exc}"
         ) from exc
 
     base = _VARIANT_PLATFORM_SUFFIX_RE.sub("", platform_name).strip().lower().replace(" ", "-")

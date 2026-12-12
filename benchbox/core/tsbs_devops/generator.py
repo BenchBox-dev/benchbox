@@ -21,11 +21,7 @@ from benchbox.core.tsbs_devops.schema import (
 from benchbox.utils.arrow_rows import ArrowRowWriter
 from benchbox.utils.cloud_storage import normalize_output_dir
 from benchbox.utils.compression_mixin import CompressionMixin
-from benchbox.utils.datagen_backend import (
-    DatagenBackendError,
-    resolve_bound_backend,
-    tsbs_overrides_unsupported_natively,
-)
+from benchbox.utils.datagen_backend import resolve_bound_backend
 from benchbox.utils.generation_marker import generation_in_progress
 from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
@@ -36,6 +32,7 @@ from benchbox.utils.verbosity import VerbosityMixin, compute_verbosity
 DEFAULT_HOSTS = 100
 DEFAULT_DURATION_DAYS = 2
 DEFAULT_INTERVAL_SECONDS = 10
+DEFAULT_START_TIME = datetime(2024, 1, 1, 0, 0, 0)
 
 
 def default_num_hosts(scale_factor: float) -> int:
@@ -56,6 +53,10 @@ ARCHITECTURES = list(_GENERATOR_SPECS["architectures"])
 TEAMS = list(_GENERATOR_SPECS["teams"])
 SERVICES = list(_GENERATOR_SPECS["services"])
 ENVIRONMENTS = list(_GENERATOR_SPECS["environments"])
+
+
+def _wall_clock_start(value: datetime) -> str:
+    return value.replace(microsecond=0, tzinfo=None).isoformat()
 
 
 class TSBSDevOpsDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionMixin, VerbosityMixin):
@@ -80,12 +81,10 @@ class TSBSDevOpsDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compr
         self.scale_factor = scale_factor
         self.output_dir = normalize_output_dir(output_dir) or Path.cwd() / "tsbs_devops_data"
 
-        self.native_unsupported_options = tsbs_overrides_unsupported_natively({"start_time": start_time})
-
         self.num_hosts = num_hosts or default_num_hosts(scale_factor)
         self.duration_days = duration_days or DEFAULT_DURATION_DAYS
         self.interval_seconds = interval_seconds or DEFAULT_INTERVAL_SECONDS
-        self.start_time = start_time or datetime(2024, 1, 1, 0, 0, 0)
+        self.start_time = start_time or DEFAULT_START_TIME
 
         self.seed = seed
         self.rng = np.random.default_rng(seed)
@@ -161,20 +160,13 @@ class TSBSDevOpsDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compr
         self.log_verbose("TSBS DevOps data generation complete")
         return table_files
 
-    def require_native_compatible_options(self) -> None:
-        if self.native_unsupported_options:
-            raise DatagenBackendError(
-                "--datagen-backend native does not support the TSBS DevOps option(s) "
-                f"{', '.join(self.native_unsupported_options)}; remove them or pass --datagen-backend legacy."
-            )
-        super().require_native_compatible_options()
-
     @property
-    def native_options(self) -> dict[str, int]:
-        options = {
+    def native_options(self) -> dict[str, int | str]:
+        options: dict[str, tuple[int | str, int | str]] = {
             "num_hosts": (self.num_hosts, default_num_hosts(self.scale_factor)),
             "duration_days": (self.duration_days, DEFAULT_DURATION_DAYS),
             "interval_seconds": (self.interval_seconds, DEFAULT_INTERVAL_SECONDS),
+            "start_time": (_wall_clock_start(self.start_time), _wall_clock_start(DEFAULT_START_TIME)),
         }
         return {name: value for name, (value, default) in options.items() if value != default}
 

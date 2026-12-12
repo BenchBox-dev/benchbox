@@ -329,6 +329,12 @@ def test_an_integration_branch_is_not_a_parent() -> None:
         pr_open_rest.verify_parent(ParentGh({}), REPO, "feat/upper", "develop")
 
 
+def test_a_parent_stacked_on_the_retired_published_results_branch_is_refused() -> None:
+    gh = ParentGh({"feat/parent": ("BenchBox-dev", "published-results")})
+    with pytest.raises(pr_open_rest.PrOpenError, match="not an open pull request"):
+        pr_open_rest.verify_parent(gh, REPO, "feat/upper", "feat/parent")
+
+
 def test_a_fourth_level_is_refused_and_a_third_is_accepted() -> None:
     gh = ParentGh(
         {

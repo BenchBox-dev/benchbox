@@ -4,7 +4,8 @@
 > benchbox.dev is built and deployed from `BenchBox-dev/benchbox-site`; see
 > [`adr-site-repo-split.md`](adr/adr-site-repo-split.md). The workflows, scripts, keys and
 > secrets named below no longer exist. The authority rules still apply: acceptance into
-> `published-results` is not publication, and only a deploy receipt proves what is live.
+> `develop`'s `results-data/` is not publication, and only a deploy receipt proves what is live.
+> The `published-results` branch is a read-only historical archive and accepts nothing.
 
 The governing architecture decision is
 [`docs/internal/adr/adr-independent-publication-authorities.md`](adr/adr-independent-publication-authorities.md).
@@ -15,8 +16,8 @@ workflow or modify the A0 freeze.
 
 | Claim | Minimum evidence |
 |---|---|
-| accepted | Bundle and sidecar are validator-clean and reachable from the pinned `published-results` SHA. |
-| desired | One selected immutable candidate artifact is validated against exact `develop` and `published-results` SHAs, policy, builder, target, and parent. |
+| accepted | Bundle and sidecar are validator-clean and present in `results-data/` at the pinned `develop` SHA. |
+| desired | One selected immutable candidate artifact is validated against one exact `develop` SHA (code and `results-data/`), policy, builder, target, and parent. |
 | built | The retained candidate artifact ID, manifest digest, unpacked site-tree digest, and provenance match the candidate contents. |
 | deployed | Provider acknowledgement names the exact artifact, target, and transaction generation. |
 | live | Fresh attested public probes match the candidate and the signed receipt binds those observations to it. |
@@ -26,7 +27,8 @@ workflow or modify the A0 freeze.
 
 Only an attested live receipt proves publication. A merge, green workflow, uploaded
 artifact, provider deployment object, or successful internal health check is supporting
-evidence only.
+evidence only. A `develop` merge of `results-data/` proves acceptance only; it does not
+prove that the result is visible, ranked, or live.
 
 ## Promotion procedure
 
@@ -59,7 +61,7 @@ does not compensate or guess what the provider did.
 A receipt records, at minimum:
 
 - schema version, receipt ID, target, generation, and observation timestamp;
-- publication manifest digest and exact `develop` and `published-results` SHAs;
+- publication manifest digest and the exact `develop` SHA;
 - artifact identity and digests;
 - required route set and per-route status, content digest or semantic assertion, cache
   metadata where relevant, and observation origin;

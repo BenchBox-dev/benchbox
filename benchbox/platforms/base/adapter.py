@@ -341,6 +341,33 @@ class PlatformAdapter(
             qualified = key if key.startswith("spark.") else f"spark.{key}"
             ledger.record_dropped(f"spark_session_config:{qualified}", reason)
 
+    def _drop_unhandled_session_maps(self, tuning_config: Any) -> None:
+        self._drop_unhandled_spark_session_config(tuning_config)
+        self._drop_unhandled_clickhouse_settings(tuning_config)
+
+    handles_clickhouse_settings: bool = False
+
+    def _drop_unhandled_clickhouse_settings(self, tuning_config: Any) -> None:
+        ledger = self._applied_tuning_ledger
+        if self.handles_clickhouse_settings or not self.tuning_enabled or tuning_config is None or ledger is None:
+            return
+        optimizations = tuning_config.platform_optimizations
+        session = getattr(optimizations, "clickhouse_settings", None) or {}
+        per_query = getattr(optimizations, "clickhouse_query_settings", None) or {}
+        intents = [f"clickhouse_settings:{name}" for name in sorted(session)]
+        intents.extend(
+            f"clickhouse_query_settings:{benchmark}.{query_id}.{name}"
+            for benchmark, queries in sorted(per_query.items())
+            for query_id, settings in sorted(queries.items())
+            for name in sorted(settings)
+        )
+        if not intents:
+            return
+        reason = f"{self.platform_name} does not apply ClickHouse settings maps"
+        self.logger.warning(f"Tuned ClickHouse settings not applied: {reason} ({len(intents)} settings)")
+        for intent in intents:
+            ledger.record_dropped(intent, reason)
+
     def capture_effective_session_config(self, connection: Any, snapshot: str) -> None:
         return None
 
@@ -692,7 +719,7 @@ class PlatformAdapter(
 
             benchmark_type = run_config.get("benchmark_type", "olap")
             self.configure_for_benchmark(self._session_recording_connection(connection), benchmark_type)
-            self._drop_unhandled_spark_session_config(effective_tuning_config)
+            self._drop_unhandled_session_maps(effective_tuning_config)
             self.capture_effective_session_config(connection, "after_configuration")
 
             statistics_phase = None

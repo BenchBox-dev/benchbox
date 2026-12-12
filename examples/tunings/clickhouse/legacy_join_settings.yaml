@@ -1,0 +1,29 @@
+primary_keys:
+  enabled: false
+
+foreign_keys:
+  enabled: false
+
+unique_constraints:
+  enabled: false
+
+check_constraints:
+  enabled: false
+
+platform_optimizations:
+  clickhouse_query_settings:
+    datavault:
+      "5":
+        join_algorithm: grace_hash
+        grace_hash_join_initial_buckets: 8
+        query_plan_optimize_join_order_limit: 0
+      "21":
+        join_algorithm: grace_hash
+        grace_hash_join_initial_buckets: 8
+    tpch:
+      "21":
+        join_algorithm: hash
+    tpchavoc:
+      5_v8:
+        join_algorithm: grace_hash
+        grace_hash_join_initial_buckets: 8
