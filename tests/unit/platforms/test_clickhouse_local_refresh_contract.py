@@ -115,6 +115,43 @@ def test_new_stream_connection_opens_a_session_on_the_same_path_and_applies_sett
     assert "mutations_sync = 2" in recorded.statement
 
 
+def test_stream_sessions_keep_user_spill_settings(
+    adapter: ClickHouseLocalAdapter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from benchbox.core.tuning.interface import PlatformOptimizationConfiguration, UnifiedTuningConfiguration
+
+    class FakeClient:
+        def __init__(self, db_path: str | None = None) -> None:
+            self.statements: list[str] = []
+
+        def execute(self, statement: str):
+            self.statements.append(statement)
+            return []
+
+        def close(self) -> None:
+            pass
+
+    config = UnifiedTuningConfiguration()
+    config.platform_optimizations = PlatformOptimizationConfiguration(
+        clickhouse_settings={"max_bytes_before_external_sort": 1024}
+    )
+    adapter.tuning_enabled = True
+    adapter.unified_tuning_configuration = config
+    monkeypatch.setattr("benchbox.platforms.clickhouse_local.ClickHouseLocalClient", FakeClient)
+    monkeypatch.setattr(
+        adapter,
+        "configure_for_benchmark",
+        lambda stream, kind: stream.execute("SET max_bytes_before_external_sort = 1024"),
+    )
+    adapter._applied_tuning_ledger = AppliedTuningLedger()
+
+    stream = adapter.new_stream_connection(SimpleNamespace(db_path="/tmp/run.chdb"), benchmark_type="tpch")
+
+    sort_settings = [statement for statement in stream.statements if "max_bytes_before_external_sort" in statement]
+    assert sort_settings == ["SET max_bytes_before_external_sort = 1024"]
+    assert f"SET max_bytes_before_external_group_by = {3 * 1024**3 // 2}" in stream.statements
+
+
 @requires_chdb
 def test_stream_memory_budget_is_configurable(monkeypatch: pytest.MonkeyPatch) -> None:
     class FakeClient:

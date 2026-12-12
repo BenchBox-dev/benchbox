@@ -51,7 +51,13 @@ def test_spark_stays_out_of_the_known_platform_set():
 
 
 def test_session_config_platforms_match_the_registry():
-    assert set(SESSION_CONFIG_CAPABILITIES) == set(UnifiedTuningConfiguration._SPARK_SESSION_CONFIG_PLATFORMS)
+    spark_platforms = {
+        platform
+        for platform, capability in SESSION_CONFIG_CAPABILITIES.items()
+        if capability.mechanism_id == "spark_session_config"
+    }
+    assert spark_platforms == set(UnifiedTuningConfiguration._SPARK_SESSION_CONFIG_PLATFORMS)
+    assert set(SESSION_CONFIG_CAPABILITIES) - spark_platforms == {"clickhouse"}
     assert {capability.rendered_via for capability in SESSION_CONFIG_CAPABILITIES.values()} == {"session"}
 
 

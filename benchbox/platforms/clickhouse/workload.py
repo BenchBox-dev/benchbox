@@ -22,7 +22,9 @@ from .query_rewrites import SESSION_SETTINGS, rewrite_query_for_clickhouse
 from .statement_settings import (
     record_harness_settings,
     record_harness_statement_settings,
+    record_user_statement_settings,
     required_statement_settings,
+    user_statement_settings,
 )
 from .statements import prepare_clickhouse_statements
 
@@ -743,12 +745,17 @@ class ClickHouseWorkloadMixin:
         start_time = mono_time()
 
         try:
-            record_harness_settings(getattr(self, "_applied_tuning_ledger", None), "every query", SESSION_SETTINGS)
-            additional_settings = required_statement_settings(benchmark_type, query_id, self.deployment_mode)
-            if additional_settings:
-                record_harness_statement_settings(
-                    getattr(self, "_applied_tuning_ledger", None), benchmark_type, query_id, additional_settings
-                )
+            ledger_for_settings = getattr(self, "_applied_tuning_ledger", None)
+            record_harness_settings(ledger_for_settings, "every query", SESSION_SETTINGS)
+            user_settings = user_statement_settings(self.user_tuning_configuration(), benchmark_type, query_id)
+            harness_settings = {
+                name: value
+                for name, value in required_statement_settings(benchmark_type, query_id, self.deployment_mode).items()
+                if name not in user_settings
+            }
+            record_harness_statement_settings(ledger_for_settings, benchmark_type, query_id, harness_settings)
+            record_user_statement_settings(ledger_for_settings, benchmark_type, query_id, user_settings)
+            additional_settings = {**harness_settings, **user_settings}
             transformed_query = rewrite_query_for_clickhouse(query, additional_settings)
             statements = prepare_clickhouse_statements(transformed_query) or [transformed_query]
             ledger = RequestLedger()

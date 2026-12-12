@@ -40,7 +40,7 @@ from benchbox.utils.generation_marker import generation_in_progress, track_gener
 from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
     NativeGeneration,
-    native_source_options,
+    NativeLibraryRequest,
     write_native_tables,
 )
 from benchbox.utils.verbosity import VerbosityMixin, compute_verbosity
@@ -177,7 +177,12 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
                     organization_dir,
                     generation,
                     TPCHDataGenerator._build_schema_registry(),
-                    native_source_options(None),
+                    NativeLibraryRequest(
+                        "tpch_skew",
+                        self.scale_factor,
+                        self.skew_config.native_options(),
+                        self.skew_config.seed,
+                    ),
                 )
         self._write_manifest(paths, native=generation, formats=formats, layout_metadata=layout_metadata)
         return paths
