@@ -1,6 +1,6 @@
 {
   "schema_version": "2.5",
-  "generated_at": "2026-12-12T00:49:07.268793+00:00",
+  "generated_at": "2026-12-12T02:44:29.954096+00:00",
   "bundles": [
     {
       "file": "amplab_sf01_bigquery_sql_20260920_000055_35490af7.json",
@@ -5411,6 +5411,38 @@
       "bundle_sha256": "1740c2fb37a24a6825b47c597ba186aecd14284e3c6006fd880d9a8da852d1f6"
     },
     {
+      "file": "tpcdi/duckdb/sf5/tpcdi_sf5_duckdb_sql_20261210_094202_db3b513d.json",
+      "benchmark": "tpcdi",
+      "benchmark_name": "TPC-DI",
+      "platform": "DuckDB",
+      "comparison_version": "2.0.1",
+      "version_is_release": true,
+      "scale_factor": 5.0,
+      "phase": "power",
+      "timestamp": "2026-12-10T09:42:02.541203",
+      "query_count": 3,
+      "trust_label": "maintainer-run",
+      "producer": "manual",
+      "funding": "unspecified",
+      "bundle_sha256": "6fe2a6f2b18de566eadfb4f914b212afaf79f02473a85644508cf95a504b744b"
+    },
+    {
+      "file": "tpcdi/duckdb/sf5/tpcdi_sf5_duckdb_sql_20261211_233925_61bf6198.json",
+      "benchmark": "tpcdi",
+      "benchmark_name": "TPC-DI",
+      "platform": "DuckDB",
+      "comparison_version": "2.0.1",
+      "version_is_release": true,
+      "scale_factor": 5.0,
+      "phase": "power",
+      "timestamp": "2026-12-11T23:39:25.843152",
+      "query_count": 3,
+      "trust_label": "maintainer-run",
+      "producer": "ci",
+      "funding": "unspecified",
+      "bundle_sha256": "0ce062880b6fe17df402c58e64dbb9c44fff64bb7d4816301184ce03a81432be"
+    },
+    {
       "file": "tpcds_sf01_bigquery_sql_20260920_015238_a9f40f37.json",
       "benchmark": "tpcds",
       "benchmark_name": "TPC-DS",
@@ -10494,7 +10526,7 @@
     ]
   },
   "summary": {
-    "total_bundles": 626,
+    "total_bundles": 628,
     "by_benchmark": {
       "amplab": 25,
       "clickbench": 64,
@@ -10507,7 +10539,7 @@
       "nyctaxi": 21,
       "read_primitives": 26,
       "ssb": 93,
-      "tpcdi": 2,
+      "tpcdi": 4,
       "tpcds": 43,
       "tpcds_obt": 30,
       "tpch": 131,
@@ -10525,7 +10557,7 @@
       "ClickHouse Server": 1,
       "DataFusion": 83,
       "Databricks": 47,
-      "DuckDB": 104,
+      "DuckDB": 106,
       "DuckLake": 1,
       "LakeSail": 6,
       "Pandas": 17,
@@ -10538,18 +10570,19 @@
       "Trino": 2
     },
     "by_trust_label": {
-      "maintainer-run": 626
+      "maintainer-run": 628
     },
     "by_producer": {
-      "manual": 8,
+      "ci": 1,
+      "manual": 9,
       "not_recorded": 618
     },
     "by_funding": {
-      "unspecified": 626
+      "unspecified": 628
     },
     "by_phase": {
       "combined": 6,
-      "power": 617,
+      "power": 619,
       "throughput": 3
     }
   }
