@@ -79,7 +79,7 @@ def test_vector_conversion_writes_fixed_size_float32_embeddings(tmp_path: Path) 
 
 
 @pytest.mark.parametrize(
-    "defect", ["failed", "duplicate", "zero_bytes", "wrong_rows", "missing", "wrong_cpu", "no_affinity"]
+    "defect", ["failed", "duplicate", "zero_bytes", "wrong_rows", "missing", "wrong_cpu", "wrong_parallel"]
 )
 def test_invalid_pairs_never_report_comparative_or_absolute_success(defect: str) -> None:
     samples = [
@@ -89,7 +89,8 @@ def test_invalid_pairs_never_report_comparative_or_absolute_success(defect: str)
             "rows": 2,
             "schema": "key: int64",
             "row_groups": [2],
-            "cpu_affinity": None if defect == "no_affinity" else [0],
+            "cpu_scope": {"available_cpus": 10, "affinity": None},
+            "reported_parallel": None if backend == "native" else 1,
             "table_inventory": ["table"],
             "wall_s": 1 if backend == "native" else 10,
             "peak_rss_mib": 1 if backend == "native" else 10,
@@ -107,8 +108,8 @@ def test_invalid_pairs_never_report_comparative_or_absolute_success(defect: str)
                 "duplicate": {"repetition": 1},
                 "zero_bytes": {"parquet_bytes": 0},
                 "wrong_rows": {"rows": 3},
-                "wrong_cpu": {"cpu_affinity": [1]},
-                "no_affinity": {},
+                "wrong_cpu": {"cpu_scope": {"available_cpus": 4, "affinity": None}},
+                "wrong_parallel": {"reported_parallel": 2},
             }[defect]
         )
     result = harness._compare(samples, 3, (5, 5))

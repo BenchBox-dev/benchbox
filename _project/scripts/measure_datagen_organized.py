@@ -108,7 +108,7 @@ def organized_row(case: str, scale: float) -> tuple[float, int]:
 
 
 SEED = 42
-THREADS = 1
+THREAD_ENV = ("RAYON_NUM_THREADS", "OMP_NUM_THREADS", "OMP_THREAD_LIMIT", "ARROW_IO_THREADS")
 RSS_INTERVAL_S = 0.02
 
 
@@ -150,18 +150,18 @@ def _vector_parquet(source: Path, output: Path, schema: pa.Schema, group_rows: i
             writer.write_batch(pa.RecordBatch.from_arrays(columns, schema=schema), row_group_size=group_rows)
 
 
-def _bind_cpu() -> list[int] | None:
-    if sys.platform != "linux":
-        return None
-    process = psutil.Process()
-    process.cpu_affinity([min(process.cpu_affinity())])
-    return process.cpu_affinity()
+def _cpu_scope() -> dict[str, Any]:
+    affinity = psutil.Process().cpu_affinity() if sys.platform == "linux" else None
+    return {
+        "available_cpus": len(affinity) if affinity is not None else os.cpu_count(),
+        "affinity": affinity,
+        "arrow_cpu_pool": pa.cpu_count(),
+        "arrow_io_pool": pa.io_thread_count(),
+    }
 
 
 def _measure(case: str, scale: float, root: Path, backend: str, group_rows: int) -> None:
     import resource
-
-    cpu_affinity = _bind_cpu()
 
     import benchbox_datagen
 
@@ -178,12 +178,11 @@ def _measure(case: str, scale: float, root: Path, backend: str, group_rows: int)
         from benchbox.core.tpch_skew.skew_config import SkewPreset, get_preset_config
 
         options["skew_config"] = get_preset_config(SkewPreset.MODERATE, seed=SEED)
-    benchmark = cls(scale_factor=scale, output_dir=root / "data", seed=SEED, parallel=THREADS, **options)
+    benchmark = cls(scale_factor=scale, output_dir=root / "data", seed=SEED, **options)
 
     version = benchbox_datagen.__version__ if backend == "native" else None
     bind_datagen_backend(benchmark, backend, version)
-    pa.set_cpu_count(THREADS)
-    pa.set_io_thread_count(THREADS)
+    cpu_scope = _cpu_scope()
     data = Path(benchmark.output_dir).resolve()
     if not data.is_relative_to(root):
         raise ValueError(f"generator output is outside sample directory: {data}")
@@ -204,7 +203,6 @@ def _measure(case: str, scale: float, root: Path, backend: str, group_rows: int)
         or (version is not None and extras.get("generator_backend_version") != version)
         or manifest.benchmark != case
         or manifest.scale_factor != scale
-        or manifest.parallel not in (None, THREADS)
         or extras.get("native_seed", SEED) != SEED
     ):
         raise ValueError("generation manifest has the wrong backend, version, benchmark or scale")
@@ -281,7 +279,7 @@ def _measure(case: str, scale: float, root: Path, backend: str, group_rows: int)
                 "generation_identity": extras.get("data_generation_identity_hash"),
                 "layout": extras.get("data_organization"),
                 "table_inventory": sorted(manifest.tables),
-                "cpu_affinity": cpu_affinity,
+                "cpu_scope": cpu_scope,
                 "reported_parallel": manifest.parallel,
                 "reported_seed": extras.get("native_seed"),
             }
@@ -394,10 +392,8 @@ def _sample(
                 stderr=subprocess.STDOUT,
                 start_new_session=True,
                 env={
-                    **os.environ,
+                    **{key: value for key, value in os.environ.items() if key not in THREAD_ENV},
                     DATA_ORGANIZATION_ENV: "",
-                    "RAYON_NUM_THREADS": str(THREADS),
-                    "OMP_NUM_THREADS": str(THREADS),
                 },
             ) as process,
         ):
@@ -434,11 +430,12 @@ def _compare(samples: list[dict[str, Any]], runs: int, budget: tuple[float, int]
     keys = {(s["backend"], s["repetition"]) for s in samples}
     if keys != {(backend, i) for backend in ("native", "legacy") for i in range(runs)}:
         return {"comparable": False, "reason": "unpaired samples"}
-    for field in ("rows", "schema", "row_groups", "table_inventory", "cpu_affinity"):
+    for field in ("rows", "schema", "row_groups", "table_inventory", "cpu_scope"):
         if any(s[field] != samples[0][field] for s in samples):
             return {"comparable": False, "reason": f"mismatched {field}"}
-    if budget is not None and len(samples[0]["cpu_affinity"] or []) != THREADS:
-        return {"comparable": False, "reason": "CPU affinity is not enforced"}
+    for backend in ("native", "legacy"):
+        if len({s["reported_parallel"] for s in samples if s["backend"] == backend}) != 1:
+            return {"comparable": False, "reason": f"{backend} reported inconsistent parallel settings"}
     summaries = {
         backend: {
             "median_wall_s": statistics.median(s["wall_s"] for s in samples if s["backend"] == backend),
@@ -450,9 +447,7 @@ def _compare(samples: list[dict[str, Any]], runs: int, budget: tuple[float, int]
     return {
         "comparable": True,
         "summaries": summaries,
-        "native_beats_legacy": (
-            all(native[key] < legacy[key] for key in native) if samples[0]["cpu_affinity"] else None
-        ),
+        "native_beats_legacy": all(native[key] < legacy[key] for key in native) if budget is not None else None,
         "native_meets_budget": (
             native["median_wall_s"] <= budget[0] and native["max_peak_rss_mib"] <= budget[1]
             if budget is not None
@@ -485,8 +480,10 @@ def main() -> int:
         parser.error("at least three paired runs are required")
     if not all(math.isfinite(n) and n > 0 for n in [args.timeout, args.row_group_rows, *args.scales]):
         parser.error("scales, timeout and row-group rows must be finite and positive")
-    if sys.platform != "linux" and any(scale in DEFAULT_PLAIN_ROWS for scale in args.scales):
-        parser.error("budget-scale runs require Linux CPU affinity; use a small smoke scale on this host")
+    initial_load = os.getloadavg()
+    if sys.platform == "darwin" and any(scale in DEFAULT_PLAIN_ROWS for scale in args.scales):
+        if not os.environ.get("BENCHBOX_TEST_SESSION_OWNER") or initial_load[1] >= 3:
+            parser.error("maintainer budget runs require make heavy-run and a starting 5-minute load below 3")
     workdir = args.workdir.resolve()
     workdir.mkdir(parents=True, exist_ok=True)
     report: dict[str, Any] = {
@@ -494,6 +491,7 @@ def main() -> int:
             "hostname": platform.node(),
             "platform": platform.platform(),
             "cpu_model": _cpu_model(),
+            "loadavg_start": initial_load,
             "cpus": os.cpu_count(),
             "python": platform.python_version(),
             "git_head": subprocess.check_output(
@@ -508,8 +506,8 @@ def main() -> int:
         },
         "settings": {
             "seed": SEED,
-            "requested_threads": THREADS,
-            "affinity_enforced": sys.platform == "linux",
+            "thread_policy": "Unmodified backend defaults on the same runner; no affinity or thread-count override.",
+            "cleared_thread_env": THREAD_ENV,
             "compression": "none",
             "row_group_rows": args.row_group_rows,
             "organization_memory_cap_override": os.environ.get("BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES"),
