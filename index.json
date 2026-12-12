@@ -58888,13 +58888,18 @@
       "title": "Re-run the data PR review when results-data succeeds, not when the seed verifier finishes"
     },
     "seed-scoped-review-verdict-ignores-attesting-check-20261210": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-13T15:08:57Z",
+        "generation": "28658c07491c4aa1b0f25e345fe32c1a",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6"
+      },
       "needs": [
         "seed-review-rerun-on-results-data-success-20261210",
         "data-pr-metadata-only-review-all-producers-20261210"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Seed review: the metadata-only verdict is granted without consulting the attesting check"
     },
     "seed-single-cell-bundle-lands-flat-20261210": {
