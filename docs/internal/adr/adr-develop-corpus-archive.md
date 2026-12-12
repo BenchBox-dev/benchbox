@@ -159,7 +159,7 @@ results or initiate extraction. Each signal is measured as follows:
 |---|---|---|
 | External submissions | At least five fork data PRs in each of the last three complete calendar months | PRs targeting `develop`, of any state, opened in the month, from another repository and touching `results-data/`. Same-repository mirror and bot branches do not count. |
 | Corpus size | Over 250 MB (250,000,000 bytes) | Sum of regular, non-symlink file sizes under `results-data/` at the measured `develop` commit. |
-| Code CI timing | In each of the last two complete calendar months, the median is at least 25% higher in weeks with three or more data merges into `develop` than in weeks with none, with at least five usable code PRs per group in each month | Actions API: the creation time of the first `ci.yml` pull-request run on the merged PR's head to the last successful completion of its required CI jobs on attempt one. No optional jobs, other workflows, reruns or review time. |
+| Code CI timing | In each of the last two complete calendar months, the median is at least 25% higher in weeks with three or more data merges into `develop` than in weeks with none, with at least five usable code PRs per group in each month | Actions API: from creation of the first full `ci.yml` pull-request run on the merged PR's head to the earliest completion of all its required CI jobs in one successful set, including rerun attempts of that run. No optional jobs, text-edit runs, other workflows or review time. |
 
 Code PRs touch no `results-data/` path; mixed data and code PRs count as data
 merges. Merge weeks are assigned to the month containing their Monday (UTC).

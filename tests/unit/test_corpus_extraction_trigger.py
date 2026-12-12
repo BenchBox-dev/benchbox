@@ -61,23 +61,33 @@ def test_tree_size_sums_regular_files(tmp_path: Path) -> None:
     assert trigger.tree_size_bytes(tmp_path) == 15
 
 
-@pytest.mark.parametrize("core_result", ["success", "failure", "missing", "stale", "after_merge"])
+@pytest.mark.parametrize("core_result", ["success", "failure", "missing", "stale", "after_merge", "retried", "split"])
 def test_initial_ci_uses_required_jobs_on_exact_head(core_result: str, monkeypatch: pytest.MonkeyPatch) -> None:
     runs = [
-        {"head_sha": "old", "created_at": "2026-11-01T10:00:00Z", "id": 0},
-        {"head_sha": "head", "created_at": "2026-11-02T11:00:00Z", "id": 2},
-        {"head_sha": "head", "created_at": "2026-11-02T10:00:00Z", "id": 1},
+        {"head_sha": "old", "created_at": "2026-11-01T10:00:00Z", "id": 0, "display_title": "CI"},
+        {"head_sha": "head", "created_at": "2026-11-02T11:00:00Z", "id": 2, "display_title": "CI"},
+        {"head_sha": "head", "created_at": "2026-11-02T10:00:00Z", "id": 1, "display_title": "CI"},
+        {"head_sha": "head", "created_at": "2026-11-02T09:00:00Z", "id": 3, "display_title": "CI (text edit)"},
     ]
     jobs = [
-        {"name": name, "head_sha": "head", "conclusion": "success", "completed_at": "2026-11-02T10:02:00Z"}
+        {
+            "name": name,
+            "head_sha": "head",
+            "conclusion": "success",
+            "completed_at": "2026-11-02T10:02:00Z",
+            "run_attempt": 1,
+        }
         for name in ("explorer", "results-data", "docs", "tooling")
     ]
+    if core_result == "retried":
+        jobs.extend([{**job, "run_attempt": 2} for job in jobs])
     if core_result != "missing":
         jobs.append(
             {
                 "name": "core",
                 "head_sha": "old" if core_result == "stale" else "head",
                 "conclusion": "failure" if core_result == "failure" else "success",
+                "run_attempt": 2 if core_result in {"retried", "split"} else 1,
                 "completed_at": "2026-11-04T10:20:00Z" if core_result == "after_merge" else "2026-11-02T10:20:00Z",
             }
         )
@@ -88,12 +98,12 @@ def test_initial_ci_uses_required_jobs_on_exact_head(core_result: str, monkeypat
     def lines(*args: str) -> list[dict[str, object]]:
         if "head_sha=head" in args[2]:
             return runs
-        assert args[2] == "repos/o/r/actions/runs/1/attempts/1/jobs?per_page=100"
+        assert args[2] == "repos/o/r/actions/runs/1/jobs?filter=all&per_page=100"
         return jobs
 
     monkeypatch.setattr(trigger, "gh_lines", lines)
     merged_at = datetime(2026, 11, 3, 12, tzinfo=timezone.utc)
-    expected = 1200 if core_result == "success" else None
+    expected = 1200 if core_result in {"success", "retried"} else None
     assert trigger.initial_ci_seconds("o/r", "head", merged_at) == expected
 
 

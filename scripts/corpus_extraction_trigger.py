@@ -9,17 +9,17 @@ import statistics
 import subprocess
 import sys
 import time
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Literal
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from ci_text_edit_verdict import TEXT_EDIT_RUN_NAME, WORKFLOW_FILE
 from ci_units import UNITS
 
 DATA_PATH_PREFIX = "results-data/"
-CI_WORKFLOW_FILE = "ci.yml"
 FORK_PRS_PER_MONTH = 5
 FORK_CONSECUTIVE_MONTHS = 3
 RESULTS_DATA_LIMIT_BYTES = 250_000_000
@@ -129,20 +129,33 @@ def required_ci_seconds(run: dict[str, Any], jobs: list[dict[str, Any]], merged_
 
 
 def initial_ci_seconds(repo: str, head: str, merged_at: datetime) -> float | None:
-    endpoint = f"repos/{repo}/actions/workflows/{CI_WORKFLOW_FILE}/runs?event=pull_request&head_sha={head}&per_page=100"
-    runs = gh_lines("api", "--paginate", endpoint, "--jq", ".workflow_runs[] | {id, head_sha, created_at}")
-    matching = (run for run in runs if run["head_sha"] == head and parse_time(run["created_at"]) <= merged_at)
+    endpoint = f"repos/{repo}/actions/workflows/{WORKFLOW_FILE}/runs?event=pull_request&head_sha={head}&per_page=100"
+    runs = gh_lines(
+        "api", "--paginate", endpoint, "--jq", ".workflow_runs[] | {id, head_sha, created_at, display_title}"
+    )
+    matching = (
+        run
+        for run in runs
+        if run["head_sha"] == head
+        and run["display_title"] != TEXT_EDIT_RUN_NAME
+        and parse_time(run["created_at"]) <= merged_at
+    )
     initial = min(matching, key=lambda run: (parse_time(run["created_at"]), run["id"]), default=None)
     if initial is None:
         return None
     jobs = gh_lines(
         "api",
         "--paginate",
-        f"repos/{repo}/actions/runs/{initial['id']}/attempts/1/jobs?per_page=100",
+        f"repos/{repo}/actions/runs/{initial['id']}/jobs?filter=all&per_page=100",
         "--jq",
-        ".jobs[] | {name, head_sha, conclusion, completed_at}",
+        ".jobs[] | {name, head_sha, conclusion, completed_at, run_attempt}",
     )
-    return required_ci_seconds(initial, jobs, merged_at)
+    attempts: dict[int, list[dict[str, Any]]] = defaultdict(list)
+    for job in jobs:
+        if job["name"] in UNITS:
+            attempts[job["run_attempt"]].append(job)
+    elapsed = (required_ci_seconds(initial, jobs, merged_at) for jobs in attempts.values())
+    return min((seconds for seconds in elapsed if seconds is not None), default=None)
 
 
 def delay_group(data_merges: dict[date, int], week: date) -> str | None:
