@@ -136,32 +136,9 @@ def test_core_tpc_backend_stays_native_with_data_organization() -> None:
         assert (selection.backend, selection.source) == ("native", "default")
 
 
-def test_compression_keeps_legacy_except_where_the_spec_ignores_it() -> None:
+def test_tpcdi_stays_legacy_with_data_organization() -> None:
     kwargs = {"platform_system": "Linux", "platform_machine": "x86_64"}
-    for benchmark in ("tpch", "tpcds"):
-        assert get_default_datagen_backend(benchmark, compression=True, **kwargs) == "legacy"
-    assert get_default_datagen_backend("tpcdi", compression=True, **kwargs) == "native"
     assert get_default_datagen_backend("tpcdi", data_organization=True, **kwargs) == "legacy"
-    selection = resolve_datagen_backend(
-        "tpcdi",
-        requested=None,
-        scale_factor=5,
-        compression=True,
-        extra_checker=lambda _: True,
-        version_resolver=lambda _: "0.3.0",
-        **kwargs,
-    )
-    assert (selection.backend, selection.source) == ("native", "default")
-    with pytest.raises(DatagenBackendError, match="does not support delimited compression"):
-        resolve_datagen_backend(
-            "tpch",
-            requested="native",
-            scale_factor=1.0,
-            compression=True,
-            extra_checker=lambda _: True,
-            version_resolver=lambda _: "0.3.0",
-            **kwargs,
-        )
 
 
 def test_official_follows_the_same_default_and_accepts_either_explicit_backend() -> None:

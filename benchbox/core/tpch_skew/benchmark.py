@@ -18,6 +18,7 @@ from benchbox.core.tpch_skew.skew_config import (
     get_preset_config,
 )
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.compression_mixin import extract_compression_kwargs
 from benchbox.utils.datagen_backend import resolve_datagen_backend
 from benchbox.utils.native_datagen import bind_datagen_backend, inherit_datagen_binding
 
@@ -70,8 +71,8 @@ class TPCHSkewBenchmark(TPCHBenchmark):
                 quiet=kwargs.get("quiet", False),
                 parallel=parallel,
                 force_regenerate=force_regenerate,
-                native_compression_conflict=tpch_generator.should_use_compression(),
                 data_organization=tpch_generator._data_organization_config,
+                **extract_compression_kwargs(kwargs),
             ),
             self,
         )

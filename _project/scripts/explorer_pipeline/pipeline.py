@@ -350,8 +350,8 @@ def _sf_str(scale_factor: float) -> str:
     return f"{scale_factor:g}"
 
 
-def _natural_sort_key(s: str) -> list[int | str]:
-    return [int(c) if c.isdigit() else c.lower() for c in re.split(r"(\d+)", s) if c]
+def _natural_sort_key(s: str) -> tuple[tuple[int, int, str], ...]:
+    return tuple((0, int(c), "") if c.isdigit() else (1, 0, c.lower()) for c in re.split(r"(\d+)", s) if c)
 
 
 def _build_short_ids(result_ids: list[str]) -> dict[str, str]:

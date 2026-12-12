@@ -9,6 +9,7 @@ from typing import Any
 
 import pyarrow.parquet as pq
 import pytest
+import zstandard
 from click.testing import CliRunner
 
 from benchbox import AMPLab, ClickBench, CoffeeShop, TSBSDevOps
@@ -39,7 +40,7 @@ else:
 
 pytestmark = [pytest.mark.integration, pytest.mark.slow, pytest.mark.data_generation]
 
-DATAGEN_RELEASE = "0.4.1"
+DATAGEN_RELEASE = "0.4.2"
 GOLDENS: dict[str, dict[str, Any]] = json.loads(
     (Path(__file__).resolve().parents[1] / "fixtures" / "golden" / "native_synthetic_hashes.json").read_text(
         encoding="utf-8"
@@ -154,12 +155,34 @@ def test_runner_does_not_reuse_tsbs_data_generated_from_another_seed(tmp_path: P
 
 
 @pytest.mark.parametrize("benchmark_name", NATIVE_SYNTHETIC_BENCHMARKS)
-def test_api_rejects_compression_on_explicit_native_and_defaults_to_legacy(benchmark_name: str, tmp_path: Path) -> None:
+@pytest.mark.parametrize("backend", [None, "native"])
+def test_api_compresses_natively_and_decodes_to_the_plain_output(
+    benchmark_name: str, backend: str | None, tmp_path: Path
+) -> None:
     cls = BENCHMARK_CLASSES[benchmark_name]
-    with pytest.raises(DatagenBackendError, match="uncompressed.*--datagen-backend legacy"):
-        cls(scale_factor=0.01, output_dir=tmp_path / "native", compress_data=True, datagen_backend="native")
-    cls(scale_factor=0.01, output_dir=tmp_path / "default", compress_data=True).generate_data()
-    assert _manifest(tmp_path / "default").get("generator_backend", "legacy") == "legacy"
+    plain = tmp_path / "plain"
+    cls(scale_factor=0.01, output_dir=plain, seed=5).generate_data()
+    compressed = tmp_path / "compressed"
+    cls(
+        scale_factor=0.01,
+        output_dir=compressed,
+        seed=5,
+        compress_data=True,
+        compression_type="zstd",
+        compression_level=4,
+        **({"datagen_backend": backend} if backend else {}),
+    ).generate_data()
+    manifest = _manifest(compressed)
+    assert manifest["generator_backend"] == NATIVE_BACKEND_NAME
+    assert manifest["compression"] == {"enabled": True, "type": "zstd", "level": 4}
+    plain_files = sorted(path.name for path in plain.iterdir() if path.name != MANIFEST_FILENAME)
+    assert sorted(path.name for path in compressed.iterdir() if path.name != MANIFEST_FILENAME) == [
+        f"{name}.zst" for name in plain_files
+    ]
+    decoder = zstandard.ZstdDecompressor()
+    for name in plain_files:
+        with (compressed / f"{name}.zst").open("rb") as source:
+            assert decoder.stream_reader(source).read() == (plain / name).read_bytes()
 
 
 @pytest.mark.parametrize("benchmark_name", sorted(SUBSET_SELECTIONS))

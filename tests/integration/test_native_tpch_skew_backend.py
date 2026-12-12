@@ -13,6 +13,7 @@ from benchbox import TPCHSkew
 from benchbox.cli.main import cli
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
 from benchbox.core.tpch_skew.skew_config import AttributeSkewConfig, SkewConfiguration
+from benchbox.utils.compression import CompressionManager
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
 
@@ -23,7 +24,7 @@ else:
 
 pytestmark = [pytest.mark.integration, pytest.mark.slow, pytest.mark.data_generation]
 
-DATAGEN_RELEASE = "0.4.1"
+DATAGEN_RELEASE = "0.4.2"
 TABLES = ("nation", "region", "part", "supplier", "partsupp", "customer", "orders", "lineitem")
 ROW_COUNTS = {
     scale: dict(zip(TABLES, counts, strict=True))
@@ -203,6 +204,39 @@ def test_api_native_changed_config_regenerates_cached_data(tmp_path: Path) -> No
     light = _delimited_digest(tmp_path)
     TPCHSkew(scale_factor=0.01, output_dir=tmp_path, skew_preset="heavy", datagen_backend="native").generate_data()
     assert _delimited_digest(tmp_path) != light
+
+
+@pytest.mark.parametrize(("codec", "extension"), [("gzip", ".gz"), ("zstd", ".zst")])
+def test_api_native_compression_decodes_to_the_plain_data_and_changes_the_cache_identity(
+    codec: str, extension: str, tmp_path: Path
+) -> None:
+    plain = TPCHSkew(scale_factor=0.01, output_dir=tmp_path / "plain")
+    plain.generate_data()
+    benchmark = TPCHSkew(
+        scale_factor=0.01,
+        output_dir=tmp_path / "compressed",
+        compress_data=True,
+        compression_type=codec,
+        compression_level=2,
+    )
+    paths = benchmark.generate_data()
+    manifest = json.loads((tmp_path / "compressed" / MANIFEST_FILENAME).read_text(encoding="utf-8"))
+    assert manifest["generator_backend"] == NATIVE_BACKEND_NAME
+    assert manifest["compression"] == {"enabled": True, "type": codec, "level": 2}
+    assert sorted(Path(path).name for path in paths) == sorted(f"{table}.tbl{extension}" for table in TABLES)
+    compressor = CompressionManager().get_compressor(codec)
+    for table in TABLES:
+        with compressor.open_for_read(tmp_path / "compressed" / f"{table}.tbl{extension}", "rb") as stream:
+            assert stream.read() == (tmp_path / "plain" / f"{table}.tbl").read_bytes()
+    assert benchmark._impl.data_generator._check_existing_data()
+    other_codec = "zstd" if codec == "gzip" else "gzip"
+    other = TPCHSkew(
+        scale_factor=0.01, output_dir=tmp_path / "compressed", compress_data=True, compression_type=other_codec
+    )
+    assert not other._impl.data_generator._check_existing_data()
+    assert not TPCHSkew(
+        scale_factor=0.01, output_dir=tmp_path / "compressed"
+    )._impl.data_generator._check_existing_data()
 
 
 def test_api_native_parquet_conversion_keeps_skew_options(tmp_path: Path) -> None:

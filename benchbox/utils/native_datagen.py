@@ -31,6 +31,7 @@ from benchbox.utils.datagen_manifest import (
     resolve_compression_metadata,
 )
 from benchbox.utils.datagen_version import compute_datagen_identity_hash
+from benchbox.utils.file_format import COMPRESSION_EXTENSIONS, strip_compression_suffix
 
 if TYPE_CHECKING:
     pass
@@ -98,7 +99,7 @@ def write_native_tables(
     output_dir: Path,
     *,
     table_format: str = "tbl",
-    compression: str | None = None,
+    compression: str | Mapping[str, Any] | None = None,
     threads: int | None = None,
     options: Mapping[str, bool | float | int | str] | None = None,
     seed: int | None = None,
@@ -126,9 +127,19 @@ def write_native_tables(
     for stat in stats:
         path = Path(stat.path)
         if table_format == "tbl":
-            target = path.with_suffix(DELIMITED_EXTENSIONS[benchmark_key])
+            plain = strip_compression_suffix(path)
+            target = plain.with_suffix(DELIMITED_EXTENSIONS[benchmark_key])
+            if plain != path:
+                target = target.with_name(target.name + path.suffix)
             if target != path:
                 path = path.replace(target)
+            plain_target = strip_compression_suffix(path)
+            for stale in (
+                plain_target,
+                *(plain_target.with_name(plain_target.name + ext) for ext in COMPRESSION_EXTENSIONS),
+            ):
+                if stale != path:
+                    stale.unlink(missing_ok=True)
         files[stat.table] = NativeTableFile(path=path, rows=stat.rows, size_bytes=stat.bytes)
     return NativeGeneration(version=str(module.__version__), files=files)
 
@@ -188,12 +199,10 @@ class DatagenBackendBinding:
 class NativeDatagenMixin(DatagenBackendBinding):
     native_options_in_identity = False
 
-    def require_native_compatible_options(self) -> None:
-        if self.should_use_compression():
-            raise DatagenBackendError(
-                "--datagen-backend native writes uncompressed delimited files; "
-                "remove the compression setting or pass --datagen-backend legacy."
-            )
+    def native_compression(self) -> dict[str, Any] | None:
+        if not self.should_use_compression() or getattr(self, "_data_organization_config", None) is not None:
+            return None
+        return {"codec": self.compression_type, "level": self.get_compressor().level}
 
     def _native_layout(self, tables: Iterable[str]) -> dict[str, Any] | None:
         config = getattr(self, "_data_organization_config", None)
@@ -347,7 +356,9 @@ def generate_native_benchmark_tables(
     entry_metadata: Mapping[str, Any] | None = None,
     seed: int | None = None,
 ) -> dict[str, Path]:
-    generator.require_native_compatible_options()
+    check_options = getattr(generator, "require_native_compatible_options", None)
+    if callable(check_options):
+        check_options()
     selected = None if tables is None else [table for table in schemas if table in set(tables)]
     if selected is not None and set(selected) != set(tables):
         raise DatagenBackendError(f"Unknown {label} tables: {sorted(set(tables) - set(selected))}")
@@ -356,7 +367,13 @@ def generate_native_benchmark_tables(
     required_rows = {table: rows for table, rows in expected_rows.items() if selected is None or table in selected}
     (output_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
     generation = write_native_tables(
-        benchmark, generator.scale_factor, output_dir, options=options, seed=seed, tables=selected
+        benchmark,
+        generator.scale_factor,
+        output_dir,
+        compression=generator.native_compression(),
+        options=options,
+        seed=seed,
+        tables=selected,
     )
     generated = {table: table_file.rows for table, table_file in generation.files.items()}
     if generated != required_rows:
@@ -490,17 +507,11 @@ def data_organization_in_effect(benchmark: Any) -> bool:
     return _environment_data_organization_in_effect()
 
 
-def bind_default_datagen_backend(benchmark: Any, benchmark_key: str, *, compression: bool | None = None) -> None:
-    generator = _instance_component(benchmark, "data_generator")
+def bind_default_datagen_backend(benchmark: Any, benchmark_key: str) -> None:
     backend = get_default_datagen_backend(
         benchmark_key,
         scale_factor=getattr(benchmark, "scale_factor", None),
         data_organization=data_organization_in_effect(benchmark),
-        compression=(
-            compression
-            if compression is not None
-            else bool(getattr(generator, "should_use_compression", lambda: False)())
-        ),
     )
     if backend != "native":
         return

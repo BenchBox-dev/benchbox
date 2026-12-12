@@ -22,12 +22,19 @@ from benchbox.core.tpch_skew.distributions import (
     ZipfianDistribution,
 )
 from benchbox.utils.cloud_storage import normalize_output_dir
+from benchbox.utils.compression_mixin import COMPRESSION_KWARG_KEYS, CompressionMixin
 from benchbox.utils.datagen_backend import (
     NATIVE_BACKEND_NAME,
     BoundDatagenBackend,
     resolve_bound_backend,
 )
-from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, DataGenerationManifest, require_manifest_files
+from benchbox.utils.datagen_manifest import (
+    MANIFEST_FILENAME,
+    DataGenerationManifest,
+    manifest_matches_compression,
+    require_manifest_files,
+    resolve_compression_metadata,
+)
 from benchbox.utils.datagen_version import compute_datagen_identity_hash
 from benchbox.utils.generation_marker import generation_in_progress, track_generation
 from benchbox.utils.native_datagen import (
@@ -54,7 +61,7 @@ _TPCH_BASE_ROW_COUNTS = dict(_GENERATOR_SPECS["base_row_counts"])
 _COLUMN_INDICES = _GENERATOR_SPECS["column_indices"]
 
 
-class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, VerbosityMixin):
+class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionMixin, VerbosityMixin):
     def __init__(
         self,
         scale_factor: float = 1.0,
@@ -79,7 +86,7 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Verbosi
         from benchbox.core.tpch_skew.skew_config import SkewPreset, get_preset_config
 
         self.skew_config = skew_config or get_preset_config(SkewPreset.MODERATE)
-        self._native_compression_conflict = kwargs.pop("native_compression_conflict", False)
+        CompressionMixin.__init__(self, **{key: kwargs.pop(key) for key in COMPRESSION_KWARG_KEYS if key in kwargs})
         self._data_organization_config = pop_data_organization_config(kwargs, __name__)
 
         self.rng = np.random.default_rng(self.skew_config.seed)
@@ -105,11 +112,13 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Verbosi
             return UniformDistribution()
 
     def should_use_compression(self) -> bool:
-        return self._native_compression_conflict
+        return self.uses_native_datagen and super().should_use_compression()
+
+    def _table_filename(self, table: str) -> str:
+        suffix = self.get_compressor().get_file_extension() if self.native_compression() else ""
+        return f"{table}.tbl{suffix}"
 
     def generate(self) -> dict[str, Path]:
-        if self.uses_native_datagen:
-            self.require_native_compatible_options()
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
         if not self.force_regenerate and self._check_existing_data():
@@ -154,6 +163,7 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Verbosi
             "tpch_skew",
             self.scale_factor,
             self.output_dir,
+            compression=self.native_compression(),
             options=self.skew_config.native_options(),
             seed=self.skew_config.seed,
         )
@@ -182,19 +192,8 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Verbosi
             return False
         from benchbox.utils.datagen_version import manifest_datagen_is_current
 
-        expected_files = [
-            "customer.tbl",
-            "lineitem.tbl",
-            "nation.tbl",
-            "orders.tbl",
-            "part.tbl",
-            "partsupp.tbl",
-            "region.tbl",
-            "supplier.tbl",
-        ]
-        for filename in expected_files:
-            if not (self.output_dir / filename).exists():
-                return False
+        if any(not (self.output_dir / self._table_filename(table)).exists() for table in _TPCH_BASE_ROW_COUNTS):
+            return False
         manifest_path = self.output_dir / "_datagen_manifest.json"
         if not manifest_path.is_file():
             return False
@@ -206,6 +205,7 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Verbosi
         bound = resolve_bound_backend(self)
         return bool(
             manifest.get("scale_factor") == self.scale_factor
+            and manifest_matches_compression(manifest, resolve_compression_metadata(self))
             and manifest_datagen_is_current(
                 manifest, benchmark="tpch_skew", expected_backend=bound.name, expected_backend_version=bound.version
             )
@@ -288,6 +288,7 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Verbosi
             benchmark="tpch_skew",
             scale_factor=self.scale_factor,
             seed=self.skew_config.seed,
+            compression=resolve_compression_metadata(self),
             generator_backend=backend,
             generator_backend_version=version,
             extra_metadata={**metadata, **layout_metadata},
@@ -307,20 +308,10 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Verbosi
         manifest.write()
 
     def _collect_table_files(self) -> dict[str, Path]:
-        table_files = {
-            "customer": "customer.tbl",
-            "lineitem": "lineitem.tbl",
-            "nation": "nation.tbl",
-            "orders": "orders.tbl",
-            "part": "part.tbl",
-            "partsupp": "partsupp.tbl",
-            "region": "region.tbl",
-            "supplier": "supplier.tbl",
-        }
         return {
-            table: self.output_dir / filename
-            for table, filename in table_files.items()
-            if (self.output_dir / filename).exists()
+            table: self.output_dir / self._table_filename(table)
+            for table in _TPCH_BASE_ROW_COUNTS
+            if (self.output_dir / self._table_filename(table)).exists()
         }
 
     def _apply_skew_to_tables(self, base_tables: dict[str, Path | list[Path]]) -> dict[str, Path]:

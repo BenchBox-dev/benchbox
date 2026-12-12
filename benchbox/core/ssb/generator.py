@@ -17,7 +17,7 @@ from benchbox.core.ssb.schema import TABLES
 from benchbox.utils.arrow_rows import ArrowRowWriter
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
-from benchbox.utils.datagen_manifest import require_manifest_files
+from benchbox.utils.datagen_manifest import require_manifest_files, resolve_compression_metadata
 from benchbox.utils.file_format import detect_compression, validate_tbl_compression_consistency
 from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
@@ -279,11 +279,7 @@ class SSBDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionM
         manifest = {
             "benchmark": "ssb",
             "scale_factor": self.scale_factor,
-            "compression": {
-                "enabled": self.should_use_compression(),
-                "type": getattr(self, "compression_type", None),
-                "level": getattr(self, "compression_level", None),
-            },
+            "compression": resolve_compression_metadata(self),
             "parallel": 1,
             "created_at": datetime.now(timezone.utc).isoformat() + "Z",
             "generator_version": "v1",

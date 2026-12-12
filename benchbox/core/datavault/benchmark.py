@@ -91,7 +91,7 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
 
         self._tpch_source_dir: Optional[PathLike] = None
 
-        bind_default_datagen_backend(self, "datavault", compression=bool(compress_data))
+        bind_default_datagen_backend(self, "datavault")
 
     @property
     def tpch_source_dir(self) -> PathLike:

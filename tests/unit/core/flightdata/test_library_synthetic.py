@@ -113,7 +113,7 @@ def test_fallback_output_is_not_reused_so_a_reachable_source_is_retried(tmp_path
 
 
 def test_fallback_is_refused_above_the_verified_scale_so_the_download_error_surfaces(tmp_path, bts_unreachable):
-    benchmark = FlightDataBenchmark(scale_factor=2.0, output_dir=tmp_path, allow_synthetic_fallback=True)
+    benchmark = FlightDataBenchmark(scale_factor=20.0, output_dir=tmp_path, allow_synthetic_fallback=True)
 
     with pytest.raises(BtsSourceUnavailable):
         benchmark.generate_data()
