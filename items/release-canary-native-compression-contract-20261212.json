@@ -4,6 +4,7 @@
     "PR merged after preflight, review and required checks. Record results and identify post-merge canary run for qualification."
   ],
   "acceptance_met": [
+    "Real native SF0.01 compressed output decodes correctly with matching manifest and cache identity, including format changes. Test NYC opt-in and no-opt-in failure. Run affected fast tests and explicit resource_heavy selection, no deselected-only proof.",
     "PR merged after preflight, review and required checks. Record results and identify post-merge canary run for qualification."
   ],
   "closing_note": "Merged #5030 at 2c86879e1b. Native compression, cache switching, SQLite loading and NYC opt-in verified with 128 focused passes, preflight and required review. Post-merge canary 49004478107 is tracked for qualification.",
@@ -85,6 +86,14 @@
       "generation": "35e7d034e5f248adbe50c94572a71a52",
       "op": "finish",
       "op_id": "0742861995fd3293e222efe7ffad19ab",
+      "session_id": "8f9dca626e1c4431b921de6d2d62b246"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
+      "at": "2026-12-12T17:34:51Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "a95bf4ba423a6782f6d9a46a35eea409",
       "session_id": "8f9dca626e1c4431b921de6d2d62b246"
     }
   ]
