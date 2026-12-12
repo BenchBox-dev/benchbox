@@ -36636,7 +36636,7 @@
         "datagen-bb-pin-030"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Accept tpch_skew presets, vector_search dimensions and TSBS options on the native backend"
     },
     "datagen-bb-native-multipart-header-loader": {
