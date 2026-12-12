@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Compare partition and memory settings, runtime fallback and schema types. Require equivalent results before reconsidering any correctness rewrite.",
+    "Pin source and engine versions. Compare untuned, explicit and tuned paths with existing offline fixtures or source evidence. Report actual inputs, known defaults, applied ledger, publication visibility and any unknowns with file references.",
+    "If evidence disproves the lead, record why and stop. Otherwise link the smallest corrective task with a same-budget verification plan. Require owner approval per family and a tuning-policy generation decision before changing defaults."
+  ],
+  "description": "Read-only follow-up to cross-platform-harness-defaults-audit-20261212 at 2fc1c0282a. Static leads, not live observations. Paths relative to benchbox/platforms unless qualified. P = performance/resource, C = correctness, B = budget, H = hygiene, ? = unknown. Investigate the title only. No adapter changes, cloud spend, credentials, budget changes or publication of raw configuration.\n\n**DataFusion SQL / DF** — `datafusion.py:338–344,413–458,1411–1419`; `datafusion_tpch_rewrites.py:7–12`; `dataframe/datafusion_df.py:82–105,136–173,219–222`: **P/B:** CPU-derived partitions, batch size 8192, pruning and repartitioning; SQL uses a memory/spill pool where supported (profiled CLI cap, direct 16G fallback), DF memory is optional and has a config fallback. **C:** SQL requests plain Utf8 instead of Utf8View across benchmarks; TPC-H Q11/16/18/20 rewrites address wrong results, not speed (`benchbox/sql_compat/rules/query_adapter/datafusion_query_rewrites.py`). File versioned checks of actual session/runtime settings and SQL-vs-DF type parity; keep the correctness rewrites until the pinned engine is proven safe without them.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
+      "at": "2026-12-12T14:23:12Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "c24b92477b740f10ad4c098eb233b465",
+      "session_id": "9c36365d9fa546f2a91bfb66030fe451"
+    }
+  ]
+}

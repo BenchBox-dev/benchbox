@@ -28868,6 +28868,13 @@
       "status": "open",
       "title": "Trace Cloud Spark optimizer settings from CLI to submitted jobs"
     },
+    "baseline-datafusion-evidence-20261212": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Compare DataFusion SQL and DataFrame runtime defaults"
+    },
     "baseline-duckdb-evidence-20261212": {
       "claim": null,
       "needs": [],
