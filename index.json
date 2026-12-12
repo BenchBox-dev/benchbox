@@ -58894,9 +58894,9 @@
     },
     "seed-scoped-review-verdict-ignores-attesting-check-20261210": {
       "claim": {
-        "expires_at": "2026-12-13T15:08:57Z",
-        "generation": "28658c07491c4aa1b0f25e345fe32c1a",
-        "renewals": 0,
+        "expires_at": "2026-12-13T15:09:16Z",
+        "generation": "34b2ab5e858c4115b29c21ad5c3dae12",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6"
       },
       "needs": [
