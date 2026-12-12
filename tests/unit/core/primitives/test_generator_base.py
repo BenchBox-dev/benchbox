@@ -323,7 +323,10 @@ class TestCompressFile:
 
 
 def test_bounded_readers_take_the_same_prefix_from_whole_and_numbered_parts(tmp_path: Path):
+    from benchbox.utils.datagen_backend import BoundDatagenBackend
+
     gen = _make_gen(tmp_path)
+    gen.tpch_generator.datagen_binding = BoundDatagenBackend("native")
     gen.source_dir.mkdir(parents=True, exist_ok=True)
     whole = gen.source_dir / "orders.tbl"
     rows = [f"{index}|row|\n".encode() for index in range(1, 13)]
@@ -371,7 +374,10 @@ class TestCheckBulkLoadFilesExist:
         assert gen.check_bulk_load_files_exist() is False
 
     def test_returns_true_when_all_present(self, tmp_path: Path):
+        from benchbox.utils.datagen_backend import BoundDatagenBackend
+
         gen = _make_gen(tmp_path)
+        gen.tpch_generator.datagen_binding = BoundDatagenBackend("native")
         gen.files_dir.mkdir(parents=True, exist_ok=True)
         expected_files = [
             "csv_small_1k.csv",

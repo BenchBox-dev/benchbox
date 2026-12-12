@@ -241,7 +241,14 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             with open(file_path, "rb") as stream:
                 yield stream
 
+    def _bulk_load_source_order(self) -> str:
+        bound = resolve_bound_backend(getattr(self, "tpch_generator", None))
+        return _BULK_LOAD_SOURCE_ORDER if bound.is_native else "legacy"
+
     def _ordered_tbl_files(self, file_pattern: str) -> list[Path]:
+        if self._bulk_load_source_order() == "legacy":
+            return sorted(self.source_dir.glob(file_pattern))
+
         def part_index(path: Path) -> int:
             suffix = strip_compression_suffix(path).suffix.removeprefix(".")
             return int(suffix) if suffix.isdecimal() else 0
@@ -540,7 +547,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
 
                 with open(metadata_file, encoding="utf-8") as f:
                     metadata = json.load(f)
-                if metadata.get("source_order") != _BULK_LOAD_SOURCE_ORDER:
+                if metadata.get("source_order", "legacy") != self._bulk_load_source_order():
                     return False
                 stored_sf = metadata.get("scale_factor")
                 if stored_sf != self.scale_factor:
@@ -552,7 +559,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
                 self.log_verbose(f"Warning: Could not read metadata file: {e}")
                 return False
             return True
-        return False
+        return self._bulk_load_source_order() == "legacy"
 
     def generate_bulk_load_files(self) -> dict[str, Path]:
         self.files_dir.mkdir(parents=True, exist_ok=True)
@@ -637,7 +644,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
 
         metadata = {
             "scale_factor": self.scale_factor,
-            "source_order": _BULK_LOAD_SOURCE_ORDER,
+            "source_order": self._bulk_load_source_order(),
             "generated_at": datetime.now(timezone.utc).isoformat(),
             "file_count": len(list(self.files_dir.glob("*"))),
         }

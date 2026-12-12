@@ -143,6 +143,22 @@ def test_a_single_process_generator_still_writes_whole_tables(monkeypatch: pytes
     assert len(_manifest(tmp_path)["tables"]["customer"]["formats"]["tbl"]) == 1
 
 
+def test_partial_skew_cache_returns_the_same_formats_it_validates(tmp_path: Path) -> None:
+    from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn
+
+    pytest.importorskip("benchbox_datagen")
+    layout = DataOrganizationConfig(table_configs={"region": [SortColumn("r_regionkey")]})
+    generator = TPCHSkewDataGenerator(scale_factor=0.01, output_dir=tmp_path, parallel=2, data_organization=layout)
+    generator.datagen_binding = BoundDatagenBackend("native")
+    expected = generator.generate()
+    manifest = _manifest(tmp_path)
+    manifest["tables"]["orders"]["formats"]["parquet"] = [{"path": "missing-orders.parquet", "row_count": 15_000}]
+    manifest["format_preference"] = ["parquet", "tbl"]
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    assert generator.generate() == expected
+
+
 def test_partial_organization_keeps_unorganized_tables_split(tmp_path: Path) -> None:
     from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn
 
@@ -204,7 +220,10 @@ def test_tpch_skew_writes_and_reuses_multi_part_tables(monkeypatch: pytest.Monke
     assert len(manifest["tables"]["lineitem"]["formats"]["tbl"]) == 3
 
 
-@pytest.mark.parametrize("damage", ["missing_table", "missing_file", "duplicate_part", "wrong_index"])
+@pytest.mark.parametrize(
+    "damage",
+    ["missing_table", "missing_file", "duplicate_part", "wrong_index", "directory", "size", "duplicate_nation"],
+)
 def test_skew_regenerates_an_incomplete_delimited_cache(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, damage: str
 ) -> None:
@@ -222,15 +241,47 @@ def test_skew_regenerates_an_incomplete_delimited_cache(
         (tmp_path / orders[1]["path"]).unlink()
     elif damage == "duplicate_part":
         orders[1] = orders[0]
+    elif damage == "duplicate_nation":
+        nation = manifest["tables"]["nation"]["formats"]["tbl"]
+        nation.append(nation[0])
+    elif damage == "directory":
+        shard = tmp_path / orders[1]["path"]
+        shard.unlink()
+        shard.mkdir()
+    elif damage == "size":
+        (tmp_path / orders[1]["path"]).write_bytes(b"short\n")
     else:
         wrong = tmp_path / "orders.tbl.3"
         (tmp_path / orders[1]["path"]).rename(wrong)
         orders[1]["path"] = wrong.name
     (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
-    if damage != "missing_file":
+    if damage not in {"missing_file", "directory", "size"}:
         assert not generator.manifest_matches_datagen_identity(manifest)
+    if damage == "directory":
+        assert not generator._check_existing_data()
+        return
     assert generator.generate() == expected
+    assert len(calls) == 2
+
+
+def test_skew_does_not_accept_a_surviving_shard_as_a_whole_table(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    calls: list[dict[str, object]] = []
+    rows = dict.fromkeys(("customer", "lineitem", "nation", "orders", "part", "partsupp", "region", "supplier"), 8)
+    _fake_library(monkeypatch, calls, rows)
+    generator = TPCHSkewDataGenerator(scale_factor=0.01, output_dir=tmp_path, parallel=2)
+    generator.datagen_binding = BoundDatagenBackend("native", "0.1.0")
+    generator.generate()
+    manifest = _manifest(tmp_path)
+    for table in manifest["tables"].values():
+        del table["formats"]["tbl"][:-1]
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    generator.parallel = 1
+
+    assert not generator.manifest_matches_datagen_identity(manifest)
+    assert generator.generate()["orders"] == tmp_path / "orders.tbl"
     assert len(calls) == 2
 
 
@@ -282,7 +333,14 @@ def test_tpcds_sf1_cache_checks_inventory_but_keeps_smaller_tables_whole(
     manifest = {
         "benchmark": "tpcds",
         "tables": {
-            "inventory": {"formats": {"tbl": [{"path": f"inventory.dat.{index + 1}"} for index in range(cached)]}},
+            "inventory": {
+                "formats": {
+                    "tbl": [
+                        {"path": "inventory.dat" if cached == 1 else f"inventory.dat.{index + 1}"}
+                        for index in range(cached)
+                    ]
+                }
+            },
             "item": {"formats": {"tbl": [{"path": "item.dat"}]}},
             "store_sales": {"formats": {"tbl": [{"path": "store_sales.dat", "row_count": 2_880_404}]}},
         },
@@ -383,9 +441,11 @@ def test_duckdb_loads_every_native_part(multi_part_tpch) -> None:
 def test_dataframe_loader_reads_every_native_part(multi_part_tpch, tmp_path: Path) -> None:
     pq = pytest.importorskip("pyarrow.parquet")
     pytest.importorskip("polars")
+    from benchbox import TPCH
     from benchbox.core.dataframe.data_loader import DataFrameDataLoader
 
-    benchmark, directory, expected = multi_part_tpch
+    _, directory, expected = multi_part_tpch
+    benchmark = TPCH(scale_factor=0.01, output_dir=directory, parallel=3)
     loader = DataFrameDataLoader(platform="polars-df", cache_dir=tmp_path / "cache")
 
     prepared = loader.prepare_benchmark_data(benchmark, 0.01, directory)

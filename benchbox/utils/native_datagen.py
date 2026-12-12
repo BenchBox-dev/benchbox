@@ -171,14 +171,15 @@ def _table_parts_match(manifest: dict[str, Any], table: str, count: int, output_
     entries = get_table_files(manifest, table, "tbl")
     if len(entries) != count:
         return False
-    if count == 1:
-        return True
+    benchmark = manifest["benchmark"]
+    suffix = DELIMITED_EXTENSIONS[benchmark]
     paths = [Path(entry["path"]) for entry in entries]
+    if count == 1:
+        name = strip_compression_suffix(paths[0]).name
+        return name == f"{table}{suffix}" or (benchmark == "tpcds" and name == f"{table}_1_1.dat")
     if len({(output_dir / path).resolve() for path in paths}) != count:
         return False
     names = {strip_compression_suffix(path).name for path in paths}
-    benchmark = manifest["benchmark"]
-    suffix = DELIMITED_EXTENSIONS[benchmark]
     if names == {f"{table}{suffix}.{index}" for index in range(1, count + 1)}:
         return True
     return benchmark == "tpcds" and names == {f"{table}_{index}_{count}.dat" for index in range(1, count + 1)}
@@ -298,7 +299,7 @@ class NativeDatagenMixin(DatagenBackendBinding):
         tables = manifest.get("tables", {})
         parts = self._native_parts()
         if benchmark in {"tpch", "tpch_skew"}:
-            expected = {table: parts for table in tables if table not in {"nation", "region"}}
+            expected = {table: 1 if table in {"nation", "region"} else parts for table in tables}
         elif benchmark == "tpcds":
             scales = load_benchbox_datagen().table_scales(benchmark, self.scale_factor) if parts > 1 else {}
             expected = {
@@ -356,14 +357,19 @@ class NativeDatagenMixin(DatagenBackendBinding):
             ),
         }
 
+    @staticmethod
+    def _cached_table_format(manifest: dict[str, Any], table: str) -> str:
+        layout = manifest.get("data_organization") or {}
+        return layout["format"] if table in layout.get("tables", {}) else "tbl"
+
     def _native_table_paths_from_manifest(self, output_dir: Path) -> dict[str, Path | list[Path]] | None:
         if not self.uses_native_datagen:
             return None
         manifest = json.loads((output_dir / MANIFEST_FILENAME).read_text(encoding="utf-8"))
-        output_format = None if getattr(self, "_data_organization_config", None) is not None else "tbl"
         paths: dict[str, Path | list[Path]] = {}
         for table in manifest["tables"]:
-            files = [output_dir / entry["path"] for entry in get_table_files(manifest, table, output_format)]
+            entries = get_table_files(manifest, table, self._cached_table_format(manifest, table))
+            files = [output_dir / entry["path"] for entry in entries]
             if files:
                 paths[table] = files[0] if len(files) == 1 else files
         return paths

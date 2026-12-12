@@ -132,11 +132,13 @@ def test_check_bulk_load_files_exist_validates_required_files_and_scale(
         (generator.files_dir / name).write_text("x", encoding="utf-8")
 
     metadata = generator.files_dir / ".bulk_load_metadata.json"
-    metadata.write_text(json.dumps({"scale_factor": 1.0}), encoding="utf-8")
+    generator._write_bulk_load_metadata()
 
     assert generator.check_bulk_load_files_exist()
 
-    metadata.write_text(json.dumps({"scale_factor": 2.0}), encoding="utf-8")
+    recorded = json.loads(metadata.read_text(encoding="utf-8"))
+    recorded["scale_factor"] = 2.0
+    metadata.write_text(json.dumps(recorded), encoding="utf-8")
     assert not generator.check_bulk_load_files_exist()
 
 

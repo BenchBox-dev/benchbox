@@ -891,6 +891,15 @@ class DataFrameDataLoader:
         return filtered
 
     def _discover_files(self, data_dir: Path) -> dict[str, list[Path]]:
+        from benchbox.utils.datagen_manifest import get_table_files, read_source_manifest
+
+        if manifest := read_source_manifest(data_dir):
+            return {
+                table: [data_dir / entry["path"] for entry in entries]
+                for table in manifest.get("tables", {})
+                if (entries := get_table_files(manifest, table, skip_directory_only_formats=True))
+            }
+
         files: dict[str, list[Path]] = {}
 
         for pattern in ["*.tbl", "*.csv", "*.parquet"]:
