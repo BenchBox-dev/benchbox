@@ -77,7 +77,8 @@ def test_initial_ci_uses_required_jobs_on_exact_head(core_result: str, monkeypat
             "completed_at": "2026-11-02T10:02:00Z",
             "run_attempt": 1,
         }
-        for name in ("explorer", "results-data", "docs", "tooling")
+        for name in trigger.UNITS
+        if name != "core"
     ]
     if core_result == "retried":
         jobs.extend([{**job, "run_attempt": 2} for job in jobs])
@@ -216,7 +217,7 @@ def test_code_pr_opened_before_bulk_window_still_uses_its_first_run(monkeypatch:
         assert "/runs/1/" in args[2]
         return [
             {"name": unit, "head_sha": head, "conclusion": "success", "completed_at": "2026-10-01T12:20:00Z"}
-            for unit in ("core", "explorer", "results-data", "docs", "tooling")
+            for unit in trigger.UNITS
         ]
 
     monkeypatch.setattr(trigger, "gh_lines", lines)
