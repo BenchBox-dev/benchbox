@@ -1,0 +1,2446 @@
+{
+  "benchmark": {
+    "data_generation_hash": "7b36220dfcb4a952d97d0fac52bd90b1d31aa3c6c9180ef57ecf149744c8cfc2",
+    "data_generation_version": 1,
+    "data_generator_backend": "benchbox-datagen",
+    "data_generator_backend_version": "0.4.2",
+    "id": "ssb",
+    "name": "Star Schema",
+    "scale_factor": 0.01,
+    "test_type": "power"
+  },
+  "config": {
+    "compression": {
+      "level": 9,
+      "type": "zstd"
+    },
+    "execution_engine": "default",
+    "mode": "sql",
+    "phases": [
+      "generate",
+      "load",
+      "power"
+    ],
+    "platform_option_sources": {
+      "catalog": "cli_option",
+      "force_recreate": "applied_defaults",
+      "force_upload": "applied_defaults",
+      "host": "applied_defaults",
+      "normalize_plan_literals": "applied_defaults",
+      "port": "cli_option",
+      "show_query_plans": "applied_defaults",
+      "source_catalog": "cli_option",
+      "table_format": "applied_defaults",
+      "tuning_source": "applied_defaults"
+    },
+    "platform_options": {
+      "catalog": "memory",
+      "force_recreate": false,
+      "force_upload": false,
+      "host": "localhost",
+      "normalize_plan_literals": false,
+      "port": 18080,
+      "show_query_plans": false,
+      "source_catalog": "hive",
+      "table_format": "memory",
+      "tuning_source": "baseline"
+    }
+  },
+  "cost": {
+    "model": "estimated",
+    "total_usd": 0.0
+  },
+  "environment": {
+    "arch": "x86_64",
+    "client_host": {
+      "arch": "x86_64",
+      "cpu_count": 4,
+      "cpu_identity_provenance": "measured",
+      "cpu_model": "Intel(R) Xeon(R) 6975P-C",
+      "cpu_vendor": "Intel",
+      "execution_class": "native",
+      "execution_class_source": "inferred",
+      "memory_gb": 15.332725524902344,
+      "os": "Linux 7.0.0-1018-aws",
+      "python": "3.12.16"
+    },
+    "client_link": {
+      "client_cloud": "aws",
+      "client_region": "us-west-2",
+      "collection_status": "available",
+      "platform_timing": {
+        "compile_ms": 2.0,
+        "platform_ms": 11.0,
+        "queue_ms": 0.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 0,
+              "elapsed_ms": 14,
+              "planning_time_ms": 2,
+              "queued_time_ms": 0
+            },
+            "id": "statement_ca5b0e2e3dfe",
+            "kind": "query"
+          },
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 0,
+              "elapsed_ms": 11,
+              "planning_time_ms": 2,
+              "queued_time_ms": 0
+            },
+            "id": "statement_6191fb78e649",
+            "kind": "query"
+          },
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 0,
+              "elapsed_ms": 12,
+              "planning_time_ms": 2,
+              "queued_time_ms": 0
+            },
+            "id": "statement_866db877a7c6",
+            "kind": "query"
+          },
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 0,
+              "elapsed_ms": 11,
+              "planning_time_ms": 2,
+              "queued_time_ms": 0
+            },
+            "id": "statement_96964b1d1622",
+            "kind": "query"
+          },
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 0,
+              "elapsed_ms": 14,
+              "planning_time_ms": 2,
+              "queued_time_ms": 0
+            },
+            "id": "statement_4a12f8de2d51",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "probed_at": "2026-12-12T07:09:25.833582+00:00",
+      "source": "observed",
+      "statement_overhead_ms": {
+        "median": 16.306,
+        "min": 15.183,
+        "samples": 5
+      }
+    },
+    "container": {
+      "bind_mounts": [
+        {
+          "destination": "path_acc59667749c",
+          "mode": "ro",
+          "rw": false,
+          "source": "path_4852070d10e1"
+        },
+        {
+          "destination": "path_fa33bea645b1",
+          "mode": "ro",
+          "rw": false,
+          "source": "path_fa33bea645b1"
+        }
+      ],
+      "collection_status": "available",
+      "container_id": "container_c7aca4a21e5b",
+      "container_name": "container_81f39958ca09",
+      "docker_engine_version": "29.4.2",
+      "host_port_matched": true,
+      "image": "ghcr.io/benchbox-dev/trino:484@sha256:2704eb53935af5e582d63d6033e9bf99d20c325e9b0e30b1016ef59a4773979f",
+      "memory_limit": 6442450944,
+      "port_mappings": {
+        "8080/tcp": [
+          {
+            "HostIp": "[REDACTED]",
+            "HostPort": "18080"
+          },
+          {
+            "HostIp": "::",
+            "HostPort": "18080"
+          }
+        ]
+      },
+      "requested_platform": "linux",
+      "source": "observed",
+      "state": "running"
+    },
+    "cpu_count": 4,
+    "cpu_identity_provenance": "measured",
+    "cpu_model": "Intel(R) Xeon(R) 6975P-C",
+    "cpu_vendor": "Intel",
+    "execution_class": "native",
+    "execution_class_source": "inferred",
+    "host_load": {
+      "end": {
+        "cpu_frequency_mhz": 3428.9707500000004,
+        "load_average": [
+          2.7,
+          0.91,
+          0.33
+        ],
+        "memory_available_mb": 12994.77,
+        "sampled_at": "2026-12-12T07:09:26.271161",
+        "swap_percent": 0.0,
+        "swap_used_mb": 0.0
+      },
+      "start": {
+        "cpu_frequency_mhz": 3370.52575,
+        "load_average": [
+          1.38,
+          0.56,
+          0.21
+        ],
+        "memory_available_mb": 13553.61,
+        "sampled_at": "2026-12-12T07:09:08.223260",
+        "swap_percent": 0.0,
+        "swap_used_mb": 0.0
+      }
+    },
+    "memory_gb": 15.332725524902344,
+    "os": "Linux 7.0.0-1018-aws",
+    "platform_runtime": {
+      "collection_status": "available",
+      "runtime_type": "docker_container",
+      "source": "observed"
+    },
+    "python": "3.12.16"
+  },
+  "execution": {
+    "capture_plans": true,
+    "compression": {
+      "level": 9,
+      "type": "zstd"
+    },
+    "config_capture": 1,
+    "driver_package": "trino",
+    "driver_runtime_strategy": "current-process",
+    "driver_version_actual": "0.340.0",
+    "driver_version_resolved": "0.340.0",
+    "entry_point": "cli",
+    "mode": "sql",
+    "phases": [
+      "generate",
+      "load",
+      "power"
+    ],
+    "timestamp": "2026-12-12T07:09:06.469643",
+    "translation": {
+      "attempt_count": 31,
+      "failed_count": 0,
+      "fallback_count": 0,
+      "outcomes": [
+        {
+          "calls": 26,
+          "count": 26,
+          "normalized_source_dialect": "netezza",
+          "normalized_target_dialect": "trino",
+          "parser_grammar": "netezza",
+          "scope": "workload_query",
+          "source_dialect": "netezza",
+          "status": "success",
+          "strict_mode": false,
+          "target_dialect": "trino",
+          "translator": "sqlglot",
+          "unique_queries": 13
+        },
+        {
+          "calls": 5,
+          "count": 5,
+          "normalized_source_dialect": "postgres",
+          "normalized_target_dialect": "trino",
+          "parser_grammar": "postgres",
+          "scope": "schema_ddl",
+          "source_dialect": "standard",
+          "status": "success",
+          "strict_mode": false,
+          "target_dialect": "trino",
+          "translator": "sqlglot",
+          "unique_queries": 5
+        }
+      ],
+      "runtime": {
+        "distribution": "benchbox-sqlglot",
+        "fork_sha": "2642701e2546855e97b273698909765be4ccf49b",
+        "upstream_sha": "dae69ec17e687d62b2c811152435e2beca01769e",
+        "version": "30.40.0.3",
+        "wheel_sha256": "91300983e36216a84a09c60ff43882c0597dac2876fef7aeecf6b7c2baa02f15"
+      },
+      "schema_statements_translated": 5,
+      "source_dialects": [
+        "netezza",
+        "standard"
+      ],
+      "status": "success",
+      "strict_mode": false,
+      "success_count": 31,
+      "target_dialects": [
+        "trino"
+      ],
+      "total_transpilation_calls": 31,
+      "translators": [
+        "sqlglot"
+      ],
+      "unique_queries_translated": 13
+    },
+    "tuning_mode": "notuning"
+  },
+  "export": {
+    "anonymized": true,
+    "benchbox_version": "0.5.1",
+    "timestamp": "2026-12-12T07:09:26.290495",
+    "tool": "benchbox-exporter"
+  },
+  "normalized_cost": {
+    "billing_unit": "not_applicable",
+    "cost_model_source": "benchbox.core.cost.pricing",
+    "cost_model_version": "2026.09",
+    "cost_scope": "compute_only",
+    "cost_status": "not_applicable_local",
+    "cost_usd": null,
+    "deployment": {
+      "cloud_provider": null,
+      "cloud_region": null,
+      "cluster_size": null,
+      "instance_type": null,
+      "node_count": null,
+      "storage_format": null,
+      "storage_tier": null,
+      "warehouse_size": null
+    },
+    "normalized_cost_usd": "0",
+    "pricing_region": "not_applicable"
+  },
+  "phases": {
+    "data_generation": {
+      "duration_ms": 0,
+      "status": "SUCCESS"
+    },
+    "data_loading": {
+      "database_reused": false,
+      "duration_ms": 3698,
+      "status": "SUCCESS"
+    },
+    "power_test": {
+      "duration_ms": 11071,
+      "geometric_mean_time": 0.1595889316923052,
+      "power_at_size": 0.0,
+      "query_count": 52,
+      "status": "COMPLETED"
+    },
+    "schema_creation": {
+      "duration_ms": 996,
+      "status": "SUCCESS"
+    },
+    "throughput_test": {
+      "status": "NOT_RUN"
+    },
+    "validation": {
+      "duration_ms": 312,
+      "status": "PASSED"
+    }
+  },
+  "platform": {
+    "client_version": "0.340.0",
+    "cloud": {
+      "collection_status": "unavailable",
+      "source": "unavailable"
+    },
+    "compute": {
+      "collection_status": "partial",
+      "node_count": 1,
+      "source": "requested"
+    },
+    "config": {
+      "available_catalogs": [
+        "hive",
+        "memory",
+        "system",
+        "tpch"
+      ],
+      "catalog": "memory",
+      "connection_mode": "remote",
+      "driver_package": "trino",
+      "driver_runtime_strategy": "current-process",
+      "driver_version_actual": "0.340.0",
+      "driver_version_resolved": "0.340.0",
+      "engine_version": "484",
+      "engine_version_source": "sql_query",
+      "execution_mode": "sql",
+      "host": "localhost",
+      "http_scheme": "http",
+      "node_count": 1,
+      "port": 18080,
+      "result_cache_disabled": true,
+      "schema": "schema_c5d8cc5d7449",
+      "table_format": "memory"
+    },
+    "deployment": {
+      "collection_status": "partial",
+      "connection_mode": "remote",
+      "deployment_type": "self_hosted",
+      "endpoint_class": "localhost_port",
+      "metadata_source": "inferred"
+    },
+    "driver_actual_version": "0.340.0",
+    "driver_package": "trino",
+    "driver_resolved_version": "0.340.0",
+    "driver_runtime_strategy": "current-process",
+    "engine_version": "484",
+    "engine_version_source": "sql_query",
+    "execution_engine": {
+      "applied": null,
+      "applied_class": null,
+      "observed": "not_captured",
+      "observed_source": "none",
+      "requested": "default",
+      "resolution": "platform_default"
+    },
+    "name": "Trino",
+    "raw_config": {
+      "available_catalogs": [
+        "hive",
+        "memory",
+        "system",
+        "tpch"
+      ],
+      "catalog": "memory",
+      "host": "localhost",
+      "http_scheme": "http",
+      "node_count": 1,
+      "password": "<redacted>",
+      "port": 18080,
+      "result_cache_disabled": true,
+      "schema": "schema_c5d8cc5d7449",
+      "source_catalog": "hive",
+      "table_format": "memory",
+      "tuning_source": "baseline",
+      "type": "trino",
+      "username": "user_e3bf52ffdaae"
+    },
+    "storage": {
+      "collection_status": "partial",
+      "source": "requested",
+      "table_format": "memory"
+    },
+    "tuning": {
+      "applied": {
+        "dropped": [],
+        "statements": [
+          {
+            "phase": "session",
+            "statement_redacted": true,
+            "status": "harness_default"
+          },
+          {
+            "phase": "session",
+            "statement_redacted": true,
+            "status": "harness_default"
+          }
+        ],
+        "status": "not_applicable"
+      },
+      "source": "auto",
+      "tuning_source": "baseline",
+      "validation_status": "not_applicable"
+    },
+    "variant": "trino",
+    "version": "484"
+  },
+  "queries": [
+    {
+      "id": "1.1",
+      "iter": 0,
+      "ms": 389.5706,
+      "platform_timing": {
+        "compile_ms": 97.0,
+        "platform_ms": 378.0,
+        "queue_ms": 1.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 8,
+              "elapsed_ms": 378,
+              "planning_time_ms": 89,
+              "queued_time_ms": 1
+            },
+            "id": "statement_4edd795e7e7f",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 8,
+      "row_count_validation": {
+        "actual": 1,
+        "expected": 1,
+        "status": "PASSED"
+      },
+      "rows": 1,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "1.2",
+      "iter": 0,
+      "ms": 253.2792,
+      "platform_timing": {
+        "compile_ms": 98.0,
+        "platform_ms": 242.0,
+        "queue_ms": 2.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 10,
+              "elapsed_ms": 242,
+              "planning_time_ms": 88,
+              "queued_time_ms": 2
+            },
+            "id": "statement_72eae9e07283",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 8,
+      "row_count_validation": {
+        "actual": 1,
+        "expected": 1,
+        "status": "PASSED"
+      },
+      "rows": 1,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "1.3",
+      "iter": 0,
+      "ms": 143.4029,
+      "platform_timing": {
+        "compile_ms": 46.0,
+        "platform_ms": 132.0,
+        "queue_ms": 1.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 5,
+              "elapsed_ms": 132,
+              "planning_time_ms": 41,
+              "queued_time_ms": 1
+            },
+            "id": "statement_8ac61af0a201",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 8,
+      "row_count_validation": {
+        "actual": 1,
+        "expected": 1,
+        "status": "PASSED"
+      },
+      "rows": 1,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "2.1",
+      "iter": 0,
+      "ms": 296.9145,
+      "platform_timing": {
+        "compile_ms": 60.0,
+        "platform_ms": 286.0,
+        "queue_ms": 2.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 7,
+              "elapsed_ms": 286,
+              "planning_time_ms": 53,
+              "queued_time_ms": 2
+            },
+            "id": "statement_020838ceb353",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 6175,
+      "row_count_validation": {
+        "actual": 247,
+        "expected": 247,
+        "status": "PASSED"
+      },
+      "rows": 247,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "2.2",
+      "iter": 0,
+      "ms": 219.4344,
+      "platform_timing": {
+        "compile_ms": 58.0,
+        "platform_ms": 210.0,
+        "queue_ms": 1.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 7,
+              "elapsed_ms": 210,
+              "planning_time_ms": 51,
+              "queued_time_ms": 1
+            },
+            "id": "statement_f66d7f585ef5",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 1225,
+      "row_count_validation": {
+        "actual": 49,
+        "expected": 49,
+        "status": "PASSED"
+      },
+      "rows": 49,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "2.3",
+      "iter": 0,
+      "ms": 195.7004,
+      "platform_timing": {
+        "compile_ms": 57.0,
+        "platform_ms": 187.0,
+        "queue_ms": 1.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 6,
+              "elapsed_ms": 187,
+              "planning_time_ms": 51,
+              "queued_time_ms": 1
+            },
+            "id": "statement_91476b82ddc3",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 150,
+      "row_count_validation": {
+        "actual": 6,
+        "expected": 6,
+        "status": "PASSED"
+      },
+      "rows": 6,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "3.1",
+      "iter": 0,
+      "ms": 239.4229,
+      "platform_timing": {
+        "compile_ms": 49.0,
+        "platform_ms": 232.0,
+        "queue_ms": 0.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 4,
+              "elapsed_ms": 232,
+              "planning_time_ms": 45,
+              "queued_time_ms": 0
+            },
+            "id": "statement_85dc8e2c88f1",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 3384,
+      "row_count_validation": {
+        "actual": 120,
+        "expected": 120,
+        "status": "PASSED"
+      },
+      "rows": 120,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "3.2",
+      "iter": 0,
+      "ms": 216.4998,
+      "platform_timing": {
+        "compile_ms": 55.0,
+        "platform_ms": 206.0,
+        "queue_ms": 2.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 8,
+              "elapsed_ms": 206,
+              "planning_time_ms": 47,
+              "queued_time_ms": 2
+            },
+            "id": "statement_2939f817336c",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 3672,
+      "row_count_validation": {
+        "actual": 102,
+        "expected": 102,
+        "status": "PASSED"
+      },
+      "rows": 102,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "3.3",
+      "iter": 0,
+      "ms": 181.4493,
+      "platform_timing": {
+        "compile_ms": 56.0,
+        "platform_ms": 173.0,
+        "queue_ms": 0.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 5,
+              "elapsed_ms": 173,
+              "planning_time_ms": 51,
+              "queued_time_ms": 0
+            },
+            "id": "statement_31ab6026cf52",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 0,
+      "row_count_validation": {
+        "actual": 0,
+        "expected": 0,
+        "status": "PASSED"
+      },
+      "rows": 0,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "3.4",
+      "iter": 0,
+      "ms": 222.1246,
+      "platform_timing": {
+        "compile_ms": 62.0,
+        "platform_ms": 210.0,
+        "queue_ms": 0.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 6,
+              "elapsed_ms": 210,
+              "planning_time_ms": 56,
+              "queued_time_ms": 0
+            },
+            "id": "statement_55596933a00a",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 0,
+      "row_count_validation": {
+        "actual": 0,
+        "expected": 0,
+        "status": "PASSED"
+      },
+      "rows": 0,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "4.1",
+      "iter": 0,
+      "ms": 205.3558,
+      "platform_timing": {
+        "compile_ms": 48.0,
+        "platform_ms": 196.0,
+        "queue_ms": 3.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 6,
+              "elapsed_ms": 196,
+              "planning_time_ms": 42,
+              "queued_time_ms": 3
+            },
+            "id": "statement_ee0ad5fc9559",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 826,
+      "row_count_validation": {
+        "actual": 35,
+        "expected": 35,
+        "status": "PASSED"
+      },
+      "rows": 35,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "4.2",
+      "iter": 0,
+      "ms": 217.7194,
+      "platform_timing": {
+        "compile_ms": 60.0,
+        "platform_ms": 207.0,
+        "queue_ms": 0.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 4,
+              "elapsed_ms": 207,
+              "planning_time_ms": 56,
+              "queued_time_ms": 0
+            },
+            "id": "statement_85fea607abad",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 1940,
+      "row_count_validation": {
+        "actual": 60,
+        "expected": 60,
+        "status": "PASSED"
+      },
+      "rows": 60,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "4.3",
+      "iter": 0,
+      "ms": 218.6596,
+      "platform_timing": {
+        "compile_ms": 67.0,
+        "platform_ms": 211.0,
+        "queue_ms": 1.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 5,
+              "elapsed_ms": 211,
+              "planning_time_ms": 62,
+              "queued_time_ms": 1
+            },
+            "id": "statement_2f6c7a0dbc5d",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 1583,
+      "row_count_validation": {
+        "actual": 46,
+        "expected": 46,
+        "status": "PASSED"
+      },
+      "rows": 46,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "1.1",
+      "iter": 1,
+      "ms": 108.5833,
+      "platform_timing": {
+        "compile_ms": 27.0,
+        "platform_ms": 99.0,
+        "queue_ms": 2.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 3,
+              "elapsed_ms": 99,
+              "planning_time_ms": 24,
+              "queued_time_ms": 2
+            },
+            "id": "statement_4d8e384cf072",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 8,
+      "row_count_validation": {
+        "actual": 1,
+        "expected": 1,
+        "status": "PASSED"
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 1,
+      "test_type": "power"
+    },
+    {
+      "id": "1.2",
+      "iter": 1,
+      "ms": 98.08978,
+      "platform_timing": {
+        "compile_ms": 30.0,
+        "platform_ms": 90.0,
+        "queue_ms": 3.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 2,
+              "elapsed_ms": 90,
+              "planning_time_ms": 28,
+              "queued_time_ms": 3
+            },
+            "id": "statement_cf96d656561b",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 8,
+      "row_count_validation": {
+        "actual": 1,
+        "expected": 1,
+        "status": "PASSED"
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 1,
+      "test_type": "power"
+    },
+    {
+      "id": "1.3",
+      "iter": 1,
+      "ms": 108.6081,
+      "platform_timing": {
+        "compile_ms": 29.0,
+        "platform_ms": 100.0,
+        "queue_ms": 1.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 3,
+              "elapsed_ms": 100,
+              "planning_time_ms": 26,
+              "queued_time_ms": 1
+            },
+            "id": "statement_91f45675f60d",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 8,
+      "row_count_validation": {
+        "actual": 1,
+        "expected": 1,
+        "status": "PASSED"
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 1,
+      "test_type": "power"
+    },
+    {
+      "id": "2.1",
+      "iter": 1,
+      "ms": 164.2856,
+      "platform_timing": {
+        "compile_ms": 40.0,
+        "platform_ms": 155.0,
+        "queue_ms": 2.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 5,
+              "elapsed_ms": 155,
+              "planning_time_ms": 35,
+              "queued_time_ms": 2
+            },
+            "id": "statement_ba24101f6d29",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 6175,
+      "row_count_validation": {
+        "actual": 247,
+        "expected": 247,
+        "status": "PASSED"
+      },
+      "rows": 247,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 1,
+      "test_type": "power"
+    },
+    {
+      "id": "2.2",
+      "iter": 1,
+      "ms": 157.5935,
+      "platform_timing": {
+        "compile_ms": 33.0,
+        "platform_ms": 148.0,
+        "queue_ms": 0.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 4,
+              "elapsed_ms": 148,
+              "planning_time_ms": 29,
+              "queued_time_ms": 0
+            },
+            "id": "statement_5b2a289e2ead",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 1225,
+      "row_count_validation": {
+        "actual": 49,
+        "expected": 49,
+        "status": "PASSED"
+      },
+      "rows": 49,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 1,
+      "test_type": "power"
+    },
+    {
+      "id": "2.3",
+      "iter": 1,
+      "ms": 190.7587,
+      "platform_timing": {
+        "compile_ms": 38.0,
+        "platform_ms": 175.0,
+        "queue_ms": 3.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 6,
+              "elapsed_ms": 175,
+              "planning_time_ms": 32,
+              "queued_time_ms": 3
+            },
+            "id": "statement_762f47cf2802",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 150,
+      "row_count_validation": {
+        "actual": 6,
+        "expected": 6,
+        "status": "PASSED"
+      },
+      "rows": 6,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 1,
+      "test_type": "power"
+    },
+    {
+      "id": "3.1",
+      "iter": 1,
+      "ms": 186.5026,
+      "platform_timing": {
+        "compile_ms": 45.0,
+        "platform_ms": 178.0,
+        "queue_ms": 0.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 5,
+              "elapsed_ms": 178,
+              "planning_time_ms": 40,
+              "queued_time_ms": 0
+            },
+            "id": "statement_4410650afc8a",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 3384,
+      "row_count_validation": {
+        "actual": 120,
+        "expected": 120,
+        "status": "PASSED"
+      },
+      "rows": 120,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 1,
+      "test_type": "power"
+    },
+    {
+      "id": "3.2",
+      "iter": 1,
+      "ms": 169.4777,
+      "platform_timing": {
+        "compile_ms": 43.0,
+        "platform_ms": 163.0,
+        "queue_ms": 0.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 4,
+              "elapsed_ms": 163,
+              "planning_time_ms": 39,
+              "queued_time_ms": 0
+            },
+            "id": "statement_446abeab6c9f",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 3672,
+      "row_count_validation": {
+        "actual": 102,
+        "expected": 102,
+        "status": "PASSED"
+      },
+      "rows": 102,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 1,
+      "test_type": "power"
+    },
+    {
+      "id": "3.3",
+      "iter": 1,
+      "ms": 148.4371,
+      "platform_timing": {
+        "compile_ms": 49.0,
+        "platform_ms": 138.0,
+        "queue_ms": 1.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 5,
+              "elapsed_ms": 138,
+              "planning_time_ms": 44,
+              "queued_time_ms": 1
+            },
+            "id": "statement_b4ac5c6e709c",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 0,
+      "row_count_validation": {
+        "actual": 0,
+        "expected": 0,
+        "status": "PASSED"
+      },
+      "rows": 0,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 1,
+      "test_type": "power"
+    },
+    {
+      "id": "3.4",
+      "iter": 1,
+      "ms": 144.0092,
+      "platform_timing": {
+        "compile_ms": 51.0,
+        "platform_ms": 136.0,
+        "queue_ms": 0.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 4,
+              "elapsed_ms": 136,
+              "planning_time_ms": 47,
+              "queued_time_ms": 0
+            },
+            "id": "statement_59e7affd7926",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 0,
+      "row_count_validation": {
+        "actual": 0,
+        "expected": 0,
+        "status": "PASSED"
+      },
+      "rows": 0,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 1,
+      "test_type": "power"
+    },
+    {
+      "id": "4.1",
+      "iter": 1,
+      "ms": 182.6652,
+      "platform_timing": {
+        "compile_ms": 51.0,
+        "platform_ms": 175.0,
+        "queue_ms": 0.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 3,
+              "elapsed_ms": 175,
+              "planning_time_ms": 48,
+              "queued_time_ms": 0
+            },
+            "id": "statement_1217075b9871",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 826,
+      "row_count_validation": {
+        "actual": 35,
+        "expected": 35,
+        "status": "PASSED"
+      },
+      "rows": 35,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 1,
+      "test_type": "power"
+    },
+    {
+      "id": "4.2",
+      "iter": 1,
+      "ms": 186.66,
+      "platform_timing": {
+        "compile_ms": 57.0,
+        "platform_ms": 181.0,
+        "queue_ms": 0.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 4,
+              "elapsed_ms": 181,
+              "planning_time_ms": 53,
+              "queued_time_ms": 0
+            },
+            "id": "statement_cb423eef6d51",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 1940,
+      "row_count_validation": {
+        "actual": 60,
+        "expected": 60,
+        "status": "PASSED"
+      },
+      "rows": 60,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 1,
+      "test_type": "power"
+    },
+    {
+      "id": "4.3",
+      "iter": 1,
+      "ms": 186.4472,
+      "platform_timing": {
+        "compile_ms": 55.0,
+        "platform_ms": 181.0,
+        "queue_ms": 1.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 3,
+              "elapsed_ms": 181,
+              "planning_time_ms": 52,
+              "queued_time_ms": 1
+            },
+            "id": "statement_7832100158ce",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 1583,
+      "row_count_validation": {
+        "actual": 46,
+        "expected": 46,
+        "status": "PASSED"
+      },
+      "rows": 46,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 1,
+      "test_type": "power"
+    },
+    {
+      "id": "1.1",
+      "iter": 2,
+      "ms": 107.2352,
+      "platform_timing": {
+        "compile_ms": 24.0,
+        "platform_ms": 100.0,
+        "queue_ms": 0.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 2,
+              "elapsed_ms": 100,
+              "planning_time_ms": 22,
+              "queued_time_ms": 0
+            },
+            "id": "statement_a0460e97a937",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 8,
+      "row_count_validation": {
+        "actual": 1,
+        "expected": 1,
+        "status": "PASSED"
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 2,
+      "test_type": "power"
+    },
+    {
+      "id": "1.2",
+      "iter": 2,
+      "ms": 91.51595,
+      "platform_timing": {
+        "compile_ms": 21.0,
+        "platform_ms": 85.0,
+        "queue_ms": 3.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 2,
+              "elapsed_ms": 85,
+              "planning_time_ms": 19,
+              "queued_time_ms": 3
+            },
+            "id": "statement_256154fdd74a",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 8,
+      "row_count_validation": {
+        "actual": 1,
+        "expected": 1,
+        "status": "PASSED"
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 2,
+      "test_type": "power"
+    },
+    {
+      "id": "1.3",
+      "iter": 2,
+      "ms": 84.77466,
+      "platform_timing": {
+        "compile_ms": 26.0,
+        "platform_ms": 78.0,
+        "queue_ms": 2.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 3,
+              "elapsed_ms": 78,
+              "planning_time_ms": 23,
+              "queued_time_ms": 2
+            },
+            "id": "statement_820e67d67777",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 8,
+      "row_count_validation": {
+        "actual": 1,
+        "expected": 1,
+        "status": "PASSED"
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 2,
+      "test_type": "power"
+    },
+    {
+      "id": "2.1",
+      "iter": 2,
+      "ms": 139.6314,
+      "platform_timing": {
+        "compile_ms": 32.0,
+        "platform_ms": 132.0,
+        "queue_ms": 0.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 3,
+              "elapsed_ms": 132,
+              "planning_time_ms": 29,
+              "queued_time_ms": 0
+            },
+            "id": "statement_2ee8affbda42",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 6175,
+      "row_count_validation": {
+        "actual": 247,
+        "expected": 247,
+        "status": "PASSED"
+      },
+      "rows": 247,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 2,
+      "test_type": "power"
+    },
+    {
+      "id": "2.2",
+      "iter": 2,
+      "ms": 127.2802,
+      "platform_timing": {
+        "compile_ms": 30.0,
+        "platform_ms": 122.0,
+        "queue_ms": 1.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 3,
+              "elapsed_ms": 122,
+              "planning_time_ms": 27,
+              "queued_time_ms": 1
+            },
+            "id": "statement_61c82864a325",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 1225,
+      "row_count_validation": {
+        "actual": 49,
+        "expected": 49,
+        "status": "PASSED"
+      },
+      "rows": 49,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 2,
+      "test_type": "power"
+    },
+    {
+      "id": "2.3",
+      "iter": 2,
+      "ms": 156.1756,
+      "platform_timing": {
+        "compile_ms": 28.0,
+        "platform_ms": 148.0,
+        "queue_ms": 1.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 5,
+              "elapsed_ms": 148,
+              "planning_time_ms": 23,
+              "queued_time_ms": 1
+            },
+            "id": "statement_6dcf63e6107e",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 150,
+      "row_count_validation": {
+        "actual": 6,
+        "expected": 6,
+        "status": "PASSED"
+      },
+      "rows": 6,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 2,
+      "test_type": "power"
+    },
+    {
+      "id": "3.1",
+      "iter": 2,
+      "ms": 151.6936,
+      "platform_timing": {
+        "compile_ms": 32.0,
+        "platform_ms": 143.0,
+        "queue_ms": 1.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 3,
+              "elapsed_ms": 143,
+              "planning_time_ms": 29,
+              "queued_time_ms": 1
+            },
+            "id": "statement_2bec1cdbdcc8",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 3384,
+      "row_count_validation": {
+        "actual": 120,
+        "expected": 120,
+        "status": "PASSED"
+      },
+      "rows": 120,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 2,
+      "test_type": "power"
+    },
+    {
+      "id": "3.2",
+      "iter": 2,
+      "ms": 136.6164,
+      "platform_timing": {
+        "compile_ms": 35.0,
+        "platform_ms": 131.0,
+        "queue_ms": 0.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 3,
+              "elapsed_ms": 131,
+              "planning_time_ms": 32,
+              "queued_time_ms": 0
+            },
+            "id": "statement_80306d9da705",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 3672,
+      "row_count_validation": {
+        "actual": 102,
+        "expected": 102,
+        "status": "PASSED"
+      },
+      "rows": 102,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 2,
+      "test_type": "power"
+    },
+    {
+      "id": "3.3",
+      "iter": 2,
+      "ms": 118.1839,
+      "platform_timing": {
+        "compile_ms": 36.0,
+        "platform_ms": 111.0,
+        "queue_ms": 0.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 3,
+              "elapsed_ms": 111,
+              "planning_time_ms": 33,
+              "queued_time_ms": 0
+            },
+            "id": "statement_0cd05d67aa7c",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 0,
+      "row_count_validation": {
+        "actual": 0,
+        "expected": 0,
+        "status": "PASSED"
+      },
+      "rows": 0,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 2,
+      "test_type": "power"
+    },
+    {
+      "id": "3.4",
+      "iter": 2,
+      "ms": 111.0719,
+      "platform_timing": {
+        "compile_ms": 33.0,
+        "platform_ms": 104.0,
+        "queue_ms": 1.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 3,
+              "elapsed_ms": 104,
+              "planning_time_ms": 30,
+              "queued_time_ms": 1
+            },
+            "id": "statement_2416602686ba",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 0,
+      "row_count_validation": {
+        "actual": 0,
+        "expected": 0,
+        "status": "PASSED"
+      },
+      "rows": 0,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 2,
+      "test_type": "power"
+    },
+    {
+      "id": "4.1",
+      "iter": 2,
+      "ms": 229.3514,
+      "platform_timing": {
+        "compile_ms": 75.0,
+        "platform_ms": 223.0,
+        "queue_ms": 1.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 5,
+              "elapsed_ms": 223,
+              "planning_time_ms": 70,
+              "queued_time_ms": 1
+            },
+            "id": "statement_1eeae2391e82",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 826,
+      "row_count_validation": {
+        "actual": 35,
+        "expected": 35,
+        "status": "PASSED"
+      },
+      "rows": 35,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 2,
+      "test_type": "power"
+    },
+    {
+      "id": "4.2",
+      "iter": 2,
+      "ms": 166.7639,
+      "platform_timing": {
+        "compile_ms": 42.0,
+        "platform_ms": 156.0,
+        "queue_ms": 0.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 5,
+              "elapsed_ms": 156,
+              "planning_time_ms": 37,
+              "queued_time_ms": 0
+            },
+            "id": "statement_a1d5e6dfe19a",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 1940,
+      "row_count_validation": {
+        "actual": 60,
+        "expected": 60,
+        "status": "PASSED"
+      },
+      "rows": 60,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 2,
+      "test_type": "power"
+    },
+    {
+      "id": "4.3",
+      "iter": 2,
+      "ms": 148.3116,
+      "platform_timing": {
+        "compile_ms": 37.0,
+        "platform_ms": 141.0,
+        "queue_ms": 1.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 3,
+              "elapsed_ms": 141,
+              "planning_time_ms": 34,
+              "queued_time_ms": 1
+            },
+            "id": "statement_30b870647fb0",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 1583,
+      "row_count_validation": {
+        "actual": 46,
+        "expected": 46,
+        "status": "PASSED"
+      },
+      "rows": 46,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 2,
+      "test_type": "power"
+    },
+    {
+      "id": "1.1",
+      "iter": 3,
+      "ms": 77.15197,
+      "platform_timing": {
+        "compile_ms": 22.0,
+        "platform_ms": 70.0,
+        "queue_ms": 2.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 2,
+              "elapsed_ms": 70,
+              "planning_time_ms": 20,
+              "queued_time_ms": 2
+            },
+            "id": "statement_a6b313826891",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 8,
+      "row_count_validation": {
+        "actual": 1,
+        "expected": 1,
+        "status": "PASSED"
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 3,
+      "test_type": "power"
+    },
+    {
+      "id": "1.2",
+      "iter": 3,
+      "ms": 65.41558,
+      "platform_timing": {
+        "compile_ms": 14.0,
+        "platform_ms": 61.0,
+        "queue_ms": 0.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 1,
+              "elapsed_ms": 61,
+              "planning_time_ms": 13,
+              "queued_time_ms": 0
+            },
+            "id": "statement_b27f2a3e6e54",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 8,
+      "row_count_validation": {
+        "actual": 1,
+        "expected": 1,
+        "status": "PASSED"
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 3,
+      "test_type": "power"
+    },
+    {
+      "id": "1.3",
+      "iter": 3,
+      "ms": 70.20015,
+      "platform_timing": {
+        "compile_ms": 19.0,
+        "platform_ms": 63.0,
+        "queue_ms": 1.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 2,
+              "elapsed_ms": 63,
+              "planning_time_ms": 17,
+              "queued_time_ms": 1
+            },
+            "id": "statement_4d0fc40d2b34",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 8,
+      "row_count_validation": {
+        "actual": 1,
+        "expected": 1,
+        "status": "PASSED"
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 3,
+      "test_type": "power"
+    },
+    {
+      "id": "2.1",
+      "iter": 3,
+      "ms": 129.5782,
+      "platform_timing": {
+        "compile_ms": 24.0,
+        "platform_ms": 123.0,
+        "queue_ms": 1.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 3,
+              "elapsed_ms": 123,
+              "planning_time_ms": 21,
+              "queued_time_ms": 1
+            },
+            "id": "statement_0eef39e2bbef",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 6175,
+      "row_count_validation": {
+        "actual": 247,
+        "expected": 247,
+        "status": "PASSED"
+      },
+      "rows": 247,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 3,
+      "test_type": "power"
+    },
+    {
+      "id": "2.2",
+      "iter": 3,
+      "ms": 125.992,
+      "platform_timing": {
+        "compile_ms": 24.0,
+        "platform_ms": 119.0,
+        "queue_ms": 0.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 3,
+              "elapsed_ms": 119,
+              "planning_time_ms": 21,
+              "queued_time_ms": 0
+            },
+            "id": "statement_946478b62451",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 1225,
+      "row_count_validation": {
+        "actual": 49,
+        "expected": 49,
+        "status": "PASSED"
+      },
+      "rows": 49,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 3,
+      "test_type": "power"
+    },
+    {
+      "id": "2.3",
+      "iter": 3,
+      "ms": 113.6189,
+      "platform_timing": {
+        "compile_ms": 24.0,
+        "platform_ms": 109.0,
+        "queue_ms": 0.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 3,
+              "elapsed_ms": 109,
+              "planning_time_ms": 21,
+              "queued_time_ms": 0
+            },
+            "id": "statement_f5b8b1110959",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 150,
+      "row_count_validation": {
+        "actual": 6,
+        "expected": 6,
+        "status": "PASSED"
+      },
+      "rows": 6,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 3,
+      "test_type": "power"
+    },
+    {
+      "id": "3.1",
+      "iter": 3,
+      "ms": 167.0113,
+      "platform_timing": {
+        "compile_ms": 41.0,
+        "platform_ms": 158.0,
+        "queue_ms": 2.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 5,
+              "elapsed_ms": 158,
+              "planning_time_ms": 36,
+              "queued_time_ms": 2
+            },
+            "id": "statement_040c7f6cf659",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 3384,
+      "row_count_validation": {
+        "actual": 120,
+        "expected": 120,
+        "status": "PASSED"
+      },
+      "rows": 120,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 3,
+      "test_type": "power"
+    },
+    {
+      "id": "3.2",
+      "iter": 3,
+      "ms": 111.0276,
+      "platform_timing": {
+        "compile_ms": 26.0,
+        "platform_ms": 105.0,
+        "queue_ms": 3.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 3,
+              "elapsed_ms": 105,
+              "planning_time_ms": 23,
+              "queued_time_ms": 3
+            },
+            "id": "statement_131d6417ff49",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 3672,
+      "row_count_validation": {
+        "actual": 102,
+        "expected": 102,
+        "status": "PASSED"
+      },
+      "rows": 102,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 3,
+      "test_type": "power"
+    },
+    {
+      "id": "3.3",
+      "iter": 3,
+      "ms": 103.734,
+      "platform_timing": {
+        "compile_ms": 29.0,
+        "platform_ms": 97.0,
+        "queue_ms": 1.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 4,
+              "elapsed_ms": 97,
+              "planning_time_ms": 25,
+              "queued_time_ms": 1
+            },
+            "id": "statement_b222d4788653",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 0,
+      "row_count_validation": {
+        "actual": 0,
+        "expected": 0,
+        "status": "PASSED"
+      },
+      "rows": 0,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 3,
+      "test_type": "power"
+    },
+    {
+      "id": "3.4",
+      "iter": 3,
+      "ms": 109.0234,
+      "platform_timing": {
+        "compile_ms": 39.0,
+        "platform_ms": 104.0,
+        "queue_ms": 2.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 4,
+              "elapsed_ms": 104,
+              "planning_time_ms": 35,
+              "queued_time_ms": 2
+            },
+            "id": "statement_56bd5f81c987",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 0,
+      "row_count_validation": {
+        "actual": 0,
+        "expected": 0,
+        "status": "PASSED"
+      },
+      "rows": 0,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 3,
+      "test_type": "power"
+    },
+    {
+      "id": "4.1",
+      "iter": 3,
+      "ms": 144.4208,
+      "platform_timing": {
+        "compile_ms": 33.0,
+        "platform_ms": 135.0,
+        "queue_ms": 0.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 3,
+              "elapsed_ms": 135,
+              "planning_time_ms": 30,
+              "queued_time_ms": 0
+            },
+            "id": "statement_361356906ccd",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 826,
+      "row_count_validation": {
+        "actual": 35,
+        "expected": 35,
+        "status": "PASSED"
+      },
+      "rows": 35,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 3,
+      "test_type": "power"
+    },
+    {
+      "id": "4.2",
+      "iter": 3,
+      "ms": 128.7221,
+      "platform_timing": {
+        "compile_ms": 30.0,
+        "platform_ms": 121.0,
+        "queue_ms": 2.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 3,
+              "elapsed_ms": 121,
+              "planning_time_ms": 27,
+              "queued_time_ms": 2
+            },
+            "id": "statement_ca31c35e2c00",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 1940,
+      "row_count_validation": {
+        "actual": 60,
+        "expected": 60,
+        "status": "PASSED"
+      },
+      "rows": 60,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 3,
+      "test_type": "power"
+    },
+    {
+      "id": "4.3",
+      "iter": 3,
+      "ms": 152.4716,
+      "platform_timing": {
+        "compile_ms": 38.0,
+        "platform_ms": 147.0,
+        "queue_ms": 2.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 3,
+              "elapsed_ms": 147,
+              "planning_time_ms": 35,
+              "queued_time_ms": 2
+            },
+            "id": "statement_80c7577f4fca",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "request_count": 1,
+      "result_bytes": 1583,
+      "row_count_validation": {
+        "actual": 46,
+        "expected": 46,
+        "status": "PASSED"
+      },
+      "rows": 46,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 3,
+      "test_type": "power"
+    }
+  ],
+  "result_schema_version": "2.12",
+  "run": {
+    "id": "9c84fdcb",
+    "iterations": 3,
+    "net_estimate_status": "probe_unverified",
+    "platform_timing": {
+      "coverage": 1.0,
+      "definition": "includes_fetch",
+      "source": "system.runtime.queries"
+    },
+    "query_time_ms": 5299,
+    "streams": 4,
+    "timestamp": "2026-12-12T07:09:26.279018",
+    "timing_method": 2,
+    "total_duration_ms": 17760
+  },
+  "summary": {
+    "data": {
+      "load_time_ms": 3698.0,
+      "rows_loaded": 64876
+    },
+    "queries": {
+      "failed": 0,
+      "passed": 39,
+      "total": 39
+    },
+    "timing": {
+      "avg_ms": 135.9,
+      "geometric_mean_ms": 130.7,
+      "max_ms": 229.4,
+      "min_ms": 65.4,
+      "p90_ms": 186.5,
+      "p95_ms": 190.8,
+      "p99_ms": 229.4,
+      "stdev_ms": 37.2,
+      "total_ms": 5299.1
+    },
+    "validation": "passed"
+  },
+  "tables": {
+    "customer": {
+      "rows": 300
+    },
+    "date": {
+      "rows": 2556
+    },
+    "lineorder": {
+      "rows": 60000
+    },
+    "part": {
+      "rows": 2000
+    },
+    "supplier": {
+      "rows": 20
+    }
+  },
+  "version": "2.12"
+}

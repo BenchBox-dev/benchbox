@@ -1,0 +1,12 @@
+{
+  "bundle_file": "ssb_sf001_trino_sql_20261212_070926_9c84fdcb.json",
+  "bundle_hash": "44022bd1d3fa9905d5046bc94460113222072138629e8f99baa28232ff239fb2",
+  "companion_hashes": {
+    "ssb_sf001_trino_sql_20261212_070926_9c84fdcb.plans.json": "d4eae7772f205ef8c2ef5cf44b7ac34930f956a2cedc2d87a024f5fa2bd76137"
+  },
+  "funding": "unspecified",
+  "manifest_version": "1.0",
+  "producer": "ci",
+  "result_source": "internal",
+  "submitted_by": "maintainer"
+}
