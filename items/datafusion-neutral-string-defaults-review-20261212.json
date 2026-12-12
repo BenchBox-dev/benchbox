@@ -7,6 +7,7 @@
     "Real SQL schema tests for ordinary and TPC-DI sessions, result metadata agrees. Check unaffected Parquet behavior, reuse SF3 evidence only if path unchanged.",
     "Disclose comparison impact, run targeted checks and land through review. Document any wider policy with source."
   ],
+  "closing_note": "Merged #5038 at da5f6a6bf4. Preserved the approved #5020 adapter-wide setting and exposed it in effective result metadata. Verified real TPC-H and TPC-DI SQL and Parquet behavior; 123 focused tests passed. No broader Parquet claim.",
   "context": "Documented exception confirmed: tpcdi-platform-config-overrides-20261211 owner decision 2026-12-11 datafusion_utf8view=adapter-default explicitly mandates all benchmarks, not just TPC-DI. #5020 holds. SQL string and Parquet-related focused tests passed (4) on 2fc1c028. Verify effective metadata and real Parquet before closing.\n\nbf2270423769610a9c76fd0e1d1d75168b585e61 records the adapter-wide SQL parser mapping via effective_config_values. Real TPC-H and TPC-DI sessions expose Utf8 and raw configuration false; native and adapter Parquet both yield string_view. No execution setting changed from #5020. 123 focused tests pass, lint and format clean. Local preflight admission refused for memory pressure; cloud handoff https://claude.ai/code/session_01XSrqkBKeTTf9JP1cGt7Uhf.\n\nPR #5038 at 565af12f908cae4bb64784fbda4e445e61b8286f opened by cloud verification after splitting the release entry. Await current review and CI.\n\nPR #5038 merged as da5f6a6bf4815965f81d456520ffdd58d3dcb707 after protected checks and review of 565af12f9. The approved adapter-wide setting remains, is recorded, and does not imply Parquet scans always use plain strings.",
   "decisions": [
     {
@@ -101,6 +102,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "fd4013ffb9eeca9015238d0844353dde",
+      "session_id": "8f9dca626e1c4431b921de6d2d62b246"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
+      "at": "2026-12-12T17:35:00Z",
+      "client": "omp-coding-agent",
+      "generation": "2ac07103f6da4710a1edfe2e9127275f",
+      "op": "finish",
+      "op_id": "a153c6ff6b666c245fc38ef9016e6e61",
       "session_id": "8f9dca626e1c4431b921de6d2d62b246"
     }
   ]
