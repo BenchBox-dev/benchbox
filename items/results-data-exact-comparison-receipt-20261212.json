@@ -4,7 +4,7 @@
     "Prove a stale head success cannot clear a changed merge comparison without revalidation. Use a protected merge candidate gate or equally enforced comparison. No rule changes or queue activation by agent. Record owner dependency and remain unactivated until proof exists.",
     "Focused positive and negative tests, hosted control, documented rollout and reviewed producer merge; do not conflate base receipt with merge authority."
   ],
-  "context": "Owner-only rollout blocker: this producer does not supply a protected gate binding a merge to the tested immutable comparison. No scoped verdict, queue rollout or ruleset change is authorized. Keep activation disabled until that enforcement is demonstrated separately.\n\nAgreed implementation boundary with joeharris76/theseus/retry-attested-oversize-review-20261212: Owner authorized exact-file validation receipt, narrow activation only. Keep ordinary PRs unchanged. No ruleset edits, no queue rollout. Do NOT infer merge safety from strict branch rule, a job title, a green head, test merge ref alone, a policy flag or a rerun. No scoped SHIP without positive enforceable immutable comparison; opt out/fail closed if unavailable. No live activation. Shared contract: Actions immutable artifact named validated-additions-<run_id>-<run_attempt> for a successful trusted results-data job in .github/workflows/ci.yml, contains exactly receipt.json. JSON object schema_version=1, repository (owner/repo), pr_number (integer), base_sha, head_sha, merge_sha (tested synthetic comparison with matching parents), workflow (path), job (name), run_id and run_attempt (integers), files (object mapping every omitted repository-relative path including changed derived inventory to lowercase sha256 of validated bytes). No candidate secrets or raw data. File set must match exactly; check trust of workflow and receipt source, independently tie candidate bytes and comparison, reject missing/duplicates/mismatches. Avoid broadly relaxing existing checks. Test even when activation is disabled.",
+  "context": "Owner-only rollout blocker: this producer does not supply a protected gate binding a merge to the tested immutable comparison. No scoped verdict, queue rollout or ruleset change is authorized. Keep activation disabled until that enforcement is demonstrated separately.\n\nAgreed implementation boundary with joeharris76/theseus/retry-attested-oversize-review-20261212: Owner authorized exact-file validation receipt, narrow activation only. Keep ordinary PRs unchanged. No ruleset edits, no queue rollout. Do NOT infer merge safety from strict branch rule, a job title, a green head, test merge ref alone, a policy flag or a rerun. No scoped SHIP without positive enforceable immutable comparison; opt out/fail closed if unavailable. No live activation. Shared contract: Actions immutable artifact named validated-additions-<run_id>-<run_attempt> for a successful trusted results-data job in .github/workflows/ci.yml, contains exactly receipt.json. JSON object schema_version=1, repository (owner/repo), pr_number (integer), base_sha, head_sha, merge_sha (tested synthetic comparison with matching parents), workflow (path), job (name), run_id and run_attempt (integers), files (object mapping every omitted repository-relative path including changed derived inventory to lowercase sha256 of validated bytes). No candidate secrets or raw data. File set must match exactly; check trust of workflow and receipt source, independently tie candidate bytes and comparison, reject missing/duplicates/mismatches. Avoid broadly relaxing existing checks. Test even when activation is disabled.\n\nVerified producer commit e91f4b86bf8610f7db73b324896d700c7b5efbdb on feat/results-data-exact-receipt: 178 focused tests passed across test_seed_addition_guard.py, test_ci_short_checks.py and test_ci_aggregate_cancelled.py; actionlint and Ruff passed. Cloud preflight/PR handoff started for that exact head. No hosted receipt, reviewed merge or activation claimed.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
@@ -75,6 +75,14 @@
       "op": "update",
       "op_id": "239e1c501b9245a3af95863b1b02d524",
       "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    },
+    {
+      "actor": "SeedReceiptProducer",
+      "at": "2026-12-12T20:23:16Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3e38327d44fc47888b582b8cdf9fb31b",
+      "session_id": "91d94c8d6a9b4972a16a22aaff7c1ca8"
     }
   ]
 }
