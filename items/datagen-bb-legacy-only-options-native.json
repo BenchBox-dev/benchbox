@@ -17,6 +17,15 @@
       "session": "cd40a78bf71940c1b904f4261ede50a0",
       "source": "Owner choice dialog 2026-12-12",
       "text": "absolute_when_unavailable"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-12T13:34:26Z",
+      "session": "cd40a78bf71940c1b904f4261ede50a0",
+      "source": "Owner choice dialog 2026-12-12",
+      "text": "align_rows"
     }
   ],
   "description": "## Problem\nBenchBox refuses these options on native and keeps them only on legacy, which retirement removes.\n\n## Outcome\nEvery option works on native; the legacy-only refusal list is empty.\n\n## Decision gates\n- If a published result used one of these options on legacy and native output differs, stop and ask the owner about re-baselining.\n\n## Guardrails\n- BenchBox work only in a linked worktree after make agent-write-preflight; the primary clone is read-only. Library work in a ~/Developer/worktrees/benchbox-datagen.wt-<slug> worktree.\n- Heavy work only through make heavy-run or lock-taking targets; run make heavy-status first; never bypass, move or signal the lock; never kill processes by name pattern.\n- Commits as the configured human identity; no agent attribution in commits, PR text or comments.\n- A failed gate is never waived, re-scoped or re-defined by the agent: record the measurement and file/first differing row, and report it to the owner.\n- No benchbox-datagen merge until the hosted review gate works there (owner decision 2026-12-01).\n- Report only results observed on the exact head or released artifact named in the evidence.\n- Java and DIGen run only on the maintainer host or the manually dispatched oracle workflow; never on a user path or in PR CI.",
@@ -187,6 +196,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "55e16e87f6cc4637aa0012f95d69c80b",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-12T13:34:26Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "c803898f75c94e019c0a156498f21372",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
