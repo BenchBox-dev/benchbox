@@ -11,13 +11,13 @@ import json
 import math
 import os
 import platform
-import signal
 import statistics
 import subprocess
 import sys
 import tempfile
 import tomllib
 from collections.abc import Iterable, Iterator, Mapping
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import replace
 from datetime import timedelta
 from functools import partial
@@ -42,7 +42,7 @@ from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
 from benchbox.utils.format_converters import ConversionOptions
-from benchbox.utils.format_converters.base import ArrowTypeMapper
+from benchbox.utils.format_converters.base import ArrowTypeMapper, normalize_schema_columns
 from benchbox.utils.host_lock import OWNER_ENV, LockOwnershipError, _inherits_lock, lock_path
 from benchbox.utils.native_datagen import (
     DATA_ORGANIZATION_ENV,
@@ -51,6 +51,7 @@ from benchbox.utils.native_datagen import (
     PARQUET_WRITER_METADATA_KEY,
     bind_datagen_backend,
 )
+from benchbox.utils.process_group import kill_process_group
 
 CASES: dict[str, tuple[str, str, list[tuple[str, str]], dict]] = {
     "ssb": (
@@ -122,6 +123,7 @@ SEED = 42
 THREAD_ENV = ("RAYON_NUM_THREADS", "RAYON_RS_NUM_CPUS", "OMP_NUM_THREADS", "OMP_THREAD_LIMIT", "ARROW_IO_THREADS")
 MEMORY_CAP_ENV = "BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES"
 RSS_INTERVAL_S = 0.02
+STANDARD_LINUX_VCPUS = 4
 WORK_START = "work-start"
 WORK_END = "work-end"
 REPO = Path(__file__).resolve().parents[2]
@@ -245,9 +247,9 @@ def _cpu_scope() -> dict[str, Any]:
 
 
 def _generated_rows(
-    data: Path, manifest: ManifestV2, widths: dict[str, int], parquet_table: str | None
+    data: Path, manifest: ManifestV2, columns: dict[str, list[str]], parquet_table: str | None
 ) -> dict[str, int]:
-    expected_tables = widths.keys()
+    expected_tables = columns.keys()
     if manifest.tables.keys() != expected_tables:
         raise ValueError(
             f"wrong generated table inventory: missing {sorted(expected_tables - manifest.tables.keys())}, "
@@ -263,6 +265,8 @@ def _generated_rows(
         if source_format not in allowed_formats or not files:
             raise ValueError(f"unexpected generated formats for {table}: {list(entries.formats)}")
         counts[table] = 0
+        names = columns[table]
+        width = len(names)
         for entry in files:
             path = _source(data, entry.path)
             if path in seen or path.stat().st_size != entry.size_bytes:
@@ -277,21 +281,23 @@ def _generated_rows(
                 quote = metadata.get("csv_quote", extras.get("csv_quote", '"'))
                 with path.open(encoding="utf-8", newline="") as file:
                     records = delimited.reader(file, delimiter=delimiter, quotechar=quote, strict=True)
-                    if has_header:
-                        next(records, None)
+                    if has_header and next(records, None) != names:
+                        raise ValueError(f"wrong CSV header for {table}")
                     rows = 0
                     for record in records:
-                        if len(record) != widths[table]:
+                        if len(record) != width:
                             raise ValueError(f"wrong CSV width for {table}: {len(record)}")
                         rows += 1
             else:
                 rows = 0
                 with path.open("rb") as stream:
                     if has_header:
-                        next(stream, None)
+                        header = next(stream, b"").rstrip(b"\r\n").removesuffix(b"|").decode("utf-8")
+                        if header.split("|") != names:
+                            raise ValueError(f"wrong TBL header for {table}")
                     for line in stream:
                         fields = line.rstrip(b"\r\n").removesuffix(b"|").count(b"|") + 1
-                        if fields != widths[table]:
+                        if fields != width:
                             raise ValueError(f"wrong TBL width for {table}: {fields}")
                         rows += 1
             if rows < 0 or (extras.get("row_counts_source") == "measured" and rows != entry.row_count):
@@ -351,10 +357,14 @@ def _measure(case: str, scale: float, root: Path, backend: str, group_rows: int)
         row_group_size=group_rows,
     )
     options: dict[str, Any] = {"data_organization": layout} if backend == "native" else {}
+    durability: AbstractContextManager[None] = nullcontext()
     if case == "tpch_skew":
+        from benchbox.core.tpch.generator import buffered_dbgen_writes
         from benchbox.core.tpch_skew.skew_config import SkewPreset, get_preset_config
 
         options["skew_config"] = get_preset_config(SkewPreset.MODERATE, seed=SEED)
+        if backend == "legacy":
+            durability = buffered_dbgen_writes()
     version = benchbox_datagen.__version__ if backend == "native" else None
 
     def make_benchmark() -> Any:
@@ -383,7 +393,8 @@ def _measure(case: str, scale: float, root: Path, backend: str, group_rows: int)
         if backend == "native":
             _generate_seeded_native(case, benchmark)
         else:
-            benchmark.generate_data()
+            with durability:
+                benchmark.generate_data()
             manifest = _manifest(data)
             scratch = root / "conversion"
             scratch.mkdir()
@@ -454,8 +465,8 @@ def _finish_sample(
         or (backend == "native" and extras.get("native_seed") != SEED)
     ):
         raise ValueError("generation manifest has the wrong backend, version, benchmark or scale")
-    widths = {name: len(schema["columns"]) for name, schema in schemas.items()}
-    counts = _generated_rows(data, manifest, widths, table if backend == "native" else None)
+    columns = {name: [field["name"] for field in normalize_schema_columns(schema)] for name, schema in schemas.items()}
+    counts = _generated_rows(data, manifest, columns, table if backend == "native" else None)
     if case == "ssb" and counts != ssb_specification_row_counts(scale):
         raise ValueError(f"SSB rows differ from the specification: {counts}")
     if case == "tpch_skew":
@@ -598,10 +609,7 @@ def _observe(process: subprocess.Popen, workdir: Path, timeout: float, root: psu
                 peak = max(peak, rss)
         remaining = timeout - elapsed_seconds(start)
         if remaining <= 0:
-            if hasattr(signal, "SIGKILL"):
-                os.killpg(process.pid, signal.SIGKILL)
-            else:
-                process.kill()
+            kill_process_group(process)
             process.wait()
             return peak, f"timed out after {timeout:g} s"
         try:
@@ -682,7 +690,13 @@ def _sample(
     return sample
 
 
-def _compare(samples: list[dict[str, Any]], runs: int, budget: tuple[float, int] | None) -> dict[str, Any]:
+def _compare(
+    samples: list[dict[str, Any]],
+    runs: int,
+    budget: tuple[float, int] | None,
+    *,
+    expected_linux_cpus: int | None = None,
+) -> dict[str, Any]:
     if (
         runs < 3
         or len(samples) != 2 * runs
@@ -695,9 +709,16 @@ def _compare(samples: list[dict[str, Any]], runs: int, budget: tuple[float, int]
     for field in ("rows", "schema", "row_groups", "table_rows", "cpu_scope"):
         if any(s[field] != samples[0][field] for s in samples):
             return {"comparable": False, "reason": f"mismatched {field}"}
-    scope = samples[0]["cpu_scope"]
-    if budget is not None and scope["affinity"] is not None and scope["available_cpus"] != os.cpu_count():
-        return {"comparable": False, "reason": "restricted CPU affinity"}
+    affinity = samples[0]["cpu_scope"]["affinity"]
+    if (
+        budget is not None
+        and expected_linux_cpus is not None
+        and (affinity is None or len(set(affinity)) != expected_linux_cpus)
+    ):
+        budget = None
+        qualification_reason = f"worker CPU affinity does not span the standard {expected_linux_cpus} vCPUs"
+    else:
+        qualification_reason = None
     for backend in ("native", "legacy"):
         if len({s["reported_parallel"] for s in samples if s["backend"] == backend}) != 1:
             return {"comparable": False, "reason": f"{backend} reported inconsistent parallel settings"}
@@ -720,6 +741,7 @@ def _compare(samples: list[dict[str, Any]], runs: int, budget: tuple[float, int]
     return {
         "comparable": True,
         "summaries": summaries,
+        **({"qualification_reason": qualification_reason, "native_budget": None} if qualification_reason else {}),
         "native_beats_legacy": (
             native["median_wall_s"] < legacy["median_wall_s"]
             and max(native_tree, native["max_worker_rss_mib"]) < max(legacy_tree, legacy["max_worker_rss_mib"])
@@ -829,7 +851,48 @@ def _cpu_model() -> str:
     return platform.processor()
 
 
-def main() -> int:
+def _storage_provenance(path: Path, system: str) -> dict[str, Any]:
+    try:
+        if system == "linux":
+            result = subprocess.check_output(
+                ["findmnt", "--json", "--target", str(path), "--output", "ID,TARGET,SOURCE,FSTYPE,MAJ:MIN"]
+            )
+            (mount,) = json.loads(result)["filesystems"]
+            return mount
+        if system == "darwin":
+            data = Path("/System/Volumes/Data")
+            for volume in psutil.disk_partitions(all=True):
+                if volume.mountpoint == str(data):
+                    return {
+                        "target": volume.mountpoint,
+                        "source": volume.device,
+                        "fstype": volume.fstype,
+                        "system_data_volume": path.stat().st_dev == data.stat().st_dev,
+                    }
+    except (OSError, subprocess.CalledProcessError, ValueError) as exc:
+        return {"error": str(exc)}
+    return {"error": f"storage probe unavailable on {system}"}
+
+
+def _approved_scratch(storage: Mapping[str, Any], system: str, runner_temp_storage: Mapping[str, Any]) -> bool:
+    if system == "darwin":
+        return storage.get("fstype") == "apfs" and storage.get("system_data_volume") is True
+    if system == "linux":
+        source = storage.get("source", "")
+        device = storage.get("maj:min", "0:0")
+        mount_id = storage.get("id")
+        return (
+            mount_id is not None
+            and mount_id == runner_temp_storage.get("id")
+            and storage.get("fstype") in {"ext4", "xfs"}
+            and source.startswith("/dev/")
+            and not source.startswith(("/dev/loop", "/dev/zram", "/dev/ram"))
+            and not device.startswith("0:")
+        )
+    return False
+
+
+def _parse_args() -> tuple[argparse.ArgumentParser, argparse.Namespace, bool]:
     parser = argparse.ArgumentParser(
         description="Compare organized generation with an absolute gate at twice the plain Parquet rows in "
         "docs/internal/adr/adr-benchbox-datagen.md (Per-Benchmark Target Budgets)."
@@ -853,20 +916,25 @@ def main() -> int:
         parser.error("at least three paired runs are required")
     if not all(math.isfinite(n) and n > 0 for n in [args.timeout, args.row_group_rows, *args.scales]):
         parser.error("scales, timeout and row-group rows must be finite and positive")
-    memory_cap_override = os.environ.get(MEMORY_CAP_ENV)
-    cases = args.case or sorted(CASES)
-    if "tpch_skew" in cases and not set(args.scales) <= SKEW_LINEITEM_ROWS.keys():
+    args.case = args.case or sorted(CASES)
+    if "tpch_skew" in args.case and not set(args.scales) <= SKEW_LINEITEM_ROWS.keys():
         parser.error("TPC-H Skew requires independent reference counts: use SF 0.01, 0.1, 1 or 10")
+    if os.name != "posix":
+        parser.error("budget qualification requires quiet macOS arm64 or hosted Linux; diagnostics require POSIX")
+    return parser, args, explicit_rows
+
+
+def main() -> int:
+    parser, args, explicit_rows = _parse_args()
+    memory_cap_override = os.environ.get(MEMORY_CAP_ENV)
     budgets = {
         (case, scale): _budget(case, scale, args.row_group_rows, memory_cap_override)
-        for case in cases
+        for case in args.case
         for scale in args.scales
     }
     wheel = None
     if args.released_wheel is not None and (explicit_rows or None in budgets.values()):
         parser.error("budget qualification requires SF 1 or 10 and default layout and memory settings")
-    if os.name != "posix":
-        parser.error("budget qualification requires quiet macOS arm64 or hosted Linux; diagnostics require POSIX")
     initial_load = os.getloadavg()
     head = _checkout_head()
     if args.released_wheel is not None:
@@ -880,13 +948,29 @@ def main() -> int:
             wheel = _verified_wheel(args.released_wheel)
         except (BadZipFile, OSError, ValueError, importlib.metadata.PackageNotFoundError) as exc:
             parser.error(str(exc))
+    workdir = args.workdir.resolve()
+    workdir.mkdir(parents=True, exist_ok=True)
+    storage = _storage_provenance(workdir, sys.platform)
+    runner_temp = os.environ.get("RUNNER_TEMP")
+    runner_storage = (
+        _storage_provenance(Path(runner_temp).resolve(), sys.platform)
+        if wheel is not None and sys.platform == "linux" and runner_temp
+        else {}
+    )
+    qualification_reason = None
+    if wheel is not None and not _approved_scratch(storage, sys.platform, runner_storage):
+        qualification_reason = "workdir is not on the approved local scratch filesystem"
+    host_cpus = os.cpu_count()
+    if wheel is not None and sys.platform == "linux" and host_cpus != STANDARD_LINUX_VCPUS:
+        qualification_reason = "host CPU count does not match the standard ubuntu-latest runner"
     report: dict[str, Any] = {
         "host": {
             "hostname": platform.node(),
             "platform": platform.platform(),
             "cpu_model": _cpu_model(),
             "loadavg_start": initial_load,
-            "cpus": os.cpu_count(),
+            "cpus": host_cpus,
+            "storage": {"workdir": str(workdir), **storage},
             "python": platform.python_version(),
             "git_head": head,
             "git_dirty": _checkout_dirty(),
@@ -898,13 +982,15 @@ def main() -> int:
         "settings": {
             "seed": SEED,
             "thread_policy": "Backend defaults with inherited CPU affinity recorded per sample.",
+            "durability": "Buffered writes in both arms; neither arm requests host-wide writeback.",
+            "qualification_reason": qualification_reason,
             "cleared_thread_env": THREAD_ENV,
             "compression": "none",
             "row_group_rows": args.row_group_rows,
             "explicit_row_group_rows": explicit_rows,
             "organization_memory_cap_override": memory_cap_override,
             "budget_basis": "2 × plain Parquet rows from docs/internal/adr/adr-benchbox-datagen.md",
-            "qualification": "absolute" if wheel is not None else "diagnostic",
+            "qualification_requested": wheel is not None,
             "released_wheel": wheel,
             "payload_accounting": "Typed row count and order-independent sum of SHA-256 row digests "
             "against each backend's own input, checked after measurement.",
@@ -915,10 +1001,20 @@ def main() -> int:
         },
         "results": [],
     }
-    _run_pairs(report, args, budgets, wheel)
+    _run_pairs(
+        report,
+        args,
+        dict.fromkeys(budgets) if qualification_reason else budgets,
+        wheel,
+        expected_linux_cpus=STANDARD_LINUX_VCPUS if sys.platform == "linux" else None,
+    )
+    qualified_cells = sum(result["native_budget"] is not None for result in report["results"])
+    report["settings"]["qualification"] = (
+        "absolute" if qualified_cells == len(budgets) else "mixed" if qualified_cells else "diagnostic"
+    )
     if wheel is not None:
         _require_qualified_checkout(head)
-    report["ok"] = all(
+    report["ok"] = (wheel is None or qualified_cells == len(budgets)) and all(
         r["comparable"] and (r["native_budget"] is None or (r["native_beats_legacy"] and r["native_meets_budget"]))
         for r in report["results"]
     )
@@ -931,9 +1027,10 @@ def _run_pairs(
     args: argparse.Namespace,
     budgets: dict[tuple[str, float], tuple[float, int] | None],
     wheel: dict[str, str] | None,
+    *,
+    expected_linux_cpus: int | None,
 ) -> None:
     workdir = args.workdir.resolve()
-    workdir.mkdir(parents=True, exist_ok=True)
     for (case, scale), budget in budgets.items():
         samples = [
             _sample(case, scale, workdir, backend, args.timeout, args.row_group_rows, repetition)
@@ -947,7 +1044,7 @@ def _run_pairs(
                 ):
                     sample.setdefault("failed", "worker did not import the verified released wheel")
         budget = budget if wheel is not None else None
-        comparison = _compare(samples, args.runs, budget)
+        comparison = _compare(samples, args.runs, budget, expected_linux_cpus=expected_linux_cpus)
         report["results"].append(
             {
                 "case": case,

@@ -15,6 +15,7 @@ import platform
 import shutil
 import subprocess
 from collections.abc import Iterator
+from contextvars import ContextVar
 from pathlib import Path
 from typing import Any, NoReturn
 
@@ -113,7 +114,21 @@ def _stage_distributions(source: Path, work_dir: Path) -> None:
     shutil.copyfile(source, target)
 
 
+_dbgen_flush_enabled = ContextVar("dbgen_flush_enabled", default=True)
+
+
+@contextlib.contextmanager
+def buffered_dbgen_writes() -> Iterator[None]:
+    token = _dbgen_flush_enabled.set(False)
+    try:
+        yield
+    finally:
+        _dbgen_flush_enabled.reset(token)
+
+
 class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin, VerbosityMixin):
+    declared_nullability = True
+
     def __init__(
         self,
         scale_factor: float = 1.0,
@@ -568,11 +583,11 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
                     stderr=subprocess.PIPE,
                 )
 
-                flush_filesystem(logger=self.logger)
+                if _dbgen_flush_enabled.get():
+                    import time
 
-                import time
-
-                time.sleep(0.2)
+                    flush_filesystem(logger=self.logger)
+                    time.sleep(0.2)
 
                 if self.very_verbose:
                     created = ", ".join(sorted(p.name for p in work_dir_path.glob("*")))

@@ -2,12 +2,15 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
+import select
 import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+import psutil
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
@@ -147,14 +150,21 @@ def test_valid_pairs_score_measured_median_and_peak(
     }
 
 
-def test_shared_restricted_cpu_scope_cannot_qualify(
-    paired_samples: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("affinity", [None, [1, 3], [0, 1, 2, 3]])
+def test_standard_runner_affinity_controls_qualification(
+    paired_samples: list[dict[str, Any]], affinity: list[int] | None
 ) -> None:
-    monkeypatch.setattr(harness.os, "cpu_count", lambda: 4)
     for sample in paired_samples:
-        sample["cpu_scope"] = {"available_cpus": 2, "affinity": [0, 1]}
-    assert harness._compare(paired_samples, 3, None)["comparable"]
-    assert not harness._compare(paired_samples, 3, (2, 4))["comparable"]
+        sample["cpu_scope"] = {"available_cpus": len(affinity or []), "affinity": affinity}
+    result = harness._compare(paired_samples, 3, (2, 4), expected_linux_cpus=4)
+    assert result["comparable"]
+    assert result["native_beats_legacy"]
+    if affinity == [0, 1, 2, 3]:
+        assert result["native_meets_budget"] is True
+    else:
+        assert result["native_meets_budget"] is None
+        assert result["native_budget"] is None
+        assert "affinity" in result["qualification_reason"]
 
 
 def test_setup_peak_cannot_win_or_fail_a_comparison(paired_samples: list[dict[str, Any]]) -> None:
@@ -241,9 +251,10 @@ def test_invalid_pairs_never_report_comparative_or_absolute_success(
     assert "native_meets_budget" not in result
 
 
-@pytest.mark.parametrize("defect", [None, "missing", "short", "aliased"])
+@pytest.mark.parametrize("defect", [None, "missing", "short", "aliased", "wrong_header"])
 def test_recounts_generated_files_and_requires_full_benchmark_inventory(tmp_path: Path, defect: str | None) -> None:
-    csv_data = 'key,value\n1,"one\ntwo"\n' + ("" if defect == "short" else "2,three\n")
+    header = "value,key" if defect == "wrong_header" else "key,value"
+    csv_data = f'{header}\n1,"one\ntwo"\n' + ("" if defect == "short" else "2,three\n")
     csv_path = tmp_path / "other.csv"
     csv_path.write_text(csv_data, encoding="utf-8")
     table_path = tmp_path / "table.parquet"
@@ -257,9 +268,9 @@ def test_recounts_generated_files_and_requires_full_benchmark_inventory(tmp_path
     manifest = ManifestV2(
         benchmark="test", scale_factor=1, tables=tables, extra_fields={"row_counts_source": "measured"}
     )
+    columns = {"table": ["key"], "other": ["key", "value"]}
     if defect is None:
-        widths = {"table": 1, "other": 2}
-        assert harness._generated_rows(tmp_path, manifest, widths, "table") == {"table": 1, "other": 2}
+        assert harness._generated_rows(tmp_path, manifest, columns, "table") == {"table": 1, "other": 2}
     else:
         with pytest.raises(
             ValueError,
@@ -267,9 +278,10 @@ def test_recounts_generated_files_and_requires_full_benchmark_inventory(tmp_path
                 "missing": "missing .*other",
                 "short": "wrong generated row count for other",
                 "aliased": "duplicate",
+                "wrong_header": "wrong CSV header for other",
             }[defect],
         ):
-            harness._generated_rows(tmp_path, manifest, {"table": 1, "other": 2}, "table")
+            harness._generated_rows(tmp_path, manifest, columns, "table")
 
 
 def test_legacy_row_estimates_do_not_replace_physical_counts(tmp_path: Path) -> None:
@@ -280,7 +292,7 @@ def test_legacy_row_estimates_do_not_replace_physical_counts(tmp_path: Path) -> 
         scale_factor=0.01,
         tables={"nation": TableFormats({"tbl": [ConvertedFileEntry(path.name, path.stat().st_size, 0)]})},
     )
-    assert harness._generated_rows(tmp_path, manifest, {"nation": 2}, None) == {"nation": 2}
+    assert harness._generated_rows(tmp_path, manifest, {"nation": ["key", "name"]}, None) == {"nation": 2}
 
 
 @pytest.mark.parametrize(("fmt", "content"), [("tbl", b"1|a|\n2|\n"), ("csv", b"1,a\n2\n")])
@@ -294,7 +306,7 @@ def test_truncated_secondary_record_fails_even_when_count_matches(tmp_path: Path
         extra_fields={"row_counts_source": "measured"},
     )
     with pytest.raises(ValueError, match="width for nation"):
-        harness._generated_rows(tmp_path, manifest, {"nation": 2}, None)
+        harness._generated_rows(tmp_path, manifest, {"nation": ["key", "name"]}, None)
 
 
 def test_ssb_comparison_matches_the_specification_part_domain_at_ten() -> None:
@@ -369,6 +381,68 @@ def test_explicit_default_layout_cannot_qualify(
     assert "default layout" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize(
+    ("system", "storage", "reference", "approved"),
+    [
+        ("linux", {"fstype": "ext4", "source": "/dev/sda1", "id": 5, "maj:min": "8:1"}, {"id": 5}, True),
+        ("linux", {"fstype": "ext4", "source": "/dev/sda1", "id": 6, "maj:min": "8:1"}, {"id": 5}, False),
+        ("linux", {"fstype": "tmpfs", "source": "tmpfs", "id": 5, "maj:min": "0:5"}, {"id": 5}, False),
+        ("linux", {"fstype": "ext4", "source": "/dev/loop0", "id": 5, "maj:min": "7:0"}, {"id": 5}, False),
+        ("darwin", {"fstype": "apfs", "system_data_volume": True}, {}, True),
+        ("darwin", {"fstype": "apfs", "system_data_volume": False}, {}, False),
+    ],
+)
+def test_scratch_qualification_uses_local_backing_filesystem(
+    system: str, storage: dict[str, Any], reference: dict[str, Any], approved: bool
+) -> None:
+    assert harness._approved_scratch(storage, system, reference) is approved
+
+
+@pytest.mark.skipif(os.name != "posix", reason="organized comparison requires POSIX")
+def test_unapproved_scratch_retains_diagnostics_but_cannot_pass_absolute_gate(
+    tmp_path: Path,
+    paired_samples: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    wheel = {"version": "0.4.1", "module": "/released/benchbox_datagen/__init__.py"}
+    mount = {"fstype": "tmpfs", "source": "tmpfs", "id": 7, "maj:min": "0:7"}
+    monkeypatch.setattr(harness, "_budget_host", lambda *args: True)
+    monkeypatch.setattr(harness, "_require_qualified_checkout", lambda *args: None)
+    monkeypatch.setattr(harness, "_verified_wheel", lambda *args: wheel)
+    monkeypatch.setattr(harness, "_storage_provenance", lambda *args: mount)
+    monkeypatch.delenv(harness.MEMORY_CAP_ENV, raising=False)
+    samples = {(sample["backend"], sample["repetition"]): sample for sample in paired_samples}
+
+    def sample(case: str, scale: float, root: Path, backend: str, timeout: float, rows: int, repeat: int) -> dict:
+        return {**samples[backend, repeat], "backend_version": wheel["version"], "backend_module": wheel["module"]}
+
+    monkeypatch.setattr(harness, "_sample", sample)
+    monkeypatch.setattr(
+        sys, "argv", ["measure", "--case", "coffeeshop", "--workdir", str(tmp_path), "--released-wheel", "released.whl"]
+    )
+    assert harness.main() == 1
+    report = json.loads(capsys.readouterr().out)
+    assert report["host"]["storage"]["fstype"] == "tmpfs"
+    assert report["settings"]["qualification"] == "diagnostic"
+    assert report["results"][0]["comparable"] is True
+    assert report["results"][0]["native_budget"] is None
+
+
+@pytest.mark.skipif(os.name != "posix", reason="organized comparison requires POSIX")
+def test_coffeeshop_pair_preserves_native_time_column_contract(tmp_path: Path) -> None:
+    reports = [
+        harness._sample("coffeeshop", 0.01, tmp_path, backend, 90, PARQUET_ROW_GROUP_ROWS, 0)
+        for backend in ("legacy", "native")
+    ]
+    for report in reports:
+        assert "failed" not in report, report.get("failed")
+        assert "order_time: string" in report["schema"]
+        assert report["rows"] > 0
+    assert reports[0]["schema"] == reports[1]["schema"]
+    assert reports[0]["table_rows"] == reports[1]["table_rows"]
+
+
 def test_wheel_label_alone_does_not_verify_released_build(tmp_path: Path) -> None:
     wheel = tmp_path / "benchbox_datagen-0.4.1-cp311-abi3-macosx_11_0_arm64.whl"
     wheel.write_bytes(b"locally built artifact")
@@ -433,3 +507,23 @@ def test_process_tree_peak_excludes_worker_setup_and_validation(tmp_path: Path) 
         raise subprocess.TimeoutExpired("worker", timeout)
 
     assert harness._observe(SimpleNamespace(wait=wait), tmp_path, 1, parent) == (65, None)
+
+
+@pytest.mark.skipif(os.name != "posix", reason="organized comparison requires POSIX process groups")
+def test_timeout_stops_in_group_children_before_returning(tmp_path: Path) -> None:
+    with subprocess.Popen(
+        [
+            sys.executable,
+            "-c",
+            "import os, time\nif not os.fork(): print('ready', flush=True)\ntime.sleep(5)",
+        ],
+        stdout=subprocess.PIPE,
+        start_new_session=True,
+    ) as worker:
+        assert worker.stdout is not None
+        readable, _, _ = select.select([worker.stdout], [], [], 3)
+        assert readable and worker.stdout.readline() == b"ready\n"
+        _, failure = harness._observe(worker, tmp_path, 0.01, psutil.Process(worker.pid))
+        assert failure == "timed out after 0.01 s"
+        readable, _, _ = select.select([worker.stdout], [], [], 1)
+        assert readable and worker.stdout.read() == b""
