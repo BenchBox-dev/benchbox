@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "CI artifact records installed version, matching lock/PyPI SHA, source revision, host and measurement settings. Fail closed on mismatch or missing wheel before measurement.",
+    "Prove current default and explicit historical selection; distinguish absolute failures from setup errors. No weakening required checks, budgets or edited one-off workflow branches."
+  ],
+  "description": "Job 150640861715 on #5021 measured 0.1.0. Resolve version and platform SHA from project pin and lock in datagen-wheel-budgets.yml, preserve explicit historic measurements and tag provenance.\nGuardrails: Use a preflighted BenchBox worktree. Merge to develop only with required CI and current hosted review; keep parity, budgets and historical evidence intact. Heavy work only under the lock; no cloud spend.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-12T13:35:58Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "a742bce528dc4cc6bd4228e1d0c46922",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    }
+  ]
+}

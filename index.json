@@ -48180,6 +48180,13 @@
       "status": "open",
       "title": "Native TPC-H and TPC-DS manifests carry no CSV dialect, so every load falls back to the file-extension heuristic"
     },
+    "native-wheel-budget-pin": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Measure the pinned released wheel in normal budget CI"
+    },
     "natural-language-to-sql-testing-framework": {
       "claim": null,
       "needs": [],
