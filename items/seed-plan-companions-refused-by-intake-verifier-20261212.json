@@ -5,6 +5,17 @@
     "Fresh staged DuckDB and Polars pairs pass check_plans; test existing single-run TPC-DS and unchanged DataFusion, SSB and Trino handling. Record checks, reviewed merge and key contract."
   ],
   "context": "PR #5031. All 22 official DuckDB power queries were duplicated across runs 1 and 2, sharing stream 0, iteration 1 and measurement type; neither refresh functions nor Q15 variants account for the duplicates. Polars top-k optimized explain prints volatile dynamic_pred UUIDs; #3887 (d1a724dec7) introduced preserving only the latest body and prior fingerprints, and #4793 (e2bd89bcf4) introduced the intake refusal. Neither #4937 nor #4860 introduced the lossy representation. Rebuilt companions from recorded primary rows and replayed plan bodies passed check_plans for DuckDB (44 keys) and both Polars scales (22 each), injecting different predicate UUIDs across iterations in the replay. DataFusion, SSB and Trino companions from #5027 had no fingerprint variation; any platform can trigger the general refusal if it emits different fingerprints in one execution group.\n\nContinue #5031, not a parallel implementation. Coordinate key format with benchbox-site/explorer-run-iteration-plan-selection-20261212. Preserve official semantics, privacy, old reads and integrity; no silent discard, suppression, generic UUID removal, raw failed artifact uploads or edits to #5027. Stop at first red check and diagnose. Fresh proof required, reconstructed data insufficient.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-12T15:05:28Z",
+      "session": "1fe9413577f94f89a488f1453341b3cf",
+      "source": "Owner choice dialog 2026-12-12",
+      "text": "Preserve every distinct measured plan body with iteration, compact identical iterations, retain both official runs and 2 MB cap."
+    }
+  ],
   "description": "Seed PR #5027 failed intake on three plans companions. (1) TPC-H DuckDB SF1 official: power stream 0 executes twice (run 1 and run 2) but the plans key Q<n>#0:power carries no run, so one entry maps to two primary executions. (2) polars-df: plans companion records fingerprint_varied/fingerprint_variants whose earlier fingerprints have no bodies; the verifier refuses them.",
   "sessions": [
     {
@@ -38,6 +49,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "a36d02cd5f524978869750d280987634",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-12T15:05:28Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "53001cdb7f4545a4bcd4f851a6efd753",
       "session_id": "1fe9413577f94f89a488f1453341b3cf"
     }
   ]
