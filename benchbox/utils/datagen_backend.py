@@ -11,6 +11,8 @@ from typing import Any, Literal
 
 NATIVE_BACKEND_NAME: Literal["benchbox-datagen"] = "benchbox-datagen"
 
+NATIVE_MAX_VECTOR_DIMENSIONS = 65_536
+
 DatagenBackend = Literal["legacy", "native"]
 
 VALID_DATAGEN_BACKENDS: tuple[DatagenBackend, ...] = ("legacy", "native")
@@ -158,6 +160,13 @@ NATIVE_BACKEND_SPECS: Mapping[str, NativeBackendSpec] = MappingProxyType(
 )
 
 
+def native_benchmark_options_supported(benchmark: str | None, options: Mapping[str, Any] | None) -> bool:
+    if benchmark != "vector_search":
+        return True
+    dimensions = (options or {}).get("dimensions")
+    return not isinstance(dimensions, int) or dimensions <= NATIVE_MAX_VECTOR_DIMENSIONS
+
+
 def normalize_datagen_backend(value: str) -> DatagenBackend:
     normalized = str(value).strip().lower()
     if normalized == "auto":
@@ -178,6 +187,7 @@ def get_default_datagen_backend(
     *,
     scale_factor: float | None = None,
     data_organization: bool = False,
+    native_options_supported: bool = True,
     platform_system: str | None = None,
     platform_machine: str | None = None,
     platform_libc: tuple[str, str] | None = None,
@@ -188,7 +198,11 @@ def get_default_datagen_backend(
     if DEFAULT_DATAGEN_BACKENDS.get(key, "legacy") != "native":
         return "legacy"
     spec = NATIVE_BACKEND_SPECS.get(key)
-    if spec is None or (data_organization and key in _NATIVE_ORGANIZATION_UNSUPPORTED_BENCHMARKS):
+    if (
+        spec is None
+        or not native_options_supported
+        or (data_organization and key in _NATIVE_ORGANIZATION_UNSUPPORTED_BENCHMARKS)
+    ):
         return "legacy"
     below = NATIVE_DEFAULT_BELOW_SCALE_FACTOR.get(key)
     if below is not None and (scale_factor is None or float(scale_factor) >= below):
@@ -430,6 +444,7 @@ def resolve_datagen_backend(
             benchmark_key,
             scale_factor=scale_factor,
             data_organization=data_organization,
+            native_options_supported=native_benchmark_options_supported(benchmark_key, benchmark_options),
             platform_system=platform_system,
             platform_machine=platform_machine,
         )

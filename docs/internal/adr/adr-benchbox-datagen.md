@@ -487,8 +487,8 @@ non-quiesced development host; cutover enforcement requires 3-run medians
    - **Unsupported options on `native`:** Options not implemented by
      `benchbox-datagen` are rejected on `native` with an actionable error and
      remain supported on explicit `--datagen-backend legacy` with no automatic
-     backend switch. No Vector Search option is unsupported: dimensions up to
-     1,048,576 run on `native`.
+     backend switch. Vector Search dimensions above 65,536 are rejected on
+     `native` and default to `legacy`.
    - **Official TPC-H and TPC-DS runs (`--official`):** Official runs use
      `benchbox-datagen` like every run. `--official` does not change backend
      selection, an explicit `--datagen-backend native` with `--official` is
@@ -854,11 +854,18 @@ every supported platform:
     `vector_queries` keeps its 100 rows. Output at the default 128 dimensions
     is unchanged; row counts for every other dimension differ from earlier
     releases, so the generator data version is bumped and older caches with
-    non-default dimensions regenerate. Because SF 1 is now about 1 GB at every
-    width, widths above 65,536 (the library accepts up to 1,048,576) run on
-    `native` against the normal rows, and the former 65,536 limit is removed.
-    The rows are measured on the released wheel at 1,536 and 131,072
-    dimensions (evidence in the pull request).
+    non-default dimensions regenerate. Owner decision 2026-12-12:
+    `native` keeps its 65,536-dimension limit, and widths above it use the
+    `legacy` generator by default and when `native` is requested explicitly
+    (an actionable error), until a library release bounds Parquet row groups
+    by bytes. Released-wheel 0.4.3 measurements at SF 1, N=3: at 131,072
+    dimensions delimited 6.1-6.5 s on macOS arm64 and 9.4-9.5 s on hosted
+    Linux, Parquet peak RSS 669 MiB and 559 MiB, and 4,968 MiB at SF 10 on
+    Linux, so that width does not meet the 5 s, 6 s and 512 MiB rows. At 1,536
+    dimensions the owner keeps the documented exception at the new numbers:
+    SF 1 Parquet peak RSS 644 MiB on macOS and 571 MiB on Linux against
+    512 MiB, delimited 4.95 s on macOS and 7.97 s on Linux (5 s row), with SF
+    10 not measured.
 
 ## Consequences
 

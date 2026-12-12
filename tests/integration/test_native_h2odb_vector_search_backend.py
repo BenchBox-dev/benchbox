@@ -184,16 +184,14 @@ def test_api_does_not_reuse_incompatible_backend_data(tmp_path: Path) -> None:
     assert native_manifest["row_counts_source"] == "measured"
 
 
-def test_vector_search_dimensions_beyond_65536_run_on_native(tmp_path: Path) -> None:
+def test_vector_search_dimensions_beyond_65536_stay_on_legacy(tmp_path: Path) -> None:
     wide = VectorSearch(scale_factor=0.00001, output_dir=tmp_path / "default", dimensions=65_537)
     wide.generate_data()
     manifest = json.loads((tmp_path / "default" / MANIFEST_FILENAME).read_text(encoding="utf-8"))
-    assert manifest["generator_backend"] == NATIVE_BACKEND_NAME
+    assert manifest.get("generator_backend", "legacy") == "legacy"
     assert manifest["tables"]["vectors"]["formats"]["tbl"][0]["row_count"] == 1
-    explicit = VectorSearch(
-        scale_factor=0.00001, output_dir=tmp_path / "native", dimensions=65_537, datagen_backend="native"
-    )
-    explicit.generate_data()
+    with pytest.raises(DatagenBackendError, match="at most 65536 vector dimensions.*currently use the legacy"):
+        VectorSearch(scale_factor=0.00001, output_dir=tmp_path / "native", dimensions=65_537, datagen_backend="native")
 
 
 @pytest.mark.parametrize("backend", [None, "native"])
@@ -256,9 +254,9 @@ def test_cli_default_and_legacy_use_separate_caches(tmp_path: Path, monkeypatch:
         assert backends == {NATIVE_BACKEND_NAME, "legacy"}
 
 
-def test_default_backend_is_native_for_every_vector_search_dimension() -> None:
-    for dimensions in (65_536, 65_537, 131_072, 1_048_576):
+def test_default_backend_is_native_up_to_65536_dimensions_only() -> None:
+    for dimensions, expected in ((65_536, "native"), (65_537, "legacy"), (131_072, "legacy")):
         selection = resolve_datagen_backend(
             "vector_search", scale_factor=0.01, benchmark_options={"dimensions": dimensions}
         )
-        assert selection.backend == "native"
+        assert selection.backend == expected

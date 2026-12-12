@@ -4,7 +4,7 @@
     {
       "category": "changed",
       "breaking": false,
-      "text": "BenchBox requires `benchbox-datagen` 0.4.3. A Vector Search scale factor now means about 1 GB of raw output at any dimension count: the vectors table has `max(1, floor(1,000,000 * 128 / dimensions * SF))` rows on both generators, so non-default `dimensions` now produce fewer or more vectors per scale factor than before (128 dimensions are unchanged), and cached Vector Search data with non-default dimensions regenerates. Dimensions above 65,536 now run on the native generator.",
+      "text": "BenchBox requires `benchbox-datagen` 0.4.3. A Vector Search scale factor now means about 1 GB of raw output at any dimension count: the vectors table has `max(1, floor(1,000,000 * 128 / dimensions * SF))` rows on both generators, so non-default `dimensions` now produce fewer or more vectors per scale factor than before (128 dimensions are unchanged), and cached Vector Search data with non-default dimensions regenerates. Dimensions above 65,536 continue to use the legacy generator.",
       "benchmarks": [
         "vector_search"
       ]
