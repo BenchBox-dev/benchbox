@@ -1,12 +1,12 @@
 {
   "acceptance": [
-    "A measurement.yml run in which one cell fails ends with a failed job, while the remaining cells still run and upload their logs (shown by a unit test of the summarising script, or by a dispatched run with a deliberately failing cell linked here)",
-    "The step summary lists every cell with platform, benchmark, status and elapsed seconds",
-    "No `|| true` remains on a command whose failure means the measurement is invalid; any kept `|| true` has a reason a reviewer accepts",
-    "tests/unit/test_measurement_workflow.py covers the new behaviour; actionlint reports no new findings; make pr-preflight passes and the PR merges after hosted review"
+    "Failed or missing required execution, sweep or requested plan fails the job after writing evidence. Diagnostic-only failures do not erase other results.",
+    "UAT runs all five cells despite failures, uploads outputs and shows platform, benchmark, status, elapsed seconds derived from the same validated records.",
+    "Sweep and plan client settings are recorded independently from timed rounds, without secrets; pinned Q5 comparison supports only the two approved images with no arbitrary override.",
+    "Behavior tests include failed and missing records, retained diagnostics and all-pass control. Check actionlint, focused tests, cloud or local preflight, review, CI and merge."
   ],
   "context": "2026-12-12: the hosted review of #5001 at 17709725c4 raised this defect (D5-D7), so it is fixed inside #5001 at 7ecec3ab8e: each ClickHouse measurement step records any failing command and exits non-zero after running all of them, the chDB wrapper exits with the benchbox status, and tests/unit/test_measurement_workflow.py rejects a piped command ending in || true. Criteria 0, 2 and 3 are met by that commit once #5001 merges; criterion 1 (status table in the step summary) is not done and remains open here.",
-  "description": "In .github/workflows/measurement.yml the clickhouse-uat-cells step runs each `make uat-cell ... || true`, and the clickhouse-defaults step ends its harness and capture commands with `|| true`. A failing cell therefore yields a green run. Run 48817035538 reported success while every clickhouse-server cell failed in under 45 s with Code 210 (no server started), and that run was reported as a pass. These steps exist only on the #5001 branch until it merges. The Code 210 cause (no server started) was fixed by 215d786ca3 and rerun 48820880087 passed; do not re-investigate it. Defect, not a policy change.\n\nFix: keep running the remaining cells, then fail the job when any cell status is not passed, and publish a status table (platform, benchmark, status, elapsed_s) to the step summary. Apply the same rule to every measurement cell that uses `|| true`. In the clickhouse-chdb-defaults step the Python wrapper discards the `benchbox run` exit code (subprocess.call), so removing `|| true` alone does not fail it; propagate the exit code. The 'Record ... end state' diagnostic steps may keep `|| true`.\n\nGuardrails: no timeout, memory limit, budget, floor or UAT cell limit is raised; heavy work only through make heavy-run or GitHub runners (measurement.yml), never with BENCHBOX_SKIP_TEST_LOCK or forced admission; no live-cloud spend without an owner instruction; identity Joe Harris, no agent attribution in commits, PR bodies or upstream comments; stage explicit paths only.",
+  "description": "#5001 fixed shell exits, but completed harness rounds can include failures and capture.py returns success on failed sweeps and exception text in plans. Validate mandatory evidence in the existing measurement path, including local chDB. Keep optional diagnostic failures distinct. Preserve all logs, limits, pinned images and lock policy. Never infer pass from job color or reuse old output.",
   "links": [
     ".github/workflows/measurement.yml",
     "tests/unit/test_measurement_workflow.py"
@@ -34,6 +34,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "49e7ea8044b84e9a2079443531aca703",
+      "session_id": "9c36365d9fa546f2a91bfb66030fe451"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
+      "at": "2026-12-12T14:03:36Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "730696281a80af632708c22755eb22c6",
       "session_id": "9c36365d9fa546f2a91bfb66030fe451"
     }
   ]
