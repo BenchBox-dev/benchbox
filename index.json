@@ -30026,7 +30026,8 @@
     "bind-results-attestation-workflow-20261212": {
       "claim": null,
       "needs": [
-        "adopt-attested-review-recovery-20261212"
+        "adopt-attested-review-recovery-20261212",
+        "results-data-exact-comparison-receipt-20261212"
       ],
       "priority": "high",
       "status": "open",
