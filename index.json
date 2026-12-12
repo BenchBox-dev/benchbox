@@ -36633,7 +36633,10 @@
       "needs": [
         "datagen-lib-legacy-only-options",
         "datagen-p3-synthetic-cutover",
-        "datagen-bb-pin-030"
+        "datagen-bb-pin-030",
+        "native-parquet-table-selection",
+        "native-organized-certified-evidence",
+        "native-vector-byte-cap-adoption"
       ],
       "priority": "medium",
       "status": "open",
