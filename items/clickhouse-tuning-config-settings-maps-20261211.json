@@ -6,6 +6,7 @@
     "Focused tuning and ClickHouse unit tests pass with -n 0; make comment-policy-check and make pr-preflight pass; changelog.d Added fragment present",
     "PR merged after hosted benchbox-review succeeds on the final head"
   ],
+  "closing_note": "Merged as PR #4999 (merge commit 26b291d4832cf2af45df9970cef720f719d602ea, head c3e8830801) after the hosted benchbox-review returned SHIP with no open findings on that head. Tuning files set ClickHouse session settings (platform_optimizations.clickhouse_settings) and per-query settings (clickhouse_query_settings, keyed by benchmark and query id) on clickhouse-server, clickhouse-local, clickhouse-cloud and chDB; both are recorded as executed session_config tuning, change the applied ledger hash and are skipped by notuning runs. Review hardening: only an exact-spelling allowlist of performance settings is accepted (no opt-out), so result-changing, cache and budget settings cannot be set; benchmark keys must name a registered benchmark; session string values are always escaped; other platforms record both maps as dropped; clickhouse-local throughput streams keep user spill settings. examples/tunings/clickhouse/legacy_join_settings.yaml validates and reproduces the previous join settings (unit test). Checks: focused tuning and ClickHouse unit tests -n 0 (1825 passed, 1 skipped for missing snowflake), make comment-policy-check 0 violations, complexity delta check passed, make pr-preflight passed via cloud handoff (local test lock held by another session), full CI green on the head.",
   "description": "Users cannot opt into or out of ClickHouse settings today. The only session-settings map in the tuning config is platform_optimizations.spark (benchbox/core/tuning/interface.py); ClickHouse templates hold layout only; harness statement SETTINGS outrank any session SET; and clickhouse-local silently skips a session join_algorithm as known incompatible (benchbox/platforms/clickhouse/tuning.py ~229-236).\n\nChange, reusing existing mechanisms (mirror the Spark map; no second convention):\n1. benchbox/core/tuning/interface.py: add clickhouse_settings (session) and clickhouse_query_settings (benchmark query id to settings) to PlatformOptimizationConfiguration, with canonicalisation, to_dict/from_dict, and a validation warning when used on a non-ClickHouse platform.\n2. benchbox/core/tuning/capability_registry.py: ClickHouse entries in SESSION_CONFIG_CAPABILITIES.\n3. benchbox/platforms/clickhouse/tuning.py: apply the session map on tuned runs through the recording connection so it is recorded as executed session_config and enters the applied ledger hash. Drop join_algorithm from the local incompatible list.\n4. benchbox/platforms/clickhouse/workload.py and statement_settings.py: merge user per-query settings over harness ones, recorded as executed tuning.\n5. Ship one example tuning file that restores the previous join choices (Data Vault Q5 join-order limit 0 and grace_hash, Q21 grace_hash, TPC-H Q21 hash, TPC-Havoc 5_v8 grace_hash) so users can reproduce 0.5.x behaviour.\nNotuning runs stay free of user tuning settings.",
   "sessions": [
     {
@@ -23,6 +24,15 @@
       "generation": "8c3206e077c040bbb2bf505c8440fb65",
       "op": "take",
       "op_id": "86c7f379304e2fd0ed04c4d7eb62246a",
+      "session_id": "9c36365d9fa546f2a91bfb66030fe451"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
+      "at": "2026-12-12T00:33:13Z",
+      "client": "omp-coding-agent",
+      "generation": "8c3206e077c040bbb2bf505c8440fb65",
+      "op": "finish",
+      "op_id": "43aca64cd3b645ad3380096bf06b406e",
       "session_id": "9c36365d9fa546f2a91bfb66030fe451"
     }
   ]
