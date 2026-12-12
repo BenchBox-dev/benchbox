@@ -1,0 +1,2554 @@
+{
+  "benchmark": {
+    "data_generation_hash": "a5f21cfe4759c6655fe8e609e9166e71fdcb1601b1930a98d6b50dbd7a08406f",
+    "data_generation_version": 1,
+    "data_generator_backend": "benchbox-datagen",
+    "data_generator_backend_version": "0.4.0",
+    "id": "tpch",
+    "name": "TPC-H",
+    "power_stream_policy": "fixed-stream-0",
+    "scale_factor": 1.0,
+    "test_type": "power"
+  },
+  "config": {
+    "compression": {
+      "level": null,
+      "type": "none"
+    },
+    "execution_engine": "default",
+    "mode": "sql",
+    "phases": [
+      "generate",
+      "load",
+      "power"
+    ],
+    "platform_option_sources": {
+      "force_recreate": "applied_defaults",
+      "force_upload": "applied_defaults",
+      "normalize_plan_literals": "applied_defaults",
+      "show_query_plans": "applied_defaults",
+      "tuning_source": "applied_defaults"
+    },
+    "platform_options": {
+      "force_recreate": true,
+      "force_upload": false,
+      "normalize_plan_literals": false,
+      "show_query_plans": false,
+      "tuning_source": "baseline"
+    },
+    "query_generator": {
+      "backend": "native",
+      "name": "benchbox-datagen",
+      "version": "0.4.0",
+      "wrapped_queries": []
+    },
+    "query_parameters": "qgen -d (TPC-H default substitution parameters)",
+    "table_format": "parquet",
+    "table_format_compression": "snappy"
+  },
+  "cost": {
+    "model": "estimated",
+    "total_usd": 0.0
+  },
+  "environment": {
+    "arch": "arm64",
+    "client_host": {
+      "arch": "arm64",
+      "cpu_count": 10,
+      "cpu_identity_provenance": "measured",
+      "cpu_model": "Apple M4",
+      "cpu_vendor": "Apple",
+      "execution_class": "native",
+      "execution_class_source": "observed",
+      "memory_gb": 16.0,
+      "os": "Darwin 27.0.0",
+      "python": "3.12.15"
+    },
+    "client_link": {
+      "collection_error_class": "AttributeError",
+      "collection_error_message": "AttributeError: statement overhead probe failed",
+      "collection_status": "unavailable",
+      "probed_at": "2026-12-10T23:53:42.424514+00:00",
+      "source": "unavailable"
+    },
+    "cpu_count": 10,
+    "cpu_identity_provenance": "measured",
+    "cpu_model": "Apple M4",
+    "cpu_vendor": "Apple",
+    "execution_class": "native",
+    "execution_class_source": "observed",
+    "host_load": {
+      "end": {
+        "cpu_frequency_mhz": null,
+        "load_average": [
+          15.96,
+          6.04,
+          4.59
+        ],
+        "memory_available_mb": 3222.27,
+        "sampled_at": "2026-12-10T18:53:42.499380",
+        "swap_percent": 96.9,
+        "swap_used_mb": 8929.56
+      },
+      "start": {
+        "cpu_frequency_mhz": null,
+        "load_average": [
+          1.59,
+          2.37,
+          3.33
+        ],
+        "memory_available_mb": 3434.88,
+        "sampled_at": "2026-12-10T18:52:00.731746",
+        "swap_percent": 88.3,
+        "swap_used_mb": 8139.0
+      }
+    },
+    "memory_gb": 16.0,
+    "os": "Darwin 27.0.0",
+    "platform_runtime": {
+      "collection_status": "partial",
+      "runtime_type": "local_process",
+      "source": "inferred"
+    },
+    "python": "3.12.15"
+  },
+  "execution": {
+    "config_capture": 1,
+    "driver_package": "pyspark",
+    "driver_runtime_strategy": "current-process",
+    "driver_version_actual": "4.2.0",
+    "driver_version_resolved": "4.2.0",
+    "entry_point": "cli",
+    "force": [
+      "datagen"
+    ],
+    "mode": "sql",
+    "non_interactive": true,
+    "phases": [
+      "generate",
+      "load",
+      "power"
+    ],
+    "timestamp": "2026-12-10T18:51:57.313500",
+    "translation": {
+      "attempt_count": 111,
+      "failed_count": 0,
+      "fallback_count": 0,
+      "outcomes": [
+        {
+          "calls": 110,
+          "count": 110,
+          "normalized_source_dialect": "netezza",
+          "normalized_target_dialect": "spark",
+          "parser_grammar": "netezza",
+          "scope": "workload_query",
+          "source_dialect": "netezza",
+          "status": "success",
+          "strict_mode": false,
+          "target_dialect": "spark",
+          "translator": "sqlglot",
+          "unique_queries": 22
+        },
+        {
+          "calls": 1,
+          "count": 1,
+          "normalized_source_dialect": "postgres",
+          "normalized_target_dialect": "spark",
+          "parser_grammar": "postgres",
+          "scope": "schema_ddl",
+          "source_dialect": "standard",
+          "status": "success",
+          "strict_mode": false,
+          "target_dialect": "spark",
+          "translator": "sqlglot",
+          "unique_queries": 1
+        }
+      ],
+      "runtime": {
+        "distribution": "benchbox-sqlglot",
+        "fork_sha": "680e7232692925f7f317b549ffb654c81202f059",
+        "upstream_sha": "e43bababbeb93cfe3449c2d5c4e313ec34d16bfa",
+        "version": "30.39.0.1",
+        "wheel_sha256": "0321875ae36233390818e9f43b29a2265814198a7a4cdde9f7acaa9f4b690f68"
+      },
+      "schema_statements_translated": 1,
+      "source_dialects": [
+        "netezza",
+        "standard"
+      ],
+      "status": "success",
+      "strict_mode": false,
+      "success_count": 111,
+      "target_dialects": [
+        "spark"
+      ],
+      "total_transpilation_calls": 111,
+      "translators": [
+        "sqlglot"
+      ],
+      "unique_queries_translated": 22
+    },
+    "tuning_mode": "notuning"
+  },
+  "export": {
+    "anonymized": true,
+    "benchbox_version": "0.5.1",
+    "timestamp": "2026-12-10T18:53:42.904553",
+    "tool": "benchbox-exporter"
+  },
+  "normalized_cost": {
+    "billing_unit": "not_applicable",
+    "cost_model_source": "benchbox.core.cost.pricing",
+    "cost_model_version": "2026.09",
+    "cost_scope": "compute_only",
+    "cost_status": "not_applicable_local",
+    "cost_usd": null,
+    "deployment": {
+      "cloud_provider": null,
+      "cloud_region": null,
+      "cluster_size": null,
+      "instance_type": null,
+      "node_count": null,
+      "storage_format": null,
+      "storage_tier": null,
+      "warehouse_size": null
+    },
+    "normalized_cost_usd": "0",
+    "pricing_region": "not_applicable"
+  },
+  "phases": {
+    "data_generation": {
+      "duration_ms": 0,
+      "status": "SUCCESS"
+    },
+    "data_loading": {
+      "database_reused": false,
+      "duration_ms": 8773,
+      "status": "SUCCESS"
+    },
+    "power_test": {
+      "duration_ms": 88309,
+      "geometric_mean_time": 0.9997026859544514,
+      "power_at_size": 4657.815810689566,
+      "query_count": 22,
+      "status": "COMPLETED",
+      "validation": {
+        "runs": [
+          {
+            "data_state": "base",
+            "errored_queries": [],
+            "failed_queries": [],
+            "iteration": 0,
+            "run_type": "warmup",
+            "skipped_queries": [],
+            "validated_against": "base",
+            "validated_queries": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22
+            ]
+          },
+          {
+            "data_state": "base",
+            "errored_queries": [],
+            "failed_queries": [],
+            "iteration": 1,
+            "run_type": "measurement",
+            "skipped_queries": [],
+            "validated_against": "base",
+            "validated_queries": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22
+            ]
+          },
+          {
+            "data_state": "base",
+            "errored_queries": [],
+            "failed_queries": [],
+            "iteration": 2,
+            "run_type": "measurement",
+            "skipped_queries": [],
+            "validated_against": "base",
+            "validated_queries": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22
+            ]
+          },
+          {
+            "data_state": "base",
+            "errored_queries": [],
+            "failed_queries": [],
+            "iteration": 3,
+            "run_type": "measurement",
+            "skipped_queries": [],
+            "validated_against": "base",
+            "validated_queries": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22
+            ]
+          }
+        ]
+      }
+    },
+    "schema_creation": {
+      "duration_ms": 699,
+      "status": "SUCCESS"
+    },
+    "throughput_test": {
+      "status": "NOT_RUN"
+    },
+    "validation": {
+      "duration_ms": 280,
+      "status": "PASSED"
+    }
+  },
+  "platform": {
+    "client_version": "4.2.0",
+    "cloud": {
+      "collection_status": "unavailable",
+      "source": "unavailable"
+    },
+    "compute": {
+      "collection_status": "unavailable",
+      "source": "unavailable"
+    },
+    "config": {
+      "connection_mode": "local",
+      "database": "database_49e20438122f",
+      "driver_memory": "4g",
+      "driver_package": "pyspark",
+      "driver_runtime_strategy": "current-process",
+      "driver_version_actual": "4.2.0",
+      "driver_version_resolved": "4.2.0",
+      "execution_mode": "sql",
+      "executor_cores": 2,
+      "executor_memory": "4g",
+      "hive_enabled": false,
+      "master": "local[*]",
+      "num_executors": 0,
+      "spark_app_id": "local-1796946722384",
+      "spark_master": "local[*]",
+      "table_format": "parquet"
+    },
+    "deployment": {
+      "collection_status": "partial",
+      "connection_mode": "local",
+      "deployment_type": "embedded",
+      "endpoint_class": "unknown",
+      "metadata_source": "inferred"
+    },
+    "driver_actual_version": "4.2.0",
+    "driver_package": "pyspark",
+    "driver_resolved_version": "4.2.0",
+    "driver_runtime_strategy": "current-process",
+    "effective_session_config": {
+      "discrepancies": [],
+      "engine": "engine_e21935d8886a",
+      "snapshots": {
+        "after_configuration": {
+          "sources": [
+            "runtime_config",
+            "spark_context"
+          ],
+          "status": "captured",
+          "values": {
+            "spark.app.id": "local-1796946722384",
+            "spark.app.name": "<redacted>",
+            "spark.app.startTime": "1796946721973",
+            "spark.app.submitTime": "1796946721833",
+            "spark.driver.extraJavaOptions": "-Djava.net.preferIPv6Addresses=false -XX:+IgnoreUnrecognizedVMOptions --add-modules=jdk.incubator.vector --add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.lang.invoke=ALL-UNNAMED --add-opens=java.base/java.lang.reflect=ALL-UNNAMED --add-opens=java.base/java.io=ALL-UNNAMED --add-opens=java.base/java.net=ALL-UNNAMED --add-opens=java.base/java.nio=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.util.concurrent=ALL-UNNAMED --add-opens=java.base/java.util.concurrent.atomic=ALL-UNNAMED --add-opens=java.base/jdk.internal.ref=ALL-UNNAMED --add-opens=java.base/sun.nio.ch=ALL-UNNAMED --add-opens=java.base/sun.nio.cs=ALL-UNNAMED --add-opens=java.base/sun.security.action=ALL-UNNAMED --add-opens=java.base/sun.util.calendar=ALL-UNNAMED --add-opens=java.security.jgss/sun.security.krb5=ALL-UNNAMED -Dio.netty.tryReflectionSetAccessible=true -Dio.netty.allocator.type=pooled -Dio.netty.handler.ssl.defaultEndpointVerificationAlgorithm=NONE --sun-misc-unsafe-memory-access=allow --enable-native-access=ALL-UNNAMED",
+            "spark.driver.host": "endpoint_adbc269e9f7c",
+            "spark.driver.memory": "4g",
+            "spark.driver.port": "61320",
+            "spark.executor.cores": "2",
+            "spark.executor.extraJavaOptions": "-Djava.net.preferIPv6Addresses=false -XX:+IgnoreUnrecognizedVMOptions --add-modules=jdk.incubator.vector --add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.lang.invoke=ALL-UNNAMED --add-opens=java.base/java.lang.reflect=ALL-UNNAMED --add-opens=java.base/java.io=ALL-UNNAMED --add-opens=java.base/java.net=ALL-UNNAMED --add-opens=java.base/java.nio=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.util.concurrent=ALL-UNNAMED --add-opens=java.base/java.util.concurrent.atomic=ALL-UNNAMED --add-opens=java.base/jdk.internal.ref=ALL-UNNAMED --add-opens=java.base/sun.nio.ch=ALL-UNNAMED --add-opens=java.base/sun.nio.cs=ALL-UNNAMED --add-opens=java.base/sun.security.action=ALL-UNNAMED --add-opens=java.base/sun.util.calendar=ALL-UNNAMED --add-opens=java.security.jgss/sun.security.krb5=ALL-UNNAMED -Dio.netty.tryReflectionSetAccessible=true -Dio.netty.allocator.type=pooled -Dio.netty.handler.ssl.defaultEndpointVerificationAlgorithm=NONE --sun-misc-unsafe-memory-access=allow --enable-native-access=ALL-UNNAMED",
+            "spark.executor.id": "driver",
+            "spark.executor.memory": "4g",
+            "spark.hadoop.fs.s3a.vectored.read.max.merged.size": "2M",
+            "spark.hadoop.fs.s3a.vectored.read.min.seek.size": "128K",
+            "spark.master": "local[*]",
+            "spark.rdd.compress": "True",
+            "spark.serializer.objectStreamReset": "100",
+            "spark.sql.artifact.isolation.enabled": "false",
+            "spark.sql.inMemoryColumnarStorage.enabled": "false",
+            "spark.sql.warehouse.dir": "path_6853fcd4ff16",
+            "spark.submit.deployMode": "client",
+            "spark.submit.pyFiles": "",
+            "spark.ui.showConsoleProgress": "true"
+          }
+        },
+        "run_start": {
+          "sources": [
+            "runtime_config",
+            "spark_context"
+          ],
+          "status": "captured",
+          "values": {
+            "spark.app.id": "local-1796946722384",
+            "spark.app.name": "<redacted>",
+            "spark.app.startTime": "1796946721973",
+            "spark.app.submitTime": "1796946721833",
+            "spark.driver.extraJavaOptions": "-Djava.net.preferIPv6Addresses=false -XX:+IgnoreUnrecognizedVMOptions --add-modules=jdk.incubator.vector --add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.lang.invoke=ALL-UNNAMED --add-opens=java.base/java.lang.reflect=ALL-UNNAMED --add-opens=java.base/java.io=ALL-UNNAMED --add-opens=java.base/java.net=ALL-UNNAMED --add-opens=java.base/java.nio=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.util.concurrent=ALL-UNNAMED --add-opens=java.base/java.util.concurrent.atomic=ALL-UNNAMED --add-opens=java.base/jdk.internal.ref=ALL-UNNAMED --add-opens=java.base/sun.nio.ch=ALL-UNNAMED --add-opens=java.base/sun.nio.cs=ALL-UNNAMED --add-opens=java.base/sun.security.action=ALL-UNNAMED --add-opens=java.base/sun.util.calendar=ALL-UNNAMED --add-opens=java.security.jgss/sun.security.krb5=ALL-UNNAMED -Dio.netty.tryReflectionSetAccessible=true -Dio.netty.allocator.type=pooled -Dio.netty.handler.ssl.defaultEndpointVerificationAlgorithm=NONE --sun-misc-unsafe-memory-access=allow --enable-native-access=ALL-UNNAMED",
+            "spark.driver.host": "endpoint_adbc269e9f7c",
+            "spark.driver.memory": "4g",
+            "spark.driver.port": "61320",
+            "spark.executor.cores": "2",
+            "spark.executor.extraJavaOptions": "-Djava.net.preferIPv6Addresses=false -XX:+IgnoreUnrecognizedVMOptions --add-modules=jdk.incubator.vector --add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.lang.invoke=ALL-UNNAMED --add-opens=java.base/java.lang.reflect=ALL-UNNAMED --add-opens=java.base/java.io=ALL-UNNAMED --add-opens=java.base/java.net=ALL-UNNAMED --add-opens=java.base/java.nio=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.util.concurrent=ALL-UNNAMED --add-opens=java.base/java.util.concurrent.atomic=ALL-UNNAMED --add-opens=java.base/jdk.internal.ref=ALL-UNNAMED --add-opens=java.base/sun.nio.ch=ALL-UNNAMED --add-opens=java.base/sun.nio.cs=ALL-UNNAMED --add-opens=java.base/sun.security.action=ALL-UNNAMED --add-opens=java.base/sun.util.calendar=ALL-UNNAMED --add-opens=java.security.jgss/sun.security.krb5=ALL-UNNAMED -Dio.netty.tryReflectionSetAccessible=true -Dio.netty.allocator.type=pooled -Dio.netty.handler.ssl.defaultEndpointVerificationAlgorithm=NONE --sun-misc-unsafe-memory-access=allow --enable-native-access=ALL-UNNAMED",
+            "spark.executor.id": "driver",
+            "spark.executor.memory": "4g",
+            "spark.hadoop.fs.s3a.vectored.read.max.merged.size": "2M",
+            "spark.hadoop.fs.s3a.vectored.read.min.seek.size": "128K",
+            "spark.master": "local[*]",
+            "spark.rdd.compress": "True",
+            "spark.serializer.objectStreamReset": "100",
+            "spark.sql.artifact.isolation.enabled": "false",
+            "spark.sql.inMemoryColumnarStorage.enabled": "false",
+            "spark.sql.warehouse.dir": "path_6853fcd4ff16",
+            "spark.submit.deployMode": "client",
+            "spark.submit.pyFiles": "",
+            "spark.ui.showConsoleProgress": "true"
+          }
+        },
+        "session_created": {
+          "sources": [
+            "runtime_config",
+            "spark_context"
+          ],
+          "status": "captured",
+          "values": {
+            "spark.app.id": "local-1796946722384",
+            "spark.app.name": "<redacted>",
+            "spark.app.startTime": "1796946721973",
+            "spark.app.submitTime": "1796946721833",
+            "spark.driver.extraJavaOptions": "-Djava.net.preferIPv6Addresses=false -XX:+IgnoreUnrecognizedVMOptions --add-modules=jdk.incubator.vector --add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.lang.invoke=ALL-UNNAMED --add-opens=java.base/java.lang.reflect=ALL-UNNAMED --add-opens=java.base/java.io=ALL-UNNAMED --add-opens=java.base/java.net=ALL-UNNAMED --add-opens=java.base/java.nio=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.util.concurrent=ALL-UNNAMED --add-opens=java.base/java.util.concurrent.atomic=ALL-UNNAMED --add-opens=java.base/jdk.internal.ref=ALL-UNNAMED --add-opens=java.base/sun.nio.ch=ALL-UNNAMED --add-opens=java.base/sun.nio.cs=ALL-UNNAMED --add-opens=java.base/sun.security.action=ALL-UNNAMED --add-opens=java.base/sun.util.calendar=ALL-UNNAMED --add-opens=java.security.jgss/sun.security.krb5=ALL-UNNAMED -Dio.netty.tryReflectionSetAccessible=true -Dio.netty.allocator.type=pooled -Dio.netty.handler.ssl.defaultEndpointVerificationAlgorithm=NONE --sun-misc-unsafe-memory-access=allow --enable-native-access=ALL-UNNAMED",
+            "spark.driver.host": "endpoint_adbc269e9f7c",
+            "spark.driver.memory": "4g",
+            "spark.driver.port": "61320",
+            "spark.executor.cores": "2",
+            "spark.executor.extraJavaOptions": "-Djava.net.preferIPv6Addresses=false -XX:+IgnoreUnrecognizedVMOptions --add-modules=jdk.incubator.vector --add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.lang.invoke=ALL-UNNAMED --add-opens=java.base/java.lang.reflect=ALL-UNNAMED --add-opens=java.base/java.io=ALL-UNNAMED --add-opens=java.base/java.net=ALL-UNNAMED --add-opens=java.base/java.nio=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.util.concurrent=ALL-UNNAMED --add-opens=java.base/java.util.concurrent.atomic=ALL-UNNAMED --add-opens=java.base/jdk.internal.ref=ALL-UNNAMED --add-opens=java.base/sun.nio.ch=ALL-UNNAMED --add-opens=java.base/sun.nio.cs=ALL-UNNAMED --add-opens=java.base/sun.security.action=ALL-UNNAMED --add-opens=java.base/sun.util.calendar=ALL-UNNAMED --add-opens=java.security.jgss/sun.security.krb5=ALL-UNNAMED -Dio.netty.tryReflectionSetAccessible=true -Dio.netty.allocator.type=pooled -Dio.netty.handler.ssl.defaultEndpointVerificationAlgorithm=NONE --sun-misc-unsafe-memory-access=allow --enable-native-access=ALL-UNNAMED",
+            "spark.executor.id": "driver",
+            "spark.executor.memory": "4g",
+            "spark.hadoop.fs.s3a.vectored.read.max.merged.size": "2M",
+            "spark.hadoop.fs.s3a.vectored.read.min.seek.size": "128K",
+            "spark.master": "local[*]",
+            "spark.rdd.compress": "True",
+            "spark.serializer.objectStreamReset": "100",
+            "spark.sql.artifact.isolation.enabled": "false",
+            "spark.sql.inMemoryColumnarStorage.enabled": "false",
+            "spark.sql.warehouse.dir": "path_6853fcd4ff16",
+            "spark.submit.deployMode": "client",
+            "spark.submit.pyFiles": "",
+            "spark.ui.showConsoleProgress": "true"
+          }
+        }
+      },
+      "version": 1
+    },
+    "execution_engine": {
+      "applied": null,
+      "applied_class": null,
+      "observed": "not_captured",
+      "observed_source": "none",
+      "requested": "default",
+      "resolution": "platform_default"
+    },
+    "name": "Spark",
+    "raw_config": {
+      "database": "database_49e20438122f",
+      "driver_memory": "4g",
+      "executor_cores": 2,
+      "executor_memory": "4g",
+      "hive_enabled": false,
+      "num_executors": 0,
+      "spark_app_id": "local-1796946722384",
+      "spark_master": "local[*]",
+      "table_format": "parquet",
+      "tuning_source": "baseline",
+      "type": "spark",
+      "warehouse_dir": "path_8f5e050e0a11"
+    },
+    "raw_metadata": {
+      "master": "local[*]"
+    },
+    "storage": {
+      "collection_status": "partial",
+      "source": "requested",
+      "table_format": "parquet"
+    },
+    "tuning": {
+      "applied": {
+        "dropped": [],
+        "statements": [
+          {
+            "mechanism": "harness_required",
+            "phase": "session",
+            "statement_redacted": true,
+            "status": "harness_default"
+          },
+          {
+            "mechanism": "harness_required",
+            "phase": "session",
+            "statement_redacted": true,
+            "status": "harness_default"
+          },
+          {
+            "mechanism": "harness_required",
+            "phase": "session",
+            "statement_redacted": true,
+            "status": "harness_default"
+          },
+          {
+            "mechanism": "harness_required",
+            "phase": "session",
+            "statement_redacted": true,
+            "status": "harness_default"
+          },
+          {
+            "mechanism": "harness_required",
+            "phase": "session",
+            "statement_redacted": true,
+            "status": "harness_default"
+          },
+          {
+            "mechanism": "harness_required",
+            "phase": "session",
+            "statement_redacted": true,
+            "status": "harness_default"
+          }
+        ],
+        "status": "not_applicable"
+      },
+      "source": "auto",
+      "tuning_source": "baseline",
+      "validation_status": "not_applicable"
+    },
+    "variant": "spark",
+    "version": "4.2.0"
+  },
+  "queries": [
+    {
+      "id": "14",
+      "iter": 0,
+      "ms": 847.3602,
+      "request_count": 1,
+      "result_bytes": 16,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "2",
+      "iter": 0,
+      "ms": 1114.684,
+      "request_count": 1,
+      "result_bytes": 22214,
+      "row_count_validation": {
+        "actual": 100,
+        "bound": "exactly 100",
+        "check": "exact",
+        "expected": 100,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 100,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "9",
+      "iter": 0,
+      "ms": 2742.703,
+      "request_count": 1,
+      "result_bytes": 8575,
+      "row_count_validation": {
+        "actual": 175,
+        "bound": "exactly 175",
+        "check": "exact",
+        "expected": 175,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 175,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "20",
+      "iter": 0,
+      "ms": 1040.101,
+      "request_count": 1,
+      "result_bytes": 10799,
+      "row_count_validation": {
+        "actual": 186,
+        "bound": "exactly 186",
+        "check": "exact",
+        "expected": 186,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 186,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "6",
+      "iter": 0,
+      "ms": 313.6435,
+      "request_count": 1,
+      "result_bytes": 16,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "17",
+      "iter": 0,
+      "ms": 1945.482,
+      "request_count": 1,
+      "result_bytes": 16,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "18",
+      "iter": 0,
+      "ms": 2475.779,
+      "request_count": 1,
+      "result_bytes": 3762,
+      "row_count_validation": {
+        "actual": 57,
+        "bound": "exactly 57",
+        "check": "exact",
+        "expected": 57,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 57,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "8",
+      "iter": 0,
+      "ms": 855.0375,
+      "request_count": 1,
+      "result_bytes": 40,
+      "row_count_validation": {
+        "actual": 2,
+        "bound": "exactly 2",
+        "check": "exact",
+        "expected": 2,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 2,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "21",
+      "iter": 0,
+      "ms": 2771.793,
+      "request_count": 1,
+      "result_bytes": 3700,
+      "row_count_validation": {
+        "actual": 100,
+        "bound": "exactly 100",
+        "check": "exact",
+        "expected": 100,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 100,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "13",
+      "iter": 0,
+      "ms": 933.8882,
+      "request_count": 1,
+      "result_bytes": 672,
+      "row_count_validation": {
+        "actual": 42,
+        "bound": "exactly 42",
+        "check": "exact",
+        "expected": 42,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 42,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "3",
+      "iter": 0,
+      "ms": 997.4192,
+      "request_count": 1,
+      "result_bytes": 280,
+      "row_count_validation": {
+        "actual": 10,
+        "bound": "exactly 10",
+        "check": "exact",
+        "expected": 10,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 10,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "22",
+      "iter": 0,
+      "ms": 553.0287,
+      "request_count": 1,
+      "result_bytes": 210,
+      "row_count_validation": {
+        "actual": 7,
+        "bound": "exactly 7",
+        "check": "exact",
+        "expected": 7,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 7,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "16",
+      "iter": 0,
+      "ms": 754.1623,
+      "request_count": 1,
+      "result_bytes": 926505,
+      "row_count_validation": {
+        "actual": 18314,
+        "bound": "exactly 18314",
+        "check": "exact",
+        "expected": 18314,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 18314,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "4",
+      "iter": 0,
+      "ms": 1049.809,
+      "request_count": 1,
+      "result_bytes": 135,
+      "row_count_validation": {
+        "actual": 5,
+        "bound": "exactly 5",
+        "check": "exact",
+        "expected": 5,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 5,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "11",
+      "iter": 0,
+      "ms": 569.2675,
+      "request_count": 1,
+      "result_bytes": 20960,
+      "row_count_validation": {
+        "actual": 1048,
+        "bound": "exactly 1048",
+        "check": "exact",
+        "expected": 1048,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1048,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "15",
+      "iter": 0,
+      "ms": 1000.405,
+      "request_count": 1,
+      "result_bytes": 89,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "1",
+      "iter": 0,
+      "ms": 2242.479,
+      "request_count": 1,
+      "result_bytes": 520,
+      "row_count_validation": {
+        "actual": 4,
+        "bound": "exactly 4",
+        "check": "exact",
+        "expected": 4,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 4,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "10",
+      "iter": 0,
+      "ms": 1216.681,
+      "request_count": 1,
+      "result_bytes": 4117,
+      "row_count_validation": {
+        "actual": 20,
+        "bound": "exactly 20",
+        "check": "exact",
+        "expected": 20,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 20,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "19",
+      "iter": 0,
+      "ms": 577.1798,
+      "request_count": 1,
+      "result_bytes": 16,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "5",
+      "iter": 0,
+      "ms": 1284.699,
+      "request_count": 1,
+      "result_bytes": 225,
+      "row_count_validation": {
+        "actual": 5,
+        "bound": "exactly 5",
+        "check": "exact",
+        "expected": 5,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 5,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "7",
+      "iter": 0,
+      "ms": 766.4545,
+      "request_count": 1,
+      "result_bytes": 312,
+      "row_count_validation": {
+        "actual": 4,
+        "bound": "exactly 4",
+        "check": "exact",
+        "expected": 4,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 4,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "12",
+      "iter": 0,
+      "ms": 917.8123,
+      "request_count": 1,
+      "result_bytes": 60,
+      "row_count_validation": {
+        "actual": 2,
+        "bound": "exactly 2",
+        "check": "exact",
+        "expected": 2,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 2,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "14",
+      "iter": 1,
+      "ms": 276.0999,
+      "request_count": 1,
+      "result_bytes": 16,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "2",
+      "iter": 1,
+      "ms": 633.1185,
+      "request_count": 1,
+      "result_bytes": 22214,
+      "row_count_validation": {
+        "actual": 100,
+        "bound": "exactly 100",
+        "check": "exact",
+        "expected": 100,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 100,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "9",
+      "iter": 1,
+      "ms": 1606.193,
+      "request_count": 1,
+      "result_bytes": 8575,
+      "row_count_validation": {
+        "actual": 175,
+        "bound": "exactly 175",
+        "check": "exact",
+        "expected": 175,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 175,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "20",
+      "iter": 1,
+      "ms": 780.5607,
+      "request_count": 1,
+      "result_bytes": 10799,
+      "row_count_validation": {
+        "actual": 186,
+        "bound": "exactly 186",
+        "check": "exact",
+        "expected": 186,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 186,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "6",
+      "iter": 1,
+      "ms": 203.9122,
+      "request_count": 1,
+      "result_bytes": 16,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "17",
+      "iter": 1,
+      "ms": 1325.294,
+      "request_count": 1,
+      "result_bytes": 16,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "18",
+      "iter": 1,
+      "ms": 1797.67,
+      "request_count": 1,
+      "result_bytes": 3762,
+      "row_count_validation": {
+        "actual": 57,
+        "bound": "exactly 57",
+        "check": "exact",
+        "expected": 57,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 57,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "8",
+      "iter": 1,
+      "ms": 656.328,
+      "request_count": 1,
+      "result_bytes": 40,
+      "row_count_validation": {
+        "actual": 2,
+        "bound": "exactly 2",
+        "check": "exact",
+        "expected": 2,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 2,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "21",
+      "iter": 1,
+      "ms": 2328.174,
+      "request_count": 1,
+      "result_bytes": 3700,
+      "row_count_validation": {
+        "actual": 100,
+        "bound": "exactly 100",
+        "check": "exact",
+        "expected": 100,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 100,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "13",
+      "iter": 1,
+      "ms": 725.0404,
+      "request_count": 1,
+      "result_bytes": 672,
+      "row_count_validation": {
+        "actual": 42,
+        "bound": "exactly 42",
+        "check": "exact",
+        "expected": 42,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 42,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "3",
+      "iter": 1,
+      "ms": 821.1541,
+      "request_count": 1,
+      "result_bytes": 280,
+      "row_count_validation": {
+        "actual": 10,
+        "bound": "exactly 10",
+        "check": "exact",
+        "expected": 10,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 10,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "22",
+      "iter": 1,
+      "ms": 436.9179,
+      "request_count": 1,
+      "result_bytes": 210,
+      "row_count_validation": {
+        "actual": 7,
+        "bound": "exactly 7",
+        "check": "exact",
+        "expected": 7,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 7,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "16",
+      "iter": 1,
+      "ms": 718.7854,
+      "request_count": 1,
+      "result_bytes": 926505,
+      "row_count_validation": {
+        "actual": 18314,
+        "bound": "exactly 18314",
+        "check": "exact",
+        "expected": 18314,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 18314,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "4",
+      "iter": 1,
+      "ms": 979.4718,
+      "request_count": 1,
+      "result_bytes": 135,
+      "row_count_validation": {
+        "actual": 5,
+        "bound": "exactly 5",
+        "check": "exact",
+        "expected": 5,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 5,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "11",
+      "iter": 1,
+      "ms": 514.5256,
+      "request_count": 1,
+      "result_bytes": 20960,
+      "row_count_validation": {
+        "actual": 1048,
+        "bound": "exactly 1048",
+        "check": "exact",
+        "expected": 1048,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1048,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "15",
+      "iter": 1,
+      "ms": 790.4248,
+      "request_count": 1,
+      "result_bytes": 89,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "1",
+      "iter": 1,
+      "ms": 1197.298,
+      "request_count": 1,
+      "result_bytes": 520,
+      "row_count_validation": {
+        "actual": 4,
+        "bound": "exactly 4",
+        "check": "exact",
+        "expected": 4,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 4,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "10",
+      "iter": 1,
+      "ms": 1071.797,
+      "request_count": 1,
+      "result_bytes": 4117,
+      "row_count_validation": {
+        "actual": 20,
+        "bound": "exactly 20",
+        "check": "exact",
+        "expected": 20,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 20,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "19",
+      "iter": 1,
+      "ms": 382.4744,
+      "request_count": 1,
+      "result_bytes": 16,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "5",
+      "iter": 1,
+      "ms": 985.9518,
+      "request_count": 1,
+      "result_bytes": 225,
+      "row_count_validation": {
+        "actual": 5,
+        "bound": "exactly 5",
+        "check": "exact",
+        "expected": 5,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 5,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "7",
+      "iter": 1,
+      "ms": 683.3357,
+      "request_count": 1,
+      "result_bytes": 312,
+      "row_count_validation": {
+        "actual": 4,
+        "bound": "exactly 4",
+        "check": "exact",
+        "expected": 4,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 4,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "12",
+      "iter": 1,
+      "ms": 762.8769,
+      "request_count": 1,
+      "result_bytes": 60,
+      "row_count_validation": {
+        "actual": 2,
+        "bound": "exactly 2",
+        "check": "exact",
+        "expected": 2,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 2,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "14",
+      "iter": 2,
+      "ms": 397.9523,
+      "request_count": 1,
+      "result_bytes": 16,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "2",
+      "iter": 2,
+      "ms": 665.7503,
+      "request_count": 1,
+      "result_bytes": 22214,
+      "row_count_validation": {
+        "actual": 100,
+        "bound": "exactly 100",
+        "check": "exact",
+        "expected": 100,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 100,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "9",
+      "iter": 2,
+      "ms": 1770.262,
+      "request_count": 1,
+      "result_bytes": 8575,
+      "row_count_validation": {
+        "actual": 175,
+        "bound": "exactly 175",
+        "check": "exact",
+        "expected": 175,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 175,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "20",
+      "iter": 2,
+      "ms": 973.9252,
+      "request_count": 1,
+      "result_bytes": 10799,
+      "row_count_validation": {
+        "actual": 186,
+        "bound": "exactly 186",
+        "check": "exact",
+        "expected": 186,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 186,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "6",
+      "iter": 2,
+      "ms": 180.3951,
+      "request_count": 1,
+      "result_bytes": 16,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "17",
+      "iter": 2,
+      "ms": 1217.22,
+      "request_count": 1,
+      "result_bytes": 16,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "18",
+      "iter": 2,
+      "ms": 1923.439,
+      "request_count": 1,
+      "result_bytes": 3762,
+      "row_count_validation": {
+        "actual": 57,
+        "bound": "exactly 57",
+        "check": "exact",
+        "expected": 57,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 57,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "8",
+      "iter": 2,
+      "ms": 489.2574,
+      "request_count": 1,
+      "result_bytes": 40,
+      "row_count_validation": {
+        "actual": 2,
+        "bound": "exactly 2",
+        "check": "exact",
+        "expected": 2,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 2,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "21",
+      "iter": 2,
+      "ms": 2409.807,
+      "request_count": 1,
+      "result_bytes": 3700,
+      "row_count_validation": {
+        "actual": 100,
+        "bound": "exactly 100",
+        "check": "exact",
+        "expected": 100,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 100,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "13",
+      "iter": 2,
+      "ms": 717.8018,
+      "request_count": 1,
+      "result_bytes": 672,
+      "row_count_validation": {
+        "actual": 42,
+        "bound": "exactly 42",
+        "check": "exact",
+        "expected": 42,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 42,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "3",
+      "iter": 2,
+      "ms": 906.3899,
+      "request_count": 1,
+      "result_bytes": 280,
+      "row_count_validation": {
+        "actual": 10,
+        "bound": "exactly 10",
+        "check": "exact",
+        "expected": 10,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 10,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "22",
+      "iter": 2,
+      "ms": 377.8417,
+      "request_count": 1,
+      "result_bytes": 210,
+      "row_count_validation": {
+        "actual": 7,
+        "bound": "exactly 7",
+        "check": "exact",
+        "expected": 7,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 7,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "16",
+      "iter": 2,
+      "ms": 763.3237,
+      "request_count": 1,
+      "result_bytes": 926505,
+      "row_count_validation": {
+        "actual": 18314,
+        "bound": "exactly 18314",
+        "check": "exact",
+        "expected": 18314,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 18314,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "4",
+      "iter": 2,
+      "ms": 951.0163,
+      "request_count": 1,
+      "result_bytes": 135,
+      "row_count_validation": {
+        "actual": 5,
+        "bound": "exactly 5",
+        "check": "exact",
+        "expected": 5,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 5,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "11",
+      "iter": 2,
+      "ms": 559.6955,
+      "request_count": 1,
+      "result_bytes": 20960,
+      "row_count_validation": {
+        "actual": 1048,
+        "bound": "exactly 1048",
+        "check": "exact",
+        "expected": 1048,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1048,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "15",
+      "iter": 2,
+      "ms": 821.5304,
+      "request_count": 1,
+      "result_bytes": 89,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "1",
+      "iter": 2,
+      "ms": 2207.508,
+      "request_count": 1,
+      "result_bytes": 520,
+      "row_count_validation": {
+        "actual": 4,
+        "bound": "exactly 4",
+        "check": "exact",
+        "expected": 4,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 4,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "10",
+      "iter": 2,
+      "ms": 1096.08,
+      "request_count": 1,
+      "result_bytes": 4117,
+      "row_count_validation": {
+        "actual": 20,
+        "bound": "exactly 20",
+        "check": "exact",
+        "expected": 20,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 20,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "19",
+      "iter": 2,
+      "ms": 420.4401,
+      "request_count": 1,
+      "result_bytes": 16,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "5",
+      "iter": 2,
+      "ms": 1175.961,
+      "request_count": 1,
+      "result_bytes": 225,
+      "row_count_validation": {
+        "actual": 5,
+        "bound": "exactly 5",
+        "check": "exact",
+        "expected": 5,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 5,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "7",
+      "iter": 2,
+      "ms": 800.1418,
+      "request_count": 1,
+      "result_bytes": 312,
+      "row_count_validation": {
+        "actual": 4,
+        "bound": "exactly 4",
+        "check": "exact",
+        "expected": 4,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 4,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "12",
+      "iter": 2,
+      "ms": 794.2742,
+      "request_count": 1,
+      "result_bytes": 60,
+      "row_count_validation": {
+        "actual": 2,
+        "bound": "exactly 2",
+        "check": "exact",
+        "expected": 2,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 2,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "14",
+      "iter": 3,
+      "ms": 386.25,
+      "request_count": 1,
+      "result_bytes": 16,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "2",
+      "iter": 3,
+      "ms": 727.1436,
+      "request_count": 1,
+      "result_bytes": 22214,
+      "row_count_validation": {
+        "actual": 100,
+        "bound": "exactly 100",
+        "check": "exact",
+        "expected": 100,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 100,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "9",
+      "iter": 3,
+      "ms": 1638.959,
+      "request_count": 1,
+      "result_bytes": 8575,
+      "row_count_validation": {
+        "actual": 175,
+        "bound": "exactly 175",
+        "check": "exact",
+        "expected": 175,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 175,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "20",
+      "iter": 3,
+      "ms": 740.4939,
+      "request_count": 1,
+      "result_bytes": 10799,
+      "row_count_validation": {
+        "actual": 186,
+        "bound": "exactly 186",
+        "check": "exact",
+        "expected": 186,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 186,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "6",
+      "iter": 3,
+      "ms": 138.8686,
+      "request_count": 1,
+      "result_bytes": 16,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "17",
+      "iter": 3,
+      "ms": 1115.771,
+      "request_count": 1,
+      "result_bytes": 16,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "18",
+      "iter": 3,
+      "ms": 1986.17,
+      "request_count": 1,
+      "result_bytes": 3762,
+      "row_count_validation": {
+        "actual": 57,
+        "bound": "exactly 57",
+        "check": "exact",
+        "expected": 57,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 57,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "8",
+      "iter": 3,
+      "ms": 705.0107,
+      "request_count": 1,
+      "result_bytes": 40,
+      "row_count_validation": {
+        "actual": 2,
+        "bound": "exactly 2",
+        "check": "exact",
+        "expected": 2,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 2,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "21",
+      "iter": 3,
+      "ms": 2219.081,
+      "request_count": 1,
+      "result_bytes": 3700,
+      "row_count_validation": {
+        "actual": 100,
+        "bound": "exactly 100",
+        "check": "exact",
+        "expected": 100,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 100,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "13",
+      "iter": 3,
+      "ms": 726.0045,
+      "request_count": 1,
+      "result_bytes": 672,
+      "row_count_validation": {
+        "actual": 42,
+        "bound": "exactly 42",
+        "check": "exact",
+        "expected": 42,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 42,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "3",
+      "iter": 3,
+      "ms": 837.3254,
+      "request_count": 1,
+      "result_bytes": 280,
+      "row_count_validation": {
+        "actual": 10,
+        "bound": "exactly 10",
+        "check": "exact",
+        "expected": 10,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 10,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "22",
+      "iter": 3,
+      "ms": 506.1552,
+      "request_count": 1,
+      "result_bytes": 210,
+      "row_count_validation": {
+        "actual": 7,
+        "bound": "exactly 7",
+        "check": "exact",
+        "expected": 7,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 7,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "16",
+      "iter": 3,
+      "ms": 636.9435,
+      "request_count": 1,
+      "result_bytes": 926505,
+      "row_count_validation": {
+        "actual": 18314,
+        "bound": "exactly 18314",
+        "check": "exact",
+        "expected": 18314,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 18314,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "4",
+      "iter": 3,
+      "ms": 871.3126,
+      "request_count": 1,
+      "result_bytes": 135,
+      "row_count_validation": {
+        "actual": 5,
+        "bound": "exactly 5",
+        "check": "exact",
+        "expected": 5,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 5,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "11",
+      "iter": 3,
+      "ms": 496.134,
+      "request_count": 1,
+      "result_bytes": 20960,
+      "row_count_validation": {
+        "actual": 1048,
+        "bound": "exactly 1048",
+        "check": "exact",
+        "expected": 1048,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1048,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "15",
+      "iter": 3,
+      "ms": 764.2575,
+      "request_count": 1,
+      "result_bytes": 89,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "1",
+      "iter": 3,
+      "ms": 1107.129,
+      "request_count": 1,
+      "result_bytes": 520,
+      "row_count_validation": {
+        "actual": 4,
+        "bound": "exactly 4",
+        "check": "exact",
+        "expected": 4,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 4,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "10",
+      "iter": 3,
+      "ms": 1073.701,
+      "request_count": 1,
+      "result_bytes": 4117,
+      "row_count_validation": {
+        "actual": 20,
+        "bound": "exactly 20",
+        "check": "exact",
+        "expected": 20,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 20,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "19",
+      "iter": 3,
+      "ms": 447.1248,
+      "request_count": 1,
+      "result_bytes": 16,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "5",
+      "iter": 3,
+      "ms": 1063.838,
+      "request_count": 1,
+      "result_bytes": 225,
+      "row_count_validation": {
+        "actual": 5,
+        "bound": "exactly 5",
+        "check": "exact",
+        "expected": 5,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 5,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "7",
+      "iter": 3,
+      "ms": 721.2162,
+      "request_count": 1,
+      "result_bytes": 312,
+      "row_count_validation": {
+        "actual": 4,
+        "bound": "exactly 4",
+        "check": "exact",
+        "expected": 4,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 4,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "12",
+      "iter": 3,
+      "ms": 797.6623,
+      "request_count": 1,
+      "result_bytes": 60,
+      "row_count_validation": {
+        "actual": 2,
+        "bound": "exactly 2",
+        "check": "exact",
+        "expected": 2,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 2,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    }
+  ],
+  "result_schema_version": "2.11",
+  "run": {
+    "id": "32e6b4ef",
+    "iterations": 3,
+    "net_estimate_status": "endpoint_unknown",
+    "query_time_ms": 61004,
+    "streams": 1,
+    "timestamp": "2026-12-10T18:53:42.504247",
+    "timing_method": 2,
+    "total_duration_ms": 101765
+  },
+  "summary": {
+    "data": {
+      "load_time_ms": 8773.0,
+      "rows_loaded": 8661245
+    },
+    "queries": {
+      "failed": 0,
+      "passed": 66,
+      "total": 66
+    },
+    "timing": {
+      "avg_ms": 924.3,
+      "geometric_mean_ms": 788.1,
+      "max_ms": 2409.8,
+      "min_ms": 138.9,
+      "p90_ms": 1797.7,
+      "p95_ms": 2207.5,
+      "p99_ms": 2409.8,
+      "stdev_ms": 531.5,
+      "total_ms": 61004.0
+    },
+    "tpc_metrics": {
+      "power_at_size": 4657.815810689566,
+      "qphh_unavailable": [
+        "Power phase must contain successful RF1 and RF2 evidence for one update set",
+        "Throughput phase did not complete",
+        "QphH requires the scale's minimum number of successful throughput streams",
+        "Throughput phase must complete one successful RF1/RF2 pair per query stream"
+      ],
+      "refresh_included": false
+    },
+    "validation": "passed"
+  },
+  "tables": {
+    "customer": {
+      "load_ms": 443,
+      "rows": 150000
+    },
+    "lineitem": {
+      "load_ms": 3821,
+      "rows": 6001215
+    },
+    "nation": {
+      "load_ms": 856,
+      "rows": 25
+    },
+    "orders": {
+      "load_ms": 1270,
+      "rows": 1500000
+    },
+    "part": {
+      "load_ms": 1007,
+      "rows": 200000
+    },
+    "partsupp": {
+      "load_ms": 909,
+      "rows": 800000
+    },
+    "region": {
+      "load_ms": 213,
+      "rows": 5
+    },
+    "supplier": {
+      "load_ms": 249,
+      "rows": 10000
+    }
+  },
+  "validation": {
+    "stream_checks": {
+      "checks": {
+        "exact": 88
+      },
+      "references": [
+        {
+          "benchmark": "tpch",
+          "data_stamp": "a3d4867993df7a580ced7a429356856daff442d282b1d36b1f5ad79e3245d703",
+          "file": "path_9e6c7c490cfb",
+          "query_generation_hash": "d607c9126851f4c0b48c2662677292ea84b3114d32912723186d4b0421b4beaf",
+          "sample_draws": 521,
+          "scale_factor": 1.0,
+          "sha256": "cdd332db60bd427d16ac8bc75de39636c067c97a39e10e37817ce6d2f78d37c8"
+        }
+      ]
+    }
+  },
+  "version": "2.11"
+}
