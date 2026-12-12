@@ -48166,6 +48166,17 @@
       "status": "open",
       "title": "Inventory dynamic query draws and freeze independent replay cases"
     },
+    "native-layout-publication-reconciliation": {
+      "claim": null,
+      "needs": [
+        "native-organized-certified-evidence",
+        "dataframe-loads-native-parquet-decimal-20261212",
+        "native-datagen-multipart-output-20261212"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Reconcile all published layouts changed by native output defaults"
+    },
     "native-organized-bounded-defaults": {
       "claim": null,
       "needs": [],
