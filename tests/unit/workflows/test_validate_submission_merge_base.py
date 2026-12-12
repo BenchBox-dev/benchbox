@@ -13,7 +13,7 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "validate-submission.yml"
 
 ORIGIN_SETUP = """set -e
-git init -q -b published-results origin
+git init -q -b develop origin
 cd origin
 git config user.email t@t && git config user.name t
 mkdir -p results-data/bundles
@@ -25,7 +25,7 @@ git checkout -q -b pr HEAD~1
 printf '{}' > results-data/bundles/added.json
 git add -A && git commit -q -m 'add bundle'
 HEAD_SHA=$(git rev-parse HEAD)
-git checkout -q published-results
+git checkout -q develop
 git merge -q --no-ff -m merge pr
 git update-ref refs/pull/7/head "$HEAD_SHA"
 git update-ref refs/pull/7/merge HEAD
@@ -36,16 +36,16 @@ git add -A && git commit -q -m 'add another bundle'
 git update-ref refs/pull/9/head HEAD
 git update-ref refs/pull/9/merge refs/pull/7/merge
 NEWER_SHA=$(git rev-parse HEAD)
-git checkout -q published-results
+git checkout -q develop
 git checkout -q --orphan unrelated
 git rm -rqf .
 printf '{}' > orphan.json && git add -A && git commit -q -m orphan
 git update-ref refs/pull/8/head HEAD
 git update-ref refs/pull/8/merge HEAD
 ORPHAN_SHA=$(git rev-parse HEAD)
-git checkout -q published-results
+git checkout -q develop
 cd ..
-git clone -q --single-branch --branch published-results "file://$PWD/origin" work
+git clone -q --single-branch --branch develop "file://$PWD/origin" work
 cd work
 : > "$GITHUB_ENV" && : > "$GITHUB_OUTPUT"
 export BASE_SHA_INPUT="$BASE"

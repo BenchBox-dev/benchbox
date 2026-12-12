@@ -258,9 +258,9 @@ def _reject_synthetic_fallback(instance: object, cls_name: str) -> None:
         if id(current) in seen:
             continue
         seen.add(id(current))
-        fallback = getattr(current, "_synthetic_fallback_months", None)
+        fallback = getattr(current, "_synthetic_stats", None)
         if fallback:
-            raise RuntimeError(f"{cls_name} used synthetic fallback months {sorted(fallback)}; refusing to calibrate")
+            raise RuntimeError(f"{cls_name} used synthetic data; refusing to calibrate")
         for attr in getattr(current, "OUTPUT_DIR_GENERATOR_ATTRS", ()) or ():
             stack.append(getattr(current, attr, None))
         for name in ("downloader", "green_downloader", "hvfhv_downloader"):

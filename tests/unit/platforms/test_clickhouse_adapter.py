@@ -268,7 +268,7 @@ class TestClickHouseAdapter:
 
         adapter.configure_for_benchmark(connection, "olap")
 
-        assert mock_client.execute.call_count == 11
+        assert mock_client.execute.call_count == 10
         executed_sql = " ".join(call[0][0] for call in mock_client.execute.call_args_list)
         assert "grace_hash" not in executed_sql
         assert "optimize_aggregation_in_order" not in executed_sql
@@ -276,7 +276,7 @@ class TestClickHouseAdapter:
 
         mock_client.reset_mock()
         adapter.configure_for_benchmark(connection, "read_primitives")
-        assert mock_client.execute.call_count == 11
+        assert mock_client.execute.call_count == 10
 
     @patch("benchbox.platforms.clickhouse.setup.ClickHouseClient")
     def test_configure_for_benchmark_tuning_enabled_applies_olap_pack(self, mock_client_class):
@@ -299,7 +299,7 @@ class TestClickHouseAdapter:
 
         mock_client.reset_mock()
         adapter.configure_for_benchmark(connection, "read_primitives")
-        assert mock_client.execute.call_count == 11
+        assert mock_client.execute.call_count == 10
 
     @patch("benchbox.platforms.clickhouse.setup.ClickHouseClient")
     def test_configure_for_benchmark_join_memory_uses_50_pct_multiplier(self, mock_client_class):
@@ -354,7 +354,7 @@ class TestClickHouseAdapter:
             assert "enable_multiple_joins_emulation" not in executed_sql
 
             assert "max_memory_usage" in executed_sql
-            assert "max_threads" in executed_sql
+            assert "max_threads" not in executed_sql
 
     @pytest.mark.skipif(not CHDB_AVAILABLE, reason=f"{CHDB_SKIP_REASON} (required to execute real ClickHouse DDL)")
     def test_tuned_ddl_executes_against_real_chdb(self, tmp_path, request):
@@ -452,8 +452,8 @@ class TestClickHouseAdapter:
             adapter = ClickHouseAdapter(_deployment_selector="local")
 
             result = adapter._apply_setting_with_validation(mock_connection, "join_algorithm", "hash")
-            assert result is False
-            mock_connection.execute.assert_not_called()
+            assert result is True
+            mock_connection.execute.assert_called_once_with("SET join_algorithm = 'hash'")
 
             mock_connection.reset_mock()
 
@@ -940,6 +940,30 @@ class TestClickHouseNativeHandlerBulk:
         assert result == 2
         assert bodies == [b"1|AFRICA\n", b"2|AMERICA\n"]
 
+    def test_server_mode_load_settings_are_recorded_as_harness_entries(self, tmp_path):
+        from benchbox.core.tuning.applied_ledger import HARNESS_DEFAULT, AppliedTuningLedger
+        from benchbox.platforms.clickhouse.adapter import ClickHouseAdapter
+
+        shard = tmp_path / "region.tbl"
+        shard.write_text("1|AFRICA\n", encoding="utf-8")
+        adapter = ClickHouseAdapter(_deployment_selector="server", strict_validation=False)
+        adapter._applied_tuning_ledger = AppliedTuningLedger()
+        from benchbox.platforms.base.data_loading import ClickHouseNativeHandler
+
+        handler = ClickHouseNativeHandler("|", adapter, Mock(spec=[]))
+        connection = Mock()
+        connection.insert_stream.side_effect = lambda *args, **kwargs: sum(len(chunk) > 0 for chunk in args[2])
+
+        handler.load_table_bulk("region", [shard], connection, Mock(), Mock())
+        handler.load_table_bulk("region", [shard], connection, Mock(), Mock())
+
+        recorded = adapter._applied_tuning_ledger.statements
+        assert len(recorded) == 1
+        assert recorded[0].status == HARNESS_DEFAULT
+        assert recorded[0].statement.startswith("load CSV SETTINGS ")
+        assert "max_insert_block_size = 65536" in recorded[0].statement
+        assert "format_csv_delimiter = '|'" in recorded[0].statement
+
     def test_server_mode_dry_run_is_explicit_and_not_a_batch_placeholder(self, tmp_path):
         shard = tmp_path / "region.tbl"
         shard.write_text("1|AFRICA\n", encoding="utf-8")
@@ -1089,34 +1113,108 @@ class TestClickHouseMetadataCoverage:
     def test_get_platform_info_server_connection(self):
         adapter = _DummyClickHouseMetadata(deployment_mode="server")
 
-        class Cursor:
-            def __init__(self):
-                self.calls = 0
-
-            def execute(self, _sql):
-                self.calls += 1
-
-            def fetchone(self):
-                return ("24.9",)
-
-            def fetchall(self):
-                if self.calls == 2:
+        class Conn:
+            def execute(self, sql):
+                if "version()" in sql:
+                    return [("24.9",)]
+                if "system.settings" in sql:
                     return [("max_threads", "8")]
-                if self.calls == 3:
+                if "system.build_options" in sql:
                     return [("BUILD_TYPE", "Release")]
                 return []
-
-            def close(self):
-                return None
-
-        class Conn:
-            def cursor(self):
-                return Cursor()
 
         info = adapter.get_platform_info(connection=Conn())
         assert info["platform_version"] == "24.9"
         assert info["compute_configuration"]["system_settings"]["max_threads"] == "8"
         assert info["compute_configuration"]["build_options"]["BUILD_TYPE"] == "Release"
+
+    def test_get_platform_info_server_connection_without_cursor_attribute(self):
+        adapter = _DummyClickHouseMetadata(deployment_mode="server")
+
+        class Conn:
+            def execute(self, sql):
+                return [("24.9",)] if "version()" in sql else []
+
+            def __getattr__(self, name):
+                raise AttributeError(name)
+
+        assert adapter.get_platform_info(connection=Conn())["platform_version"] == "24.9"
+
+    def test_effective_session_config_captures_changed_settings(self):
+        adapter = _DummyClickHouseMetadata(deployment_mode="server")
+        statements = []
+        changed = [("join_use_nulls", "1"), ("max_memory_usage", "8589934592")]
+
+        class Conn:
+            def execute(self, sql):
+                statements.append(sql)
+                return changed
+
+        connection = Conn()
+        adapter.capture_effective_session_config(connection, "after_configuration")
+        adapter.capture_effective_session_config(connection, "run_start")
+        payload = adapter.effective_session_config_payload()
+
+        assert all("WHERE changed" in statement for statement in statements)
+        assert payload["engine"] == adapter.platform_name
+        for snapshot in ("after_configuration", "run_start"):
+            assert payload["snapshots"][snapshot]["status"] == "captured"
+            assert payload["snapshots"][snapshot]["values"] == {
+                "join_use_nulls": "1",
+                "max_memory_usage": "8589934592",
+            }
+        assert payload["discrepancies"] == []
+
+    def test_effective_session_config_flags_settings_changed_before_run(self):
+        adapter = _DummyClickHouseMetadata(deployment_mode="server")
+        rows = [[("max_threads", "4")], [("max_threads", "8")]]
+
+        class Conn:
+            def execute(self, _sql):
+                return rows.pop(0)
+
+        connection = Conn()
+        adapter.capture_effective_session_config(connection, "after_configuration")
+        adapter.capture_effective_session_config(connection, "run_start")
+        payload = adapter.effective_session_config_payload()
+
+        assert payload["discrepancies"] == [
+            {"key": "max_threads", "kind": "changed_before_run", "snapshot": "run_start", "actual": "8"}
+        ]
+        assert any("max_threads" in line for line in adapter.effective_session_config_report())
+
+    def test_effective_session_config_redacts_discrepancy_values(self):
+        adapter = _DummyClickHouseMetadata(deployment_mode="server")
+        rows = [[], [("s3_secret_access_key", "hunter2"), ("user_files_path", "/home/runner/files")]]
+
+        class Conn:
+            def execute(self, _sql):
+                return rows.pop(0)
+
+        connection = Conn()
+        adapter.capture_effective_session_config(connection, "after_configuration")
+        adapter.capture_effective_session_config(connection, "run_start")
+        payload = adapter.effective_session_config_payload()
+        report = "\n".join(adapter.effective_session_config_report())
+
+        actual = {entry["key"]: entry["actual"] for entry in payload["discrepancies"]}
+        assert "hunter2" not in actual["s3_secret_access_key"]
+        assert "/home/runner" not in actual["user_files_path"]
+        assert "hunter2" not in report
+        assert "/home/runner" not in report
+
+    def test_effective_session_config_unreadable_connection_is_reported(self):
+        adapter = _DummyClickHouseMetadata(deployment_mode="local")
+
+        class Conn:
+            def execute(self, _sql):
+                raise RuntimeError("no system table")
+
+        adapter.capture_effective_session_config(Conn(), "after_configuration")
+        payload = adapter.effective_session_config_payload()
+
+        assert payload["snapshots"]["after_configuration"]["status"] == "not_readable"
+        assert "not readable" in adapter.effective_session_config_report()[0]
 
 
 class TestClickHouseWorkloadCoverage:
@@ -1267,3 +1365,57 @@ class TestClickHouseWorkloadCoverage:
         assert result["status"] == "FAILED"
         assert result["error"] == "boom"
         assert result["error_type"] == "RuntimeError"
+
+
+_SESSION_CAP_MODES = [
+    "server",
+    pytest.param("local", marks=pytest.mark.skipif(not CHDB_AVAILABLE, reason=CHDB_SKIP_REASON)),
+]
+
+
+class TestClickHouseSessionCapOptions:
+    @pytest.mark.parametrize("platform", ["clickhouse-server", "clickhouse-local"])
+    def test_platform_options_accepted_and_typed(self, platform):
+        from benchbox.core.hooks.platform_hooks import PlatformHookRegistry
+
+        parsed = PlatformHookRegistry.parse_options(
+            platform, [("max_threads", "6"), ("max_memory_usage", "4GB"), ("max_execution_time", "120")]
+        )
+        assert {key: parsed[key] for key in ("max_threads", "max_memory_usage", "max_execution_time")} == {
+            "max_threads": 6,
+            "max_memory_usage": "4GB",
+            "max_execution_time": 120,
+        }
+
+    @pytest.mark.parametrize("mode", _SESSION_CAP_MODES)
+    def test_options_reach_session_settings(self, mode):
+        adapter = ClickHouseAdapter.from_config(
+            {
+                "_deployment_selector": mode,
+                "max_threads": 6,
+                "max_memory_usage": "4GB",
+                "max_execution_time": 120,
+                "strict_validation": False,
+                "disable_result_cache": False,
+            }
+        )
+        connection = Mock()
+        adapter.validate_session_cache_control = Mock(return_value={"validated": True, "cache_disabled": True})
+        adapter.configure_for_benchmark(connection, "tpch")
+        statements = [call[0][0] for call in connection.execute.call_args_list]
+        assert "SET max_threads = 6" in statements
+        assert "SET max_execution_time = 120" in statements
+        assert f"SET max_memory_usage = {4 * 1024**3}" in statements
+
+    @pytest.mark.parametrize("mode", _SESSION_CAP_MODES)
+    def test_defaults_do_not_set_threads(self, mode):
+        adapter = ClickHouseAdapter.from_config(
+            {"_deployment_selector": mode, "strict_validation": False, "disable_result_cache": False}
+        )
+        connection = Mock()
+        adapter.validate_session_cache_control = Mock(return_value={"validated": True, "cache_disabled": True})
+        adapter.configure_for_benchmark(connection, "tpch")
+        statements = [call[0][0] for call in connection.execute.call_args_list]
+        assert not any("max_threads" in statement for statement in statements)
+        assert f"SET max_memory_usage = {8 * 1024**3}" in statements
+        assert "SET max_execution_time = 300" in statements

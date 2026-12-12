@@ -15,7 +15,6 @@ from benchbox.utils.datagen_backend import resolve_datagen_backend
 from benchbox.utils.native_datagen import (
     bind_datagen_backend,
     bind_default_datagen_backend,
-    settle_default_datagen_binding,
 )
 
 if TYPE_CHECKING:
@@ -111,7 +110,6 @@ class CoffeeShopBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseB
             raise ValueError(f"Invalid table names: {sorted(unknown_tables)}")
 
         generated = self.data_generator.generate_data(sorted(requested))
-        settle_default_datagen_binding(self, self.data_generator, requested, TABLES)
         self.tables = generated
         return generated
 

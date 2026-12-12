@@ -898,6 +898,136 @@ def _canonicalize_spark_config(raw: Any, allow_unknown_keys: bool = False) -> di
     return dict(sorted(canonical.items()))
 
 
+_CLICKHOUSE_SETTING_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+_CLICKHOUSE_HARNESS_CACHE_SETTINGS = frozenset(
+    {"use_query_cache", "enable_reads_from_query_cache", "enable_writes_to_query_cache", "use_uncompressed_cache"}
+)
+_CLICKHOUSE_BUDGET_SETTINGS = frozenset({"max_memory_usage", "max_execution_time"})
+CLICKHOUSE_PERFORMANCE_SETTINGS = frozenset(
+    {
+        "compile_aggregate_expressions",
+        "compile_expressions",
+        "distributed_aggregation_memory_efficient",
+        "enable_optimize_predicate_expression",
+        "grace_hash_join_initial_buckets",
+        "grace_hash_join_max_buckets",
+        "group_by_two_level_threshold",
+        "group_by_two_level_threshold_bytes",
+        "join_algorithm",
+        "max_block_size",
+        "max_bytes_before_external_group_by",
+        "max_bytes_before_external_sort",
+        "max_bytes_in_join",
+        "max_bytes_ratio_before_external_group_by",
+        "max_bytes_ratio_before_external_sort",
+        "max_insert_threads",
+        "max_rows_in_join",
+        "max_streams_to_max_threads_ratio",
+        "max_threads",
+        "min_count_to_compile_expression",
+        "optimize_aggregation_in_order",
+        "optimize_move_to_prewhere",
+        "optimize_read_in_order",
+        "optimize_use_projections",
+        "preferred_block_size_bytes",
+        "query_plan_enable_optimizations",
+        "query_plan_join_swap_table",
+        "query_plan_optimize_join_order_limit",
+        "use_skip_indexes",
+    }
+)
+
+
+def clickhouse_benchmark_key(benchmark: object) -> str:
+    return "".join(character for character in str(benchmark).lower() if character.isalnum())
+
+
+def clickhouse_query_key(query_id: object) -> str:
+    return str(query_id).strip().lower().removeprefix("q")
+
+
+def _canonicalize_clickhouse_settings(raw: Any, label: str) -> dict[str, str | int | float]:
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise ValueError(f"Invalid '{label}' map: expected a mapping of ClickHouse setting name to value")
+    canonical: dict[str, str | int | float] = {}
+    for key, value in raw.items():
+        if not isinstance(key, str) or not _CLICKHOUSE_SETTING_NAME.fullmatch(key.strip()):
+            raise ValueError(f"Invalid '{label}' map: '{key}' is not a ClickHouse setting name")
+        name = key.strip()
+        lowered = name.lower()
+        if lowered in _CLICKHOUSE_HARNESS_CACHE_SETTINGS:
+            raise ValueError(
+                f"Invalid '{label}' map: '{name}' is a cache control that BenchBox sets so cached results "
+                "never enter timings, and a tuning file cannot change it"
+            )
+        if lowered in _CLICKHOUSE_BUDGET_SETTINGS:
+            raise ValueError(
+                f"Invalid '{label}' map: '{name}' is part of the run budget; set it with "
+                f"--platform-option {lowered}=VALUE instead"
+            )
+        if name not in CLICKHOUSE_PERFORMANCE_SETTINGS:
+            suggestions = difflib.get_close_matches(lowered, sorted(CLICKHOUSE_PERFORMANCE_SETTINGS), n=1)
+            hint = f"; did you mean '{suggestions[0]}'?" if suggestions else ""
+            raise ValueError(
+                f"Invalid '{label}' map: '{name}' is not one of the ClickHouse performance settings a tuning "
+                f"file may set{hint}. Settings that can change query results are not accepted"
+            )
+        if name in canonical:
+            raise ValueError(f"Invalid '{label}' map: duplicate setting '{name}'")
+        if isinstance(value, bool):
+            canonical[name] = int(value)
+        elif isinstance(value, int | float | str):
+            canonical[name] = value
+        else:
+            raise ValueError(
+                f"Invalid '{label}' map: setting '{name}' has unsupported value type {type(value).__name__}; "
+                "use only bool, int, float, or str"
+            )
+    return dict(sorted(canonical.items()))
+
+
+def _canonicalize_clickhouse_query_settings(raw: Any) -> dict[str, dict[str, dict[str, str | int | float]]]:
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise ValueError(
+            "Invalid 'clickhouse_query_settings' map: expected a mapping of benchmark to query id to settings"
+        )
+    from benchbox.core.benchmark_registry import get_all_benchmarks
+
+    known = {clickhouse_benchmark_key(benchmark_id): benchmark_id for benchmark_id in get_all_benchmarks()}
+    canonical: dict[str, dict[str, dict[str, str | int | float]]] = {}
+    for benchmark, queries in raw.items():
+        benchmark_key = clickhouse_benchmark_key(benchmark)
+        if benchmark_key not in known:
+            suggestions = difflib.get_close_matches(benchmark_key, sorted(known), n=1)
+            hint = f"; did you mean '{known[suggestions[0]]}'?" if suggestions else ""
+            raise ValueError(
+                f"Invalid 'clickhouse_query_settings' map: '{benchmark}' is not a BenchBox benchmark{hint}"
+            )
+        if not isinstance(queries, dict):
+            raise ValueError(
+                f"Invalid 'clickhouse_query_settings' map: benchmark '{benchmark}' must map query ids to settings"
+            )
+        by_query = canonical.setdefault(benchmark_key, {})
+        for query_id, settings in queries.items():
+            query_key = clickhouse_query_key(query_id)
+            if not query_key:
+                raise ValueError(
+                    f"Invalid 'clickhouse_query_settings' map: benchmark '{benchmark}' has an empty query id"
+                )
+            if query_key in by_query:
+                raise ValueError(
+                    f"Invalid 'clickhouse_query_settings' map: duplicate query '{query_id}' for benchmark '{benchmark}'"
+                )
+            by_query[query_key] = _canonicalize_clickhouse_settings(
+                settings, f"clickhouse_query_settings.{benchmark}.{query_id}"
+            )
+    return {benchmark: dict(sorted(queries.items())) for benchmark, queries in sorted(canonical.items())}
+
+
 @dataclass
 class PlatformOptimizationConfiguration:
     z_ordering_enabled: bool = False
@@ -915,11 +1045,15 @@ class PlatformOptimizationConfiguration:
     materialized_views_enabled: bool = False
     spark: dict[str, str] = field(default_factory=dict)
     spark_allow_unknown_keys: bool = False
+    clickhouse_settings: dict[str, str | int | float] = field(default_factory=dict)
+    clickhouse_query_settings: dict[str, dict[str, dict[str, str | int | float]]] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if not isinstance(self.spark_allow_unknown_keys, bool):
             raise ValueError("Invalid 'spark_allow_unknown_keys': expected true or false")
         self.spark = _canonicalize_spark_config(self.spark, self.spark_allow_unknown_keys)
+        self.clickhouse_settings = _canonicalize_clickhouse_settings(self.clickhouse_settings, "clickhouse_settings")
+        self.clickhouse_query_settings = _canonicalize_clickhouse_query_settings(self.clickhouse_query_settings)
         valid_modes = {"off", "auto", "force"}
         valid_methods = {"auto", "ctas", "z_order", "hilbert", "liquid_clustering", "vacuum_sort"}
         valid_dbx_strategies = {"z_order", "liquid_clustering", "liquid_clustering_auto", "none"}
@@ -1023,6 +1157,13 @@ class PlatformOptimizationConfiguration:
             result["spark"] = dict(sorted(self.spark.items()))
         if self.spark_allow_unknown_keys:
             result["spark_allow_unknown_keys"] = True
+        if self.clickhouse_settings:
+            result["clickhouse_settings"] = dict(sorted(self.clickhouse_settings.items()))
+        if self.clickhouse_query_settings:
+            result["clickhouse_query_settings"] = {
+                benchmark: {query: dict(sorted(settings.items())) for query, settings in sorted(queries.items())}
+                for benchmark, queries in sorted(self.clickhouse_query_settings.items())
+            }
         return result
 
     @classmethod
@@ -1059,6 +1200,8 @@ class PlatformOptimizationConfiguration:
             materialized_views_enabled=data.get("materialized_views_enabled", False),
             spark=data.get("spark"),
             spark_allow_unknown_keys=data.get("spark_allow_unknown_keys", False),
+            clickhouse_settings=data.get("clickhouse_settings"),
+            clickhouse_query_settings=data.get("clickhouse_query_settings"),
         )
 
 
@@ -1474,6 +1617,13 @@ class UnifiedTuningConfiguration:
                 f"'spark' session-config map is not applied by platform '{platform}'; run on spark or velox to apply it"
             )
         resolved_key = resolve_platform_key(platform_key)
+        if (
+            self.platform_optimizations.clickhouse_settings or self.platform_optimizations.clickhouse_query_settings
+        ) and resolved_key != "clickhouse":
+            warnings.append(
+                f"'clickhouse_settings' and 'clickhouse_query_settings' are not applied by platform '{platform}'; "
+                "run on a ClickHouse platform to apply them"
+            )
         if resolved_key != "citus":
             for flag in ("reference", "columnar"):
                 tables = sorted(name for name, tuning in self.table_tunings.items() if getattr(tuning, flag))

@@ -13,7 +13,10 @@ author's machine and is not copied into the PR description.
    `docs-ownership`, `theseus-prefetch`, `pytest`, `linux-pytest`) is recorded with its command, exit code, outcome
    (`passed`, `failed`, `unverified`, `known-failure`), pytest counts, duration and the last 40 output
    lines, in `~/.cache/benchbox/preflight/<tree>.json` (`BENCHBOX_PREFLIGHT_RECEIPT_DIR` overrides the
-   directory). A failed run still writes a receipt, and it blocks `pr-open`.
+   directory). A failed run still writes a receipt, and it blocks `pr-open`. Before any fetch, a run empties
+   `.benchbox-preflight-receipt` in the checkout and deletes the stored receipt for a clean `HEAD` tree, so a run
+   that is interrupted or fails cannot leave an earlier pass usable; the checkout file holds the run's receipt once
+   it finishes.
 3. `make pr-open` verifies the receipt for the tree of `HEAD` before the review or the push. It refuses when the
    receipt is missing, for another tree, shows a failed step, lacks a step its recorded selection required
    (`ruff-check`/`ruff-format` for changed Python, each guard step that the changed paths between the receipt's merge base and head require (`verify` recomputes the list itself, so a receipt that skipped a guard is refused, but a recorded guard step proves only that it was run and passed), `pytest` for mapped tests, `linux-pytest` when selected), or was

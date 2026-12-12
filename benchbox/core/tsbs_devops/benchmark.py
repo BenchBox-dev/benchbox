@@ -99,8 +99,7 @@ class TSBSDevOpsBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseB
         )
 
         self.tables: dict[str, Path] = {}
-        if not self.data_generator.native_unsupported_options:
-            bind_default_datagen_backend(self, "tsbs_devops")
+        bind_default_datagen_backend(self, "tsbs_devops")
         if datagen_backend is not None:
             selection = resolve_datagen_backend("tsbs_devops", datagen_backend, scale_factor=scale_factor)
             bind_datagen_backend(self, selection.backend, selection.backend_version)

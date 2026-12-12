@@ -56,7 +56,7 @@ def mixed_corpus(tmp_path_factory: pytest.TempPathFactory) -> Path:
     data_dir = tmp_path_factory.mktemp("mixed")
     bundles = data_dir / "bundles"
     bundles.mkdir()
-    for path in CORPUS.glob("tpch_sf1_*"):
+    for path in CORPUS.rglob("tpch_sf1_*"):
         shutil.copy2(path, bundles / path.name)
     default = _export_rerun(POLARS_LEGACY, bundles, "rerun-default", 1, engine="default")
     streaming = _export_rerun(POLARS_LEGACY, bundles, "rerun-streaming", 2, engine="streaming")
@@ -83,7 +83,7 @@ def _variant_rows(data_dir: Path, output: Path) -> tuple[collections.Counter, se
 def test_pipeline_joins_default_reruns_to_legacy_rows(mixed_corpus: Path, tmp_path: Path) -> None:
     legacy_dir = tmp_path / "legacy"
     (legacy_dir / "bundles").mkdir(parents=True)
-    for path in CORPUS.glob("tpch_sf1_*"):
+    for path in CORPUS.rglob("tpch_sf1_*"):
         shutil.copy2(path, legacy_dir / "bundles" / path.name)
 
     legacy, _ = _variant_rows(legacy_dir, tmp_path / "legacy-out")
@@ -142,7 +142,7 @@ def _container_copy(source: str, bundles: Path, *, attested: bool = True, confli
 def test_container_variant_reaches_every_pipeline_table_with_its_own_label(tmp_path: Path) -> None:
     bundles = tmp_path / "data" / "bundles"
     bundles.mkdir(parents=True)
-    for path in CORPUS.glob("tpch_sf1_*"):
+    for path in CORPUS.rglob("tpch_sf1_*"):
         shutil.copy2(path, bundles / path.name)
     _container_copy(DUCKDB_LEGACY, bundles)
 

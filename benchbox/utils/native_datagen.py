@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
-from collections.abc import Collection, Iterable, Iterator, Mapping
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -33,7 +33,7 @@ from benchbox.utils.datagen_manifest import (
 from benchbox.utils.datagen_version import compute_datagen_identity_hash
 
 if TYPE_CHECKING:
-    from benchbox.utils.format_converters.base import ConversionOptions
+    pass
 
 DELIMITED_EXTENSIONS: dict[str, str] = {
     "tpch": ".tbl",
@@ -47,6 +47,8 @@ DELIMITED_EXTENSIONS: dict[str, str] = {
     "joinorder_synthetic": ".csv",
     "amplab": ".tbl",
     "tsbs_devops": ".csv",
+    "nyctaxi": ".csv",
+    "flightdata": ".csv",
 }
 
 OBT_TABLE = "tpcds_sales_returns_obt"
@@ -62,6 +64,14 @@ class NativeTableFile:
     path: Path
     rows: int
     size_bytes: int
+
+
+@dataclass(frozen=True)
+class NativeLibraryRequest:
+    benchmark: str
+    scale_factor: float
+    options: Mapping[str, bool | float | int | str] | None = None
+    seed: int | None = None
 
 
 @dataclass(frozen=True)
@@ -92,6 +102,7 @@ def write_native_tables(
     threads: int | None = None,
     options: Mapping[str, bool | float | int | str] | None = None,
     seed: int | None = None,
+    tables: Sequence[str] | None = None,
 ) -> NativeGeneration:
     benchmark_key = benchmark.strip().lower()
     validate_native_scale(benchmark_key, scale_factor)
@@ -100,6 +111,8 @@ def write_native_tables(
     library_options: dict[str, Any] = {"options": dict(options)} if options else {}
     if seed is not None:
         library_options["seed"] = seed
+    if tables is not None:
+        library_options["tables"] = list(tables)
     stats = module.write_tables(
         benchmark_key,
         float(scale_factor),
@@ -321,24 +334,6 @@ class NativeDatagenMixin(DatagenBackendBinding):
             )
 
 
-def native_generation_applies(generator: Any, tables: Collection[str] | None, all_tables: Collection[str]) -> bool:
-    if not generator.uses_native_datagen:
-        return False
-    is_subset = tables is not None and set(tables) != set(all_tables)
-    return not (is_subset and resolve_bound_backend(generator).is_default)
-
-
-def native_source_options(entry_metadata: Mapping[str, Any] | None) -> ConversionOptions:
-    from benchbox.utils.format_converters.base import ConversionOptions
-
-    metadata = entry_metadata or {}
-    return ConversionOptions(
-        delimiter=metadata.get("csv_delimiter", "|"),
-        has_header=metadata.get("csv_has_header", False),
-        null_marker=metadata.get("csv_null_marker") or "",
-    )
-
-
 def generate_native_benchmark_tables(
     generator: Any,
     benchmark: str,
@@ -353,18 +348,21 @@ def generate_native_benchmark_tables(
     seed: int | None = None,
 ) -> dict[str, Path]:
     generator.require_native_compatible_options()
-    if tables is not None and set(tables) != set(schemas):
-        raise DatagenBackendError(
-            f"--datagen-backend native generates all {label} tables together; "
-            "remove the table selection or pass --datagen-backend legacy."
-        )
+    selected = None if tables is None else [table for table in schemas if table in set(tables)]
+    if selected is not None and set(selected) != set(tables):
+        raise DatagenBackendError(f"Unknown {label} tables: {sorted(set(tables) - set(selected))}")
+    if selected is not None and len(selected) == len(schemas):
+        selected = None
+    required_rows = {table: rows for table, rows in expected_rows.items() if selected is None or table in selected}
     (output_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
-    generation = write_native_tables(benchmark, generator.scale_factor, output_dir, options=options, seed=seed)
+    generation = write_native_tables(
+        benchmark, generator.scale_factor, output_dir, options=options, seed=seed, tables=selected
+    )
     generated = {table: table_file.rows for table, table_file in generation.files.items()}
-    if generated != dict(expected_rows):
+    if generated != required_rows:
         raise DatagenBackendError(
             f"benchbox-datagen produced {label} row counts {generated} but the benchmark requires "
-            f"{dict(expected_rows)} at scale factor {generator.scale_factor:g}"
+            f"{required_rows} at scale factor {generator.scale_factor:g}"
         )
     identity_configuration = {
         **({"seed": seed} if seed is not None else {}),
@@ -378,7 +376,10 @@ def generate_native_benchmark_tables(
     if layout_metadata:
         with generator._native_organization_dir(output_dir, formats[0]) as organization_dir:
             paths = generator._organize_native_tables(
-                organization_dir, generation, schemas, native_source_options(entry_metadata)
+                organization_dir,
+                generation,
+                schemas,
+                NativeLibraryRequest(benchmark, generator.scale_factor, options, seed),
             )
     manifest = DataGenerationManifest(
         output_dir=output_dir,
@@ -387,6 +388,8 @@ def generate_native_benchmark_tables(
         compression=resolve_compression_metadata(generator),
         extra_metadata={
             "row_counts_source": "measured",
+            **dict(getattr(generator, "extra_manifest_metadata", None) or {}),
+            **({"native_table_selection": selected} if selected is not None else {}),
             **({"native_options": dict(options)} if options else {}),
             **({"native_seed": seed} if seed is not None else {}),
             **(
@@ -487,15 +490,6 @@ def data_organization_in_effect(benchmark: Any) -> bool:
     return _environment_data_organization_in_effect()
 
 
-def settle_default_datagen_binding(
-    benchmark: Any, generator: Any, generated: Collection[str], expected_tables: Collection[str]
-) -> None:
-    requested = resolve_bound_backend(generator)
-    if requested.is_default:
-        complete = set(generated) == set(expected_tables)
-        benchmark.datagen_binding = requested if complete else BoundDatagenBackend("legacy")
-
-
 def bind_default_datagen_backend(benchmark: Any, benchmark_key: str, *, compression: bool | None = None) -> None:
     generator = _instance_component(benchmark, "data_generator")
     backend = get_default_datagen_backend(
@@ -523,19 +517,17 @@ __all__ = [
     "bind_default_datagen_backend",
     "data_organization_in_effect",
     "inherit_datagen_binding",
-    "native_source_options",
     "DELIMITED_EXTENSIONS",
     "PARQUET_ROW_GROUP_ROWS",
     "PARQUET_WRITER_METADATA_KEY",
     "NativeDatagenMixin",
     "NativeGeneration",
+    "NativeLibraryRequest",
     "NativeObtGeneration",
     "NativeTableFile",
     "load_benchbox_datagen",
     "read_parquet_writer",
     "write_native_obt",
-    "settle_default_datagen_binding",
     "generate_native_benchmark_tables",
-    "native_generation_applies",
     "write_native_tables",
 ]

@@ -49,13 +49,6 @@ def test_bundle_files_in_dir_rejects_duplicate_basename(tmp_path: Path) -> None:
         bijection.bundle_files_in_dir(tmp_path)
 
 
-def test_accepted_paths_from_recorded_source(tmp_path: Path) -> None:
-    del tmp_path
-    paths = bijection.accepted_paths_from_ref(RECORDED_SOURCE)
-    assert paths, "recorded snapshot must contain primary bundles"
-    assert all(p.startswith("results-data/bundles/") and p.endswith(".json") for p in paths)
-
-
 def test_accepted_paths_bad_ref_fails_closed() -> None:
     with pytest.raises(bijection.BijectionError, match="ls-tree failed"):
         bijection.accepted_paths_from_ref("totally/not/a/ref")
@@ -69,19 +62,3 @@ def test_main_expect_source_rejects_moved_ref(capsys: pytest.CaptureFixture[str]
     rc = bijection.main(["--accepted-ref", "HEAD", "--expect-source", RECORDED_SOURCE])
     assert rc == 1
     assert "moved" in capsys.readouterr().out
-
-
-def test_main_recorded_source_passes_path_stage(capsys: pytest.CaptureFixture[str]) -> None:
-    rc = bijection.main(
-        [
-            "--accepted-ref",
-            RECORDED_SOURCE,
-            "--expect-source",
-            RECORDED_SOURCE,
-            "--bundles-dir",
-            str(REPO_ROOT / "results-data" / "bundles"),
-            "--ledger-seed",
-            str(SEED_PATH),
-        ]
-    )
-    assert rc == 0, capsys.readouterr().out

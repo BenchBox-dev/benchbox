@@ -205,13 +205,10 @@ def test_manifest_rows_use_first_format_only(tmp_path):
 def test_synthetic_fallback_aborts_measurement():
     mod = _load_script()
 
-    class _Downloader:
-        _synthetic_fallback_months = ["2024-01"]
-
     class _Benchmark:
-        downloader = _Downloader()
+        _synthetic_stats = {"source": "synthetic"}
 
-    with pytest.raises(RuntimeError, match="synthetic fallback"):
+    with pytest.raises(RuntimeError, match="synthetic data"):
         mod._reject_synthetic_fallback(_Benchmark(), "NYCTaxiBenchmark")
 
 

@@ -3,14 +3,17 @@
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
 import csv
+import json
 import tempfile
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
 from benchbox.core.nyctaxi.downloader import (
     TAXI_ZONES_DATA,
     NYCTaxiDataDownloader,
+    TripSourceUnavailable,
 )
 
 pytestmark = [
@@ -107,98 +110,59 @@ class TestTaxiZonesGeneration:
         assert "zone" in rows[0]
 
 
-class TestSyntheticDataGeneration:
-    @pytest.fixture
-    def downloader(self, seed):
-        tmpdir = tempfile.mkdtemp()
-        dl = NYCTaxiDataDownloader(
-            scale_factor=0.01,
-            output_dir=tmpdir,
-            year=2019,
-            months=[1],
-            seed=seed,
-        )
-        yield dl
-        import shutil
-
-        shutil.rmtree(tmpdir, ignore_errors=True)
-
-    def test_synthetic_generation_produces_rows(self, downloader):
-        output_path = downloader.output_dir / "test_trips.csv"
-
-        with open(output_path, "w", newline="", encoding="utf-8") as f:
-            writer = csv.writer(f)
-            writer.writerow(["trip_id", "vendor_id", "pickup_datetime", "total_amount"])
-            count = downloader._generate_synthetic_month(writer, 0)
-
-        assert count > 0
-        assert output_path.exists()
-
-    def test_synthetic_data_has_expected_columns(self, downloader):
-        output_path = downloader.output_dir / "test_trips.csv"
-
-        with open(output_path, "w", newline="", encoding="utf-8") as f:
-            writer = csv.writer(f)
-            header = [
-                "trip_id",
-                "vendor_id",
-                "pickup_datetime",
-                "dropoff_datetime",
-                "passenger_count",
-                "trip_distance",
-                "pickup_location_id",
-                "dropoff_location_id",
-                "rate_code_id",
-                "store_and_fwd_flag",
-                "payment_type",
-                "fare_amount",
-                "extra",
-                "mta_tax",
-                "tip_amount",
-                "tolls_amount",
-                "improvement_surcharge",
-                "congestion_surcharge",
-                "airport_fee",
-                "total_amount",
-            ]
-            writer.writerow(header)
-            downloader._generate_synthetic_month(writer, 0)
-
-        with open(output_path, newline="", encoding="utf-8") as f:
-            reader = csv.DictReader(f)
-            row = next(reader)
-            assert "pickup_datetime" in row
-            assert "total_amount" in row
+def _tlc_frame(rows: int = 4) -> pd.DataFrame:
+    return pd.DataFrame(
+        {
+            "VendorID": [1, 2, 1, 2][:rows],
+            "passenger_count": [1.0, 2.0, 1.0, 3.0][:rows],
+            "fare_amount": [5.5, 7.0, 9.25, 12.0][:rows],
+            "tpep_pickup_datetime": pd.to_datetime(["2019-01-01 08:00:00"] * rows),
+            "tpep_dropoff_datetime": pd.to_datetime(["2019-01-01 08:20:00"] * rows),
+        }
+    )
 
 
 class TestDataDownload:
-    @pytest.fixture(scope="class")
-    def downloader_with_data(self):
-        tmpdir = tempfile.mkdtemp()
+    @pytest.fixture
+    def downloader(self, tmp_path, monkeypatch):
         dl = NYCTaxiDataDownloader(
-            scale_factor=0.01,
-            output_dir=tmpdir,
-            year=2019,
-            months=[1],
-            seed=42,
-            force_redownload=True,
+            scale_factor=10.0, output_dir=tmp_path, year=2019, months=[1, 2], seed=42, force_redownload=True
         )
-        result = dl.download()
-        yield dl, result
-        import shutil
+        monkeypatch.setattr(dl, "_fetch_month_frame", lambda url: (_tlc_frame(), f"sha-{url[-10:]}"))
+        return dl
 
-        shutil.rmtree(tmpdir, ignore_errors=True)
-
-    def test_download_returns_table_files(self, downloader_with_data):
-        downloader, result = downloader_with_data
-        assert isinstance(result, dict)
-        assert "taxi_zones" in result
-        assert "trips" in result
-
-    def test_download_creates_files(self, downloader_with_data):
-        downloader, result = downloader_with_data
+    def test_download_returns_table_files(self, downloader):
+        result = downloader.download()
+        assert set(result) == {"taxi_zones", "trips"}
         for table_name, path in result.items():
             assert Path(path).exists(), f"File for {table_name} not created"
+
+    def test_download_writes_every_month_and_records_source_hashes(self, downloader):
+        result = downloader.download()
+        with open(result["trips"], newline="", encoding="utf-8") as handle:
+            rows = list(csv.DictReader(handle))
+        assert [row["trip_id"] for row in rows] == [str(i) for i in range(8)]
+        provenance = downloader.get_download_stats()["source_provenance"]
+        assert provenance["source"] == "remote"
+        assert len(provenance["observed_sha256"]) == 2
+
+    def test_failed_month_raises_actionable_error_and_leaves_no_partial_output(self, tmp_path, monkeypatch):
+        dl = NYCTaxiDataDownloader(
+            scale_factor=1.0, output_dir=tmp_path, year=2019, months=[1, 2], force_redownload=True
+        )
+        calls: list[str] = []
+
+        def fetch(url: str):
+            calls.append(url)
+            if len(calls) == 2:
+                raise OSError("connection reset")
+            return _tlc_frame(), "sha"
+
+        monkeypatch.setattr(dl, "_fetch_month_frame", fetch)
+        with pytest.raises(TripSourceUnavailable, match=r"2019-02.*connection reset.*allow_synthetic_fallback=true"):
+            dl.download()
+        assert not (tmp_path / "trips.csv").exists()
+        assert not dl._contract_sidecar_path(tmp_path / "trips.csv").exists()
 
 
 class TestDownloadStats:
@@ -243,21 +207,25 @@ class TestSourceContractIdentity:
         assert first.source_contract_id() == second.source_contract_id()
         assert first.source_contract_id() != other_year.source_contract_id()
 
-    def test_stats_report_tlc_when_nothing_synthetic(self):
+    def test_stats_report_tlc_provenance_without_synthetic_months(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             stats = NYCTaxiDataDownloader(output_dir=tmpdir).get_download_stats()
         assert stats["source"] == "nyc-tlc"
-        assert stats["synthetic_months"] == []
+        assert "synthetic_months" not in stats
+        assert stats["source_provenance"]["source"] == "unknown"
 
-    def test_stats_report_mixed_and_synthetic_provenance(self):
+    def test_cache_that_recorded_synthetic_months_is_not_reused(self):
         with tempfile.TemporaryDirectory() as tmpdir:
-            downloader = NYCTaxiDataDownloader(output_dir=tmpdir, year=2020, months=[6, 7])
-            downloader._record_synthetic_fallback("https://x/yellow_tripdata_2020-06.parquet")
-            assert downloader.get_download_stats()["source"] == "nyc-tlc-synthetic-mixed"
-            downloader._record_synthetic_fallback("https://x/yellow_tripdata_2020-07.parquet")
-            stats = downloader.get_download_stats()
-            assert stats["source"] == "synthetic"
-            assert stats["synthetic_months"] == ["2020-06", "2020-07"]
+            tmpdir = Path(tmpdir)
+            output_path = tmpdir / "trips.csv"
+            output_path.write_text("x", encoding="utf-8")
+            downloader = NYCTaxiDataDownloader(output_dir=tmpdir)
+            downloader._write_contract_sidecar(output_path)
+            sidecar = downloader._contract_sidecar_path(output_path)
+            persisted = json.loads(sidecar.read_text(encoding="utf-8"))
+            persisted["synthetic_months"] = ["2019-06"]
+            sidecar.write_text(json.dumps(persisted), encoding="utf-8")
+            assert downloader._read_persisted_contract_id(output_path) is None
 
     def test_stale_sidecar_detected(self):
         with tempfile.TemporaryDirectory() as tmpdir:

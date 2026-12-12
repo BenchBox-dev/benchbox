@@ -73,6 +73,8 @@ ENGINE_REWRITES = (
     "qualify_order_by_columns",
     "exact_decimal_quotients",
     "null_for_single_row_sample_aggregates",
+    "cast_union_null_columns",
+    "distinct_driver_to_derived_table",
 )
 LIST_AND_RUNNER_REWRITES = (
     "reduce_list_aggregates",

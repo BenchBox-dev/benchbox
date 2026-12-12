@@ -22,7 +22,7 @@ LAST_COMMIT_WITH_TPCDI_BUNDLES = "17781bacab05049c432152aeba495ba829455a48"
 HISTORICAL_BUNDLE_PATH = "results-data/bundles/tpcdi_sf001_duckdb_sql_20260826_162441_115bd3b6.json"
 HISTORICAL_BUNDLE_SHA256 = "d2855bbe5b6aa5ed3e41d0de2ce1426677f0b115a82c98ed2e2fd7b592827814"
 
-_ALLOW_MISSING_HISTORY = os.environ.get("BENCHBOX_ALLOW_MISSING_PUBLISHED_REF") == "1"
+_ALLOW_MISSING_HISTORY = os.environ.get("BENCHBOX_ALLOW_MISSING_DEVELOP_HISTORY") == "1"
 
 
 def _git(*args: str) -> subprocess.CompletedProcess[bytes]:
@@ -43,7 +43,7 @@ skip_no_history = pytest.mark.skipif(
 def test_history_suite_is_not_silently_skipped() -> None:
     assert HISTORY_AVAILABLE or _ALLOW_MISSING_HISTORY, (
         f"commit {LAST_COMMIT_WITH_TPCDI_BUNDLES} is not in this clone; use a full clone (or fetch develop) "
-        "so the withdrawn bundles can be checked, or set BENCHBOX_ALLOW_MISSING_PUBLISHED_REF=1 "
+        "so the withdrawn bundles can be checked, or set BENCHBOX_ALLOW_MISSING_DEVELOP_HISTORY=1 "
         "to allow an offline run"
     )
 

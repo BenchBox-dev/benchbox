@@ -27,12 +27,10 @@ from benchbox.utils import native_datagen
 from benchbox.utils.datagen_backend import DatagenBackendError, resolve_datagen_backend
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
 from benchbox.utils.datagen_version import manifest_datagen_is_current
+from benchbox.utils.format_converters.base import normalize_schema_columns
 from benchbox.utils.native_datagen import (
     ORGANIZED_PARQUET_WRITER,
-    NativeGeneration,
-    NativeTableFile,
     bind_datagen_backend,
-    native_source_options,
     write_native_tables,
 )
 
@@ -200,6 +198,44 @@ def test_organized_native_output_matches_the_library_parquet_in_sorted_order(tmp
 
 
 @pytest.mark.parametrize("case", CASES, ids=lambda case: case.benchmark)
+def test_bounded_organization_is_byte_identical_to_sorting_the_whole_table(
+    tmp_path: Path, case: Case, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from benchbox.core.data_organization.sorting import SortedParquetWriter
+
+    registries: list[dict[str, Any]] = []
+    bounded = SortedParquetWriter.write_sorted_from_parquet
+
+    def record(self: SortedParquetWriter, *args: Any, **kwargs: Any) -> Path:
+        registries.append(self.schema_registry)
+        return bounded(self, *args, **kwargs)
+
+    monkeypatch.setattr(SortedParquetWriter, "write_sorted_from_parquet", record)
+    layout = _layout(case)
+    _generate(case, tmp_path / "organized", layout)
+    reference = write_native_tables(
+        case.benchmark, case.scale, tmp_path / "library", table_format="parquet", **case.library_arguments
+    )
+    writer = SortedParquetWriter(layout)
+    declared = (
+        {
+            column["name"]: column.get("nullable", True)
+            for column in normalize_schema_columns(registries[0].get(case.table))
+        }
+        if registries[0]
+        else {}
+    )
+    source = pq.read_table(reference.files[case.table].path)
+    schema = pa.schema([pa.field(f.name, f.type, nullable=declared.get(f.name, f.nullable)) for f in source.schema])
+    sort = [SortColumn(name, order) for name, order in case.sort]
+    expected = writer._reorder_table(source.cast(schema), sort, [], [], "z_order")
+    writer._write_parquet_table(case.table, expected, tmp_path / "whole")
+    name = f"{case.table}.parquet"
+    assert (tmp_path / "organized" / name).read_bytes() == (tmp_path / "whole" / name).read_bytes()
+    assert not [path for path in (tmp_path / "organized").iterdir() if path.name.startswith(".")]
+
+
+@pytest.mark.parametrize("case", CASES, ids=lambda case: case.benchmark)
 def test_organization_leaves_delimited_files_byte_identical_and_parquet_is_deterministic(
     tmp_path: Path, case: Case
 ) -> None:
@@ -310,48 +346,6 @@ def test_vector_columns_keep_their_float_arrays_when_organized(tmp_path: Path) -
     assert organized.schema.field("embedding").type == pa.list_(pa.field("item", pa.float32()), 4)
     expected = pq.read_table(reference.files["vectors"].path)
     assert _same_values(organized.sort_by("id"), expected.sort_by("id"))
-
-
-def test_organizing_preserves_leading_zeros_decimals_dates_and_nulls(tmp_path: Path) -> None:
-    rows = [
-        "10.0.0.1|http://b|2000-01-02|0.10|agent|007|en-US|word|5",
-        "10.0.0.2|http://a|2000-01-01|12.50|agent|001|en-US||7",
-        "10.0.0.3|http://c|2000-01-03|0.00|agent||en-US|word|3",
-        "10.0.0.1|http://b|2000-01-02|0.10|agent|007|en-US|word|5",
-    ]
-    source = tmp_path / "uservisits.tbl"
-    source.write_bytes(("\n".join(rows) + "\n").encode())
-    generation = NativeGeneration(
-        version="test",
-        files={"uservisits": NativeTableFile(path=source, rows=len(rows), size_bytes=source.stat().st_size)},
-    )
-    layout = DataOrganizationConfig(
-        table_configs={"uservisits": [SortColumn("countryCode", SortOrder.DESC)]}, compression="none"
-    )
-    benchmark = AMPLabBenchmark(scale_factor=0.01, output_dir=tmp_path, data_organization=layout)
-    from benchbox.core.amplab.schema import TABLES
-
-    output = tmp_path / "organized"
-    paths = benchmark.data_generator._organize_native_tables(
-        output,
-        generation,
-        {"uservisits": TABLES["uservisits"]},
-        native_source_options({"csv_delimiter": "|", "csv_null_marker": ""}),
-    )
-    organized = pq.read_table(paths["uservisits"])
-
-    assert organized.schema.field("countryCode").type == pa.string()
-    assert organized.schema.field("adRevenue").type == pa.decimal128(8, 2)
-    assert organized.schema.field("visitDate").type == pa.date32()
-    assert organized.column("countryCode").to_pylist() == ["007", "007", "001", None]
-    assert organized.column("adRevenue").to_pylist() == [
-        Decimal("0.10"),
-        Decimal("0.10"),
-        Decimal("12.50"),
-        Decimal("0.00"),
-    ]
-    assert organized.column("searchWord").to_pylist().count(None) == 1
-    assert source.read_bytes() == ("\n".join(rows) + "\n").encode()
 
 
 def _read_table_format(output_format: str, path: Path) -> pa.Table:

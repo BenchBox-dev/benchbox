@@ -233,7 +233,7 @@ def ensure_issue(
         )
     except sel.SelectionError:
         pass
-    created = _gh_json(
+    created = _gh(
         repo,
         "issue",
         "create",
@@ -245,11 +245,9 @@ def ensure_issue(
         "Coverage map is stale",
         "--body",
         body,
-        "--json",
-        "number",
     )
-    number = created.get("number") if isinstance(created, dict) else None
-    return {"action": "created", "issue": number}
+    tail = created.strip().rsplit("/", 1)[-1]
+    return {"action": "created", "issue": int(tail) if tail.isdigit() else None}
 
 
 def resolve_slug(repo: Path, slug: str | None) -> str:

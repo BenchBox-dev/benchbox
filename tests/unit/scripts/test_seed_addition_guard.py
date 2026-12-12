@@ -48,7 +48,7 @@ def _commit(repo: Path, message: str) -> str:
 
 
 def _manifest(producer: str | None, run: int = 1) -> str:
-    payload: dict = {"bundle_file": "x.json", "manifest_version": "1.0", "run": run}
+    payload: dict = {"bundle_file": f"x{run}.json", "manifest_version": "1.0"}
     if producer is not None:
         payload["producer"] = producer
     return json.dumps(payload) + "\n"
@@ -381,6 +381,7 @@ def test_every_validated_addition_is_attested_by_the_results_data_job_that_runs_
         "tpch/duckdb",
         "tpch/duckdb/sf1.0/x",
         "vendor/duckdb/sf1.0",
+        "tpch/duckdb/vendor",
         "duckdb-version-matrix/duckdb/sf1.0",
     ],
 )
@@ -418,6 +419,7 @@ def _main_with(
         "evidence:\n  validated_additions:\n    - name: x\n      added:\n"
         "        - results-data/bundles/tpch/*/*/*_[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].json\n"
         "        - results-data/bundles/tpch/*/*/*_[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].plans.json\n"
+        "        - results-data/bundles/tpch/*/*/*_[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].manifest.json\n"
         "      attested_by: results-data\n",
         encoding="utf-8",
     )
@@ -560,3 +562,51 @@ def test_unread_additions_from_a_fork_are_refused_even_with_a_manual_producer(
     assert guard.main([*argv, "--head-repository", REPO.upper()]) == 0
     monkeypatch.delenv("PR_HEAD_REPOSITORY")
     assert guard.main(argv) == 1
+
+
+@pytest.mark.parametrize(
+    ("source", "code"),
+    [("vendor", 1), ("bogus", 1), (" Vendor", 1), (5, 1), (None, 1), ("internal", 0), ("community", 0)],
+)
+def test_an_unread_manifest_may_not_grant_a_trust_label_beyond_internal_or_community(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, source: str, code: int
+) -> None:
+    manifest = json.dumps({"producer": "manual", "result_source": source}) + "\n"
+    files = {f"{BUNDLE}.json": '{"run": 1}\n', _sibling(f"{BUNDLE}.json"): manifest}
+
+    assert _main_with(tmp_path, monkeypatch, {}, files) == code
+
+
+def test_an_unread_addition_under_a_vendor_path_segment_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bundle = BUNDLE.replace("/sf1.0/", "/vendor/")
+
+    assert _main_with(tmp_path, monkeypatch, {}, _added(bundle, "manual")) == 1
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"cpu_attestation": {"attested_by": "maintainer"}},
+        {"known_defects": ["reason"]},
+        {"vendor_name": "Acme"},
+        {"funding": "vendor-sponsored"},
+        {"submitted_by": "someone"},
+        {"manifest_version": "2.0"},
+    ],
+)
+def test_an_unread_manifest_may_not_carry_fields_the_stager_does_not_write(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, extra: dict
+) -> None:
+    manifest = json.dumps({"producer": "manual", "result_source": "internal", **extra}) + "\n"
+    files = {f"{BUNDLE}.json": '{"run": 1}\n', _sibling(f"{BUNDLE}.json"): manifest}
+
+    assert _main_with(tmp_path, monkeypatch, {}, files) == 1
+
+
+def test_known_defects_are_unread_only_on_a_ci_claim_the_verifier_matched() -> None:
+    record = {"result_source": "internal", "known_defects": ["x"]}
+
+    assert guard.stamped_only({**record, "producer": "ci"})
+    assert not guard.stamped_only({**record, "producer": "manual"})

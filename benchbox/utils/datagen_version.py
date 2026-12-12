@@ -20,6 +20,8 @@ NATIVE_BENCHMARK_DATAGEN_VERSIONS: dict[str, int] = {
     "joinorder_synthetic": 2,
     "amplab": 2,
     "tsbs_devops": 2,
+    "nyctaxi": 2,
+    "flightdata": 2,
 }
 
 VERIFIED_BYTE_IDENTICAL_BACKENDS: Mapping[tuple[str, str], frozenset[float]] = MappingProxyType(

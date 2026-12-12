@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import stat
 import sys
@@ -150,7 +151,7 @@ def test_ignores_paths_outside_corpus_root(tmp_path, monkeypatch) -> None:
 
 def _write_changed_paths(tmp_path, lines: list[str]):
     path = tmp_path / "changed.txt"
-    path.write_text("\n".join(lines) + "\n")
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return str(path)
 
 
@@ -234,5 +235,195 @@ def test_cli_allows_deleting_only_a_companion(tmp_path, monkeypatch) -> None:
     (bundles / "run.manifest.json").write_text("{}")
 
     deleted = _write_changed_paths(tmp_path, ["results-data/bundles/run.plans.json"])
+
+    assert main(["--deleted-corpus-paths", deleted]) == 0
+
+
+def _write_legacy_manifest(directory, bundle_file: str, name: str = "submission-manifest.json") -> None:
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / name).write_text(json.dumps({"bundle_file": bundle_file}))
+
+
+@pytest.mark.parametrize("name", ["submission-manifest.json", "Submission-Manifest.JSON"])
+def test_cli_fails_when_a_deleted_bundle_leaves_its_legacy_manifest(tmp_path, monkeypatch, capsys, name: str) -> None:
+    monkeypatch.chdir(tmp_path)
+    _write_legacy_manifest(tmp_path / "results-data" / "bundles" / "tpch", "run.json", name)
+
+    deleted = _write_changed_paths(tmp_path, ["results-data/bundles/tpch/run.json"])
+    rc = main(["--deleted-corpus-paths", deleted])
+
+    assert rc == 1
+    assert f"tpch/{name}: deleting results-data/bundles/tpch/run.json" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("content", ['{"bundle_file": "other.json"}', "not json", "[]"])
+def test_cli_allows_deleting_a_bundle_the_legacy_manifest_does_not_reference(tmp_path, monkeypatch, content) -> None:
+    monkeypatch.chdir(tmp_path)
+    directory = tmp_path / "results-data" / "bundles" / "tpch"
+    directory.mkdir(parents=True)
+    (directory / "submission-manifest.json").write_text(content)
+
+    deleted = _write_changed_paths(tmp_path, ["results-data/bundles/tpch/run.json"])
+
+    assert main(["--deleted-corpus-paths", deleted]) == 0
+
+
+def test_cli_ignores_a_legacy_manifest_in_another_directory(tmp_path, monkeypatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    _write_legacy_manifest(tmp_path / "results-data" / "bundles" / "ssb", "run.json")
+
+    deleted = _write_changed_paths(tmp_path, ["results-data/bundles/tpch/run.json"])
+
+    assert main(["--deleted-corpus-paths", deleted]) == 0
+
+
+@pytest.mark.parametrize("name", ["submission-manifest.json", "corpus-inventory.json"])
+def test_cli_deleting_a_metadata_file_is_not_a_bundle_deletion(tmp_path, monkeypatch, name: str) -> None:
+    monkeypatch.chdir(tmp_path)
+    directory = tmp_path / "results-data" / "bundles"
+    _write_legacy_manifest(directory, "submission-manifest.json")
+    (directory / f"{name[:-5]}.manifest.json").write_text("{}")
+
+    deleted = _write_changed_paths(tmp_path, [f"results-data/bundles/{name}"])
+
+    assert main(["--deleted-corpus-paths", deleted]) == 0
+
+
+def test_cli_refuses_an_added_bundle_without_a_manifest(tmp_path, monkeypatch, capsys) -> None:
+    monkeypatch.chdir(tmp_path)
+    bundles = tmp_path / "results-data" / "bundles" / "tpch" / "duckdb" / "sf1"
+    bundles.mkdir(parents=True)
+    (bundles / "run.json").write_text("{}")
+    (bundles / "run.plans.json").write_text("{}")
+
+    added = _write_changed_paths(
+        tmp_path,
+        ["results-data/bundles/tpch/duckdb/sf1/run.json", "results-data/bundles/tpch/duckdb/sf1/run.plans.json"],
+    )
+    rc = main(["--added-corpus-paths", added])
+
+    assert rc == 1
+    out = capsys.readouterr().out
+    assert "results-data/bundles/tpch/duckdb/sf1/run.json: a newly added bundle requires" in out
+    assert "run.plans.json:" not in out
+
+
+def test_cli_allows_an_added_bundle_with_its_manifest(tmp_path, monkeypatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    bundles = tmp_path / "results-data" / "bundles"
+    bundles.mkdir(parents=True)
+    (bundles / "run.json").write_text("{}")
+    (bundles / "run.manifest.json").write_text("{}")
+
+    added = _write_changed_paths(tmp_path, ["results-data/bundles/run.json", "results-data/bundles/run.manifest.json"])
+
+    assert main(["--added-corpus-paths", added]) == 0
+
+
+def test_cli_refuses_an_added_bundle_whose_manifest_name_differs_in_case(tmp_path, monkeypatch, capsys) -> None:
+    monkeypatch.chdir(tmp_path)
+    bundles = tmp_path / "results-data" / "bundles"
+    bundles.mkdir(parents=True)
+    (bundles / "run.json").write_text("{}")
+    (bundles / "run.MANIFEST.json").write_text("{}")
+
+    added = _write_changed_paths(tmp_path, ["results-data/bundles/run.json", "results-data/bundles/run.MANIFEST.json"])
+
+    assert main(["--added-corpus-paths", added]) == 1
+    assert "results-data/bundles/run.json: a newly added bundle requires" in capsys.readouterr().out
+
+
+def test_cli_does_not_require_a_manifest_for_a_modified_existing_bundle(tmp_path, monkeypatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    bundles = tmp_path / "results-data" / "bundles"
+    bundles.mkdir(parents=True)
+    (bundles / "old.json").write_text("{}")
+
+    modified = _write_changed_paths(tmp_path, ["results-data/bundles/old.json"])
+    no_additions = tmp_path / "added.txt"
+    no_additions.write_text("")
+
+    assert main(["--corpus-changed-paths", modified, "--added-corpus-paths", str(no_additions)]) == 0
+
+
+@pytest.mark.parametrize("name", ["submission-manifest.json", "corpus-inventory.json"])
+def test_cli_added_metadata_files_need_no_manifest(tmp_path, monkeypatch, name: str) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "results-data" / "bundles").mkdir(parents=True)
+    (tmp_path / "results-data" / "bundles" / name).write_text("{}")
+
+    added = _write_changed_paths(tmp_path, [f"results-data/bundles/{name}"])
+
+    assert main(["--added-corpus-paths", added]) == 0
+
+
+@pytest.mark.parametrize("suffix", [".manifest.json", ".plans.json", ".tuning.json", ".applied.json", ".override.json"])
+def test_cli_requires_deleting_every_companion_suffix(tmp_path, monkeypatch, capsys, suffix: str) -> None:
+    monkeypatch.chdir(tmp_path)
+    bundles = tmp_path / "results-data" / "bundles"
+    bundles.mkdir(parents=True)
+    (bundles / f"gone{suffix}").write_text("{}")
+
+    deleted = _write_changed_paths(tmp_path, ["results-data/bundles/gone.json"])
+
+    assert main(["--deleted-corpus-paths", deleted]) == 1
+    assert f"results-data/bundles/gone{suffix}: deleting" in capsys.readouterr().out
+
+
+def test_cli_does_not_match_a_differently_cased_stem(tmp_path, monkeypatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    bundles = tmp_path / "results-data" / "bundles"
+    bundles.mkdir(parents=True)
+    (bundles / "GONE.MANIFEST.JSON").write_text("{}")
+
+    deleted = _write_changed_paths(tmp_path, ["results-data/bundles/gone.json"])
+
+    assert main(["--deleted-corpus-paths", deleted]) == 0
+
+
+@pytest.mark.parametrize(
+    "stem",
+    [
+        "café",
+        pytest.param(
+            "foo\\bar",
+            marks=pytest.mark.skipif(sys.platform == "win32", reason="a backslash is a path separator on Windows"),
+        ),
+    ],
+)
+def test_cli_matches_unusual_stems(tmp_path, monkeypatch, capsys, stem: str) -> None:
+    monkeypatch.chdir(tmp_path)
+    bundles = tmp_path / "results-data" / "bundles"
+    bundles.mkdir(parents=True)
+    (bundles / f"{stem}.manifest.json").write_text("{}")
+
+    deleted = _write_changed_paths(tmp_path, [f"results-data/bundles/{stem}.json"])
+
+    assert main(["--deleted-corpus-paths", deleted]) == 1
+    assert f"{stem}.manifest.json" in capsys.readouterr().out
+
+
+def test_cli_finds_a_companion_among_many_surviving_files(tmp_path, monkeypatch, capsys) -> None:
+    monkeypatch.chdir(tmp_path)
+    bundles = tmp_path / "results-data" / "bundles"
+    bundles.mkdir(parents=True)
+    for index in range(500):
+        (bundles / f"other-{index}.json").write_text("{}")
+    (bundles / "gone.manifest.json").write_text("{}")
+
+    deleted = _write_changed_paths(tmp_path, ["results-data/bundles/gone.json"])
+
+    assert main(["--deleted-corpus-paths", deleted]) == 1
+    assert "gone.manifest.json" in capsys.readouterr().out
+
+
+def test_cli_allows_deleting_a_bundle_together_with_its_legacy_manifest(tmp_path, monkeypatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "results-data" / "bundles" / "tpch").mkdir(parents=True)
+
+    deleted = _write_changed_paths(
+        tmp_path,
+        ["results-data/bundles/tpch/run.json", "results-data/bundles/tpch/submission-manifest.json"],
+    )
 
     assert main(["--deleted-corpus-paths", deleted]) == 0

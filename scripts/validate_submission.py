@@ -77,6 +77,8 @@ def _public_json_surfaces(bundle_path: Path) -> list[Path]:
 
 
 CORPUS_RELATIVE_ROOT = "results-data/bundles"
+MANIFEST_SUFFIX = ".manifest.json"
+LEGACY_MANIFEST_NAME = "submission-manifest.json"
 _CORPUS_ROOT_PARTS = ("results-data", "bundles")
 
 
@@ -134,7 +136,7 @@ def _append_public_privacy_errors(paths: list[Path], results: list[ValidationRes
 
 
 _CORPUS_METADATA_SUFFIXES = (".plans.json", ".tuning.json", ".applied.json", ".manifest.json", ".override.json")
-_CORPUS_METADATA_FILENAMES = ("corpus-inventory.json", "submission-manifest.json")
+_CORPUS_METADATA_FILENAMES = ("corpus-inventory.json", LEGACY_MANIFEST_NAME)
 _CORPUS_NON_DATA_JSON = {
     "package.json",
     "package-lock.json",
@@ -196,20 +198,57 @@ def corpus_permit_rejections(changed_paths) -> list[str]:
     return rejections
 
 
+def _is_primary_bundle_path(path: str) -> bool:
+    lower = path.lower()
+    name = lower.rsplit("/", 1)[-1]
+    return (
+        lower.endswith(".json")
+        and not lower.endswith(_CORPUS_METADATA_SUFFIXES)
+        and name not in _CORPUS_METADATA_FILENAMES
+    )
+
+
+def _legacy_manifest_references(manifest_path: str, bundle_name: str) -> bool:
+    try:
+        payload = json.loads(Path(manifest_path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(payload, dict) and payload.get("bundle_file") == bundle_name
+
+
 def deleted_bundle_companion_rejections(deleted_paths, corpus_paths) -> list[str]:
     companions_by_stem: dict[str, list[str]] = {}
+    legacy_by_dir: dict[str, list[str]] = {}
     for path in corpus_paths:
+        lower = path.lower()
         for suffix in _PUBLIC_COMPANION_SUFFIXES:
-            if path.lower().endswith(suffix):
+            if lower.endswith(suffix):
                 companions_by_stem.setdefault(path[: -len(suffix)], []).append(path)
+        directory, _, name = path.rpartition("/")
+        if name.lower() == LEGACY_MANIFEST_NAME:
+            legacy_by_dir.setdefault(directory.lower(), []).append(path)
     rejections: list[str] = []
     for deleted in deleted_paths:
-        lower = deleted.lower()
-        if not lower.endswith(".json") or lower.endswith(_PUBLIC_COMPANION_SUFFIXES):
+        if not _is_primary_bundle_path(deleted):
             continue
         for companion in sorted(companions_by_stem.get(deleted[: -len(".json")], [])):
             rejections.append(f"{companion}: deleting {deleted} also requires deleting its same-stem companion")
+        directory, _, name = deleted.rpartition("/")
+        for legacy in sorted(legacy_by_dir.get(directory.lower(), [])):
+            if _legacy_manifest_references(legacy, name):
+                rejections.append(
+                    f"{legacy}: deleting {deleted} also requires deleting its referencing legacy manifest"
+                )
     return rejections
+
+
+def added_bundle_manifest_rejections(added_paths, corpus_paths) -> list[str]:
+    present = set(corpus_paths)
+    return [
+        f"{added}: a newly added bundle requires its same-stem {added[: -len('.json')]}{MANIFEST_SUFFIX}"
+        for added in added_paths
+        if _is_primary_bundle_path(added) and f"{added[: -len('.json')]}{MANIFEST_SUFFIX}" not in present
+    ]
 
 
 def executable_mode(path: Path) -> bool:
@@ -262,6 +301,7 @@ class _Args:
         self.pr_comment_path: Path | None = None
         self.corpus_changed_paths_path: Path | None = None
         self.deleted_corpus_paths_path: Path | None = None
+        self.added_corpus_paths_path: Path | None = None
         self.require_manifest = False
         self.allow_partial_validation = False
         self.trust_internal_source = False
@@ -281,6 +321,10 @@ def _parse_args(args: list[str], parsed: _Args) -> int | None:
             continue
         if args[i] == "--deleted-corpus-paths" and i + 1 < len(args):
             parsed.deleted_corpus_paths_path = Path(args[i + 1])
+            i += 2
+            continue
+        if args[i] == "--added-corpus-paths" and i + 1 < len(args):
+            parsed.added_corpus_paths_path = Path(args[i + 1])
             i += 2
             continue
         if args[i] == "--require-manifest":
@@ -314,16 +358,17 @@ def main(argv: list[str] | None = None) -> int:
     pr_comment_path = parsed.pr_comment_path
     corpus_changed_paths_path = parsed.corpus_changed_paths_path
     deleted_corpus_paths_path = parsed.deleted_corpus_paths_path
+    added_corpus_paths_path = parsed.added_corpus_paths_path
     require_manifest = parsed.require_manifest
     allow_partial_validation = parsed.allow_partial_validation
     trust_internal_source = parsed.trust_internal_source
     positional = parsed.positional
 
-    if not positional and corpus_changed_paths_path is None and deleted_corpus_paths_path is None:
+    if not positional and not any((corpus_changed_paths_path, deleted_corpus_paths_path, added_corpus_paths_path)):
         print(
             "Usage: validate_submission.py [--pr-comment <path>] [--require-manifest] "
             "[--allow-partial-validation] [--trust-internal-source] [--corpus-changed-paths <file>] "
-            "[--deleted-corpus-paths <file>] [--rules-version] <dir-or-files...>",
+            "[--deleted-corpus-paths <file>] [--added-corpus-paths <file>] [--rules-version] <dir-or-files...>",
             file=sys.stderr,
         )
         return 1
@@ -332,6 +377,7 @@ def main(argv: list[str] | None = None) -> int:
     for flag, listing in (
         ("--corpus-changed-paths", corpus_changed_paths_path),
         ("--deleted-corpus-paths", deleted_corpus_paths_path),
+        ("--added-corpus-paths", added_corpus_paths_path),
     ):
         if listing is None:
             continue
@@ -342,9 +388,12 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         if flag == "--corpus-changed-paths":
             rejected.extend(corpus_permit_rejections(listed))
-        else:
-            corpus_paths = [path.as_posix() for path in Path(CORPUS_RELATIVE_ROOT).rglob("*") if path.is_file()]
+            continue
+        corpus_paths = [path.as_posix() for path in Path(CORPUS_RELATIVE_ROOT).rglob("*") if path.is_file()]
+        if flag == "--deleted-corpus-paths":
             rejected.extend(deleted_bundle_companion_rejections(listed, corpus_paths))
+        else:
+            rejected.extend(added_bundle_manifest_rejections(listed, corpus_paths))
 
     paths: list[Path] = []
     for arg in positional:

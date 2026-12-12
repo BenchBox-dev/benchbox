@@ -11,6 +11,7 @@ import pytest
 from _project.scripts.explorer_pipeline.contract import (
     EXPLORER_PRODUCER_READ_MODEL_VERSION,
     EXPLORER_READ_MODEL_VERSION,
+    EXPLORER_RESOURCE_SETTINGS_READ_MODEL_VERSION,
 )
 from _project.scripts.explorer_pipeline.pipeline import DuplicateResultIdError, ExplorerPipeline, _is_duplicate_bundle
 from tests.unit.scripts.explorer_pipeline.conftest import MINIMAL_BUNDLE
@@ -56,14 +57,14 @@ def test_each_result_carries_its_recorded_producer_and_everything_else_reads_not
     assert version == (EXPLORER_PRODUCER_READ_MODEL_VERSION,)
 
 
-def test_the_default_read_model_has_no_producer_table(tmp_path: Path) -> None:
-    db_path = _build(tmp_path, EXPLORER_READ_MODEL_VERSION)
+def test_read_model_24_has_no_producer_table_and_25_is_the_default(tmp_path: Path) -> None:
+    db_path = _build(tmp_path, EXPLORER_RESOURCE_SETTINGS_READ_MODEL_VERSION)
 
     with duckdb.connect(str(db_path), read_only=True) as con:
         tables = {row[0] for row in con.execute("SHOW TABLES").fetchall()}
 
     assert "result_producer" not in tables
-    assert EXPLORER_READ_MODEL_VERSION < EXPLORER_PRODUCER_READ_MODEL_VERSION
+    assert EXPLORER_READ_MODEL_VERSION == EXPLORER_PRODUCER_READ_MODEL_VERSION
 
 
 @pytest.mark.parametrize(("second", "conflict"), [("manual", True), ("ci", False)])
