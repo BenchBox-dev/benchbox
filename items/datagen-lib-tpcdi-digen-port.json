@@ -4,6 +4,17 @@
   ],
   "blocked_reason": "Await library evidence: tpcdi-released-wheel-parity",
   "context": "Owner move_open_keep_receipts. Original decisions and evidence retained in this item history at a29cd92dd5d187aea7033727376fc21d8970243b. Confirm matching released version, evidence and any applicable BenchBox adoption before closing.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-12T13:38:09Z",
+      "session": "cd40a78bf71940c1b904f4261ede50a0",
+      "source": "Owner choice dialog 2026-12-12",
+      "text": "move_open_keep_receipts"
+    }
+  ],
   "description": "Core dependency receipt only. Implementation and full rubric moved to BenchBox-dev/benchbox-datagen todo-state tpcdi-released-wheel-parity. No library implementation or settings work here. Use a preflighted BenchBox worktree. Merge to develop only with required CI and current hosted review; keep parity, budgets and historical evidence intact. Heavy work only under the lock; no cloud spend.",
   "sessions": [
     {
@@ -108,6 +119,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "261cdf16cebd4112b9dc4e2ad56c3d55",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-12T13:38:09Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "4ba8b4c1abd048ea81d40804746cd3df",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
