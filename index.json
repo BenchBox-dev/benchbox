@@ -55038,6 +55038,18 @@
       "status": "done",
       "title": "Add the ClickHouse vendor-defaults change to the curated 0.6.0 changelog section"
     },
+    "release-060rc1-candidate-20261212": {
+      "claim": null,
+      "needs": [
+        "release-canary-native-compression-contract-20261212",
+        "release-uat-memory-budget-reconciliation-20261212",
+        "duckdb-5v1-uat-only-20261212",
+        "datafusion-neutral-string-defaults-review-20261212"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Prepare a version-matched 0.6.0rc1 candidate after corrections"
+    },
     "release-accounting-drift-correction": {
       "claim": null,
       "needs": [
