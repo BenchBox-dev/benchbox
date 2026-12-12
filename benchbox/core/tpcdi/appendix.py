@@ -74,13 +74,16 @@ def load_appendix_sql(
     text, count = _DUMMY_TABLE_PATTERN.subn("", raw.decode("utf-8"))
     pre_steps = (PreStep(DUMMY_TABLE_PLACEHOLDER, "", count),) if count else ()
 
+    rewrites = modification_rewrites(modifications)
+    if profile and name in ("visibility_1", "visibility_2"):
+        rewrites.extend(profile.visibility_rewrites)
     sql = translate_sql_query(
         text,
         target,
         source_dialect=SOURCE_DIALECT,
         identify=False,
         strict=True,
-        rewrites=modification_rewrites(modifications) or None,
+        rewrites=rewrites or None,
     )
 
     return AppendixSql(

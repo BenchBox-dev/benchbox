@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 from benchbox.core.tpcdi import xml_client
 from benchbox.core.tpcdi.etl import apply
-from benchbox.core.tpcdi.etl.ingest_spec import parse_ingest_spec, resolve_paths
+from benchbox.core.tpcdi.etl.ingest_spec import FINWIRE_PATTERN, parse_ingest_spec, resolve_paths
 from benchbox.core.tpcdi.etl.render import execute_sql, execute_statements, render_sql, statement_parameters
 from benchbox.core.tpcdi.hooks import TPCDIRuntime, default_runtime
 from benchbox.core.tpcdi.platform_profile import XML_NATIVE, TPCDIPlatformProfile
@@ -73,7 +73,7 @@ INGEST_STEPS: tuple[IngestStep, ...] = (
     IngestStep("trade_type", "TradeType", "trade_type_path", "TradeType.txt", True),
     IngestStep("batch_date", "BatchDate", "batch_date_path", "BatchDate.txt", True),
     IngestStep("dim_broker", "DimBroker", "hr_path", "HR.csv", True),
-    IngestStep("finwire", "FinWire", "finwire_path", "FINWIRE[0-9][0-9][0-9][0-9]Q[1-4]", True),
+    IngestStep("finwire", "FinWire", "finwire_path", FINWIRE_PATTERN, True),
     IngestStep("customer_mgmt", "CustomerMgmtRaw", "customer_mgmt_path", "CustomerMgmt.xml", False, requires_xml=True),
     IngestStep("prospect", "ProspectRaw", "prospect_path", "Prospect.csv", False),
     IngestStep("trade", "TradeRaw", "trade_path", "Trade.txt", False),
@@ -203,6 +203,13 @@ def run_prepared(
             prepared.cleanup(connection)
 
 
+def prepare_step(
+    step: IngestStep | TransformStep, runtime: TPCDIRuntime, sql: str, parameters: Mapping[str, Any]
+) -> PreparedSql:
+    xml_parameter = step.parameter if isinstance(step, IngestStep) and step.requires_xml else None
+    return prepare_sql(runtime, source_relation(step), sql, parameters, xml_parameter=xml_parameter)
+
+
 def run_step(
     connection: Any,
     step: IngestStep | TransformStep,
@@ -214,8 +221,7 @@ def run_step(
     runtime = runtime or default_runtime()
     before = _count(connection, step.table) if table_exists else 0
     sql = step.path.read_text(encoding="utf-8")
-    xml_parameter = step.parameter if getattr(step, "requires_xml", False) else None
-    prepared = prepare_sql(runtime, source_relation(step), sql, parameters, xml_parameter=xml_parameter)
+    prepared = prepare_step(step, runtime, sql, parameters)
     seconds = run_prepared(
         connection, prepared, runtime, parameters, sql=sql, atomic=bool(getattr(step, "atomic", False))
     )

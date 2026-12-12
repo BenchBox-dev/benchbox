@@ -46,15 +46,19 @@ def transaction(
     runtime.hooks.execute(connection, commit)
 
 
+def shadow_statements(sql: str, runtime: TPCDIRuntime) -> tuple[dict[str, str], list[str]]:
+    targets = {table: f"{table}{SHADOW_SUFFIX}" for table in written_tables(sql)}
+    return targets, render_sql(sql, runtime.profile, after=[(RETARGET_TABLES, {"tables": targets})])
+
+
 def shadow_swap(connection: Any, sql: str, runtime: TPCDIRuntime, parameters: Mapping[str, Any]) -> None:
     hooks = runtime.hooks
+    targets, statements = shadow_statements(sql, runtime)
     clones: dict[str, str] = {}
     try:
-        for table in written_tables(sql):
-            clone = f"{table}{SHADOW_SUFFIX}"
+        for table, clone in targets.items():
             hooks.clone_table(connection, table, clone)
             clones[table] = clone
-        statements = render_sql(sql, runtime.profile, after=[(RETARGET_TABLES, {"tables": clones})])
         execute_statements(connection, statements, runtime, parameters)
         hooks.publish(connection, clones)
     except BaseException:

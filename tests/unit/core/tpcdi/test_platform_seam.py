@@ -228,6 +228,17 @@ def test_a_glob_path_is_expanded_in_python_and_a_list_is_kept(tmp_path):
     assert resolve_paths([str(tmp_path / "a")]) == [str(tmp_path / "a")]
 
 
+def test_staging_directories_are_literal_even_for_quarter_patterns(tmp_path):
+    for directory in ("run[1]", "run1"):
+        batch = tmp_path / directory / "Batch1"
+        batch.mkdir(parents=True)
+        (batch / "Date.txt").touch()
+        (batch / "FINWIRE2020Q1").touch()
+    literal = tmp_path / "run[1]" / "Batch1"
+    assert resolve_paths(str(literal / "Date.txt")) == [str(literal / "Date.txt")]
+    assert resolve_paths(str(literal / STEPS_BY_NAME["finwire"].source)) == [str(literal / "FINWIRE2020Q1")]
+
+
 def test_files_the_platform_cannot_read_are_loaded_inside_the_timed_step(tmp_path, monkeypatch):
     hooks = Recorder()
     runtime = TPCDIRuntime(foreign_profile(ingest="datafusion_csv"), hooks)

@@ -206,6 +206,9 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
     def get_target_dialect(self) -> str:
         return "datafusion"
 
+    def get_table_row_count(self, connection: Any, table: str) -> int:
+        return connection.table(table.lower()).count()
+
     def tpcdi_hooks(self) -> Any:
         from benchbox.platforms.datafusion_tpcdi import DataFusionTPCDIHooks
 

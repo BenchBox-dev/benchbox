@@ -257,6 +257,10 @@ def test_tpcdi_uat_command_runs_every_phase_together_and_allows_the_xml_extensio
 
     assert argv[argv.index("--phases") + 1] == "generate,load,power"
     assert argv[argv.index("--platform-option") + 1] == "allow_third_party_extensions=true"
+    for platform in ("datafusion", "clickhouse-local"):
+        command = matrix.benchbox_run_argv(platform, "tpcdi", 0.01, phases="load,power")
+        assert command[command.index("--phases") + 1] == "generate,load,power"
+        assert "allow_third_party_extensions=true" not in command
     tpch = matrix.benchbox_run_argv("duckdb", "tpch", 0.01, phases="load,power")
     assert tpch[tpch.index("--phases") + 1] == "load,power"
     assert "allow_third_party_extensions=true" not in tpch

@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-import glob
 from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import cache
+from pathlib import Path
 from typing import Any
 
 from benchbox.utils.dialect_utils import parse_sql_statements, sql_expressions
@@ -11,7 +11,7 @@ from benchbox.utils.dialect_utils import parse_sql_statements, sql_expressions
 SOURCE_DIALECT = "duckdb"
 DEFAULT_DELIMITER = ","
 DEFAULT_QUOTE = '"'
-GLOB_CHARACTERS = frozenset("*?[")
+FINWIRE_PATTERN = "FINWIRE[0-9][0-9][0-9][0-9]Q[1-4]"
 READ_CSV_OPTIONS = frozenset({"delim", "header", "quote", "escape", "nullstr", "filename", "columns"})
 
 
@@ -85,6 +85,7 @@ def parse_ingest_spec(sql: str) -> IngestSpec | None:
 def resolve_paths(value: str | Sequence[str]) -> list[str]:
     if not isinstance(value, str):
         return [str(path) for path in value]
-    if GLOB_CHARACTERS.isdisjoint(value):
+    path = Path(value)
+    if path.name != FINWIRE_PATTERN:
         return [value]
-    return sorted(glob.glob(value))
+    return sorted(str(match) for match in path.parent.glob(FINWIRE_PATTERN))

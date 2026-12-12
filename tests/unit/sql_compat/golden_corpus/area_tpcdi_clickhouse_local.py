@@ -52,12 +52,8 @@ def rendered_chunks(name: str) -> tuple[str, ...]:
     return pieces(load_appendix_sql(name, PLATFORM).sql)
 
 
-def legacy_chunk(name: str, position: int) -> Callable[[], str]:
-    return lambda: legacy_chunks(name)[position]
-
-
-def rendered_chunk(name: str, position: int) -> Callable[[], str]:
-    return lambda: rendered_chunks(name)[position]
+def chunk(chunks: tuple[str, ...], position: int) -> Callable[[], str]:
+    return lambda: chunks[position] if position < len(chunks) else "<absent>"
 
 
 def appendix_cases(name: str) -> list[Case]:
@@ -68,9 +64,10 @@ def appendix_cases(name: str) -> list[Case]:
             lambda: str(len(rendered_chunks(name))),
         )
     ]
+    legacy, rendered = legacy_chunks(name), rendered_chunks(name)
     cases.extend(
-        Case(chunk_id(name, position), legacy_chunk(name, position), rendered_chunk(name, position))
-        for position in range(len(legacy_chunks(name)))
+        Case(chunk_id(name, position), chunk(legacy, position), chunk(rendered, position))
+        for position in range(max(len(legacy), len(rendered)))
     )
     return cases
 

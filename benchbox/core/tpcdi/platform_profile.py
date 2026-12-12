@@ -30,6 +30,7 @@ class TPCDIPlatformProfile:
     strategies: Mapping[str, str]
     etl_rewrites: tuple[tuple[str, dict[str, Any]], ...] = ()
     appendix_modifications: tuple[str, ...] = ()
+    visibility_rewrites: tuple[tuple[str, dict[str, Any]], ...] = ()
     ddl_options: Mapping[str, Any] = field(default_factory=dict)
     type_map: Mapping[str, str] = field(default_factory=dict)
     flag_type_map: Mapping[str, str] = field(default_factory=dict)

@@ -488,6 +488,25 @@ def test_the_power_test_completes_with_the_audit_and_the_measured_interval(measu
     assert [update["batch_id"] for update in block["validity"]["incremental_updates"]] == [2, 3]
 
 
+def test_datafusion_power_results_include_measured_counts(measured_benchmark, monkeypatch, tmp_path):
+    datafusion = pytest.importorskip("datafusion")
+    from benchbox.platforms.datafusion import DataFusionAdapter, DataFusionConnectionCompat
+
+    connection = DataFusionConnectionCompat(datafusion.SessionContext())
+    adapter = DataFusionAdapter(working_dir=tmp_path / "datafusion")
+    benchmark = measured_benchmark
+    benchmark.run_skipped_data_load(adapter, connection)
+    TPCDISchemaManager().create_schema(connection, "datafusion")
+    connection.execute("INSERT INTO StatusType VALUES ('A', 'active'), ('I', 'inactive')")
+    monkeypatch.setattr(benchmark_module, "run_audit", lambda *args, **kwargs: outcome_with(()))
+    benchmark.record_measured_phases(record(phases.INITIALIZATION_PHASE, 0, 1), measured_records(), StubRunner())
+    benchmark.complete_power_test(adapter, connection)
+    result = benchmark.create_enhanced_benchmark_result("DataFusion", [], test_execution_type="power")
+    assert build_result_payload(result)["tables"]["StatusType"]["rows"] == 2
+    with pytest.raises(Exception, match="(?i)missing_table"):
+        adapter.get_table_row_count(connection, "missing_table")
+
+
 def test_tpcdi_evidence_and_metric_round_trip(measured_benchmark, tmp_path):
     import jsonschema
 

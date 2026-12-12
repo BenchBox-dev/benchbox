@@ -8,6 +8,7 @@ import pytest
 
 from benchbox.core.run_service import RunRefusedError
 from benchbox.core.tpcdi import audit
+from benchbox.core.tpcdi.appendix import load_appendix_sql
 from benchbox.core.tpcdi.etl import apply, staging
 from benchbox.core.tpcdi.etl.render import execute_sql
 from benchbox.core.tpcdi.hooks import TPCDIRuntime
@@ -165,6 +166,31 @@ def test_shadow_publish_swaps_tables_and_drops_the_clone(warehouse):
 
     assert connection.execute("SELECT st_name FROM statustype").fetchall() == [("new",)]
     assert connection.execute("EXISTS TABLE StatusType__shadow").fetchone()[0] == 0
+
+
+@pytest.mark.parametrize("name", ["visibility_1", "visibility_2"])
+def test_visibility_uses_one_fractional_time_per_statement(warehouse, name):
+    _, connection, runtime = warehouse
+    run_initialization(connection, runtime=runtime)
+    for statement in load_appendix_sql(name, profile=runtime.profile).statements():
+        assert "now64(6)" in statement.lower()
+        runtime.hooks.execute(connection, statement)
+    assert connection.execute(
+        "SELECT uniqExact(messagedateandtime) FROM dimessages WHERE messagetype LIKE 'Visibility_%'"
+    ).fetchone() == (1,)
+
+
+def test_visibility_audit_detects_decrease_within_a_second(warehouse):
+    _, connection, runtime = warehouse
+    run_initialization(connection, runtime=runtime)
+    connection.execute(
+        "INSERT INTO dimessages VALUES "
+        "('2026-01-01 00:00:00.100001', 1, 'DimAccount', 'Row count', 'Visibility_1', '2'),"
+        "('2026-01-01 00:00:00.100002', 1, 'DimAccount', 'Row count', 'Visibility_2', '1')"
+    )
+    for statement in load_appendix_sql("audit", profile=runtime.profile).statements():
+        rows = runtime.hooks.execute(connection, statement).fetchall()
+    assert any(row[0] == "Data visibility row counts: DimAccount" and row[2] == "Row count decreased" for row in rows)
 
 
 def test_visibility_session_reads_only_committed_state_until_the_swap(warehouse):
