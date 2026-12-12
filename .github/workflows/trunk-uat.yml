@@ -106,58 +106,10 @@ jobs:
     name: BTS archive cache
     needs: [plan, admit]
     if: ${{ !cancelled() && needs.admit.result == 'success' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-        with:
-          ref: ${{ needs.plan.outputs.source_sha }}
-
-      - name: Name the cache key
-        id: key
-        run: echo "key=bts-zips-v1-${{ hashFiles('benchbox/core/flightdata/downloader_specs.yaml') }}" >> "$GITHUB_OUTPUT"
-
-      - name: Look up the pinned BTS archives
-        id: lookup
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: ${{ runner.temp }}/bts-zips
-          key: ${{ steps.key.outputs.key }}
-          restore-keys: ${{ steps.key.outputs.key }}-partial-
-
-      - name: Prepare the admitted distribution
-        if: ${{ steps.lookup.outputs.cache-hit != 'true' }}
-        uses: ./.github/actions/release-uat-env
-        with:
-          tag: ${{ needs.admit.outputs.tag }}
-          head-sha: ${{ needs.plan.outputs.source_sha }}
-
-      - name: Download the pinned BTS archives
-        id: fill
-        if: ${{ steps.lookup.outputs.cache-hit != 'true' }}
-        timeout-minutes: 60
-        env:
-          BENCHBOX_BTS_ZIP_CACHE_DIR: ${{ runner.temp }}/bts-zips
-        run: |
-          set -euo pipefail
-          .venv/bin/python -m benchbox.core.flightdata.prefetch
-
-      - name: Save the pinned BTS archives
-        if: ${{ steps.fill.outcome == 'success' }}
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: ${{ runner.temp }}/bts-zips
-          key: ${{ steps.key.outputs.key }}
-
-      - name: Save the partial BTS archives
-        if: ${{ !cancelled() && steps.fill.outcome == 'failure' }}
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: ${{ runner.temp }}/bts-zips
-          key: ${{ steps.key.outputs.key }}-partial-${{ github.run_id }}-${{ github.run_attempt }}
+    uses: ./.github/workflows/uat-bts-cache.yml
+    with:
+      tag: ${{ needs.admit.outputs.tag }}
+      head-sha: ${{ needs.plan.outputs.source_sha }}
 
   uat-stage1:
     name: UAT stage 1 ${{ matrix.shard }}
@@ -298,9 +250,9 @@ jobs:
           tag: ${{ needs.admit.outputs.tag }}
           head-sha: ${{ needs.plan.outputs.source_sha }}
 
-      - name: Verify and fill the CedarDB FlightData archive cache
+      - name: Verify the CedarDB FlightData archive cache
         if: matrix.shard == 'cedardb'
-        run: .venv/bin/python -m benchbox.core.flightdata.prefetch
+        run: .venv/bin/python -m benchbox.core.flightdata.prefetch --verify-only
 
       - name: Run the stage 2 shard against the trunk distribution
         timeout-minutes: 345

@@ -460,9 +460,18 @@ jobs:
           retention-days: 30
           if-no-files-found: warn
 
+  bts-cache:
+    name: BTS archive cache
+    needs: [admit, uat-reuse]
+    if: ${{ !cancelled() && needs.admit.result == 'success' && needs.uat-reuse.outputs.reuse != 'true' && (github.event_name == 'push' || inputs.probe == 'none') }}
+    uses: ./.github/workflows/uat-bts-cache.yml
+    with:
+      tag: ${{ inputs.tag || github.ref_name }}
+      head-sha: ${{ needs.admit.outputs.head_sha }}
+
   uat-stage2:
     name: UAT stage 2 ${{ matrix.shard }}
-    needs: [admit, uat-reuse, cancel-trunk-uat]
+    needs: [admit, uat-reuse, cancel-trunk-uat, bts-cache]
     if: ${{ !cancelled() && needs.admit.result == 'success' && needs.uat-reuse.outputs.reuse != 'true' && (github.event_name == 'push' || inputs.probe == 'none') }}
     runs-on: ubuntu-latest
     timeout-minutes: 360
@@ -486,7 +495,6 @@ jobs:
 
       - name: Restore the pinned BTS archives
         if: matrix.shard == 'cedardb'
-        continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/bts-zips
@@ -499,13 +507,13 @@ jobs:
           tag: ${{ inputs.tag || github.ref_name }}
           head-sha: ${{ needs.admit.outputs.head_sha }}
 
-      - name: Verify and fill the CedarDB FlightData archive cache
+      - name: Verify the CedarDB FlightData archive cache
         if: matrix.shard == 'cedardb'
         env:
           BENCHBOX_BTS_ZIP_CACHE_DIR: ${{ runner.temp }}/bts-zips
         run: |
           set -euo pipefail
-          .venv/bin/python -m benchbox.core.flightdata.prefetch
+          .venv/bin/python -m benchbox.core.flightdata.prefetch --verify-only
           echo "BENCHBOX_BTS_ZIP_CACHE_DIR=$BENCHBOX_BTS_ZIP_CACHE_DIR" >> "$GITHUB_ENV"
 
       - name: Run the stage 2 shard against the admitted distribution
@@ -1152,6 +1160,7 @@ jobs:
       - admit
       - uat-reuse
       - cancel-trunk-uat
+      - bts-cache
       - install-matrix
       - uat-stage1
       - uat-stage2

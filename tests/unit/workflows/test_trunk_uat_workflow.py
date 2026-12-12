@@ -27,7 +27,7 @@ def _jobs(path: Path = TRUNK_UAT) -> dict:
 
 
 def _uploads(job: dict) -> list[dict]:
-    return [step for step in job["steps"] if str(step.get("uses", "")).startswith(UPLOAD)]
+    return [step for step in job.get("steps", []) if str(step.get("uses", "")).startswith(UPLOAD)]
 
 
 def _step(job: dict, name: str) -> dict:
@@ -217,21 +217,32 @@ def test_cedardb_verifies_restored_archives_before_the_timed_sweep(workflow):
     steps = job["steps"]
     restore = _step(job, "Restore the pinned BTS archives")
     prepare = _step(job, "Prepare the admitted distribution")
-    fill = next(step for step in steps if "benchbox.core.flightdata.prefetch" in step.get("run", ""))
+    verify = _step(job, "Verify the CedarDB FlightData archive cache")
     sweep = next(step for step in steps if "make uat-sweep" in step.get("run", ""))
-    assert steps.index(restore) < steps.index(prepare) < steps.index(fill) < steps.index(sweep)
+    assert steps.index(restore) < steps.index(prepare) < steps.index(verify) < steps.index(sweep)
     assert restore["with"] == _cache_steps(_jobs()["uat-stage1"])[0]["with"]
-    assert fill["if"] == "matrix.shard == 'cedardb'"
-    assert not fill.get("continue-on-error")
+    assert verify["if"] == "matrix.shard == 'cedardb'"
+    assert "benchbox.core.flightdata.prefetch --verify-only" in verify["run"]
+    assert not verify.get("continue-on-error")
+    cache_job = _jobs(workflow)["bts-cache"]
+    assert cache_job["uses"] == "./.github/workflows/uat-bts-cache.yml"
+    assert cache_job["with"] == prepare["with"]
+    assert cache_job["if"] == job["if"]
+    assert "bts-cache" in job["needs"]
     if workflow == RELEASE:
-        assert restore["if"] == fill["if"]
-        assert fill["env"]["BENCHBOX_BTS_ZIP_CACHE_DIR"] == restore["with"]["path"]
-        assert 'echo "BENCHBOX_BTS_ZIP_CACHE_DIR=$BENCHBOX_BTS_ZIP_CACHE_DIR" >> "$GITHUB_ENV"' in fill["run"]
+        assert restore["if"] == verify["if"]
+        assert verify["env"]["BENCHBOX_BTS_ZIP_CACHE_DIR"] == restore["with"]["path"]
+        assert 'echo "BENCHBOX_BTS_ZIP_CACHE_DIR=$BENCHBOX_BTS_ZIP_CACHE_DIR" >> "$GITHUB_ENV"' in verify["run"]
 
 
 def test_the_cache_job_computes_its_key_before_the_checkout_is_hidden_and_stages_restore_the_same_key():
     jobs = _jobs()
-    cache_job = jobs["bts-cache"]
+    cache_job = _jobs(WORKFLOWS / "uat-bts-cache.yml")["prepare"]
+    assert cache_job["steps"][0]["with"]["ref"] == "${{ inputs.head-sha }}"
+    assert _step(cache_job, "Prepare the admitted distribution")["with"] == {
+        "tag": "${{ inputs.tag }}",
+        "head-sha": "${{ inputs.head-sha }}",
+    }
     names = [step.get("name", "") for step in cache_job["steps"]]
     assert names.index("Name the cache key") < names.index("Prepare the admitted distribution")
     assert "hashFiles(" in _step(cache_job, "Name the cache key")["run"]
@@ -245,7 +256,7 @@ def test_the_cache_job_computes_its_key_before_the_checkout_is_hidden_and_stages
 
 
 def test_a_failed_download_still_saves_its_partial_progress_under_a_prefix_later_runs_restore():
-    cache_job = _jobs()["bts-cache"]
+    cache_job = _jobs(WORKFLOWS / "uat-bts-cache.yml")["prepare"]
     fill = _step(cache_job, "Download the pinned BTS archives")
     assert fill["id"] == "fill"
     assert fill["timeout-minutes"] < cache_job["timeout-minutes"]

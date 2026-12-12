@@ -29,6 +29,7 @@ GUARDED_TREES = (
     "tests/__init__.py",
     "docker",
     ".github/actions/release-uat-env",
+    ".github/workflows/uat-bts-cache.yml",
     "Makefile",
     "make",
     "scripts/uat-bring-up",

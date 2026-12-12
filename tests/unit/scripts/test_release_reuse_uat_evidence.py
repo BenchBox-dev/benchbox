@@ -300,6 +300,7 @@ GUARDED_FILES = (
     "tests/__init__.py",
     "docker/file.txt",
     ".github/actions/release-uat-env/file.txt",
+    ".github/workflows/uat-bts-cache.yml",
     "Makefile",
     "make/uat.mk",
     "scripts/uat-bring-up/uat_bring_up.py",
