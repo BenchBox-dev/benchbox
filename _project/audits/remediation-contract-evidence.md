@@ -2,8 +2,8 @@
 develop_sha: 2eb03f3e67ec8f7f1347738f29696fa39ed5f526
 measured_at_sha: dd20aed2d53a87a4c34ae74c73a187cfa9bf3c5e
 checked_sha: dd20aed2d53a87a4c34ae74c73a187cfa9bf3c5e
-replay_sha: 94b2da915a78d525d8adf8ea1efa554914b28984
-replay_scope: PR 2888 workflow and pipeline/publication/full-fast replay at 50183db50c15b46a1dbd474d3bf7cd297f1c2975; PR 2821 D20-D26 scanner fixes, focused and full scanner verification at 12acfd365b313374e057d97cb7191f4a98a5dc7d; PR 2829 drift-guard remediation, prescribed pipeline/publication replay at 94b2da915a78d525d8adf8ea1efa554914b28984
+replay_sha: 8a8aef3ea84ffe6189c9a9b736c13661239a1efb
+replay_scope: Staged TPC-H Polars plans at SF 0.01 and SF 0.1 through intake and reconstruction. Earlier replays covered workflow and publication at 50183db50c15b46a1dbd474d3bf7cd297f1c2975, scanner verification at 12acfd365b313374e057d97cb7191f4a98a5dc7d, and drift guards at 94b2da915a78d525d8adf8ea1efa554914b28984.
 ---
 
 # Remediation contract evidence
@@ -11,6 +11,31 @@ replay_scope: PR 2888 workflow and pipeline/publication/full-fast replay at 5018
 This record re-derives the accepted remediation claims from their source
 instances. The exact test nodes and control outcomes below are the evidence;
 the counts are only a replay summary.
+
+## Seed plan identity
+
+Staged Polars runs `0c895319` and `cb0b2944` each bound 22 plans. Q2, Q3,
+Q8, Q10, Q17, Q18 and Q21 each retained one body across three measured
+iterations at both scales. Q8 and Q17 each retained two references to the
+same cache, and Q10 retained its top-k predicate.
+
+- `test_official_runs_explain_identical_power_sql_before_the_next_phase`
+  records DuckDB's row count at EXPLAIN. The same SQL must see 10 rows in the
+  first power phase and 11 in the second, not 11 on behalf of both.
+- `test_second_run_power_plans_get_their_own_entries_and_reattach_by_run`
+  covers labeled and unlabeled rows through export and load.
+  `test_second_run_power_rows_need_their_own_run_qualified_entries` refuses
+  missing, aliased, swapped and iteration-mismatched evidence.
+- `test_plan_variant_runtime` selects the measured row rather than a generic
+  Q1 runtime; it covers legacy run-2 throughput, multiple streams, a missing
+  first run, malformed suffixes and `power:2:i3`.
+- `test_official_power_capture_cell_cannot_publish_its_primary_without_a_plan`
+  removes the companion from a cell that requires it; `test_power_scope_refuses_non_power_entries`
+  rejects throughput and maintenance keys even with run and iteration suffixes.
+- `test_polars_plan_text_is_stable_across_dynamic_predicate_ids` and
+  `test_polars_cache_aliases_remain_distinct_and_literals_survive` distinguish
+  optimizer metadata from query literals. `test_plans_payload_preserves_each_distinct_text_plan`
+  checks the fingerprint and body at each measured iteration.
 
 ## SCD2 validation
 
