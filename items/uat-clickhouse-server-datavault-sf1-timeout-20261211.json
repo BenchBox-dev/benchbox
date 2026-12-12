@@ -14,6 +14,15 @@
       "session": "8f9dca626e1c4431b921de6d2d62b246",
       "source": "owner choice dialog 2026-12-12",
       "text": "Release streak rule (owner, 2026-12-12; release-v0-6-0-20261124 is at its size cap): Trunk UAT now runs on a schedule only Mondays and Thursdays at 17:00 UTC (#4878). The two-run streak may count one manually dispatched trunk-uat.yml run (same workflow, gate and last-green-commit selection) plus one scheduled run; two dispatched runs do not count."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-12T14:00:55Z",
+      "session": "8f9dca626e1c4431b921de6d2d62b246",
+      "source": "Owner choice dialog 2026-12-12, release review remediation",
+      "text": "Accept 26.8 plus scheduled UAT for release. Keep 25.8 as follow-up; make no cross-version claim."
     }
   ],
   "description": "The trunk UAT cell clickhouse-server datavault SF1 (stage 2, timeout 1200 s) passed in 415-587 s in every scheduled run from 11-28 to 12-04 (last at 12d29e0c2). From 12-05 (26050466b) it timed out or barely passed: 1232 s timeouts on 12-05, 12-08, 12-09 and 12-11, and passes at 1190 s (12-06) and 1176 s on retry (12-07). Scheduled run 48743377231 on d499cdda8d failed only on this cell. In its partial result, queries 1-4 took about 2 s in total, so the time is spent in the load or in a later query. Prime suspect: c652b2a91d (#4518) moved the ClickHouse server image from 25.8 to 26.8 LTS. This blocks the two-green-run UAT streak required by release-v0-6-0-20261124. The timeout must not be raised.\n",
@@ -67,6 +76,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "4e45c52826407c7dfb0f772423b0dedc",
+      "session_id": "8f9dca626e1c4431b921de6d2d62b246"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
+      "at": "2026-12-12T14:00:55Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "e39c1114e3159f23498b451655ad6ec5",
       "session_id": "8f9dca626e1c4431b921de6d2d62b246"
     }
   ]
