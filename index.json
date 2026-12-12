@@ -45754,10 +45754,15 @@
       "title": "Owner decision: legacy-overlay entries moved to accepted during the ledger seed recuts"
     },
     "ledger-seed-moved-ref-tests-assume-head-differs-20261212": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-13T05:11:27Z",
+        "generation": "48b7c23d69c04f56b38f7231f4af264b",
+        "renewals": 0,
+        "worker": "SeedSnapshotSort"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Moved-ref ledger seed tests assume HEAD differs from the recorded source"
     },
     "ledger-seed-recut-after-published-results-advance-20261111": {
