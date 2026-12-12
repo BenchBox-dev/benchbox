@@ -58,6 +58,7 @@ PARQUET_WRITER_METADATA_KEY = b"benchbox.parquet_writer"
 NATIVE_ORGANIZATION_VERSION = 2
 ORGANIZED_PARQUET_WRITER = "pyarrow-organized-v2"
 PARQUET_ROW_GROUP_ROWS = 122_880
+PARQUET_ROW_GROUP_BYTES = 256 * 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -198,6 +199,7 @@ class DatagenBackendBinding:
 
 class NativeDatagenMixin(DatagenBackendBinding):
     native_options_in_identity = False
+    native_organized_parquet_source = False
 
     def native_compression(self) -> dict[str, Any] | None:
         if not self.should_use_compression() or getattr(self, "_data_organization_config", None) is not None:
@@ -228,6 +230,16 @@ class NativeDatagenMixin(DatagenBackendBinding):
             "format": config.output_format,
             "compression": config.compression,
             **({"row_group_size": config.row_group_size} if config.output_format == "parquet" else {}),
+            **(
+                {"row_group_target_bytes": PARQUET_ROW_GROUP_BYTES}
+                if config.output_format == "parquet" and config.row_group_size == PARQUET_ROW_GROUP_ROWS
+                else {}
+            ),
+            **(
+                {"source_format": "parquet"}
+                if config.output_format == "parquet" and self.native_organized_parquet_source
+                else {}
+            ),
         }
 
     def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:

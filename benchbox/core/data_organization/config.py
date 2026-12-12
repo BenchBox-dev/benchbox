@@ -4,6 +4,8 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
 
+from benchbox.utils.native_datagen import PARQUET_ROW_GROUP_ROWS
+
 
 class SortOrder(Enum):
     ASC = "asc"
@@ -44,7 +46,7 @@ class DataOrganizationConfig:
     cluster_by: list[str] = field(default_factory=list)
     clustering_method: str = "z_order"
     output_format: str = "parquet"
-    row_group_size: int = 128 * 1024 * 1024
+    row_group_size: int = PARQUET_ROW_GROUP_ROWS
     compression: str = "zstd"
     table_configs: dict[str, list[SortColumn]] = field(default_factory=dict)
     table_partition_configs: dict[str, list[str]] = field(default_factory=dict)
@@ -134,7 +136,7 @@ class DataOrganizationConfig:
             cluster_by=list(data.get("cluster_by", [])),
             clustering_method=data.get("clustering_method", "z_order"),
             output_format=data.get("output_format", "parquet"),
-            row_group_size=data.get("row_group_size", 128 * 1024 * 1024),
+            row_group_size=data.get("row_group_size", PARQUET_ROW_GROUP_ROWS),
             compression=data.get("compression", "zstd"),
             table_configs=table_configs,
             table_partition_configs={

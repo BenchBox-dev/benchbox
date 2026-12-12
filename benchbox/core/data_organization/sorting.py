@@ -3,6 +3,8 @@ from __future__ import annotations
 import logging
 import os
 import tempfile
+from collections.abc import Iterable, Iterator
+from contextlib import ExitStack
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +22,12 @@ from benchbox.core.data_organization.config import (
 )
 from benchbox.utils.file_format import has_trailing_delimiter
 from benchbox.utils.format_converters.base import ArrowTypeMapper, normalize_schema_columns
-from benchbox.utils.native_datagen import ORGANIZED_PARQUET_WRITER, PARQUET_WRITER_METADATA_KEY
+from benchbox.utils.native_datagen import (
+    ORGANIZED_PARQUET_WRITER,
+    PARQUET_ROW_GROUP_BYTES,
+    PARQUET_ROW_GROUP_ROWS,
+    PARQUET_WRITER_METADATA_KEY,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -84,8 +91,6 @@ class SortedParquetWriter:
             )
             return self._write_table(table_name, arrow_table, output_dir)
 
-        if self.config.row_group_size >= parquet.metadata.num_rows:
-            self._check_in_memory_limit(self._uncompressed_size(parquet))
         output_path = output_dir / f"{table_name}.parquet"
         output_dir.mkdir(parents=True, exist_ok=True)
         rows = self._write_reordered_parquet(
@@ -141,29 +146,41 @@ class SortedParquetWriter:
         schema = self._target_schema(table_name, parquet.schema_arrow)
         rows = parquet.metadata.num_rows
         group_rows = self.config.row_group_size
+        if rows and group_rows == PARQUET_ROW_GROUP_ROWS:
+            metadata = parquet.metadata
+            for index in range(metadata.num_row_groups):
+                group = metadata.row_group(index)
+                if group.total_byte_size:
+                    group_rows = min(
+                        group_rows, max(1, PARQUET_ROW_GROUP_BYTES * group.num_rows // group.total_byte_size)
+                    )
+        if rows and group_rows >= rows:
+            self._check_in_memory_limit(self._uncompressed_size(parquet))
         destinations = self._destination_positions(
             parquet, sort_columns, partition_columns, cluster_columns, clustering_method
         )
         group_count = -(-rows // group_rows)
         compression = {"snappy": "SNAPPY", "gzip": "GZIP", "zstd": "ZSTD", "none": None}.get(self.config.compression)
-        try:
-            with (
-                tempfile.TemporaryDirectory(prefix=f".{output_path.stem}-", dir=output_path.parent) as scratch,
-                pq.ParquetWriter(
-                    output_path, schema, compression=compression, use_dictionary=True, write_statistics=True
-                ) as writer,
-            ):
-                for first in range(0, group_count, _MAX_OPEN_GROUP_FILES):
-                    span = range(first, min(first + _MAX_OPEN_GROUP_FILES, group_count))
-                    self._scatter_groups(parquet, destinations, group_rows, span, Path(scratch))
-                    for group in span:
-                        piece = self._read_group(Path(scratch) / f"{group}.arrow")
-                        writer.write_table(piece.cast(schema), row_group_size=group_rows)
-                if group_count == 0:
+        with tempfile.TemporaryDirectory(prefix=f".{output_path.stem}-", dir=output_path.parent) as directory:
+            scratch = Path(directory)
+            staged = scratch / output_path.name
+            with pq.ParquetWriter(
+                staged, schema, compression=compression, use_dictionary=True, write_statistics=True
+            ) as writer:
+                if group_count:
+                    scatter_schema = parquet.schema_arrow.append(pa.field(_POSITION_COLUMN, pa.uint64()))
+                    self._write_scattered_groups(
+                        self._positioned_batches(parquet, destinations),
+                        scatter_schema,
+                        group_rows,
+                        range(group_count),
+                        scratch,
+                        writer,
+                        schema,
+                    )
+                else:
                     writer.write_table(parquet.schema_arrow.empty_table().cast(schema))
-        except BaseException:
-            output_path.unlink(missing_ok=True)
-            raise
+            staged.replace(output_path)
         return rows
 
     def _target_schema(self, table_name: str, source: pa.Schema) -> pa.Schema:
@@ -189,9 +206,21 @@ class SortedParquetWriter:
         clustering_method: str,
     ) -> np.ndarray:
         key_names = list(dict.fromkeys([*partition_columns, *(sc.name for sc in sort_columns), *cluster_columns]))
-        present = set(parquet.schema_arrow.names)
+        present = parquet.schema_arrow.names
+        metadata = parquet.metadata
+        rows = metadata.num_rows
+        key_prefixes = tuple(f"{name}." for name in key_names)
+        key_bytes = 0
+        for index in range(metadata.num_row_groups):
+            group = metadata.row_group(index)
+            for column_index in range(group.num_columns):
+                column = group.column(column_index)
+                if column.path_in_schema in key_names or column.path_in_schema.startswith(key_prefixes):
+                    key_bytes += column.total_uncompressed_size
+        position_bytes = rows * (16 if not cluster_columns else 32)
+        self._check_in_memory_limit(key_bytes + position_bytes)
         keys = parquet.read(columns=[name for name in key_names if name in present])
-        rows = keys.num_rows
+        self._check_in_memory_limit(keys.nbytes + position_bytes)
         if not cluster_columns:
             return self._invert(self._sort_order(keys, sort_columns, partition_columns).to_numpy(), rows)
         keyed = keys.append_column(_POSITION_COLUMN, pa.array(np.arange(rows, dtype=np.uint64)))
@@ -204,36 +233,56 @@ class SortedParquetWriter:
         destinations[order] = np.arange(rows, dtype=destinations.dtype)
         return destinations
 
-    def _scatter_groups(
-        self, parquet: pq.ParquetFile, destinations: np.ndarray, group_rows: int, span: range, scratch: Path
+    @staticmethod
+    def _positioned_batches(parquet: pq.ParquetFile, destinations: np.ndarray) -> Iterator[pa.RecordBatch]:
+        offset = 0
+        for batch in parquet.iter_batches(batch_size=_SOURCE_BATCH_ROWS):
+            end = offset + batch.num_rows
+            yield batch.append_column(_POSITION_COLUMN, pa.array(destinations[offset:end], type=pa.uint64()))
+            offset = end
+
+    def _write_scattered_groups(
+        self,
+        batches: Iterable[pa.RecordBatch],
+        scatter_schema: pa.Schema,
+        group_rows: int,
+        groups: range,
+        scratch: Path,
+        writer: pq.ParquetWriter,
+        output_schema: pa.Schema,
     ) -> None:
-        schema = parquet.schema_arrow.append(pa.field(_POSITION_COLUMN, pa.uint64()))
-        sinks = {group: pa.OSFile(str(scratch / f"{group}.arrow"), "wb") for group in span}
-        writers = {group: pa.ipc.new_stream(sinks[group], schema) for group in span}
-        try:
-            offset = 0
-            for batch in parquet.iter_batches(batch_size=_SOURCE_BATCH_ROWS):
-                positions = destinations[offset : offset + batch.num_rows]
-                offset += batch.num_rows
-                groups = positions // group_rows
-                in_span = (groups >= span.start) & (groups < span.stop)
-                if not in_span.any():
-                    continue
-                rows = np.flatnonzero(in_span)
-                rows = rows[np.argsort(groups[rows], kind="stable")]
-                table = (
-                    pa.Table.from_batches([batch])
-                    .take(pa.array(rows))
-                    .append_column(_POSITION_COLUMN, pa.array(positions[rows].astype(np.uint64)))
-                )
-                present, starts = np.unique(groups[rows], return_index=True)
-                stops = [*starts[1:], len(rows)]
-                for group, start, stop in zip(present, starts, stops, strict=True):
-                    writers[int(group)].write_table(table.slice(int(start), int(stop - start)))
-        finally:
-            for group in span:
-                writers[group].close()
-                sinks[group].close()
+        groups_per_shard = -(-len(groups) // _MAX_OPEN_GROUP_FILES)
+        shards = range(groups.start, groups.stop, groups_per_shard)
+        paths = {start: scratch / f"{start}-{groups_per_shard}.arrow" for start in shards}
+        with ExitStack() as stack:
+            writers = {}
+            for start, path in paths.items():
+                sink = stack.enter_context(pa.OSFile(str(path), "wb"))
+                writers[start] = stack.enter_context(pa.ipc.new_stream(sink, scatter_schema))
+            for batch in batches:
+                positions = batch.column(batch.num_columns - 1).to_numpy()
+                buckets = (positions // group_rows - groups.start) // groups_per_shard
+                order = np.argsort(buckets, kind="stable")
+                sorted_batch = batch.take(pa.array(order))
+                present, starts = np.unique(buckets[order], return_index=True)
+                for bucket, start, stop in zip(present, starts, (*starts[1:], len(order)), strict=True):
+                    shard = groups.start + int(bucket) * groups_per_shard
+                    writers[shard].write_batch(sorted_batch.slice(int(start), int(stop - start)))
+        for start, path in paths.items():
+            if groups_per_shard == 1:
+                writer.write_table(self._read_group(path).cast(output_schema), row_group_size=group_rows)
+            else:
+                with pa.OSFile(str(path), "rb") as source, pa.ipc.open_stream(source) as stream:
+                    self._write_scattered_groups(
+                        stream,
+                        scatter_schema,
+                        group_rows,
+                        range(start, min(start + groups_per_shard, groups.stop)),
+                        scratch,
+                        writer,
+                        output_schema,
+                    )
+                path.unlink()
 
     @staticmethod
     def _read_group(path: Path) -> pa.Table:

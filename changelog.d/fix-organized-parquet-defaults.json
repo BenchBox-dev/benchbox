@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Organized Parquet defaults to 122,880 rows per group, with smaller groups for wide native data. Native TPC-H and TPC-DS generate typed Parquet directly for organized tables, while tables without organization retain their delimited output. Large native tables no longer reread the full payload for each set of output row groups."
+    }
+  ]
+}

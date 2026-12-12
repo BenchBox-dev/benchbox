@@ -20,7 +20,7 @@ from typing import Any, NoReturn
 
 import yaml
 
-from benchbox.core.native_organization import pop_data_organization_config
+from benchbox.core.native_organization import generate_native_organized_parquet, pop_data_organization_config
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.data_validation import BenchmarkDataValidator
@@ -36,7 +36,7 @@ from benchbox.utils.datagen_manifest import (
 from benchbox.utils.file_format import COMPRESSION_EXTENSIONS, detect_data_format
 from benchbox.utils.filesystem_flush import flush_filesystem
 from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER, track_generation
-from benchbox.utils.native_datagen import NativeDatagenMixin, write_native_tables
+from benchbox.utils.native_datagen import NativeDatagenMixin, NativeLibraryRequest, write_native_tables
 from benchbox.utils.run_deadline import bind_run_deadline, current_run_deadline, run_child, stream_child
 from benchbox.utils.scale_factor import format_scale_factor
 from benchbox.utils.stale_artifact_pruning import TableArtifactPattern, prune_stale_table_artifacts
@@ -114,6 +114,8 @@ def _stage_distributions(source: Path, work_dir: Path) -> None:
 
 
 class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin, VerbosityMixin):
+    native_organized_parquet_source = True
+
     def __init__(
         self,
         scale_factor: float = 1.0,
@@ -1140,10 +1142,20 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             details=f"scale_factor={self.scale_factor}",
         )
         (target_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
-        generation = write_native_tables("tpch", self.scale_factor, target_dir, compression=self.native_compression())
+        config = self._data_organization_config
+        paths: dict[str, Path | list[Path]]
+        if config is not None and config.has_sorting and config.output_format == "parquet":
+            generation, organized = generate_native_organized_parquet(
+                NativeLibraryRequest("tpch", self.scale_factor), target_dir, config, self._build_schema_registry()
+            )
+            paths = dict(organized)
+        else:
+            generation = write_native_tables(
+                "tpch", self.scale_factor, target_dir, compression=self.native_compression()
+            )
+            paths = {table: file.path for table, file in generation.files.items()}
         formats, layout_metadata = self._native_layout_metadata("tpch", self.scale_factor, generation)
-        paths: dict[str, Path | list[Path]] = {table: file.path for table, file in generation.files.items()}
-        if layout_metadata:
+        if layout_metadata and formats[0] != "parquet":
             with self._native_organization_dir(target_dir, formats[0]) as organization_dir:
                 paths = self._apply_data_organization(organization_dir, paths)
         manifest = DataGenerationManifest(

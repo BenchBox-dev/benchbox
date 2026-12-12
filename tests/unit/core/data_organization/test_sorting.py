@@ -67,7 +67,7 @@ class TestDataOrganizationConfig:
         assert cfg.cluster_by == []
         assert cfg.clustering_method == "z_order"
         assert cfg.output_format == "parquet"
-        assert cfg.row_group_size == 128 * 1024 * 1024
+        assert cfg.row_group_size == DataOrganizationConfig.from_dict({}).row_group_size == 122_880
         assert cfg.compression == "zstd"
         assert not cfg.has_sorting
 

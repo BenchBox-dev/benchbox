@@ -6,7 +6,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-from benchbox.core.native_organization import pop_data_organization_config
+from benchbox.core.native_organization import generate_native_organized_parquet, pop_data_organization_config
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.data_validation import BenchmarkDataValidator
@@ -21,7 +21,7 @@ from benchbox.utils.datagen_manifest import (
 )
 from benchbox.utils.file_format import is_tpc_format
 from benchbox.utils.generation_marker import track_generation
-from benchbox.utils.native_datagen import NativeDatagenMixin, write_native_tables
+from benchbox.utils.native_datagen import NativeDatagenMixin, NativeLibraryRequest, write_native_tables
 from benchbox.utils.printing import emit
 
 from ..compliance import TpcdsComplianceClass, validate_tpcds_scale
@@ -38,6 +38,8 @@ class TPCDSDataGenerator(
     StreamingGenerationMixin,
     FileArtifactMixin,
 ):
+    native_organized_parquet_source = True
+
     def __init__(
         self,
         scale_factor: float = 1.0,
@@ -306,11 +308,20 @@ class TPCDSDataGenerator(
 
     def _generate_native(self, target_dir: Path) -> dict[str, list[Path]]:
         (target_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
-        generation = write_native_tables("tpcds", self.scale_factor, target_dir, compression=self.native_compression())
+        config = self._data_organization_config
+        if config is not None and config.has_sorting and config.output_format == "parquet":
+            generation, organized = generate_native_organized_parquet(
+                NativeLibraryRequest("tpcds", self.scale_factor), target_dir, config, self._build_schema_registry()
+            )
+            paths = {table: [path] for table, path in organized.items()}
+        else:
+            generation = write_native_tables(
+                "tpcds", self.scale_factor, target_dir, compression=self.native_compression()
+            )
+            paths = {table: [file.path] for table, file in generation.files.items()}
         self.datagen_binding = BoundDatagenBackend(resolve_bound_backend(self).name or "native", generation.version)
         formats, layout_metadata = self._native_layout_metadata("tpcds", self.scale_factor, generation)
-        paths = {table: [file.path] for table, file in generation.files.items()}
-        if layout_metadata:
+        if layout_metadata and formats[0] != "parquet":
             with self._native_organization_dir(target_dir, formats[0]) as organization_dir:
                 paths = self._apply_data_organization(organization_dir, paths)
         manifest = DataGenerationManifest(

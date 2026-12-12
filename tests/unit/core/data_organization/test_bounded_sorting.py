@@ -7,6 +7,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
+from benchbox.core.data_organization import sorting
 from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn, SortOrder
 from benchbox.core.data_organization.sorting import SortedParquetWriter
 
@@ -93,12 +94,52 @@ def test_scratch_files_are_removed_when_interrupted_mid_write(tmp_path: Path, mo
     assert list((tmp_path / "out").iterdir()) == []
 
 
-def test_a_single_row_group_layout_keeps_the_in_memory_size_guard(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_many_groups_do_not_bypass_the_key_memory_limit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES", "1")
-    config = DataOrganizationConfig(table_configs={"t": [SortColumn("x", SortOrder.ASC)]}, compression="none")
+    config = DataOrganizationConfig(table_configs={"t": [SortColumn("x", SortOrder.ASC)]}, row_group_size=3)
     with pytest.raises(RuntimeError, match="safety limit"):
         SortedParquetWriter(config).write_sorted_from_parquet("t", _source(tmp_path), tmp_path / "out")
-    config.row_group_size = 3
-    assert SortedParquetWriter(config).write_sorted_from_parquet("t", _source(tmp_path), tmp_path / "out").exists()
+
+
+def test_real_default_writes_122880_row_groups(tmp_path: Path) -> None:
+    rows = 245_761
+    source = tmp_path / "source.parquet"
+    pq.write_table(pa.table({"id": range(rows - 1, -1, -1)}), source)
+    config = DataOrganizationConfig.from_dict({"sort_columns": [{"name": "id"}]})
+    output = SortedParquetWriter(config).write_sorted_from_parquet("t", source, tmp_path / "out")
+    metadata = pq.read_metadata(output)
+    assert [metadata.row_group(i).num_rows for i in range(metadata.num_row_groups)] == [122_880, 122_880, 1]
+    assert pq.read_table(output).column("id").combine_chunks().equals(pa.array(range(rows)))
+
+
+def test_default_layout_caps_wide_payloads_without_clamping_explicit_rows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(sorting, "PARQUET_ROW_GROUP_BYTES", 5_000)
+    monkeypatch.setenv("BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES", "30000")
+    table = pa.table({"id": list(range(99, -1, -1)), "payload": [bytes([i]) * 200 for i in range(100)]})
+    source = tmp_path / "wide.parquet"
+    pq.write_table(table, source, use_dictionary=False)
+    default = SortedParquetWriter(DataOrganizationConfig(sort_columns=[SortColumn("id")]))
+    explicit = SortedParquetWriter(DataOrganizationConfig(sort_columns=[SortColumn("id")], row_group_size=50))
+    default_path = default.write_sorted_from_parquet("t", source, tmp_path / "default")
+    explicit_path = explicit.write_sorted_from_parquet("t", source, tmp_path / "explicit")
+    assert pq.read_metadata(default_path).row_group(0).num_rows < 50
+    assert pq.read_metadata(explicit_path).row_group(0).num_rows == 50
+    assert pq.read_table(default_path).equals(table.sort_by("id"))
+
+
+def test_scatter_reads_payload_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    class SinglePassParquetFile(pq.ParquetFile):
+        scanned = False
+
+        def iter_batches(self, *args, **kwargs):
+            assert not self.scanned
+            self.scanned = True
+            yield from super().iter_batches(*args, **kwargs)
+
+    source = _source(tmp_path)
+    monkeypatch.setattr(pq, "ParquetFile", SinglePassParquetFile)
+    config = DataOrganizationConfig(sort_columns=[SortColumn("x")], row_group_size=2)
+    output = SortedParquetWriter(config).write_sorted_from_parquet("t", source, tmp_path / "out")
+    assert pq.read_table(output).equals(pq.read_table(source).sort_by([("x", "ascending")]))

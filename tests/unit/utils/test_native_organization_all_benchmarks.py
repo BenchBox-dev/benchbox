@@ -11,6 +11,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
+from benchbox import TPCDS, TPCH
 from benchbox.core.amplab.benchmark import AMPLabBenchmark
 from benchbox.core.clickbench.benchmark import ClickBenchBenchmark
 from benchbox.core.coffeeshop.benchmark import CoffeeShopBenchmark
@@ -48,9 +49,30 @@ class Case:
     sort: tuple[tuple[str, SortOrder], ...]
     library_arguments: dict[str, Any]
     delimited: str
+    retains_organized_delimited: bool = True
 
 
 CASES = [
+    Case(
+        "tpch",
+        lambda directory, layout: TPCH(scale_factor=0.01, output_dir=directory, data_organization=layout),
+        0.01,
+        "orders",
+        (("o_orderstatus", SortOrder.DESC), ("o_orderkey", SortOrder.ASC)),
+        {},
+        ".tbl",
+        retains_organized_delimited=False,
+    ),
+    Case(
+        "tpcds",
+        lambda directory, layout: TPCDS(scale_factor=0.01, output_dir=directory, data_organization=layout),
+        0.01,
+        "store_sales",
+        (("ss_sold_date_sk", SortOrder.DESC), ("ss_item_sk", SortOrder.ASC)),
+        {},
+        ".dat",
+        retains_organized_delimited=False,
+    ),
     Case(
         "ssb",
         lambda directory, layout: SSBBenchmark(scale_factor=0.01, output_dir=directory, data_organization=layout),
@@ -236,7 +258,7 @@ def test_bounded_organization_is_byte_identical_to_sorting_the_whole_table(
 
 
 @pytest.mark.parametrize("case", CASES, ids=lambda case: case.benchmark)
-def test_organization_leaves_delimited_files_byte_identical_and_parquet_is_deterministic(
+def test_organization_preserves_unreplaced_delimited_bytes_and_parquet_is_deterministic(
     tmp_path: Path, case: Case
 ) -> None:
     first = tmp_path / "first"
@@ -246,7 +268,10 @@ def test_organization_leaves_delimited_files_byte_identical_and_parquet_is_deter
 
     for source in sorted(reference.iterdir()):
         if source.suffix == case.delimited:
-            assert (first / source.name).read_bytes() == source.read_bytes()
+            if source.stem == case.table and not case.retains_organized_delimited:
+                assert not (first / source.name).exists()
+            else:
+                assert (first / source.name).read_bytes() == source.read_bytes()
 
     second = tmp_path / "second"
     _generate(case, second, _layout(case))

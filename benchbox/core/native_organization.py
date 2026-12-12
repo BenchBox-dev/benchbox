@@ -32,6 +32,64 @@ def pop_data_organization_config(kwargs: dict[str, Any], logger_name: str) -> Da
         return None
 
 
+def generate_native_organized_parquet(
+    request: NativeLibraryRequest,
+    output_dir: Path,
+    config: DataOrganizationConfig,
+    schemas: Mapping[str, Mapping[str, Any]],
+) -> tuple[NativeGeneration, dict[str, Path]]:
+    from benchbox.core.data_organization.sorting import SortedParquetWriter
+    from benchbox.utils.native_datagen import NativeGeneration, write_native_tables
+
+    organized = [
+        table
+        for table in schemas
+        if config.get_sort_columns_for_table(table)
+        or config.get_partition_columns_for_table(table)
+        or config.get_cluster_columns_for_table(table)
+    ]
+    if not organized:
+        generation = write_native_tables(
+            request.benchmark, request.scale_factor, output_dir, options=request.options, seed=request.seed
+        )
+        return generation, {table: file.path for table, file in generation.files.items()}
+
+    with tempfile.TemporaryDirectory(prefix=".library-", dir=output_dir) as directory:
+        scratch = Path(directory)
+        library = write_native_tables(
+            request.benchmark,
+            request.scale_factor,
+            scratch,
+            table_format="parquet",
+            options=request.options,
+            seed=request.seed,
+            tables=organized,
+        )
+        if set(library.files) != set(organized):
+            raise DatagenBackendError(f"Expected native Parquet tables {organized}, got {list(library.files)}")
+        writer = SortedParquetWriter(config, schema_registry=dict(schemas))
+        staged = {
+            table: writer.write_sorted_from_parquet(table, file.path, scratch / "organized")
+            for table, file in library.files.items()
+        }
+        remaining = [table for table in schemas if table not in library.files]
+        plain = (
+            write_native_tables(
+                request.benchmark,
+                request.scale_factor,
+                output_dir,
+                options=request.options,
+                seed=request.seed,
+                tables=remaining,
+            ).files
+            if remaining
+            else {}
+        )
+        paths = {table: file.path for table, file in plain.items()}
+        paths.update({table: path.replace(output_dir / path.name) for table, path in staged.items()})
+        return NativeGeneration(library.version, {**plain, **library.files}), paths
+
+
 class NativeOrganizationMixin:
     native_library_nullability = False
     _data_organization_config: DataOrganizationConfig | None
