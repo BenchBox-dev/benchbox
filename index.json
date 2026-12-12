@@ -28903,6 +28903,13 @@
       "status": "open",
       "title": "Assess inherited PostgreSQL resource and layout defaults"
     },
+    "baseline-presto-evidence-20261212": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Check implicit join settings across Presto, Trino and Starburst"
+    },
     "baseline-spark-df-evidence-20261212": {
       "claim": null,
       "needs": [],
