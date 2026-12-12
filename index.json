@@ -58862,6 +58862,15 @@
       "status": "done",
       "title": "Single-cell seed runs stage bundles at a flat path and the flatten step swallows errors"
     },
+    "seed-staged-plan-readiness-20261212": {
+      "claim": null,
+      "needs": [
+        "seed-plan-companions-refused-by-intake-verifier-20261212"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Check staged plan evidence before seed PR creation and in every measurement pair"
+    },
     "seed-staging-strips-tuning-statements-20261016": {
       "claim": null,
       "needs": [],

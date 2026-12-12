@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Use trusted matrix to require capture even when flag and file both vanish; preserve explicitly uncaptured cells including TPC-DI. Malformed pairs fail early with cell diagnostics; check official run identity, power-only scope, zero errors and complete coverage.",
+    "Check actual final UTF-8 bytes after fallback and publication serialization. Test 2000000 accepted and 2000001 refused, missing, empty, truncated, stale, wrong-run, nonpower and missing evidence in first/second samples. No private data or partial publication.",
+    "Focused workflow, measurement, verifier and export regressions pass. Record reviewed merge and measurement command."
+  ],
+  "description": "Measurement used only on-3 and pre-PR validation missed bad attachments. Reuse existing intake functions on anonymized staged pairs before opening PR and for each capture-on sample. Keep exact-head trusted verification independent. No new framework or altered timing windows.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-12T15:05:32Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "9f47e9e1e2ce49f982870abb1ae05640",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    }
+  ]
+}
