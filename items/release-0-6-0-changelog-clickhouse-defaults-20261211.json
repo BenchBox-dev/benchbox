@@ -8,6 +8,7 @@
     "The curated section includes the bullets and passes curated_section_from_file and curation_problems with no problems",
     "The section is the one passed to make release-prep VERSION=0.6.0"
   ],
+  "closing_note": "Curated section ~/.omp/agent/sessions/-Developer-BenchBox/2026-11-22T21-06-46-196Z_01a20515-3734-7023-a7f5-af658df1238b/local/benchbox-0.6.0-section.md (the file passed to make release-prep VERSION=0.6.0) has the Changed bullet 'ClickHouse runs use server defaults' and the Added bullet 'ClickHouse settings in tuning files'; curated_section_from_file and curation_problems report no problems. Claims checked against merged PRs: #5001 (66fb8cce79089c326c27f08346e434fbba19b810) removes the join overrides on TPC-H Q21, Data Vault Q5 and Q21 and TPC-Havoc 5_v8; #4995 (2fb4174034) stops setting max_threads and makes max_threads, max_memory_usage and max_execution_time platform options; #4999 (26b291d483) adds clickhouse_settings and clickhouse_query_settings and examples/tunings/clickhouse/legacy_join_settings.yaml; #4998 records the settings with the result. Release owner session notified.",
   "context": "2026-12-12 status: Changed bullet 'ClickHouse runs use server defaults' and Added bullet 'ClickHouse settings in tuning files' added to ~/.omp/agent/sessions/-Developer-BenchBox/2026-11-22T21-06-46-196Z_01a20515-3734-7023-a7f5-af658df1238b/local/benchbox-0.6.0-section.md; curated_section_from_file and curation_problems report no problems. #4995 and #4999 merged and match the bullets. Open: criterion 1 needs #5001 merged (removal of the join overrides), then tell the release owner session the bullets are in.",
   "description": "Owner decision 2026-12-11: add a Changed bullet to the approved curated 0.6.0 section (session-local file benchbox-0.6.0-section.md, used by make release-prep SECTION_FILE=...). Content: ClickHouse runs now use the server's default join and thread settings, so some ClickHouse results are not comparable with 0.5.x; the previous settings are available through tuning configs and platform options. Add one Added bullet for ClickHouse settings in tuning configs if the fragments do not already produce it. Keep the approved style: plain English, end-user relevance, no implementation detail.",
   "sessions": [
@@ -34,6 +35,15 @@
       "generation": "fd5b79c39a4541868f7d89358e424e29",
       "op": "take",
       "op_id": "709f7416f3465f76141b365e4945aa48",
+      "session_id": "9c36365d9fa546f2a91bfb66030fe451"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
+      "at": "2026-12-12T05:25:25Z",
+      "client": "omp-coding-agent",
+      "generation": "fd5b79c39a4541868f7d89358e424e29",
+      "op": "finish",
+      "op_id": "95f5e9fbd4da0f4fc537a7363e557ceb",
       "session_id": "9c36365d9fa546f2a91bfb66030fe451"
     }
   ]

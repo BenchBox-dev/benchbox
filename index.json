@@ -54870,19 +54870,14 @@
       "title": "Prevent delegated agents' relative-path edits from landing in the primary clone"
     },
     "release-0-6-0-changelog-clickhouse-defaults-20261211": {
-      "claim": {
-        "expires_at": "2026-12-13T05:25:22Z",
-        "generation": "fd5b79c39a4541868f7d89358e424e29",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77"
-      },
+      "claim": null,
       "needs": [
         "clickhouse-remove-speed-and-stale-overrides-20261211",
         "clickhouse-tuning-config-settings-maps-20261211",
         "clickhouse-session-caps-platform-options-20261211"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Add the ClickHouse vendor-defaults change to the curated 0.6.0 changelog section"
     },
     "release-accounting-drift-correction": {
