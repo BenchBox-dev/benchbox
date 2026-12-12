@@ -3,6 +3,17 @@
     "For every inventory row exercise actual public caller with Python draw and C tools absent. Verify against frozen fixture, including TSBS overrides, seeds and historical replay. Keep static templates, dialect translation, licenses and accurate version evidence.",
     "Official, qualification and DataFrame paths agree. Reject unsupported requests explicitly. Confirm released wheel pin and independent TPC-DI verification."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-12T13:36:46Z",
+      "session": "cd40a78bf71940c1b904f4261ede50a0",
+      "source": "Owner choice dialog 2026-12-12",
+      "text": "all_dynamic"
+    }
+  ],
   "description": "Owner 2026-12-12 all_dynamic: Rust generates all dynamic benchmark draws/parameters; preserve seeds, overrides, static SQL, translation and execution in BenchBox. Cross-store gate: require published benchbox-datagen dynamic-query-draws release before pinning.\nGuardrails: Use a preflighted BenchBox worktree. Merge to develop only with required CI and current hosted review; keep parity, budgets and historical evidence intact. Heavy work only under the lock; no cloud spend.",
   "sessions": [
     {
@@ -11,6 +22,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "d17aaeecf76f41218f428d532c755d5e",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-12T13:36:46Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "b6c0e82499ba4227a955e9996f2b62cc",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
