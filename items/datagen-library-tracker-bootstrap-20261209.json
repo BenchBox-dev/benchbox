@@ -1,9 +1,7 @@
 {
   "acceptance": [
-    "The owner has bootstrapped the library tracker: tractable list against BenchBox-dev/benchbox-datagen works and get_instructions with expect_store BenchBox-dev/benchbox-datagen is accepted (command output recorded here).",
-    "Library items exist for the native compressed-text writer and the 0.4.1 nyctaxi/flightdata bounded-writer memory fix, each with problem, change, decision gates, acceptance and guardrails; their ids are recorded in datagen-bb-native-tpc-compression and datagen-bb-nyctaxi-flightdata-native.",
-    "The owner's decision on moving or leaving the pre-split library items listed above is recorded here, and each is moved or left accordingly.",
-    "Negative check: no library implementation item was created in the BenchBox tracker, and no state-branch file was edited by hand."
+    "Confirm expected remote and successful library list. Read back moved work and linked receipts in both trackers. No library code tasks duplicated in core.",
+    "Verify historical #54/#59 and #53 adoption with library evidence; link closed core #4994 and #4996 items here without rewriting history."
   ],
   "context": "Bound via get_instructions BenchBox-dev/benchbox-datagen todo-state. Owner 2026-12-12 move_open_keep_receipts: move active library scope; leave closed history, keep core receipts. Historical decisions and release specifications retained in core todo-state 1f1da0541cb98b9a742be617a20fc97c82d4eb0d on this ID. Compression shipped #54/#59, bounded writers #53. No hand edits or bootstrap needed.",
   "decisions": [
@@ -17,7 +15,7 @@
       "text": "move_open_keep_receipts"
     }
   ],
-  "description": "## Problem\nBenchBox-dev/benchbox-datagen has no tractable tracker (no todo-state branch). Library implementation work is not filed in the BenchBox tracker (recorded on datagen-bb-tpcdi-native-switch: \"Never file library implementation here.\"), so library follow-ups cannot be recorded where they belong: the native compressed-text writer that datagen-bb-native-tpc-compression waits for, the 0.4.1 bounded-writer memory fix that datagen-bb-nyctaxi-flightdata-native waits for, and the library-side items that were filed here before the split (datagen-lib-review-gate-and-publishing-setup, datagen-lib-tpcdi-digen-port, datagen-lib-tpcdi-sf100-throughput, datagen-review-chain-off-google-20261208, datagen-lib-remove-carried-scaling-patch, datagen-upstream-contributions-followup).\n\n## Outcome\nThe library has a verified tracker, and each pending library item exists there with its gates; BenchBox items that depend on library work name the library item.\n\n## Change (owner-only)\nThe owner runs: tractable bootstrap --state-remote https://github.com/BenchBox-dev/benchbox-datagen.git --state-branch todo-state (writing config only if the owner wants it). Afterwards an agent files the library items from the specs delivered with this reconciliation and records the library item ids on the dependent BenchBox items.\n\n## Decision gates\n- Owner-only: no agent creates, pushes or edits the library state branch or its config.\n- The library-side items already in this tracker are moved or re-filed only after the owner says so; until then they stay here unchanged.\n- If tractable validate reports a problem on the new branch, stop and report; do not hand-edit state-branch files.\n\n## Guardrails\n- Never write tracker state into repository files. Use MCP tools only for tracker writes.\n- Pass expect_store BenchBox-dev/benchbox-datagen on the first library tracker call and write nothing if it is refused.\n- No library implementation is tracked in the BenchBox tracker after this point.",
+  "description": "Reconcile the already bootstrapped library tracker. Leave done items in place, keep core dependency receipts, do not edit state branches. Library items: tpcdi-sf100-throughput, tpcdi-released-wheel-parity, review-gate-publishing-proof, remove-carried-scaling-patches, upstream-contributions-followup, compressed-text-native-release, bounded-synthetic-writer-release.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox-datagen",
     "human-action-required"
@@ -125,6 +123,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "8ec09fd2e44b414cab65f9ce8bd35998",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-12T13:38:53Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c055a70c5fa8470f9fd37e48d50ebbeb",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
