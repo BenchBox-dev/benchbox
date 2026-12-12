@@ -24,6 +24,15 @@
       "session": "c80b0542c84343bc9364bdae7392a791",
       "source": "Choice dialog fork=release",
       "text": "Authorize one opt-in SQLGlot fork patch release and adoption for ClickHouse visibility microseconds only. No BenchBox release."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-12T20:14:40Z",
+      "session": "c80b0542c84343bc9364bdae7392a791",
+      "source": "Owner choice dialog review=wait, after SQLGlot #241 exact-head hosted retry exhausted quota.",
+      "text": "Preserve hosted review. Finish local candidate checks and record the blocker, then pause until hosted review recovers. No stand-in."
     }
   ],
   "description": "Review of 33e8a64072 found five High and five Medium blockers. Remediate on the existing PR. No PostgreSQL, DataFrame, site publication, release, silent settings or audit semantic changes. Stop on unexplained differences or new owner decisions. Use the host lock, shared data and repository review gates. Do not arm before all findings are fixed and fresh review succeeds.",
@@ -66,6 +75,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "3316db2534ee4e97a1e14ce5199f7b20",
+      "session_id": "c80b0542c84343bc9364bdae7392a791"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "at": "2026-12-12T20:14:40Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "e643acd689134cf0a9d0e469609d4646",
       "session_id": "c80b0542c84343bc9364bdae7392a791"
     }
   ]
