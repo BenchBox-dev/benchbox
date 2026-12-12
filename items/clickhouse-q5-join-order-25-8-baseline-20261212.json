@@ -1,10 +1,8 @@
 {
   "acceptance": [
-    "Per-arm medians, rounds, peak memory and run ids for 25.8.33.6 and 26.8.46.6, each with max_threads=8 and unset, are recorded under _project/analysis/clickhouse-tuning-evidence-sf1/cells/ and merged",
-    "Each arm's log shows every round completed; a green job alone is not evidence",
-    "The 25.8 value and existence of query_plan_optimize_join_order_limit are recorded from system.settings",
-    "The decision-gate outcome is recorded here and on uat-clickhouse-server-datavault-sf1-timeout-20261211; any upstream comment was approved by the owner, posted as Joe Harris with no agent attribution, and its URL is recorded here",
-    "The image override input leaves the default pin unchanged (unit test in tests/unit/test_measurement_workflow.py); make pr-preflight passes and the PR merges after hosted review"
+    "Both arms report version, settings including availability/value of join-order limit, load vs query, one warm-up and nine successful timed rounds, rows, plans, median, peak and run IDs. Reject incomplete or incomparable receipts.",
+    "Record ratio and classify >=2x as regression signal, not proof of optimizer cause. Record limitations on timeout item. Commit validated evidence via reviewed core PR.",
+    "Supply local draft only for #140281; no public comment or edit."
   ],
   "decisions": [
     {
@@ -17,7 +15,7 @@
       "text": "Accept 26.8 plus scheduled UAT for release. Keep 25.8 as follow-up; make no cross-version claim."
     }
   ],
-  "description": "The upstream report https://github.com/ClickHouse/ClickHouse/issues/140281 gives Data Vault SF1 Q5 on 26.8.46.6 only: 88.0 s median at query_plan_optimize_join_order_limit=10 (default), single runs of 5.3 s at 0 and 0.5 s at 16, all with session max_threads=8, which the harness set then. The earlier figure of about 8.5 s on 25.8 was never re-measured, so it was left out. Criterion 0 of uat-clickhouse-server-datavault-sf1-timeout-20261211 also asks for a 25.8 versus 26.8 comparison.\n\nMethod: add a measurement.yml input that overrides the ClickHouse image for one dispatch only; the default pin stays unchanged. In one dispatch per version, measure 25.8 (the previous pin, clickhouse/clickhouse-server:25.8@sha256:0152dd511befe6a2c2ef53e930726179669b08116da78500b37c51c96ff5ee77, 25.8.33.6) and the pinned 26.8.46.6 on the same runner shape: Data Vault SF1 Q5, at least 7 timed rounds, once with --platform-option max_threads=8 (to match the upstream report) and once with max_threads unset. Record whether 25.8 has query_plan_optimize_join_order_limit and its default, from system.settings.\n\nDecision gate: a regression if the 26.8 default median is at least 2x the 25.8 default median under the same settings. Then comment upstream with both medians. Otherwise record that 25.8 is also slow and comment only if a maintainer asks. The owner approves the comment text before it is posted. Record the outcome on the datavault item.\n\nGuardrails: no timeout, memory limit, budget, floor or UAT cell limit is raised; heavy work only through make heavy-run or GitHub runners (measurement.yml), never with BENCHBOX_SKIP_TEST_LOCK or forced admission; no live-cloud spend without an owner instruction; identity Joe Harris, no agent attribution in commits, PR bodies or upstream comments; stage explicit paths only. Do not change the default pinned ClickHouse image.",
+  "description": "One paired hosted Data Vault SF1 Q5 experiment, 25.8.33.6 vs 26.8.46.6. Only immutable verified pins; max_threads unset, same source, seed, data, host class, 8 GiB query/12g container/300 s timeout. No live cloud, no arbitrary image input or budget increase. Do not block rc1 on this investigation.",
   "links": [
     "https://github.com/ClickHouse/ClickHouse/issues/140281",
     "_project/analysis/clickhouse-tuning-evidence-sf1/cells/clickhouse-defaults-26.8-gha.md"
@@ -46,6 +44,14 @@
       "op": "decide",
       "op_id": "1831e28c2c2f1adf05ef86e4f17f6e75",
       "session_id": "8f9dca626e1c4431b921de6d2d62b246"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
+      "at": "2026-12-12T14:03:43Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "374d6cc247027c592a78f8ab72508bae",
+      "session_id": "9c36365d9fa546f2a91bfb66030fe451"
     }
   ]
 }
