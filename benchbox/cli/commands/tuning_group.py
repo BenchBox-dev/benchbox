@@ -579,7 +579,7 @@ def _sql_platform_capability_rows() -> list[tuple[str, str, str]]:
         capabilities = PLATFORM_TUNING_CAPABILITIES.get(platform, {})
         type_names = sorted(tuning_type.value for tuning_type in capabilities)
         if platform in SESSION_CONFIG_CAPABILITIES:
-            type_names.append("spark session config")
+            type_names.append(SESSION_CONFIG_CAPABILITIES[platform].mechanism_id.replace("_", " "))
         tuning_types = ", ".join(type_names)
 
         gaps = sorted(
