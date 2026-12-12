@@ -188,10 +188,7 @@ def get_default_datagen_backend(
     if DEFAULT_DATAGEN_BACKENDS.get(key, "legacy") != "native":
         return "legacy"
     spec = NATIVE_BACKEND_SPECS.get(key)
-    if (
-        spec is None
-        or (data_organization and key in _NATIVE_ORGANIZATION_UNSUPPORTED_BENCHMARKS)
-    ):
+    if spec is None or (data_organization and key in _NATIVE_ORGANIZATION_UNSUPPORTED_BENCHMARKS):
         return "legacy"
     below = NATIVE_DEFAULT_BELOW_SCALE_FACTOR.get(key)
     if below is not None and (scale_factor is None or float(scale_factor) >= below):
