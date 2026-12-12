@@ -1,5 +1,38 @@
 # ClickHouse join overrides at vendor defaults
 
+## Re-measured with `max_threads` unset
+
+The runs in the sections further down set `max_threads` 8 on the server and 4
+on chDB, because the harness still set them. These runs on commit
+e552ff863ae542af0e82125e2f3f0b0aeaa7a6f4 leave `max_threads` to the engine,
+with `max_memory_usage` 8GB and `max_execution_time` 300 s. GitHub-hosted
+ubuntu-latest, 4 vCPU (Intel Xeon 6973P-C), ClickHouse 26.8.46.6 under 12g with
+0 OOM kills, chDB 4.5.0. Server cells: 9 timed rounds and 1 warm-up per arm.
+
+| Query | Engine | Result | Rows | Peak memory | Median | Run |
+|---|---|---|---|---|---|---|
+| Data Vault SF1 Q5 | 26.8.46.6 | pass, 20 of 20 | 5 | 2.01 GiB | 50.8 s | 48910175065 |
+| Data Vault SF1 Q21 | 26.8.46.6 | pass, 20 of 20 | 100 | 0.34 to 1.06 GiB | 0.8 s | 48910175065 |
+| TPC-H SF1 Q21 | 26.8.46.6 | pass, 20 of 20 | 100 | 0.07 GiB | 0.15 s | 48910175065 |
+| TPC-Havoc SF1 5_v8 | chDB 4.5.0 | pass, 4 of 4 | 5 | 3.49 GiB process peak | 1.6 s | 48910178393 |
+
+Data Vault Q5 single runs on the notuning arm: 51.0 s at the default join-order
+limit of 10, 4.1 s at 0 and 0.4 s at 16.
+
+UAT cells at SF1 with the 1200 s limit, run 48910171502:
+
+| Platform | Benchmark | Status | Wall time |
+|---|---|---|---|
+| clickhouse-server | datavault | passed | 505.4 s |
+| clickhouse-server | tpch | passed | 28.5 s |
+| clickhouse-server | tpchavoc | passed | 463.9 s |
+| clickhouse-local | tpchavoc | passed | 299.5 s |
+| clickhouse-local | tpch | passed | 32.9 s |
+
+The verdicts below do not change: every override stays REMOVE.
+
+## First measurement, `max_threads` set by the harness
+
 Decision gate for the harness statement settings in
 `benchbox/platforms/clickhouse/statement_settings.py`, measured with the table
 empty (vendor defaults apart from the session budget: `max_memory_usage` 8GB,

@@ -49,8 +49,9 @@ no gate uses any more.
 Measurements at vendor defaults on the GitHub-hosted runner shape (4 vCPU,
 12g container) are in
 `_project/analysis/clickhouse-tuning-evidence-sf1/cells/clickhouse-defaults-26.8-gha.md`.
-Data Vault SF1 on clickhouse-server finished its UAT cell in 468.6 s at
-defaults, so the fallback in point 8 is not used.
+With `max_threads` left to the engine, Data Vault SF1 on clickhouse-server
+finished its UAT cell in 505.4 s (run 48910171502), so the fallback in point 8
+is not used.
 
 The Data Vault Q5 join-order slowdown is reported upstream as
 https://github.com/ClickHouse/ClickHouse/issues/140281.
