@@ -55272,6 +55272,13 @@
       "status": "done",
       "title": "Release UAT runs PySpark on Java 25, which PySpark 4 refuses"
     },
+    "release-uat-memory-budget-reconciliation-20261212": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Reconcile LakeSail and Doris release container memory with 6 GiB baseline"
+    },
     "release-uat-package-salt-unset-20261030": {
       "claim": null,
       "needs": [],
