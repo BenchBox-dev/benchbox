@@ -4,6 +4,7 @@
     "Update review policy wording; verify pinned workflow and record tests and merge SHA. Final proof on real seed."
   ],
   "blocked_reason": "Requires release evidence from joeharris76/theseus/retry-attested-oversize-review-20261212",
+  "context": "Apply docs/internal/review-v2.md bump procedure: check Theseus main ancestry, release test matrix, reviewer gate and both wheels, pre-existing open lock findings, source/delta and matcher before adoption. Run workflow consistency, verdict, gate, lock, handoff and policy tests. Promotion SHIP must bind exact head and lock; no stand-ins or bypass. After merge verify fresh status-free heads for positive and known-defect controls: HAS_APP true, bot statuses, required gate success for clean, defect identified and gate not successful for negative; record workflow links. Do not merge defective controls or re-use old statuses. Keep policy/roles unchanged.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
@@ -39,6 +40,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "ee098ec3f15b461584653d4e78a5ddd0",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-12T15:14:36Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "02eeeb39585546bebe193f192a715c2b",
       "session_id": "1fe9413577f94f89a488f1453341b3cf"
     }
   ]
