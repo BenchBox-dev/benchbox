@@ -3,7 +3,7 @@
     "CI artifact records installed version, matching lock/PyPI SHA, source revision, host and measurement settings. Fail closed on mismatch or missing wheel before measurement.",
     "Prove current default and explicit historical selection; distinguish absolute failures from setup errors. No weakening required checks, budgets or edited one-off workflow branches."
   ],
-  "context": "PR #5036 bc13d83b8: 8 resolver, 4 policy checks, hosted preflight passed. 48983258936 installed 0.4.2 per lock + PyPI SHA. See native-organized-certified-evidence for paired checks required by actual wall misses. CI and reviewer unavailable at handoff; retry requested. No pilot until gates merge.",
+  "context": "PR #5036 bc13d83b8: 8 resolver, 4 policy checks, hosted preflight passed. 48983258936 installed 0.4.2 per lock + PyPI SHA. See native-organized-certified-evidence for paired checks required by actual wall misses. CI and reviewer unavailable at handoff; retry requested. No pilot until gates merge.\n\n#5036 63b012decd resolves D1–D7. Release 0.4.2 anchored to successful wheels run 48880172075 b6f997e17e3a3dabd7181ed08cf906ef39fd1e2b and lock/PyPI 5b784bb1…9d74, not mutable tag. Live resolver, actionlint, 10 tests, Ruff, ty and comment checks passed. Future release adoption must register wheel SHA + release commit in RELEASES. Check exact head before merge.",
   "description": "Job 150640861715 on #5021 measured 0.1.0. Resolve version and platform SHA from project pin and lock in datagen-wheel-budgets.yml, preserve explicit historic measurements and tag provenance.\nGuardrails: Use a preflighted BenchBox worktree. Merge to develop only with required CI and current hosted review; keep parity, budgets and historical evidence intact. Heavy work only under the lock; no cloud spend.",
   "sessions": [
     {
@@ -20,6 +20,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "e30a69a4c2ef49c28f355c91e77e8488",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-12T17:35:18Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b65573a69d0548b7b1cdcdc85a1f9af2",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
