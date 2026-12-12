@@ -274,6 +274,28 @@ def test_cli_default_and_legacy_use_separate_caches(tmp_path: Path, monkeypatch:
         assert backends == {NATIVE_BACKEND_NAME, "legacy"}
 
 
+def test_cli_keeps_wide_vector_search_on_legacy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import benchbox.cli.commands.run as run_module
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.setenv("BENCHBOX_OUTPUT_DIR", str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    resolved: list[str] = []
+
+    def record_backend(*args, **kwargs):
+        selection = resolve_datagen_backend(*args, **kwargs)
+        resolved.append(selection.backend)
+        return selection
+
+    monkeypatch.setattr(run_module, "resolve_datagen_backend", record_backend)
+    args = ["run", "--benchmark", "vector_search", "--scale", "0.01", "--phases", "generate", "--non-interactive"]
+    args += ["--benchmark-option", "dimensions=65537", "--dry-run", str(tmp_path / "plan")]
+    result = CliRunner().invoke(cli, args, catch_exceptions=False)
+    assert result.exit_code == 0, result.output
+    assert resolved == ["legacy"]
+
+
 def test_default_backend_is_native_up_to_65536_dimensions_only() -> None:
     for dimensions, expected in ((65_536, "native"), (65_537, "legacy"), (131_072, "legacy")):
         selection = resolve_datagen_backend(
