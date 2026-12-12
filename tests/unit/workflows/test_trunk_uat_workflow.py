@@ -211,6 +211,24 @@ def test_every_stage_survives_a_failed_cache_job_and_restores_the_archives_befor
     assert "BENCHBOX_BTS_ZIP_CACHE_DIR" in _step(job, "Point the sweep at the BTS archive cache")["run"]
 
 
+@pytest.mark.parametrize("workflow", [TRUNK_UAT, RELEASE])
+def test_cedardb_verifies_restored_archives_before_the_timed_sweep(workflow):
+    job = _jobs(workflow)["uat-stage2"]
+    steps = job["steps"]
+    restore = _step(job, "Restore the pinned BTS archives")
+    prepare = _step(job, "Prepare the admitted distribution")
+    fill = next(step for step in steps if "benchbox.core.flightdata.prefetch" in step.get("run", ""))
+    sweep = next(step for step in steps if "make uat-sweep" in step.get("run", ""))
+    assert steps.index(restore) < steps.index(prepare) < steps.index(fill) < steps.index(sweep)
+    assert restore["with"] == _cache_steps(_jobs()["uat-stage1"])[0]["with"]
+    assert fill["if"] == "matrix.shard == 'cedardb'"
+    assert not fill.get("continue-on-error")
+    if workflow == RELEASE:
+        assert restore["if"] == fill["if"]
+        assert fill["env"]["BENCHBOX_BTS_ZIP_CACHE_DIR"] == restore["with"]["path"]
+        assert 'echo "BENCHBOX_BTS_ZIP_CACHE_DIR=$BENCHBOX_BTS_ZIP_CACHE_DIR" >> "$GITHUB_ENV"' in fill["run"]
+
+
 def test_the_cache_job_computes_its_key_before_the_checkout_is_hidden_and_stages_restore_the_same_key():
     jobs = _jobs()
     cache_job = jobs["bts-cache"]

@@ -298,6 +298,10 @@ jobs:
           tag: ${{ needs.admit.outputs.tag }}
           head-sha: ${{ needs.plan.outputs.source_sha }}
 
+      - name: Verify and fill the CedarDB FlightData archive cache
+        if: matrix.shard == 'cedardb'
+        run: .venv/bin/python -m benchbox.core.flightdata.prefetch
+
       - name: Run the stage 2 shard against the trunk distribution
         timeout-minutes: 345
         env:

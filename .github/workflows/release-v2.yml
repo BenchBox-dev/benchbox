@@ -484,11 +484,29 @@ jobs:
         with:
           ref: ${{ needs.admit.outputs.head_sha }}
 
+      - name: Restore the pinned BTS archives
+        if: matrix.shard == 'cedardb'
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/bts-zips
+          key: bts-zips-v1-${{ hashFiles('benchbox/core/flightdata/downloader_specs.yaml') }}
+          restore-keys: bts-zips-v1-${{ hashFiles('benchbox/core/flightdata/downloader_specs.yaml') }}-partial-
+
       - name: Prepare the admitted distribution
         uses: ./.github/actions/release-uat-env
         with:
           tag: ${{ inputs.tag || github.ref_name }}
           head-sha: ${{ needs.admit.outputs.head_sha }}
+
+      - name: Verify and fill the CedarDB FlightData archive cache
+        if: matrix.shard == 'cedardb'
+        env:
+          BENCHBOX_BTS_ZIP_CACHE_DIR: ${{ runner.temp }}/bts-zips
+        run: |
+          set -euo pipefail
+          .venv/bin/python -m benchbox.core.flightdata.prefetch
+          echo "BENCHBOX_BTS_ZIP_CACHE_DIR=$BENCHBOX_BTS_ZIP_CACHE_DIR" >> "$GITHUB_ENV"
 
       - name: Run the stage 2 shard against the admitted distribution
         timeout-minutes: 345

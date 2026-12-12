@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import datetime as _dt
 import json
+import re
 import sys
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -118,6 +120,40 @@ def test_run_cell_writes_log_and_returns_result(tmp_path: Path):
     assert result.log_path.exists()
     log_text = result.log_path.read_text(encoding="utf-8")
     assert str(result_path.parent) in log_text
+
+
+def test_flightdata_cell_logs_fetch_and_transform_without_polluting_result_stdout(tmp_path: Path, monkeypatch):
+    monkeypatch.delenv("BENCHBOX_BTS_TIMING", raising=False)
+    archive = tmp_path / "month.zip"
+    with zipfile.ZipFile(archive, "w") as zipped:
+        zipped.writestr("month.csv", "FlightDate\n2024-12-01\n")
+    result_path = tmp_path / "results" / "flightdata.json"
+    _write_result_json(result_path)
+    child = """\
+import csv
+import sys
+from pathlib import Path
+from benchbox.core.flightdata.downloader import FlightDataDownloader
+
+url, result = sys.argv[1:]
+print(result)
+downloader = FlightDataDownloader(scale_factor=0.01, output_dir=Path.cwd())
+with open("flights.csv", "w", encoding="utf-8", newline="") as output:
+    downloader._download_bts_month(csv.writer(output), url, 2024, 12, 1)
+"""
+    url = archive.as_uri()
+    argv = [sys.executable, "-c", child, url, str(result_path)]
+    with patch.object(runner, "benchbox_run_argv", return_value=argv):
+        result = runner.run_cell("cedardb", "flightdata", 0.01, log_dir=tmp_path, benchmark_runs_dir=tmp_path)
+
+    assert result.status == "passed"
+    assert result.result_path == result_path
+    assert (tmp_path / "flights.csv").read_text(encoding="utf-8").startswith("1,2024-12-01,")
+    log = result.log_path.read_text(encoding="utf-8")
+    assert re.findall(rf"^BTS (\w+) \d+\.\d{{3}}s {re.escape(url)}$", log, re.MULTILINE) == [
+        "archive_fetch",
+        "transform",
+    ]
 
 
 def test_run_cell_sets_benchbox_output_dir_for_subprocess(tmp_path: Path):

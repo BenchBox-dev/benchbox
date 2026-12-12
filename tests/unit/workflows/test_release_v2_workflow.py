@@ -355,7 +355,8 @@ def test_release_uat_jobs_use_the_local_environment_action_from_the_admitted_che
         steps = _jobs()[name]["steps"]
         names = [s.get("uses", "") for s in steps]
         assert "actions/checkout" in names[0]
-        assert names[1] == "./.github/actions/release-uat-env"
+        prepare = names.index("./.github/actions/release-uat-env")
+        assert all(action.startswith("actions/cache/restore@") for action in names[1:prepare])
 
 
 def test_release_uat_jobs_always_restore_the_checkout_package():
