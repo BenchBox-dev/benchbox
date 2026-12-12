@@ -252,7 +252,9 @@ def test_the_cache_job_computes_its_key_before_the_checkout_is_hidden_and_stages
     save = _step(cache_job, "Save the pinned BTS archives")
     assert save["with"]["key"] == "${{ steps.complete.outputs.key }}"
     stage_key = _cache_steps(jobs["uat-stage1"])[0]["with"]["key"]
-    assert "key=" + stage_key in _step(cache_job, "Name the cache key")["run"]
+    assert "needs.bts-cache.outputs.key || format('bts-zips-v1-{0}', hashFiles(" in stage_key
+    confirm = _step(cache_job, "Confirm the saved archives are available to the shards")
+    assert confirm["with"] == {**save["with"], "lookup-only": True, "fail-on-cache-miss": True}
 
 
 @pytest.mark.parametrize(
@@ -280,10 +282,12 @@ def test_only_complete_verified_caches_are_reused_without_refilling(matched, int
     assert complete == selected
     steps["complete"] = {"outputs": {"key": complete}}
     assert release_probe_graph.evaluate(_step(job, "Download the pinned BTS archives")["if"], context) is fill
-    steps["save"] = {"outcome": "success" if fill else "skipped"}
+    recover = _step(job, "Recover partial progress before repairing a complete entry")
+    assert release_probe_graph.evaluate(recover["if"], context) is (checked and not intact)
+    steps["confirm"] = {"outputs": {"cache-hit": "true" if fill else ""}}
     assert release_probe_graph.evaluate_template(job["outputs"]["key"], context) == selected
     if fill:
-        steps["save"]["outcome"] = "skipped"
+        steps["confirm"]["outputs"]["cache-hit"] = ""
         assert release_probe_graph.evaluate_template(job["outputs"]["key"], context) == ""
 
 
@@ -307,8 +311,8 @@ def test_the_seed_workflow_fills_and_saves_the_cache_the_trunk_uat_stages_restor
     assert set(seed[True]) == {"workflow_dispatch"}
     steps = seed["jobs"]["seed"]["steps"]
     by_name = {step.get("name"): step for step in steps}
-    trunk_key = _cache_steps(_jobs()["uat-stage1"])[0]["with"]["key"]
-    assert by_name["Name the cache key"]["run"].split('"')[1] == "key=" + trunk_key
+    cache_job = _jobs(WORKFLOWS / "uat-bts-cache.yml")["prepare"]
+    assert by_name["Name the cache key"]["run"] == _step(cache_job, "Name the cache key")["run"]
     assert by_name["Save the pinned BTS archives"]["with"]["key"] == "${{ steps.key.outputs.key }}"
     assert by_name["Save the partial BTS archives"]["if"] == "${{ !cancelled() && steps.fill.outcome == 'failure' }}"
     assert by_name["Download the pinned BTS archives"]["timeout-minutes"] < seed["jobs"]["seed"]["timeout-minutes"]
