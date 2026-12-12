@@ -1,0 +1,10 @@
+{
+  "bundle_file": "tpch_sf001_lakesail_sql_20261210_190429_bee07cb2.json",
+  "bundle_hash": "336ee228445fce9946ecda1ebbe6a05ebba203d9b0ac2fccf86768c144591ac7",
+  "companion_hashes": {},
+  "funding": "unspecified",
+  "manifest_version": "1.0",
+  "producer": "manual",
+  "result_source": "internal",
+  "submitted_by": "maintainer"
+}

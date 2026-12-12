@@ -1,0 +1,10 @@
+{
+  "bundle_file": "tpch_sf01_datafusion_sql_20261210_190628_8e4b1a87.json",
+  "bundle_hash": "cccc558af7d64b9f44e91d2c49212a81d39de3c8c2e77f8c1357f2aea7971649",
+  "companion_hashes": {},
+  "funding": "unspecified",
+  "manifest_version": "1.0",
+  "producer": "manual",
+  "result_source": "internal",
+  "submitted_by": "maintainer"
+}
