@@ -1,16 +1,44 @@
 from __future__ import annotations
 
 import argparse
+import base64
+import hashlib
+import importlib
 import json
+import math
 import os
 import platform
-import shutil
+import signal
 import statistics
 import subprocess
 import sys
 import tempfile
-import time
+from dataclasses import replace
 from pathlib import Path
+from typing import Any
+
+import psutil
+import pyarrow as pa
+import pyarrow.compute as pc
+import pyarrow.parquet as pq
+
+from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn, SortOrder
+from benchbox.core.data_organization.sorting import SortedParquetWriter
+from benchbox.core.manifest import ManifestV2, load_manifest, upgrade_v1_to_v2, write_manifest
+from benchbox.core.runner.conversion import FormatConversionOrchestrator
+from benchbox.core.runner.runner import get_table_schemas_from_benchmark
+from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
+from benchbox.utils.format_converters import ConversionOptions
+from benchbox.utils.format_converters.base import ArrowTypeMapper
+from benchbox.utils.native_datagen import (
+    DATA_ORGANIZATION_ENV,
+    ORGANIZED_PARQUET_WRITER,
+    PARQUET_ROW_GROUP_ROWS,
+    PARQUET_WRITER_METADATA_KEY,
+    bind_datagen_backend,
+)
 
 CASES: dict[str, tuple[str, str, list[tuple[str, str]], dict]] = {
     "ssb": (
@@ -78,109 +106,392 @@ def organized_row(case: str, scale: float) -> tuple[float, int]:
     return wall * ORGANIZED_FACTOR, rss * ORGANIZED_FACTOR
 
 
-CHILD = """
-import importlib, json, resource, sys, time
-from pathlib import Path
-from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn, SortOrder
-from benchbox.utils.native_datagen import PARQUET_ROW_GROUP_ROWS, bind_datagen_backend
-import benchbox_datagen
-target, table, sort, scale, out = sys.argv[1], sys.argv[2], json.loads(sys.argv[3]), float(sys.argv[4]), sys.argv[5]
-module, name = target.split(":")
-cls = getattr(importlib.import_module(module), name)
-layout = DataOrganizationConfig(
-    table_configs={table: [SortColumn(c, SortOrder.ASC if o == "asc" else SortOrder.DESC) for c, o in sort]},
-    compression="none",
-    row_group_size=PARQUET_ROW_GROUP_ROWS,
-)
-benchmark = cls(scale_factor=scale, output_dir=out, data_organization=layout)
-backend = sys.argv[6]
-bind_datagen_backend(benchmark, backend, benchbox_datagen.__version__ if backend == "native" else None)
-start = time.monotonic()
-benchmark.generate_data()
-wall = time.monotonic() - start
-peak = max(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss, resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss)
-if sys.platform != "darwin":
-    peak *= 1024
-size = sum(p.stat().st_size for p in Path(out).rglob("*.parquet"))
-print(json.dumps({"wall_s": wall, "peak_rss_mib": peak / (1 << 20), "parquet_bytes": size}))
-"""
+SEED = 42
+THREADS = 1
+RSS_INTERVAL_S = 0.02
 
 
-def run_child(case: str, scale: float, workdir: Path, backend: str, timeout: float) -> dict:
+def _manifest(root: Path) -> ManifestV2:
+    manifest = load_manifest(root / MANIFEST_FILENAME)
+    return manifest if isinstance(manifest, ManifestV2) else upgrade_v1_to_v2(manifest)
+
+
+def _source(root: Path, name: str) -> Path:
+    path = (root / name).resolve()
+    if not path.is_relative_to(root) or not path.is_file() or path.stat().st_size == 0:
+        raise ValueError(f"missing, empty or out-of-tree output: {name}")
+    return path
+
+
+def _measure(case: str, scale: float, root: Path, backend: str, group_rows: int) -> None:
+    import resource
+
+    import benchbox_datagen
+
     target, table, sort, _ = CASES[case]
-    out = Path(tempfile.mkdtemp(prefix="organized-", dir=workdir))
-    try:
+    module, name = target.split(":")
+    cls = getattr(importlib.import_module(module), name)
+    layout = DataOrganizationConfig(
+        table_configs={table: [SortColumn(column, SortOrder(order)) for column, order in sort]},
+        compression="none",
+        row_group_size=group_rows,
+    )
+    options: dict[str, Any] = {"data_organization": layout} if backend == "native" else {}
+    if case == "tpch_skew":
+        from benchbox.core.tpch_skew.skew_config import SkewPreset, get_preset_config
+
+        options["skew_config"] = get_preset_config(SkewPreset.MODERATE, seed=SEED)
+    benchmark = cls(scale_factor=scale, output_dir=root / "data", seed=SEED, parallel=THREADS, **options)
+
+    version = benchbox_datagen.__version__ if backend == "native" else None
+    bind_datagen_backend(benchmark, backend, version)
+    pa.set_cpu_count(THREADS)
+    pa.set_io_thread_count(THREADS)
+    data = Path(benchmark.output_dir).resolve()
+    if not data.is_relative_to(root):
+        raise ValueError(f"generator output is outside sample directory: {data}")
+    schemas = get_table_schemas_from_benchmark(benchmark)
+    expected_schema = ArrowTypeMapper.build_arrow_schema(schemas[table], strict=True)
+    start = mono_time()
+    benchmark.generate_data()
+    generation_wall = elapsed_seconds(start)
+    manifest = _manifest(data)
+    extras = manifest.extra_fields
+    expected_backend = NATIVE_BACKEND_NAME if backend == "native" else "legacy"
+    if (
+        extras.get("generator_backend", "legacy") != expected_backend
+        or (version is not None and extras.get("generator_backend_version") != version)
+        or manifest.benchmark != case
+        or manifest.scale_factor != scale
+        or manifest.parallel not in (None, THREADS)
+        or extras.get("native_seed", SEED) != SEED
+    ):
+        raise ValueError("generation manifest has the wrong backend, version, benchmark or scale")
+    formats = manifest.tables[table].formats
+    if backend == "legacy":
+        conversion_start = mono_time()
+        if any("parquet" in entry.formats for entry in manifest.tables.values()) or extras.get("data_organization"):
+            raise ValueError("legacy manifest already contains organized or Parquet output")
+        scratch = root / "conversion"
+        scratch.mkdir()
+        subset = scratch / MANIFEST_FILENAME
+        write_manifest(replace(manifest, tables={table: manifest.tables[table]}), subset)
+        converted = FormatConversionOrchestrator().convert_benchmark_tables(
+            subset,
+            data,
+            "parquet",
+            schemas,
+            ConversionOptions(compression="none", row_group_size=group_rows, output_dir=scratch, strict_schema=True),
+        )[table]
+        (source,) = converted.output_files
+        output = SortedParquetWriter(layout, schema_registry=schemas).write_sorted_from_parquet(
+            table, source, root / "organized"
+        )
+        wall = generation_wall + elapsed_seconds(conversion_start)
+        source.unlink()
+        rows = converted.row_count
+    else:
+        physical = extras["data_organization"]
+        table_layout = {
+            "sort": [col.to_dict() for col in layout.get_sort_columns_for_table(table)],
+            "partition": [],
+            "cluster": [],
+        }
+        if (
+            physical["tables"] != {table: table_layout}
+            or physical["compression"] != "none"
+            or physical["row_group_size"] != group_rows
+            or physical["format"] != "parquet"
+        ):
+            raise ValueError("wrong native organization layout")
+        (entry,) = formats["parquet"]
+        output = data / entry.path
+        rows = entry.row_count
+        wall = generation_wall
+    high_water = max(
+        resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
+        resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss,
+    ) * (1 if sys.platform == "darwin" else 1024)
+    for entries in manifest.tables.values():
+        for files in entries.formats.values():
+            if not files:
+                raise ValueError("incomplete generation manifest")
+            for entry in files:
+                path = (data / entry.path).resolve()
+                if not path.is_relative_to(root) or not path.is_file() or path.stat().st_size != entry.size_bytes:
+                    raise ValueError(f"missing or partial generated file: {entry.path}")
+    (root / "receipt.json").write_text(
+        json.dumps(
+            {
+                "wall_s": wall,
+                "rss_high_water_bytes": high_water,
+                "output": str(output.relative_to(root)),
+                "expected_rows": rows,
+                "expected_schema": base64.b64encode(expected_schema.serialize()).decode(),
+                "backend_version": extras.get("generator_backend_version"),
+                "generation_identity": extras.get("data_generation_identity_hash"),
+                "layout": extras.get("data_organization"),
+                "table_inventory": sorted(manifest.tables),
+                "reported_parallel": manifest.parallel,
+                "reported_seed": extras.get("native_seed"),
+            }
+        ),
+        encoding="utf-8",
+    )
+
+
+def _validate(
+    root: Path, output: str, rows: int, schema: pa.Schema, sort: list[tuple[str, str]], group_rows: int
+) -> dict[str, Any]:
+    path = _source(root, output)
+    if set(root.rglob("*.parquet")) != {path}:
+        raise ValueError("unexpected Parquet output")
+    with pq.ParquetFile(path) as parquet:
+        actual = parquet.schema_arrow
+        if [(f.name, f.type) for f in actual] != [(f.name, f.type) for f in schema]:
+            raise ValueError(f"unexpected Parquet schema: {actual}")
+        if (actual.metadata or {}).get(PARQUET_WRITER_METADATA_KEY) != ORGANIZED_PARQUET_WRITER.encode():
+            raise ValueError("missing organized writer stamp")
+        metadata = parquet.metadata
+        if rows <= 0 or metadata.num_rows != rows:
+            raise ValueError(f"wrong Parquet row count: {metadata.num_rows}, expected {rows}")
+        groups = []
+        for index in range(metadata.num_row_groups):
+            group = metadata.row_group(index)
+            groups.append(group.num_rows)
+            if group.num_rows != min(group_rows, rows - index * group_rows):
+                raise ValueError("unexpected Parquet row-group layout")
+            if any(group.column(i).compression != "UNCOMPRESSED" for i in range(group.num_columns)):
+                raise ValueError("unexpected Parquet compression")
+        if sum(groups) != rows:
+            raise ValueError("incomplete Parquet row groups")
+        columns = [column for column, _ in sort]
+        ordering = [(column, {"asc": "ascending", "desc": "descending"}[order]) for column, order in sort]
+        previous = None
+        for batch in parquet.iter_batches():
+            keys = batch.select(columns)
+            window = pa.Table.from_batches([keys] if previous is None else [previous, keys])
+            indices = pc.sort_indices(window, sort_keys=ordering).to_numpy()
+            if (indices[1:] < indices[:-1]).any():
+                raise ValueError("Parquet is not globally sorted")
+            previous = keys.slice(keys.num_rows - 1)
+    with path.open("rb") as file:
+        digest = hashlib.file_digest(file, "sha256").hexdigest()
+    return {
+        "parquet_bytes": path.stat().st_size,
+        "parquet_sha256": digest,
+        "rows": rows,
+        "row_groups": groups,
+        "schema": str(actual.remove_metadata()),
+    }
+
+
+def _observe(process: subprocess.Popen, timeout: float) -> tuple[int, str | None]:
+    start = mono_time()
+    root = psutil.Process(process.pid)
+    peak = 0
+    while True:
         try:
-            completed = subprocess.run(
-                [sys.executable, "-c", CHILD, target, table, json.dumps(sort), str(scale), str(out), backend],
-                capture_output=True,
-                text=True,
-                timeout=timeout,
-            )
+            processes = [root, *root.children(recursive=True)]
+        except psutil.NoSuchProcess:
+            processes = []
+        rss = 0
+        for worker in processes:
+            try:
+                rss += worker.memory_info().rss
+            except psutil.NoSuchProcess:
+                continue
+        peak = max(peak, rss)
+        remaining = timeout - elapsed_seconds(start)
+        if remaining <= 0:
+            if hasattr(signal, "SIGKILL"):
+                os.killpg(process.pid, signal.SIGKILL)
+            else:
+                process.kill()
+            process.wait()
+            return peak, f"timed out after {timeout:g} s"
+        try:
+            status = process.wait(timeout=min(RSS_INTERVAL_S, remaining))
         except subprocess.TimeoutExpired:
-            return {"failed": f"timed out after {timeout:.0f} s"}
-        if completed.returncode != 0:
-            return {"failed": f"exit {completed.returncode}: {completed.stderr.strip().splitlines()[-1:]}"}
-        return json.loads(completed.stdout.strip().splitlines()[-1])
-    finally:
-        shutil.rmtree(out, ignore_errors=True)
+            continue
+        return peak, f"exit {status}" if status else None
+
+
+def _sample(
+    case: str, scale: float, workdir: Path, backend: str, timeout: float, group_rows: int, repetition: int
+) -> dict[str, Any]:
+    sample = {"backend": backend, "repetition": repetition, "loadavg_start": os.getloadavg()}
+    with tempfile.TemporaryDirectory(prefix=f"{backend}-", dir=workdir) as directory:
+        root = Path(directory)
+        log_path = root / "worker.log"
+        start = mono_time()
+        with (
+            log_path.open("w") as log,
+            subprocess.Popen(
+                [
+                    sys.executable,
+                    "-m",
+                    "_project.scripts.measure_datagen_organized",
+                    "_worker",
+                    case,
+                    str(scale),
+                    str(root),
+                    backend,
+                    str(group_rows),
+                ],
+                cwd=Path(__file__).resolve().parents[2],
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+                env={
+                    **os.environ,
+                    DATA_ORGANIZATION_ENV: "",
+                    "RAYON_NUM_THREADS": str(THREADS),
+                    "OMP_NUM_THREADS": str(THREADS),
+                },
+            ) as process,
+        ):
+            peak, failure = _observe(process, timeout)
+        sample.update(
+            subprocess_wall_s=elapsed_seconds(start), peak_rss_mib=peak / (1 << 20), loadavg_end=os.getloadavg()
+        )
+        if failure:
+            with log_path.open("rb") as log:
+                log.seek(max(0, log_path.stat().st_size - 2048))
+                sample["failed"] = f"{failure}: {log.read().decode(errors='replace').strip()}"
+        else:
+            try:
+                receipt = json.loads((root / "receipt.json").read_text(encoding="utf-8"))
+                peak = max(receipt.pop("rss_high_water_bytes"), peak)
+                schema = pa.ipc.read_schema(pa.BufferReader(base64.b64decode(receipt.pop("expected_schema"))))
+                sample.update(receipt, peak_rss_mib=peak / (1 << 20))
+                sample.update(
+                    _validate(root, receipt["output"], receipt["expected_rows"], schema, CASES[case][2], group_rows)
+                )
+            except (OSError, ValueError) as exc:
+                sample["failed"] = str(exc)
+        sample["observed_parquet_bytes"] = sum(path.stat().st_size for path in root.rglob("*.parquet"))
+    return sample
+
+
+def _compare(samples: list[dict[str, Any]], runs: int, budget: tuple[float, int] | None) -> dict[str, Any]:
+    if (
+        runs < 3
+        or len(samples) != 2 * runs
+        or any("failed" in sample or not sample.get("parquet_bytes") for sample in samples)
+    ):
+        return {"comparable": False, "reason": "missing or failed samples"}
+    keys = {(s["backend"], s["repetition"]) for s in samples}
+    if keys != {(backend, i) for backend in ("native", "legacy") for i in range(runs)}:
+        return {"comparable": False, "reason": "unpaired samples"}
+    for field in ("rows", "schema", "row_groups", "table_inventory"):
+        if any(s[field] != samples[0][field] for s in samples):
+            return {"comparable": False, "reason": f"mismatched {field}"}
+    summaries = {
+        backend: {
+            "median_wall_s": statistics.median(s["wall_s"] for s in samples if s["backend"] == backend),
+            "max_peak_rss_mib": max(s["peak_rss_mib"] for s in samples if s["backend"] == backend),
+        }
+        for backend in ("native", "legacy")
+    }
+    native, legacy = summaries["native"], summaries["legacy"]
+    return {
+        "comparable": True,
+        "summaries": summaries,
+        "native_beats_legacy": all(native[key] < legacy[key] for key in native),
+        "native_meets_budget": (
+            native["median_wall_s"] <= budget[0] and native["max_peak_rss_mib"] <= budget[1]
+            if budget is not None
+            else None
+        ),
+    }
+
+
+def _cpu_model() -> str:
+    if sys.platform == "linux":
+        for line in Path("/proc/cpuinfo").read_text(encoding="utf-8").splitlines():
+            key, _, value = line.partition(":")
+            if key.strip() == "model name":
+                return value.strip()
+    if sys.platform == "darwin":
+        return subprocess.check_output(["sysctl", "-n", "machdep.cpu.brand_string"], text=True).strip()
+    return platform.processor()
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--case", action="append", choices=sorted(CASES))
-    parser.add_argument("--workdir", required=True)
+    parser.add_argument("--workdir", required=True, type=Path)
     parser.add_argument("--scales", type=float, nargs="+", default=[1.0])
     parser.add_argument("--runs", type=int, default=3)
-    parser.add_argument("--backend", choices=["native", "legacy"], default="native")
     parser.add_argument("--timeout", type=float, default=7200.0)
+    parser.add_argument("--row-group-rows", type=int, default=PARQUET_ROW_GROUP_ROWS)
     args = parser.parse_args()
-    workdir = Path(args.workdir)
-    report: dict = {
+    if args.runs < 3:
+        parser.error("at least three paired runs are required")
+    if not all(math.isfinite(n) and n > 0 for n in [args.timeout, args.row_group_rows, *args.scales]):
+        parser.error("scales, timeout and row-group rows must be finite and positive")
+    workdir = args.workdir.resolve()
+    workdir.mkdir(parents=True, exist_ok=True)
+    report: dict[str, Any] = {
         "host": {
+            "hostname": platform.node(),
             "platform": platform.platform(),
+            "cpu_model": _cpu_model(),
             "cpus": os.cpu_count(),
-            "python": sys.version.split()[0],
-            "loadavg_start": os.getloadavg(),
+            "python": platform.python_version(),
+            "git_head": subprocess.check_output(
+                ["git", "rev-parse", "HEAD"],
+                cwd=Path(__file__).resolve().parents[2],
+                encoding="utf-8",
+            ).strip(),
+            "github": {
+                key: os.environ.get(key)
+                for key in ("GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "GITHUB_JOB", "RUNNER_NAME", "ImageVersion")
+            },
+        },
+        "settings": {
+            "seed": SEED,
+            "threads": THREADS,
+            "compression": "none",
+            "row_group_rows": args.row_group_rows,
+            "organization_memory_cap_override": os.environ.get("BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES"),
+            "rss_accounting": "Maximum of sampled summed process-tree RSS (20 ms) and worker OS high-water marks; "
+            "shared pages may be counted more than once and transient concurrent peaks may be missed.",
         },
         "results": [],
     }
-    started = time.monotonic()
     for case in args.case or sorted(CASES):
         for scale in args.scales:
-            wall_budget, rss_budget = organized_row(case, scale)
-            before = os.getloadavg()
-            runs = [run_child(case, scale, workdir, args.backend, args.timeout) for _ in range(args.runs)]
-            failures = [run["failed"] for run in runs if "failed" in run]
-            result = {
-                "case": case,
-                "backend": args.backend,
-                "sorted_table": CASES[case][1],
-                "scale": scale,
-                "budget_wall_s": wall_budget,
-                "budget_peak_rss_mib": rss_budget,
-                "loadavg_before": before,
-            }
-            if failures:
-                result.update(failed=failures, wall_met=False, rss_met=False)
-            else:
-                wall = statistics.median(run["wall_s"] for run in runs)
-                peak = max(run["peak_rss_mib"] for run in runs)
-                result.update(
-                    runs_wall_s=[round(run["wall_s"], 3) for run in runs],
-                    median_wall_s=round(wall, 3),
-                    max_peak_rss_mib=round(peak, 1),
-                    parquet_bytes=runs[0]["parquet_bytes"],
-                    wall_met=wall <= wall_budget,
-                    rss_met=peak <= rss_budget,
-                )
-            result["loadavg_after"] = os.getloadavg()
-            report["results"].append(result)
-    report["elapsed_s"] = round(time.monotonic() - started, 1)
-    report["ok"] = all(r["wall_met"] and r["rss_met"] for r in report["results"])
+            budget = organized_row(case, scale) if scale in DEFAULT_PLAIN_ROWS else None
+            samples = [
+                _sample(case, scale, workdir, backend, args.timeout, args.row_group_rows, repetition)
+                for repetition in range(args.runs)
+                for backend in (("legacy", "native") if repetition % 2 == 0 else ("native", "legacy"))
+            ]
+            comparison = _compare(samples, args.runs, budget)
+            report["results"].append(
+                {
+                    "case": case,
+                    "scale": scale,
+                    "sorted_table": CASES[case][1],
+                    "sort": CASES[case][2],
+                    "native_budget": budget,
+                    "samples": samples,
+                    **comparison,
+                }
+            )
+    report["ok"] = all(
+        r["comparable"] and (r["native_budget"] is None or (r["native_beats_legacy"] and r["native_meets_budget"]))
+        for r in report["results"]
+    )
     print(json.dumps(report, indent=2))
     return 0 if report["ok"] else 1
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    if sys.argv[1:2] == ["_worker"]:
+        _, _, case, scale, root, backend, group_rows = sys.argv
+        _measure(case, float(scale), Path(root), backend, int(group_rows))
+    else:
+        sys.exit(main())
