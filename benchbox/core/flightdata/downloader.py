@@ -210,6 +210,8 @@ def fetch_bts_zip(url: str, deadline: float | None = None) -> bytes:
 def _log_bts_timing(url: str, phase: str, start: float) -> None:
     if os.environ.get("BENCHBOX_BTS_TIMING") == "1":
         stream = sys.__stderr__ or sys.stderr
+        if stream is None:
+            return
         with contextlib.suppress(OSError, ValueError):
             stream.write(f"BTS {phase} {elapsed_seconds(start):.3f}s {url}\n")
             stream.flush()
