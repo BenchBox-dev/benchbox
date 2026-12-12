@@ -13,7 +13,7 @@ PLACEHOLDER_TYPES = {
 TPCDI_PROFILE = TPCDIPlatformProfile(
     platform="clickhouse-local",
     dialect="clickhouse",
-    admitted=False,
+    admitted=True,
     strategies={
         "ingest": "chdb_csv",
         "xml": XML_CLIENT,

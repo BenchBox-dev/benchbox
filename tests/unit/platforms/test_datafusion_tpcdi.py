@@ -17,7 +17,7 @@ from benchbox.core.tpcdi.hooks import TPCDIRuntime
 from benchbox.core.tpcdi.phases import run_initialization
 from benchbox.core.tpcdi.platform_profile import profile_for
 from benchbox.core.tpcdi.schema import TPCDISchemaManager
-from benchbox.platforms.datafusion import DataFusionAdapter, DataFusionConnectionCompat
+from benchbox.platforms.datafusion import PLAIN_STRING_TYPES_SETTING, DataFusionAdapter, DataFusionConnectionCompat
 from benchbox.sql_compat.rules.query_adapter.datafusion_tpcdi_rewrites import TPCDI_PROFILE
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcdi]
@@ -26,20 +26,11 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcdi]
 @pytest.fixture
 def warehouse():
     datafusion = pytest.importorskip("datafusion")
-    context = datafusion.SessionContext(datafusion.SessionConfig().with_target_partitions(1))
-    connection = DataFusionConnectionCompat(context)
+    config = datafusion.SessionConfig().with_target_partitions(1).set(PLAIN_STRING_TYPES_SETTING, "false")
+    connection = DataFusionConnectionCompat(datafusion.SessionContext(config))
     runtime = TPCDIRuntime(TPCDI_PROFILE, DataFusionAdapter().tpcdi_hooks(), visibility_active=True)
-    runtime.hooks.prepare_session(connection)
     TPCDISchemaManager().create_schema(connection, runtime.dialect)
     return connection, runtime
-
-
-def test_initialization_creates_the_warehouse_with_plain_string_columns():
-    datafusion = pytest.importorskip("datafusion")
-    connection = DataFusionConnectionCompat(datafusion.SessionContext())
-    runtime = TPCDIRuntime(TPCDI_PROFILE, DataFusionAdapter().tpcdi_hooks())
-    run_initialization(connection, runtime=runtime)
-    assert str(connection.table("statustype").schema().field("st_name").type) == "string"
 
 
 def test_incremental_trade_reader_preserves_cdc_and_typed_nullable_fields(warehouse, tmp_path):

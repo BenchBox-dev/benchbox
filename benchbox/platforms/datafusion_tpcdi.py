@@ -83,17 +83,11 @@ def _bound_ctas(
     return DataFusionCursorCompat(connection.empty_table().limit(0))
 
 
-PLAIN_STRING_TYPES = "SET datafusion.sql_parser.map_string_types_to_utf8view = false"
-
-
 class DataFusionTPCDIHooks(TPCDIHooks):
     platform = "datafusion"
 
     def __init__(self) -> None:
         self._visibility_lock = Lock()
-
-    def prepare_session(self, connection: DataFusionConnectionCompat) -> None:
-        connection.sql(PLAIN_STRING_TYPES).collect()
 
     def visibility_session(self, connection: DataFusionConnectionCompat) -> _VisibilitySession:
         return _VisibilitySession(connection)

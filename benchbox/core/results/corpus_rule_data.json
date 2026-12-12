@@ -324,8 +324,11 @@
   "tpcdi_audit": {
     "approved_modifications": [
       "aggregate_correlated_scalar_subqueries",
+      "alias_qualified_projections",
+      "cast_message_data_to_bigint",
       "decorrelate_aggregate_scalar_subqueries",
-      "flag_comparisons_to_boolean"
+      "flag_comparisons_to_boolean",
+      "lowercase_identifiers"
     ],
     "roles_by_mode": {
       "dataframe": "duckdb-export",
@@ -954,6 +957,12 @@
     ],
     "sql_sha256": "7ddf0e04e38138a70a391be38cbb585b10374f837d56ba7481b30153e18f71d9",
     "strategies": {
+      "clickhouse-local": {
+        "apply": "shadow_swap",
+        "boolean": "boolean",
+        "ingest": "chdb_csv",
+        "xml": "client_python"
+      },
       "datafusion": {
         "apply": "shadow_swap",
         "boolean": "boolean",

@@ -167,7 +167,8 @@ def test_audit_modifications_are_a_registry_and_duckdb_uses_none():
     assert {"flag_comparisons_to_boolean", "aggregate_correlated_scalar_subqueries", "lowercase_identifiers"} <= set(
         AUDIT_MODIFICATIONS
     )
-    assert "lowercase_identifiers" not in APPROVED_AUDIT_MODIFICATIONS
+    assert "type_union_null_batch_column" in AUDIT_MODIFICATIONS
+    assert "type_union_null_batch_column" not in APPROVED_AUDIT_MODIFICATIONS
     assert set(profile_for("datafusion").appendix_modifications) <= set(APPROVED_AUDIT_MODIFICATIONS)
     assert load_appendix_sql("audit", "duckdb").modifications == ()
 
