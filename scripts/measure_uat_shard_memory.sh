@@ -78,7 +78,8 @@ events_pid=$!
 ) > "$logs/memory.txt" &
 sample_pid=$!
 trap 'kill "$sample_pid" "$events_pid" 2>/dev/null || true; wait || true' EXIT
-make uat-sweep CONFIG="$config" PLATFORMS="$platforms"
+sweep_status=0
+make uat-sweep CONFIG="$config" PLATFORMS="$platforms" || sweep_status=$?
 for _ in {1..5}; do
     grep -Eq ' destroy([[:space:]]|$)' "$logs/events.txt" && break
     sleep 1
@@ -86,4 +87,7 @@ done
 results=("$BENCHBOX_OUTPUT_DIR"/results/joinorder_sf1_"$engine"_*.json)
 [[ ${#results[@]} == 1 ]]
 sha256sum "${results[0]}" | cut -d ' ' -f 1 > "$logs/joinorder.sha256"
-uv run --no-sync -- python -m scripts.verify_uat_shard_memory "$BENCHBOX_OUTPUT_DIR" "$engine"
+verify_status=0
+uv run --no-sync -- python -m scripts.verify_uat_shard_memory "$BENCHBOX_OUTPUT_DIR" "$engine" || verify_status=$?
+if (( sweep_status != 0 )); then exit "$sweep_status"; fi
+exit "$verify_status"

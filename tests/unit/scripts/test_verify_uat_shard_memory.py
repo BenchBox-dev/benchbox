@@ -13,10 +13,10 @@ from tests.uat.phases.enumerate import Cell
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 
-def _write_summary(run):
+def _write_summary(run, verdict="green"):
     digest = hashlib.sha256((run / "cells.jsonl").read_bytes()).hexdigest()
     (run / "uat_gate_summary.json").write_text(
-        json.dumps({"verdict": "green", "aborted": False, "artifact_digests": {"cells_jsonl": digest}})
+        json.dumps({"verdict": verdict, "aborted": False, "artifact_digests": {"cells_jsonl": digest}})
     )
 
 
@@ -33,6 +33,8 @@ def evidence(tmp_path):
             {
                 "benchmark": {"id": "joinorder", "scale_factor": 1.0},
                 "platform": {"name": "Apache Doris"},
+                "summary": {"queries": {"failed": 0}},
+                "queries": [],
                 "execution": {"timestamp": "1970-01-01T00:00:03"},
                 "run": {"id": "1234", "timestamp": "1970-01-01T00:00:19"},
             }
@@ -47,6 +49,7 @@ def evidence(tmp_path):
                 "scale": 1,
                 "attempt": 1,
                 "status": "passed",
+                "failed_queries": [],
                 "result_path": result.name,
                 "source_commit_sha": "checkout",
             }
@@ -85,7 +88,7 @@ def test_measurement_requires_a_sampled_uninterrupted_server(evidence, actions, 
         with pytest.raises(ValueError, match=error):
             verify(evidence, "doris")
     else:
-        assert verify(evidence, "doris") == ("checkout", "123", "1", "boot", "sha256:image")
+        assert not verify(evidence, "doris").refused
 
 
 @pytest.fixture
@@ -112,30 +115,72 @@ def release_matrix(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize(
     "change",
-    ["none", "missing", "failed", "reordered", "digest", "early-stop", "checkout", "run", "attempt", "VM", "image"],
+    [
+        "none",
+        "missing",
+        "failed",
+        "reordered",
+        "digest",
+        "early-stop",
+        "checkout",
+        "run",
+        "attempt",
+        "VM",
+        "image",
+        "same-container",
+        "same-result",
+        "overlap",
+        "refusal",
+        "unrelated-error",
+        "incomplete-refusal",
+    ],
 )
 def test_shared_ledger_must_match_the_complete_release_plan(evidence, release_matrix, change):
     shared = evidence.with_name("shared")
     shutil.copytree(evidence, shared)
     logs = shared / "logs"
-    signal = 15 if change == "early-stop" else 20
-    (logs / "events.txt").write_text(
-        f"1000000000 actor start\n{signal}000000000 actor kill\n21000000000 actor stop\n"
-        "22000000000 actor die\n23000000000 actor destroy\n"
-    )
-    (logs / "memory.txt").write_text(
-        "epoch container image pid host_available_kib limit_bytes current_bytes peak_bytes oom_kill\n"
-        + "".join(f"{t} actor sha256:image 123 9000000 6442450944 1024 2048 0\n" for t in (2, 10, 19, 21))
-    )
-    for filename in ("events.txt", "memory.txt"):
-        shutil.copyfile(logs / filename, evidence / "logs" / filename)
+    shift = 0 if change == "overlap" else 30
+    for directory, offset, actor in (
+        (evidence, 0, "fresh"),
+        (shared, shift, "fresh" if change == "same-container" else "shared"),
+    ):
+        trace = directory / "logs"
+        signal = 15 if directory == shared and change == "early-stop" else 20
+        events = [(1, "start"), (signal, "kill"), (21, "stop"), (22, "die"), (23, "destroy")]
+        (trace / "events.txt").write_text("".join(f"{(offset + t) * 10**9} {actor} {action}\n" for t, action in events))
+        (trace / "memory.txt").write_text(
+            "epoch container image pid host_available_kib limit_bytes current_bytes peak_bytes oom_kill\n"
+            + "".join(
+                f"{offset + t} {actor} sha256:image 123 9000000 6442450944 1024 2048 0\n" for t in (2, 10, 19, 21)
+            )
+        )
     ledger = logs / "uat_test/cells.jsonl"
     template = json.loads(ledger.read_bytes())
     cells = [
         template | {"platform": cell.platform, "benchmark": cell.benchmark, "scale": cell.scale}
         for cell in [Cell("doris", "tpch", 0.01), Cell("doris", "joinorder", 1.0), Cell("singlestore", "tpch", 0.01)]
     ]
-    if change == "missing":
+    run_id = "1234" if change == "same-result" else "5678"
+    result_path = shared / "results" / f"cell_{run_id}.json"
+    result = json.loads((evidence / "results/cell_1234.json").read_bytes())
+    result["execution"]["timestamp"] = f"1970-01-01T00:00:{shift + 3:02}"
+    result["run"] = {"id": run_id, "timestamp": f"1970-01-01T00:00:{shift + 19:02}"}
+    joinorder = cells[1]
+    joinorder["result_path"] = result_path.name
+    red = change in {"refusal", "unrelated-error", "incomplete-refusal"}
+    if red:
+        error = "unrelated" if change == "unrelated-error" else "[MEM_LIMIT_EXCEEDED] Cannot alloc:512.00 MB"
+        joinorder.update(
+            status="failed",
+            failure_signature="query_failure",
+            exit_code=1,
+            timed_out=False,
+            failed_queries=[{"query_id": "6f", "error": error}],
+        )
+        result.update(queries=[{"id": "6f", "status": "FAILED"}], summary={"queries": {"failed": 1}})
+    result_path.write_text(json.dumps(result))
+    (logs / "joinorder.sha256").write_text(hashlib.sha256(result_path.read_bytes()).hexdigest())
+    if change in {"missing", "incomplete-refusal"}:
         cells.pop()
     elif change == "failed":
         cells[-1]["status"] = "failed"
@@ -143,7 +188,7 @@ def test_shared_ledger_must_match_the_complete_release_plan(evidence, release_ma
         cells[-2], cells[-1] = cells[-1], cells[-2]
     ledger.write_text("\n".join(json.dumps(row) for row in cells))
     ledger.with_suffix(".jsonl.finalized").write_text(json.dumps({"row_count": len(cells)}))
-    _write_summary(ledger.parent)
+    _write_summary(ledger.parent, "red" if red else "green")
     if change == "digest":
         with ledger.open("ab") as stream:
             stream.write(b"\n")
@@ -159,12 +204,14 @@ def test_shared_ledger_must_match_the_complete_release_plan(evidence, release_ma
     elif change == "image":
         memory = logs / "memory.txt"
         memory.write_bytes(memory.read_bytes().replace(b"sha256:image", b"sha256:other"))
-    if change == "none":
-        assert verify(shared, "doris") == ("checkout", "123", "1", "boot", "sha256:image")
+    if change in {"none", "refusal"}:
+        assert verify(shared, "doris").refused == red
     else:
         errors = {
             "digest": "ledger digest",
             "early-stop": "overlapped container teardown",
+            "unrelated-error": "inconclusive",
+            **dict.fromkeys(("same-container", "same-result", "overlap"), "separate, sequential servers"),
             **dict.fromkeys((*fields, "image"), "same checkout, workflow attempt, VM and image"),
         }
         with pytest.raises(ValueError, match=errors.get(change, "every planned shard cell")):

@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sys
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -42,10 +43,17 @@ def _shared_plan(engine: str) -> list[Cell]:
     return [cell for group in _reorder_for_topology(pairs).values() for cell in sorted(group, key=lambda c: c.scale)]
 
 
-def verify(root: Path, engine: str) -> tuple[str, str, str, str, str]:
-    if root.name not in {"fresh", "shared"}:
-        raise ValueError("expected evidence in a fresh or shared directory")
-    logs = root / "logs"
+@dataclass(frozen=True)
+class Arm:
+    identity: tuple[str, str, str, str, str]
+    container: str
+    result_id: str
+    start: int
+    destroy: int
+    refused: bool
+
+
+def _lifetime(logs: Path) -> tuple[str, list[int], int]:
     events = [line.split() for line in (logs / "events.txt").read_text(encoding="utf-8").splitlines()]
     actions = [row[2] for row in events]
     stopped = (
@@ -55,29 +63,61 @@ def verify(root: Path, engine: str) -> tuple[str, str, str, str, str]:
     )
     if not stopped or len({row[1] for row in events}) != 1:
         raise ValueError("expected one uninterrupted container lifetime ending in Docker stop and teardown")
-    timestamps = [int(row[0]) / 1e9 for row in events]
+    timestamps = [int(row[0]) for row in events]
     if timestamps != sorted(timestamps):
         raise ValueError("invalid container event times")
-    start, die = timestamps[0], timestamps[actions.index("die")]
+    return events[0][1], timestamps, timestamps[actions.index("die")]
 
-    (ledger,) = logs.glob("uat_*/cells.jsonl")
+
+def _ledger(root: Path, engine: str) -> tuple[list[dict], dict]:
+    (ledger,) = (root / "logs").glob("uat_*/cells.jsonl")
     ledger_bytes = ledger.read_bytes()
     cells = [json.loads(line) for line in ledger_bytes.splitlines()]
     (joinorder,) = (c for c in cells if (c["platform"], c["benchmark"], c["scale"]) == (engine, "joinorder", 1))
-    if joinorder["status"] != "passed" or joinorder["attempt"] != 1 or (root.name == "fresh" and len(cells) != 1):
-        raise ValueError("expected a first-attempt JoinOrder pass, alone in the fresh arm")
+    if joinorder["attempt"] != 1 or (root.name == "fresh" and len(cells) != 1):
+        raise ValueError("expected first-attempt JoinOrder, alone in the fresh arm")
     finalized = json.loads(ledger.with_suffix(".jsonl.finalized").read_text(encoding="utf-8"))
     summary = json.loads(ledger.with_name("uat_gate_summary.json").read_text(encoding="utf-8"))
     if hashlib.sha256(ledger_bytes).hexdigest() != summary["artifact_digests"]["cells_jsonl"]:
         raise ValueError("ledger digest does not match the sweep summary")
-    if finalized["row_count"] != len(cells) or summary["verdict"] != "green" or summary["aborted"]:
-        raise ValueError("expected a finalized green sweep")
+    verdict = "green" if joinorder["status"] == "passed" else "red"
+    if finalized["row_count"] != len(cells) or summary["verdict"] != verdict or summary["aborted"]:
+        raise ValueError("expected a finalized, unaborted sweep with a matching verdict")
     if root.name == "shared":
-        actual = [Cell(c["platform"], c["benchmark"], c["scale"]) for c in cells if c["status"] == "passed"]
-        if len(actual) != len(cells) or actual != _shared_plan(engine):
-            raise ValueError("shared ledger must pass every planned shard cell in release order")
+        actual = [Cell(c["platform"], c["benchmark"], c["scale"]) for c in cells]
+        if actual != _shared_plan(engine) or any(c["status"] != "passed" for c in cells if c is not joinorder):
+            raise ValueError("expected every planned shard cell in release order, with no other failures")
         if not any(c["platform"] == engine for c in cells[: cells.index(joinorder)]):
             raise ValueError("no preceding cell on the shared server")
+    return cells, joinorder
+
+
+def _refused(joinorder: dict, result: dict) -> bool:
+    failures = joinorder["failed_queries"]
+    if joinorder["status"] == "passed" and not failures and result["summary"]["queries"]["failed"] == 0:
+        return False
+    failed_ids = {q["id"] for q in result["queries"] if q["status"] == "FAILED"}
+    if (
+        joinorder["platform"] == "doris"
+        and joinorder["status"] == "failed"
+        and joinorder["failure_signature"] == "query_failure"
+        and not joinorder["timed_out"]
+        and joinorder["exit_code"] == 1
+        and result["summary"]["queries"]["failed"] > 0
+        and failures
+        and failed_ids == {q["query_id"] for q in failures}
+        and all("[MEM_LIMIT_EXCEEDED]" in q["error"] and "Cannot alloc:" in q["error"] for q in failures)
+    ):
+        return True
+    raise ValueError("inconclusive: JoinOrder neither passed nor demonstrated a Doris allocation refusal")
+
+
+def verify(root: Path, engine: str) -> Arm:
+    if root.name not in {"fresh", "shared"}:
+        raise ValueError("expected evidence in a fresh or shared directory")
+    logs = root / "logs"
+    container, timestamps, die = _lifetime(logs)
+    cells, joinorder = _ledger(root, engine)
     result_path = root / "results" / Path(joinorder["result_path"]).name
     result_bytes = result_path.read_bytes()
     if hashlib.sha256(result_bytes).hexdigest() != (logs / "joinorder.sha256").read_text(encoding="utf-8").strip():
@@ -93,18 +133,23 @@ def verify(root: Path, engine: str) -> tuple[str, str, str, str, str]:
     begin = _result_time(result["execution"]["timestamp"])
     end = _result_time(result["run"]["timestamp"])
 
-    if end >= timestamps[1]:
+    if end >= timestamps[1] / 1e9:
         raise ValueError("JoinOrder overlapped container teardown")
 
-    observed_image = _sampled_image(logs, events[0][1][:12], start, die, begin, end)
+    observed_image = _sampled_image(logs, container[:12], timestamps[0] / 1e9, die / 1e9, begin, end)
     with (logs / "runner.txt").open(encoding="utf-8") as runner:
         checkout, run_id, attempt, boot_id = runner.readline().split()
     if any(c["source_commit_sha"] != checkout for c in cells):
         raise ValueError("ledger checkout does not match the runner")
     identity = checkout, run_id, attempt, boot_id, observed_image
-    if root.name == "shared" and identity != verify(root.with_name("fresh"), engine):
-        raise ValueError("fresh and shared must use the same checkout, workflow attempt, VM and image")
-    return identity
+    arm = Arm(identity, container, result["run"]["id"], timestamps[0], timestamps[-1], _refused(joinorder, result))
+    if root.name == "shared":
+        fresh = verify(root.with_name("fresh"), engine)
+        if arm.identity != fresh.identity:
+            raise ValueError("fresh and shared must use the same checkout, workflow attempt, VM and image")
+        if fresh.container == arm.container or fresh.result_id == arm.result_id or fresh.destroy >= arm.start:
+            raise ValueError("expected distinct runs on separate, sequential servers")
+    return arm
 
 
 def _sampled_image(logs: Path, container_id: str, start: float, die: float, begin: float, end: float) -> str:
@@ -140,4 +185,5 @@ if __name__ == "__main__":
         path, platforms = release_shard(sys.argv[2])
         print(path, ",".join(platforms))
         sys.exit(0)
-    verify(Path(sys.argv[1]), sys.argv[2])
+    if verify(Path(sys.argv[1]), sys.argv[2]).refused:
+        sys.exit("Verified Doris JoinOrder allocation refusal; benchmark failed")
