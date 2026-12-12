@@ -1,0 +1,94 @@
+{
+  "native_version": "0.4.2",
+  "datavault": [
+    {
+      "query_id": 11,
+      "seed": null,
+      "stream_id": 0,
+      "scale_factor": 10.0,
+      "params": {
+        "nation": "GERMANY",
+        "fraction": 1e-05
+      },
+      "sha256": "1504e3b8920ce8511f975fd81c345c38d8b4db4766013b53a5eb7d495629db2b",
+      "default_sha256": "142c5bbe47fb83b8d61341abd37e75dc43cbc39b9bf74bed699863210de6180c"
+    },
+    {
+      "query_id": 22,
+      "seed": null,
+      "stream_id": 2,
+      "scale_factor": 1.0,
+      "params": {
+        "country_codes": [
+          "14",
+          "31",
+          "27",
+          "10",
+          "17",
+          "21",
+          "11"
+        ]
+      },
+      "sha256": "6d06904b89346779f785e89dee2ea8a53ea62e3e78e094d4978257dea804bb9a",
+      "default_sha256": "38362bd5ceb54d545a2bc75f12f8ca846f51251cb9288201cbdaddc4758a84e3"
+    },
+    {
+      "query_id": 16,
+      "seed": 42,
+      "stream_id": 3,
+      "scale_factor": 1.0,
+      "params": {
+        "brand": "Brand#22",
+        "type_prefix": "SMALL PLATED",
+        "sizes": [
+          1,
+          40,
+          46,
+          27,
+          45,
+          9,
+          38,
+          13
+        ]
+      },
+      "sha256": "4b318ca5fc0152b385178b65a939fd866d799d6719ddcc8845af50652e0a48d8",
+      "default_sha256": "2a78e9acc95fe1e6f718c1fde6a079058167749529d376fb370e4e566026a0ef"
+    }
+  ],
+  "tpcds_obt": [
+    {
+      "query_id": 3,
+      "seed": 42,
+      "stream_id": 1,
+      "scale_factor": 1.0,
+      "params": {
+        "MANUFACT.01": "344",
+        "MONTH.01": "11",
+        "AGGC.01": "ss_sales_price"
+      },
+      "overrides": {
+        "MONTH": 12
+      },
+      "sha256": {
+        "3": "893a917784e58d0c421d3b268014a44d8644880ca5df3ba8c77415fbc5f852c6"
+      }
+    },
+    {
+      "query_id": 14,
+      "seed": 42,
+      "stream_id": 1,
+      "scale_factor": 1.0,
+      "params": {
+        "DAY.01": "26",
+        "YEAR.01": "2000"
+      },
+      "overrides": {
+        "YEAR.1": 1999
+      },
+      "sha256": {
+        "14a": "d9fa813c13f243aed5b1fbcdd9bb34c796d8d8d4931b6ddf8501268b3e69fd08",
+        "14b": "3abf0badc416f18a982a7a83f2ce96e3e7cecae4ba605faa87a48bff428b746c"
+      }
+    }
+  ]
+}
