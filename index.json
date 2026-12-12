@@ -19496,7 +19496,7 @@
         }
       },
       "integration_branch": "feat/tpcdi-platforms-1",
-      "integration_head": "25a7a0dd25e3007a420c35f75a7c652a5cc751b5",
+      "integration_head": "3c1e20ee20f08d8def4f14dd94fd69c9b0369dd6",
       "integration_log": [
         {
           "at": "2026-12-05T19:29:26Z",
@@ -21545,6 +21545,22 @@
             "tpcdi-20-platform-clickhouse-local-20261120"
           ],
           "seq": 14
+        },
+        {
+          "at": "2026-12-12T06:12:02Z",
+          "changed_files": [
+            "benchbox/_vendor/benchbox_sqlglot-30.40.0.2-py3-none-any.whl.zip",
+            "benchbox/_vendor/benchbox_sqlglot-30.40.0.3-py3-none-any.whl.zip",
+            "benchbox/_vendor/sqlglot.json",
+            "changelog.d/sqlglot-fork-30-40-0-3.json",
+            "scripts/sqlglot_runtime_baseline.json"
+          ],
+          "head": "3c1e20ee20f08d8def4f14dd94fd69c9b0369dd6",
+          "kind": "develop-merge",
+          "merged_parent": "94831e67bff9bfb0eac28aef8a560b41507b2e36",
+          "op_id": "e0d18958c1fd4f25ac9d5243d26c731f",
+          "previous_head": "25a7a0dd25e3007a420c35f75a7c652a5cc751b5",
+          "seq": 15
         }
       ],
       "integration_worktree": "/Users/joe/Developer/worktrees/BenchBox.wt-tpcdi-platforms-1",
