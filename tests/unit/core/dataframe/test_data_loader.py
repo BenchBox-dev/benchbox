@@ -1591,27 +1591,42 @@ class TestDataFrameDataLoaderWithWriteConfig:
         result = loader._get_table_write_config(config, "table", None)
         assert result is config
 
-    def test_applied_write_layout_set_on_cache_hit_with_nondefault_config(self):
-        with tempfile.TemporaryDirectory() as tmpdir:
-            tmpdir = Path(tmpdir)
-            loader = DataFrameDataLoader(cache_dir=tmpdir / "cache")
-            benchmark = MagicMock()
-            benchmark.name = "tpch"
-            benchmark.tables = {"customer": Path(tmpdir / "customer.tbl")}
-            (tmpdir / "customer.tbl").touch()
+    def test_applied_write_layout_with_nondefault_config(self, tmp_path):
+        pq = pytest.importorskip("pyarrow.parquet")
+        loader = DataFrameDataLoader(cache_dir=tmp_path / "cache")
+        benchmark = MagicMock()
+        benchmark.name = "tpch"
+        source = tmp_path / "items.csv"
+        source.write_text("8\n3\n", encoding="utf-8")
+        benchmark.tables = {"items": source}
+        write_config = DataFrameWriteConfiguration(compression="snappy", row_group_size=1)
 
-            write_config = DataFrameWriteConfiguration(compression="snappy", row_group_size=250_000)
-            with (
-                patch.object(loader.cache, "has_cached_data", return_value=True),
-                patch.object(
-                    loader.cache,
-                    "get_cached_files",
-                    return_value={"customer": tmpdir / "customer.parquet"},
-                ),
-            ):
-                loader.prepare_benchmark_data(benchmark, scale_factor=1.0, write_config=write_config)
+        paths = loader.prepare_benchmark_data(benchmark, scale_factor=1.0, write_config=write_config)
 
-            assert loader.applied_write_layout is write_config
+        metadata = pq.ParquetFile(paths["items"]).metadata
+        assert [metadata.row_group(i).column(0).compression for i in range(metadata.num_row_groups)] == [
+            "SNAPPY",
+            "SNAPPY",
+        ]
+        assert loader.applied_write_layout == write_config
+
+    def test_unapplied_sort_not_reported_on_conversion_or_hit(self, tmp_path):
+        pq = pytest.importorskip("pyarrow.parquet")
+        loader = DataFrameDataLoader(cache_dir=tmp_path / "cache")
+        benchmark = MagicMock()
+        benchmark.name = "tpch"
+        benchmark.get_schema.return_value = {"items": {"columns": [{"name": "id", "type": "INTEGER"}]}}
+        source = tmp_path / "items.csv"
+        source.write_text("8\n3\n", encoding="utf-8")
+        benchmark.tables = {"items": source}
+        write_config = DataFrameWriteConfiguration(sort_by=[SortColumn("missing")])
+
+        paths = loader.prepare_benchmark_data(benchmark, 1.0, write_config=write_config)
+
+        assert pq.read_table(paths["items"])["id"].to_pylist() == [8, 3]
+        assert loader.applied_write_layout is None
+        assert loader.prepare_benchmark_data(benchmark, 1.0, write_config=write_config) == paths
+        assert loader.applied_write_layout is None
 
     def test_applied_write_layout_none_when_source_returned_verbatim(self):
         with tempfile.TemporaryDirectory() as tmpdir:

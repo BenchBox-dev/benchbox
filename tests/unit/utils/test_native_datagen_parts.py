@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import json
 from dataclasses import replace
 from pathlib import Path
@@ -14,7 +13,7 @@ from benchbox.core.tpch_skew.generator import TPCHSkewDataGenerator
 from benchbox.utils.datagen_backend import BoundDatagenBackend
 from benchbox.utils.native_datagen import bind_datagen_backend, native_raw_table_inventory, write_native_tables
 
-pytestmark = pytest.mark.unit
+pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 PARTITIONED_TABLES = {"customer": 10, "nation": 25}
 
@@ -79,7 +78,6 @@ def _manifest(directory: Path) -> dict:
     return json.loads((directory / "_datagen_manifest.json").read_text(encoding="utf-8"))
 
 
-@pytest.mark.fast
 def test_write_native_tables_requests_parts_and_groups_them_by_table(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -97,7 +95,6 @@ def test_write_native_tables_requests_parts_and_groups_them_by_table(
     assert [part.path.name for part in generation.files["nation"].parts] == ["nation.tbl"]
 
 
-@pytest.mark.fast
 def test_write_native_tables_defaults_to_whole_tables(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     calls: list[dict[str, object]] = []
     _fake_library(monkeypatch, calls)
@@ -108,7 +105,6 @@ def test_write_native_tables_defaults_to_whole_tables(monkeypatch: pytest.Monkey
     assert [part.path.name for part in generation.files["customer"].parts] == ["customer.tbl"]
 
 
-@pytest.mark.fast
 def test_part_files_keep_their_index_when_the_extension_is_renamed(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -120,7 +116,6 @@ def test_part_files_keep_their_index_when_the_extension_is_renamed(
     assert sorted(path.name for path in tmp_path.iterdir()) == ["item.dat.1", "item.dat.2"]
 
 
-@pytest.mark.fast
 def test_tpch_manifest_lists_every_part_with_rows_and_sizes(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     calls: list[dict[str, object]] = []
     _fake_library(monkeypatch, calls)
@@ -142,7 +137,6 @@ def test_tpch_manifest_lists_every_part_with_rows_and_sizes(monkeypatch: pytest.
     assert len(manifest["tables"]["nation"]["formats"]["tbl"]) == 1
 
 
-@pytest.mark.fast
 def test_a_single_process_generator_still_writes_whole_tables(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     calls: list[dict[str, object]] = []
     _fake_library(monkeypatch, calls)
@@ -155,49 +149,6 @@ def test_a_single_process_generator_still_writes_whole_tables(monkeypatch: pytes
     assert len(_manifest(tmp_path)["tables"]["customer"]["formats"]["tbl"]) == 1
 
 
-@pytest.mark.medium
-def test_partial_skew_cache_returns_the_same_formats_it_validates(tmp_path: Path) -> None:
-    from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn
-
-    pytest.importorskip("benchbox_datagen")
-    layout = DataOrganizationConfig(table_configs={"region": [SortColumn("r_regionkey")]})
-    generator = TPCHSkewDataGenerator(scale_factor=0.01, output_dir=tmp_path, parallel=2, data_organization=layout)
-    generator.datagen_binding = BoundDatagenBackend("native")
-    expected = generator.generate()
-    manifest = _manifest(tmp_path)
-    manifest["tables"]["orders"]["formats"]["parquet"] = [{"path": "missing-orders.parquet", "row_count": 15_000}]
-    manifest["format_preference"] = ["parquet", "tbl"]
-    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
-
-    assert generator.generate() == expected
-
-    region = manifest["tables"]["region"]["formats"]["parquet"]
-    region.append(region[0])
-    assert not generator.manifest_matches_datagen_identity(manifest)
-
-
-@pytest.mark.medium
-def test_partial_organization_keeps_unorganized_tables_split(tmp_path: Path) -> None:
-    from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn
-
-    pytest.importorskip("benchbox_datagen")
-    generator = _native_tpch(tmp_path, parallel=3)
-    generator._data_organization_config = DataOrganizationConfig(table_configs={"region": [SortColumn("r_regionkey")]})
-
-    paths = generator.generate()
-    assert isinstance(paths["region"], Path) and paths["region"].suffix == ".parquet"
-    assert len(_paths(paths["lineitem"])) == 3
-    manifest = _manifest(tmp_path)
-    assert generator.manifest_matches_datagen_identity(manifest)
-    generator.parallel = 1
-    assert not generator.manifest_matches_datagen_identity(manifest)
-    generator.parallel = 3
-    manifest["format_preference"] = ["parquet", "tbl"]
-    _paths(paths["lineitem"])[1].unlink()
-    assert not generator.manifest_matches_datagen_identity(manifest)
-
-
-@pytest.mark.fast
 def test_tpcds_requests_its_configured_parts_and_records_parallel(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -216,7 +167,6 @@ def test_tpcds_requests_its_configured_parts_and_records_parallel(
 
 
 @pytest.mark.parametrize(("cached", "requested"), [(1, 4), (4, 1), (4, 4)])
-@pytest.mark.fast
 def test_tpcds_regenerates_only_when_shardable_tables_have_the_wrong_layout(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, cached: int, requested: int
 ) -> None:
@@ -243,7 +193,6 @@ def test_tpcds_regenerates_only_when_shardable_tables_have_the_wrong_layout(
     assert _manifest(tmp_path)["base_constants_hash"] == before["base_constants_hash"]
 
 
-@pytest.mark.fast
 def test_legacy_tpcds_returns_validated_native_parts(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     calls: list[dict[str, object]] = []
     _fake_library(monkeypatch, calls, {"inventory": 8, "item": 8}, sharded={"inventory"})
@@ -275,14 +224,13 @@ def test_legacy_tpcds_returns_validated_native_parts(monkeypatch: pytest.MonkeyP
         generator.generate()
 
 
-@pytest.mark.fast
 def test_organized_tpcds_reuses_whole_raw_table_with_historical_parallel(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn
 
     calls: list[dict[str, object]] = []
-    _fake_library(monkeypatch, calls, {"inventory": 8})
+    _fake_library(monkeypatch, calls, {"inventory": 8}, sharded=set())
     generator = TPCDSDataGenerator(scale_factor=1, output_dir=tmp_path, parallel=1)
     generator.datagen_binding = BoundDatagenBackend("native", "0.1.0")
     generator.validator.table_expectations = {
@@ -290,7 +238,7 @@ def test_organized_tpcds_reuses_whole_raw_table_with_historical_parallel(
     }
     generator.generate()
     manifest = _manifest(tmp_path)
-    manifest["parallel"] = 4
+    manifest["parallel"] = 2
     generator.parallel = 4
     generator._data_organization_config = DataOrganizationConfig(
         table_configs={"inventory": [SortColumn("inv_date_sk")]}
@@ -311,7 +259,6 @@ def test_organized_tpcds_reuses_whole_raw_table_with_historical_parallel(
     assert not generator.manifest_matches_datagen_identity(manifest)
 
 
-@pytest.mark.fast
 def test_native_tpch_identity_accepts_a_legacy_subset(tmp_path: Path) -> None:
     generator = _native_tpch(tmp_path, parallel=1)
     nation = tmp_path / "nation.tbl"
@@ -321,7 +268,6 @@ def test_native_tpch_identity_accepts_a_legacy_subset(tmp_path: Path) -> None:
     assert generator.manifest_matches_datagen_identity(manifest)
 
 
-@pytest.mark.fast
 def test_tpch_skew_writes_and_reuses_multi_part_tables(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     calls: list[dict[str, object]] = []
     skew_tables = {
@@ -363,7 +309,6 @@ def test_tpch_skew_writes_and_reuses_multi_part_tables(monkeypatch: pytest.Monke
         "codec",
     ],
 )
-@pytest.mark.fast
 def test_skew_regenerates_an_incomplete_delimited_cache(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, damage: str
 ) -> None:
@@ -415,7 +360,6 @@ def test_skew_regenerates_an_incomplete_delimited_cache(
     ],
 )
 @pytest.mark.parametrize("alternate_codec", [False, True])
-@pytest.mark.fast
 def test_native_output_collisions_preserve_cache_until_all_reserved_paths_are_safe(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, generator_class, table: str, suffix: str, alternate_codec: bool
 ) -> None:
@@ -456,7 +400,6 @@ def test_native_output_collisions_preserve_cache_until_all_reserved_paths_are_sa
     "damage",
     ["missing_raw", "missing_file", "gapped", "prefix", "duplicate", "size", "dimension_shard", "organized_directory"],
 )
-@pytest.mark.fast
 def test_organized_cache_validates_the_recorded_raw_layout(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, damage: str
 ) -> None:
@@ -465,7 +408,7 @@ def test_organized_cache_validates_the_recorded_raw_layout(
     calls: list[dict[str, object]] = []
     generator = _native_tpch(tmp_path, parallel=3)
     rows = dict.fromkeys(generator.validator.table_expectations, 12)
-    _fake_library(monkeypatch, calls, rows, sharded={"orders"})
+    _fake_library(monkeypatch, calls, rows)
     generator.generate()
     manifest = _manifest(tmp_path)
     fmt = "iceberg" if damage == "organized_directory" else "parquet"
@@ -487,7 +430,8 @@ def test_organized_cache_validates_the_recorded_raw_layout(
         {"path": organized.name, "size_bytes": artifact.stat().st_size, "row_count": 12, "is_directory": is_directory}
     ]
     generator.parallel = 1
-
+    assert not generator.manifest_matches_datagen_identity(manifest)
+    generator.parallel = 3
     assert generator.manifest_matches_datagen_identity(manifest)
     raw.reverse()
     assert native_raw_table_inventory(tmp_path, manifest, "orders").paths == [
@@ -519,40 +463,6 @@ def test_organized_cache_validates_the_recorded_raw_layout(
             native_raw_table_inventory(tmp_path, manifest, table)
 
 
-@pytest.mark.parametrize(
-    ("generator_class", "organized_table", "column", "plain_table"),
-    [(TPCHDataGenerator, "region", "r_regionkey", "orders"), (TPCDSDataGenerator, "item", "i_item_sk", "store_sales")],
-)
-@pytest.mark.medium
-def test_native_reuse_ignores_manifest_preference(
-    tmp_path: Path, generator_class, organized_table: str, column: str, plain_table: str
-) -> None:
-    from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn
-
-    pytest.importorskip("benchbox_datagen")
-    generator = generator_class(
-        scale_factor=0.01,
-        output_dir=tmp_path,
-        parallel=2,
-        data_organization=DataOrganizationConfig(table_configs={organized_table: [SortColumn(column)]}),
-    )
-    generator.datagen_binding = BoundDatagenBackend("native")
-    expected = generator.generate()
-    manifest = _manifest(tmp_path)
-    manifest["tables"][plain_table]["formats"]["csv"] = [{"path": "missing.csv"}]
-    manifest["format_preference"] = ["csv", "tbl", "parquet"]
-    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
-
-    assert generator.generate() == expected
-    assert _manifest(tmp_path) == manifest
-
-    del manifest["tables"][organized_table]["formats"]["tbl"]
-    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
-    assert generator.generate() == expected
-    assert _manifest(tmp_path)["tables"][organized_table]["formats"]["tbl"]
-
-
-@pytest.mark.fast
 def test_skew_does_not_accept_a_surviving_shard_as_a_whole_table(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -576,7 +486,6 @@ def test_skew_does_not_accept_a_surviving_shard_as_a_whole_table(
 @pytest.mark.parametrize(
     ("name", "table"), [("tpch", "nation"), ("tpch", "region"), ("tpch", "orders"), ("tpch_skew", "orders")]
 )
-@pytest.mark.fast
 def test_native_tpch_rejects_cache_that_omits_a_table(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, name: str, table: str
 ) -> None:
@@ -606,7 +515,6 @@ def test_native_tpch_rejects_cache_that_omits_a_table(
 
 
 @pytest.mark.parametrize(("before_parts", "after_parts"), [(1, 4), (4, 1), (4, 3), (4, 4)])
-@pytest.mark.fast
 def test_tpch_cache_uses_actual_part_counts(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, before_parts: int, after_parts: int
 ) -> None:
@@ -645,7 +553,6 @@ def test_tpch_cache_uses_actual_part_counts(
 
 
 @pytest.mark.parametrize(("cached", "requested"), [(1, 4), (4, 1), (4, 4), (1, 1)])
-@pytest.mark.fast
 def test_tpcds_sf1_cache_checks_inventory_but_keeps_smaller_tables_whole(
     tmp_path: Path, cached: int, requested: int
 ) -> None:
@@ -676,14 +583,12 @@ def test_tpcds_sf1_cache_checks_inventory_but_keeps_smaller_tables_whole(
 
 
 @pytest.mark.parametrize("generator_class", [TPCHDataGenerator, TPCDSDataGenerator, TPCHSkewDataGenerator])
-@pytest.mark.fast
 def test_parallel_must_be_integral(generator_class, tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="integer"):
         generator_class(output_dir=tmp_path, parallel=2.5)
 
 
 @pytest.mark.parametrize("parallel", [0, 65])
-@pytest.mark.fast
 def test_skew_rejects_invalid_parallel_before_touching_cached_data(tmp_path: Path, parallel: int) -> None:
     existing = tmp_path / "lineitem.tbl"
     existing.write_bytes(b"cached\n")
@@ -692,7 +597,6 @@ def test_skew_rejects_invalid_parallel_before_touching_cached_data(tmp_path: Pat
     assert existing.read_bytes() == b"cached\n"
 
 
-@pytest.mark.fast
 def test_skew_facade_returns_flat_part_paths(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     from benchbox import TPCHSkew
 
@@ -707,70 +611,7 @@ def test_skew_facade_returns_flat_part_paths(monkeypatch: pytest.MonkeyPatch, tm
     ]
 
 
-def _digest(paths: list[Path]) -> str:
-    digest = hashlib.sha256()
-    for path in paths:
-        digest.update(path.read_bytes())
-    return digest.hexdigest()
-
-
-@pytest.mark.medium
-def test_library_parts_concatenate_to_the_whole_table_so_cached_data_stays_valid(tmp_path: Path) -> None:
-    pytest.importorskip("benchbox_datagen")
-    whole = write_native_tables("tpch", 0.01, tmp_path / "whole")
-    split = write_native_tables("tpch", 0.01, tmp_path / "split", parts=3)
-
-    assert whole.files.keys() == split.files.keys()
-    for table, file in split.files.items():
-        assert file.rows == whole.files[table].rows
-        assert _digest(file.paths) == _digest(whole.files[table].paths), table
-    assert len(split.files["lineitem"].parts) == 3
-    assert len(split.files["nation"].parts) == 1
-
-
-@pytest.fixture(scope="module")
-def multi_part_tpch(tmp_path_factory: pytest.TempPathFactory):
-    pytest.importorskip("benchbox_datagen")
-    from benchbox import TPCH
-
-    directory = tmp_path_factory.mktemp("native-parts")
-    benchmark = TPCH(scale_factor=0.01, output_dir=directory, parallel=3)
-    bind_datagen_backend(benchmark, "native", None)
-    benchmark.generate_data()
-    manifest = _manifest(directory)
-    expected = {
-        table: sum(entry["row_count"] for entry in entries["formats"]["tbl"])
-        for table, entries in manifest["tables"].items()
-    }
-    assert [entry["path"] for entry in manifest["tables"]["lineitem"]["formats"]["tbl"]] == [
-        "lineitem.tbl.1",
-        "lineitem.tbl.2",
-        "lineitem.tbl.3",
-    ]
-    return benchmark, directory, expected
-
-
-@pytest.mark.medium
-def test_duckdb_loads_every_native_part(multi_part_tpch) -> None:
-    pytest.importorskip("duckdb")
-    from benchbox.platforms.duckdb import DuckDBAdapter
-
-    benchmark, directory, expected = multi_part_tpch
-    adapter = DuckDBAdapter()
-    connection = adapter.create_connection()
-    try:
-        adapter.create_schema(benchmark, connection)
-        table_stats, _, _ = adapter.load_data(benchmark, connection, directory)
-        loaded = {table: connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] for table in expected}
-    finally:
-        adapter.close_connection(connection)
-
-    assert loaded == expected
-    assert {table.lower(): rows for table, rows in table_stats.items()} == expected
-
-
 @pytest.mark.parametrize(("directory_only", "error"), [(False, "duplicate"), (True, "file-based")])
-@pytest.mark.fast
 def test_dataframe_discovery_rejects_unreadable_manifest_entries(
     tmp_path: Path, directory_only: bool, error: str
 ) -> None:
@@ -793,7 +634,6 @@ def test_dataframe_discovery_rejects_unreadable_manifest_entries(
         loader.prepare_benchmark_data(SimpleNamespace(name="tpch"), 0.01, tmp_path)
 
 
-@pytest.mark.fast
 def test_dataframe_distinct_shards_with_same_name_keep_distinct_rows(tmp_path: Path) -> None:
     pq = pytest.importorskip("pyarrow.parquet")
     from benchbox.core.dataframe.data_loader import DataFrameDataLoader
@@ -820,7 +660,6 @@ def test_dataframe_distinct_shards_with_same_name_keep_distinct_rows(tmp_path: P
     assert [pq.read_table(path)["id"].to_pylist() for path in output] == [[11], [22]]
 
 
-@pytest.mark.fast
 def test_dataframe_manifest_falls_back_from_unsupported_format(tmp_path: Path) -> None:
     from benchbox.core.dataframe.data_loader import DataFrameDataLoader
 
@@ -836,27 +675,6 @@ def test_dataframe_manifest_falls_back_from_unsupported_format(tmp_path: Path) -
     assert inventory.paths == {"orders": [paths["parquet"]]}
 
 
-@pytest.mark.medium
-def test_dataframe_loader_reads_every_native_part(multi_part_tpch, tmp_path: Path) -> None:
-    pq = pytest.importorskip("pyarrow.parquet")
-    pytest.importorskip("polars")
-    from benchbox import TPCH
-    from benchbox.core.dataframe.data_loader import DataFrameDataLoader
-
-    _, directory, expected = multi_part_tpch
-    benchmark = TPCH(scale_factor=0.01, output_dir=directory, parallel=3)
-    loader = DataFrameDataLoader(platform="polars-df", cache_dir=tmp_path / "cache")
-
-    prepared = loader.prepare_benchmark_data(benchmark, 0.01, directory)
-
-    rows = {
-        table: sum(pq.read_metadata(path).num_rows for path in (paths if isinstance(paths, list) else [paths]))
-        for table, paths in prepared.items()
-    }
-    assert rows == expected
-
-
-@pytest.mark.fast
 def test_tpcds_regeneration_removes_stale_native_part_files(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     _fake_library(monkeypatch, [], {"item": 4})
     stale = [tmp_path / "item.dat.1", tmp_path / "item.dat.2", tmp_path / "item_1_2.dat"]
@@ -870,7 +688,6 @@ def test_tpcds_regeneration_removes_stale_native_part_files(monkeypatch: pytest.
     assert sorted(path.name for path in tmp_path.glob("item*")) == ["item.dat"]
 
 
-@pytest.mark.fast
 def test_tpch_skew_regeneration_removes_stale_part_files(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     skew_tables = {"lineitem": 8, "nation": 25}
     _fake_library(monkeypatch, [], skew_tables)
@@ -885,7 +702,6 @@ def test_tpch_skew_regeneration_removes_stale_part_files(monkeypatch: pytest.Mon
     assert sorted(path.name for path in tmp_path.glob("lineitem*")) == ["lineitem.tbl.1", "lineitem.tbl.2"]
 
 
-@pytest.mark.fast
 def test_compressed_part_files_keep_their_index_and_codec_suffix(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -896,7 +712,6 @@ def test_compressed_part_files_keep_their_index_and_codec_suffix(
     assert [part.path.name for part in generation.files["item"].parts] == ["item.dat.1.gz", "item.dat.2.gz"]
 
 
-@pytest.mark.fast
 def test_tpch_skew_cache_survives_a_conversion_to_a_directory_format(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

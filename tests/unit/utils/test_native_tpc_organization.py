@@ -31,7 +31,9 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 ROWS = ["2|A|second|", "1|B|first|", "3|B||", "2|A|second|"]
 
 
-def _install_input(monkeypatch, table, extra_table=None, *, rows=ROWS, extra_rows=("7|", "8|", "7|", "9|")):
+def _install_input(
+    monkeypatch, table, extra_table=None, *, rows=ROWS, extra_rows=("7|", "8|", "7|", "9|"), default_rows=("1|",)
+):
     writes = []
 
     def write_tables(benchmark, scale, output_dir, **kwargs):
@@ -41,12 +43,16 @@ def _install_input(monkeypatch, table, extra_table=None, *, rows=ROWS, extra_row
             inputs[extra_table] = extra_rows
         if benchmark == "tpch":
             for name in BenchmarkDataValidator.TPCH_TABLE_EXPECTATIONS:
-                inputs.setdefault(name, ("1|",))
+                inputs.setdefault(name, default_rows)
         stats = []
         for name, table_rows in inputs.items():
-            path = output_dir / f"{name}.tbl"
-            path.write_bytes(("\n".join(table_rows) + "\n").encode())
-            stats.append(SimpleNamespace(table=name, path=path, rows=len(table_rows), bytes=path.stat().st_size))
+            parts = kwargs["parts"] if benchmark == "tpch" and name not in {"nation", "region"} else 1
+            for index in range(parts):
+                suffix = f".{index + 1}" if parts > 1 else ""
+                path = output_dir / f"{name}.tbl{suffix}"
+                part_rows = table_rows[index::parts]
+                path.write_bytes("".join(f"{row}\n" for row in part_rows).encode())
+                stats.append(SimpleNamespace(table=name, path=path, rows=len(part_rows), bytes=path.stat().st_size))
         return stats
 
     monkeypatch.setitem(
@@ -162,6 +168,33 @@ def test_native_organization_preserves_rows_and_reuses_effective_layout(
     assert len(writes) == 3
     assert generate(None) == raw
     assert len(writes) == 4
+
+
+@pytest.mark.parametrize(("initial_parts", "requested_parts"), [(1, 3), (3, 1)])
+def test_organized_orders_regenerates_raw_files_when_parallel_changes(
+    tmp_path, monkeypatch, initial_parts, requested_parts
+):
+    rows = [f"{key}|1|O|12.34|1995-01-01|1-URGENT|Clerk#000000001|0|comment|" for key in (2, 1, 3, 2)]
+    writes = _install_input(monkeypatch, "orders", rows=rows, default_rows=("1|", "2|", "3|"))
+    config = DataOrganizationConfig(table_configs={"orders": [SortColumn("o_orderkey")]})
+    generator = TPCHDataGenerator(
+        scale_factor=0.01, output_dir=tmp_path, parallel=initial_parts, data_organization=config
+    )
+    generator.datagen_binding = BoundDatagenBackend("native", "0.3.0")
+    generator.validator.table_expectations.clear()
+
+    generator.generate()
+    generator.parallel = requested_parts
+    artifact = generator.generate()["orders"]
+    manifest = json.loads((tmp_path / "_datagen_manifest.json").read_text(encoding="utf-8"))
+    raw_names = [entry["path"] for entry in manifest["tables"]["orders"]["formats"]["tbl"]]
+    assert raw_names == (
+        ["orders.tbl"] if requested_parts == 1 else [f"orders.tbl.{index}" for index in range(1, requested_parts + 1)]
+    )
+    assert sorted(path.name for path in tmp_path.glob("orders.tbl*")) == raw_names
+    assert pq.read_table(artifact).column("o_orderkey").to_pylist() == [1, 2, 2, 3]
+    assert generator.generate()["orders"] == artifact
+    assert writes == ["tpch", "tpch"]
 
 
 def test_native_customer_address_organization_preserves_declared_values(tmp_path, monkeypatch):

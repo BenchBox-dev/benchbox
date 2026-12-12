@@ -152,7 +152,11 @@ def test_reuses_matching_parquet_without_reading_damaged_delimited_source(tmp_pa
         write_manifest(manifest, manifest_path)
 
     (tmp_path / "last.tbl").write_text("100|\n2|\n")
-    assert not orchestrator.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas, options)
+    if historical_options:
+        with pytest.raises(ValueError, match="source size differs"):
+            orchestrator.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas, options)
+    else:
+        assert not orchestrator.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas, options)
     assert {path: path.stat().st_mtime_ns for path in original} == original
 
 
@@ -192,6 +196,50 @@ def test_checks_all_planned_source_entries_before_overwriting_parquet(tmp_path, 
     assert {path: path.read_bytes() for path in original} == original
     assert manifest_path.read_bytes() == before
     assert not (tmp_path / "first").exists()
+
+
+def test_runner_preserves_verified_parquet_when_raw_value_changes(tmp_path):
+    from types import SimpleNamespace
+
+    from benchbox.core.runner.runner import _run_format_conversion
+    from benchbox.core.schemas import BenchmarkConfig
+
+    manifest_path, schemas = _two_table_conversion(tmp_path)
+    benchmark = SimpleNamespace(output_dir=tmp_path, get_schema=lambda: schemas)
+    config = BenchmarkConfig(name="tpch", display_name="TPC-H", scale_factor=0.01, options={"table_format": "parquet"})
+    results = _run_format_conversion(benchmark, config)
+    assert results
+    outputs = [manifest_path, *(path for result in results.values() for path in result.output_files)]
+    original = {path: path.read_bytes() for path in outputs}
+    (tmp_path / "last.tbl").write_text("100|\n2|\n")
+
+    assert _run_format_conversion(benchmark, config) == {}
+    config.options["table_format_compression"] = "gzip"
+    with pytest.raises(RuntimeError, match="conversion to parquet failed"):
+        _run_format_conversion(benchmark, config)
+    assert {path: path.read_bytes() for path in outputs} == original
+
+
+def test_unknown_historical_delimiter_requires_reconversion(tmp_path):
+    import pyarrow.parquet as pq
+
+    path = tmp_path / "customer.tbl"
+    path.write_bytes(b"a;b,c\n")
+    manifest = _build_manifest_with_tbl()
+    entries = manifest.tables["customer"].formats["tbl"]
+    entries[0] = replace(entries[0], size_bytes=path.stat().st_size)
+    manifest_path = tmp_path / "_datagen_manifest.json"
+    write_manifest(manifest, manifest_path)
+    schemas = {"customer": {"columns": [{"name": key, "type": "VARCHAR"} for key in ("a", "b")]}}
+    converter = FormatConversionOrchestrator()
+    for delimiter, expected in [(";", "a"), (",", "a;b")]:
+        options = ConversionOptions(delimiter=delimiter, has_header=False)
+        converter.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas, options)
+        assert pq.read_table(tmp_path / "customer.parquet")["a"].to_pylist() == [expected]
+        if delimiter == ";":
+            manifest = load_manifest(manifest_path)
+            manifest.tables["customer"].formats["parquet"][0].conversion_options.pop("physical_options")
+            write_manifest(manifest, manifest_path)
 
 
 def test_reconverts_when_parquet_settings_change_and_sources_are_valid(tmp_path):

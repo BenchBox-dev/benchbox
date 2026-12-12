@@ -246,10 +246,11 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         manifest = read_source_manifest(root)
         if manifest.get("benchmark") != self.get_data_source_benchmark():
             raise NativeStagingSourceError(f"Native staging requires a TPC-H source manifest at {root}")
+        parts = self.tpch_generator._native_parts()
         sources: dict[str, list[Path]] = {}
         for table in tables:
             try:
-                raw, _ = self.tpch_generator._native_table_inventories(root, manifest, table)
+                raw, _ = self.tpch_generator._native_table_inventories(root, manifest, table, configured_parts=parts)
                 sources[table] = raw.paths
             except (KeyError, OSError, ValueError) as exc:
                 raise NativeStagingSourceError(f"Invalid native delimited source for {table!r}: {exc}") from exc

@@ -520,6 +520,34 @@ def test_direct_load_rejects_duplicate_shards_across_table_case_aliases(tmp_path
         adapter._load_data_phase(adapter.create_context(), _make_config(), benchmark, tmp_path, options)
 
 
+@pytest.mark.parametrize("manifest_source", [True, False])
+@pytest.mark.parametrize("prefer_parquet", [True, False])
+def test_directory_only_load_preserves_distinct_rows(tmp_path, manifest_source, prefer_parquet):
+    import pyarrow.parquet as pq
+
+    if manifest_source:
+        paths = [tmp_path / f"items.csv.{i}" for i in (1, 2)]
+        for index, path in enumerate(paths, 1):
+            path.write_bytes(f"id\n{index}\n".encode())
+        entries = [{"path": p.name, "metadata": {"csv_has_header": True, "csv_delimiter": ","}} for p in paths]
+        manifest = {"tables": {"items": {"formats": {"csv": entries}}}}
+        (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest))
+    else:
+        (tmp_path / "items.csv").write_bytes(b"id\n1\n2\n")
+    adapter = StubAdapter()
+    options = DataFrameRunOptions(prefer_parquet=prefer_parquet, cache_dir=tmp_path / "cache")
+    benchmark = _make_benchmark({})
+    benchmark.csv_has_header = True
+    adapter._load_data_phase(adapter.create_context(), _make_config(), benchmark, tmp_path, options)
+    rows = []
+    for path in adapter.loaded_tables["items"]:
+        if prefer_parquet:
+            rows.extend(pq.read_table(path).column(0).to_pylist())
+        else:
+            rows.extend(map(int, path.read_text(encoding="utf-8").splitlines()[1:]))
+    assert rows == [1, 2]
+
+
 def test_direct_load_keeps_distinct_shards_across_table_case_aliases(tmp_path):
     first = tmp_path / "first.tbl"
     second = tmp_path / "second.tbl"

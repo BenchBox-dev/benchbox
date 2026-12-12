@@ -839,7 +839,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         if benchmark_instance and hasattr(benchmark_instance, "tables") and benchmark_instance.tables:
             data_paths = self._normalize_table_paths(benchmark_instance.tables)
         elif data_dir and data_dir.exists():
-            data_paths = loader._discover_files(data_dir)
+            data_paths = dict(loader._discover_files(data_dir).paths)
             logger.info(f"Discovered data in {data_dir}: {len(data_paths)} tables")
             if not data_paths and benchmark_instance and hasattr(benchmark_instance, "generate_data"):
                 data_paths = self._generate_benchmark_data(benchmark_instance)

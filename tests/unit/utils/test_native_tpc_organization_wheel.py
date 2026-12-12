@@ -105,10 +105,10 @@ def test_native_staging_uses_recorded_raw_files_after_organized_cache_reuse(tmp_
     raw_orders = gen.source_dir / "orders.tbl.1"
     before = raw_orders.stat().st_mtime_ns
 
-    source.parallel = 1
     gen.tpch_generator = source
     assert source.generate() == first
     assert raw_orders.stat().st_mtime_ns == before
+    source.parallel = 1
     staged = gen._generate_staging_table_files()["orders_stage"]
     with raw_orders.open("rb") as raw, staged.open("rb") as stage:
         assert stage.readline() == raw.readline().rstrip(b"|\r\n") + b"\n"

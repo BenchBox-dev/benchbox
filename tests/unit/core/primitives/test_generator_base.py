@@ -333,15 +333,15 @@ def _write_native_source_manifest(root: Path, *, parts: int, tables: dict[str, A
     )
 
 
-@pytest.mark.parametrize(("recorded", "configured"), [(12, 1), (1, 12)])
+@pytest.mark.parametrize(("recorded", "configured", "actual"), [(4, 1, 4), (1, 12, 12), (4, 12, 12)])
 def test_bounded_readers_take_the_same_prefix_from_whole_and_numbered_parts(
-    tmp_path: Path, recorded: int, configured: int
+    tmp_path: Path, recorded: int, configured: int, actual: int
 ):
     gen = _make_gen(tmp_path)
     gen.tpch_generator.datagen_binding = BoundDatagenBackend("native")
     gen.source_dir.mkdir(parents=True, exist_ok=True)
     whole = gen.source_dir / "orders.tbl"
-    rows = [f"{index}|row|\n".encode() for index in range(1, 13)]
+    rows = [f"{index}|row|\n".encode() for index in range(1, actual + 1)]
     whole.write_bytes(b"".join(rows))
 
     _write_native_source_manifest(
@@ -350,8 +350,8 @@ def test_bounded_readers_take_the_same_prefix_from_whole_and_numbered_parts(
         tables={"orders": [{"path": whole.name, "size_bytes": whole.stat().st_size}]},
     )
     paths = gen._staging_sources("orders")["orders"]
-    expected = gen._read_tbl_files(paths, limit=5)
-    expected_staging = gen._write_staging_file("orders_stage.tbl", paths, limit=5).read_bytes()
+    expected = gen._read_tbl_files(paths, limit=3)
+    expected_staging = gen._write_staging_file("orders_stage.tbl", paths, limit=3).read_bytes()
     raw_dir = gen.source_dir / "raw"
     raw_dir.mkdir()
     tables = {}
@@ -368,18 +368,20 @@ def test_bounded_readers_take_the_same_prefix_from_whole_and_numbered_parts(
     gen.tpch_generator.parallel = configured
 
     paths = gen._staging_sources("orders")["orders"]
-    assert gen._read_tbl_files(paths, limit=5) == expected
+    assert gen._read_tbl_files(paths, limit=3) == expected
     stages = gen._generate_staging_table_files()
     for table in ("orders", "lineitem"):
-        assert b"".join(stages[f"{table}_stage"].read_bytes().splitlines(keepends=True)[:5]) == expected_staging
+        assert b"".join(stages[f"{table}_stage"].read_bytes().splitlines(keepends=True)[:3]) == expected_staging
 
 
-@pytest.mark.parametrize("broken_source", ["omitted", "missing", "gap"])
-@pytest.mark.parametrize("recorded", [1, 2])
-def test_native_staging_rejects_incomplete_raw_inventory(tmp_path: Path, broken_source: str, recorded: int):
+@pytest.mark.parametrize("broken_source", ["omitted", "missing", "truncated"])
+@pytest.mark.parametrize(("recorded", "configured"), [(1, 2), (2, 2), (2, 4), (4, 1)])
+def test_native_staging_rejects_incomplete_raw_inventory(
+    tmp_path: Path, broken_source: str, recorded: int, configured: int
+):
     gen = _make_gen(tmp_path)
     gen.tpch_generator.datagen_binding = BoundDatagenBackend("native")
-    gen.tpch_generator.parallel = 2
+    gen.tpch_generator.parallel = configured
     root = gen.source_dir
     root.mkdir(parents=True)
     (root / "orders.tbl").write_bytes(b"unrecorded\n")
@@ -387,8 +389,10 @@ def test_native_staging_rejects_incomplete_raw_inventory(tmp_path: Path, broken_
     if broken_source != "omitted":
         (root / "orders.tbl.1").write_bytes(b"1|a|\n")
         formats["tbl"] = [{"path": "orders.tbl.1", "size_bytes": 5}]
-        if broken_source == "missing":
+        if broken_source == "missing" or (recorded, configured) == (2, 4):
             formats["tbl"].append({"path": "orders.tbl.2", "size_bytes": 5})
+            if broken_source == "truncated":
+                (root / "orders.tbl.2").write_bytes(b"2|b|\n")
     _write_native_source_manifest(root, parts=recorded, tables={"orders": {"formats": formats}})
 
     with pytest.raises(NativeStagingSourceError, match="orders"):

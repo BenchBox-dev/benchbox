@@ -200,12 +200,13 @@ def native_raw_table_inventory(
     basename = f"{table}{DELIMITED_EXTENSIONS[benchmark]}"
     names = [strip_compression_suffix(path).name for path in inventory.paths]
     recorded = manifest.get("parallel")
-    if expected_parts is None and recorded is not None:
-        if type(recorded) is not int or recorded < 1:
-            raise ValueError(f"Invalid native source part count: {recorded!r}")
-        parts = configured_parts if recorded == 1 else recorded
-        if names == [basename]:
-            parts = 1
+    if expected_parts is None and (configured_parts > 1 or recorded is not None):
+        parts = configured_parts
+        if configured_parts == 1:
+            if type(recorded) is not int or recorded < 1:
+                raise ValueError(f"Invalid native source part count: {recorded!r}")
+            if names != [basename]:
+                parts = recorded
         scales = _native_table_scales(benchmark, manifest.get("scale_factor", 1.0), parts)
         expected_parts = _native_table_part_count(benchmark, table, parts, scales)
     count = len(names)
@@ -373,19 +374,24 @@ class NativeDatagenMixin(DatagenBackendBinding):
         ):
             return None
         parts = self._native_parts()
-        organized = (manifest.get("data_organization") or {}).get("tables", {})
-        scales = _native_table_scales(benchmark, self.scale_factor, parts) if tables.keys() - organized.keys() else {}
+        scales = _native_table_scales(benchmark, self.scale_factor, parts)
         result = {}
         for table in tables:
             try:
-                expected = None if table in organized else _native_table_part_count(benchmark, table, parts, scales)
+                expected = _native_table_part_count(benchmark, table, parts, scales)
                 _, result[table] = self._native_table_inventories(root, manifest, table, expected_parts=expected)
             except (KeyError, ValueError, OSError):
                 return None
         return result
 
     def _native_table_inventories(
-        self, root: Path, manifest: dict[str, Any], table: str, *, expected_parts: int | None = None
+        self,
+        root: Path,
+        manifest: dict[str, Any],
+        table: str,
+        *,
+        expected_parts: int | None = None,
+        configured_parts: int = 1,
     ) -> tuple[TableInventory, TableInventory]:
         layout = manifest.get("data_organization") or {}
         organized = table in layout.get("tables", {})
@@ -394,7 +400,7 @@ class NativeDatagenMixin(DatagenBackendBinding):
             manifest,
             table,
             expected_parts=expected_parts,
-            configured_parts=1 if organized else self._native_parts(),
+            configured_parts=configured_parts,
         )
         codec = (self.native_compression() or {}).get("codec")
         if any(detect_compression(path) != codec for path in raw.paths):

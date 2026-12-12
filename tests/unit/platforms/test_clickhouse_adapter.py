@@ -807,7 +807,7 @@ class TestClickHouseNativeHandlerBulk:
 
     def test_load_table_parquet_zst_uses_parquet_sql(self, tmp_path):
         parquet_file = tmp_path / "lineitem.parquet.zst"
-        parquet_file.touch()
+        parquet_file.write_bytes(b"nonempty")
 
         handler = self._make_handler()
         connection = self._make_bulk_connection(before=0, after=6000)
@@ -819,6 +819,22 @@ class TestClickHouseNativeHandlerBulk:
         assert "file(" in insert_sql
         assert "'Parquet'" in insert_sql
         assert "format_csv_delimiter" not in insert_sql
+
+    @pytest.mark.parametrize("extension", ["parquet", "parquet.zst"])
+    def test_local_bulk_rejects_zero_byte_parquet_before_inserting_any_shard(self, tmp_path, extension):
+        from benchbox.platforms.base.data_loading import DataLoadingError
+
+        first = tmp_path / f"lineitem.1.{extension}"
+        first.write_bytes(b"nonempty")
+        corrupt = tmp_path / f"lineitem.2.{extension}"
+        corrupt.touch()
+        handler = self._make_handler()
+        connection = Mock()
+
+        with pytest.raises(DataLoadingError, match=r"zero-byte binary shard: .*lineitem\.2\.parquet"):
+            handler.load_table_bulk("lineitem", [first, corrupt], connection, Mock(), Mock())
+
+        connection.execute.assert_not_called()
 
     def test_bulk_load_dry_run_returns_placeholder(self, tmp_path):
         shards = [tmp_path / f"customer.tbl.{i}" for i in range(1, 5)]

@@ -90,6 +90,18 @@ class _SourceInventory:
         entry = self.entries.get((table, path))
         return entry[0] if entry else detect_data_format(path)
 
+    def cache_inputs(self, cache_dir: Path) -> set[str]:
+        root = cache_dir.resolve()
+        names = set()
+        for paths in self.paths.values():
+            for path in paths:
+                resolved = path.resolve()
+                if resolved.parent == root:
+                    names.add(resolved.name)
+                if path.is_symlink() and path.parent.resolve() == root:
+                    names.add(path.name)
+        return names
+
 
 class ConversionStatus(Enum):
     NOT_NEEDED = "not_needed"
@@ -617,6 +629,8 @@ class DataCache:
             cache_dir = manifest_path.parent
             seen = set()
             for table_info in manifest.tables.values():
+                if table_info.get("status") == "FAILED":
+                    return False
                 names = table_info["files"] if "files" in table_info else [table_info["file"]]
                 for name in names:
                     path = cache_dir / name
@@ -783,6 +797,7 @@ class DataFrameDataLoader:
         data_dir: Path | None = None,
         write_config: DataFrameWriteConfiguration | None = None,
     ) -> dict[str, Path | list[Path]]:
+        self.applied_write_layout = None
         raw_name = getattr(benchmark, "name", None) or getattr(benchmark, "_name", None) or "unknown"
         benchmark_name = normalize_benchmark_id(raw_name)
 
@@ -794,9 +809,13 @@ class DataFrameDataLoader:
         target_format = self.get_optimal_format(scale_factor)
 
         effective_write_config = write_config or self.write_config
-        self.applied_write_layout = None
-        layout_applied = bool(
-            effective_write_config and not effective_write_config.is_default() and target_format == DataFormat.PARQUET
+        report_layout = bool(
+            effective_write_config
+            and not effective_write_config.is_default()
+            and not effective_write_config.partition_by
+            and effective_write_config.repartition_count is None
+            and effective_write_config.target_file_size_mb is None
+            and target_format == DataFormat.PARQUET
         )
 
         needs_layout_transform = bool(effective_write_config and effective_write_config.sort_by)
@@ -821,12 +840,8 @@ class DataFrameDataLoader:
                 "routing through conversion pipeline to apply physical sort."
             )
 
-        first_entry = next(iter(source_files.values()))
-        first_path = first_entry[0] if isinstance(first_entry, list) else first_entry
-        source_hash = _compute_source_hash(
-            data_dir or Path(first_path).parent,
-            source_files,
-        )
+        first_path = inventory.paths[next(iter(source_files))][0]
+        source_hash = _compute_source_hash(data_dir or first_path.parent, source_files)
         dialects = self._resolve_file_dialects(benchmark, inventory, source_files)
         dialect_key = json.dumps(
             [
@@ -836,7 +851,9 @@ class DataFrameDataLoader:
             ],
             sort_keys=True,
         )
-        source_hash = hashlib.md5(f"{source_hash}:{dialect_key}".encode()).hexdigest()[:12]
+        protected_names = inventory.cache_inputs(self.cache.get_cache_path(benchmark_name, scale_factor, target_format))
+        protected_key = json.dumps(sorted(protected_names))
+        source_hash = hashlib.md5(f"{source_hash}:{dialect_key}:{protected_key}".encode()).hexdigest()[:12]
 
         if effective_write_config and not effective_write_config.is_default():
             config_str = json.dumps(effective_write_config.to_dict(), sort_keys=True)
@@ -848,7 +865,7 @@ class DataFrameDataLoader:
             cached = self.cache.get_cached_files(benchmark_name, scale_factor, target_format)
             if cached:
                 logger.info(f"Using cached {target_format.value} data")
-                if layout_applied:
+                if report_layout and not prepared and self._layout_matches(benchmark, effective_write_config, cached):
                     self.applied_write_layout = effective_write_config
                 cached.update(prepared)
                 return cached
@@ -862,11 +879,44 @@ class DataFrameDataLoader:
             source_hash=source_hash,
             dialects=dialects,
             write_config=effective_write_config,
+            protected_names=protected_names,
         )
-        if layout_applied:
+        if (
+            report_layout
+            and not prepared
+            and all(
+                path not in inventory.paths[name]
+                for name, paths in converted.items()
+                for path in (paths if isinstance(paths, list) else [paths])
+            )
+            and self._layout_matches(benchmark, effective_write_config, converted)
+        ):
             self.applied_write_layout = effective_write_config
         converted.update(prepared)
         return converted
+
+    def _layout_matches(
+        self,
+        benchmark: Any,
+        write_config: DataFrameWriteConfiguration | None,
+        files: dict[str, Path | list[Path]],
+    ) -> bool:
+        if write_config is None:
+            return False
+        if not (write_config.sort_by or write_config.dictionary_columns or write_config.skip_dictionary_columns):
+            return True
+
+        import pyarrow.parquet as pq
+
+        schema_info = self._get_schema_info(benchmark)
+        return all(
+            self._get_table_write_config(write_config, name, schema_info.get(name)) == write_config
+            and all(
+                self._get_table_write_config(write_config, name, pq.read_schema(path).names) == write_config
+                for path in (paths if isinstance(paths, list) else [paths])
+            )
+            for name, paths in files.items()
+        )
 
     def _get_source_files(self, benchmark: Any, data_dir: Path | None) -> _SourceInventory:
         tables = getattr(benchmark, "tables", None)
@@ -998,6 +1048,8 @@ class DataFrameDataLoader:
         source_hash: str,
         dialects: dict[str, list[tuple[str, CsvDialect | None]]],
         write_config: DataFrameWriteConfiguration | None = None,
+        *,
+        protected_names: set[str],
     ) -> dict[str, Path | list[Path]]:
         if target_format != DataFormat.PARQUET:
             logger.warning(f"Conversion to {target_format.value} not supported, using source")
@@ -1020,7 +1072,7 @@ class DataFrameDataLoader:
 
         converted_files: dict[str, Path | list[Path]] = {}
         table_metadata: dict[str, dict[str, Any]] = {}
-        reserved_names: set[str] = set()
+        reserved_names = protected_names.copy()
 
         for table_name, source_path in source_files.items():
             source_list = source_path if isinstance(source_path, list) else [source_path]
@@ -1049,7 +1101,9 @@ class DataFrameDataLoader:
                     "sources": [entry["source"] for entry in table_entries],
                 }
 
-            if table_write_config and not table_write_config.is_default():
+            if any(entry.get("status") == "FAILED" for entry in table_entries):
+                table_metadata[table_name]["status"] = "FAILED"
+            elif table_write_config and not table_write_config.is_default():
                 table_metadata[table_name]["write_config"] = table_write_config.to_dict()
 
         self.cache.save_manifest(
@@ -1060,7 +1114,7 @@ class DataFrameDataLoader:
             tables=table_metadata,
         )
 
-        tracked_files: set[str] = set()
+        tracked_files = protected_names.copy()
         for table_info in table_metadata.values():
             if "files" in table_info:
                 tracked_files.update(str(name) for name in table_info["files"])
@@ -1169,6 +1223,7 @@ class DataFrameDataLoader:
             compression_level=write_config.compression_level,
             dictionary_columns=filtered_dict_cols,
             skip_dictionary_columns=filtered_skip_dict_cols,
+            data_page_version=write_config.data_page_version,
         )
 
     @staticmethod

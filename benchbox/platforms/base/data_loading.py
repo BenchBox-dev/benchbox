@@ -1088,6 +1088,8 @@ class ParquetFileHandler(FileFormatHandler):
 
 
 class DuckDBParquetHandler(FileFormatHandler):
+    _IDENTIFIER_CASE_FOLD = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
+
     def __init__(self, adapter: Any):
         self.adapter = adapter
 
@@ -1095,22 +1097,7 @@ class DuckDBParquetHandler(FileFormatHandler):
         return ""
 
     def load_table(self, table_name: str, file_path: Path, connection: Any, benchmark: Any, logger: Any) -> int:
-        validated_table = validate_sql_identifier(table_name, "table name")
-        escaped_path = escape_sql_string_literal(str(file_path))
-
-        insert_sql = f"""
-            INSERT INTO {validated_table} BY NAME
-            SELECT * FROM read_parquet('{escaped_path}')
-        """
-
-        if hasattr(self.adapter, "dry_run_mode") and self.adapter.dry_run_mode:
-            self.adapter.capture_sql(insert_sql, "load_data", validated_table)
-            return 1000
-        else:
-            before = connection.execute(f"SELECT COUNT(*) FROM {validated_table}").fetchone()[0]
-            connection.execute(insert_sql)
-            after = connection.execute(f"SELECT COUNT(*) FROM {validated_table}").fetchone()[0]
-            return after - before
+        return self._load_parquet(table_name, [file_path], connection)
 
     def load_table_bulk(
         self,
@@ -1120,22 +1107,52 @@ class DuckDBParquetHandler(FileFormatHandler):
         benchmark: Any,
         logger: Any,
     ) -> int:
-        if len(file_paths) == 1:
-            return self.load_table(table_name, file_paths[0], connection, benchmark, logger)
+        return self._load_parquet(table_name, file_paths, connection)
 
+    def _load_parquet(self, table_name: str, file_paths: list[Path], connection: Any) -> int:
         validated_table = validate_sql_identifier(table_name, "table name")
-        escaped_paths = [escape_sql_string_literal(str(p)) for p in file_paths]
-        paths_array = "[" + ", ".join(f"'{p}'" for p in escaped_paths) + "]"
-        insert_sql = f"INSERT INTO {validated_table} BY NAME SELECT * FROM read_parquet({paths_array})"
+        path_literals = [f"'{escape_sql_string_literal(str(path))}'" for path in file_paths]
+        single_file = len(path_literals) == 1
+        scan_argument = path_literals[0] if single_file else "[" + ", ".join(path_literals) + "]"
+        projection = f"SELECT * FROM read_parquet({scan_argument})"
+        insert_sql = f"INSERT INTO {validated_table} BY NAME {projection}"
 
-        if hasattr(self.adapter, "dry_run_mode") and self.adapter.dry_run_mode:
-            self.adapter.capture_sql(insert_sql, "load_data_bulk", validated_table)
+        if getattr(self.adapter, "dry_run_mode", False):
+            self.adapter.capture_sql(insert_sql, "load_data" if single_file else "load_data_bulk", validated_table)
             return 1000 * len(file_paths)
-        else:
-            before = connection.execute(f"SELECT COUNT(*) FROM {validated_table}").fetchone()[0]
-            connection.execute(insert_sql)
-            after = connection.execute(f"SELECT COUNT(*) FROM {validated_table}").fetchone()[0]
-            return after - before
+
+        target_columns = self._described_columns(connection, validated_table)
+        self._validate_projection(connection, validated_table, target_columns, projection, scan_argument)
+        if not single_file:
+            for path_literal in path_literals:
+                self._validate_projection(
+                    connection,
+                    validated_table,
+                    target_columns,
+                    f"SELECT * FROM read_parquet({path_literal})",
+                    path_literal,
+                )
+
+        count_sql = f"SELECT COUNT(*) FROM {validated_table}"
+        before = connection.execute(count_sql).fetchone()[0]
+        connection.execute(insert_sql)
+        return connection.execute(count_sql).fetchone()[0] - before
+
+    @classmethod
+    def _described_columns(cls, connection: Any, expression: str) -> set[str]:
+        rows = connection.execute(f"DESCRIBE {expression}").fetchall()
+        return {row[0].translate(cls._IDENTIFIER_CASE_FOLD) for row in rows}
+
+    def _validate_projection(
+        self, connection: Any, table_name: str, target_columns: set[str], projection: str, source: str
+    ) -> None:
+        source_columns = self._described_columns(connection, projection)
+        if source_columns != target_columns:
+            missing = sorted(target_columns - source_columns)
+            extra = sorted(source_columns - target_columns)
+            raise DataLoadingError(
+                f"Table '{table_name}': Parquet column mismatch in {source}: missing {missing}, extra {extra}"
+            )
 
 
 def _connection_accepts_arrow(connection: Any) -> bool:
@@ -1554,11 +1571,17 @@ class ClickHouseNativeHandler(FileFormatHandler):
     def _load_local_files(
         self, validated_table: str, file_paths: list[Path], connection: Any, *, dry_run: bool = False
     ) -> int:
-        statements = [
-            self._local_insert_sql(validated_table, path)
-            for path in file_paths
-            if dry_run or len(file_paths) == 1 or path.stat().st_size
-        ]
+        statements = []
+        for path in file_paths:
+            if not dry_run and path.stat().st_size == 0:
+                is_plain_text = FileFormatRegistry.get_base_data_extension(path) in _PLAIN_TEXT_SUFFIXES and isinstance(
+                    FileFormatRegistry.get_compression_handler(path), NoCompressionHandler
+                )
+                if not is_plain_text:
+                    raise DataLoadingError(f"Table '{validated_table}': zero-byte binary shard: {path}")
+                if len(file_paths) > 1:
+                    continue
+            statements.append(self._local_insert_sql(validated_table, path))
         if dry_run:
             if hasattr(self.adapter, "capture_sql"):
                 for insert_sql in statements:

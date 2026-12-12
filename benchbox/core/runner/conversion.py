@@ -136,7 +136,7 @@ class FormatConversionOrchestrator:
             table_options = self._resolve_conversion_options(manifest, base_options, source_entries)
             physical_options = _parquet_physical_options(table_options) if target_key == "parquet" else None
             if physical_options is not None and self._reuse_parquet(
-                manifest, table_name, output_dir, source_entries, source_files[0], table_options, physical_options
+                manifest, table_name, output_dir, source_files[0], table_options, physical_options
             ):
                 logger.info(f"[{idx}/{total_tables}] Skipping {table_name}: already available in {target_format}")
                 continue
@@ -220,7 +220,6 @@ class FormatConversionOrchestrator:
         manifest: ManifestV2,
         table_name: str,
         output_dir: Path,
-        source_entries: list[ConvertedFileEntry],
         first_source: Path,
         options: ConversionOptions,
         physical_options: dict[str, Any],
@@ -230,16 +229,7 @@ class FormatConversionOrchestrator:
             return False
 
         entry = existing[0]
-        recorded_options = entry.conversion_options.get("physical_options")
-        if recorded_options is None:
-            legacy_keys = ("compression", "row_group_size", "merge_shards", "partition_cols")
-            if not all(key in entry.conversion_options for key in legacy_keys):
-                return False
-            defaults = self._resolve_conversion_options(manifest, None, source_entries)
-            recorded_options = _parquet_physical_options(defaults) | {
-                key: entry.conversion_options[key] for key in physical_options if key in entry.conversion_options
-            }
-        if recorded_options != physical_options:
+        if entry.conversion_options.get("physical_options") != physical_options:
             return False
 
         partitioned = bool(options.partition_cols)
