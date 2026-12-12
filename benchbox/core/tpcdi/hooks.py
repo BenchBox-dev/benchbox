@@ -15,6 +15,9 @@ DEFAULT_PLATFORM = "duckdb"
 class TPCDIHooks:
     platform: str = DEFAULT_PLATFORM
 
+    def harness_settings(self) -> Mapping[str, str | int]:
+        return {}
+
     def prepare_session(self, connection: Any) -> None:
         return None
 

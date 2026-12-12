@@ -12,8 +12,10 @@ from benchbox.core.dryrun import DryRunExecutor
 from benchbox.core.run_service import RunRefusedError, execute_run, refuse_unsupported_run
 from benchbox.core.schemas import BenchmarkConfig
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
+from benchbox.core.tpcdi.hooks import TPCDIHooks
 from benchbox.core.tpcdi.platform_profile import admitted_platforms
-from benchbox.core.tpcdi.run_gate import tpcdi_refusal
+from benchbox.core.tpcdi.run_gate import tpcdi_refusal, tpcdi_runtime
+from benchbox.core.tuning.applied_ledger import HARNESS_DEFAULT, PHASE_SESSION, AppliedTuningLedger
 from tests.unit.mcp.public_api import get_tool_functions
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
@@ -236,6 +238,44 @@ class TestRegistry:
 
         if entry["support_status"] == "beta":
             assert len(admitted_platforms()) >= 3
+
+
+class _SettingHooks(TPCDIHooks):
+    platform = "duckdb"
+
+    def __init__(self, settings: dict[str, str | int]) -> None:
+        self._settings = settings
+
+    def harness_settings(self) -> dict[str, str | int]:
+        return self._settings
+
+
+class TestHarnessSettings:
+    def test_hook_settings_are_recorded_once_as_harness_entries(self) -> None:
+        ledger = AppliedTuningLedger()
+        hooks = _SettingHooks({"session_timezone": "UTC", "join_use_nulls": 1})
+        adapter = SimpleNamespace(tpcdi_hooks=lambda: hooks, _applied_tuning_ledger=ledger)
+
+        tpcdi_runtime(adapter)
+        tpcdi_runtime(adapter)
+
+        assert [(entry.statement, entry.phase, entry.status, entry.mechanism) for entry in ledger.statements] == [
+            (
+                "tpcdi session SETTINGS session_timezone = 'UTC', join_use_nulls = 1",
+                PHASE_SESSION,
+                HARNESS_DEFAULT,
+                "harness_required",
+            )
+        ]
+        assert not any(entry.is_tuning for entry in ledger.statements)
+
+    def test_hooks_without_settings_record_nothing(self) -> None:
+        ledger = AppliedTuningLedger()
+        adapter = SimpleNamespace(tpcdi_hooks=lambda: _SettingHooks({}), _applied_tuning_ledger=ledger)
+
+        tpcdi_runtime(adapter)
+
+        assert ledger.statements == []
 
 
 class TestUatEnumeration:
