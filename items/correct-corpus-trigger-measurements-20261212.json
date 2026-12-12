@@ -8,7 +8,7 @@
     "Compute required completion for matching PR head, exclude optional tails; expose missing evidence, avoid rounding before threshold. Test failed or missing checks, stale heads, mixed groups, month boundaries, 1.2496 vs 1.25 and insufficient samples.",
     "Retain five fork data PRs each of three months, >250 MB, two months with >=25% delay, >=3 vs zero data merges, >=5 code PRs per group. Align ADR and extraction template with real inputs, reviewed ledger/outcome vs derived inventory and review timing. Do not attribute causality."
   ],
-  "context": "Focused tests: 26 passed; Ruff and complexity checks passed. Read-only hosted spot check: BenchBox #5023, head e1e3e96d6529814873ae49073710ff095a96ef39, first full CI run 48936776043 created 05:32:46Z; first complete successful required job set was attempt 4, finishing 07:03:10Z (5,424 s), before merge. Later text-edit report and optional tails excluded. No test issue or seed run dispatched.",
+  "context": "Focused tests: 26 passed; Ruff and complexity checks passed. Read-only hosted spot check: BenchBox #5023, head e1e3e96d6529814873ae49073710ff095a96ef39, first full CI run 48936776043 created 05:32:46Z; first complete successful required job set was attempt 4, finishing 07:03:10Z (5,424 s), before merge. Later text-edit report and optional tails excluded. No test issue or seed run dispatched.\n\nRead-only recalculation on develop 2fc1c0282ae10b23226de0373f42804634e52b84 (UTC 2026-12-12), using the monitor CLI, hosted PR/Actions APIs, and the archived results-data tree at that SHA. Sep/Oct/Nov fork data PRs: 0/0/2 (not met); corpus: 45,561,870 bytes (not met). Sep: 149 busy timings (median 1,757s, 58 missing), 0 quiet timings (43 missing); no ratio. Oct: 997 busy candidates and no quiet candidates, so timings not collected; no ratio. Nov: 454 busy timings (median 1,599.5s, 8 missing), 114 quiet (median 1,067s, 2 missing), ratio 1.49906279. The two-month CI signal is unknown without an October comparison; November is association, not causation. No trigger workflow dispatched or issue created. Final focused verification: 28 passed, Ruff/complexity and comment policy passed. Publication remains pending.",
   "description": "Monthly monitor currently uses successful workflow updated_at rather than required-check finish. Keep separate from publication. Use existing APIs and helpers, keep monthly issue-only action; no migration, additional scheduling, historical data rewrites or broadened permissions.",
   "sessions": [
     {
@@ -34,6 +34,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "9016d3e0a0e80d278724b40e3d4e157f",
+      "session_id": "2416b09f9b3f4be887f8db3397b786a2"
+    },
+    {
+      "actor": "TriggerCorrection",
+      "at": "2026-12-12T16:02:40Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b71ec3b69377179b0cf9d25ce4390d88",
       "session_id": "2416b09f9b3f4be887f8db3397b786a2"
     }
   ]
