@@ -1,4 +1,5 @@
 import csv
+import gzip
 import os
 
 import benchbox_datagen
@@ -133,15 +134,22 @@ def test_cache_identity_includes_the_seed(tmp_path):
     )
 
 
-def test_compression_below_sf_point_one_fails_with_a_remedy_that_works(tmp_path):
-    from benchbox.utils.datagen_backend import DatagenBackendError
+def test_cached_synthetic_tables_follow_requested_compression(tmp_path):
+    plain = FlightDataBenchmark(scale_factor=0.01, output_dir=tmp_path, seed=42)
+    plain.generate_data()
+    expected = (tmp_path / "flights.csv").read_bytes()
+    compressed = FlightDataBenchmark(
+        scale_factor=0.01, output_dir=tmp_path, seed=42, compress_data=True, compression_type="gzip"
+    )
 
-    benchmark = FlightDataBenchmark(scale_factor=0.01, output_dir=tmp_path, compress_data=True)
-
-    with pytest.raises(DatagenBackendError, match="remove the compression setting") as caught:
-        benchmark.generate_data()
-
-    assert "legacy" not in str(caught.value)
+    assert not compressed.manifest_matches_datagen_identity(load_manifest(tmp_path / MANIFEST_FILENAME))
+    compressed.generate_data()
+    with gzip.open(tmp_path / "flights.csv.gz", "rb") as flights:
+        assert flights.read() == expected
+    manifest = load_manifest(tmp_path / MANIFEST_FILENAME)
+    assert compressed.manifest_matches_datagen_identity(manifest)
+    assert not plain.manifest_matches_datagen_identity(manifest)
+    assert all(path.suffix == ".csv" for path in plain.generate_data())
 
 
 def test_fallback_data_covers_exactly_the_months_the_queries_filter_on(tmp_path, bts_unreachable):
