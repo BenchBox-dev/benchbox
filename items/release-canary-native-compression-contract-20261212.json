@@ -6,6 +6,7 @@
   "acceptance_met": [
     "PR merged after preflight, review and required checks. Record results and identify post-merge canary run for qualification."
   ],
+  "closing_note": "Merged #5030 at 2c86879e1b. Native compression, cache switching, SQLite loading and NYC opt-in verified with 128 focused passes, preflight and required review. Post-merge canary 49004478107 is tracked for qualification.",
   "context": "Revised #5030 at f27526874f543194aa6793c508e70fe9d31d2755 restores the positive native compression canary rather than dropping it. 22 targeted including explicit resource_heavy passed, preflight 428 passed / 6 skipped. Waiting on hosted review and PR checks before dispatch.\n\nAdditional review found plain-only setup_database and reuse path. b172631367 fixes both. 128 tests passed including gzip and zstd across repeated generation, identical mtimes, actual SQLite setup and native row counts for every table; ruff check and format passed. No unbounded download.\n\n#5030 latest eeef1b2b69 includes a distinct fragment for setup/reuse; make pr-preflight 558 passed, 6 skipped, 13 deselected; waiting on protected hosted checks.\n\n#5030 landed 2c86879e1bb588232d765d861ae0341d9c29fb36; dispatched develop release canary 49004478107.",
   "decisions": [
     {
@@ -75,6 +76,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "9d82fa0332239b7cf377906f2dd718cc",
+      "session_id": "8f9dca626e1c4431b921de6d2d62b246"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
+      "at": "2026-12-12T17:34:03Z",
+      "client": "omp-coding-agent",
+      "generation": "35e7d034e5f248adbe50c94572a71a52",
+      "op": "finish",
+      "op_id": "0742861995fd3293e222efe7ffad19ab",
       "session_id": "8f9dca626e1c4431b921de6d2d62b246"
     }
   ]

@@ -55299,15 +55299,10 @@
       "title": "Open an owned incident issue when the release canary goes red, and close it on the next green run"
     },
     "release-canary-native-compression-contract-20261212": {
-      "claim": {
-        "expires_at": "2026-12-13T14:02:04Z",
-        "generation": "35e7d034e5f248adbe50c94572a71a52",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Restore native FlightData compression and NYC Taxi canary coverage"
     },
     "release-canary-ruleset-drift-baseline-refresh": {
