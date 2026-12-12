@@ -320,14 +320,20 @@ def _select_plan_variant(
 ) -> tuple[dict[str, Any] | None, list[str]]:
     matches = []
     for key in bucket:
-        key_stream, key_test_type, _ = _split_variant_key(key)
+        key_stream, key_test_type, key_run = _split_variant_key(key)
         if stream is not None and key_stream != stream:
             continue
         if test_type is not None:
             known = {key_test_type.lower()} if key_test_type else _variant_test_types(data, normalized_id, key_stream)
+            if key_run:
+                known.add(f"{key_test_type}:{key_run}".lower())
             if test_type.lower() not in known:
                 continue
         matches.append(key)
+    if len(matches) > 1:
+        first_run = [key for key in matches if _split_variant_key(key)[2] is None]
+        if len(first_run) == 1 and test_type is not None and ":" not in test_type:
+            return bucket[first_run[0]], first_run
     if len(matches) == 1:
         return bucket[matches[0]], matches
     return None, matches

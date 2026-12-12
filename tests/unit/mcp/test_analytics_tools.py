@@ -167,3 +167,17 @@ class TestAnalyticsHelperFunctions:
         assert _classify_regression_severity(75) == "high"
         assert _classify_regression_severity(30) == "medium"
         assert _classify_regression_severity(15) == "low"
+
+
+def test_plan_variant_selection_separates_first_and_second_run():
+    from benchbox.mcp.tools.analytics import _select_plan_variant
+
+    bucket = {"0:power": {"plan": "first"}, "0:power:2": {"plan": "second"}}
+    data = {"queries": []}
+
+    entry, _ = _select_plan_variant(bucket, "0", "power", data, "Q1")
+    assert entry == {"plan": "first"}
+    entry, _ = _select_plan_variant(bucket, "0", "power:2", data, "Q1")
+    assert entry == {"plan": "second"}
+    entry, matches = _select_plan_variant(bucket, "0", None, data, "Q1")
+    assert entry is None and sorted(matches) == sorted(bucket)
