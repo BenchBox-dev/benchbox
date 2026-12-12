@@ -3,7 +3,8 @@
     "DataFrame platforms on native data load benchbox-datagen Parquet through the shared converter; no second delimited-to-Parquet conversion for that data",
     "Money columns are decimal on every DataFrame platform; every DataFrame query implementation passes the cross-surface value gate on decimal data for TPC-H, TPC-DS and SSB",
     "Result bundles record the data types so decimal-data results form a new series distinct from Float64 results; Explorer and corpus rules keep the two apart",
-    "Legacy-generated data and organized data keep a working path; obsolete conversion code is deleted"
+    "Legacy-generated data and organized data keep a working path; obsolete conversion code is deleted",
+    "Exercise actual multipart inputs, nulls, money arithmetic and unchanged organized and legacy loading. Hand reviewed fixture to benchbox-site explorer-native-decimal-series. No unapproved accuracy tolerances. Use a preflighted BenchBox worktree. Merge to develop only with required CI and current hosted review; keep parity, budgets and historical evidence intact. Heavy work only under the lock; no cloud spend."
   ],
   "description": "DataFrame platforms convert generated delimited files with their own loader (benchbox/core/dataframe/data_loader.py) instead of the shared FormatConversionOrchestrator, which since #4559 asks benchbox-datagen to write Parquet directly. The duplicate path maps DECIMAL(15,2) to Float64 and read whole files until the streaming fix. Owner decision 2026-12-12 (df_decimal=decimal_end_to_end): route DataFrame loading for native-generated data through the shared converter, keep decimal128 money columns end to end, and remove the duplicate conversion where the shared path covers it.",
   "sessions": [
@@ -14,6 +15,14 @@
       "op": "create",
       "op_id": "2455498d5756440d8e5132adb9f48188",
       "session_id": "dffc10ebf7f64d98a713cd0bd9ab2b64"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-12T13:40:29Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4fd9f2f3acea4e779ef7e92f600449ca",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
 }

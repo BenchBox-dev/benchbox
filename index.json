@@ -36310,7 +36310,10 @@
     },
     "dataframe-loads-native-parquet-decimal-20261212": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "native-parquet-table-selection",
+        "native-datagen-multipart-output-20261212"
+      ],
       "priority": "medium-high",
       "status": "open",
       "title": "Load DataFrame platforms from benchbox-datagen Parquet with decimal money columns"
