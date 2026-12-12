@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import gzip
 import json
 from collections import Counter
 from decimal import Decimal
@@ -321,6 +322,79 @@ def test_legacy_organized_manifest_rejects_the_old_row_group_policy(tmp_path, ge
     assert manifest["data_generation_identity_hash"] != old_policy["data_generation_identity_hash"]
 
 
+def test_legacy_tpch_streaming_organizes_compressed_rows_and_rejects_false_history(tmp_path, monkeypatch):
+    generator = TPCHDataGenerator(
+        scale_factor=2,
+        parallel=1,
+        output_dir=tmp_path,
+        compress_data=True,
+        compression_type="gzip",
+        data_organization=DataOrganizationConfig(table_configs={"region": [SortColumn("r_regionkey")]}),
+    )
+    generator.datagen_binding = BoundDatagenBackend("legacy", None)
+    raw = tmp_path / "region.tbl.gz"
+
+    def stream_tables(output_dir):
+        with gzip.open(raw, "wt", encoding="utf-8") as stream:
+            stream.write("\n".join(ROWS) + "\n")
+        return {"region": raw}
+
+    monkeypatch.setattr(generator, "_check_stdout_support", lambda: True)
+    monkeypatch.setattr(generator, "_run_streaming_dbgen", stream_tables)
+    paths = generator._regenerate(tmp_path, tmp_path, None)
+
+    assert pq.read_table(paths["region"]).column("r_regionkey").to_pylist() == [1, 2, 2, 3]
+    manifest_path = tmp_path / "_datagen_manifest.json"
+    organized = json.loads(manifest_path.read_bytes())
+    assert generator.manifest_matches_datagen_identity(organized)
+
+    generator._write_manifest(tmp_path, {"region": raw})
+    historical = json.loads(manifest_path.read_bytes())
+    assert "data_organization" not in historical
+    historical["data_organization"] = organized["data_organization"]
+    assert not generator.manifest_matches_datagen_identity(historical)
+
+
+def test_legacy_tpcds_mixed_conversion_preserves_organized_parquet_metadata(tmp_path):
+    from benchbox.core.manifest.io import load_manifest
+    from benchbox.core.manifest.models import ManifestV2
+
+    reason = tmp_path / "reason.dat"
+    reason.write_text("2|B|second|\n1|A|first|\n", encoding="utf-8")
+    income = tmp_path / "income_band.dat"
+    income.write_text("1|0|100|\n", encoding="utf-8")
+    generator = TPCDSDataGenerator(
+        scale_factor=0.01,
+        output_dir=tmp_path,
+        data_organization=DataOrganizationConfig(table_configs={"reason": [SortColumn("r_reason_sk")]}),
+    )
+    generator.datagen_binding = BoundDatagenBackend("legacy", None)
+    paths = generator._apply_data_organization(tmp_path, {"reason": [reason], "income_band": [income]})
+    generator._write_manifest(tmp_path, paths)
+
+    manifest_path = tmp_path / "_datagen_manifest.json"
+    written = json.loads(manifest_path.read_bytes())
+    historical = {
+        **written,
+        "version": 1,
+        "tables": {name: next(iter(table["formats"].values())) for name, table in written["tables"].items()},
+    }
+    assert not generator.manifest_matches_datagen_identity(historical)
+    manifest = load_manifest(manifest_path)
+    assert isinstance(manifest, ManifestV2)
+    organized_entry = manifest.tables["reason"].formats["parquet"][0]
+    assert organized_entry.metadata["parquet_writer"] == ORGANIZED_PARQUET_WRITER
+    results = FormatConversionOrchestrator().convert_benchmark_tables(
+        manifest_path, tmp_path, "parquet", generator._build_schema_registry()
+    )
+
+    assert set(results) == {"income_band"}
+    assert pq.read_table(tmp_path / "income_band.parquet").column("ib_income_band_sk").to_pylist() == [1]
+    converted = load_manifest(manifest_path)
+    assert isinstance(converted, ManifestV2)
+    assert converted.tables["reason"].formats["parquet"][0].metadata == organized_entry.metadata
+
+
 def test_legacy_data_vault_consumes_raw_peer_of_organized_input(tmp_path):
     import duckdb
 
@@ -386,8 +460,9 @@ def test_aggregate_state_finds_native_source_under_a_relocated_output_root(tmp_p
     (source / "lineitem.tbl").write_text(row + "\n", encoding="utf-8")
     benchmark = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path)
 
-    cache = benchmark._resolve_aggregate_source_path("lineitem", None, tmp_path, None)
-    assert pq.read_table(cache / "data.parquet").column("l_orderkey").to_pylist() == [1]
+    source_path = benchmark._resolve_aggregate_source_path("lineitem", None, tmp_path, None)
+    assert isinstance(source_path, Path)
+    assert pq.read_table(source_path).column("l_orderkey").to_pylist() == [1]
 
 
 def test_wrapper_identity_defers_to_the_implementation_before_its_generator():

@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 
 from benchbox.core.write_primitives.benchmark import WritePrimitivesBenchmark
@@ -252,21 +255,85 @@ def test_dispatch_skipped_on_spark_version_for_topk(
     assert manager.last_merge_path is None
 
 
-def test_resolve_aggregate_source_path_short_circuits_on_cached_dir(
-    wp_benchmark: WritePrimitivesBenchmark,
-    tmp_path: Path,
-) -> None:
-    cache_dir = tmp_path / "_aggregate_state_sources" / "lineitem"
-    cache_dir.mkdir(parents=True)
-    (cache_dir / "data.parquet").write_bytes(b"PAR1\x00\x00")
-
-    resolved = wp_benchmark._resolve_aggregate_source_path(
-        source_table="lineitem",
-        adapter=SimpleNamespace(),
-        output_dir=tmp_path,
-        spark=SimpleNamespace(),
+def _write_lineitem_manifest(root: Path, paths: list[str], scale: float) -> None:
+    (root / "_datagen_manifest.json").write_text(
+        json.dumps(
+            {
+                "benchmark": "tpch",
+                "scale_factor": scale,
+                "tables": {"lineitem": {"formats": {"parquet": [{"path": path} for path in paths]}}},
+            }
+        ),
+        encoding="utf-8",
     )
 
-    assert resolved == cache_dir
 
-    assert (cache_dir / "data.parquet").read_bytes() == b"PAR1\x00\x00"
+@pytest.mark.parametrize("invalid_path", ["absolute", "parent", "symlink", "missing", "wrong-suffix", "glob"])
+def test_parquet_discovery_rejects_the_entire_set_if_a_shard_path_is_invalid(
+    wp_benchmark: WritePrimitivesBenchmark, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, invalid_path: str
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    root = tmp_path / "run"
+    root.mkdir()
+    external = tmp_path / "other.parquet"
+    pq.write_table(pa.table({"l_orderkey": [1]}), external)
+    pq.write_table(pa.table({"l_orderkey": [2]}), root / "good.parquet")
+    pq.write_table(pa.table({"l_orderkey": [3]}), root / "literal[1].parquet")
+    (root / "link.parquet").symlink_to(external)
+    paths = {
+        "absolute": str(external),
+        "parent": "../other.parquet",
+        "symlink": "link.parquet",
+        "missing": "missing.parquet",
+        "wrong-suffix": "shard.tbl",
+        "glob": "literal[1].parquet",
+    }
+    _write_lineitem_manifest(root, ["good.parquet", paths[invalid_path]], wp_benchmark.scale_factor)
+
+    with pytest.raises(RuntimeError, match="Could not locate lineitem"):
+        wp_benchmark._resolve_aggregate_source_path("lineitem", None, root, None)
+
+
+def test_source_discovery_uses_local_tbl_before_fallback_parquet(
+    wp_benchmark: WritePrimitivesBenchmark, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from benchbox.utils.scale_factor import format_scale_factor
+
+    monkeypatch.chdir(tmp_path)
+    scale = wp_benchmark.scale_factor
+    fallback = tmp_path / "benchmark_runs" / "datagen" / f"tpch_{format_scale_factor(scale)}"
+    fallback.mkdir(parents=True)
+    pq.write_table(pa.table({"l_orderkey": [99]}), fallback / "lineitem.parquet")
+    _write_lineitem_manifest(fallback, ["lineitem.parquet"], scale)
+    run = tmp_path / "run"
+    run.mkdir()
+    tbl = run / "lineitem.tbl"
+    tbl.write_text("1|2|3|4|5|6|0.01|0.02|N|O|1996-01-01|1996-01-02|1996-01-03|NONE|AIR|c|\n", encoding="utf-8")
+
+    resolved = wp_benchmark._resolve_aggregate_source_path("lineitem", None, run, None)
+
+    assert isinstance(resolved, Path)
+    assert pq.read_table(resolved).column("l_orderkey").to_pylist() == [1]
+
+    _write_lineitem_manifest(fallback, ["lineitem.parquet"], scale + 1)
+    tbl.unlink()
+    with pytest.raises(RuntimeError, match="Could not locate lineitem"):
+        wp_benchmark._resolve_aggregate_source_path("lineitem", None, run, None)
+
+
+def test_multipart_discovery_ignores_partial_cache_and_reads_exact_manifest_shards(
+    wp_benchmark: WritePrimitivesBenchmark, tmp_path: Path
+) -> None:
+    paths = [tmp_path / "east" / "part.parquet", tmp_path / "west" / "part.parquet"]
+    for key, path in enumerate(paths, start=1):
+        path.parent.mkdir()
+        pq.write_table(pa.table({"l_orderkey": [key]}), path)
+    _write_lineitem_manifest(tmp_path, [str(path.relative_to(tmp_path)) for path in paths], wp_benchmark.scale_factor)
+    stale_cache = tmp_path / "_aggregate_state_sources" / "lineitem"
+    stale_cache.mkdir(parents=True)
+    (stale_cache / "0.parquet").symlink_to(paths[0])
+
+    resolved = wp_benchmark._resolve_aggregate_source_path("lineitem", None, tmp_path, None)
+
+    assert isinstance(resolved, list)
+    assert pq.read_table(resolved).column("l_orderkey").to_pylist() == [1, 2]

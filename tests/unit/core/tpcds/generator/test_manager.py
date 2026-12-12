@@ -495,8 +495,8 @@ def test_generate_local_tuned_with_compression_from_empty_dir(tmp_tuned_gen, tmp
     assert result["item"][0].exists()
     assert result["customer"][0].suffix == ".zst"
     manifest = json.loads((tmp_path / "_datagen_manifest.json").read_text())
-    assert manifest["tables"]["item"][0]["path"].endswith(".parquet")
-    assert manifest["tables"]["customer"][0]["path"].endswith(".zst")
+    assert manifest["tables"]["item"]["formats"]["parquet"][0]["path"].endswith(".parquet")
+    assert manifest["tables"]["customer"]["formats"]["tbl"][0]["path"].endswith(".zst")
 
 
 def test_generate_local_tuned_reuse_applies_sorting(tmp_tuned_gen, tmp_path, monkeypatch):
@@ -511,4 +511,4 @@ def test_generate_local_tuned_reuse_applies_sorting(tmp_tuned_gen, tmp_path, mon
     assert result["item"][0].suffix == ".parquet"
     assert (tmp_path / "item.parquet").exists()
     manifest = json.loads((tmp_path / "_datagen_manifest.json").read_text())
-    assert manifest["tables"]["item"][0]["path"].endswith(".parquet")
+    assert manifest["tables"]["item"]["formats"]["parquet"][0]["path"].endswith(".parquet")

@@ -8,7 +8,9 @@ import importlib
 import re
 import time
 from dataclasses import dataclass
+from hashlib import sha256
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, Optional, Union
 
@@ -1489,71 +1491,107 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
                 return value
         return None
 
-    def _resolve_aggregate_source_path(self, source_table: str, adapter: Any, output_dir: Path, spark: Any) -> Path:
-        cache_dir = output_dir / "_aggregate_state_sources" / source_table
-        if cache_dir.exists() and any(cache_dir.iterdir()):
-            return cache_dir
-        from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, get_table_files, load_manifest
+    def _resolve_aggregate_source_path(
+        self, source_table: str, adapter: Any, output_dir: Path, spark: Any
+    ) -> Path | list[Path]:
         from benchbox.utils.scale_factor import format_scale_factor
 
-        scale = float(getattr(self, "scale_factor", 0.01) or 0.01)
+        scale = self.scale_factor
         scale_label = f"tpch_{format_scale_factor(scale)}"
-        candidate_roots = [
-            output_dir,
-            output_dir / scale_label,
-            output_dir.parent / scale_label,
-            output_dir.parent / "datagen" / scale_label,
-            output_dir / "datagen" / scale_label,
-            Path.cwd() / "benchmark_runs" / "datagen" / scale_label,
-        ]
-        for root in candidate_roots:
-            manifest_path = root / MANIFEST_FILENAME
-            if not manifest_path.is_file():
-                continue
-            manifest = load_manifest(manifest_path)
-            if manifest.get("benchmark") != "tpch" or manifest.get("scale_factor") != scale:
-                continue
-            paths = [
-                path
-                for entry in get_table_files(manifest, source_table, "parquet")
-                if (path := root / entry["path"]).suffix == ".parquet"
-            ]
-            if len(paths) == 1 and paths[0].is_file():
-                return paths[0]
-            if paths and all(path.is_file() for path in paths):
-                cache_dir.mkdir(parents=True, exist_ok=True)
-                for index, path in enumerate(paths):
-                    (cache_dir / f"{index}.parquet").symlink_to(path.resolve())
-                return cache_dir
-
-        tbl_files = self._find_aggregate_tbl_sources(source_table, candidate_roots)
-        if not tbl_files:
-            raise RuntimeError(
-                f"Could not locate {source_table} TPC-H fixture for scale {scale} "
-                f"under any of {[str(r) for r in candidate_roots]}"
+        candidate_roots = dict.fromkeys(
+            (
+                Path(self.data_generator.source_dir),
+                output_dir,
+                output_dir / scale_label,
+                output_dir.parent / scale_label,
+                output_dir.parent / "datagen" / scale_label,
+                output_dir / "datagen" / scale_label,
+                Path.cwd() / "benchmark_runs" / "datagen" / scale_label,
             )
+        )
+        for root in candidate_roots:
+            paths = self._find_aggregate_parquet_sources(source_table, root, scale)
+            if paths:
+                return paths[0] if len(paths) == 1 else paths
 
+            tbl_files = self._find_aggregate_tbl_sources(source_table, [root])
+            if tbl_files:
+                cache_dir = output_dir / "_aggregate_state_sources" / source_table
+                return self._convert_aggregate_tbl_sources(source_table, tbl_files, cache_dir)
+
+        raise RuntimeError(
+            f"Could not locate {source_table} TPC-H fixture for scale {scale} "
+            f"under any of {[str(root) for root in candidate_roots]}"
+        )
+
+    @staticmethod
+    def _find_aggregate_parquet_sources(source_table: str, root: Path, scale: float) -> list[Path]:
+        from benchbox.utils.datagen_manifest import read_source_manifest
+
+        manifest = read_source_manifest(root)
+        if manifest.get("benchmark") != "tpch" or manifest.get("scale_factor") != scale:
+            return []
+        tables = manifest.get("tables")
+        table = tables.get(source_table) if isinstance(tables, dict) else None
+        if isinstance(table, dict):
+            formats = table.get("formats")
+            entries = formats.get("parquet") if isinstance(formats, dict) else None
+        else:
+            entries = table
+        if not isinstance(entries, list):
+            return []
+
+        resolved_root = root.resolve()
+        paths: dict[Path, None] = {}
+        for entry in entries:
+            raw_path = entry.get("path") if isinstance(entry, dict) else None
+            if not isinstance(raw_path, str) or not raw_path or "\x00" in raw_path:
+                return []
+            path = Path(raw_path)
+            if path.is_absolute() or ".." in path.parts or path.suffix != ".parquet":
+                return []
+            try:
+                resolved = (resolved_root / path).resolve(strict=True)
+            except (OSError, RuntimeError):
+                return []
+            if (
+                not resolved.is_relative_to(resolved_root)
+                or re.search(r"[*?{}\[\]\\]", str(resolved))
+                or not resolved.is_file()
+                or resolved in paths
+            ):
+                return []
+            paths[resolved] = None
+        return list(paths)
+
+    def _convert_aggregate_tbl_sources(self, source_table: str, tbl_files: list[Path], cache_dir: Path) -> Path:
         import duckdb
 
         from benchbox.platforms.base.data_loading import escape_sql_string_literal
+
+        fingerprint = sha256()
+        for path in tbl_files:
+            stat = path.stat()
+            fingerprint.update(repr((str(path.resolve()), stat.st_ino, stat.st_size, stat.st_mtime_ns)).encode())
+        target_file = cache_dir / f"{fingerprint.hexdigest()}.parquet"
+        if target_file.is_file():
+            return target_file
 
         column_specs = self._tbl_column_specs(source_table)
         column_list = ", ".join(f"'{name}': '{type_}'" for name, type_ in column_specs)
         escaped_paths = [escape_sql_string_literal(str(path)) for path in tbl_files]
         path_list = "[" + ", ".join(f"'{path}'" for path in escaped_paths) + "]"
         cache_dir.mkdir(parents=True, exist_ok=True)
-        target_file = cache_dir / "data.parquet"
-        conn = duckdb.connect()
-        try:
+        with TemporaryDirectory(dir=cache_dir) as staging, duckdb.connect() as conn:
+            staged = Path(staging) / "data.parquet"
+            destination = escape_sql_string_literal(str(staged))
             conn.execute(
                 f"COPY (SELECT * FROM read_csv({path_list}, delim='|', "
                 f"columns={{{column_list}}}, header=false)) "
-                f"TO '{target_file}' (FORMAT PARQUET, COMPRESSION ZSTD)"
+                f"TO '{destination}' (FORMAT PARQUET, COMPRESSION ZSTD)"
             )
-        finally:
-            conn.close()
-
-        return cache_dir
+            staged.replace(target_file)
+        return target_file
 
     @staticmethod
     def _find_aggregate_tbl_sources(source_table: str, candidate_roots: list[Path]) -> list[Path]:

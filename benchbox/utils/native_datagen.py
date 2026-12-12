@@ -247,10 +247,29 @@ class NativeDatagenMixin(DatagenBackendBinding):
     def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
         layout = self._native_layout(manifest.get("tables", {}))
         expected_layout = layout if self.uses_native_datagen or (layout and layout["format"] == "parquet") else None
-        return manifest.get("data_organization") == expected_layout
+        if manifest.get("data_organization") != expected_layout:
+            return False
+        if self.uses_native_datagen or expected_layout is None:
+            return True
+        return manifest.get("version") == 2 and all(
+            (entries := get_table_files(manifest, table, "parquet"))
+            and all(entry.get("metadata", {}).get("parquet_writer") for entry in entries)
+            for table in expected_layout["tables"]
+        )
 
-    def _legacy_parquet_layout_metadata(self, benchmark: str, tables: Iterable[str]) -> dict[str, Any]:
-        layout = self._native_layout(tables)
+    def _legacy_parquet_layout_metadata(
+        self, benchmark: str, table_paths: Mapping[str, Path | list[Path]]
+    ) -> dict[str, Any]:
+        parquet_tables = (
+            table
+            for table, paths in table_paths.items()
+            if (
+                paths.suffix == ".parquet"
+                if isinstance(paths, Path)
+                else bool(paths) and all(path.suffix == ".parquet" for path in paths)
+            )
+        )
+        layout = self._native_layout(parquet_tables)
         if layout is None or layout["format"] != "parquet":
             return {}
         configuration = {"data_organization": layout}

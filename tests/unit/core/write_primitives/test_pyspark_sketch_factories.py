@@ -69,10 +69,11 @@ class TestPysparkHllPersistBuilder:
         spark.read.parquet.return_value = chain
         chain.groupBy.return_value = chain
 
-        builder = make_pyspark_hll_persist_builder(spark, tmp_path / "src", ["activity_date", "region"], "l_orderkey")
+        shards = [tmp_path / "first.parquet", tmp_path / "second.parquet"]
+        builder = make_pyspark_hll_persist_builder(spark, shards, ["activity_date", "region"], "l_orderkey")
         builder()
 
-        spark.read.parquet.assert_called_once_with(str(tmp_path / "src"))
+        spark.read.parquet.assert_called_once_with(*(str(path) for path in shards))
         chain.groupBy.assert_called_once_with("activity_date", "region")
         fake_pyspark_functions.hll_sketch_agg.assert_called_once_with("l_orderkey")
         fake_pyspark_functions.hll_sketch_agg.return_value.alias.assert_called_once_with("sketch")
@@ -117,9 +118,11 @@ class TestPysparkTopkFactories:
         spark.read.parquet.return_value = chain
         chain.groupBy.return_value = chain
 
-        builder = make_pyspark_topk_persist_builder(spark, tmp_path / "src", ["shard_id"], "l_shipmode")
+        shards = [tmp_path / "first.parquet", tmp_path / "second.parquet"]
+        builder = make_pyspark_topk_persist_builder(spark, shards, ["shard_id"], "l_shipmode")
         builder()
 
+        spark.read.parquet.assert_called_once_with(*(str(path) for path in shards))
         fake_pyspark_functions.approx_top_k_accumulate.assert_called_once_with("l_shipmode")
         chain.groupBy.assert_called_once_with("shard_id")
 

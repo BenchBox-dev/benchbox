@@ -321,7 +321,15 @@ class FileArtifactMixin:
         )
 
         if "data_organization" in manifest:
-            manifest["formats"] = ["parquet", "tbl"]
+            formats: set[str] = set()
+            for table, entries in manifest["tables"].items():
+                table_formats: dict[str, list[dict]] = {}
+                for entry in entries:
+                    table_formats.setdefault(entry.pop("format", "tbl"), []).append(entry)
+                formats.update(table_formats)
+                manifest["tables"][table] = {"formats": table_formats}
+            manifest["version"] = 2
+            manifest["formats"] = manifest["format_preference"] = sorted(formats)
             stamp_organized_parquet_layout(manifest)
         out = output_dir / "_datagen_manifest.json"
 

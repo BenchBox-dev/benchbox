@@ -742,6 +742,8 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
         streaming_result = self._run_dbgen_native(target_dir)
 
         if streaming_result is not None:
+            if self._data_organization_config is not None:
+                streaming_result = self._apply_data_organization(target_dir, streaming_result)
             self._write_manifest(target_dir, streaming_result)
             self.log_operation_complete("TPC-H data generation (streaming)")
             return streaming_result
