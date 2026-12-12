@@ -164,7 +164,7 @@ def canonical_benchmark(benchmark_type: str) -> str | None:
 
 def normalize_statement_id(benchmark: str, query_id: str | int) -> str:
     text = str(query_id).strip()
-    if benchmark == "tpcds":
+    if benchmark in {"tpcds", "tpcds_obt"}:
         match = re.fullmatch(r"[Qq]?(\d+)([a-dA-D]?)", text)
         return f"{int(match.group(1))}{match.group(2).lower()}" if match else text
     match = re.search(r"(\d+)", text)

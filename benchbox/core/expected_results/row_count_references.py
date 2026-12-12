@@ -12,7 +12,7 @@ from benchbox.core.expected_results.models import ExpectedQueryResult, Validatio
 
 REFERENCE_DIR = Path(__file__).with_name("reference_row_counts")
 SCHEMA_VERSION = 3
-INTEGRITY_BENCHMARKS = ("tpch", "tpcds")
+INTEGRITY_BENCHMARKS = ("tpch", "tpcds", "tpcds_obt")
 MIN_INTEGRITY_DRAWS = 512
 MIN_INTEGRITY_DRAWS_ABOVE_SF1 = 256
 MIN_AGREEMENT_DRAWS = 64
@@ -46,6 +46,11 @@ def _tpcds_query_ids() -> tuple[str, ...]:
 QUERY_IDS: Mapping[str, tuple[str, ...]] = {
     "tpch": tuple(str(number) for number in range(1, 23)),
     "tpcds": _tpcds_query_ids(),
+    "tpcds_obt": tuple(
+        statement
+        for statement in _tpcds_query_ids()
+        if statement not in {"8", "21", "22", "37", "39a", "39b", "54", "72", "82", "84"}
+    ),
     "ssb": ("1.1", "1.2", "1.3", "2.1", "2.2", "2.3", "3.1", "3.2", "3.3", "3.4", "4.1", "4.2", "4.3"),
 }
 
@@ -95,7 +100,10 @@ class RowCountReference:
         return None
 
     def inapplicable_reason(self, run_data_stamp: str | None, run_query_generation_hash: str | None) -> str | None:
-        if run_data_stamp is not None and run_data_stamp != self.data_stamp:
+        identity = self.data_stamp
+        if self.benchmark == "tpcds_obt":
+            identity = self.provenance["generator"]["data_stamp"]["data_generation_identity_hash"]
+        if run_data_stamp is not None and run_data_stamp != identity:
             return "reference data differs: the run's data stamp is not the reference's data stamp"
         if self.benchmark in INTEGRITY_BENCHMARKS and run_query_generation_hash != self.query_generation_hash:
             return "reference data differs: the run's query generation identity is not the reference's"
@@ -195,6 +203,13 @@ def validate_payload(payload: Any, name: str) -> None:
         raise ValueError(f"{name} generator_backend must be {NATIVE_REFERENCE_BACKEND!r} on a native-capable benchmark")
     if backend is not None and provenance["generator"].get("data_stamp", {}).get("generator_backend") != backend:
         raise ValueError(f"{name} data stamp must record the generator backend the counts were measured on")
+    if benchmark == "tpcds_obt":
+        stamp = provenance["generator"].get("data_stamp", {})
+        identity_hash = stamp.get("data_generation_identity_hash")
+        if stamp.get("generator_backend") != NATIVE_REFERENCE_BACKEND or not (
+            isinstance(identity_hash, str) and len(identity_hash) == 64
+        ):
+            raise ValueError(f"{name} requires a native OBT data stamp with the generated layout identity")
     if benchmark in INTEGRITY_BENCHMARKS:
         identity = provenance["generator"].get("query_generation")
         if not isinstance(identity, dict) or not isinstance(identity.get("query_generation_hash"), str):

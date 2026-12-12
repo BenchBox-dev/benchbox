@@ -69,6 +69,14 @@ def _load_end_times(rng: random.Random, count: int, digits: int) -> list[int]:
 
 def sample_groups(benchmark: str) -> list[dict[str, Any]]:
     rng = random.Random(f"{SAMPLE_RANDOM_SEED}-{benchmark}")
+    if benchmark == "tpcds_obt":
+        reference = [1001, 1002, 1003, 1004]
+        return [
+            {"group": "seedless", "path": "per_template", "seeds": [None]},
+            {"group": "reference", "path": "per_template", "seeds": reference},
+            {"group": "spread", "path": "per_template", "seeds": _spread(rng, 499, set(reference))},
+            {"group": "load_end_time", "path": "per_template", "seeds": _load_end_times(rng, 8, 11)},
+        ]
     if benchmark == "tpcds":
         reference = [1001, 1002, 1003, 1004]
         used = {*reference, TPCDS_STREAM_SEED}
@@ -156,14 +164,17 @@ class TpcdsSql:
 
 
 def sql_factory(benchmark_id: str, benchmark: Any, scale_factor: float, groups: list[dict[str, Any]]):
-    if benchmark_id == "tpch":
+    if benchmark_id in {"tpch", "tpcds_obt"}:
 
-        def tpch_sql(draw: Draw) -> Callable[[str, str], str]:
+        def template_sql(draw: Draw) -> Callable[[str, str], str]:
             return lambda query_id, dialect: benchmark.get_query(
-                int(query_id), seed=draw.seed, scale_factor=scale_factor, dialect=dialect
+                int(query_id) if benchmark_id == "tpch" else query_id,
+                seed=draw.seed,
+                scale_factor=scale_factor,
+                dialect=dialect,
             )
 
-        return tpch_sql
+        return template_sql
 
     helper = TpcdsSql(benchmark, scale_factor)
     stream_counts = {

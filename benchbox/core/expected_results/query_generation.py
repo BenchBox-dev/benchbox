@@ -39,7 +39,27 @@ def _subscale_overrides(benchmark: str) -> dict[str, list[str]]:
     return {name: list(pair) for name, pair in sorted(SUBSCALE_TEMPLATE_OVERRIDES.items())}
 
 
+@lru_cache(maxsize=1)
+def _obt_catalog_digest() -> str:
+    from importlib.resources import files
+
+    from benchbox.core.tpcds_obt.catalog.loader import CATALOG_FILENAME
+
+    catalog = files("benchbox.core.tpcds_obt.catalog").joinpath(CATALOG_FILENAME)
+    return hashlib.sha256(catalog.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+
 def current_query_generation_stamp(benchmark: str | None) -> dict[str, Any] | None:
+    if benchmark == "tpcds_obt":
+        source = current_query_generation_stamp("tpcds")
+        if source is None:
+            return None
+        catalog = _obt_catalog_digest()
+        return {
+            **source,
+            "catalog_sha256": catalog,
+            "query_generation_hash": _digest([source["query_generation_hash"], catalog]),
+        }
     name = _canonical(benchmark)
     if name is None:
         return None

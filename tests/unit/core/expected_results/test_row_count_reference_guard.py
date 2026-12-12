@@ -41,9 +41,8 @@ def test_every_integrity_section_lists_the_required_draws_engines_and_stamp(suit
     assert sample["agreement"]["result"] == "identical"
     assert sample["agreement"]["draws"] >= references.MIN_AGREEMENT_DRAWS
     assert {group["group"] for group in sample["groups"]} == references.INTEGRITY_GROUPS
-    assert {group["path"] for group in sample["groups"]} >= (
-        {"per_template", "streams"} if suite == "tpcds" else {"qgen"}
-    )
+    paths = {"tpch": {"qgen"}, "tpcds": {"per_template", "streams"}, "tpcds_obt": {"per_template"}}
+    assert {group["path"] for group in sample["groups"]} >= paths[suite]
     assert sample["data_stamp"] == reference.provenance["generator"]["data_stamp"]
     assert sample["query_generation"] == reference.provenance["generator"]["query_generation"]
     assert sample["structural_check"]["violations"] == 0
