@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "Per-arm medians, rounds, peak memory and the run id for 25.8 at its default limit and at limit 10 are recorded under _project/analysis/clickhouse-tuning-evidence-sf1/cells/ and merged",
+    "The decision-gate outcome is recorded on this item and on uat-clickhouse-server-datavault-sf1-timeout-20261211",
+    "A comment with the 25.8 numbers is posted on ClickHouse issue 140281 as Joe Harris with no agent attribution, and its URL is recorded here"
+  ],
+  "description": "The upstream report https://github.com/ClickHouse/ClickHouse/issues/140281 gives Data Vault SF1 Q5 on 26.8.46.6 only: 88.0 s median at query_plan_optimize_join_order_limit=10 (the default), 5.3 s at 0 and 0.5 s at 16. The earlier figure of about 8.5 s on 25.8 was never re-measured, so it was left out. Acceptance 0 of uat-clickhouse-server-datavault-sf1-timeout-20261211 also asks for a 25.8 versus 26.8 comparison.\n\nMethod: measurement.yml on a GitHub runner (4 vCPU, 12g container), same harness and seed as the clickhouse-defaults cell, ClickHouse 25.8 LTS pinned by digest, Data Vault SF1 Q5 at the 25.8 default limit and at 10, at least 7 timed rounds.\n\nDecision gate: if 25.8 at its default is within 2x of 26.8 at limit 0, comment on the upstream issue with the 25.8 numbers as a regression; otherwise comment only that 25.8 is also slow and record that the 26.8 report stands alone. Either way, record the result on the datavault item.\n\nGuardrails: no timeout, memory limit, budget, floor or UAT cell limit is raised; heavy work only through make heavy-run or GitHub runners (measurement.yml), never with BENCHBOX_SKIP_TEST_LOCK or forced admission; no live-cloud spend without an owner instruction; identity Joe Harris, no agent attribution in commits, PR bodies or upstream comments; stage explicit paths only. Do not change the pinned ClickHouse image.",
+  "links": [
+    "https://github.com/ClickHouse/ClickHouse/issues/140281",
+    "_project/analysis/clickhouse-tuning-evidence-sf1/cells/clickhouse-defaults-26.8-gha.md"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
+      "at": "2026-12-12T00:53:29Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "bad408f6e18e4bf87abdb5bf96a48a11",
+      "session_id": "9c36365d9fa546f2a91bfb66030fe451"
+    }
+  ]
+}
