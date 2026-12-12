@@ -58,7 +58,7 @@ def test_load_dispositions_empty_for_missing_file(tmp_path: Path) -> None:
     assert bijection.load_dispositions(tmp_path / "no-seed.json") == {}
 
 
-def test_main_expect_source_rejects_moved_ref(capsys: pytest.CaptureFixture[str]) -> None:
-    rc = bijection.main(["--accepted-ref", "HEAD", "--expect-source", RECORDED_SOURCE])
+def test_main_expect_source_rejects_moved_ref(capsys: pytest.CaptureFixture[str], moved_ref: str) -> None:
+    rc = bijection.main(["--accepted-ref", moved_ref, "--expect-source", RECORDED_SOURCE])
     assert rc == 1
     assert "moved" in capsys.readouterr().out
