@@ -36,11 +36,12 @@ def evidence(tmp_path):
 @pytest.mark.parametrize(
     ("actions", "seconds", "error"),
     [
-        (["start", "die", "destroy"], [2, 10, 19, 21], None),
+        (["start", "die", "stop", "destroy"], [2, 10, 19.1, 21], None),
         (["start", "die", "start", "die", "destroy"], [2, 10, 19, 21], "uninterrupted"),
-        (["start", "die"], [2, 10, 19, 21], "teardown"),
-        (["start", "die", "destroy"], [2], "do not cover"),
-        (["start", "die", "destroy"], [2, 19, 21], "incomplete cgroup coverage"),
+        (["start", "die", "destroy"], [2, 10, 19, 21], "teardown"),
+        (["start", "die", "stop", "destroy"], [2], "do not cover"),
+        (["start", "die", "stop", "destroy"], [3.9, 10, 19, 21], "do not cover"),
+        (["start", "die", "stop", "destroy"], [2, 19, 21], "incomplete cgroup coverage"),
     ],
 )
 def test_measurement_requires_a_sampled_uninterrupted_server(evidence, actions, seconds, error):
@@ -63,6 +64,8 @@ def test_measurement_requires_a_sampled_uninterrupted_server(evidence, actions, 
 def test_retry_is_not_a_fresh_measurement(evidence):
     ledger = evidence / "logs/uat_test/cells.jsonl"
     ledger.write_text(json.dumps(json.loads(ledger.read_text(encoding="utf-8")) | {"attempt": 2}), encoding="utf-8")
-    (evidence / "logs/events.txt").write_text("1 container start\n2 container die\n3 container destroy\n")
+    (evidence / "logs/events.txt").write_text(
+        "1 container start\n2 container die\n3 container stop\n4 container destroy\n", encoding="utf-8"
+    )
     with pytest.raises(ValueError, match="first-attempt"):
         verify(evidence, "doris")

@@ -14,10 +14,10 @@ def _result_time(value: str) -> float:
 def verify(root: Path, engine: str) -> str:
     logs = root / "logs"
     events = [line.split() for line in (logs / "events.txt").read_text(encoding="utf-8").splitlines()]
-    if [row[2] for row in events] != ["start", "die", "destroy"] or len({row[1] for row in events}) != 1:
-        raise ValueError("expected one uninterrupted container lifetime ending in teardown")
-    start, die, destroy = (int(row[0]) / 1e9 for row in events)
-    if not start < die <= destroy:
+    if [row[2] for row in events] != ["start", "die", "stop", "destroy"] or len({row[1] for row in events}) != 1:
+        raise ValueError("expected one uninterrupted container lifetime ending in Docker stop and teardown")
+    start, die, stop, destroy = (int(row[0]) / 1e9 for row in events)
+    if not start < die <= stop <= destroy:
         raise ValueError("invalid container event times")
 
     (ledger,) = logs.glob("uat_*/cells.jsonl")
@@ -32,7 +32,7 @@ def verify(root: Path, engine: str) -> str:
     begin = _result_time(result["execution"]["timestamp"])
     end = _result_time(result["run"]["timestamp"])
 
-    previous = int(start)
+    previous = start
     first = None
     observed_image = None
     with (logs / "memory.txt").open(encoding="utf-8") as stream:
@@ -48,7 +48,7 @@ def verify(root: Path, engine: str) -> str:
                 and int(kills) == 0
             ):
                 raise ValueError("invalid container, cgroup limit, memory or OOM sample")
-            sampled = int(epoch)
+            sampled = float(epoch)
             if first is None:
                 first, observed_image = sampled, image
             if image != observed_image or not 0 <= sampled - previous <= 10:
