@@ -35,7 +35,8 @@ fi
 
 filter="label=com.docker.compose.service=$service"
 docker events --filter type=container --filter "$filter" \
-    --format '{{.TimeNano}} {{.ID}} {{.Action}} {{index .Actor.Attributes "exitCode"}}' > "$logs/events.txt" &
+    --filter event=start --filter event=oom --filter event=die --filter event=destroy \
+    --format '{{.TimeNano}} {{.Actor.ID}} {{.Action}} {{index .Actor.Attributes "exitCode"}}' > "$logs/events.txt" &
 events_pid=$!
 (
     echo 'epoch container image pid host_available_kib limit_bytes current_bytes peak_bytes oom_kill'
@@ -57,3 +58,7 @@ events_pid=$!
 sample_pid=$!
 trap 'kill "$sample_pid" "$events_pid" 2>/dev/null || true; wait || true' EXIT
 make uat-sweep CONFIG="$config" PLATFORMS="$platforms"
+grep -q ' die ' "$logs/events.txt"
+awk 'NR > 1 && $6 != 6442450944 { exit 1 } END { if (NR < 2) exit 1 }' "$logs/memory.txt"
+jq -es --arg engine "$engine" 'any(.[]; .platform == $engine and .benchmark == "joinorder" and .scale == 1 and .status == "passed")' \
+    "$logs"/uat_*/cells.jsonl
