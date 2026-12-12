@@ -1,11 +1,12 @@
 {
   "acceptance": [
     "Record eligible legacy SSB bundle IDs, local platform, scale, phase and expected native hash; replay each on the merged native path and verify real reference validation and non-null native provenance. Escalate missing validation via ssb-runs-record-no-row-count-validation-or-datagen-hash-20261203, not new reference data.",
-    "Anonymized result/manifest pairs are reviewed on develop, mirrored through its validator to published-results, and reconciled one-for-one to eligible local IDs. Use the deployed Explorer or its data export to verify native results rank in the same cohorts as historical results at the same platform and scale (ADR decision 4).",
-    "First run explicit native/no compression on DuckDB SF0.01 with the pinned wheel, all 13 query validations per iteration and non-null correct native hash; then verify the reviewed mirror and that native and historical results share cohorts. At published-results 02a21b80 none of 56 SSB bundles identified native; zstd seed and version-matrix runs are legacy. Revalidate native references for the benchbox-datagen version pinned on develop (0.4.0 since #4854) on DuckDB/DataFusion at the four approved scales and applicable two-host budgets; proof for an older version is not proof for the pinned one. Do not replace historical expectations or invent missing hashes."
+    "Anonymized result/manifest pairs are reviewed on develop, validated on develop, and reconciled one-for-one to eligible local IDs. Use the deployed Explorer or its data export to verify native results rank in the same cohorts as historical results at the same platform and scale (ADR decision 4).",
+    "First run explicit native/no compression on DuckDB SF0.01 with the pinned wheel, all 13 query validations per iteration and non-null correct native hash; then verify accepted results on develop and that native and historical results share cohorts. At published-results 02a21b80 none of 56 SSB bundles identified native; zstd seed and version-matrix runs are legacy. Revalidate native references for the benchbox-datagen version pinned on develop on DuckDB/DataFusion at the four approved scales and applicable two-host budgets; proof for an older version is not proof for the pinned one. Do not replace historical expectations or invent missing hashes.",
+    "Before all 29 replacements: swap <50%, five-minute load <3, lock, memory limit 60% available in GiB, disk floor 50 GiB. Record conditions, stop on pressure. Discard rejected runs; never rewrite them as valid."
   ],
   "context": "Owner decisions:\n- 2026-12-07: approve staging and publishing validated local rebaselines through reviewed PRs; preserve historical results; no cloud reruns or spend.\n- 2026-12-08 (#4802, ADR decision 4): native runs rank in the same cohorts as legacy; acceptance amended from separate cohorts to shared cohorts.\n- 2026-12-11 \"rerun_freed_mac\": rerun #4968's 29 bundles on a freed Mac (VM, buildkit and large apps quit, agents paused) with start swap below 50% and engine memory limits fitted to available memory; discard the earlier runs, which recorded 86-97% swap and drew a hosted DO NOT SHIP (strike 1 of 3).\n\nMethod: benchbox run --benchmark ssb --phases generate,load,power --seed 42 --datagen-backend native --compression none --validation exact --iterations 3. Native and legacy SSB data differ (per-query rows differ on Q2.1, 2.2, 2.3, 3.2, 4.2, 4.3); each passes its own references, as the ADR expects. Seed and version-matrix workflows run SSB with zstd, which selected legacy before native compression; do not dispatch them as native runs until #4994 merges.\n\nEarlier evidence (to be replaced by the freed-Mac rerun): eight native cells, DuckDB and DataFusion at SF 0.01, 0.1, 1 and 10, all 39/39, data_generation_hash ce18192d...; 21 DuckDB SF 10 version-matrix runs, 3 each for 1.0.0, 1.1.3, 1.2.2, 1.3.2, 1.4.4, 1.5.5 and 1.6.0.dev365.\n\nPublication: one add-only PR to develop (#4968), staged with scripts/stage_seed_corpus_bundle.py --producer manual (result_source internal) at bundles/ssb/<platform>/sf<scale>/, under the data-PR review policy (#4964, #4970, #4949, #4971 40050c05bd) and #5003 (manifest required for every new bundle).",
-  "description": "Isolate the already-eligible SSB portion of datagen-ssb-synthetic-reference-rebaseline so it is not held by unrelated cutovers. Use published inventory and fresh native data. Decision gate: owner approved scoped local publication through the existing maintainer validation and mirror only. No cloud reruns, spend, deletion, or overwriting old results. Use a linked BenchBox worktree and agent-write-preflight. Use the shared heavy-work lock with admission, disk reserve and quiet-host requirements. Never waive CI, hosted review, correctness, or memory policy. Bind evidence to exact heads and released-wheel hashes; no user data removal or unapproved cloud spend.",
+  "description": "Replace #4968 rejected samples. Publish verified eligible local results add-only to develop with producer manifests, anonymization, companion files, validation and metadata review. No mirror (#5004), no cloud runs/spend, no historical deletion or synthetic substitution for real inputs. Preserve generator provenance, not generator-only cohorts (ADR 4). Check deployed Explorer/export. Use a preflighted BenchBox worktree. Merge to develop only with required CI and current hosted review; keep parity, budgets and historical evidence intact. Heavy work only under the lock; no cloud spend.",
   "links": [
     "docs/internal/results-phase-2-runbook.md"
   ],
@@ -138,6 +139,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "28ca2ea6ae6740b2b9449c5d9f6e77b4",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-12T13:40:07Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b2dfc60d0eb545f8aef0b1b17cedeaf5",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
