@@ -4,7 +4,7 @@
     "Executed query text and query order are unchanged (test).",
     "Merged PR with required CI green and hosted review SHIP."
   ],
-  "context": "Check both power sequence builders; generate order without unused SQL draws. Preserve seeds, variants and executed SQL. Use a preflighted BenchBox worktree. Merge to develop only with required CI and current hosted review; keep parity, budgets and historical evidence intact. Heavy work only under the lock; no cloud spend.",
+  "context": "Check both power sequence builders; generate order without unused SQL draws. Preserve seeds, variants and executed SQL. Use a preflighted BenchBox worktree. Merge to develop only with required CI and current hosted review; keep parity, budgets and historical evidence intact. Heavy work only under the lock; no cloud spend.\n\nb2c87906fb9dda15bb217b3b7f06bf4b8d84c457 fix/power-order-only: 142 passed including SF 0.1, 1, 10; Ruff and comment policy clean. Hosted preflight session_01XSrqkAunzZJiFuxR42C1rU; reclaim after merge.",
   "description": "## Problem\nbenchbox/core/tpcds/power_test.py _build_query_sequence draws a throwaway query stream without passing the scale factor, so it defaults to SF 1.0. Its SQL is discarded, but the draw still adds SF 1.0 entries to wrapped_queries, so a TPC-DS run at any other scale records bogus SF 1 query entries (seen in the SF 10 DataFusion bundle published in #4963, query 46).\n\n## Outcome\nA TPC-DS power run records only queries generated at its own scale factor.\n\n## Change\nPass the run's scale factor to the sequence draw, or build the order without generating SQL; add a test that a non-SF-1 run records no SF 1 entries.\n\n## Guardrails\n- Linked worktree after make agent-write-preflight; commits as the configured human identity; no agent attribution.\n- Existing published bundles are not rewritten; if result consumers use wrapped_queries scale entries, stop and ask the owner. Keep both sequence paths consistent. Use a preflighted BenchBox worktree. Merge to develop only with required CI and current hosted review; keep parity, budgets and historical evidence intact. Heavy work only under the lock; no cloud spend.",
   "sessions": [
     {
@@ -38,6 +38,14 @@
       "generation": "0fdf53104c324711a53b44675d1975cc",
       "op": "take",
       "op_id": "a94549fa3e894e70adaf14dd5927f912",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-12T13:49:54Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c58f13b7dbb8457d8a108441ff0faf42",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
