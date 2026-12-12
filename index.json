@@ -28861,6 +28861,13 @@
       "status": "open",
       "title": "Verify Athena Spark receipts against submitted requests"
     },
+    "baseline-azure-sql-evidence-20261212": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Investigate persistent role and Query Store effects on Azure SQL paths"
+    },
     "baseline-cloud-cache-evidence-20261212": {
       "claim": null,
       "needs": [],
