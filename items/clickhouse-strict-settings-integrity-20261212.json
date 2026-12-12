@@ -4,6 +4,7 @@
     "Untuned server and local do not force optimizer or thread count; explicit settings still work. Cover row/Arrow and multi-statement handling where applicable.",
     "Focused tests and comment policy pass; clean preflight or cloud receipt, hosted review and CI on final head, merged into develop with evidence."
   ],
+  "context": "Verified 268 tests, Ruff lint/format, comment policy, complexity delta, 346 changelog fragments. Clean handoff 4adde1453ac9617d117de4e14117d75a6cdf554a to https://claude.ai/code/session_01XSrqkEbuatbHX2LwurD4XH while Polars held the host lock.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
@@ -49,6 +50,14 @@
       "generation": "72d4b46b011b408291f60e14b7705170",
       "op": "take",
       "op_id": "7efb4dba1acc4598112157e75edc4d01",
+      "session_id": "9c36365d9fa546f2a91bfb66030fe451"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
+      "at": "2026-12-12T15:21:35Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f31969e13c35e6d131ed3697a89c8f82",
       "session_id": "9c36365d9fa546f2a91bfb66030fe451"
     }
   ]
