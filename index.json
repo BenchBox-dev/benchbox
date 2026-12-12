@@ -36987,8 +36987,8 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "open",
-      "title": "Add the Actions event policy that lets pull_request_target review callers start on benchbox-datagen"
+      "status": "blocked",
+      "title": "Verify library receipt: review-gate-publishing-proof"
     },
     "datagen-lib-ssb-and-synthetic-framework": {
       "claim": null,
