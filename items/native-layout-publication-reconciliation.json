@@ -3,6 +3,17 @@
     "Compare accepted inventories before/after for TPC-H, TPC-DS, derivatives, OBT and synthetics, including #4963. Record explicit no-change evidence per unaffected cell. Never claim skipped Spark as validated.",
     "Replay only changed eligible local cells with verified provenance, measured layout, row/query agreement, correct ranking, no duplicate SSB/OBT publication or budget changes."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-12T13:42:05Z",
+      "session": "cd40a78bf71940c1b904f4261ede50a0",
+      "source": "Owner choice dialog 2026-12-12",
+      "text": "align_rows"
+    }
+  ],
   "description": "Publish verified eligible local results add-only to develop with producer manifests, anonymization, companion files, validation and metadata review. No mirror (#5004), no cloud runs/spend, no historical deletion or synthetic substitution for real inputs. Preserve generator provenance, not generator-only cohorts (ADR 4). Check deployed Explorer/export.  default 122,880 rows with applicable byte cap; retain explicit overrides, invalidate incompatible caches, revalidate affected published cells.\nGuardrails: Use a preflighted BenchBox worktree. Merge to develop only with required CI and current hosted review; keep parity, budgets and historical evidence intact. Heavy work only under the lock; no cloud spend.",
   "sessions": [
     {
@@ -11,6 +22,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "8d8a1607861c417b9c912d66d0c799fd",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-12T13:42:05Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "f6a97f91ae0c4446aa0f4f3ac9bdcee2",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
