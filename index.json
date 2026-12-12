@@ -37522,8 +37522,8 @@
         "datagen-decision-upstream-gap-policy"
       ],
       "priority": "medium",
-      "status": "open",
-      "title": "Follow up tpcgen-rs contributions and remove carried or own code when upstream releases them"
+      "status": "blocked",
+      "title": "Verify library receipt: upstream-contributions-followup"
     },
     "datagen-workspace-cleanup": {
       "claim": null,

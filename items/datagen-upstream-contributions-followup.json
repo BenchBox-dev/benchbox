@@ -1,11 +1,10 @@
 {
   "acceptance": [
-    "Each upstream PR and issue (#675, #676, #677, the refresh-set proposal) has a recorded outcome or last action date in context, checked at least at every library release.",
-    "The wrapper-clamp bug is filed upstream with a failing example.",
-    "tpcgen-rs issue #678 and PR #679 (tpchgen supplier bridge) are tracked with their state recorded."
+    "Read library upstream-contributions-followup at completion and record its verified checks, release or PR and implications for BenchBox. Do not close on an unverified cross-store assertion."
   ],
-  "context": "2026-11-27 review: the switch back to the crates.io pin is datagen-lib-remove-carried-scaling-patch.\n\n2026-12-01: any library change here waits for the hosted review gate (owner decision 5). Upstream state: tpcgen-rs PRs #675, #677, #679 open, issue #678 open.\n\n2026-12-02: tracking work is not blocked by the review gate; any library change from this item still waits for datagen-lib-review-gate-and-publishing-setup.",
-  "description": "## Problem\nOpen upstream work on datafusion-contrib/tpcgen-rs from BenchBox-dev/tpcgen-rs: PR #675 (--no-trailing-delimiter; no longer needed by BenchBox, left open as a contribution), issue #676 and PR #677 (Scaling override: `Scaling::with_row_counts`, `SessionBuilder::with_scaling`). Not yet reported: the Arrow wrappers clamp row ranges to upstream's own sub-scale counts (truncated customer_address and web_page at SF 0.05), there is no seed on Session, and there are no refresh-set generators. Closed PR #644 (qgen and dbgen -U) may get successors.\n\n## Change\nRespond to upstream review on #675 and #677; file the wrapper-clamp bug with a reproduction; open the refresh-set proposal if the policy decision keeps that code. On each upstream release, check whether it contains #677 or refresh generators; if so, switch the library back to the crates.io pin, delete the carried patch or own code, and re-run the parity matrix.\n\n## Decision gates\n- Never block library delivery on upstream timing.\n- If upstream rejects #677, report to the owner: the carried patch then becomes permanent and needs a renewed decision.\n- Close #675 only if upstream asks or the owner says so.\n\n## Guardrails\n- BenchBox work only in a linked worktree (make worktree-create, make agent-write-preflight); the primary clone is read-only.\n- Heavy work only through make heavy-run; never bypass or signal the lock, and never kill processes by name pattern (pkill -f); stop only PIDs you started.\n- Commits as the configured human identity; no agent attribution.\n- No carried or own reimplementation of upstream code without the owner decision recorded in datagen-decision-upstream-gap-policy.\n- A choice between a small and a large implementation path goes to the owner with sizes before work starts.\n- Report only results that were observed; name anything not run.",
+  "blocked_reason": "Await library evidence: upstream-contributions-followup",
+  "context": "Owner move_open_keep_receipts. Original decisions and evidence retained in this item history at 62d0cabb3f2a06dd546f6ecebe938af43b17239c. Confirm matching released version, evidence and any applicable BenchBox adoption before closing.",
+  "description": "Core dependency receipt only. Implementation and full rubric moved to BenchBox-dev/benchbox-datagen todo-state upstream-contributions-followup. No library implementation or settings work here. Use a preflighted BenchBox worktree. Merge to develop only with required CI and current hosted review; keep parity, budgets and historical evidence intact. Heavy work only under the lock; no cloud spend.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:21d7fbbf00425cfd2c77a0af",
@@ -54,6 +53,14 @@
       "op": "update",
       "op_id": "a56c8b123387ddc907564961a43cabe3",
       "session_id": "2c0b1af64841477f846b465c359b0917"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-12T13:38:42Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "444a03ea745548b1b09d084c18b07ea5",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
 }
