@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Compare requested versus effective allocator, spill and thread settings for each execution mode, including local distributed vs external Dask.",
+    "Pin source and engine versions. Compare untuned, explicit and tuned paths with existing offline fixtures or source evidence. Report actual inputs, known defaults, applied ledger, publication visibility and any unknowns with file references.",
+    "If evidence disproves the lead, record why and stop. Otherwise link the smallest corrective task with a same-budget verification plan. Require owner approval per family and a tuning-policy generation decision before changing defaults."
+  ],
+  "description": "Read-only follow-up to cross-platform-harness-defaults-audit-20261212 at 2fc1c0282a. Static leads, not live observations. Paths relative to benchbox/platforms unless qualified. P = performance/resource, C = correctness, B = budget, H = hygiene, ? = unknown. Investigate the title only. No adapter changes, cloud spend, credentials, budget changes or publication of raw configuration.\n\n**Polars / pandas / cuDF / Dask DF** — `dataframe/polars_df.py:108–128,245,293–315,385–386`; `dataframe/pandas_df.py:149–205,226–271`; `dataframe/cudf_df.py:47–48,62–102`; `dataframe/dask_df.py:69–71,138–151,243–318`: **P/C:** Polars reader rechunk request and auto engine; actual pool size is read back, not capped (#4815). pandas nullable dtype policy, Parquet actually requests Arrow, CoW follows runtime unless explicitly set. cuDF chooses device 0 and reinitializes RMM with a pool allocator by default; `spill_to_host` is reported but no corresponding application found. Dask’s local **distributed** path, not the threaded or external-cluster path, caps workers/threads at 2/2 and default worker memory at 2GB, with spill settings; these are harness resource choices. File effective reader/allocator/topology evidence, not generic SQL settings.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
+      "at": "2026-12-12T14:23:48Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "a379abfb710ee72537163d768d2cd771",
+      "session_id": "9c36365d9fa546f2a91bfb66030fe451"
+    }
+  ]
+}

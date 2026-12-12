@@ -28882,6 +28882,13 @@
       "status": "open",
       "title": "Trace Cloud Spark optimizer settings from CLI to submitted jobs"
     },
+    "baseline-dataframe-evidence-20261212": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Verify DataFrame runtime and resource claims against actual construction"
+    },
     "baseline-datafusion-evidence-20261212": {
       "claim": null,
       "needs": [],
