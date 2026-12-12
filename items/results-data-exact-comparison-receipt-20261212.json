@@ -141,6 +141,15 @@
       "op": "update",
       "op_id": "0acc482a757a430bac9fb98f240ef0a0",
       "session_id": "88a36d8af8ad47aa81fe5ba6ce52aa83"
+    },
+    {
+      "actor": "SeedReceiptProducer",
+      "at": "2026-12-12T22:05:58Z",
+      "client": "omp-coding-agent",
+      "generation": "5e2c4a44f4264c388a194cb715923965",
+      "op": "release",
+      "op_id": "559dc14716094a489a5c6b3844edf929",
+      "session_id": "88a36d8af8ad47aa81fe5ba6ce52aa83"
     }
   ]
 }
