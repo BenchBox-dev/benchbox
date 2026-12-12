@@ -4,7 +4,7 @@
     "Reject empty, missing, wrong-schema/count, unsorted, stale, wrong-backend or unexpected output and killed, partial or mismatched runs. Prove with negative cases and real small native+legacy case. Never call incomparable runs faster.",
     "Capture every sample, elapsed, peak RSS including workers with documented accounting, bytes, version/digest, host/load, effective layout and failure reason. Correct #5028 claims before merge."
   ],
-  "context": "PR #5028 ed32073160: 19 tests passed, H2ODB and vector SF.01 smoke N=3, typed fixed-size float32 and matching default CPU policy. Old cross-host comparison invalid (zero legacy Parquet bytes). No performance claims. Exact preflight https://claude.ai/code/session_01XSrqkCtoGgMhS1gu1fbnUD stalled; review/CI still pending. Do not arm until resolved.\n\na1f08b0f11 addresses #5028 review. D1 prior script applied plain not organized thresholds; name and test the approved 2x factor once. D2-D7 independent physical counts all tables, exclude validation, in-window tree RSS only, no tuned budgets, clear both Rayon variables and add passing controls. 41 tests passed and both SF.01 H2ODB & vector_search N=3 smoke comparable under lock. No performance claims. Integrate immutable digest with #5036 before certifying.\n\n9cb92e6996 #5028 maps legacy joinorder correctly, validates secondary record widths and supplies process-tree sampler input. Legacy SSB actually produced 2557 dates and 2M parts SF10 vs 2556 dates and 800k native parts. Harness now matches date and part domains for generation and fact keys only, checks spec counts. 44 tests and N=3 per backend SF.01 SSB, Join Order, H2ODB, Vector Search comparable under lock. No certification. D1 formally contested per approved 2x plain thresholds.\n\n#5028 78e37deafa: D1 withdrawn after dispute. Full typed multiset validation after timing, guarded wheel and host eligibility, OS peak alongside work-window tree samples, TSBS initialization included. 52 tests and 4 × 3 pairs passed, diagnostic only. D10–11 disputed with evidence. No qualification without --released-wheel.",
+  "context": "PR #5028 ed32073160: 19 tests passed, H2ODB and vector SF.01 smoke N=3, typed fixed-size float32 and matching default CPU policy. Old cross-host comparison invalid (zero legacy Parquet bytes). No performance claims. Exact preflight https://claude.ai/code/session_01XSrqkCtoGgMhS1gu1fbnUD stalled; review/CI still pending. Do not arm until resolved.\n\na1f08b0f11 addresses #5028 review. D1 prior script applied plain not organized thresholds; name and test the approved 2x factor once. D2-D7 independent physical counts all tables, exclude validation, in-window tree RSS only, no tuned budgets, clear both Rayon variables and add passing controls. 41 tests passed and both SF.01 H2ODB & vector_search N=3 smoke comparable under lock. No performance claims. Integrate immutable digest with #5036 before certifying.\n\n9cb92e6996 #5028 maps legacy joinorder correctly, validates secondary record widths and supplies process-tree sampler input. Legacy SSB actually produced 2557 dates and 2M parts SF10 vs 2556 dates and 800k native parts. Harness now matches date and part domains for generation and fact keys only, checks spec counts. 44 tests and N=3 per backend SF.01 SSB, Join Order, H2ODB, Vector Search comparable under lock. No certification. D1 formally contested per approved 2x plain thresholds.\n\n#5028 78e37deafa: D1 withdrawn after dispute. Full typed multiset validation after timing, guarded wheel and host eligibility, OS peak alongside work-window tree samples, TSBS initialization included. 52 tests and 4 × 3 pairs passed, diagnostic only. D10–11 disputed with evidence. No qualification without --released-wheel.\n\n#5028 bf482e10c8: D17–24 explicit seed and layout provenance, cache isolation, independent CSV and JSON reference, nullability, peak RSS for both comparisons, require sampling on both sides. 54 passed, 4 × 3 real paired comparisons SF.01 passed. D14 disputed: GitHub provenance required independently (7658067669).",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -98,6 +98,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "f5c7ace4edcf4b1e93d596161cc11e66",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-12T19:35:39Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "df11f11a765b49f6875ace69585d4013",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
