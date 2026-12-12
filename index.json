@@ -48377,10 +48377,15 @@
       "title": "Write benchbox-datagen delimited output in parts, as the legacy generators did"
     },
     "native-dynamic-query-inventory": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-13T16:17:30Z",
+        "generation": "6d130a24fbe14436aa871f49fe4df076",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Inventory dynamic query draws and freeze independent replay cases"
     },
     "native-layout-publication-reconciliation": {
