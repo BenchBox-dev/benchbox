@@ -16,6 +16,15 @@
       "session": "8f9dca626e1c4431b921de6d2d62b246",
       "source": "Owner choice dialog 2026-12-12, release review remediation",
       "text": "Limit DuckDB’s automatic skip to UAT, warn ordinary users of the spill risk, and scope the DataFusion override to the evidenced TPC-DI path unless a documented requirement mandates wider use."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-12T21:45:44Z",
+      "session": "8f9dca626e1c4431b921de6d2d62b246",
+      "source": "Owner choice dialog 2026-12-12, release review remediation",
+      "text": "Owner choice dialog: standard UAT evidence only. Validate the exact 219 variants and three rounds against the original result during the sweep, record selection, reason and outcome in existing logs and cell records, refuse partial submissions. Remove dedicated archive/replay, no independent post-run raw row revalidation."
     }
   ],
   "description": "Correct #4838. Remove global product filter for 5_v1, use existing release UAT mechanism only. Warn ordinary users about known DuckDB 2.0.1 spill before running, without changing SQL. Preserve upstream duckdb#30056 and restore-tpchavoc-5v1-duckdb-20261208. Never run unbounded spill repro.",
@@ -107,6 +116,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "9e57025eabc4cea680c1684bd24376c2",
+      "session_id": "8f9dca626e1c4431b921de6d2d62b246"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
+      "at": "2026-12-12T21:45:44Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "4b612d84b31d275c7342b9d46cd9f940",
       "session_id": "8f9dca626e1c4431b921de6d2d62b246"
     }
   ]
