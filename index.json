@@ -65989,7 +65989,8 @@
       "needs": [
         "tpcdi-19-platform-datafusion-20261120",
         "tpcdi-20-platform-clickhouse-local-20261120",
-        "tpcdi-platform-config-overrides-20261211"
+        "tpcdi-platform-config-overrides-20261211",
+        "tpcdi-platform-admission-review-20261212"
       ],
       "priority": "high",
       "status": "open",
