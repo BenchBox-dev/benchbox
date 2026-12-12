@@ -6,6 +6,7 @@
     "BenchBox help text, ADR and changelog fragment updated; benchbox-site PR merged updating vector-search.md and sf1-calibrated-sizes.md.",
     "Merged PRs with required CI green and hosted review SHIP."
   ],
+  "context": "#5021 local fix e32af734 requires a vectors table and SF1 122–128000000 rows where width is unavailable. Rebase after #5036 before preflight and verify correct 0.4.3 wheel. Prior 0.1.0 run does not qualify. Do not lift native width gate until released-wheel proof.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -41,6 +42,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "224b9c7de9b4461ca392c6ca403130c2",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-12T16:22:13Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5dd54f5efdd74aeeb3320595ba9c705c",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
