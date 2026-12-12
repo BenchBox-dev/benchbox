@@ -37407,7 +37407,9 @@
         "native-query-draws-integration",
         "native-datagen-multipart-output-20261212",
         "dataframe-loads-native-parquet-decimal-20261212",
-        "duckdb-sf10-tpch-defective-datagen-rerun"
+        "duckdb-sf10-tpch-defective-datagen-rerun",
+        "native-layout-publication-reconciliation",
+        "tpcds-obt-published-hash-rebaseline"
       ],
       "priority": "low",
       "status": "open",
