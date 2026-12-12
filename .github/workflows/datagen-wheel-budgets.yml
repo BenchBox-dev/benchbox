@@ -19,13 +19,15 @@ on:
         required: false
         default: false
       library_version:
-        description: "Released benchbox-datagen version to measure"
+        description: "Released benchbox-datagen version to measure (project uses the checkout's pin)"
         type: choice
         options:
+          - project
           - "0.1.0"
           - "0.3.0"
+          - "0.4.3"
         required: false
-        default: "0.1.0"
+        default: project
       option_groups:
         description: "Space-separated option groups to measure on the released wheel: nyctaxi flightdata tpch_skew vector_search tsbs_devops"
         type: string
@@ -34,6 +36,7 @@ on:
   pull_request:
     paths:
       - .github/workflows/datagen-wheel-budgets.yml
+      - _project/scripts/resolve_datagen_budget_wheel.py
 
 concurrency:
   group: datagen-wheel-budgets-${{ github.ref }}
@@ -43,9 +46,6 @@ permissions:
   contents: read
 
 env:
-  LIBRARY_VERSION: ${{ inputs.library_version || '0.1.0' }}
-  LIBRARY_TAG_COMMIT: ${{ inputs.library_version == '0.3.0' && '9299dc33874c1986b4db19ca329942337e087b3d' || '12f681bec0aa4b248001804d84bf0b1ad908eda3' }}
-  WHEEL_SHA256: ${{ inputs.library_version == '0.3.0' && '056c02bf52e1fbf691d2480857778e7cd33e3449c6232da4b46830e14f67ac54' || 'bd2dc129491d86f9388916462cc9765674ad38cfe1467bb33d8c5fb37feb9ff8' }}
   HOST_CLASS: github-hosted ubuntu-latest x86_64
 
 defaults:
@@ -53,13 +53,40 @@ defaults:
     shell: bash
 
 jobs:
+  wheel-plan:
+    name: Resolve the released wheel
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      tag_commit: ${{ steps.resolve.outputs.tag_commit }}
+      wheel_sha256: ${{ steps.resolve.outputs.wheel_sha256 }}
+      wheel_url: ${{ steps.resolve.outputs.wheel_url }}
+      digest_source: ${{ steps.resolve.outputs.digest_source }}
+    steps:
+      - name: Check out the project pin and lock
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Resolve the wheel and verify PyPI provenance
+        id: resolve
+        env:
+          VERSION_CHOICE: ${{ inputs.library_version }}
+        run: python3 _project/scripts/resolve_datagen_budget_wheel.py "$VERSION_CHOICE"
+
   wheel:
     name: Released wheel budgets
+    needs: wheel-plan
     if: ${{ inputs.benchmarks != 'none' }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
       BENCHMARKS: ${{ inputs.benchmarks || 'tpch tpcds' }}
+      LIBRARY_VERSION: ${{ needs.wheel-plan.outputs.version }}
+      LIBRARY_TAG_COMMIT: ${{ needs.wheel-plan.outputs.tag_commit }}
+      WHEEL_SHA256: ${{ needs.wheel-plan.outputs.wheel_sha256 }}
+      WHEEL_URL: ${{ needs.wheel-plan.outputs.wheel_url }}
+      DIGEST_SOURCE: ${{ needs.wheel-plan.outputs.digest_source }}
     steps:
       - name: Validate inputs
         run: |
@@ -85,7 +112,7 @@ jobs:
       - name: Install the hash-pinned released wheel
         run: |
           uv venv --python 3.11 "$RUNNER_TEMP/venv"
-          printf 'benchbox-datagen==%s --hash=sha256:%s\n' "$LIBRARY_VERSION" "$WHEEL_SHA256" > "$RUNNER_TEMP/wheel.txt"
+          printf 'benchbox-datagen @ %s --hash=sha256:%s\n' "$WHEEL_URL" "$WHEEL_SHA256" > "$RUNNER_TEMP/wheel.txt"
           uv pip install --no-config --python "$RUNNER_TEMP/venv/bin/python" \
             --default-index https://pypi.org/simple --only-binary :all: --require-hashes -r "$RUNNER_TEMP/wheel.txt"
       - name: Record the runner
@@ -93,12 +120,18 @@ jobs:
           mkdir -p out
           {
             echo "host_class: ${HOST_CLASS}"
+            echo "workflow_commit: $GITHUB_SHA"
+            echo "library_tag: v$LIBRARY_VERSION"
+            echo "library_tag_commit: $LIBRARY_TAG_COMMIT"
+            echo "wheel_url: $WHEEL_URL"
+            echo "wheel_sha256: $WHEEL_SHA256"
+            echo "wheel_sha256_source: $DIGEST_SOURCE + PyPI"
             echo "cpu: $(lscpu | sed -n 's/^Model name:[[:space:]]*//p')"
             echo "cpus: $(nproc)"
             echo "memory_kib: $(sed -n 's/^MemTotal:[[:space:]]*//p' /proc/meminfo)"
             echo "disk_free: $(df -h "$RUNNER_TEMP" | tail -1)"
             echo "load_before: $(cat /proc/loadavg)"
-            "$RUNNER_TEMP/venv/bin/python" -c 'import sys, benchbox_datagen as d; print("python:", sys.version.split()[0]); print("library:", d.__version__, d.__file__)'
+            "$RUNNER_TEMP/venv/bin/python" -c 'import os, sys, benchbox_datagen as d; d.__version__ == os.environ["LIBRARY_VERSION"] or sys.exit(f"unexpected wheel version: {d.__version__}"); print("python:", sys.version.split()[0]); print("library:", d.__version__, d.__file__)'
           } | tee out/host.txt
       - name: Measure
         env:
@@ -109,9 +142,11 @@ jobs:
           status=0
           for b in $BENCHMARKS; do
             rc=0
-            "$RUNNER_TEMP/venv/bin/python" harness/tools/bench_budgets.py --benchmark "$b" \
-              --workdir "$RUNNER_TEMP/scratch" --scales 1 10 --formats tbl parquet --threads default --runs 3 \
-              > "out/$b.json" 2> "out/$b.stderr" || rc=$?
+            args=(harness/tools/bench_budgets.py --benchmark "$b" --workdir "$RUNNER_TEMP/scratch"
+                  --scales 1 10 --formats tbl parquet --threads default --runs 3)
+            printf '%q ' "${args[@]}" >> out/commands.txt
+            printf '\n' >> out/commands.txt
+            "$RUNNER_TEMP/venv/bin/python" "${args[@]}" > "out/$b.json" 2> "out/$b.stderr" || rc=$?
             printf '%s\t%s\n' "$b" "$rc" | tee -a out/status.tsv
             [ "$rc" -eq 0 ] || status=1
           done
@@ -125,7 +160,11 @@ jobs:
           print("| Benchmark | SF | Format | Median wall s | Runs peak RSS MiB | Budget s / MiB | Met |")
           print("|---|---|---|---|---|---|---|")
           for path in sorted(pathlib.Path("out").glob("*.json")):
-              for r in json.loads(path.read_text())["results"]:
+              text = path.read_text()
+              if not text:
+                  print(f"| {path.stem} | | | no measurements; see stderr artifact | | | |")
+                  continue
+              for r in json.loads(text)["results"]:
                   rss = ", ".join(f"{v:g}" for v in r["runs_peak_rss_mib"])
                   print(f"| {path.stem} | {r['scale']:g} | {r['format']} | {r['median_wall_s']} | {rss} | {r['budget_wall_s']:g} / {r['budget_peak_rss_mib']:g} | {r['met']} |")
           EOF
@@ -159,10 +198,16 @@ jobs:
 
   options:
     name: Released wheel option budgets (${{ matrix.group }})
-    needs: options-plan
+    needs: [options-plan, wheel-plan]
     if: ${{ needs.options-plan.outputs.groups != '[]' && needs.options-plan.outputs.groups != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 240
+    env:
+      LIBRARY_VERSION: ${{ needs.wheel-plan.outputs.version }}
+      LIBRARY_TAG_COMMIT: ${{ needs.wheel-plan.outputs.tag_commit }}
+      WHEEL_SHA256: ${{ needs.wheel-plan.outputs.wheel_sha256 }}
+      WHEEL_URL: ${{ needs.wheel-plan.outputs.wheel_url }}
+      DIGEST_SOURCE: ${{ needs.wheel-plan.outputs.digest_source }}
     strategy:
       fail-fast: false
       matrix:
@@ -181,7 +226,7 @@ jobs:
       - name: Install the hash-pinned released wheel
         run: |
           uv venv --python 3.11 "$RUNNER_TEMP/venv"
-          printf 'benchbox-datagen==%s --hash=sha256:%s\n' "$LIBRARY_VERSION" "$WHEEL_SHA256" > "$RUNNER_TEMP/wheel.txt"
+          printf 'benchbox-datagen @ %s --hash=sha256:%s\n' "$WHEEL_URL" "$WHEEL_SHA256" > "$RUNNER_TEMP/wheel.txt"
           uv pip install --no-config --python "$RUNNER_TEMP/venv/bin/python" \
             --default-index https://pypi.org/simple --only-binary :all: --require-hashes -r "$RUNNER_TEMP/wheel.txt"
       - name: Record the runner
@@ -189,12 +234,18 @@ jobs:
           mkdir -p out
           {
             echo "host_class: ${HOST_CLASS}"
+            echo "workflow_commit: $GITHUB_SHA"
+            echo "library_tag: v$LIBRARY_VERSION"
+            echo "library_tag_commit: $LIBRARY_TAG_COMMIT"
+            echo "wheel_url: $WHEEL_URL"
+            echo "wheel_sha256: $WHEEL_SHA256"
+            echo "wheel_sha256_source: $DIGEST_SOURCE + PyPI"
             echo "cpu: $(lscpu | sed -n 's/^Model name:[[:space:]]*//p')"
             echo "cpus: $(nproc)"
             echo "memory_kib: $(sed -n 's/^MemTotal:[[:space:]]*//p' /proc/meminfo)"
             echo "disk_free: $(df -h "$RUNNER_TEMP" | tail -1)"
             echo "load_before: $(cat /proc/loadavg)"
-            "$RUNNER_TEMP/venv/bin/python" -c 'import sys, benchbox_datagen as d; print("python:", sys.version.split()[0]); print("library:", d.__version__, d.__file__)'
+            "$RUNNER_TEMP/venv/bin/python" -c 'import os, sys, benchbox_datagen as d; d.__version__ == os.environ["LIBRARY_VERSION"] or sys.exit(f"unexpected wheel version: {d.__version__}"); print("python:", sys.version.split()[0]); print("library:", d.__version__, d.__file__)'
           } | tee out/host.txt
       - name: Measure
         env:
@@ -203,8 +254,11 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/scratch"
           rc=0
-          "$RUNNER_TEMP/venv/bin/python" _project/scripts/measure_datagen_wheel_options.py --group "${{ matrix.group }}" \
-            --workdir "$RUNNER_TEMP/scratch" --scales 1 10 --formats tbl parquet --threads default --runs 3 --disk-floor-gib 2 \
+          args=(_project/scripts/measure_datagen_wheel_options.py --group "${{ matrix.group }}" --workdir "$RUNNER_TEMP/scratch"
+                --scales 1 10 --formats tbl parquet --threads default --runs 3 --disk-floor-gib 2)
+          printf '%q ' "${args[@]}" > out/commands.txt
+          printf '\n' >> out/commands.txt
+          "$RUNNER_TEMP/venv/bin/python" "${args[@]}" \
             > "out/${{ matrix.group }}.json" 2> "out/${{ matrix.group }}.stderr" || rc=$?
           echo "load_after: $(cat /proc/loadavg)" | tee -a out/host.txt
           [ -s "out/${{ matrix.group }}.json" ] || exit 1
@@ -217,7 +271,11 @@ jobs:
           print("| Case | SF | Format | Median wall s | Runs peak RSS MiB | Budget s / MiB | Wall met | RSS met |")
           print("|---|---|---|---|---|---|---|---|")
           for path in sorted(pathlib.Path("out").glob("*.json")):
-              for r in json.loads(path.read_text())["results"]:
+              text = path.read_text()
+              if not text:
+                  print(f"| {path.stem} | | | no measurements; see stderr artifact | | | |")
+                  continue
+              for r in json.loads(text)["results"]:
                   budget = f"{r['budget_wall_s']:g} / {r['budget_peak_rss_mib']:g}"
                   if "skipped" in r:
                       print(f"| {r['case']} | {r['scale']:g} | {r['format']} | skipped | {r['skipped']} | {budget} | | |")
