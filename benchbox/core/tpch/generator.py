@@ -1002,6 +1002,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
                     {
                         "name": col.name,
                         "type": col.get_sql_type(),
+                        "nullable": col.nullable,
                     }
                     for col in table.columns
                 ],

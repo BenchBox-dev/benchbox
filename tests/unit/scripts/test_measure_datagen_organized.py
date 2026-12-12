@@ -147,6 +147,16 @@ def test_valid_pairs_score_measured_median_and_peak(
     }
 
 
+def test_shared_restricted_cpu_scope_cannot_qualify(
+    paired_samples: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(harness.os, "cpu_count", lambda: 4)
+    for sample in paired_samples:
+        sample["cpu_scope"] = {"available_cpus": 2, "affinity": [0, 1]}
+    assert harness._compare(paired_samples, 3, None)["comparable"]
+    assert not harness._compare(paired_samples, 3, (2, 4))["comparable"]
+
+
 def test_setup_peak_cannot_win_or_fail_a_comparison(paired_samples: list[dict[str, Any]]) -> None:
     paired_samples[0]["worker_setup_peak_rss_mib"] = paired_samples[0]["worker_peak_rss_mib"] = 100
     result = harness._compare(paired_samples, 3, (2, 4))

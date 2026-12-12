@@ -300,8 +300,10 @@ def _generated_rows(
     return counts
 
 
+SKEW_LINEITEM_ROWS = {0.01: 60_175, 0.1: 600_572, 1.0: 6_001_215, 10.0: 59_986_052}
+
+
 def _check_skew_rows(scale: float, counts: dict[str, int]) -> None:
-    lineitems = {0.01: 60_175, 0.1: 600_572, 1.0: 6_001_215, 10.0: 59_986_052}
     expected = {
         "nation": 25,
         "region": 5,
@@ -310,7 +312,7 @@ def _check_skew_rows(scale: float, counts: dict[str, int]) -> None:
         "part": int(200_000 * scale),
         "partsupp": int(800_000 * scale),
         "orders": int(1_500_000 * scale),
-        "lineitem": lineitems[scale],
+        "lineitem": SKEW_LINEITEM_ROWS[scale],
     }
     if counts != expected:
         raise ValueError(f"TPC-H Skew rows differ from the specification: {counts}")
@@ -456,7 +458,7 @@ def _finish_sample(
     counts = _generated_rows(data, manifest, widths, table if backend == "native" else None)
     if case == "ssb" and counts != ssb_specification_row_counts(scale):
         raise ValueError(f"SSB rows differ from the specification: {counts}")
-    if case == "tpch_skew" and scale in {0.01, 0.1, 1.0, 10.0}:
+    if case == "tpch_skew":
         _check_skew_rows(scale, counts)
     if legacy_output is not None:
         if extras.get("data_organization"):
@@ -637,7 +639,14 @@ def _sample(
                 stdout=log,
                 stderr=subprocess.STDOUT,
                 start_new_session=True,
-                env=_worker_env() | {"PYTHONDONTWRITEBYTECODE": "1", "PYTHONPYCACHEPREFIX": str(root / "pycache")},
+                env=_worker_env()
+                | {
+                    "PYTHONDONTWRITEBYTECODE": "1",
+                    "PYTHONPYCACHEPREFIX": str(root / "pycache"),
+                    "TMPDIR": directory,
+                    "TEMP": directory,
+                    "TMP": directory,
+                },
             ) as process,
         ):
             peak, failure = _observe(process, root, timeout, psutil.Process(process.pid))
@@ -686,6 +695,9 @@ def _compare(samples: list[dict[str, Any]], runs: int, budget: tuple[float, int]
     for field in ("rows", "schema", "row_groups", "table_rows", "cpu_scope"):
         if any(s[field] != samples[0][field] for s in samples):
             return {"comparable": False, "reason": f"mismatched {field}"}
+    scope = samples[0]["cpu_scope"]
+    if budget is not None and scope["affinity"] is not None and scope["available_cpus"] != os.cpu_count():
+        return {"comparable": False, "reason": "restricted CPU affinity"}
     for backend in ("native", "legacy"):
         if len({s["reported_parallel"] for s in samples if s["backend"] == backend}) != 1:
             return {"comparable": False, "reason": f"{backend} reported inconsistent parallel settings"}
@@ -751,8 +763,12 @@ def _checkout_head() -> str:
     return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO, encoding="utf-8").strip()
 
 
+def _checkout_dirty() -> bool:
+    return bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=REPO))
+
+
 def _require_qualified_checkout(head: str) -> None:
-    if _checkout_head() != head or subprocess.check_output(["git", "status", "--porcelain"], cwd=REPO):
+    if _checkout_head() != head or _checkout_dirty():
         raise ValueError("budget qualification requires an unchanged clean checkout")
     if sys.platform == "linux":
         run = int(os.environ["GITHUB_RUN_ID"])
@@ -839,6 +855,8 @@ def main() -> int:
         parser.error("scales, timeout and row-group rows must be finite and positive")
     memory_cap_override = os.environ.get(MEMORY_CAP_ENV)
     cases = args.case or sorted(CASES)
+    if "tpch_skew" in cases and not set(args.scales) <= SKEW_LINEITEM_ROWS.keys():
+        parser.error("TPC-H Skew requires independent reference counts: use SF 0.01, 0.1, 1 or 10")
     budgets = {
         (case, scale): _budget(case, scale, args.row_group_rows, memory_cap_override)
         for case in cases
@@ -871,6 +889,7 @@ def main() -> int:
             "cpus": os.cpu_count(),
             "python": platform.python_version(),
             "git_head": head,
+            "git_dirty": _checkout_dirty(),
             "github": {
                 key: os.environ.get(key)
                 for key in ("GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "GITHUB_JOB", "RUNNER_NAME", "ImageVersion")
@@ -878,7 +897,7 @@ def main() -> int:
         },
         "settings": {
             "seed": SEED,
-            "thread_policy": "Unmodified backend defaults on the same runner; no affinity or thread-count override.",
+            "thread_policy": "Backend defaults with inherited CPU affinity recorded per sample.",
             "cleared_thread_env": THREAD_ENV,
             "compression": "none",
             "row_group_rows": args.row_group_rows,
