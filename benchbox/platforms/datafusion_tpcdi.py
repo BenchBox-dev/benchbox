@@ -6,6 +6,7 @@ from threading import Lock
 from typing import TYPE_CHECKING, Any
 
 from benchbox.core.tpcdi.hooks import TPCDIHooks
+from benchbox.core.tpcdi.platform_profile import SHARED_APPEND_TABLE
 from benchbox.platforms.datafusion import DataFusionConnectionCompat, DataFusionCursorCompat
 
 if TYPE_CHECKING:
@@ -155,10 +156,16 @@ class DataFusionTPCDIHooks(TPCDIHooks):
         connection.from_arrow(table, name=relation)
 
     def clone_table(self, connection: DataFusionConnectionCompat, table: str, clone: str) -> None:
-        connection.register_record_batches(clone.lower(), _snapshot(connection.table(table.lower())))
+        source = connection.table(table.lower())
+        if table.lower() == SHARED_APPEND_TABLE:
+            source = source.limit(0)
+        connection.register_record_batches(clone.lower(), _snapshot(source))
 
     def publish(self, connection: DataFusionConnectionCompat, swaps: Mapping[str, str]) -> None:
         with self._visibility_lock:
+            for table, clone in swaps.items():
+                if table.lower() == SHARED_APPEND_TABLE:
+                    connection.execute(f"INSERT INTO {clone} SELECT * FROM {table}")
             providers = [
                 (
                     table.lower(),

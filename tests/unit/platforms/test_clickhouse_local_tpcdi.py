@@ -2,10 +2,13 @@ from __future__ import annotations
 
 from datetime import date, datetime, timezone
 from decimal import Decimal
+from types import SimpleNamespace
 
 import pytest
 
-from benchbox.core.tpcdi.etl import staging
+from benchbox.core.run_service import RunRefusedError
+from benchbox.core.tpcdi import audit
+from benchbox.core.tpcdi.etl import apply, staging
 from benchbox.core.tpcdi.etl.render import execute_sql
 from benchbox.core.tpcdi.hooks import TPCDIRuntime
 from benchbox.core.tpcdi.phases import run_initialization
@@ -84,6 +87,36 @@ def test_delimited_files_keep_quotes_and_surrounding_whitespace(warehouse, tmp_p
     )
 
     assert connection.execute("SELECT st_id, st_name FROM statustype").fetchall() == [('"A', ' "quoted, name ')]
+
+
+def test_quoted_audit_fields_preserve_embedded_commas(warehouse, tmp_path):
+    _, connection, runtime = warehouse
+    run_initialization(connection, runtime=runtime)
+    path = tmp_path / "Batch1_audit.csv"
+    path.write_text('DataSet,BatchID,Date,Attribute,Value,DValue\n"Trade",1,2017-07-08,"rows, total",5,1.25\n')
+    staging.execute_with_files(connection, runtime, "audit_load", audit.AUDIT_SQL["load_audit"], {"paths": [path]})
+    assert connection.execute("SELECT dataset, attribute, value FROM audit").fetchall() == [("Trade", "rows, total", 5)]
+
+
+@pytest.mark.parametrize("setting,value", [("join_use_nulls", 0), ("session_timezone", "America/New_York")])
+def test_conflicting_session_tuning_is_refused(warehouse, monkeypatch, setting, value):
+    adapter, connection, runtime = warehouse
+    config = SimpleNamespace(platform_optimizations=SimpleNamespace(clickhouse_settings={setting: value}))
+    monkeypatch.setattr(adapter, "user_tuning_configuration", lambda: config)
+    with pytest.raises(RunRefusedError, match=setting):
+        runtime.hooks.prepare_session(connection)
+
+
+def test_failed_shadow_does_not_publish_messages(warehouse):
+    _, connection, runtime = warehouse
+    run_initialization(connection, runtime=runtime)
+    writer = runtime.hooks.writer_session(connection)
+    insert = "INSERT INTO DImessages VALUES (CURRENT_TIMESTAMP, 2, 'Prospect', 'Source rows', 'Status', '1')"
+    with pytest.raises(Exception, match="missing_table"):
+        apply.shadow_swap(writer, insert + "; INSERT INTO StatusType SELECT * FROM missing_table", runtime, {})
+    assert connection.execute("SELECT count(*) FROM dimessages WHERE batchid = 2").fetchone()[0] == 0
+    apply.shadow_swap(writer, insert, runtime, {})
+    assert connection.execute("SELECT DISTINCT batchid FROM dimessages ORDER BY batchid").fetchall() == [(0,), (2,)]
 
 
 def test_finwire_rows_load_with_their_timestamps(warehouse, tmp_path):

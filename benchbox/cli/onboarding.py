@@ -133,7 +133,9 @@ def _show_benchmarks_overview() -> None:
     benchmarks_table.add_row("ClickBench", "Analytics", "Real-world web analytics, columnar databases, fast scans")
     benchmarks_table.add_row("SSB", "Star Schema", "Simple star schema queries, dimensional modeling validation")
     benchmarks_table.add_row(
-        "TPC-DI", "Data Integration", "Experimental, DuckDB only: historical load, two incremental updates, audit"
+        "TPC-DI",
+        "Data Integration",
+        "Beta: historical load, two incremental updates and audit on DuckDB, DataFusion or ClickHouse Local",
     )
 
     console.print(Panel(benchmarks_table, title="🎯 Popular Benchmarks", border_style="green"))

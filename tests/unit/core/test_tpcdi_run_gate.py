@@ -80,6 +80,18 @@ class TestGate:
 
 
 class TestCli:
+    def test_local_selector_reaches_phase_validation(self) -> None:
+        result = CliRunner().invoke(
+            cli, ["run", "--benchmark", "tpcdi", "--platform", "clickhouse:local", "--phases", "throughput"]
+        )
+        assert result.exit_code == 2
+        assert PHASES_REFUSAL in " ".join(result.output.split())
+
+    def test_dataframe_mode_is_refused_before_execution(self) -> None:
+        result = CliRunner().invoke(cli, [*TPCDI_RUN, "--mode", "dataframe"])
+        assert result.exit_code == 2
+        assert "TPC-DI supports SQL mode only." in result.output
+
     @pytest.mark.parametrize(
         ("args", "message"),
         [
@@ -202,6 +214,7 @@ class TestMcpSurface:
             ({"iterations": 2}, ITERATIONS_REFUSAL),
             ({"platform": "snowflake"}, PLATFORM_REFUSAL),
             ({"platform": "snowflake", "dry_run": True}, PLATFORM_REFUSAL),
+            ({"mode": "dataframe"}, "TPC-DI supports SQL mode only."),
             ({"phases": "throughput", "validate_only": True}, PHASES_REFUSAL),
         ],
     )
@@ -213,13 +226,13 @@ class TestMcpSurface:
         assert response["status"] == "failed"
         assert message in json.dumps(response)
 
-    def test_discovery_reports_the_experimental_status_without_an_unavailable_note(self) -> None:
+    def test_discovery_reports_the_registry_status_without_an_unavailable_note(self) -> None:
         from benchbox.mcp.tools.discovery import _get_benchmark_info_impl, build_benchmark_payload
 
         payload = build_benchmark_payload("tpcdi")
         info = _get_benchmark_info_impl("tpcdi")
 
-        assert payload["support_status"] == "experimental"
+        assert payload["support_status"] == get_all_benchmarks()["tpcdi"]["support_status"]
         assert "unavailable" not in payload
         assert "unavailable" not in info
 
@@ -228,7 +241,7 @@ class TestRegistry:
     def test_status_description_and_scales(self) -> None:
         entry = get_all_benchmarks()["tpcdi"]
 
-        assert entry["support_status"] == "experimental"
+        assert entry["support_status"] == "beta"
         assert entry["description"] == REGISTRY_DESCRIPTION
         assert entry["default_scale"] == 5.0
         assert entry["scale_options"] == [0.01, 0.1, 1.0, 3.0, 5.0, 10.0, 100.0]

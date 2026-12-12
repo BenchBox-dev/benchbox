@@ -1773,7 +1773,9 @@ def _refuse_unsupported_run(benchmark_config: BenchmarkConfig, database_config: 
     from benchbox.core.run_service import refuse_unsupported_run
 
     platform = getattr(database_config, "type", None) or getattr(platform_adapter, "platform_name", None)
-    refuse_unsupported_run(benchmark_config.name, platform=platform)
+    refuse_unsupported_run(
+        benchmark_config.name, platform=platform, mode=getattr(database_config, "execution_mode", None)
+    )
 
 
 def run_benchmark_lifecycle(

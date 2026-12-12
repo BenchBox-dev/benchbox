@@ -64,6 +64,8 @@ class TPCDIRuntime:
 
 
 def default_runtime() -> TPCDIRuntime:
+    from benchbox.platforms.duckdb_tpcdi import DuckDBTPCDIHooks
+
     profile = profile_for(DEFAULT_PLATFORM)
     assert profile is not None
-    return TPCDIRuntime(profile, TPCDIHooks())
+    return TPCDIRuntime(profile, DuckDBTPCDIHooks(None))

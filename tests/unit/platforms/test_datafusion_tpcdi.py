@@ -129,6 +129,19 @@ def test_audit_csv_and_bound_correction_store_the_expected_values(warehouse, tmp
     ]
 
 
+def test_shadow_messages_publish_only_on_success_and_preserve_concurrent_samples(warehouse):
+    connection, runtime = warehouse
+    insert = "INSERT INTO DImessages VALUES (CURRENT_TIMESTAMP, 2, 'Prospect', 'Source rows', 'Status', '1')"
+    with pytest.raises(Exception, match="missing_table"):
+        apply.shadow_swap(connection, insert + "; INSERT INTO StatusType SELECT * FROM missing_table", runtime, {})
+    assert connection.execute("SELECT count(*) FROM DImessages").fetchone()[0] == 0
+    runtime.hooks.clone_table(connection, "DImessages", "DImessages__shadow")
+    connection.execute("INSERT INTO DImessages VALUES (CURRENT_TIMESTAMP, 1, 'Trade', 'rows', 'Visibility_2', '1')")
+    connection.execute(insert.replace("DImessages", "DImessages__shadow"))
+    runtime.hooks.publish(connection, {"DImessages": "DImessages__shadow"})
+    assert connection.execute("SELECT BatchID FROM DImessages ORDER BY BatchID").fetchall() == [(1,), (2,)]
+
+
 def test_failed_shadows_preserve_rows_even_when_an_insert_precedes_a_rebuild(warehouse):
     connection, runtime = warehouse
     connection.execute("INSERT INTO FactWatches VALUES (1, 2, 3, NULL, 1)")

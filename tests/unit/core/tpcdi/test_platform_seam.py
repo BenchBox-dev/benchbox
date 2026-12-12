@@ -96,7 +96,6 @@ def test_duckdb_records_the_strategies_it_always_used():
     assert profile.strategy_labels() == DUCKDB_STRATEGIES
     assert _etl_evidence(profile)["strategies"] == DUCKDB_STRATEGIES
     assert profile.native_ingest and not profile.client_xml and not profile.shadow_swap
-    assert profile.shared_append_tables == ("DImessages",)
     assert "duckdb" in admitted_platforms()
 
 
@@ -313,12 +312,11 @@ def test_the_native_xml_reader_still_needs_the_extension_option():
         staging.prepare_xml_reader(Counting(), allow_third_party_extensions=False, runtime=runtime)
 
 
-def test_written_tables_leave_out_temporary_tables_and_the_shared_append_table():
+def test_written_tables_include_messages_but_leave_out_temporary_tables():
     step = next(step for step in INCREMENTAL_STEPS if step.name == "dim_customer")
     sql = step.path.read_text(encoding="utf-8")
 
-    assert "DImessages" in apply.written_tables(sql)
-    assert apply.written_tables(sql, ("DImessages",)) == ["DimCustomer"]
+    assert apply.written_tables(sql) == ["DImessages", "DimCustomer"]
 
 
 def shadow_runtime(*, active: bool) -> tuple[TPCDIRuntime, Recorder]:
@@ -340,10 +338,10 @@ def test_shadow_swap_runs_against_clones_and_publishes_once(monkeypatch):
 
     apply.run(Counting(), step.path.read_text(encoding="utf-8"), ["unused"], runtime, {"batch_id": 2})
 
-    assert [event[0] for event in hooks.events] == ["clone", "execute", "publish"]
-    assert hooks.events[0][1:] == ("DimCustomer", "DimCustomer__shadow")
-    assert hooks.events[2][1] == {"DimCustomer": "DimCustomer__shadow"}
-    assert seen[0] == [(apply.RETARGET_TABLES, {"tables": {"DimCustomer": "DimCustomer__shadow"}})]
+    assert [event[0] for event in hooks.events] == ["clone", "clone", "execute", "publish"]
+    swaps = {"DImessages": "DImessages__shadow", "DimCustomer": "DimCustomer__shadow"}
+    assert hooks.events[-1][1] == swaps
+    assert seen[0] == [(apply.RETARGET_TABLES, {"tables": swaps})]
 
 
 def test_a_failed_shadow_swap_drops_its_clones_and_publishes_nothing(monkeypatch):

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from benchbox.core.tpcdi.etl.render import SOURCE_DIALECT, execute_statements, render_sql
@@ -15,9 +15,8 @@ SHADOW_SUFFIX = "__shadow"
 RETARGET_TABLES = "retarget_tables"
 
 
-def written_tables(sql: str, shared_append_tables: Iterable[str] = ()) -> list[str]:
+def written_tables(sql: str) -> list[str]:
     exp = sql_expressions()
-    shared = {name.lower() for name in shared_append_tables}
     tables: list[str] = []
     for statement in parse_sql_statements(sql, SOURCE_DIALECT):
         if not isinstance(statement, (exp.Insert, exp.Update, exp.Delete, exp.Create)):
@@ -27,7 +26,7 @@ def written_tables(sql: str, shared_append_tables: Iterable[str] = ()) -> list[s
         target = statement.this
         table = target.this if isinstance(target, exp.Schema) else target
         name = table.name
-        if name.lower() not in shared and name not in tables:
+        if name not in tables:
             tables.append(name)
     return tables
 
@@ -51,7 +50,7 @@ def shadow_swap(connection: Any, sql: str, runtime: TPCDIRuntime, parameters: Ma
     hooks = runtime.hooks
     clones: dict[str, str] = {}
     try:
-        for table in written_tables(sql, runtime.profile.shared_append_tables):
+        for table in written_tables(sql):
             clone = f"{table}{SHADOW_SUFFIX}"
             hooks.clone_table(connection, table, clone)
             clones[table] = clone

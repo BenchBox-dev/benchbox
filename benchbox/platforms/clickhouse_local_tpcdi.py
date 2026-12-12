@@ -8,6 +8,7 @@ from threading import Lock
 from typing import TYPE_CHECKING, Any
 
 from benchbox.core.tpcdi.hooks import TPCDIHooks
+from benchbox.core.tpcdi.platform_profile import SHARED_APPEND_TABLE
 from benchbox.platforms.clickhouse.statements import prepare_clickhouse_statements
 from benchbox.utils.dialect_utils import apply_rewrite
 
@@ -77,6 +78,13 @@ class ClickHouseLocalTPCDIHooks(TPCDIHooks):
         return SESSION_SETTINGS
 
     def prepare_session(self, connection: Any) -> None:
+        from benchbox.core.run_service import RunRefusedError
+
+        config = self._adapter.user_tuning_configuration()
+        requested = config.platform_optimizations.clickhouse_settings if config else {}
+        for setting, value in self.harness_settings().items():
+            if setting in requested and requested[setting] != value and str(requested[setting]) != str(value):
+                raise RunRefusedError(f"TPC-DI requires {setting}={value}; remove the conflicting ClickHouse setting.")
         for setting, value in self.harness_settings().items():
             connection.execute(f"SET {setting} = {_literal(value) if isinstance(value, str) else value}")
 
@@ -120,10 +128,12 @@ class ClickHouseLocalTPCDIHooks(TPCDIHooks):
             definition.append("filename String")
         client.execute(f"CREATE TABLE {relation} ({', '.join(definition)}) ENGINE = MergeTree ORDER BY tuple()")
         structure = _literal(", ".join(f"{name} {column_type}" for name, column_type in columns))
+        double_quotes = spec.quote == '"'
+        single_quotes = spec.quote == "'"
         settings = [
             f"format_csv_delimiter = {_literal(spec.delimiter)}",
-            "format_csv_allow_double_quotes = 0",
-            "format_csv_allow_single_quotes = 0",
+            f"format_csv_allow_double_quotes = {int(double_quotes)}",
+            f"format_csv_allow_single_quotes = {int(single_quotes)}",
             "input_format_csv_allow_variable_number_of_columns = 1",
             "input_format_csv_trim_whitespaces = 0",
             f"input_format_csv_skip_first_lines = {int(spec.header)}",
@@ -154,13 +164,25 @@ class ClickHouseLocalTPCDIHooks(TPCDIHooks):
         source = table.lower()
         client.execute(f"DROP TABLE IF EXISTS {clone}")
         client.execute(f"CREATE TABLE {clone} AS {source}")
-        client.execute(f"INSERT INTO {clone} SELECT * FROM {source}")
+        if source != SHARED_APPEND_TABLE:
+            client.execute(f"INSERT INTO {clone} SELECT * FROM {source}")
 
     def publish(self, connection: Any, swaps: Mapping[str, str]) -> None:
         client = _client(connection)
         with self._visibility_lock:
             for table, clone in swaps.items():
-                client.execute(f"EXCHANGE TABLES {table.lower()} AND {clone}")
+                if table.lower() == SHARED_APPEND_TABLE:
+                    client.execute(f"INSERT INTO {clone} SELECT * FROM {table.lower()}")
+            exchanged = []
+            try:
+                for table, clone in swaps.items():
+                    exchange = f"EXCHANGE TABLES {table.lower()} AND {clone}"
+                    client.execute(exchange)
+                    exchanged.append(exchange)
+            except BaseException:
+                for exchange in reversed(exchanged):
+                    client.execute(exchange)
+                raise
         for clone in swaps.values():
             self.drop_table(connection, clone)
 

@@ -16,6 +16,7 @@ XML_NATIVE = "webbed"
 XML_CLIENT = "client_python"
 APPLY_TRANSACTION = "update_insert_transaction"
 APPLY_SHADOW_SWAP = "shadow_swap"
+SHARED_APPEND_TABLE = "dimessages"
 STRATEGY_KEYS = ("ingest", "xml", "apply", "boolean")
 NATIVE_INGEST_STRATEGIES = (INGEST_NATIVE,)
 NATIVE_XML_STRATEGIES = (XML_NATIVE,)
@@ -32,7 +33,6 @@ class TPCDIPlatformProfile:
     ddl_options: Mapping[str, Any] = field(default_factory=dict)
     type_map: Mapping[str, str] = field(default_factory=dict)
     flag_type_map: Mapping[str, str] = field(default_factory=dict)
-    shared_append_tables: tuple[str, ...] = ("DImessages",)
     rule_ids: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:

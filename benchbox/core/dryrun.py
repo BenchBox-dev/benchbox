@@ -103,10 +103,9 @@ class DryRunExecutor:
         preview_platform: str | None = None,
         preview_platform_note: str | None = None,
     ) -> DryRunResult:
-        refuse_unsupported_run(
-            benchmark_config.name, platform=database_config.type if database_config else preview_platform
-        )
         execution_mode = self._resolve_execution_mode(database_config)
+        platform_type = database_config.type if database_config else None
+        refuse_unsupported_run(benchmark_config.name, platform=platform_type or preview_platform, mode=execution_mode)
 
         result = DryRunResult(
             benchmark_config=self._serialize_config(benchmark_config),
@@ -149,7 +148,6 @@ class DryRunExecutor:
                     result.warnings.append(f"Platform adapter initialization failed: {e}")
                 result.deployment = getattr(platform_adapter, "deployment_selected", None) or result.deployment
 
-            platform_type = database_config.type if database_config else None
             result.queries = self._extract_queries(
                 benchmark, benchmark_config, platform_adapter, execution_mode, platform_type
             )
