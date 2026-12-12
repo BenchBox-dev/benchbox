@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Compute required completion for matching PR head, exclude optional tails; expose missing evidence, avoid rounding before threshold. Test failed or missing checks, stale heads, mixed groups, month boundaries, 1.2496 vs 1.25 and insufficient samples.",
+    "Retain five fork data PRs each of three months, >250 MB, two months with >=25% delay, >=3 vs zero data merges, >=5 code PRs per group. Align ADR and extraction template with real inputs, reviewed ledger/outcome vs derived inventory and review timing. Do not attribute causality.",
+    "Record focused checks, merge and recalculated signal evidence without duplicate issues."
+  ],
+  "description": "Monthly monitor currently uses successful workflow updated_at rather than required-check finish. Keep separate from publication. Use existing APIs and helpers, keep monthly issue-only action; no migration, additional scheduling, historical data rewrites or broadened permissions.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-12T15:06:24Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "c0534b89b7ba423592e47b2c1959e91d",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    }
+  ]
+}

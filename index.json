@@ -35146,6 +35146,13 @@
       "status": "open",
       "title": "Ingest replacement TPC-H bundles so SF 0.01/0.1/1.0 cohorts return to at least 3 ranked identities"
     },
+    "correct-corpus-trigger-measurements-20261212": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Correct extraction signal measurements and reconcile archive policy"
+    },
     "correct-misstated-p50-in-behind-pr-throughput-decision": {
       "claim": null,
       "needs": [],
