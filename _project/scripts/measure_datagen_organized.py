@@ -20,6 +20,7 @@ from typing import Any
 import psutil
 import pyarrow as pa
 import pyarrow.compute as pc
+import pyarrow.csv as csv
 import pyarrow.parquet as pq
 
 from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn, SortOrder
@@ -123,8 +124,44 @@ def _source(root: Path, name: str) -> Path:
     return path
 
 
+def _vector_parquet(source: Path, output: Path, schema: pa.Schema, group_rows: int) -> None:
+    index = schema.get_field_index("embedding")
+    input_schema = schema.set(index, schema.field(index).with_type(pa.string()))
+    with (
+        csv.open_csv(
+            source,
+            read_options=csv.ReadOptions(use_threads=False),
+            parse_options=csv.ParseOptions(delimiter="|"),
+            convert_options=csv.ConvertOptions(column_types=input_schema),
+        ) as reader,
+        pq.ParquetWriter(output, schema, compression="none") as writer,
+    ):
+        if reader.schema.names != schema.names:
+            raise ValueError("wrong vector CSV columns")
+        for batch in reader:
+            text = batch.column(index)
+            bracketed = pc.and_(pc.starts_with(text, "["), pc.ends_with(text, "]"))
+            if not pc.all(bracketed, skip_nulls=False).as_py():
+                raise ValueError("invalid vector embedding")
+            values = pc.split_pattern(pc.utf8_slice_codeunits(text, 1, -1), ",")
+            array = pc.cast(values, schema.field(index).type)
+            columns = batch.columns
+            columns[index] = array
+            writer.write_batch(pa.RecordBatch.from_arrays(columns, schema=schema), row_group_size=group_rows)
+
+
+def _bind_cpu() -> list[int] | None:
+    if sys.platform != "linux":
+        return None
+    process = psutil.Process()
+    process.cpu_affinity([min(process.cpu_affinity())])
+    return process.cpu_affinity()
+
+
 def _measure(case: str, scale: float, root: Path, backend: str, group_rows: int) -> None:
     import resource
+
+    cpu_affinity = _bind_cpu()
 
     import benchbox_datagen
 
@@ -152,6 +189,10 @@ def _measure(case: str, scale: float, root: Path, backend: str, group_rows: int)
         raise ValueError(f"generator output is outside sample directory: {data}")
     schemas = get_table_schemas_from_benchmark(benchmark)
     expected_schema = ArrowTypeMapper.build_arrow_schema(schemas[table], strict=True)
+    if case == "vector_search":
+        index = expected_schema.get_field_index("embedding")
+        field = expected_schema.field(index).with_type(pa.list_(pa.float32(), benchmark.dimensions))
+        expected_schema = expected_schema.set(index, field)
     start = mono_time()
     benchmark.generate_data()
     generation_wall = elapsed_seconds(start)
@@ -174,22 +215,30 @@ def _measure(case: str, scale: float, root: Path, backend: str, group_rows: int)
             raise ValueError("legacy manifest already contains organized or Parquet output")
         scratch = root / "conversion"
         scratch.mkdir()
-        subset = scratch / MANIFEST_FILENAME
-        write_manifest(replace(manifest, tables={table: manifest.tables[table]}), subset)
-        converted = FormatConversionOrchestrator().convert_benchmark_tables(
-            subset,
-            data,
-            "parquet",
-            schemas,
-            ConversionOptions(compression="none", row_group_size=group_rows, output_dir=scratch, strict_schema=True),
-        )[table]
-        (source,) = converted.output_files
+        if case == "vector_search":
+            ((entry,),) = formats.values()
+            source = scratch / f"{table}.parquet"
+            _vector_parquet(_source(data, entry.path), source, expected_schema, group_rows)
+            rows = entry.row_count
+        else:
+            subset = scratch / MANIFEST_FILENAME
+            write_manifest(replace(manifest, tables={table: manifest.tables[table]}), subset)
+            converted = FormatConversionOrchestrator().convert_benchmark_tables(
+                subset,
+                data,
+                "parquet",
+                schemas,
+                ConversionOptions(
+                    compression="none", row_group_size=group_rows, output_dir=scratch, strict_schema=True
+                ),
+            )[table]
+            (source,) = converted.output_files
+            rows = converted.row_count
         output = SortedParquetWriter(layout, schema_registry=schemas).write_sorted_from_parquet(
             table, source, root / "organized"
         )
         wall = generation_wall + elapsed_seconds(conversion_start)
         source.unlink()
-        rows = converted.row_count
     else:
         physical = extras["data_organization"]
         table_layout = {
@@ -232,6 +281,7 @@ def _measure(case: str, scale: float, root: Path, backend: str, group_rows: int)
                 "generation_identity": extras.get("data_generation_identity_hash"),
                 "layout": extras.get("data_organization"),
                 "table_inventory": sorted(manifest.tables),
+                "cpu_affinity": cpu_affinity,
                 "reported_parallel": manifest.parallel,
                 "reported_seed": extras.get("native_seed"),
             }
@@ -384,9 +434,11 @@ def _compare(samples: list[dict[str, Any]], runs: int, budget: tuple[float, int]
     keys = {(s["backend"], s["repetition"]) for s in samples}
     if keys != {(backend, i) for backend in ("native", "legacy") for i in range(runs)}:
         return {"comparable": False, "reason": "unpaired samples"}
-    for field in ("rows", "schema", "row_groups", "table_inventory"):
+    for field in ("rows", "schema", "row_groups", "table_inventory", "cpu_affinity"):
         if any(s[field] != samples[0][field] for s in samples):
             return {"comparable": False, "reason": f"mismatched {field}"}
+    if budget is not None and len(samples[0]["cpu_affinity"] or []) != THREADS:
+        return {"comparable": False, "reason": "CPU affinity is not enforced"}
     summaries = {
         backend: {
             "median_wall_s": statistics.median(s["wall_s"] for s in samples if s["backend"] == backend),
@@ -398,7 +450,9 @@ def _compare(samples: list[dict[str, Any]], runs: int, budget: tuple[float, int]
     return {
         "comparable": True,
         "summaries": summaries,
-        "native_beats_legacy": all(native[key] < legacy[key] for key in native),
+        "native_beats_legacy": (
+            all(native[key] < legacy[key] for key in native) if samples[0]["cpu_affinity"] else None
+        ),
         "native_meets_budget": (
             native["median_wall_s"] <= budget[0] and native["max_peak_rss_mib"] <= budget[1]
             if budget is not None
@@ -431,6 +485,8 @@ def main() -> int:
         parser.error("at least three paired runs are required")
     if not all(math.isfinite(n) and n > 0 for n in [args.timeout, args.row_group_rows, *args.scales]):
         parser.error("scales, timeout and row-group rows must be finite and positive")
+    if sys.platform != "linux" and any(scale in DEFAULT_PLAIN_ROWS for scale in args.scales):
+        parser.error("budget-scale runs require Linux CPU affinity; use a small smoke scale on this host")
     workdir = args.workdir.resolve()
     workdir.mkdir(parents=True, exist_ok=True)
     report: dict[str, Any] = {
@@ -452,7 +508,8 @@ def main() -> int:
         },
         "settings": {
             "seed": SEED,
-            "threads": THREADS,
+            "requested_threads": THREADS,
+            "affinity_enforced": sys.platform == "linux",
             "compression": "none",
             "row_group_rows": args.row_group_rows,
             "organization_memory_cap_override": os.environ.get("BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES"),

@@ -67,7 +67,20 @@ def test_detects_sort_inversion_between_batches(tmp_path: Path) -> None:
         harness._validate(tmp_path, path.name, len(values), _SCHEMA, _SORT, 65_536)
 
 
-@pytest.mark.parametrize("defect", ["failed", "duplicate", "zero_bytes", "wrong_rows", "missing"])
+def test_vector_conversion_writes_fixed_size_float32_embeddings(tmp_path: Path) -> None:
+    source = tmp_path / "vectors.csv"
+    output = tmp_path / "vectors.parquet"
+    source.write_text("id|embedding\n1|[0.25,-0.5]\n2|[0.75,1]\n", encoding="utf-8")
+    schema = pa.schema([("id", pa.int64()), ("embedding", pa.list_(pa.float32(), 2))])
+    harness._vector_parquet(source, output, schema, 2)
+    table = pq.read_table(output)
+    assert table.schema.field("embedding").type == pa.list_(pa.float32(), 2)
+    assert table["embedding"].to_pylist() == [[0.25, -0.5], [0.75, 1.0]]
+
+
+@pytest.mark.parametrize(
+    "defect", ["failed", "duplicate", "zero_bytes", "wrong_rows", "missing", "wrong_cpu", "no_affinity"]
+)
 def test_invalid_pairs_never_report_comparative_or_absolute_success(defect: str) -> None:
     samples = [
         {
@@ -76,6 +89,7 @@ def test_invalid_pairs_never_report_comparative_or_absolute_success(defect: str)
             "rows": 2,
             "schema": "key: int64",
             "row_groups": [2],
+            "cpu_affinity": None if defect == "no_affinity" else [0],
             "table_inventory": ["table"],
             "wall_s": 1 if backend == "native" else 10,
             "peak_rss_mib": 1 if backend == "native" else 10,
@@ -93,6 +107,8 @@ def test_invalid_pairs_never_report_comparative_or_absolute_success(defect: str)
                 "duplicate": {"repetition": 1},
                 "zero_bytes": {"parquet_bytes": 0},
                 "wrong_rows": {"rows": 3},
+                "wrong_cpu": {"cpu_affinity": [1]},
+                "no_affinity": {},
             }[defect]
         )
     result = harness._compare(samples, 3, (5, 5))
