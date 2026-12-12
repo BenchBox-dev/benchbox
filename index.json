@@ -48831,15 +48831,10 @@
       "title": "Fix Windows nightly: worktree-claim tests assert native paths but scripts emit MSYS paths"
     },
     "nightly-workflow-followups-security-pg17-canary-docs-20261210": {
-      "claim": {
-        "expires_at": "2026-12-13T14:27:09Z",
-        "generation": "b62e11d42a1f4cf3812c7de543328a96",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:6e1f7e5e2aa7177c5260f402"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Single-source security-audit, restore PG17 and canary guards, and amend ADR/docs"
     },
     "no-manual-install-prerequisites-20261128": {
