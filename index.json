@@ -65939,6 +65939,13 @@
       "status": "blocked",
       "title": "TPC-DI plan based on shannon-barrow/databricks-tpc-di: full text (notes; not a work item)"
     },
+    "tpcdi-platform-admission-review-20261212": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Repair TPC-DI qualification evidence and requalify both SQL adapters before merging #5032"
+    },
     "tpcdi-platform-config-overrides-20261211": {
       "claim": null,
       "needs": [],
