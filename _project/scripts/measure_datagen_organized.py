@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 from dataclasses import replace
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -29,11 +30,12 @@ from benchbox.core.data_organization.sorting import SortedParquetWriter
 from benchbox.core.manifest import ManifestV2, load_manifest, upgrade_v1_to_v2, write_manifest
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
 from benchbox.core.runner.runner import get_table_schemas_from_benchmark
+from benchbox.core.ssb.row_counts import ssb_specification_row_counts
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
 from benchbox.utils.format_converters import ConversionOptions
-from benchbox.utils.format_converters.base import ArrowTypeMapper, _count_source_lines
+from benchbox.utils.format_converters.base import ArrowTypeMapper
 from benchbox.utils.native_datagen import (
     DATA_ORGANIZATION_ENV,
     ORGANIZED_PARQUET_WRITER,
@@ -178,8 +180,9 @@ def _cpu_scope() -> dict[str, Any]:
 
 
 def _generated_rows(
-    data: Path, manifest: ManifestV2, expected_tables: set[str], parquet_table: str | None
+    data: Path, manifest: ManifestV2, widths: dict[str, int], parquet_table: str | None
 ) -> dict[str, int]:
+    expected_tables = widths.keys()
     if manifest.tables.keys() != expected_tables:
         raise ValueError(
             f"wrong generated table inventory: missing {sorted(expected_tables - manifest.tables.keys())}, "
@@ -211,13 +214,33 @@ def _generated_rows(
                     records = delimited.reader(file, delimiter=delimiter, quotechar=quote, strict=True)
                     if has_header:
                         next(records, None)
-                    rows = sum(bool(record) for record in records)
+                    rows = 0
+                    for record in records:
+                        if len(record) != widths[table]:
+                            raise ValueError(f"wrong CSV width for {table}: {len(record)}")
+                        rows += 1
             else:
-                rows = _count_source_lines(path) - int(has_header)
+                rows = 0
+                with path.open("rb") as stream:
+                    if has_header:
+                        next(stream, None)
+                    for line in stream:
+                        fields = line.rstrip(b"\r\n").removesuffix(b"|").count(b"|") + 1
+                        if fields != widths[table]:
+                            raise ValueError(f"wrong TBL width for {table}: {fields}")
+                        rows += 1
             if rows < 0 or (extras.get("row_counts_source") == "measured" and rows != entry.row_count):
                 raise ValueError(f"wrong generated row count for {table}: {rows}, manifest reports {entry.row_count}")
             counts[table] += rows
     return counts
+
+
+def _match_ssb_domains(generator: Any, scale: float) -> None:
+    counts = ssb_specification_row_counts(scale)
+    generator._DATE_END = generator._DATE_START + timedelta(days=counts["date"] - 1)
+    generator.base_parts = counts["part"] / scale
+    if int(generator.base_parts * scale) != counts["part"]:
+        raise ValueError(f"cannot match SSB part domain at SF {scale}")
 
 
 def _measure(case: str, scale: float, root: Path, backend: str, group_rows: int) -> None:
@@ -240,6 +263,9 @@ def _measure(case: str, scale: float, root: Path, backend: str, group_rows: int)
 
     version = benchbox_datagen.__version__ if backend == "native" else None
     bind_datagen_backend(benchmark, backend, version)
+    if case == "ssb" and backend == "legacy":
+        _match_ssb_domains(benchmark.data_generator, scale)
+    manifest_name = "joinorder" if (case, backend) == ("joinorder_synthetic", "legacy") else case
     cpu_scope = _cpu_scope()
     data = Path(benchmark.output_dir).resolve()
     if not data.is_relative_to(root):
@@ -295,12 +321,15 @@ def _measure(case: str, scale: float, root: Path, backend: str, group_rows: int)
     if (
         extras.get("generator_backend", "legacy") != expected_backend
         or (version is not None and extras.get("generator_backend_version") != version)
-        or manifest.benchmark != case
+        or manifest.benchmark != manifest_name
         or manifest.scale_factor != scale
         or extras.get("native_seed", SEED) != SEED
     ):
         raise ValueError("generation manifest has the wrong backend, version, benchmark or scale")
-    counts = _generated_rows(data, manifest, set(schemas), table if backend == "native" else None)
+    widths = {name: len(schema["columns"]) for name, schema in schemas.items()}
+    counts = _generated_rows(data, manifest, widths, table if backend == "native" else None)
+    if case == "ssb" and counts != ssb_specification_row_counts(scale):
+        raise ValueError(f"SSB rows differ from the specification: {counts}")
     if legacy_output is not None:
         if extras.get("data_organization"):
             raise ValueError("legacy manifest already contains organized output")
@@ -402,9 +431,8 @@ def _tree_rss(root: psutil.Process) -> int:
     return rss
 
 
-def _observe(process: subprocess.Popen, workdir: Path, timeout: float) -> tuple[int, str | None]:
+def _observe(process: subprocess.Popen, workdir: Path, timeout: float, root: psutil.Process) -> tuple[int, str | None]:
     start = mono_time()
-    root = psutil.Process(process.pid)
     started, ended = workdir / WORK_START, workdir / WORK_END
     peak = 0
     while True:
@@ -458,7 +486,7 @@ def _sample(
                 env=_worker_env(),
             ) as process,
         ):
-            peak, failure = _observe(process, root, timeout)
+            peak, failure = _observe(process, root, timeout, psutil.Process(process.pid))
         sample.update(
             subprocess_wall_s=elapsed_seconds(start), peak_rss_mib=peak / (1 << 20), loadavg_end=os.getloadavg()
         )

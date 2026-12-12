@@ -181,7 +181,8 @@ def test_recounts_generated_files_and_requires_full_benchmark_inventory(tmp_path
         benchmark="test", scale_factor=1, tables=tables, extra_fields={"row_counts_source": "measured"}
     )
     if defect is None:
-        assert harness._generated_rows(tmp_path, manifest, {"table", "other"}, "table") == {"table": 1, "other": 2}
+        widths = {"table": 1, "other": 2}
+        assert harness._generated_rows(tmp_path, manifest, widths, "table") == {"table": 1, "other": 2}
     else:
         with pytest.raises(
             ValueError,
@@ -191,7 +192,7 @@ def test_recounts_generated_files_and_requires_full_benchmark_inventory(tmp_path
                 "aliased": "duplicate",
             }[defect],
         ):
-            harness._generated_rows(tmp_path, manifest, {"table", "other"}, "table")
+            harness._generated_rows(tmp_path, manifest, {"table": 1, "other": 2}, "table")
 
 
 def test_legacy_row_estimates_do_not_replace_physical_counts(tmp_path: Path) -> None:
@@ -202,7 +203,30 @@ def test_legacy_row_estimates_do_not_replace_physical_counts(tmp_path: Path) -> 
         scale_factor=0.01,
         tables={"nation": TableFormats({"tbl": [ConvertedFileEntry(path.name, path.stat().st_size, 0)]})},
     )
-    assert harness._generated_rows(tmp_path, manifest, {"nation"}, None) == {"nation": 2}
+    assert harness._generated_rows(tmp_path, manifest, {"nation": 2}, None) == {"nation": 2}
+
+
+@pytest.mark.parametrize(("fmt", "content"), [("tbl", b"1|a|\n2|\n"), ("csv", b"1,a\n2\n")])
+def test_truncated_secondary_record_fails_even_when_count_matches(tmp_path: Path, fmt: str, content: bytes) -> None:
+    path = tmp_path / f"nation.{fmt}"
+    path.write_bytes(content)
+    manifest = ManifestV2(
+        benchmark="tpch_skew",
+        scale_factor=0.01,
+        tables={"nation": TableFormats({fmt: [ConvertedFileEntry(path.name, len(content), 2)]})},
+        extra_fields={"row_counts_source": "measured"},
+    )
+    with pytest.raises(ValueError, match="width for nation"):
+        harness._generated_rows(tmp_path, manifest, {"nation": 2}, None)
+
+
+def test_ssb_comparison_matches_the_specification_part_domain_at_ten() -> None:
+    from benchbox.core.ssb.generator import SSBDataGenerator
+
+    generator = SSBDataGenerator(scale_factor=10)
+    harness._match_ssb_domains(generator, 10)
+    assert len(generator._date_objects()) == 2556
+    assert int(generator.base_parts * generator.scale_factor) == 800_000
 
 
 @pytest.mark.parametrize(
@@ -236,9 +260,7 @@ def test_worker_removes_both_rayon_overrides_but_preserves_memory_cap(monkeypatc
     assert env["BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES"] == "42"
 
 
-def test_process_tree_peak_excludes_worker_setup_and_validation(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_process_tree_peak_excludes_worker_setup_and_validation(tmp_path: Path) -> None:
     rss = [(90, 10), (20, 30), (40, 25), (99, 99)]
     step = 0
     child = SimpleNamespace(memory_info=lambda: SimpleNamespace(rss=rss[step][1]))
@@ -246,7 +268,6 @@ def test_process_tree_peak_excludes_worker_setup_and_validation(
         children=lambda recursive: [child],
         memory_info=lambda: SimpleNamespace(rss=rss[step][0]),
     )
-    monkeypatch.setattr(harness.psutil, "Process", lambda pid: parent)
 
     def wait(timeout: float) -> int:
         nonlocal step
@@ -259,4 +280,4 @@ def test_process_tree_peak_excludes_worker_setup_and_validation(
             return 0
         raise subprocess.TimeoutExpired("worker", timeout)
 
-    assert harness._observe(SimpleNamespace(pid=123, wait=wait), tmp_path, 1) == (65, None)
+    assert harness._observe(SimpleNamespace(wait=wait), tmp_path, 1, parent) == (65, None)
