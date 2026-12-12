@@ -10,6 +10,7 @@ from typing import Any
 from urllib.parse import urlsplit
 from urllib.request import urlopen
 
+from packaging.markers import Marker
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 
@@ -61,10 +62,16 @@ def select_release(root: Path, requested: str) -> tuple[str, str, str, str]:
         "os_name": "posix",
         "python_version": "3.11",
     }
+
+    def applies(marker: Marker) -> bool:
+        if re.search(r"\bplatform_(release|version)\b", str(marker)):
+            raise ValueError("kernel-dependent wheel selection cannot be shared across runners")
+        return marker.evaluate(runner)
+
     pins = [
         str(req.specifier)
         for req in map(Requirement, dependencies)
-        if canonicalize_name(req.name) == PACKAGE and (req.marker is None or req.marker.evaluate(runner))
+        if canonicalize_name(req.name) == PACKAGE and (req.marker is None or applies(req.marker))
     ]
     if len(pins) != 1 or not re.fullmatch(r"==[0-9]+\.[0-9]+\.[0-9]+", pins[0]):
         raise ValueError(f"expected one exact {PACKAGE} project pin for the Linux runner")
@@ -75,8 +82,14 @@ def select_release(root: Path, requested: str) -> tuple[str, str, str, str]:
 
     with (root / "uv.lock").open("rb") as stream:
         packages = tomllib.load(stream)["package"]
-    locked = [entry for entry in packages if entry["name"] == PACKAGE]
-    if len(locked) != 1 or locked[0]["version"] != pinned or locked[0]["source"] != {"registry": INDEX}:
+    locked = [
+        entry
+        for entry in packages
+        if canonicalize_name(entry["name"]) == PACKAGE
+        and entry["version"] == pinned
+        and ("resolution-markers" not in entry or any(applies(Marker(m)) for m in entry["resolution-markers"]))
+    ]
+    if len(locked) != 1 or locked[0]["source"] != {"registry": INDEX}:
         raise ValueError(f"{PACKAGE} {pinned} does not match the PyPI lock entry")
     filename = wheel_filename(pinned)
     wheels = [wheel for wheel in locked[0].get("wheels", []) if Path(urlsplit(wheel["url"]).path).name == filename]

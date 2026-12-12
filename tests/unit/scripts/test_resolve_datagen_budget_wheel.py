@@ -72,6 +72,23 @@ def test_release_must_match_the_lock_digest(tmp_path: Path) -> None:
         resolver.select_release(tmp_path, "project")
 
 
+def test_disjoint_lock_fork_does_not_replace_the_runner_release(tmp_path: Path) -> None:
+    write_project(tmp_path)
+    with (tmp_path / "uv.lock").open("a", encoding="utf-8") as stream:
+        stream.write(
+            '[[package]]\nname = "benchbox-datagen"\nversion = "0.4.2"\n'
+            "resolution-markers = [\"sys_platform == 'darwin'\"]\n"
+        )
+    assert resolver.select_release(tmp_path, "project")[:2] == ("0.4.3", LINUX_DIGEST)
+
+
+@pytest.mark.parametrize("name", ["platform_release", "platform_version"])
+def test_kernel_selection_cannot_be_shared_between_hosts(tmp_path: Path, name: str) -> None:
+    write_project(tmp_path, marker=f"{name} != 'unknown'")
+    with pytest.raises(ValueError, match="kernel-dependent"):
+        resolver.select_release(tmp_path, "project")
+
+
 def test_source_override_cannot_reuse_a_stale_pypi_lock(tmp_path: Path) -> None:
     write_project(tmp_path)
     with (tmp_path / "pyproject.toml").open("a", encoding="utf-8") as stream:
