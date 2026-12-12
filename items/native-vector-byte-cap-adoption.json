@@ -5,6 +5,7 @@
     "Lift gate only for verified widths meeting owner rows or permitted same-runner legacy comparison. Update ADR, CLI, changelog and coordinate site vector-search-scale-docs."
   ],
   "blocked_reason": "Require released library parquet-row-groups-bounded-by-bytes before adopting.",
+  "context": "Actions 48926156631 artifact 16599505792 (0.4.3 installed) has 21 missed rows including low widths. Test widths 1,2,7,128 at SF1/10 as well as wide boundaries: Linux wall misses need matching legacy evidence or fixes, never rely on #5021 run 48979530545 (actually installed 0.1.0). SF1 d1 delimited 4,961,778,248 bytes at 18.532 s: formula holds component count not actual output bytes. Keep the existing SF1 1536-only exception.",
   "description": "Requires merged #5021 and released benchbox-datagen parquet-row-groups-bounded-by-bytes, not a development build. Keep native through 65,536 and explicit error beyond until evidence.  default 122,880 rows with applicable byte cap; retain explicit overrides, invalidate incompatible caches, revalidate affected published cells.\nGuardrails: Use a preflighted BenchBox worktree. Merge to develop only with required CI and current hosted review; keep parity, budgets and historical evidence intact. Heavy work only under the lock; no cloud spend.",
   "sessions": [
     {
@@ -21,6 +22,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "7f4d559c071c452786bd94bb18309524",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-12T13:59:06Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "56bd9d6e8ff144f59d4b57653a25a2d6",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
