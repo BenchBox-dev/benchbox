@@ -13,6 +13,15 @@
       "session": "8f9dca626e1c4431b921de6d2d62b246",
       "source": "Owner choice dialog 2026-12-12, release review remediation",
       "text": "Accept 26.8 plus scheduled UAT for release. Keep 25.8 as follow-up; make no cross-version claim."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-12T14:05:12Z",
+      "session": "9c36365d9fa546f2a91bfb66030fe451",
+      "source": "Owner choice dialog 2026-12-12, ClickHouse delivery after adversarial review",
+      "text": "One matched hosted pair with max_threads unset, nine timed rounds plus warm-up. Draft only for #140281; no external post. Independent of rc1 admission."
     }
   ],
   "description": "One paired hosted Data Vault SF1 Q5 experiment, 25.8.33.6 vs 26.8.46.6. Only immutable verified pins; max_threads unset, same source, seed, data, host class, 8 GiB query/12g container/300 s timeout. No live cloud, no arbitrary image input or budget increase. Do not block rc1 on this investigation.",
@@ -51,6 +60,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "374d6cc247027c592a78f8ab72508bae",
+      "session_id": "9c36365d9fa546f2a91bfb66030fe451"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
+      "at": "2026-12-12T14:05:12Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "29ce3cb79129c710b5416a384770cd4e",
       "session_id": "9c36365d9fa546f2a91bfb66030fe451"
     }
   ]
