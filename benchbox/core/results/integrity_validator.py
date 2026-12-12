@@ -183,8 +183,6 @@ def _expected_row_counts(raw: dict[str, Any], spec: Any | None, scale_factor: fl
     recorded_backend = raw.get("benchmark", {}).get("data_generator_backend")
     if spec.benchmark_id.startswith("tpcds") and backend_omits_dbgen_version(recorded_backend):
         return {name: rows for name, rows in spec.sf1_row_counts.items() if name != "dbgen_version"}
-    if spec.benchmark_id == "vector_search":
-        return {**spec.sf1_row_counts, "vectors": 0}
     return spec.sf1_row_counts
 
 
@@ -608,6 +606,14 @@ class ResultIntegrityValidator:
             if actual is None:
                 missing_tables.append(table_name)
                 continue
+            if spec.benchmark_id == "vector_search" and table_name == "vectors":
+                from benchbox.core.vector_search.generator import MAX_DIMENSIONS, vector_count
+
+                minimum = vector_count(scale_factor, MAX_DIMENSIONS)
+                maximum = vector_count(scale_factor, 1)
+                if not minimum <= actual <= maximum:
+                    mismatches[table_name] = {"minimum": minimum, "maximum": maximum, "actual": actual}
+                continue
             if expected_rows == 0:
                 continue
             pct_diff = abs(actual - expected_rows) / expected_rows
@@ -619,7 +625,7 @@ class ResultIntegrityValidator:
                 checks,
                 _BELIEVABILITY,
                 "sf1_row_counts",
-                f"{len(mismatches)} tables outside ±1% of SF1 expected rows",
+                f"{len(mismatches)} tables outside expected SF1 row-count ranges",
                 {"mismatches": mismatches, "missing": missing_tables},
             )
         elif missing_tables:
@@ -634,7 +640,7 @@ class ResultIntegrityValidator:
             )
         else:
             matched = len(expected_counts)
-            _pass(checks, _BELIEVABILITY, "sf1_row_counts", f"{matched} tables within ±1% of SF1 expected")
+            _pass(checks, _BELIEVABILITY, "sf1_row_counts", f"{matched} tables meet SF1 row-count expectations")
 
     def _check_timing_outliers(self, raw: dict[str, Any], checks: list[CheckResult]) -> None:
         queries = raw.get("queries", [])

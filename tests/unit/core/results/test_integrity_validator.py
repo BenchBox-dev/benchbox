@@ -625,11 +625,24 @@ def test_native_tpcds_sf1_run_still_fails_when_another_table_is_missing() -> Non
     assert "item" in str(checks[0].details)
 
 
-def test_vector_search_sf1_requires_the_vectors_table_but_not_a_fixed_count() -> None:
-    from benchbox.core.results.integrity_validator import _expected_row_counts
-
-    spec = get_spec("vector_search")
-    expected = _expected_row_counts({"benchmark": {"id": "vector_search"}}, spec, 1.0)
-    assert expected is not None
-    assert expected["vectors"] == 0
-    assert expected["vector_queries"] == 100
+@pytest.mark.parametrize(
+    ("vectors", "status"),
+    [
+        (None, CheckStatus.FAIL),
+        (1, CheckStatus.FAIL),
+        (121, CheckStatus.FAIL),
+        (122, CheckStatus.PASS),
+        (83_333, CheckStatus.PASS),
+        (128_000_000, CheckStatus.PASS),
+        (128_000_001, CheckStatus.FAIL),
+    ],
+)
+def test_vector_search_sf1_checks_possible_vector_counts(vectors: int | None, status: CheckStatus) -> None:
+    tables = {"vector_queries": 100}
+    if vectors is not None:
+        tables["vectors"] = vectors
+    checks: list[Any] = []
+    ResultIntegrityValidator()._check_sf1_row_counts(
+        {"benchmark": {"id": "vector_search"}, "tables": tables}, get_spec("vector_search"), 1.0, checks
+    )
+    assert checks[0].status == status
