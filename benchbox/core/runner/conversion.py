@@ -19,6 +19,7 @@ from benchbox.core.manifest import (
 )
 from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY, merge_entry_metadata
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, DatagenBackendError
+from benchbox.utils.datagen_manifest import compute_entry_size
 from benchbox.utils.format_converters import (
     ConversionOptions,
     ConversionResult,
@@ -35,6 +36,7 @@ from benchbox.utils.native_datagen import (
     read_parquet_writer,
     write_native_tables,
 )
+from benchbox.utils.table_inventory import source_paths
 
 logger = logging.getLogger(__name__)
 
@@ -102,17 +104,13 @@ class FormatConversionOrchestrator:
             write_manifest(manifest, manifest_path)
             return native_results
 
-        results = {}
-        tables_list = list(manifest.tables.keys())
-        total_tables = len(tables_list)
-
+        plans = []
+        total_tables = len(manifest.tables)
         logger.info(f"Converting {total_tables} tables to {target_format}")
 
         base_options = options or ConversionOptions()
 
-        for idx, table_name in enumerate(tables_list, 1):
-            logger.info(f"[{idx}/{total_tables}] Converting table: {table_name}")
-
+        for idx, table_name in enumerate(manifest.tables, 1):
             source_format, source_entries = self._get_source_format_and_entries(
                 manifest, table_name, target_format=target_key
             )
@@ -135,9 +133,12 @@ class FormatConversionOrchestrator:
                     f"Cannot convert {table_name} from {source_format} to {target_format} without delimited source files"
                 )
 
-            missing_files = [f for f in source_files if not f.exists()]
-            if missing_files:
-                logger.error(f"Missing source files for {table_name}: {missing_files}")
+            table_options = self._resolve_conversion_options(manifest, base_options, source_entries)
+            physical_options = _parquet_physical_options(table_options) if target_key == "parquet" else None
+            if physical_options is not None and self._reuse_parquet(
+                manifest, table_name, output_dir, source_entries, source_files[0], table_options, physical_options
+            ):
+                logger.info(f"[{idx}/{total_tables}] Skipping {table_name}: already available in {target_format}")
                 continue
 
             schema = schemas.get(table_name)
@@ -145,12 +146,15 @@ class FormatConversionOrchestrator:
                 logger.warning(f"No schema found for table: {table_name}, skipping")
                 continue
 
-            table_options = self._resolve_conversion_options(manifest, base_options, source_entries)
-            physical_options = _parquet_physical_options(table_options) if layout and target_key == "parquet" else None
-            if physical_options is not None and self._reuse_mixed_parquet(
-                manifest, table_name, output_dir, source_entries, table_options, physical_options
-            ):
-                continue
+            source_paths(source_files)
+            for path, entry in zip(source_files, source_entries, strict=True):
+                if path.stat().st_size != entry.size_bytes:
+                    raise ValueError(f"Manifest source size differs at {path}")
+            plans.append((table_name, source_files, schema, table_options, physical_options, f"{idx}/{total_tables}"))
+
+        results = {}
+        for table_name, source_files, schema, table_options, physical_options, position in plans:
+            logger.info(f"[{position}] Converting table: {table_name}")
             results[table_name] = self._convert_table(
                 converter,
                 manifest,
@@ -159,7 +163,7 @@ class FormatConversionOrchestrator:
                 schema,
                 table_options,
                 physical_options,
-                f"{idx}/{total_tables}",
+                position,
             )
 
         if results:
@@ -211,30 +215,58 @@ class FormatConversionOrchestrator:
         if layout.get("version") != NATIVE_ORGANIZATION_VERSION:
             raise DatagenBackendError("The organized data predates typed layouts; regenerate it with --force.")
 
-    def _reuse_mixed_parquet(
+    def _reuse_parquet(
         self,
         manifest: ManifestV2,
         table_name: str,
         output_dir: Path,
-        source_entries: list[Any],
+        source_entries: list[ConvertedFileEntry],
+        first_source: Path,
         options: ConversionOptions,
         physical_options: dict[str, Any],
     ) -> bool:
         existing = manifest.tables[table_name].formats.get("parquet", [])
-        output_root = options.output_dir or output_dir
-        paths = [output_dir / entry.path for entry in existing]
-        if not existing or not all(
-            entry.conversion_options.get("physical_options") == physical_options
-            and path.parent == output_root
-            and path.is_file()
-            for entry, path in zip(existing, paths, strict=True)
-        ):
+        if len(existing) != 1:
             return False
+
+        entry = existing[0]
+        recorded_options = entry.conversion_options.get("physical_options")
+        if recorded_options is None:
+            legacy_keys = ("compression", "row_group_size", "merge_shards", "partition_cols")
+            if not all(key in entry.conversion_options for key in legacy_keys):
+                return False
+            defaults = self._resolve_conversion_options(manifest, None, source_entries)
+            recorded_options = _parquet_physical_options(defaults) | {
+                key: entry.conversion_options[key] for key in physical_options if key in entry.conversion_options
+            }
+        if recorded_options != physical_options:
+            return False
+
+        partitioned = bool(options.partition_cols)
+        expected_path = (options.output_dir or first_source.parent) / (
+            table_name if partitioned else f"{table_name}.parquet"
+        )
+        path = output_dir / entry.path
+        if path != expected_path or entry.is_directory != partitioned:
+            return False
+
+        if not (path.is_dir() if partitioned else path.is_file()) or compute_entry_size(path) != entry.size_bytes:
+            return False
+
+        files = sorted(path.rglob("*.parquet")) if partitioned else [path]
+        if not files:
+            return False
+        expected_rows = None
         if options.validate_row_count:
             expected_rows = options.expected_row_count
             if expected_rows is None:
-                expected_rows = _recorded_row_total(source_entries)
-            self._validate_existing_same_format_files(table_name, "parquet", paths, expected_rows)
+                expected_rows = self._get_source_row_count(manifest, table_name)
+            if expected_rows is None:
+                expected_rows = entry.row_count
+        try:
+            self._validate_existing_same_format_files(table_name, "parquet", files, expected_rows)
+        except RuntimeError:
+            return False
         return True
 
     def _convert_native_parquet(

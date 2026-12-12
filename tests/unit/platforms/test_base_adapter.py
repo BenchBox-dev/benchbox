@@ -1733,6 +1733,28 @@ class TestGetExistingTables:
 
 
 class TestCalculateDataSize:
+    @pytest.mark.parametrize("raw_available", [True, False])
+    def test_manifest_only_size_uses_requested_parquet(self, tmp_path, raw_available):
+        from types import SimpleNamespace
+
+        adapter = MockPlatformAdapter()
+        adapter.requested_table_format = "parquet"
+        (tmp_path / "items.parquet").write_bytes(b"PAR1")
+        formats = {"parquet": [{"path": "items.parquet", "size_bytes": 4, "row_count": 1}]}
+        if raw_available:
+            (tmp_path / "items.tbl").write_bytes(b"1|")
+            formats["tbl"] = [{"path": "items.tbl", "size_bytes": 2, "row_count": 1}]
+        manifest = {
+            "version": 2,
+            "benchmark": "tpch",
+            "scale_factor": 1.0,
+            "format_preference": ["tbl", "parquet"],
+            "tables": {"items": {"formats": formats}},
+        }
+        (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        benchmark = SimpleNamespace(output_dir=tmp_path, tables={})
+        assert adapter._benchmark_data_size(benchmark) * 1024**2 == 4
+
     def test_calculate_data_size_with_files(self, tmp_path):
         adapter = MockPlatformAdapter()
 

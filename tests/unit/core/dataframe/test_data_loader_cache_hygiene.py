@@ -43,7 +43,7 @@ def test_filter_source_files_for_benchmark_drops_non_schema_tables(tmp_path: Pat
         "tpcds_sales_returns_obt": [{"path": "tpcds_sales_returns_obt.dat", "size_bytes": 10}],
     }
     (tmp_path / "_datagen_manifest.json").write_text(json.dumps({"tables": tables}), encoding="utf-8")
-    filtered = loader._get_source_files(benchmark, tmp_path)
+    filtered = loader._get_source_files(benchmark, tmp_path).paths
 
     assert set(filtered.keys()) == {"store_sales"}
 
@@ -56,7 +56,7 @@ def test_filter_source_files_for_benchmark_warns_when_expected_tables_unavailabl
     (tmp_path / "table_a.tbl").touch()
 
     with caplog.at_level("WARNING"):
-        filtered = loader._get_source_files(benchmark, tmp_path)
+        filtered = loader._get_source_files(benchmark, tmp_path).paths
 
     assert set(filtered.keys()) == {"table_a"}
     assert "source filtering is disabled" in caplog.text
@@ -68,6 +68,7 @@ def test_convert_data_prunes_untracked_cache_leaf_files(tmp_path: Path) -> None:
 
     source_file = tmp_path / "store_sales.dat"
     source_file.write_text("1|\n", encoding="utf-8")
+    benchmark.tables = {"store_sales": source_file}
 
     cache_path = loader.cache.get_cache_path("tpcds", 1.0, DataFormat.PARQUET)
     cache_path.mkdir(parents=True, exist_ok=True)
@@ -83,16 +84,7 @@ def test_convert_data_prunes_untracked_cache_leaf_files(tmp_path: Path) -> None:
         return ConversionStatus.SUCCESS, 1
 
     with patch("benchbox.core.dataframe.data_loader.FormatConverter.convert_csv_to_parquet", side_effect=_fake_convert):
-        converted = loader._convert_data(
-            benchmark=benchmark,
-            benchmark_name="tpcds",
-            scale_factor=1.0,
-            source_files={"store_sales": [source_file]},
-            source_format=DataFormat.CSV,
-            target_format=DataFormat.PARQUET,
-            source_hash="abc123",
-            write_config=None,
-        )
+        converted = loader.prepare_benchmark_data(benchmark, 1.0, tmp_path)
 
     assert "store_sales" in converted
     assert not stale_leaf.exists()

@@ -77,6 +77,47 @@ def test_duckdb_default_keeps_explicit_native_organization(tmp_path: Path):
         assert [path.name for path in orders] == ["orders.tbl.1", "orders.tbl.2"]
 
 
+def test_native_staging_uses_recorded_raw_files_after_organized_cache_reuse(tmp_path: Path):
+    pytest.importorskip("benchbox_datagen")
+    from benchbox.core.exceptions import NativeStagingSourceError
+    from benchbox.core.tpch.generator import TPCHDataGenerator
+    from benchbox.core.write_primitives.benchmark import WritePrimitivesBenchmark
+
+    gen = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path).data_generator
+    bound = BoundDatagenBackend("native")
+    gen.tpch_generator.datagen_binding = bound
+    layout = DataOrganizationConfig(
+        table_configs={
+            table: [SortColumn(column)]
+            for table, column in {
+                "orders": "o_orderkey",
+                "lineitem": "l_orderkey",
+                "part": "p_partkey",
+                "partsupp": "ps_partkey",
+                "supplier": "s_suppkey",
+                "customer": "c_custkey",
+            }.items()
+        }
+    )
+    source = TPCHDataGenerator(scale_factor=0.01, output_dir=gen.source_dir, parallel=3, data_organization=layout)
+    source.datagen_binding = bound
+    first = source.generate()
+    raw_orders = gen.source_dir / "orders.tbl.1"
+    before = raw_orders.stat().st_mtime_ns
+
+    source.parallel = 1
+    gen.tpch_generator = source
+    assert source.generate() == first
+    assert raw_orders.stat().st_mtime_ns == before
+    staged = gen._generate_staging_table_files()["orders_stage"]
+    with raw_orders.open("rb") as raw, staged.open("rb") as stage:
+        assert stage.readline() == raw.readline().rstrip(b"|\r\n") + b"\n"
+
+    (gen.source_dir / "orders.tbl.3").unlink()
+    with pytest.raises(NativeStagingSourceError, match="orders"):
+        gen._staging_sources("orders")
+
+
 def test_read_primitives_native_organization_keeps_delimited_inputs(monkeypatch, tmp_path: Path):
     wheel = pytest.importorskip("benchbox_datagen")
     monkeypatch.setenv(

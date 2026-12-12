@@ -10,10 +10,16 @@ from benchbox.core.native_organization import pop_data_organization_config
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.data_validation import BenchmarkDataValidator
-from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, BoundDatagenBackend, resolve_bound_backend
+from benchbox.utils.datagen_backend import (
+    NATIVE_BACKEND_NAME,
+    BoundDatagenBackend,
+    manifest_backend_name,
+    resolve_bound_backend,
+)
 from benchbox.utils.datagen_manifest import (
     MANIFEST_FILENAME,
     DataGenerationManifest,
+    read_source_manifest,
     require_manifest_files,
     resolve_compression_metadata,
 )
@@ -21,6 +27,7 @@ from benchbox.utils.file_format import is_tpc_format
 from benchbox.utils.generation_marker import track_generation
 from benchbox.utils.native_datagen import NativeDatagenMixin, clear_native_output_collisions, write_native_tables
 from benchbox.utils.printing import emit
+from benchbox.utils.table_inventory import table_inventory
 
 from ..compliance import TpcdsComplianceClass, validate_tpcds_scale
 from .filesystem import FileArtifactMixin
@@ -164,16 +171,40 @@ class TPCDSDataGenerator(
         )
 
         if not should_regenerate:
+            manifest = read_source_manifest(target_dir)
+            from_native = manifest_backend_name(manifest.get("generator_backend")) == NATIVE_BACKEND_NAME
+            paths = self._legacy_paths_from_native_manifest(target_dir, manifest) if from_native else None
+            if paths is not None or not from_native:
+                if self.verbose:
+                    emit(f"✅ Valid TPC-DS data found for scale factor {self.scale_factor}")
+                    self.validator.print_validation_report(validation_result, verbose=False)
+                    emit("   Skipping data generation")
+                if paths is not None:
+                    return paths
+                if self._data_organization_config is not None:
+                    return self._apply_organization_to_existing(target_dir)
+                return self._gather_existing_table_files(target_dir)
             if self.verbose:
-                emit(f"✅ Valid TPC-DS data found for scale factor {self.scale_factor}")
-                self.validator.print_validation_report(validation_result, verbose=False)
-                emit("   Skipping data generation")
-            if self._data_organization_config is not None:
-                return self._apply_organization_to_existing(target_dir)
-            return self._gather_existing_table_files(target_dir)
-
-        self._log_regeneration_reason(validation_result)
+                emit("Cached native TPC-DS files do not match the requested legacy layout; regenerating")
+        else:
+            self._log_regeneration_reason(validation_result)
         return self._regenerate_tracked(target_dir)
+
+    def _legacy_paths_from_native_manifest(
+        self, target_dir: Path, manifest: dict[str, Any]
+    ) -> dict[str, list[Path]] | None:
+        if self._data_organization_config is not None or manifest.get("data_organization"):
+            return None
+        paths = {}
+        try:
+            for table in manifest["tables"]:
+                artifact = table_inventory(target_dir, manifest, table, allow_directories=True)
+                if artifact.format != "tbl" or any(entry.get("is_directory") for entry in artifact.entries):
+                    return None
+                paths[table] = artifact.paths
+        except (KeyError, OSError, ValueError):
+            return None
+        return paths or None
 
     def _regenerate_tracked(self, target_dir: Path) -> dict[str, list[Path]]:
         with track_generation(target_dir):

@@ -120,7 +120,6 @@ class TestFormatConverter:
             tmpdir = Path(tmpdir)
             tbl_path = tmpdir / "codes.tbl"
             tbl_path.write_text("007|\n010|\n100|\n")
-            parquet_path = tmpdir / "codes.parquet"
 
             class _DeclaredStringBenchmark:
                 name = "declared_string_fixture"
@@ -136,38 +135,15 @@ class TestFormatConverter:
                     }
 
             benchmark = _DeclaredStringBenchmark()
-            loader = DataFrameDataLoader(platform="polars")
+            loader = DataFrameDataLoader(platform="polars", cache_dir=tmpdir / "cache")
 
-            pyarrow_types = loader._get_pyarrow_types(benchmark)
-            derived_types = pyarrow_types["codes"]
-            assert derived_types["code"] == "string", (
-                f"production loader must derive a string Arrow type for the declared "
-                f"VARCHAR column; got {derived_types.get('code')!r}"
-            )
-            assert derived_types["note"] == "string", (
-                f"production loader must derive a string Arrow type for the declared "
-                f"TEXT column; got {derived_types.get('note')!r}"
-            )
-
-            null_markers = loader._get_null_markers(benchmark, {"codes": tbl_path})
-            assert null_markers["codes"] == "", (
-                f"a .tbl source should resolve to the empty->NULL marker; got {null_markers['codes']!r}"
-            )
-
-            status, row_count = FormatConverter.convert_csv_to_parquet(
-                source_path=tbl_path,
-                target_path=parquet_path,
-                column_names=["code", "note"],
-                delimiter="|",
-                column_types=derived_types,
-                null_marker=null_markers["codes"],
-            )
-
-            assert status == ConversionStatus.SUCCESS
-            assert row_count == 3
+            parquet_path = loader.prepare_benchmark_data(benchmark, 1.0, tmpdir)["codes"]
             table = pq.read_table(parquet_path)
-            assert table.column("code").to_pylist() == ["007", "010", "100"]
-            assert str(table.schema.field("note").type) in {"string", "large_string"}
+            assert table.to_pylist() == [
+                {"code": "007", "note": None},
+                {"code": "010", "note": None},
+                {"code": "100", "note": None},
+            ]
 
     def test_convert_tbl_file(self):
 
@@ -522,7 +498,7 @@ class TestSourceFileDiscovery:
         class DummyBenchmark:
             tables = {"customer": [shard1, shard2]}
 
-        result = loader._get_source_files(DummyBenchmark(), data_dir=None)
+        result = loader._get_source_files(DummyBenchmark(), data_dir=None).paths
         assert result["customer"] == [shard1, shard2]
 
 
@@ -849,7 +825,7 @@ class TestDataFrameDataLoader:
             (tmpdir / "lineitem.parquet").touch()
 
             loader = DataFrameDataLoader()
-            files = loader._discover_files(tmpdir)
+            files = loader._discover_files(tmpdir).paths
 
             assert "customer" in files
             assert "orders" in files
@@ -915,7 +891,7 @@ class TestDataFrameDataLoader:
         benchmark = MagicMock()
         benchmark.tables = {"customer": str(customer), "orders": str(orders)}
 
-        assert loader._get_source_files(benchmark, None) == {"customer": [customer], "orders": [orders]}
+        assert loader._get_source_files(benchmark, None).paths == {"customer": [customer], "orders": [orders]}
 
     def test_get_source_files_rejects_directory_path(self):
 
@@ -958,7 +934,7 @@ class TestDataFrameDataLoader:
             benchmark = MagicMock()
             benchmark.tables = None
 
-            files = loader._get_source_files(benchmark, tmpdir)
+            files = loader._get_source_files(benchmark, tmpdir).paths
 
             assert "region" in files
             assert "nation" in files
@@ -993,7 +969,7 @@ class TestDataFrameDataLoader:
         manifest = {"tables": {"orders": {"formats": {"tbl": entries}}}}
         (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
         loader = DataFrameDataLoader(cache_dir=tmp_path / "cache")
-        assert loader._discover_files(tmp_path) == {"orders": parts}
+        assert loader._discover_files(tmp_path).paths == {"orders": parts}
         parts[1].write_bytes(b"1")
         with pytest.raises(ValueError, match="size differs"):
             loader._discover_files(tmp_path)
@@ -1027,6 +1003,76 @@ class TestDataFrameDataLoader:
             "items": [tmp_path / "items.parquet"],
             "labels": [tmp_path / "labels.dat"],
         }
+
+    @pytest.mark.parametrize("supplied_paths", [False, True])
+    def test_prepare_binds_dialect_and_cache_to_each_selected_csv(self, tmp_path: Path, supplied_paths: bool):
+        pq = pytest.importorskip("pyarrow.parquet")
+        first = tmp_path / "one" / "items.csv"
+        second = tmp_path / "two" / "items.csv"
+        first.parent.mkdir()
+        second.parent.mkdir()
+        first.write_bytes("id;label\n7;'café;é'\n".encode("cp1252"))
+        second.write_text('True|NIL\n9|"value"\n', encoding="utf-8")
+        entries = [
+            {
+                "path": first.relative_to(tmp_path).as_posix(),
+                "metadata": {
+                    "csv_delimiter": ";",
+                    "csv_has_header": True,
+                    "csv_quote": "'",
+                    "csv_encoding": "cp1252",
+                },
+            },
+            {
+                "path": second.relative_to(tmp_path).as_posix(),
+                "metadata": {
+                    "csv_delimiter": "|",
+                    "csv_has_header": False,
+                    "csv_null_marker": "NIL",
+                    "csv_quote": None,
+                    "csv_normalize_booleans": True,
+                },
+            },
+        ]
+        preference = ["parquet", "csv"] if supplied_paths else ["csv", "parquet"]
+        manifest = {
+            "version": 2,
+            "format_preference": preference,
+            "tables": {
+                "ITEMS": {
+                    "formats": {
+                        "parquet": [{"path": "unused.parquet", "metadata": {"csv_delimiter": "!"}}],
+                        "csv": entries,
+                    },
+                },
+            },
+        }
+        manifest_path = tmp_path / "_datagen_manifest.json"
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+        benchmark = SimpleNamespace(
+            name="example",
+            get_schema=lambda: {
+                "items": {"columns": [{"name": "id", "type": "INTEGER"}, {"name": "label", "type": "VARCHAR"}]}
+            },
+        )
+        if supplied_paths:
+            benchmark.tables = {"items": [first, second]}
+        loader = DataFrameDataLoader(cache_dir=tmp_path / "cache")
+
+        def read_parts():
+            paths = loader.prepare_benchmark_data(benchmark, 1.0, tmp_path)["items"]
+            assert isinstance(paths, list)
+            return [pq.read_table(path).to_pylist() for path in paths]
+
+        assert read_parts() == [
+            [{"id": 7, "label": "café;é"}],
+            [{"id": 1, "label": None}, {"id": 9, "label": '"value"'}],
+        ]
+
+        entries[1]["metadata"]["csv_has_header"] = True
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        assert read_parts() == [[{"id": 7, "label": "café;é"}], [{"id": 9, "label": '"value"'}]]
 
     @pytest.mark.parametrize("parquet_first", [True, False])
     def test_prepare_mixed_tables_reuses_parquet_and_converts_every_raw_part(self, tmp_path: Path, parquet_first):

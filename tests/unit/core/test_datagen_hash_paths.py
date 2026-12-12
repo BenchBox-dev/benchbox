@@ -866,6 +866,10 @@ def test_runner_validates_each_tables_platform_choice_independently(tmp_path: Pa
     config = BenchmarkConfig(name="tpch", display_name="TPC-H", scale_factor=1.0, options={"no_regenerate": True})
     assert _ensure_data_generated(benchmark, config, platform_name="duckdb") == (False, True)
     assert benchmark.tables == {"orders": tmp_path / "orders.tbl", "nation": tmp_path / "nation.parquet"}
+    discovered = benchmark.tables
+    benchmark.tables = dict(discovered)
+    assert _ensure_data_generated(benchmark, config, platform_name="duckdb") == (False, True)
+    assert benchmark.tables.formats == discovered.formats == {"orders": "tbl", "nation": "parquet"}
 
 
 def test_organized_selection_respects_platform_and_hashes_only_selected_layouts(tmp_path: Path) -> None:
@@ -893,6 +897,13 @@ def test_organized_selection_respects_platform_and_hashes_only_selected_layouts(
     assert _selected_datagen_hash(manifest, paths, "parquet") == mixed
     manifest["parquet_table_layouts"]["region"]["row_group_size"] = 400
     assert _selected_datagen_hash(manifest, paths, "parquet") != mixed
+    del manifest["parquet_table_layouts"]
+    manifest.update(parquet_writer="writer-a", parquet_row_group_size=100)
+    global_layout = _selected_datagen_hash(manifest, paths, "parquet")
+    manifest["parquet_writer"] = "writer-b"
+    assert _selected_datagen_hash(manifest, paths, "parquet") != global_layout
+    manifest.update(parquet_writer="writer-a", parquet_row_group_size=200)
+    assert _selected_datagen_hash(manifest, paths, "parquet") != global_layout
 
 
 def test_external_table_probe_does_not_mutate_wrapper_tables(tmp_path: Path) -> None:

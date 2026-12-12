@@ -8,6 +8,7 @@ import uuid
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import datetime
+from functools import cached_property
 from pathlib import Path
 from typing import Any, Literal
 
@@ -575,7 +576,14 @@ def _selected_datagen_hash(manifest: Mapping[str, Any], tables: Any, effective_f
     if not isinstance(tables, ManifestPaths) or len(set(tables.formats.values())) <= 1:
         return resolve_manifest_datagen_hash(manifest, table_format=effective_format)
     layouts = manifest.get("parquet_table_layouts") or {}
-    selected = {name: (fmt, layouts.get(name) if fmt == "parquet" else None) for name, fmt in tables.formats.items()}
+    default_layout = {
+        "writer": manifest.get("parquet_writer"),
+        "row_group_size": manifest.get("parquet_row_group_size"),
+    }
+    selected = {
+        name: (fmt, layouts.get(name, default_layout) if fmt == "parquet" else None)
+        for name, fmt in tables.formats.items()
+    }
     return compute_datagen_identity_hash(
         manifest.get("benchmark"),
         configuration={
@@ -2229,6 +2237,7 @@ def _ensure_data_generated(
         tables_usable, tables_reuse_manifest = _populated_tables_are_valid(
             benchmark,
             config,
+            bind_matching=True,
             platform_name=platform_name,
             platform_config=platform_config,
         )
@@ -2304,6 +2313,7 @@ def _populated_tables_are_valid(
     benchmark: Any,
     config: BenchmarkConfig,
     *,
+    bind_matching: bool = False,
     platform_name: str | None = None,
     platform_config: Mapping[str, Any] | None = None,
 ) -> tuple[bool, bool]:
@@ -2327,6 +2337,8 @@ def _populated_tables_are_valid(
         return (True, False) if table_mode == "external" else (False, False)
 
     reuse = _normalize_table_mapping(tables) == _normalize_table_mapping(manifest_data.paths)
+    if reuse and bind_matching:
+        manifest_data.bind(benchmark)
     if table_mode == "external":
         return True, reuse
     return reuse, reuse
@@ -2367,7 +2379,7 @@ class _ManifestInventory:
     created_at: str | None
     tables: dict[str, TableInventory]
 
-    @property
+    @cached_property
     def paths(self) -> ManifestPaths:
         return ManifestPaths(self.tables)
 

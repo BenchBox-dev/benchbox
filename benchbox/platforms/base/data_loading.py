@@ -2355,16 +2355,15 @@ class SchemaHelpersMixin:
     def _benchmark_data_size(self, benchmark: Any) -> float:
         root = getattr(benchmark, "output_dir", None)
         tables = getattr(benchmark, "tables", None)
-        if isinstance(root, Path) and tables and not isinstance(tables, ManifestPaths):
+        if isinstance(root, Path) and not isinstance(tables, ManifestPaths):
             resolver = DataSourceResolver(
                 platform_name=self.platform_name,
                 table_mode=self.table_mode,
                 platform_config=self.platform_config,
                 requested_format=self.requested_table_format,
             )
-            source = BenchmarkTablesSource().get_data_source(benchmark, root)
+            source = resolver.resolve(benchmark, root)
             if source:
-                resolver._select_manifest_override_tables(source, benchmark, root)
                 tables = source.tables
         return self._calculate_data_size(root, tables=tables)
 

@@ -20,6 +20,7 @@ from benchbox.core.tpcds.generator.manager import TPCDSDataGenerator
 from benchbox.core.tpcds_obt.benchmark import TPCDSOBTBenchmark
 from benchbox.core.tpcds_obt.schema import OBT_TABLE_NAME
 from benchbox.core.tpch.generator import TPCHDataGenerator
+from benchbox.utils.data_validation import BenchmarkDataValidator
 from benchbox.utils.datagen_backend import BoundDatagenBackend, DatagenBackendError
 from benchbox.utils.datagen_version import PARQUET_WRITER, manifest_datagen_is_current
 from benchbox.utils.format_converters import ConversionOptions
@@ -38,6 +39,9 @@ def _install_input(monkeypatch, table, extra_table=None, *, rows=ROWS, extra_row
         inputs = {table: rows}
         if extra_table is not None:
             inputs[extra_table] = extra_rows
+        if benchmark == "tpch":
+            for name in BenchmarkDataValidator.TPCH_TABLE_EXPECTATIONS:
+                inputs.setdefault(name, ("1|",))
         stats = []
         for name, table_rows in inputs.items():
             path = output_dir / f"{name}.tbl"

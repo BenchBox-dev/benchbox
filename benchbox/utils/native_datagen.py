@@ -9,8 +9,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from tempfile import mkdtemp
 from types import ModuleType
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
+from benchbox.utils.data_validation import BenchmarkDataValidator
 from benchbox.utils.datagen_backend import (
     NATIVE_BACKEND_NAME,
     BoundDatagenBackend,
@@ -34,9 +35,6 @@ from benchbox.utils.datagen_version import compute_datagen_identity_hash, manife
 from benchbox.utils.file_format import COMPRESSION_EXTENSIONS, detect_compression, strip_compression_suffix
 from benchbox.utils.generation_marker import generation_in_progress
 from benchbox.utils.table_inventory import TableInventory, table_inventory
-
-if TYPE_CHECKING:
-    from benchbox.utils.data_validation import BenchmarkDataValidator
 
 DELIMITED_EXTENSIONS: dict[str, str] = {
     "tpch": ".tbl",
@@ -184,7 +182,12 @@ def _native_table_scales(benchmark: str, scale: float, parts: int) -> Mapping[st
 
 
 def native_raw_table_inventory(
-    root: Path, manifest: dict[str, Any], table: str, *, expected_parts: int | None = None
+    root: Path,
+    manifest: dict[str, Any],
+    table: str,
+    *,
+    expected_parts: int | None = None,
+    configured_parts: int = 1,
 ) -> TableInventory:
     if table not in manifest.get("tables", {}):
         raise ValueError(f"Manifest has no native source table {table!r}")
@@ -194,21 +197,22 @@ def native_raw_table_inventory(
         return inventory
     if benchmark != "tpcds" and table in _TPCH_WHOLE_TABLES:
         expected_parts = 1
+    basename = f"{table}{DELIMITED_EXTENSIONS[benchmark]}"
+    names = [strip_compression_suffix(path).name for path in inventory.paths]
     recorded = manifest.get("parallel")
     if expected_parts is None and recorded is not None:
-        if len(inventory.paths) == 1 and strip_compression_suffix(inventory.paths[0]).name == f"{table}.tbl":
-            recorded = 1
         if type(recorded) is not int or recorded < 1:
             raise ValueError(f"Invalid native source part count: {recorded!r}")
-        scales = _native_table_scales(benchmark, manifest.get("scale_factor", 1.0), recorded)
-        expected_parts = _native_table_part_count(benchmark, table, recorded, scales)
-    count = len(inventory.paths)
+        parts = configured_parts if recorded == 1 else recorded
+        if names == [basename]:
+            parts = 1
+        scales = _native_table_scales(benchmark, manifest.get("scale_factor", 1.0), parts)
+        expected_parts = _native_table_part_count(benchmark, table, parts, scales)
+    count = len(names)
     if expected_parts is not None and count != expected_parts:
         raise ValueError(f"Native source table {table!r} has {count} files; expected {expected_parts}")
 
-    basename = f"{table}{DELIMITED_EXTENSIONS[benchmark]}"
     expected_names = [basename] if count == 1 else [f"{basename}.{i}" for i in range(1, count + 1)]
-    names = [strip_compression_suffix(path).name for path in inventory.paths]
     if benchmark == "tpcds" and expected_names[0] not in names:
         expected_names = [f"{table}_{i}_{count}.dat" for i in range(1, count + 1)]
     if names == expected_names:
@@ -365,7 +369,7 @@ class NativeDatagenMixin(DatagenBackendBinding):
         if (
             benchmark in {"tpch", "tpch_skew"}
             and manifest_backend_name(manifest.get("generator_backend")) == NATIVE_BACKEND_NAME
-            and not _TPCH_WHOLE_TABLES.issubset(tables)
+            and not BenchmarkDataValidator.TPCH_TABLE_EXPECTATIONS.keys() <= tables.keys()
         ):
             return None
         parts = self._native_parts()
@@ -385,7 +389,13 @@ class NativeDatagenMixin(DatagenBackendBinding):
     ) -> tuple[TableInventory, TableInventory]:
         layout = manifest.get("data_organization") or {}
         organized = table in layout.get("tables", {})
-        raw = native_raw_table_inventory(root, manifest, table, expected_parts=expected_parts)
+        raw = native_raw_table_inventory(
+            root,
+            manifest,
+            table,
+            expected_parts=expected_parts,
+            configured_parts=1 if organized else self._native_parts(),
+        )
         codec = (self.native_compression() or {}).get("codec")
         if any(detect_compression(path) != codec for path in raw.paths):
             raise ValueError(f"Native source table {table!r} has unexpected compression")

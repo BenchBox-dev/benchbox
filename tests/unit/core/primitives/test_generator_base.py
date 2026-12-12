@@ -333,7 +333,10 @@ def _write_native_source_manifest(root: Path, *, parts: int, tables: dict[str, A
     )
 
 
-def test_bounded_readers_take_the_same_prefix_from_whole_and_numbered_parts(tmp_path: Path):
+@pytest.mark.parametrize(("recorded", "configured"), [(12, 1), (1, 12)])
+def test_bounded_readers_take_the_same_prefix_from_whole_and_numbered_parts(
+    tmp_path: Path, recorded: int, configured: int
+):
     gen = _make_gen(tmp_path)
     gen.tpch_generator.datagen_binding = BoundDatagenBackend("native")
     gen.source_dir.mkdir(parents=True, exist_ok=True)
@@ -361,8 +364,8 @@ def test_bounded_readers_take_the_same_prefix_from_whole_and_numbered_parts(tmp_
         tables[table] = {"formats": {"tbl": entries}}
     whole.write_bytes(b"stale\n")
     (gen.source_dir / "orders.tbl.sha256").write_text("checksum", encoding="utf-8")
-    _write_native_source_manifest(gen.source_dir, parts=len(rows), tables=tables)
-    gen.tpch_generator.parallel = 1
+    _write_native_source_manifest(gen.source_dir, parts=recorded, tables=tables)
+    gen.tpch_generator.parallel = configured
 
     paths = gen._staging_sources("orders")["orders"]
     assert gen._read_tbl_files(paths, limit=5) == expected
@@ -372,7 +375,8 @@ def test_bounded_readers_take_the_same_prefix_from_whole_and_numbered_parts(tmp_
 
 
 @pytest.mark.parametrize("broken_source", ["omitted", "missing", "gap"])
-def test_native_staging_rejects_incomplete_raw_inventory(tmp_path: Path, broken_source: str):
+@pytest.mark.parametrize("recorded", [1, 2])
+def test_native_staging_rejects_incomplete_raw_inventory(tmp_path: Path, broken_source: str, recorded: int):
     gen = _make_gen(tmp_path)
     gen.tpch_generator.datagen_binding = BoundDatagenBackend("native")
     gen.tpch_generator.parallel = 2
@@ -385,53 +389,13 @@ def test_native_staging_rejects_incomplete_raw_inventory(tmp_path: Path, broken_
         formats["tbl"] = [{"path": "orders.tbl.1", "size_bytes": 5}]
         if broken_source == "missing":
             formats["tbl"].append({"path": "orders.tbl.2", "size_bytes": 5})
-    _write_native_source_manifest(root, parts=2, tables={"orders": {"formats": formats}})
+    _write_native_source_manifest(root, parts=recorded, tables={"orders": {"formats": formats}})
 
     with pytest.raises(NativeStagingSourceError, match="orders"):
         gen._generate_staging_table_files()
     with pytest.raises(NativeStagingSourceError, match="orders"):
         gen.generate_bulk_load_files()
     assert not (tmp_path / "orders_stage.tbl").exists()
-
-
-def test_native_staging_uses_recorded_raw_files_after_organized_cache_reuse(tmp_path: Path):
-    pytest.importorskip("benchbox_datagen")
-    from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn
-    from benchbox.core.tpch.generator import TPCHDataGenerator
-
-    gen = _make_gen(tmp_path)
-    bound = BoundDatagenBackend("native")
-    gen.tpch_generator.datagen_binding = bound
-    layout = DataOrganizationConfig(
-        table_configs={
-            table: [SortColumn(column)]
-            for table, column in {
-                "orders": "o_orderkey",
-                "lineitem": "l_orderkey",
-                "part": "p_partkey",
-                "partsupp": "ps_partkey",
-                "supplier": "s_suppkey",
-                "customer": "c_custkey",
-            }.items()
-        }
-    )
-    source = TPCHDataGenerator(scale_factor=0.01, output_dir=gen.source_dir, parallel=3, data_organization=layout)
-    source.datagen_binding = bound
-    first = source.generate()
-    raw_orders = gen.source_dir / "orders.tbl.1"
-    before = raw_orders.stat().st_mtime_ns
-
-    source.parallel = 1
-    gen.tpch_generator = source
-    assert source.generate() == first
-    assert raw_orders.stat().st_mtime_ns == before
-    staged = gen._generate_staging_table_files()["orders_stage"]
-    with raw_orders.open("rb") as raw, staged.open("rb") as stage:
-        assert stage.readline() == raw.readline().rstrip(b"|\r\n") + b"\n"
-
-    (gen.source_dir / "orders.tbl.3").unlink()
-    with pytest.raises(NativeStagingSourceError, match="orders"):
-        gen._staging_sources("orders")
 
 
 class TestCheckBulkLoadFilesExist:
