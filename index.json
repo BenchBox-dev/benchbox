@@ -36615,12 +36615,7 @@
       "title": "Preserve TPC sorting, partitioning, and clustering on native data"
     },
     "datagen-bb-nyctaxi-flightdata-native": {
-      "claim": {
-        "expires_at": "2026-12-13T04:23:55Z",
-        "generation": "0a814b2d513043caa586fdfe045e59c8",
-        "renewals": 1,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d"
-      },
+      "claim": null,
       "needs": [
         "datagen-lib-nyctaxi-flightdata-synthetic",
         "datagen-bb-native-multipart-header-loader",
@@ -36629,7 +36624,7 @@
         "datagen-library-tracker-bootstrap-20261209"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Use benchbox-datagen for nyctaxi and flightdata synthetic data; no silent synthetic fallback"
     },
     "datagen-bb-pin-030": {

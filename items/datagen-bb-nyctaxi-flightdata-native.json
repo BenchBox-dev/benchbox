@@ -8,6 +8,7 @@
     "Preserve actual TLC/BTS data, per-month source identity and explicitly opted-in fallback. Measure affected released-wheel cells: Mac NYC Taxi SF1 peaks 525.8/527.7 MiB and FlightData SF1 Parquet peaks 524.8 MiB Linux/614.5 MiB Mac vs 512. Require valid times and provenance on fallback; never substitute an entire synthetic dataset for real months.",
     "Pinned library release (0.4.0 or the owner-allowed 0.4.x patch) meets the 512 MiB SF 1 memory row for nyctaxi (tbl, parquet) and flightdata parquet on both hosts, N=3 released-wheel medians, before the default switches; a miss goes to the owner with numbers."
   ],
+  "closing_note": "Merged #4996 (004d285183): nyctaxi and flightdata synthetic data come from benchbox-datagen; Python synthetic generators removed; a failed nyctaxi download errors unless allow_synthetic_fallback=true; flightdata below SF 0.1 uses the library with manifest provenance; cache identities include seed and reject legacy synthetic caches. Merged #5019 (59a0822785): synthetic flightdata up to SF 10 with the owner-approved rows. Released 0.4.1 wheel, N=3: nyctaxi within generic rows on both hosts; flightdata SF 1 Mac 11.3 s / 6.2 s, Linux 25.5 s / 11.9 s, beating legacy (Mac 115 s, Linux 334-339 s); SF 10 Mac 92.3 s / 50.5 s, Linux 203.5 s / 94.5 s. Four published flightdata_sf001 bundles came from the Python generator and stay as history.",
   "context": "Owner decisions:\n- 2026-12-07: approve staging and publishing validated local rebaselines through reviewed PRs, including affected synthetic flightdata and nyctaxi; preserve historical results; no substitution for real inputs.\n- 2026-12-11 \"approve_flightdata_rows_if_beats_legacy\": flightdata SF 1 rows 45 s / 768 MiB delimited and 60 s / 768 MiB Parquet, if native beats legacy on the same quiet Mac and hosted Linux (N=3).\n- 2026-12-11 \"approve_10x_rows\": flightdata SF 10 rows 450 s / 1,024 MiB delimited and 600 s / 1,024 MiB Parquet; lift the synthetic cap to SF 10.\n\nPrerequisites delivered: library #40 generators; #53 bounded writers (0.4.1) fixed the 0.4.0 memory misses (nyctaxi 525.8/527.7 MiB, flightdata Parquet 614.5 Mac / 524.8 Linux vs 512).",
   "description": "## Problem\nnyctaxi and flightdata synthetic data come from Python generators outside benchbox-datagen, and nyctaxi silently falls back to synthetic data when a download fails.\n\n## Outcome\nBoth use the library; a nyctaxi download failure errors unless synthetic data is requested.\n\n## Change\nRoute nyctaxi and flightdata synthetic generation through the library generators from datagen-lib-nyctaxi-flightdata-synthetic. nyctaxi: a failed month download raises an actionable error unless synthetic data is explicitly requested; flightdata below SF 0.1 uses library synthetic data and records it in the manifest; flightdata allow_synthetic_fallback routes to the library. Remove the Python synthetic generators.\n\n## Decision gates\n- If a published result depends on the Python synthetic output, stop and ask the owner about re-baselining.\n\n## Guardrails\n- BenchBox work only in a linked worktree after make agent-write-preflight; the primary clone is read-only. Library work in a ~/Developer/worktrees/benchbox-datagen.wt-<slug> worktree.\n- Heavy work only through make heavy-run or lock-taking targets; run make heavy-status first; never bypass, move or signal the lock; never kill processes by name pattern.\n- Commits as the configured human identity; no agent attribution in commits, PR text or comments.\n- A failed gate is never waived, re-scoped or re-defined by the agent: record the measurement and file/first differing row, and report it to the owner.\n- No benchbox-datagen merge until the hosted review gate works there (owner decision 2026-12-01).\n- Report only results observed on the exact head or released artifact named in the evidence.\n- Java and DIGen run only on the maintainer host or the manually dispatched oracle workflow; never on a user path or in PR CI.",
   "sessions": [
@@ -171,6 +172,15 @@
       "generation": "0a814b2d513043caa586fdfe045e59c8",
       "op": "take",
       "op_id": "9db366cc35e140b3bbaccda1a35a4b4c",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-12T04:23:59Z",
+      "client": "omp-coding-agent",
+      "generation": "0a814b2d513043caa586fdfe045e59c8",
+      "op": "finish",
+      "op_id": "9531064749d146068f5a11eba6a52265",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
