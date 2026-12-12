@@ -70014,7 +70014,8 @@
       "needs": [
         "enable-sf1-power-plan-capture-in-scheduled-seed-20261209",
         "seed-review-rerun-on-results-data-success-20261210",
-        "data-pr-metadata-only-review-all-producers-20261210"
+        "data-pr-metadata-only-review-all-producers-20261210",
+        "publish-verified-power-seed-20261212"
       ],
       "priority": "medium",
       "status": "open",
