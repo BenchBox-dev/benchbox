@@ -1,13 +1,14 @@
 {
   "acceptance": [
-    "The issue state and any linked fix version are checked and recorded here at least once per BenchBox release until closed",
-    "When a fix ships, Data Vault SF1 Q5 at defaults on the fixed version is measured and recorded with run id under _project/analysis/clickhouse-tuning-evidence-sf1/cells/",
-    "Maintainer questions on the issue are answered as Joe Harris with measured data only"
+    "The issue state and any linked fix version are checked and recorded here at least once per BenchBox release until closed; not_before is moved to the next check date each time",
+    "When a fix ships, Data Vault SF1 Q5 at defaults on the fixed version is measured with the reported session settings and with max_threads unset, and recorded with run ids under _project/analysis/clickhouse-tuning-evidence-sf1/cells/",
+    "Maintainer questions on the issue are answered as Joe Harris with measured data only, with the owner approving the text before posting"
   ],
-  "description": "Data Vault SF1 Q5 takes 88 s at defaults on ClickHouse 26.8.46.6 because join reordering at the default limit of 10 picks a slow plan (https://github.com/ClickHouse/ClickHouse/issues/140281). BenchBox now runs it at defaults, so a fix changes published numbers.\n\nGate: act only when the issue is closed with a fix in a released version, or a maintainer asks for more data. Then measure Q5 at defaults on the fixed version with measurement.yml and record it. Do not move the pinned image in this item; an image bump is its own change.\n\nGuardrails: no timeout, memory limit, budget, floor or UAT cell limit is raised; heavy work only through make heavy-run or GitHub runners (measurement.yml), never with BENCHBOX_SKIP_TEST_LOCK or forced admission; no live-cloud spend without an owner instruction; identity Joe Harris, no agent attribution in commits, PR bodies or upstream comments; stage explicit paths only.",
+  "description": "Data Vault SF1 Q5 takes 88 s on ClickHouse 26.8.46.6 at the default query_plan_optimize_join_order_limit=10 (session max_threads=8 and max_memory_usage=8GB, as reported in https://github.com/ClickHouse/ClickHouse/issues/140281; open, no comments on 2026-12-11). Once #5001 merges, BenchBox runs this query at defaults, so a fix changes published numbers.\n\nGate: act only when the issue is closed with a fix in a released version, or a maintainer asks for more data. Then measure Q5 at defaults on the fixed version with measurement.yml and record it. Do not move the pinned image in this item; an image bump is its own change.\n\nGuardrails: no timeout, memory limit, budget, floor or UAT cell limit is raised; heavy work only through make heavy-run or GitHub runners (measurement.yml), never with BENCHBOX_SKIP_TEST_LOCK or forced admission; no live-cloud spend without an owner instruction; identity Joe Harris, no agent attribution in commits, PR bodies or upstream comments; stage explicit paths only.",
   "links": [
     "https://github.com/ClickHouse/ClickHouse/issues/140281"
   ],
+  "not_before": "2027-01-11T17:00:00Z",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
@@ -15,6 +16,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "3fd1617e1970c5a45cc2358838e9d199",
+      "session_id": "9c36365d9fa546f2a91bfb66030fe451"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
+      "at": "2026-12-12T01:04:47Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "be70402e74333825a73657fd2a461146",
       "session_id": "9c36365d9fa546f2a91bfb66030fe451"
     }
   ]
