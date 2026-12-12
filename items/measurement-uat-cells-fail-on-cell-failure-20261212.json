@@ -5,6 +5,7 @@
     "No `|| true` remains on a command whose failure means the measurement is invalid; any kept `|| true` has a reason a reviewer accepts",
     "tests/unit/test_measurement_workflow.py covers the new behaviour; actionlint reports no new findings; make pr-preflight passes and the PR merges after hosted review"
   ],
+  "context": "2026-12-12: the hosted review of #5001 at 17709725c4 raised this defect (D5-D7), so it is fixed inside #5001 at 7ecec3ab8e: each ClickHouse measurement step records any failing command and exits non-zero after running all of them, the chDB wrapper exits with the benchbox status, and tests/unit/test_measurement_workflow.py rejects a piped command ending in || true. Criteria 0, 2 and 3 are met by that commit once #5001 merges; criterion 1 (status table in the step summary) is not done and remains open here.",
   "description": "In .github/workflows/measurement.yml the clickhouse-uat-cells step runs each `make uat-cell ... || true`, and the clickhouse-defaults step ends its harness and capture commands with `|| true`. A failing cell therefore yields a green run. Run 48817035538 reported success while every clickhouse-server cell failed in under 45 s with Code 210 (no server started), and that run was reported as a pass. These steps exist only on the #5001 branch until it merges. The Code 210 cause (no server started) was fixed by 215d786ca3 and rerun 48820880087 passed; do not re-investigate it. Defect, not a policy change.\n\nFix: keep running the remaining cells, then fail the job when any cell status is not passed, and publish a status table (platform, benchmark, status, elapsed_s) to the step summary. Apply the same rule to every measurement cell that uses `|| true`. In the clickhouse-chdb-defaults step the Python wrapper discards the `benchbox run` exit code (subprocess.call), so removing `|| true` alone does not fail it; propagate the exit code. The 'Record ... end state' diagnostic steps may keep `|| true`.\n\nGuardrails: no timeout, memory limit, budget, floor or UAT cell limit is raised; heavy work only through make heavy-run or GitHub runners (measurement.yml), never with BENCHBOX_SKIP_TEST_LOCK or forced admission; no live-cloud spend without an owner instruction; identity Joe Harris, no agent attribution in commits, PR bodies or upstream comments; stage explicit paths only.",
   "links": [
     ".github/workflows/measurement.yml",
@@ -25,6 +26,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "d1ba6d5144b64bc63764420ee525cd2c",
+      "session_id": "9c36365d9fa546f2a91bfb66030fe451"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
+      "at": "2026-12-12T03:48:11Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "49e7ea8044b84e9a2079443531aca703",
       "session_id": "9c36365d9fa546f2a91bfb66030fe451"
     }
   ]
