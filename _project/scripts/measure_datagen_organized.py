@@ -21,6 +21,8 @@ from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import replace
 from datetime import timedelta
+from functools import partial
+from itertools import islice
 from pathlib import Path
 from typing import Any
 from zipfile import BadZipFile, ZipFile
@@ -42,7 +44,6 @@ from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
 from benchbox.utils.format_converters import ConversionOptions
 from benchbox.utils.format_converters.base import ArrowTypeMapper
-from benchbox.utils.format_converters.parquet_converter import ParquetConverter
 from benchbox.utils.host_lock import OWNER_ENV, LockOwnershipError, _inherits_lock, lock_path
 from benchbox.utils.native_datagen import (
     DATA_ORGANIZATION_ENV,
@@ -210,18 +211,33 @@ def _payload_fingerprint(batches: Iterable[pa.RecordBatch]) -> tuple[int, int]:
 
 
 def _legacy_batches(
-    case: str, table: str, data: Path, manifest: ManifestV2, schema: dict[str, Any], arrow_schema: pa.Schema
+    case: str, table: str, data: Path, manifest: ManifestV2, schema: pa.Schema
 ) -> Iterator[pa.RecordBatch]:
     (entries,) = manifest.tables[table].formats.values()
-    paths = [_source(data, entry.path) for entry in entries]
-    if case == "vector_search":
-        (path,) = paths
-        yield from _vector_batches(path, arrow_schema)
-    else:
-        options = FormatConversionOrchestrator()._resolve_conversion_options(
-            manifest, ConversionOptions(strict_schema=True, validate_row_count=False), entries
-        )
-        yield from ParquetConverter().iter_record_batches(paths, schema, options=options)
+    for entry in entries:
+        path = _source(data, entry.path)
+        metadata = manifest.extra_fields | entry.metadata
+        delimiter = metadata.get("csv_delimiter", "|" if path.suffix == ".tbl" else ",")
+        null = metadata.get("csv_null_marker", "")
+        with path.open(encoding="utf-8", newline="") as stream:
+            records = delimited.reader(stream, delimiter=delimiter, strict=True)
+            if metadata.get("csv_has_header") and next(records, None) != schema.names:
+                raise ValueError(f"wrong header for {table}")
+            while rows := list(islice(records, 1024)):
+                for row in rows:
+                    if path.suffix == ".tbl" and len(row) == len(schema) + 1 and row[-1] == "":
+                        row.pop()
+                    if len(row) != len(schema):
+                        raise ValueError(f"wrong field count for {table}")
+                columns = []
+                for field, values in zip(schema, zip(*rows, strict=True), strict=True):
+                    if case == "vector_search" and field.name == "embedding":
+                        array = pa.array([json.loads(text) for text in values], type=field.type)
+                    else:
+                        text = pa.array([None if v == null else v for v in values], type=pa.string())
+                        array = pc.cast(text, field.type)
+                    columns.append(array)
+                yield pa.RecordBatch.from_arrays(columns, schema=schema)
 
 
 def _worker_peak_rss() -> int:
@@ -308,6 +324,19 @@ def _match_ssb_domains(generator: Any, scale: float) -> None:
         raise ValueError(f"cannot match SSB part domain at SF {scale}")
 
 
+def _generate_seeded_native(case: str, benchmark: Any) -> None:
+    if case in {"tpch_skew", "tsbs_devops"}:
+        benchmark.generate_data()
+        return
+    module = importlib.import_module(type(benchmark.data_generator).__module__)
+    generate = module.generate_native_benchmark_tables
+    module.generate_native_benchmark_tables = partial(generate, seed=SEED)
+    try:
+        benchmark.generate_data()
+    finally:
+        module.generate_native_benchmark_tables = generate
+
+
 def _measure(case: str, scale: float, root: Path, backend: str, group_rows: int) -> None:
     import benchbox_datagen
 
@@ -353,7 +382,7 @@ def _measure(case: str, scale: float, root: Path, backend: str, group_rows: int)
             raise ValueError(f"generator output is outside sample directory: {data}")
         if backend == "native":
             with _retain_sort_input(reference):
-                benchmark.generate_data()
+                _generate_seeded_native(case, benchmark)
         else:
             benchmark.generate_data()
             manifest = _manifest(data)
@@ -399,7 +428,7 @@ def _measure(case: str, scale: float, root: Path, backend: str, group_rows: int)
         or (version is not None and extras.get("generator_backend_version") != version)
         or manifest.benchmark != manifest_name
         or manifest.scale_factor != scale
-        or extras.get("native_seed", SEED) != SEED
+        or (backend == "native" and extras.get("native_seed") != SEED)
     ):
         raise ValueError("generation manifest has the wrong backend, version, benchmark or scale")
     widths = {name: len(schema["columns"]) for name, schema in schemas.items()}
@@ -411,9 +440,7 @@ def _measure(case: str, scale: float, root: Path, backend: str, group_rows: int)
             raise ValueError("legacy manifest already contains organized output")
         source, output = legacy_output
         source.unlink()
-        fingerprint = _payload_fingerprint(
-            _legacy_batches(case, table, data, manifest, schemas[table], expected_schema)
-        )
+        fingerprint = _payload_fingerprint(_legacy_batches(case, table, data, manifest, expected_schema))
     else:
         physical = extras["data_organization"]
         table_layout = {
@@ -494,7 +521,7 @@ def _validate(
         raise ValueError("unexpected Parquet output")
     with pq.ParquetFile(path) as parquet:
         actual = parquet.schema_arrow
-        if [(f.name, f.type) for f in actual] != [(f.name, f.type) for f in schema]:
+        if not actual.equals(schema, check_metadata=False):
             raise ValueError(f"unexpected Parquet schema: {actual}")
         if (actual.metadata or {}).get(PARQUET_WRITER_METADATA_KEY) != ORGANIZED_PARQUET_WRITER.encode():
             raise ValueError("missing organized writer stamp")
@@ -590,7 +617,7 @@ def _sample(
                 stdout=log,
                 stderr=subprocess.STDOUT,
                 start_new_session=True,
-                env=_worker_env(),
+                env=_worker_env() | {"PYTHONDONTWRITEBYTECODE": "1", "PYTHONPYCACHEPREFIX": str(root / "pycache")},
             ) as process,
         ):
             peak, failure = _observe(process, root, timeout, psutil.Process(process.pid))
@@ -653,17 +680,19 @@ def _compare(samples: list[dict[str, Any]], runs: int, budget: tuple[float, int]
         }
     native, legacy = summaries["native"], summaries["legacy"]
     native_tree, legacy_tree = native["max_sampled_tree_rss_mib"], legacy["max_sampled_tree_rss_mib"]
+    covered = native_tree is not None and legacy_tree is not None
     return {
         "comparable": True,
         "summaries": summaries,
         "native_beats_legacy": (
-            native["median_wall_s"] < legacy["median_wall_s"] and native_tree < legacy_tree
-            if native_tree is not None and legacy_tree is not None
+            native["median_wall_s"] < legacy["median_wall_s"]
+            and max(native_tree, native["max_worker_rss_mib"]) < max(legacy_tree, legacy["max_worker_rss_mib"])
+            if covered
             else None
         ),
         "native_meets_budget": (
             native["median_wall_s"] <= budget[0] and max(native_tree, native["max_worker_rss_mib"]) <= budget[1]
-            if budget is not None and native_tree is not None
+            if budget is not None and covered
             else None
         ),
     }
@@ -744,13 +773,16 @@ def main() -> int:
     parser.add_argument("--scales", type=float, nargs="+", default=[1.0])
     parser.add_argument("--runs", type=int, default=3)
     parser.add_argument("--timeout", type=float, default=7200.0)
-    parser.add_argument("--row-group-rows", type=int, default=PARQUET_ROW_GROUP_ROWS)
+    parser.add_argument("--row-group-rows", type=int)
     parser.add_argument(
         "--released-wheel",
         type=Path,
         help="Qualify default SF 1/10 cells against absolute budgets using this uv.lock-pinned wheel archive.",
     )
     args = parser.parse_args()
+    explicit_rows = args.row_group_rows is not None
+    if not explicit_rows:
+        args.row_group_rows = PARQUET_ROW_GROUP_ROWS
     if args.runs < 3:
         parser.error("at least three paired runs are required")
     if not all(math.isfinite(n) and n > 0 for n in [args.timeout, args.row_group_rows, *args.scales]):
@@ -765,7 +797,7 @@ def main() -> int:
     }
     wheel = None
     if args.released_wheel is not None:
-        if not all(budget is not None for budget in budgets.values()):
+        if explicit_rows or not all(budget is not None for budget in budgets.values()):
             parser.error("budget qualification requires SF 1 or 10 and default layout and memory settings")
         if not _budget_host(sys.platform, platform.machine(), os.environ, initial_load[1], _owns_host_lock()):
             parser.error(
@@ -802,15 +834,16 @@ def main() -> int:
             "cleared_thread_env": THREAD_ENV,
             "compression": "none",
             "row_group_rows": args.row_group_rows,
+            "explicit_row_group_rows": explicit_rows,
             "organization_memory_cap_override": memory_cap_override,
             "budget_basis": "2 × plain Parquet rows from docs/internal/adr/adr-benchbox-datagen.md",
             "qualification": "absolute" if wheel is not None else "diagnostic",
             "released_wheel": wheel,
             "payload_accounting": "Typed row count and order-independent sum of SHA-256 row digests "
             "against each backend's own input, checked after measurement.",
-            "rss_accounting": "Absolute RSS is the larger of the worker OS high-water mark at work completion "
+            "rss_accounting": "Both comparisons use the larger of the worker OS high-water mark at work completion "
             "(includes setup but excludes validation) and the work-window sampled process-tree peak. "
-            "Relative RSS uses the 20 ms tree samples; shared pages may be counted more than once "
+            "Tree samples are taken every 20 ms; shared pages may be counted more than once "
             "and transient child peaks may be missed.",
         },
         "results": [],

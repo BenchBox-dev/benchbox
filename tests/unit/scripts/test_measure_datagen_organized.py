@@ -147,14 +147,17 @@ def test_valid_pairs_score_measured_median_and_peak(
 
 
 def test_worker_high_water_rejects_a_peak_missed_by_the_sampler(paired_samples: list[dict[str, Any]]) -> None:
-    paired_samples[1]["worker_peak_rss_mib"] = 9
+    paired_samples[1]["worker_peak_rss_mib"] = 23
     result = harness._compare(paired_samples, 3, (2, 4))
-    assert result["native_beats_legacy"] is True
+    assert result["native_beats_legacy"] is False
     assert result["native_meets_budget"] is False
 
 
-def test_correctness_only_run_can_validate_work_too_short_to_sample(paired_samples: list[dict[str, Any]]) -> None:
-    paired_samples[1]["sampled_tree_peak_rss_mib"] = None
+@pytest.mark.parametrize("index", [0, 1])
+def test_correctness_only_run_can_validate_work_too_short_to_sample(
+    paired_samples: list[dict[str, Any]], index: int
+) -> None:
+    paired_samples[index]["sampled_tree_peak_rss_mib"] = None
     result = harness._compare(paired_samples, 3, (2, 4))
     assert result["comparable"]
     assert result["native_beats_legacy"] is None
@@ -314,6 +317,17 @@ def test_qualification_refuses_an_unapproved_host_before_sampling(
     assert exc.value.code == 2
     assert "budget qualification requires quiet macOS arm64" in capsys.readouterr().err
     assert not workdir.exists()
+
+
+def test_explicit_default_layout_cannot_qualify(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    command = ["measure", "--workdir", str(tmp_path), "--released-wheel", "released.whl", "--row-group-rows", "122880"]
+    monkeypatch.setattr(sys, "argv", command)
+    with pytest.raises(SystemExit) as exc:
+        harness.main()
+    assert exc.value.code == 2
+    assert "default layout" in capsys.readouterr().err
 
 
 def test_wheel_label_alone_does_not_verify_released_build(tmp_path: Path) -> None:
