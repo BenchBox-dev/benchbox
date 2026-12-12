@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "Check ledger gates and bijection, accepted paths and unchanged digests for new seed; preserve withdrawals and concurrent work. No mirror or stale flat entries.",
+    "Record reviewed merge and resulting accepted source SHA. If already accepted, prove exact equivalence rather than opening an empty PR."
+  ],
+  "description": "Follow SEED_CORPUS_SPEC on fresh develop. Re-cut once and review only the resulting ledger change. Not a substitute for the earlier receipt replay.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-12T15:06:38Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "e93735846e0648d99fce2e93981b9e62",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    }
+  ]
+}
