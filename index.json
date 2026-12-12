@@ -50130,7 +50130,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "dropped",
       "title": "Owner: update the BenchBox primary clone so sessions load tractable 1.4.0"
     },
     "owner-primary-clone-untracked-lefthook-20261204": {
