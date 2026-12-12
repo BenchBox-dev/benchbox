@@ -15,6 +15,15 @@
       "session": "c80b0542c84343bc9364bdae7392a791",
       "source": "Owner choice dialog 2026-12-12 disposition=remediate, receipt=versioned, layout=refuse.",
       "text": "Remediate all findings on #5032 and repeat qualification. Version the audit receipt, preserve historical DuckDB, refuse unsupported physical layouts. PostgreSQL remains deferred."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-12T18:56:46Z",
+      "session": "c80b0542c84343bc9364bdae7392a791",
+      "source": "Choice dialog fork=release",
+      "text": "Authorize one opt-in SQLGlot fork patch release and adoption for ClickHouse visibility microseconds only. No BenchBox release."
     }
   ],
   "description": "Review of 33e8a64072 found five High and five Medium blockers. Remediate on the existing PR. No PostgreSQL, DataFrame, site publication, release, silent settings or audit semantic changes. Stop on unexplained differences or new owner decisions. Use the host lock, shared data and repository review gates. Do not arm before all findings are fixed and fresh review succeeds.",
@@ -49,6 +58,14 @@
       "generation": "7c22ea68346e4cfd911cc842536df1bc",
       "op": "take",
       "op_id": "9d2c93ea75ec499e9ec26589d397b0f8",
+      "session_id": "c80b0542c84343bc9364bdae7392a791"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "at": "2026-12-12T18:56:46Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "3316db2534ee4e97a1e14ce5199f7b20",
       "session_id": "c80b0542c84343bc9364bdae7392a791"
     }
   ]
