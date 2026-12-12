@@ -122,6 +122,17 @@
       "op_id": "df3bfe2a98864fc9ada7650fc756df58",
       "reason": "stopped at budget, cannot resume; generation f4aa9df530724967a7f5d1483e4d5f5c",
       "session_id": "c84595e3e62a4b8695d28a584f6bb079"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-12T02:41:47Z",
+      "client": "omp-coding-agent",
+      "displaced": "DataReviewPolicy5",
+      "generation": "58b6a21bbf4a4083a72136f3022498a8",
+      "op": "takeover",
+      "op_id": "c4686fb203b047e1b112bf4a44c5803b",
+      "reason": "Same session; its mount was withdrawn, so I'm finishing under the default tractable connection.",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
     }
   ]
 }

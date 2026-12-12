@@ -35669,10 +35669,10 @@
     },
     "data-pr-metadata-only-review-all-producers-20261210": {
       "claim": {
-        "expires_at": "2026-12-12T17:40:13Z",
-        "generation": "4e3bd4bcb22141288d7301c76dd03fea",
+        "expires_at": "2026-12-13T02:41:47Z",
+        "generation": "58b6a21bbf4a4083a72136f3022498a8",
         "renewals": 0,
-        "worker": "DataReviewPolicy5"
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6"
       },
       "needs": [
         "seed-review-rerun-on-results-data-success-20261210"
