@@ -32073,17 +32073,12 @@
       "title": "Keep ClickHouse setting names in published results"
     },
     "clickhouse-q21-hash-join-override-retirement-20261203": {
-      "claim": {
-        "expires_at": "2026-12-13T05:25:29Z",
-        "generation": "6d9060fdcf3b41dda2732c68e5d6d8f3",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77"
-      },
+      "claim": null,
       "needs": [
         "land-fork-pr-4518-as-contributor-pr-20261204"
       ],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Evaluate retiring the ClickHouse TPC-H Q21 join_algorithm=hash override on 26.8 LTS"
     },
     "clickhouse-q5-join-order-25-8-baseline-20261212": {
