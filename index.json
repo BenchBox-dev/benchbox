@@ -19479,7 +19479,7 @@
         }
       },
       "integration_branch": "feat/tpcdi-platforms-1",
-      "integration_head": "fee514677bbc70e7882f1c7ff82e72bd08f09aad",
+      "integration_head": "6c29cd89529ae65c7a262a2403c664794baa4d11",
       "integration_log": [
         {
           "at": "2026-12-05T19:29:26Z",
@@ -21406,6 +21406,22 @@
             "tpcdi-19-platform-datafusion-20261120"
           ],
           "seq": 10
+        },
+        {
+          "at": "2026-12-12T04:34:35Z",
+          "changed_files": [
+            "benchbox/core/tpcdi/audit_modifications.py",
+            "benchbox/utils/dialect_utils.py",
+            "tests/unit/utils/test_dialect_utils.py"
+          ],
+          "head": "6c29cd89529ae65c7a262a2403c664794baa4d11",
+          "kind": "fix",
+          "op_id": "847c57fc4ded4d478f7ae188ea3591bc",
+          "previous_head": "fee514677bbc70e7882f1c7ff82e72bd08f09aad",
+          "requires_acceptance": [
+            "tpcdi-19-platform-datafusion-20261120"
+          ],
+          "seq": 11
         }
       ],
       "integration_worktree": "/Users/joe/Developer/worktrees/BenchBox.wt-tpcdi-platforms-1",
