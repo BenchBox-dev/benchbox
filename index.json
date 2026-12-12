@@ -36662,19 +36662,14 @@
       "title": "Rebaseline eligible local published SSB runs on native data"
     },
     "datagen-bb-ssb-native-options": {
-      "claim": {
-        "expires_at": "2026-12-13T04:27:35Z",
-        "generation": "b72461ecd7ca4b7b823061009b1ec666",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d"
-      },
+      "claim": null,
       "needs": [
         "datagen-p3-ssb-cutover",
         "datagen-bb-native-tpc-compression",
         "datagen-bb-ssb-request-backend-and-references"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Preserve SSB compression and table-subset generation on native"
     },
     "datagen-bb-ssb-request-backend-and-references": {
