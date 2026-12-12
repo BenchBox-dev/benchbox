@@ -17,7 +17,7 @@
       "text": "preserve_until_proven"
     }
   ],
-  "description": "## Problem\nAfter the SSB and synthetic cutovers the legacy Python generators are dead weight.\n\n## Change\nRemove the legacy SSB and synthetic generators and their --datagen-backend legacy entries.\n\n## Decision gates\n- If any published result still needs a legacy generator to reproduce inside the supported window, stop and ask the owner.\n\n## Guardrails\n- BenchBox work only in a linked worktree after make agent-write-preflight; the primary clone is read-only.\n- Heavy work only through make heavy-run or lock-taking targets; run make heavy-status first; never bypass, move or signal the lock; never kill processes by name pattern.\n- Commits as the configured human identity; no agent attribution in commits, PR text or comments.\n- A failed gate is never waived, re-scoped or re-defined by the agent: record the measurement, keep the affected default on legacy, and report it to the owner.\n- No benchbox-datagen merge until the hosted review gate works there (owner decision 2026-12-01).\n- Report only results observed on the exact head or released artifact named in the evidence.",
+  "description": "## Problem\nAfter the SSB and synthetic cutovers the legacy Python generators are dead weight.\n\n## Change\nRemove the legacy SSB and synthetic generators and their --datagen-backend legacy entries.\n\n## Decision gates\n- If any published result still needs a legacy generator to reproduce inside the supported window, Owner 2026-12-12 preserve_until_proven: retain only paths needed for supported historical replay until equivalent reproduction proven; no calendar delay.\n\n## Guardrails\n- BenchBox work only in a linked worktree after make agent-write-preflight; the primary clone is read-only.\n- Heavy work only through make heavy-run or lock-taking targets; run make heavy-status first; never bypass, move or signal the lock; never kill processes by name pattern.\n- Commits as the configured human identity; no agent attribution in commits, PR text or comments.\n- A failed gate is never waived, re-scoped or re-defined by the agent: record the measurement, keep the affected default on legacy, and report it to the owner.\n- No benchbox-datagen merge until the hosted review gate works there (owner decision 2026-12-01).\n- Report only results observed on the exact head or released artifact named in the evidence.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:21d7fbbf00425cfd2c77a0af",
@@ -121,6 +121,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "810773cb8af74713a54c192c8c9ea80e",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-12T13:42:13Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "abd2fc789b9b459796049d196f8928aa",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
