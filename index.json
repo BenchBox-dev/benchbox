@@ -48260,7 +48260,7 @@
         "vector-search-constant-size-scale-adoption"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Adopt byte-capped Parquet and qualify wide vectors"
     },
     "native-wheel-budget-pin": {

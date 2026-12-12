@@ -4,6 +4,7 @@
     "Check 1,536, 65,536, 65,537, 131,072 and 1,048,576 widths for sizing, deterministic rows and 100 queries; SF1/10 N=3 on both hosts for 131,072 plus boundary safety. Recheck 1,536 SF1 only; keep documented exception until passing.",
     "Lift gate only for verified widths meeting owner rows or permitted same-runner legacy comparison. Update ADR, CLI, changelog and coordinate site vector-search-scale-docs."
   ],
+  "blocked_reason": "Require released library parquet-row-groups-bounded-by-bytes before adopting.",
   "description": "Requires merged #5021 and released benchbox-datagen parquet-row-groups-bounded-by-bytes, not a development build. Keep native through 65,536 and explicit error beyond until evidence.  default 122,880 rows with applicable byte cap; retain explicit overrides, invalidate incompatible caches, revalidate affected published cells.\nGuardrails: Use a preflighted BenchBox worktree. Merge to develop only with required CI and current hosted review; keep parity, budgets and historical evidence intact. Heavy work only under the lock; no cloud spend.",
   "sessions": [
     {
@@ -12,6 +13,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "2dd93252a1ab42cc9367a35647d65a5c",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-12T13:42:28Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "7f4d559c071c452786bd94bb18309524",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
