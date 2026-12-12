@@ -55355,6 +55355,7 @@
         "lakesail-uat-joinorder-sf1-server-dies-20261125",
         "questdb-tpcds-q23-q44-double-cursor-20261208",
         "release-0-6-0-changelog-clickhouse-defaults-20261211",
+        "release-060rc1-qualification-20261212",
         "release-canary-tpcds-maintenance-red-20261208",
         "removed-options-from-config-silently-ignored-20261124",
         "report-seed-non-query-validation-failure-20261207",
