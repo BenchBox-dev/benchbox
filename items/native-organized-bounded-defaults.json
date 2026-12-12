@@ -4,6 +4,7 @@
     "Verify sort, partition, cluster, nulls/ties, schema, row equivalence, unchanged bytes where promised and correct layout identity/cache misses. Avoid duplicate generation when delimited output is not contractually required.",
     "Exercise TPC-H/DS SF10 and SSB, CoffeeShop and H2ODB with actual defaults. Profile remaining misses before introducing library sort or changing gates. Record layout changes and affected cells for rebaseline."
   ],
+  "context": "PR #5037 at 061a7c9586: bounded scatter and width-aware batches, 122880 organized default; Ruff/ty passed, prior preflight does NOT cover new head. https://claude.ai/code/session_01XSrqkBkatXPXjpgw32Z3c6 stalled before receipt. Wait for #5022 to merge then reconcile shared mixin, verify exact head including wide regressions and hand off again. No local benchmark or certification claimed.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -31,6 +32,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "44e0a5441c00499f91e15f1a03653adc",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-12T16:04:56Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e48f6aeb23344684ae28480b9c99db61",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
