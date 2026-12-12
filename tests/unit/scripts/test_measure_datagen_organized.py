@@ -1,13 +1,22 @@
 from __future__ import annotations
 
 import importlib.util
+import subprocess
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from benchbox.utils.native_datagen import ORGANIZED_PARQUET_WRITER, PARQUET_WRITER_METADATA_KEY
+from benchbox.core.manifest.models import ConvertedFileEntry, ManifestV2, TableFormats
+from benchbox.utils.native_datagen import (
+    DATA_ORGANIZATION_ENV,
+    ORGANIZED_PARQUET_WRITER,
+    PARQUET_ROW_GROUP_ROWS,
+    PARQUET_WRITER_METADATA_KEY,
+)
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -78,11 +87,9 @@ def test_vector_conversion_writes_fixed_size_float32_embeddings(tmp_path: Path) 
     assert table["embedding"].to_pylist() == [[0.25, -0.5], [0.75, 1.0]]
 
 
-@pytest.mark.parametrize(
-    "defect", ["failed", "duplicate", "zero_bytes", "wrong_rows", "missing", "wrong_cpu", "wrong_parallel"]
-)
-def test_invalid_pairs_never_report_comparative_or_absolute_success(defect: str) -> None:
-    samples = [
+@pytest.fixture
+def paired_samples() -> list[dict[str, Any]]:
+    return [
         {
             "backend": backend,
             "repetition": repetition,
@@ -91,14 +98,52 @@ def test_invalid_pairs_never_report_comparative_or_absolute_success(defect: str)
             "row_groups": [2],
             "cpu_scope": {"available_cpus": 10, "affinity": None},
             "reported_parallel": None if backend == "native" else 1,
-            "table_inventory": ["table"],
-            "wall_s": 1 if backend == "native" else 10,
-            "peak_rss_mib": 1 if backend == "native" else 10,
+            "table_rows": {"table": 2, "other": 6},
+            "wall_s": (1 if backend == "native" else 10) + repetition,
+            "peak_rss_mib": (2 if backend == "native" else 20) + repetition,
             "parquet_bytes": 100,
         }
         for repetition in range(3)
         for backend in ("legacy", "native")
     ]
+
+
+@pytest.mark.parametrize(
+    ("budget", "meets"),
+    [((2, 4), True), ((1, 4), False), ((2, 3), False), (None, None)],
+)
+def test_valid_pairs_score_measured_median_and_peak(
+    paired_samples: list[dict[str, Any]], budget: tuple[float, int] | None, meets: bool | None
+) -> None:
+    assert harness._compare(paired_samples, 3, budget) == {
+        "comparable": True,
+        "native_beats_legacy": True,
+        "native_meets_budget": meets,
+        "summaries": {
+            "native": {"median_wall_s": 2, "max_peak_rss_mib": 4},
+            "legacy": {"median_wall_s": 11, "max_peak_rss_mib": 22},
+        },
+    }
+
+
+@pytest.mark.parametrize(("field", "value"), [("wall_s", 11), ("peak_rss_mib", 22)])
+def test_matching_legacy_is_not_an_improvement(paired_samples: list[dict[str, Any]], field: str, value: int) -> None:
+    for sample in paired_samples:
+        if sample["backend"] == "native":
+            sample[field] = value
+    result = harness._compare(paired_samples, 3, (30, 30))
+    assert result["comparable"] and result["native_meets_budget"]
+    assert result["native_beats_legacy"] is False
+
+
+@pytest.mark.parametrize(
+    "defect",
+    ["failed", "duplicate", "zero_bytes", "wrong_rows", "wrong_secondary", "missing", "wrong_cpu", "wrong_parallel"],
+)
+def test_invalid_pairs_never_report_comparative_or_absolute_success(
+    defect: str, paired_samples: list[dict[str, Any]]
+) -> None:
+    samples = paired_samples
     if defect == "missing":
         samples.pop()
     else:
@@ -108,6 +153,7 @@ def test_invalid_pairs_never_report_comparative_or_absolute_success(defect: str)
                 "duplicate": {"repetition": 1},
                 "zero_bytes": {"parquet_bytes": 0},
                 "wrong_rows": {"rows": 3},
+                "wrong_secondary": {"table_rows": {"table": 2, "other": 5}},
                 "wrong_cpu": {"cpu_scope": {"available_cpus": 4, "affinity": None}},
                 "wrong_parallel": {"reported_parallel": 2},
             }[defect]
@@ -116,3 +162,101 @@ def test_invalid_pairs_never_report_comparative_or_absolute_success(defect: str)
     assert not result["comparable"]
     assert "native_beats_legacy" not in result
     assert "native_meets_budget" not in result
+
+
+@pytest.mark.parametrize("defect", [None, "missing", "short", "aliased"])
+def test_recounts_generated_files_and_requires_full_benchmark_inventory(tmp_path: Path, defect: str | None) -> None:
+    csv_data = 'key,value\n1,"one\ntwo"\n' + ("" if defect == "short" else "2,three\n")
+    csv_path = tmp_path / "other.csv"
+    csv_path.write_text(csv_data, encoding="utf-8")
+    table_path = tmp_path / "table.parquet"
+    pq.write_table(pa.table({"key": [1]}), table_path)
+    parquet_file = ConvertedFileEntry(table_path.name, table_path.stat().st_size, 1)
+    csv_file = ConvertedFileEntry(csv_path.name, csv_path.stat().st_size, 2, metadata={"csv_has_header": True})
+    csv_files = [csv_file, csv_file] if defect == "aliased" else [csv_file]
+    tables = {"table": TableFormats({"parquet": [parquet_file]})}
+    if defect != "missing":
+        tables["other"] = TableFormats({"csv": csv_files})
+    manifest = ManifestV2(
+        benchmark="test", scale_factor=1, tables=tables, extra_fields={"row_counts_source": "measured"}
+    )
+    if defect is None:
+        assert harness._generated_rows(tmp_path, manifest, {"table", "other"}, "table") == {"table": 1, "other": 2}
+    else:
+        with pytest.raises(
+            ValueError,
+            match={
+                "missing": "missing .*other",
+                "short": "wrong generated row count for other",
+                "aliased": "duplicate",
+            }[defect],
+        ):
+            harness._generated_rows(tmp_path, manifest, {"table", "other"}, "table")
+
+
+def test_legacy_row_estimates_do_not_replace_physical_counts(tmp_path: Path) -> None:
+    path = tmp_path / "nation.tbl"
+    path.write_bytes(b"1|a|\n2|b|\n")
+    manifest = ManifestV2(
+        benchmark="tpch_skew",
+        scale_factor=0.01,
+        tables={"nation": TableFormats({"tbl": [ConvertedFileEntry(path.name, path.stat().st_size, 0)]})},
+    )
+    assert harness._generated_rows(tmp_path, manifest, {"nation"}, None) == {"nation": 2}
+
+
+@pytest.mark.parametrize(
+    ("case", "scale", "rows", "memory_cap", "budget"),
+    [
+        ("ssb", 1, PARQUET_ROW_GROUP_ROWS, None, (12, 1024)),
+        ("ssb", 10, PARQUET_ROW_GROUP_ROWS, None, (120, 2048)),
+        ("tpch_skew", 10, PARQUET_ROW_GROUP_ROWS, None, (200, 4096)),
+        ("amplab", 1, PARQUET_ROW_GROUP_ROWS, None, (20, 1024)),
+        ("joinorder_synthetic", 10, PARQUET_ROW_GROUP_ROWS, None, (200, 2048)),
+        ("ssb", 0.01, PARQUET_ROW_GROUP_ROWS, None, None),
+        ("ssb", 1, 8, None, None),
+        ("ssb", 1, PARQUET_ROW_GROUP_ROWS, "10", None),
+    ],
+)
+def test_budget_applies_once_to_canonical_plain_rows_for_default_layout(
+    case: str, scale: float, rows: int, memory_cap: str | None, budget: tuple[float, int] | None
+) -> None:
+    assert harness._budget(case, scale, rows, memory_cap) == budget
+
+
+def test_worker_removes_both_rayon_overrides_but_preserves_memory_cap(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("RAYON_NUM_THREADS", "2")
+    monkeypatch.setenv("RAYON_RS_NUM_CPUS", "3")
+    monkeypatch.setenv("BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES", "42")
+    monkeypatch.setenv(DATA_ORGANIZATION_ENV, "override")
+    env = harness._worker_env()
+    assert "RAYON_NUM_THREADS" not in env
+    assert "RAYON_RS_NUM_CPUS" not in env
+    assert env[DATA_ORGANIZATION_ENV] == ""
+    assert env["BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES"] == "42"
+
+
+def test_process_tree_peak_excludes_worker_setup_and_validation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rss = [(90, 10), (20, 30), (40, 25), (99, 99)]
+    step = 0
+    child = SimpleNamespace(memory_info=lambda: SimpleNamespace(rss=rss[step][1]))
+    parent = SimpleNamespace(
+        children=lambda recursive: [child],
+        memory_info=lambda: SimpleNamespace(rss=rss[step][0]),
+    )
+    monkeypatch.setattr(harness.psutil, "Process", lambda pid: parent)
+
+    def wait(timeout: float) -> int:
+        nonlocal step
+        step += 1
+        if step == 1:
+            (tmp_path / harness.WORK_START).touch()
+        if step == 3:
+            (tmp_path / harness.WORK_END).touch()
+        if step == 4:
+            return 0
+        raise subprocess.TimeoutExpired("worker", timeout)
+
+    assert harness._observe(SimpleNamespace(pid=123, wait=wait), tmp_path, 1) == (65, None)
