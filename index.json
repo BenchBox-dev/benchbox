@@ -27428,6 +27428,13 @@
       "status": "done",
       "title": "Adopt Apple container for local Linux CI-parity validation before PRs"
     },
+    "adopt-attested-review-recovery-20261212": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Adopt Theseus exact-head data review recovery in BenchBox"
+    },
     "adopt-locked-todo-db-runtime-for-secondary-consumers": {
       "claim": null,
       "needs": [],
