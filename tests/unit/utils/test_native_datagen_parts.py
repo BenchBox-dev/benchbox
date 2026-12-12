@@ -290,3 +290,16 @@ def test_dataframe_loader_reads_every_native_part(multi_part_tpch, tmp_path: Pat
         for table, paths in prepared.items()
     }
     assert rows == expected
+
+
+def test_tpcds_regeneration_removes_stale_native_part_files(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    _fake_library(monkeypatch, [], {"item": 4})
+    stale = [tmp_path / "item.dat.1", tmp_path / "item.dat.2", tmp_path / "item_1_2.dat"]
+    for path in stale:
+        path.write_text("stale|\n", encoding="utf-8")
+    generator = TPCDSDataGenerator(scale_factor=1.0, output_dir=tmp_path, parallel=1, force_regenerate=True)
+    generator.datagen_binding = BoundDatagenBackend("native", None)
+
+    generator.generate()
+
+    assert sorted(path.name for path in tmp_path.glob("item*")) == ["item.dat"]

@@ -15,21 +15,37 @@ from benchbox.utils.stale_artifact_pruning import TableArtifactPattern, prune_st
 
 class FileArtifactMixin:
     def _prune_stale_table_artifacts(self, target_dir: Path) -> list[Path]:
-        return prune_stale_table_artifacts(
-            target_dir=target_dir,
-            table_names=self._known_table_names(),
-            pattern=TableArtifactPattern(
+        patterns = [
+            TableArtifactPattern(
                 single_suffix=".dat",
                 raw_shard_glob_template="{table}_*.dat",
                 compressed_shard_glob_template="{table}_*.dat{ext}",
                 shard_regex_template=r"^{table}_\d+_\d+\.dat(?:\.[a-z0-9]+)?$",
-            ),
-            compression_extensions=COMPRESSION_EXTENSIONS,
-            use_compression=self.should_use_compression(),
-            expect_sharded=int(getattr(self, "parallel", 1) or 1) > 1,
-            replace_all=self.uses_native_datagen
-            or (self.should_use_compression() and self._data_organization_config is None),
-        )
+            )
+        ]
+        if self.uses_native_datagen:
+            patterns.append(
+                TableArtifactPattern(
+                    single_suffix=".dat",
+                    raw_shard_glob_template="{table}.dat.*",
+                    compressed_shard_glob_template="{table}.dat.*{ext}",
+                    shard_regex_template=r"^{table}\.dat\.\d+(?:\.[a-z0-9]+)?$",
+                )
+            )
+        return [
+            removed
+            for pattern in patterns
+            for removed in prune_stale_table_artifacts(
+                target_dir=target_dir,
+                table_names=self._known_table_names(),
+                pattern=pattern,
+                compression_extensions=COMPRESSION_EXTENSIONS,
+                use_compression=self.should_use_compression(),
+                expect_sharded=int(getattr(self, "parallel", 1) or 1) > 1,
+                replace_all=self.uses_native_datagen
+                or (self.should_use_compression() and self._data_organization_config is None),
+            )
+        ]
 
     def _copy_distribution_files(self, output_dir: Path) -> None:
         dsdgen_dir = Path(self.dsdgen_exe).parent
