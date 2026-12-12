@@ -230,7 +230,8 @@ def test_cedardb_verifies_restored_archives_before_the_timed_sweep(workflow):
     assert not verify.get("continue-on-error")
     cache_job = _jobs(workflow)["bts-cache"]
     assert cache_job["uses"] == "./.github/workflows/uat-bts-cache.yml"
-    assert cache_job["with"] == prepare["with"]
+    extra = {"run-scoped-key": True} if workflow == RELEASE else {}
+    assert cache_job["with"] == {**prepare["with"], **extra}
     assert cache_job["if"] == job["if"]
     assert "bts-cache" in job["needs"]
     if workflow == RELEASE:
@@ -268,13 +269,16 @@ def test_the_cache_job_computes_its_key_before_the_checkout_is_hidden_and_stages
         ("base-verified-123", True, "base-verified-123", False),
     ],
 )
-def test_only_complete_verified_caches_are_reused_without_refilling(matched, intact, selected, fill):
+@pytest.mark.parametrize("direct_release", [False, True])
+def test_only_complete_verified_caches_are_reused_without_refilling(matched, intact, selected, fill, direct_release):
     job = _jobs(WORKFLOWS / "uat-bts-cache.yml")["prepare"]
     steps = {
         "key": {"outputs": {"key": "base"}},
         "lookup": {"outputs": {"cache-matched-key": matched, "cache-primary-key": "base-verified-456"}},
     }
-    context = {"steps": steps}
+    context = {"steps": steps, "inputs": {"run-scoped-key": direct_release}}
+    if direct_release:
+        selected = "base-verified-456"
     verify = _step(job, "Check the restored complete set")
     checked = release_probe_graph.evaluate(verify["if"], context)
     steps["verify"] = {"outcome": ("success" if intact else "failure") if checked else "skipped"}
@@ -284,11 +288,12 @@ def test_only_complete_verified_caches_are_reused_without_refilling(matched, int
     assert release_probe_graph.evaluate(_step(job, "Download the pinned BTS archives")["if"], context) is fill
     recover = _step(job, "Recover partial progress before repairing a complete entry")
     assert release_probe_graph.evaluate(recover["if"], context) is (checked and not intact)
-    steps["confirm"] = {"outputs": {"cache-hit": "true" if fill else ""}}
+    save = _step(job, "Save the pinned BTS archives")
+    assert release_probe_graph.evaluate(save["if"], context) is (matched != selected)
+    steps["confirm"] = {"outputs": {"cache-hit": "true"}}
     assert release_probe_graph.evaluate_template(job["outputs"]["key"], context) == selected
-    if fill:
-        steps["confirm"]["outputs"]["cache-hit"] = ""
-        assert release_probe_graph.evaluate_template(job["outputs"]["key"], context) == ""
+    steps["confirm"]["outputs"]["cache-hit"] = ""
+    assert release_probe_graph.evaluate_template(job["outputs"]["key"], context) == ""
 
 
 def test_a_failed_download_still_saves_its_partial_progress_under_a_prefix_later_runs_restore():

@@ -466,6 +466,7 @@ jobs:
     if: ${{ !cancelled() && needs.admit.result == 'success' && needs.uat-reuse.outputs.reuse != 'true' && (github.event_name == 'push' || inputs.probe == 'none') }}
     uses: ./.github/workflows/uat-bts-cache.yml
     with:
+      run-scoped-key: true
       tag: ${{ inputs.tag || github.ref_name }}
       head-sha: ${{ needs.admit.outputs.head_sha }}
 

@@ -9,6 +9,10 @@ on:
       head-sha:
         required: true
         type: string
+      run-scoped-key:
+        description: Save a complete set in the caller's ref scope even when a default-branch seed is available
+        type: boolean
+        default: false
 
     outputs:
       key:
@@ -23,7 +27,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     outputs:
-      key: ${{ (steps.verify.outcome == 'success' || steps.confirm.outputs.cache-hit == 'true') && steps.complete.outputs.key || '' }}
+      key: ${{ steps.confirm.outputs.cache-hit == 'true' && steps.complete.outputs.key || '' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -61,7 +65,7 @@ jobs:
       - name: Select the complete cache key
         id: complete
         env:
-          KEY: ${{ steps.verify.outcome == 'success' && steps.lookup.outputs.cache-matched-key || steps.verify.outcome == 'failure' && steps.lookup.outputs.cache-primary-key || steps.key.outputs.key }}
+          KEY: ${{ (inputs.run-scoped-key || steps.verify.outcome == 'failure') && steps.lookup.outputs.cache-primary-key || steps.verify.outcome == 'success' && steps.lookup.outputs.cache-matched-key || steps.key.outputs.key }}
         run: echo "key=$KEY" >> "$GITHUB_OUTPUT"
 
       - name: Recover partial progress before repairing a complete entry
@@ -74,14 +78,14 @@ jobs:
 
       - name: Download the pinned BTS archives
         id: fill
-        if: ${{ steps.complete.outputs.key != steps.lookup.outputs.cache-matched-key }}
+        if: ${{ steps.verify.outcome != 'success' }}
         timeout-minutes: 60
         env:
           BENCHBOX_BTS_ZIP_CACHE_DIR: ${{ runner.temp }}/bts-zips
         run: .venv/bin/python -m benchbox.core.flightdata.prefetch
 
       - name: Save the pinned BTS archives
-        if: ${{ steps.fill.outcome == 'success' }}
+        if: ${{ steps.complete.outputs.key != steps.lookup.outputs.cache-matched-key }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/bts-zips
@@ -89,7 +93,6 @@ jobs:
 
       - name: Confirm the saved archives are available to the shards
         id: confirm
-        if: ${{ steps.fill.outcome == 'success' }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/bts-zips
@@ -98,7 +101,7 @@ jobs:
           fail-on-cache-miss: true
 
       - name: Reject an unconfirmed cache save
-        if: ${{ steps.fill.outcome == 'success' && steps.confirm.outputs.cache-hit != 'true' }}
+        if: ${{ steps.confirm.outputs.cache-hit != 'true' }}
         run: |
           echo "::error::The complete BTS archive cache was not found under its exact key."
           exit 1

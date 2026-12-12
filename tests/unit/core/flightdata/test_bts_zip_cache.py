@@ -74,6 +74,18 @@ def test_a_corrupt_cache_entry_is_discarded_and_refetched(cache, monkeypatch):
     assert (cache / f"{DIGEST}.zip").read_bytes() == DATA
 
 
+def test_closed_timing_stream_preserves_fetched_bytes_and_checksum_errors(cache, monkeypatch):
+    closed = io.StringIO()
+    closed.close()
+    monkeypatch.setattr(dl.sys, "__stderr__", closed)
+    monkeypatch.setenv("BENCHBOX_BTS_TIMING", "1")
+    _network(monkeypatch, [b"republished", DATA])
+    source = dl.FlightDataDownloader(scale_factor=0.1, output_dir=cache)
+    with pytest.raises(dl.ChecksumMismatchError):
+        source._fetch_bts_zip(URL)
+    assert source._fetch_bts_zip(URL) == DATA
+
+
 def test_a_republished_archive_is_refused_and_never_cached(cache, monkeypatch):
     _network(monkeypatch, [b"republished"])
 
