@@ -4,6 +4,7 @@
     "If intended, record evidence and stop. If defect, target owner repo with regression test, retaining fail-closed behavior and pr-arm. Do not change Theseus or its pin without authorization.",
     "No review bypass or REST approximation. For code changes require focused tests, preflight and merged reviewed PR."
   ],
+  "closing_note": "Class (a), intended fail-closed refusal. The #4999 handoff at 75c8aa0d1e3e48fdfb42112134384120b88ef016 returned pr-open exit 2: ‘the review history cannot be verified here: the reviews’ edit state could not be read’. https://github.com/BenchBox-dev/benchbox/pull/4999#pullrequestreview-6303798579 confirms blocking High D1 on that head. Pinned Theseus 0.3.6 a70127869fede634e4942d3292038e742f21750b github.py:212-216 and local.py:379-384,727-739,1187-1193 route unavailable edit state through the blocking guard. The refusal specifically reports that branch, not a transient gh_transient error. Same-patch blocking history or unverifiable history is sufficient; the historical response does not distinguish which guard was decisive. No REST approximation, tooling edit or pr-arm change justified. Subsequent #4999 review cleared on c3e8830801 and the PR merged.",
   "description": "In Claude cloud sessions gh GraphQL is unavailable. On 2026-12-11 the cloud handoff for #4999 at 75c8aa0d1e passed preflight, then make pr-open refused ('local review could not read review edit state'), and the handoff reported failure. Later handoffs for #4999 and #5001 succeeded with the local review marked unavailable. The edit-state read lives in Theseus (src/theseus_reviewer/github.py review_edit_states, local.py), not in cloud_handoff.py, and the REST reviews API does not return edit history, so 'use REST' is not a fix. [INFERENCE] The hosted review on #4999 at 75c8aa0d1e was SHIP WITH FIXES with one blocking finding, so the refusal may be the intended guard against opening over a blocking finding.\n\nMethod: recover the exact refusal line from the failed handoff report and classify it. (a) Theseus availability=false because the hosted review held a blocking finding for the same patch: intended; improve only the message so it names the blocking finding. (b) scripts/gh_transient.py explain() treated a permanent GraphQL refusal as a transient lookup failure: fix the classification in BenchBox. (c) Theseus raised EditStateError instead of EditStateUnavailable for the cloud proxy's response: fix in Theseus, release, then bump the BenchBox pin.\n\nGuardrails: never open or update over a hosted blocking finding; the hosted benchbox-review stays the merge gate; no change to pr-arm; tests are pure unit tests; no agent attribution.",
   "links": [
     "scripts/cloud_handoff.py",
@@ -44,6 +45,15 @@
       "generation": "fde19cef79264bd6938a4e87a382549e",
       "op": "take",
       "op_id": "0488fe792ceb1ed9cf59e1bf4ce3aa65",
+      "session_id": "886955ddb2814e3b8736a9d2e38813e8"
+    },
+    {
+      "actor": "chreview-20261212",
+      "at": "2026-12-12T14:10:52Z",
+      "client": "omp-coding-agent",
+      "generation": "fde19cef79264bd6938a4e87a382549e",
+      "op": "finish",
+      "op_id": "ac3f2109edf0d8a5e6076c5a645133ef",
       "session_id": "886955ddb2814e3b8736a9d2e38813e8"
     }
   ]
