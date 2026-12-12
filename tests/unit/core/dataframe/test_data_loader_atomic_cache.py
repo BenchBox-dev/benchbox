@@ -92,15 +92,15 @@ class TestParquetConversionIsAtomic:
         assert _convert(source, target) == (ConversionStatus.SUCCESS, 50)
         _write_source(source, 80)
 
-        real_write_table = pq.write_table
+        real_write_table = pq.ParquetWriter.write_table
         observed: list[int] = []
 
-        def observing_write_table(table, where, **kwargs):
-            real_write_table(table, where, **kwargs)
-            assert Path(where) != target
+        def observing_write_table(writer, table, *args, **kwargs):
+            real_write_table(writer, table, *args, **kwargs)
+            assert Path(writer.where) != target
             observed.append(pq.read_table(target).num_rows)
 
-        with patch("pyarrow.parquet.write_table", side_effect=observing_write_table):
+        with patch.object(pq.ParquetWriter, "write_table", observing_write_table):
             assert _convert(source, target) == (ConversionStatus.SUCCESS, 80)
 
         assert observed == [50]
@@ -114,11 +114,11 @@ class TestParquetConversionIsAtomic:
         _convert(source, target)
         previous = target.read_bytes()
 
-        def failing_write_table(table, where, **kwargs):
-            Path(where).write_bytes(b"PAR1 truncated")
+        def failing_write_table(writer, table, *args, **kwargs):
+            Path(writer.where).write_bytes(b"PAR1 truncated")
             raise OSError("no space left on device")
 
-        with patch("pyarrow.parquet.write_table", side_effect=failing_write_table):
+        with patch.object(pq.ParquetWriter, "write_table", failing_write_table):
             status, rows = _convert(source, target)
 
         assert (status, rows) == (ConversionStatus.FAILED, 0)

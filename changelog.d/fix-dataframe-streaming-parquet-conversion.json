@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "DataFrame platforms now convert large delimited source files to Parquet in streaming row groups instead of reading each file into memory, so single-file tables such as TPC-H lineitem no longer need several gigabytes at scale factor 10"
+    }
+  ]
+}
