@@ -49,6 +49,15 @@
       "op": "decide",
       "op_id": "a104d9a4a131422ab2337b2d4fb0d3c2",
       "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    },
+    {
+      "actor": "SeedReceiptProducer",
+      "at": "2026-12-12T20:16:00Z",
+      "client": "omp-coding-agent",
+      "generation": "d40933f8ae1a48f183dd55732de2d639",
+      "op": "take",
+      "op_id": "850448aa030045e4ae24fae7be87d8fd",
+      "session_id": "91d94c8d6a9b4972a16a22aaff7c1ca8"
     }
   ]
 }

@@ -56406,10 +56406,15 @@
       "title": "Run the corpus rule data check when the TPC-DI appendix SQL or audit parser changes"
     },
     "results-data-exact-comparison-receipt-20261212": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-13T20:16:00Z",
+        "generation": "d40933f8ae1a48f183dd55732de2d639",
+        "renewals": 0,
+        "worker": "SeedReceiptProducer"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Attest exact omitted results against the tested merge comparison"
     },
     "results-db-validation-status-case-20261014": {
