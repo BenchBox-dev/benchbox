@@ -225,6 +225,9 @@ def _legacy_batches(
 
 
 def _worker_peak_rss() -> int:
+    if sys.platform == "win32":
+        return psutil.Process().memory_info().peak_wset
+
     import resource
 
     peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
