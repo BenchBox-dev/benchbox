@@ -40293,6 +40293,13 @@
       "status": "done",
       "title": "After the DuckDB 2.x pin lift: time TPC-DS Q16/Q94/Q95 SQL and explain the nanobind leak warnings"
     },
+    "duckdb-5v1-uat-only-20261212": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Keep DuckDB TPC-Havoc 5_v1 exclusion inside release UAT"
+    },
     "duckdb-architecture-verification": {
       "claim": null,
       "needs": [],
