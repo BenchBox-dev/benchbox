@@ -3,6 +3,7 @@
     "Confirm expected remote and successful library list. Read back moved work and linked receipts in both trackers. No library code tasks duplicated in core.",
     "Verify historical #54/#59 and #53 adoption with library evidence; link closed core #4994 and #4996 items here without rewriting history."
   ],
+  "closing_note": "Confirmed get_instructions and list_items on BenchBox-dev/benchbox-datagen todo-state. Re-read all five transferred items and corresponding core receipt gates. Closed implementation history unchanged. Library compressed-text-native-release (#54/#59 -> core #4994) and bounded-synthetic-writer-release (#53 -> #4996/#5019) verified, all nine artifact digests per release matched. No state branch edits.",
   "context": "Bound via get_instructions BenchBox-dev/benchbox-datagen todo-state. Owner 2026-12-12 move_open_keep_receipts: move active library scope; leave closed history, keep core receipts. Historical decisions and release specifications retained in core todo-state 1f1da0541cb98b9a742be617a20fc97c82d4eb0d on this ID. Compression shipped #54/#59, bounded writers #53. No hand edits or bootstrap needed.",
   "decisions": [
     {
@@ -140,6 +141,15 @@
       "generation": "5ce5e4d0f3bf476eab3070bf3e38bc92",
       "op": "take",
       "op_id": "22dd14249d3b40388876e92ba4ef1732",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-12T13:54:26Z",
+      "client": "omp-coding-agent",
+      "generation": "5ce5e4d0f3bf476eab3070bf3e38bc92",
+      "op": "finish",
+      "op_id": "5604cd407f374cd687b6cba85d8933fb",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]

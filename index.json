@@ -37245,15 +37245,10 @@
       "title": "Implement TPC-H qgen in benchbox-datagen against the conformance corpus"
     },
     "datagen-library-tracker-bootstrap-20261209": {
-      "claim": {
-        "expires_at": "2026-12-13T13:54:22Z",
-        "generation": "5ce5e4d0f3bf476eab3070bf3e38bc92",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium-high",
-      "status": "active",
+      "status": "done",
       "title": "Bootstrap the benchbox-datagen tracker so library follow-ups can be filed"
     },
     "datagen-p0-baseline-measurements": {
