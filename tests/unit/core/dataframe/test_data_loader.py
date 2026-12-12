@@ -1532,3 +1532,66 @@ class TestNullMarkerStringsLoadAsNull:
             {"k": "b", "s": "", "n": 2},
             {"k": "c", "s": "x", "n": None},
         ]
+
+
+class TestStreamingConversionMatchesEager:
+    ROWS = 10
+    ROW_GROUP_SIZE = 4
+
+    def _convert(self, tmp_path, name, write_config):
+        import pyarrow.parquet as pq
+
+        source = tmp_path / "t.tbl"
+        if not source.exists():
+            lines = []
+            for i in range(self.ROWS):
+                key = "" if i == 3 else str(i)
+                marker = "__NULL__" if i % 4 == 0 else f"s{i}"
+                lines.append(f"{key}|{marker}|{i % 24:02d}:30:00|tag{i}|{i * 1.5}|")
+            source.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        target = tmp_path / f"{name}.parquet"
+        status, rows = FormatConverter.convert_csv_to_parquet(
+            source,
+            target,
+            column_names=["k", "s", "t", "tag", "x"],
+            delimiter="|",
+            null_marker="__NULL__",
+            column_types={"k": "int64", "s": "string"},
+            write_config=write_config,
+        )
+        assert status == ConversionStatus.SUCCESS
+        return pq.ParquetFile(target), rows
+
+    def test_streamed_output_equals_eager_output(self, tmp_path):
+        eager, eager_rows = self._convert(
+            tmp_path,
+            "eager",
+            DataFrameWriteConfiguration(
+                row_group_size=self.ROW_GROUP_SIZE, sort_by=[SortColumn(name="missing", order="asc")]
+            ),
+        )
+        streamed, streamed_rows = self._convert(
+            tmp_path, "streamed", DataFrameWriteConfiguration(row_group_size=self.ROW_GROUP_SIZE)
+        )
+
+        assert streamed_rows == eager_rows == self.ROWS
+        assert eager.metadata.num_row_groups == 3
+        assert streamed.metadata.num_row_groups == eager.metadata.num_row_groups
+        assert streamed.schema_arrow == eager.schema_arrow
+        assert streamed.read().to_pylist() == eager.read().to_pylist()
+        assert streamed.read().column("t").type.equals(eager.read().column("t").type)
+
+    def test_streamed_values_keep_nulls_and_times(self, tmp_path):
+        streamed, _ = self._convert(
+            tmp_path, "streamed", DataFrameWriteConfiguration(row_group_size=self.ROW_GROUP_SIZE)
+        )
+        rows = streamed.read().to_pylist()
+
+        assert rows[3]["k"] is None
+        assert rows[0]["s"] is None and rows[1]["s"] == "s1"
+        assert rows[1]["t"] == "01:30:00"
+        assert set(rows[0]) == {"k", "s", "t", "tag", "x"}
+
+    def test_default_row_group_size_applies_without_write_config(self, tmp_path):
+        streamed, _ = self._convert(tmp_path, "streamed", None)
+        assert streamed.metadata.num_row_groups == 1
