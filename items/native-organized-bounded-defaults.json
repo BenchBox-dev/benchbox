@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Constructor and deserialization agree; preserve explicit sizes. Verify >2 GiB native organization and >64 groups without repeated whole-input payload scans. Bound keys, scratch and open files, and clean partial outputs.",
+    "Verify sort, partition, cluster, nulls/ties, schema, row equivalence, unchanged bytes where promised and correct layout identity/cache misses. Avoid duplicate generation when delimited output is not contractually required.",
+    "Exercise TPC-H/DS SF10 and SSB, CoffeeShop and H2ODB with actual defaults. Profile remaining misses before introducing library sort or changing gates. Record layout changes and affected cells for rebaseline."
+  ],
+  "description": "Extend config.py, sorting.py and native_organization.py; reuse from TPCH generator and TPCDS manager. Owner 2026-12-12: absolute_when_unavailable: matched legacy generation + conversion + organization on same runner where available. Only documented inability to deliver equivalent output permits absolute 2x budgets alone. Kills, timeouts and missing evidence are not proof. align_rows: default 122,880 rows with applicable byte cap; retain explicit overrides, invalidate incompatible caches, revalidate affected published cells.\nGuardrails: Use a preflighted BenchBox worktree. Merge to develop only with required CI and current hosted review; keep parity, budgets and historical evidence intact. Heavy work only under the lock; no cloud spend.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-12T13:36:06Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "a8eb85a9032f46a5828dea4e0bad6055",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    }
+  ]
+}

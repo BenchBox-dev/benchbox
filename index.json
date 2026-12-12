@@ -48140,6 +48140,13 @@
       "status": "open",
       "title": "Write benchbox-datagen delimited output in parts, as the legacy generators did"
     },
+    "native-organized-bounded-defaults": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Bound organized writes on real defaults including TPC-H and TPC-DS"
+    },
     "native-organized-equivalent-comparator": {
       "claim": null,
       "needs": [],
