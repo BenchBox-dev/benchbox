@@ -4,6 +4,7 @@
     "Record findings and prior art with one evidence-backed follow-up per uncovered family or link an existing item. No changes to other adapters, live cloud spend or policy generation.",
     "Require future family-specific owner approval and measured proof before any default changes; this read-only audit does not require those changes or block release."
   ],
+  "closing_note": "Audited 50 manifest entries plus 7 generic DataFrame paths at 2fc1c0282a, Cloud Spark first. Generated Spark settings are sent by EMR Serverless, both Dataproc modes and Quanton. Athena Spark records unsent settings, Glue overwrites --conf, Synapse Spark expects a string where the runner passes a connection. Static findings, not live-effect claims. See baseline-disclosure for ledger/export boundaries and #3007/#4815/#2481/#5001 precedent. Databricks layout tracked in databricks-notuning-autooptimize-and-dead-template-keys-20261013. ClickHouse: clickhouse/setup.py and tuning.py retain memory/time budgets, compatibility and cache controls; Cloud max_threads=0 is not Server/Local omission. No other adapter changes. Require owner approval and measured same-budget evidence before changing any defaults. Verified each saved investigation and acceptance rubric:\\nbaseline-cloud-spark-evidence-20261212\nbaseline-athena-spark-evidence-20261212\nbaseline-glue-evidence-20261212\nbaseline-synapse-hook-evidence-20261212\nbaseline-livy-evidence-20261212\nbaseline-spark-df-evidence-20261212\nbaseline-postgres-evidence-20261212\nbaseline-duckdb-evidence-20261212\nbaseline-datafusion-evidence-20261212\nbaseline-presto-evidence-20261212\nbaseline-mysql-wire-evidence-20261212\nbaseline-questdb-evidence-20261212\nbaseline-sqlite-evidence-20261212\nbaseline-redshift-evidence-20261212\nbaseline-cloud-cache-evidence-20261212\nbaseline-azure-sql-evidence-20261212\nbaseline-dataframe-evidence-20261212\nbaseline-routing-evidence-20261212\nbaseline-disclosure-evidence-20261212",
   "context": "Raised 2026-12-12 at the owner's request after the ClickHouse vendor-defaults work (PRs #4995, #4998, #4999, #5001).",
   "decisions": [
     {
@@ -64,6 +65,15 @@
       "generation": "b244577d865e475093ebcd6a475e24c2",
       "op": "take",
       "op_id": "d829f67045d218f19148ec2258076821",
+      "session_id": "886955ddb2814e3b8736a9d2e38813e8"
+    },
+    {
+      "actor": "chreview-20261212",
+      "at": "2026-12-12T14:24:14Z",
+      "client": "omp-coding-agent",
+      "generation": "b244577d865e475093ebcd6a475e24c2",
+      "op": "finish",
+      "op_id": "be876fc5c517ba03a1f4b46d99e5ef7b",
       "session_id": "886955ddb2814e3b8736a9d2e38813e8"
     }
   ]
