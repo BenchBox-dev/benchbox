@@ -6,7 +6,7 @@
   "acceptance_met": [
     "Ordinary runs select 5_v1 including 2.0.0 and 2.0.1; release UAT alone excludes it with a measured reason; adjacent queries and other platforms unchanged."
   ],
-  "context": "a395d9e757 restores ordinary 5_v1 selection and strict submission coverage. Only release-gate UAT excludes it, with measured disk reason in the cell log; ordinary runs warn before execution. 828 focused tests passed, including release-vs-ordinary and adjacent variant. After explicit UTF-8 on the log read, 2 targeted checks and commit hooks passed. Upstream duckdb/duckdb#30056 still open.\n\n2630d4ae46 resolves all six local review findings. No environment bypass. SF0.01 live DuckDB CLI 219 explicit variants, 657/657 passed, max_temp_directory_size=4GB confirmed in output. Real bundle recognized as unofficial, release validation clean, ordinary publisher refuses missing 5_v1. Standalone replay accepts CONFIG. Quiet warning on stderr. 239 focused tests and Ruff passed.",
+  "context": "a395d9e757 restores ordinary 5_v1 selection and strict submission coverage. Only release-gate UAT excludes it, with measured disk reason in the cell log; ordinary runs warn before execution. 828 focused tests passed, including release-vs-ordinary and adjacent variant. After explicit UTF-8 on the log read, 2 targeted checks and commit hooks passed. Upstream duckdb/duckdb#30056 still open.\n\n2630d4ae46 resolves all six local review findings. No environment bypass. SF0.01 live DuckDB CLI 219 explicit variants, 657/657 passed, max_temp_directory_size=4GB confirmed in output. Real bundle recognized as unofficial, release validation clean, ordinary publisher refuses missing 5_v1. Standalone replay accepts CONFIG. Quiet warning on stderr. 239 focused tests and Ruff passed.\n\n80f4ee1c08: verified real quiet CLI SF0.01 5_v1 bounded at 256MB, stderr warning and clean stdout path; deduplicated per adapter. The 219-variant artifact was anonymized, replayed cleanly and refused by publish dry-run. Added coverage checks for inconsistent/missing evidence and wrong replay config. Focused 239 passed, Ruff clean.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
@@ -50,6 +50,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "53371ebdfd71002d2e6c760954748b37",
+      "session_id": "8f9dca626e1c4431b921de6d2d62b246"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
+      "at": "2026-12-12T16:22:09Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "de1a44faea73f67038a4c1a7d75f92d3",
       "session_id": "8f9dca626e1c4431b921de6d2d62b246"
     }
   ]
