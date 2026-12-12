@@ -3,6 +3,7 @@
     "SSB lineorder-only native manifest converts to only lineorder Parquet, matching rows and content; disk, returned tables and persisted manifest agree.",
     "Full selection and absence retain all tables; test a second subset including seed/options and prove unrelated tables are not generated."
   ],
+  "context": "f3e12f09298c79e7feb28f0068c19cec0a4efc2c on fix/native-selection-parquet; 8 passed; Ruff and comment policy clean. Hosted preflight pending session_01XSrqkEGM6tBekpeXut1xMV. Reclaim at merge for verification.",
   "description": "conversion.py drops native_table_selection written by native_datagen.py, generating extra tables. Pass the exact selection through without changing full, legacy or layout paths.\nGuardrails: Use a preflighted BenchBox worktree. Merge to develop only with required CI and current hosted review; keep parity, budgets and historical evidence intact. Heavy work only under the lock; no cloud spend.",
   "sessions": [
     {
@@ -20,6 +21,14 @@
       "generation": "251c5dee37804d6e9ddaccabbb8e3950",
       "op": "take",
       "op_id": "5db8b7c7cf144f3aba3fbc6353e17405",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-12T13:47:19Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "706677864ca848b2aa747f79c22fdc79",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
