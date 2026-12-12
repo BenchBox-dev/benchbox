@@ -1,13 +1,11 @@
 {
   "acceptance": [
-    "Legacy-data SSB and synthetic bundles are separated from native ones by data_generation_hash in Explorer cohorts.",
-    "Local SSB and synthetic suites are re-run and merged to published-results through its validation pipeline with zero unapproved cloud spend.",
-    "Each synthetic benchmark's bundles are re-run after its own switch PR merges, and SSB's once after the SSB switch merges.",
-    "flightdata bundles below SF 0.1 are re-run on library synthetic data after datagen-bb-nyctaxi-flightdata-native merges.",
-    "Publish only verified local cohort entries with output provenance and validated query evidence; archive acceptance plus deployed Explorer/data export must separate previous and new cohorts. Count delivery at the consumer, not by library PRs or queue entries."
+    "Inventory every eligible ID and platform, SF, phase and format. Reuse accepted SSB receipts and unaffected cells. Include synthetic flightdata below SF0.1, synthetic nyctaxi and affected options or layout cells.",
+    "Validate references, native hash and query evidence for each distinct affected local cell. Reconcile one for one, including excluded cloud/real inputs with reason.",
+    "Confirm history and native runs share appropriate deployed cohorts with provenance retained. Distinct decimal vs float types remain distinct."
   ],
-  "context": "Owner decisions 2026-12-01 (choice dialog): (1) effort-owned disposable data may be removed, C-oracle data kept; (2) a Mac budget run counts as quiet-host evidence when it runs under the heavy-work lock with 5-minute load below 3.0 at start, load recorded before and after; (3) Linux x86-64 evidence comes from the standard GitHub-hosted runner: memory budgets are strict, a wall-time-only miss does not block the opt-in integration PR but is recorded and blocks that benchmark's default switch until the owner decides; (4) the SSB migration waits only for crr-c2-row-count-references-tpc-and-ssb, not for the pvm publication items; published SSB results are re-baselined once after the switch; (5) no further library merges until the hosted review gate works; (6) one resolved backend value replaces attribute binding inside the query-integration PR, up to about 400 changed lines, above that stop with sizes; (7) close superseded baseline PR #4548 after #4580 merges, move the query-manager and consumer-suite criteria from the integration item to the query-integration item, correct merged library PR #16's body, carry the unmet Python-path budget criterion of datagen-lib-platform-verification onto each default switch, and measure the converter once on hosted x86-64 before closing its item. Earlier the same day the owner approved arming #4580.\n\nOwner decision, 2026-12-07 choice dialog: “Approve staging and publishing these validated local rebaselines through reviewed PRs and the normal mirror (recommended).” Scope: SSB and eligible synthetics/options, affected synthetic flightdata and nyctaxi, TPC Parquet and direct OBT. Preserve historical results; no cloud reruns/spend, deletions, or substitution for real inputs. Use maintainer anonymization, validation and the guarded develop-to-published-results mirror. SSB runs and closes via datagen-bb-ssb-local-rebaseline; count its verified receipts here, never rerun them. Each eligible synthetic starts after its own switch, not after the aggregate item closes. Mark this item done only when all scoped local IDs and native cohorts reconcile, including affected options and synthetic inputs.\n\nCorpus policy update 2026-12-10: the corpus stays in core and the published-results mirror is being retired; new data lands on develop, where add-only data PRs get a metadata-only review attested by results-data (no slicing or reviewer-capacity sizing needed); do not target published-results or verify mirror PRs after retirement.",
-  "description": "## Problem\nNative SSB (specification counts, new RNG) and native synthetic data differ from legacy, so row-count references and published bundles built from legacy data go stale at each cutover. The existing re-baseline item covers TPC Parquet only.\n\n## Change\nRe-run local SSB, synthetic and flightdata suites on native data after each switch and merge them to published-results; row-count references are regenerated in each switch PR.\n\n## Decision gates\n- No live-cloud spend without owner approval; cloud bundles stay marked pre-change.\n- Never mix legacy-data and native-data bundles in one cohort.\n\n## Guardrails\n- BenchBox work only in a linked worktree after make agent-write-preflight; the primary clone is read-only.\n- Heavy work only through make heavy-run or lock-taking targets; run make heavy-status first; never bypass, move or signal the lock; never kill processes by name pattern.\n- Commits as the configured human identity; no agent attribution in commits, PR text or comments.\n- A failed gate is never waived, re-scoped or re-defined by the agent: record the measurement, keep the affected default on legacy, and report it to the owner.\n- No benchbox-datagen merge until the hosted review gate works there (owner decision 2026-12-01).\n- Report only results observed on the exact head or released artifact named in the evidence.",
+  "context": "Supersedes split cohorts and retired mirror. Decisions: 12/01 SSB once after switch; lock quiet Mac load <3 recorded, hosted Linux and strict memory. 12/07 local reviewed publication only, no cloud or input replacement. 12/10 develop authority. Earlier evidence: a29cd92dd5d187aea7033727376fc21d8970243b",
+  "description": "Reconcile eligible SSB and synthetic cells individually after their respective switches. Do not hold independent replays for unrelated options. Publish verified eligible local results add-only to develop with producer manifests, anonymization, companion files, validation and metadata review. No mirror (#5004), no cloud runs/spend, no historical deletion or synthetic substitution for real inputs. Preserve generator provenance, not generator-only cohorts (ADR 4). Check deployed Explorer/export.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:21d7fbbf00425cfd2c77a0af",
@@ -72,6 +70,14 @@
       "op": "update",
       "op_id": "5c0b34536fe147ecb0d945e784f8136c",
       "session_id": "7891106e25cb433f9eeb0eac4e06757a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-12T13:40:11Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f68426fa3c58413bbc9d6baf70169d7c",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
 }
