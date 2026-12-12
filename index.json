@@ -36992,10 +36992,15 @@
       "title": "Create the benchbox-datagen repository with its Cargo workspace, CI and abi3 wheel builds"
     },
     "datagen-lib-review-gate-and-publishing-setup": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-13T13:53:58Z",
+        "generation": "710763f1e3c949faa1e8bb7297e5c901",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Verify library receipt: review-gate-publishing-proof"
     },
     "datagen-lib-ssb-and-synthetic-framework": {
