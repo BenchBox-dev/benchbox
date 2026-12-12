@@ -3,7 +3,8 @@
     "Native delimited output is split into the configured number of parts per large table and the manifest lists every part",
     "Native parity CI still proves content identity with the legacy generators (concatenated parts) at every verified scale",
     "Cache identity and stale-data detection handle the change without silently reusing single-file data",
-    "Loaders on every platform read multi-part native data; tests cover it"
+    "Loaders on every platform read multi-part native data; tests cover it",
+    "Check ordered concatenation against single-file golden at 1 and multiple parts, compression, subsets, tiny tables, stale caches, missing or duplicate parts and loaders. No stat overwritten by table name. Use a preflighted BenchBox worktree. Merge to develop only with required CI and current hosted review; keep parity, budgets and historical evidence intact. Heavy work only under the lock; no cloud spend."
   ],
   "description": "BenchBox calls benchbox-datagen write_tables without parts, so every table is one file (TPC-H SF10 lineitem 7.7 GB) and the recorded parallel setting is unused. The legacy generators wrote 10 parallel parts. Owner decision 2026-12-12: pass the parallel setting as parts for delimited output.",
   "sessions": [
@@ -14,6 +15,14 @@
       "op": "create",
       "op_id": "53d9292f0fd84c23bc766a5f476f6c55",
       "session_id": "dffc10ebf7f64d98a713cd0bd9ab2b64"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-12T13:40:33Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "edc3178f2f4940f48ceb7337e3f74439",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
 }

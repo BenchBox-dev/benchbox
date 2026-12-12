@@ -48143,7 +48143,9 @@
     },
     "native-datagen-multipart-output-20261212": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "native-parquet-table-selection"
+      ],
       "priority": "medium",
       "status": "open",
       "title": "Write benchbox-datagen delimited output in parts, as the legacy generators did"
