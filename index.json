@@ -28868,6 +28868,13 @@
       "status": "open",
       "title": "Trace Cloud Spark optimizer settings from CLI to submitted jobs"
     },
+    "baseline-duckdb-evidence-20261212": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Identify host and client overrides in DuckDB-family runs"
+    },
     "baseline-glue-evidence-20261212": {
       "claim": null,
       "needs": [],
