@@ -28896,6 +28896,13 @@
       "status": "open",
       "title": "Check Fabric and Synapse Spark session configuration timing"
     },
+    "baseline-mysql-wire-evidence-20261212": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Separate distributed SQL layout choices from required DDL and limits"
+    },
     "baseline-postgres-evidence-20261212": {
       "claim": null,
       "needs": [],

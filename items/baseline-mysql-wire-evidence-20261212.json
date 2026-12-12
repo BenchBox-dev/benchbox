@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Trace Doris parallelism, StarRocks optimizer timeout, SingleStore packet limits and each distribution choice. Identify settings required for accepted DDL separately.",
+    "Pin source and engine versions. Compare untuned, explicit and tuned paths with existing offline fixtures or source evidence. Report actual inputs, known defaults, applied ledger, publication visibility and any unknowns with file references.",
+    "If evidence disproves the lead, record why and stop. Otherwise link the smallest corrective task with a same-budget verification plan. Require owner approval per family and a tuning-policy generation decision before changing defaults."
+  ],
+  "description": "Read-only follow-up to cross-platform-harness-defaults-audit-20261212 at 2fc1c0282a. Static leads, not live observations. Paths relative to benchbox/platforms unless qualified. P = performance/resource, C = correctness, B = budget, H = hygiene, ? = unknown. Investigate the title only. No adapter changes, cloud spend, credentials, budget changes or publication of raw configuration.\n\n**Doris / StarRocks / SingleStore** — `doris.py:128,378,755–798,914–944`; `starrocks/setup.py:75–77,132`, `starrocks/tuning.py:18–42`, `starrocks/workload.py:122–143,203–208`; `singlestore.py:45–60,399–410,479–488`: **Doris:** fragment parallelism `8` **P**, OLAP memory fallback 5 GiB **B**, optional pipeline cap, cache attempt **H**; hash distribution and scale-shaped buckets **C/P**. #4340 removed a *UAT pipeline cap*, not the fragment pin; #4544 separately raised container budget after a measured failure. **StarRocks:** query timeout 300s and load/network envelope **B**, optimizer timeout 30s **B/P**, cache/profile off **H**; first-column hash, 8 buckets **C/P**. Doris/StarRocks set pipes-as-concat **C**. **SingleStore:** cache off **H**, 1 GiB packet request **B**, unconditional TPC-H-name shard/sort keys and nation/region replication **P**. File separate measured-removal work for planner/parallelism and layout; do not assume all physical choices are required by DDL syntax.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
+      "at": "2026-12-12T14:23:21Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "324f2336a89a0d865db8ccdbb7d809e0",
+      "session_id": "9c36365d9fa546f2a91bfb66030fe451"
+    }
+  ]
+}
