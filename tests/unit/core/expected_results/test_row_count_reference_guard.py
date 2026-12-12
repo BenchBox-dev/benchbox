@@ -27,7 +27,10 @@ def test_every_reference_is_current_with_the_data_stamp_and_the_query_generation
     reference = references.load_row_count_reference(suite, scale)
 
     assert reference.query_generation_hash == current_query_generation_hash(suite)
-    assert reference.data_stamp == datagen_version.compute_base_constants_hash(suite)
+    stamp = reference.provenance["generator"]["data_stamp"]
+    assert stamp["base_constants_hash"] == datagen_version.compute_base_constants_hash(suite)
+    key = "data_generation_identity_hash" if suite == "tpcds_obt" else "base_constants_hash"
+    assert reference.data_stamp == stamp[key]
 
 
 @pytest.mark.parametrize(("suite", "scale"), INTEGRITY_REFERENCES)

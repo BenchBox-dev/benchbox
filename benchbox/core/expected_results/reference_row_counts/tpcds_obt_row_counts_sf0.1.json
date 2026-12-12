@@ -518,11 +518,9 @@
       },
       "query_generation": {
         "query_generation_version": 1,
-        "generator_sha256": "b5acf6243d60aa2dca96c7be086806c8257c42604504f6cddabb6d54ff2e1864",
-        "templates_sha256": "d9b38fc749cbe194fd3f9353f5ee326078ac9005bfe5f0a88b45ff3dace30a1f",
-        "overrides_sha256": "7ffb660fe11e205a188ba6dfbc407b69cb891174422522b4ed247a9e7d40a979",
-        "query_generation_hash": "e77627745f1191a09a3c2179fccf42f5194d763c1258df5868e6c5bd5232427a",
-        "catalog_sha256": "14b9daedaac283bc8af7aaff632673f00f359a1f1e7ed70c6705b58b455601a3"
+        "native_generator_version": "0.4.2",
+        "catalog_sha256": "14b9daedaac283bc8af7aaff632673f00f359a1f1e7ed70c6705b58b455601a3",
+        "query_generation_hash": "e9901f600b82cef5f3d2d467652512a3c4e01ad84408b0ec4fd3695217a0c35b"
       }
     },
     "data_checksum": {
@@ -1177,7 +1175,7 @@
         "per_template/seed1386670072"
       ],
       "structural_check": {
-        "statements": 47616,
+        "statements": 41472,
         "violations": 0
       },
       "data_stamp": {
@@ -1189,11 +1187,9 @@
       },
       "query_generation": {
         "query_generation_version": 1,
-        "generator_sha256": "b5acf6243d60aa2dca96c7be086806c8257c42604504f6cddabb6d54ff2e1864",
-        "templates_sha256": "d9b38fc749cbe194fd3f9353f5ee326078ac9005bfe5f0a88b45ff3dace30a1f",
-        "overrides_sha256": "7ffb660fe11e205a188ba6dfbc407b69cb891174422522b4ed247a9e7d40a979",
-        "query_generation_hash": "e77627745f1191a09a3c2179fccf42f5194d763c1258df5868e6c5bd5232427a",
-        "catalog_sha256": "14b9daedaac283bc8af7aaff632673f00f359a1f1e7ed70c6705b58b455601a3"
+        "native_generator_version": "0.4.2",
+        "catalog_sha256": "14b9daedaac283bc8af7aaff632673f00f359a1f1e7ed70c6705b58b455601a3",
+        "query_generation_hash": "e9901f600b82cef5f3d2d467652512a3c4e01ad84408b0ec4fd3695217a0c35b"
       },
       "data_checksum": "1f2f2795b4c8b2837c4ccc788e1def765816c156504c5edae094999dc0b78e7a",
       "benchbox_version": "0.5.1",

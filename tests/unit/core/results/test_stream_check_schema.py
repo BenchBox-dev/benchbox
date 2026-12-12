@@ -6,14 +6,22 @@ import json
 import pytest
 from jsonschema import Draft202012Validator
 
+from benchbox.core.expected_results.row_count_references import QUERY_IDS
 from benchbox.core.results.builder import BenchmarkInfoInput, ResultBuilder
 from benchbox.core.results.bundle_json_schema import DEFAULT_OUTPUT
+from benchbox.core.results.exporter import ResultExporter
+from benchbox.core.results.models import ExecutionPhases, SetupPhase, ValidationPhase
 from benchbox.core.results.platform_info import PlatformInfoInput
 from benchbox.core.results.query_execution import QueryExecutionContractError, normalize_row_count_validation
 from benchbox.core.results.query_normalizer import normalize_query_result
 from benchbox.core.results.schema import SchemaV2ValidationError, SchemaV2Validator, build_result_payload
 from benchbox.core.validation import stream_checks as checks_module
-from benchbox.validation.bundle import ValidationResult, _validate_row_count_validation, _validate_stream_checks_section
+from benchbox.validation.bundle import (
+    ValidationResult,
+    _validate_row_count_validation,
+    _validate_stream_checks_section,
+    validate_bundles,
+)
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -181,3 +189,64 @@ def test_the_bundle_validator_accepts_the_object_and_rejects_a_malformed_one() -
     early = ValidationResult("test")
     _validate_stream_checks_section(payload, "2.6", early)
     assert early.errors
+
+
+def test_obt_stream_receipt_survives_export_and_is_required_at_admission(tmp_path) -> None:
+    reference = checks_module.reference_for("tpcds_obt", 1.0)
+    assert reference is not None
+    stream = next(iter(reference.streams.values()))
+    builder = ResultBuilder(
+        benchmark=BenchmarkInfoInput(name="tpcds_obt", scale_factor=1.0),
+        platform=PlatformInfoInput(name="DuckDB", platform_version="1.3.2", execution_mode="sql"),
+    )
+    builder.add_table_stats("tpcds_sales_returns_obt", 1_000_000)
+    validation = ValidationPhase(
+        duration_ms=5, row_count_validation="PASSED", schema_validation="PASSED", data_integrity_checks="PASSED"
+    )
+    builder.set_execution_phases(ExecutionPhases(setup=SetupPhase(validation=validation)))
+    builder.set_total_duration(30.0)
+    for query_id in QUERY_IDS["tpcds_obt"]:
+        count = stream.row_counts[query_id]
+        row = _row(
+            query_id,
+            _evidence(
+                "exact",
+                actual=count,
+                expected=count,
+                bound=f"exactly {count}",
+                seed=stream.seed,
+                streams_index=stream.streams_index,
+            ),
+        )
+        builder.add_query_result(normalize_query_result({**row, "rows_returned": count, "test_type": "power"}))
+    result = builder.build()
+    result.data_generation_hash = reference.provenance["generator"]["data_stamp"]["data_generation_identity_hash"]
+
+    path = ResultExporter(output_dir=tmp_path).export_result(result)["json"]
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    Draft202012Validator(json.loads(DEFAULT_OUTPUT.read_text(encoding="utf-8"))).validate(payload)
+    assert not (errors := validate_bundles([path])[0].errors), errors
+
+    receipt = payload["validation"]["stream_checks"]["references"][0]
+    assert receipt["data_stamp"] == payload["benchmark"]["data_generation_hash"]
+
+    def admission_errors(mutated_payload: dict) -> list[str]:
+        path.write_text(json.dumps(mutated_payload), encoding="utf-8")
+        return validate_bundles([path])[0].errors
+
+    for missing_part in ("14a", "14b", "23a", "23b", "24a", "24b"):
+        broken = copy.deepcopy(payload)
+        row = next(row for row in broken["queries"] if row["id"] == missing_part)
+        row["run_type"] = "warmup"
+        broken["queries"].append({**row, "id": missing_part[:-1], "run_type": "measurement"})
+        assert any(
+            f"covers 92 of 93 canonical queries (missing: {missing_part})" in error
+            for error in admission_errors(broken)
+        )
+
+    broken = copy.deepcopy(payload)
+    broken["validation"]["stream_checks"]["references"][0]["data_stamp"] = "0" * 64
+    assert any("data_stamp must match benchmark.data_generation_hash" in error for error in admission_errors(broken))
+
+    broken["validation"]["stream_checks"]["references"].clear()
+    assert any("requires one validation.stream_checks reference receipt" in error for error in admission_errors(broken))

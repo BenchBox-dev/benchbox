@@ -345,6 +345,35 @@ def test_no_reference_claims_match_every_path(tmp_path, monkeypatch, scale, shap
     assert "Row counts not checked" in validator.rule_outcome(data, path).labels
 
 
+def test_retained_obt_no_reference_results_keep_their_ranked_lanes() -> None:
+    validator = _validator()
+    results_data = REPO_ROOT / "results-data"
+    snapshot = json.loads((results_data / "compliance-classes.json").read_text(encoding="utf-8"))
+    scales = set()
+    for name, entry in snapshot["results"].items():
+        identity = entry["identity"]
+        if identity is None or identity["benchmark"] != "tpcds_obt":
+            continue
+        expected_lanes = tuple(lane for lane, rank in entry["rule"]["ranks"].items() if rank["rank"] is not None)
+        if not expected_lanes:
+            continue
+        path = results_data / "bundles" / name
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if data["summary"]["validation"] != "no_reference":
+            continue
+
+        scales.add(identity["scale_factor"])
+        assert validator.bundle_lanes(data, path) == expected_lanes, name
+        assert validator.bundle_rankable(data, path), name
+        assert validator.admission_reason(data, path) == "validation_not_clean", name
+
+        data["run"]["timestamp"] = "2026-12-09T00:00:00"
+        assert validator.bundle_lanes(data, path) == (), name
+        assert validator.exclusion_reason(data, path) == "validation_not_clean", name
+
+    assert scales == {0.01, 0.1, 1.0}
+
+
 def test_known_defect_is_admitted_but_not_ranked(tmp_path, monkeypatch):
     data = _bundle(CASES[0])
     path = _write(tmp_path / "public", "result.json", data, internal=True)

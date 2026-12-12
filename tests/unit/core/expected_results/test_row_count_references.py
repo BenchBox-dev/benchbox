@@ -105,6 +105,9 @@ def test_obt_counts_are_bound_to_their_own_layout_and_parameters(scale: float) -
 
     reference = references.load_row_count_reference("tpcds_obt", scale)
     stamp = reference.provenance["generator"]["data_stamp"]["data_generation_identity_hash"]
+    assert reference.data_stamp == stamp
+    assert reference.inapplicable_reason(None, reference.query_generation_hash)
+    assert reference.inapplicable_reason(stamp, "different-generator")
     validator = QueryValidator()
     registry = get_registry()
     for query_id, count in reference.streams[0].row_counts.items():
@@ -117,7 +120,11 @@ def test_obt_counts_are_bound_to_their_own_layout_and_parameters(scale: float) -
                     passed = validator.validate_query_result("tpcds_obt", query_id, count, scale_factor=scale)
                     failed = validator.validate_query_result("tpcds_obt", query_id, count + 1, scale_factor=scale)
                     assert passed.is_valid and passed.check == "exact" and passed.expected_row_count == count
-                    assert not failed.is_valid and failed.expected_row_count == count
+                    assert not failed.is_valid
+                    if failed.check == "structural":
+                        assert failed.bound and failed.actual_row_count == count + 1
+                    else:
+                        assert failed.check == "exact" and failed.expected_row_count == count
     with run_data_stamp_context("0" * 64):
         skipped = validator.validate_query_result("tpcds_obt", "14a", 0, scale_factor=scale)
     assert skipped.warning_message.startswith("reference data differs")

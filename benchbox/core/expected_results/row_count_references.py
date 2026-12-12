@@ -86,7 +86,8 @@ class RowCountReference:
     @property
     def data_stamp(self) -> str | None:
         stamp = self.provenance["generator"].get("data_stamp")
-        return stamp.get("base_constants_hash") if isinstance(stamp, dict) else None
+        key = "data_generation_identity_hash" if self.benchmark == "tpcds_obt" else "base_constants_hash"
+        return stamp.get(key) if isinstance(stamp, dict) else None
 
     @property
     def query_generation_hash(self) -> str | None:
@@ -100,10 +101,7 @@ class RowCountReference:
         return None
 
     def inapplicable_reason(self, run_data_stamp: str | None, run_query_generation_hash: str | None) -> str | None:
-        identity = self.data_stamp
-        if self.benchmark == "tpcds_obt":
-            identity = self.provenance["generator"]["data_stamp"]["data_generation_identity_hash"]
-        if run_data_stamp is not None and run_data_stamp != identity:
+        if (run_data_stamp is not None or self.benchmark == "tpcds_obt") and run_data_stamp != self.data_stamp:
             return "reference data differs: the run's data stamp is not the reference's data stamp"
         if self.benchmark in INTEGRITY_BENCHMARKS and run_query_generation_hash != self.query_generation_hash:
             return "reference data differs: the run's query generation identity is not the reference's"

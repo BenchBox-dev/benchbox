@@ -1715,6 +1715,7 @@
                   "benchmark": {
                     "enum": [
                       "tpcds",
+                      "tpcds_obt",
                       "tpch"
                     ]
                   },

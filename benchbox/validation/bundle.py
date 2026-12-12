@@ -466,7 +466,7 @@ ROW_COUNT_VALIDATION_REQUIRED_FIELDS = frozenset({"status", "expected", "actual"
 ROW_COUNT_VALIDATION_STREAM_FIELDS = frozenset({"check", "bound", "seed", "streams_index"})
 ROW_COUNT_VALIDATION_CHECKS = frozenset({"exact", "invariant", "range", "never_empty", "structural"})
 ROW_COUNT_VALIDATION_BOUND_MAX_CHARS = 120
-STREAM_CHECKS_BENCHMARKS = frozenset({"tpch", "tpcds"})
+STREAM_CHECKS_BENCHMARKS = frozenset({"tpch", "tpcds", "tpcds_obt"})
 STREAM_CHECKS_REFERENCE_FIELDS = frozenset(
     {"benchmark", "scale_factor", "file", "sha256", "data_stamp", "query_generation_hash", "sample_draws"}
 )
@@ -528,6 +528,9 @@ _SSB_CANONICAL_IDS = frozenset(
     }
 )
 _CLICKBENCH_CANONICAL_IDS = frozenset(str(i) for i in range(1, 44))
+_TPCDS_OBT_STATEMENT_IDS = (
+    _TPCDS_CANONICAL_IDS - {"8", "14", "21", "22", "23", "24", "37", "39", "54", "72", "82", "84"}
+) | frozenset(f"{number}{part}" for number in (14, 23, 24) for part in ("a", "b"))
 
 CANONICAL_LOGICAL_QUERY_IDS: dict[str, frozenset[str]] = {
     "tpch": _TPCH_CANONICAL_IDS,
@@ -685,7 +688,7 @@ def _tpchavoc_documented_skips(platform_name: Any) -> frozenset[str]:
     return frozenset()
 
 
-def _tpchavoc_variant_has_usable_timing(query: dict) -> bool:
+def _has_positive_timing(query: dict) -> bool:
     try:
         ms = float(query.get("ms"))
     except (TypeError, ValueError):
@@ -1923,7 +1926,8 @@ def _validate_query_coverage(
     if allow_partial_validation:
         return
     normalized_id = _bundle_benchmark_id(data)
-    canonical = CANONICAL_LOGICAL_QUERY_IDS.get(normalized_id) if normalized_id else None
+    obt = normalized_id == "tpcds_obt"
+    canonical = _TPCDS_OBT_STATEMENT_IDS if obt else CANONICAL_LOGICAL_QUERY_IDS.get(normalized_id or "")
     if not canonical:
         return
     queries = data.get("queries")
@@ -1933,6 +1937,13 @@ def _validate_query_coverage(
     uncounted = 0
     for q in queries:
         if not isinstance(q, dict):
+            continue
+        if obt and (
+            q.get("test_type") == "maintenance"
+            or str(q.get("run_type") or "measurement").strip().lower() != "measurement"
+            or str(q.get("status")).upper() not in _PASS_TIMING_STATUSES
+            or not _has_positive_timing(q)
+        ):
             continue
         normalized_qid = _normalize_coverage_query_id(q.get("id"))
         if normalized_qid is None:
@@ -1953,7 +1964,7 @@ def _validate_query_coverage(
             and isinstance(q.get("status"), str)
             and q["status"].upper() in {"SUCCESS", "PASS"}
             and str(q.get("run_type") or "measurement").strip().lower() == "measurement"
-            and _tpchavoc_variant_has_usable_timing(q)
+            and _has_positive_timing(q)
         }
         missing_variants = TPCHAVOC_CANONICAL_VARIANTS - documented_skips - successful
         observed = canonical - {variant.split("_v")[0] for variant in missing_variants}
@@ -2730,6 +2741,26 @@ def _validate_stream_checks_section(data: dict, version: Any, vr: ValidationResu
         vr.error("validation.stream_checks.checks counts must be positive integers")
 
 
+def _validate_obt_layout_receipt(data: dict[str, Any], vr: ValidationResult) -> None:
+    if _bundle_benchmark_id(data) != "tpcds_obt":
+        return
+    scale = _bundle_scale_factor(data)
+    if not _corpus_rule.row_count_reference_exists("tpcds_obt", scale):
+        return
+    validation = data.get("validation")
+    checks = validation.get("stream_checks") if isinstance(validation, dict) else None
+    references = checks.get("references") if isinstance(checks, dict) else None
+    if not isinstance(references, list) or len(references) != 1 or not isinstance(references[0], dict):
+        vr.error("TPC-DS OBT requires one validation.stream_checks reference receipt at a supported scale")
+        return
+    reference = references[0]
+    if reference.get("benchmark") != "tpcds_obt" or reference.get("scale_factor") != scale:
+        vr.error("TPC-DS OBT stream-check reference must match the benchmark and scale factor")
+    stamp = reference.get("data_stamp")
+    if not isinstance(stamp, str) or stamp != data["benchmark"].get("data_generation_hash"):
+        vr.error("TPC-DS OBT stream-check reference data_stamp must match benchmark.data_generation_hash")
+
+
 def _validate_row_count_validation(index: int, q: dict[str, Any], version: Any, vr: ValidationResult) -> None:
     if "row_count_validation" not in q:
         return
@@ -3459,6 +3490,8 @@ def _validate_bundle(
     _validate_required_timing_fields(data, version, vr)
     _validate_capture_and_vendor_fields(data, version, vr, manifest_present=manifest_present)
     _validate_stream_checks_section(data, version, vr)
+    if not allow_partial_validation:
+        _validate_obt_layout_receipt(data, vr)
     _warn_empty_result_rows(data, vr)
     _warn_timing_plateau(data, vr)
     _warn_small_scale_floor(data, vr)

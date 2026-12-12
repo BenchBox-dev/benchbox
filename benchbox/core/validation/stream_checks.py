@@ -316,6 +316,29 @@ def _range_bounds(
     return None
 
 
+def _query_backend_mismatch(
+    benchmark: str, statement: str, scale: float, generation: QueryGeneration, reference: RowCountReference | None
+) -> str | None:
+    native = _native_run_backend()
+    if benchmark == "tpcds_obt" and reference is not None and _run_query_backend is not None:
+        version = reference.provenance["generator"]["query_generation"].get("native_generator_version")
+        if native is None or native.version != version:
+            return "the OBT reference requires the native parameter generator used to record its counts."
+    if native is None:
+        return None
+    if unverified_native_query_generator(native.version):
+        return (
+            f"benchbox-datagen {native.version or 'of unknown version'} is not a version whose queries "
+            "the corpus replay verified against qgen and dsqgen, so the recorded row counts do not apply."
+        )
+    if benchmark == "tpcds" and native_draw_wrapped(statement, scale, generation):
+        return (
+            f"native query generation wrapped the parameter list of query {statement!r} at scale factor "
+            f"{scale:g}, so the row counts recorded from dsqgen do not apply."
+        )
+    return None
+
+
 def decide_row_count(
     benchmark_type: str,
     query_id: str | int,
@@ -366,28 +389,9 @@ def decide_row_count(
         if data_refreshed
         else None
     )
-    native_backend = _native_run_backend()
-    if native_backend is not None:
-        if unverified_native_query_generator(native_backend.version):
-            return _skip(
-                statement,
-                actual_row_count,
-                generation,
-                bound,
-                REFERENCE_DATA_DIFFERS_REASON,
-                f"benchbox-datagen {native_backend.version or 'of unknown version'} is not a version whose queries "
-                "the corpus replay verified against qgen and dsqgen, so the recorded row counts do not apply.",
-            )
-        if benchmark == "tpcds" and native_draw_wrapped(statement, scale, generation):
-            return _skip(
-                statement,
-                actual_row_count,
-                generation,
-                bound,
-                REFERENCE_DATA_DIFFERS_REASON,
-                f"native query generation wrapped the parameter list of query {statement!r} at scale factor "
-                f"{scale:g}, so the row counts recorded from dsqgen do not apply.",
-            )
+    mismatch = _query_backend_mismatch(benchmark, statement, scale, generation, reference)
+    if mismatch is not None:
+        return _skip(statement, actual_row_count, generation, bound, REFERENCE_DATA_DIFFERS_REASON, mismatch)
     if reference is not None and statement not in QUERY_IDS[benchmark]:
         return _result(
             statement,
