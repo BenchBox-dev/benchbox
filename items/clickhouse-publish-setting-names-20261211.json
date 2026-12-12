@@ -3,6 +3,7 @@
     "Published ClickHouse results carry setting names and values for harness and user tuning settings, verified by anonymization unit tests",
     "The privacy contract and its docs are updated, and the change is reviewed under the soundness review path if it touches result identity"
   ],
+  "context": "Post-rc1 only. Privacy review must prevent arbitrary server or secret values from leaving local output; only explicitly safe benchmark settings may be published. Separate PR and privacy contract checks.",
   "description": "Owner decision 2026-12-11: a separate change after v0.6.0rc1. Publication drops statement text and keeps only phase, status and mechanism (benchbox/core/results/anonymization.py ~856, 913-920), and harness entries are excluded from applied_ledger_hash (benchbox/core/tuning/applied_ledger.py), so a published result cannot show which ClickHouse settings differed. Design a publication form that keeps setting names and values while meeting the privacy contract, and decide whether harness entries belong in result identity. Not a release-v0-6-0-20261124 need.",
   "sessions": [
     {
@@ -12,6 +13,14 @@
       "op": "create",
       "op_id": "1a252951376119171ae75a9cfa6ebf27",
       "session_id": "bb4225bcb1ad4a3e98f7e1626dfd4c03"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
+      "at": "2026-12-12T14:01:59Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b688292fa9c5c701828fd300d60352f3",
+      "session_id": "8f9dca626e1c4431b921de6d2d62b246"
     }
   ]
 }

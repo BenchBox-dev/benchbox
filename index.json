@@ -32117,7 +32117,8 @@
     "clickhouse-publish-setting-names-20261211": {
       "claim": null,
       "needs": [
-        "clickhouse-record-effective-settings-20261211"
+        "clickhouse-record-effective-settings-20261211",
+        "release-v0-6-0-20261124"
       ],
       "priority": "medium",
       "status": "open",
