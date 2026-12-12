@@ -30023,6 +30023,15 @@
       "status": "done",
       "title": "Close or document the paths that reach a cloud platform outside the billable-platform guard"
     },
+    "bind-results-attestation-workflow-20261212": {
+      "claim": null,
+      "needs": [
+        "adopt-attested-review-recovery-20261212"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Bind seed review evidence to the trusted CI workflow and current PR"
+    },
     "blind-spot-command-protocol-alignment-20260724": {
       "claim": null,
       "needs": [],

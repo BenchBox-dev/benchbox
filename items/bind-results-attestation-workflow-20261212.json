@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "Trusted CI pull_request .github/workflows/ci.yml results-data for matching repository, PR, base and head is eligible. Refuse missing or ambiguous linkage, other workflow, stale or failed reruns, forks, mixed and vendor paths. Never assume an empty pull_requests list proves association.",
+    "Verify old policy remained parseable through upgrade; run policy, handoff and eligibility checks; prove current validation is checked before gate success. Update docs, record reviewed activation SHA and tests. Do not relax the merge gate or alter unrelated derived policy."
+  ],
+  "description": "Theseus #174 identified that job-name matching alone can confuse two workflows. After the reviewer pin is active, use the released trusted workflow contract for validated additions only. Do not mix policy changes into the pin promotion. If binding is automatic, prove it on the deployed version rather than inventing a field.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-12T15:54:42Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "15195fa2742e49daa1231885bea5945d",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    }
+  ]
+}
