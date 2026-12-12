@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Successful settings reach actual SQL and are hashed once. Unsupported root, rejected SET, rewrite and execution failures cannot report success or add executed entries; failures remain visible without sensitive values.",
+    "Untuned server and local do not force optimizer or thread count; explicit settings still work. Cover row/Arrow and multi-statement handling where applicable.",
+    "Focused tests and comment policy pass; clean preflight or cloud receipt, hosted review and CI on final head, merged into develop with evidence."
+  ],
+  "description": "#4999 records execution before rewrite and ignores session SET failures. In clickhouse/workload.py, statement_settings.py and tuning.py use existing ledger outcomes, not a second recording path. Remove forced enable_optimize_predicate_expression; no changes to cache, correctness, stream caps or budgets. No live cloud or bypass of host admission. Gate: fail explicit requests that cannot be honored on the selected query/session; unrelated query IDs do not invalidate a subset run.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
+      "at": "2026-12-12T14:03:32Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "143edbd860d3feedac8155583ce9eee0",
+      "session_id": "9c36365d9fa546f2a91bfb66030fe451"
+    }
+  ]
+}
