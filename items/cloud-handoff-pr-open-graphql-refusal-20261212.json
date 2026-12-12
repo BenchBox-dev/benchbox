@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "A unit test reproduces the refusal with a gh stub whose GraphQL calls fail, for a branch that already has a PR, and passes after the fix",
+    "pr-open on an existing PR with GraphQL unavailable updates the PR and reports the local review as unavailable, with exit 0",
+    "pr-arm still refuses without a hosted review success on the head (existing tests pass unchanged)",
+    "make pr-preflight passes and the PR merges after hosted review"
+  ],
+  "description": "In Claude cloud sessions gh GraphQL is unavailable. On 2026-12-11 make cloud-handoff for #4999 at 75c8aa0d1e passed preflight, then pr-open refused (exit 2) because the local review could not read review edit state; the handoff reported failure. Later handoffs for #4999 and #5001 on the same path succeeded with 'pr-open still opened the PR on the update path'. The behaviour is inconsistent and cost one extra handoff.\n\nFix: make the review-history check use the REST API, or treat 'GraphQL unavailable' as 'local review unavailable' on both the open and the update path so the hosted review decides. Do not weaken the hosted review gate.\n\nGuardrails: the hosted benchbox-review stays the merge gate; no change to pr-arm; no agent attribution; tests are pure unit tests.",
+  "links": [
+    "scripts/cloud_handoff.py",
+    "make/pr-landing.mk"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
+      "at": "2026-12-12T00:53:41Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "09f7adb10a263b594a358f3d011860fb",
+      "session_id": "9c36365d9fa546f2a91bfb66030fe451"
+    }
+  ]
+}
