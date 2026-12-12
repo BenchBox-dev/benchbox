@@ -6,6 +6,7 @@
     "Live proof, owned here: #4924 (or the next real add-only data PR) merges with a 'metadata reviewed · data attested by results-data, not read' verdict, no stand-in and no slicing; PR number, head SHA and verdict URL recorded here for the items that rely on this proof. #4924 is restaged with `producer: manual` before it serves as the proof.",
     "docs/internal/review-v2.md, docs/agent/maintainer-bundles.md and the seed docs describe the policy."
   ],
+  "closing_note": "#4971 merge 40050c05bd41c4800ee2c3ada1dbbd0c13eb69d3 (vendor stays full review; sf* scale globs; guard refuses vendor segment; D8/D9 accepted, resolved).\nci proof: #4992 (f174687a37) went stale, closed; re-run as #5013, head 431c448d84a8e4147ae72c593f42b74eeee07da6, verdict https://github.com/BenchBox-dev/benchbox/actions/runs/48902185233 (metadata reviewed · data attested by results-data, not read), merge 2e308d2371a966ee7044b64af0391d989adea912.\nmanual proof: #5017 (restage of #4924, closed), head 9329388c971ba649bc64b8993e8bc1a66782d785, verdict https://github.com/BenchBox-dev/benchbox/actions/runs/48918111218, merge 369ea1bb46b93b3b565f5d1856c7bfe5dd4d9f7a. Verdict read 'SHIP · no open findings', not the metadata text: review ran before results-data finished, so full review; no stand-in.",
   "context": "Owner decisions 2026-12-10/11: corpus stays in core; add-only data PRs get metadata-only review for every producer, attested by results-data; provenance is a verified producer label (ci proven by seed-corpus run on develop, else manual); vendor results keep full review (D8 accepted); unread globs require sf* scale dir. Delivered via #4971, #5013, #5017; details in the closing note.",
   "description": "## Current decisions (supersede any conflicting text below)\nLabel design: a new `producer` field (`ci` proven, else `manual`); `result_source` and every rule that tests `internal` are unchanged; seed staging stamps `producer: ci`; `benchbox run`, maintainer staging and `benchbox submit` stamp `producer: manual`; bundles without `producer` read as `not_recorded`. This item owns the read-model and site-inputs field and its contract docs; explorer-result-origin-label-20261210 owns only the site display. This item owns the single live proof of the policy; #4924 (TPC-DI SF5, waiting for this policy) is the preferred first proof PR.\n\nImplement the owner's 2026-12-10 data review policy in core: (a) widen .github/review.yml evidence.validated_additions to all add-only bundle, .plans.json, .tuning.json and manifest files under results-data/bundles/<benchmark>/<platform>/<scale>/ for every benchmark, attested by results-data; (b) move results-data/corpus-inventory.json and publication/ledger-seed.json to evidence.derived_paths attested by results-data (keep results-data/compliance-classes.json as a reviewed path, it is the outcome snapshot); (c) turn scripts/seed_addition_guard.py into a provenance-label verifier: bundles with result_source 'ci' must match a seed-corpus.yml run on develop (schedule or dispatch, any attempt) or results-data fails; seed-corpus.yml stamps 'ci'; benchbox run without --result-source records 'maintainer'; the label is carried into the inventory and the Explorer read model; (d) verify-seed-intake.yml remains only to prove 'ci' claims and gates nothing else; drop the scheduled-only and first-attempt conditions.",
   "sessions": [
@@ -140,6 +141,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "8be595e352d048bd98a7a2ce05fcb3a8",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-12T02:42:14Z",
+      "client": "omp-coding-agent",
+      "generation": "58b6a21bbf4a4083a72136f3022498a8",
+      "op": "finish",
+      "op_id": "16e25c9eeca741c7bd240549be186a86",
       "session_id": "1fe9413577f94f89a488f1453341b3cf"
     }
   ]
