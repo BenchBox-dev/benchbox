@@ -6,6 +6,17 @@
     "Original and modified audit agree at SF3 and SF5 on the approved reference for any substitution changing semantics. An appropriate known-bad warehouse/control also fails both versions for the intended reason; record SQL hashes, modifications and results. Unexplained disagreement stops the member."
   ],
   "context": "Full pre-compaction instructions and history: show_item(tpcdi-21-platform-postgresql-20261120, field=description or context, rev=fa498a06907a21fe9734a4ef69781bb05ab81da5). 2026-12-12 owner choice: abort-single-pr for DataFusion and ClickHouse Local only; PostgreSQL deferred. See tpcdi-platform-config-overrides-20261211 for settings, evidence and exceptions. No batch 2 before a new request.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-12T13:29:54Z",
+      "session": "c80b0542c84343bc9364bdae7392a791",
+      "source": "Owner choice dialogs 2026-12-12: pg_path=defer and cleanup=merged.",
+      "text": "Defer PostgreSQL without indexes. Keep the item open and unadmitted until the owner resumes it; keep the checkout."
+    }
+  ],
   "description": "## Problem\nAfter the rework only DuckDB can run TPC-DI. PostgreSQL ran the old TPC-DI.\n\n## Qualification contract\nRead the full original spec and decision history at the pinned tracker link, tpcdi-plan-databricks-base-20261121 and tpcdi-correction-plan-20261120. Later owner choices below supersede conflicting earlier steps. Retain all provenance and review guardrails.\n\nUse the shared TPC-DI profile, golden renders, adapter ingestion, writer and independent visibility sessions. Time staging reads, XML (client Python if no reader), and ETL; exclude staging transfer only. Record ingestion, XML, history and flag strategies, translation and audit modifications. Use canonical SQL through translate_sql_query, split_sql_statements, named fork rewrites via apply_rewrite, registered schema rules and golden corpus. No per-platform SQL, text patches, modified source data, appendix edits or unapproved configuration. Keep committed rows visible during updates (4.3.5.8).\n\nRun Appendices A/B/C with minor substitutions first. List each modification, statement, reason, proof and hashes in the PR. Fixture-prove syntax equivalence; stop for owner approval if what a test checks changes. Preserve SF3/SF5 equivalence and negative controls. Compare all tables including duplicates against DuckDB on identical input. Unexplained discrepancies block admission. Keep nonqualified engines refused. Run platform-manifest-check, compat-inventory-check, preflight, review and required CI. Add changelog. No bypass, force-push, stand-in review or live cloud spend. Heavy work via make heavy-run. No publication, seed enablement or release. Beta at three independently qualified SQL engines; site deferred to tpcdi-site-release-pin-contract-20261121.\nOwner deferred this platform. Do not resume without owner direction. Only use leader-controlled mocker via make heavy-run. Experimental head 7903e7db17 is not admitted: no indexes, autocommit recorded for writer and visibility sessions. No default PostgreSQL config changes. SF3 load ~7 min, warehouse matched DuckDB but full audit exceeded 1 h; 23 branches exceeded 120 s. DISTINCT driver never triggered, so the proof is invalid. See sqlglot-fork-distinct-driver-guard-scoped-20261212. Require evidence of actual rewrite application and full audit before admission. Do not add indexes without owner approval.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/blob/fa498a06907a21fe9734a4ef69781bb05ab81da5/items/tpcdi-21-platform-postgresql-20261120.json",
@@ -170,6 +181,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "57272115e52346b9a5f3c48b395870c9",
+      "session_id": "c80b0542c84343bc9364bdae7392a791"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "at": "2026-12-12T13:29:54Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "be18f721b096446d92886765c843efb4",
       "session_id": "c80b0542c84343bc9364bdae7392a791"
     }
   ]
