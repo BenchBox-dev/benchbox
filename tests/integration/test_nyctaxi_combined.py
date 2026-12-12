@@ -3,15 +3,14 @@
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
 import tempfile
-import urllib.request
+from contextlib import contextmanager
 from pathlib import Path
-from unittest.mock import patch
 
 import duckdb
 import pytest
 
 from benchbox.core.nyctaxi.benchmark import NYCTaxiBenchmark
-from benchbox.core.nyctaxi.downloader import GreenTaxiDataDownloader, HVFHVDataDownloader
+from benchbox.core.nyctaxi.downloader import GreenTaxiDataDownloader, HVFHVDataDownloader, _TripDataDownloader
 from benchbox.core.nyctaxi.queries import CROSS_TYPE_QUERIES, GREEN_QUERIES, HVFHV_QUERIES
 from benchbox.core.nyctaxi.schema import TaxiType, get_create_tables_sql
 
@@ -21,12 +20,14 @@ pytestmark = [
 ]
 
 
-@pytest.fixture(autouse=True)
-def no_network_downloads(monkeypatch):
-    def _raise(*args, **kwargs):
-        raise OSError("Network calls blocked in integration tests - using synthetic data")
+@contextmanager
+def tlc_unreachable():
+    def _unreachable(self, url):
+        raise OSError(f"TLC source unreachable in integration tests: {url}")
 
-    monkeypatch.setattr(urllib.request, "urlopen", _raise)
+    with pytest.MonkeyPatch.context() as patcher:
+        patcher.setattr(_TripDataDownloader, "_fetch_month_frame", _unreachable)
+        yield
 
 
 @pytest.fixture(scope="module")
@@ -34,12 +35,12 @@ def multi_type_db():
     with tempfile.TemporaryDirectory() as tmpdir:
         conn = duckdb.connect(":memory:")
 
-        with patch.object(urllib.request, "urlopen", side_effect=OSError("no network")):
+        with tlc_unreachable():
             benchmark = NYCTaxiBenchmark(
                 scale_factor=0.01,
                 output_dir=tmpdir,
                 year=2019,
-                months=[1, 2],
+                allow_synthetic_fallback=True,
                 seed=42,
                 taxi_types=[TaxiType.YELLOW, TaxiType.GREEN, TaxiType.HVFHV],
             )
@@ -310,12 +311,12 @@ class TestCrossTypeQueries:
 @pytest.mark.nyctaxi
 class TestBenchmarkMultiTypeIntegration:
     def test_benchmark_default_is_yellow_only(self, tmp_path):
-        with patch.object(urllib.request, "urlopen", side_effect=OSError("no network")):
+        with tlc_unreachable():
             bm = NYCTaxiBenchmark(
                 scale_factor=0.01,
                 output_dir=tmp_path,
                 year=2019,
-                months=[1],
+                allow_synthetic_fallback=True,
                 taxi_types=None,
             )
             bm.generate_data()
@@ -327,12 +328,12 @@ class TestBenchmarkMultiTypeIntegration:
         assert "hvfhv_trips" not in table_names
 
     def test_benchmark_multi_type_generates_all_files(self, tmp_path):
-        with patch.object(urllib.request, "urlopen", side_effect=OSError("no network")):
+        with tlc_unreachable():
             bm = NYCTaxiBenchmark(
                 scale_factor=0.01,
                 output_dir=tmp_path,
                 year=2019,
-                months=[2],
+                allow_synthetic_fallback=True,
                 seed=42,
                 taxi_types=[TaxiType.YELLOW, TaxiType.GREEN, TaxiType.HVFHV],
             )
@@ -343,12 +344,12 @@ class TestBenchmarkMultiTypeIntegration:
         assert (tmp_path / "hvfhv_trips.csv").exists()
 
     def test_benchmark_multi_type_query_manager_has_all_queries(self, tmp_path):
-        with patch.object(urllib.request, "urlopen", side_effect=OSError("no network")):
+        with tlc_unreachable():
             bm = NYCTaxiBenchmark(
                 scale_factor=0.01,
                 output_dir=tmp_path,
                 year=2019,
-                months=[2],
+                allow_synthetic_fallback=True,
                 taxi_types=[TaxiType.YELLOW, TaxiType.GREEN, TaxiType.HVFHV],
             )
 
@@ -359,12 +360,12 @@ class TestBenchmarkMultiTypeIntegration:
         assert count == expected
 
     def test_yellow_only_benchmark_unchanged(self, tmp_path):
-        with patch.object(urllib.request, "urlopen", side_effect=OSError("no network")):
+        with tlc_unreachable():
             bm = NYCTaxiBenchmark(
                 scale_factor=0.01,
                 output_dir=tmp_path,
                 year=2019,
-                months=[1],
+                allow_synthetic_fallback=True,
             )
             bm.generate_data()
 

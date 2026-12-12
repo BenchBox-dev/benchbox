@@ -1,0 +1,156 @@
+import csv
+import os
+
+import benchbox_datagen
+import pandas as pd
+import pytest
+
+from benchbox.core.flightdata.benchmark import FlightDataBenchmark
+from benchbox.core.flightdata.downloader import BtsSourceUnavailable, FlightDataDownloader
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, load_manifest
+
+pytestmark = [
+    pytest.mark.unit,
+    pytest.mark.medium,
+]
+
+
+def _row_count(path):
+    with open(path, newline="", encoding="utf-8") as handle:
+        return sum(1 for _ in csv.reader(handle)) - 1
+
+
+@pytest.fixture
+def bts_unreachable(monkeypatch):
+    def _unreachable(self, url):
+        raise OSError("connection reset")
+
+    monkeypatch.setattr(FlightDataDownloader, "_fetch_bts_zip", _unreachable)
+
+
+def test_below_sf_point_one_generates_with_the_library(tmp_path):
+    benchmark = FlightDataBenchmark(scale_factor=0.01, output_dir=tmp_path, seed=11)
+
+    paths = benchmark.generate_data()
+
+    expected = benchbox_datagen.row_counts("flightdata", 0.01)
+    assert sorted(path.name for path in paths) == ["airlines.csv", "airports.csv", "flights.csv"]
+    for table, rows in expected.items():
+        assert _row_count(tmp_path / f"{table}.csv") == rows
+    manifest = load_manifest(tmp_path / MANIFEST_FILENAME)
+    assert manifest["generator_backend"] == "benchbox-datagen"
+    assert manifest["native_seed"] == 11
+    assert manifest["source_provenance"]["generator_version"] == benchbox_datagen.__version__
+    assert benchmark.manifest_matches_datagen_identity(manifest)
+    assert benchmark.datagen_binding.name == "benchbox-datagen"
+
+
+def test_library_window_matches_the_benchmark_month_window(tmp_path):
+    benchmark = FlightDataBenchmark(scale_factor=0.05, output_dir=tmp_path)
+
+    benchmark.generate_data()
+
+    flights = pd.read_csv(tmp_path / "flights.csv", usecols=["year", "month"]).drop_duplicates()
+    assert sorted(zip(flights["year"], flights["month"])) == sorted(benchmark.downloader.months)
+    assert load_manifest(tmp_path / MANIFEST_FILENAME)["source_provenance"]["synthetic_months"] == [
+        f"{year}-{month:02d}" for year, month in benchmark.downloader.months
+    ]
+
+
+def test_matching_synthetic_data_is_reused_and_regenerated_on_request(tmp_path):
+    FlightDataBenchmark(scale_factor=0.01, output_dir=tmp_path).generate_data()
+    flights = tmp_path / "flights.csv"
+    stamp = os.stat(flights).st_mtime_ns
+
+    FlightDataBenchmark(scale_factor=0.01, output_dir=tmp_path).generate_data()
+    assert os.stat(flights).st_mtime_ns == stamp
+
+    FlightDataBenchmark(scale_factor=0.01, output_dir=tmp_path, force_regenerate=True).generate_data()
+    assert os.stat(flights).st_mtime_ns != stamp
+
+
+def test_cache_from_another_seed_is_regenerated(tmp_path):
+    FlightDataBenchmark(scale_factor=0.01, output_dir=tmp_path, seed=1).generate_data()
+    before = (tmp_path / "flights.csv").read_bytes()
+
+    FlightDataBenchmark(scale_factor=0.01, output_dir=tmp_path, seed=2).generate_data()
+
+    assert (tmp_path / "flights.csv").read_bytes() != before
+    assert load_manifest(tmp_path / MANIFEST_FILENAME)["native_seed"] == 2
+
+
+def test_download_failure_errors_at_real_scales_without_opt_in(tmp_path, bts_unreachable):
+    benchmark = FlightDataBenchmark(scale_factor=0.1, output_dir=tmp_path)
+
+    with pytest.raises(BtsSourceUnavailable, match="real data is required.*allow_synthetic_fallback"):
+        benchmark.generate_data()
+
+    assert not (tmp_path / "flights.csv").exists()
+    assert not (tmp_path / MANIFEST_FILENAME).exists()
+
+
+def test_opt_in_routes_a_failed_download_to_the_library_and_never_mixes_months(tmp_path, bts_unreachable):
+    benchmark = FlightDataBenchmark(scale_factor=0.1, output_dir=tmp_path, allow_synthetic_fallback=True)
+
+    benchmark.generate_data()
+
+    provenance = load_manifest(tmp_path / MANIFEST_FILENAME)["source_provenance"]
+    assert provenance["source"] == "synthetic"
+    assert provenance["months_downloaded"] == 0
+    assert provenance["months_synthetic"] == benchmark.downloader.num_months == 4
+    assert benchmark.get_download_stats()["total_flights"] == benchbox_datagen.row_counts("flightdata", 0.1)["flights"]
+    assert benchmark.datagen_binding.name == "benchbox-datagen"
+
+
+def test_fallback_output_is_not_reused_so_a_reachable_source_is_retried(tmp_path, bts_unreachable):
+    FlightDataBenchmark(scale_factor=0.1, output_dir=tmp_path, allow_synthetic_fallback=True).generate_data()
+    flights = tmp_path / "flights.csv"
+    stamp = os.stat(flights).st_mtime_ns
+
+    FlightDataBenchmark(scale_factor=0.1, output_dir=tmp_path, allow_synthetic_fallback=True).generate_data()
+
+    assert os.stat(flights).st_mtime_ns != stamp
+
+
+def test_fallback_is_refused_above_the_verified_scale_so_the_download_error_surfaces(tmp_path, bts_unreachable):
+    benchmark = FlightDataBenchmark(scale_factor=2.0, output_dir=tmp_path, allow_synthetic_fallback=True)
+
+    with pytest.raises(BtsSourceUnavailable):
+        benchmark.generate_data()
+
+    assert not (tmp_path / "flights.csv").exists()
+
+
+def test_cache_identity_includes_the_seed(tmp_path):
+    FlightDataBenchmark(scale_factor=0.01, output_dir=tmp_path, seed=1).generate_data()
+    manifest = load_manifest(tmp_path / MANIFEST_FILENAME)
+
+    assert FlightDataBenchmark(scale_factor=0.01, output_dir=tmp_path, seed=1).manifest_matches_datagen_identity(
+        manifest
+    )
+    assert not FlightDataBenchmark(scale_factor=0.01, output_dir=tmp_path, seed=2).manifest_matches_datagen_identity(
+        manifest
+    )
+
+
+def test_compression_below_sf_point_one_fails_with_a_remedy_that_works(tmp_path):
+    from benchbox.utils.datagen_backend import DatagenBackendError
+
+    benchmark = FlightDataBenchmark(scale_factor=0.01, output_dir=tmp_path, compress_data=True)
+
+    with pytest.raises(DatagenBackendError, match="remove the compression setting") as caught:
+        benchmark.generate_data()
+
+    assert "legacy" not in str(caught.value)
+
+
+def test_fallback_data_covers_exactly_the_months_the_queries_filter_on(tmp_path, bts_unreachable):
+    benchmark = FlightDataBenchmark(scale_factor=0.1, output_dir=tmp_path, allow_synthetic_fallback=True)
+
+    benchmark.generate_data()
+
+    flights = pd.read_csv(tmp_path / "flights.csv", usecols=["flight_date"])
+    dates = pd.to_datetime(flights["flight_date"])
+    assert dates.min().date().isoformat() >= benchmark._query_start_date
+    assert dates.max().date().isoformat() < benchmark._query_end_date
+    assert sorted({(d.year, d.month) for d in dates}) == sorted(benchmark.downloader.months)

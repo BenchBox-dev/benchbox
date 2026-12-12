@@ -5,9 +5,11 @@
 import tempfile
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
 from benchbox.core.nyctaxi.benchmark import NYCTaxiBenchmark
+from benchbox.core.nyctaxi.downloader import _TripDataDownloader
 from benchbox.core.nyctaxi.schema import NYC_TAXI_SCHEMA, TaxiType
 
 pytestmark = [
@@ -55,7 +57,9 @@ class TestBenchmarkInitialization:
 class TestGenerateData:
     @pytest.fixture(scope="class")
     def nyc_benchmark_with_data(self):
-        with tempfile.TemporaryDirectory() as tmpdir:
+        frame = pd.DataFrame({"VendorID": [1, 2], "PULocationID": [132, 138], "DOLocationID": [161, 230]})
+        with tempfile.TemporaryDirectory() as tmpdir, pytest.MonkeyPatch.context() as patcher:
+            patcher.setattr(_TripDataDownloader, "_fetch_month_frame", lambda self, url: (frame, "sha"))
             benchmark = NYCTaxiBenchmark(
                 scale_factor=0.01,
                 output_dir=tmpdir,

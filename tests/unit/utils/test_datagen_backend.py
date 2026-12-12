@@ -60,6 +60,7 @@ def test_tpc_default_backend_is_native_on_wheel_platforms_and_ignores_installed_
         "tpch_skew": "native",
         "h2odb": "native",
         "vector_search": "native",
+        "flightdata": "native",
         **dict.fromkeys(NATIVE_SYNTHETIC_BENCHMARKS, "native"),
         **dict.fromkeys(DERIVED_TPC_BENCHMARKS, "native"),
     }
@@ -226,7 +227,7 @@ def test_explicit_native_fails_loudly_for_unsupported_benchmark() -> None:
     with pytest.raises(
         DatagenBackendError, match="does not support --datagen-backend native.*--datagen-backend legacy"
     ):
-        resolve_datagen_backend("nyctaxi", requested="native", scale_factor=1.0)
+        resolve_datagen_backend("joinorder", requested="native", scale_factor=1.0)
 
 
 def test_explicit_native_accepts_tpcds_subscales_down_to_the_floor() -> None:
@@ -546,7 +547,7 @@ def test_cli_run_rejects_unsupported_native_backend() -> None:
         [
             "run",
             "--benchmark",
-            "nyctaxi",
+            "joinorder",
             "--scale",
             "0.01",
             "--phases",
@@ -619,3 +620,23 @@ def test_derived_tpc_consumers_share_the_tpc_specs() -> None:
                 resolve_datagen_backend(benchmark, requested="legacy", scale_factor=1.0)
         else:
             assert resolve_datagen_backend(benchmark, requested="legacy", scale_factor=1.0).backend == "legacy"
+
+
+@pytest.mark.parametrize(("scale", "expected"), [(0.01, "native"), (0.09, "native"), (0.1, "legacy"), (1.0, "legacy")])
+def test_flightdata_defaults_to_native_only_where_the_corpus_is_synthetic(scale: float, expected: str) -> None:
+    backend = get_default_datagen_backend(
+        "flightdata", scale_factor=scale, platform_system="Linux", platform_machine="x86_64", platform_libc=("", "")
+    )
+    assert backend == expected
+
+
+def test_nyctaxi_never_defaults_to_native_because_its_source_is_the_tlc_download() -> None:
+    assert get_default_datagen_backend("nyctaxi", scale_factor=0.01) == "legacy"
+    assert resolve_datagen_backend("nyctaxi", requested=None, scale_factor=0.01).backend == "legacy"
+
+
+def test_explicit_native_is_refused_where_nyctaxi_and_flightdata_download_real_data() -> None:
+    with pytest.raises(DatagenBackendError, match="downloads real data"):
+        resolve_datagen_backend("nyctaxi", requested="native", scale_factor=0.01)
+    with pytest.raises(DatagenBackendError, match="downloads real data"):
+        resolve_datagen_backend("flightdata", requested="native", scale_factor=1.0)

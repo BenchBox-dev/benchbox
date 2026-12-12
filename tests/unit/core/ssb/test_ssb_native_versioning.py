@@ -33,6 +33,8 @@ def test_native_ssb_has_its_own_generator_version_and_legacy_keeps_version_one()
         "joinorder_synthetic": 2,
         "amplab": 2,
         "tsbs_devops": 2,
+        "nyctaxi": 2,
+        "flightdata": 2,
     }
     assert get_benchmark_datagen_version("ssb") == 1
     assert get_benchmark_datagen_version("ssb", "legacy") == 1

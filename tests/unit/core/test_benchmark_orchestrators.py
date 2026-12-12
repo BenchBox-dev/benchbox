@@ -612,16 +612,6 @@ class TestNYCTaxiDownloader:
         second = d._generate_taxi_zones()
         assert first == second
 
-    def test_generate_synthetic_month(self, tmp_path: Path):
-        from benchbox.core.nyctaxi.downloader import NYCTaxiDataDownloader
-
-        d = NYCTaxiDataDownloader(scale_factor=0.01, output_dir=tmp_path, months=[1])
-        out = tmp_path / "synthetic.csv"
-        with open(out, "w", newline="", encoding="utf-8") as f:
-            writer = csv.writer(f)
-            count = d._generate_synthetic_month(writer, start_trip_id=0)
-        assert count > 0
-
     def test_get_download_stats(self, tmp_path: Path):
         from benchbox.core.nyctaxi.downloader import NYCTaxiDataDownloader
 
@@ -630,15 +620,13 @@ class TestNYCTaxiDownloader:
         assert stats["sample_rate"] == 0.1
         assert stats["seed"] == 42
 
-    def test_download_uses_synthetic_fallback(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    def test_download_writes_trips_from_the_tlc_months(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+        import pandas as pd
+
         from benchbox.core.nyctaxi.downloader import NYCTaxiDataDownloader
 
         d = NYCTaxiDataDownloader(scale_factor=0.01, output_dir=tmp_path, months=[1])
-
-        def fake_process(url, writer, start_id):
-            return d._generate_synthetic_month(writer, start_id)
-
-        monkeypatch.setattr(d, "_process_parquet_file", fake_process)
+        monkeypatch.setattr(d, "_fetch_month_frame", lambda url: (pd.DataFrame({"VendorID": [1, 2]}), "sha"))
         result = d.download()
         assert "taxi_zones" in result
         assert "trips" in result

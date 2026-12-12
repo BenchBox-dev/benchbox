@@ -822,6 +822,23 @@ every supported platform:
     value to whole seconds: BenchBox drops sub-second digits and any UTC offset
     before passing it, as the legacy generator's formatted timestamps do, and
     the library's day-hour load factor follows the wall-clock hour.
+  - **NYC Taxi and FlightData synthetic evidence (2026-12-11).** NYC Taxi
+    downloads real TLC months and FlightData downloads real BTS months at SF
+    0.1 and above; a failed download is an error unless `allow_synthetic_fallback`
+    is set, which generates the whole dataset with `benchbox-datagen` and
+    records the synthetic source and generator version in the manifest.
+    FlightData below SF 0.1 always generates with the library. The 0.4.1
+    wheel (sha256 `e4b42b5a…c5fe` manylinux x86_64, `f97685f2…29d6` macOS
+    arm64, both matching `uv.lock`) on GitHub-hosted `ubuntu-latest`, 4 CPUs,
+    N=3 (runs 48792756132, 48795744011): NYC Taxi SF 1 3.5 s / 3.2 s at most
+    136 MiB and SF 10 33.4 s / 31.2 s at most 155 MiB, all within the generic
+    rows; FlightData SF 1 25.5 s / 11.9 s at most 174 MiB, within the owner
+    rows of 45 s / 768 MiB and 60 s / 768 MiB. FlightData SF 10 took 203.5 s
+    / 94.5 s against the generic 50 s / 60 s rows, so the library fallback is
+    limited to SF 1 and below. The legacy Python generator on the same runner
+    took 333.9 s to 338.6 s at SF 1 (peak 129 MiB), so native is 13 times
+    faster. The macOS arm64 cells were not run because the host never
+    reached a 5-minute load below 3.0.
   - **Partial table selection (library 0.4.1).** A request for some of a
     benchmark's tables (SSB, H2ODB, Vector Search, CoffeeShop, AMPLab) is
     generated on `native` through the library's `tables` selector: only the

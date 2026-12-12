@@ -60,7 +60,12 @@ GROUPS: dict[str, list[tuple[str, str, dict | None]]] = {
         (f"{name}", benchmark, {TABLES_KEY: tables}) for name, (benchmark, tables) in TABLE_SUBSETS.items()
     ],
 }
-TABLE_BY_GROUP = {"tpch_skew": SKEW_BUDGETS}
+FLIGHTDATA_BUDGETS = {
+    **SYNTHETIC_BUDGETS,
+    (1.0, "tbl"): (45.0, 768),
+    (1.0, "parquet"): (60.0, 768),
+}
+TABLE_BY_GROUP = {"tpch_skew": SKEW_BUDGETS, "flightdata": FLIGHTDATA_BUDGETS}
 
 CHILD = """
 import json, resource, sys, time

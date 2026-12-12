@@ -47,6 +47,8 @@ DELIMITED_EXTENSIONS: dict[str, str] = {
     "joinorder_synthetic": ".csv",
     "amplab": ".tbl",
     "tsbs_devops": ".csv",
+    "nyctaxi": ".csv",
+    "flightdata": ".csv",
 }
 
 OBT_TABLE = "tpcds_sales_returns_obt"
@@ -386,6 +388,7 @@ def generate_native_benchmark_tables(
         compression=resolve_compression_metadata(generator),
         extra_metadata={
             "row_counts_source": "measured",
+            **dict(getattr(generator, "extra_manifest_metadata", None) or {}),
             **({"native_table_selection": selected} if selected is not None else {}),
             **({"native_options": dict(options)} if options else {}),
             **({"native_seed": seed} if seed is not None else {}),
