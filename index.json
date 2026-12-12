@@ -65222,6 +65222,13 @@
       "status": "blocked",
       "title": "TPC-DI plan based on shannon-barrow/databricks-tpc-di: full text (notes; not a work item)"
     },
+    "tpcdi-platform-config-overrides-20261211": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Remove or justify TPC-DI-only platform config overrides"
+    },
     "tpcdi-platform-forecast-gate-20261208": {
       "claim": null,
       "needs": [
