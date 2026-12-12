@@ -6,6 +6,7 @@
     "The 2026-12-08 failure (run 48106162273, job 147618375029) is recorded on this item with its observed log lines, and no workflow or code path re-adds Java or a DIGen fallback for the seed cell.",
     "Negative check: other seed cells and the TPC-DS/TPC-H cells are unchanged in the PR diff."
   ],
+  "closing_note": "#4869 removed only the TPC-DI Java step; run-gate test passed. Failure 48106162273/147618375029: DIGen did not produce Batch1, Batch2, Batch3, digen_report.txt. Native 0.4.0 https://github.com/BenchBox-dev/BenchBox/actions/runs/48507159263/job/149015863883 dispatched on develop succeeded. Manual internal db3b513d in #5017 (369ea1bb46) supersedes #4924: 258/258 audits per hosted SHIP, results-data 150453654743 passed and local --require-manifest PASS no errors, warnings or overrides. Full review 48918111218; policy proof #5013 metadata-only 48902185233. No stand-in.",
   "context": "Owner manual_submission 12/10: internal manifest, replaced by reviewed metadata-only policy on develop. No exemption, bypass or Java. #4869, run 48507159263 job 149015863883 success; #4924 closed, replacement #5017. Prior owner decisions and logs at a29cd92dd5d187aea7033727376fc21d8970243b\n\nReconciled with governing policy closure: #5013 proves metadata-only; #5017 took full review because results-data had not finished yet. These are distinct receipts.",
   "description": "## Problem\nThe seed-corpus workflow still installs Temurin Java 8 for the tpcdi cell (step \"Set up Java 8 for DIGen\" in .github/workflows/seed-corpus.yml on develop). #4690 (merged 2026-12-09T14:08:38Z as 418f5e88de) made native generation the TPC-DI default, so the step is dead weight and contradicts the owner's rule that default paths and CI never need Java. The last tpcdi/duckdb/sf5 seed run (Seed Corpus run 48106162273, job 147618375029, 2026-12-08) failed after DIGen produced no output: the log shows Java 8.0.514 installed, then \"DIGen did not produce Batch1, Batch2, Batch3, digen_report.txt\" and exit code 1; DIGen itself reported success, so the generator failed silently.\n\n## Outcome\nThe seed workflow runs TPC-DI through benchbox-datagen with no Java step, and the tpcdi/duckdb/sf5 seed cell has a passing native run whose bundle carries native provenance.\n\n\nVerify historical failure and no-Java fix, not a new seed submission. Publish verified eligible local results add-only to develop with producer manifests, anonymization, companion files, validation and metadata review. No mirror (#5004), no cloud runs/spend, no historical deletion or synthetic substitution for real inputs. Preserve generator provenance, not generator-only cohorts (ADR 4). Check deployed Explorer/export.",
   "links": [
@@ -103,6 +104,15 @@
       "generation": "d3be7fca2ced4d1e919718d0fb86b135",
       "op": "take",
       "op_id": "67a04c245ee14ef7b8f673d570bf7431",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-12T13:52:20Z",
+      "client": "omp-coding-agent",
+      "generation": "d3be7fca2ced4d1e919718d0fb86b135",
+      "op": "finish",
+      "op_id": "ae451b65dfaf4ec0874225b794c0e91e",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
