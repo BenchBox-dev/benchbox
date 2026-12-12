@@ -58614,10 +58614,15 @@
       "title": "Decide how an owner-submitted seed bundle proves its provenance to the seed-addition guard"
     },
     "seed-plan-companions-refused-by-intake-verifier-20261212": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-13T13:45:07Z",
+        "generation": "d6c83abbf0b940a7b4d719a4e8587989",
+        "renewals": 0,
+        "worker": "SeedPlanCompanions"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Seed plans companions refused by the intake verifier"
     },
     "seed-review-rerun-on-results-data-success-20261210": {
