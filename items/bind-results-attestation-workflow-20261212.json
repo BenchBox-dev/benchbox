@@ -5,6 +5,17 @@
   ],
   "blocked_reason": "Owner action before activation: prove immutable tested merge enforcement. Live develop ruleset 15611785 has no queue and no strict checks. No head status alone is proof.",
   "context": "Activation now requires machine-readable receipt plus tested merge binding. A workflow path or step name alone is insufficient. No activation while rule enforcement is absent.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-12T20:14:21Z",
+      "session": "1fe9413577f94f89a488f1453341b3cf",
+      "source": "Owner choice dialog 2026-12-12",
+      "text": "Keep ordinary PRs unchanged. Implement and test exact comparison receipt, allow scoped verdict only with positive evidence of immutable enforcement. Disabled otherwise. No repository-wide queue rollout; stop for owner action before activation."
+    }
+  ],
   "description": "Theseus #174 identified that job-name matching alone can confuse two workflows. After the reviewer pin is active, use the released trusted workflow contract for validated additions only. Do not mix policy changes into the pin promotion. If binding is automatic, prove it on the deployed version rather than inventing a field.",
   "sessions": [
     {
@@ -29,6 +40,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "1a56cf340bd243a2a27ac4de5b242a2c",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-12T20:14:21Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "c6f5050ec19c47938c7a0f4a45bfe85d",
       "session_id": "1fe9413577f94f89a488f1453341b3cf"
     }
   ]
