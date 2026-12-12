@@ -12,6 +12,9 @@ import statistics
 import subprocess
 import sys
 import tempfile
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -381,6 +384,30 @@ def _parse_peak_rss_mib(stderr_text: str) -> float | None:
     return None
 
 
+@contextmanager
+def _defer_spawn_interrupts() -> Iterator[None]:
+    pending: list[int] = []
+    previous = {}
+
+    def defer(signum: int, frame: Any) -> None:
+        pending.append(signum)
+
+    try:
+        if threading.current_thread() is threading.main_thread():
+            signals = [signal.SIGINT]
+            if hasattr(signal, "SIGTERM"):
+                signals.append(signal.SIGTERM)
+            for sig in signals:
+                if signal.getsignal(sig) != signal.SIG_IGN:
+                    previous[sig] = signal.signal(sig, defer)
+        yield
+    finally:
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
+        if pending:
+            signal.raise_signal(pending[0])
+
+
 def run_step(
     mode: str,
     bench: str,
@@ -415,17 +442,20 @@ def run_step(
     else:
         cmd = worker_cmd
     t0 = mono_time()
-    with subprocess.Popen(
-        cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True
-    ) as proc:
-        try:
-            stdout, stderr = proc.communicate(timeout=timeout_s)
-        except BaseException as exc:
+    proc = None
+    try:
+        with _defer_spawn_interrupts():
+            proc = subprocess.Popen(
+                cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True
+            )
+        stdout, stderr = proc.communicate(timeout=timeout_s)
+    except BaseException as exc:
+        if proc is not None:
             kill_process_group(proc)
             proc.communicate()
-            if not isinstance(exc, subprocess.TimeoutExpired):
-                raise
-            return {"status": "capped_timeout", "timeout_s": timeout_s, "wall_s": round(elapsed_seconds(t0), 2)}
+        if not isinstance(exc, subprocess.TimeoutExpired):
+            raise
+        return {"status": "capped_timeout", "timeout_s": timeout_s, "wall_s": round(elapsed_seconds(t0), 2)}
     dt = elapsed_seconds(t0)
     payload: dict[str, Any] = {
         "status": "ok" if proc.returncode == 0 else "error",
