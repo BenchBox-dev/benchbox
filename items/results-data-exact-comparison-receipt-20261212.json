@@ -32,6 +32,14 @@
       "session": "1fe9413577f94f89a488f1453341b3cf",
       "source": "Owner: claude isbout of usage. proceed locally",
       "text": "Cloud usage exhausted per owner. Earlier 20:23 UTC receipt session also exited 3; local delivery only, no overlapping publisher."
+    },
+    {
+      "actor": "SeedReceiptProducer",
+      "id": 4,
+      "kind": "question",
+      "recorded_at": "2026-12-12T21:57:27Z",
+      "session": "88a36d8af8ad47aa81fe5ba6ce52aa83",
+      "text": "Which source contract should govern: coordinate a dedicated base-owned single-job producer and corresponding Theseus path/run lookup using observed GitHub metadata (recommended), or preserve the current Theseus candidate unchanged and hold producer publication? No activation or weakening of provenance in either case."
     }
   ],
   "description": "Theseus #174 exposed that a named green check cannot prove omitted files or bind a later merge. Coordinate the contract with joeharris76/theseus retry-attested-oversize-review-20261212; build on trusted base guard and intake proof. Roll out evidence before enabling scoped recovery. No credentials or candidate code in trusted step.",
@@ -116,6 +124,14 @@
       "generation": "5e2c4a44f4264c388a194cb715923965",
       "op": "take",
       "op_id": "6f31bb990ac3403e8982c959cb0378f8",
+      "session_id": "88a36d8af8ad47aa81fe5ba6ce52aa83"
+    },
+    {
+      "actor": "SeedReceiptProducer",
+      "at": "2026-12-12T21:57:27Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "5f7568784164421e843a9a28269e7739",
       "session_id": "88a36d8af8ad47aa81fe5ba6ce52aa83"
     }
   ]
