@@ -50105,6 +50105,13 @@
       "status": "done",
       "title": "Owner: require oracle-gate (App-pinned) alongside oracle-review"
     },
+    "owner-primary-clone-tractable-1-4-0-update-20261212": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Owner: update the BenchBox primary clone so sessions load tractable 1.4.0"
+    },
     "owner-primary-clone-untracked-lefthook-20261204": {
       "claim": null,
       "needs": [],

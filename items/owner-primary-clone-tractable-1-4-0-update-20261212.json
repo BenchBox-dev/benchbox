@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "make agent-write-preflight in a fresh worktree reports no primary-clone drift warning",
+    "A newly started tractable-mcp server for BenchBox reports version 1.4.0"
+  ],
+  "description": "make agent-write-preflight warned on 2026-12-11 that /Users/joe/Developer/BenchBox is behind origin/develop on paths agent sessions load (_project/scripts/pyproject.toml, uv.lock, vendor wheels): the primary clone runs tractable 1.3.3 while develop pins 1.4.0. Agents may not update it without an explicit owner instruction.\n\nOwner steps: git -C /Users/joe/Developer/BenchBox pull --ff-only origin develop; uv sync --project /Users/joe/Developer/BenchBox/_project/scripts --locked; make skill-sync; restart sessions. Procedure: primary-clone-update.md in the agent docs.\n\nGuardrails: an agent runs these only with an explicit owner instruction in the current turn; no reset, stash or force.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
+      "at": "2026-12-12T00:53:49Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "b0510aed14fa1b9024f3480d49e21ac1",
+      "session_id": "9c36365d9fa546f2a91bfb66030fe451"
+    }
+  ]
+}
