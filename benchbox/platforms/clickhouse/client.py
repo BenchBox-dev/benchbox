@@ -233,9 +233,10 @@ class ClickHouseLocalClient:
             raise RuntimeError(f"ClickHouse local query failed: {e}") from e
 
     def _query_arrow_stream(self, query: str, params: dict | None = None):
+        options = {"params": params} if params else {}
         if self._is_persistent:
-            return self._conn.query(query, "ArrowStream", params=params)
-        return self._conn.query(query, format="ArrowStream", params=params)
+            return self._conn.query(query, "ArrowStream", **options)
+        return self._conn.query(query, format="ArrowStream", **options)
 
     @staticmethod
     def _arrow_table(result):
