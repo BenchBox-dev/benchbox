@@ -36616,9 +36616,9 @@
     },
     "datagen-bb-nyctaxi-flightdata-native": {
       "claim": {
-        "expires_at": "2026-12-13T04:23:38Z",
-        "generation": "ea97045eec624bd29a8576c9c09e7dbd",
-        "renewals": 0,
+        "expires_at": "2026-12-13T04:23:55Z",
+        "generation": "0a814b2d513043caa586fdfe045e59c8",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d"
       },
       "needs": [
