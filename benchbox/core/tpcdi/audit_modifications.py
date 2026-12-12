@@ -55,13 +55,6 @@ AUDIT_MODIFICATIONS: Mapping[str, AuditModification] = {
             arguments=lambda: {"columns": {"Batch": "INT"}},
         ),
         AuditModification(
-            id="distinct_batches_from_derived_table",
-            rewrite="distinct_driver_to_derived_table",
-            description="Select the distinct BatchIDs before evaluating a test's correlated subqueries, where the "
-            "platform evaluates them for every driver row before DISTINCT",
-            arguments=lambda: {"columns": ["BatchID"]},
-        ),
-        AuditModification(
             id="aggregate_correlated_scalar_subqueries",
             rewrite="aggregate_correlated_scalar_subqueries",
             description="Wrap correlated scalar subqueries in an aggregate where the platform requires one",
