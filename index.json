@@ -36725,9 +36725,9 @@
     },
     "datafusion-neutral-string-defaults-review-20261212": {
       "claim": {
-        "expires_at": "2026-12-13T17:34:12Z",
-        "generation": "02afd372b1d54af788409ed54b163142",
-        "renewals": 0,
+        "expires_at": "2026-12-13T17:34:30Z",
+        "generation": "2ac07103f6da4710a1edfe2e9127275f",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97"
       },
       "needs": [],
