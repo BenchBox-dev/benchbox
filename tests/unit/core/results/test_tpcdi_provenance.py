@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 
-from benchbox.core.results.corpus_rule import tpcdi_evidence_problems
+from benchbox.core.results.corpus_rule import load_data, tpcdi_evidence_problems
 from benchbox.core.tpcdi.platform_profile import profile_for
 from tests.fixtures.tpcdi_result import complete_payload
 
@@ -113,11 +113,32 @@ def test_audit_requires_the_platforms_own_rewrites_in_order() -> None:
     payload = _payload(name="DataFusion", platform="datafusion", strategies=profile.strategy_labels())
     audit = payload["benchmark"]["tpcdi"]["audit"]
     audit["approved_modifications"] = list(profile.appendix_modifications)
+    audit["executed_sql_sha256"] = load_data()["tpcdi_audit"]["executed_sql_sha256_by_platform"]["datafusion"]
     assert not tpcdi_evidence_problems(payload)
     audit["approved_modifications"].reverse()
     assert any("approved sequence" in problem for problem in tpcdi_evidence_problems(payload))
     audit["approved_modifications"] = ["lowercase_identifiers"]
     assert any("approved registry" in problem for problem in tpcdi_evidence_problems(payload))
+
+
+@pytest.mark.parametrize(("platform", "name"), [("datafusion", "DataFusion"), ("clickhouse-local", "ClickHouse Local")])
+def test_platform_audit_receipt_must_match_its_pinned_statements(platform: str, name: str) -> None:
+    profile = profile_for(platform)
+    assert profile is not None
+    payload = _payload(name=name, platform=platform, strategies=profile.strategy_labels())
+    audit = payload["benchmark"]["tpcdi"]["audit"]
+    pins = load_data()["tpcdi_audit"]["executed_sql_sha256_by_platform"]
+    audit["approved_modifications"] = list(profile.appendix_modifications)
+    audit["executed_sql_sha256"] = pins[platform]
+    assert not tpcdi_evidence_problems(payload)
+
+    problem = "The executed audit SQL receipt is missing or does not match the shipped TPC-DI profile."
+    audit["executed_sql_sha256"] = pins["duckdb"]
+    assert problem in tpcdi_evidence_problems(payload)
+    del audit["executed_sql_sha256"]
+    assert problem in tpcdi_evidence_problems(payload)
+    payload["version"] = payload["result_schema_version"] = "2.12"
+    assert problem in tpcdi_evidence_problems(payload)
 
 
 def test_a_result_claiming_another_platforms_strategies_is_rejected() -> None:

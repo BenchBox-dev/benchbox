@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -107,6 +108,7 @@ class AuditOutcome:
     appendix_sha256: str
     pre_steps: tuple[dict[str, Any], ...]
     latest_batch: int
+    executed_sql_sha256: str
     modifications: tuple[str, ...] = ()
 
     @property
@@ -126,6 +128,7 @@ class AuditOutcome:
             "status": self.status,
             "latest_batch": self.latest_batch,
             "appendix_sha256": self.appendix_sha256,
+            "executed_sql_sha256": self.executed_sql_sha256,
             "pre_steps": list(self.pre_steps),
             "answer_key_corrections": list(self.corrections),
             "dvalues_not_stored": list(self.dvalues_not_stored),
@@ -266,8 +269,11 @@ def run_audit(
     corrections, not_stored = load_audit_table(connection, staging_dir, runtime)
     appendix = load_appendix_sql("audit", profile=runtime.profile)
     rows: Sequence[tuple] = []
+    digest = hashlib.sha256()
     for statement in appendix.statements():
         rows = runtime.hooks.execute(connection, statement).fetchall()
+        digest.update(statement.encode("utf-8"))
+        digest.update(b"\0")
     specs = audit_test_specs()
     later = {
         (data_set, attribute)
@@ -295,5 +301,6 @@ def run_audit(
             for step in appendix.pre_steps
         ),
         latest_batch=latest_batch,
+        executed_sql_sha256=digest.hexdigest(),
         modifications=appendix.modifications,
     )

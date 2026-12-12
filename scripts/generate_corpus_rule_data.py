@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 from dataclasses import asdict
@@ -100,6 +101,12 @@ def build_data() -> dict[str, Any]:
                 key: list(profile.appendix_modifications)
                 for key, profile in tpcdi_profiles().items()
                 if profile.admitted
+            },
+            "executed_sql_sha256_by_platform": {
+                platform: hashlib.sha256(
+                    b"".join(sql.encode("utf-8") + b"\0" for sql in load_appendix_sql("audit", platform).statements())
+                ).hexdigest()
+                for platform in admitted_platforms()
             },
             "roles_by_mode": {"sql": TPCDI_AUDIT_ROLE_SUT, "dataframe": TPCDI_AUDIT_ROLE_EXPORT},
             "sql_sha256": audit_appendix.stored_sha256,

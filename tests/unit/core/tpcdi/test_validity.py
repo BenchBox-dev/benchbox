@@ -54,7 +54,7 @@ def visibility_for(records: tuple[PhaseRecord, ...], *, v2_at: float | None = No
 
 
 def audit_outcome(*results: AuditResult) -> AuditOutcome:
-    return AuditOutcome(tuple(results), (), (), "0" * 64, (), 3)
+    return AuditOutcome(tuple(results), (), (), "0" * 64, (), 3, "1" * 64)
 
 
 OK_TEST = AuditResult("DimTrade row count", 1, "OK", "", True)

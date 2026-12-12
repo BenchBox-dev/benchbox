@@ -311,6 +311,7 @@ def reconstruct_benchmark_results(
         test_execution_type=benchmark_section.get("mode", "standard"),
         validation_status=validation_status,
         validation_details=_extract_validation_details(execution_section, data.get("validation")),
+        _tpcdi_source_schema_version=str(result_schema_version_value(data)) if tpcdi_source_facts is not None else None,
         execution_context=execution_context,
         execution_metadata=execution_metadata,
         execution_environment=execution_environment,

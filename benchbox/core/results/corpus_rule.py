@@ -526,7 +526,11 @@ def consistent_tpcdi_mode(*declarations: Any) -> str | None:
 
 
 def _tpcdi_audit_receipt_problems(
-    data: Mapping[str, Any], audit: Mapping[str, Any], inventory: Mapping[str, Any]
+    data: Mapping[str, Any],
+    audit: Mapping[str, Any],
+    inventory: Mapping[str, Any],
+    platform: str,
+    version: Any,
 ) -> list[str]:
     problems: list[str] = []
     roles = _mapping(inventory.get("roles_by_mode"))
@@ -542,6 +546,13 @@ def _tpcdi_audit_receipt_problems(
         or any(type(_mapping(step).get("occurrences")) is not int for step in substitutions)
     ):
         problems.append("The audit substitutions do not match the shipped TPC-DI audit SQL pre-steps.")
+    if platform != "duckdb" or _SCHEMA_POLICY.supports_tpcdi_executed_audit(version):
+        digests = _mapping(inventory.get("executed_sql_sha256_by_platform"))
+        expected_digest = next((digest for key, digest in digests.items() if _platform_key(key) == platform), None)
+        if not isinstance(expected_digest, str):
+            problems.append("The platform's executed audit SQL digest is missing from the rule data.")
+        elif audit.get("executed_sql_sha256") != expected_digest:
+            problems.append("The executed audit SQL receipt is missing or does not match the shipped TPC-DI profile.")
     return problems
 
 
@@ -1077,11 +1088,11 @@ def tpcdi_evidence_problems(data: Mapping[str, Any], rule_data: Mapping[str, Any
     if not isinstance(block, Mapping):
         problems.append(TPCDI_RESULT_BLOCK_MISSING)
         return tuple(problems)
-    if not _SCHEMA_POLICY.supports_tpcdi_block(_SCHEMA_POLICY.result_schema_version_value(data)):
+    version = _SCHEMA_POLICY.result_schema_version_value(data)
+    if not _SCHEMA_POLICY.supports_tpcdi_block(version):
         problems.append("The benchmark.tpcdi block requires result schema version 2.10 or later.")
-    source_problem = _SCHEMA_POLICY.tpcdi_version_problem(benchmark, _SCHEMA_POLICY.result_schema_version_value(data))
-    if source_problem:
-        problems.append(source_problem)
+    if version_problem := _SCHEMA_POLICY.tpcdi_version_problem(benchmark, version):
+        problems.append(version_problem)
     rule = rule_data if rule_data is not None else load_data()
     platform = _mapping(data.get("platform")).get("name")
     problems.extend(_tpcdi_provenance_problems(block, rule, platform))
@@ -1091,7 +1102,7 @@ def tpcdi_evidence_problems(data: Mapping[str, Any], rule_data: Mapping[str, Any
     problems.extend(audit_problems)
     audit_platform = _platform_key(_mapping(block.get("etl")).get("platform") or platform)
     problems.extend(_tpcdi_approved_modification_problems(audit, inventory, audit_platform))
-    problems.extend(_tpcdi_audit_receipt_problems(data, audit, inventory))
+    problems.extend(_tpcdi_audit_receipt_problems(data, audit, inventory, audit_platform, version))
     problems.extend(_tpcdi_update_problems(block))
     visibility = _mapping(block.get("visibility"))
     problems.extend(_tpcdi_visibility_problems(visibility))

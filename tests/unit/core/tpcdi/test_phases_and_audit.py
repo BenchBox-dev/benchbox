@@ -1,14 +1,17 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import threading
 from datetime import datetime
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
 from benchbox.core.publishing.admission import publish_admission
 from benchbox.core.results.bundle_json_schema import build_result_bundle_schema
+from benchbox.core.results.corpus_rule import load_data
 from benchbox.core.results.loader import ResultLoadError, load_result_file
 from benchbox.core.results.schema import SchemaV2ValidationError, SchemaV2Validator, build_result_payload
 from benchbox.core.results.tpcdi_audit import legacy_tpcdi_note
@@ -18,8 +21,10 @@ from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
 from benchbox.core.tpcdi.etl import staging
 from benchbox.core.tpcdi.etl.render import default_profile
 from benchbox.core.tpcdi.etl.staging import ThirdPartyExtensionRequired
+from benchbox.core.tpcdi.hooks import TPCDIHooks, TPCDIRuntime
 from benchbox.core.tpcdi.phases import POWER_WITHOUT_INITIALIZATION_MESSAGE, PhaseOrderError, PhaseRecord
 from benchbox.core.tpcdi.platform_power import execute_tpcdi_power_test, timed_row
+from benchbox.core.tpcdi.platform_profile import profile_for
 from benchbox.core.tpcdi.reference_counts import REFERENCE_SOURCES
 from benchbox.core.tpcdi.result_block import build_tpcdi_evidence
 from benchbox.core.tpcdi.schema import TPCDISchemaManager
@@ -87,6 +92,7 @@ def outcome_with(results: tuple[AuditResult, ...]) -> AuditOutcome:
         corrections=(),
         dvalues_not_stored=(),
         appendix_sha256="0" * 64,
+        executed_sql_sha256="1" * 64,
         pre_steps=(),
         latest_batch=1,
     )
@@ -260,6 +266,23 @@ def test_a_late_visibility_gap_makes_a_clean_audit_failed():
     passing = AuditResult("DimTrade row count", 1, "OK", "", True)
     assert combined_status(outcome_with((passing,)), validity_with()) == "PASSED"
     assert combined_status(outcome_with((passing,)), validity_with("a gap was late")) == "FAILED"
+
+
+@pytest.mark.parametrize("platform", ["datafusion", "clickhouse-local"])
+def test_audit_receipt_hashes_the_statements_sent_to_the_execution_hook(platform, tmp_path, monkeypatch):
+    profile = profile_for(platform)
+    assert profile is not None
+    hooks = Mock(spec=TPCDIHooks)
+    hooks.execute.return_value.fetchall.return_value = []
+    monkeypatch.setattr(audit, "load_audit_table", lambda *_: ([], []))
+    monkeypatch.setattr(audit, "execute_sql", lambda *_: hooks.execute.return_value)
+    outcome = audit.run_audit(object(), tmp_path, latest_batch=3, runtime=TPCDIRuntime(profile, hooks))
+
+    statements = [call.args[1].encode("utf-8") for call in hooks.execute.call_args_list]
+    digest = hashlib.sha256(b"\0".join([*statements, b""])).hexdigest()
+    pins = load_data()["tpcdi_audit"]
+    assert outcome.executed_sql_sha256 == digest == pins["executed_sql_sha256_by_platform"][platform]
+    assert outcome.appendix_sha256 == pins["sql_sha256"] != digest
 
 
 def test_loading_the_audit_table_applies_and_lists_each_answer_key_correction(tmp_path, monkeypatch):
@@ -465,7 +488,7 @@ def test_the_power_test_completes_with_the_audit_and_the_measured_interval(measu
     assert [update["batch_id"] for update in block["validity"]["incremental_updates"]] == [2, 3]
 
 
-def test_tpcdi_evidence_and_metric_round_trip_in_schema_2_10(measured_benchmark, tmp_path):
+def test_tpcdi_evidence_and_metric_round_trip(measured_benchmark, tmp_path):
     import jsonschema
 
     benchmark = measured_benchmark
@@ -481,7 +504,7 @@ def test_tpcdi_evidence_and_metric_round_trip_in_schema_2_10(measured_benchmark,
     payload = build_result_payload(
         benchmark.create_enhanced_benchmark_result("DuckDB", rows, test_execution_type="power")
     )
-    assert payload["result_schema_version"] == "2.12"
+    assert payload["result_schema_version"] == "2.13"
     assert [row["id"] for row in payload["queries"]] == list(row_ids)
     block = payload["benchmark"]["tpcdi"]
     assert set(block) == {
@@ -507,6 +530,7 @@ def test_tpcdi_evidence_and_metric_round_trip_in_schema_2_10(measured_benchmark,
         {"test": "DimTrade row count", "batch": 1, "result": "OK", "description": "", "evaluable": True}
     ]
     assert block["audit"]["dvalues_not_stored"] == []
+    assert block["audit"]["executed_sql_sha256"] == outcome.executed_sql_sha256
     assert payload["summary"]["tpc_metrics"]["tpc_di_rps"] == 2501
     schema = build_result_bundle_schema()
     jsonschema.validate(payload, schema)

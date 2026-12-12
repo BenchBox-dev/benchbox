@@ -37,8 +37,15 @@ nothing machine-readable to validate against.
    `removed_legacy` in the Explorer build contract. This decision does not reverse that removal.
 5. The `$id` is `https://benchbox.dev/schemas/result-bundle-2.schema.json`. The major version in
    the URL is the compatibility unit. The document carries the current result schema version in a
-   top-level `result_schema_version` key (currently 2.12); `properties.result_schema_version.enum`
+   top-level `result_schema_version` key (currently 2.13); `properties.result_schema_version.enum`
    lists every accepted 2.x version, so one schema validates every bundle the runtime accepts.
+   In 2.13, `benchmark.tpcdi.audit.executed_sql_sha256` records the SHA-256 of the appendix
+   statements submitted to the execution hook, in order, as UTF-8 with a NUL byte after each.
+   `sql_sha256` still identifies the stored, untranslated appendix. Corpus validation compares the
+   executed receipt against the checked-in digest for the platform profile. DuckDB bundles older
+   than 2.13 can still qualify without an executed receipt; DataFusion and ClickHouse local cannot.
+   Re-exporting a TPC-DI bundle preserves its recorded schema version rather than manufacturing
+   evidence the original run did not capture.
 6. Delivery: site-inputs bundle schema 6 is schema 5 plus the top-level member
    `result-bundle.schema.json`; the site publishes it at `/schemas/result-bundle-2.schema.json`.
    Verification checks the member is byte-equal to a fresh generation.

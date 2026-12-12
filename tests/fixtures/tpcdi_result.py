@@ -260,6 +260,7 @@ def build_complete_payload(
         corrections=(),
         dvalues_not_stored=(),
         appendix_sha256=stored_sha256("audit"),
+        executed_sql_sha256=corpus_rule.load_data()["tpcdi_audit"]["executed_sql_sha256_by_platform"]["duckdb"],
         pre_steps=_audit_pre_steps(),
         latest_batch=FINAL_BATCH,
     )

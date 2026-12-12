@@ -119,6 +119,7 @@ def build_tpcdi_evidence(
         "audit": {
             "engine": TPCDI_AUDIT_ROLE_SUT,
             "sql_sha256": outcome.appendix_sha256,
+            "executed_sql_sha256": outcome.executed_sql_sha256,
             "substitutions": list(outcome.pre_steps),
             "approved_modifications": list(outcome.modifications),
             "status": OK_RESULT if tests_ok == len(outcome.results) and tests_ok else outcome.status,

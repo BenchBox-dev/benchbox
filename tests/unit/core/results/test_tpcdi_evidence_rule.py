@@ -22,7 +22,8 @@ from benchbox.core.results.anonymization import AnonymizationConfig, Anonymizati
 from benchbox.core.results.bundle_json_schema import build_result_bundle_schema
 from benchbox.core.results.database import ResultDatabase
 from benchbox.core.results.loader import ResultLoadError, load_result_file
-from benchbox.core.results.result_outcome import facts_from_json, facts_to_json
+from benchbox.core.results.result_outcome import facts_for_result, facts_from_json, facts_to_json
+from benchbox.core.results.schema import SchemaV2Validator, build_result_payload
 from benchbox.core.results.tpcdi_audit import tpcdi_bundle_view
 from benchbox.validation.bundle import validate_bundles
 from tests.fixtures.tpcdi_result import (
@@ -1093,9 +1094,14 @@ def test_2_10_accepts_digen_but_not_the_native_source(tmp_path: Path, monkeypatc
     historical["result_schema_version"] = historical["version"] = "2.10"
     historical["benchmark"].pop("data_generator_backend", None)
     historical["benchmark"]["tpcdi"]["etl"].pop("platform", None)
+    del _block(historical)["audit"]["executed_sql_sha256"]
     assert validator.is_valid(historical)
     reloaded, _ = load_result_file(_write(tmp_path, historical))
     assert reloaded.validation_status == "passed"
+    assert facts_for_result(reloaded).tpcdi_problems == ()
+    reexported = build_result_payload(reloaded)
+    assert reexported["result_schema_version"] == "2.10"
+    SchemaV2Validator().validate(reexported)
 
     native = complete_payload(native=True)
     assert validator.is_valid(native)

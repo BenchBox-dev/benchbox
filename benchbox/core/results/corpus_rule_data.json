@@ -337,6 +337,11 @@
       ],
       "duckdb": []
     },
+    "executed_sql_sha256_by_platform": {
+      "clickhouse-local": "401a8e8b9e449b76a11f7d924e4a07504fa3acbaefad15a3b981191c3e906996",
+      "datafusion": "cdf789ec4052acf28dac2f502484ad0bc5161aaccbf95b95249087583d91b287",
+      "duckdb": "ae2fcfb14885cb5328f3d4d45398f109aa17dce07b64f0da3e2cc81140f68d32"
+    },
     "roles_by_mode": {
       "dataframe": "duckdb-export",
       "sql": "sut"
