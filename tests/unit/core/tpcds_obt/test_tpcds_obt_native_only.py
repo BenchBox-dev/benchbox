@@ -74,10 +74,6 @@ class TestConditionsThatUsedToResolveToLegacy:
         with pytest.raises(DatagenBackendError, match="Remove the compression setting"):
             TPCDSOBTBenchmark(scale_factor=0.01, output_dir=tmp_path, compress_data=True, compression_type="zstd")
 
-    def test_compression_is_refused_when_the_run_resolves_its_backend(self) -> None:
-        with pytest.raises(DatagenBackendError, match="Remove the compression setting"):
-            resolve_datagen_backend("tpcds_obt", scale_factor=1.0, compression=True)
-
     def test_data_organization_fails_with_an_actionable_error(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

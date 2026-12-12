@@ -30,7 +30,6 @@ class NativeBackendSpec:
     required_module: str | None = None
     required_package: str | None = None
     min_scale_factor: float | None = None
-    ignores_compression: bool = False
     wheel_platforms: frozenset[tuple[str, str]] = frozenset()
 
 
@@ -142,7 +141,7 @@ _TPCDS_SPEC = NativeBackendSpec(
     wheel_platforms=NATIVE_WHEEL_PLATFORMS,
 )
 
-_TPCDI_SPEC = replace(_TPCH_SPEC, benchmark="tpcdi", ignores_compression=True)
+_TPCDI_SPEC = replace(_TPCH_SPEC, benchmark="tpcdi")
 
 NATIVE_BACKEND_SPECS: Mapping[str, NativeBackendSpec] = MappingProxyType(
     {
@@ -188,7 +187,6 @@ def get_default_datagen_backend(
     *,
     scale_factor: float | None = None,
     data_organization: bool = False,
-    compression: bool = False,
     native_options_supported: bool = True,
     platform_system: str | None = None,
     platform_machine: str | None = None,
@@ -202,7 +200,6 @@ def get_default_datagen_backend(
     spec = NATIVE_BACKEND_SPECS.get(key)
     if (
         spec is None
-        or (compression and not spec.ignores_compression)
         or not native_options_supported
         or (data_organization and key in _NATIVE_ORGANIZATION_UNSUPPORTED_BENCHMARKS)
     ):
@@ -237,7 +234,6 @@ def require_native_only_backend(
     requested: str | None = None,
     scale_factor: float | None = None,
     data_organization: bool = False,
-    compression: bool = False,
     platform_system: str | None = None,
     platform_machine: str | None = None,
     platform_libc: tuple[str, str] | None = None,
@@ -254,11 +250,6 @@ def require_native_only_backend(
         raise DatagenBackendError(
             f"Benchmark '{key}' does not support data organization (sorting, partitioning, clustering): "
             "benchbox-datagen writes the table in generation order. Remove the data organization settings."
-        )
-    if compression:
-        raise DatagenBackendError(
-            f"Benchmark '{key}' does not support delimited compression: benchbox-datagen writes the table "
-            "uncompressed. Remove the compression setting."
         )
     if scale_factor is not None and spec.min_scale_factor is not None and float(scale_factor) < spec.min_scale_factor:
         raise DatagenBackendError(
@@ -440,7 +431,6 @@ def resolve_datagen_backend(
     *,
     scale_factor: float | None = None,
     data_organization: bool = False,
-    compression: bool = False,
     benchmark_options: Mapping[str, Any] | None = None,
     platform_system: str | None = None,
     platform_machine: str | None = None,
@@ -454,7 +444,6 @@ def resolve_datagen_backend(
             benchmark_key,
             scale_factor=scale_factor,
             data_organization=data_organization,
-            compression=compression,
             native_options_supported=native_benchmark_options_supported(benchmark_key, benchmark_options),
             platform_system=platform_system,
             platform_machine=platform_machine,
@@ -470,7 +459,6 @@ def resolve_datagen_backend(
             requested=requested,
             scale_factor=scale_factor,
             data_organization=data_organization,
-            compression=compression,
             platform_system=platform_system,
             platform_machine=platform_machine,
             extra_checker=extra_checker,
@@ -506,11 +494,6 @@ def resolve_datagen_backend(
         extra_checker=extra_checker,
         version_resolver=version_resolver,
     )
-    if compression and not spec.ignores_compression:
-        raise DatagenBackendError(
-            "--datagen-backend native does not support delimited compression; "
-            "remove the compression setting or pass --datagen-backend legacy."
-        )
     return DatagenBackendSelection(
         benchmark=benchmark_key,
         backend="native",

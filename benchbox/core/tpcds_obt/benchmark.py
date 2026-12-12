@@ -23,6 +23,7 @@ from benchbox.utils.datagen_backend import (
     LAST_RELEASE_WITH_SOURCE_BUILD,
     NATIVE_BACKEND_NAME,
     BoundDatagenBackend,
+    DatagenBackendError,
     require_native_only_backend,
     resolve_backend_output_dir,
     resolve_bound_backend,
@@ -115,11 +116,15 @@ class TPCDSOBTBenchmark(BaseBenchmark):
         self.manifest: Path | None = None
         self._effective_output_format: str | None = None
 
+        if kwargs.get("compress_data"):
+            raise DatagenBackendError(
+                "Benchmark 'tpcds_obt' does not support delimited compression: it writes a single OBT output "
+                "without TPC-DS source files. Remove the compression setting."
+            )
         require_native_only_backend(
             "tpcds_obt",
             scale_factor=scale_factor,
             data_organization=data_organization_in_effect(self),
-            compression=bool(kwargs.get("compress_data")),
         )
         bind_default_datagen_backend(self, "tpcds_obt")
         self._resolve_default_output_dir()

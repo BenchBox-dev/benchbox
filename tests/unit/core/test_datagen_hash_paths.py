@@ -729,7 +729,7 @@ def test_conversion_preserves_tpcds_obt_variant_identity(tmp_path: Path) -> None
                 "dimension_mode": mode,
                 "channels": channels,
                 "generator_backend": "benchbox-datagen",
-                "generator_backend_version": "0.4.1",
+                "generator_backend_version": "0.4.2",
             },
         )
         result = ConversionResult(

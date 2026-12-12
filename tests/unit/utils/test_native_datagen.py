@@ -43,7 +43,9 @@ def _fake_library(
             calls.append({"benchmark": benchmark, "format": format, "compression": compression, "threads": threads})
         stats = []
         for table, count in rows.items():
-            path = Path(output_dir) / f"{table}.{format}"
+            codec = compression["codec"] if isinstance(compression, dict) else compression
+            suffix = {"gzip": ".gz", "zstd": ".zst"}.get(codec, "") if format != "parquet" else ""
+            path = Path(output_dir) / f"{table}.{format}{suffix}"
             if format == "parquet":
                 schema = pa.schema(
                     [pa.field("key", pa.int64())], metadata={b"benchbox.parquet_writer": b"benchbox-datagen-0"}
@@ -172,29 +174,70 @@ def test_native_binding_replaces_legacy_data_at_an_unverified_scale_and_then_reu
     assert len(calls) == 1
 
 
-@pytest.mark.parametrize("generator_class", [TPCHDataGenerator, TPCDSDataGenerator])
-def test_explicit_native_compression_fails_before_creating_data(generator_class, tmp_path: Path) -> None:
-    output = tmp_path / "data"
-    generator = generator_class(scale_factor=0.01, output_dir=output, compress_data=True, compression_type="gzip")
-    generator.datagen_binding = BoundDatagenBackend("native", "0.3.0")
+@pytest.mark.parametrize(
+    ("generator_class", "rows", "names"),
+    [
+        (TPCHDataGenerator, TPCH_ROWS, {"nation": "nation.tbl.zst", "region": "region.tbl.zst"}),
+        (TPCDSDataGenerator, TPCDS_ROWS, {"item": ["item.dat.zst"], "store": ["store.dat.zst"]}),
+    ],
+)
+def test_native_compression_keeps_codec_and_level_in_the_request_names_and_manifest(
+    generator_class, rows, names, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    calls: list[dict[str, object]] = []
+    _fake_library(monkeypatch, rows, calls)
+    generator = generator_class(
+        scale_factor=1.0, output_dir=tmp_path, compress_data=True, compression_type="zstd", compression_level=7
+    )
+    generator.datagen_binding = BoundDatagenBackend("native", "0.1.0")
 
-    with pytest.raises(DatagenBackendError, match="uncompressed delimited files"):
-        generator.generate()
+    tables = generator.generate()
 
-    assert not list(output.glob("*"))
+    assert [call["compression"] for call in calls] == [{"codec": "zstd", "level": 7}]
+    assert {
+        table: [Path(p).name for p in paths] if isinstance(paths, list) else Path(paths).name
+        for table, paths in tables.items()
+    } == names
+    manifest = json.loads((tmp_path / "_datagen_manifest.json").read_text(encoding="utf-8"))
+    assert manifest["compression"] == {"enabled": True, "type": "zstd", "level": 7}
+    assert manifest["generator_backend"] == "benchbox-datagen"
 
 
-def test_binding_native_refuses_compression_before_cache_reuse(tmp_path):
+def test_native_compression_uses_the_codec_default_level_and_removes_other_codec_files(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    calls: list[dict[str, object]] = []
+    _fake_library(monkeypatch, TPCH_ROWS, calls)
+    for stale in ("nation.tbl", "nation.tbl.gz", "region.tbl.gz", "keep.tbl.gz"):
+        (tmp_path / stale).write_text("stale")
+    generator = TPCHDataGenerator(
+        scale_factor=0.01, output_dir=tmp_path, compress_data=True, compression_type="zstd", force_regenerate=True
+    )
+    generator.datagen_binding = BoundDatagenBackend("native", "0.1.0")
+
+    generator.generate()
+
+    assert [call["compression"] for call in calls] == [{"codec": "zstd", "level": 3}]
+    assert sorted(path.name for path in tmp_path.iterdir()) == [
+        "_datagen_manifest.json",
+        "keep.tbl.gz",
+        "nation.tbl.zst",
+        "region.tbl.zst",
+    ]
+
+
+def test_native_compression_is_skipped_for_data_organization(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    calls: list[dict[str, object]] = []
+    _fake_library(monkeypatch, TPCH_ROWS, calls)
     generator = TPCHDataGenerator(
         scale_factor=0.01,
         output_dir=tmp_path,
         compress_data=True,
         compression_type="gzip",
+        data_organization={"sort_by": ["n_nationkey"]},
     )
-    benchmark = SimpleNamespace(data_generator=generator)
-    with pytest.raises(DatagenBackendError, match="uncompressed delimited files"):
-        bind_datagen_backend(benchmark, "native", "0.1.0")
-    assert generator.datagen_binding is None
+
+    assert generator.native_compression() is None
 
 
 def test_tpcds_generator_records_backend_and_row_counts_in_manifest(
@@ -490,8 +533,8 @@ def test_tpcds_parity_test_scales_equal_the_verified_byte_identical_set() -> Non
     from benchbox.utils.datagen_version import VERIFIED_BYTE_IDENTICAL_BACKENDS
     from tests.native_parity_scales import TPCDS_PARITY_SCALES, TPCH_PARITY_SCALES
 
-    assert set(TPCDS_PARITY_SCALES) == VERIFIED_BYTE_IDENTICAL_BACKENDS[("tpcds", "0.4.1")]
-    assert set(TPCH_PARITY_SCALES) == VERIFIED_BYTE_IDENTICAL_BACKENDS[("tpch", "0.4.1")]
+    assert set(TPCDS_PARITY_SCALES) == VERIFIED_BYTE_IDENTICAL_BACKENDS[("tpcds", "0.4.2")]
+    assert set(TPCH_PARITY_SCALES) == VERIFIED_BYTE_IDENTICAL_BACKENDS[("tpch", "0.4.2")]
 
 
 def test_ci_parity_jobs_cover_the_verified_scales() -> None:

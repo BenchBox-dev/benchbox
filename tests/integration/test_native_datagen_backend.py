@@ -4,6 +4,8 @@ import hashlib
 import json
 import os
 import shutil
+import subprocess
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -120,11 +122,8 @@ def test_compression_transitions_preserve_delimited_data(cls, name, suffix, tmp_
         before = {path: path.stat().st_mtime_ns for path in tmp_path.glob(f"*{suffix}*")}
         benchmark.generate_data()
         manifest = _manifest(tmp_path)
-        if codec == "none":
-            assert manifest["generator_backend"] == NATIVE_BACKEND_NAME
-            assert manifest["generator_backend_version"] == benchbox_datagen.__version__
-        else:
-            assert manifest.get("generator_backend") in (None, "legacy")
+        assert manifest["generator_backend"] == NATIVE_BACKEND_NAME
+        assert manifest["generator_backend_version"] == benchbox_datagen.__version__
         assert manifest["compression"] == {
             "enabled": codec != "none",
             "type": codec if codec != "none" else None,
@@ -161,40 +160,71 @@ def test_compression_transitions_preserve_delimited_data(cls, name, suffix, tmp_
             assert {path: path.stat().st_mtime_ns for path in expected_paths} == before
 
 
-def test_tpcds_compression_bounds_raw_staging_and_cleans_failed_run(tmp_path, monkeypatch):
-    benchmark = TPCDS(scale_factor=0.01, output_dir=tmp_path, compress_data=True, compression_type="gzip")
-    generator = benchmark._impl.data_generator
-    open_output = generator.open_output_file
-    observed_raw: list[set[str]] = []
+@pytest.mark.parametrize(("cls", "suffix", "table"), [(TPCH, ".tbl", "nation"), (TPCDS, ".dat", "call_center")])
+def test_failed_native_compressed_generation_cleans_partial_output_and_retries(
+    cls, suffix, table, tmp_path, monkeypatch
+):
+    benchmark = cls(scale_factor=0.01, output_dir=tmp_path, compress_data=True, compression_type="gzip")
+    unrelated = tmp_path / "keep.txt"
+    unrelated.touch()
+    real = benchbox_datagen.write_tables
 
-    def fail_after_writing(path, mode):
-        with open_output(path, mode) as stream:
-            stream.write("partial")
+    def fail_after_partial_write(benchmark_name, scale_factor, output_dir, **options):
+        (Path(output_dir) / f"{table}{suffix}.gz").write_bytes(b"partial")
         raise OSError("stream write failed")
 
-    def observe(path, mode):
-        observed_raw.append({raw.name for raw in tmp_path.glob("*.dat")})
-        if Path(path).name == "store_sales.dat.gz":
-            return fail_after_writing(path, mode)
-        return open_output(path, mode)
-
-    monkeypatch.setattr(generator, "open_output_file", observe)
-    unrelated = tmp_path / "keep.dat"
-    unrelated.touch()
-    with pytest.raises(RuntimeError, match="stream write failed"):
+    monkeypatch.setattr(benchbox_datagen, "write_tables", fail_after_partial_write)
+    with pytest.raises(OSError, match="stream write failed"):
         benchmark.generate_data()
-
-    assert {"store_sales.dat", "store_returns.dat", "keep.dat"} in observed_raw
-    assert all(len(files - {"keep.dat"}) <= 2 for files in observed_raw)
-    assert list(tmp_path.glob("*.dat*")) == [unrelated]
+    assert not list(tmp_path.glob(f"*{suffix}*"))
     assert not (tmp_path / "_datagen_manifest.json").exists()
+    assert unrelated.exists()
 
-    monkeypatch.setattr(generator, "open_output_file", open_output)
+    monkeypatch.setattr(benchbox_datagen, "write_tables", real)
     benchmark.generate_data()
-    (entry,) = _manifest_files(_manifest(tmp_path))["call_center"]
+    (entry,) = _manifest_files(_manifest(tmp_path))[table]
     with CompressionManager().get_compressor("gzip").open_for_read(tmp_path / entry["path"], "rb") as stream:
         assert sum(1 for _ in stream) == entry["row_count"] > 0
-    assert not list(tmp_path.glob("call_center.dat"))
+
+
+BOUNDED_WRITE_SCRIPT = """
+import resource, signal, sys
+from pathlib import Path
+from benchbox.utils.native_datagen import write_native_tables
+limit = int(sys.argv[3])
+signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+resource.setrlimit(resource.RLIMIT_FSIZE, (limit, limit))
+compression = None if sys.argv[4] == "none" else {"codec": sys.argv[4], "level": 1}
+generation = write_native_tables(sys.argv[1], 0.05, Path(sys.argv[2]), compression=compression)
+print(sum(file.rows for file in generation.files.values()))
+"""
+
+
+@pytest.mark.parametrize("codec", ["gzip", "zstd"])
+def test_native_compression_never_stages_a_raw_table_file(codec, tmp_path):
+    plain = tmp_path / "plain"
+    write_native_tables("tpch", 0.05, plain)
+    largest_raw = max(path.stat().st_size for path in plain.iterdir())
+    limit = largest_raw * 2 // 3
+    runs = {}
+    for compressed in (False, True):
+        out = tmp_path / ("compressed" if compressed else "unbounded_plain")
+        runs[compressed] = subprocess.run(
+            [sys.executable, "-c", BOUNDED_WRITE_SCRIPT, "tpch", str(out), str(limit), codec if compressed else "none"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    assert runs[False].returncode != 0
+    assert runs[True].returncode == 0, runs[True].stderr
+    sizes = [path.stat().st_size for path in (tmp_path / "compressed").iterdir()]
+    assert max(sizes) <= limit < largest_raw
+    codecs = CompressionManager()
+    for path in (tmp_path / "compressed").iterdir():
+        with codecs.get_compressor(codec).open_for_read(path, "rb") as stream:
+            assert hashlib.file_digest(stream, "sha256").hexdigest() == _sha256(
+                plain / path.name.removesuffix(".gz" if codec == "gzip" else ".zst")
+            )
 
 
 def _row_counts(manifest: dict) -> dict[str, int]:

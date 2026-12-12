@@ -36,10 +36,9 @@ def test_python_api_default_matches_the_cli_default_and_official_does_not_change
     assert resolve_bound_backend(SSB(scale_factor=1.0, official=True)).is_native
 
 
-def test_default_stays_legacy_with_compression_and_when_bound_to_legacy() -> None:
+def test_default_stays_native_with_compression_and_legacy_when_bound_to_legacy() -> None:
     compressed = SSB(scale_factor=1.0, compress_data=True, compression_type="zstd")
-    assert not resolve_bound_backend(compressed).is_native
-    assert resolve_datagen_backend("ssb", requested=None, scale_factor=1.0, compression=True).backend == "legacy"
+    assert resolve_bound_backend(compressed).is_native
     explicit = SSB(scale_factor=1.0)
     bind_datagen_backend(explicit, "legacy", None)
     assert not resolve_bound_backend(explicit).is_native

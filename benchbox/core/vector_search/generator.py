@@ -102,7 +102,6 @@ class VectorSearchDataGenerator(
                 f"--datagen-backend native supports at most {NATIVE_MAX_VECTOR_DIMENSIONS} vector dimensions "
                 f"(got {self.dimensions}); use fewer dimensions or pass --datagen-backend legacy."
             )
-        super().require_native_compatible_options()
 
     def _generate_native(self, output_dir: Path, tables: list[str] | None) -> dict[str, Path]:
         return generate_native_benchmark_tables(

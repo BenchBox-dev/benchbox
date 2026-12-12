@@ -104,9 +104,7 @@ class AIPrimitivesBenchmark(BaseBenchmark):
         self.tables: dict[str, Any] = {}
 
         self._compression_kwargs = extract_compression_kwargs(config)
-        bind_default_datagen_backend(
-            self, "ai_primitives", compression=bool(self._compression_kwargs.get("compress_data"))
-        )
+        bind_default_datagen_backend(self, "ai_primitives")
 
     def get_schema(self) -> dict[str, dict[str, Any]]:
         from benchbox.core.tpch.benchmark import TPCHBenchmark

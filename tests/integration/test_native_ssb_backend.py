@@ -118,15 +118,6 @@ def test_native_generation_is_repeatable(tmp_path: Path) -> None:
     }
 
 
-def test_native_rejects_compression(tmp_path: Path) -> None:
-    compressed = SSBDataGenerator(
-        scale_factor=0.01, output_dir=tmp_path / "c", quiet=True, compress_data=True, compression_type="zstd"
-    )
-    compressed.datagen_binding = BoundDatagenBackend("native", "0.1.0")
-    with pytest.raises(DatagenBackendError, match="uncompressed"):
-        compressed.generate_data()
-
-
 def test_queries_return_the_recorded_native_row_counts(native_ssb, tmp_path: Path) -> None:
     scale, _, paths = native_ssb
     benchmark = SSBBenchmark(scale_factor=scale, output_dir=tmp_path / "bench")

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import gzip
 import hashlib
 import json
 import os
@@ -14,6 +15,7 @@ from benchbox.cli.main import cli
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
 from benchbox.core.runner.runner import LifecyclePhases, run_benchmark_lifecycle
 from benchbox.core.schemas import BenchmarkConfig, DatabaseConfig
+from benchbox.utils.compression import CompressionManager
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, DatagenBackendError, resolve_datagen_backend
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
 from benchbox.utils.datagen_version import compute_datagen_identity_hash
@@ -25,7 +27,7 @@ else:
 
 pytestmark = [pytest.mark.integration, pytest.mark.slow, pytest.mark.data_generation]
 
-DATAGEN_RELEASE = "0.4.1"
+DATAGEN_RELEASE = "0.4.2"
 H2ODB_ROWS = {0.01: 100_000, 0.1: 1_000_000, 1.0: 10_000_000, 10.0: 100_000_000}
 VECTOR_ROWS = {0.01: 10_000, 0.1: 100_000, 1.0: 1_000_000, 10.0: 10_000_000}
 EXTENSIONS = {
@@ -208,13 +210,45 @@ def test_vector_search_dimensions_beyond_the_native_limit_stay_on_legacy(tmp_pat
         VectorSearch(scale_factor=0.00001, output_dir=tmp_path / "native", dimensions=65_537, datagen_backend="native")
 
 
-def test_api_rejects_compression_on_explicit_native_and_defaults_to_legacy(tmp_path: Path) -> None:
-    with pytest.raises(DatagenBackendError, match="uncompressed.*--datagen-backend legacy"):
-        H2ODB(scale_factor=0.001, output_dir=tmp_path / "native", compress_data=True, datagen_backend="native")
-    default = H2ODB(scale_factor=0.001, output_dir=tmp_path / "default", compress_data=True)
-    default.generate_data()
-    manifest = json.loads((tmp_path / "default" / MANIFEST_FILENAME).read_text(encoding="utf-8"))
-    assert manifest.get("generator_backend", "legacy") == "legacy"
+@pytest.mark.parametrize("backend", [None, "native"])
+def test_api_compresses_h2odb_natively(backend: str | None, tmp_path: Path) -> None:
+    options = {"datagen_backend": backend} if backend else {}
+    H2ODB(scale_factor=0.001, output_dir=tmp_path / "plain").generate_data()
+    H2ODB(
+        scale_factor=0.001,
+        output_dir=tmp_path / "compressed",
+        compress_data=True,
+        compression_type="gzip",
+        **options,
+    ).generate_data()
+    manifest = json.loads((tmp_path / "compressed" / MANIFEST_FILENAME).read_text(encoding="utf-8"))
+    assert manifest["generator_backend"] == NATIVE_BACKEND_NAME
+    assert manifest["compression"]["type"] == "gzip"
+    with gzip.open(tmp_path / "compressed" / "trips.tbl.gz", "rb") as stream:
+        assert stream.read() == (tmp_path / "plain" / "trips.tbl").read_bytes()
+
+
+@pytest.mark.parametrize("backend", [None, "native"])
+def test_api_compresses_vector_search_natively(backend: str | None, tmp_path: Path) -> None:
+    options = {"datagen_backend": backend} if backend else {}
+    VectorSearch(scale_factor=0.001, output_dir=tmp_path / "plain", dimensions=8).generate_data()
+    VectorSearch(
+        scale_factor=0.001,
+        output_dir=tmp_path / "compressed",
+        dimensions=8,
+        compress_data=True,
+        compression_type="zstd",
+        **options,
+    ).generate_data()
+    manifest = json.loads((tmp_path / "compressed" / MANIFEST_FILENAME).read_text(encoding="utf-8"))
+    assert manifest["generator_backend"] == NATIVE_BACKEND_NAME
+    assert manifest["compression"]["type"] == "zstd"
+    with (
+        CompressionManager()
+        .get_compressor("zstd")
+        .open_for_read(tmp_path / "compressed" / "vectors.csv.zst", "rb") as stream
+    ):
+        assert stream.read() == (tmp_path / "plain" / "vectors.csv").read_bytes()
 
 
 def test_cli_default_and_legacy_use_separate_caches(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
