@@ -42168,15 +42168,10 @@
       "title": "Decide and enforce whether public result IDs hash raw or anonymized bytes"
     },
     "explorer-result-origin-label-20261210": {
-      "claim": {
-        "expires_at": "2026-12-13T15:13:24Z",
-        "generation": "4772e9afca51421390662b2da9b1ad69",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Show each result's origin on its Explorer detail page"
     },
     "explorer-run-receipt-methodology-disclosure": {
