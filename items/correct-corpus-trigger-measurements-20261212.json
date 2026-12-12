@@ -4,6 +4,11 @@
     "Retain five fork data PRs each of three months, >250 MB, two months with >=25% delay, >=3 vs zero data merges, >=5 code PRs per group. Align ADR and extraction template with real inputs, reviewed ledger/outcome vs derived inventory and review timing. Do not attribute causality.",
     "Record focused checks, merge and recalculated signal evidence without duplicate issues."
   ],
+  "acceptance_met": [
+    "Compute required completion for matching PR head, exclude optional tails; expose missing evidence, avoid rounding before threshold. Test failed or missing checks, stale heads, mixed groups, month boundaries, 1.2496 vs 1.25 and insufficient samples.",
+    "Retain five fork data PRs each of three months, >250 MB, two months with >=25% delay, >=3 vs zero data merges, >=5 code PRs per group. Align ADR and extraction template with real inputs, reviewed ledger/outcome vs derived inventory and review timing. Do not attribute causality."
+  ],
+  "context": "Focused tests: 26 passed; Ruff and complexity checks passed. Read-only hosted spot check: BenchBox #5023, head e1e3e96d6529814873ae49073710ff095a96ef39, first full CI run 48936776043 created 05:32:46Z; first complete successful required job set was attempt 4, finishing 07:03:10Z (5,424 s), before merge. Later text-edit report and optional tails excluded. No test issue or seed run dispatched.",
   "description": "Monthly monitor currently uses successful workflow updated_at rather than required-check finish. Keep separate from publication. Use existing APIs and helpers, keep monthly issue-only action; no migration, additional scheduling, historical data rewrites or broadened permissions.",
   "sessions": [
     {
@@ -21,6 +26,14 @@
       "generation": "9ea631130b2e448e8f046b6f814de837",
       "op": "take",
       "op_id": "88a6e417200c546c031566d7b6b28fab",
+      "session_id": "2416b09f9b3f4be887f8db3397b786a2"
+    },
+    {
+      "actor": "TriggerCorrection",
+      "at": "2026-12-12T15:21:18Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "9016d3e0a0e80d278724b40e3d4e157f",
       "session_id": "2416b09f9b3f4be887f8db3397b786a2"
     }
   ]
