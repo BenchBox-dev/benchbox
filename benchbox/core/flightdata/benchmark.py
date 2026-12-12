@@ -30,7 +30,7 @@ from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, load_manifest
 from benchbox.utils.native_datagen import load_benchbox_datagen
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 
-FLIGHTDATA_FALLBACK_MAX_SCALE_FACTOR = 1.0
+FLIGHTDATA_FALLBACK_MAX_SCALE_FACTOR = 10.0
 
 if TYPE_CHECKING:
     from benchbox.core.connection import DatabaseConnection

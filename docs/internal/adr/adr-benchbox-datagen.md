@@ -834,11 +834,12 @@ every supported platform:
     136 MiB and SF 10 33.4 s / 31.2 s at most 155 MiB, all within the generic
     rows; FlightData SF 1 25.5 s / 11.9 s at most 174 MiB, within the owner
     rows of 45 s / 768 MiB and 60 s / 768 MiB. FlightData SF 10 took 203.5 s
-    / 94.5 s against the generic 50 s / 60 s rows, so the library fallback is
-    limited to SF 1 and below. The legacy Python generator on the same runner
+    / 94.5 s on Linux and 92.3 s / 50.5 s on macOS arm64 (N=3 medians), within
+    the owner rows of 450 s / 1,024 MiB delimited and 600 s / 1,024 MiB Parquet
+    (decision of 2026-12-11), so the library fallback covers SF 10 and below. The legacy Python generator on the same runner
     took 333.9 s to 338.6 s at SF 1 (peak 129 MiB), so native is 13 times
-    faster. The macOS arm64 cells were not run because the host never
-    reached a 5-minute load below 3.0.
+    faster. The macOS arm64 SF 1 cells are 11.3 s and 6.2 s at most 216 MiB
+    against 115 s for the legacy generator.
   - **Partial table selection (library 0.4.1).** A request for some of a
     benchmark's tables (SSB, H2ODB, Vector Search, CoffeeShop, AMPLab) is
     generated on `native` through the library's `tables` selector: only the
