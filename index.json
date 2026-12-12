@@ -30896,7 +30896,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "dropped",
       "title": "Find why the macOS TPC-H binary framing job is cancelled on PR runs"
     },
     "ci-markdown-routed-as-code-20261015": {
