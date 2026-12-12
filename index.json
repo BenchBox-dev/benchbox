@@ -35067,6 +35067,13 @@
       "status": "done",
       "title": "DataFrame Cross-Platform Benchmark Suite"
     },
+    "cross-platform-harness-defaults-audit-20261212": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Investigate whether other platforms force non-default engine settings for speed, as ClickHouse did"
+    },
     "cross-surface-baseline-stale-entry-autodetect": {
       "claim": null,
       "needs": [],

@@ -1,0 +1,27 @@
+{
+  "acceptance": [
+    "A findings document at _project/analysis/harness-defaults-audit/findings.md covers every adapter under benchbox/platforms/ with a row per setting or rewrite: platform, setting, BenchBox value, engine default, class (a)-(e), file:line evidence, recorded in the ledger yes/no",
+    "Each class (d) or (e) row names the benchmarks and queries it affects and whether results published under the current version used it",
+    "The owner's decision on extending the defaults policy is recorded on this item with record_decision for each platform family that has a class (d) finding",
+    "For each platform family the owner extends the policy to, one follow-up item exists with a measurement plan at vendor defaults, the budget gate and a ledger check; for the rest, the findings document states they stay as they are and why",
+    "The findings document is merged to develop through a PR that passes make pr-preflight and the hosted review; no adapter code changes in that PR"
+  ],
+  "context": "Raised 2026-12-12 at the owner's request after the ClickHouse vendor-defaults work (PRs #4995, #4998, #4999, #5001).",
+  "description": "ClickHouse runs forced join settings and max_threads that the owner's 2026-12-11 defaults policy rejected: BenchBox must run vendor defaults and may deviate only for SQL correctness or a measured failure to finish within the documented budget, never for speed (recorded on release-v0-6-0-20261124 and in _project/decisions/clickhouse-vendor-defaults-2026-12-11.md). That policy was decided for ClickHouse only. This item finds out whether the same issue exists on other platforms.\n\nKnown leads (develop at 2026-12-12, unverified): benchbox/platforms/base/cloud_spark/config.py SparkConfigOptimizer.for_tpch/for_tpcds/for_ssb sets shuffle partitions, default parallelism, AQE, skew-join and broadcast settings per benchmark, used by glue_adapter.py, azure/fabric_spark_adapter.py and azure/synapse_spark_adapter.py; benchbox/platforms/_spark_helpers.py sets spark.sql.shuffle.partitions and lists adaptive and cbo.joinReorder keys; datafusion_tpch_rewrites.py rewrites Q11, Q16 and Q20; platform options with non-vendor defaults (duckdb threads, datafusion target_partitions, doris parallel_pipeline_task_num, dask threads_per_worker, pg-duckdb postgres_scan_threads) in benchbox/platforms/__init__.py.\n\nScope: every SQL and DataFrame platform adapter under benchbox/platforms/. Read-only investigation: it changes no adapter code.\n\nMethod: for each platform, list every session, statement, per-query or per-benchmark setting and every query rewrite the harness applies when the user passes no tuning file or platform option. Classify each as (a) SQL correctness or syntax, (b) the documented run budget, (c) result hygiene such as cache disabling, (d) speed or resource shaping, or (e) unknown. For (d) and (e) record the engine default, the BenchBox value, whether the applied-tuning ledger records it, and whether it is published with results.\n\nDecision gate (owner): the defaults policy covers ClickHouse only. Before any removal, ask the owner through the blocking choice dialog whether the policy extends to the platforms with class (d) findings, one decision per platform family, and record each answer on this item with record_decision and its source. Without an extension, findings stay as report-only follow-ups.\n\nGuardrails: no timeout, memory limit, budget, floor or UAT cell limit is raised; heavy work only through make heavy-run or GitHub runners (measurement.yml), never with BENCHBOX_SKIP_TEST_LOCK or forced admission; no live-cloud spend without an owner instruction; identity Joe Harris, no agent attribution in commits, PR bodies or upstream comments; stage explicit paths only. Do not change adapter defaults, published results or tuning templates in this item.",
+  "links": [
+    "_project/decisions/clickhouse-vendor-defaults-2026-12-11.md",
+    "benchbox/platforms/base/cloud_spark/config.py",
+    "benchbox/platforms/_spark_helpers.py",
+    "benchbox/platforms/__init__.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
+      "at": "2026-12-12T00:53:26Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "17d696cffa9cae673d484ce8f90a3d12",
+      "session_id": "9c36365d9fa546f2a91bfb66030fe451"
+    }
+  ]
+}
