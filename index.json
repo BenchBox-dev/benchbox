@@ -36018,6 +36018,13 @@
       "status": "done",
       "title": "DataFrame loader parses a headered CSV's header row as data, then silently falls back to an untyped read"
     },
+    "dataframe-loads-native-parquet-decimal-20261212": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "Load DataFrame platforms from benchbox-datagen Parquet with decimal money columns"
+    },
     "dataframe-maintenance-operations": {
       "claim": null,
       "needs": [],
