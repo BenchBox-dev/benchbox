@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 from urllib.request import urlopen
 
 from packaging.requirements import Requirement
+from packaging.utils import canonicalize_name
 
 PACKAGE = "benchbox-datagen"
 INDEX = "https://pypi.org/simple"
@@ -39,8 +40,18 @@ def wheel_filename(version: str) -> str:
 
 
 def select_release(root: Path, requested: str) -> tuple[str, str, str, str]:
+    if requested not in {"", "project"}:
+        if requested not in RELEASES:
+            raise ValueError(f"no verified harness commit and wheel digest for {requested}")
+        commit, digest = RELEASES[requested]
+        return requested, digest, commit, "historical pin"
+
     with (root / "pyproject.toml").open("rb") as stream:
-        dependencies = tomllib.load(stream)["project"]["dependencies"]
+        project = tomllib.load(stream)
+    sources = project.get("tool", {}).get("uv", {}).get("sources", {})
+    if any(canonicalize_name(name) == PACKAGE for name in sources):
+        raise ValueError(f"{PACKAGE} source override cannot establish a PyPI release")
+    dependencies = project["project"]["dependencies"]
     runner = {
         "platform_python_implementation": "CPython",
         "implementation_name": "cpython",
@@ -53,17 +64,14 @@ def select_release(root: Path, requested: str) -> tuple[str, str, str, str]:
     pins = [
         str(req.specifier)
         for req in map(Requirement, dependencies)
-        if req.name == PACKAGE and (req.marker is None or req.marker.evaluate(runner))
+        if canonicalize_name(req.name) == PACKAGE and (req.marker is None or req.marker.evaluate(runner))
     ]
     if len(pins) != 1 or not re.fullmatch(r"==[0-9]+\.[0-9]+\.[0-9]+", pins[0]):
         raise ValueError(f"expected one exact {PACKAGE} project pin for the Linux runner")
     pinned = pins[0][2:]
-    version = pinned if requested in {"", "project"} else requested
-    if version not in RELEASES:
-        raise ValueError(f"no verified harness commit and wheel digest for {version}")
-    commit, release_digest = RELEASES[version]
-    if version != pinned:
-        return version, release_digest, commit, "historical pin"
+    if pinned not in RELEASES:
+        raise ValueError(f"no verified harness commit and wheel digest for {pinned}")
+    commit, release_digest = RELEASES[pinned]
 
     with (root / "uv.lock").open("rb") as stream:
         packages = tomllib.load(stream)["package"]
@@ -76,8 +84,8 @@ def select_release(root: Path, requested: str) -> tuple[str, str, str, str]:
         raise ValueError(f"expected one hash-pinned {wheel_filename(pinned)} in uv.lock")
     digest = wheels[0]["hash"].removeprefix("sha256:")
     if digest != release_digest:
-        raise ValueError(f"lock digest conflicts with the recorded release digest for {version}")
-    return version, digest, commit, "uv.lock"
+        raise ValueError(f"lock digest conflicts with the recorded release digest for {pinned}")
+    return pinned, digest, commit, "uv.lock"
 
 
 def verify_pypi_wheel(version: str, digest: str, files: list[dict[str, Any]]) -> str:

@@ -72,8 +72,21 @@ def test_release_must_match_the_lock_digest(tmp_path: Path) -> None:
         resolver.select_release(tmp_path, "project")
 
 
-def test_historical_dispatch_does_not_borrow_current_lock_hash(tmp_path: Path) -> None:
+def test_source_override_cannot_reuse_a_stale_pypi_lock(tmp_path: Path) -> None:
     write_project(tmp_path)
+    with (tmp_path / "pyproject.toml").open("a", encoding="utf-8") as stream:
+        stream.write('[tool.uv.sources]\nBenchBox_Datagen = {path = "../datagen"}\n')
+    with pytest.raises(ValueError, match="source override"):
+        resolver.select_release(tmp_path, "project")
+
+
+def test_requirement_spelling_does_not_change_wheel_selection(tmp_path: Path) -> None:
+    write_project(tmp_path)
+    (tmp_path / "pyproject.toml").write_text('[project]\ndependencies = ["BenchBox_Datagen==0.4.3"]\n')
+    assert resolver.select_release(tmp_path, "project")[:2] == ("0.4.3", LINUX_DIGEST)
+
+
+def test_historical_dispatch_does_not_require_a_project_or_lock(tmp_path: Path) -> None:
     version, digest, commit, source = resolver.select_release(tmp_path, "0.1.0")
     assert version == "0.1.0"
     assert digest == "bd2dc129491d86f9388916462cc9765674ad38cfe1467bb33d8c5fb37feb9ff8"
