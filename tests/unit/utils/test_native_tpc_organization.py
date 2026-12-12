@@ -35,12 +35,14 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 ROWS = ["2|A|second|", "1|B|first|", "3|B||", "2|A|second|"]
 
 
-def _install_input(monkeypatch, table, extra_table=None, *, rows=ROWS, wrong_extra_table=False):
+def _install_input(monkeypatch, table, extra_table=None, *, rows=ROWS, wrong_extra_table=False, complete=False):
     writes = []
 
     def write_tables(benchmark, scale, output_dir, **kwargs):
         writes.append(benchmark)
         inputs = {table: rows}
+        if complete:
+            inputs.update({name: ["7|"] for name in TPCHDataGenerator._build_schema_registry() if name != table})
         if extra_table is not None:
             inputs[extra_table] = ["7|", "8|", "7|", "9|"]
         stats = []
@@ -71,7 +73,8 @@ def _install_input(monkeypatch, table, extra_table=None, *, rows=ROWS, wrong_ext
 def test_split_native_generation_requires_the_complete_delimited_selection(tmp_path, monkeypatch, extra_table):
     writes = _install_input(monkeypatch, "region", extra_table, wrong_extra_table=True)
     config = DataOrganizationConfig(table_configs={"region": [SortColumn("r_regionkey")]})
-    schemas = {name: {"columns": []} for name in ("region", "nation")}
+    registry = TPCHDataGenerator._build_schema_registry()
+    schemas = {name: registry[name] for name in ("region", "nation")}
     with pytest.raises(DatagenBackendError, match="Expected native delimited tables"):
         generate_native_organized_parquet(NativeLibraryRequest("tpch", 0.01), tmp_path, config, schemas)
     assert writes == ["tpch", "tpch"]
@@ -267,7 +270,7 @@ def test_native_organized_table_format_can_be_read_and_reused(tmp_path, monkeypa
 
 
 def test_ai_alias_rejects_cache_from_a_different_source_layout(tmp_path, monkeypatch):
-    _install_input(monkeypatch, "region")
+    _install_input(monkeypatch, "region", complete=True)
     organized = {"table_configs": {"region": [{"name": "r_regionkey", "order": "desc"}]}}
 
     ai = AIPrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path, data_organization=organized)
