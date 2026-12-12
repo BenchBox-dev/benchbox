@@ -28896,6 +28896,13 @@
       "status": "open",
       "title": "Compare DataFusion SQL and DataFrame runtime defaults"
     },
+    "baseline-disclosure-evidence-20261212": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Define what a published result can prove about untuned execution"
+    },
     "baseline-duckdb-evidence-20261212": {
       "claim": null,
       "needs": [],
