@@ -4,7 +4,7 @@
     "Compare fresh Polars Q8,Q17,Q10 and all seven varying queries at both scales. Canonicalize only demonstrated volatile generated IDs, preserving identity relationships and literals. Distinct real measured plans retain bodies and iteration; identical iterations stay compact. Reject unsupported history and verify fingerprints, including adversarial cases.",
     "Fresh staged DuckDB and Polars pairs pass check_plans; test existing single-run TPC-DS and unchanged DataFusion, SSB and Trino handling. Record checks, reviewed merge and key contract."
   ],
-  "context": "PR #5031. All 22 official DuckDB power queries were duplicated across runs 1 and 2, sharing stream 0, iteration 1 and measurement type; neither refresh functions nor Q15 variants account for the duplicates. Polars top-k optimized explain prints volatile dynamic_pred UUIDs; #3887 (d1a724dec7) introduced preserving only the latest body and prior fingerprints, and #4793 (e2bd89bcf4) introduced the intake refusal. Neither #4937 nor #4860 introduced the lossy representation. Rebuilt companions from recorded primary rows and replayed plan bodies passed check_plans for DuckDB (44 keys) and both Polars scales (22 each), injecting different predicate UUIDs across iterations in the replay. DataFusion, SSB and Trino companions from #5027 had no fingerprint variation; any platform can trigger the general refusal if it emits different fingerprints in one execution group.\n\nContinue #5031, not a parallel implementation. Coordinate key format with benchbox-site/explorer-run-iteration-plan-selection-20261212. Preserve official semantics, privacy, old reads and integrity; no silent discard, suppression, generic UUID removal, raw failed artifact uploads or edits to #5027. Stop at first red check and diagnose. Fresh proof required, reconstructed data insufficient.",
+  "context": "PR #5031. All 22 official DuckDB power queries were duplicated across runs 1 and 2, sharing stream 0, iteration 1 and measurement type; neither refresh functions nor Q15 variants account for the duplicates. Polars top-k optimized explain prints volatile dynamic_pred UUIDs; #3887 (d1a724dec7) introduced preserving only the latest body and prior fingerprints, and #4793 (e2bd89bcf4) introduced the intake refusal. Neither #4937 nor #4860 introduced the lossy representation. Rebuilt companions from recorded primary rows and replayed plan bodies passed check_plans for DuckDB (44 keys) and both Polars scales (22 each), injecting different predicate UUIDs across iterations in the replay. DataFusion, SSB and Trino companions from #5027 had no fingerprint variation; any platform can trigger the general refusal if it emits different fingerprints in one execution group.\n\nContinue #5031, not a parallel implementation. Coordinate key format with benchbox-site/explorer-run-iteration-plan-selection-20261212. Preserve official semantics, privacy, old reads and integrity; no silent discard, suppression, generic UUID removal, raw failed artifact uploads or edits to #5027. Stop at first red check and diagnose. Fresh proof required, reconstructed data insufficient.\n\nImplemented hosted findings on the existing PR branch (8a8aef3ea8, evidence 05a603722e). Focused lock-protected tests: 448 passed. Staged fresh Polars runs 0c895319 (SF 0.01, 139488 bytes) and cb0b2944 (SF 0.1, 139915 bytes): check_plans and loader accepted all 22; Q2/Q3/Q8/Q10/Q17/Q18/Q21 were compact and retained generated-ID relationships. Thirteen unchanged pairs from the source PR passed, including TPC-DS, DataFusion, SSB and Trino. Fresh official DuckDB verification and reviewed publication are outstanding.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
@@ -66,6 +66,14 @@
       "generation": "35f84eca7aec4d718a89d6a186713b8e",
       "op": "take",
       "op_id": "3a33d9e6eae941a1bdd083d6b65bcd37",
+      "session_id": "46eba176b8b547a69620f2c968c2d8f3"
+    },
+    {
+      "actor": "SeedPlanCompanions",
+      "at": "2026-12-12T15:35:37Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "8b7d0c3df6c64bd88d69c4d42e489328",
       "session_id": "46eba176b8b547a69620f2c968c2d8f3"
     }
   ]
