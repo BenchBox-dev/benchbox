@@ -2,6 +2,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import multiprocessing
+import os
+import signal
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -9,6 +14,40 @@ import pytest
 from _project.scripts import measure_datagen_and_parquet as measure
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
+
+
+def _interrupt_spawn(root: Path, name: str) -> None:
+    sig = signal.Signals[name]
+    signal.signal(sig, signal.SIG_DFL)
+    measure._install_termination_handlers()
+    spawn = measure._spawn_worker
+
+    def interrupted(cmd: list[str]) -> subprocess.Popen[str]:
+        child = spawn([sys.executable, "-c", "import time; time.sleep(10)"])
+        (root / "pid").write_text(str(child.pid), encoding="ascii")
+        os.kill(os.getpid(), sig)
+        return child
+
+    measure._spawn_worker = interrupted
+    measure.run_step("generate", "tpch", 1.0, root, root, 5)
+
+
+@pytest.mark.skipif(os.name != "posix", reason="requires POSIX process groups")
+@pytest.mark.parametrize("name", ["SIGHUP", "SIGTERM"])
+def test_cancel_during_spawn_reaps_worker_group(tmp_path: Path, name: str) -> None:
+    controller = multiprocessing.get_context("spawn").Process(target=_interrupt_spawn, args=(tmp_path, name))
+    controller.start()
+    try:
+        controller.join(timeout=15)
+        assert controller.exitcode == 128 + signal.Signals[name]
+        group = int((tmp_path / "pid").read_text(encoding="ascii"))
+        with pytest.raises(ProcessLookupError):
+            os.killpg(group, 0)
+    finally:
+        if controller.is_alive():
+            controller.kill()
+            controller.join()
+        controller.close()
 
 
 @pytest.mark.parametrize("backend", ["benchbox-datagen", "legacy"])

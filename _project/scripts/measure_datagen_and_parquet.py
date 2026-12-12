@@ -384,6 +384,13 @@ def _parse_peak_rss_mib(stderr_text: str) -> float | None:
     return None
 
 
+_TERMINATION_SIGNALS = tuple(getattr(signal, name) for name in ("SIGTERM", "SIGHUP") if hasattr(signal, name))
+
+
+def _spawn_worker(cmd: list[str]) -> subprocess.Popen[str]:
+    return subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
+
+
 @contextmanager
 def _defer_spawn_interrupts() -> Iterator[None]:
     pending: list[int] = []
@@ -394,10 +401,7 @@ def _defer_spawn_interrupts() -> Iterator[None]:
 
     try:
         if threading.current_thread() is threading.main_thread():
-            signals = [signal.SIGINT]
-            if hasattr(signal, "SIGTERM"):
-                signals.append(signal.SIGTERM)
-            for sig in signals:
+            for sig in (signal.SIGINT, *_TERMINATION_SIGNALS):
                 if signal.getsignal(sig) != signal.SIG_IGN:
                     previous[sig] = signal.signal(sig, defer)
         yield
@@ -445,9 +449,7 @@ def run_step(
     proc = None
     try:
         with _defer_spawn_interrupts():
-            proc = subprocess.Popen(
-                cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True
-            )
+            proc = _spawn_worker(cmd)
         stdout, stderr = proc.communicate(timeout=timeout_s)
     except BaseException as exc:
         if proc is not None:
@@ -757,7 +759,12 @@ def _terminate(signum: int, frame: Any) -> None:
     raise SystemExit(128 + signum)
 
 
+def _install_termination_handlers() -> None:
+    for sig in _TERMINATION_SIGNALS:
+        if signal.getsignal(sig) != signal.SIG_IGN:
+            signal.signal(sig, _terminate)
+
+
 if __name__ == "__main__":
-    if hasattr(signal, "SIGTERM"):
-        signal.signal(signal.SIGTERM, _terminate)
+    _install_termination_handlers()
     main()
