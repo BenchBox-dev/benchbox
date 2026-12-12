@@ -37395,7 +37395,7 @@
         "datagen-bb-freeze-query-replay-before-c-retirement"
       ],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Retire the bundled TPC C toolchain"
     },
     "datagen-p3-ssb-cutover": {
