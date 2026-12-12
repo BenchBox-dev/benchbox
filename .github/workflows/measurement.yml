@@ -15,6 +15,7 @@ on:
           - clickhouse-defaults
           - clickhouse-chdb-defaults
           - clickhouse-uat-cells
+          - clickhouse-q5-versions
           - starrocks-tpch-sf1
           - starrocks-ssb-sf1
       seed:
@@ -43,7 +44,10 @@ permissions:
 
 env:
   CLICKHOUSE_IMAGE: ghcr.io/benchbox-dev/clickhouse:26.8@sha256:e49863ded96abdc0545bcd0320c1b99c979c18f27915eb6519a5546760d24cb9
-  CLICKHOUSE_CONTAINER_MEMORY: ${{ (inputs.cell == 'clickhouse-defaults' || inputs.cell == 'clickhouse-uat-cells') && '12g' || '5376m' }}
+  CLICKHOUSE_Q5_PINS: >-
+    25.8.33.6=ghcr.io/benchbox-dev/clickhouse@sha256:0152dd511befe6a2c2ef53e930726179669b08116da78500b37c51c96ff5ee77
+    26.8.46.6=ghcr.io/benchbox-dev/clickhouse@sha256:e49863ded96abdc0545bcd0320c1b99c979c18f27915eb6519a5546760d24cb9
+  CLICKHOUSE_CONTAINER_MEMORY: ${{ (inputs.cell == 'clickhouse-defaults' || inputs.cell == 'clickhouse-uat-cells' || inputs.cell == 'clickhouse-q5-versions') && '12g' || '5376m' }}
   CLICKHOUSE_PASSWORD: benchbox
   STARROCKS_IMAGE: starrocks/allin1-ubuntu:4.1.8@sha256:9e529a11d3cfa878cf95b025376bb7cce06db56a9e3854537a33a52c7af568a4
   STARROCKS_CONTAINER_MEMORY: 8g
@@ -68,6 +72,9 @@ jobs:
           case "$SEED" in ''|*[!0-9]*) echo "::error::seed must be an integer"; exit 1;; esac
           case "$ROUNDS" in ''|*[!0-9]*) echo "::error::rounds must be an integer"; exit 1;; esac
           if [ "$ROUNDS" -lt 7 ]; then echo "::error::rounds must be at least 7"; exit 1; fi
+          if [ "$CELL" = clickhouse-q5-versions ] && { [ "$SEED" != 42 ] || [ "$ROUNDS" != 9 ]; }; then
+            echo "::error::clickhouse-q5-versions measures seed 42 with 9 timed rounds only"; exit 1
+          fi
 
       - name: Free disk space
         run: |
@@ -96,9 +103,11 @@ jobs:
         run: |
           out="${RUNNER_TEMP}/measurement/${CELL}"
           mkdir -p "$out/env" "${RUNNER_TEMP}/work" "${RUNNER_TEMP}/data"
-          echo "OUT=$out" >> "$GITHUB_ENV"
-          echo "WORK=${RUNNER_TEMP}/work" >> "$GITHUB_ENV"
-          echo "DATA=${RUNNER_TEMP}/data" >> "$GITHUB_ENV"
+          {
+            echo "OUT=$out"
+            echo "WORK=${RUNNER_TEMP}/work"
+            echo "DATA=${RUNNER_TEMP}/data"
+          } >> "$GITHUB_ENV"
           {
             echo "host_class: ${HOST_CLASS}"
             echo "cell: ${CELL}"
@@ -129,7 +138,7 @@ jobs:
         run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
 
       - name: Start the ClickHouse server under the release memory limit
-        if: ${{ startsWith(inputs.cell, 'clickhouse-') }}
+        if: ${{ startsWith(inputs.cell, 'clickhouse-') && inputs.cell != 'clickhouse-q5-versions' }}
         run: |
           docker run -d --name ch \
             --memory "$CLICKHOUSE_CONTAINER_MEMORY" --memory-swap "$CLICKHOUSE_CONTAINER_MEMORY" \
@@ -178,10 +187,10 @@ jobs:
         if: ${{ inputs.cell == 'clickhouse-defaults' }}
         run: |
           rc=0
-          arms="--arm N=notuning --arm N2=notuning --baseline N --calibration-arm N2"
-          common="--scale 1 --rounds $ROUNDS --seed $SEED --timeout 300 --load-ceiling 12 --round-retries 5 --keep-databases"
+          arms=(--arm N=notuning --arm N2=notuning --baseline N --calibration-arm N2)
+          common=(--scale 1 --rounds "$ROUNDS" --seed "$SEED" --timeout 300 --load-ceiling 12 --round-retries 5 --keep-databases)
           uv run -- python -m scripts.tuning_evidence run --platform clickhouse-server --port 9000 --container ch \
-            --benchmark datavault --data-dir "$DATA/datavault_sf1" --queries 5,21 $arms $common \
+            --benchmark datavault --data-dir "$DATA/datavault_sf1" --queries 5,21 "${arms[@]}" "${common[@]}" \
             --out "$OUT/datavault" 2>&1 | tee "$OUT/datavault.log" || rc=1
           for query in 5 21; do
             explain=""
@@ -191,10 +200,23 @@ jobs:
               --commit "$(git rev-parse HEAD)" --out "$OUT/datavault-capture-q$query" 2>&1 | tee "$OUT/datavault-capture-q$query.log" || rc=1
           done
           uv run -- python -m scripts.tuning_evidence run --platform clickhouse-server --port 9000 --container ch \
-            --benchmark tpch --data-dir "$DATA/tpch_sf1" --queries 21 $arms $common \
+            --benchmark tpch --data-dir "$DATA/tpch_sf1" --queries 21 "${arms[@]}" "${common[@]}" \
             --out "$OUT/tpch" 2>&1 | tee "$OUT/tpch.log" || rc=1
           uv run -- python -m scripts.tuning_evidence.capture "$OUT/tpch/harness.json" --query 21 \
             --candidates default --commit "$(git rev-parse HEAD)" --out "$OUT/tpch-capture-q21" 2>&1 | tee "$OUT/tpch-capture.log" || rc=1
+          exit "$rc"
+
+      - name: Judge the ClickHouse vendor-defaults records
+        if: ${{ !cancelled() && inputs.cell == 'clickhouse-defaults' }}
+        run: |
+          rc=0
+          verdict="uv run -- python -m scripts.tuning_evidence.verdict"
+          sweep=default,join_order_0,join_order_16
+          $verdict harness "$OUT/datavault/harness.json" --queries 5,21 --rounds "$ROUNDS" || rc=1
+          $verdict capture "$OUT/datavault-capture-q5/capture.json" --require-candidates "$sweep" --explain-join-order || rc=1
+          $verdict capture "$OUT/datavault-capture-q21/capture.json" --require-candidates "$sweep" || rc=1
+          $verdict harness "$OUT/tpch/harness.json" --queries 21 --rounds "$ROUNDS" || rc=1
+          $verdict capture "$OUT/tpch-capture-q21/capture.json" --require-candidates default || rc=1
           exit "$rc"
 
       - name: Run the TPC-Havoc 5_v8 cell on clickhouse-local
@@ -209,6 +231,12 @@ jobs:
           uv run -- python -c 'import chdb; print(chdb.__version__)' | tee "$OUT/env/chdb-version.txt"
           exit "$rc"
 
+      - name: Judge the TPC-Havoc 5_v8 chDB records
+        if: ${{ !cancelled() && inputs.cell == 'clickhouse-chdb-defaults' }}
+        run: |
+          uv run -- python -m scripts.tuning_evidence.verdict chdb --results "$OUT/results" \
+            --log "$OUT/tpchavoc-chdb.log" --version-file "$OUT/env/chdb-version.txt" --query 5_v8
+
       - name: Run the ClickHouse UAT cells at the gate limits
         if: ${{ inputs.cell == 'clickhouse-uat-cells' }}
         env:
@@ -220,6 +248,75 @@ jobs:
             make uat-cell PLATFORM="${cell%%:*}" BENCHMARK="${cell##*:}" SCALE=1 TIMEOUT_S=1200 LOG_DIR="$OUT/uat" \
               2>&1 | tee "$OUT/uat/${cell/:/-}.out" || { rc=1; echo "::error::UAT cell $cell failed"; }
           done
+          exit "$rc"
+
+      - name: Judge the ClickHouse UAT cell records
+        if: ${{ !cancelled() && inputs.cell == 'clickhouse-uat-cells' }}
+        run: |
+          cells=()
+          for cell in clickhouse-server:datavault clickhouse-server:tpch clickhouse-server:tpchavoc clickhouse-local:tpchavoc clickhouse-local:tpch; do
+            cells+=(--cell "$cell")
+          done
+          uv run -- python -m scripts.tuning_evidence.verdict uat "$OUT/uat" "${cells[@]}" --summary "$OUT/uat/summary.md"
+
+      - name: Run the matched Q5 comparison on the pinned ClickHouse versions
+        if: ${{ inputs.cell == 'clickhouse-q5-versions' }}
+        run: |
+          rc=0
+          verdict="uv run -- python -m scripts.tuning_evidence.verdict"
+          sweep=default,join_order_0,join_order_16
+          for pin in $CLICKHOUSE_Q5_PINS; do
+            version="${pin%%=*}"
+            image="${pin#*=}"
+            run="$OUT/$version"
+            mkdir -p "$run/env"
+            docker run -d --name ch \
+              --memory "$CLICKHOUSE_CONTAINER_MEMORY" --memory-swap "$CLICKHOUSE_CONTAINER_MEMORY" \
+              --ulimit nofile=262144:262144 \
+              -p 9000:9000 -p 8123:8123 \
+              -e CLICKHOUSE_DB=default -e CLICKHOUSE_PASSWORD="$CLICKHOUSE_PASSWORD" \
+              -e CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT=1 \
+              "$image" || { echo "::error::could not start ClickHouse $version"; rc=1; continue; }
+            ready=0
+            for _ in $(seq 1 60); do
+              if docker exec ch clickhouse-client --password "$CLICKHOUSE_PASSWORD" -q "select version()" > "$run/env/ch-version.txt" 2>/dev/null; then
+                ready=1
+                break
+              fi
+              sleep 2
+            done
+            if [ "$ready" != 1 ] || [ "$(cat "$run/env/ch-version.txt")" != "$version" ]; then
+              echo "::error::ClickHouse $version did not start as that version"
+              docker logs ch | tail -50
+              docker rm -f ch >/dev/null
+              rc=1
+              continue
+            fi
+            docker inspect --format '{{json .HostConfig}}' ch > "$run/env/docker-host-config.json"
+            docker exec ch cat /sys/fs/cgroup/memory.max | tee "$run/env/guest-memory-max-start.txt"
+            uv run -- python -m scripts.tuning_evidence run --platform clickhouse-server --port 9000 --container ch \
+              --benchmark datavault --scale 1 --data-dir "$DATA/datavault_sf1" --queries 5 \
+              --arm N=notuning --arm N2=notuning --baseline N --calibration-arm N2 \
+              --rounds "$ROUNDS" --seed "$SEED" --timeout 300 --load-ceiling 12 --round-retries 5 --keep-databases \
+              --out "$run/harness" 2>&1 | tee "$run/harness.log" || rc=1
+            if [ -f "$run/harness/harness.json" ]; then
+              uv run -- python -m scripts.tuning_evidence.capture "$run/harness/harness.json" --query 5 \
+                --benchmark "Data Vault" --candidates "$sweep" --explain-join-order \
+                --commit "$(git rev-parse HEAD)" --out "$run/capture" 2>&1 | tee "$run/capture.log" || rc=1
+            else
+              rc=1
+            fi
+            (cd "$DATA/datavault_sf1" && find . -type f ! -name '*.json' ! -name '*.log' ! -name '*.txt' -print0 | sort -z | xargs -0 sha256sum) > "$run/data-manifest.txt" || rc=1
+            [ -f "$run/harness/harness.json" ] && { $verdict harness "$run/harness/harness.json" --queries 5 --rounds "$ROUNDS" || rc=1; }
+            [ -f "$run/capture/capture.json" ] && { $verdict capture "$run/capture/capture.json" --require-candidates "$sweep" --explain-join-order \
+              --expect max_memory_usage=8589934592 --expect max_execution_time=300 --unset max_threads || rc=1; }
+            docker exec ch cat /sys/fs/cgroup/memory.events > "$run/env/guest-memory-events-end.txt" || true
+            docker logs ch > "$run/env/clickhouse-server.log" 2>&1 || true
+            docker rm -f ch >/dev/null
+          done
+          runs=()
+          for pin in $CLICKHOUSE_Q5_PINS; do runs+=(--run "${pin%%=*}=$OUT/${pin%%=*}"); done
+          $verdict compare "${runs[@]}" --query 5 --out "$OUT/comparison" || rc=1
           exit "$rc"
 
       - name: Start StarRocks under the compose memory limit
@@ -267,7 +364,7 @@ jobs:
           docker cp sr:/data/deploy/starrocks/be/log/be.WARNING "$OUT/env/be.WARNING" || true
 
       - name: Record the container end state
-        if: ${{ always() && startsWith(inputs.cell, 'clickhouse-') }}
+        if: ${{ always() && startsWith(inputs.cell, 'clickhouse-') && inputs.cell != 'clickhouse-q5-versions' }}
         run: |
           docker exec ch cat /sys/fs/cgroup/memory.events > "$OUT/env/guest-memory-events-end.txt" || true
           docker stats --no-stream ch > "$OUT/env/docker-stats-end.txt" || true
@@ -284,10 +381,13 @@ jobs:
           if [ -f "$OUT/capture/capture.md" ]; then
             cat "$OUT/capture/capture.md" >> "$GITHUB_STEP_SUMMARY"
           fi
-          for report in "$OUT"/*/summary.md "$OUT"/*-capture-q*/capture.md; do
-            if [ "$CELL" = clickhouse-defaults ] && [ -f "$report" ]; then
+          for report in "$OUT"/*/summary.md "$OUT"/*-capture-q*/capture.md "$OUT"/*/harness/summary.md "$OUT"/*/capture/capture.md; do
+            if { [ "$CELL" = clickhouse-defaults ] || [ "$CELL" = clickhouse-q5-versions ]; } && [ -f "$report" ]; then
               { echo "## ${report#"$OUT"/}"; cat "$report"; } >> "$GITHUB_STEP_SUMMARY"
             fi
+          done
+          for report in "$OUT/uat/summary.md" "$OUT/comparison/comparison.md"; do
+            if [ -f "$report" ]; then cat "$report" >> "$GITHUB_STEP_SUMMARY"; fi
           done
 
       - name: Upload the run directory

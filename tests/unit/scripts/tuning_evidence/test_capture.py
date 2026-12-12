@@ -62,3 +62,46 @@ def test_join_order_plans_are_explained_at_each_limit_and_keep_failures() -> Non
         (False, True),
     ]
     assert all("SETTINGS a = 1" not in statement for statement in explained)
+    assert plans[10]["plan"] and plans[10]["error"] is None
+
+
+def test_failed_explain_keeps_the_error_and_the_logged_client_settings() -> None:
+    class Failing(FakeClient):
+        def execute(self, statement: str, *args: Any, **kwargs: Any) -> list[Any]:
+            if statement.startswith("EXPLAIN"):
+                raise RuntimeError("Code: 36 bad plan")
+            if "FROM system.query_log" in statement:
+                return [
+                    (qid, "ExceptionBeforeStart", 36, "bad plan", 0, 0, 1, {"max_threads": "4"}, {}, "q")
+                    for qid in args[0]["ids"]
+                ]
+            return super().execute(statement, *args, **kwargs)
+
+    plan = capture.explain_algorithms(Failing(), "db", "SELECT 1", {})
+    assert "bad plan" in plan["error"] and plan["algorithms"] == []
+    assert plan["logged_settings"] == {"max_threads": "4"}
+
+
+def test_logged_settings_drop_secret_names() -> None:
+    record = capture.log_record(
+        ("id", "QueryFinish", 0, "", 1, 1, 1, {"max_threads": "4", "password": "x", "force_primary_key": "1"}, {}, "q")
+    )
+    assert record["settings"] == {"max_threads": "4", "force_primary_key": "1"}
+
+
+def test_candidates_needing_a_missing_setting_are_skipped_not_run() -> None:
+    client = FakeClient()
+    state = {"query_plan_optimize_join_order_limit": {"available": False, "value": None, "changed": False}}
+    results = capture.sweep(
+        client,
+        "db",
+        "SELECT 1",
+        {"default": {}, "order": {"query_plan_optimize_join_order_limit": 0}},
+        "t",
+        state,
+    )
+    assert results["default"]["ok"] is True
+    assert results["order"]["ok"] is None and "unavailable" in results["order"]["skipped"]
+    assert not any("join_order_limit" in statement for statement in client.statements)
+    plans = capture.explain_join_order_plans(client, "db", "SELECT 1", (10,), state)
+    assert plans[10]["plan"] is None and plans[10]["skipped"]
