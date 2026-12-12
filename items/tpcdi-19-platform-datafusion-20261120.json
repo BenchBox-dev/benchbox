@@ -12,7 +12,9 @@
       "from_item": "tpcdi-19-platform-datafusion-20261120",
       "id": 1,
       "reason": "Deferred from stage 1 of tpcdi-platforms-1: quality/result-bundle.schema.json is outside the frozen scope; the existing strategies text field records the per-platform choices meanwhile.",
-      "resolution": "open",
+      "resolution": "promoted",
+      "resolved_at": "2026-12-12T13:25:51Z",
+      "resolved_item": "tpcdi-19-platform-datafusion-20261120-deferral-1",
       "summary": "Record TPC-DI ETL rule ids in results: a closed etl.rules field needs a result-schema change outside the frozen batch scope."
     }
   ],
@@ -257,6 +259,14 @@
       "client": "omp-coding-agent",
       "op": "abort",
       "op_id": "415ddacdb6bf47d38fb14f06e415c979",
+      "session_id": "c80b0542c84343bc9364bdae7392a791"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "at": "2026-12-12T13:25:52Z",
+      "client": "omp-coding-agent",
+      "op": "promote",
+      "op_id": "471209dd89c54b52adc0fbcea4d797c8",
       "session_id": "c80b0542c84343bc9364bdae7392a791"
     }
   ]

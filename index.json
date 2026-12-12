@@ -65024,6 +65024,13 @@
       "status": "open",
       "title": "TPC-DI step 33: DataFusion: ETL, visibility and full audit"
     },
+    "tpcdi-19-platform-datafusion-20261120-deferral-1": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Evaluate structured TPC-DI ETL rule IDs after platform qualification"
+    },
     "tpcdi-20-platform-clickhouse-local-20261120": {
       "claim": null,
       "needs": [
