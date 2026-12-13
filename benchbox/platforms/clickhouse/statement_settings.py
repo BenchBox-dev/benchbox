@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from benchbox.core.exceptions import ConfigurationError
+from benchbox.core.results.timer_scope import excluded_from_query_timer
 from benchbox.core.tuning.applied_ledger import (
     EXECUTED,
     HARNESS_DEFAULT,
@@ -54,6 +55,7 @@ def user_statement_settings(
     return dict(by_benchmark.get(clickhouse_query_key(query_id), {}))
 
 
+@excluded_from_query_timer
 def require_attached_settings(
     statements: list[str], settings: Mapping[str, str | int | float], session: Mapping[str, str | int]
 ) -> bool:

@@ -329,6 +329,9 @@ def test_null_join_rejection_stops_setup(mode):
     "sql",
     [
         "SELECT 1 SETTINGS join_use_nulls = 0",
+        "SELECT 1 SETTINGS join_use_nulls = FALSE",
+        r"SELECT 1 SETTINGS `join\x5fuse_nulls` = 0",
+        r"SET `join_use\x5fnulls` = 0; SELECT 1",
         "SET max_threads = 2, join_use_nulls = 0; SELECT 1",
         "SELECT 1; SET join_use_nulls = '0'",
         "SELECT * FROM (SELECT 1 SETTINGS join_use_nulls = 0)",
@@ -344,12 +347,13 @@ def test_conflicting_join_semantics_rejected_before_execution(sql):
     raw.execute.assert_not_called()
 
 
-def test_explicit_null_joins_and_signed_ratio_reach_execution():
+@pytest.mark.parametrize("enabled", ["1", "TRUE"])
+def test_explicit_null_joins_and_signed_ratio_reach_execution(enabled):
     ratio = "max_bytes_ratio_before_external_group_by"
     adapter = _adapter("server", _config(clickhouse_query_settings={"datavault": {"7": {ratio: -0.0}}}))
     raw = Mock()
     raw.execute.return_value = [(1,)]
-    result = _run_result(adapter, raw, "SELECT 1 SETTINGS join_use_nulls = 1")
+    result = _run_result(adapter, raw, f"SELECT 1 SETTINGS join_use_nulls = {enabled}")
     assert result["status"] == "SUCCESS"
     assert f"{ratio} = -0.0" in raw.execute.call_args_list[0].args[0]
     assert adapter._applied_tuning_ledger.applied_ledger_hash()

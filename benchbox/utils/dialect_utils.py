@@ -1146,14 +1146,20 @@ def clickhouse_attached_settings(statement: str) -> dict[str, str | int | float]
     from benchbox._vendor.sqlglot import exp
 
     node = sqlglot.parse_one(statement, read="clickhouse")
-    if "join_use_nulls" in statement.lower():
-        for part in node.walk():
-            assignments = (part.this,) if isinstance(part, exp.SetItem) else part.args.get("settings") or ()
-            for item in assignments:
-                if isinstance(item, exp.EQ) and item.this.name.lower() == "join_use_nulls":
-                    value = item.expression
-                    if not isinstance(value, (exp.Literal, exp.Boolean)) or value.name.lower() not in {"1", "true"}:
-                        raise ValueError("ClickHouse workload SQL must preserve join_use_nulls = 1")
+    for part in node.walk():
+        assignments = (part.this,) if isinstance(part, exp.SetItem) else part.args.get("settings") or ()
+        for item in assignments:
+            if not isinstance(item, exp.EQ):
+                continue
+            name = item.this.name
+            if "\\" in name:
+                raise ValueError("Escaped ClickHouse setting names cannot be checked for join_use_nulls")
+            if name.lower() == "join_use_nulls":
+                value = item.expression
+                if isinstance(value, exp.Boolean) and value.this is True:
+                    continue
+                if not isinstance(value, exp.Literal) or value.name.lower() not in {"1", "true"}:
+                    raise ValueError("ClickHouse workload SQL must preserve join_use_nulls = 1")
     if not isinstance(node, exp.Query):
         return None
     while isinstance(node, exp.SetOperation) and not node.args.get("settings"):
