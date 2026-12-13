@@ -69,8 +69,9 @@ def _parquet_physical_options(
 def _validate_conversion_sources(
     paths: list[Path], entries: list[ConvertedFileEntry], *, parquet: bool, targets: list[ConvertedFileEntry]
 ) -> None:
-    source_paths(paths)
     for path, entry in zip(paths, entries, strict=True):
+        if not path.is_file():
+            raise ValueError(f"Manifest source is not a file: {path}")
         if path.stat().st_size != entry.size_bytes:
             raise ValueError(f"Manifest source size differs at {path}")
         if parquet:
@@ -81,6 +82,10 @@ def _validate_conversion_sources(
             if expected is not None and expected != digest:
                 raise ValueError(f"Manifest source content differs at {path}; regenerate the source data")
             entry.metadata["sha256"] = digest
+
+
+def _parquet_checksums(path: Path, files: list[Path]) -> dict[str, str]:
+    return {file.relative_to(path).as_posix(): sha256_file(file) for file in files}
 
 
 def _published_layout(entry: ConvertedFileEntry) -> dict[str, Any]:
@@ -181,6 +186,7 @@ class FormatConversionOrchestrator:
             _validate_conversion_sources(source_files, source_entries, parquet=target_key == "parquet", targets=targets)
             plans.append((table_name, source_files, schema, table_options, physical_options, f"{idx}/{total_tables}"))
 
+        source_paths(path for plan in plans for path in plan[1])
         results = {}
         for table_name, source_files, schema, table_options, physical_options, position in plans:
             logger.info(f"[{position}] Converting table: {table_name}")
@@ -290,7 +296,7 @@ class FormatConversionOrchestrator:
             return False
 
         files = sorted(path.rglob("*.parquet")) if partitioned else [path]
-        if not files:
+        if not files or entry.metadata.get("parquet_sha256") != _parquet_checksums(path, files):
             return False
         expected_rows = None
         if options.validate_row_count:
@@ -523,6 +529,9 @@ class FormatConversionOrchestrator:
                     if target_format.lower() == "parquet" and "parquet_writer" in result.metadata
                     else {},
                 )
+                if target_format == "parquet" and file_entry.conversion_options.get("physical_options"):
+                    files = sorted(output_file.rglob("*.parquet")) if file_entry.is_directory else [output_file]
+                    file_entry.metadata["parquet_sha256"] = _parquet_checksums(output_file, files)
                 converted_files.append(file_entry)
 
             table_formats.formats[target_format] = converted_files

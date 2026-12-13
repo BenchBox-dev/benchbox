@@ -167,6 +167,7 @@ def test_reuses_matching_parquet_without_reading_damaged_delimited_source(tmp_pa
         ({"row_group_size": 1}, "size", "source size differs"),
         ({"partition_cols": ["id"]}, "duplicate", "duplicate source file"),
         ({"compression": "gzip"}, "hardlink", "duplicate source file"),
+        ({"compression": "gzip"}, "cross-table", "duplicate source file"),
         ({"data_page_version": "2.0"}, "size", "source size differs"),
         ({"has_header": True}, "size", "source size differs"),
     ],
@@ -183,6 +184,9 @@ def test_checks_all_planned_source_entries_before_overwriting_parquet(tmp_path, 
         source.unlink()
     elif damage == "size":
         source.write_text("100|\n2|\n")
+    elif damage == "cross-table":
+        source.unlink()
+        source.hardlink_to(tmp_path / "first.tbl")
     else:
         manifest = load_manifest(manifest_path)
         entries = manifest.tables["last"].formats["tbl"]
@@ -339,7 +343,8 @@ def test_reconverts_when_parquet_settings_change_and_sources_are_valid(tmp_path)
         assert metadata.row_group(0).column(0).compression == "GZIP"
 
 
-def test_rejects_corrupt_matching_parquet_and_invalid_reconversion_source(tmp_path):
+@pytest.mark.parametrize("corruption", ["footer", "page"])
+def test_rejects_corrupt_matching_parquet_and_invalid_reconversion_source(tmp_path, corruption):
     manifest_path, schemas = _two_table_conversion(tmp_path)
     orchestrator = FormatConversionOrchestrator()
     options = ConversionOptions()
@@ -347,7 +352,10 @@ def test_rejects_corrupt_matching_parquet_and_invalid_reconversion_source(tmp_pa
 
     target = tmp_path / "last.parquet"
     original = target.read_bytes()
-    target.write_bytes(original[:-4] + b"BAD!")
+    if corruption == "footer":
+        target.write_bytes(original[:-4] + b"BAD!")
+    else:
+        target.write_bytes(original[:20] + bytes([original[20] ^ 1]) + original[21:])
     source = tmp_path / "last.tbl"
     source.unlink()
     with pytest.raises(ValueError, match="not a file"):
@@ -356,7 +364,7 @@ def test_rejects_corrupt_matching_parquet_and_invalid_reconversion_source(tmp_pa
     source.write_text("1|\n2|\n")
     results = orchestrator.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas, options)
     assert set(results) == {"last"}
-    assert target.read_bytes().endswith(b"PAR1")
+    assert target.read_bytes() == original
 
 
 def test_convert_benchmark_tables_converts_again_from_parquet_when_target_exists(monkeypatch, tmp_path):
