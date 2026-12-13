@@ -122,7 +122,13 @@ def fetch_log(client: Any, query_ids: Sequence[str]) -> dict[str, dict[str, Any]
         f"SELECT {QUERY_LOG_COLUMNS} FROM system.query_log WHERE type != 'QueryStart' AND query_id IN %(ids)s",
         {"ids": tuple(query_ids)},
     )
-    return {record["query_id"]: record for record in map(log_record, rows)}
+    records = {}
+    for record in map(log_record, rows):
+        query_id = record["query_id"]
+        if query_id in records:
+            raise ValueError(f"Ambiguous terminal query log for {query_id}")
+        records[query_id] = record
+    return records
 
 
 def _execute_in_capture_session(
@@ -201,7 +207,7 @@ def capture_arms(client: Any, payload: Mapping[str, Any], query: str) -> dict[st
                     "log": entry,
                 }
             )
-        sample = next((record["log"] for record in records if record["log"]), None)
+        sample = next((r["log"] for r in records if r["accepted"] and r["ok"] and r["log"]), None)
         database = payload["arms"][arm]["database"]
         arms[arm] = {
             "database": database,
@@ -336,7 +342,9 @@ def build_report(
     arms = capture_arms(client, payload, query)
     baseline = payload["config"]["baseline"]
     reference_arm = arms.get(baseline, {})
-    sample = next((record["log"] for record in reference_arm.get("executions", ()) if record["log"]), None)
+    sample = next(
+        (r["log"] for r in reference_arm.get("executions", ()) if r["accepted"] and r["ok"] and r["log"]), None
+    )
     reference_database = reference_arm.get("database")
     names = {*TRACKED_SETTINGS, *(name for settings in candidates.values() for name in settings)}
     state = setting_state(client, sorted(names))

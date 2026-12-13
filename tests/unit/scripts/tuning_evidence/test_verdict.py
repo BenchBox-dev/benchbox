@@ -256,6 +256,7 @@ def write_power_bundle(
 ) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     bundle = {
+        "summary": {"queries": {"failed": 0, "total": len(rows), "passed": len(rows)}},
         "benchmark": {"id": benchmark, "scale_factor": scale},
         "platform": {"name": platform},
         "queries": rows,
@@ -358,7 +359,7 @@ def test_successful_queries_cannot_mask_validation_failure_or_missing_warmup(tmp
     cell = "clickhouse-server:tpch"
     path = write_cell(tmp_path, cell)
     bundle = verdict.load_json(path)
-    bundle["summary"] = {"validation": {"status": " PARTIAL "}}
+    bundle["summary"]["validation"] = {"status": " PARTIAL "}
     path.write_text(json.dumps(bundle), encoding="utf-8")
     assert verdict.check_uat_cell(tmp_path, cell)[0]["status"] == "invalid"
     rows = bundle["queries"][1:]
@@ -416,6 +417,39 @@ def test_chdb_uses_only_the_invocation_bundle_and_rejects_duplicate_iterations(t
     ]
 
 
+def q5_payload(version: str) -> dict:
+    from dataclasses import asdict
+
+    from scripts.tuning_evidence.harness import ArmSpec, HarnessConfig
+
+    arms = (ArmSpec("N"), ArmSpec("N2"))
+    config = HarnessConfig("clickhouse-server", "datavault", 1, arms, "N", calibration_arm="N2")
+    payload = harness_payload(rounds=9)
+    payload["config"] = {**asdict(config), "cache_policy": "warm"}
+    for arm in arms:
+        payload["arms"][arm.name].update(spec=asdict(arm), engine_version=version, session_settings={ORDER: "10"})
+    return payload
+
+
+def test_reused_execution_id_cannot_substitute_for_calibration():
+    payload = q5_payload("26.8.46.6")
+    report = capture_report()
+    first = payload["executions"][0]["engine_query_id"]
+    payload["executions"][-1]["engine_query_id"] = first
+    entry = report["arms"]["N2"]["executions"][-1]
+    entry["engine_query_id"] = entry["log"]["query_id"] = first
+    assert any("reused" in p for p in verdict.match_capture(payload, report, "5"))
+
+
+def test_mismatched_run_context_cannot_support_a_comparison():
+    payload = q5_payload("26.8.46.6")
+    payload["config"]["seed"] = 1
+    payload["arms"]["N2"]["session_settings"][ORDER] = "16"
+    problems = verdict._comparison_problems(payload, capture_report(), "5")
+    assert any("seed" in p for p in problems)
+    assert any("join-order limit" in p for p in problems)
+
+
 def test_q5_comparison_requires_identical_data_and_rows(tmp_path: Path) -> None:
     runs = {}
     for label, version, manifest in (("old", "25.8.33.6", "a"), ("new", "26.8.46.6", "a")):
@@ -428,7 +462,7 @@ def test_q5_comparison_requires_identical_data_and_rows(tmp_path: Path) -> None:
             json.dumps({"Memory": memory, "MemorySwap": memory}), encoding="utf-8"
         )
         (directory / "env" / "guest-memory-max-start.txt").write_text(str(memory), encoding="utf-8")
-        (directory / "harness" / "harness.json").write_text(json.dumps(harness_payload(rounds=9)), encoding="utf-8")
+        (directory / "harness" / "harness.json").write_text(json.dumps(q5_payload(version)), encoding="utf-8")
         report = capture_report(server_version=version)
         (directory / "capture" / "capture.json").write_text(json.dumps(report), encoding="utf-8")
         (directory / "data-manifest.txt").write_text(manifest, encoding="utf-8")
@@ -474,8 +508,13 @@ def test_q5_comparison_requires_identical_data_and_rows(tmp_path: Path) -> None:
     (runs["new"] / "data-manifest.txt").write_text("b", encoding="utf-8")
     _, problems = verdict.compare_runs(runs, "5", "N")
     assert problems and "identical data" in problems[0]
+    output = tmp_path / "comparison"
+    args = ["compare", "--run", f"old={runs['old']}", "--run", f"new={runs['new']}", "--out", str(output)]
+    assert verdict.main(args) != 0
+    receipt = verdict.load_json(output / "comparison.json")
+    assert receipt["verified"] is False and receipt["problems"] == problems
 
-    changed = harness_payload(rounds=9)
+    changed = q5_payload("26.8.46.6")
     for record in changed["executions"]:
         record["checksum"] = "different-answer"
     (runs["new"] / "harness" / "harness.json").write_text(json.dumps(changed), encoding="utf-8")

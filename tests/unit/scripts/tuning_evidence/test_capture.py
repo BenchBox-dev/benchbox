@@ -66,6 +66,16 @@ class FakeClient:
         return []
 
 
+def test_conflicting_terminal_records_cannot_be_resolved_by_row_order():
+    client = FakeClient()
+    client.logged = {
+        "first": ("id", "ExceptionWhileProcessing", 241, "OOM", 0, 0, 1, {}, {}, "SELECT 1"),
+        "last": ("id", "QueryFinish", 0, "", 0, 0, 1, {}, {}, "SELECT 1"),
+    }
+    with pytest.raises(ValueError, match="Ambiguous terminal"):
+        capture.fetch_log(client, ["first", "last"])
+
+
 def test_sweep_records_pass_and_fail_per_candidate() -> None:
     client = FakeClient()
     results = capture.sweep(

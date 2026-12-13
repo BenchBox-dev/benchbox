@@ -580,7 +580,8 @@ class ClickHouseSeam(AdapterSeam):
 
     def session_settings(self, handle: ArmHandle) -> dict[str, Any]:
         rows = raw_connection(handle.connection).execute(
-            "SELECT name, value FROM system.settings WHERE changed ORDER BY name"
+            "SELECT name, value FROM system.settings "
+            "WHERE changed OR name = 'query_plan_optimize_join_order_limit' ORDER BY name"
         )
         return dict(rows)
 

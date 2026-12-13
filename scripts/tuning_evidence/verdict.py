@@ -11,6 +11,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from benchbox.core.results.query_status import qualification_failed
 from benchbox.core.results.status import CLI_FAILURE_VALIDATION_STATUSES, normalize_validation_status
 from scripts.tuning_evidence.capture import CANDIDATES, CAPTURE_LIMITS, CAPTURE_SESSION, JOIN_ORDER_SETTING, coerce
 from scripts.tuning_evidence.harness import PHASE_TIMED, PHASE_WARMUP, _arm_blockers
@@ -195,7 +196,20 @@ def check_capture(
     arms = report.get("arms") or {}
     if not arms:
         problems.append("capture recorded no arms")
+    sql = set()
     for arm, record in arms.items():
+        accepted = [e for e in record.get("executions", []) if e.get("accepted")]
+        if not accepted:
+            problems.append(f"capture arm {arm}: no accepted executions")
+        for entry in accepted:
+            log = entry.get("log") or {}
+            sql.add(log.get("query"))
+            label = f"capture arm {arm} execution {entry.get('engine_query_id')}"
+            problems += check_settings(label, log.get("settings"), expected or {}, unset)
+            if not _finished(log) or not entry.get("ok"):
+                problems.append(f"{label}: execution did not finish successfully")
+            if not entry.get("engine_query_id") or log.get("query_id") != entry["engine_query_id"]:
+                problems.append(f"{label}: query log does not match execution")
         plan = record.get("plan")
         if plan is None:
             problems.append(f"capture arm {arm}: no query-log record to plan from")
@@ -206,19 +220,10 @@ def check_capture(
         elif plan.get("logged_settings") is None:
             problems.append(f"capture arm {arm}: EXPLAIN client settings were not captured")
         else:
-            problems += _check_readback(f"capture arm {arm}: EXPLAIN", plan, {})
-        if expected or unset:
-            accepted = [e for e in record.get("executions", []) if e.get("accepted")]
-            if not accepted:
-                problems.append(f"capture arm {arm}: no accepted executions")
-            for entry in accepted:
-                log = entry.get("log") or {}
-                label = f"capture arm {arm} execution {entry.get('engine_query_id')}"
-                problems += check_settings(label, log.get("settings"), expected or {}, unset)
-                if not _finished(log) or not entry.get("ok"):
-                    problems.append(f"{label}: execution did not finish successfully")
-                if log and (not entry.get("engine_query_id") or log.get("query_id") != entry["engine_query_id"]):
-                    problems.append(f"{label}: query log does not match execution")
+            source = (accepted[0].get("log") or {}).get("settings") if accepted else None
+            problems += _check_readback(f"capture arm {arm}: EXPLAIN", plan, source or {})
+    if len(sql) != 1 or not all(sql):
+        problems.append("capture requires identical executed SQL for every accepted execution")
     problems += check_sweep(report, required_candidates)
     if explain_join_order:
         problems += check_join_order_plans(report)
@@ -260,9 +265,14 @@ def result_rows(
         scale = benchmark_info.get("scale_factor")
         if type(scale) not in (int, float) or scale != 1:
             return None
-    summary = data.get("summary") or {}
+    summary = data.get("summary")
+    if not isinstance(summary, dict) or qualification_failed(data.get("validation")):
+        return None
+    counts = summary.get("queries")
+    if not isinstance(counts, dict) or counts.get("failed") != 0 or counts.get("total") != counts.get("passed"):
+        return None
     status = normalize_validation_status(summary.get("validation"))
-    if status in CLI_FAILURE_VALIDATION_STATUSES or status == "invalid" or (summary.get("queries") or {}).get("failed"):
+    if status in CLI_FAILURE_VALIDATION_STATUSES or status == "invalid":
         return None
     rows = data.get("queries")
     return rows if isinstance(rows, list) and all(isinstance(row, dict) for row in rows) else None
@@ -344,7 +354,7 @@ def check_uat_cell(directory: Path, cell: str) -> tuple[dict[str, Any], list[str
         return row, [f"{cell}: no cell record in {out.name}"]
     problems = [f"{cell}: record lacks {name}" for name in UAT_FIELDS if record.get(name) is None]
     elapsed = record.get("elapsed_s")
-    if not isinstance(elapsed, (int, float)) or isinstance(elapsed, bool) or elapsed < 0:
+    if type(elapsed) not in (int, float) or not 0 <= elapsed < math.inf:
         problems.append(f"{cell}: elapsed_s {elapsed!r} is not a duration")
     else:
         row["elapsed_s"] = elapsed
@@ -410,16 +420,56 @@ def _q_times(payload: Mapping[str, Any], arm: str, query: str) -> list[float]:
     ]
 
 
+def _check_q5_config(payload: dict, report: dict) -> list[str]:
+    config = payload.get("config") or {}
+    required = {
+        "platform": "clickhouse-server",
+        "benchmark": "datavault",
+        "scale_factor": 1,
+        "seed": 42,
+        "cold": False,
+        "cache_policy": "warm",
+        "baseline": "N",
+        "calibration_arm": "N2",
+        "rounds": 9,
+        "warmup_rounds": 1,
+        "timeout_seconds": 300,
+        "streams": 0,
+    }
+    problems = [f"expected {key}={value}" for key, value in required.items() if config.get(key) != value]
+    specs = config.get("arms", [])
+    if [a["name"] for a in specs] != ["N", "N2"]:
+        problems.append("expected only N and N2")
+    state = (report.get("settings") or {}).get(JOIN_ORDER_SETTING, {})
+    for spec in specs:
+        arm = spec["name"]
+        record = payload.get("arms", {}).get(arm, {})
+        if spec != record.get("spec") or spec.get("load") != "notuning" or spec.get("session") != "notuning":
+            problems.append(f"arm {arm}: expected matching untuned arm specification")
+        if any(spec.get(field) for field in ("layout", "layout_from", "pack")):
+            problems.append(f"arm {arm}: unexpected tuning layout")
+        if record.get("engine_version") != report.get("server_version"):
+            problems.append(f"arm {arm}: engine version differs from capture")
+        session = record.get("session_settings")
+        if not isinstance(session, dict) or state.get("available") != (JOIN_ORDER_SETTING in session):
+            problems.append(f"arm {arm}: unverified join-order setting availability")
+            continue
+        if session.get(JOIN_ORDER_SETTING) != state.get("value"):
+            problems.append(f"arm {arm}: join-order limit differs from server default")
+    return problems
+
+
 def _comparison_problems(payload: dict, report: dict, query: str) -> list[str]:
     arms = ("N", "N2")
     problems = check_harness(payload, queries=[query], rounds=9, warmups=1, arms=arms)
     problems += match_capture(payload, report, query)
+    problems += _check_q5_config(payload, report)
     problems += check_capture(
         report,
         required_candidates=("default", "join_order_0", "join_order_16"),
         explain_join_order=True,
         expected={name: str(value) for name, value in CAPTURE_LIMITS.items()},
-        unset=["max_threads"],
+        unset=["max_threads", JOIN_ORDER_SETTING, "join_algorithm"],
     )
     return problems
 
@@ -429,6 +479,7 @@ def match_capture(payload: dict, report: dict, query: str) -> list[str]:
     problems = []
     if report.get("query") != query or set(report.get("arms", {})) != arms or report.get("baseline") != "N":
         problems.append(f"expected a Q{query} capture of N and N2 with baseline N")
+    seen = set()
     for arm in sorted(arms):
         expected = {
             e.get("engine_query_id"): (e["rows"], e.get("checksum"))
@@ -444,6 +495,9 @@ def match_capture(payload: dict, report: dict, query: str) -> list[str]:
         count = sum(
             1 for e in payload["executions"] if e["arm"] == arm and str(e["query"]) == query and e.get("accepted")
         )
+        if seen.intersection(expected):
+            problems.append("capture reused a query ID across arms")
+        seen.update(expected)
         captured_count = sum(1 for entry in captured if entry.get("accepted"))
         if not all(expected) or not count or len(expected) != count or captured_count != count or expected != observed:
             problems.append(f"arm {arm}: accepted executions do not match the captured queries")
@@ -635,7 +689,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         runs = {label: Path(path) for label, path in (item.split("=", 1) for item in args.run)}
         summary, problems = compare_runs(runs, args.query, args.arm)
         args.out.mkdir(parents=True, exist_ok=True)
-        (args.out / "comparison.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+        receipt = {"verified": not problems, "problems": problems, "runs": summary}
+        (args.out / "comparison.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
         text = render_comparison(summary, args.query)
         if problems:
             text = "**Diagnostic only: comparison failed verification.**\n\n" + text
