@@ -158,6 +158,14 @@ def test_deterministic_dimensions_reject_wrong_counts_with_matching_manifest(tmp
         measure._check_generated_rows("ssb", 1, tmp_path, {"tables": {"customer": entries}})
 
 
+def test_short_vector_output_cannot_certify_its_own_count(tmp_path: Path) -> None:
+    path = tmp_path / "vectors.csv"
+    path.write_bytes(b"id|embedding\n1|[0.0]\n")
+    entry = {"path": path.name, "row_count": 1, "size_bytes": path.stat().st_size}
+    with pytest.raises(ValueError, match="vectors.*expected 10000 rows, found 1"):
+        measure._check_generated_rows("vector_search", 0.01, tmp_path, {"tables": {"vectors": [entry]}})
+
+
 def test_version_file_must_contain_one_record(tmp_path: Path) -> None:
     version = tmp_path / "dbgen_version.dat"
     version.write_bytes(b"\n")

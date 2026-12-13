@@ -246,6 +246,40 @@ def _run_legacy_reference_worker(bench: str, sf: float, data_dir: Path, pq_dir: 
     )
 
 
+def _synthetic_counts(bench: str, sf: float, root: Path, backend: str | None) -> dict[str, int]:
+    if bench == "ssb":
+        from benchbox.core.ssb.row_counts import ssb_specification_row_counts
+
+        counts = ssb_specification_row_counts(sf)
+        if backend != "benchbox-datagen":
+            counts.update(date=2557, part=int(200_000 * sf))
+        return counts
+    if bench == "vector_search":
+        from benchbox.core.vector_search.generator import BASE_VECTORS, NUM_QUERY_VECTORS
+
+        return {"vectors": max(1, int(BASE_VECTORS * sf)), "vector_queries": NUM_QUERY_VECTORS}
+
+    instance = _make_benchmark(bench, sf, root)
+    if bench == "clickbench":
+        return {"hits": instance._synthetic_gen.base_records}
+    generator = instance.data_generator
+    if bench in {"coffeeshop", "joinorder_synthetic"}:
+        return generator._expected_native_rows()
+    if bench == "h2odb":
+        return {"trips": int(generator.base_trips * sf)}
+    if bench == "amplab":
+        return {
+            "rankings": int(generator.base_rankings * sf),
+            "documents": int(generator.base_documents * sf),
+            "uservisits": int(generator.base_uservisits * sf),
+        }
+    if bench == "tsbs_devops":
+        hosts = generator.num_hosts
+        rows = hosts * (generator.duration_days * 86400 // generator.interval_seconds)
+        return {"tags": hosts, "cpu": rows, "mem": rows, "disk": 2 * rows, "net": 2 * rows}
+    raise ValueError(f"No independent row counts for {bench}")
+
+
 def _check_generated_rows(bench: str, sf: float, root: Path, manifest: dict[str, Any]) -> None:
     from benchbox.utils.format_converters.base import _count_source_lines
 
@@ -253,25 +287,19 @@ def _check_generated_rows(bench: str, sf: float, root: Path, manifest: dict[str,
         _check_tpc_rows("tpch" if bench == "tpch_skew" else bench, sf, root, manifest)
         return
 
-    reference = {}
-    if bench == "ssb":
-        from benchbox.core.ssb.row_counts import ssb_specification_row_counts
-
-        reference = ssb_specification_row_counts(sf)
-        if manifest_backend_name(manifest.get("generator_backend")) != "benchbox-datagen":
-            reference.update(date=2557, part=int(200_000 * sf))
+    reference = _synthetic_counts(bench, sf, root, manifest_backend_name(manifest.get("generator_backend")))
     header = manifest.get("csv_has_header", _LEGACY_FIXED_DIALECTS.get(bench, ("|", False))[1])
     for name in manifest["tables"]:
         entries = get_table_files(manifest, name)
-        expected = reference.get(name)
-        if expected is None:
-            expected = sum(entry["row_count"] for entry in entries)
+        expected = reference[name]
         rows = sum(
             _count_source_lines(root / entry["path"]) - int((entry.get("metadata") or {}).get("csv_has_header", header))
             for entry in entries
         )
         if rows != expected or not rows:
             raise ValueError(f"{bench}.{name} SF {sf}: expected {expected} rows, found {rows}")
+    if reference.keys() != manifest["tables"].keys():
+        raise ValueError(f"{bench} SF {sf}: incomplete synthetic workload")
 
 
 def _check_tpc_rows(bench: str, sf: float, root: Path, manifest: dict[str, Any]) -> None:
