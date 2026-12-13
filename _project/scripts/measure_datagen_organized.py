@@ -153,7 +153,10 @@ def _manifest(root: Path) -> ManifestV2:
 
 
 def _source(root: Path, name: str) -> Path:
-    path = (root / name).resolve()
+    try:
+        path = (root / name).resolve()
+    except RuntimeError as exc:
+        raise ValueError(f"cyclic output path: {name}") from exc
     if not path.is_relative_to(root) or not path.is_file() or path.stat().st_size == 0:
         raise ValueError(f"missing, empty or out-of-tree output: {name}")
     return path
@@ -210,7 +213,8 @@ def _legacy_batches(
         delimiter = metadata.get("csv_delimiter", "|" if path.suffix == ".tbl" else ",")
         null = metadata.get("csv_null_marker", "")
         with path.open(encoding="utf-8", newline="") as stream:
-            records = delimited.reader(stream, delimiter=delimiter, strict=True)
+            quote = metadata.get("csv_quote", None if path.suffix == ".tbl" else '"')
+            records = delimited.reader(stream, delimiter=delimiter, quotechar=quote, strict=True)
             if metadata.get("csv_has_header") and next(records, None) != schema.names:
                 raise ValueError(f"wrong header for {table}")
             while rows := list(islice(records, 1024)):
@@ -730,7 +734,7 @@ def _managed_worker(command: list[str], **kwargs: Any) -> Iterator[subprocess.Po
             _terminate(pending[0], None)
         yield process
     finally:
-        if process is not None and process.returncode is None:
+        if process is not None and process.returncode != 0:
             kill_process_group(process)
             process.wait()
 
@@ -810,6 +814,7 @@ def _compare(
     budget: tuple[float, int] | None,
     *,
     expected_linux_cpus: int | None = None,
+    require_dbgen: bool = False,
 ) -> dict[str, Any]:
     if (
         runs < 3
@@ -820,6 +825,16 @@ def _compare(
     keys = {(s["backend"], s["repetition"]) for s in samples}
     if keys != {(backend, i) for backend in ("native", "legacy") for i in range(runs)}:
         return {"comparable": False, "reason": "unpaired samples"}
+    if require_dbgen:
+        digests = [s.get("generator_binary_sha256") for s in samples if s["backend"] == "legacy"]
+        digest = digests[0]
+        if (
+            not isinstance(digest, str)
+            or len(digest) != 64
+            or not set(digest) <= set("0123456789abcdef")
+            or any(value != digest for value in digests)
+        ):
+            return {"comparable": False, "reason": "missing or inconsistent legacy dbgen digest"}
     for field in ("rows", "schema", "row_groups", "table_rows", "cpu_scope"):
         if any(s[field] != samples[0][field] for s in samples):
             return {"comparable": False, "reason": f"mismatched {field}"}
@@ -1172,7 +1187,9 @@ def _run_pairs(
                 ):
                     sample.setdefault("failed", "worker did not import the verified released wheel")
         budget = budget if wheel is not None else None
-        comparison = _compare(samples, args.runs, budget, expected_linux_cpus=expected_linux_cpus)
+        comparison = _compare(
+            samples, args.runs, budget, expected_linux_cpus=expected_linux_cpus, require_dbgen=case == "tpch_skew"
+        )
         report["results"].append(
             {
                 "case": case,

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import importlib.util
 import json
 import os
@@ -303,6 +304,30 @@ def test_recounts_generated_files_and_requires_full_benchmark_inventory(tmp_path
             harness._generated_rows(tmp_path, manifest, columns, "table")
 
 
+@pytest.mark.parametrize("digest", [None, "b" * 64])
+def test_no_skew_comparison_without_one_legacy_binary(paired_samples: list[dict[str, Any]], digest: str | None) -> None:
+    for sample in paired_samples:
+        if sample["backend"] == "legacy":
+            sample["generator_binary_sha256"] = "a" * 64
+    paired_samples[2]["generator_binary_sha256"] = digest
+    result = harness._compare(paired_samples, 3, (5, 5), require_dbgen=True)
+    assert not result["comparable"] and "dbgen" in result["reason"]
+
+
+def test_unquoted_fields_preserve_literal_quotes(tmp_path: Path) -> None:
+    path = tmp_path / "rankings.csv"
+    path.write_bytes(b'"word"\n')
+    manifest = ManifestV2(
+        benchmark="amplab",
+        scale_factor=0.01,
+        tables={"rankings": TableFormats({"csv": [ConvertedFileEntry(path.name, path.stat().st_size, 1)]})},
+        extra_fields={"csv_quote": None},
+    )
+    schema = pa.schema([("word", pa.string())])
+    (batch,) = harness._legacy_batches("amplab", "rankings", tmp_path, manifest, schema)
+    assert batch.to_pylist() == [{"word": '"word"'}]
+
+
 def test_legacy_row_estimates_do_not_replace_physical_counts(tmp_path: Path) -> None:
     path = tmp_path / "nation.tbl"
     path.write_bytes(b"1|a|\n2|b|\n")
@@ -544,6 +569,37 @@ def test_process_tree_peak_excludes_worker_setup_and_validation(tmp_path: Path) 
         raise subprocess.TimeoutExpired("worker", timeout)
 
     assert harness._observe(SimpleNamespace(wait=wait), tmp_path, 1, parent) == (65, None)
+
+
+@pytest.mark.skipif(os.name != "posix", reason="requires symlinks")
+def test_sample_reports_output_loop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def observe(process, root, timeout, parent):
+        output = root / "loop.parquet"
+        output.symlink_to(output)
+        receipt = {
+            "expected_schema": base64.b64encode(_SCHEMA.serialize()).decode(),
+            "output": output.name,
+            "expected_rows": 1,
+            "expected_payload": [1, 2],
+        }
+        (root / "receipt.json").write_text(json.dumps(receipt), encoding="utf-8")
+        return 1, None
+
+    spawn = subprocess.Popen
+    monkeypatch.setattr(subprocess, "Popen", lambda cmd, **kw: spawn([sys.executable, "-c", "pass"], **kw))
+    monkeypatch.setattr(harness, "_observe", observe)
+    result = harness._sample("coffeeshop", 0.01, tmp_path, "legacy", 5, 2, 0)
+    assert "loop.parquet" in result["failed"]
+
+
+@pytest.mark.skipif(os.name != "posix", reason="requires POSIX process groups")
+def test_crashed_worker_leaves_no_descendant_holding_the_pipe() -> None:
+    command = [sys.executable, "-c", "import os,time\nif os.fork(): os._exit(3)\ntime.sleep(10)"]
+    with harness._managed_worker(command, stdout=subprocess.PIPE, start_new_session=True) as worker:
+        assert worker.wait(timeout=3) == 3
+    with worker.stdout as stream:
+        readable, _, _ = select.select([stream], [], [], 2)
+        assert readable and stream.read() == b""
 
 
 @pytest.mark.skipif(os.name != "posix", reason="organized comparison requires POSIX process groups")
