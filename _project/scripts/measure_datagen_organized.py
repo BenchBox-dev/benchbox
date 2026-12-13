@@ -46,6 +46,7 @@ from benchbox.utils.format_converters.base import ArrowTypeMapper, normalize_sch
 from benchbox.utils.host_lock import OWNER_ENV, LockOwnershipError, _inherits_lock, lock_path
 from benchbox.utils.native_datagen import (
     DATA_ORGANIZATION_ENV,
+    DELIMITED_EXTENSIONS,
     ORGANIZED_PARQUET_WRITER,
     PARQUET_ROW_GROUP_ROWS,
     PARQUET_WRITER_METADATA_KEY,
@@ -236,9 +237,32 @@ def _worker_peak_rss() -> int:
     return int(peak) * (1 if sys.platform == "darwin" else 1024)
 
 
+def _linux_cpu_capacity(root: Path, membership: str) -> float | None:
+    group = next((line[3:] for line in membership.splitlines() if line.startswith("0::")), None)
+    if group is None or ".." in Path(group).parts:
+        return None
+    path = root / group.lstrip("/")
+    capacity = float(os.cpu_count() or 0)
+    while path != root:
+        quota, period = (path / "cpu.max").read_text(encoding="ascii").split()
+        if quota != "max":
+            capacity = min(capacity, int(quota) / int(period))
+        path = path.parent
+    return capacity
+
+
 def _cpu_scope() -> dict[str, Any]:
     affinity = psutil.Process().cpu_affinity() if sys.platform == "linux" else None
+    capacity = None
+    if affinity is not None:
+        try:
+            capacity = _linux_cpu_capacity(
+                Path("/sys/fs/cgroup"), Path("/proc/self/cgroup").read_text(encoding="utf-8")
+            )
+        except OSError:
+            capacity = None
     return {
+        "cpu_capacity": capacity,
         "available_cpus": len(affinity) if affinity is not None else os.cpu_count(),
         "affinity": affinity,
         "arrow_cpu_pool": pa.cpu_count(),
@@ -359,12 +383,13 @@ def _measure(case: str, scale: float, root: Path, backend: str, group_rows: int)
     options: dict[str, Any] = {"data_organization": layout} if backend == "native" else {}
     durability: AbstractContextManager[None] = nullcontext()
     if case == "tpch_skew":
-        from benchbox.core.tpch.generator import buffered_dbgen_writes
+        from benchbox.core.tpch.generator import TPCHDataGenerator, buffered_dbgen_writes
         from benchbox.core.tpch_skew.skew_config import SkewPreset, get_preset_config
 
         options["skew_config"] = get_preset_config(SkewPreset.MODERATE, seed=SEED)
         if backend == "legacy":
-            durability = buffered_dbgen_writes()
+            binary = TPCHDataGenerator(scale_factor=scale, output_dir=root / "base", quiet=True).dbgen_exe
+            durability = buffered_dbgen_writes(binary)
     version = benchbox_datagen.__version__ if backend == "native" else None
 
     def make_benchmark() -> Any:
@@ -376,6 +401,10 @@ def _measure(case: str, scale: float, root: Path, backend: str, group_rows: int)
 
     benchmark = None if case == "tsbs_devops" else make_benchmark()
     schemas = None if benchmark is None else get_table_schemas_from_benchmark(benchmark)
+    if case == "coffeeshop" and schemas is not None:
+        schema = schemas[table]
+        columns = [{**col, "type": "VARCHAR"} if col["name"] == "order_time" else col for col in schema["columns"]]
+        schemas[table] = {**schema, "columns": columns}
     receipt: dict[str, Any] = {"cpu_scope": _cpu_scope()}
     manifest = None
     legacy_output = None
@@ -471,6 +500,8 @@ def _finish_sample(
         raise ValueError(f"SSB rows differ from the specification: {counts}")
     if case == "tpch_skew":
         _check_skew_rows(scale, counts)
+        if backend == "legacy":
+            receipt["generator_binary_sha256"] = extras["generator_binary_sha256"]
     if legacy_output is not None:
         if extras.get("data_organization"):
             raise ValueError("legacy manifest already contains organized output")
@@ -493,6 +524,11 @@ def _finish_sample(
             raise ValueError("wrong native organization layout")
         (entry,) = manifest.tables[table].formats["parquet"]
         output = data / entry.path
+        companion = _source(data, table + DELIMITED_EXTENSIONS[case])
+        with companion.open("rb") as file:
+            companion_rows = sum(1 for _ in file) - int(case in {"vector_search", "tsbs_devops"})
+        if companion_rows != counts[table]:
+            raise ValueError(f"wrong companion row count for {table}: {companion_rows}")
         stream = benchbox_datagen.generate_table(case, table, scale, seed=SEED, options=extras.get("native_options"))
         with pa.RecordBatchReader.from_stream(stream) as original:
             fingerprint = _payload_fingerprint(original)
@@ -710,13 +746,19 @@ def _compare(
         if any(s[field] != samples[0][field] for s in samples):
             return {"comparable": False, "reason": f"mismatched {field}"}
     affinity = samples[0]["cpu_scope"]["affinity"]
+    capacity = samples[0]["cpu_scope"].get("cpu_capacity")
     if (
         budget is not None
         and expected_linux_cpus is not None
-        and (affinity is None or len(set(affinity)) != expected_linux_cpus)
+        and (
+            affinity is None
+            or len(set(affinity)) != expected_linux_cpus
+            or not capacity
+            or capacity < expected_linux_cpus
+        )
     ):
         budget = None
-        qualification_reason = f"worker CPU affinity does not span the standard {expected_linux_cpus} vCPUs"
+        qualification_reason = f"CPU affinity or quota does not span the standard {expected_linux_cpus} vCPUs"
     else:
         qualification_reason = None
     for backend in ("native", "legacy"):
@@ -892,6 +934,10 @@ def _approved_scratch(storage: Mapping[str, Any], system: str, runner_temp_stora
     return False
 
 
+def _host_cpu_count() -> int | None:
+    return os.cpu_count()
+
+
 def _parse_args() -> tuple[argparse.ArgumentParser, argparse.Namespace, bool]:
     parser = argparse.ArgumentParser(
         description="Compare organized generation with an absolute gate at twice the plain Parquet rows in "
@@ -960,7 +1006,7 @@ def main() -> int:
     qualification_reason = None
     if wheel is not None and not _approved_scratch(storage, sys.platform, runner_storage):
         qualification_reason = "workdir is not on the approved local scratch filesystem"
-    host_cpus = os.cpu_count()
+    host_cpus = _host_cpu_count()
     if wheel is not None and sys.platform == "linux" and host_cpus != STANDARD_LINUX_VCPUS:
         qualification_reason = "host CPU count does not match the standard ubuntu-latest runner"
     report: dict[str, Any] = {
@@ -972,6 +1018,7 @@ def main() -> int:
             "cpus": host_cpus,
             "storage": {"workdir": str(workdir), **storage},
             "python": platform.python_version(),
+            "pyarrow": pa.__version__,
             "git_head": head,
             "git_dirty": _checkout_dirty(),
             "github": {
@@ -991,6 +1038,7 @@ def main() -> int:
             "organization_memory_cap_override": memory_cap_override,
             "budget_basis": "2 × plain Parquet rows from docs/internal/adr/adr-benchbox-datagen.md",
             "qualification_requested": wheel is not None,
+            "evidence_requirement": "Linux results require the original artifact of an approved hosted workflow run.",
             "released_wheel": wheel,
             "payload_accounting": "Typed row count and order-independent sum of SHA-256 row digests "
             "against each backend's own input, checked after measurement.",
@@ -1010,7 +1058,7 @@ def main() -> int:
     )
     qualified_cells = sum(result["native_budget"] is not None for result in report["results"])
     report["settings"]["qualification"] = (
-        "absolute" if qualified_cells == len(budgets) else "mixed" if qualified_cells else "diagnostic"
+        "budget_candidate" if qualified_cells == len(budgets) else "mixed" if qualified_cells else "diagnostic"
     )
     if wheel is not None:
         _require_qualified_checkout(head)

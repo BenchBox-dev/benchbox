@@ -264,9 +264,6 @@ class ArrowTypeMapper:
         if sql_type_upper == "DATE":
             return pa.date32()
 
-        if sql_type_upper == "TIME":
-            return pa.string()
-
         if sql_type_upper in ("TIMESTAMP", "DATETIME") or sql_type_upper.startswith("TIMESTAMP("):
             return pa.timestamp("us")
 

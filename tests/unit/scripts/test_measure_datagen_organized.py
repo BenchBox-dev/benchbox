@@ -155,7 +155,7 @@ def test_standard_runner_affinity_controls_qualification(
     paired_samples: list[dict[str, Any]], affinity: list[int] | None
 ) -> None:
     for sample in paired_samples:
-        sample["cpu_scope"] = {"available_cpus": len(affinity or []), "affinity": affinity}
+        sample["cpu_scope"] = {"available_cpus": len(affinity or []), "affinity": affinity, "cpu_capacity": 4}
     result = harness._compare(paired_samples, 3, (2, 4), expected_linux_cpus=4)
     assert result["comparable"]
     assert result["native_beats_legacy"]
@@ -411,6 +411,9 @@ def test_unapproved_scratch_retains_diagnostics_but_cannot_pass_absolute_gate(
     monkeypatch.setattr(harness, "_require_qualified_checkout", lambda *args: None)
     monkeypatch.setattr(harness, "_verified_wheel", lambda *args: wheel)
     monkeypatch.setattr(harness, "_storage_provenance", lambda *args: mount)
+    monkeypatch.setattr(harness, "_host_cpu_count", lambda: 4)
+    for row in paired_samples:
+        row["cpu_scope"] = {"available_cpus": 4, "affinity": [0, 1, 2, 3], "cpu_capacity": 4}
     monkeypatch.delenv(harness.MEMORY_CAP_ENV, raising=False)
     samples = {(sample["backend"], sample["repetition"]): sample for sample in paired_samples}
 
@@ -424,6 +427,7 @@ def test_unapproved_scratch_retains_diagnostics_but_cannot_pass_absolute_gate(
     assert harness.main() == 1
     report = json.loads(capsys.readouterr().out)
     assert report["host"]["storage"]["fstype"] == "tmpfs"
+    assert "scratch filesystem" in report["settings"]["qualification_reason"]
     assert report["settings"]["qualification"] == "diagnostic"
     assert report["results"][0]["comparable"] is True
     assert report["results"][0]["native_budget"] is None
@@ -441,6 +445,18 @@ def test_coffeeshop_pair_preserves_native_time_column_contract(tmp_path: Path) -
         assert report["rows"] > 0
     assert reports[0]["schema"] == reports[1]["schema"]
     assert reports[0]["table_rows"] == reports[1]["table_rows"]
+
+
+def test_parent_cpu_quota_restricts_all_workers(tmp_path: Path, paired_samples: list[dict[str, Any]]) -> None:
+    leaf = tmp_path / "parent" / "worker"
+    leaf.mkdir(parents=True)
+    (leaf / "cpu.max").write_text("max 100000", encoding="ascii")
+    (leaf.parent / "cpu.max").write_text("50000 100000", encoding="ascii")
+    capacity = harness._linux_cpu_capacity(tmp_path, "0::/parent/worker")
+    assert capacity == 0.5
+    for row in paired_samples:
+        row["cpu_scope"] = {"available_cpus": 4, "affinity": [0, 1, 2, 3], "cpu_capacity": capacity}
+    assert harness._compare(paired_samples, 3, (2, 4), expected_linux_cpus=4)["native_budget"] is None
 
 
 def test_wheel_label_alone_does_not_verify_released_build(tmp_path: Path) -> None:

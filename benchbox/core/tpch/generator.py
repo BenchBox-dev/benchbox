@@ -115,20 +115,21 @@ def _stage_distributions(source: Path, work_dir: Path) -> None:
 
 
 _dbgen_flush_enabled = ContextVar("dbgen_flush_enabled", default=True)
+_prepared_dbgen: ContextVar[Path | None] = ContextVar("prepared_dbgen", default=None)
 
 
 @contextlib.contextmanager
-def buffered_dbgen_writes() -> Iterator[None]:
+def buffered_dbgen_writes(binary: Path | None = None) -> Iterator[None]:
     token = _dbgen_flush_enabled.set(False)
+    prepared = _prepared_dbgen.set(binary)
     try:
         yield
     finally:
+        _prepared_dbgen.reset(prepared)
         _dbgen_flush_enabled.reset(token)
 
 
 class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin, VerbosityMixin):
-    declared_nullability = True
-
     def __init__(
         self,
         scale_factor: float = 1.0,
@@ -170,7 +171,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
     def dbgen_exe(self) -> Path:
         if self._dbgen_exe is None:
             try:
-                self._dbgen_exe = self._find_or_build_dbgen()
+                self._dbgen_exe = _prepared_dbgen.get() or self._find_or_build_dbgen()
                 self.dbgen_available = self._dbgen_exe.exists()
                 if self.dbgen_available:
                     self.dbgen_path = self._dbgen_exe.parent
@@ -1006,7 +1007,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
         return result
 
     @staticmethod
-    def _build_schema_registry() -> dict[str, dict[str, Any]]:
+    def _build_schema_registry(*, declared_nullability: bool = False) -> dict[str, dict[str, Any]]:
         from benchbox.core.tpch.schema import TABLES
 
         schema_registry: dict[str, dict[str, Any]] = {}
@@ -1017,7 +1018,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
                     {
                         "name": col.name,
                         "type": col.get_sql_type(),
-                        "nullable": col.nullable,
+                        **({"nullable": col.nullable} if declared_nullability else {}),
                     }
                     for col in table.columns
                 ],

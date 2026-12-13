@@ -178,7 +178,7 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
                 paths = self._organize_native_tables(
                     organization_dir,
                     generation,
-                    TPCHDataGenerator._build_schema_registry(),
+                    TPCHDataGenerator._build_schema_registry(declared_nullability=True),
                     NativeLibraryRequest(
                         "tpch_skew",
                         self.scale_factor,
