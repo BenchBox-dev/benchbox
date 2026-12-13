@@ -169,7 +169,12 @@ def test_short_vector_output_cannot_certify_its_own_count(tmp_path: Path) -> Non
 
 @pytest.mark.parametrize(
     ("bench", "table", "payload"),
-    [("tpch", "nation", b"1|"), ("vector_search", "vectors", b"id|embedding|category|doc_id\n1|[0.1,")],
+    [
+        ("tpch", "nation", b"1|"),
+        ("tpch", "nation", b"1|ALGERIA|0|part"),
+        ("vector_search", "vectors", b"id|embedding|category|doc_id\n1|[0.1,"),
+        ("vector_search", "vectors", b"id|embedding|category|doc_id\n1|[0.1]|a|12"),
+    ],
 )
 def test_final_record_truncated_mid_row(tmp_path: Path, bench: str, table: str, payload: bytes) -> None:
     path = tmp_path / "table.tbl"
@@ -179,7 +184,13 @@ def test_final_record_truncated_mid_row(tmp_path: Path, bench: str, table: str, 
         measure._check_generated_rows(bench, 0.01, tmp_path, {"tables": {table: [entry]}})
 
 
-@pytest.mark.parametrize("record", [b"\n", b"4.0.0|"])
+@pytest.mark.parametrize("element", ["null", '"1"', "true", "false", "NaN", "1e999"])
+def test_valid_width_does_not_certify_non_numeric_vectors(element: str) -> None:
+    with pytest.raises(ValueError, match="finite numbers"):
+        measure._verify_vector(f"[1.5,{element}]", 2)
+
+
+@pytest.mark.parametrize("record", [b"\n", b"4.0.0|", b"|||\n", b"4.0.0|2026-12-13|00:00:00| \n"])
 def test_version_file_must_contain_one_record(tmp_path: Path, record: bytes) -> None:
     version = tmp_path / "dbgen_version.dat"
     version.write_bytes(record)

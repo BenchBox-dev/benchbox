@@ -4,6 +4,7 @@ import argparse
 import csv
 import hashlib
 import json
+import math
 import os
 import platform
 import re
@@ -310,12 +311,25 @@ def _record_counts(bench: str, sf: float, root: Path, manifest: dict[str, Any]) 
     return counts
 
 
+def _verify_vector(text: str, dimensions: int) -> None:
+    vector = json.loads(text)
+    if not isinstance(vector, list) or len(vector) != dimensions:
+        raise ValueError("incomplete vector")
+    if not all(type(value) in (int, float) and math.isfinite(value) for value in vector):
+        raise ValueError("vector must contain only finite numbers")
+
+
 def _count_records(path: Path, bench: str, table: str, names: list[str], metadata: dict, instance: Any) -> int:
     delimiter, header = _LEGACY_FIXED_DIALECTS.get(bench, ("|", False))
     delimiter = metadata.get("csv_delimiter", delimiter)
     quote = metadata.get("csv_quote", '"' if path.suffix == ".csv" else None)
     rows = 0
     with path.open(encoding="utf-8", newline="") as file:
+        if file.buffer.seek(0, os.SEEK_END):
+            file.buffer.seek(-1, os.SEEK_END)
+            if file.buffer.read(1) != b"\n":
+                raise ValueError(f"{bench}.{table}: incomplete record at end of file")
+            file.seek(0)
         records = csv.reader(file, delimiter=delimiter, quotechar=quote, strict=True)
         if metadata.get("csv_has_header", header) and next(records, None) != names:
             raise ValueError(f"{bench}.{table}: invalid header")
@@ -325,9 +339,9 @@ def _count_records(path: Path, bench: str, table: str, names: list[str], metadat
             if len(record) != len(names):
                 raise ValueError(f"{bench}.{table}: incomplete record {rows + 1}")
             if bench == "vector_search":
-                vector = json.loads(record[1])
-                if not isinstance(vector, list) or len(vector) != instance.dimensions:
-                    raise ValueError(f"{bench}.{table}: incomplete vector {rows + 1}")
+                _verify_vector(record[1], instance.dimensions)
+            if table == "dbgen_version" and not all(field.strip() for field in record):
+                raise ValueError(f"{bench}.{table}: incomplete record {rows + 1}")
             rows += 1
     return rows
 
