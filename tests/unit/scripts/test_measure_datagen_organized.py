@@ -338,6 +338,20 @@ def test_no_skew_comparison_without_one_legacy_binary(paired_samples: list[dict[
     assert not result["comparable"] and "dbgen" in result["reason"]
 
 
+def test_secondary_vector_requires_the_requested_dimensions(tmp_path: Path) -> None:
+    path = tmp_path / "vector_queries.csv"
+    path.write_bytes(b"1|[0.25]\n")
+    manifest = ManifestV2(
+        benchmark="vector_search",
+        scale_factor=0.01,
+        tables={"vector_queries": TableFormats({"csv": [ConvertedFileEntry(path.name, path.stat().st_size, 1)]})},
+        extra_fields={"csv_delimiter": "|"},
+    )
+    schema = pa.schema([("query_id", pa.int64()), ("query_vector", pa.list_(pa.float32(), 2))])
+    with pytest.raises(pa.ArrowInvalid):
+        list(harness._legacy_batches("vector_search", "vector_queries", tmp_path, manifest, schema))
+
+
 def test_unquoted_fields_preserve_literal_quotes(tmp_path: Path) -> None:
     path = tmp_path / "rankings.csv"
     path.write_bytes(b'"word"\n')
@@ -487,7 +501,9 @@ def test_unapproved_scratch_retains_diagnostics_but_cannot_pass_absolute_gate(
     monkeypatch.delenv(harness.MEMORY_CAP_ENV, raising=False)
     samples = {(sample["backend"], sample["repetition"]): sample for sample in paired_samples}
 
-    def sample(case: str, scale: float, root: Path, backend: str, timeout: float, rows: int, repeat: int) -> dict:
+    def sample(
+        case: str, scale: float, root: Path, backend: str, timeout: float, rows: int, repeat: int, wheel_root: Path
+    ) -> dict:
         return {**samples[backend, repeat], "backend_version": wheel["version"], "backend_module": wheel["module"]}
 
     monkeypatch.setattr(harness, "_sample", sample)
@@ -533,7 +549,7 @@ def test_wheel_label_alone_does_not_verify_released_build(tmp_path: Path) -> Non
     wheel = tmp_path / "benchbox_datagen-0.4.1-cp311-abi3-macosx_11_0_arm64.whl"
     wheel.write_bytes(b"locally built artifact")
     with pytest.raises(ValueError, match="does not match the released benchbox-datagen pin"):
-        harness._verified_wheel(wheel)
+        harness._verified_wheel(wheel, tmp_path / "private")
 
 
 def test_tsbs_worker_includes_host_generation_in_measured_work(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

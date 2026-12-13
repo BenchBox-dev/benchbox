@@ -228,7 +228,7 @@ def _legacy_batches(
                         raise ValueError(f"wrong field count for {table}")
                 columns = []
                 for field, values in zip(schema, zip(*rows, strict=True), strict=True):
-                    if case == "vector_search" and field.name == "embedding":
+                    if case == "vector_search" and pa.types.is_fixed_size_list(field.type):
                         array = pa.array([json.loads(text) for text in values], type=field.type)
                     else:
                         text = pa.array([None if v == null else v for v in values], type=pa.string())
@@ -621,8 +621,8 @@ def _finish_sample(
 
 def _output_schema(case: str, benchmark: Any, schema: dict[str, Any]) -> pa.Schema:
     arrow = ArrowTypeMapper.build_arrow_schema(schema, strict=True)
-    if case == "vector_search" and "embedding" in arrow.names:
-        index = arrow.get_field_index("embedding")
+    if case == "vector_search":
+        index = arrow.get_field_index("embedding" if "embedding" in arrow.names else "query_vector")
         field = arrow.field(index).with_type(pa.list_(pa.float32(), benchmark.dimensions))
         return arrow.set(index, field)
     return arrow
@@ -713,10 +713,10 @@ def _observe(workdir: Path, timeout: float, root: psutil.Process) -> tuple[int, 
             if not ended.exists():
                 peak = max(peak, rss)
         remaining = timeout - elapsed_seconds(start)
-        if remaining <= 0:
-            return peak, f"timed out after {timeout:g} s"
         if root.status() == psutil.STATUS_ZOMBIE:
             return peak, None
+        if remaining <= 0:
+            return peak, f"timed out after {timeout:g} s"
         time.sleep(min(RSS_INTERVAL_S, remaining))
 
 
@@ -757,7 +757,14 @@ def _managed_worker(command: list[str], **kwargs: Any) -> Iterator[subprocess.Po
 
 
 def _sample(
-    case: str, scale: float, workdir: Path, backend: str, timeout: float, group_rows: int, repetition: int
+    case: str,
+    scale: float,
+    workdir: Path,
+    backend: str,
+    timeout: float,
+    group_rows: int,
+    repetition: int,
+    wheel_root: Path | None = None,
 ) -> dict[str, Any]:
     sample = {"backend": backend, "repetition": repetition, "loadavg_start": os.getloadavg()}
     with tempfile.TemporaryDirectory(prefix=f"{backend}-", dir=workdir) as directory:
@@ -785,6 +792,11 @@ def _sample(
                 env=_worker_env()
                 | {
                     "PYTHONDONTWRITEBYTECODE": "1",
+                    **(
+                        {"PYTHONSAFEPATH": "1", "PYTHONPATH": os.pathsep.join((str(wheel_root), str(REPO)))}
+                        if wheel_root
+                        else {}
+                    ),
                     "PYTHONPYCACHEPREFIX": str(root / "pycache"),
                     "TMPDIR": directory,
                     "TEMP": directory,
@@ -971,7 +983,7 @@ def _owns_host_lock() -> bool:
         return False
 
 
-def _verified_wheel(path: Path) -> dict[str, str]:
+def _verified_wheel(path: Path, destination: Path) -> dict[str, str]:
     lock = tomllib.loads((REPO / "uv.lock").read_text(encoding="utf-8"))
     (pin,) = (entry for entry in lock["package"] if entry["name"] == "benchbox-datagen")
     archive = path.read_bytes()
@@ -998,7 +1010,9 @@ def _verified_wheel(path: Path) -> dict[str, str]:
             with wheel.open(name) as original, Path(dist.locate_file(name)).open("rb") as actual:
                 if hashlib.file_digest(actual, "sha256").digest() != hashlib.file_digest(original, "sha256").digest():
                     raise ValueError(f"installed benchbox-datagen file differs from the pinned wheel: {name}")
-    return {"archive": path.name, "sha256": digest, "version": dist.version, "module": str(origin)}
+        wheel.extractall(destination, members=files)
+    module = destination / "benchbox_datagen" / "__init__.py"
+    return {"archive": path.name, "sha256": digest, "version": dist.version, "module": str(module.resolve())}
 
 
 def _cpu_model() -> str:
@@ -1091,6 +1105,13 @@ def _parse_args() -> tuple[argparse.ArgumentParser, argparse.Namespace, bool]:
 
 def main() -> int:
     parser, args, explicit_rows = _parse_args()
+    with tempfile.TemporaryDirectory(prefix="organized-wheel-") as wheel_root:
+        return _run_measurement(parser, args, explicit_rows, Path(wheel_root))
+
+
+def _run_measurement(
+    parser: argparse.ArgumentParser, args: argparse.Namespace, explicit_rows: bool, wheel_root: Path
+) -> int:
     memory_cap_override = os.environ.get(MEMORY_CAP_ENV)
     budgets = {
         (case, scale): _budget(case, scale, args.row_group_rows, memory_cap_override)
@@ -1110,7 +1131,7 @@ def main() -> int:
             )
         try:
             _require_qualified_checkout(head)
-            wheel = _verified_wheel(args.released_wheel)
+            wheel = _verified_wheel(args.released_wheel, wheel_root)
         except (BadZipFile, OSError, ValueError, importlib.metadata.PackageNotFoundError) as exc:
             parser.error(str(exc))
     workdir = args.workdir.resolve()
@@ -1200,9 +1221,10 @@ def _run_pairs(
     expected_linux_cpus: int | None,
 ) -> None:
     workdir = args.workdir.resolve()
+    wheel_root = Path(wheel["module"]).parent.parent if wheel else None
     for (case, scale), budget in budgets.items():
         samples = [
-            _sample(case, scale, workdir, backend, args.timeout, args.row_group_rows, repetition)
+            _sample(case, scale, workdir, backend, args.timeout, args.row_group_rows, repetition, wheel_root)
             for repetition in range(args.runs)
             for backend in (("legacy", "native") if repetition % 2 == 0 else ("native", "legacy"))
         ]
