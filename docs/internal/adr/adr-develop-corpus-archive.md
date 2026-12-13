@@ -103,13 +103,13 @@ already permits data-only submissions a separately defined validation and merge
 policy, provided no data pull request modifies trusted executable code or
 policy. This decision defines it.
 
-- **Metadata-only review.** An add-only pull request that touches only bundle,
-  plan and manifest files under
-  `results-data/bundles/<benchmark>/<platform>/<scale>/`, for any benchmark and
-  any producer, is reviewed on its metadata and description. The payload is
-  attested by the required `results-data` job and is not read by the model. The
-  review is dispatched again when that job succeeds on the exact head, so the
-  verdict never depends on job timing.
+- **Metadata-only review.** For an eligible maintainer PR adding bundles,
+  plans and manifests under `results-data/bundles/<registered benchmark>/<platform>/sf*/`,
+  the reviewer reads the PR description, metadata and reviewed corpus diffs
+  described below. The payload is attested by the required `results-data` job
+  and is not read by the model. Abbreviated review is available only after
+  that job succeeds on the exact head. If the job is missing, pending or
+  failed when review starts, the pull request gets ordinary full review.
 - **Verified provenance.** The sidecar manifest of every new addition carries a
   required `producer` field, `ci` or `manual`. `result_source` (`internal`,
   `community`, `vendor`) is unchanged and describes who submitted, not how the
@@ -138,10 +138,11 @@ policy. This decision defines it.
 - **Full review** remains for modified or deleted bundles, `.override.json`
   files, `vendor/` bundles, mixed code and data pull requests, and fork pull
   requests. The 200-added-file limit per pull request stays.
-- **Derived files.** The inventory and ledger seed are proven equal to their
-  regeneration by CI and are attested rather than read. The compliance outcome
-  snapshot stays a reviewed path: it is the one part of a data pull request
-  whose meaning a reviewer can judge.
+- **Inventory, ledger and outcome.** The regenerated corpus inventory is
+  attested by CI and not read during metadata review. The publication ledger
+  seed and compliance outcome snapshot remain reviewed paths even when CI
+  checks their regeneration: their diffs expose publication dispositions and
+  classification effects.
 - **No standing exception for agents.** Agents author pull requests under the
   maintainer's identity, so provenance is verified rather than asserted: no
   approval or label by the author counts as proof of origin.
@@ -150,14 +151,38 @@ policy. This decision defines it.
 
 Re-evaluate moving the corpus out of core, using the
 [extraction template](TEMPLATE-results-data-extraction.md), when any one signal
-holds. A monthly scheduled workflow computes and reports the signals; each is
-measured as follows:
+holds. The monthly workflow computes and reports the signals. If any signal
+holds, it opens or updates one issue to prompt evaluation; it does not publish
+results or initiate extraction. Each signal is measured as follows:
 
 | Signal | Threshold | Measurement |
 |---|---|---|
-| External submissions | At least five pull requests a month from forks of the repository for three consecutive calendar months | `gh pr list --state all --search "created:<month>"` filtered to head repositories other than this one; mirror and bot branches do not count |
-| Corpus size | Over 250 MB | `du -sb results-data/` on `develop` |
-| Data merges delay code CI | Median time from CI start to completion of the required checks, for code pull requests, is at least 25% higher in ISO weeks with three or more `results-data/` merges into `develop` than in weeks with none, in two consecutive months, with at least five code pull requests in each group | Actions API: required-check completion time minus workflow creation time per code pull request (head touching no `results-data/` path), grouped by the count of `results-data/` merges into `develop` in that ISO week |
+| External submissions | At least five fork data PRs in each of the last three complete calendar months | PRs targeting `develop`, of any state, opened in the month, from another repository and touching `results-data/`. Same-repository mirror and bot branches do not count. |
+| Corpus size | Over 250 MB (250,000,000 bytes) | Sum of regular, non-symlink file sizes under `results-data/` at the measured `develop` commit. |
+| Code CI timing | In each of the last two complete calendar months, the median is at least 25% higher in weeks with three or more data merges into `develop` than in weeks with none, with at least five usable code PRs per group in each month | Actions API: from creation of the first full `ci.yml` run for that PR and head to the earliest complete set of successful required jobs in any matching run. No optional jobs, text-edit runs, other workflows or review time. |
+
+A partial rerun replaces only the jobs it repeats. Successes never carry
+between run IDs. Count only runs linked to the PR during its final period
+targeting `develop`. A branch name alone cannot identify a PR. If a matching
+run starts in the same second as the last target change, the API cannot
+establish the first start. Report the timing as unavailable even if a later
+run succeeds. An ambiguous run that could affect the timing also makes it
+unavailable. Required jobs must finish strictly before the merge. The workflow
+retains `ci-evidence.json` with each candidate's cohort and run and job evidence
+or the reason no timing was used. For changes beyond the file-list limit,
+compare the corpus tree at the PR merge base and head, not the eventual squash commit.
+
+Code PRs touch no `results-data/` path; mixed data and code PRs count as data
+merges. Merge weeks are assigned to the month containing their Monday (UTC).
+Incomplete weeks and weeks with one or two data merges are excluded. A PR with
+no matching run or without successful, timed results for all required CI jobs
+before merge is counted as missing evidence, not timed as zero. If either
+group has fewer than five eligible PRs even before checking CI, the monitor
+reports those candidate counts as not collected and makes no CI timing
+requests for the month. A month without both minimum samples and a positive
+quiet median has no CI verdict. If CI lookup fails, the CI signal is unknown;
+independently measured fork volume and corpus size still report normally.
+The ratio measures association, not whether the data merges caused a slowdown.
 
 The earlier trigger counted all pull requests into `published-results`, which
 mirror bots satisfy without any contributor demand, so it is withdrawn. A
@@ -179,7 +204,8 @@ applied inside core: add-only data gets metadata review, deterministic
 validators and a verified `producer`, while code CI is unchanged. Separating the
 branch instead produced a vendored validator, mirrors and drift checks, which
 cost more than the gate. The extraction trigger measures exactly this objection:
-if data merges make code CI measurably slower, the corpus moves.
+if code CI is measurably slower in data-heavy weeks, re-evaluate the corpus
+location; the signal does not authorize migration.
 
 ## Fork intake
 
