@@ -17,8 +17,6 @@ on:
           - clickhouse-uat-cells
           - starrocks-tpch-sf1
           - starrocks-ssb-sf1
-          - lakesail-uat-memory
-          - doris-uat-memory
       seed:
         description: "Harness seed"
         type: string
@@ -56,69 +54,7 @@ defaults:
     shell: bash
 
 jobs:
-  uat-memory:
-    if: ${{ endsWith(inputs.cell, '-uat-memory') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 355
-    env:
-      CELL: ${{ inputs.cell }}
-      LAKESAIL_MEMORY_LIMIT: 6g
-      DORIS_MEMORY_LIMIT: 6g
-      UV_NO_SYNC: '1'
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-        with:
-          ref: ${{ inputs.ref || github.sha }}
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
-        with:
-          python-version: '3.12'
-      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: ${{ runner.temp }}/bts-zips
-          key: bts-zips-v1-${{ hashFiles('benchbox/core/flightdata/downloader_specs.yaml') }}
-          restore-keys: bts-zips-v1-${{ hashFiles('benchbox/core/flightdata/downloader_specs.yaml') }}-partial-
-      - name: Prepare the measurement runner
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
-          uv sync --locked --group dev --extra lakesail --extra doris --extra singlestore
-          echo "BENCHBOX_BTS_ZIP_CACHE_DIR=$RUNNER_TEMP/bts-zips" >> "$GITHUB_ENV"
-      - name: Measure JoinOrder on a fresh server
-        id: fresh
-        timeout-minutes: 35
-        run: bash scripts/measure_uat_shard_memory.sh "${CELL%-uat-memory}" fresh
-      - name: Upload the fresh server evidence
-        id: fresh_upload
-        if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with:
-          name: measurement-${{ inputs.cell }}-fresh-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            ~/Developer/benchmark_runs/fresh/logs/
-            ~/Developer/benchmark_runs/fresh/results/*joinorder*.json
-          if-no-files-found: error
-          retention-days: 90
-      - name: Measure release shard order within the 275-minute diagnostic window
-        if: ${{ !cancelled() && steps.fresh_upload.outcome == 'success' && (steps.fresh.outcome == 'success' || steps.fresh.outcome == 'failure') }}
-        timeout-minutes: 275
-        run: bash scripts/measure_uat_shard_memory.sh "${CELL%-uat-memory}" shared
-      - name: Upload the shared server evidence
-        if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with:
-          name: measurement-${{ inputs.cell }}-shared-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            ~/Developer/benchmark_runs/shared/logs/
-            ~/Developer/benchmark_runs/shared/results/*joinorder*.json
-          if-no-files-found: error
-          retention-days: 90
-
   measure:
-    if: ${{ !endsWith(inputs.cell, '-uat-memory') }}
     name: Measure ${{ inputs.cell }}
     runs-on: ubuntu-latest
     timeout-minutes: 355
