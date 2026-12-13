@@ -132,7 +132,7 @@ def _execute_in_capture_session(
     settings: Mapping[str, Any],
     record: dict[str, Any],
 ) -> list[tuple[Any, ...]]:
-    expected = {**{name: coerce(value) for name, value in settings.items()}, **CAPTURE_SESSION}
+    expected = {**CAPTURE_SESSION, **{name: coerce(value) for name, value in settings.items()}}
     assignments = ", ".join(f"`{name}` = %({name})s" for name in expected)
     try:
         client.execute(f"USE `{database}`")
@@ -161,6 +161,8 @@ def explain_plan(client: Any, database: str, sql: str, settings: Mapping[str, An
         record["error"] = f"{type(exc).__name__}: {exc}"[:2000]
     entry = fetch_log(client, [query_id]).get(query_id)
     record["logged_settings"] = entry["settings"] if entry else None
+    record["type"] = entry["type"] if entry else None
+    record["exception_code"] = entry["exception_code"] if entry else None
     return record
 
 
@@ -248,6 +250,7 @@ def sweep(
     for record in results.values():
         entry = log.get(record["query_id"])
         record["logged_settings"] = entry["settings"] if entry else None
+        record["type"] = entry["type"] if entry else None
         record["peak_memory_bytes"] = entry["memory_usage_bytes"] if entry else None
         record["duration_ms"] = entry["duration_ms"] if entry else None
         record["exception_code"] = entry["exception_code"] if entry else None

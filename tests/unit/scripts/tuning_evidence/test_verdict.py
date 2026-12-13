@@ -58,6 +58,8 @@ def harness_payload(*, rounds: int = 3, arms: tuple[str, ...] = ("N", "N2"), que
 def plan(**overrides: Any) -> dict[str, Any]:
     return {
         "plan": "Join\n",
+        "type": "QueryFinish",
+        "exception_code": None,
         "effective_settings": dict(verdict.CAPTURE_SESSION),
         "error": None,
         "skipped": None,
@@ -68,14 +70,19 @@ def plan(**overrides: Any) -> dict[str, Any]:
 
 def capture_report(**overrides: Any) -> dict[str, Any]:
     answer = {"ok": True, "skipped": None, "rows": 5, "checksum": "same-answer", "logged_settings": {}}
+    answer.update({"type": "QueryFinish", "exception_code": None})
     executions = harness_payload(rounds=9)["executions"]
     for entry in executions:
         entry["log"] = {
             "query_id": entry["engine_query_id"],
+            "type": "QueryFinish",
+            "exception_code": None,
+            "query": "SELECT 5",
             "settings": {"max_memory_usage": "8589934592", "max_execution_time": "300.000"},
         }
     report: dict[str, Any] = {
         "server_version": "26.8.46.6",
+        "query": "5",
         "settings": {ORDER: {"available": True, "value": "10", "changed": False}},
         "baseline": "N",
         "arms": {
@@ -171,6 +178,30 @@ def test_a_skip_is_accepted_only_when_the_setting_is_absent_on_the_server() -> N
     assert verdict.check_capture(report, required_candidates=["join_order_0"], explain_join_order=True)
     report["settings"][ORDER] = {"available": False, "value": None, "changed": False}
     assert verdict.check_capture(report, required_candidates=["join_order_0"], explain_join_order=True) == []
+
+
+def test_server_failure_overrules_client_success():
+    report = capture_report()
+    report["arms"]["N"]["executions"][0]["log"]["type"] = "ExceptionWhileProcessing"
+    report["arms"]["N"]["plan"]["exception_code"] = 241
+    report["sweep"]["default"]["exception_code"] = 241
+    problems = verdict.check_capture(report, required_candidates=["default"], unset=["max_threads"])
+    assert len(problems) == 3
+
+
+@pytest.mark.parametrize("seconds", [0, -1, float("inf"), float("nan"), None])
+def test_invalid_timed_samples_block_comparison(seconds):
+    payload = harness_payload()
+    payload["executions"][1]["elapsed_seconds"] = seconds
+    assert "invalid duration" in verdict.check_harness(payload, queries=["5"], rounds=3, warmups=1)[0]
+
+
+def test_capture_must_cover_the_requested_query_and_every_accepted_execution():
+    payload = harness_payload(rounds=9)
+    report = capture_report(query="21")
+    report["arms"]["N"]["executions"].pop()
+    problems = verdict.match_capture(payload, report, "5")
+    assert len(problems) == 2
 
 
 def test_explain_errors_fail_the_capture_verdict() -> None:
@@ -327,7 +358,7 @@ def test_successful_queries_cannot_mask_validation_failure_or_missing_warmup(tmp
     cell = "clickhouse-server:tpch"
     path = write_cell(tmp_path, cell)
     bundle = verdict.load_json(path)
-    bundle["summary"] = {"validation": "failed"}
+    bundle["summary"] = {"validation": {"status": " PARTIAL "}}
     path.write_text(json.dumps(bundle), encoding="utf-8")
     assert verdict.check_uat_cell(tmp_path, cell)[0]["status"] == "invalid"
     rows = bundle["queries"][1:]
@@ -407,6 +438,14 @@ def test_q5_comparison_requires_identical_data_and_rows(tmp_path: Path) -> None:
     assert summary["old"]["query_seconds"]["median"] == 1.0
     assert summary["old"]["load_over_query_median"] == 20.0
     assert "25.8.33.6" in verdict.render_comparison(summary, "5")
+
+    assert verdict.compare_runs(runs, "5", "T")[1]
+    capture = runs["new"] / "capture" / "capture.json"
+    mismatched = verdict.load_json(capture)
+    mismatched["arms"]["N2"]["executions"][1]["log"]["query"] = "SELECT 6"
+    capture.write_text(json.dumps(mismatched), encoding="utf-8")
+    assert any("executed SQL" in p for p in verdict.compare_runs(runs, "5", "N")[1])
+    capture.write_text(json.dumps(report), encoding="utf-8")
 
     harness = runs["new"] / "harness" / "harness.json"
     original = harness.read_text(encoding="utf-8")
