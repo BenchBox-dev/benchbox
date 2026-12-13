@@ -109,6 +109,32 @@ def test_worker_checks_backend_specific_tpcds_tables(
         assert result["file_count"] == 24 and "dbgen_version" not in result["tables"]
 
 
+def test_generation_rejects_short_output_after_measuring_worker(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from benchbox.core.tpcds.constants import TPCDS_TABLE_NAMES
+
+    tables = {}
+    for name in TPCDS_TABLE_NAMES:
+        path = tmp_path / f"{name}.dat"
+        path.write_bytes(b"1|\n")
+        tables[name] = [{"path": path.name, "size_bytes": 3, "row_count": 1}]
+    manifest = {"tables": tables, "generator_backend": "benchbox-datagen", "row_counts_source": "measured"}
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    spawn = measure._spawn_worker
+
+    def short_generation(cmd: list[str]) -> subprocess.Popen[str]:
+        if "generate" in cmd:
+            return spawn([sys.executable, "-c", """print('RESULT:{"wall_s":0.1}')"""])
+        return spawn(cmd)
+
+    monkeypatch.setattr(measure, "_spawn_worker", short_generation)
+    result = measure.run_step("generate", "tpcds", 1, tmp_path, tmp_path, 10)
+    assert result["status"] == "error"
+    assert result["wall_s"] == 0.1
+    assert "found 1" in result["row_verification"]["stderr_tail"]
+
+
 def test_sidecars_do_not_count_as_generated_tables(tmp_path: Path) -> None:
     (tmp_path / "tpcds.idx").write_bytes(b"distribution")
     source = tmp_path / "customer.dat"

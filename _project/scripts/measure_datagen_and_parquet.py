@@ -252,15 +252,18 @@ def _check_tpc_rows(bench: str, sf: float, root: Path, manifest: dict[str, Any])
     from benchbox.utils.tpcds_row_counts import tpcds_spec_row_count
 
     for name, expectation in BenchmarkDataValidator(bench, sf).table_expectations.items():
+        entries = get_table_files(manifest, name)
         if bench == "tpcds":
             expected = tpcds_spec_row_count(name, sf)
         elif name == "lineitem":
             expected = {0.01: 60_175, 0.1: 600_572, 1.0: 6_001_215, 10.0: 59_986_052}.get(sf)
         else:
             expected = expectation.expected_rows
+        if expected is None and manifest.get("row_counts_source") == "measured":
+            expected = sum(entry["row_count"] for entry in entries)
         if expected is None:
             continue
-        rows = sum(_count_source_lines(root / entry["path"]) for entry in get_table_files(manifest, name))
+        rows = sum(_count_source_lines(root / entry["path"]) for entry in entries)
         if rows != expected:
             raise ValueError(f"{bench}.{name} SF {sf}: expected {expected} rows, found {rows}")
 
@@ -285,45 +288,52 @@ def _table_sizes(data_dir: Path, manifest: dict[str, Any], expected: set[str]) -
     return files
 
 
+def _generation_result(instance: Any, target: Any, bench: str, data_dir: Path, backend: str | None) -> dict[str, Any]:
+    from benchbox.core.runner.runner import get_table_schemas_from_benchmark
+
+    manifest = json.loads((data_dir / "_datagen_manifest.json").read_text(encoding="utf-8"))
+    generator = getattr(target, "data_generator", target)
+    actual = manifest.get("generator_backend") or manifest_backend_name(resolve_bound_backend(generator).name)
+    if backend is not None and actual != backend:
+        raise RuntimeError(f"Expected {backend} generation for {bench}, got {actual}")
+    expected = set(get_table_schemas_from_benchmark(instance))
+    if bench == "tpcds" and backend_omits_dbgen_version(actual):
+        expected.discard("dbgen_version")
+    files = _table_sizes(data_dir, manifest, expected)
+    return {
+        "output_bytes": sum(files.values()),
+        "file_count": len(files),
+        "tables": sorted(expected),
+        "generator_backend": actual,
+    }
+
+
 def _run_worker(
     mode: str, bench: str, sf: float, data_dir: Path, pq_dir: Path, row_group_size: int, datagen_backend: str | None
 ) -> None:
+    if mode == "verify_rows":
+        manifest = json.loads((data_dir / "_datagen_manifest.json").read_text(encoding="utf-8"))
+        _check_tpc_rows(bench, sf, data_dir, manifest)
+        print('RESULT:{"verified":true}')
+        return
+
     if mode == "generate":
+        from benchbox.utils.filesystem_flush import managed_flush_group
+
         data_dir.mkdir(parents=True, exist_ok=True)
         t0 = mono_time()
         instance = _make_benchmark(bench, sf, data_dir)
         target = instance._synthetic_gen if bench == "clickbench" else instance
         if datagen_backend is not None:
             bind_datagen_backend(target, datagen_backend, None)
-        target.generate_data()
+        token = managed_flush_group.set(True)
+        try:
+            target.generate_data()
+        finally:
+            managed_flush_group.reset(token)
         dt = elapsed_seconds(t0)
-        from benchbox.core.runner.runner import get_table_schemas_from_benchmark
-
-        manifest_path = data_dir / "_datagen_manifest.json"
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        generator = getattr(target, "data_generator", target)
-        backend = manifest.get("generator_backend") or manifest_backend_name(resolve_bound_backend(generator).name)
-        expected = set(get_table_schemas_from_benchmark(instance))
-        if bench == "tpcds" and backend_omits_dbgen_version(backend):
-            expected.discard("dbgen_version")
-        files = _table_sizes(data_dir, manifest, expected)
-        if bench in {"tpch", "tpcds"}:
-            _check_tpc_rows(bench, sf, data_dir, manifest)
-        total_bytes = sum(files.values())
-        if datagen_backend is not None and backend != datagen_backend:
-            raise RuntimeError(f"Expected {datagen_backend} generation for {bench}, got {backend}")
-        print(
-            "RESULT:"
-            + json.dumps(
-                {
-                    "wall_s": round(dt, 4),
-                    "output_bytes": total_bytes,
-                    "file_count": len(files),
-                    "tables": sorted((manifest.get("tables") or {}).keys()),
-                    "generator_backend": backend,
-                }
-            )
-        )
+        result = _generation_result(instance, target, bench, data_dir, datagen_backend)
+        print("RESULT:" + json.dumps({"wall_s": round(dt, 4), **result}))
         return
 
     if mode == "convert":
@@ -500,6 +510,11 @@ def run_step(
         payload["stderr_tail"] = stderr[-800:]
     if payload.get("errors"):
         payload["status"] = "error"
+    if mode == "generate" and bench in {"tpch", "tpcds"} and payload["status"] == "ok":
+        verification = run_step("verify_rows", bench, sf, data_dir, pq_dir, 300)
+        payload["row_verification"] = verification
+        if verification.get("status") != "ok" or not verification.get("verified"):
+            payload["status"] = "error"
     return payload
 
 
@@ -582,6 +597,8 @@ def _measurement_selection(parser: argparse.ArgumentParser, args: argparse.Names
         parser.error("--benchmarks must list distinct supported benchmarks")
     if not scales or len({f"{sf:g}" for sf in scales}) != len(scales) or args.repeats < 1:
         parser.error("specify distinct scales and a positive repeat count")
+    if args.datagen_backend == "legacy" and "tpch" in benches and any(sf >= 1 and not sf.is_integer() for sf in scales):
+        parser.error("legacy TPC-H requires integral scale factors at or above 1")
     return scales, benches
 
 
