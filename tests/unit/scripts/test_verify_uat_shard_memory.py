@@ -3,11 +3,12 @@ from __future__ import annotations
 import hashlib
 import json
 import shutil
-from types import SimpleNamespace
 
 import pytest
 import yaml
 
+from benchbox.core.data_fetch import load_manifest
+from benchbox.core.joinorder.benchmark import JoinOrderBenchmark
 from benchbox.core.joinorder.queries import CANONICAL_JOINORDER_QUERIES
 from scripts.verify_uat_shard_memory import _shared_plan, release_shard, verify
 from tests.uat.phases.enumerate import Cell
@@ -39,6 +40,10 @@ def _write_summary(run, verdict="green", change=None):
     rows = ["result_path\tvalidator_status"]
     for cell in map(json.loads, ledger.splitlines()):
         status = "error" if cell["status"] == "failed" or change == "other-validator" else "clean"
+        if change == "skipped-validator" and cell["benchmark"] == "joinorder":
+            status = "refused-by-cli"
+        if change == "duplicate-validator":
+            rows.append(f"{cell['result_path']}\tclean")
         rows.append(f"{cell['result_path']}\t{status}")
     (run / "validator_rollup.tsv").write_text("\n".join(rows))
     (run / "uat_gate_summary.json").write_text(json.dumps(summary))
@@ -55,6 +60,12 @@ def _allocation_refusal(row, result, change="refusal"):
     )
     next(q for q in result["queries"] if q["id"] == "6f" and q["iter"] == 1)["status"] = "FAILED"
     result["summary"]["queries"].update(passed=338, failed=1)
+    result["summary"]["validation"] = "partial"
+    result["phases"]["validation"]["status"] = "PARTIAL"
+    if change == "same-result-validator":
+        result["queries"][0]["ms"] = -1
+    if change == "wrong-answer":
+        result["queries"][1]["row_count_validation"] = {"status": "FAILED", "expected": 1, "actual": 0}
     result["errors"] = [{"phase": "query", "query_id": "6f", "message": error}]
     if change == "unrelated-error":
         row["failed_queries"][0]["error"] = "unrelated"
@@ -63,6 +74,15 @@ def _allocation_refusal(row, result, change="refusal"):
         result["summary"]["queries"].update(passed=337, failed=2)
         if change == "mixed-query-errors":
             result["errors"].append({"phase": "query", "query_id": "6f", "message": "connection failed"})
+
+
+def _alter_load(result, change):
+    if change == "changed-manifest":
+        result["benchmark"]["manifest_hash"] = "different"
+    elif change == "missing-manifest":
+        del result["benchmark"]["dataset_version"]
+    elif change == "different-load":
+        result["tables"]["aka_name"]["rows"] -= 1
 
 
 def _write_result(root, path, result):
@@ -78,19 +98,45 @@ def evidence(tmp_path):
     (root / "logs/runner.txt").write_text("checkout 123 1 boot\n")
     (root / "results").mkdir()
     result = root / "results/cell_1234.json"
+    manifest = load_manifest(JoinOrderBenchmark.data_manifest_path)
     result.write_text(
         json.dumps(
             {
-                "benchmark": {"id": "joinorder", "scale_factor": 1.0},
-                "platform": {"name": "Apache Doris"},
-                "summary": {"queries": {"total": 339, "passed": 339, "failed": 0}},
+                "version": "2.2",
+                "benchmark": {
+                    "id": "joinorder",
+                    "name": "JoinOrderBenchmark",
+                    "scale_factor": 1.0,
+                    **{
+                        key: getattr(manifest, key) for key in ("dataset_version", "manifest_hash", "data_archive_hash")
+                    },
+                },
+                "tables": {table.name: {"rows": table.row_count} for table in manifest.tables},
+                "phases": {
+                    "data_loading": {"status": "SUCCESS", "database_reused": False},
+                    "power_test": {"status": "COMPLETED"},
+                    "validation": {"status": "NO_REFERENCE"},
+                },
+                "platform": {"name": "Apache Doris", "version": "3.0"},
+                "summary": {
+                    "validation": "no_reference",
+                    "data": {"rows_loaded": 74190187},
+                    "queries": {"total": 339, "passed": 339, "failed": 0},
+                },
                 "queries": [
-                    {"id": key, "iter": i, "run_type": "measurement" if i else "warmup", "status": "SUCCESS"}
+                    {
+                        "id": key,
+                        "iter": i,
+                        "run_type": "measurement" if i else "warmup",
+                        "status": "SUCCESS",
+                        "ms": 10 + i,
+                        "rows": 1,
+                    }
                     for i in range(4)
                     for key in CANONICAL_JOINORDER_QUERIES
                 ],
                 "execution": {"timestamp": "1970-01-01T00:00:03"},
-                "run": {"id": "1234", "timestamp": "1970-01-01T00:00:19"},
+                "run": {"id": "1234", "timestamp": "1970-01-01T00:00:19", "total_duration_ms": 16000},
             }
         )
     )
@@ -191,6 +237,12 @@ def release_matrix(tmp_path, monkeypatch):
         "other-validator",
         "both-refused",
         "fresh-refused",
+        "wrong-answer",
+        "skipped-validator",
+        "duplicate-validator",
+        "changed-manifest",
+        "missing-manifest",
+        "different-load",
         "unvalidated-green",
         "same-result-validator",
         "mixed-query-errors",
@@ -201,17 +253,7 @@ def release_matrix(tmp_path, monkeypatch):
         "counts",
     ],
 )
-def test_shared_ledger_must_match_the_complete_release_plan(evidence, release_matrix, change, monkeypatch):
-    validation_errors = [
-        "result admission is refused: failed_validation",
-        "summary.validation must be 'passed' for public submissions (or 'no_reference' when no row-count reference exists), got 'partial'",
-    ]
-    if change == "same-result-validator":
-        validation_errors.append("invalid provenance")
-    monkeypatch.setattr(
-        "scripts.verify_uat_shard_memory._validate_publishable_form",
-        lambda _: [SimpleNamespace(errors=validation_errors, warnings=[])],
-    )
+def test_shared_ledger_must_match_the_complete_release_plan(evidence, release_matrix, change):
     shared = evidence.with_name("shared")
     shutil.copytree(evidence, shared)
     logs = shared / "logs"
@@ -246,7 +288,8 @@ def test_shared_ledger_must_match_the_complete_release_plan(evidence, release_ma
     result_path = shared / "results" / f"cell_{run_id}.json"
     result = json.loads((evidence / "results/cell_1234.json").read_bytes())
     result["execution"]["timestamp"] = f"1970-01-01T00:00:{shift + 3:02}"
-    result["run"] = {"id": run_id, "timestamp": f"1970-01-01T00:00:{shift + 19:02}"}
+    result["run"].update(id=run_id, timestamp=f"1970-01-01T00:00:{shift + 19:02}")
+    _alter_load(result, change)
     joinorder = cells[1]
     joinorder["result_path"] = result_path.name
     red = change in {
@@ -258,6 +301,7 @@ def test_shared_ledger_must_match_the_complete_release_plan(evidence, release_ma
         "other-validator",
         "same-result-validator",
         "mixed-query-errors",
+        "wrong-answer",
         "missing-query-error",
         "both-refused",
     }
@@ -312,6 +356,9 @@ def test_shared_ledger_must_match_the_complete_release_plan(evidence, release_ma
             "package": "independent sweep phase",
             "unvalidated-green": "incomplete sweep accounting",
             "same-result-validator": "independent JoinOrder validator finding",
+            "wrong-answer": "row-count failure",
+            **dict.fromkeys(("duplicate-validator", "skipped-validator"), "validation errors"),
+            **dict.fromkeys(("changed-manifest", "missing-manifest", "different-load"), "pinned dataset"),
             **dict.fromkeys(("mixed-query-errors", "missing-query-error"), "inconclusive"),
             "other-validator": "validation errors",
             **dict.fromkeys(("both-refused", "fresh-refused"), "passing fresh control"),

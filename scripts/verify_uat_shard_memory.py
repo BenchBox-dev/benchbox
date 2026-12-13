@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import csv
 import hashlib
 import json
 import sys
@@ -14,12 +15,14 @@ from benchbox.core.constants import (
     GENERIC_POWER_DEFAULT_MEASUREMENT_ITERATIONS,
     GENERIC_POWER_DEFAULT_WARMUP_ITERATIONS,
 )
+from benchbox.core.data_fetch import load_manifest
+from benchbox.core.joinorder.benchmark import JoinOrderBenchmark
 from benchbox.core.joinorder.queries import CANONICAL_JOINORDER_QUERIES
 from tests.uat.config import load_config
 from tests.uat.orchestrator import shard_config
 from tests.uat.phases.enumerate import Cell, enumerate_cells
 from tests.uat.phases.execute import _reorder_for_topology
-from tests.uat.phases.validate import _validate_publishable_form, parse_validator_status_by_path
+from tests.uat.phases.validate import _validate_publishable_form
 
 
 def _result_time(value: str) -> float:
@@ -92,18 +95,25 @@ def _check_phases(ledger: Path, summary: dict, cells: list[dict], joinorder: dic
         accounting[key] for key in ("startup_failed", "died_mid_platform", "timed_out", "unreachable", "unvalidated")
     ):
         raise ValueError("inconclusive: incomplete sweep accounting")
-    statuses = parse_validator_status_by_path(ledger.with_name("validator_rollup.tsv"))
-    paths = {Path(c["result_path"]).resolve() for c in cells}
-    failed_path = Path(joinorder["result_path"]).resolve()
-    if (
-        len(paths) != len(cells)
-        or set(statuses) != paths
-        or any(
-            status not in ({"error"} if red and path == failed_path else {"clean", "advisory_only", "refused-by-cli"})
-            for path, status in statuses.items()
-        )
-    ):
-        raise ValueError("inconclusive: validation errors are not confined to JoinOrder")
+    remaining = {Path(c["result_path"]).resolve() for c in cells}
+    target = Path(joinorder["result_path"]).resolve()
+    if len(remaining) != len(cells):
+        raise ValueError("inconclusive: repeated result path")
+    with ledger.with_name("validator_rollup.tsv").open(encoding="utf-8", newline="") as stream:
+        rows = csv.DictReader((line for line in stream if not line.startswith("#")), delimiter="\t")
+        for row in rows:
+            path = Path(row["result_path"]).resolve()
+            status = row["validator_status"]
+            allowed = {"clean", "advisory_only"}
+            if path != target:
+                allowed.add("refused-by-cli")
+            elif red:
+                allowed = {"error"}
+            if path not in remaining or status not in allowed:
+                raise ValueError("inconclusive: unexpected or duplicate validation errors or outcomes")
+            remaining.remove(path)
+    if remaining:
+        raise ValueError("inconclusive: missing validator outcomes")
 
 
 def _ledger(root: Path, engine: str) -> tuple[list[dict], dict]:
@@ -145,6 +155,8 @@ def _query_failures(result: dict) -> Counter[str]:
         if key not in remaining or query["status"] not in {"SUCCESS", "FAILED"}:
             raise ValueError("incomplete or unexpected JoinOrder query workload")
         remaining.remove(key)
+        if query.get("row_count_validation", {}).get("status") in {"FAILED", "ERROR"}:
+            raise ValueError("inconclusive: independent JoinOrder row-count failure")
         if query["status"] == "FAILED":
             failed_ids[query["id"]] += 1
             measured_failures += query["run_type"] == "measurement"
@@ -163,6 +175,24 @@ def _allocator_error(message: str) -> bool:
     return "[MEM_LIMIT_EXCEEDED]" in message and "Cannot alloc:" in message
 
 
+def _check_load(result: dict) -> None:
+    manifest = load_manifest(JoinOrderBenchmark.data_manifest_path)
+    benchmark = result["benchmark"]
+    rows = {table.name: table.row_count for table in manifest.tables}
+    loading = result["phases"]["data_loading"]
+    if (
+        any(
+            benchmark.get(key) != getattr(manifest, key)
+            for key in ("dataset_version", "manifest_hash", "data_archive_hash")
+        )
+        or {name: table["rows"] for name, table in result["tables"].items()} != rows
+        or result["summary"]["data"]["rows_loaded"] != sum(rows.values())
+        or loading["status"] != "SUCCESS"
+        or loading["database_reused"]
+    ):
+        raise ValueError("inconclusive: JoinOrder load does not match its pinned dataset")
+
+
 def _refused(joinorder: dict, result: dict, path: Path) -> bool:
     failures = joinorder["failed_queries"]
     failed_ids = _query_failures(result)
@@ -177,7 +207,7 @@ def _refused(joinorder: dict, result: dict, path: Path) -> bool:
         and joinorder["exit_code"] == 1
         and result["summary"]["queries"]["failed"] > 0
         and failures
-        and set(failed_ids) == {q["query_id"] for q in failures}
+        and {q["query_id"] for q in failures} <= failed_ids.keys()
         and all(_allocator_error(q["error"]) for q in failures)
         and all(e["phase"] == "query" and _allocator_error(e["message"]) for e in errors)
         and Counter(e["query_id"] for e in errors) == failed_ids
@@ -211,6 +241,7 @@ def verify(root: Path, engine: str) -> Arm:
         or not result_path.stem.endswith(f"_{result['run']['id']}")
     ):
         raise ValueError("JoinOrder result identity does not match the ledger")
+    _check_load(result)
     begin = _result_time(result["execution"]["timestamp"])
     end = _result_time(result["run"]["timestamp"])
 
