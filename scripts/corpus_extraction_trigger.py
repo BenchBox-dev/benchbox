@@ -193,7 +193,7 @@ def initial_ci_seconds(
     )
     if changes:
         retarget = max(parse_time(change["created_at"]) for change in changes)
-        ordered = [run for run in ordered if parse_time(run["created_at"]) >= retarget]
+        ordered = [run for run in ordered if parse_time(run["created_at"]) > retarget]
     earliest = None
     for run in ordered:
         if earliest is not None and parse_time(run["created_at"]) >= earliest:

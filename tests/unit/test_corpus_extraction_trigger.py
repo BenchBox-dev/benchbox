@@ -149,7 +149,10 @@ def test_replacement_run_preserves_initial_start_without_combining_run_ids(monke
 @pytest.mark.parametrize("new_run", [True, False])
 def test_only_the_final_develop_target_counts(new_run: bool, monkeypatch: pytest.MonkeyPatch) -> None:
     run = {"head_sha": "head", "run_attempt": 1, "display_title": "CI", "prs": [7]}
-    runs = [{**run, "id": 1, "created_at": "2026-11-02T09:30:00Z"}]
+    runs = [
+        {**run, "id": 1, "created_at": "2026-11-02T09:30:00Z"},
+        {**run, "id": 3, "created_at": "2026-11-02T10:30:00Z"},
+    ]
     if new_run:
         runs.append({**run, "id": 2, "created_at": "2026-11-02T11:00:00Z"})
 
@@ -291,10 +294,10 @@ def test_ci_delay_needs_both_recent_months() -> None:
     assert not trigger.ci_delay_signal(delays, merges, MONTHS, TODAY).held
 
 
-def test_ci_delay_without_comparable_weeks_is_not_met_and_says_why() -> None:
+def test_one_elevated_month_and_one_unmeasured_month_leave_delay_unknown() -> None:
     delays, merges = _month_inputs(1300, 1000, MONTHS[2])
     signal = trigger.ci_delay_signal(delays, merges, MONTHS, TODAY)
-    assert not signal.held
+    assert signal.held is None
     assert any("2026-09" in note for note in signal.notes)
 
 
