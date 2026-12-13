@@ -163,7 +163,10 @@ results or initiate extraction. Each signal is measured as follows:
 
 A partial rerun replaces only the jobs it repeats. Successes never carry
 between run IDs. Count only runs linked to the PR during its final period
-targeting `develop`. A branch name alone cannot identify a PR. For changes beyond the
+targeting `develop`. A branch name alone cannot identify a PR. If a matching
+run starts in the same second as the last target change, the API cannot
+establish the first start. Report the timing as unavailable even if a later
+run succeeds. For changes beyond the
 file-list limit, compare the corpus tree at the PR merge base and head, not
 the eventual squash commit.
 

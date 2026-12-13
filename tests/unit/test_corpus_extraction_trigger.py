@@ -147,12 +147,14 @@ def test_replacement_run_preserves_initial_start_without_combining_run_ids(monke
 
 
 @pytest.mark.parametrize("new_run", [True, False])
-def test_only_the_final_develop_target_counts(new_run: bool, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("simultaneous", [True, False])
+def test_only_the_final_develop_target_counts(
+    new_run: bool, simultaneous: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
     run = {"head_sha": "head", "run_attempt": 1, "display_title": "CI", "prs": [7]}
-    runs = [
-        {**run, "id": 1, "created_at": "2026-11-02T09:30:00Z"},
-        {**run, "id": 3, "created_at": "2026-11-02T10:30:00Z"},
-    ]
+    runs = [{**run, "id": 1, "created_at": "2026-11-02T09:30:00Z"}]
+    if simultaneous:
+        runs.append({**run, "id": 3, "created_at": "2026-11-02T10:30:00Z"})
     if new_run:
         runs.append({**run, "id": 2, "created_at": "2026-11-02T11:00:00Z"})
 
@@ -166,7 +168,7 @@ def test_only_the_final_develop_target_counts(new_run: bool, monkeypatch: pytest
 
     monkeypatch.setattr(trigger, "gh_lines", lines)
     actual = trigger.initial_ci_seconds("o/r", PR, datetime(2026, 11, 3, tzinfo=timezone.utc), runs)
-    assert actual == (1800 if new_run else None)
+    assert actual == (1800 if new_run and not simultaneous else None)
 
 
 def test_initial_ci_without_matching_run_is_missing(monkeypatch: pytest.MonkeyPatch) -> None:
