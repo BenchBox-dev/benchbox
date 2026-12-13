@@ -172,13 +172,15 @@ class TPCDSDataGenerator(
                 if bound_backend.is_native:
                     if identity_matches:
                         return cached_paths
-                elif self._delimited_compression_matches(manifest, cached_paths, compression):
+                elif manifest.get("data_organization"):
                     if (
                         identity_matches
-                        and manifest.get("data_organization")
                         and manifest_matches_compression(manifest, compression)
+                        and self._delimited_compression_matches(manifest, cached_paths, compression)
+                        and self._organized_cache_matches(target_dir, manifest)
                     ):
                         return cached_paths
+                elif self._delimited_compression_matches(manifest, cached_paths, compression):
                     if self._validated_delimited_sources(target_dir, manifest, cached_paths, validation_result):
                         if self.verbose:
                             emit(f"✅ Valid TPC-DS data found for scale factor {self.scale_factor}")
@@ -200,6 +202,23 @@ class TPCDSDataGenerator(
                     (target_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
                     self._prune_stale_table_artifacts(target_dir)
                 raise
+
+    def _organized_cache_matches(self, target_dir: Path, manifest: dict[str, Any]) -> bool:
+        layout = manifest["data_organization"]
+        for table in layout["tables"]:
+            entries = get_table_files(manifest, table)
+            if entries != get_table_files(manifest, table, layout["format"]):
+                return False
+            for entry in entries:
+                expected_digest = entry.get("sha256")
+                if not expected_digest:
+                    return False
+                try:
+                    if self._organized_artifact_sha256(target_dir / entry["path"]) != expected_digest:
+                        return False
+                except OSError:
+                    return False
+        return True
 
     def _delimited_compression_matches(
         self,

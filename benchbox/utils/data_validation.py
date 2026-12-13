@@ -195,7 +195,10 @@ class BenchmarkDataValidator:
                 tables_validated[table_name] = table_valid
             if self.benchmark_name == "tpcds":
                 version_files = self._resolve_table_files(data_path, "dbgen_version", ["dbgen_version.dat"])
-                if version_files:
+                if self._has_overlapping_tpcds_shards("dbgen_version", version_files):
+                    tables_validated["dbgen_version"] = False
+                    issues.append("Duplicate physical representations of dbgen_version")
+                elif version_files:
                     resolved_tables["dbgen_version"] = version_files
         else:
             data_files = (
@@ -257,6 +260,10 @@ class BenchmarkDataValidator:
             issues.append(f"Missing data files for table {table_name}")
             return False
 
+        if self.benchmark_name == "tpcds" and self._has_overlapping_tpcds_shards(table_name, resolved_files):
+            issues.append(f"Duplicate physical representations of {table_name}")
+            return False
+
         for f in resolved_files:
             try:
                 size = f.stat().st_size
@@ -276,8 +283,7 @@ class BenchmarkDataValidator:
                     scanned_rows[path] = rows
                     actual_rows += rows
                 expected_rows = expectation.expected_rows
-                tolerance = max(1, int(expected_rows * 0.05))
-                if expected_rows > 0 and actual_rows > 0 and abs(actual_rows - expected_rows) > tolerance:
+                if self._row_count_mismatches(expectation, actual_rows):
                     row_count_mismatches[table_name] = (expected_rows, actual_rows)
                     table_valid = False
                     issues.append(f"Table {table_name}: expected ~{expected_rows} rows, found {actual_rows} rows")
@@ -286,6 +292,35 @@ class BenchmarkDataValidator:
                 issues.append(f"Unable to count rows for {table_name}: {e}")
 
         return table_valid
+
+    @staticmethod
+    def _row_count_mismatches(expectation: TableExpectation, actual_rows: int) -> bool:
+        expected = expectation.expected_rows
+        if expected <= 0:
+            return False
+        if actual_rows == 0:
+            return not expectation.allow_zero_rows
+        return abs(actual_rows - expected) > max(1, int(expected * 0.05))
+
+    @staticmethod
+    def _has_overlapping_tpcds_shards(table_name: str, paths: list[Path]) -> bool:
+        indexes: set[int | None] = set()
+        for path in paths:
+            raw = strip_compression_suffix(path)
+            if raw.suffix != ".dat":
+                continue
+            if raw.stem == table_name:
+                index = None
+            else:
+                prefix, _, total = raw.stem.rpartition("_")
+                table, _, child = prefix.rpartition("_")
+                if table != table_name or not child.isdecimal() or not total.isdecimal():
+                    continue
+                index = int(child)
+            if index in indexes or (indexes and (index is None or None in indexes)):
+                return True
+            indexes.add(index)
+        return False
 
     @staticmethod
     def _count_file_rows(path: Path) -> int:
@@ -445,18 +480,25 @@ class BenchmarkDataValidator:
         data_dir: Path,
         *,
         reject_empty: bool = False,
-    ) -> tuple[bool, list[str], dict[str, int], int]:
+        row_counts_source: str | None = None,
+    ) -> tuple[bool, list[str], dict[str, int], int | None]:
         from benchbox.utils.datagen_manifest import compute_entry_size
 
         ok = True
         issues: list[str] = []
         file_sizes: dict[str, int] = {}
-        total_rows = 0
+        total_rows: int | None = 0
 
         for e in entries:
             rel = e.get("path")
             size = int(e.get("size_bytes", -1))
-            total_rows += int(e.get("row_count", 0))
+            if total_rows is not None:
+                rows = e.get("row_count")
+                source = (e.get("metadata") or {}).get("row_counts_source", row_counts_source)
+                if rows is None or int(rows) < 0 or source not in (None, "measured"):
+                    total_rows = None
+                else:
+                    total_rows += int(rows)
             if not rel or size < 0:
                 ok = False
                 issues.append(f"Invalid manifest entry for {table_name}")
@@ -489,18 +531,32 @@ class BenchmarkDataValidator:
 
             expectation = self.table_expectations.get(table_name)
             table_ok, entry_issues, entry_sizes, actual_rows = self._validate_manifest_entries(
-                entries, table_name, data_dir, reject_empty=expectation is None
+                entries,
+                table_name,
+                data_dir,
+                reject_empty=expectation is None,
+                row_counts_source=manifest.get("row_counts_source"),
             )
             issues.extend(entry_issues)
             file_size_info.update(entry_sizes)
-            if table_ok and expectation and expectation.expected_rows > 0 and actual_rows > 0:
-                tol = max(1, int(expectation.expected_rows * 0.05))
-                if abs(actual_rows - expectation.expected_rows) > tol:
-                    row_count_mismatches[table_name] = (expectation.expected_rows, actual_rows)
-                    table_ok = False
-                    issues.append(
-                        f"Table {table_name}: expected ~{expectation.expected_rows} rows, manifest has {actual_rows} rows"
-                    )
+            if (
+                table_ok
+                and self.benchmark_name == "tpcds"
+                and self._has_overlapping_tpcds_shards(table_name, [Path(entry["path"]) for entry in entries])
+            ):
+                table_ok = False
+                issues.append(f"Duplicate physical representations of {table_name}")
+            if (
+                table_ok
+                and expectation
+                and actual_rows is not None
+                and self._row_count_mismatches(expectation, actual_rows)
+            ):
+                row_count_mismatches[table_name] = (expectation.expected_rows, actual_rows)
+                table_ok = False
+                issues.append(
+                    f"Table {table_name}: expected ~{expectation.expected_rows} rows, manifest has {actual_rows} rows"
+                )
             tables_validated[table_name] = table_ok
         if not tables_validated:
             issues.append("No files listed in manifest")

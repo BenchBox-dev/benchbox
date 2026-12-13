@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import shutil
@@ -249,6 +250,21 @@ class FileArtifactMixin:
             "tables": {},
         }
 
+    @staticmethod
+    def _organized_artifact_sha256(path: Path) -> str:
+        if not path.is_dir():
+            with path.open("rb") as stream:
+                return hashlib.file_digest(stream, "sha256").hexdigest()
+
+        digest = hashlib.sha256()
+        for member in sorted(path.rglob("*")):
+            if member.is_file():
+                digest.update(member.relative_to(path).as_posix().encode("utf-8"))
+                digest.update(b"\0")
+                with member.open("rb") as stream:
+                    digest.update(hashlib.file_digest(stream, "sha256").digest())
+        return digest.hexdigest()
+
     def _write_manifest(
         self,
         output_dir: Path,
@@ -281,6 +297,7 @@ class FileArtifactMixin:
                             "path": file_path.resolve().relative_to(output_dir.resolve()).as_posix(),
                             "size_bytes": compute_entry_size(file_path),
                             "row_count": lake_rows[file_path],
+                            "sha256": self._organized_artifact_sha256(file_path),
                             "format": output_format,
                             "is_directory": True,
                         }
@@ -296,12 +313,13 @@ class FileArtifactMixin:
                             "path": file_path.name,
                             "size_bytes": size,
                             "row_count": footer.num_rows,
+                            "sha256": self._organized_artifact_sha256(file_path),
                             "format": "parquet",
                             "metadata": self._organized_parquet_entry_metadata(footer),
                         }
                     )
                     continue
-                row_count = 0
+                count_metadata = {}
                 try:
                     compression = detect_compression(file_path)
                     if compression == "gzip":
@@ -330,12 +348,14 @@ class FileArtifactMixin:
                 except Exception as exc:
                     logging.getLogger(__name__).debug("row counting failed for %s: %s", file_path, exc)
                     row_count = 0
+                    count_metadata = {"metadata": {"row_counts_source": "unknown"}}
 
                 manifest["tables"].setdefault(table, []).append(
                     {
                         "path": file_path.name,
                         "size_bytes": size,
                         "row_count": row_count,
+                        **count_metadata,
                     }
                 )
 

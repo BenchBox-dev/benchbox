@@ -318,6 +318,61 @@ class TestTableExistenceValidation:
 
 
 class TestRowCountValidation:
+    def test_measured_zero_in_compressed_scan_fails_required_table(self, tmp_path):
+        import gzip
+
+        (tmp_path / "store_sales.dat.gz").write_bytes(gzip.compress(b""))
+        validator = BenchmarkDataValidator("tpcds")
+        validator.table_expectations = {"store_sales": TableExpectation("store_sales", 1, ["store_sales.dat"])}
+
+        result = validator.validate_data_directory(tmp_path)
+
+        assert not result.valid
+        assert result.row_count_mismatches == {"store_sales": (1, 0)}
+        assert not (tmp_path / "_datagen_manifest.json").exists()
+
+    @pytest.mark.parametrize(
+        ("entry_counts", "source", "valid"),
+        [
+            ([{"row_count": 0}], None, False),
+            ([{"row_count": 0}], "measured", False),
+            ([{"row_count": 0}], "estimated", True),
+            ([{"row_count": 0, "metadata": {"row_counts_source": "unknown"}}], None, True),
+            ([{}], None, True),
+            ([{"row_count": None}], None, True),
+            ([{"row_count": 0}, {}], None, True),
+        ],
+    )
+    def test_manifest_distinguishes_measured_zero_from_unknown(self, tmp_path, entry_counts, source, valid):
+        import json
+
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+
+        from benchbox.utils.datagen_version import current_datagen_stamp
+
+        validator = BenchmarkDataValidator("tpcds")
+        validator.table_expectations = {"store_sales": TableExpectation("store_sales", 1, ["store_sales.dat"])}
+        entries = []
+        for index, count in enumerate(entry_counts):
+            path = tmp_path / f"store_sales_{index}.parquet"
+            pq.write_table(pa.table({"ss_item_sk": pa.array([], type=pa.int64())}), path)
+            entries.append({"path": path.name, "size_bytes": path.stat().st_size, **count})
+        manifest = {
+            "benchmark": "tpcds",
+            "scale_factor": 1.0,
+            "tables": {"store_sales": entries},
+            **current_datagen_stamp("tpcds"),
+        }
+        if source is not None:
+            manifest["row_counts_source"] = source
+        (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+        result = validator.validate_data_directory(tmp_path)
+
+        assert result.valid is valid
+        assert result.row_count_mismatches == ({} if valid else {"store_sales": (1, 0)})
+
     def test_matching_row_count_passes(self, tmp_path):
         lines = "\n".join([f"row{i}" for i in range(25)]) + "\n"
         (tmp_path / "nation.tbl").write_text(lines)

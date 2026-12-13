@@ -611,6 +611,73 @@ def test_generate_local_reuses_scan_validated_shards(subset_gen, tmp_path, monke
     assert get_table_files(manifest, "customer")[0]["row_count"] == 1
 
 
+@pytest.mark.parametrize("with_manifest", [False, True])
+def test_generate_local_regenerates_duplicate_shard_representations(subset_gen, tmp_path, monkeypatch, with_manifest):
+    import pyarrow.parquet as pq
+
+    subset_gen.parallel = 2
+    subset_gen.compression_manager = CompressionManager()
+    subset_gen.validator.table_expectations["item"] = replace(
+        subset_gen.validator.table_expectations["item"], expected_rows=25
+    )
+    rows = _item_tbl_rows(subset_gen)
+    first, second = (tmp_path / f"item_{child}_2.dat" for child in (1, 2))
+    duplicate = first.with_suffix(".dat.gz")
+
+    def generate(directory):
+        assert directory == tmp_path
+        first.write_text(rows[0] + "\n", encoding="utf-8")
+        second.write_text((rows[1] + "\n") * 24, encoding="utf-8")
+        (directory / "customer.dat").write_text("a|b\n", encoding="utf-8")
+
+    generate(tmp_path)
+    duplicate.write_bytes(gzip.compress((rows[0] + "\n").encode()))
+    if with_manifest:
+        subset_gen._write_manifest(
+            tmp_path, {"item": [first, duplicate, second], "customer": [tmp_path / "customer.dat"]}
+        )
+    subset_gen._data_organization_config = _item_layout(25)
+    monkeypatch.setattr(subset_gen, "_run_dsdgen_native", generate)
+
+    result = subset_gen._generate_local()
+
+    assert pq.read_metadata(result["item"][0]).num_rows == 25
+
+
+@pytest.mark.parametrize("damage", [None, "footer", "payload", "missing_digest"])
+def test_generate_local_verifies_legacy_parquet_contents(subset_gen, tmp_path, monkeypatch, damage):
+    import pyarrow.parquet as pq
+
+    subset_gen._data_organization_config = _item_layout(3)
+    paths = subset_gen._apply_organization_to_existing(tmp_path, _write_subset(subset_gen, tmp_path))
+    path = paths["item"][0]
+    original = pq.read_table(path)
+    if damage in {"footer", "payload"}:
+        before = path.read_bytes()
+        offset = -1 if damage == "footer" else pq.read_metadata(path).row_group(0).column(0).data_page_offset
+        with path.open("r+b") as stream:
+            stream.seek(offset % len(before))
+            stream.write(bytes([before[offset] ^ 0xFF]))
+    elif damage == "missing_digest":
+        manifest_path = tmp_path / MANIFEST_FILENAME
+        manifest = load_manifest(manifest_path)
+        del get_table_files(manifest, "item", "parquet")[0]["sha256"]
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    def generate(directory):
+        if damage is None:
+            pytest.fail("unchanged organized cache was not reused")
+        generated = _write_subset(subset_gen, directory)
+        generated["customer"][0].write_text("c|d\n", encoding="utf-8")
+
+    monkeypatch.setattr(subset_gen, "_run_dsdgen_native", generate)
+
+    result = subset_gen._generate_local()
+
+    assert pq.read_table(result["item"][0]).equals(original)
+    assert result["customer"][0].read_text(encoding="utf-8") == ("a|b\n" if damage is None else "c|d\n")
+
+
 @pytest.mark.parametrize("damage", [None, "missing", "wrong_size"])
 def test_generate_local_validates_listed_legacy_version_file(subset_gen, tmp_path, monkeypatch, damage):
     subset_gen._data_organization_config = _item_layout(3)

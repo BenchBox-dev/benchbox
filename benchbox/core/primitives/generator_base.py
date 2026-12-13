@@ -280,13 +280,16 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
 
         source_dir = self.source_dir
         source = read_source_manifest(source_dir)
-        if (
+        prior = (
             previous_manifest
+            if source_dir == self.output_dir
+            and previous_manifest
             and previous_manifest.get("benchmark") == self._benchmark_name
             and previous_manifest.get("scale_factor") == self.scale_factor
+            and source.get("benchmark") == self.get_data_source_benchmark()
             and not source.get("data_generation_version")
-        ):
-            source = previous_manifest
+            else {}
+        )
         source_benchmark = source.get("benchmark")
         reusing_staging = source_dir == self.output_dir and source_benchmark == self._benchmark_name
         if source.get("scale_factor") != self.scale_factor or (
@@ -306,14 +309,14 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
                     source_entries = []
                 tbl_entries = []
             if source_entries:
-                self._copy_source_entries(manifest, table_name, source, source_entries)
+                self._copy_source_entries(manifest, table_name, source, source_entries, prior)
                 file_count += len(source_entries)
                 if (
                     tbl_entries
                     and tbl_entries is not source_entries
                     and all(entry.get("is_directory") for entry in source_entries)
                 ):
-                    self._copy_source_entries(manifest, table_name, source, tbl_entries)
+                    self._copy_source_entries(manifest, table_name, source, tbl_entries, prior)
                     file_count += len(tbl_entries)
                 continue
             if table_name in ["orders_stage", "orders"]:
@@ -380,6 +383,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         table_name: str,
         source: dict[str, Any],
         source_entries: list[dict[str, Any]],
+        prior: dict[str, Any],
     ) -> None:
         table_formats = source["tables"][table_name]
         source_format = (
@@ -387,16 +391,28 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             if isinstance(table_formats, dict)
             else "tbl"
         )
+        prior_counts = {
+            (entry["path"], entry["size_bytes"], bool(entry.get("is_directory"))): entry["row_count"]
+            for entry in get_table_files(prior, table_name, source_format)
+            if (entry.get("metadata") or {}).get("row_counts_source") == "measured"
+        }
         for entry in source_entries:
             path = self.source_dir / entry["path"]
             metadata = entry.get("metadata")
+            row_count = entry["row_count"]
             if source_format == "tbl" and source.get("row_counts_source") == "measured":
+                metadata = {**(metadata or {}), "row_counts_source": "measured"}
+            artifact_key = (entry["path"], entry["size_bytes"], bool(entry.get("is_directory")))
+            if (prior_count := prior_counts.get(artifact_key)) is not None:
+                if (metadata or {}).get("row_counts_source") == "measured" and prior_count != row_count:
+                    raise RuntimeError(f"{path}: conflicting measured row counts ({prior_count} and {row_count})")
+                row_count = prior_count
                 metadata = {**(metadata or {}), "row_counts_source": "measured"}
             if is_cloud_path(self.output_dir):
                 manifest.add_entry(
                     table_name,
                     path,
-                    row_count=entry["row_count"],
+                    row_count=row_count,
                     size_bytes=entry["size_bytes"],
                     format=source_format,
                     metadata=metadata,
@@ -408,7 +424,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
                         ManifestTableEntry(
                             path=Path(os.path.relpath(path, self.output_dir)).as_posix(),
                             size_bytes=entry["size_bytes"],
-                            row_count=entry["row_count"],
+                            row_count=row_count,
                             format=source_format,
                             metadata=metadata,
                             is_directory=entry.get("is_directory"),

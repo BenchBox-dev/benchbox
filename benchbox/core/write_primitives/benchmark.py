@@ -1619,12 +1619,12 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
                     return {}
 
         return WritePrimitivesBenchmark._validate_aggregate_source_entries(
-            entries, source_format, source_dir.resolve(), Path(os.path.relpath(source_dir, root))
+            entries, source_format, root.resolve(), source_dir.resolve(), Path(os.path.relpath(source_dir, root))
         )
 
     @staticmethod
     def _validate_aggregate_source_entries(
-        entries: list[Any], source_format: str, source_root: Path, source_prefix: Path
+        entries: list[Any], source_format: str, run_root: Path, source_root: Path, source_prefix: Path
     ) -> dict[Path, int]:
         from benchbox.utils.file_format import detect_data_format
 
@@ -1639,17 +1639,20 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             )
             if path.is_absolute() or not matches_format:
                 return {}
-            if not path.is_relative_to(source_prefix):
-                return {}
-            relative_path = path.relative_to(source_prefix)
+            if path.is_relative_to(source_prefix):
+                artifact_root = source_root
+                relative_path = path.relative_to(source_prefix)
+            else:
+                artifact_root = run_root
+                relative_path = path
             if ".." in relative_path.parts:
                 return {}
             try:
-                resolved = (source_root / relative_path).resolve(strict=True)
+                resolved = (artifact_root / relative_path).resolve(strict=True)
             except (OSError, RuntimeError):
                 return {}
             if (
-                not resolved.is_relative_to(source_root)
+                not resolved.is_relative_to(artifact_root)
                 or detect_data_format(resolved) != source_format
                 or (source_format == "parquet" and resolved.suffix != ".parquet")
                 or re.search(r"[*?{}\[\]\\]", resolved.as_posix())
@@ -1690,10 +1693,12 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         checksum_file = target_file.with_suffix(".sha256")
         if target_file.is_file() and checksum_file.is_file():
             try:
-                checksum = checksum_file.read_bytes()
-                with target_file.open("rb") as stream:
-                    if file_digest(stream, "sha256").hexdigest().encode("ascii") == checksum:
-                        return target_file
+                with checksum_file.open("rb") as stream:
+                    checksum = stream.read(65)
+                if len(checksum) == 64:
+                    with target_file.open("rb") as stream:
+                        if file_digest(stream, "sha256").hexdigest().encode("ascii") == checksum:
+                            return target_file
             except OSError:
                 pass
 
