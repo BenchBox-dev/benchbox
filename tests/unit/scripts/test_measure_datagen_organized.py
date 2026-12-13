@@ -140,6 +140,7 @@ def paired_samples() -> list[dict[str, Any]]:
             "row_groups": [2],
             "cpu_scope": {"available_cpus": 10, "affinity": None},
             "reported_parallel": None if backend == "native" else 1,
+            "payload": (2, 1 if backend == "native" else 2),
             "table_rows": {"table": 2, "other": 6},
             "wall_s": (1 if backend == "native" else 10) + repetition,
             "sampled_tree_peak_rss_mib": (2 if backend == "native" else 20) + repetition,
@@ -302,6 +303,24 @@ def test_recounts_generated_files_and_requires_full_benchmark_inventory(tmp_path
             }[defect],
         ):
             harness._generated_rows(tmp_path, manifest, columns, "table")
+
+
+def test_repeated_backend_payload_must_be_stable(paired_samples: list[dict[str, Any]]) -> None:
+    paired_samples[2]["payload"] = (2, 3)
+    result = harness._compare(paired_samples, 3, (5, 5))
+    assert not result["comparable"] and "legacy payload" in result["reason"]
+
+
+def test_invalid_utf8_in_a_full_width_tbl_record_fails(tmp_path: Path) -> None:
+    path = tmp_path / "nation.tbl"
+    path.write_bytes(b"1|\xff|\n")
+    manifest = ManifestV2(
+        benchmark="tpch_skew",
+        scale_factor=0.01,
+        tables={"nation": TableFormats({"tbl": [ConvertedFileEntry(path.name, path.stat().st_size, 1)]})},
+    )
+    with pytest.raises(UnicodeDecodeError):
+        harness._generated_rows(tmp_path, manifest, {"nation": ["key", "name"]}, None)
 
 
 @pytest.mark.parametrize("digest", [None, "b" * 64])
@@ -539,11 +558,13 @@ def test_tsbs_worker_includes_host_generation_in_measured_work(tmp_path: Path, m
 def test_worker_removes_both_rayon_overrides_but_preserves_memory_cap(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("RAYON_NUM_THREADS", "2")
     monkeypatch.setenv("RAYON_RS_NUM_CPUS", "3")
+    monkeypatch.setenv("DSS_DIST", "custom.dss")
     monkeypatch.setenv("BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES", "42")
     monkeypatch.setenv(DATA_ORGANIZATION_ENV, "override")
     env = harness._worker_env()
     assert "RAYON_NUM_THREADS" not in env
     assert "RAYON_RS_NUM_CPUS" not in env
+    assert "DSS_DIST" not in env
     assert env[DATA_ORGANIZATION_ENV] == ""
     assert env["BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES"] == "42"
 
@@ -585,18 +606,19 @@ def test_sample_reports_output_loop(tmp_path: Path, monkeypatch: pytest.MonkeyPa
         (root / "receipt.json").write_text(json.dumps(receipt), encoding="utf-8")
         return 1, None
 
-    spawn = subprocess.Popen
-    monkeypatch.setattr(subprocess, "Popen", lambda cmd, **kw: spawn([sys.executable, "-c", "pass"], **kw))
+    launch = harness._managed_worker
+    monkeypatch.setattr(harness, "_managed_worker", lambda cmd, **kw: launch([sys.executable, "-c", "pass"], **kw))
     monkeypatch.setattr(harness, "_observe", observe)
     result = harness._sample("coffeeshop", 0.01, tmp_path, "legacy", 5, 2, 0)
     assert "loop.parquet" in result["failed"]
 
 
 @pytest.mark.skipif(os.name != "posix", reason="requires POSIX process groups")
-def test_crashed_worker_leaves_no_descendant_holding_the_pipe() -> None:
-    command = [sys.executable, "-c", "import os,time\nif os.fork(): os._exit(3)\ntime.sleep(10)"]
+@pytest.mark.parametrize("status", [0, 3])
+def test_exited_worker_leaves_no_descendant_holding_the_pipe(status: int) -> None:
+    command = [sys.executable, "-c", f"import os,time\nif os.fork(): os._exit({status})\ntime.sleep(10)"]
     with harness._managed_worker(command, stdout=subprocess.PIPE, start_new_session=True) as worker:
-        assert worker.wait(timeout=3) == 3
+        assert worker.wait(timeout=3) == status
     with worker.stdout as stream:
         readable, _, _ = select.select([stream], [], [], 2)
         assert readable and stream.read() == b""

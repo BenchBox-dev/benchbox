@@ -54,6 +54,7 @@ from benchbox.utils.native_datagen import (
     PARQUET_ROW_GROUP_ROWS,
     PARQUET_WRITER_METADATA_KEY,
     bind_datagen_backend,
+    write_native_tables,
 )
 from benchbox.utils.process_group import kill_process_group
 
@@ -142,7 +143,7 @@ def _budget(case: str, scale: float, group_rows: int, memory_cap: str | None) ->
 
 def _worker_env() -> dict[str, str]:
     return {
-        **{key: value for key, value in os.environ.items() if key not in THREAD_ENV},
+        **{key: value for key, value in os.environ.items() if key not in THREAD_ENV and not key.startswith("DSS_")},
         DATA_ORGANIZATION_ENV: "",
     }
 
@@ -325,13 +326,13 @@ def _generated_rows(
                         rows += 1
             else:
                 rows = 0
-                with path.open("rb") as stream:
+                with path.open(encoding="utf-8") as stream:
                     if has_header:
-                        header = next(stream, b"").rstrip(b"\r\n").removesuffix(b"|").decode("utf-8")
+                        header = next(stream, "").rstrip("\n").removesuffix("|")
                         if header.split("|") != names:
                             raise ValueError(f"wrong TBL header for {table}")
                     for line in stream:
-                        fields = line.rstrip(b"\r\n").removesuffix(b"|").count(b"|") + 1
+                        fields = line.rstrip("\n").removesuffix("|").count("|") + 1
                         if fields != width:
                             raise ValueError(f"wrong TBL width for {table}: {fields}")
                         rows += 1
@@ -499,6 +500,18 @@ def _validate_companion(case: str, table: str, data: Path, manifest: ManifestV2,
     subset = replace(manifest, tables={table: table_files})
     if _generated_rows(data, subset, {table: names}, None)[table] != rows:
         raise ValueError(f"wrong companion row count for {table}")
+    with tempfile.TemporaryDirectory(dir=data.parent) as directory:
+        reference = write_native_tables(
+            case,
+            manifest.scale_factor,
+            Path(directory),
+            tables=[table],
+            seed=SEED,
+            options=manifest.extra_fields.get("native_options"),
+        )
+        with companion.open("rb") as actual, reference.files[table].path.open("rb") as expected:
+            if hashlib.file_digest(actual, "sha256").digest() != hashlib.file_digest(expected, "sha256").digest():
+                raise ValueError(f"wrong companion payload for {table}")
 
 
 def _requested_options(case: str, benchmark: Any) -> dict[str, Any]:
@@ -660,6 +673,7 @@ def _validate(
     return {
         "parquet_bytes": path.stat().st_size,
         "parquet_sha256": digest,
+        "payload": expected_payload,
         "rows": rows,
         "row_groups": groups,
         "schema": str(actual.remove_metadata()),
@@ -734,7 +748,7 @@ def _managed_worker(command: list[str], **kwargs: Any) -> Iterator[subprocess.Po
             _terminate(pending[0], None)
         yield process
     finally:
-        if process is not None and process.returncode != 0:
+        if process is not None:
             kill_process_group(process)
             process.wait()
 
@@ -857,6 +871,8 @@ def _compare(
     for backend in ("native", "legacy"):
         if len({s["reported_parallel"] for s in samples if s["backend"] == backend}) != 1:
             return {"comparable": False, "reason": f"{backend} reported inconsistent parallel settings"}
+        if len({tuple(s["payload"]) for s in samples if s["backend"] == backend}) != 1:
+            return {"comparable": False, "reason": f"{backend} payload changed across repetitions"}
     summaries = {}
     for backend in ("native", "legacy"):
         group = [sample for sample in samples if sample["backend"] == backend]
