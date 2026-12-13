@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Trace a pre-submission rejection through both phase runners into an exported bundle and compare with a submitted error and a timeout. Identify the governing timing schema and consumers.",
+    "If the field is engine time, preserve explicit zero for rejected requests in both paths; retain fallback when the adapter supplies no duration. If wall time is intentional, document the distinction with evidence. Do not infer rejection from error strings or zero alone.",
+    "Verify both phase rows, summary inclusion, error identity and fallback with focused tests and a non-ClickHouse control. Preserve successful intervals and scoring. Require compatibility review before a public schema change and normal merge checks for any fix."
+  ],
+  "description": "TPC-DS power_test.py:331-360 and throughput_test.py:326-336 substitute wall time for failed platform results. ClickHouse workload rejection before submission returns zero engine seconds. Decide whether the durable field means phase elapsed or engine time before changing either runner. This is shared runner policy, not a ClickHouse setting or successful timing change.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
+      "at": "2026-12-13T04:18:06Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "90dc80a8fc6010aa9460c1ba1dbc728d",
+      "session_id": "9c36365d9fa546f2a91bfb66030fe451"
+    }
+  ]
+}
