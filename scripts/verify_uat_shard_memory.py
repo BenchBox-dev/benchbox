@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sys
+from collections import Counter
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -18,7 +19,7 @@ from tests.uat.config import load_config
 from tests.uat.orchestrator import shard_config
 from tests.uat.phases.enumerate import Cell, enumerate_cells
 from tests.uat.phases.execute import _reorder_for_topology
-from tests.uat.phases.validate import parse_validator_status_by_path
+from tests.uat.phases.validate import _validate_publishable_form, parse_validator_status_by_path
 
 
 def _result_time(value: str) -> float:
@@ -75,13 +76,14 @@ def _lifetime(logs: Path) -> tuple[str, list[int], int]:
     return events[0][1], timestamps, timestamps[actions.index("die")]
 
 
-def _check_red_phases(ledger: Path, summary: dict, cells: list[dict], joinorder: dict) -> None:
+def _check_phases(ledger: Path, summary: dict, cells: list[dict], joinorder: dict) -> None:
+    red = summary["verdict"] == "red"
     phases = {
         "preflight": 0,
-        "execute": 1,
-        "validate": int(summary["validator_floor_breached"]),
+        "execute": int(red),
+        "validate": int(red and summary["validator_floor_breached"]),
         "package": 0,
-        "report": 1,
+        "report": int(red),
     }
     if summary["phase_exit_codes"] != phases or summary["cross_scale_floor_breached"]:
         raise ValueError("inconclusive: independent sweep phase failure")
@@ -93,9 +95,13 @@ def _check_red_phases(ledger: Path, summary: dict, cells: list[dict], joinorder:
     statuses = parse_validator_status_by_path(ledger.with_name("validator_rollup.tsv"))
     paths = {Path(c["result_path"]).resolve() for c in cells}
     failed_path = Path(joinorder["result_path"]).resolve()
-    if set(statuses) != paths or any(
-        status not in ({"error"} if path == failed_path else {"clean", "advisory_only", "refused-by-cli"})
-        for path, status in statuses.items()
+    if (
+        len(paths) != len(cells)
+        or set(statuses) != paths
+        or any(
+            status not in ({"error"} if red and path == failed_path else {"clean", "advisory_only", "refused-by-cli"})
+            for path, status in statuses.items()
+        )
     ):
         raise ValueError("inconclusive: validation errors are not confined to JoinOrder")
 
@@ -120,12 +126,11 @@ def _ledger(root: Path, engine: str) -> tuple[list[dict], dict]:
             raise ValueError("expected every planned shard cell in release order, with no other failures")
         if not any(c["platform"] == engine for c in cells[: cells.index(joinorder)]):
             raise ValueError("no preceding cell on the shared server")
-    if verdict == "red":
-        _check_red_phases(ledger, summary, cells, joinorder)
+    _check_phases(ledger, summary, cells, joinorder)
     return cells, joinorder
 
 
-def _query_failures(result: dict) -> set[str]:
+def _query_failures(result: dict) -> Counter[str]:
     warmups = GENERIC_POWER_DEFAULT_WARMUP_ITERATIONS
     iterations = GENERIC_POWER_DEFAULT_MEASUREMENT_ITERATIONS
     remaining = {
@@ -133,7 +138,7 @@ def _query_failures(result: dict) -> set[str]:
         for query_id in CANONICAL_JOINORDER_QUERIES
         for index in range(warmups + iterations)
     }
-    failed_ids: set[str] = set()
+    failed_ids: Counter[str] = Counter()
     measured_failures = 0
     for query in result["queries"]:
         key = query["id"], query["iter"], query["run_type"]
@@ -141,7 +146,7 @@ def _query_failures(result: dict) -> set[str]:
             raise ValueError("incomplete or unexpected JoinOrder query workload")
         remaining.remove(key)
         if query["status"] == "FAILED":
-            failed_ids.add(query["id"])
+            failed_ids[query["id"]] += 1
             measured_failures += query["run_type"] == "measurement"
     total = len(CANONICAL_JOINORDER_QUERIES) * iterations
     counts = result["summary"]["queries"]
@@ -154,10 +159,15 @@ def _query_failures(result: dict) -> set[str]:
     return failed_ids
 
 
-def _refused(joinorder: dict, result: dict) -> bool:
+def _allocator_error(message: str) -> bool:
+    return "[MEM_LIMIT_EXCEEDED]" in message and "Cannot alloc:" in message
+
+
+def _refused(joinorder: dict, result: dict, path: Path) -> bool:
     failures = joinorder["failed_queries"]
     failed_ids = _query_failures(result)
-    if joinorder["status"] == "passed" and not failures and not failed_ids:
+    errors = result.get("errors", [])
+    if joinorder["status"] == "passed" and not failures and not failed_ids and not errors:
         return False
     if (
         joinorder["platform"] == "doris"
@@ -167,9 +177,18 @@ def _refused(joinorder: dict, result: dict) -> bool:
         and joinorder["exit_code"] == 1
         and result["summary"]["queries"]["failed"] > 0
         and failures
-        and failed_ids == {q["query_id"] for q in failures}
-        and all("[MEM_LIMIT_EXCEEDED]" in q["error"] and "Cannot alloc:" in q["error"] for q in failures)
+        and set(failed_ids) == {q["query_id"] for q in failures}
+        and all(_allocator_error(q["error"]) for q in failures)
+        and all(e["phase"] == "query" and _allocator_error(e["message"]) for e in errors)
+        and Counter(e["query_id"] for e in errors) == failed_ids
     ):
+        (validation,) = _validate_publishable_form(path)
+        expected = {
+            "result admission is refused: failed_validation",
+            "summary.validation must be 'passed' for public submissions (or 'no_reference' when no row-count reference exists), got 'partial'",
+        }
+        if set(validation.errors) != expected or validation.warnings:
+            raise ValueError("inconclusive: independent JoinOrder validator finding")
         return True
     raise ValueError("inconclusive: JoinOrder neither passed nor demonstrated a Doris allocation refusal")
 
@@ -204,7 +223,14 @@ def verify(root: Path, engine: str) -> Arm:
     if any(c["source_commit_sha"] != checkout for c in cells):
         raise ValueError("ledger checkout does not match the runner")
     identity = checkout, run_id, attempt, boot_id, observed_image
-    arm = Arm(identity, container, result["run"]["id"], timestamps[0], timestamps[-1], _refused(joinorder, result))
+    arm = Arm(
+        identity,
+        container,
+        result["run"]["id"],
+        timestamps[0],
+        timestamps[-1],
+        _refused(joinorder, result, result_path),
+    )
     if root.name == "shared":
         fresh = verify(root.with_name("fresh"), engine)
         if fresh.refused:

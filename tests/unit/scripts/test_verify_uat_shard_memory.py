@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import shutil
+from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -21,30 +22,30 @@ def _write_summary(run, verdict="green", change=None):
         "aborted": False,
         "artifact_digests": {"cells_jsonl": hashlib.sha256(ledger).hexdigest()},
     }
-    if verdict == "red":
-        summary.update(
-            phase_exit_codes={
-                "preflight": 0,
-                "execute": 1,
-                "validate": 1,
-                "package": int(change == "package"),
-                "report": 1,
-            },
-            validator_floor_breached=True,
-            cross_scale_floor_breached=False,
-            accounting=dict.fromkeys(
-                ("startup_failed", "died_mid_platform", "timed_out", "unreachable", "unvalidated"), 0
-            ),
-        )
-        rows = ["result_path\tvalidator_status"]
-        for cell in map(json.loads, ledger.splitlines()):
-            status = "error" if cell["status"] == "failed" or change == "other-validator" else "clean"
-            rows.append(f"{cell['result_path']}\t{status}")
-        (run / "validator_rollup.tsv").write_text("\n".join(rows))
+    red = int(verdict == "red")
+    summary.update(
+        phase_exit_codes={
+            "preflight": 0,
+            "execute": red,
+            "validate": red,
+            "package": int(change == "package"),
+            "report": red,
+        },
+        validator_floor_breached=bool(red),
+        cross_scale_floor_breached=False,
+        accounting=dict.fromkeys(("startup_failed", "died_mid_platform", "timed_out", "unreachable"), 0)
+        | {"unvalidated": int(change == "unvalidated-green")},
+    )
+    rows = ["result_path\tvalidator_status"]
+    for cell in map(json.loads, ledger.splitlines()):
+        status = "error" if cell["status"] == "failed" or change == "other-validator" else "clean"
+        rows.append(f"{cell['result_path']}\t{status}")
+    (run / "validator_rollup.tsv").write_text("\n".join(rows))
     (run / "uat_gate_summary.json").write_text(json.dumps(summary))
 
 
-def _allocation_refusal(row, result, error="[MEM_LIMIT_EXCEEDED] Cannot alloc:512.00 MB"):
+def _allocation_refusal(row, result, change="refusal"):
+    error = "[MEM_LIMIT_EXCEEDED] Cannot alloc:512.00 MB"
     row.update(
         status="failed",
         failure_signature="query_failure",
@@ -54,6 +55,14 @@ def _allocation_refusal(row, result, error="[MEM_LIMIT_EXCEEDED] Cannot alloc:51
     )
     next(q for q in result["queries"] if q["id"] == "6f" and q["iter"] == 1)["status"] = "FAILED"
     result["summary"]["queries"].update(passed=338, failed=1)
+    result["errors"] = [{"phase": "query", "query_id": "6f", "message": error}]
+    if change == "unrelated-error":
+        row["failed_queries"][0]["error"] = "unrelated"
+    elif change in {"mixed-query-errors", "missing-query-error"}:
+        next(q for q in result["queries"] if q["id"] == "6f" and q["iter"] == 2)["status"] = "FAILED"
+        result["summary"]["queries"].update(passed=337, failed=2)
+        if change == "mixed-query-errors":
+            result["errors"].append({"phase": "query", "query_id": "6f", "message": "connection failed"})
 
 
 def _write_result(root, path, result):
@@ -182,13 +191,27 @@ def release_matrix(tmp_path, monkeypatch):
         "other-validator",
         "both-refused",
         "fresh-refused",
+        "unvalidated-green",
+        "same-result-validator",
+        "mixed-query-errors",
+        "missing-query-error",
         "truncated-pass",
         "truncated-refusal",
         "duplicate-query",
         "counts",
     ],
 )
-def test_shared_ledger_must_match_the_complete_release_plan(evidence, release_matrix, change):
+def test_shared_ledger_must_match_the_complete_release_plan(evidence, release_matrix, change, monkeypatch):
+    validation_errors = [
+        "result admission is refused: failed_validation",
+        "summary.validation must be 'passed' for public submissions (or 'no_reference' when no row-count reference exists), got 'partial'",
+    ]
+    if change == "same-result-validator":
+        validation_errors.append("invalid provenance")
+    monkeypatch.setattr(
+        "scripts.verify_uat_shard_memory._validate_publishable_form",
+        lambda _: [SimpleNamespace(errors=validation_errors, warnings=[])],
+    )
     shared = evidence.with_name("shared")
     shutil.copytree(evidence, shared)
     logs = shared / "logs"
@@ -233,12 +256,13 @@ def test_shared_ledger_must_match_the_complete_release_plan(evidence, release_ma
         "truncated-refusal",
         "package",
         "other-validator",
+        "same-result-validator",
+        "mixed-query-errors",
+        "missing-query-error",
         "both-refused",
     }
     if red:
-        _allocation_refusal(joinorder, result)
-        if change == "unrelated-error":
-            joinorder["failed_queries"][0]["error"] = "unrelated"
+        _allocation_refusal(joinorder, result, change)
     if change in {"fresh-refused", "both-refused"}:
         fresh_result_path = evidence / "results/cell_1234.json"
         fresh_result = json.loads(fresh_result_path.read_bytes())
@@ -286,6 +310,9 @@ def test_shared_ledger_must_match_the_complete_release_plan(evidence, release_ma
             "early-stop": "overlapped container teardown",
             "unrelated-error": "inconclusive",
             "package": "independent sweep phase",
+            "unvalidated-green": "incomplete sweep accounting",
+            "same-result-validator": "independent JoinOrder validator finding",
+            **dict.fromkeys(("mixed-query-errors", "missing-query-error"), "inconclusive"),
             "other-validator": "validation errors",
             **dict.fromkeys(("both-refused", "fresh-refused"), "passing fresh control"),
             **dict.fromkeys(("truncated-pass", "truncated-refusal", "counts", "duplicate-query"), "JoinOrder query"),
