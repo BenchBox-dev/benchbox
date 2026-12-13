@@ -240,13 +240,13 @@ def test_obt_stream_receipt_survives_export_and_is_required_at_admission(tmp_pat
         row["run_type"] = "warmup"
         broken["queries"].append({**row, "id": missing_part[:-1], "run_type": "measurement"})
         assert any(
-            f"covers 92 of 93 canonical queries (missing: {missing_part})" in error
+            f"covers 92 of 93 catalog statements (missing: {missing_part})" in error
             for error in admission_errors(broken)
         )
 
     broken = copy.deepcopy(payload)
     broken["validation"]["stream_checks"]["references"][0]["data_stamp"] = "0" * 64
-    assert any("data_stamp must match benchmark.data_generation_hash" in error for error in admission_errors(broken))
+    assert any("receipt must match the shipped row-count reference" in error for error in admission_errors(broken))
 
     broken["validation"]["stream_checks"]["references"].clear()
-    assert any("requires one validation.stream_checks reference receipt" in error for error in admission_errors(broken))
+    assert any("receipt must match the shipped row-count reference" in error for error in admission_errors(broken))
