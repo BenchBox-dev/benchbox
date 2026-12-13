@@ -177,7 +177,9 @@ def test_clickhouse_native_handler_uses_csv_with_names_for_headered_csv(tmp_path
     connection = _FakeClickHouseConnection()
     handler = ClickHouseNativeHandler(",", adapter=object(), benchmark=object(), has_header=True)
 
-    handler.load_table("flights", tmp_path / "flights.csv", connection, object(), logging.getLogger(__name__))
+    source = tmp_path / "flights.csv"
+    source.write_bytes(b"id,destination\n1,JFK\n")
+    handler.load_table("flights", source, connection, object(), logging.getLogger(__name__))
 
     load_queries = [query for query in connection.queries if "file(" in query]
     assert load_queries

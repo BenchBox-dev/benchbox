@@ -137,9 +137,10 @@ def test_prepare_preserves_previous_cache_input(tmp_path: Path, sort: bool, coll
     assert pq.ParquetFile(prepared_raw).num_row_groups == 2
     assert loader.applied_write_layout == (config if sort else None)
 
-    os.utime(prepared_raw, ns=(1, 1))
+    os.utime(prepared_raw, (1_600_000_000, 1_600_000_000))
+    before = prepared_raw.stat().st_mtime_ns
     assert loader.prepare_benchmark_data(benchmark, 1.0, write_config=config) == prepared
-    assert prepared_raw.stat().st_mtime_ns == 1
+    assert prepared_raw.stat().st_mtime_ns == before
     assert loader.applied_write_layout == (config if sort else None)
 
 

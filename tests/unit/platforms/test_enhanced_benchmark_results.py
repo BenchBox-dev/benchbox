@@ -25,6 +25,7 @@ from benchbox.core.results.models import (
 )
 from benchbox.platforms.base import PlatformAdapter
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
+from benchbox.utils.table_inventory import ManifestPaths, TableInventory
 
 pytestmark = [
     pytest.mark.unit,
@@ -520,25 +521,62 @@ class TestEnhancedBenchmarkIntegration:
         self.adapter._hash_connection_config = Mock(return_value="abc123")
 
     @pytest.mark.parametrize("validation_fails", [False, True], ids=["success", "validation_failure"])
+    @pytest.mark.parametrize("layout", ["files", "manifest_directory", "selected_mixed"])
     @patch("uuid.uuid4")
-    def test_run_enhanced_benchmark_reports_selected_size(self, mock_uuid, tmp_path, validation_fails):
-        parquet_parts = [tmp_path / "part1.parquet", tmp_path / "part2.parquet"]
-        parquet_parts[0].write_bytes(b"x" * 7)
-        parquet_parts[1].write_bytes(b"x" * 13)
-        (tmp_path / "unselected.csv").write_bytes(b"x" * 101)
+    def test_run_enhanced_benchmark_reports_selected_size(self, mock_uuid, tmp_path, validation_fails, layout):
+        partition = tmp_path / "partitioned"
+        nested = partition / "key=1"
+        nested.mkdir(parents=True)
+        direct = nested / "part1.parquet" if layout == "manifest_directory" else tmp_path / "part1.PARQUET"
+        second = (tmp_path if layout == "files" else nested) / "part2.parquet"
+        direct.write_bytes(b"x" * 7)
+        second.write_bytes(b"x" * 13)
+        (nested / "backup.csv").write_bytes(b"x" * 101)
+        (nested / "not-a-file.parquet").mkdir()
+
+        delta = tmp_path / "delta"
+        delta_log = delta / "_delta_log"
+        delta_log.mkdir(parents=True)
+        (delta / "part.parquet").write_bytes(b"x" * 17)
+        (delta_log / "000.json").write_bytes(b"x" * 19)
+
+        parquet_entries = {
+            "files": [(direct, 7), (second, 13)],
+            "manifest_directory": [(partition, 20)],
+            "selected_mixed": [(direct, 7), (partition, 13)],
+        }[layout]
+        parquet_paths = [path for path, _ in parquet_entries]
         manifest = {
+            "version": 2,
+            "benchmark": "tpch",
+            "scale_factor": 0.1,
             "tables": {
                 "test_table": {
                     "formats": {
-                        "tbl": [{"path": "missing.tbl", "size_bytes": 100}],
-                        "parquet": [{"path": path.name, "size_bytes": path.stat().st_size} for path in parquet_parts],
+                        "parquet": [
+                            {"path": str(path.relative_to(tmp_path)), "size_bytes": size, "row_count": 1000}
+                            for path, size in parquet_entries
+                        ],
                     },
                 },
+                "delta_table": {"formats": {"delta": [{"path": "delta", "size_bytes": 36, "row_count": 1000}]}},
             },
         }
-        (tmp_path / MANIFEST_FILENAME).write_text(json.dumps(manifest))
         self.mock_benchmark.output_dir = tmp_path
-        self.mock_benchmark.tables = {"test_table": parquet_parts}
+        self.adapter.load_data = Mock(return_value=({"test_table": 1000, "delta_table": 1000}, 1.0, None))
+        self.adapter._get_existing_tables = Mock(return_value=["test_table", "delta_table"])
+        if layout == "selected_mixed":
+            self.mock_benchmark.tables = ManifestPaths(
+                {
+                    "Test_Table": TableInventory("parquet", [], parquet_paths),
+                    "Delta_Table": TableInventory("delta", [], [delta]),
+                }
+            )
+        else:
+            (tmp_path / MANIFEST_FILENAME).write_text(json.dumps(manifest), encoding="utf-8")
+            self.mock_benchmark.tables = (
+                {"test_table": parquet_paths, "delta_table": delta} if layout == "files" else {}
+            )
         if validation_fails:
             self.adapter._create_enhanced_validation_phase = Mock(
                 return_value=ValidationPhase(
@@ -565,7 +603,7 @@ class TestEnhancedBenchmarkIntegration:
         assert results.benchmark_name == "TestBenchmark"
         assert results.platform == "TestDB"
         assert results.scale_factor == 0.1
-        assert results.data_size_mb * 1024**2 == 20
+        assert results.data_size_mb * 1024**2 == 56
         if validation_fails:
             assert results.validation_status == "FAILED"
             assert results.total_queries == 0
@@ -580,7 +618,7 @@ class TestEnhancedBenchmarkIntegration:
         assert "Q2" in results.query_definitions["standard"]
 
         assert results.execution_phases.setup is not None
-        assert results.execution_phases.setup.data_generation is not None
+        assert (results.execution_phases.setup.data_generation is None) == (layout == "manifest_directory")
         assert results.execution_phases.setup.schema_creation is not None
         assert results.execution_phases.setup.data_loading is not None
         assert results.execution_phases.setup.validation is not None

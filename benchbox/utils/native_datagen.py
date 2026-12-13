@@ -321,7 +321,10 @@ class NativeDatagenMixin(DatagenBackendBinding):
         return {"codec": self.compression_type, "level": self.get_compressor().level}
 
     def _native_parts(self) -> int:
-        return getattr(self, "parallel", 1)
+        parts = getattr(self, "parallel", 1)
+        if type(parts) is not int or not 1 <= parts <= 64:
+            raise ValueError(f"Parallel processes must be an integer between 1 and 64, got {parts!r}")
+        return parts
 
     @staticmethod
     def _native_table_paths(table: NativeTable) -> Path | list[Path]:
@@ -367,12 +370,14 @@ class NativeDatagenMixin(DatagenBackendBinding):
         if not tables or not self._manifest_identity_matches(manifest):
             return None
         benchmark = manifest.get("benchmark")
-        if (
-            benchmark in {"tpch", "tpch_skew"}
-            and manifest_backend_name(manifest.get("generator_backend")) == NATIVE_BACKEND_NAME
-            and not BenchmarkDataValidator.TPCH_TABLE_EXPECTATIONS.keys() <= tables.keys()
-        ):
-            return None
+        if manifest_backend_name(manifest.get("generator_backend")) == NATIVE_BACKEND_NAME:
+            required = (
+                BenchmarkDataValidator.TPCDS_TABLE_EXPECTATIONS
+                if benchmark == "tpcds"
+                else BenchmarkDataValidator.TPCH_TABLE_EXPECTATIONS
+            )
+            if not required.keys() <= tables.keys():
+                return None
         parts = self._native_parts()
         scales = _native_table_scales(benchmark, self.scale_factor, parts)
         result = {}
@@ -480,6 +485,7 @@ class NativeDatagenMixin(DatagenBackendBinding):
     def _reusable_native_tables(
         self, root: Path, benchmark: str, validator: BenchmarkDataValidator | None = None
     ) -> dict[str, TableInventory] | None:
+        self._native_parts()
         if self.force_regenerate or generation_in_progress(root):
             return None
         try:

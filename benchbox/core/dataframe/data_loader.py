@@ -12,7 +12,7 @@ import re
 import shutil
 import sys
 import uuid
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
@@ -939,19 +939,28 @@ class DataFrameDataLoader:
                     raise ValueError(f"Manifest source is not a file: {path}")
 
         if resolved and data_dir is not None:
-            manifest = read_source_manifest(data_dir)
-            for table, data in manifest.get("tables", {}).items():
-                name = table.lower()
-                if name not in resolved:
-                    continue
-                actual_paths = {path.resolve(): path for path in resolved[name]}
-                for format_type, entries in table_formats(data).items():
-                    if format_type not in _SOURCE_FILE_FORMATS:
-                        continue
-                    for entry in entries:
-                        if path := actual_paths.get((data_dir / entry["path"]).resolve()):
-                            inventory.entries[(name, path)] = (format_type, entry)
+            inventory.entries = self._match_manifest_entries(data_dir, resolved)
         return inventory
+
+    @staticmethod
+    def _match_manifest_entries(
+        data_dir: Path, paths: Mapping[str, Path | list[Path]]
+    ) -> dict[tuple[str, Path], tuple[str, dict[str, Any]]]:
+        matched: dict[tuple[str, Path], tuple[str, dict[str, Any]]] = {}
+        manifest = read_source_manifest(data_dir)
+        for table, data in manifest.get("tables", {}).items():
+            name = table.lower()
+            if name not in paths:
+                continue
+            value = paths[name]
+            actual_paths = {path.resolve(): path for path in (value if isinstance(value, list) else [value])}
+            for format_type, entries in table_formats(data).items():
+                if format_type not in _SOURCE_FILE_FORMATS:
+                    continue
+                for entry in entries:
+                    if path := actual_paths.get((data_dir / entry["path"]).resolve()):
+                        matched[(name, path)] = (format_type, entry)
+        return matched
 
     def _expected_benchmark_tables(self, benchmark: Any) -> set[str]:
         expected: set[str] = set()
@@ -1232,29 +1241,43 @@ class DataFrameDataLoader:
         inventory: _SourceInventory,
         table_names: Iterable[str],
     ) -> dict[str, list[tuple[str, CsvDialect | None]]]:
-        from benchbox.platforms.base.data_loading import DataSource, resolve_csv_dialect
-
         dialects: dict[str, list[tuple[str, CsvDialect | None]]] = {}
-        source = DataSource(source_type="benchmark_instance", tables={})
         for name in table_names:
             resolved: list[tuple[str, CsvDialect | None]] = []
             for path in inventory.paths[name]:
                 format_type = inventory.format(name, path)
-                if format_type == "parquet":
-                    resolved.append((format_type, None))
-                    continue
                 entry = inventory.entries.get((name, path))
-                metadata = (entry[1].get("metadata") or {}) if entry else {}
-                source.table_metadata = {name: metadata} if metadata else {}
-                dialect = resolve_csv_dialect(source, name, path, benchmark)
-                if "csv_quote" in metadata and dialect.quote is None:
-                    dialect.quote = ""
-                if format_type in {"tbl", "dat"}:
-                    dialect.delimiter = metadata.get("csv_delimiter", "|")
-                    dialect.has_header = bool(metadata.get("csv_has_header", False))
+                metadata = entry[1].get("metadata") if entry else None
+                dialect = (
+                    None
+                    if format_type == "parquet"
+                    else DataFrameDataLoader._resolve_source_dialect(benchmark, name, path, format_type, metadata)
+                )
                 resolved.append((format_type, dialect))
             dialects[name] = resolved
         return dialects
+
+    @staticmethod
+    def _resolve_source_dialect(
+        benchmark: Any,
+        table_name: str,
+        path: Path,
+        format_type: str,
+        metadata: dict[str, Any] | None,
+    ) -> CsvDialect:
+        from benchbox.platforms.base.data_loading import DataSource, resolve_csv_dialect
+
+        source = DataSource(
+            source_type="benchmark_instance", tables={}, table_metadata={table_name: metadata} if metadata else {}
+        )
+        dialect = resolve_csv_dialect(source, table_name, path, benchmark)
+        if metadata and "csv_quote" in metadata and dialect.quote is None:
+            dialect.quote = ""
+        if format_type in {"tbl", "dat"}:
+            metadata = metadata or {}
+            dialect.delimiter = metadata.get("csv_delimiter", "|")
+            dialect.has_header = bool(metadata.get("csv_has_header", False))
+        return dialect
 
     def _get_schema_info(self, benchmark: Any) -> dict[str, list[str]]:
         schema_info: dict[str, list[str]] = {}

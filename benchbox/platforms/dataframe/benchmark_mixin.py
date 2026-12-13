@@ -423,10 +423,10 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
 
         if format_hint == "parquet":
             format_type = "parquet"
-        elif format_hint in ("tbl", "csv"):
-            format_type = format_hint
+        elif format_hint in ("tbl", "csv", "dat"):
+            format_type = "tbl" if format_hint == "dat" else format_hint
         elif format_hint:
-            raise ValueError(f"Unknown format_hint '{format_hint}'; expected 'parquet', 'csv', or 'tbl'")
+            raise ValueError(f"Unknown format_hint '{format_hint}'; expected 'parquet', 'csv', 'dat', or 'tbl'")
         else:
             format_type = self._detect_format(file_paths[0])
 
@@ -830,7 +830,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         data_dir: Path | None,
         options: DataFrameRunOptions,
         loader: DataFrameDataLoader,
-    ) -> dict[str, Path | list[Path]]:
+    ) -> tuple[dict[str, Path | list[Path]], dict[tuple[str, Path], tuple[str, dict[str, Any]]]]:
         data_paths: dict[str, Path | list[Path]] = {}
 
         if options.force_regenerate and benchmark_instance and hasattr(benchmark_instance, "generate_data"):
@@ -839,9 +839,11 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         if benchmark_instance and hasattr(benchmark_instance, "tables") and benchmark_instance.tables:
             data_paths = self._normalize_table_paths(benchmark_instance.tables)
         elif data_dir and data_dir.exists():
-            data_paths = dict(loader._discover_files(data_dir).paths)
-            logger.info(f"Discovered data in {data_dir}: {len(data_paths)} tables")
-            if not data_paths and benchmark_instance and hasattr(benchmark_instance, "generate_data"):
+            inventory = loader._discover_files(data_dir)
+            logger.info(f"Discovered data in {data_dir}: {len(inventory.paths)} tables")
+            if inventory.paths:
+                return dict(inventory.paths), inventory.entries
+            if benchmark_instance and hasattr(benchmark_instance, "generate_data"):
                 data_paths = self._generate_benchmark_data(benchmark_instance)
         elif benchmark_instance and hasattr(benchmark_instance, "generate_data"):
             try:
@@ -851,7 +853,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
             except Exception as gen_err:
                 logger.warning(f"Data generation failed: {gen_err}")
 
-        return data_paths
+        return data_paths, loader._match_manifest_entries(data_dir, data_paths) if data_dir and data_paths else {}
 
     def _generate_benchmark_data(self, benchmark_instance: Any) -> dict[str, Path | list[Path]]:
         logger.info("Generating benchmark data...")
@@ -890,7 +892,11 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         column_names_map: dict[str, list[str]],
         csv_delimiter: str | None,
         benchmark: Any | None = None,
+        *,
+        source_entries: dict[tuple[str, Path], tuple[str, dict[str, Any]]],
     ) -> tuple[dict[str, int], dict[str, TableLoadingStats]]:
+        from benchbox.platforms.dataframe.shared_loading import DirectFileSources
+
         table_stats: dict[str, int] = {}
         per_table_stats: dict[str, TableLoadingStats] = {}
 
@@ -899,6 +905,17 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
             try:
                 column_names = column_names_map.get(table_name.lower())
                 file_paths = [file_path] if not isinstance(file_path, list) else file_path
+                load_options: dict[str, Any] = {}
+                if source_entries:
+                    entries = {
+                        path: entry
+                        for path in file_paths
+                        if (entry := source_entries.get((table_name.lower(), path))) is not None
+                    }
+                    if entries:
+                        load_options["data_source"] = DirectFileSources(entries)
+                        if first_entry := entries.get(file_paths[0]):
+                            load_options["format_hint"] = first_entry[0]
                 row_count = self.load_table(
                     ctx,
                     table_name.lower(),
@@ -906,6 +923,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                     column_names=column_names,
                     delimiter=csv_delimiter,
                     benchmark=benchmark,
+                    **load_options,
                 )
                 load_time_ms = int((elapsed_seconds(load_start)) * 1000)
 
@@ -978,7 +996,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
             logger.info(f"Using prepared data: {len(prepared_paths)} tables")
             return prepared_paths
 
-        data_paths = self._resolve_data_paths(benchmark_instance, data_dir, options, loader)
+        data_paths, source_entries = self._resolve_data_paths(benchmark_instance, data_dir, options, loader)
 
         if not data_paths:
             raise ValueError("No data source available. Either provide data_dir or generate data first.")
@@ -990,6 +1008,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         if missing_paths and benchmark_instance and hasattr(benchmark_instance, "generate_data"):
             logger.info("Missing data files detected, regenerating benchmark data...")
             data_paths = self._generate_benchmark_data(benchmark_instance)
+            source_entries = loader._match_manifest_entries(data_dir, data_paths) if data_dir else {}
             if options.prefer_parquet:
                 data_paths = _prepare_data_or_raise()
             missing_paths = self._find_missing_paths(data_paths)
@@ -1002,7 +1021,12 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         column_names_map, csv_delimiter = self._resolve_column_names_and_delimiter(benchmark_config, benchmark_instance)
 
         loaded = self._load_tables_into_context(
-            ctx, data_paths, column_names_map, csv_delimiter, benchmark=benchmark_instance
+            ctx,
+            data_paths,
+            column_names_map,
+            csv_delimiter,
+            benchmark=benchmark_instance,
+            source_entries=source_entries,
         )
 
         if hasattr(self, "_fold_write_layout_into_ledger"):

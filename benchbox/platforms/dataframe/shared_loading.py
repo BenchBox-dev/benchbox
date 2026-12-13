@@ -1,7 +1,11 @@
 from __future__ import annotations
 
+import csv
+import io
+from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Iterable, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Any, BinaryIO, Iterable, Iterator, Protocol, cast, runtime_checkable
 
 from benchbox.core.dataframe.csv_dialect import (
     dialect_preserves_empty_strings as dialect_preserves_empty_strings,
@@ -12,6 +16,25 @@ from benchbox.core.dataframe.schema_utils import (
     get_benchmark_schema_columns,
     iter_schema_columns,
 )
+
+if TYPE_CHECKING:
+    from benchbox.platforms.base.data_loading import CsvDialect
+
+
+@dataclass(frozen=True)
+class DirectFileSources:
+    entries: dict[Path, tuple[str, dict[str, Any]]]
+
+    def csv_dialects(self, table_name: str, benchmark: Any) -> dict[Path, CsvDialect]:
+        from benchbox.core.dataframe.data_loader import DataFrameDataLoader
+
+        return {
+            path: DataFrameDataLoader._resolve_source_dialect(
+                benchmark, table_name, path, format_type, entry.get("metadata")
+            )
+            for path, (format_type, entry) in self.entries.items()
+            if format_type != "parquet"
+        }
 
 
 @runtime_checkable
@@ -41,6 +64,9 @@ def resolve_dataframe_csv_dialect(
     format_type: str,
     default_has_header: bool,
 ) -> tuple[str | None, bool]:
+    if isinstance(data_source, DirectFileSources):
+        data_source = None
+
     if data_source is not None:
         from benchbox.platforms.base.data_loading import NO_BENCHMARK, resolve_csv_dialect
 
@@ -60,6 +86,42 @@ def resolve_dataframe_csv_dialect(
         return dialect.null_marker, dialect.has_header
 
     return ("" if format_type == "tbl" else None), default_has_header
+
+
+def csv_column_names(names: list[str] | None, file_dialects: dict[Path, CsvDialect] | None) -> list[str] | None:
+    if names or not file_dialects or all(dialect.has_header for dialect in file_dialects.values()):
+        return names
+    header = next(((path, dialect) for path, dialect in file_dialects.items() if dialect.has_header), None)
+    if header is None:
+        return names
+
+    from benchbox.utils.compression import CompressionManager
+
+    path, dialect = header
+    manager = CompressionManager()
+    compressor = manager.get_compressor(manager.detect_compression(path) or "none")
+    with (
+        compressor.open_for_read(path, mode="rb") as stream,
+        io.TextIOWrapper(cast(BinaryIO, stream), encoding=dialect.encoding, newline="") as text,
+    ):
+        quote = '"' if dialect.quote is None else dialect.quote or None
+        reader = csv.reader(text, delimiter=dialect.delimiter, quotechar=quote)
+        return next((row for row in reader if row), names)
+
+
+def csv_file_options(
+    paths: list[Path],
+    delimiter: str,
+    has_header: bool,
+    null_marker: str | None,
+    file_headers: Mapping[str, bool] | None,
+    file_dialects: dict[Path, CsvDialect] | None,
+) -> Iterator[tuple[Path, str, bool, str | None]]:
+    for path in paths:
+        if file_dialects and (dialect := file_dialects.get(path)):
+            yield path, dialect.delimiter, dialect.has_header, dialect.null_marker
+        else:
+            yield path, delimiter, file_headers.get(path.name, has_header) if file_headers else has_header, null_marker
 
 
 def csv_null_options(null_marker: str | None) -> dict[str, Any]:

@@ -29,6 +29,7 @@ from benchbox.utils.format_converters import (
     ParquetConverter,
     VortexConverter,
 )
+from benchbox.utils.format_converters.base import ArrowTypeMapper
 from benchbox.utils.native_datagen import (
     NATIVE_ORGANIZATION_VERSION,
     PARQUET_ROW_GROUP_ROWS,
@@ -44,8 +45,13 @@ _DIGIT_RUN = re.compile(r"(\d+)")
 _DELIMITED_SOURCE_FORMATS = ("tbl", "dat", "csv")
 
 
-def _parquet_physical_options(options: ConversionOptions) -> dict[str, Any]:
+def _parquet_physical_options(
+    options: ConversionOptions, schema: dict[str, Any], source_entries: list[ConvertedFileEntry]
+) -> dict[str, Any]:
+    fields = ArrowTypeMapper.build_arrow_schema(schema, strict=options.strict_schema)
     return {
+        "schema": [[field.name, str(field.type), field.nullable] for field in fields],
+        "sources": [[entry.path, entry.size_bytes, entry.row_count] for entry in source_entries],
         "compression": options.compression,
         "row_group_size": options.row_group_size,
         "merge_shards": options.merge_shards,
@@ -133,17 +139,19 @@ class FormatConversionOrchestrator:
                     f"Cannot convert {table_name} from {source_format} to {target_format} without delimited source files"
                 )
 
+            schema = schemas.get(table_name)
+            if not schema:
+                logger.warning(f"No schema found for table: {table_name}, skipping")
+                continue
+
             table_options = self._resolve_conversion_options(manifest, base_options, source_entries)
-            physical_options = _parquet_physical_options(table_options) if target_key == "parquet" else None
+            physical_options = (
+                _parquet_physical_options(table_options, schema, source_entries) if target_key == "parquet" else None
+            )
             if physical_options is not None and self._reuse_parquet(
                 manifest, table_name, output_dir, source_files[0], table_options, physical_options
             ):
                 logger.info(f"[{idx}/{total_tables}] Skipping {table_name}: already available in {target_format}")
-                continue
-
-            schema = schemas.get(table_name)
-            if not schema:
-                logger.warning(f"No schema found for table: {table_name}, skipping")
                 continue
 
             source_paths(source_files)

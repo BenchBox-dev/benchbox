@@ -1574,8 +1574,9 @@ class ClickHouseNativeHandler(FileFormatHandler):
         statements = []
         for path in file_paths:
             if not dry_run and path.stat().st_size == 0:
-                is_plain_text = FileFormatRegistry.get_base_data_extension(path) in _PLAIN_TEXT_SUFFIXES and isinstance(
-                    FileFormatRegistry.get_compression_handler(path), NoCompressionHandler
+                is_plain_text = (
+                    FileFormatRegistry.get_base_data_extension(path) in _PLAIN_TEXT_SUFFIXES
+                    and strip_compression_suffix(path) == path
                 )
                 if not is_plain_text:
                     raise DataLoadingError(f"Table '{validated_table}': zero-byte binary shard: {path}")
@@ -2137,7 +2138,7 @@ class DataLoader:
                     shard_paths.append(pp)
                     continue
                 if data_source.table_formats.get(table_name.lower()) == "parquet":
-                    dir_files = list(pp.rglob("*.parquet"))
+                    dir_files = [path for path in pp.rglob("*.parquet") if path.is_file()]
                 else:
                     dir_files = []
                     for pattern in ("*.tbl*", "*.csv*", "*.parquet*", "*.tsv*", "*.dat*"):
@@ -2360,16 +2361,20 @@ def _filesystem_delimited_paths(root: Path) -> Iterator[Path]:
             yield path
 
 
-def _selected_table_files(tables: Mapping[str, Path | str | Sequence[Path | str]]) -> Iterator[Path]:
+def _selected_table_files(
+    tables: Mapping[str, Path | str | Sequence[Path | str]], table_formats: Mapping[str, str]
+) -> Iterator[Path]:
     from benchbox.utils.cloud_storage import is_cloud_path
 
-    for value in tables.values():
+    for name, value in tables.items():
+        parquet = table_formats.get(name.lower()) == "parquet"
         for entry in (value,) if isinstance(value, (Path, str)) else value:
             if is_cloud_path(str(entry)):
                 raise ValueError("Cannot measure a cloud table file locally")
             path = Path(entry)
             if path.is_dir():
-                yield from (file for file in path.rglob("*") if file.is_file())
+                pattern = "*.parquet" if parquet else "*"
+                yield from (file for file in path.rglob(pattern) if file.is_file())
             else:
                 yield path
 
@@ -2378,7 +2383,10 @@ class SchemaHelpersMixin:
     def _benchmark_data_size(self, benchmark: Any) -> float:
         root = getattr(benchmark, "output_dir", None)
         tables = getattr(benchmark, "tables", None)
-        if isinstance(root, Path) and not isinstance(tables, ManifestPaths):
+        table_formats = {}
+        if isinstance(tables, ManifestPaths):
+            table_formats = {name.lower(): fmt.lower() for name, fmt in tables.formats.items()}
+        elif isinstance(root, Path):
             resolver = DataSourceResolver(
                 platform_name=self.platform_name,
                 table_mode=self.table_mode,
@@ -2388,13 +2396,15 @@ class SchemaHelpersMixin:
             source = resolver.resolve(benchmark, root)
             if source:
                 tables = source.tables
-        return self._calculate_data_size(root, tables=tables)
+                table_formats = source.table_formats
+        return self._calculate_data_size(root, tables=tables, table_formats=table_formats)
 
     def _calculate_data_size(
         self,
         data_dir: Path | str | None,
         *,
         tables: Mapping[str, Path | str | Sequence[Path | str]] | None = None,
+        table_formats: Mapping[str, str] | None = None,
     ) -> float:
         from benchbox.utils.cloud_storage import is_cloud_path
 
@@ -2405,7 +2415,7 @@ class SchemaHelpersMixin:
         seen: set[tuple[int, int]] = set()
         try:
             if tables:
-                paths = _selected_table_files(tables)
+                paths = _selected_table_files(tables, table_formats or {})
             elif isinstance(data_dir, os.PathLike):
                 root = Path(data_dir)
                 manifest_path = root / MANIFEST_FILENAME

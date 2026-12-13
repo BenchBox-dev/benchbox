@@ -125,6 +125,36 @@ class _ServerAdapter:
     insert_block_size = 16
 
 
+@pytest.mark.parametrize("suffix", [".tbl.2.GZ", ".tbl.2.xz", ".parquet", ".vortex"])
+def test_clickhouse_local_rejects_zero_byte_binary_shard(tmp_path: Path, suffix: str) -> None:
+    populated = tmp_path / "events.tbl.1"
+    populated.write_text("1|alpha\n", encoding="utf-8")
+    empty = tmp_path / f"events{suffix}"
+    empty.touch()
+    connection = MagicMock()
+    handler = ClickHouseNativeHandler("|", object(), object())
+
+    with pytest.raises(DataLoadingError, match="zero-byte binary shard") as exc_info:
+        handler.load_table_bulk("events", [populated, empty], connection, object(), logging.getLogger())
+
+    assert str(empty) in str(exc_info.value)
+    connection.execute.assert_not_called()
+
+
+def test_clickhouse_local_skips_empty_plain_text_shard(tmp_path: Path) -> None:
+    empty = tmp_path / "events.tbl.1"
+    empty.touch()
+    populated = tmp_path / "events.tbl.2"
+    populated.write_text("1|alpha\n", encoding="utf-8")
+    connection = MagicMock()
+    connection.execute.side_effect = [[(0,)], [], [(1,)]]
+    handler = ClickHouseNativeHandler("|", object(), object())
+
+    assert handler.load_table_bulk("events", [empty, populated], connection, object(), logging.getLogger()) == 1
+    insert_sql = connection.execute.call_args_list[1].args[0]
+    assert str(populated) in insert_sql
+
+
 def test_clickhouse_delimited_loader_skips_empty_first_shard(tmp_path: Path) -> None:
     empty = tmp_path / "part-0.tbl"
     populated = tmp_path / "part-1.tbl"

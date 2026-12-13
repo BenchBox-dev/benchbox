@@ -522,30 +522,69 @@ def test_direct_load_rejects_duplicate_shards_across_table_case_aliases(tmp_path
 
 @pytest.mark.parametrize("manifest_source", [True, False])
 @pytest.mark.parametrize("prefer_parquet", [True, False])
-def test_directory_only_load_preserves_distinct_rows(tmp_path, manifest_source, prefer_parquet):
-    import pyarrow.parquet as pq
+@pytest.mark.parametrize("platform", ["pandas", "polars", "datafusion"])
+def test_directory_only_load_preserves_distinct_rows(tmp_path, manifest_source, prefer_parquet, platform):
+    pytest.importorskip(platform)
+    if platform == "pandas":
+        from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
+
+        adapter = PandasDataFrameAdapter()
+    elif platform == "polars":
+        from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
+
+        adapter = PolarsDataFrameAdapter()
+    else:
+        from benchbox.platforms.dataframe.datafusion_df import DataFusionDataFrameAdapter
+
+        adapter = DataFusionDataFrameAdapter()
 
     if manifest_source:
-        paths = [tmp_path / f"items.csv.{i}" for i in (1, 2)]
-        for index, path in enumerate(paths, 1):
-            path.write_bytes(f"id\n{index}\n".encode())
-        entries = [{"path": p.name, "metadata": {"csv_has_header": True, "csv_delimiter": ","}} for p in paths]
-        manifest = {"tables": {"items": {"formats": {"csv": entries}}}}
-        (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest))
+        (tmp_path / "first").mkdir()
+        (tmp_path / "second").mkdir()
+        (tmp_path / "first/items.csv.1").write_text("id;label\n1;first\n", encoding="utf-8")
+        (tmp_path / "second/items.csv.1").write_text("2|second\n", encoding="utf-8")
+        entries = [
+            {"path": "first/items.csv.1", "metadata": {"csv_has_header": True, "csv_delimiter": ";"}},
+            {"path": "second/items.csv.1", "metadata": {"csv_has_header": False, "csv_delimiter": "|"}},
+        ]
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+
+        pq.write_table(pa.table({"id": [3]}), tmp_path / "binary.csv")
+        manifest = {
+            "tables": {
+                "items": {"formats": {"csv": entries}},
+                "binary": {"formats": {"parquet": [{"path": "binary.csv"}]}},
+            }
+        }
+        (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     else:
-        (tmp_path / "items.csv").write_bytes(b"id\n1\n2\n")
-    adapter = StubAdapter()
+        (tmp_path / "items.csv").write_text("id,label\n1,first\n2,second\n", encoding="utf-8")
+
     options = DataFrameRunOptions(prefer_parquet=prefer_parquet, cache_dir=tmp_path / "cache")
     benchmark = _make_benchmark({})
     benchmark.csv_has_header = True
-    adapter._load_data_phase(adapter.create_context(), _make_config(), benchmark, tmp_path, options)
-    rows = []
-    for path in adapter.loaded_tables["items"]:
-        if prefer_parquet:
-            rows.extend(pq.read_table(path).column(0).to_pylist())
-        else:
-            rows.extend(map(int, path.read_text(encoding="utf-8").splitlines()[1:]))
-    assert rows == [1, 2]
+    if prefer_parquet:
+        benchmark.get_schema = lambda: {
+            "items": {"columns": {"id": "INTEGER", "label": "VARCHAR"}},
+            "binary": {"columns": {"id": "INTEGER"}},
+        }
+    ctx = adapter.create_context()
+    adapter._load_data_phase(ctx, _make_config(), benchmark, tmp_path, options)
+
+    frame = ctx.get_table("items")
+    if platform == "pandas":
+        rows = list(frame.native.itertuples(index=False, name=None))
+    elif platform == "polars":
+        rows = frame.collect().rows()
+    else:
+        rows = [(row["id"], row["label"]) for row in frame.collect().to_pylist()]
+    assert sorted(rows) == [(1, "first"), (2, "second")]
+
+    if manifest_source:
+        frame = ctx.get_table("binary")
+        values = frame.native["id"].tolist() if platform == "pandas" else frame.collect_column_as_list("id")
+        assert values == [3]
 
 
 def test_direct_load_keeps_distinct_shards_across_table_case_aliases(tmp_path):

@@ -10,6 +10,7 @@ import pytest
 from benchbox.core.tpcds.generator.manager import TPCDSDataGenerator
 from benchbox.core.tpch.generator import TPCHDataGenerator
 from benchbox.core.tpch_skew.generator import TPCHSkewDataGenerator
+from benchbox.utils.data_validation import BenchmarkDataValidator
 from benchbox.utils.datagen_backend import BoundDatagenBackend
 from benchbox.utils.native_datagen import bind_datagen_backend, native_raw_table_inventory, write_native_tables
 
@@ -171,7 +172,7 @@ def test_tpcds_regenerates_only_when_shardable_tables_have_the_wrong_layout(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, cached: int, requested: int
 ) -> None:
     calls: list[dict[str, object]] = []
-    rows = {"inventory": 8, "item": 8}
+    rows = dict.fromkeys(BenchmarkDataValidator.TPCDS_TABLE_EXPECTATIONS, 8)
     _fake_library(monkeypatch, calls, rows, sharded={"inventory"})
     generator = TPCDSDataGenerator(scale_factor=1, output_dir=tmp_path, parallel=cached)
     generator.datagen_binding = BoundDatagenBackend("native", "0.1.0")
@@ -188,7 +189,13 @@ def test_tpcds_regenerates_only_when_shardable_tables_have_the_wrong_layout(
         if requested == 1
         else [tmp_path / f"inventory.dat.{index}" for index in range(1, requested + 1)]
     )
-    assert generator.generate() == {"inventory": expected, "item": [tmp_path / "item.dat"]}
+    paths = generator.generate()
+    assert paths["inventory"] == expected
+    assert paths["item"] == [tmp_path / "item.dat"]
+    manifest = _manifest(tmp_path)
+    assert generator.manifest_matches_datagen_identity(manifest)
+    del manifest["tables"]["income_band"]
+    assert not generator.manifest_matches_datagen_identity(manifest)
     assert len(calls) == (1 if cached == requested else 2)
     assert _manifest(tmp_path)["base_constants_hash"] == before["base_constants_hash"]
 
@@ -230,11 +237,13 @@ def test_organized_tpcds_reuses_whole_raw_table_with_historical_parallel(
     from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn
 
     calls: list[dict[str, object]] = []
-    _fake_library(monkeypatch, calls, {"inventory": 8}, sharded=set())
+    rows = dict.fromkeys(BenchmarkDataValidator.TPCDS_TABLE_EXPECTATIONS, 8)
+    _fake_library(monkeypatch, calls, rows, sharded=set())
     generator = TPCDSDataGenerator(scale_factor=1, output_dir=tmp_path, parallel=1)
     generator.datagen_binding = BoundDatagenBackend("native", "0.1.0")
     generator.validator.table_expectations = {
-        "inventory": replace(generator.validator.table_expectations["inventory"], expected_rows=8)
+        name: replace(expectation, expected_rows=8)
+        for name, expectation in generator.validator.table_expectations.items()
     }
     generator.generate()
     manifest = _manifest(tmp_path)
@@ -252,7 +261,7 @@ def test_organized_tpcds_reuses_whole_raw_table_with_historical_parallel(
     (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
     assert generator.manifest_matches_datagen_identity(manifest)
-    assert generator.generate() == {"inventory": [artifact]}
+    assert generator.generate()["inventory"] == [artifact]
     assert len(calls) == 1
 
     (tmp_path / "inventory.dat").unlink()
@@ -586,6 +595,24 @@ def test_tpcds_sf1_cache_checks_inventory_but_keeps_smaller_tables_whole(
 def test_parallel_must_be_integral(generator_class, tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="integer"):
         generator_class(output_dir=tmp_path, parallel=2.5)
+
+
+@pytest.mark.parametrize("generator_class", [TPCHDataGenerator, TPCDSDataGenerator, TPCHSkewDataGenerator])
+@pytest.mark.parametrize("force", [False, True])
+def test_invalid_runtime_parallel_preserves_native_cache(generator_class, force, tmp_path, monkeypatch):
+    calls = []
+    _fake_library(monkeypatch, calls, {"customer": 8})
+    generator = generator_class(scale_factor=1, output_dir=tmp_path, parallel=2, force_regenerate=force)
+    generator.datagen_binding = BoundDatagenBackend("native", "0.1.0")
+    generator.generate()
+    before = {path: path.read_bytes() for path in tmp_path.iterdir() if path.is_file()}
+    assert tmp_path / "_datagen_manifest.json" in before
+    for invalid in (0, 65, 2.5, True):
+        generator.parallel = invalid
+        with pytest.raises(ValueError, match="integer between 1 and 64"):
+            generator.generate()
+        assert {path: path.read_bytes() for path in tmp_path.iterdir() if path.is_file()} == before
+    assert len(calls) == 1
 
 
 @pytest.mark.parametrize("parallel", [0, 65])

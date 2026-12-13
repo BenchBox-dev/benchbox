@@ -333,7 +333,7 @@ def _write_native_source_manifest(root: Path, *, parts: int, tables: dict[str, A
     )
 
 
-@pytest.mark.parametrize(("recorded", "configured", "actual"), [(4, 1, 4), (1, 12, 12), (4, 12, 12)])
+@pytest.mark.parametrize(("recorded", "configured", "actual"), [(4, 1, 4), (1, 4, 4), (1, 12, 12), (4, 12, 12)])
 def test_bounded_readers_take_the_same_prefix_from_whole_and_numbered_parts(
     tmp_path: Path, recorded: int, configured: int, actual: int
 ):

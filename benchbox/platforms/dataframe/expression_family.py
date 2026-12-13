@@ -32,6 +32,9 @@ from benchbox.platforms.dataframe._result_helpers import (
 from benchbox.platforms.dataframe.benchmark_mixin import BenchmarkExecutionMixin
 from benchbox.platforms.dataframe.datafusion_identifiers import datafusion_column as df_col
 from benchbox.platforms.dataframe.shared_loading import (
+    DirectFileSources,
+    csv_column_names,
+    csv_file_options,
     declared_string_columns,
     declared_temporal_columns,
     resolve_dataframe_csv_dialect,
@@ -46,7 +49,7 @@ from benchbox.platforms.dataframe.unified_frame import (
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
 if TYPE_CHECKING:
-    pass
+    from benchbox.platforms.base.data_loading import CsvDialect
 
 logger = logging.getLogger(__name__)
 
@@ -712,6 +715,11 @@ class ExpressionFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, 
                 string_columns=string_columns,
                 temporal_columns=temporal_columns,
                 file_headers=table_file_headers(data_source, table_name),
+                file_dialects=(
+                    data_source.csv_dialects(table_name, benchmark)
+                    if isinstance(data_source, DirectFileSources)
+                    else None
+                ),
             )
 
         ctx.register_table(table_name, df)
@@ -894,19 +902,20 @@ class ExpressionFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, 
         string_columns: list[str] | None = None,
         temporal_columns: dict[str, str] | None = None,
         file_headers: Mapping[str, bool] | None = None,
+        file_dialects: dict[Path, CsvDialect] | None = None,
     ) -> LazyDF:
-        read_kwargs: dict[str, Any] = {
-            "delimiter": delimiter,
-            "column_names": column_names,
-            "null_marker": null_marker,
-        }
+        read_kwargs: dict[str, Any] = {"column_names": csv_column_names(column_names, file_dialects)}
         if string_columns:
             read_kwargs["string_columns"] = string_columns
         if temporal_columns:
             read_kwargs["temporal_columns"] = temporal_columns
 
-        file_headers = file_headers or {}
-        dfs = [self.read_csv(f, has_header=file_headers.get(f.name, has_header), **read_kwargs) for f in file_paths]
+        dfs = [
+            self.read_csv(path, delimiter=separator, has_header=header, null_marker=null, **read_kwargs)
+            for path, separator, header, null in csv_file_options(
+                file_paths, delimiter, has_header, null_marker, file_headers, file_dialects
+            )
+        ]
         return dfs[0] if len(dfs) == 1 else self._concat_dataframes(dfs)
 
     def concat_dataframes(self, dfs: list[LazyDF]) -> LazyDF:

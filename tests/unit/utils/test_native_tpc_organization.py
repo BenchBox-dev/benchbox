@@ -41,9 +41,13 @@ def _install_input(
         inputs = {table: rows}
         if extra_table is not None:
             inputs[extra_table] = extra_rows
-        if benchmark == "tpch":
-            for name in BenchmarkDataValidator.TPCH_TABLE_EXPECTATIONS:
-                inputs.setdefault(name, default_rows)
+        required = (
+            BenchmarkDataValidator.TPCH_TABLE_EXPECTATIONS
+            if benchmark == "tpch"
+            else BenchmarkDataValidator.TPCDS_TABLE_EXPECTATIONS
+        )
+        for name in required:
+            inputs.setdefault(name, default_rows)
         stats = []
         for name, table_rows in inputs.items():
             parts = kwargs["parts"] if benchmark == "tpch" and name not in {"nation", "region"} else 1

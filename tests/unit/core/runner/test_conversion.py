@@ -242,6 +242,32 @@ def test_unknown_historical_delimiter_requires_reconversion(tmp_path):
             write_manifest(manifest, manifest_path)
 
 
+def test_reuse_requires_ordered_schema_and_types(tmp_path):
+    import pyarrow.parquet as pq
+
+    raw = tmp_path / "customer.tbl"
+    raw.write_bytes(b"1|2|\n")
+    manifest = _build_manifest_with_tbl()
+    entries = manifest.tables["customer"].formats["tbl"]
+    entries[0] = replace(entries[0], size_bytes=raw.stat().st_size)
+    manifest_path = tmp_path / "_datagen_manifest.json"
+    write_manifest(manifest, manifest_path)
+    converter = FormatConversionOrchestrator()
+    a = {"name": "a", "type": "INTEGER"}
+    b = {"name": "b", "type": "INTEGER"}
+    for columns, expected in [
+        ([a, b], {"a": 1, "b": 2}),
+        ([b, a], {"b": 1, "a": 2}),
+        ([b, {**a, "type": "VARCHAR"}], {"b": 1, "a": "2"}),
+    ]:
+        schemas = {"customer": {"columns": columns}}
+        converter.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas)
+        table = pq.read_table(tmp_path / "customer.parquet")
+        assert table.column_names == list(expected)
+        assert table.to_pylist() == [expected]
+        assert not converter.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas)
+
+
 def test_reconverts_when_parquet_settings_change_and_sources_are_valid(tmp_path):
     import pyarrow.parquet as pq
 
