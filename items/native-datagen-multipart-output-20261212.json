@@ -16,6 +16,15 @@
       "session": "cd40a78bf71940c1b904f4261ede50a0",
       "source": "2026-12-12 owner choice dialog: regenerate",
       "text": "Regenerate on a layout mismatch for supported tables. Keep logical data hashes and ranking unchanged. One-time regeneration cost accepted."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4e456652c853d42a4aaa8b1b",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-13T01:06:13Z",
+      "session": "dffc10ebf7f64d98a713cd0bd9ab2b64",
+      "source": "Owner selected split in the delivery question after the third review refusal on #5022, 2026-12-12.",
+      "text": "Replace #5022 with separate reviewed PRs for source verification, reader integration, and stable result identity."
     }
   ],
   "description": "BenchBox calls benchbox-datagen write_tables without parts, so every table is one file (TPC-H SF10 lineitem 7.7 GB) and the recorded parallel setting is unused. The legacy generators wrote 10 parallel parts. Owner decision 2026-12-12: pass the parallel setting as parts for delimited output.",
@@ -51,6 +60,14 @@
       "op": "decide",
       "op_id": "0441d9d73822467a91045a38f2f9344f",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4e456652c853d42a4aaa8b1b",
+      "at": "2026-12-13T01:06:13Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "3be0bbcea2a38d9cabdf9ee8a821c07f",
+      "session_id": "dffc10ebf7f64d98a713cd0bd9ab2b64"
     }
   ]
 }
