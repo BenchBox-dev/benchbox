@@ -60,10 +60,10 @@ def require_attached_settings(
     session_applied = True
     for statement in statements:
         attached = clickhouse_attached_settings(statement) or {}
-        missing = [name for name, value in settings.items() if attached.get(name) != str(value)]
+        missing = [name for name, value in settings.items() if attached.get(name) != value]
         if missing:
             raise ConfigurationError(f"ClickHouse could not apply query settings: {', '.join(missing)}")
-        if any(attached.get(name) != str(value) for name, value in session.items()):
+        if any(attached.get(name) != value for name, value in session.items()):
             session_applied = False
     return session_applied
 

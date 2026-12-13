@@ -319,7 +319,40 @@ def test_null_join_rejection_stops_setup(mode):
 
     raw.execute.side_effect = execute
     with pytest.raises(ConfigurationError, match="join_use_nulls"):
-        adapter.configure_for_benchmark(raw, "tpch")
+        adapter.configure_for_benchmark(adapter._session_recording_connection(raw), "tpch")
+    ledger = adapter._applied_tuning_ledger
+    assert [(s.statement, s.status) for s in ledger.statements if s.error] == [("SET join_use_nulls", "failed")]
+    assert ledger.snapshot() == (0, 1, 0)
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT 1 SETTINGS join_use_nulls = 0",
+        "SET max_threads = 2, join_use_nulls = 0; SELECT 1",
+        "SELECT 1; SET join_use_nulls = '0'",
+        "SELECT * FROM (SELECT 1 SETTINGS join_use_nulls = 0)",
+    ],
+)
+def test_conflicting_join_semantics_rejected_before_execution(sql):
+    adapter = _adapter("server", None, tuning_enabled=False)
+    adapter._applied_tuning_ledger = None
+    raw = Mock()
+    result = _run_result(adapter, raw, sql)
+    assert result["status"] == "FAILED"
+    assert "join_use_nulls" in result["error"]
+    raw.execute.assert_not_called()
+
+
+def test_explicit_null_joins_and_signed_ratio_reach_execution():
+    ratio = "max_bytes_ratio_before_external_group_by"
+    adapter = _adapter("server", _config(clickhouse_query_settings={"datavault": {"7": {ratio: -0.0}}}))
+    raw = Mock()
+    raw.execute.return_value = [(1,)]
+    result = _run_result(adapter, raw, "SELECT 1 SETTINGS join_use_nulls = 1")
+    assert result["status"] == "SUCCESS"
+    assert f"{ratio} = -0.0" in raw.execute.call_args_list[0].args[0]
+    assert adapter._applied_tuning_ledger.applied_ledger_hash()
 
 
 @pytest.mark.parametrize("row_count", [True, False])

@@ -776,9 +776,7 @@ class ClickHouseWorkloadMixin:
             additional_settings = {**harness_settings, **user_settings}
             transformed_query = rewrite_query_for_clickhouse(query, additional_settings)
             statements = prepare_clickhouse_statements(transformed_query) or [transformed_query]
-            session_applied = False
-            if additional_settings or ledger_for_settings is not None:
-                session_applied = require_attached_settings(statements, additional_settings, SESSION_SETTINGS)
+            session_applied = require_attached_settings(statements, additional_settings, SESSION_SETTINGS)
             ledger = RequestLedger()
             rows, arrow = self._query_fetchers(connection, statements, ledger)
             start_time = mono_time()

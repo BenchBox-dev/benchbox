@@ -1141,20 +1141,37 @@ def is_create_table(ddl: str) -> bool:
     return body.lstrip().upper().startswith("CREATE TABLE")
 
 
-def clickhouse_attached_settings(statement: str) -> dict[str, str] | None:
+def clickhouse_attached_settings(statement: str) -> dict[str, str | int | float] | None:
     from benchbox._vendor import sqlglot
     from benchbox._vendor.sqlglot import exp
 
     node = sqlglot.parse_one(statement, read="clickhouse")
+    if "join_use_nulls" in statement.lower():
+        for part in node.walk():
+            assignments = (part.this,) if isinstance(part, exp.SetItem) else part.args.get("settings") or ()
+            for item in assignments:
+                if isinstance(item, exp.EQ) and item.this.name.lower() == "join_use_nulls":
+                    value = item.expression
+                    if not isinstance(value, (exp.Literal, exp.Boolean)) or value.name.lower() not in {"1", "true"}:
+                        raise ValueError("ClickHouse workload SQL must preserve join_use_nulls = 1")
     if not isinstance(node, exp.Query):
         return None
     while isinstance(node, exp.SetOperation) and not node.args.get("settings"):
         node = node.expression
-    return {
-        item.this.name: item.expression.name
-        for item in node.args.get("settings") or ()
-        if isinstance(item, exp.EQ) and isinstance(item.expression, exp.Literal)
-    }
+    attached: dict[str, str | int | float] = {}
+    for item in node.args.get("settings") or ():
+        if not isinstance(item, exp.EQ):
+            continue
+        negative = isinstance(item.expression, exp.Neg)
+        value = item.expression.this if negative else item.expression
+        if not isinstance(value, exp.Literal):
+            continue
+        if value.is_number:
+            number = int(value.name) if value.is_int else float(value.name)
+            attached[item.this.name] = -number if negative else number
+        elif not negative:
+            attached[item.this.name] = value.name
+    return attached
 
 
 def is_unfiltered_update_or_delete(sql: str, dialect: str) -> bool:

@@ -579,7 +579,13 @@ class RecordingConnection(_RecordingProxy):
         try:
             self._conn.execute(statement)
         except Exception as exc:
-            self._ledger.record(f"SET {name}", self._phase, status=STATEMENT_FAILED, error=type(exc).__name__)
+            self._base.record(
+                f"SET {name}",
+                self._phase,
+                status=STATEMENT_FAILED,
+                mechanism=self._mechanism,
+                error=type(exc).__name__,
+            )
             raise
         self._ledger.record(statement, self._phase)
 
