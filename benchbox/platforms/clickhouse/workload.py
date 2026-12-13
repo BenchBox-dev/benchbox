@@ -764,7 +764,7 @@ class ClickHouseWorkloadMixin:
         validate_row_count: bool = True,
         stream_id: int | None = None,
     ) -> dict[str, Any]:
-        start_time = mono_time()
+        start_time = None
         ledger_for_settings = getattr(self, "_applied_tuning_ledger", None)
         user_settings = user_statement_settings(self.user_tuning_configuration(), benchmark_type, query_id)
         try:
@@ -831,7 +831,7 @@ class ClickHouseWorkloadMixin:
             )
 
         except Exception as e:
-            execution_time = elapsed_seconds(start_time)
+            execution_time = elapsed_seconds(start_time) if start_time is not None else 0.0
             error_type = type(e).__name__
             error_message = str(e) or repr(e) or error_type
             if user_settings:

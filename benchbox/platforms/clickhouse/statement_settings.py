@@ -49,10 +49,15 @@ def user_statement_settings(
 ) -> dict[str, str | int | float]:
     if tuning_config is None:
         return {}
-    by_benchmark = tuning_config.platform_optimizations.clickhouse_query_settings.get(
-        clickhouse_benchmark_key(benchmark_type or ""), {}
-    )
-    return dict(by_benchmark.get(clickhouse_query_key(query_id), {}))
+    benchmark = clickhouse_benchmark_key(benchmark_type or "")
+    settings = tuning_config.platform_optimizations.clickhouse_query_settings.get(benchmark, {})
+    key = clickhouse_query_key(query_id)
+    if benchmark == "tpcds" and key.endswith(("a", "b")) and key[:-1].isdecimal():
+        from benchbox.core.tpcds.query_templates import MULTI_PART_QUERY_IDS
+
+        if int(key[:-1]) in MULTI_PART_QUERY_IDS:
+            return {**settings.get(key[:-1], {}), **settings.get(key, {})}
+    return dict(settings.get(key, {}))
 
 
 @excluded_from_query_timer

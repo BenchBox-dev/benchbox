@@ -271,7 +271,7 @@ class AppliedTuningLedger:
             return FAILED
         if self.tuning_statements:
             return APPLIED_UNVERIFIED
-        if any(s.status == STATEMENT_FAILED for s in self.statements):
+        if any(s.status == STATEMENT_FAILED and s.mechanism != HARNESS_DEFAULT for s in self.statements):
             return FAILED
         return NOOP
 
@@ -583,7 +583,7 @@ class RecordingConnection(_RecordingProxy):
                 f"SET {name}",
                 self._phase,
                 status=STATEMENT_FAILED,
-                mechanism=self._mechanism,
+                mechanism=HARNESS_DEFAULT if self._harness else self._mechanism,
                 error=type(exc).__name__,
             )
             raise

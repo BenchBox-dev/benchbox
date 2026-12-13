@@ -1154,12 +1154,18 @@ def clickhouse_attached_settings(statement: str) -> dict[str, str | int | float]
             name = item.this.name
             if "\\" in name:
                 raise ValueError("Escaped ClickHouse setting names cannot be checked for join_use_nulls")
+            if name.lower() == "profile":
+                raise ValueError("ClickHouse settings profiles cannot guarantee join_use_nulls = 1")
             if name.lower() == "join_use_nulls":
                 value = item.expression
                 if isinstance(value, exp.Boolean) and value.this is True:
                     continue
-                if not isinstance(value, exp.Literal) or value.name.lower() not in {"1", "true"}:
-                    raise ValueError("ClickHouse workload SQL must preserve join_use_nulls = 1")
+                if isinstance(value, exp.Literal):
+                    if value.is_number and value.to_py() == 1:
+                        continue
+                    if value.is_string and value.name.lower() in {"1", "true"}:
+                        continue
+                raise ValueError("ClickHouse workload SQL must preserve join_use_nulls = 1")
     if not isinstance(node, exp.Query):
         return None
     while isinstance(node, exp.SetOperation) and not node.args.get("settings"):

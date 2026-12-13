@@ -323,6 +323,16 @@ def test_null_join_rejection_stops_setup(mode):
     ledger = adapter._applied_tuning_ledger
     assert [(s.statement, s.status) for s in ledger.statements if s.error] == [("SET join_use_nulls", "failed")]
     assert ledger.snapshot() == (0, 1, 0)
+    assert ledger.overall_status(tuning_enabled=True, has_config=True) == "noop"
+
+
+def test_multipart_settings_inherit_base_and_prefer_specific_values():
+    settings = {"39": {"max_threads": 2, "join_algorithm": "hash"}, "39b": {"max_threads": 3}}
+    adapter = _adapter("server", _config(clickhouse_query_settings={"tpcds": settings}))
+    first = _run_query(adapter, "tpcds", "39a")
+    second = _run_query(adapter, "tpcds", "39b")
+    assert "max_threads = 2" in first and "max_threads = 3" in second
+    assert all("join_algorithm = 'hash'" in query for query in (first, second))
 
 
 @pytest.mark.parametrize(
@@ -330,6 +340,8 @@ def test_null_join_rejection_stops_setup(mode):
     [
         "SELECT 1 SETTINGS join_use_nulls = 0",
         "SELECT 1 SETTINGS join_use_nulls = FALSE",
+        "SELECT 1 SETTINGS profile = 'default'",
+        "SET profile = 'default'; SELECT 1",
         r"SELECT 1 SETTINGS `join\x5fuse_nulls` = 0",
         r"SET `join_use\x5fnulls` = 0; SELECT 1",
         "SET max_threads = 2, join_use_nulls = 0; SELECT 1",
@@ -344,10 +356,11 @@ def test_conflicting_join_semantics_rejected_before_execution(sql):
     result = _run_result(adapter, raw, sql)
     assert result["status"] == "FAILED"
     assert "join_use_nulls" in result["error"]
+    assert result["execution_time_seconds"] == 0
     raw.execute.assert_not_called()
 
 
-@pytest.mark.parametrize("enabled", ["1", "TRUE"])
+@pytest.mark.parametrize("enabled", ["1", "01", "TRUE"])
 def test_explicit_null_joins_and_signed_ratio_reach_execution(enabled):
     ratio = "max_bytes_ratio_before_external_group_by"
     adapter = _adapter("server", _config(clickhouse_query_settings={"datavault": {"7": {ratio: -0.0}}}))
