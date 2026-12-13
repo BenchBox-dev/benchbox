@@ -330,7 +330,10 @@ def test_evaluate_and_render_report_every_verdict() -> None:
     assert "| fork_data_prs |" in text and "| ci_delay |" in text
 
 
-def test_batched_cohort_records_reproducible_samples(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("failed", [False, True])
+def test_batched_cohort_records_reproducible_samples(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failed: bool
+) -> None:
     prs = [
         {
             **PR,
@@ -354,7 +357,7 @@ def test_batched_cohort_records_reproducible_samples(tmp_path: Path, monkeypatch
             return []
         return [
             {
-                "id": i,
+                "id": 40_071_524_792 + i,
                 "node_id": str(i),
                 "head_sha": str(i),
                 "prs": [i],
@@ -367,18 +370,20 @@ def test_batched_cohort_records_reproducible_samples(tmp_path: Path, monkeypatch
         ]
 
     def graphql(*args):
+        if failed:
+            raise trigger.CITimingUnavailable("incomplete batch")
         if "timelineItems" in args[3]:
             return {"data": {"repository": {f"p{i}": {"timelineItems": {"nodes": []}} for i in range(10)}}}
         ids = json.loads(args[3].split("ids:")[1].split(")")[0])
         jobs = [
-            {"name": name, "databaseId": j, "conclusion": "SUCCESS", "completedAt": "2026-11-02T10:15:00Z"}
+            {"name": name, "id": f"CR_{j}", "conclusion": "SUCCESS", "completedAt": "2026-11-02T10:15:00Z"}
             for j, name in enumerate(trigger.UNITS)
         ]
         return {
             "data": {
                 "nodes": [
                     {
-                        "databaseId": int(i),
+                        "id": i,
                         "runAttempt": 1,
                         "checkSuite": {"commit": {"oid": i}, "checkRuns": {"nodes": jobs, "totalCount": len(jobs)}},
                     }
@@ -393,9 +398,17 @@ def test_batched_cohort_records_reproducible_samples(tmp_path: Path, monkeypatch
     monkeypatch.setattr(trigger, "gh_lines", lambda *_: pytest.fail("unexpected per-PR REST request"))
     evidence = tmp_path / "evidence.json"
     signal = trigger.collect("o/r", date(2026, 12, 28), tmp_path, evidence)[-1]
-    samples = json.loads(evidence.read_text(encoding="utf-8"))["samples"]
-    assert signal.detail["per_month"]["2026-11"]["ratio"] == 1
+    document = json.loads(evidence.read_text(encoding="utf-8"))
+    samples = document["samples"]
     assert {sample["pr"] for sample in samples} == set(range(10))
+    if failed:
+        assert document["failure"] == {"stage": "CI timing collection", "reason": "incomplete batch"}
+        assert all(sample["reason"] == "not collected: CI timing collection failed" for sample in samples)
+        assert signal.held is None
+        return
+    assert signal.detail["per_month"]["2026-11"]["ratio"] == 1
+    assert all(sample["start_run"] == 40_071_524_792 + sample["pr"] for sample in samples)
+    assert all(sample["jobs"]["core"]["job"].startswith("CR_") for sample in samples)
     assert all(sample["seconds"] == 900 and sample["jobs"]["core"]["attempt"] == 1 for sample in samples)
 
 
@@ -464,7 +477,11 @@ def test_incomplete_search_preserves_independent_signals(
         return [] if qualifier == "merged" else _fork_prs({"2026-09": 5, "2026-10": 5, "2026-11": 5})
 
     monkeypatch.setattr(trigger, "list_prs", search)
-    signals = trigger.collect("o/r", TODAY, tmp_path)
+    evidence = tmp_path / "evidence.json"
+    signals = trigger.collect("o/r", TODAY, tmp_path, evidence)
+    if missing == "merged":
+        failure = json.loads(evidence.read_text(encoding="utf-8"))["failure"]
+        assert failure == {"stage": "merged PR discovery", "reason": "truncated search"}
     assert [s.held for s in signals] == [None if missing == "created" else True, False, None]
 
 

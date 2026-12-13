@@ -150,19 +150,19 @@ def _batch_evidence(repo: str, prs: list[dict[str, Any]], runs: list[dict[str, A
         group = runs[offset : offset + 20]
         ids = json.dumps([run["node_id"] for run in group])
         query = (
-            "{nodes(ids:" + ids + "){...on WorkflowRun{databaseId runAttempt checkSuite{commit{oid}"
-            "checkRuns(first:100){totalCount nodes{databaseId name conclusion completedAt}}}}}}"
+            "{nodes(ids:" + ids + "){...on WorkflowRun{id runAttempt checkSuite{commit{oid}"
+            "checkRuns(first:100){totalCount nodes{id name conclusion completedAt}}}}}}"
         )
         nodes = gh_json("api", "graphql", "-f", f"query={query}")["data"]["nodes"]
         for run, node in zip(group, nodes, strict=True):
-            if not node or node["databaseId"] != run["id"] or node["runAttempt"] != 1 or not node["checkSuite"]:
+            if not node or node["id"] != run["node_id"] or node["runAttempt"] != 1 or not node["checkSuite"]:
                 continue
             suite = node["checkSuite"]
             checks = suite["checkRuns"]
             if len(checks["nodes"]) == checks["totalCount"]:
                 run["jobs"] = [
                     {
-                        "id": job["databaseId"],
+                        "id": job["id"],
                         "name": job["name"],
                         "head_sha": suite["commit"]["oid"],
                         "conclusion": (job["conclusion"] or "").lower(),
@@ -567,16 +567,30 @@ def collect(repo: str, today: date, results_data: Path, evidence: Path | None = 
         print(f"Fork evidence unavailable: {exc}", file=sys.stderr)
         all_prs = None
     merged_prs = []
+    failure = None
+    stage = "merged PR discovery"
     try:
         merged_prs = [pr for pr in merged.result() if pr.get("mergedAt")]
+        stage = "CI timing collection"
         delays = code_pr_delays(repo, merged_prs, months, today)
     except (CITimingUnavailable, subprocess.CalledProcessError) as exc:
-        print(f"CI timing evidence unavailable: {exc}", file=sys.stderr)
+        reason = (
+            f"GitHub CLI exited with status {exc.returncode}"
+            if isinstance(exc, subprocess.CalledProcessError)
+            else str(exc)
+        )
+        failure = {"stage": stage, "reason": reason}
+        print(f"{stage} failed: {reason}", file=sys.stderr)
         delays = None
     if evidence is not None:
         rows = [pr["timing"] for pr in merged_prs if "timing" in pr]
+        if failure:
+            for row in rows:
+                if "seconds" not in row:
+                    row.setdefault("reason", f"not collected: {stage} failed")
         evidence.write_text(
-            json.dumps({"complete": delays is not None, "samples": rows}, sort_keys=True) + "\n", encoding="utf-8"
+            json.dumps({"complete": delays is not None, "failure": failure, "samples": rows}, sort_keys=True) + "\n",
+            encoding="utf-8",
         )
     return evaluate(
         today=today,

@@ -30,6 +30,7 @@ def test_reads_develop_and_writes_only_issues() -> None:
         "issues": "write",
         "pull-requests": "read",
         "actions": "read",
+        "checks": "read",
     }
     steps = workflow["jobs"]["signals"]["steps"]
     checkout = next(step for step in steps if step.get("uses", "").startswith("actions/checkout@"))
