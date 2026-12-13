@@ -1,1 +1,1 @@
-{"schema":1,"internal":"LakeSail release UAT returns to the local 6 GiB limit. Doris release UAT keeps 10 GiB because its shared server refused JoinOrder allocations at the local 6 GiB limit. Compare timings only within the same memory profile."}
+{"schema":1,"internal":"LakeSail release UAT returns to the local 6 GiB limit. Doris release UAT keeps 10 GiB for its shared server; local Doris stays at 6 GiB. Compare timings only within the same memory profile."}
