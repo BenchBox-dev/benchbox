@@ -249,7 +249,7 @@ def _run_legacy_reference_worker(bench: str, sf: float, data_dir: Path, pq_dir: 
 def _check_tpc_rows(bench: str, sf: float, root: Path, manifest: dict[str, Any]) -> None:
     from benchbox.utils.data_validation import BenchmarkDataValidator
     from benchbox.utils.format_converters.base import _count_source_lines
-    from benchbox.utils.tpcds_row_counts import tpcds_spec_row_count
+    from benchbox.utils.tpcds_row_counts import TPCDS_SUBSCALE_FIXED_TABLES, tpcds_spec_row_count
 
     for name, expectation in BenchmarkDataValidator(bench, sf).table_expectations.items():
         entries = get_table_files(manifest, name)
@@ -259,11 +259,16 @@ def _check_tpc_rows(bench: str, sf: float, root: Path, manifest: dict[str, Any])
             expected = {0.01: 60_175, 0.1: 600_572, 1.0: 6_001_215, 10.0: 59_986_052}.get(sf)
         else:
             expected = expectation.expected_rows
-        if expected is None and manifest.get("row_counts_source") == "measured":
-            expected = sum(entry["row_count"] for entry in entries)
-        if expected is None:
-            continue
         rows = sum(_count_source_lines(root / entry["path"]) for entry in entries)
+        if expected is None:
+            if manifest.get("row_counts_source") == "measured" and rows != sum(e["row_count"] for e in entries):
+                raise ValueError(f"{bench}.{name} SF {sf}: measured row count disagrees with files")
+            estimate = expectation.expected_rows
+            if not rows or (estimate and abs(rows - estimate) > max(1, int(estimate * 0.05))):
+                raise ValueError(f"{bench}.{name} SF {sf}: expected approximately {estimate} rows, found {rows}")
+            if bench != "tpcds" or sf >= 1 or name not in TPCDS_SUBSCALE_FIXED_TABLES:
+                continue
+            expected = estimate
         if rows != expected:
             raise ValueError(f"{bench}.{name} SF {sf}: expected {expected} rows, found {rows}")
 
@@ -317,7 +322,7 @@ def _run_worker(
         print('RESULT:{"verified":true}')
         return
 
-    if mode == "generate":
+    if mode in {"generate", "inspect"}:
         from benchbox.utils.filesystem_flush import managed_flush_group
 
         data_dir.mkdir(parents=True, exist_ok=True)
@@ -326,14 +331,16 @@ def _run_worker(
         target = instance._synthetic_gen if bench == "clickbench" else instance
         if datagen_backend is not None:
             bind_datagen_backend(target, datagen_backend, None)
+        if mode == "inspect":
+            print("RESULT:" + json.dumps(_generation_result(instance, target, bench, data_dir, datagen_backend)))
+            return
         token = managed_flush_group.set(True)
         try:
             target.generate_data()
         finally:
             managed_flush_group.reset(token)
         dt = elapsed_seconds(t0)
-        result = _generation_result(instance, target, bench, data_dir, datagen_backend)
-        print("RESULT:" + json.dumps({"wall_s": round(dt, 4), **result}))
+        print("RESULT:" + json.dumps({"wall_s": round(dt, 4)}))
         return
 
     if mode == "convert":
@@ -472,7 +479,7 @@ def run_step(
     ]
     if datagen_backend is not None:
         worker_cmd.extend(("--datagen-backend", datagen_backend))
-    if Path("/usr/bin/time").exists():
+    if mode not in {"inspect", "verify_rows"} and Path("/usr/bin/time").exists():
         cmd = ["/usr/bin/time", "-l" if sys.platform == "darwin" else "-v", *worker_cmd]
     else:
         cmd = worker_cmd
@@ -510,6 +517,13 @@ def run_step(
         payload["stderr_tail"] = stderr[-800:]
     if payload.get("errors"):
         payload["status"] = "error"
+    if mode == "generate" and payload["status"] == "ok":
+        inspection = run_step("inspect", bench, sf, data_dir, pq_dir, 300, datagen_backend=datagen_backend)
+        if inspection["status"] != "ok":
+            payload.update(status="error", inspection=inspection)
+        else:
+            for key in ("output_bytes", "file_count", "tables", "generator_backend"):
+                payload[key] = inspection[key]
     return payload
 
 
@@ -605,8 +619,11 @@ def _measurement_selection(parser: argparse.ArgumentParser, args: argparse.Names
         parser.error("--benchmarks must list distinct supported benchmarks")
     if not scales or len({f"{sf:g}" for sf in scales}) != len(scales) or args.repeats < 1:
         parser.error("specify distinct scales and a positive repeat count")
-    if args.datagen_backend == "legacy" and "tpch" in benches and any(sf >= 1 and not sf.is_integer() for sf in scales):
-        parser.error("legacy TPC-H requires integral scale factors at or above 1")
+    if args.datagen_backend == "legacy" and "tpch" in benches:
+        if any(sf >= 1 and not sf.is_integer() for sf in scales):
+            parser.error("legacy TPC-H requires integral scale factors at or above 1")
+        if any(sf < 1 and (sf < 0.001 or int(sf * 1000) / 1000 != sf) for sf in scales):
+            parser.error("legacy TPC-H subscales must be representable in whole thousandths")
     return scales, benches
 
 

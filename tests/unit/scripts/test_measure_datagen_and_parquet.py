@@ -128,13 +128,31 @@ def test_worker_checks_backend_specific_tpcds_tables(
         (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
     monkeypatch.setattr(TPCDSBenchmark, "generate_data", write_tables)
+    measure._run_worker("generate", "tpcds", 0.01, tmp_path, tmp_path, 122880, None)
+    capsys.readouterr()
     if backend == "legacy":
         with pytest.raises(ValueError, match="Generated tables differ"):
-            measure._run_worker("generate", "tpcds", 0.01, tmp_path, tmp_path, 122880, "legacy")
+            measure._run_worker("inspect", "tpcds", 0.01, tmp_path, tmp_path, 122880, "legacy")
     else:
-        measure._run_worker("generate", "tpcds", 0.01, tmp_path, tmp_path, 122880, None)
+        measure._run_worker("inspect", "tpcds", 0.01, tmp_path, tmp_path, 122880, None)
         result = json.loads(capsys.readouterr().out.split("RESULT:")[-1])
         assert result["file_count"] == 24 and "dbgen_version" not in result["tables"]
+
+
+def test_legacy_fractional_thousandths_fail_before_generation() -> None:
+    args = argparse.Namespace(scales="0.0105", benchmarks="tpch", repeats=1, datagen_backend="legacy")
+    with pytest.raises(SystemExit, match="2"):
+        measure._measurement_selection(argparse.ArgumentParser(), args)
+
+
+def test_unmeasured_subscale_requires_more_than_manifest_sizes(tmp_path: Path) -> None:
+    path = tmp_path / "catalog_page.dat"
+    path.write_bytes(b"1|\n")
+    manifest = {
+        "tables": {"catalog_page": [{"path": path.name, "size_bytes": 3}], "call_center": [{"path": path.name}]}
+    }
+    with pytest.raises(ValueError, match="catalog_page.*found 1"):
+        measure._check_tpc_rows("tpcds", 0.01, tmp_path, manifest)
 
 
 @pytest.mark.parametrize("reuse", [True, False])
