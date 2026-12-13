@@ -13,7 +13,7 @@ import pytest
 
 from _project.scripts import measure_datagen_and_parquet as measure
 
-pytestmark = [pytest.mark.unit, pytest.mark.fast]
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 
 def _interrupt_spawn(root: Path, name: str) -> None:
@@ -139,11 +139,23 @@ def test_worker_checks_backend_specific_tpcds_tables(
         assert result["file_count"] == 24 and "dbgen_version" not in result["tables"]
 
 
-@pytest.mark.parametrize(("bench", "scale"), [("tpch", "0.0105"), ("tpch", "0.009"), ("tpcds", "2")])
+@pytest.mark.parametrize(
+    ("bench", "scale"), [("tpch", "0.0105"), ("tpch", "0.009"), ("tpch_skew", "1.5"), ("tpcds", "2")]
+)
 def test_unsupported_measurement_scales_fail_before_generation(bench: str, scale: str) -> None:
     args = argparse.Namespace(scales=scale, benchmarks=bench, repeats=1, datagen_backend="legacy")
     with pytest.raises(SystemExit, match="2"):
         measure._measurement_selection(argparse.ArgumentParser(), args)
+
+
+def test_deterministic_dimensions_reject_wrong_counts_with_matching_manifest(tmp_path: Path) -> None:
+    path = tmp_path / "table.dat"
+    path.write_bytes(b"1|\n2|\n")
+    entries = [{"path": path.name, "row_count": 2, "size_bytes": 6}]
+    with pytest.raises(ValueError, match="call_center.*expected 1 rows, found 2"):
+        measure._check_generated_rows("tpcds", 0.01, tmp_path, {"tables": {"call_center": entries}})
+    with pytest.raises(ValueError, match="customer.*expected 30000 rows, found 2"):
+        measure._check_generated_rows("ssb", 1, tmp_path, {"tables": {"customer": entries}})
 
 
 def test_version_file_must_contain_one_record(tmp_path: Path) -> None:

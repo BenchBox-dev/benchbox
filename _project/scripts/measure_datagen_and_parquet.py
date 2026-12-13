@@ -246,10 +246,38 @@ def _run_legacy_reference_worker(bench: str, sf: float, data_dir: Path, pq_dir: 
     )
 
 
+def _check_generated_rows(bench: str, sf: float, root: Path, manifest: dict[str, Any]) -> None:
+    from benchbox.utils.format_converters.base import _count_source_lines
+
+    if bench in {"tpch", "tpch_skew", "tpcds"}:
+        _check_tpc_rows("tpch" if bench == "tpch_skew" else bench, sf, root, manifest)
+        return
+
+    reference = {}
+    if bench == "ssb":
+        from benchbox.core.ssb.row_counts import ssb_specification_row_counts
+
+        reference = ssb_specification_row_counts(sf)
+        if manifest_backend_name(manifest.get("generator_backend")) != "benchbox-datagen":
+            reference.update(date=2557, part=int(200_000 * sf))
+    header = manifest.get("csv_has_header", _LEGACY_FIXED_DIALECTS.get(bench, ("|", False))[1])
+    for name in manifest["tables"]:
+        entries = get_table_files(manifest, name)
+        expected = reference.get(name)
+        if expected is None:
+            expected = sum(entry["row_count"] for entry in entries)
+        rows = sum(
+            _count_source_lines(root / entry["path"]) - int((entry.get("metadata") or {}).get("csv_has_header", header))
+            for entry in entries
+        )
+        if rows != expected or not rows:
+            raise ValueError(f"{bench}.{name} SF {sf}: expected {expected} rows, found {rows}")
+
+
 def _check_tpc_rows(bench: str, sf: float, root: Path, manifest: dict[str, Any]) -> None:
     from benchbox.utils.data_validation import BenchmarkDataValidator
     from benchbox.utils.format_converters.base import _count_source_lines
-    from benchbox.utils.tpcds_row_counts import TPCDS_SUBSCALE_FIXED_TABLES, tpcds_spec_row_count
+    from benchbox.utils.tpcds_row_counts import TPCDS_LINEAR_TABLES, tpcds_spec_row_count
 
     if bench == "tpcds" and "dbgen_version" in manifest["tables"]:
         versions = get_table_files(manifest, "dbgen_version")
@@ -277,7 +305,7 @@ def _check_tpc_rows(bench: str, sf: float, root: Path, manifest: dict[str, Any])
                 raise ValueError(f"{bench}.{name} SF {sf}: no independent row-count reference")
             if not rows or abs(rows - estimate) > max(1, int(estimate * 0.05)):
                 raise ValueError(f"{bench}.{name} SF {sf}: expected approximately {estimate} rows, found {rows}")
-            if bench != "tpcds" or sf >= 1 or name not in TPCDS_SUBSCALE_FIXED_TABLES:
+            if bench != "tpcds" or name in TPCDS_LINEAR_TABLES:
                 continue
             expected = estimate
         if rows != expected:
@@ -330,7 +358,7 @@ def _run_worker(
 ) -> None:
     if mode == "verify_rows":
         manifest = json.loads((data_dir / "_datagen_manifest.json").read_text(encoding="utf-8"))
-        _check_tpc_rows(bench, sf, data_dir, manifest)
+        _check_generated_rows(bench, sf, data_dir, manifest)
         print('RESULT:{"verified":true}')
         return
 
@@ -645,7 +673,7 @@ def _measurement_selection(parser: argparse.ArgumentParser, args: argparse.Names
 
         if any(sf >= 1 and sf not in TPCDS_SPEC_SCALES for sf in scales):
             parser.error(f"TPC-DS measurements require independent reference counts: subscales or {TPCDS_SPEC_SCALES}")
-    if args.datagen_backend == "legacy" and "tpch" in benches:
+    if args.datagen_backend == "legacy" and {"tpch", "tpch_skew"}.intersection(benches):
         if any(sf >= 1 and not sf.is_integer() for sf in scales):
             parser.error("legacy TPC-H requires integral scale factors at or above 1")
         if any(sf < 1 and (sf < 0.01 or int(sf * 1000) / 1000 != sf) for sf in scales):
@@ -809,7 +837,7 @@ def _measure_cells(
                         gen_runs.append(gen_res)
                         gen_ok = gen_res.get("status") == "ok"
 
-                    if gen_ok and not args.reuse_generated and bench in {"tpch", "tpcds"}:
+                    if gen_ok and not args.reuse_generated:
                         manifest_backup = (data_dir / "_datagen_manifest.json").read_bytes()
                     if gen_ok and not args.skip_convert:
                         pq_dir = work_root / f"{bench}_{sf_key}_r{rep}_pq"
@@ -842,7 +870,7 @@ def _measure_cells(
                             shutil.rmtree(ref_pq_dir, ignore_errors=True)
                         shutil.rmtree(pq_dir, ignore_errors=True)
 
-                    if gen_ok and bench in {"tpch", "tpcds"} and (not args.reuse_generated or rep == args.repeats - 1):
+                    if gen_ok and (not args.reuse_generated or rep == args.repeats - 1):
                         if manifest_backup is None:
                             raise ValueError(f"Missing generation manifest for {bench}")
                         affected = conv_runs if args.reuse_generated else conv_runs[-1:]
