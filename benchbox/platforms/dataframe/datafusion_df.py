@@ -324,6 +324,7 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
                 path_str,
                 has_header=has_header,
                 delimiter=delimiter,
+                file_extension=path.suffix,
             )
         except TypeError:
             df = self.session_ctx.read_csv(path_str)
@@ -435,7 +436,7 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
         return df
 
     def read_parquet(self, path: Path) -> DataFusionLazyDF:
-        return self.session_ctx.read_parquet(str(path))
+        return self.session_ctx.read_parquet(str(path), file_extension=path.suffix if path.is_file() else ".parquet")
 
     def collect(self, df: DataFusionLazyDF) -> DataFusionDF:
         batches = df.collect()

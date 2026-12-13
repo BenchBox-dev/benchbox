@@ -93,6 +93,7 @@ def polars_cast_date(column: PolarsExpr) -> PolarsExpr:
 
 
 class PolarsDataFrameAdapter(ExpressionFamilyAdapter[PolarsDF, PolarsLazyDF, PolarsExpr]):
+    direct_csv_options = frozenset({"csv_null_marker", "csv_quote"})
     supports_dataframe_throughput = True
 
     def tpch_refresh_backend(self) -> Any:
@@ -286,8 +287,11 @@ class PolarsDataFrameAdapter(ExpressionFamilyAdapter[PolarsDF, PolarsLazyDF, Pol
         null_marker: str | None = None,
         string_columns: list[str] | None = None,
         temporal_columns: dict[str, str] | None = None,
+        quote: str = '"',
     ) -> PolarsLazyDF:
         scan_kwargs: dict[str, Any] = {
+            "quote_char": quote or None,
+            "null_values": null_marker or None,
             "separator": delimiter,
             "has_header": has_header,
             **reader_rechunk_option("scan_csv", self.rechunk),

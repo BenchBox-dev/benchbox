@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Iterable, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Any, Iterable, Iterator, Protocol, runtime_checkable
 
 from benchbox.core.dataframe.csv_dialect import (
+    csv_column_names,
     dialect_preserves_empty_strings as dialect_preserves_empty_strings,
 )
 from benchbox.core.dataframe.schema_utils import (
@@ -12,6 +15,38 @@ from benchbox.core.dataframe.schema_utils import (
     get_benchmark_schema_columns,
     iter_schema_columns,
 )
+from benchbox.utils.table_inventory import grouped_source_paths, source_paths
+
+if TYPE_CHECKING:
+    from benchbox.platforms.base.data_loading import CsvDialect
+
+
+@dataclass(frozen=True)
+class DirectFileSources:
+    entries: dict[Path, tuple[str, dict[str, Any]]]
+
+    def csv_dialects(self, table_name: str, benchmark: Any, supported: frozenset[str]) -> dict[Path, CsvDialect]:
+        from benchbox.core.dataframe.data_loader import DataFrameDataLoader
+
+        dialects: dict[Path, CsvDialect] = {}
+        for path, (format_type, entry) in self.entries.items():
+            if format_type == "parquet":
+                continue
+            dialect = DataFrameDataLoader._resolve_source_dialect(
+                benchmark, table_name, path, format_type, entry.get("metadata")
+            )
+            unsupported = (
+                ("csv_quote", dialect.quote not in (None, '"')),
+                ("csv_encoding", dialect.encoding.lower().replace("_", "-") not in ("utf-8", "utf8")),
+                ("csv_normalize_booleans", dialect.normalize_booleans),
+                ("csv_null_marker", bool(dialect.null_marker)),
+            )
+            if fields := ", ".join(name for name, active in unsupported if active and name not in supported):
+                raise ValueError(
+                    f"{path}: Direct DataFrame loading does not support {fields}; use Parquet preparation."
+                )
+            dialects[path] = dialect
+        return dialects
 
 
 @runtime_checkable
@@ -28,8 +63,8 @@ class LoadableAdapter(Protocol):
         column_names: list[str] | None = None,
         *,
         format_hint: str | None = None,
+        data_source: Any | None = None,
     ) -> int: ...
-    def _log_verbose(self, msg: str) -> None: ...
 
 
 def resolve_dataframe_csv_dialect(
@@ -41,6 +76,9 @@ def resolve_dataframe_csv_dialect(
     format_type: str,
     default_has_header: bool,
 ) -> tuple[str | None, bool]:
+    if isinstance(data_source, DirectFileSources):
+        data_source = None
+
     if data_source is not None:
         from benchbox.platforms.base.data_loading import NO_BENCHMARK, resolve_csv_dialect
 
@@ -60,6 +98,51 @@ def resolve_dataframe_csv_dialect(
         return dialect.null_marker, dialect.has_header
 
     return ("" if format_type == "tbl" else None), default_has_header
+
+
+def _csv_file_options(
+    paths: list[Path],
+    delimiter: str,
+    has_header: bool,
+    null_marker: str | None,
+    file_headers: Mapping[str, bool] | None,
+    file_dialects: dict[Path, CsvDialect] | None,
+) -> Iterator[tuple[Path, str, bool, str | None, dict[str, Any]]]:
+    for path in paths:
+        if file_dialects and (dialect := file_dialects.get(path)):
+            options = {}
+            if dialect.quote not in (None, '"'):
+                options["quote"] = dialect.quote
+            if dialect.encoding.lower().replace("_", "-") not in ("utf-8", "utf8"):
+                options["encoding"] = dialect.encoding
+            yield path, dialect.delimiter, dialect.has_header, dialect.null_marker, options
+        else:
+            header = file_headers.get(path.name, has_header) if file_headers else has_header
+            yield path, delimiter, header, null_marker, {}
+
+
+def csv_read_plan(
+    paths: list[Path],
+    names: list[str] | None,
+    delimiter: str,
+    has_header: bool,
+    null_marker: str | None,
+    file_headers: Mapping[str, bool] | None,
+    file_dialects: dict[Path, CsvDialect] | None,
+) -> tuple[list[str] | None, list[tuple[Path, str, bool, str | None, dict[str, Any]]]]:
+    from benchbox.platforms.base.data_loading import CsvDialect
+
+    files = list(_csv_file_options(paths, delimiter, has_header, null_marker, file_headers, file_dialects))
+    if file_dialects or len(files) > 1:
+        dialects = file_dialects or {}
+        names = csv_column_names(
+            names,
+            {
+                path: dialects.get(path) or CsvDialect(separator, header, null, False, None)
+                for path, separator, header, null, _ in files
+            },
+        )
+    return names, files
 
 
 def csv_null_options(null_marker: str | None) -> dict[str, Any]:
@@ -155,6 +238,7 @@ def load_tables_from_data_source_impl(
     data_dir: Path,
     schema_info: dict[str, Any] | None = None,
 ) -> dict[str, int]:
+    from benchbox.core.dataframe.data_loader import DataFrameDataLoader
     from benchbox.platforms.base.data_loading import DataSource, DataSourceResolver
 
     resolver = DataSourceResolver(
@@ -173,31 +257,30 @@ def load_tables_from_data_source_impl(
     if not data_source or not data_source.tables:
         raise ValueError(f"No data files found in {data_dir}")
 
+    tables = grouped_source_paths(data_source.tables)
+    for paths in tables.values():
+        source_paths(paths)
+    table_formats = getattr(data_source, "table_formats", {}) or {}
+    entries = DataFrameDataLoader._match_manifest_entries(data_dir, tables, table_formats)
+
     table_stats: dict[str, int] = {}
-    for table_name, file_paths in data_source.tables.items():
-        valid_files = [Path(f) if not isinstance(f, Path) else f for f in file_paths]
-        valid_files = [f for f in valid_files if f.exists()]
-
-        if not valid_files:
-            adapter._log_verbose(f"Skipping {table_name} - no valid data files")
-            continue
-
+    for table_name, paths in tables.items():
         column_names = None
-        if schema_info and table_name.lower() in schema_info:
-            columns = iter_schema_columns(schema_info[table_name.lower()])
+        if schema_info and table_name in schema_info:
+            columns = iter_schema_columns(schema_info[table_name])
             column_names = [name for column in columns if (name := column_name(column))]
 
-        table_formats = getattr(data_source, "table_formats", {}) or {}
-        format_hint = table_formats.get(table_name) or table_formats.get(table_name.lower())
-        typed_ds = data_source if isinstance(data_source, DataSource) else None
-        row_count = adapter.load_table(
+        matches = {path: entry for path in paths if (entry := entries.get((table_name, path))) is not None}
+        format_hint = table_formats.get(table_name) or (matches[paths[0]][0] if paths[0] in matches else None)
+        table_stats[table_name] = adapter.load_table(
             ctx,
-            table_name.lower(),
-            valid_files,
+            table_name,
+            paths,
             column_names,
             format_hint=format_hint,
-            data_source=typed_ds,
+            data_source=(
+                DirectFileSources(matches) if matches else data_source if isinstance(data_source, DataSource) else None
+            ),
         )
-        table_stats[table_name.lower()] = row_count
 
     return table_stats

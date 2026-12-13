@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "SQL and DataFrame loaders now use the selected manifest files instead of picking up unrelated files from the same directory. They reject missing or duplicate shards and inconsistent CSV headers."
+    }
+  ]
+}

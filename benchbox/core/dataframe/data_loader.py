@@ -12,9 +12,9 @@ import re
 import shutil
 import sys
 import uuid
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
@@ -24,13 +24,14 @@ from benchbox.core.dataframe.capabilities import (
     DataFormat,
     get_platform_capabilities,
 )
+from benchbox.core.dataframe.csv_dialect import csv_column_names
 from benchbox.core.dataframe.schema_utils import get_benchmark_schema_columns
 from benchbox.core.dataframe.tuning.write_config import (
     DataFrameWriteConfiguration,
 )
-from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY
 from benchbox.core.results import normalize_benchmark_id
 from benchbox.utils.compression import CompressionError, CompressionManager
+from benchbox.utils.datagen_manifest import compute_entry_size, read_source_manifest
 from benchbox.utils.file_format import (
     TRAILING_DUMMY_COLUMN,
     detect_compression,
@@ -39,6 +40,7 @@ from benchbox.utils.file_format import (
     strip_compression_suffix,
 )
 from benchbox.utils.path_utils import get_benchmark_runs_dataframe_path, get_benchmark_runs_datagen_path
+from benchbox.utils.table_inventory import grouped_source_paths, source_paths, table_formats, table_inventory
 
 if TYPE_CHECKING:
     from benchbox.core.tpch.schema import Table
@@ -51,6 +53,7 @@ DATAFRAME_CACHE_VERSION = "v10"
 DEFAULT_PARQUET_ROW_GROUP_SIZE = 1024 * 1024
 
 _KNOWN_FORMAT_DIRS = frozenset(f.value for f in DataFormat)
+_SOURCE_FILE_FORMATS = frozenset({"tbl", "dat", "csv", "parquet"})
 
 _CACHE_TEMP_FILE_PATTERN = re.compile(r"\.\d+\.[0-9a-f]{32}\.tmp$")
 
@@ -77,6 +80,28 @@ def _atomic_cache_write(target_path: Path) -> Iterator[Path]:
     except BaseException:
         tmp_path.unlink(missing_ok=True)
         raise
+
+
+@dataclass
+class _SourceInventory:
+    paths: dict[str, list[Path]] = field(default_factory=dict)
+    entries: dict[tuple[str, Path], tuple[str, dict[str, Any]]] = field(default_factory=dict)
+
+    def format(self, table: str, path: Path) -> str:
+        entry = self.entries.get((table, path))
+        return entry[0] if entry else detect_data_format(path)
+
+    def cache_inputs(self, cache_dir: Path) -> set[str]:
+        root = cache_dir.resolve()
+        names = set()
+        for paths in self.paths.values():
+            for path in paths:
+                resolved = path.resolve()
+                if resolved.parent == root:
+                    names.add(resolved.name)
+                if path.is_symlink() and path.parent.resolve() == root:
+                    names.add(path.name)
+        return names
 
 
 class ConversionStatus(Enum):
@@ -272,7 +297,9 @@ class FormatConverter:
         write_config: DataFrameWriteConfiguration | None = None,
         column_types: dict[str, str] | None = None,
         null_marker: str | None = "",
-        has_header: bool = False,
+        has_header: bool | None = None,
+        *,
+        reader: tuple[str, CsvDialect | None] | None = None,
     ) -> tuple[ConversionStatus, int]:
         try:
             import pyarrow.csv as pv
@@ -282,8 +309,13 @@ class FormatConverter:
             return ConversionStatus.FAILED, 0
 
         try:
-            format_type = detect_data_format(source_path)
-            is_tbl_file = format_type == "tbl"
+            format_type, dialect = reader or (detect_data_format(source_path), None)
+            if dialect:
+                delimiter = dialect.delimiter or ","
+                null_marker = dialect.null_marker
+                has_header = dialect.has_header
+            quote = dialect.quote if dialect else None
+            is_tbl_file = format_type in {"tbl", "dat"}
             has_trailing = (
                 is_tbl_file and bool(column_names) and has_trailing_delimiter(source_path, delimiter, column_names)
             )
@@ -295,9 +327,11 @@ class FormatConverter:
             read_options = pv.ReadOptions(
                 column_names=actual_column_names if actual_column_names else None,
                 skip_rows=1 if (has_header and actual_column_names) else 0,
+                autogenerate_column_names=has_header is False and not actual_column_names,
+                encoding=dialect.encoding if dialect else "utf-8",
             )
-            parse_options = pv.ParseOptions(delimiter=delimiter)
-            arrow_column_types = FormatConverter._resolve_arrow_types(column_types)
+            parse_options = pv.ParseOptions(delimiter=delimiter, quote_char='"' if quote is None else quote or False)
+            arrow_column_types, normalized_integer_columns = FormatConverter._csv_types(column_types, dialect)
 
             from benchbox.core.dataframe.csv_dialect import dialect_preserves_empty_strings
 
@@ -313,6 +347,8 @@ class FormatConverter:
                     table = table.select(column_names)
                 if null_marker and dialect_preserves_empty_strings(null_marker):
                     table = FormatConverter._null_marker_strings_to_null(table, null_marker)
+                for name in normalized_integer_columns:
+                    table = FormatConverter._normalize_integer_column(table, name)
                 return FormatConverter._coerce_time_columns_to_string(table)
 
             if write_config:
@@ -322,11 +358,18 @@ class FormatConverter:
             target_path.parent.mkdir(parents=True, exist_ok=True)
             logger.debug(f"Reading {source_path}")
 
-            if write_config and write_config.sort_by:
-                table = FormatConverter._read_csv_source(source_path, read_options, parse_options, convert_options, pv)
-                if table is None:
-                    return ConversionStatus.FAILED, 0
-                table = FormatConverter._apply_write_config(finalize(table), write_config)
+            if format_type == "parquet" or (write_config and write_config.sort_by):
+                if format_type == "parquet":
+                    table = pq.read_table(source_path)
+                else:
+                    table = FormatConverter._read_csv_source(
+                        source_path, read_options, parse_options, convert_options, pv
+                    )
+                    if table is None:
+                        return ConversionStatus.FAILED, 0
+                    table = finalize(table)
+                if write_config:
+                    table = FormatConverter._apply_write_config(table, write_config)
                 write_kwargs = FormatConverter._build_write_kwargs(compression, write_config, table)
                 logger.debug(f"Writing {target_path}")
                 with _atomic_cache_write(target_path) as tmp_path:
@@ -351,6 +394,30 @@ class FormatConverter:
         except Exception as e:
             logger.error(f"Conversion failed for {source_path}: {e}")
             return ConversionStatus.FAILED, 0
+
+    @staticmethod
+    def _csv_types(column_types: dict[str, str] | None, dialect: CsvDialect | None) -> tuple[Any, list[str]]:
+        types = FormatConverter._resolve_arrow_types(column_types)
+        if not types or not dialect or not dialect.normalize_booleans:
+            return types, []
+        import pyarrow as pa
+
+        integers = [name for name, dtype in types.items() if pa.types.is_integer(dtype)]
+        for name in integers:
+            types[name] = pa.string()
+        return types, integers
+
+    @staticmethod
+    def _normalize_integer_column(table: Any, name: str) -> Any:
+        import pyarrow as pa
+        import pyarrow.compute as pc
+
+        column = table.column(name)
+        for token, replacement in (("", None), ("True", "1"), ("False", "0")):
+            matches = pc.equal(column, token)
+            if pc.any(matches).as_py():
+                column = pc.if_else(matches, pa.scalar(replacement, type=pa.string()), column)
+        return table.set_column(table.schema.get_field_index(name), name, pc.cast(column, pa.int64()))
 
     @staticmethod
     def _resolve_arrow_types(column_types: dict[str, str] | None) -> dict[str, Any] | None:
@@ -561,18 +628,17 @@ class DataCache:
                 return False
 
             cache_dir = manifest_path.parent
-            for _table_name, table_info in manifest.tables.items():
-                if "files" in table_info:
-                    for file_name in table_info["files"]:
-                        file_path = cache_dir / file_name
-                        if not file_path.exists():
-                            logger.debug(f"Cache file missing: {file_path}")
-                            return False
-                else:
-                    file_path = cache_dir / table_info["file"]
-                    if not file_path.exists():
-                        logger.debug(f"Cache file missing: {file_path}")
+            seen = set()
+            for table_info in manifest.tables.values():
+                if table_info.get("status") == "FAILED":
+                    return False
+                names = table_info["files"] if "files" in table_info else [table_info["file"]]
+                for name in names:
+                    path = cache_dir / name
+                    if name in seen or not path.is_file():
+                        logger.debug("Cache file missing or repeated: %s", path)
                         return False
+                    seen.add(name)
 
             return True
 
@@ -678,7 +744,7 @@ def _compute_source_hash(source_dir: Path, tables: dict[str, Path | list[Path]])
         for file_path in file_list:
             if file_path.exists():
                 stat = file_path.stat()
-                hash_data.append(f"{table_name}:{file_path.name}:{stat.st_mtime}:{stat.st_size}")
+                hash_data.append(f"{table_name}:{file_path.absolute()}:{stat.st_mtime_ns}:{stat.st_size}")
 
     combined = "|".join(hash_data)
     return hashlib.md5(combined.encode()).hexdigest()[:12]
@@ -732,25 +798,41 @@ class DataFrameDataLoader:
         data_dir: Path | None = None,
         write_config: DataFrameWriteConfiguration | None = None,
     ) -> dict[str, Path | list[Path]]:
+        self.applied_write_layout = None
         raw_name = getattr(benchmark, "name", None) or getattr(benchmark, "_name", None) or "unknown"
         benchmark_name = normalize_benchmark_id(raw_name)
 
-        source_files = self._get_source_files(benchmark, data_dir)
-        source_files = self._filter_source_files_for_benchmark(benchmark, source_files)
+        inventory = self._get_source_files(benchmark, data_dir)
+        source_files: dict[str, Path | list[Path]] = dict(inventory.paths)
         if not source_files:
             raise ValueError("No source data files found")
 
         target_format = self.get_optimal_format(scale_factor)
 
         effective_write_config = write_config or self.write_config
-        self.applied_write_layout = None
-        layout_applied = bool(
-            effective_write_config and not effective_write_config.is_default() and target_format == DataFormat.PARQUET
+        report_layout = bool(
+            effective_write_config
+            and not effective_write_config.is_default()
+            and not effective_write_config.partition_by
+            and effective_write_config.repartition_count is None
+            and effective_write_config.target_file_size_mb is None
+            and target_format == DataFormat.PARQUET
         )
 
-        source_format = self._detect_source_format(source_files)
         needs_layout_transform = bool(effective_write_config and effective_write_config.sort_by)
-        if source_format == target_format and not needs_layout_transform:
+        prepared = {}
+        if target_format == DataFormat.PARQUET and not needs_layout_transform:
+            prepared = {
+                name: paths
+                for name, paths in source_files.items()
+                if all(inventory.format(name, path) == "parquet" for path in inventory.paths[name])
+            }
+            if len(prepared) == len(source_files):
+                return source_files
+            for name in prepared:
+                del source_files[name]
+        source_format = self._detect_source_format(source_files)
+        if target_format != DataFormat.PARQUET and source_format == target_format and not needs_layout_transform:
             logger.info(f"Source data already in {target_format.value} format")
             return source_files
         if source_format == target_format and needs_layout_transform:
@@ -759,26 +841,16 @@ class DataFrameDataLoader:
                 "routing through conversion pipeline to apply physical sort."
             )
 
-        first_entry = next(iter(source_files.values()))
-        first_path = first_entry[0] if isinstance(first_entry, list) else first_entry
-        source_hash = _compute_source_hash(
-            data_dir or Path(first_path).parent,
-            source_files,
+        dialects = self._resolve_file_dialects(benchmark, inventory, source_files)
+        protected_names = inventory.cache_inputs(self.cache.get_cache_path(benchmark_name, scale_factor, target_format))
+        schemas = self._conversion_schemas(benchmark, inventory, dialects)
+        first_path = inventory.paths[next(iter(source_files))][0]
+        source_hash = _compute_source_hash(data_dir or first_path.parent, source_files)
+        settings = effective_write_config.to_dict() if effective_write_config else None
+        cache_key = json.dumps(
+            [source_hash, schemas, dialects, sorted(protected_names), settings], default=asdict, sort_keys=True
         )
-        table_metadata_hints = self._read_manifest_dialect_hints(data_dir, list(source_files))
-        dialects = self._resolve_table_dialects(benchmark, source_files, table_metadata_hints)
-        dialect_key = "|".join(
-            f"{table}:{dialects[table].delimiter}:{dialects[table].has_header}:"
-            f"{dialects[table].null_marker}:{dialects[table].normalize_booleans}"
-            for table in sorted(dialects)
-        )
-        source_hash = hashlib.md5(f"{source_hash}:{dialect_key}".encode()).hexdigest()[:12]
-
-        if effective_write_config and not effective_write_config.is_default():
-            import json
-
-            config_str = json.dumps(effective_write_config.to_dict(), sort_keys=True)
-            source_hash = hashlib.md5(f"{source_hash}:{config_str}".encode()).hexdigest()[:12]
+        source_hash = hashlib.md5(cache_key.encode()).hexdigest()[:12]
 
         if not self.force_regenerate and self.cache.has_cached_data(
             benchmark_name, scale_factor, target_format, source_hash
@@ -786,54 +858,123 @@ class DataFrameDataLoader:
             cached = self.cache.get_cached_files(benchmark_name, scale_factor, target_format)
             if cached:
                 logger.info(f"Using cached {target_format.value} data")
-                if layout_applied:
+                if report_layout and not prepared and self._layout_matches(benchmark, effective_write_config, cached):
                     self.applied_write_layout = effective_write_config
+                cached.update(prepared)
                 return cached
 
         converted = self._convert_data(
-            benchmark=benchmark,
+            schemas=schemas,
             benchmark_name=benchmark_name,
             scale_factor=scale_factor,
             source_files=source_files,
-            source_format=source_format,
             target_format=target_format,
             source_hash=source_hash,
+            dialects=dialects,
             write_config=effective_write_config,
-            data_dir=data_dir,
+            protected_names=protected_names,
         )
-        if layout_applied:
+        if (
+            report_layout
+            and not prepared
+            and all(
+                path not in inventory.paths[name]
+                for name, paths in converted.items()
+                for path in (paths if isinstance(paths, list) else [paths])
+            )
+            and self._layout_matches(benchmark, effective_write_config, converted)
+        ):
             self.applied_write_layout = effective_write_config
+        converted.update(prepared)
         return converted
 
-    def _get_source_files(self, benchmark: Any, data_dir: Path | None) -> dict[str, list[Path]]:
-        resolved = self._resolve_table_paths(getattr(benchmark, "tables", None))
+    def _conversion_schemas(
+        self,
+        benchmark: Any,
+        inventory: _SourceInventory,
+        dialects: dict[str, list[tuple[str, CsvDialect | None]]],
+    ) -> dict[str, tuple[list[str] | None, dict[str, str] | None]]:
+        names = self._get_schema_info(benchmark)
+        types = self._get_pyarrow_types(benchmark)
+        schemas = {}
+        for name, readers in dialects.items():
+            csv_files = {
+                path: dialect
+                for path, (_, dialect) in zip(inventory.paths[name], readers, strict=True)
+                if dialect is not None
+            }
+            schemas[name] = (csv_column_names(names.get(name), csv_files), types.get(name))
+        return schemas
+
+    def _layout_matches(
+        self,
+        benchmark: Any,
+        write_config: DataFrameWriteConfiguration | None,
+        files: dict[str, Path | list[Path]],
+    ) -> bool:
+        if write_config is None:
+            return False
+        if not (write_config.sort_by or write_config.dictionary_columns or write_config.skip_dictionary_columns):
+            return True
+
+        import pyarrow.parquet as pq
+
+        schema_info = self._get_schema_info(benchmark)
+        return all(
+            self._get_table_write_config(write_config, name, schema_info.get(name)) == write_config
+            and all(
+                self._get_table_write_config(write_config, name, pq.read_schema(path).names) == write_config
+                for path in (paths if isinstance(paths, list) else [paths])
+            )
+            for name, paths in files.items()
+        )
+
+    def _get_source_files(self, benchmark: Any, data_dir: Path | None) -> _SourceInventory:
+        tables = getattr(benchmark, "tables", None)
+        resolved = grouped_source_paths(tables) if isinstance(tables, dict) else {}
 
         if not resolved and data_dir and data_dir.exists():
-            return self._discover_files(data_dir)
+            return self._discover_files(data_dir, self._expected_benchmark_tables(benchmark))
 
-        if not resolved:
-            return {}
-
+        inventory = _SourceInventory(resolved)
         for name, paths in resolved.items():
-            dir_paths = [p for p in paths if p.is_dir()]
-            if dir_paths:
+            if directory := next((path for path in paths if path.is_dir()), None):
                 raise ValueError(
-                    f"Table '{name}': expected file path(s) but found directory: {dir_paths[0]}. "
+                    f"Table '{name}': expected file path(s) but found directory: {directory}. "
                     f"This may indicate stale data from a previous format conversion. "
                     f"Use --force datagen to regenerate."
                 )
 
-        return resolved
+            source_paths(paths)
 
-    def _resolve_table_paths(self, tables: Any) -> dict[str, list[Path]]:
-        if not isinstance(tables, dict):
-            return {}
+        if resolved and data_dir is not None:
+            inventory.entries = self._match_manifest_entries(data_dir, resolved)
+        return inventory
 
-        resolved: dict[str, list[Path]] = {}
-        for name, path in tables.items():
-            entries = path if isinstance(path, list) else [path]
-            resolved[name] = [entry if isinstance(entry, Path) else Path(entry) for entry in entries]
-        return resolved
+    @staticmethod
+    def _match_manifest_entries(
+        data_dir: Path,
+        paths: Mapping[str, Path | list[Path]],
+        selected_formats: Mapping[str, str] | None = None,
+    ) -> dict[tuple[str, Path], tuple[str, dict[str, Any]]]:
+        matched: dict[tuple[str, Path], tuple[str, dict[str, Any]]] = {}
+        manifest = read_source_manifest(data_dir)
+        for table, data in manifest.get("tables", {}).items():
+            name = table.lower()
+            if name not in paths:
+                continue
+            value = paths[name]
+            actual_paths = {path.resolve(): path for path in (value if isinstance(value, list) else [value])}
+            selected = selected_formats.get(name) if selected_formats else None
+            for format_type, entries in table_formats(data).items():
+                if format_type not in _SOURCE_FILE_FORMATS or (selected is not None and format_type != selected):
+                    continue
+                for entry in entries:
+                    if path := actual_paths.get((data_dir / entry["path"]).resolve()):
+                        if "size_bytes" in entry and path.is_file() and compute_entry_size(path) != entry["size_bytes"]:
+                            raise ValueError(f"Manifest source size differs at {path}")
+                        matched[(name, path)] = (format_type, entry)
+        return matched
 
     def _expected_benchmark_tables(self, benchmark: Any) -> set[str]:
         expected: set[str] = set()
@@ -864,34 +1005,24 @@ class DataFrameDataLoader:
 
         return expected
 
-    def _filter_source_files_for_benchmark(
-        self,
-        benchmark: Any,
-        source_files: dict[str, list[Path]],
-    ) -> dict[str, list[Path]]:
-        expected_tables = self._expected_benchmark_tables(benchmark)
-        if not expected_tables:
-            return {str(name).lower(): list(paths) for name, paths in source_files.items()}
-
-        filtered: dict[str, list[Path]] = {}
-        dropped: list[str] = []
-        for table_name, paths in source_files.items():
-            normalized_name = str(table_name).lower()
-            if normalized_name not in expected_tables:
-                dropped.append(normalized_name)
-                continue
-            filtered.setdefault(normalized_name, []).extend(paths)
-
-        if dropped:
-            logger.info(
-                "Filtered %d non-benchmark source tables from DataFrame conversion: %s",
-                len(dropped),
-                ", ".join(sorted(set(dropped))),
-            )
-        return filtered
-
-    def _discover_files(self, data_dir: Path) -> dict[str, list[Path]]:
-        files: dict[str, list[Path]] = {}
+    def _discover_files(self, data_dir: Path, expected: set[str] | None = None) -> _SourceInventory:
+        inventory = _SourceInventory()
+        files = inventory.paths
+        if manifest := read_source_manifest(data_dir):
+            for table in manifest.get("tables", {}):
+                if expected and table.lower() not in expected:
+                    continue
+                selected = table_inventory(
+                    data_dir, manifest, table, supported=_SOURCE_FILE_FORMATS, require_sizes=False
+                )
+                paths = selected.paths
+                normalized = table.lower()
+                for path, entry in zip(paths, selected.entries, strict=True):
+                    inventory.entries[(normalized, path)] = (selected.format, entry)
+                if normalized in files:
+                    paths = source_paths([*files[normalized], *paths])
+                files[normalized] = paths
+            return inventory
 
         for pattern in ["*.tbl", "*.csv", "*.parquet"]:
             for file_path in data_dir.glob(pattern):
@@ -907,7 +1038,12 @@ class DataFrameDataLoader:
                 table_name = file_path.stem.lower()
                 files.setdefault(table_name, []).append(file_path)
 
-        return files
+        if expected:
+            files = {name: paths for name, paths in files.items() if name in expected}
+        for paths in files.values():
+            source_paths(paths)
+        inventory.paths = files
+        return inventory
 
     def _detect_source_format(self, source_files: dict[str, Path | list[Path]]) -> DataFormat:
         for path in source_files.values():
@@ -926,15 +1062,16 @@ class DataFrameDataLoader:
 
     def _convert_data(
         self,
-        benchmark: Any,
+        schemas: dict[str, tuple[list[str] | None, dict[str, str] | None]],
         benchmark_name: str,
         scale_factor: float,
         source_files: dict[str, Path | list[Path]],
-        source_format: DataFormat,
         target_format: DataFormat,
         source_hash: str,
+        dialects: dict[str, list[tuple[str, CsvDialect | None]]],
         write_config: DataFrameWriteConfiguration | None = None,
-        data_dir: Path | None = None,
+        *,
+        protected_names: set[str],
     ) -> dict[str, Path | list[Path]]:
         if target_format != DataFormat.PARQUET:
             logger.warning(f"Conversion to {target_format.value} not supported, using source")
@@ -952,32 +1089,23 @@ class DataFrameDataLoader:
         else:
             logger.info(f"Converting {len(source_files)} tables from CSV/TBL to Parquet")
 
-        schema_info = self._get_schema_info(benchmark)
-        pyarrow_types = self._get_pyarrow_types(benchmark)
-        table_metadata_hints = self._read_manifest_dialect_hints(data_dir, list(source_files))
-        dialects = self._resolve_table_dialects(benchmark, source_files, table_metadata_hints)
-
         converted_files: dict[str, Path | list[Path]] = {}
         table_metadata: dict[str, dict[str, Any]] = {}
+        reserved_names = protected_names.copy()
 
         for table_name, source_path in source_files.items():
             source_list = source_path if isinstance(source_path, list) else [source_path]
-            column_names = schema_info.get(table_name)
-            column_types = pyarrow_types.get(table_name)
+            column_names, column_types = schemas[table_name]
             table_write_config = self._get_table_write_config(write_config, table_name, column_names)
-            table_dialect = dialects[table_name]
-
             converted_list, table_entries = self._convert_table_files(
                 table_name,
                 source_list,
                 column_names,
                 column_types,
                 table_write_config,
-                table_dialect.delimiter,
+                dialects[table_name],
                 cache_path,
-                null_marker=table_dialect.null_marker,
-                has_header=table_dialect.has_header,
-                file_headers=(table_metadata_hints.get(table_name.lower()) or {}).get(FILE_HEADERS_KEY),
+                reserved_names=reserved_names,
             )
 
             if len(converted_list) == 1:
@@ -991,7 +1119,9 @@ class DataFrameDataLoader:
                     "sources": [entry["source"] for entry in table_entries],
                 }
 
-            if table_write_config and not table_write_config.is_default():
+            if any(entry.get("status") == "FAILED" for entry in table_entries):
+                table_metadata[table_name]["status"] = "FAILED"
+            elif table_write_config and not table_write_config.is_default():
                 table_metadata[table_name]["write_config"] = table_write_config.to_dict()
 
         self.cache.save_manifest(
@@ -1002,7 +1132,7 @@ class DataFrameDataLoader:
             tables=table_metadata,
         )
 
-        tracked_files: set[str] = set()
+        tracked_files = protected_names.copy()
         for table_info in table_metadata.values():
             if "files" in table_info:
                 tracked_files.update(str(name) for name in table_info["files"])
@@ -1019,39 +1149,40 @@ class DataFrameDataLoader:
         column_names: list[str] | None,
         column_types: dict[str, str] | None,
         table_write_config: DataFrameWriteConfiguration | None,
-        benchmark_delimiter: str | None,
+        dialects: list[tuple[str, CsvDialect | None]],
         cache_path: Path,
         *,
-        null_marker: str | None = "",
-        has_header: bool = False,
-        file_headers: Mapping[str, bool] | None = None,
+        reserved_names: set[str] | None = None,
     ) -> tuple[list[Path], list[dict[str, Any]]]:
         converted_list: list[Path] = []
         table_entries: list[dict[str, Any]] = []
 
-        for source_entry in source_list:
-            format_type = detect_data_format(source_entry)
-            delimiter = "|" if format_type == "tbl" else (benchmark_delimiter or ",")
-
+        if reserved_names is None:
+            reserved_names = set()
+        for source_entry, (format_type, dialect) in zip(source_list, dialects, strict=True):
             stripped_name = strip_compression_suffix(source_entry).name
-            if format_type == "tbl":
+            if format_type in {"tbl", "dat"}:
                 base_name = stripped_name.replace(".tbl", "", 1).replace(".dat", "", 1)
             elif format_type == "csv":
                 base_name = stripped_name.replace(".csv", "", 1)
             else:
                 base_name = Path(stripped_name).stem
 
-            target_path = cache_path / f"{base_name}.parquet"
+            name = f"{base_name}.parquet"
+            suffix = 1
+            while name in reserved_names:
+                name = f"{base_name}-{suffix}.parquet"
+                suffix += 1
+            reserved_names.add(name)
+            target_path = cache_path / name
 
             status, row_count = FormatConverter.convert_csv_to_parquet(
                 source_path=source_entry,
                 target_path=target_path,
                 column_names=column_names,
-                delimiter=delimiter,
                 write_config=table_write_config,
                 column_types=column_types,
-                null_marker=null_marker,
-                has_header=(file_headers or {}).get(source_entry.name, has_header) and format_type == "csv",
+                reader=(format_type, dialect),
             )
 
             if status == ConversionStatus.SUCCESS:
@@ -1110,56 +1241,52 @@ class DataFrameDataLoader:
             compression_level=write_config.compression_level,
             dictionary_columns=filtered_dict_cols,
             skip_dictionary_columns=filtered_skip_dict_cols,
+            data_page_version=write_config.data_page_version,
         )
 
     @staticmethod
-    def _read_manifest_dialect_hints(data_dir: Path | None, table_names: list[str]) -> dict[str, dict[str, Any]]:
-        if data_dir is None or not table_names:
-            return {}
-        from benchbox.platforms.base.data_loading import ManifestFileSource
-
-        manifest_path = Path(data_dir) / "_datagen_manifest.json"
-        return ManifestFileSource().read_table_metadata_hints(manifest_path, table_names)
-
-    def _resolve_table_dialects(
-        self,
+    def _resolve_file_dialects(
         benchmark: Any,
-        source_files: dict[str, Path | list[Path]],
-        table_metadata: dict[str, dict[str, Any]] | None = None,
-    ) -> dict[str, CsvDialect]:
-        from benchbox.platforms.base.data_loading import CsvDialect, DataSource, resolve_csv_dialect
-
-        dialects: dict[str, CsvDialect] = {}
-        source = DataSource(
-            source_type="benchmark_instance",
-            tables={},
-            table_metadata=dict(table_metadata) if table_metadata else {},
-        )
-        for table_name, paths in source_files.items():
-            first = paths[0] if isinstance(paths, list) else paths
-            try:
-                dialects[table_name] = resolve_csv_dialect(source, table_name, Path(first), benchmark)
-            except Exception:
-                logger.debug("Falling back to attribute-only CSV dialect for table '%s'", table_name)
-                dialects[table_name] = CsvDialect(
-                    delimiter=getattr(benchmark, "csv_delimiter", None) or ",",
-                    has_header=bool(getattr(benchmark, "csv_has_header", False)),
-                    null_marker="",
-                    normalize_booleans=False,
-                    quote=None,
+        inventory: _SourceInventory,
+        table_names: Iterable[str],
+    ) -> dict[str, list[tuple[str, CsvDialect | None]]]:
+        dialects: dict[str, list[tuple[str, CsvDialect | None]]] = {}
+        for name in table_names:
+            resolved: list[tuple[str, CsvDialect | None]] = []
+            for path in inventory.paths[name]:
+                format_type = inventory.format(name, path)
+                entry = inventory.entries.get((name, path))
+                metadata = entry[1].get("metadata") if entry else None
+                dialect = (
+                    None
+                    if format_type == "parquet"
+                    else DataFrameDataLoader._resolve_source_dialect(benchmark, name, path, format_type, metadata)
                 )
+                resolved.append((format_type, dialect))
+            dialects[name] = resolved
         return dialects
 
-    def _get_null_markers(
-        self,
+    @staticmethod
+    def _resolve_source_dialect(
         benchmark: Any,
-        source_files: dict[str, Path | list[Path]],
-        table_metadata: dict[str, dict[str, Any]] | None = None,
-    ) -> dict[str, str | None]:
-        return {
-            table_name: dialect.null_marker
-            for table_name, dialect in self._resolve_table_dialects(benchmark, source_files, table_metadata).items()
-        }
+        table_name: str,
+        path: Path,
+        format_type: str,
+        metadata: dict[str, Any] | None,
+    ) -> CsvDialect:
+        from benchbox.platforms.base.data_loading import DataSource, resolve_csv_dialect
+
+        source = DataSource(
+            source_type="benchmark_instance", tables={}, table_metadata={table_name: metadata} if metadata else {}
+        )
+        dialect = resolve_csv_dialect(source, table_name, path, benchmark)
+        if metadata and "csv_quote" in metadata and dialect.quote is None:
+            dialect.quote = ""
+        if format_type in {"tbl", "dat"}:
+            metadata = metadata or {}
+            dialect.delimiter = metadata.get("csv_delimiter", "|")
+            dialect.has_header = bool(metadata.get("csv_has_header", False))
+        return dialect
 
     def _get_schema_info(self, benchmark: Any) -> dict[str, list[str]]:
         schema_info: dict[str, list[str]] = {}

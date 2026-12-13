@@ -141,7 +141,6 @@ class TestExpressionFamilyCoverage:
             tables = {
                 "ORDERS": [f1],
                 "LINEITEM": [f2],
-                "MISSING": [tmp_path / "missing.tbl"],
             }
 
         class FakeResolver:
@@ -159,7 +158,6 @@ class TestExpressionFamilyCoverage:
 
         assert stats["orders"] == 1
         assert stats["lineitem"] == 1
-        assert "missing" not in stats
 
     def test_plan_capture_failure_records_real_cause_and_warns_once(self, monkeypatch, caplog):
 

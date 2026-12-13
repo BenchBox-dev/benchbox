@@ -92,7 +92,7 @@ class TestLoadTablesFromDataSourceImpl:
         assert stats == {"orders": 42, "customer": 42}
         assert adapter.load_table.call_count == 2
 
-    def test_skips_tables_with_no_existing_files(self, tmp_path: Path) -> None:
+    def test_rejects_missing_shard(self, tmp_path: Path) -> None:
 
         adapter = _make_adapter(load_row_count=5)
         (tmp_path / "orders.tbl").write_bytes(b"data")
@@ -102,14 +102,13 @@ class TestLoadTablesFromDataSourceImpl:
             mock_cls.return_value = mock_resolver
             mock_resolver.resolve.return_value = SimpleNamespace(
                 tables={
-                    "orders": [tmp_path / "orders.tbl"],
-                    "customer": [tmp_path / "customer.tbl"],
+                    "orders": [tmp_path / "orders.tbl", tmp_path / "orders.tbl.2"],
                 }
             )
-            stats = load_tables_from_data_source_impl(adapter, MagicMock(), tmp_path)
+            with pytest.raises(ValueError, match=r"not a file: .*orders\.tbl\.2"):
+                load_tables_from_data_source_impl(adapter, MagicMock(), tmp_path)
 
-        assert "orders" in stats
-        assert "customer" not in stats
+        adapter.load_table.assert_not_called()
 
     def test_uses_schema_info_column_names_when_provided(self, tmp_path: Path) -> None:
 

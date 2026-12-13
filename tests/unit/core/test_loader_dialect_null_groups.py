@@ -7,7 +7,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from benchbox.core.dataframe.data_loader import DataFrameDataLoader
+from benchbox.core.dataframe.data_loader import DataFrameDataLoader, _SourceInventory
 from benchbox.core.runner.runner import _ensure_data_generated
 from benchbox.core.schemas import BenchmarkConfig
 
@@ -45,35 +45,24 @@ class TestSingleDialectSource:
     def test_manifest_metadata_wins_over_benchmark_attributes(self, tmp_path: Path):
         csv_path = _write_csv(tmp_path / "t.csv", "a;b\n1;2\n")
         loader = DataFrameDataLoader(platform="polars")
-        dialects = loader._resolve_table_dialects(
-            _AttrBenchmark(),
-            {"t": csv_path},
-            {"t": {"csv_delimiter": ",", "csv_has_header": True, "csv_null_marker": ""}},
-        )
-        assert dialects["t"].delimiter == ","
-        assert dialects["t"].has_header is True
-        assert dialects["t"].null_marker == ""
+        metadata = {"csv_delimiter": ",", "csv_has_header": True, "csv_null_marker": ""}
+        inventory = _SourceInventory({"t": [csv_path]}, {("t", csv_path): ("csv", {"metadata": metadata})})
+        _, dialect = loader._resolve_file_dialects(_AttrBenchmark(), inventory, ["t"])["t"][0]
+        assert dialect is not None
+        assert dialect.delimiter == ","
+        assert dialect.has_header is True
+        assert dialect.null_marker == ""
 
     def test_attribute_fallback_preserved_without_metadata(self, tmp_path: Path):
         csv_path = _write_csv(tmp_path / "t.csv", "a;b\n1;2\n")
         loader = DataFrameDataLoader(platform="polars")
-        dialects = loader._resolve_table_dialects(_AttrBenchmark(), {"t": csv_path})
-        assert dialects["t"].delimiter == ";"
-        assert dialects["t"].has_header is False
-
-    def test_null_markers_derive_from_resolved_dialect(self, tmp_path: Path):
-        csv_path = _write_csv(tmp_path / "t.csv", "a;b\n1;2\n")
-        loader = DataFrameDataLoader(platform="polars")
-        markers = loader._get_null_markers(
-            _AttrBenchmark(),
-            {"t": csv_path},
-            {"t": {"csv_null_marker": ""}},
-        )
-        assert markers["t"] == ""
-
-    def test_manifest_hints_empty_without_manifest(self, tmp_path: Path):
-        assert DataFrameDataLoader._read_manifest_dialect_hints(tmp_path, ["t"]) == {}
-        assert DataFrameDataLoader._read_manifest_dialect_hints(None, ["t"]) == {}
+        inventory = loader._get_source_files(_AttrBenchmark(), tmp_path)
+        assert inventory.entries == {}
+        assert inventory.paths == {"t": [csv_path]}
+        _, dialect = loader._resolve_file_dialects(_AttrBenchmark(), inventory, ["t"])["t"][0]
+        assert dialect is not None
+        assert dialect.delimiter == ";"
+        assert dialect.has_header is False
 
 
 class TestNullGroupKeys:

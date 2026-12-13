@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import glob
 import importlib
 import logging
 import re
@@ -230,7 +231,7 @@ def _resolve_external_data_source(benchmark: Any, data_dir: Path, adapter: Any =
     return DataSourceResolver(
         platform_name="duckdb",
         table_mode=getattr(adapter, "table_mode", "native") if adapter else "native",
-        platform_config=getattr(adapter, "config", None) if adapter else None,
+        platform_config=getattr(adapter, "platform_config", None) if adapter else None,
         requested_format=getattr(adapter, "requested_table_format", None) if adapter else None,
     ).resolve(benchmark, data_dir)
 
@@ -241,61 +242,73 @@ def _external_table_sources_from_data_source(source: Any) -> dict[str, list[Path
 
     table_sources: dict[str, list[Path]] = {}
     for table_name, raw_paths in source.tables.items():
-        candidates = raw_paths if isinstance(raw_paths, list) else [raw_paths]
-        normalized_paths = [Path(path) for path in candidates if Path(path).exists()]
-        if normalized_paths:
-            table_sources[table_name] = normalized_paths
+        candidates = raw_paths if isinstance(raw_paths, (list, tuple)) else [raw_paths]
+        table_sources[table_name] = [Path(path) for path in candidates]
 
     return table_sources
 
 
-def _try_delta_scan(
-    connection: Any,
-    source_paths: list[Path],
-    ext_loaded: bool,
-) -> tuple[str, bool] | None:
-    from benchbox.platforms.base.data_loading import escape_sql_string_literal
+def _select_external_scan_paths(source_paths: list[Path], table_name: str | None) -> tuple[str, list[Path]]:
+    from benchbox.platforms.base.data_loading import DataLoadingError, validate_unique_table_paths
 
-    if len(source_paths) != 1 or not source_paths[0].is_dir() or not (source_paths[0] / "_delta_log").is_dir():
-        return None
-    if not ext_loaded:
-        connection.execute("INSTALL delta")
-        connection.execute("LOAD delta")
-    escaped = escape_sql_string_literal(str(source_paths[0]))
-    return f"delta_scan('{escaped}')", True
+    for path in source_paths:
+        if not path.exists():
+            raise DataLoadingError(f"Table '{table_name or path.stem}': missing external source file {path}")
 
-
-def _try_iceberg_scan(
-    connection: Any,
-    source_paths: list[Path],
-    ext_loaded: bool,
-) -> tuple[str, bool] | None:
-    from benchbox.platforms.base.data_loading import escape_sql_string_literal
-
-    if len(source_paths) != 1 or not source_paths[0].is_dir() or not (source_paths[0] / "metadata").is_dir():
-        return None
-    if not ext_loaded:
-        connection.execute("INSTALL iceberg")
-        connection.execute("LOAD iceberg")
-    escaped = escape_sql_string_literal(str(source_paths[0]))
-    return f"iceberg_scan('{escaped}')", True
+    fmt, paths = _classify_external_scan_paths(source_paths)
+    if not paths:
+        formatted_sources = ", ".join(str(path) for path in source_paths)
+        raise RuntimeError(
+            "DuckDB external table mode requires Parquet, Vortex, Delta, Iceberg, "
+            f"or delimited text files (TBL/CSV/DAT). Received: {formatted_sources}"
+        )
+    if fmt not in ("delta", "iceberg"):
+        validate_unique_table_paths(table_name or paths[0].stem, paths)
+    return fmt, paths
 
 
-def _try_vortex_scan(
-    connection: Any,
-    source_paths: list[Path],
-    ext_loaded: bool,
-) -> tuple[str, bool] | None:
-    from benchbox.platforms.base.data_loading import escape_sql_string_literal
+def _classify_external_scan_paths(source_paths: list[Path]) -> tuple[str, list[Path]]:
+    from benchbox.platforms.base.data_loading import parquet_directory_files
+    from benchbox.utils.file_format import detect_data_format
+
+    if len(source_paths) == 1:
+        root = source_paths[0]
+        if (root / "_delta_log").is_dir():
+            return "delta", source_paths
+        if (root / "metadata").is_dir():
+            return "iceberg", source_paths
 
     vortex_paths: list[Path] = []
     for path in source_paths:
         if path.is_dir():
-            vortex_paths.extend(sorted(path.glob("*.vortex")))
+            vortex_paths.extend(sorted(file for file in path.glob("*.vortex") if file.is_file()))
         elif path.suffix.lower() == ".vortex":
             vortex_paths.append(path)
-    if not vortex_paths:
-        return None
+    if vortex_paths:
+        return "vortex", vortex_paths
+
+    parquet_paths: list[Path] = []
+    for path in source_paths:
+        if path.is_dir():
+            parquet_paths.extend(sorted(parquet_directory_files(path)))
+        elif path.suffix.lower() == ".parquet":
+            parquet_paths.append(path)
+    if parquet_paths:
+        return "parquet", parquet_paths
+
+    text_paths: list[Path] = []
+    detected_fmt = "csv"
+    for path in source_paths:
+        if not path.is_dir():
+            fmt = detect_data_format(path)
+            if fmt in ("tbl", "csv"):
+                text_paths.append(path)
+                detected_fmt = fmt
+    return detected_fmt, text_paths
+
+
+def _build_vortex_scan(connection: Any, vortex_paths: list[Path], ext_loaded: bool) -> str:
+    from benchbox.platforms.base.data_loading import escape_sql_string_literal
 
     if not ext_loaded:
         try:
@@ -325,59 +338,22 @@ def _try_vortex_scan(
             "or use --table-mode native to load data into DuckDB tables directly."
         ) from probe_error
 
-    return scan_expr, True
+    return scan_expr
 
 
-def _try_parquet_scan(source_paths: list[Path]) -> str | None:
-    from benchbox.platforms.base.data_loading import escape_sql_string_literal
+def _duckdb_file_scan_argument(paths: list[Path]) -> str:
+    from benchbox.platforms.base.data_loading import DataLoadingError, escape_sql_string_literal
 
-    parquet_paths: list[Path] = []
-    for path in source_paths:
-        if path.is_dir():
-            parquet_paths.extend(sorted(path.glob("*.parquet")))
-        elif path.suffix.lower() == ".parquet":
-            parquet_paths.append(path)
-    if not parquet_paths:
-        return None
-
-    escaped = [escape_sql_string_literal(str(p)) for p in parquet_paths]
-    if len(escaped) == 1:
-        return f"read_parquet('{escaped[0]}')"
-    path_array = "[" + ", ".join(f"'{p}'" for p in escaped) + "]"
-    return f"read_parquet({path_array})"
-
-
-def _try_text_scan(
-    source_paths: list[Path],
-    column_names: list[str] | None,
-    *,
-    data_source: Any | None = None,
-    table_name: str | None = None,
-    benchmark: Any | None = None,
-) -> tuple[str, str] | None:
-    from benchbox.utils.file_format import detect_data_format
-
-    text_paths: list[Path] = []
-    detected_fmt = "csv"
-    for path in source_paths:
-        if not path.is_dir():
-            fmt = detect_data_format(path)
-            if fmt in ("tbl", "csv"):
-                text_paths.append(path)
-                detected_fmt = fmt
-    if not text_paths:
-        return None
-
-    return (
-        _build_csv_scan_expression(
-            text_paths,
-            column_names,
-            data_source=data_source,
-            table_name=table_name,
-            benchmark=benchmark,
-        ),
-        detected_fmt,
-    )
+    literals = []
+    for path in paths:
+        filename = path.absolute().as_posix()
+        pattern = glob.escape(filename)
+        if pattern != filename and "\\" in filename:
+            raise DataLoadingError(
+                f"DuckDB cannot scan a literal path containing both backslashes and glob characters: {path}"
+            )
+        literals.append(f"'{escape_sql_string_literal(pattern)}'")
+    return literals[0] if len(literals) == 1 else "[" + ", ".join(literals) + "]"
 
 
 def _build_duckdb_external_scan_expression(
@@ -391,38 +367,29 @@ def _build_duckdb_external_scan_expression(
     data_source: Any | None = None,
     table_name: str | None = None,
     benchmark: Any | None = None,
-) -> tuple[str, bool, bool, bool, str]:
-    result = _try_delta_scan(connection, source_paths, delta_extension_loaded)
-    if result:
-        return result[0], True, vortex_extension_loaded, iceberg_extension_loaded, "delta"
+) -> tuple[str, bool, bool, bool, str, list[Path]]:
+    from benchbox.platforms.base.data_loading import escape_sql_string_literal
 
-    result = _try_iceberg_scan(connection, source_paths, iceberg_extension_loaded)
-    if result:
-        return result[0], delta_extension_loaded, vortex_extension_loaded, True, "iceberg"
-
-    result = _try_vortex_scan(connection, source_paths, vortex_extension_loaded)
-    if result:
-        return result[0], delta_extension_loaded, True, iceberg_extension_loaded, "vortex"
-
-    parquet_expr = _try_parquet_scan(source_paths)
-    if parquet_expr:
-        return parquet_expr, delta_extension_loaded, vortex_extension_loaded, iceberg_extension_loaded, "parquet"
-
-    text_result = _try_text_scan(
-        source_paths,
-        column_names,
-        data_source=data_source,
-        table_name=table_name,
-        benchmark=benchmark,
-    )
-    if text_result:
-        return text_result[0], delta_extension_loaded, vortex_extension_loaded, iceberg_extension_loaded, text_result[1]
-
-    formatted_sources = ", ".join(str(path) for path in source_paths)
-    raise RuntimeError(
-        "DuckDB external table mode requires Parquet, Vortex, Delta, Iceberg, "
-        f"or delimited text files (TBL/CSV/DAT). Received: {formatted_sources}"
-    )
+    fmt, paths = _select_external_scan_paths(source_paths, table_name)
+    if fmt in ("delta", "iceberg"):
+        ext_loaded = delta_extension_loaded if fmt == "delta" else iceberg_extension_loaded
+        if not ext_loaded:
+            connection.execute(f"INSTALL {fmt}")
+            connection.execute(f"LOAD {fmt}")
+        escaped = escape_sql_string_literal(str(paths[0]))
+        scan_expr = f"{fmt}_scan('{escaped}')"
+        delta_extension_loaded |= fmt == "delta"
+        iceberg_extension_loaded |= fmt == "iceberg"
+    elif fmt == "vortex":
+        scan_expr = _build_vortex_scan(connection, paths, vortex_extension_loaded)
+        vortex_extension_loaded = True
+    elif fmt == "parquet":
+        scan_expr = f"read_parquet({_duckdb_file_scan_argument(paths)})"
+    else:
+        scan_expr = _build_csv_scan_expression(
+            paths, column_names, data_source=data_source, table_name=table_name, benchmark=benchmark
+        )
+    return scan_expr, delta_extension_loaded, vortex_extension_loaded, iceberg_extension_loaded, fmt, paths
 
 
 def _build_csv_scan_expression(
@@ -465,11 +432,7 @@ def _build_csv_scan_expression(
         benchmark if benchmark is not None else NO_BENCHMARK,
     )
     delimiter = dialect.delimiter
-    escaped_paths = [escape_sql_string_literal(str(p)) for p in text_paths]
-    if len(escaped_paths) == 1:
-        path_expr = f"'{escaped_paths[0]}'"
-    else:
-        path_expr = "[" + ", ".join(f"'{p}'" for p in escaped_paths) + "]"
+    path_expr = _duckdb_file_scan_argument(text_paths)
 
     csv_params = [
         f"delim='{escape_sql_string_literal(delimiter)}'",
@@ -535,6 +498,7 @@ def _create_duckdb_external_views(
         ordered_tables = sorted(table_sources.keys())
 
     table_stats: dict[str, int] = {}
+    selected_tables: dict[str, list[Path]] = {}
     delta_loaded = False
     vortex_loaded = False
     iceberg_loaded = False
@@ -545,7 +509,7 @@ def _create_duckdb_external_views(
 
         validated_table = validate_sql_identifier(table_name, "table name")
         col_names = _get_benchmark_column_names(benchmark, table_name)
-        scan_expr, delta_loaded, vortex_loaded, iceberg_loaded, fmt = _build_duckdb_external_scan_expression(
+        scan_expr, delta_loaded, vortex_loaded, iceberg_loaded, fmt, paths = _build_duckdb_external_scan_expression(
             connection,
             table_sources[table_name],
             delta_extension_loaded=delta_loaded,
@@ -571,7 +535,10 @@ def _create_duckdb_external_views(
         connection.execute(f"CREATE VIEW {validated_table} AS SELECT * FROM {scan_expr}")
         row = connection.execute(f"SELECT COUNT(*) FROM {scan_expr}").fetchone()
         table_stats[table_name] = int(row[0]) if row else 0
+        selected_tables[table_name] = paths
 
+    size_mb = adapter._calculate_data_size(data_dir, tables=selected_tables) if selected_tables else 0.0
+    adapter._external_data_size = (benchmark, size_mb)
     if detected_format is not None:
         adapter.external_format = detected_format
     loading_time = elapsed_seconds(start_time)
@@ -590,6 +557,7 @@ class DuckDBAdapter(PlatformAdapter):
     applied_system_defaults = frozenset({"memory_limit", "thread_limit"})
     index_ddl_unsupported_reason: str | None = None
     _catalog_lookup_active: bool = False
+    _external_data_size: tuple[Any, float] | None = None
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
@@ -1035,9 +1003,27 @@ class DuckDBAdapter(PlatformAdapter):
         table_stats, loading_time = loader.load()
         return table_stats, loading_time, None
 
+    def _benchmark_data_size(self, benchmark: Any) -> float:
+        if self.table_mode != "external":
+            return super()._benchmark_data_size(benchmark)
+        if self._external_data_size is not None and self._external_data_size[0] is benchmark:
+            return self._external_data_size[1]
+
+        root = getattr(benchmark, "output_dir", None)
+        if not isinstance(root, Path) or is_cloud_path(str(root)):
+            return super()._benchmark_data_size(benchmark)
+
+        source = _resolve_external_data_source(benchmark, root, adapter=self)
+        tables = {
+            name: _select_external_scan_paths(paths, name)[1]
+            for name, paths in _external_table_sources_from_data_source(source).items()
+        }
+        return self._calculate_data_size(root, tables=tables) if tables else 0.0
+
     def create_external_tables(
         self, benchmark: Any, connection: Any, data_dir: Path
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
+        self._external_data_size = None
         return _create_duckdb_external_views(self, benchmark, connection, data_dir)
 
     def _build_ctas_sort_sql(self, table_name: str, sort_columns: list[TuningColumn]) -> str | None:

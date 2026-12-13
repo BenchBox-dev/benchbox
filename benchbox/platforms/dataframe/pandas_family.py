@@ -28,6 +28,8 @@ from benchbox.platforms.dataframe._result_helpers import (
 )
 from benchbox.platforms.dataframe.benchmark_mixin import BenchmarkExecutionMixin
 from benchbox.platforms.dataframe.shared_loading import (
+    DirectFileSources,
+    csv_read_plan,
     declared_load_columns,
     resolve_dataframe_csv_dialect,
 )
@@ -36,7 +38,7 @@ from benchbox.platforms.dataframe.unified_pandas_frame import UnifiedPandasFrame
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
 if TYPE_CHECKING:
-    pass
+    from benchbox.platforms.base.data_loading import CsvDialect
 
 logger = logging.getLogger(__name__)
 
@@ -232,6 +234,7 @@ class PandasFamilyContext(DataFrameContextImpl[DF], Generic[DF]):
 
 
 class PandasFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, ABC, Generic[DF]):
+    direct_csv_options = frozenset({"csv_null_marker"})
     timing_method = TIMING_METHOD_QUERY_ONLY
 
     def __init__(
@@ -550,6 +553,11 @@ class PandasFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, ABC,
                 null_marker=null_marker,
                 column_types=column_types,
                 file_headers=table_file_headers(data_source, table_name),
+                file_dialects=(
+                    data_source.csv_dialects(table_name, benchmark, self.direct_csv_options)
+                    if isinstance(data_source, DirectFileSources)
+                    else None
+                ),
             )
 
         ctx.register_table(table_name, df)
@@ -697,20 +705,22 @@ class PandasFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, ABC,
         null_marker: str | None = None,
         column_types: list[str] | None = None,
         file_headers: Mapping[str, bool] | None = None,
+        file_dialects: dict[Path, CsvDialect] | None = None,
     ) -> DF:
-        names = column_names
-        file_headers = file_headers or {}
-
+        column_names, files = csv_read_plan(
+            file_paths, column_names, delimiter, has_header, null_marker, file_headers, file_dialects
+        )
         dfs = [
             self.read_csv(
-                f,
-                delimiter=delimiter,
-                header=0 if file_headers.get(f.name, has_header) else None,
-                names=names,
-                null_marker=null_marker,
+                path,
+                delimiter=separator,
+                header=0 if header else None,
+                names=column_names,
+                null_marker=null,
                 column_types=column_types,
+                **options,
             )
-            for f in file_paths
+            for path, separator, header, null, options in files
         ]
         return dfs[0] if len(dfs) == 1 else self.concat_shards(dfs)
 

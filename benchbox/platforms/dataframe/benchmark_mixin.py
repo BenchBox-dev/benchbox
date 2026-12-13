@@ -95,6 +95,7 @@ from benchbox.utils.run_deadline import (
     share_partial_query_results,
     stop_requested_before_query,
 )
+from benchbox.utils.table_inventory import grouped_source_paths, source_paths
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -422,10 +423,10 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
 
         if format_hint == "parquet":
             format_type = "parquet"
-        elif format_hint in ("tbl", "csv"):
-            format_type = format_hint
+        elif format_hint in ("tbl", "csv", "dat"):
+            format_type = "tbl" if format_hint == "dat" else format_hint
         elif format_hint:
-            raise ValueError(f"Unknown format_hint '{format_hint}'; expected 'parquet', 'csv', or 'tbl'")
+            raise ValueError(f"Unknown format_hint '{format_hint}'; expected 'parquet', 'csv', 'dat', or 'tbl'")
         else:
             format_type = self._detect_format(file_paths[0])
 
@@ -779,15 +780,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
 
     @staticmethod
     def _normalize_table_paths(tables: dict[str, Any]) -> dict[str, Path | list[Path]]:
-        normalized: dict[str, Path | list[Path]] = {}
-        for name, path in tables.items():
-            if isinstance(path, list):
-                normalized[name] = [Path(p) if not isinstance(p, Path) else p for p in path]
-            elif isinstance(path, Path):
-                normalized[name] = path
-            else:
-                normalized[name] = Path(path)
-        return normalized
+        return {name: paths[0] if len(paths) == 1 else paths for name, paths in grouped_source_paths(tables).items()}
 
     @staticmethod
     def _collect_plan_local_roots(data_paths: dict[str, Path | list[Path]], data_dir: Path | None) -> list[Path]:
@@ -831,54 +824,27 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
             per_table_stats=per_table_stats,
         )
 
-    def _resolve_data_paths_from_tables(
-        self,
-        benchmark_instance: Any,
-        options: DataFrameRunOptions,
-    ) -> dict[str, Path | list[Path]]:
-        parquet_dir = None
-        if options.prefer_parquet:
-            first_path = next(iter(benchmark_instance.tables.values()))
-            if isinstance(first_path, list):
-                first_path = first_path[0]
-            first_path = Path(first_path)
-            parent_dir = first_path.parent
-            for pq_candidate in parent_dir.glob("*.parquet"):
-                if pq_candidate.is_dir():
-                    parquet_dir = pq_candidate
-                    logger.info(f"Found parquet directory: {parquet_dir}")
-                    break
-
-        if parquet_dir and parquet_dir.is_dir():
-            data_paths: dict[str, Path | list[Path]] = {}
-            for pq_file in parquet_dir.glob("*.parquet"):
-                table_name = pq_file.stem
-                data_paths[table_name] = pq_file
-            logger.info(f"Using parquet data: {len(data_paths)} tables from {parquet_dir}")
-            return data_paths
-
-        data_paths = self._normalize_table_paths(benchmark_instance.tables)
-        logger.info(f"Using benchmark-provided data: {len(data_paths)} tables")
-        return data_paths
-
     def _resolve_data_paths(
         self,
         benchmark_instance: Any | None,
         data_dir: Path | None,
         options: DataFrameRunOptions,
         loader: DataFrameDataLoader,
-    ) -> dict[str, Path | list[Path]]:
+    ) -> tuple[dict[str, Path | list[Path]], dict[tuple[str, Path], tuple[str, dict[str, Any]]]]:
         data_paths: dict[str, Path | list[Path]] = {}
 
         if options.force_regenerate and benchmark_instance and hasattr(benchmark_instance, "generate_data"):
             data_paths = self._generate_benchmark_data(benchmark_instance)
 
         if benchmark_instance and hasattr(benchmark_instance, "tables") and benchmark_instance.tables:
-            data_paths = self._resolve_data_paths_from_tables(benchmark_instance, options)
+            data_paths = self._normalize_table_paths(benchmark_instance.tables)
         elif data_dir and data_dir.exists():
-            data_paths = loader._discover_files(data_dir)
-            logger.info(f"Discovered data in {data_dir}: {len(data_paths)} tables")
-            if not data_paths and benchmark_instance and hasattr(benchmark_instance, "generate_data"):
+            expected = loader._expected_benchmark_tables(benchmark_instance) if benchmark_instance is not None else None
+            inventory = loader._discover_files(data_dir, expected)
+            logger.info(f"Discovered data in {data_dir}: {len(inventory.paths)} tables")
+            if inventory.paths:
+                return dict(inventory.paths), inventory.entries
+            if benchmark_instance and hasattr(benchmark_instance, "generate_data"):
                 data_paths = self._generate_benchmark_data(benchmark_instance)
         elif benchmark_instance and hasattr(benchmark_instance, "generate_data"):
             try:
@@ -888,7 +854,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
             except Exception as gen_err:
                 logger.warning(f"Data generation failed: {gen_err}")
 
-        return data_paths
+        return data_paths, loader._match_manifest_entries(data_dir, data_paths) if data_dir and data_paths else {}
 
     def _generate_benchmark_data(self, benchmark_instance: Any) -> dict[str, Path | list[Path]]:
         logger.info("Generating benchmark data...")
@@ -927,7 +893,11 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         column_names_map: dict[str, list[str]],
         csv_delimiter: str | None,
         benchmark: Any | None = None,
+        *,
+        source_entries: dict[tuple[str, Path], tuple[str, dict[str, Any]]],
     ) -> tuple[dict[str, int], dict[str, TableLoadingStats]]:
+        from benchbox.platforms.dataframe.shared_loading import DirectFileSources
+
         table_stats: dict[str, int] = {}
         per_table_stats: dict[str, TableLoadingStats] = {}
 
@@ -936,6 +906,17 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
             try:
                 column_names = column_names_map.get(table_name.lower())
                 file_paths = [file_path] if not isinstance(file_path, list) else file_path
+                load_options: dict[str, Any] = {}
+                if source_entries:
+                    entries = {
+                        path: entry
+                        for path in file_paths
+                        if (entry := source_entries.get((table_name.lower(), path))) is not None
+                    }
+                    if entries:
+                        load_options["data_source"] = DirectFileSources(entries)
+                        if first_entry := entries.get(file_paths[0]):
+                            load_options["format_hint"] = first_entry[0]
                 row_count = self.load_table(
                     ctx,
                     table_name.lower(),
@@ -943,6 +924,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                     column_names=column_names,
                     delimiter=csv_delimiter,
                     benchmark=benchmark,
+                    **load_options,
                 )
                 load_time_ms = int((elapsed_seconds(load_start)) * 1000)
 
@@ -1015,7 +997,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
             logger.info(f"Using prepared data: {len(prepared_paths)} tables")
             return prepared_paths
 
-        data_paths = self._resolve_data_paths(benchmark_instance, data_dir, options, loader)
+        data_paths, source_entries = self._resolve_data_paths(benchmark_instance, data_dir, options, loader)
 
         if not data_paths:
             raise ValueError("No data source available. Either provide data_dir or generate data first.")
@@ -1027,6 +1009,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         if missing_paths and benchmark_instance and hasattr(benchmark_instance, "generate_data"):
             logger.info("Missing data files detected, regenerating benchmark data...")
             data_paths = self._generate_benchmark_data(benchmark_instance)
+            source_entries = loader._match_manifest_entries(data_dir, data_paths) if data_dir else {}
             if options.prefer_parquet:
                 data_paths = _prepare_data_or_raise()
             missing_paths = self._find_missing_paths(data_paths)
@@ -1034,12 +1017,19 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         if missing_paths:
             self._raise_missing_paths_error(missing_paths)
 
+        for paths in data_paths.values():
+            source_paths(paths if isinstance(paths, list) else [paths])
         self.plan_local_roots = self._collect_plan_local_roots(data_paths, data_dir)
 
         column_names_map, csv_delimiter = self._resolve_column_names_and_delimiter(benchmark_config, benchmark_instance)
 
         loaded = self._load_tables_into_context(
-            ctx, data_paths, column_names_map, csv_delimiter, benchmark=benchmark_instance
+            ctx,
+            data_paths,
+            column_names_map,
+            csv_delimiter,
+            benchmark=benchmark_instance,
+            source_entries=source_entries,
         )
 
         if hasattr(self, "_fold_write_layout_into_ledger"):

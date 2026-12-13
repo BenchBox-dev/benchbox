@@ -30,6 +30,7 @@ from benchbox.platforms.base.data_loading import (
     escape_sql_string_literal,
     validate_sql_identifier,
 )
+from benchbox.utils.table_inventory import ManifestPaths, TableInventory
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -108,6 +109,32 @@ class TestDeltaTableDirDispatch:
         assert loader._load_sharded_table("events", [table_dir]) == 3
         assert seen == [table_dir / "part-0.tbl"]
 
+    @pytest.mark.parametrize("overlap", ["subdirectory", "explicit", "symlink", "hardlink"])
+    def test_partitioned_parquet_rejects_overlapping_shards(self, tmp_path, overlap):
+        root = tmp_path / "events"
+        partition = root / "day=1"
+        partition.mkdir(parents=True)
+        part = partition / "part.parquet"
+        part.write_bytes(b"PAR1")
+        other = part
+        if overlap == "subdirectory":
+            other = partition
+        elif overlap == "symlink":
+            other = tmp_path / "alias.parquet"
+            other.symlink_to(part)
+        elif overlap == "hardlink":
+            other = tmp_path / "alias.parquet"
+            other.hardlink_to(part)
+
+        seen: list[Path] = []
+        loader = self._loader(tmp_path, seen)
+        paths = [root, other]
+        source = DataSource("benchmark_tables", {"events": paths}, {"events": "parquet"})
+        with pytest.raises(DataLoadingError, match=r"Table 'events': .*duplicate source file"):
+            loader._load_sharded_table("events", paths, source)
+
+        assert seen == []
+
 
 class _ServerConnection:
     def __init__(self) -> None:
@@ -122,6 +149,37 @@ class _ServerConnection:
 class _ServerAdapter:
     deployment_mode = "server"
     insert_block_size = 16
+
+
+@pytest.mark.parametrize("suffix", [".tbl.2.GZ", ".tbl.2.xz", ".parquet", ".vortex"])
+def test_clickhouse_local_rejects_zero_byte_binary_shard(tmp_path: Path, suffix: str) -> None:
+    populated = tmp_path / "events.tbl.1"
+    populated.write_text("1|alpha\n", encoding="utf-8")
+    empty = tmp_path / f"events{suffix}"
+    empty.touch()
+    connection = MagicMock()
+    handler = ClickHouseNativeHandler("|", object(), object())
+
+    with pytest.raises(DataLoadingError, match="zero-byte binary shard") as exc_info:
+        handler.load_table_bulk("events", [populated, empty], connection, object(), logging.getLogger())
+
+    assert str(empty) in str(exc_info.value)
+    connection.execute.assert_not_called()
+
+
+def test_clickhouse_local_skips_empty_plain_text_shard(tmp_path: Path) -> None:
+    empty = tmp_path / "events.tbl.1"
+    empty.touch()
+    populated = tmp_path / "events.tbl.2"
+    populated.write_text("1|alpha\n", encoding="utf-8")
+    connection = MagicMock()
+    connection.execute.side_effect = [[(0,)], [], [(1,)]]
+    handler = ClickHouseNativeHandler("|", object(), object())
+
+    assert handler.load_table_bulk("events", [empty, populated], connection, object(), logging.getLogger()) == 1
+    insert_sql = connection.execute.call_args_list[1].args[0]
+    assert populated.name in insert_sql
+    assert empty.name not in insert_sql
 
 
 def test_clickhouse_delimited_loader_skips_empty_first_shard(tmp_path: Path) -> None:
@@ -1237,6 +1295,16 @@ class TestDataSourceResolver:
         assert source.tables["lineitem"] == [first, second]
         assert source.table_formats["lineitem"] == "tbl"
 
+        from benchbox.platforms.base.data_loading import SchemaHelpersMixin
+
+        benchmark.output_dir = tmp_path
+        adapter = SchemaHelpersMixin()
+        adapter.platform_name = "bigquery"
+        adapter.table_mode = "native"
+        adapter.platform_config = {}
+        adapter.requested_table_format = None
+        assert adapter._benchmark_data_size(benchmark) * 1024**2 == 2
+
         external = tmp_path / "external.tbl.gz"
         external.write_bytes(b"c")
         benchmark.tables = {"lineitem": external}
@@ -1386,14 +1454,20 @@ class TestDataSourceResolver:
         resolver = DataSourceResolver(platform_name="snowflake")
         assert resolver._manifest_source is resolver.providers[2]
 
-    def test_athena_external_replaces_non_parquet_benchmark_tables_with_manifest_selection(self, tmp_path):
+    @pytest.mark.parametrize("selected", [False, True], ids=["plain_mapping", "selected_inventory"])
+    def test_athena_external_overrides_only_unselected_benchmark_tables(self, tmp_path, selected):
 
         benchmark = MagicMock()
         tbl_file = tmp_path / "lineitem.tbl"
         parquet_file = tmp_path / "lineitem.parquet"
         tbl_file.write_text("1|x|\n")
         parquet_file.write_bytes(b"PAR1")
-        benchmark.tables = {"lineitem": tbl_file}
+        tbl_entries = [{"path": "lineitem.tbl", "size_bytes": 5, "row_count": 1, "metadata": {"csv_has_header": False}}]
+        benchmark.tables = (
+            ManifestPaths({"lineitem": TableInventory("tbl", tbl_entries, [tbl_file])})
+            if selected
+            else {"lineitem": tbl_file}
+        )
 
         manifest_data = {
             "version": 2,
@@ -1403,7 +1477,7 @@ class TestDataSourceResolver:
             "tables": {
                 "lineitem": {
                     "formats": {
-                        "tbl": [{"path": "lineitem.tbl", "size_bytes": 5, "row_count": 1}],
+                        "tbl": tbl_entries,
                         "parquet": [{"path": "lineitem.parquet", "size_bytes": 4, "row_count": 1}],
                     }
                 }
@@ -1416,8 +1490,13 @@ class TestDataSourceResolver:
 
         assert ds is not None
         assert ds.source_type == "benchmark_tables"
-        assert ds.tables == {"lineitem": [parquet_file]}
-        assert ds.table_formats.get("lineitem") == "parquet"
+        if selected:
+            assert ds.tables == {"lineitem": [tbl_file]}
+            assert ds.table_formats == {"lineitem": "tbl"}
+            assert ds.table_metadata == {"lineitem": {"csv_has_header": False}}
+        else:
+            assert ds.tables == {"lineitem": [parquet_file]}
+            assert ds.table_formats == {"lineitem": "parquet"}
 
     def test_redshift_native_replaces_directory_benchmark_tables_with_manifest_selection(self, tmp_path):
 

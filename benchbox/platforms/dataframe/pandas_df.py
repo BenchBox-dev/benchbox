@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import csv
 import logging
 import os
 from datetime import timedelta
@@ -141,6 +142,8 @@ def _use_system_arrow_memory_pool() -> None:
 
 
 class PandasDataFrameAdapter(PandasFamilyAdapter[PandasDF]):
+    direct_csv_options = frozenset({"csv_null_marker", "csv_quote", "csv_encoding"})
+
     def __init__(
         self,
         working_dir: str | Path | None = None,
@@ -232,8 +235,13 @@ class PandasDataFrameAdapter(PandasFamilyAdapter[PandasDF]):
         names: list[str] | None = None,
         null_marker: str | None = None,
         column_types: list[str] | None = None,
+        quote: str = '"',
+        encoding: str = "utf-8",
     ) -> PandasDF:
         read_kwargs: dict[str, Any] = {
+            "encoding": encoding,
+            "quoting": csv.QUOTE_MINIMAL if quote else csv.QUOTE_NONE,
+            "quotechar": quote or None,
             "sep": delimiter,
             "header": header,
             "on_bad_lines": "skip",

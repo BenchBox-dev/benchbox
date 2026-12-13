@@ -456,7 +456,7 @@ class TestDataLoaderFileDiscovery:
         (tmp_path / "custom.csv").write_text("a,b\n1,2\n")
         (tmp_path / "loaded.parquet").touch()
 
-        files = loader._discover_files(tmp_path)
+        files = loader._discover_files(tmp_path).paths
 
         assert "region" in files
         assert "custom" in files
@@ -468,7 +468,7 @@ class TestDataLoaderFileDiscovery:
         (tmp_path / "readme.txt").write_text("not data")
         (tmp_path / "manifest.json").write_text("{}")
 
-        files = loader._discover_files(tmp_path)
+        files = loader._discover_files(tmp_path).paths
         assert len(files) == 0
 
     def test_discover_parquet_directory(self, tmp_path):
@@ -479,7 +479,7 @@ class TestDataLoaderFileDiscovery:
         (pq_dir / "lineitem.parquet").touch()
         (pq_dir / "orders.parquet").touch()
 
-        files = loader._discover_files(tmp_path)
+        files = loader._discover_files(tmp_path).paths
         assert "lineitem" in files
         assert "orders" in files
 

@@ -164,27 +164,11 @@ def test_pandas_loads_exact_rows_without_header_as_data(tmp_path: Path, parts: i
 def test_dataframe_parquet_conversion_reads_exact_rows(tmp_path: Path, parts: int) -> None:
     from benchbox.core.dataframe.data_loader import DataFrameDataLoader
 
-    paths = write_native_parts(tmp_path, parts)
-    hints = DataFrameDataLoader._read_manifest_dialect_hints(tmp_path, ["items"])
-    from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY
-
-    loader = DataFrameDataLoader(platform="polars")
-    cache = tmp_path / "cache"
-    cache.mkdir()
-    converted, entries = loader._convert_table_files(
-        "items",
-        paths,
-        ["id", "name"],
-        None,
-        None,
-        "|",
-        cache,
-        null_marker="",
-        has_header=True,
-        file_headers=hints["items"].get(FILE_HEADERS_KEY),
-    )
-
-    assert sum(entry["row_count"] for entry in entries) == TOTAL_ROWS
+    write_native_parts(tmp_path, parts)
+    loader = DataFrameDataLoader(platform="polars", cache_dir=tmp_path / "cache")
+    result = loader.prepare_benchmark_data(_benchmark(tmp_path), 1.0, tmp_path)["items"]
+    converted = result if isinstance(result, list) else [result]
+    assert sum(pq.read_metadata(path).num_rows for path in converted) == TOTAL_ROWS
     ids = sorted(value for path in converted for value in pq.read_table(path).column("id").to_pylist())
     assert [int(v) for v in ids] == list(range(1, TOTAL_ROWS + 1))
 

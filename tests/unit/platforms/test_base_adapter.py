@@ -3,6 +3,7 @@
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
 import inspect
+import json
 import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -1732,6 +1733,37 @@ class TestGetExistingTables:
 
 
 class TestCalculateDataSize:
+    @pytest.mark.parametrize("raw_available", [True, False])
+    @pytest.mark.parametrize("partitioned", [True, False])
+    def test_manifest_only_size_uses_requested_parquet(self, tmp_path, raw_available, partitioned):
+        from types import SimpleNamespace
+
+        adapter = MockPlatformAdapter()
+        adapter.requested_table_format = "parquet"
+        path = tmp_path / "items.parquet"
+        if partitioned:
+            path = tmp_path / "items"
+            partition = path / "day=1"
+            partition.mkdir(parents=True)
+            (partition / "part.parquet").write_bytes(b"PAR1")
+            (path / "backup.csv").write_bytes(b"ignored")
+        else:
+            path.write_bytes(b"PAR1")
+        formats = {"parquet": [{"path": path.name, "size_bytes": 4, "row_count": 1, "is_directory": partitioned}]}
+        if raw_available:
+            (tmp_path / "items.tbl").write_bytes(b"1|")
+            formats["tbl"] = [{"path": "items.tbl", "size_bytes": 2, "row_count": 1}]
+        manifest = {
+            "version": 2,
+            "benchmark": "tpch",
+            "scale_factor": 1.0,
+            "format_preference": ["tbl", "parquet"],
+            "tables": {"items": {"formats": formats}},
+        }
+        (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        benchmark = SimpleNamespace(output_dir=tmp_path, tables={})
+        assert adapter._benchmark_data_size(benchmark) * 1024**2 == 4
+
     def test_calculate_data_size_with_files(self, tmp_path):
         adapter = MockPlatformAdapter()
 
@@ -1740,7 +1772,77 @@ class TestCalculateDataSize:
 
         result = adapter._calculate_data_size(tmp_path)
 
-        assert result >= 0
+        assert result * 1024**2 == test_file.stat().st_size
+
+    def test_calculate_data_size_without_manifest_counts_delimited_shards(self, tmp_path):
+        adapter = MockPlatformAdapter()
+        sizes = {
+            "orders.tbl.1": 5,
+            "orders.tbl.2.gz": 7,
+            "store_sales_1_2.dat.zst": 11,
+            "store_sales_2_2.dat.zst": 13,
+            "date_dim.dat": 17,
+            "nested/customer.csv": 19,
+        }
+        ignored = {
+            "orders.tbl.1.gz": 101,
+            "orders.tbl": 101,
+            "store_sales.dat.gz": 101,
+            "orders.tbl.2.tmp": 101,
+            "orders.tbl.2.gz.checksum": 101,
+            "orders.tbl.u1": 101,
+            "store_sales.parquet": 101,
+            ".cache/orders.tbl.1": 101,
+            "_cache/orders.tbl.1": 101,
+        }
+        for name, size in (sizes | ignored).items():
+            path = tmp_path / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"x" * size)
+        (tmp_path / "orders_alias.tbl.1").hardlink_to(tmp_path / "orders.tbl.1")
+
+        assert adapter._calculate_data_size(tmp_path) * 1024**2 == sum(sizes.values())
+
+    def test_calculate_data_size_uses_manifest_delimited_inventory(self, tmp_path):
+        from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
+
+        adapter = MockPlatformAdapter()
+        for name, size in {
+            "orders.tbl.1.gz": 5,
+            "orders.tbl.2.gz": 7,
+            "orders.tbl.3.gz": 101,
+            "orders.tbl": 101,
+            "orders.parquet": 101,
+            "customer.csv": 11,
+            "stale.csv": 101,
+        }.items():
+            (tmp_path / name).write_bytes(b"x" * size)
+        manifest = {
+            "format_preference": ["parquet", "tbl", "csv"],
+            "tables": {
+                "orders": {
+                    "formats": {
+                        "parquet": [{"path": "orders.parquet"}],
+                        "tbl": [{"path": "orders.tbl.1.gz", "size_bytes": 5}, {"path": "orders.tbl.2.gz"}],
+                    },
+                },
+                "customer": [{"path": "customer.csv"}],
+                "part": {"formats": {"parquet": [{"path": "part.parquet"}]}},
+            },
+        }
+        (tmp_path / MANIFEST_FILENAME).write_text(json.dumps(manifest))
+
+        assert adapter._calculate_data_size(tmp_path, tables={}) * 1024**2 == 23
+
+        (tmp_path / "orders.tbl.1.gz").write_bytes(b"x" * 6)
+        assert adapter._calculate_data_size(tmp_path) == 0.0
+
+        (tmp_path / "orders.tbl.1.gz").write_bytes(b"x" * 5)
+        (tmp_path / "orders.tbl.2.gz").unlink()
+        assert adapter._calculate_data_size(tmp_path) == 0.0
+
+    def test_calculate_data_size_cloud_path(self):
+        assert MockPlatformAdapter()._calculate_data_size("s3://bucket/benchmark") == 0.0
 
     def test_calculate_data_size_nonexistent_path(self):
         adapter = MockPlatformAdapter()

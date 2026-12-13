@@ -794,50 +794,6 @@ class TestClickHouseNativeHandlerBulk:
         connection.execute.side_effect = [[[before]], None, [[after]]]
         return connection
 
-    def test_bulk_load_same_dir_uses_glob_sql(self, tmp_path):
-        shards = [tmp_path / f"lineitem.tbl.{i}" for i in range(1, 5)]
-        for s in shards:
-            s.touch()
-
-        handler = self._make_handler()
-        connection = self._make_bulk_connection(before=0, after=4000)
-
-        result = handler.load_table_bulk("lineitem", shards, connection, Mock(), Mock())
-
-        assert result == 4000
-        assert connection.execute.call_count == 3
-        insert_sql = connection.execute.call_args_list[1][0][0]
-        assert "INSERT INTO lineitem" in insert_sql
-        assert "lineitem.tbl.*" in insert_sql
-        assert "file(" in insert_sql
-        assert "format_csv_delimiter" in insert_sql
-
-    def test_bulk_load_different_dirs_falls_back(self, tmp_path):
-        dir_a = tmp_path / "a"
-        dir_b = tmp_path / "b"
-        dir_a.mkdir()
-        dir_b.mkdir()
-        shards = [dir_a / "orders.tbl.1", dir_b / "orders.tbl.2"]
-        for s in shards:
-            s.touch()
-
-        handler = self._make_handler()
-
-        connection = Mock()
-        connection.execute.side_effect = [
-            [[0]],
-            None,
-            [[500]],
-            [[500]],
-            None,
-            [[1000]],
-        ]
-
-        result = handler.load_table_bulk("orders", shards, connection, Mock(), Mock())
-
-        assert connection.execute.call_count == 6
-        assert result == 1000
-
     def test_bulk_load_single_shard_delegates_to_load_table(self, tmp_path):
         shard = tmp_path / "region.tbl"
         shard.touch()
@@ -851,7 +807,7 @@ class TestClickHouseNativeHandlerBulk:
 
     def test_load_table_parquet_zst_uses_parquet_sql(self, tmp_path):
         parquet_file = tmp_path / "lineitem.parquet.zst"
-        parquet_file.touch()
+        parquet_file.write_bytes(b"nonempty")
 
         handler = self._make_handler()
         connection = self._make_bulk_connection(before=0, after=6000)
@@ -864,21 +820,21 @@ class TestClickHouseNativeHandlerBulk:
         assert "'Parquet'" in insert_sql
         assert "format_csv_delimiter" not in insert_sql
 
-    def test_bulk_load_parquet_shards_use_parquet_sql(self, tmp_path):
-        shards = [tmp_path / f"lineitem.parquet.{i}.zst" for i in range(1, 3)]
-        for shard in shards:
-            shard.touch()
+    @pytest.mark.parametrize("extension", ["parquet", "parquet.zst"])
+    def test_local_bulk_rejects_zero_byte_parquet_before_inserting_any_shard(self, tmp_path, extension):
+        from benchbox.platforms.base.data_loading import DataLoadingError
 
+        first = tmp_path / f"lineitem.1.{extension}"
+        first.write_bytes(b"nonempty")
+        corrupt = tmp_path / f"lineitem.2.{extension}"
+        corrupt.touch()
         handler = self._make_handler()
-        connection = self._make_bulk_connection(before=0, after=6000)
+        connection = Mock()
 
-        result = handler.load_table_bulk("lineitem", shards, connection, Mock(), Mock())
+        with pytest.raises(DataLoadingError, match=r"zero-byte binary shard: .*lineitem\.2\.parquet"):
+            handler.load_table_bulk("lineitem", [first, corrupt], connection, Mock(), Mock())
 
-        assert result == 6000
-        insert_sql = connection.execute.call_args_list[1][0][0]
-        assert "lineitem.parquet.*" in insert_sql
-        assert "'Parquet'" in insert_sql
-        assert "format_csv_delimiter" not in insert_sql
+        connection.execute.assert_not_called()
 
     def test_bulk_load_dry_run_returns_placeholder(self, tmp_path):
         shards = [tmp_path / f"customer.tbl.{i}" for i in range(1, 5)]
@@ -892,7 +848,10 @@ class TestClickHouseNativeHandlerBulk:
 
         assert result == 4000
         assert not connection.execute.called
-        handler.adapter.capture_sql.assert_called_once()
+        assert [call.args[0] for call in handler.adapter.capture_sql.call_args_list] == [
+            f"INSERT INTO customer SELECT * FROM file('{escaped}', 'CSV') SETTINGS format_csv_delimiter='|'"
+            for escaped in (str(shard).replace("\\", "\\\\") for shard in shards)
+        ]
 
     def test_server_mode_streams_host_files_over_the_client_insert(self, tmp_path):
         shard = tmp_path / "region.tbl"
