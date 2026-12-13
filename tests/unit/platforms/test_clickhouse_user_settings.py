@@ -323,7 +323,34 @@ def test_null_join_rejection_stops_setup(mode):
     ledger = adapter._applied_tuning_ledger
     assert [(s.statement, s.status) for s in ledger.statements if s.error] == [("SET join_use_nulls", "failed")]
     assert ledger.snapshot() == (0, 1, 0)
+    assert ledger.overall_status(tuning_enabled=True, has_config=True) == "failed"
+
+
+def test_optional_setup_failure_does_not_fail_tuning():
+    adapter = _adapter("server", None, tuning_enabled=False)
+    raw = Mock()
+
+    def execute(sql):
+        if sql.startswith("SET allow_experimental_correlated_subqueries"):
+            raise RuntimeError("unsupported")
+        return []
+
+    raw.execute.side_effect = execute
+    adapter.configure_for_benchmark(adapter._session_recording_connection(raw), "tpch")
+    ledger = adapter._applied_tuning_ledger
+    assert ledger.snapshot() == (0, 1, 0)
     assert ledger.overall_status(tuning_enabled=True, has_config=True) == "noop"
+
+
+@pytest.mark.parametrize(
+    "sql", ["SET join_default_strictness = 'ANY'; SELECT 1", "SELECT 1 SETTINGS join_default_strictness = 'ANY'"]
+)
+def test_workload_cannot_change_default_join_cardinality(sql):
+    adapter = _adapter("server", None, tuning_enabled=False)
+    raw = Mock()
+    result = _run_result(adapter, raw, sql)
+    assert result["status"] == "FAILED" and "join_default_strictness" in result["error"]
+    raw.execute.assert_not_called()
 
 
 def test_multipart_settings_inherit_base_and_prefer_specific_values():
@@ -340,6 +367,7 @@ def test_multipart_settings_inherit_base_and_prefer_specific_values():
     [
         "SELECT 1 SETTINGS join_use_nulls = 0",
         "SELECT 1 SETTINGS join_use_nulls = FALSE",
+        "SELECT 1 SETTINGS join_use_nulls = +0",
         "SELECT 1 SETTINGS profile = 'default'",
         "SET profile = 'default'; SELECT 1",
         r"SELECT 1 SETTINGS `join\x5fuse_nulls` = 0",
@@ -360,7 +388,7 @@ def test_conflicting_join_semantics_rejected_before_execution(sql):
     raw.execute.assert_not_called()
 
 
-@pytest.mark.parametrize("enabled", ["1", "01", "TRUE"])
+@pytest.mark.parametrize("enabled", ["1", "01", "TRUE", "+1"])
 def test_explicit_null_joins_and_signed_ratio_reach_execution(enabled):
     ratio = "max_bytes_ratio_before_external_group_by"
     adapter = _adapter("server", _config(clickhouse_query_settings={"datavault": {"7": {ratio: -0.0}}}))

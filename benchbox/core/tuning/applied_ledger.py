@@ -575,7 +575,7 @@ class RecordingConnection(_RecordingProxy):
     def execute(self, statement: Any, *args: Any, **kwargs: Any) -> Any:
         return self._run(self._conn.execute, statement, args, kwargs)
 
-    def execute_setting(self, statement: str, name: str) -> None:
+    def execute_setting(self, statement: str, name: str, *, required: bool) -> None:
         try:
             self._conn.execute(statement)
         except Exception as exc:
@@ -583,7 +583,7 @@ class RecordingConnection(_RecordingProxy):
                 f"SET {name}",
                 self._phase,
                 status=STATEMENT_FAILED,
-                mechanism=HARNESS_DEFAULT if self._harness else self._mechanism,
+                mechanism=HARNESS_DEFAULT if self._harness and not required else self._mechanism,
                 error=type(exc).__name__,
             )
             raise

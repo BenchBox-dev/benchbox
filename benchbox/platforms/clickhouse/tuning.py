@@ -130,14 +130,14 @@ class ClickHouseTuningMixin:
         critical_failures = []
         harness = harness_connection(connection)
         for setting, value in settings.items():
-            success = self._apply_setting_with_validation(harness, setting, value)
+            required = setting == "join_use_nulls" or (
+                setting in {"max_memory_usage", "max_execution_time", "max_threads"}
+                and self.platform_config.get(setting) is not None
+            )
+            success = self._apply_setting_with_validation(harness, setting, value, required=required)
             if not success and setting == "join_use_nulls":
                 raise ConfigurationError("ClickHouse requires join_use_nulls = 1 for outer join correctness")
-            if (
-                not success
-                and setting in {"max_memory_usage", "max_execution_time", "max_threads"}
-                and self.platform_config.get(setting) is not None
-            ):
+            if not success and required:
                 raise ConfigurationError(f"ClickHouse rejected requested platform option '{setting}'")
             if not success and setting in [
                 "use_query_cache",
@@ -248,7 +248,9 @@ class ClickHouseTuningMixin:
         else:
             return int(memory_str)
 
-    def _apply_setting_with_validation(self, connection: Any, setting: str, value: Any) -> bool:
+    def _apply_setting_with_validation(
+        self, connection: Any, setting: str, value: Any, *, required: bool = True
+    ) -> bool:
         local_incompatible_settings = {"enable_multiple_joins_emulation"}
 
         if self.deployment_mode == "local" and setting in local_incompatible_settings:
@@ -258,7 +260,7 @@ class ClickHouseTuningMixin:
         try:
             statement = f"SET {setting} = {self._format_setting_value(value)}"
             if isinstance(connection, RecordingConnection):
-                connection.execute_setting(statement, setting)
+                connection.execute_setting(statement, setting, required=required)
             else:
                 connection.execute(statement)
             self.logger.debug(f"Set {setting}")

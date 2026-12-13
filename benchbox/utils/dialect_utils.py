@@ -1141,6 +1141,18 @@ def is_create_table(ddl: str) -> bool:
     return body.lstrip().upper().startswith("CREATE TABLE")
 
 
+def _clickhouse_null_join_enabled(value: Any) -> bool:
+    from benchbox._vendor.sqlglot import exp
+
+    while isinstance(value, exp.Pos):
+        value = value.this
+    if isinstance(value, exp.Boolean):
+        return value.this is True
+    if not isinstance(value, exp.Literal):
+        return False
+    return value.to_py() == 1 if value.is_number else value.name.lower() in {"1", "true"}
+
+
 def clickhouse_attached_settings(statement: str) -> dict[str, str | int | float] | None:
     from benchbox._vendor import sqlglot
     from benchbox._vendor.sqlglot import exp
@@ -1156,15 +1168,10 @@ def clickhouse_attached_settings(statement: str) -> dict[str, str | int | float]
                 raise ValueError("Escaped ClickHouse setting names cannot be checked for join_use_nulls")
             if name.lower() == "profile":
                 raise ValueError("ClickHouse settings profiles cannot guarantee join_use_nulls = 1")
-            if name.lower() == "join_use_nulls":
-                value = item.expression
-                if isinstance(value, exp.Boolean) and value.this is True:
-                    continue
-                if isinstance(value, exp.Literal):
-                    if value.is_number and value.to_py() == 1:
-                        continue
-                    if value.is_string and value.name.lower() in {"1", "true"}:
-                        continue
+            if name.lower() == "join_default_strictness":
+                if not isinstance(item.expression, exp.Literal) or item.expression.name.upper() != "ALL":
+                    raise ValueError("ClickHouse workload SQL must preserve join_default_strictness = 'ALL'")
+            if name.lower() == "join_use_nulls" and not _clickhouse_null_join_enabled(item.expression):
                 raise ValueError("ClickHouse workload SQL must preserve join_use_nulls = 1")
     if not isinstance(node, exp.Query):
         return None
