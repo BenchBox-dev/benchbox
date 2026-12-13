@@ -459,6 +459,7 @@ class ExpressionFamilyContext(DataFrameContextImpl[DF], Generic[DF, Expr]):
 
 
 class ExpressionFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, ABC, Generic[DF, LazyDF, Expr]):
+    direct_csv_options: frozenset[str] = frozenset()
     timing_method = TIMING_METHOD_QUERY_ONLY
 
     def __init__(
@@ -716,7 +717,7 @@ class ExpressionFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, 
                 temporal_columns=temporal_columns,
                 file_headers=table_file_headers(data_source, table_name),
                 file_dialects=(
-                    data_source.csv_dialects(table_name, benchmark)
+                    data_source.csv_dialects(table_name, benchmark, self.direct_csv_options)
                     if isinstance(data_source, DirectFileSources)
                     else None
                 ),
@@ -911,8 +912,8 @@ class ExpressionFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, 
             read_kwargs["temporal_columns"] = temporal_columns
 
         dfs = [
-            self.read_csv(path, delimiter=separator, has_header=header, null_marker=null, **read_kwargs)
-            for path, separator, header, null in csv_file_options(
+            self.read_csv(path, delimiter=separator, has_header=header, null_marker=null, **read_kwargs, **options)
+            for path, separator, header, null, options in csv_file_options(
                 file_paths, delimiter, has_header, null_marker, file_headers, file_dialects
             )
         ]

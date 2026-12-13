@@ -1734,13 +1734,22 @@ class TestGetExistingTables:
 
 class TestCalculateDataSize:
     @pytest.mark.parametrize("raw_available", [True, False])
-    def test_manifest_only_size_uses_requested_parquet(self, tmp_path, raw_available):
+    @pytest.mark.parametrize("partitioned", [True, False])
+    def test_manifest_only_size_uses_requested_parquet(self, tmp_path, raw_available, partitioned):
         from types import SimpleNamespace
 
         adapter = MockPlatformAdapter()
         adapter.requested_table_format = "parquet"
-        (tmp_path / "items.parquet").write_bytes(b"PAR1")
-        formats = {"parquet": [{"path": "items.parquet", "size_bytes": 4, "row_count": 1}]}
+        path = tmp_path / "items.parquet"
+        if partitioned:
+            path = tmp_path / "items"
+            partition = path / "day=1"
+            partition.mkdir(parents=True)
+            (partition / "part.parquet").write_bytes(b"PAR1")
+            (path / "backup.csv").write_bytes(b"ignored")
+        else:
+            path.write_bytes(b"PAR1")
+        formats = {"parquet": [{"path": path.name, "size_bytes": 4, "row_count": 1, "is_directory": partitioned}]}
         if raw_available:
             (tmp_path / "items.tbl").write_bytes(b"1|")
             formats["tbl"] = [{"path": "items.tbl", "size_bytes": 2, "row_count": 1}]

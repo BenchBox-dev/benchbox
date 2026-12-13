@@ -109,6 +109,32 @@ class TestDeltaTableDirDispatch:
         assert loader._load_sharded_table("events", [table_dir]) == 3
         assert seen == [table_dir / "part-0.tbl"]
 
+    @pytest.mark.parametrize("overlap", ["subdirectory", "explicit", "symlink", "hardlink"])
+    def test_partitioned_parquet_rejects_overlapping_shards(self, tmp_path, overlap):
+        root = tmp_path / "events"
+        partition = root / "day=1"
+        partition.mkdir(parents=True)
+        part = partition / "part.parquet"
+        part.write_bytes(b"PAR1")
+        other = part
+        if overlap == "subdirectory":
+            other = partition
+        elif overlap == "symlink":
+            other = tmp_path / "alias.parquet"
+            other.symlink_to(part)
+        elif overlap == "hardlink":
+            other = tmp_path / "alias.parquet"
+            other.hardlink_to(part)
+
+        seen: list[Path] = []
+        loader = self._loader(tmp_path, seen)
+        paths = [root, other]
+        source = DataSource("benchmark_tables", {"events": paths}, {"events": "parquet"})
+        with pytest.raises(DataLoadingError, match=r"Table 'events': duplicate source file"):
+            loader._load_sharded_table("events", paths, source)
+
+        assert seen == []
+
 
 class _ServerConnection:
     def __init__(self) -> None:
@@ -152,7 +178,8 @@ def test_clickhouse_local_skips_empty_plain_text_shard(tmp_path: Path) -> None:
 
     assert handler.load_table_bulk("events", [empty, populated], connection, object(), logging.getLogger()) == 1
     insert_sql = connection.execute.call_args_list[1].args[0]
-    assert str(populated) in insert_sql
+    assert populated.name in insert_sql
+    assert empty.name not in insert_sql
 
 
 def test_clickhouse_delimited_loader_skips_empty_first_shard(tmp_path: Path) -> None:

@@ -2015,6 +2015,36 @@ def _verify_loaded_row_count(
         )
 
 
+def parquet_directory_files(directory: Path) -> Iterator[Path]:
+    return (path for path in directory.rglob("*.parquet") if path.is_file())
+
+
+def _is_parquet_dataset(path: Path, table_format: str | None) -> bool:
+    return table_format == "parquet" or (table_format is None and path.suffix.lower() == ".parquet")
+
+
+def _directory_shard_files(directory: Path, table_format: str | None) -> Iterator[Path]:
+    if _is_parquet_dataset(directory, table_format):
+        yield from parquet_directory_files(directory)
+    else:
+        for pattern in ("*.tbl*", "*.csv*", "*.parquet*", "*.tsv*", "*.dat*"):
+            yield from (path for path in directory.glob(pattern) if path.is_file())
+
+
+def validate_unique_table_paths(table_name: str, paths: Sequence[Path]) -> None:
+    if len(paths) < 2:
+        return
+    seen: dict[tuple[int, int], Path] = {}
+    for path in paths:
+        stat = path.stat()
+        identity = (stat.st_dev, stat.st_ino)
+        if identity in seen:
+            raise DataLoadingError(
+                f"Table '{table_name}': duplicate source file {path} (also selected as {seen[identity]})"
+            )
+        seen[identity] = path
+
+
 class DataLoader:
     def __init__(
         self,
@@ -2096,7 +2126,7 @@ class DataLoader:
             file_path_or_paths = data_files[table_name]
             table_start = mono_time()
 
-            if isinstance(file_path_or_paths, list):
+            if isinstance(file_path_or_paths, (list, tuple)):
                 row_count = self._load_sharded_table(table_name, file_path_or_paths, data_source)
                 source_desc = f"{len(file_path_or_paths)} shard(s)"
             else:
@@ -2122,10 +2152,10 @@ class DataLoader:
             quiet_console.print(f"  ✅ Loaded {row_count:,} rows into {table_name} from {source}")
 
     def _load_sharded_table(
-        self, table_name: str, file_path_or_paths: list, data_source: DataSource | None = None
+        self, table_name: str, file_path_or_paths: Sequence[Path | str], data_source: DataSource | None = None
     ) -> int:
         if data_source is None:
-            data_source = DataSource(source_type="legacy_mapping", tables={table_name: file_path_or_paths})
+            data_source = DataSource(source_type="legacy_mapping", tables={table_name: list(file_path_or_paths)})
 
         shard_paths = []
         missing_shards = []
@@ -2137,18 +2167,13 @@ class DataLoader:
                 if is_table_format_dir(pp):
                     shard_paths.append(pp)
                     continue
-                if data_source.table_formats.get(table_name.lower()) == "parquet":
-                    dir_files = [path for path in pp.rglob("*.parquet") if path.is_file()]
-                else:
-                    dir_files = []
-                    for pattern in ("*.tbl*", "*.csv*", "*.parquet*", "*.tsv*", "*.dat*"):
-                        dir_files.extend(pp.glob(pattern))
+                dir_files = sorted(_directory_shard_files(pp, data_source.table_formats.get(table_name.lower())))
                 if not dir_files:
                     raise DataLoadingError(
                         f"Table '{table_name}': shard path is a directory with no data files: {pp}. "
                         f"Use --force datagen to regenerate."
                     )
-                shard_paths.extend(sorted(dir_files))
+                shard_paths.extend(dir_files)
             else:
                 missing_shards.append(pp)
 
@@ -2159,6 +2184,7 @@ class DataLoader:
                 f"({len(shard_paths)} valid files). Use --force datagen to regenerate."
             )
 
+        validate_unique_table_paths(table_name, shard_paths)
         total = 0
         for group in partition_files_by_header(shard_paths, data_source.table_metadata.get(table_name.lower())):
             total += self._load_shard_group(table_name, group, data_source)
@@ -2192,6 +2218,8 @@ class DataLoader:
             data_source = DataSource(source_type="legacy_mapping", tables={table_name: file_path})
 
         if file_path.is_dir() and not is_table_format_dir(file_path):
+            if _is_parquet_dataset(file_path, data_source.table_formats.get(table_name.lower())):
+                return self._load_sharded_table(table_name, [file_path], data_source)
             raise DataLoadingError(
                 f"Table '{table_name}': expected file but found directory at {file_path}. "
                 f"This may indicate stale data from a previous conversion. "
@@ -2367,14 +2395,16 @@ def _selected_table_files(
     from benchbox.utils.cloud_storage import is_cloud_path
 
     for name, value in tables.items():
-        parquet = table_formats.get(name.lower()) == "parquet"
+        table_format = table_formats.get(name.lower())
         for entry in (value,) if isinstance(value, (Path, str)) else value:
             if is_cloud_path(str(entry)):
                 raise ValueError("Cannot measure a cloud table file locally")
             path = Path(entry)
             if path.is_dir():
-                pattern = "*.parquet" if parquet else "*"
-                yield from (file for file in path.rglob(pattern) if file.is_file())
+                if is_table_format_dir(path):
+                    yield from (file for file in path.rglob("*") if file.is_file())
+                else:
+                    yield from _directory_shard_files(path, table_format)
             else:
                 yield path
 

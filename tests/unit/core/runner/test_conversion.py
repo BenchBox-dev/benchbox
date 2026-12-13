@@ -198,7 +198,8 @@ def test_checks_all_planned_source_entries_before_overwriting_parquet(tmp_path, 
     assert not (tmp_path / "first").exists()
 
 
-def test_runner_preserves_verified_parquet_when_raw_value_changes(tmp_path):
+@pytest.mark.parametrize("changed_value", ["9", "100"])
+def test_runner_preserves_verified_parquet_when_raw_value_changes(tmp_path, changed_value):
     from types import SimpleNamespace
 
     from benchbox.core.runner.runner import _run_format_conversion
@@ -211,13 +212,43 @@ def test_runner_preserves_verified_parquet_when_raw_value_changes(tmp_path):
     assert results
     outputs = [manifest_path, *(path for result in results.values() for path in result.output_files)]
     original = {path: path.read_bytes() for path in outputs}
-    (tmp_path / "last.tbl").write_text("100|\n2|\n")
+    (tmp_path / "last.tbl").write_text(f"{changed_value}|\n2|\n", encoding="utf-8")
 
     assert _run_format_conversion(benchmark, config) == {}
     config.options["table_format_compression"] = "gzip"
     with pytest.raises(RuntimeError, match="conversion to parquet failed"):
         _run_format_conversion(benchmark, config)
     assert {path: path.read_bytes() for path in outputs} == original
+
+
+def test_published_parquet_identity_ignores_raw_part_boundaries(tmp_path):
+    from benchbox.utils.native_datagen import NATIVE_ORGANIZATION_VERSION
+
+    identities = []
+    for count in (1, 2):
+        root = tmp_path / str(count)
+        root.mkdir()
+        manifest_path, schemas = _two_table_conversion(root)
+        manifest = load_manifest(manifest_path)
+        manifest.extra_fields["data_organization"] = {
+            "version": NATIVE_ORGANIZATION_VERSION,
+            "format": "parquet",
+            "tables": {},
+        }
+        if count == 2:
+            entries = []
+            for index in (1, 2):
+                path = root / f"last.tbl.{index}"
+                path.write_bytes(f"{index}|\n".encode())
+                entries.append(ConvertedFileEntry(path=path.name, size_bytes=path.stat().st_size, row_count=1))
+            manifest.tables["last"].formats["tbl"] = entries
+        write_manifest(manifest, manifest_path)
+        FormatConversionOrchestrator().convert_benchmark_tables(manifest_path, root, "parquet", schemas)
+        output = load_manifest(manifest_path)
+        options = output.tables["last"].formats["parquet"][0].conversion_options
+        assert len(options["physical_options"]["sources"]) == count
+        identities.append(output.extra_fields["parquet_data_generation_identity_hash"])
+    assert identities[0] == identities[1]
 
 
 def test_unknown_historical_delimiter_requires_reconversion(tmp_path):

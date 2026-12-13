@@ -839,7 +839,8 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         if benchmark_instance and hasattr(benchmark_instance, "tables") and benchmark_instance.tables:
             data_paths = self._normalize_table_paths(benchmark_instance.tables)
         elif data_dir and data_dir.exists():
-            inventory = loader._discover_files(data_dir)
+            expected = loader._expected_benchmark_tables(benchmark_instance) if benchmark_instance is not None else None
+            inventory = loader._discover_files(data_dir, expected)
             logger.info(f"Discovered data in {data_dir}: {len(inventory.paths)} tables")
             if inventory.paths:
                 return dict(inventory.paths), inventory.entries

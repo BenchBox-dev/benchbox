@@ -25,16 +25,28 @@ if TYPE_CHECKING:
 class DirectFileSources:
     entries: dict[Path, tuple[str, dict[str, Any]]]
 
-    def csv_dialects(self, table_name: str, benchmark: Any) -> dict[Path, CsvDialect]:
+    def csv_dialects(self, table_name: str, benchmark: Any, supported: frozenset[str]) -> dict[Path, CsvDialect]:
         from benchbox.core.dataframe.data_loader import DataFrameDataLoader
 
-        return {
-            path: DataFrameDataLoader._resolve_source_dialect(
+        dialects: dict[Path, CsvDialect] = {}
+        for path, (format_type, entry) in self.entries.items():
+            if format_type == "parquet":
+                continue
+            dialect = DataFrameDataLoader._resolve_source_dialect(
                 benchmark, table_name, path, format_type, entry.get("metadata")
             )
-            for path, (format_type, entry) in self.entries.items()
-            if format_type != "parquet"
-        }
+            unsupported = (
+                ("csv_quote", dialect.quote not in (None, '"')),
+                ("csv_encoding", dialect.encoding.lower().replace("_", "-") not in ("utf-8", "utf8")),
+                ("csv_normalize_booleans", dialect.normalize_booleans),
+                ("csv_null_marker", bool(dialect.null_marker)),
+            )
+            if fields := ", ".join(name for name, active in unsupported if active and name not in supported):
+                raise ValueError(
+                    f"{path}: Direct DataFrame loading does not support {fields}; use Parquet preparation."
+                )
+            dialects[path] = dialect
+        return dialects
 
 
 @runtime_checkable
@@ -89,24 +101,32 @@ def resolve_dataframe_csv_dialect(
 
 
 def csv_column_names(names: list[str] | None, file_dialects: dict[Path, CsvDialect] | None) -> list[str] | None:
-    if names or not file_dialects or all(dialect.has_header for dialect in file_dialects.values()):
-        return names
-    header = next(((path, dialect) for path, dialect in file_dialects.items() if dialect.has_header), None)
-    if header is None:
+    if not file_dialects or all(dialect.has_header for dialect in file_dialects.values()):
         return names
 
     from benchbox.utils.compression import CompressionManager
 
-    path, dialect = header
-    manager = CompressionManager()
-    compressor = manager.get_compressor(manager.detect_compression(path) or "none")
-    with (
-        compressor.open_for_read(path, mode="rb") as stream,
-        io.TextIOWrapper(cast(BinaryIO, stream), encoding=dialect.encoding, newline="") as text,
-    ):
-        quote = '"' if dialect.quote is None else dialect.quote or None
-        reader = csv.reader(text, delimiter=dialect.delimiter, quotechar=quote)
-        return next((row for row in reader if row), names)
+    manager = None
+    for path, dialect in file_dialects.items():
+        if not dialect.has_header:
+            continue
+        if manager is None:
+            manager = CompressionManager()
+        compressor = manager.get_compressor(manager.detect_compression(path) or "none")
+        with (
+            compressor.open_for_read(path, mode="rb") as stream,
+            io.TextIOWrapper(cast(BinaryIO, stream), encoding=dialect.encoding, newline="") as text,
+        ):
+            quote = '"' if dialect.quote is None else dialect.quote or None
+            reader = csv.reader(text, delimiter=dialect.delimiter, quotechar=quote)
+            header = next((row for row in reader if row), None)
+        if header is None:
+            continue
+        if names is None:
+            names = header
+        elif header != names:
+            raise ValueError(f"{path}: Inconsistent CSV header in mixed-header shards: expected {names}, got {header}")
+    return names
 
 
 def csv_file_options(
@@ -116,12 +136,18 @@ def csv_file_options(
     null_marker: str | None,
     file_headers: Mapping[str, bool] | None,
     file_dialects: dict[Path, CsvDialect] | None,
-) -> Iterator[tuple[Path, str, bool, str | None]]:
+) -> Iterator[tuple[Path, str, bool, str | None, dict[str, Any]]]:
     for path in paths:
         if file_dialects and (dialect := file_dialects.get(path)):
-            yield path, dialect.delimiter, dialect.has_header, dialect.null_marker
+            options = {}
+            if dialect.quote not in (None, '"'):
+                options["quote"] = dialect.quote
+            if dialect.encoding.lower().replace("_", "-") not in ("utf-8", "utf8"):
+                options["encoding"] = dialect.encoding
+            yield path, dialect.delimiter, dialect.has_header, dialect.null_marker, options
         else:
-            yield path, delimiter, file_headers.get(path.name, has_header) if file_headers else has_header, null_marker
+            header = file_headers.get(path.name, has_header) if file_headers else has_header
+            yield path, delimiter, header, null_marker, {}
 
 
 def csv_null_options(null_marker: str | None) -> dict[str, Any]:

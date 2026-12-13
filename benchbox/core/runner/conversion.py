@@ -18,6 +18,7 @@ from benchbox.core.manifest import (
     write_manifest,
 )
 from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY, merge_entry_metadata
+from benchbox.core.qualification.receipt import sha256_file
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, DatagenBackendError
 from benchbox.utils.datagen_manifest import compute_entry_size
 from benchbox.utils.format_converters import (
@@ -63,6 +64,27 @@ def _parquet_physical_options(
         "file_headers": options.file_headers,
         "strict_schema": options.strict_schema,
     }
+
+
+def _validate_conversion_sources(paths: list[Path], entries: list[ConvertedFileEntry], *, parquet: bool) -> None:
+    source_paths(paths)
+    for path, entry in zip(paths, entries, strict=True):
+        if path.stat().st_size != entry.size_bytes:
+            raise ValueError(f"Manifest source size differs at {path}")
+        if parquet:
+            digest = sha256_file(path)
+            if entry.metadata.setdefault("sha256", digest) != digest:
+                raise ValueError(f"Manifest source content differs at {path}; regenerate the source data")
+
+
+def _published_layout(entry: ConvertedFileEntry) -> dict[str, Any]:
+    layout = {key: entry.metadata[key] for key in ("row_group_size", "compression")}
+    layout["writer"] = entry.metadata["parquet_writer"]
+    if options := entry.conversion_options.get("physical_options"):
+        layout["physical_options"] = {
+            key: value for key, value in options.items() if key not in {"sources", "file_headers"}
+        }
+    return layout
 
 
 def _chunk_order_key(entry: Any) -> list[str | int]:
@@ -154,10 +176,7 @@ class FormatConversionOrchestrator:
                 logger.info(f"[{idx}/{total_tables}] Skipping {table_name}: already available in {target_format}")
                 continue
 
-            source_paths(source_files)
-            for path, entry in zip(source_files, source_entries, strict=True):
-                if path.stat().st_size != entry.size_bytes:
-                    raise ValueError(f"Manifest source size differs at {path}")
+            _validate_conversion_sources(source_files, source_entries, parquet=target_key == "parquet")
             plans.append((table_name, source_files, schema, table_options, physical_options, f"{idx}/{total_tables}"))
 
         results = {}
@@ -537,16 +556,7 @@ class FormatConversionOrchestrator:
         table_layouts = None
         if layout:
             table_layouts = {
-                table: {
-                    "writer": entries[0].metadata["parquet_writer"],
-                    "row_group_size": entries[0].metadata["row_group_size"],
-                    "compression": entries[0].metadata["compression"],
-                    **(
-                        {"physical_options": physical_options}
-                        if (physical_options := entries[0].conversion_options.get("physical_options"))
-                        else {}
-                    ),
-                }
+                table: _published_layout(entries[0])
                 for table, formats in manifest.tables.items()
                 if (entries := formats.formats.get("parquet"))
             }

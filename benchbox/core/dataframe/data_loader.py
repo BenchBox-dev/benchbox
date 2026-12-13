@@ -840,24 +840,16 @@ class DataFrameDataLoader:
                 "routing through conversion pipeline to apply physical sort."
             )
 
+        dialects = self._resolve_file_dialects(benchmark, inventory, source_files)
+        protected_names = inventory.cache_inputs(self.cache.get_cache_path(benchmark_name, scale_factor, target_format))
+        schemas = self._conversion_schemas(benchmark, inventory, dialects)
         first_path = inventory.paths[next(iter(source_files))][0]
         source_hash = _compute_source_hash(data_dir or first_path.parent, source_files)
-        dialects = self._resolve_file_dialects(benchmark, inventory, source_files)
-        dialect_key = json.dumps(
-            [
-                (name, format_type, asdict(dialect) if dialect else None)
-                for name in sorted(source_files)
-                for format_type, dialect in dialects[name]
-            ],
-            sort_keys=True,
+        settings = effective_write_config.to_dict() if effective_write_config else None
+        cache_key = json.dumps(
+            [source_hash, schemas, dialects, sorted(protected_names), settings], default=asdict, sort_keys=True
         )
-        protected_names = inventory.cache_inputs(self.cache.get_cache_path(benchmark_name, scale_factor, target_format))
-        protected_key = json.dumps(sorted(protected_names))
-        source_hash = hashlib.md5(f"{source_hash}:{dialect_key}:{protected_key}".encode()).hexdigest()[:12]
-
-        if effective_write_config and not effective_write_config.is_default():
-            config_str = json.dumps(effective_write_config.to_dict(), sort_keys=True)
-            source_hash = hashlib.md5(f"{source_hash}:{config_str}".encode()).hexdigest()[:12]
+        source_hash = hashlib.md5(cache_key.encode()).hexdigest()[:12]
 
         if not self.force_regenerate and self.cache.has_cached_data(
             benchmark_name, scale_factor, target_format, source_hash
@@ -871,7 +863,7 @@ class DataFrameDataLoader:
                 return cached
 
         converted = self._convert_data(
-            benchmark=benchmark,
+            schemas=schemas,
             benchmark_name=benchmark_name,
             scale_factor=scale_factor,
             source_files=source_files,
@@ -894,6 +886,29 @@ class DataFrameDataLoader:
             self.applied_write_layout = effective_write_config
         converted.update(prepared)
         return converted
+
+    def _conversion_schemas(
+        self,
+        benchmark: Any,
+        inventory: _SourceInventory,
+        dialects: dict[str, list[tuple[str, CsvDialect | None]]],
+    ) -> dict[str, tuple[list[str] | None, dict[str, str] | None]]:
+        from benchbox.platforms.dataframe.shared_loading import csv_column_names
+
+        names = self._get_schema_info(benchmark)
+        types = self._get_pyarrow_types(benchmark)
+        schemas = {}
+        for name, readers in dialects.items():
+            columns = names.get(name)
+            if len(readers) > 1:
+                csv_files = {
+                    path: dialect
+                    for path, (_, dialect) in zip(inventory.paths[name], readers, strict=True)
+                    if dialect is not None
+                }
+                columns = csv_column_names(columns, csv_files)
+            schemas[name] = (columns, types.get(name))
+        return schemas
 
     def _layout_matches(
         self,
@@ -1049,7 +1064,7 @@ class DataFrameDataLoader:
 
     def _convert_data(
         self,
-        benchmark: Any,
+        schemas: dict[str, tuple[list[str] | None, dict[str, str] | None]],
         benchmark_name: str,
         scale_factor: float,
         source_files: dict[str, Path | list[Path]],
@@ -1076,17 +1091,13 @@ class DataFrameDataLoader:
         else:
             logger.info(f"Converting {len(source_files)} tables from CSV/TBL to Parquet")
 
-        schema_info = self._get_schema_info(benchmark)
-        pyarrow_types = self._get_pyarrow_types(benchmark)
-
         converted_files: dict[str, Path | list[Path]] = {}
         table_metadata: dict[str, dict[str, Any]] = {}
         reserved_names = protected_names.copy()
 
         for table_name, source_path in source_files.items():
             source_list = source_path if isinstance(source_path, list) else [source_path]
-            column_names = schema_info.get(table_name)
-            column_types = pyarrow_types.get(table_name)
+            column_names, column_types = schemas[table_name]
             table_write_config = self._get_table_write_config(write_config, table_name, column_names)
             converted_list, table_entries = self._convert_table_files(
                 table_name,

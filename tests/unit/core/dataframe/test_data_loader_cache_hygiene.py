@@ -144,6 +144,27 @@ def test_prepare_preserves_previous_cache_input(tmp_path: Path, sort: bool, coll
     assert loader.applied_write_layout == (config if sort else None)
 
 
+def test_unchanged_source_reparsed_for_new_types_and_column_order(tmp_path: Path) -> None:
+    from types import SimpleNamespace
+
+    pq = pytest.importorskip("pyarrow.parquet")
+    source = tmp_path / "items.tbl"
+    source.write_bytes(b"007|2|\n")
+    loader = DataFrameDataLoader(cache_dir=tmp_path / "cache")
+    schema = {"items": {"columns": {"code": "VARCHAR", "n": "INTEGER"}}}
+    benchmark = SimpleNamespace(name="codes", tables={"items": source}, get_schema=lambda: schema)
+
+    def read_items():
+        path = loader.prepare_benchmark_data(benchmark, 1.0)["items"]
+        return pq.read_table(path).to_pylist()
+
+    assert read_items() == [{"code": "007", "n": 2}]
+    schema["items"]["columns"]["code"] = "INTEGER"
+    assert read_items() == [{"code": 7, "n": 2}]
+    schema["items"]["columns"] = {"n": "INTEGER", "code": "INTEGER"}
+    assert read_items() == [{"n": 7, "code": 2}]
+
+
 def test_cache_hit_cannot_return_a_converted_path_as_a_second_table(tmp_path: Path) -> None:
     pq = pytest.importorskip("pyarrow.parquet")
     loader = DataFrameDataLoader(cache_dir=tmp_path / "cache")

@@ -235,6 +235,7 @@ class PandasFamilyContext(DataFrameContextImpl[DF], Generic[DF]):
 
 
 class PandasFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, ABC, Generic[DF]):
+    direct_csv_options = frozenset({"csv_null_marker"})
     timing_method = TIMING_METHOD_QUERY_ONLY
 
     def __init__(
@@ -554,7 +555,7 @@ class PandasFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, ABC,
                 column_types=column_types,
                 file_headers=table_file_headers(data_source, table_name),
                 file_dialects=(
-                    data_source.csv_dialects(table_name, benchmark)
+                    data_source.csv_dialects(table_name, benchmark, self.direct_csv_options)
                     if isinstance(data_source, DirectFileSources)
                     else None
                 ),
@@ -716,8 +717,9 @@ class PandasFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, ABC,
                 names=column_names,
                 null_marker=null,
                 column_types=column_types,
+                **options,
             )
-            for path, separator, header, null in csv_file_options(
+            for path, separator, header, null, options in csv_file_options(
                 file_paths, delimiter, has_header, null_marker, file_headers, file_dialects
             )
         ]

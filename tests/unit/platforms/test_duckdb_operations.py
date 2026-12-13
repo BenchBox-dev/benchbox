@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import duckdb
@@ -190,8 +191,10 @@ class TestBuildExternalScanExpressionParquet:
         conn.close()
 
     @pytest.mark.parametrize("parts", [1, 2])
-    def test_partitioned_parquet_load_preserves_partition_column(self, tmp_path, parts):
+    @pytest.mark.parametrize("scalar", [False, True])
+    def test_partitioned_parquet_load_preserves_partition_column(self, tmp_path, parts, scalar):
         from benchbox.platforms.base.data_loading import DataLoader, DataSource, DuckDBParquetHandler
+        from benchbox.utils.table_inventory import ManifestPaths, TableInventory
 
         directory = tmp_path / "events"
         with duckdb.connect(":memory:") as conn:
@@ -200,6 +203,7 @@ class TestBuildExternalScanExpressionParquet:
                 partition = directory / f"day={day}"
                 partition.mkdir(parents=True)
                 conn.execute(f"COPY (SELECT {day + 10} AS id) TO ? (FORMAT PARQUET)", [str(partition / "part.parquet")])
+            (directory / "readme.csv").write_text("ignored\n")
             expected = [(day, day + 10) for day in range(parts)]
             expr, *_ = _build_duckdb_external_scan_expression(
                 conn, [directory], delta_extension_loaded=False, vortex_extension_loaded=False
@@ -207,9 +211,63 @@ class TestBuildExternalScanExpressionParquet:
             assert conn.execute(f"SELECT day, id FROM {expr} ORDER BY day").fetchall() == expected
             adapter = DuckDBAdapter()
             loader = DataLoader(adapter, object(), conn, tmp_path, lambda *_: DuckDBParquetHandler(adapter))
-            source = DataSource("benchmark_tables", {"events": [directory]}, {"events": "parquet"})
+            source = DataSource(
+                "benchmark_tables", {"events": directory if scalar else [directory]}, {"events": "parquet"}
+            )
             assert loader._load_file_based_data(source) == {"events": parts}
             assert conn.execute("SELECT * FROM events ORDER BY day").fetchall() == expected
+
+            tables = ManifestPaths({"events": TableInventory("parquet", [], [directory])})
+            if not scalar:
+                tables["events"] = [directory]
+            benchmark = SimpleNamespace(output_dir=tmp_path, tables=tables)
+            parquet_bytes = sum(path.stat().st_size for path in directory.rglob("*.parquet"))
+            assert adapter._benchmark_data_size(benchmark) * 1024**2 == parquet_bytes
+
+    @pytest.mark.parametrize("alias_kind", ["explicit", "symlink", "hardlink"])
+    def test_external_view_rejects_overlapping_parquet_inputs(self, tmp_path, alias_kind):
+        from benchbox.platforms.base.data_loading import DataLoadingError
+
+        directory = tmp_path / "events"
+        directory.mkdir()
+        part = directory / "part.parquet"
+        part.touch()
+        extra = part
+        if alias_kind == "symlink":
+            extra = tmp_path / "alias.parquet"
+            extra.symlink_to(part)
+        elif alias_kind == "hardlink":
+            extra = tmp_path / "alias.parquet"
+            extra.hardlink_to(part)
+        benchmark = SimpleNamespace(output_dir=tmp_path, tables={"events": [directory, extra]})
+        adapter = DuckDBAdapter()
+        adapter.table_mode = "external"
+
+        with duckdb.connect(":memory:") as conn:
+            with pytest.raises(DataLoadingError, match=r"Table 'events': duplicate source file"):
+                adapter.create_external_tables(benchmark, conn, tmp_path)
+            assert not conn.execute(
+                "SELECT table_name FROM information_schema.views WHERE table_name = 'events'"
+            ).fetchall()
+
+    def test_external_view_size_counts_only_scanned_parquet(self, tmp_path):
+        directory = tmp_path / "events"
+        partition = directory / "day=1"
+        partition.mkdir(parents=True)
+        part = partition / "part.parquet"
+        extra = tmp_path / "extra.csv"
+        extra.write_text("col\n0\n")
+        (directory / "backup.csv").write_text("col\n0\n")
+        benchmark = SimpleNamespace(output_dir=tmp_path, tables={"events": [directory, extra]})
+        adapter = DuckDBAdapter()
+        adapter.table_mode = "external"
+
+        with duckdb.connect(":memory:") as conn:
+            conn.execute("COPY (SELECT 10 AS id) TO ? (FORMAT PARQUET)", [str(part)])
+            stats, _, _ = adapter.create_external_tables(benchmark, conn, tmp_path)
+            assert stats == {"events": 1}
+            assert conn.execute("SELECT day, id FROM events").fetchall() == [(1, 10)]
+        assert adapter._benchmark_data_size(benchmark) * 1024**2 == part.stat().st_size
 
     def test_parquet_directory_scan(self, tmp_path):
 

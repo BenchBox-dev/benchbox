@@ -587,6 +587,126 @@ def test_directory_only_load_preserves_distinct_rows(tmp_path, manifest_source, 
         assert values == [3]
 
 
+@pytest.mark.parametrize("declare_schema", [False, True])
+@pytest.mark.parametrize("prefer_parquet", [False, True])
+def test_directory_load_rejects_reordered_mixed_shard_header(tmp_path, declare_schema, prefer_parquet):
+    pytest.importorskip("polars")
+    from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
+
+    entries = []
+    for index, (text, has_header) in enumerate(
+        [("id,label\n1,first\n", True), ("2,second\n", False), ("label,id\nthird,3\n", True)], start=1
+    ):
+        path = tmp_path / f"items.csv.{index}"
+        path.write_text(text, encoding="utf-8")
+        entries.append({"path": path.name, "metadata": {"csv_has_header": has_header}})
+    manifest = {"tables": {"items": {"formats": {"csv": entries}}}}
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    benchmark = _make_benchmark({})
+    if declare_schema:
+        benchmark.get_schema = lambda: {"items": {"columns": {"id": "INTEGER", "label": "VARCHAR"}}}
+
+    adapter = PolarsDataFrameAdapter()
+    options = DataFrameRunOptions(prefer_parquet=prefer_parquet, cache_dir=tmp_path / "cache")
+    with pytest.raises(DataLoadingError) as exc:
+        adapter._load_data_phase(adapter.create_context(), _make_config(), benchmark, tmp_path, options)
+
+    message = str(exc.value) if prefer_parquet else exc.value.per_table_stats["items"].error_message
+    assert "items.csv.3" in message
+    assert "Inconsistent CSV header" in message
+
+
+@pytest.mark.parametrize(
+    ("key", "value", "platform"),
+    [
+        ("csv_encoding", "cp1252", "polars"),
+        ("csv_normalize_booleans", True, "pandas"),
+    ],
+)
+def test_direct_directory_load_rejects_unsupported_manifest_dialect(tmp_path, key, value, platform):
+    pytest.importorskip(platform)
+    if platform == "pandas":
+        from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
+
+        adapter = PandasDataFrameAdapter()
+    else:
+        from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
+
+        adapter = PolarsDataFrameAdapter()
+
+    path = tmp_path / "items.csv"
+    path.write_text("id,label\n1,first\n", encoding="utf-8")
+    entry = {"path": path.name, "metadata": {"csv_has_header": True, key: value}}
+    manifest = {"tables": {"items": {"formats": {"csv": [entry]}}}}
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    options = DataFrameRunOptions(prefer_parquet=False, cache_dir=tmp_path / "cache")
+    with pytest.raises(DataLoadingError) as exc:
+        adapter._load_data_phase(adapter.create_context(), _make_config(), _make_benchmark({}), tmp_path, options)
+
+    message = exc.value.per_table_stats["items"].error_message
+    assert path.name in message
+    assert f"does not support {key}" in message
+
+
+@pytest.mark.parametrize("platform", ["pandas", "polars"])
+def test_direct_load_reads_custom_quote_encoding_and_nulls(tmp_path, platform):
+    pytest.importorskip(platform)
+    if platform == "pandas":
+        from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
+
+        adapter = PandasDataFrameAdapter()
+        encoding = "cp1252"
+    else:
+        from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
+
+        adapter = PolarsDataFrameAdapter()
+        encoding = "utf-8"
+
+    path = tmp_path / "items.csv"
+    path.write_bytes("id,label\n1,'café,first'\n2,MISSING\n".encode(encoding))
+    metadata = {"csv_has_header": True, "csv_quote": "'", "csv_encoding": encoding, "csv_null_marker": "MISSING"}
+    manifest = {"tables": {"items": [{"path": path.name, "metadata": metadata}]}}
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    ctx = adapter.create_context()
+    options = DataFrameRunOptions(prefer_parquet=False, cache_dir=tmp_path / "cache")
+    adapter._load_data_phase(ctx, _make_config(), _make_benchmark({}), tmp_path, options)
+    frame = ctx.get_table("items")
+    if platform == "pandas":
+        assert frame.native["label"].iloc[0] == "café,first"
+        assert frame.native["label"].isna().tolist() == [False, True]
+    else:
+        assert frame.collect_column_as_list("label") == ["café,first", None]
+
+
+@pytest.mark.parametrize("prefer_parquet", [False, True])
+def test_directory_load_filters_damaged_unrelated_manifest_tables(tmp_path, prefer_parquet):
+    pytest.importorskip("pandas")
+    from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
+
+    (tmp_path / "items.csv").write_text("id,label\n1,first\n", encoding="utf-8")
+    (tmp_path / "truncated.csv").write_text("short", encoding="utf-8")
+    manifest = {
+        "tables": {
+            "items": [{"path": "items.csv", "metadata": {"csv_has_header": True}}],
+            "missing": [{"path": "absent.csv"}],
+            "truncated": [{"path": "truncated.csv", "size_bytes": 123}],
+            "unsupported": {"formats": {"arrow": [{"path": "source.arrow"}]}},
+        }
+    }
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    benchmark = _make_benchmark({})
+    benchmark.get_schema = lambda: {"items": {"columns": {"id": "INTEGER", "label": "VARCHAR"}}}
+
+    adapter = PandasDataFrameAdapter()
+    ctx = adapter.create_context()
+    options = DataFrameRunOptions(prefer_parquet=prefer_parquet, cache_dir=tmp_path / "cache")
+    counts, _ = adapter._load_data_phase(ctx, _make_config(), benchmark, tmp_path, options)
+
+    assert counts == {"items": 1}
+    assert list(ctx.get_table("items").native.itertuples(index=False, name=None)) == [(1, "first")]
+
+
 def test_direct_load_keeps_distinct_shards_across_table_case_aliases(tmp_path):
     first = tmp_path / "first.tbl"
     second = tmp_path / "second.tbl"
