@@ -246,6 +246,25 @@ def _run_legacy_reference_worker(bench: str, sf: float, data_dir: Path, pq_dir: 
     )
 
 
+def _check_tpc_rows(bench: str, sf: float, root: Path, manifest: dict[str, Any]) -> None:
+    from benchbox.utils.data_validation import BenchmarkDataValidator
+    from benchbox.utils.format_converters.base import _count_source_lines
+    from benchbox.utils.tpcds_row_counts import tpcds_spec_row_count
+
+    for name, expectation in BenchmarkDataValidator(bench, sf).table_expectations.items():
+        if bench == "tpcds":
+            expected = tpcds_spec_row_count(name, sf)
+        elif name == "lineitem":
+            expected = {0.01: 60_175, 0.1: 600_572, 1.0: 6_001_215, 10.0: 59_986_052}.get(sf)
+        else:
+            expected = expectation.expected_rows
+        if expected is None:
+            continue
+        rows = sum(_count_source_lines(root / entry["path"]) for entry in get_table_files(manifest, name))
+        if rows != expected:
+            raise ValueError(f"{bench}.{name} SF {sf}: expected {expected} rows, found {rows}")
+
+
 def _table_sizes(data_dir: Path, manifest: dict[str, Any], expected: set[str]) -> dict[Path, int]:
     if not expected or set(manifest["tables"]) != expected:
         raise ValueError("Generated tables differ from the requested benchmark")
@@ -288,6 +307,8 @@ def _run_worker(
         if bench == "tpcds" and backend_omits_dbgen_version(backend):
             expected.discard("dbgen_version")
         files = _table_sizes(data_dir, manifest, expected)
+        if bench in {"tpch", "tpcds"}:
+            _check_tpc_rows(bench, sf, data_dir, manifest)
         total_bytes = sum(files.values())
         if datagen_backend is not None and backend != datagen_backend:
             raise RuntimeError(f"Expected {datagen_backend} generation for {bench}, got {backend}")
@@ -454,7 +475,11 @@ def run_step(
     except BaseException as exc:
         if proc is not None:
             kill_process_group(proc)
-            proc.communicate()
+            proc.wait()
+            if proc.stdout:
+                proc.stdout.close()
+            if proc.stderr:
+                proc.stderr.close()
         if not isinstance(exc, subprocess.TimeoutExpired):
             raise
         return {"status": "capped_timeout", "timeout_s": timeout_s, "wall_s": round(elapsed_seconds(t0), 2)}

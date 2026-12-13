@@ -23,7 +23,20 @@ def _interrupt_spawn(root: Path, name: str) -> None:
     spawn = measure._spawn_worker
 
     def interrupted(cmd: list[str]) -> subprocess.Popen[str]:
-        child = spawn([sys.executable, "-c", "import time; time.sleep(10)"])
+        child = spawn(
+            [
+                sys.executable,
+                "-c",
+                "import os, signal, time\n"
+                "pid = os.fork()\n"
+                "if pid:\n"
+                "    signal.signal(signal.SIGTERM, lambda *_: os.waitpid(pid, 0))\n"
+                "    print(pid, flush=True)\n"
+                "time.sleep(10)",
+            ]
+        )
+        assert child.stdout is not None
+        (root / "descendant").write_text(child.stdout.readline(), encoding="ascii")
         (root / "pid").write_text(str(child.pid), encoding="ascii")
         os.kill(os.getpid(), sig)
         return child
@@ -43,11 +56,31 @@ def test_cancel_during_spawn_reaps_worker_group(tmp_path: Path, name: str) -> No
         group = int((tmp_path / "pid").read_text(encoding="ascii"))
         with pytest.raises(ProcessLookupError):
             os.killpg(group, 0)
+        with pytest.raises(ProcessLookupError):
+            os.kill(int((tmp_path / "descendant").read_text(encoding="ascii")), 0)
     finally:
         if controller.is_alive():
             controller.kill()
             controller.join()
         controller.close()
+
+
+def test_timeout_discards_partial_encoded_output(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    spawn = measure._spawn_worker
+
+    def partial_output(cmd: list[str]) -> subprocess.Popen[str]:
+        return spawn([sys.executable, "-c", "import os,time;os.write(1, bytes([226]));time.sleep(10)"])
+
+    monkeypatch.setattr(measure, "_spawn_worker", partial_output)
+    assert measure.run_step("generate", "tpch", 1, tmp_path, tmp_path, 1)["status"] == "capped_timeout"
+
+
+def test_short_table_with_matching_manifest_size_is_rejected(tmp_path: Path) -> None:
+    path = tmp_path / "customer.tbl"
+    path.write_bytes(b"1|\n")
+    manifest = {"tables": {"customer": [{"path": path.name, "size_bytes": 3, "row_count": 1}]}}
+    with pytest.raises(ValueError, match="customer.*expected 1500 rows, found 1"):
+        measure._check_tpc_rows("tpch", 0.01, tmp_path, manifest)
 
 
 @pytest.mark.parametrize("backend", ["benchbox-datagen", "legacy"])
@@ -69,9 +102,9 @@ def test_worker_checks_backend_specific_tpcds_tables(
     monkeypatch.setattr(TPCDSBenchmark, "generate_data", write_tables)
     if backend == "legacy":
         with pytest.raises(ValueError, match="Generated tables differ"):
-            measure._run_worker("generate", "tpcds", 1.0, tmp_path, tmp_path, 122880, "legacy")
+            measure._run_worker("generate", "tpcds", 0.01, tmp_path, tmp_path, 122880, "legacy")
     else:
-        measure._run_worker("generate", "tpcds", 1.0, tmp_path, tmp_path, 122880, None)
+        measure._run_worker("generate", "tpcds", 0.01, tmp_path, tmp_path, 122880, None)
         result = json.loads(capsys.readouterr().out.split("RESULT:")[-1])
         assert result["file_count"] == 24 and "dbgen_version" not in result["tables"]
 
