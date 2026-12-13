@@ -65,6 +65,36 @@ def test_cancel_during_spawn_reaps_worker_group(tmp_path: Path, name: str) -> No
         controller.close()
 
 
+@pytest.mark.skipif(os.name != "posix", reason="requires POSIX process groups")
+def test_timeout_stops_generation_flush(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import psutil
+
+    pidfile = tmp_path / "flush.pid"
+    command = f"import os,time,pathlib;pathlib.Path({str(pidfile)!r}).write_text(str(os.getpid()));time.sleep(15)"
+    script = f"""
+import sys
+from pathlib import Path
+from _project.scripts import measure_datagen_and_parquet as m
+from benchbox.utils.filesystem_flush import flush_filesystem
+class Generator:
+    def generate_data(self):
+        flush_filesystem(command=[sys.executable, "-c", {command!r}])
+m._make_benchmark = lambda *args: Generator()
+m._run_worker("generate", "tpch", 1.0, Path({str(tmp_path)!r}), Path("."), 122880, None)
+"""
+    spawn = measure._spawn_worker
+    monkeypatch.setattr(measure, "_spawn_worker", lambda cmd: spawn([sys.executable, "-c", script]))
+    result = measure.run_step("generate", "tpch", 1, tmp_path, tmp_path, 5)
+    assert result["status"] == "capped_timeout"
+    pid = int(pidfile.read_text(encoding="ascii"))
+    try:
+        child = psutil.Process(pid)
+    except psutil.NoSuchProcess:
+        return
+    child.wait(timeout=2)
+    assert not child.is_running()
+
+
 def test_timeout_discards_partial_encoded_output(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     spawn = measure._spawn_worker
 
@@ -109,8 +139,9 @@ def test_worker_checks_backend_specific_tpcds_tables(
         assert result["file_count"] == 24 and "dbgen_version" not in result["tables"]
 
 
+@pytest.mark.parametrize("reuse", [True, False])
 def test_generation_rejects_short_output_after_measuring_worker(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reuse: bool
 ) -> None:
     from benchbox.core.tpcds.constants import TPCDS_TABLE_NAMES
 
@@ -120,16 +151,37 @@ def test_generation_rejects_short_output_after_measuring_worker(
         path.write_bytes(b"1|\n")
         tables[name] = [{"path": path.name, "size_bytes": 3, "row_count": 1}]
     manifest = {"tables": tables, "generator_backend": "benchbox-datagen", "row_counts_source": "measured"}
-    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     spawn = measure._spawn_worker
 
     def short_generation(cmd: list[str]) -> subprocess.Popen[str]:
+        directory = Path(cmd[cmd.index("--worker-data-dir") + 1])
         if "generate" in cmd:
+            directory.mkdir()
+            for path in tmp_path.glob("*.dat"):
+                (directory / path.name).write_bytes(path.read_bytes())
+            (directory / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
             return spawn([sys.executable, "-c", """print('RESULT:{"wall_s":0.1}')"""])
+        if "convert" in cmd:
+            (directory / "_datagen_manifest.json").write_text("{}", encoding="utf-8")
+            return spawn([sys.executable, "-c", """print('RESULT:{"wall_s":0.2}')"""])
         return spawn(cmd)
 
     monkeypatch.setattr(measure, "_spawn_worker", short_generation)
-    result = measure.run_step("generate", "tpcds", 1, tmp_path, tmp_path, 10)
+    args = argparse.Namespace(
+        reuse_generated=reuse,
+        repeats=2,
+        sf1_timeout=10,
+        datagen_backend=None,
+        skip_convert=False,
+        row_group_size=122880,
+        verify_except_all=False,
+    )
+    report = {"results": {}}
+    measure._measure_cells(args, report, [1.0], ["tpcds"], None)
+    cell = report["results"]["sf1"]["tpcds"]
+    assert cell["convert"]["median_wall_s"] == 0.2
+    assert cell["generate"]["median_wall_s"] is None
+    result = cell["generate"]["runs"][0]
     assert result["status"] == "error"
     assert result["wall_s"] == 0.1
     assert "found 1" in result["row_verification"]["stderr_tail"]

@@ -510,12 +510,15 @@ def run_step(
         payload["stderr_tail"] = stderr[-800:]
     if payload.get("errors"):
         payload["status"] = "error"
-    if mode == "generate" and bench in {"tpch", "tpcds"} and payload["status"] == "ok":
-        verification = run_step("verify_rows", bench, sf, data_dir, pq_dir, 300)
-        payload["row_verification"] = verification
-        if verification.get("status") != "ok" or not verification.get("verified"):
-            payload["status"] = "error"
     return payload
+
+
+def _verify_generation(bench: str, sf: float, data_dir: Path, manifest: bytes, result: dict[str, Any]) -> None:
+    (data_dir / "_datagen_manifest.json").write_bytes(manifest)
+    verification = run_step("verify_rows", bench, sf, data_dir, data_dir, 300)
+    result["row_verification"] = verification
+    if verification.get("status") != "ok" or not verification.get("verified"):
+        result["status"] = "error"
 
 
 def _verify_except_all(ref_dir: Path, test_dir: Path) -> dict[str, Any]:
@@ -757,6 +760,8 @@ def _measure_cells(
                         gen_runs.append(gen_res)
                         gen_ok = gen_res.get("status") == "ok"
 
+                    if gen_ok and not args.reuse_generated and bench in {"tpch", "tpcds"}:
+                        manifest_backup = (data_dir / "_datagen_manifest.json").read_bytes()
                     if gen_ok and not args.skip_convert:
                         pq_dir = work_root / f"{bench}_{sf_key}_r{rep}_pq"
                         conv_res = run_step(
@@ -788,6 +793,10 @@ def _measure_cells(
                             shutil.rmtree(ref_pq_dir, ignore_errors=True)
                         shutil.rmtree(pq_dir, ignore_errors=True)
 
+                    if gen_ok and bench in {"tpch", "tpcds"} and (not args.reuse_generated or rep == args.repeats - 1):
+                        if manifest_backup is None:
+                            raise ValueError(f"Missing generation manifest for {bench}")
+                        _verify_generation(bench, sf, data_dir, manifest_backup, gen_runs[-1])
                     if not args.reuse_generated:
                         shutil.rmtree(data_dir, ignore_errors=True)
 
