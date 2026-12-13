@@ -7,6 +7,7 @@ import os
 import select
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -338,17 +339,33 @@ def test_no_skew_comparison_without_one_legacy_binary(paired_samples: list[dict[
     assert not result["comparable"] and "dbgen" in result["reason"]
 
 
-def test_secondary_vector_requires_the_requested_dimensions(tmp_path: Path) -> None:
+def test_skew_rejects_a_consistent_but_defective_dbgen(paired_samples: list[dict[str, Any]]) -> None:
+    from benchbox.utils.datagen_version import _DEFECTIVE_GENERATOR_BINARIES
+
+    for sample in paired_samples:
+        if sample["backend"] == "legacy":
+            sample["generator_binary_sha256"] = next(iter(_DEFECTIVE_GENERATOR_BINARIES["dbgen"]))
+    result = harness._compare(paired_samples, 3, (5, 5), require_dbgen=True)
+    assert not result["comparable"] and "known-defective dbgen" in result["reason"]
+
+
+@pytest.mark.parametrize("invalid", ["[0.25]", "null", "[0.25,null]", "[0.25,NaN]"])
+def test_secondary_vector_requires_the_requested_dimensions(tmp_path: Path, invalid: str) -> None:
+    from benchbox.core.vector_search.schema import TABLES
+
     path = tmp_path / "vector_queries.csv"
-    path.write_bytes(b"1|[0.25]\n")
+    path.write_bytes(b"1|[0.25,0.5]\n")
     manifest = ManifestV2(
         benchmark="vector_search",
         scale_factor=0.01,
         tables={"vector_queries": TableFormats({"csv": [ConvertedFileEntry(path.name, path.stat().st_size, 1)]})},
         extra_fields={"csv_delimiter": "|"},
     )
-    schema = pa.schema([("query_id", pa.int64()), ("query_vector", pa.list_(pa.float32(), 2))])
-    with pytest.raises(pa.ArrowInvalid):
+    schema = harness._output_schema("vector_search", SimpleNamespace(dimensions=2), TABLES["vector_queries"])
+    (batch,) = harness._legacy_batches("vector_search", "vector_queries", tmp_path, manifest, schema)
+    assert batch.column(1).to_pylist() == [[0.25, 0.5]]
+    path.write_text(f"1|{invalid}\n", encoding="utf-8")
+    with pytest.raises(ValueError):
         list(harness._legacy_batches("vector_search", "vector_queries", tmp_path, manifest, schema))
 
 
@@ -545,8 +562,22 @@ def test_parent_cpu_quota_restricts_all_workers(tmp_path: Path, paired_samples: 
     assert harness._compare(paired_samples, 3, (2, 4), expected_linux_cpus=4)["native_budget"] is None
 
 
+def test_ignored_compiled_generator_prevents_qualification(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    (tmp_path / ".git/info/exclude").write_text("*.so\n__pycache__/\n", encoding="utf-8")
+    monkeypatch.setattr(harness, "REPO", tmp_path)
+    package = tmp_path / "benchbox" / "core"
+    (package / "__pycache__").mkdir(parents=True)
+    (package / "__pycache__" / "generator.pyc").touch()
+    assert not harness._checkout_dirty()
+    (package / "generator.abi3.so").touch()
+    assert harness._checkout_dirty()
+
+
 def test_wheel_label_alone_does_not_verify_released_build(tmp_path: Path) -> None:
-    wheel = tmp_path / "benchbox_datagen-0.4.1-cp311-abi3-macosx_11_0_arm64.whl"
+    lock = tomllib.loads((harness.REPO / "uv.lock").read_text(encoding="utf-8"))
+    pin = next(package for package in lock["package"] if package["name"] == "benchbox-datagen")
+    wheel = tmp_path / Path(pin["wheels"][0]["url"]).name
     wheel.write_bytes(b"locally built artifact")
     with pytest.raises(ValueError, match="does not match the released benchbox-datagen pin"):
         harness._verified_wheel(wheel, tmp_path / "private")

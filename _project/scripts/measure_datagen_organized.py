@@ -46,6 +46,7 @@ from benchbox.core.ssb.row_counts import ssb_specification_row_counts
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
+from benchbox.utils.datagen_version import _generator_binary_staleness
 from benchbox.utils.format_converters import ConversionOptions
 from benchbox.utils.format_converters.base import ArrowTypeMapper, normalize_schema_columns
 from benchbox.utils.host_lock import OWNER_ENV, LockOwnershipError, _inherits_lock, default_lock_path
@@ -230,6 +231,12 @@ def _legacy_batches(
                 for field, values in zip(schema, zip(*rows, strict=True), strict=True):
                     if case == "vector_search" and pa.types.is_fixed_size_list(field.type):
                         array = pa.array([json.loads(text) for text in values], type=field.type)
+                        if (
+                            array.null_count
+                            or array.values.null_count
+                            or not pc.all(pc.is_finite(array.values)).as_py()
+                        ):
+                            raise ValueError(f"invalid vector values in {table}.{field.name}")
                     else:
                         text = pa.array([None if v == null else v for v in values], type=pa.string())
                         array = pc.cast(text, field.type)
@@ -866,6 +873,8 @@ def _compare(
             or any(value != digest for value in digests)
         ):
             return {"comparable": False, "reason": "missing or inconsistent legacy dbgen digest"}
+        if reason := _generator_binary_staleness({"generator_binary_sha256": digest}, "tpch_skew"):
+            return {"comparable": False, "reason": reason}
     for field in ("rows", "schema", "row_groups", "table_rows", "cpu_scope"):
         if any(s[field] != samples[0][field] for s in samples):
             return {"comparable": False, "reason": f"mismatched {field}"}
@@ -959,7 +968,16 @@ def _checkout_head() -> str:
 
 
 def _checkout_dirty() -> bool:
-    return bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=REPO))
+    if subprocess.check_output(["git", "status", "--porcelain"], cwd=REPO):
+        return True
+    paths = subprocess.check_output(
+        ["git", "ls-files", "-z", "--others", "--", "benchbox", "_project", "scripts", "benchbox.*", "_project.*"],
+        cwd=REPO,
+    )
+    return any(
+        name.endswith((b".py", b".pyc", b".so", b".pyd")) and b"/__pycache__/" not in name
+        for name in paths.split(b"\0")
+    )
 
 
 def _require_qualified_checkout(head: str) -> None:
