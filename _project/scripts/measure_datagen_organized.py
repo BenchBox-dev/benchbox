@@ -243,12 +243,16 @@ def _linux_cpu_capacity(root: Path, membership: str) -> float | None:
         return None
     path = root / group.lstrip("/")
     capacity = float(os.cpu_count() or 0)
-    while path != root:
-        quota, period = (path / "cpu.max").read_text(encoding="ascii").split()
+    while True:
+        limit = path / "cpu.max"
+        if path == root and not limit.exists():
+            return capacity
+        quota, period = limit.read_text(encoding="ascii").split()
         if quota != "max":
             capacity = min(capacity, int(quota) / int(period))
+        if path == root:
+            return capacity
         path = path.parent
-    return capacity
 
 
 def _cpu_scope() -> dict[str, Any]:
@@ -420,6 +424,7 @@ def _measure(case: str, scale: float, root: Path, backend: str, group_rows: int)
         if not data.is_relative_to(root):
             raise ValueError(f"generator output is outside sample directory: {data}")
         if backend == "native":
+            receipt["requested_options"] = _requested_options(case, benchmark)
             _generate_seeded_native(case, benchmark)
         else:
             with durability:
@@ -463,6 +468,16 @@ def _measure(case: str, scale: float, root: Path, backend: str, group_rows: int)
         worker_peak_rss_mib=worker_peak / MIB,
     )
     _finish_sample(case, scale, root, benchmark, schemas, layout, manifest or _manifest(data), legacy_output, receipt)
+
+
+def _requested_options(case: str, benchmark: Any) -> dict[str, Any]:
+    if case == "tpch_skew":
+        return benchmark.skew_config.native_options()
+    if case == "tsbs_devops":
+        return benchmark.data_generator.native_options
+    if case == "vector_search":
+        return {"dimensions": benchmark.dimensions}
+    return {}
 
 
 def _finish_sample(
@@ -529,7 +544,10 @@ def _finish_sample(
             companion_rows = sum(1 for _ in file) - int(case in {"vector_search", "tsbs_devops"})
         if companion_rows != counts[table]:
             raise ValueError(f"wrong companion row count for {table}: {companion_rows}")
-        stream = benchbox_datagen.generate_table(case, table, scale, seed=SEED, options=extras.get("native_options"))
+        requested = receipt["requested_options"]
+        if extras.get("native_options", {}) != requested:
+            raise ValueError("native manifest options differ from the requested workload")
+        stream = benchbox_datagen.generate_table(case, table, scale, seed=SEED, options=requested or None)
         with pa.RecordBatchReader.from_stream(stream) as original:
             fingerprint = _payload_fingerprint(original)
     (root / "receipt.json").write_text(
@@ -597,6 +615,8 @@ def _validate(
         metadata = parquet.metadata
         if rows <= 0 or metadata.num_rows != rows:
             raise ValueError(f"wrong Parquet row count: {metadata.num_rows}, expected {rows}")
+        if metadata.num_row_groups != -(-rows // group_rows):
+            raise ValueError("unexpected Parquet row-group layout")
         groups = []
         for index in range(metadata.num_row_groups):
             group = metadata.row_group(index)
@@ -693,7 +713,12 @@ def _sample(
                 },
             ) as process,
         ):
-            peak, failure = _observe(process, root, timeout, psutil.Process(process.pid))
+            try:
+                peak, failure = _observe(process, root, timeout, psutil.Process(process.pid))
+            except BaseException:
+                kill_process_group(process)
+                process.wait()
+                raise
         sample.update(
             subprocess_wall_s=elapsed_seconds(start),
             sampled_tree_peak_rss_mib=peak / MIB if peak else None,
@@ -940,7 +965,7 @@ def _host_cpu_count() -> int | None:
 
 def _parse_args() -> tuple[argparse.ArgumentParser, argparse.Namespace, bool]:
     parser = argparse.ArgumentParser(
-        description="Compare organized generation with an absolute gate at twice the plain Parquet rows in "
+        description="Collect organized budget candidates at twice the plain Parquet rows in "
         "docs/internal/adr/adr-benchbox-datagen.md (Per-Benchmark Target Budgets)."
     )
     parser.add_argument("--case", action="append", choices=sorted(CASES))
@@ -952,7 +977,7 @@ def _parse_args() -> tuple[argparse.ArgumentParser, argparse.Namespace, bool]:
     parser.add_argument(
         "--released-wheel",
         type=Path,
-        help="Qualify default SF 1/10 cells against absolute budgets using this uv.lock-pinned wheel archive.",
+        help="Measure SF 1/10 candidates with this pinned wheel. Linux evidence requires the approved workflow artifact.",
     )
     args = parser.parse_args()
     explicit_rows = args.row_group_rows is not None

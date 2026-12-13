@@ -72,6 +72,16 @@ def test_rejects_invalid_parquet(tmp_path: Path, defect: str, reason: str) -> No
         harness._validate(tmp_path, path.name, 4 if defect == "rows" else 3, _SCHEMA, _SORT, 2, (0, 0))
 
 
+def test_rejects_empty_group_after_full_group(tmp_path: Path) -> None:
+    path = tmp_path / "table.parquet"
+    table = pa.table({"key": [1, 2]}).replace_schema_metadata(_WRITER_STAMP)
+    with pq.ParquetWriter(path, table.schema, compression="none") as writer:
+        writer.write_table(table)
+        writer.write_table(table.slice(2))
+    with pytest.raises(ValueError, match="unexpected Parquet row-group layout"):
+        harness._validate(tmp_path, path.name, 2, _SCHEMA, _SORT, 2, (0, 0))
+
+
 def test_detects_sort_inversion_between_batches(tmp_path: Path) -> None:
     path = tmp_path / "table.parquet"
     values = [*range(4096), -1]
@@ -357,6 +367,7 @@ def test_budget_host_requires_actual_maintainer_or_hosted_workflow_context() -> 
     assert not harness._budget_host("linux", "x86_64", {**hosted, "GITHUB_EVENT_NAME": "pull_request"}, 0, False)
 
 
+@pytest.mark.skipif(os.name != "posix", reason="organized comparison requires POSIX")
 def test_qualification_refuses_an_unapproved_host_before_sampling(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -370,6 +381,7 @@ def test_qualification_refuses_an_unapproved_host_before_sampling(
     assert not workdir.exists()
 
 
+@pytest.mark.skipif(os.name != "posix", reason="organized comparison requires POSIX")
 def test_explicit_default_layout_cannot_qualify(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
