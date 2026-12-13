@@ -6,7 +6,7 @@
   "acceptance_met": [
     "Per-engine evidence includes SHAs, limits, same-shard sequence, host headroom, exit causes, timings and output correctness. Inconclusive or regression is not authority to retain."
   ],
-  "context": "PR #5041: LakeSail completed two 6 GiB full shards. Doris third pair 49011181197 fresh 339/339, shared 337/339, backend refused 512 MiB allocations near the 4.30 GiB process limit with host memory available. Current 10 GiB shared control completed 39 cells. Supports restoring LakeSail 6 GiB and retaining only the Doris UAT exception, not a 10 GiB minimum.\n\nMeasurements and prior history linked in #5041. Full CI 49017275483 still in progress; early forwarding checks reported pending full CI as failures, not branch defects. Continue protected landing and verify release shard dispatch outcomes.\n\nPR #5041 a0abb8548: check hosted threads including failed Doris state reuse, retry window and verdict/ledger binding before merge. D4 guard-floor dispute withdrawn by reviewer; preserve admission floors.",
+  "context": "PR #5041: LakeSail completed two 6 GiB full shards. Doris third pair 49011181197 fresh 339/339, shared 337/339, backend refused 512 MiB allocations near the 4.30 GiB process limit with host memory available. Current 10 GiB shared control completed 39 cells. Supports restoring LakeSail 6 GiB and retaining only the Doris UAT exception, not a 10 GiB minimum.\n\nMeasurements and prior history linked in #5041. Full CI 49017275483 still in progress; early forwarding checks reported pending full CI as failures, not branch defects. Continue protected landing and verify release shard dispatch outcomes.\n\nPR #5041 a0abb8548: check hosted threads including failed Doris state reuse, retry window and verdict/ledger binding before merge. D4 guard-floor dispute withdrawn by reviewer; preserve admission floors.\n\nOwner instruction and MAINTAIN D23: #5041 comments 7664719593, 7664719787. af3e436ccc removes 885 lines of one-off workflow/verifier/test code and fixes Doris service name; 164 focused tests passed. Historical diagnostic sources: 6739fcada7d323a608c90a05937adc75dffd835e for 48983945892 and 48983948358 (engine source 2fc1c0282ae10b23226de0373f42804634e52b84); LakeSail repeat 48994401908 at 27bb4438e2d3fe38c4d11215393b8d0a26e001d2; Doris 49011181197 at e479e29ff5a383fbb020d16c00cc5a360fcc84f3. Full timings, sampled peak lower bounds, image identities and limits in PR. No additional diagnostic workflow retained.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
@@ -75,6 +75,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "380b2b967755a9db34c4e2ca1d2327bf",
+      "session_id": "8f9dca626e1c4431b921de6d2d62b246"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
+      "at": "2026-12-13T02:55:15Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f2e74a0b623eb7ed67f141bfdede4f68",
       "session_id": "8f9dca626e1c4431b921de6d2d62b246"
     }
   ]
