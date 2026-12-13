@@ -56414,7 +56414,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Attest exact omitted results against the tested merge comparison"
     },
     "results-db-validation-status-case-20261014": {
