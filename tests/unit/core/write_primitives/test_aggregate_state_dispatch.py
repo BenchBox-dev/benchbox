@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -548,8 +549,13 @@ def test_sketch_rejects_same_size_tbl_shard_with_fewer_rows(
     if writer == "legacy_same_root":
         tpch = generator.tpch_generator
         monkeypatch.setattr(tpch, "_find_or_build_dbgen", lambda: tmp_path / "dbgen")
-        monkeypatch.setattr(tpch.validator, "should_regenerate_data", lambda *args, **kwargs: (False, None))
-        generator._write_manifest(tpch._generate_local(run))
+        monkeypatch.setattr(
+            tpch.validator,
+            "table_expectations",
+            {"lineitem": replace(tpch.validator.table_expectations["lineitem"], expected_rows=2)},
+        )
+        monkeypatch.setattr(generator, "check_bulk_load_files_exist", lambda: True)
+        generator.generate()
 
     with pytest.raises(RuntimeError, match="expected 2 rows, parsed 1"):
         benchmark._resolve_aggregate_source_path("lineitem", None, run, None)
@@ -568,8 +574,12 @@ def test_sketch_rejects_legacy_same_root_without_original_measured_counts(tmp_pa
         benchmark._resolve_aggregate_source_path("lineitem", None, tmp_path, None)
 
 
+@pytest.mark.parametrize("primitives_manifest", [False, True])
 def test_sketch_uses_tbl_shards_beside_partitioned_parquet(
-    wp_benchmark: WritePrimitivesBenchmark, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    wp_benchmark: WritePrimitivesBenchmark,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    primitives_manifest: bool,
 ) -> None:
     monkeypatch.chdir(tmp_path)
     paths = ["lineitem.tbl.1", "lineitem.tbl.2"]
@@ -585,19 +595,26 @@ def test_sketch_uses_tbl_shards_beside_partitioned_parquet(
     )
     partitioned = tmp_path / "lineitem"
     assert list(partitioned.rglob("*.parquet"))
+    if primitives_manifest:
+        benchmark = WritePrimitivesBenchmark(scale_factor=wp_benchmark.scale_factor, output_dir=tmp_path)
+        bind_datagen_backend(benchmark, "legacy", None)
+        benchmark.data_generator._write_manifest({"lineitem": partitioned})
+    else:
+        benchmark = wp_benchmark
 
-    resolved = wp_benchmark._resolve_aggregate_source_path("lineitem", None, tmp_path, None)
+    resolved = benchmark._resolve_aggregate_source_path("lineitem", None, tmp_path, None)
 
     assert isinstance(resolved, Path)
     assert pq.read_table(resolved).column("l_orderkey").to_pylist() == [1, 2]
     (tmp_path / paths[0]).unlink()
     assert get_table_files(read_source_manifest(tmp_path), "lineitem")[0]["is_directory"]
     with pytest.raises(RuntimeError, match="Could not locate lineitem"):
-        wp_benchmark._resolve_aggregate_source_path("lineitem", None, tmp_path, None)
+        benchmark._resolve_aggregate_source_path("lineitem", None, tmp_path, None)
 
 
-def test_sketch_rebuilds_cached_tbl_conversion_with_wrong_row_count(
-    wp_benchmark: WritePrimitivesBenchmark, tmp_path: Path
+@pytest.mark.parametrize("order_keys", [[99], [99, 100]])
+def test_sketch_rebuilds_tampered_tbl_conversion(
+    wp_benchmark: WritePrimitivesBenchmark, tmp_path: Path, order_keys: list[int]
 ) -> None:
     paths = ["lineitem.tbl.1", "lineitem.tbl.2"]
     for key, path in enumerate(paths, start=1):
@@ -605,7 +622,10 @@ def test_sketch_rebuilds_cached_tbl_conversion_with_wrong_row_count(
     _write_lineitem_manifest(tmp_path, paths, wp_benchmark.scale_factor, "tbl")
     cache = wp_benchmark._resolve_aggregate_source_path("lineitem", None, tmp_path, None)
     assert isinstance(cache, Path)
-    pq.write_table(pq.read_table(cache).slice(0, 1), cache)
+    original = pq.read_table(cache).slice(0, len(order_keys))
+    index = original.schema.get_field_index("l_orderkey")
+    field = original.schema.field(index)
+    pq.write_table(original.set_column(index, field, pa.array(order_keys, type=field.type)), cache)
 
     repaired = wp_benchmark._resolve_aggregate_source_path("lineitem", None, tmp_path, None)
 

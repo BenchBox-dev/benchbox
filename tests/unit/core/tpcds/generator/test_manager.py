@@ -571,7 +571,12 @@ def test_generate_local_reuses_scan_validated_shards(subset_gen, tmp_path, monke
     shard_paths = [tmp_path / f"store_sales_{index}_2.dat" for index in (1, 2)]
     rows = _tbl_rows(subset_gen, "store_sales")
     shard_paths[0].write_text(f"{rows[0]}\n", encoding="utf-8")
-    shard_paths[1].write_text(f"{rows[1]}\n{rows[2]}\n", encoding="utf-8")
+    if organize:
+        subset_gen.compression_manager = CompressionManager()
+        shard_paths[1] = shard_paths[1].with_suffix(".dat.zst")
+        _write_compressed_tbl(shard_paths[1], rows[1:])
+    else:
+        shard_paths[1].write_text(f"{rows[1]}\n{rows[2]}\n", encoding="utf-8")
     customer = tmp_path / "customer.dat"
     customer.write_text("a|b\n", encoding="utf-8")
     version = tmp_path / "dbgen_version.dat"
@@ -596,9 +601,41 @@ def test_generate_local_reuses_scan_validated_shards(subset_gen, tmp_path, monke
     else:
         assert result["store_sales"] == shard_paths
     manifest = load_manifest(tmp_path / MANIFEST_FILENAME)
-    assert [entry["path"] for entry in get_table_files(manifest, "store_sales")] == [
-        path.name for path in result["store_sales"]
+    assert [
+        (entry["path"], entry["size_bytes"], entry["row_count"]) for entry in get_table_files(manifest, "store_sales")
+    ] == [
+        (path.name, path.stat().st_size, rows)
+        for path, rows in zip(result["store_sales"], [3] if organize else [1, 2], strict=True)
     ]
+    assert get_table_files(manifest, "dbgen_version")[0]["row_count"] == 1
+    assert get_table_files(manifest, "customer")[0]["row_count"] == 1
+
+
+@pytest.mark.parametrize("damage", [None, "missing", "wrong_size"])
+def test_generate_local_validates_listed_legacy_version_file(subset_gen, tmp_path, monkeypatch, damage):
+    subset_gen._data_organization_config = _item_layout(3)
+    version = tmp_path / "dbgen_version.dat"
+    original = "3.2.0|2025-01-01|00:00:00|original|\n"
+    regenerated = "3.2.0|2025-01-01|00:00:00|regenerated|\n"
+    version.write_text(original, encoding="utf-8")
+    subset_gen._apply_organization_to_existing(
+        tmp_path, {**_write_subset(subset_gen, tmp_path), "dbgen_version": [version]}
+    )
+
+    if damage == "missing":
+        version.unlink()
+    elif damage == "wrong_size":
+        version.write_text("incomplete\n", encoding="utf-8")
+
+    def generate(directory):
+        paths = _write_subset(subset_gen, directory)
+        version.write_text(regenerated, encoding="utf-8")
+        return {**paths, "dbgen_version": [version]}
+
+    monkeypatch.setattr(subset_gen, "_run_dsdgen_native", generate)
+    assert subset_gen.validator.validate_data_directory(tmp_path).valid == (damage is None)
+    assert subset_gen._generate_local()["dbgen_version"] == [version]
+    assert version.read_text(encoding="utf-8") == (original if damage is None else regenerated)
 
 
 @pytest.mark.parametrize("already_organized", [False, True])
@@ -661,6 +698,8 @@ def test_generate_local_switches_between_legacy_layout_and_native_raw(subset_gen
     native = subset_gen._generate_local()
     manifest = load_manifest(tmp_path / MANIFEST_FILENAME)
     assert manifest["generator_backend"] == NATIVE_BACKEND_NAME
+    assert "dbgen_version" in manifest["excluded_tables"]
+    assert get_table_files(manifest, "dbgen_version") == []
     assert get_table_files(manifest, "item", "tbl")[0]["path"] == native["item"][0].name
     monkeypatch.setattr(
         "benchbox.core.tpcds.generator.manager.write_native_tables",

@@ -175,6 +175,7 @@ class BenchmarkDataValidator:
         issues = []
 
         resolved_tables: dict[str, list[Path]] | None = None
+        scanned_rows: dict[Path, int] = {}
         if self.table_expectations:
             resolved_tables = {}
             for table_name, expectation in self.table_expectations.items():
@@ -182,7 +183,14 @@ class BenchmarkDataValidator:
                 if paths:
                     resolved_tables[table_name] = paths
                 table_valid = self._validate_single_table(
-                    paths, table_name, expectation, missing_tables, row_count_mismatches, file_size_info, issues
+                    paths,
+                    table_name,
+                    expectation,
+                    missing_tables,
+                    row_count_mismatches,
+                    file_size_info,
+                    issues,
+                    scanned_rows=scanned_rows,
                 )
                 tables_validated[table_name] = table_valid
             if self.benchmark_name == "tpcds":
@@ -222,10 +230,11 @@ class BenchmarkDataValidator:
             issues=issues,
         )
 
-        try:
-            self._write_manifest_from_scan(data_path, resolved_tables)
-        except Exception as e:
-            logger.debug(f"Skipping manifest write after scan: {e}")
+        if result.valid:
+            try:
+                self._write_manifest_from_scan(data_path, resolved_tables, scanned_rows=scanned_rows)
+            except Exception as e:
+                logger.debug(f"Skipping manifest write after scan: {e}")
 
         return result
 
@@ -238,6 +247,8 @@ class BenchmarkDataValidator:
         row_count_mismatches: dict[str, tuple[int, int]],
         file_size_info: dict[str, int],
         issues: list[str],
+        *,
+        scanned_rows: dict[Path, int],
     ) -> bool:
         table_valid = True
 
@@ -259,72 +270,54 @@ class BenchmarkDataValidator:
 
         if table_valid and self.benchmark_name in ["tpch", "tpcds"]:
             try:
-                actual_rows = self._count_rows_paths(resolved_files)
+                actual_rows = 0
+                for path in resolved_files:
+                    rows = self._count_file_rows(path)
+                    scanned_rows[path] = rows
+                    actual_rows += rows
                 expected_rows = expectation.expected_rows
                 tolerance = max(1, int(expected_rows * 0.05))
                 if expected_rows > 0 and actual_rows > 0 and abs(actual_rows - expected_rows) > tolerance:
                     row_count_mismatches[table_name] = (expected_rows, actual_rows)
                     table_valid = False
                     issues.append(f"Table {table_name}: expected ~{expected_rows} rows, found {actual_rows} rows")
-            except Exception as e:
-                logger.debug(f"Row counting skipped for {table_name}: {e}")
+            except (OSError, EOFError, UnicodeError) as e:
+                table_valid = False
+                issues.append(f"Unable to count rows for {table_name}: {e}")
 
         return table_valid
 
-    def _count_rows_in_files(self, data_dir: Path, file_names: list[str]) -> int:
-        total_rows = 0
+    @staticmethod
+    def _count_file_rows(path: Path) -> int:
+        compression = detect_compression(path)
+        if compression == "gzip":
+            import gzip
 
-        for file_name in file_names:
-            file_path = data_dir / file_name
-            if file_path.exists():
-                try:
-                    with open(file_path, "rb") as f:
-                        total_rows += sum(1 for _ in f)
-                except Exception as e:
-                    logger.warning(f"Failed to count rows in {file_path}: {e}")
+            with gzip.open(path, "rb") as stream:
+                return sum(1 for _ in stream)
+        if compression == "zstd":
+            import zstandard as zstd
 
-        return total_rows
-
-    def _count_rows_paths(self, files: list[Path]) -> int:
-        total = 0
-        for f in files:
             try:
-                compression = detect_compression(f)
-                if compression == "gzip":
-                    import gzip
+                with zstd.open(path, "rt") as stream:
+                    return sum(1 for _ in stream)
+            except zstd.ZstdError as exc:
+                raise OSError(f"Invalid zstd data in {path}") from exc
+        if compression == "bzip2":
+            import bz2
 
-                    with gzip.open(f, "rt") as g:
-                        total += sum(1 for _ in g)
-                elif compression == "zstd":
-                    try:
-                        import zstandard as zstd
+            with bz2.open(path, "rb") as stream:
+                return sum(1 for _ in stream)
+        if compression == "xz":
+            import lzma
 
-                        dctx = zstd.ZstdDecompressor()
-                        with open(f, "rb") as fh, dctx.stream_reader(fh) as reader:
-                            import io
-
-                            text = io.TextIOWrapper(reader, encoding="utf-8")
-                            total += sum(1 for _ in text)
-                    except Exception:
-                        logger.debug(f"Skipping zstd row count for {f}")
-                        continue
-                elif compression == "bzip2":
-                    import bz2
-
-                    with bz2.open(f, "rt") as b:
-                        total += sum(1 for _ in b)
-                elif compression == "xz":
-                    import lzma
-
-                    with lzma.open(f, "rt") as x:
-                        total += sum(1 for _ in x)
-                else:
-                    with open(f, "rb") as fh:
-                        total += sum(1 for _ in fh)
-            except Exception as e:
-                logger.debug(f"Failed to count rows in {f}: {e}")
-                continue
-        return total
+            try:
+                with lzma.open(path, "rb") as stream:
+                    return sum(1 for _ in stream)
+            except lzma.LZMAError as exc:
+                raise OSError(f"Invalid xz data in {path}") from exc
+        with path.open("rb") as stream:
+            return sum(1 for _ in stream)
 
     def _resolve_table_files(self, data_dir: Path, table_name: str, expected_files: list[str]) -> list[Path]:
         candidates: list[Path] = []
@@ -486,43 +479,31 @@ class BenchmarkDataValidator:
         file_size_info: dict[str, int] = {}
         issues: list[str] = []
 
-        if self.table_expectations:
-            for table_name, expectation in self.table_expectations.items():
-                entries = get_table_files(manifest, table_name)
-                if not entries:
-                    missing_tables.append(table_name)
-                    issues.append(f"Missing manifest entries for table {table_name}")
-                    tables_validated[table_name] = False
-                    continue
-                table_ok, entry_issues, entry_sizes, actual_rows = self._validate_manifest_entries(
-                    entries, table_name, data_dir
-                )
-                issues.extend(entry_issues)
-                file_size_info.update(entry_sizes)
-                if table_ok and expectation.expected_rows > 0 and actual_rows > 0:
-                    tol = max(1, int(expectation.expected_rows * 0.05))
-                    if abs(actual_rows - expectation.expected_rows) > tol:
-                        row_count_mismatches[table_name] = (expectation.expected_rows, actual_rows)
-                        table_ok = False
-                        issues.append(
-                            f"Table {table_name}: expected ~{expectation.expected_rows} rows, "
-                            f"manifest has {actual_rows} rows"
-                        )
-                tables_validated[table_name] = table_ok
-        else:
-            any_files = False
-            for table_name in manifest.get("tables", {}).keys():
-                entries = get_table_files(manifest, table_name)
-                table_ok, entry_issues, entry_sizes, _ = self._validate_manifest_entries(
-                    entries, table_name, data_dir, reject_empty=True
-                )
-                issues.extend(entry_issues)
-                file_size_info.update(entry_sizes)
-                if entries:
-                    any_files = True
-                tables_validated[table_name] = table_ok
-            if not any_files:
-                issues.append("No files listed in manifest")
+        for table_name in dict.fromkeys((*self.table_expectations, *manifest.get("tables", {}))):
+            entries = get_table_files(manifest, table_name)
+            if not entries:
+                missing_tables.append(table_name)
+                issues.append(f"Missing manifest entries for table {table_name}")
+                tables_validated[table_name] = False
+                continue
+
+            expectation = self.table_expectations.get(table_name)
+            table_ok, entry_issues, entry_sizes, actual_rows = self._validate_manifest_entries(
+                entries, table_name, data_dir, reject_empty=expectation is None
+            )
+            issues.extend(entry_issues)
+            file_size_info.update(entry_sizes)
+            if table_ok and expectation and expectation.expected_rows > 0 and actual_rows > 0:
+                tol = max(1, int(expectation.expected_rows * 0.05))
+                if abs(actual_rows - expectation.expected_rows) > tol:
+                    row_count_mismatches[table_name] = (expectation.expected_rows, actual_rows)
+                    table_ok = False
+                    issues.append(
+                        f"Table {table_name}: expected ~{expectation.expected_rows} rows, manifest has {actual_rows} rows"
+                    )
+            tables_validated[table_name] = table_ok
+        if not tables_validated:
+            issues.append("No files listed in manifest")
 
         all_valid = (
             not missing_tables and not row_count_mismatches and all(tables_validated.values())
@@ -569,28 +550,29 @@ class BenchmarkDataValidator:
             tables.setdefault(table, []).append(fp)
         return tables
 
-    def _write_manifest_from_scan(self, data_dir: Path, tables: dict[str, list[Path]] | None = None) -> None:
+    def _write_manifest_from_scan(
+        self,
+        data_dir: Path,
+        tables: dict[str, list[Path]] | None = None,
+        *,
+        scanned_rows: dict[Path, int] | None = None,
+    ) -> None:
         if tables is None:
             tables = self._discover_scan_tables(data_dir)
         manifest = {
             "benchmark": self.benchmark_name,
             "scale_factor": self.scale_factor,
-            "compression": {},
             "parallel": 1,
             "created_at": datetime.now(timezone.utc).isoformat(),
             "generator_version": "scan-v1",
             "tables": {},
         }
+        scanned_rows = scanned_rows or {}
         for table, paths in tables.items():
-            paths = sorted(paths)
-            rows = self._count_rows_paths(paths)
-            for p in paths:
+            for path in sorted(paths):
+                rows = scanned_rows[path] if path in scanned_rows else self._count_file_rows(path)
                 manifest["tables"].setdefault(table, []).append(
-                    {
-                        "path": p.name,
-                        "size_bytes": p.stat().st_size if p.exists() else 0,
-                        "row_count": rows if len(paths) == 1 else 0,
-                    }
+                    {"path": path.name, "size_bytes": path.stat().st_size, "row_count": rows}
                 )
         from benchbox.utils.datagen_manifest import require_manifest_files
 

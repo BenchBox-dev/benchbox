@@ -327,19 +327,33 @@ class SortedParquetWriter:
         with ParquetFile(source, read_dictionary=names) as reader:
             for index in range(parquet.metadata.num_row_groups):
                 group = parquet.metadata.row_group(index)
-                cls._check_in_memory_limit(
-                    sum(
-                        column.total_uncompressed_size
-                        * (column.num_values if "DELTA_BYTE_ARRAY" in column.encodings else 1)
-                        + (5 + 2 * offsets[column.path_in_schema]) * column.num_values
-                        + offsets[column.path_in_schema]
-                        - 1
-                        for column_index in range(group.num_columns)
-                        if (column := group.column(column_index)).path_in_schema in offsets
-                    )
-                )
-                cls._update_binary_maxima(reader.read_row_group(index, columns=names), maxima)
+                projected = []
+                required = 0
+                for i in range(group.num_columns):
+                    column = group.column(i)
+                    name = column.path_in_schema
+                    if name not in offsets:
+                        continue
+                    if "DELTA_BYTE_ARRAY" in column.encodings:
+                        maxima[name] = max(maxima[name], cls._prefix_width(parquet, index, column))
+                    else:
+                        projected.append(name)
+                        required += column.total_uncompressed_size + (5 + 2 * offsets[name]) * column.num_values
+                        required += offsets[name] - 1
+                if projected:
+                    cls._check_in_memory_limit(required)
+                    cls._update_binary_maxima(reader.read_row_group(index, columns=projected), maxima)
         return {name: maxima[name] + offset for name, offset in offsets.items()}
+
+    @classmethod
+    def _prefix_width(cls, parquet: pq.ParquetFile, index: int, column: pq.ColumnChunkMetaData) -> int:
+        max_value = column.total_uncompressed_size + 17
+        cls._check_in_memory_limit(2 * max_value)
+        batch_size = min(65_536, cls._memory_limit() // (2 * max_value))
+        maximum = 0
+        for batch in parquet.iter_batches(batch_size=batch_size, row_groups=[index], columns=[column.path_in_schema]):
+            maximum = max(maximum, pc.max(pc.binary_length(batch.column(0))).as_py() or 0)
+        return maximum
 
     @staticmethod
     def _update_binary_maxima(projected: pa.Table, maxima: dict[str, int]) -> None:
@@ -425,7 +439,14 @@ class SortedParquetWriter:
             if "type" in col
         }
         self._check_tbl_decode_limit(source_files, column_names, column_types, sorts, clusters)
-        return self._read_tbl_files(source_files, column_names, column_types)
+        table = self._read_tbl_files(source_files, column_names, column_types)
+        if not any("nullable" in column for column in columns):
+            return table
+        fields = [
+            field.with_nullable(column.get("nullable", field.nullable))
+            for field, column in zip(table.schema, columns, strict=True)
+        ]
+        return table.cast(pa.schema(fields))
 
     @classmethod
     def _check_tbl_decode_limit(

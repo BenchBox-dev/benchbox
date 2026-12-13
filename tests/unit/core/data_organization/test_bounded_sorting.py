@@ -320,15 +320,17 @@ def test_lake_reorder_budget_accounts_for_input_and_output_copies(
     assert not (tmp_path / "out").exists()
 
 
-def test_shared_prefix_is_charged_before_decoding_binary_values(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(("rows", "prefix", "limit"), [(128, 8192, 100_000), (16_384, 0, 8_000_000)])
+def test_prefix_probe_measures_expansion_in_bounded_batches(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rows: int, prefix: int, limit: int
 ) -> None:
     source = tmp_path / "prefix.parquet"
-    table = pa.table({"label": ["a" * 8192 + str(i) for i in range(128)]})
+    rng = random.Random(42)
+    table = pa.table({"label": ["a" * prefix + rng.randbytes(32).hex() for _ in range(rows)]})
     pq.write_table(table, source, use_dictionary=False, column_encoding="DELTA_BYTE_ARRAY")
-    monkeypatch.setenv("BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES", "100000")
-    with pq.ParquetFile(source) as parquet, pytest.raises(RuntimeError, match="memory"):
-        SortedParquetWriter._parquet_column_widths(source, parquet)
+    monkeypatch.setenv("BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES", str(limit))
+    with pq.ParquetFile(source) as parquet:
+        assert SortedParquetWriter._parquet_column_widths(source, parquet)["label"] == prefix + 64 + 5
 
 
 @pytest.mark.parametrize("kind", ["binary", "list"])

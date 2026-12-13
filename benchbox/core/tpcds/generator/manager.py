@@ -187,7 +187,7 @@ class TPCDSDataGenerator(
                         if identity_matches:
                             return cached_paths
                         if self._data_organization_config is not None:
-                            self._manifest_entries.clear()
+                            self._manifest_entries = {table: get_table_files(manifest, table) for table in cached_paths}
                             return self._apply_organization_to_existing(target_dir, cached_paths)
 
         self._log_regeneration_reason(validation_result)
@@ -233,7 +233,7 @@ class TPCDSDataGenerator(
                 return False
             if table not in validation_result.tables_validated:
                 valid, _, _, _ = self.validator._validate_manifest_entries(
-                    get_table_files(manifest, table), table, target_dir
+                    get_table_files(manifest, table), table, target_dir, reject_empty=True
                 )
                 if not valid:
                     return False

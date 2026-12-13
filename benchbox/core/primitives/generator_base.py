@@ -154,7 +154,9 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
     def _generate_locked(self) -> dict[str, Path]:
         self.log_verbose(f"Generating {self._display_name} data at scale factor {self.scale_factor}...")
 
-        self.tpch_generator.output_dir = self.source_dir
+        source_dir = self.source_dir
+        previous_manifest = read_source_manifest(source_dir) if source_dir == self.output_dir else {}
+        self.tpch_generator.output_dir = source_dir
         tpch_tables = self.tpch_generator.generate()
         self.log_verbose(f"TPC-H base data available: {len(tpch_tables)} tables")
 
@@ -188,7 +190,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             self.log_verbose("✅ Bulk load files already exist - skipping generation")
 
         all_tables = {**tpch_tables, **staging_tables}
-        self._write_manifest(all_tables)
+        self._write_manifest(all_tables, previous_manifest=previous_manifest)
 
         return all_tables
 
@@ -270,12 +272,21 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
 
         return output_path
 
-    def _write_manifest(self, table_paths: dict[str, Path | list[Path]]) -> None:
+    def _write_manifest(
+        self, table_paths: dict[str, Path | list[Path]], *, previous_manifest: dict[str, Any] | None = None
+    ) -> None:
         if not table_paths:
             return
 
         source_dir = self.source_dir
         source = read_source_manifest(source_dir)
+        if (
+            previous_manifest
+            and previous_manifest.get("benchmark") == self._benchmark_name
+            and previous_manifest.get("scale_factor") == self.scale_factor
+            and not source.get("data_generation_version")
+        ):
+            source = previous_manifest
         source_benchmark = source.get("benchmark")
         reusing_staging = source_dir == self.output_dir and source_benchmark == self._benchmark_name
         if source.get("scale_factor") != self.scale_factor or (
@@ -287,13 +298,23 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         file_count = 0
         for table_name, file_path in table_paths.items():
             source_entries = get_table_files(source, table_name)
+            tbl_entries = get_table_files(source, table_name, "tbl")
             if reusing_staging and not all(
-                (entry.get("metadata") or {}).get("row_counts_source") == "measured" for entry in source_entries
+                (entry.get("metadata") or {}).get("row_counts_source") == "measured" for entry in tbl_entries
             ):
-                source_entries = []
+                if source_entries is tbl_entries:
+                    source_entries = []
+                tbl_entries = []
             if source_entries:
                 self._copy_source_entries(manifest, table_name, source, source_entries)
                 file_count += len(source_entries)
+                if (
+                    tbl_entries
+                    and tbl_entries is not source_entries
+                    and all(entry.get("is_directory") for entry in source_entries)
+                ):
+                    self._copy_source_entries(manifest, table_name, source, tbl_entries)
+                    file_count += len(tbl_entries)
                 continue
             if table_name in ["orders_stage", "orders"]:
                 expected_rows = self._get_tpch_row_count("orders")
@@ -348,7 +369,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             generator_backend=source.get("generator_backend"),
             generator_backend_version=source.get("generator_backend_version"),
             extra_metadata=metadata,
-            formats=list(source["formats"]) if "formats" in source else None,
+            formats=list(source.get("format_preference") or source.get("formats") or ["tbl"]),
             parquet_writer=source.get("parquet_writer"),
             parquet_row_group_size=source.get("parquet_row_group_size"),
         )

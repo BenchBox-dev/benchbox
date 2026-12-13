@@ -328,7 +328,7 @@ class TestRowCountValidation:
         issues: list[str] = []
         expectation = v.table_expectations["nation"]
         valid = v._validate_single_table(
-            [tmp_path / "nation.tbl"], "nation", expectation, missing, mismatches, sizes, issues
+            [tmp_path / "nation.tbl"], "nation", expectation, missing, mismatches, sizes, issues, scanned_rows={}
         )
         assert valid is True
         assert "nation" not in mismatches
@@ -343,7 +343,7 @@ class TestRowCountValidation:
         issues: list[str] = []
         expectation = v.table_expectations["nation"]
         valid = v._validate_single_table(
-            [tmp_path / "nation.tbl"], "nation", expectation, missing, mismatches, sizes, issues
+            [tmp_path / "nation.tbl"], "nation", expectation, missing, mismatches, sizes, issues, scanned_rows={}
         )
         assert valid is False
         assert "nation" in mismatches
@@ -360,7 +360,7 @@ class TestRowCountValidation:
         issues: list[str] = []
         expectation = v.table_expectations["customer"]
         valid = v._validate_single_table(
-            [tmp_path / "customer.tbl"], "customer", expectation, missing, mismatches, sizes, issues
+            [tmp_path / "customer.tbl"], "customer", expectation, missing, mismatches, sizes, issues, scanned_rows={}
         )
         assert valid is False
         assert any("empty" in issue.lower() for issue in issues)

@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from benchbox.core.transaction_primitives.generator import TransactionPrimitivesDataGenerator
+from benchbox.utils.datagen_manifest import get_table_files, read_source_manifest
 
 pytestmark = [
     pytest.mark.unit,
@@ -284,23 +285,19 @@ def test_is_process_running_handles_oserror(
     assert not generator._is_process_running(999999)
 
 
-def test_generate_combines_tables_and_writes_manifest(
-    generator: TransactionPrimitivesDataGenerator,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    base_tables = {"orders": generator.output_dir / "orders.tbl"}
-    stage_tables = {"orders_stage": generator.output_dir / "orders_stage.tbl"}
-    wrote_manifest: dict[str, dict[str, Path]] = {}
-
-    generator.tpch_generator = SimpleNamespace(generate=lambda: base_tables)
-    monkeypatch.setattr(generator, "_generate_staging_table_files", lambda: stage_tables)
+def test_generate_records_staging_table_alongside_base_table(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    generator = TransactionPrimitivesDataGenerator(scale_factor=1, output_dir=tmp_path)
+    orders = generator.source_dir / "orders.tbl"
+    orders.write_text("1|2|O|1.0|1992-01-01|1-URGENT|Clerk#1|0|comment|\n", encoding="utf-8")
+    monkeypatch.setattr(generator.tpch_generator, "generate", lambda: {"orders": orders})
     monkeypatch.setattr(generator, "check_bulk_load_files_exist", lambda: True)
-    monkeypatch.setattr(generator, "_write_manifest", lambda tables: wrote_manifest.update({"tables": tables}))
 
-    result = generator.generate()
+    generator.generate()
 
-    assert result == {**base_tables, **stage_tables}
-    assert wrote_manifest["tables"] == result
+    manifest = read_source_manifest(tmp_path)
+    assert get_table_files(manifest, "orders")[0]["path"] == "orders.tbl"
+    stage = tmp_path / get_table_files(manifest, "orders_stage")[0]["path"]
+    assert stage.read_text(encoding="utf-8") == orders.read_text(encoding="utf-8").replace("|\n", "\n")
 
 
 def test_generate_bulk_load_files_returns_empty_without_orders(

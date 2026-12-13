@@ -9,7 +9,7 @@ import os
 import re
 import time
 from dataclasses import dataclass
-from hashlib import sha256
+from hashlib import file_digest, sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -1593,9 +1593,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
                 return {}
             if not all(isinstance(fmt, str) for fmt in preference):
                 return {}
-            entries = get_table_files(
-                manifest, source_table, source_format, skip_directory_only_formats=standalone_tpch
-            )
+            entries = get_table_files(manifest, source_table, source_format, skip_directory_only_formats=True)
             if source_format is None:
                 source_format = next((fmt for fmt, files in formats.items() if files is entries), None)
                 if standalone_tpch and source_format not in {"tbl", "parquet"}:
@@ -1689,11 +1687,14 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
                 repr((str(path), stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns, row_count)).encode()
             )
         target_file = cache_dir / f"{fingerprint.hexdigest()}.parquet"
-        if target_file.is_file():
+        checksum_file = target_file.with_suffix(".sha256")
+        if target_file.is_file() and checksum_file.is_file():
             try:
-                if pq.read_metadata(target_file).num_rows == sum(tbl_files.values()):
-                    return target_file
-            except (OSError, ValueError):
+                checksum = checksum_file.read_bytes()
+                with target_file.open("rb") as stream:
+                    if file_digest(stream, "sha256").hexdigest().encode("ascii") == checksum:
+                        return target_file
+            except OSError:
                 pass
 
         column_list = ", ".join(f"'{name}': '{type_}'" for name, type_ in self._tbl_column_specs(source_table))
@@ -1716,7 +1717,11 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
                             actual_rows += batch.num_rows
                     if actual_rows != expected_rows:
                         raise RuntimeError(f"{path}: expected {expected_rows} rows, parsed {actual_rows}")
+            staged_checksum = staged.with_suffix(".sha256")
+            with staged.open("rb") as stream:
+                staged_checksum.write_bytes(file_digest(stream, "sha256").hexdigest().encode("ascii"))
             staged.replace(target_file)
+            staged_checksum.replace(checksum_file)
         return target_file
 
     @staticmethod
