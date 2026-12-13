@@ -59,7 +59,8 @@ def _parse_v1(data: dict) -> ManifestV1:
     tables = {}
     for table_name, files in data.get("tables", {}).items():
         tables[table_name] = [
-            FileEntry(path=f["path"], size_bytes=f["size_bytes"], row_count=f["row_count"]) for f in files
+            FileEntry(path=f["path"], size_bytes=f["size_bytes"], row_count=f["row_count"], checksum=f.get("checksum"))
+            for f in files
         ]
 
     extra_fields = {k: v for k, v in data.items() if k not in _KNOWN_V1_TOP_LEVEL_KEYS}
@@ -97,7 +98,10 @@ def _parse_v2(data: dict) -> ManifestV2:
     for table_name, table_data in data.get("tables", {}).items():
         formats_dict = {}
         for format_name, files in table_data.get("formats", {}).items():
-            formats_dict[format_name] = [
+            canonical_name = format_name.lower()
+            if canonical_name in formats_dict:
+                raise ValueError(f"Duplicate manifest format {canonical_name!r} for table {table_name!r}")
+            formats_dict[canonical_name] = [
                 ConvertedFileEntry(
                     path=f["path"],
                     size_bytes=f["size_bytes"],
@@ -109,6 +113,7 @@ def _parse_v2(data: dict) -> ManifestV2:
                     is_directory=bool(f.get("is_directory", False)),
                     conversion_options=f.get("conversion_options", {}),
                     metadata=f.get("metadata", {}),
+                    checksum=f.get("checksum"),
                 )
                 for f in files
             ]
@@ -125,7 +130,7 @@ def _parse_v2(data: dict) -> ManifestV2:
         benchmark=data.get("benchmark"),
         scale_factor=data.get("scale_factor"),
         tables=tables,
-        format_preference=data.get("format_preference", []),
+        format_preference=[name.lower() for name in data.get("format_preference", [])],
         compression=data.get("compression"),
         parallel=data.get("parallel"),
         created_at=data.get("created_at"),
@@ -146,6 +151,7 @@ def upgrade_v1_to_v2(v1: ManifestV1) -> ManifestV2:
                 path=f.path,
                 size_bytes=f.size_bytes,
                 row_count=f.row_count,
+                checksum=f.checksum,
             )
             for f in files
         ]
@@ -193,10 +199,17 @@ def write_manifest(manifest: ManifestV1 | ManifestV2, path: Path) -> None:
         json.dump(data, f, indent=2)
 
 
+def _file_entry_to_dict(entry: FileEntry | ConvertedFileEntry) -> dict[str, Any]:
+    data = {"path": entry.path, "size_bytes": entry.size_bytes, "row_count": entry.row_count}
+    if entry.checksum is not None:
+        data["checksum"] = entry.checksum
+    return data
+
+
 def _manifest_v1_to_dict(manifest: ManifestV1) -> dict:
     tables = {}
     for table_name, files in manifest.tables.items():
-        tables[table_name] = [{"path": f.path, "size_bytes": f.size_bytes, "row_count": f.row_count} for f in files]
+        tables[table_name] = [_file_entry_to_dict(f) for f in files]
 
     result = {
         "benchmark": manifest.benchmark,
@@ -237,11 +250,7 @@ def _manifest_v2_to_dict(manifest: ManifestV2) -> dict:
         for format_name, files in table_formats.formats.items():
             file_dicts = []
             for f in files:
-                file_dict = {
-                    "path": f.path,
-                    "size_bytes": f.size_bytes,
-                    "row_count": f.row_count,
-                }
+                file_dict = _file_entry_to_dict(f)
                 for attr in _FILE_OPTIONAL_FIELDS:
                     value = getattr(f, attr, None)
                     if value is not None and value:

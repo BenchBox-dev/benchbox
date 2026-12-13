@@ -1,3 +1,4 @@
+from benchbox.core.manifest.checksums import verify_recorded_sha256
 from benchbox.core.manifest.io import (
     detect_version,
     load_manifest,
@@ -46,4 +47,5 @@ __all__ = [
     "merge_plan_metadata",
     "update_plan_versions",
     "validate_plan_metadata",
+    "verify_recorded_sha256",
 ]

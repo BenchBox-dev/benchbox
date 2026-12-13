@@ -13,6 +13,7 @@ from benchbox.core.manifest import (
     get_preferred_format,
     load_manifest,
     upgrade_v1_to_v2,
+    verify_recorded_sha256,
     write_manifest,
 )
 
@@ -121,7 +122,87 @@ class TestVersionDetection:
         assert detect_version(data) == 1
 
 
+@pytest.mark.parametrize(
+    ("checksum", "metadata", "expected"),
+    [
+        ("AB" * 32, {}, True),
+        (None, {"sha256": "AB" * 32}, True),
+        ("", {}, False),
+        (None, {}, False),
+    ],
+)
+def test_verify_recorded_sha256(checksum, metadata, expected):
+    entry = ConvertedFileEntry("customer.csv", 20, 1, checksum=checksum, metadata=metadata)
+    assert verify_recorded_sha256(entry, "ab" * 32) is expected
+
+
+@pytest.mark.parametrize(
+    ("checksum", "metadata", "message"),
+    [
+        ("cd" * 32, {}, "Manifest source content differs"),
+        ("cd" * 32, {"sha256": "ab" * 32}, "Manifest source content differs"),
+        ("ab" * 32, {"sha256": "cd" * 32}, "Manifest source content differs"),
+        (None, {"sha256": "invalid"}, "Invalid manifest SHA-256"),
+        ("legacy opaque checksum", {}, "Unsupported manifest checksum"),
+    ],
+)
+def test_verify_recorded_sha256_rejects_conflicting_evidence(checksum, metadata, message):
+    entry = ConvertedFileEntry("customer.csv", 20, 1, checksum=checksum, metadata=metadata)
+    with pytest.raises(ValueError, match=message):
+        verify_recorded_sha256(entry, "ab" * 32)
+
+
 class TestManifestIO:
+    def test_checksum_round_trips_through_v1_and_upgrade(self, tmp_path):
+        checksum = "ab" * 32
+        entry = {"path": "customer.csv", "size_bytes": 100, "row_count": 10, "checksum": checksum}
+        v1_data = {"benchmark": "tpcdi", "scale_factor": 1, "tables": {"customer": [entry]}}
+        path = tmp_path / "manifest.json"
+        path.write_text(json.dumps(v1_data), encoding="utf-8")
+
+        v1 = load_manifest(path)
+        assert isinstance(v1, ManifestV1)
+        write_manifest(v1, path)
+        assert json.loads(path.read_text(encoding="utf-8"))["tables"]["customer"] == [entry]
+
+        restored_v1 = load_manifest(path)
+        assert isinstance(restored_v1, ManifestV1)
+        write_manifest(upgrade_v1_to_v2(restored_v1), path)
+        v2 = load_manifest(path)
+        assert isinstance(v2, ManifestV2)
+        assert verify_recorded_sha256(v2.tables["customer"].formats["csv"][0], checksum)
+        write_manifest(v2, path)
+        assert json.loads(path.read_text(encoding="utf-8"))["tables"]["customer"]["formats"]["csv"] == [entry]
+
+    def test_v2_format_names_and_preferences_are_case_insensitive(self, tmp_path):
+        entry = {"path": "customer.parquet", "size_bytes": 50, "row_count": 10}
+        path = tmp_path / "manifest.json"
+        path.write_text(
+            json.dumps(
+                {
+                    "version": 2,
+                    "format_preference": ["PARQUET"],
+                    "tables": {"customer": {"formats": {"PARQUET": [entry]}}},
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        manifest = load_manifest(path)
+        assert isinstance(manifest, ManifestV2)
+        assert manifest.format_preference == ["parquet"]
+        assert get_files_for_format(manifest, "customer", "parquet") == ["customer.parquet"]
+
+    def test_v2_rejects_format_case_collisions(self, tmp_path):
+        path = tmp_path / "manifest.json"
+        path.write_text(
+            json.dumps({"version": 2, "tables": {"customer": {"formats": {"parquet": [], "PARQUET": []}}}}),
+            encoding="utf-8",
+        )
+
+        with pytest.raises(ValueError, match="Duplicate manifest format"):
+            load_manifest(path)
+
     def test_load_v1_manifest(self, tmp_path):
         manifest_data = {
             "benchmark": "tpch",

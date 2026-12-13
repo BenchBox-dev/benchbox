@@ -526,6 +526,101 @@ class TestParquetPartitioning:
         assert len(east_files) >= 1
         assert len(west_files) >= 1
 
+    @pytest.mark.parametrize("validate_row_count", [True, False])
+    def test_replacing_partition_layout_drops_old_partitions(self, temp_dir, partitioned_schema, validate_row_count):
+        tbl = temp_dir / "test.tbl"
+        tbl.write_text("1|Alice|East|2023|\n2|Bob|West|2024|\n")
+        converter = ParquetConverter()
+        converter.convert([tbl], "test", partitioned_schema, ConversionOptions(partition_cols=["region"]))
+
+        result = converter.convert(
+            [tbl],
+            "test",
+            partitioned_schema,
+            ConversionOptions(partition_cols=["year"], validate_row_count=validate_row_count),
+        )
+
+        (dataset,) = result.output_files
+        assert {file.parent.name for file in dataset.rglob("*.parquet")} == {"year=2023", "year=2024"}
+        assert sorted(pq.read_table(dataset, columns=["id"]).column("id").to_pylist()) == [1, 2]
+
+    @pytest.mark.parametrize("failure", ["write", "validate", "publish"])
+    def test_failed_partition_replacement_preserves_previous_dataset(
+        self, temp_dir, partitioned_schema, monkeypatch, failure
+    ):
+        tbl = temp_dir / "test.tbl"
+        tbl.write_text("1|Alice|East|2023|\n")
+        converter = ParquetConverter()
+        converter.convert([tbl], "test", partitioned_schema, ConversionOptions(partition_cols=["region"]))
+
+        options = ConversionOptions(partition_cols=["year"])
+        expected_error = "Row count mismatch"
+        if failure == "validate":
+            options.expected_row_count = 2
+        elif failure == "write":
+            tbl.write_text("not-an-integer|Bob|West|2024|\n")
+            expected_error = "not-an-integer"
+        else:
+            rename = Path.rename
+
+            def fail_publish(path, target):
+                if path.name == "dataset" and target == temp_dir / "test":
+                    raise OSError("injected publish failure")
+                return rename(path, target)
+
+            monkeypatch.setattr(Path, "rename", fail_publish)
+            expected_error = "injected publish failure"
+
+        with pytest.raises(ConversionError, match=expected_error):
+            converter.convert([tbl], "test", partitioned_schema, options)
+
+        dataset = temp_dir / "test"
+        assert {file.parent.name for file in dataset.rglob("*.parquet")} == {"region=East"}
+        assert pq.read_table(dataset, columns=["id"]).column("id").to_pylist() == [1]
+        assert set(temp_dir.iterdir()) == {tbl, dataset}
+
+    @pytest.mark.parametrize("foreign_entry", ["extra_parquet", "changed_parquet", "symlink"])
+    def test_replacement_refuses_unowned_partition_data(self, temp_dir, partitioned_schema, foreign_entry):
+        tbl = temp_dir / "test.tbl"
+        tbl.write_text("1|Alice|East|2023|\n")
+        converter = ParquetConverter()
+        converter.convert([tbl], "test", partitioned_schema, ConversionOptions(partition_cols=["region"]))
+        dataset = temp_dir / "test"
+        old_file = dataset / "region=East" / "part-0.parquet"
+        foreign = old_file if foreign_entry == "changed_parquet" else dataset / "other.parquet"
+        if foreign_entry == "symlink":
+            foreign.symlink_to(old_file)
+        else:
+            pq.write_table(pa.table({"id": [99]}), foreign)
+
+        with pytest.raises(ConversionError, match="Cannot replace unowned"):
+            converter.convert([tbl], "test", partitioned_schema, ConversionOptions(partition_cols=["year"]))
+
+        expected_id = 1 if foreign_entry == "symlink" else 99
+        assert pq.read_table(foreign, columns=["id"]).column("id").to_pylist() == [expected_id]
+
+    def test_replacing_legacy_dataset_requires_exact_manifest_checksums(self, temp_dir, partitioned_schema):
+        import hashlib
+
+        tbl = temp_dir / "test.tbl"
+        tbl.write_text("1|Alice|East|2023|\n")
+        old_file = temp_dir / "test" / "region=East" / "part-0.parquet"
+        old_file.parent.mkdir(parents=True)
+        pq.write_table(pa.table({"id": [99]}), old_file)
+        converter = ParquetConverter()
+        options = ConversionOptions(partition_cols=["year"])
+
+        with pytest.raises(ConversionError, match="Cannot replace unowned"):
+            converter.convert([tbl], "test", partitioned_schema, options)
+        assert pq.read_table(old_file, columns=["id"]).column("id").to_pylist() == [99]
+
+        checksums = {"region=East/part-0.parquet": hashlib.sha256(old_file.read_bytes()).hexdigest()}
+        result = converter.convert(
+            [tbl], "test", partitioned_schema, options, partition_replacement_checksums=checksums
+        )
+        assert not old_file.exists()
+        assert pq.read_table(result.output_files[0], columns=["id"]).column("id").to_pylist() == [1]
+
     def test_partitioned_row_groups_fill_to_the_row_group_size(self, temp_dir, partitioned_schema, monkeypatch):
         tbl_file = temp_dir / "test.tbl"
         regions = ("East", "West")

@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
+import json
 import shutil
-from collections.abc import Iterator
+import tempfile
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any, Callable
 
@@ -20,6 +23,78 @@ from benchbox.utils.format_converters.base import (
     normalize_schema_columns,
 )
 from benchbox.utils.native_datagen import PARQUET_WRITER_METADATA_KEY
+
+_PARTITION_RECEIPT = "_benchbox_parquet_checksums.json"
+
+
+def _file_checksum(path: Path) -> str:
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def _verify_partition_ownership(dataset: Path, destination: Path, checksums: Mapping[str, str] | None) -> None:
+    error = f"Cannot replace unowned partitioned Parquet destination: {destination}"
+    if dataset.is_symlink() or not dataset.is_dir():
+        raise ConversionError(error)
+
+    receipt = dataset / _PARTITION_RECEIPT
+    has_receipt = receipt.is_file() and not receipt.is_symlink()
+    if has_receipt:
+        try:
+            recorded = json.loads(receipt.read_text(encoding="utf-8"))
+        except (ValueError, OSError) as exc:
+            raise ConversionError(error) from exc
+        if not isinstance(recorded, dict) or (checksums is not None and recorded != checksums):
+            raise ConversionError(error)
+        checksums = recorded
+
+    if checksums is None or (not checksums and not has_receipt):
+        raise ConversionError(error)
+
+    files: dict[str, Path] = {}
+    directories: set[Path] = set()
+    for path in dataset.rglob("*"):
+        if path.is_symlink():
+            raise ConversionError(error)
+        if path.is_dir():
+            directories.add(path.relative_to(dataset))
+        elif path != receipt or not has_receipt:
+            if not path.is_file() or path.suffix != ".parquet":
+                raise ConversionError(error)
+            files[path.relative_to(dataset).as_posix()] = path
+
+    parents = {parent for name in files for parent in Path(name).parents if parent != Path(".")}
+    if files.keys() != checksums.keys() or directories != parents:
+        raise ConversionError(error)
+    if any(_file_checksum(path) != checksums[name] for name, path in files.items()):
+        raise ConversionError(error)
+
+
+def _publish_partitioned(staged: Path, destination: Path, checksums: Mapping[str, str] | None) -> None:
+    if not destination.exists() and not destination.is_symlink():
+        staged.rename(destination)
+        return
+
+    backup_root = Path(tempfile.mkdtemp(prefix=f".{destination.name}.backup-", dir=destination.parent))
+    backup = backup_root / "previous"
+    try:
+        destination.rename(backup)
+    except OSError:
+        backup_root.rmdir()
+        raise
+    try:
+        _verify_partition_ownership(backup, destination, checksums)
+        staged.rename(destination)
+    except BaseException:
+        try:
+            if destination.exists() or destination.is_symlink():
+                raise FileExistsError(destination)
+            backup.rename(destination)
+        except OSError as exc:
+            raise ConversionError(f"Could not restore {destination}; previous dataset remains at {backup}") from exc
+        backup_root.rmdir()
+        raise
+    shutil.rmtree(backup_root, ignore_errors=True)
 
 
 def _combine_group(batches: list[pa.RecordBatch], schema: pa.Schema) -> pa.Table:
@@ -81,6 +156,8 @@ class ParquetConverter(BaseFormatConverter):
         schema: dict[str, Any],
         options: ConversionOptions | None = None,
         progress_callback: Callable[[str, float], None] | None = None,
+        *,
+        partition_replacement_checksums: Mapping[str, str] | None = None,
     ) -> ConversionResult:
         opts = options or ConversionOptions()
 
@@ -114,17 +191,33 @@ class ParquetConverter(BaseFormatConverter):
         compression = compression_map.get(opts.compression, "SNAPPY")
 
         if opts.partition_cols:
-            return self._write_partitioned(
-                source_files=source_files,
-                schema=schema,
-                arrow_schema=arrow_schema,
-                table_name=table_name,
-                output_dir=output_dir,
-                column_names=column_names,
-                opts=opts,
-                compression=compression,
-                progress_callback=progress_callback,
-            )
+            destination = output_dir / table_name
+            resolved_destination = destination.resolve()
+            for source in source_files:
+                if source.resolve().is_relative_to(resolved_destination) or (
+                    source.parent.resolve() / source.name
+                ).is_relative_to(resolved_destination):
+                    raise ConversionError(f"Partitioned Parquet destination contains a source file: {destination}")
+
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(prefix=f".{destination.name}.stage-", dir=destination.parent) as staging:
+                staged = Path(staging) / "dataset"
+                result = self._write_partitioned(
+                    source_files=source_files,
+                    schema=schema,
+                    arrow_schema=arrow_schema,
+                    table_name=table_name,
+                    staged=staged,
+                    destination=destination,
+                    opts=opts,
+                    compression=compression,
+                    progress_callback=progress_callback,
+                )
+                try:
+                    _publish_partitioned(staged, destination, partition_replacement_checksums)
+                except OSError as exc:
+                    raise ConversionError(f"Failed to publish partitioned Parquet at {destination}: {exc}") from exc
+            return result
         return self._write_single_file(
             source_files=source_files,
             schema=schema,
@@ -293,14 +386,13 @@ class ParquetConverter(BaseFormatConverter):
         schema: dict[str, Any],
         arrow_schema: pa.Schema,
         table_name: str,
-        output_dir: Path,
-        column_names: list[str],
+        staged: Path,
+        destination: Path,
         opts: ConversionOptions,
         compression: str | None,
         progress_callback: Callable[[str, float], None] | None,
     ) -> ConversionResult:
-        partitioned_dir = output_dir / table_name
-        partitioned_dir.mkdir(parents=True, exist_ok=True)
+        staged.mkdir()
 
         rows_read = 0
         source_line_counter = [0] if (opts.validate_row_count and opts.expected_row_count is None) else None
@@ -335,11 +427,10 @@ class ParquetConverter(BaseFormatConverter):
 
             ds.write_dataset(
                 batch_reader,
-                partitioned_dir,
+                staged,
                 format="parquet",
                 partitioning=partitioning,
                 basename_template="part-{i}.parquet",
-                existing_data_behavior="overwrite_or_ignore",
                 preserve_order=True,
                 min_rows_per_group=opts.row_group_size,
                 max_rows_per_group=opts.row_group_size,
@@ -351,15 +442,11 @@ class ParquetConverter(BaseFormatConverter):
             )
 
         except ConversionError:
-            if partitioned_dir.exists():
-                shutil.rmtree(partitioned_dir, ignore_errors=True)
             raise
         except Exception as e:
-            if partitioned_dir.exists():
-                shutil.rmtree(partitioned_dir, ignore_errors=True)
             raise ConversionError(f"Failed to write partitioned Parquet: {e}") from e
 
-        output_files = sorted(partitioned_dir.rglob("*.parquet"))
+        output_files = sorted(staged.rglob("*.parquet"))
 
         source_size = self.calculate_file_size(source_files)
         output_size = sum(f.stat().st_size for f in output_files)
@@ -371,34 +458,28 @@ class ParquetConverter(BaseFormatConverter):
                 if opts.expected_row_count is not None
                 else (source_line_counter[0] if source_line_counter is not None else rows_read)
             )
-            try:
+            self._verify_inline_row_count(expected_rows=expected_rows, written_rows=written_rows, table_name=table_name)
+            if rows_read != expected_rows:
                 self._verify_inline_row_count(
-                    expected_rows=expected_rows,
-                    written_rows=written_rows,
-                    table_name=table_name,
+                    expected_rows=expected_rows, written_rows=rows_read, table_name=table_name
                 )
-                if rows_read != expected_rows:
-                    self._verify_inline_row_count(
-                        expected_rows=expected_rows,
-                        written_rows=rows_read,
-                        table_name=table_name,
-                    )
-            except ConversionError:
-                if partitioned_dir.exists():
-                    shutil.rmtree(partitioned_dir, ignore_errors=True)
-                raise
 
+        checksums = {path.relative_to(staged).as_posix(): _file_checksum(path) for path in output_files}
+        receipt = (json.dumps(checksums, sort_keys=True) + "\n").encode()
+        (staged / _PARTITION_RECEIPT).write_bytes(receipt)
+        output_size += len(receipt)
         partition_counts = {col: len(vals) for col, vals in partition_values.items()}
 
         metadata = {
             "compression": opts.compression,
-            "num_columns": len(column_names),
+            "num_columns": len(arrow_schema),
             "parquet_writer": PARTITIONED_PARQUET_WRITER,
             "partitioned": True,
             "partition_cols": opts.partition_cols,
             "partition_counts": partition_counts,
             "num_files": len(output_files),
-            "table_path": str(partitioned_dir),
+            "parquet_sha256": checksums,
+            "table_path": str(destination),
         }
 
         if progress_callback:
@@ -410,7 +491,7 @@ class ParquetConverter(BaseFormatConverter):
         source_format = self._detect_source_format(source_files)
 
         return ConversionResult(
-            output_files=[partitioned_dir],
+            output_files=[destination],
             row_count=rows_read,
             source_size_bytes=source_size,
             output_size_bytes=output_size,
