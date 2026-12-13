@@ -18,6 +18,16 @@ SECRET_SETTING = re.compile(r"password|passwd|secret|token|credential|api_?key|a
 JOIN_ORDER_SETTING = "query_plan_optimize_join_order_limit"
 TRACKED_SETTINGS = (JOIN_ORDER_SETTING, "join_algorithm", "max_threads", "max_memory_usage", "max_execution_time")
 CAPTURE_LIMITS = {"max_memory_usage": 8 * 2**30, "max_execution_time": 300}
+CAPTURE_SESSION = {
+    **SESSION_SETTINGS,
+    **CAPTURE_LIMITS,
+    "join_use_nulls": 1,
+    "allow_experimental_correlated_subqueries": 1,
+    "use_uncompressed_cache": 0,
+    "use_query_cache": 0,
+    "enable_reads_from_query_cache": 0,
+    "enable_writes_to_query_cache": 0,
+}
 QUERY_LOG_COLUMNS = (
     "query_id, type, exception_code, exception, memory_usage, read_rows, query_duration_ms, "
     "Settings, ProfileEvents, query"
@@ -122,7 +132,7 @@ def _execute_in_capture_session(
     settings: Mapping[str, Any],
     record: dict[str, Any],
 ) -> list[tuple[Any, ...]]:
-    expected = {**SESSION_SETTINGS, **{name: coerce(value) for name, value in settings.items()}, **CAPTURE_LIMITS}
+    expected = {**{name: coerce(value) for name, value in settings.items()}, **CAPTURE_SESSION}
     assignments = ", ".join(f"`{name}` = %({name})s" for name in expected)
     try:
         client.execute(f"USE `{database}`")

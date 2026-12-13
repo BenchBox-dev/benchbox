@@ -10,7 +10,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from scripts.tuning_evidence.capture import CANDIDATES, CAPTURE_LIMITS, JOIN_ORDER_SETTING, coerce
+from scripts.tuning_evidence.capture import CANDIDATES, CAPTURE_LIMITS, CAPTURE_SESSION, JOIN_ORDER_SETTING, coerce
 from scripts.tuning_evidence.harness import PHASE_TIMED, PHASE_WARMUP, _arm_blockers
 
 JOIN_ORDER_LIMITS = ("10", "0")
@@ -65,6 +65,10 @@ def check_harness(
         problems.append("harness recorded no arms")
     problems += _arm_blockers(payload, arm_names)
     executions = [e for e in payload.get("executions", []) if e.get("accepted")]
+    for query in queries:
+        answers = {(e.get("rows"), e.get("checksum")) for e in executions if e["ok"] and str(e["query"]) == query}
+        if len(answers) > 1:
+            problems.append(f"Q{query}: accepted executions returned different answers")
     for arm in arm_names:
         if arm not in payload.get("arms", {}):
             problems.append(f"arm {arm} has no record")
@@ -90,6 +94,16 @@ def check_harness(
 def _setting_absent(report: Mapping[str, Any], settings: Mapping[str, Any]) -> bool:
     state = report.get("settings") or {}
     return any(not state.get(name, {}).get("available", True) for name in settings)
+
+
+def _check_readback(label: str, record: Mapping[str, Any], overrides: Mapping[str, Any]) -> list[str]:
+    expected = {name: str(value) for name, value in {**CAPTURE_SESSION, **overrides}.items()}
+    problems = check_settings(label, record.get("effective_settings"), expected, ())
+    logged = record.get("logged_settings")
+    if logged is not None:
+        present = {name: value for name, value in expected.items() if name in logged}
+        problems += check_settings(label, logged, present, () if "max_threads" in overrides else ("max_threads",))
+    return problems
 
 
 def check_sweep(report: Mapping[str, Any], required: Sequence[str]) -> list[str]:
@@ -119,12 +133,7 @@ def check_sweep(report: Mapping[str, Any], required: Sequence[str]) -> list[str]
             expected = CANDIDATES[name]
             if record.get("settings") != expected:
                 problems.append(f"sweep candidate {name}: wrong requested settings")
-            problems += check_settings(
-                f"sweep candidate {name}",
-                record.get("effective_settings"),
-                {k: str(v) for k, v in expected.items()},
-                (),
-            )
+            problems += _check_readback(f"sweep candidate {name}", record, expected)
     return problems
 
 
@@ -146,7 +155,7 @@ def check_join_order_plans(report: Mapping[str, Any]) -> list[str]:
         elif plan.get("logged_settings") is None:
             problems.append(f"{label}: client settings were not captured")
         else:
-            problems += check_settings(label, plan.get("effective_settings"), {JOIN_ORDER_SETTING: limit}, ())
+            problems += _check_readback(label, plan, {JOIN_ORDER_SETTING: limit})
     return problems
 
 
@@ -174,6 +183,8 @@ def check_capture(
             problems.append(f"capture arm {arm}: EXPLAIN returned no plan")
         elif plan.get("logged_settings") is None:
             problems.append(f"capture arm {arm}: EXPLAIN client settings were not captured")
+        else:
+            problems += _check_readback(f"capture arm {arm}: EXPLAIN", plan, {})
         if expected or unset:
             accepted = [e for e in record.get("executions", []) if e.get("accepted")]
             if not accepted:
@@ -182,6 +193,8 @@ def check_capture(
                 log = entry.get("log") or {}
                 label = f"capture arm {arm} execution {entry.get('engine_query_id')}"
                 problems += check_settings(label, log.get("settings"), expected or {}, unset)
+                if log and (not entry.get("engine_query_id") or log.get("query_id") != entry["engine_query_id"]):
+                    problems.append(f"{label}: query log does not match execution")
     problems += check_sweep(report, required_candidates)
     if explain_join_order:
         problems += check_join_order_plans(report)
@@ -223,6 +236,9 @@ def result_rows(
         scale = benchmark_info.get("scale_factor")
         if type(scale) not in (int, float) or scale != 1:
             return None
+    summary = data.get("summary") or {}
+    if summary.get("validation") in {"failed", "invalid", "error"} or (summary.get("queries") or {}).get("failed"):
+        return None
     rows = data.get("queries")
     return rows if isinstance(rows, list) and all(isinstance(row, dict) for row in rows) else None
 
@@ -257,20 +273,14 @@ def _uat_queries(benchmark: str) -> set[str]:
     } - CLICKHOUSE_TPCHAVOC_SKIPS.keys()
 
 
-def _check_power_rows(
-    rows: list[dict[str, Any]], queries: set[str], label: str, *, require_warmup: bool = False
-) -> list[str]:
+def _check_power_rows(rows: list[dict[str, Any]], queries: set[str], label: str) -> list[str]:
     import math
 
-    phases = {1: "measurement", 2: "measurement", 3: "measurement"}
-    if require_warmup:
-        phases[0] = "warmup"
+    phases = {0: "warmup", 1: "measurement", 2: "measurement", 3: "measurement"}
     seen: dict[int, set[str]] = {iteration: set() for iteration in phases}
     problems = []
     for row in rows:
         phase, iteration, query = row.get("run_type"), row.get("iter"), row.get("id")
-        if not require_warmup and phase == "warmup" and type(iteration) is int and iteration == 0:
-            continue
         if (
             not isinstance(query, str)
             or query not in queries
@@ -287,6 +297,8 @@ def _check_power_rows(
         elapsed = row.get("ms")
         if row.get("status") != "SUCCESS":
             problems.append(f"{label}: query {query} status {row.get('status')} in {phase} iteration {iteration}")
+        elif (row.get("row_count_validation") or {}).get("status") in {"FAILED", "ERROR"}:
+            problems.append(f"{label}: query {query} failed row-count validation in {phase} iteration {iteration}")
         elif phase == "measurement" and (type(elapsed) not in (int, float) or not 0 <= elapsed < math.inf):
             problems.append(f"{label}: query {query} has no valid timing in measurement iteration {iteration}")
     for iteration, phase in phases.items():
@@ -354,7 +366,7 @@ def check_chdb(results: Path, log: Path, version_file: Path, query: str) -> list
     if not rows:
         problems.append(f"chDB: no query records in the retained invocation bundle for {query}")
     else:
-        problems.extend(_check_power_rows(rows, {query}, "chDB", require_warmup=True))
+        problems.extend(_check_power_rows(rows, {query}, "chDB"))
     if not re.search(r"^max_rss_kib \d+\s*$", text, re.MULTILINE):
         problems.append(f"chDB: no peak RSS line in {log.name}")
     if not version_file.is_file() or not version_file.read_text(encoding="utf-8").strip():
@@ -373,6 +385,8 @@ def _q_times(payload: Mapping[str, Any], arm: str, query: str) -> list[float]:
 def _comparison_problems(payload: dict, report: dict, query: str) -> list[str]:
     arms = ("N", "N2")
     problems = check_harness(payload, queries=[query], rounds=9, warmups=1, arms=arms)
+    if ((payload.get("results") or {}).get("calibration") or {}).get("passed") is not True:
+        problems.append("A/A calibration did not pass")
     problems += check_capture(
         report,
         required_candidates=("default", "join_order_0", "join_order_16"),
@@ -401,12 +415,18 @@ def compare_runs(runs: Mapping[str, Path], query: str, arm: str) -> tuple[dict[s
     problems: list[str] = []
     summary: dict[str, Any] = {}
     manifests = {}
-    if len(runs) != 2:
-        problems.append("the comparison requires two pinned runs")
+    versions = {"25.8.33.6", "26.8.46.6"}
+    sql_hashes = set()
     for label, directory in runs.items():
         payload = load_json(directory / "harness" / "harness.json")
         report = load_json(directory / "capture" / "capture.json")
         problems.extend(f"{label}: {problem}" for problem in _comparison_problems(payload, report, query))
+        for name in ("N", "N2"):
+            sql_hashes.add(payload.get("query_sql_sha256", {}).get(name, {}).get(query))
+        host = load_json(directory / "env" / "docker-host-config.json")
+        limit = (directory / "env" / "guest-memory-max-start.txt").read_text(encoding="utf-8").strip()
+        if any(host.get(key) != 12 * 2**30 for key in ("Memory", "MemorySwap")) or limit != str(12 * 2**30):
+            problems.append(f"{label}: expected a 12 GiB container with no additional swap")
         times = _q_times(payload, arm, query)
         join_order = (report.get("settings") or {}).get(JOIN_ORDER_SETTING) or {}
         arm_record = payload["arms"].get(arm, {})
@@ -442,8 +462,10 @@ def compare_runs(runs: Mapping[str, Path], query: str, arm: str) -> tuple[dict[s
             },
             "data_manifest_sha256": _sha(manifests[label]),
         }
-    if len({item["server_version"] for item in summary.values()}) != 2:
-        problems.append("the comparison requires two distinct server versions")
+    if len(runs) != 2 or {item["server_version"] for item in summary.values()} != versions:
+        problems.append("the comparison requires both pinned server versions")
+    if len(sql_hashes) != 1 or not all(sql_hashes):
+        problems.append("the comparison requires identical query SQL")
     if len(set(manifests.values())) != 1 or not all(manifests.values()):
         problems.append(
             "the runs did not measure identical data: " + json.dumps({k: _sha(v) for k, v in manifests.items()})

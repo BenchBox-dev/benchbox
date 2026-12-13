@@ -213,10 +213,11 @@ jobs:
           verdict="uv run -- python -m scripts.tuning_evidence.verdict"
           sweep=default,join_order_0,join_order_16
           $verdict harness "$OUT/datavault/harness.json" --queries 5,21 --rounds "$ROUNDS" || rc=1
-          $verdict capture "$OUT/datavault-capture-q5/capture.json" --require-candidates "$sweep" --explain-join-order || rc=1
-          $verdict capture "$OUT/datavault-capture-q21/capture.json" --require-candidates "$sweep" || rc=1
+          limits=(--expect max_memory_usage=8589934592 --expect max_execution_time=300 --unset max_threads)
+          $verdict capture "$OUT/datavault-capture-q5/capture.json" --require-candidates "$sweep" --explain-join-order "${limits[@]}" || rc=1
+          $verdict capture "$OUT/datavault-capture-q21/capture.json" --require-candidates "$sweep" "${limits[@]}" || rc=1
           $verdict harness "$OUT/tpch/harness.json" --queries 21 --rounds "$ROUNDS" || rc=1
-          $verdict capture "$OUT/tpch-capture-q21/capture.json" --require-candidates default || rc=1
+          $verdict capture "$OUT/tpch-capture-q21/capture.json" --require-candidates default "${limits[@]}" || rc=1
           exit "$rc"
 
       - name: Run the TPC-Havoc 5_v8 cell on clickhouse-local
@@ -267,7 +268,7 @@ jobs:
           for cell in clickhouse-server:datavault clickhouse-server:tpch clickhouse-server:tpchavoc clickhouse-local:tpchavoc clickhouse-local:tpch; do
             stem="${cell/:/-}"
             results="$OUT/uat/$stem-results"
-            raw="$WORK/$stem.out"
+            raw="$OUT/uat/$stem.raw.log"
             mkdir "$results" || { rc=1; continue; }
             BENCHBOX_RESULTS_DIR="$results" \
               make uat-cell PLATFORM="${cell%%:*}" BENCHMARK="${cell##*:}" SCALE=1 TIMEOUT_S=1200 LOG_DIR="$OUT/uat" \

@@ -39,6 +39,8 @@ def harness_payload(*, rounds: int = 3, arms: tuple[str, ...] = ("N", "N2"), que
     ]
     return {
         "status": "completed",
+        "query_sql_sha256": {arm: dict.fromkeys(queries, "same-sql") for arm in arms},
+        "results": {"calibration": {"passed": True}},
         "arms": {
             arm: {
                 "load_seconds": 20.0,
@@ -56,6 +58,7 @@ def harness_payload(*, rounds: int = 3, arms: tuple[str, ...] = ("N", "N2"), que
 def plan(**overrides: Any) -> dict[str, Any]:
     return {
         "plan": "Join\n",
+        "effective_settings": dict(verdict.CAPTURE_SESSION),
         "error": None,
         "skipped": None,
         "logged_settings": {"max_memory_usage": "8589934592"},
@@ -77,22 +80,46 @@ def capture_report(**overrides: Any) -> dict[str, Any]:
         "baseline": "N",
         "arms": {
             arm: {
-                "plan": {"plan": "Join\n", "algorithms": ["ConcurrentHashJoin"], "error": None, "logged_settings": {}},
+                "plan": plan(algorithms=["ConcurrentHashJoin"]),
                 "executions": [e for e in executions if e["arm"] == arm],
                 "peak_memory_bytes": 2**30,
             }
             for arm in ("N", "N2")
         },
         "sweep": {
-            "default": {**answer, "settings": {}, "effective_settings": {}},
-            "join_order_0": {**answer, "settings": {ORDER: 0}, "effective_settings": {ORDER: "0"}},
-            "join_order_16": {**answer, "settings": {ORDER: 16}, "effective_settings": {ORDER: "16"}},
+            "default": {**answer, "settings": {}, "effective_settings": dict(verdict.CAPTURE_SESSION)},
+            "join_order_0": {
+                **answer,
+                "settings": {ORDER: 0},
+                "effective_settings": {**verdict.CAPTURE_SESSION, ORDER: 0},
+            },
+            "join_order_16": {
+                **answer,
+                "settings": {ORDER: 16},
+                "effective_settings": {**verdict.CAPTURE_SESSION, ORDER: 16},
+            },
             "grace_hash_32": {"ok": False, "skipped": None, "settings": {}, "error": "Code: 241"},
         },
-        "join_order_plans": {limit: plan(effective_settings={ORDER: limit}) for limit in ("10", "0")},
+        "join_order_plans": {
+            limit: plan(effective_settings={**verdict.CAPTURE_SESSION, ORDER: limit}) for limit in ("10", "0")
+        },
     }
     report.update(overrides)
     return report
+
+
+def test_missing_correctness_summary_cannot_hide_answer_mismatch():
+    payload = harness_payload()
+    payload["executions"][-1]["checksum"] = "wrong"
+    assert "different answers" in verdict.check_harness(payload, queries=["5"], rounds=3, warmups=1)[0]
+
+
+def test_contradictory_log_rejects_readback_for_sweep_and_plan():
+    report = capture_report()
+    report["sweep"]["join_order_0"]["logged_settings"] = {ORDER: "10"}
+    report["join_order_plans"]["0"]["logged_settings"] = {ORDER: "10"}
+    problems = verdict.check_capture(report, required_candidates=["join_order_0"], explain_join_order=True)
+    assert len(problems) == 2 and all("expected '0'" in problem for problem in problems)
 
 
 def test_a_complete_harness_run_passes() -> None:
@@ -272,7 +299,7 @@ def test_uat_havoc_uses_all_variant_ids_except_documented_clickhouse_exclusions(
 
     write_cell(tmp_path, cell, queries=power_rows(*sorted(queries - {"5_v8"})))
     problems = verdict.check_uat_cell(tmp_path, cell)[1]
-    assert len(problems) == 3 and all("missing queries: 5_v8" in problem for problem in problems)
+    assert len(problems) == 4 and all("missing queries: 5_v8" in problem for problem in problems)
 
 
 def test_uat_replays_after_artifact_move_and_rejects_unretained_paths(tmp_path: Path) -> None:
@@ -294,6 +321,21 @@ def test_uat_replays_after_artifact_move_and_rejects_unretained_paths(tmp_path: 
     bundle.unlink()
     bundle.symlink_to(external)
     assert "matching retained result bundle" in verdict.check_uat_cell(moved, cell)[1][0]
+
+
+def test_successful_queries_cannot_mask_validation_failure_or_missing_warmup(tmp_path: Path):
+    cell = "clickhouse-server:tpch"
+    path = write_cell(tmp_path, cell)
+    bundle = verdict.load_json(path)
+    bundle["summary"] = {"validation": "failed"}
+    path.write_text(json.dumps(bundle), encoding="utf-8")
+    assert verdict.check_uat_cell(tmp_path, cell)[0]["status"] == "invalid"
+    rows = bundle["queries"][1:]
+    rows[0]["row_count_validation"] = {"status": "FAILED"}
+    write_cell(tmp_path, cell, queries=rows)
+    problems = verdict.check_uat_cell(tmp_path, cell)[1]
+    assert any("missing queries: 1" in p for p in problems)
+    assert any("failed row-count validation" in p for p in problems)
 
 
 def test_uat_rejects_a_bundle_for_the_wrong_scale(tmp_path: Path) -> None:
@@ -349,6 +391,12 @@ def test_q5_comparison_requires_identical_data_and_rows(tmp_path: Path) -> None:
         directory = tmp_path / label
         (directory / "harness").mkdir(parents=True)
         (directory / "capture").mkdir()
+        (directory / "env").mkdir()
+        memory = 12 * 2**30
+        (directory / "env" / "docker-host-config.json").write_text(
+            json.dumps({"Memory": memory, "MemorySwap": memory}), encoding="utf-8"
+        )
+        (directory / "env" / "guest-memory-max-start.txt").write_text(str(memory), encoding="utf-8")
         (directory / "harness" / "harness.json").write_text(json.dumps(harness_payload(rounds=9)), encoding="utf-8")
         report = capture_report(server_version=version)
         (directory / "capture" / "capture.json").write_text(json.dumps(report), encoding="utf-8")
@@ -371,6 +419,17 @@ def test_q5_comparison_requires_identical_data_and_rows(tmp_path: Path) -> None:
     incomplete["executions"][1]["checksum"] = None
     harness.write_text(json.dumps(incomplete), encoding="utf-8")
     assert any("no answer digest" in p for p in verdict.compare_runs(runs, "5", "N")[1])
+    invalid = json.loads(original)
+    invalid["results"]["calibration"]["passed"] = False
+    invalid["query_sql_sha256"]["N"]["5"] = "different"
+    harness.write_text(json.dumps(invalid), encoding="utf-8")
+    problems = verdict.compare_runs(runs, "5", "N")[1]
+    assert any("calibration" in p for p in problems)
+    assert any("identical query SQL" in p for p in problems)
+    memory_file = runs["old"] / "env" / "guest-memory-max-start.txt"
+    memory_file.write_text("max", encoding="utf-8")
+    assert any("12 GiB" in p for p in verdict.compare_runs(runs, "5", "N")[1])
+    memory_file.write_text(str(12 * 2**30), encoding="utf-8")
     harness.write_text(original, encoding="utf-8")
 
     (runs["new"] / "data-manifest.txt").write_text("b", encoding="utf-8")
