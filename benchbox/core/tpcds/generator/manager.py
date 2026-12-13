@@ -177,7 +177,6 @@ class TPCDSDataGenerator(
                         identity_matches
                         and manifest_matches_compression(manifest, compression)
                         and self._delimited_compression_matches(manifest, cached_paths, compression)
-                        and self._organized_cache_matches(target_dir, manifest)
                     ):
                         return cached_paths
                 elif self._delimited_compression_matches(manifest, cached_paths, compression):
@@ -195,30 +194,7 @@ class TPCDSDataGenerator(
         self._log_regeneration_reason(validation_result)
 
         with track_generation(target_dir):
-            try:
-                return self._regenerate(target_dir)
-            except BaseException:
-                if self.should_use_compression() and self._data_organization_config is None:
-                    (target_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
-                    self._prune_stale_table_artifacts(target_dir)
-                raise
-
-    def _organized_cache_matches(self, target_dir: Path, manifest: dict[str, Any]) -> bool:
-        layout = manifest["data_organization"]
-        for table in layout["tables"]:
-            entries = get_table_files(manifest, table)
-            if entries != get_table_files(manifest, table, layout["format"]):
-                return False
-            for entry in entries:
-                expected_digest = entry.get("sha256")
-                if not expected_digest:
-                    return False
-                try:
-                    if self._organized_artifact_sha256(target_dir / entry["path"]) != expected_digest:
-                        return False
-                except OSError:
-                    return False
-        return True
+            return self._regenerate(target_dir)
 
     def _delimited_compression_matches(
         self,
@@ -251,7 +227,7 @@ class TPCDSDataGenerator(
             ):
                 return False
             if table not in validation_result.tables_validated:
-                valid, _, _, _ = self.validator._validate_manifest_entries(
+                valid, *_ = self.validator._validate_manifest_entries(
                     get_table_files(manifest, table), table, target_dir, reject_empty=True
                 )
                 if not valid:
@@ -260,44 +236,49 @@ class TPCDSDataGenerator(
 
     def _regenerate(self, target_dir: Path) -> dict[str, list[Path]]:
         self._manifest_entries.clear()
-        removed_stale = self._prune_stale_table_artifacts(target_dir)
-        if removed_stale and self.verbose:
-            emit(f"🧹 Removed {len(removed_stale)} stale TPC-DS table artifacts before regeneration")
-
         if self.uses_native_datagen:
+            removed_stale = self._prune_stale_table_artifacts(target_dir)
+            if removed_stale and self.verbose:
+                emit(f"🧹 Removed {len(removed_stale)} stale TPC-DS table artifacts before regeneration")
             return self._generate_native(target_dir)
-        sample_dir = self._get_sample_data_dir()
-        if sample_dir is not None:
-            result = self._generate_from_sample(sample_dir, target_dir)
-            if result is not None:
-                if self._data_organization_config is not None:
-                    return self._apply_organization_to_existing(target_dir)
-                return result
 
-        self._run_dsdgen_native(target_dir)
+        with TemporaryDirectory(dir=target_dir) as scratch:
+            generation_dir = Path(scratch)
+            sample_dir = self._get_sample_data_dir()
+            generated = self._generate_from_sample(sample_dir, generation_dir) if sample_dir is not None else None
+            if generated is None:
+                self._run_dsdgen_native(generation_dir)
+                if self._data_organization_config is None:
+                    self._compress_raw_dat_files(generation_dir)
+                    self._validate_file_format_consistency(generation_dir)
+                    generated = self._gather_existing_table_files(generation_dir)
+                else:
+                    generated = self._organization_sources(generation_dir)
+
+            table_paths = {
+                table: [path.replace(target_dir / path.name) for path in paths] for table, paths in generated.items()
+            }
 
         if self._data_organization_config is not None:
-            return self._apply_organization_to_existing(target_dir)
+            return self._apply_organization_to_existing(target_dir, table_paths)
 
-        self._compress_raw_dat_files(target_dir)
-
-        table_paths = self._gather_existing_table_files(target_dir)
         if self.should_use_compression() and table_paths and self.verbose:
             emit(f"\n📦 Generated {len(table_paths)} tables with streaming {self.compression_type} compression")
 
-        self._validate_file_format_consistency(target_dir)
-
         self._write_manifest(target_dir, table_paths)
-
         return table_paths
+
+    def _organization_sources(self, directory: Path) -> dict[str, list[Path]]:
+        sources = self._gather_existing_table_files(directory, use_compression=False)
+        if self.should_use_compression():
+            sources.update(self._gather_existing_table_files(directory, use_compression=True))
+        return sources
 
     def _apply_organization_to_existing(
         self, target_dir: Path, source_paths: dict[str, list[Path]] | None = None
     ) -> dict[str, list[Path]]:
         if source_paths is None:
-            source_paths = self._gather_existing_table_files(target_dir, use_compression=False)
-            if self.should_use_compression():
-                source_paths.update(self._gather_existing_table_files(target_dir, use_compression=True))
+            source_paths = self._organization_sources(target_dir)
         lake_rows: dict[Path, int] = {}
         with self._legacy_organization_dir(target_dir) as organization_dir:
             table_paths = self._apply_data_organization(organization_dir, source_paths, lake_rows=lake_rows)
@@ -455,7 +436,7 @@ class TPCDSDataGenerator(
     def _compress_raw_dat_files(self, target_dir: Path) -> None:
         if not self.should_use_compression():
             return
-        for dat_file in list(target_dir.glob("*.dat")) + list(target_dir.glob("*_*.dat")):
+        for dat_file in target_dir.glob("*.dat"):
             try:
                 self.compress_existing_file(dat_file, remove_original=True)
             except Exception:

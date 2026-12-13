@@ -2,6 +2,7 @@
 
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
+import hashlib
 import json
 import logging
 from dataclasses import dataclass
@@ -9,7 +10,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional, Union
 
-from benchbox.utils.datagen_manifest import manifest_matches_compression
+from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, manifest_backend_name
+from benchbox.utils.datagen_manifest import get_table_files, manifest_matches_compression
 from benchbox.utils.datagen_version import describe_datagen_staleness, manifest_datagen_is_current
 from benchbox.utils.file_format import detect_compression, strip_compression_suffix
 from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER, generation_in_progress
@@ -17,6 +19,50 @@ from benchbox.utils.printing import emit
 from benchbox.utils.tpcds_row_counts import TPCDS_LINEAR_TABLES, tpcds_spec_row_count, tpcds_subscale_row_count
 
 logger = logging.getLogger(__name__)
+
+_DELIMITED_SUFFIXES = {".dat", ".tbl", ".csv"}
+_COUNTABLE_COMPRESSION_SUFFIXES = ("", ".gz", ".zst", ".bz2", ".xz")
+
+
+def organized_artifact_sha256(path: Path) -> str:
+    if not path.is_dir():
+        with path.open("rb") as stream:
+            return hashlib.file_digest(stream, "sha256").hexdigest()
+
+    digest = hashlib.sha256()
+    for member in sorted(path.rglob("*")):
+        if member.is_file():
+            digest.update(member.relative_to(path).as_posix().encode("utf-8"))
+            digest.update(b"\0")
+            with member.open("rb") as stream:
+                digest.update(hashlib.file_digest(stream, "sha256").digest())
+    return digest.hexdigest()
+
+
+def validate_legacy_tpcds_organized_artifacts(data_dir: Path, manifest: dict) -> str | None:
+    layout = manifest.get("data_organization")
+    if (
+        not layout
+        or manifest.get("benchmark", "").lower() != "tpcds"
+        or manifest_backend_name(manifest.get("generator_backend")) == NATIVE_BACKEND_NAME
+    ):
+        return None
+
+    for table in layout["tables"]:
+        entries = get_table_files(manifest, table, layout["format"])
+        if not entries or entries != get_table_files(manifest, table):
+            return f"Organized artifacts are not selected for {table}"
+        for entry in entries:
+            rel = entry["path"]
+            expected = entry.get("sha256")
+            if not expected:
+                return f"Missing content digest for organized artifact {rel}"
+            try:
+                if organized_artifact_sha256(data_dir / rel) != expected:
+                    return f"Content digest mismatch for organized artifact {rel}"
+            except OSError as exc:
+                return f"Unable to verify organized artifact {rel}: {exc}"
+    return None
 
 
 @dataclass
@@ -107,7 +153,10 @@ class BenchmarkDataValidator:
                 expected_rows=scaled_rows,
                 expected_files=expectation.expected_files,
                 min_file_size=expectation.min_file_size,
-                allow_zero_rows=expectation.allow_zero_rows,
+                allow_zero_rows=(
+                    expectation.allow_zero_rows
+                    or (self.benchmark_name == "tpcds" and 0 < self.scale_factor < 1 and scaled_rows == 0)
+                ),
             )
         return scaled
 
@@ -166,8 +215,14 @@ class BenchmarkDataValidator:
                     manifest, expected_backend=expected_backend, expected_backend_version=expected_backend_version
                 )
                 return self._rejected(f"Datagen manifest is stale ({reason}); regenerating benchmark data")
-            return self._validate_with_manifest(data_path, manifest)
+            result = self._validate_with_manifest(data_path, manifest)
+            if not result.valid:
+                return result
+            issue = validate_legacy_tpcds_organized_artifacts(data_path, manifest)
+            return self._rejected(issue) if issue else result
+        return self._validate_from_scan(data_path)
 
+    def _validate_from_scan(self, data_path: Path) -> DataValidationResult:
         tables_validated = {}
         missing_tables = []
         row_count_mismatches = {}
@@ -195,9 +250,9 @@ class BenchmarkDataValidator:
                 tables_validated[table_name] = table_valid
             if self.benchmark_name == "tpcds":
                 version_files = self._resolve_table_files(data_path, "dbgen_version", ["dbgen_version.dat"])
-                if self._has_overlapping_tpcds_shards("dbgen_version", version_files):
+                if self._has_invalid_tpcds_shards("dbgen_version", version_files):
                     tables_validated["dbgen_version"] = False
-                    issues.append("Duplicate physical representations of dbgen_version")
+                    issues.append("Invalid shard set for dbgen_version")
                 elif version_files:
                     resolved_tables["dbgen_version"] = version_files
         else:
@@ -260,8 +315,8 @@ class BenchmarkDataValidator:
             issues.append(f"Missing data files for table {table_name}")
             return False
 
-        if self.benchmark_name == "tpcds" and self._has_overlapping_tpcds_shards(table_name, resolved_files):
-            issues.append(f"Duplicate physical representations of {table_name}")
+        if self.benchmark_name == "tpcds" and self._has_invalid_tpcds_shards(table_name, resolved_files):
+            issues.append(f"Invalid shard set for {table_name}")
             return False
 
         for f in resolved_files:
@@ -294,36 +349,51 @@ class BenchmarkDataValidator:
         return table_valid
 
     @staticmethod
-    def _row_count_mismatches(expectation: TableExpectation, actual_rows: int) -> bool:
+    def _row_count_mismatches(expectation: TableExpectation, actual_rows: int, *, complete: bool = True) -> bool:
+        if complete and actual_rows == 0:
+            return not expectation.allow_zero_rows
         expected = expectation.expected_rows
         if expected <= 0:
             return False
-        if actual_rows == 0:
-            return not expectation.allow_zero_rows
-        return abs(actual_rows - expected) > max(1, int(expected * 0.05))
+        tolerance = max(1, int(expected * 0.05))
+        return actual_rows > expected + tolerance or (complete and actual_rows < expected - tolerance)
 
     @staticmethod
-    def _has_overlapping_tpcds_shards(table_name: str, paths: list[Path]) -> bool:
-        indexes: set[int | None] = set()
+    def _has_invalid_tpcds_shards(table_name: str, paths: list[Path]) -> bool:
+        indexes: set[int] = set()
+        planned_total: int | None = None
+        unsharded = False
         for path in paths:
             raw = strip_compression_suffix(path)
             if raw.suffix != ".dat":
                 continue
             if raw.stem == table_name:
-                index = None
-            else:
-                prefix, _, total = raw.stem.rpartition("_")
-                table, _, child = prefix.rpartition("_")
-                if table != table_name or not child.isdecimal() or not total.isdecimal():
-                    continue
-                index = int(child)
-            if index in indexes or (indexes and (index is None or None in indexes)):
+                if unsharded or indexes:
+                    return True
+                unsharded = True
+                continue
+            prefix, _, total = raw.stem.rpartition("_")
+            table, _, child = prefix.rpartition("_")
+            if table != table_name or not child.isdecimal() or not total.isdecimal():
+                continue
+            index, shard_total = int(child), int(total)
+            if (
+                unsharded
+                or not 1 <= index <= shard_total
+                or index in indexes
+                or (planned_total is not None and planned_total != shard_total)
+            ):
                 return True
+            planned_total = shard_total
             indexes.add(index)
-        return False
+        return planned_total is not None and len(indexes) != planned_total
 
     @staticmethod
     def _count_file_rows(path: Path) -> int:
+        if path.suffix == ".parquet":
+            import pyarrow.parquet as pq
+
+            return pq.read_metadata(path).num_rows
         compression = detect_compression(path)
         if compression == "gzip":
             import gzip
@@ -355,20 +425,15 @@ class BenchmarkDataValidator:
             return sum(1 for _ in stream)
 
     def _resolve_table_files(self, data_dir: Path, table_name: str, expected_files: list[str]) -> list[Path]:
-        candidates: list[Path] = []
-        for ef in expected_files:
-            p = data_dir / ef
-            if p.exists():
-                candidates.append(p)
-            gz = data_dir / f"{ef}.gz"
-            zst = data_dir / f"{ef}.zst"
-            if gz.exists():
-                candidates.append(gz)
-            if zst.exists():
-                candidates.append(zst)
+        candidates = [
+            path
+            for name in expected_files
+            for suffix in _COUNTABLE_COMPRESSION_SUFFIXES
+            if (path := data_dir / f"{name}{suffix}").exists()
+        ]
 
-        for ext in [".dat", ".dat.gz", ".dat.zst"]:
-            for pf in data_dir.glob(f"{table_name}_*.{ext.split('.')[-1]}"):
+        for suffix in _COUNTABLE_COMPRESSION_SUFFIXES:
+            for pf in data_dir.glob(f"{table_name}_*.dat{suffix}"):
                 name = pf.name
                 stripped = strip_compression_suffix(Path(name))
                 stem = stripped.stem
@@ -481,24 +546,18 @@ class BenchmarkDataValidator:
         *,
         reject_empty: bool = False,
         row_counts_source: str | None = None,
-    ) -> tuple[bool, list[str], dict[str, int], int | None]:
+    ) -> tuple[bool, list[str], dict[str, int], int, list[Path]]:
         from benchbox.utils.datagen_manifest import compute_entry_size
 
         ok = True
         issues: list[str] = []
         file_sizes: dict[str, int] = {}
-        total_rows: int | None = 0
+        total_rows = 0
+        unmeasured: list[Path] = []
 
         for e in entries:
             rel = e.get("path")
             size = int(e.get("size_bytes", -1))
-            if total_rows is not None:
-                rows = e.get("row_count")
-                source = (e.get("metadata") or {}).get("row_counts_source", row_counts_source)
-                if rows is None or int(rows) < 0 or source not in (None, "measured"):
-                    total_rows = None
-                else:
-                    total_rows += int(rows)
             if not rel or size < 0:
                 ok = False
                 issues.append(f"Invalid manifest entry for {table_name}")
@@ -509,12 +568,16 @@ class BenchmarkDataValidator:
                 issue_msg = f"Missing/empty file {rel}" if reject_empty else f"File missing or size mismatch: {rel}"
                 issues.append(issue_msg)
             file_sizes[rel] = max(size, 0)
+            rows = e.get("row_count")
+            source = (e.get("metadata") or {}).get("row_counts_source", row_counts_source)
+            if rows is None or int(rows) < 0 or source not in (None, "measured"):
+                unmeasured.append(fp)
+            else:
+                total_rows += int(rows)
 
-        return ok, issues, file_sizes, total_rows
+        return ok, issues, file_sizes, total_rows, unmeasured
 
     def _validate_with_manifest(self, data_dir: Path, manifest: dict) -> DataValidationResult:
-        from benchbox.utils.datagen_manifest import get_table_files
-
         tables_validated: dict[str, bool] = {}
         missing_tables: list[str] = []
         row_count_mismatches: dict[str, tuple[int, int]] = {}
@@ -530,7 +593,7 @@ class BenchmarkDataValidator:
                 continue
 
             expectation = self.table_expectations.get(table_name)
-            table_ok, entry_issues, entry_sizes, actual_rows = self._validate_manifest_entries(
+            table_ok, entry_issues, entry_sizes, actual_rows, unmeasured = self._validate_manifest_entries(
                 entries,
                 table_name,
                 data_dir,
@@ -542,16 +605,35 @@ class BenchmarkDataValidator:
             if (
                 table_ok
                 and self.benchmark_name == "tpcds"
-                and self._has_overlapping_tpcds_shards(table_name, [Path(entry["path"]) for entry in entries])
+                and self._has_invalid_tpcds_shards(table_name, [Path(entry["path"]) for entry in entries])
             ):
                 table_ok = False
-                issues.append(f"Duplicate physical representations of {table_name}")
+                issues.append(f"Invalid shard set for {table_name}")
+            complete = not unmeasured
             if (
                 table_ok
                 and expectation
-                and actual_rows is not None
-                and self._row_count_mismatches(expectation, actual_rows)
+                and unmeasured
+                and not self._row_count_mismatches(expectation, actual_rows, complete=False)
             ):
+                complete = True
+                try:
+                    for path in unmeasured:
+                        raw = strip_compression_suffix(path)
+                        if path.is_file() and (
+                            path.suffix == ".parquet"
+                            or (
+                                raw.suffix in _DELIMITED_SUFFIXES
+                                and path.name[len(raw.name) :] in _COUNTABLE_COMPRESSION_SUFFIXES
+                            )
+                        ):
+                            actual_rows += self._count_file_rows(path)
+                        else:
+                            complete = False
+                except (OSError, EOFError, UnicodeError, ValueError) as exc:
+                    table_ok = False
+                    issues.append(f"Unable to count rows for {table_name}: {exc}")
+            if table_ok and expectation and self._row_count_mismatches(expectation, actual_rows, complete=complete):
                 row_count_mismatches[table_name] = (expectation.expected_rows, actual_rows)
                 table_ok = False
                 issues.append(

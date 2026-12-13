@@ -23,7 +23,7 @@ import yaml
 from benchbox.core.native_organization import generate_native_organized_parquet, pop_data_organization_config
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
-from benchbox.utils.data_validation import BenchmarkDataValidator
+from benchbox.utils.data_validation import BenchmarkDataValidator, organized_artifact_sha256
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, resolve_bound_backend
 from benchbox.utils.datagen_manifest import (
     MANIFEST_FILENAME,
@@ -985,7 +985,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
         lake_rows: dict[Path, int] = {}
         with self._legacy_organization_dir(target_dir) as organization_dir:
             paths = self._apply_data_organization(organization_dir, table_paths, lake_rows=lake_rows)
-            self._write_manifest(target_dir, paths, lake_rows=lake_rows)
+            self._write_manifest(target_dir, paths, lake_rows=lake_rows, source_paths=table_paths)
         return paths
 
     def _apply_data_organization(
@@ -1206,7 +1206,12 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
         for table, table_file in generation.files.items():
             path = paths[table]
             assert isinstance(path, Path)
-            self._add_native_manifest_entry(manifest, table, table_file, path, formats[0])
+            if path != table_file.path and formats[0] == "parquet":
+                self._add_organized_parquet_entry(manifest, table, path)
+            else:
+                self._add_native_manifest_entry(manifest, table, table_file, path, formats[0])
+                if path != table_file.path and path.is_dir():
+                    self._add_native_manifest_entry(manifest, table, table_file, table_file.path, "tbl")
         require_manifest_files(manifest.file_counts()[1], label="TPC-H", output_dir=target_dir)
         manifest.write()
         self.log_operation_complete("TPC-H data generation (benchbox-datagen)")
@@ -1219,6 +1224,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
         *,
         stamp: bool = True,
         lake_rows: dict[Path, int] | None = None,
+        source_paths: dict[str, Path | list[Path]] | None = None,
     ) -> None:
         if not table_paths:
             return
@@ -1236,6 +1242,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
                 "row_counts_source": _MEASURED_ROW_COUNTS_SOURCE,
                 **self._legacy_layout_metadata("tpch", table_paths, output_format=output_format),
             },
+            formats=[output_format] if lake_rows else None,
             stamp=stamp,
         )
 
@@ -1263,6 +1270,10 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
                     size_bytes=compute_entry_size(first_file_path),
                     format=output_format,
                 )
+                assert source_paths is not None
+                source = source_paths[table]
+                for path in source if isinstance(source, list) else [source]:
+                    manifest.add_entry(table, path, row_count=self._count_file_rows(path))
                 continue
 
             filename = first_file_path.name
@@ -1301,16 +1312,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
                     continue
 
             if detect_data_format(first_file_path) == "parquet":
-                import pyarrow.parquet as pq
-
-                footer = pq.read_metadata(first_file_path)
-                manifest.add_entry(
-                    table,
-                    first_file_path,
-                    row_count=footer.num_rows,
-                    format="parquet",
-                    metadata=self._organized_parquet_entry_metadata(footer),
-                )
+                self._add_organized_parquet_entry(manifest, table, first_file_path)
             else:
                 manifest.add_entry(
                     table,
@@ -1320,6 +1322,19 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
 
         require_manifest_files(manifest.file_counts()[1], label="TPC-H", output_dir=output_dir)
         manifest.write()
+
+    def _add_organized_parquet_entry(self, manifest: DataGenerationManifest, table: str, path: Path) -> None:
+        import pyarrow.parquet as pq
+
+        footer = pq.read_metadata(path)
+        manifest.add_entry(
+            table,
+            path,
+            row_count=footer.num_rows,
+            format="parquet",
+            metadata=self._organized_parquet_entry_metadata(footer),
+            sha256=organized_artifact_sha256(path),
+        )
 
     def _manifest_row_count(self, file_path: Path, fallback: int) -> int:
         file_path = Path(file_path)

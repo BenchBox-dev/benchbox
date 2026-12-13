@@ -281,19 +281,21 @@ def test_generate_local_with_sample_data(tmp_gen, tmp_path):
     tmp_gen.dsdgen_available = True
     tmp_gen.output_dir = tmp_path
 
-    fake_paths = {"customer": [tmp_path / "customer.dat"]}
-    mock_sample_dir = tmp_path / "sample"
-    mock_sample_dir.mkdir()
+    sample_dir = tmp_path / "sample"
+    sample_dir.mkdir()
+    (sample_dir / "customer.dat").write_text("sample\n", encoding="utf-8")
+    target = tmp_path / "target"
+    target.mkdir()
+    unrelated = target / "notes.dat"
+    unrelated.write_text("keep\n", encoding="utf-8")
+    tmp_gen.compress_data = False
+    tmp_gen.force_regenerate = True
+    tmp_gen._get_sample_data_dir = MagicMock(return_value=sample_dir)
 
-    tmp_gen.validator = MagicMock()
-    tmp_gen.validator.should_regenerate_data.return_value = (True, None)
-    tmp_gen._log_regeneration_reason = MagicMock()
-    tmp_gen._prune_stale_table_artifacts = MagicMock(return_value=[])
-    tmp_gen._get_sample_data_dir = MagicMock(return_value=mock_sample_dir)
-    tmp_gen._generate_from_sample = MagicMock(return_value=fake_paths)
+    result = tmp_gen._generate_local(target)
 
-    result = tmp_gen._generate_local(tmp_path)
-    assert result == fake_paths
+    assert result["customer"][0].read_text(encoding="utf-8") == "sample\n"
+    assert unrelated.read_text(encoding="utf-8") == "keep\n"
 
 
 def test_generate_local_no_sample_data_raises(tmp_gen, tmp_path):
@@ -333,8 +335,9 @@ def test_generate_local_with_data_organization(tmp_gen, tmp_path):
     tmp_gen._prune_stale_table_artifacts = MagicMock(return_value=[])
     tmp_gen._get_sample_data_dir = MagicMock(return_value=None)
     tmp_gen._generate_from_sample = MagicMock(return_value=None)
-    tmp_gen._run_dsdgen_native = MagicMock()
-    tmp_gen._gather_existing_table_files = MagicMock(return_value=fake_paths)
+    tmp_gen._run_dsdgen_native = lambda directory: (directory / "customer.dat").write_text(
+        "current\n", encoding="utf-8"
+    )
     tmp_gen._apply_data_organization = MagicMock(return_value=fake_paths)
     tmp_gen._write_manifest = MagicMock()
 
@@ -365,24 +368,23 @@ def test_generate_local_after_native_dsdgen_with_compression(tmp_gen, tmp_path):
     tmp_gen.output_dir = tmp_path
     tmp_gen._data_organization_config = None
 
-    fake_paths = {"customer": [tmp_path / "customer.dat"]}
     tmp_gen.validator = MagicMock()
     tmp_gen.validator.should_regenerate_data.return_value = (True, None)
     tmp_gen._log_regeneration_reason = MagicMock()
     tmp_gen._prune_stale_table_artifacts = MagicMock(return_value=[])
     tmp_gen._get_sample_data_dir = MagicMock(return_value=None)
     tmp_gen._generate_from_sample = MagicMock(return_value=None)
-    tmp_gen._run_dsdgen_native = MagicMock()
-    tmp_gen._compress_raw_dat_files = MagicMock()
-    tmp_gen._gather_existing_table_files = MagicMock(return_value=fake_paths)
-    tmp_gen._validate_file_format_consistency = MagicMock()
-    tmp_gen._write_manifest = MagicMock()
-    tmp_gen.should_use_compression = MagicMock(return_value=False)
+    tmp_gen.compress_data = True
+    tmp_gen.compression_type = "gzip"
+    tmp_gen.compression_manager = CompressionManager()
+    tmp_gen._run_dsdgen_native = lambda directory: (directory / "customer.dat").write_text(
+        "current\n", encoding="utf-8"
+    )
 
     result = tmp_gen._generate_local(tmp_path)
-    assert result == fake_paths
-    tmp_gen._compress_raw_dat_files.assert_called_once()
-    tmp_gen._write_manifest.assert_called_once()
+
+    with gzip.open(result["customer"][0], "rt") as stream:
+        assert stream.read() == "current\n"
 
 
 def test_generate_from_sample_verbose(tmp_gen, tmp_path):
@@ -612,7 +614,8 @@ def test_generate_local_reuses_scan_validated_shards(subset_gen, tmp_path, monke
 
 
 @pytest.mark.parametrize("with_manifest", [False, True])
-def test_generate_local_regenerates_duplicate_shard_representations(subset_gen, tmp_path, monkeypatch, with_manifest):
+@pytest.mark.parametrize("defect", ["duplicate", "mixed_totals", "missing_part"])
+def test_generate_local_regenerates_invalid_shard_sets(subset_gen, tmp_path, monkeypatch, with_manifest, defect):
     import pyarrow.parquet as pq
 
     subset_gen.parallel = 2
@@ -621,27 +624,65 @@ def test_generate_local_regenerates_duplicate_shard_representations(subset_gen, 
         subset_gen.validator.table_expectations["item"], expected_rows=25
     )
     rows = _item_tbl_rows(subset_gen)
-    first, second = (tmp_path / f"item_{child}_2.dat" for child in (1, 2))
-    duplicate = first.with_suffix(".dat.gz")
+    customer = tmp_path / "customer.dat"
+    customer.write_text("a|b\n", encoding="utf-8")
+    second = tmp_path / "item_2_2.dat"
+    second.write_text((rows[1] + "\n") * 24, encoding="utf-8")
+    stale = [second]
+    if defect != "missing_part":
+        first = tmp_path / "item_1_2.dat"
+        first.write_text(rows[0] + "\n", encoding="utf-8")
+        duplicate = tmp_path / ("item_1_2.dat.gz" if defect == "duplicate" else "item_1_4.dat.gz")
+        duplicate.write_bytes(gzip.compress((rows[0] + "\n").encode()))
+        stale.extend([first, duplicate])
+    if with_manifest:
+        subset_gen._write_manifest(tmp_path, {"item": stale, "customer": [customer]})
 
     def generate(directory):
-        assert directory == tmp_path
-        first.write_text(rows[0] + "\n", encoding="utf-8")
-        second.write_text((rows[1] + "\n") * 24, encoding="utf-8")
-        (directory / "customer.dat").write_text("a|b\n", encoding="utf-8")
+        (directory / "item_1_2.dat").write_text(rows[0] + "\n", encoding="utf-8")
+        (directory / "item_2_2.dat").write_text((rows[1] + "\n") * 24, encoding="utf-8")
+        (directory / "customer.dat").write_text("new|customer\n", encoding="utf-8")
 
-    generate(tmp_path)
-    duplicate.write_bytes(gzip.compress((rows[0] + "\n").encode()))
-    if with_manifest:
-        subset_gen._write_manifest(
-            tmp_path, {"item": [first, duplicate, second], "customer": [tmp_path / "customer.dat"]}
-        )
     subset_gen._data_organization_config = _item_layout(25)
     monkeypatch.setattr(subset_gen, "_run_dsdgen_native", generate)
 
     result = subset_gen._generate_local()
 
     assert pq.read_metadata(result["item"][0]).num_rows == 25
+    assert result["customer"][0].read_text(encoding="utf-8") == "new|customer\n"
+
+
+@pytest.mark.parametrize("parallel", [1, 2])
+def test_generate_local_organizes_only_current_parallel_plan(subset_gen, tmp_path, monkeypatch, parallel):
+    import pyarrow.parquet as pq
+
+    rows = _item_tbl_rows(subset_gen)
+    old = [tmp_path / f"item_{child}_4.dat" for child in range(1, 5)]
+    for shard in old:
+        shard.write_text(rows[0] + "\n", encoding="utf-8")
+    unrelated = tmp_path / "notes.dat"
+    unrelated.write_text("keep\n", encoding="utf-8")
+    old_only = tmp_path / "customer_1_4.dat"
+    old_only.write_text("stale only\n", encoding="utf-8")
+    subset_gen._write_manifest(tmp_path, {"item": old, "customer": [old_only]})
+    subset_gen.parallel = parallel
+    subset_gen.force_regenerate = True
+    subset_gen._data_organization_config = _item_layout(1)
+
+    def generate(directory):
+        names = ["item.dat"] if parallel == 1 else ["item_1_2.dat", "item_2_2.dat"]
+        for name in names:
+            (directory / name).write_text(rows[1] + "\n", encoding="utf-8")
+
+    monkeypatch.setattr(subset_gen, "_run_dsdgen_native", generate)
+
+    result = subset_gen._generate_local()
+
+    assert set(result) == {"item"}
+    assert pq.read_metadata(result["item"][0]).num_rows == parallel
+    assert all(shard.read_text(encoding="utf-8") == rows[0] + "\n" for shard in old)
+    assert old_only.read_text(encoding="utf-8") == "stale only\n"
+    assert unrelated.read_text(encoding="utf-8") == "keep\n"
 
 
 @pytest.mark.parametrize("damage", [None, "footer", "payload", "missing_digest"])
@@ -695,9 +736,8 @@ def test_generate_local_validates_listed_legacy_version_file(subset_gen, tmp_pat
         version.write_text("incomplete\n", encoding="utf-8")
 
     def generate(directory):
-        paths = _write_subset(subset_gen, directory)
-        version.write_text(regenerated, encoding="utf-8")
-        return {**paths, "dbgen_version": [version]}
+        _write_subset(subset_gen, directory)
+        (directory / version.name).write_text(regenerated, encoding="utf-8")
 
     monkeypatch.setattr(subset_gen, "_run_dsdgen_native", generate)
     assert subset_gen.validator.validate_data_directory(tmp_path).valid == (damage is None)

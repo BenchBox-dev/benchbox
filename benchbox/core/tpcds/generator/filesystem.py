@@ -1,14 +1,13 @@
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
 import shutil
 from pathlib import Path
 
+from benchbox.utils.data_validation import organized_artifact_sha256
 from benchbox.utils.datagen_manifest import compute_entry_size, require_manifest_files, stamp_organized_parquet_layout
 from benchbox.utils.file_format import COMPRESSION_EXTENSIONS, detect_compression, strip_compression_suffix
-from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER
 from benchbox.utils.printing import emit
 from benchbox.utils.scale_factor import format_scale_factor
 from benchbox.utils.stale_artifact_pruning import TableArtifactPattern, prune_stale_table_artifacts
@@ -28,8 +27,7 @@ class FileArtifactMixin:
             compression_extensions=COMPRESSION_EXTENSIONS,
             use_compression=self.should_use_compression(),
             expect_sharded=int(getattr(self, "parallel", 1) or 1) > 1,
-            replace_all=self.uses_native_datagen
-            or (self.should_use_compression() and self._data_organization_config is None),
+            replace_all=True,
         )
 
     def _copy_distribution_files(self, output_dir: Path) -> None:
@@ -250,21 +248,6 @@ class FileArtifactMixin:
             "tables": {},
         }
 
-    @staticmethod
-    def _organized_artifact_sha256(path: Path) -> str:
-        if not path.is_dir():
-            with path.open("rb") as stream:
-                return hashlib.file_digest(stream, "sha256").hexdigest()
-
-        digest = hashlib.sha256()
-        for member in sorted(path.rglob("*")):
-            if member.is_file():
-                digest.update(member.relative_to(path).as_posix().encode("utf-8"))
-                digest.update(b"\0")
-                with member.open("rb") as stream:
-                    digest.update(hashlib.file_digest(stream, "sha256").digest())
-        return digest.hexdigest()
-
     def _write_manifest(
         self,
         output_dir: Path,
@@ -297,7 +280,7 @@ class FileArtifactMixin:
                             "path": file_path.resolve().relative_to(output_dir.resolve()).as_posix(),
                             "size_bytes": compute_entry_size(file_path),
                             "row_count": lake_rows[file_path],
-                            "sha256": self._organized_artifact_sha256(file_path),
+                            "sha256": organized_artifact_sha256(file_path),
                             "format": output_format,
                             "is_directory": True,
                         }
@@ -313,7 +296,7 @@ class FileArtifactMixin:
                             "path": file_path.name,
                             "size_bytes": size,
                             "row_count": footer.num_rows,
-                            "sha256": self._organized_artifact_sha256(file_path),
+                            "sha256": organized_artifact_sha256(file_path),
                             "format": "parquet",
                             "metadata": self._organized_parquet_entry_metadata(footer),
                         }
@@ -393,15 +376,6 @@ class FileArtifactMixin:
         return candidate if candidate.exists() else None
 
     def _copy_sample_dataset(self, sample_dir: Path, target_dir: Path) -> None:
-
-        for child in target_dir.iterdir():
-            if child.name == GENERATION_IN_PROGRESS_MARKER:
-                continue
-            if child.is_dir():
-                shutil.rmtree(child)
-            else:
-                child.unlink()
-
         for item in sample_dir.iterdir():
             destination = target_dir / item.name
             if item.is_dir():

@@ -318,32 +318,52 @@ class TestTableExistenceValidation:
 
 
 class TestRowCountValidation:
-    def test_measured_zero_in_compressed_scan_fails_required_table(self, tmp_path):
+    @pytest.mark.parametrize(("table", "scale", "expected"), [("store_sales", 1, 2880404), ("call_center", 2, 0)])
+    def test_measured_zero_in_compressed_scan_fails_required_table(self, tmp_path, table, scale, expected):
         import gzip
 
-        (tmp_path / "store_sales.dat.gz").write_bytes(gzip.compress(b""))
-        validator = BenchmarkDataValidator("tpcds")
-        validator.table_expectations = {"store_sales": TableExpectation("store_sales", 1, ["store_sales.dat"])}
+        (tmp_path / f"{table}.dat.gz").write_bytes(gzip.compress(b""))
+        validator = BenchmarkDataValidator("tpcds", scale_factor=scale)
+        validator.table_expectations = {table: validator.table_expectations[table]}
 
         result = validator.validate_data_directory(tmp_path)
 
         assert not result.valid
-        assert result.row_count_mismatches == {"store_sales": (1, 0)}
+        assert result.row_count_mismatches == {table: (expected, 0)}
         assert not (tmp_path / "_datagen_manifest.json").exists()
 
+    def test_zero_inventory_is_allowed_when_subscale_has_no_products(self, tmp_path):
+        (tmp_path / "inventory.dat").touch()
+        validator = BenchmarkDataValidator("tpcds", scale_factor=0.00001)
+        validator.table_expectations = {"inventory": validator.table_expectations["inventory"]}
+
+        result = validator.validate_data_directory(tmp_path)
+
+        assert result.valid
+        assert result.row_count_mismatches == {}
+
     @pytest.mark.parametrize(
-        ("entry_counts", "source", "valid"),
+        ("entry_counts", "source", "actual_counts", "expected", "mismatch"),
         [
-            ([{"row_count": 0}], None, False),
-            ([{"row_count": 0}], "measured", False),
-            ([{"row_count": 0}], "estimated", True),
-            ([{"row_count": 0, "metadata": {"row_counts_source": "unknown"}}], None, True),
-            ([{}], None, True),
-            ([{"row_count": None}], None, True),
-            ([{"row_count": 0}, {}], None, True),
+            ([{"row_count": 0}], None, [0], 1, 0),
+            ([{"row_count": 0}], "measured", [0], 0, 0),
+            ([{"row_count": 0}], "estimated", [1], 1, None),
+            ([{"row_count": 0, "metadata": {"row_counts_source": "unknown"}}], None, [None], 1, None),
+            ([{}], None, [None], 1, None),
+            ([{"row_count": None}], None, [None], 1, None),
+            ([{"row_count": 0}, {}], None, [0, 0], 1, 0),
+            ([{"row_count": 0}, {}], None, [0, 1], 1, None),
+            ([{"row_count": 106}, {}], None, [106, None], 100, 106),
+            ([{}, {"row_count": 106}], None, [None, 106], 100, 106),
+            ([{"row_count": 105}, {}], None, [105, 1], 100, 106),
+            ([{"row_count": 100}, {}], None, [100, None], 100, None),
+            ([{"row_count": 90}, {}], None, [90, None], 100, None),
+            ([{"row_count": 90}, {}], None, [90, 0], 100, 90),
         ],
     )
-    def test_manifest_distinguishes_measured_zero_from_unknown(self, tmp_path, entry_counts, source, valid):
+    def test_manifest_validates_counts_from_available_evidence(
+        self, tmp_path, entry_counts, source, actual_counts, expected, mismatch
+    ):
         import json
 
         import pyarrow as pa
@@ -352,11 +372,15 @@ class TestRowCountValidation:
         from benchbox.utils.datagen_version import current_datagen_stamp
 
         validator = BenchmarkDataValidator("tpcds")
-        validator.table_expectations = {"store_sales": TableExpectation("store_sales", 1, ["store_sales.dat"])}
+        validator.table_expectations = {"store_sales": TableExpectation("store_sales", expected, ["store_sales.dat"])}
         entries = []
-        for index, count in enumerate(entry_counts):
-            path = tmp_path / f"store_sales_{index}.parquet"
-            pq.write_table(pa.table({"ss_item_sk": pa.array([], type=pa.int64())}), path)
+        for index, (count, actual) in enumerate(zip(entry_counts, actual_counts, strict=True)):
+            if actual is None:
+                path = tmp_path / f"store_sales_{index}.opaque"
+                path.write_bytes(b"opaque data")
+            else:
+                path = tmp_path / f"store_sales_{index}.parquet"
+                pq.write_table(pa.table({"ss_item_sk": pa.array(range(actual), type=pa.int64())}), path)
             entries.append({"path": path.name, "size_bytes": path.stat().st_size, **count})
         manifest = {
             "benchmark": "tpcds",
@@ -370,8 +394,8 @@ class TestRowCountValidation:
 
         result = validator.validate_data_directory(tmp_path)
 
-        assert result.valid is valid
-        assert result.row_count_mismatches == ({} if valid else {"store_sales": (1, 0)})
+        assert result.valid is (mismatch is None)
+        assert result.row_count_mismatches == ({} if mismatch is None else {"store_sales": (expected, mismatch)})
 
     def test_matching_row_count_passes(self, tmp_path):
         lines = "\n".join([f"row{i}" for i in range(25)]) + "\n"

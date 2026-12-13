@@ -314,7 +314,13 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
                 if (
                     tbl_entries
                     and tbl_entries is not source_entries
-                    and all(entry.get("is_directory") for entry in source_entries)
+                    and (
+                        all(entry.get("is_directory") for entry in source_entries)
+                        or (
+                            source_entries is get_table_files(source, table_name, "parquet")
+                            and any(entry.get("sha256") is None for entry in source_entries)
+                        )
+                    )
                 ):
                     self._copy_source_entries(manifest, table_name, source, tbl_entries, prior)
                     file_count += len(tbl_entries)
@@ -416,6 +422,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
                     size_bytes=entry["size_bytes"],
                     format=source_format,
                     metadata=metadata,
+                    sha256=entry.get("sha256"),
                 )
             else:
                 manifest.extend(
@@ -428,6 +435,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
                             format=source_format,
                             metadata=metadata,
                             is_directory=entry.get("is_directory"),
+                            sha256=entry.get("sha256"),
                         )
                     ],
                     format=source_format,

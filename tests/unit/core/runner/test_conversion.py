@@ -308,3 +308,100 @@ def test_convert_benchmark_tables_skips_already_parquet_only_tables(monkeypatch,
             schemas={"title": {"columns": [{"name": "id", "type": "INTEGER"}]}},
             options=ConversionOptions(compression="snappy"),
         )
+
+
+def test_mixed_legacy_tpcds_conversion_preserves_organized_cache_integrity(tmp_path):
+    import hashlib
+    import json
+    from types import SimpleNamespace
+
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    from benchbox.core.runner.runner import _validate_manifest_if_present
+    from benchbox.core.schemas import BenchmarkConfig
+    from benchbox.utils.data_validation import BenchmarkDataValidator, TableExpectation
+    from benchbox.utils.datagen_version import PARQUET_WRITER, current_datagen_stamp
+    from benchbox.utils.native_datagen import NATIVE_ORGANIZATION_VERSION
+
+    organized = tmp_path / "store_sales.parquet"
+    pq.write_table(pa.table({"id": [1]}), organized)
+    original = organized.read_bytes()
+    digest = hashlib.sha256(original).hexdigest()
+    source = tmp_path / "customer.dat"
+    source.write_text("1|\n", encoding="utf-8")
+    manifest_path = tmp_path / "_datagen_manifest.json"
+    manifest_path.write_text(
+        json.dumps(
+            {
+                **current_datagen_stamp("tpcds", backend="legacy"),
+                "version": 2,
+                "benchmark": "tpcds",
+                "scale_factor": 1.0,
+                "data_organization": {
+                    "version": NATIVE_ORGANIZATION_VERSION,
+                    "format": "parquet",
+                    "tables": {"store_sales": {}},
+                },
+                "format_preference": ["parquet", "tbl"],
+                "tables": {
+                    "store_sales": {
+                        "formats": {
+                            "parquet": [
+                                {
+                                    "path": organized.name,
+                                    "size_bytes": len(original),
+                                    "row_count": 1,
+                                    "sha256": digest,
+                                    "metadata": {
+                                        "parquet_writer": PARQUET_WRITER,
+                                        "row_group_size": 1,
+                                        "compression": "snappy",
+                                    },
+                                }
+                            ]
+                        }
+                    },
+                    "customer": {
+                        "formats": {"tbl": [{"path": source.name, "size_bytes": source.stat().st_size, "row_count": 1}]}
+                    },
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    benchmark = SimpleNamespace(output_dir=tmp_path, tables=None)
+    config = BenchmarkConfig(
+        name="tpcds", display_name="TPC-DS", scale_factor=1.0, options={"datagen_backend": "legacy"}
+    )
+    validator = BenchmarkDataValidator("tpcds")
+    validator.table_expectations = {
+        table: TableExpectation(table, 1, [f"{table}.dat"]) for table in ("store_sales", "customer")
+    }
+
+    results = FormatConversionOrchestrator().convert_benchmark_tables(
+        manifest_path,
+        tmp_path,
+        "parquet",
+        {"customer": {"columns": [{"name": "id", "type": "BIGINT"}]}},
+    )
+
+    assert results.keys() == {"customer"}
+    assert pq.read_table(tmp_path / "customer.parquet").to_pydict() == {"id": [1]}
+    assert validator.validate_data_directory(tmp_path).valid
+    valid, _, presence = _validate_manifest_if_present(benchmark, config)
+    assert (valid, presence) == (True, "present")
+
+    organized.write_bytes(original[:-4] + b"bad!")
+    result = validator.validate_data_directory(tmp_path)
+    assert not result.valid
+    assert any("digest mismatch" in issue for issue in result.issues)
+    valid, _, presence = _validate_manifest_if_present(benchmark, config)
+    assert (valid, presence) == (False, "present")
+
+    organized.write_bytes(original)
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    del manifest["tables"]["store_sales"]["formats"]["parquet"][0]["sha256"]
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    valid, _, presence = _validate_manifest_if_present(benchmark, config)
+    assert (valid, presence) == (False, "present")
