@@ -5,7 +5,6 @@ from __future__ import annotations
 import collections
 import datetime as _dt
 import functools
-import hashlib
 import importlib.util
 import json
 import math
@@ -31,21 +30,6 @@ DOCUMENTED_SHALLOW_COHORTS = {
     ("tpchavoc", "0.1"): frozenset({"datafusion"}),
     ("tpchavoc", "1.0"): frozenset({"datafusion"}),
 }
-RETAINED_OBT_NO_REFERENCE_DIGESTS = frozenset(
-    {
-        "01ebc97013cce9f0afae4b2d2b7ec6889abfba5a4634e59f85ba477d7909d9f5",
-        "efc25e03e05fd863d01ea49938fbaaac3eda59e7ba98a91d3cdce39d9cf2ff2d",
-        "a960b2c762b1c41d0a18981e1bd5902c0030e3ed684c6272badc2a3498a01363",
-        "4b24b7fd71d1448c0198e3d7e9e28f05c0b90a5948888e30113a174d4e7a746f",
-        "a7bcedee34bd4bfb9745a3b28ddf8499431a035839f53176f8c660590a0af4fb",
-        "8b8ab94a8a4b34450806828aede51f8a64899318bc285ca488836d8308b80b73",
-        "64df371e9406ef847e277129a977d1c9001a6a8515d93e78d2edfa663508d27b",
-        "edcbc6734101293d84ddf6bae5eb0ca97cbf0d76d2dba3eea7f9e2903be89644",
-        "2290648c3f47bd71e35f7347b1a93cf61e344a1a17e4ab57f36929d48a0d51f3",
-        "58777e124eb8ef8fe8a75516166a6678665ee9bfecd617095ef695fe74849932",
-        "cca2d114f97a54e6a1d5c59c8aeafd9b334096f857ecd380812d02d5496d7b72",
-    }
-)
 NON_CLEAN_VALIDATION_STATUSES = frozenset(
     {"failed", "interrupted", "timed_out", "partial", "error", "not_run", "not_validated", "uncertain", "unknown"}
 )
@@ -692,16 +676,9 @@ def admission_reason(payload: dict, bundle: pathlib.Path | None = None) -> str |
     return _eligibility_reason(payload, bundle, ranking=False)
 
 
-def _retained_obt_no_reference(payload: dict) -> bool:
-    if _mapping(payload.get("benchmark")).get("id") != "tpcds_obt":
-        return False
-    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(canonical.encode("utf-8")).hexdigest() in RETAINED_OBT_NO_REFERENCE_DIGESTS
-
-
 def _eligibility_reason(payload: dict, bundle: pathlib.Path | None, *, ranking: bool) -> str | None:
     if CORPUS_RULE.facts_from_result(payload).public_validation_refused and not (
-        ranking and _retained_obt_no_reference(payload)
+        ranking and CORPUS_RULE.retained_obt_no_reference(payload)
     ):
         return "validation_not_clean"
     if failed_query_count(payload):

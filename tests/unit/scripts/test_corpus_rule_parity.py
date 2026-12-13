@@ -16,7 +16,7 @@ from benchbox.core.publishing.admission import publish_admission
 from benchbox.core.results import corpus_rule
 from benchbox.core.results.loader import load_result_file
 from benchbox.core.results.submit_classification import SubmitTerminalState, classify_result_path
-from benchbox.validation.bundle import validate_bundles
+from benchbox.validation.bundle import ValidationResult, _validate_execution_consistency, validate_bundles
 from tests.unit.scripts.explorer_pipeline.conftest import combined_bundle, scored_minimal_bundle, throughput_bundle
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
@@ -366,8 +366,14 @@ def test_retained_obt_no_reference_results_keep_their_ranked_lanes() -> None:
         assert validator.bundle_lanes(data, path) == expected_lanes, name
         assert validator.bundle_rankable(data, path), name
         assert validator.admission_reason(data, path) == "validation_not_clean", name
+        submitted = ValidationResult(str(path))
+        _validate_execution_consistency(data, submitted)
+        assert any("contradicts the recorded row-count evidence" in error for error in submitted.errors), name
 
         data["run"]["timestamp"] = "2026-12-09T00:00:00"
+        changed = ValidationResult(str(path))
+        _validate_execution_consistency(data, changed, allow_partial_validation=True)
+        assert any("contradicts the recorded row-count evidence" in error for error in changed.errors), name
         assert validator.bundle_lanes(data, path) == (), name
         assert validator.exclusion_reason(data, path) == "validation_not_clean", name
 
