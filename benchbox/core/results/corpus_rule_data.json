@@ -967,7 +967,7 @@
       "fact-lookups-at-trade-creation",
       "prospect-batchid-of-last-change"
     ],
-    "sql_sha256": "7ddf0e04e38138a70a391be38cbb585b10374f837d56ba7481b30153e18f71d9",
+    "sql_sha256": "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a",
     "strategies": {
       "clickhouse-local": {
         "apply": "shadow_swap",

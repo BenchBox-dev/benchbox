@@ -1120,17 +1120,15 @@ class PlatformAdapter(
                 callable(getattr(self, method_name, None))
                 for method_name in ("_record_tuned_sort_key_op", "_record_starrocks_tuning_to_ledger")
             )
-            schema_connection = (
-                recording_connection(
+            schema_connection = connection
+            if schema_records_ddl:
+                schema_connection = recording_connection(
                     connection,
                     getattr(self, "_applied_tuning_ledger", None),
                     PHASE_DDL,
                     statement_filter=is_schema_tuning_statement,
                     execute_verbs=self.ledger_execute_verbs,
                 )
-                if schema_records_ddl
-                else connection
-            )
             schema_time = self.create_schema(benchmark, schema_connection)
         schema_creation_phase = self._create_enhanced_schema_creation_phase(benchmark, connection, schema_time)
 

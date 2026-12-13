@@ -102,6 +102,20 @@ def _provenance_refused(payload: dict[str, Any]) -> bool:
     return any("ETL provenance" in problem for problem in tpcdi_evidence_problems(payload))
 
 
+@pytest.mark.parametrize("platform", ["duckdb", "datafusion", "clickhouse-local"])
+def test_only_historical_duckdb_bundles_accept_the_original_trade_alert_sql(platform: str) -> None:
+    profile = profile_for(platform)
+    assert profile is not None
+    payload = _payload(name=platform, platform=platform, strategies=profile.strategy_labels())
+    payload["benchmark"]["tpcdi"]["etl"]["sql_sha256"] = (
+        "7ddf0e04e38138a70a391be38cbb585b10374f837d56ba7481b30153e18f71d9"
+    )
+    assert _provenance_refused(payload)
+    payload["version"] = payload["result_schema_version"] = "2.12"
+    del payload["benchmark"]["tpcdi"]["audit"]["executed_sql_sha256"]
+    assert _provenance_refused(payload) == (platform != "duckdb")
+
+
 def test_a_result_is_checked_against_the_strategies_of_its_own_platform() -> None:
     own = profile_for("datafusion").strategy_labels()
     assert not _provenance_refused(_payload(name="DataFusion", platform="datafusion", strategies=own))

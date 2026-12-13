@@ -368,8 +368,7 @@ def build_result_payload(result: BenchmarkResults, *, sanitize_platform_secrets:
         skipped_queries,
         getattr(result, "reported_run", None),
     )
-    scan_bytes = _aggregate_scan_bytes(result)
-    if scan_bytes:
+    if scan_bytes := _aggregate_scan_bytes(result):
         summary["cost"] = scan_bytes
     run = _build_run_section(result, query_times_ms, iterations_set, streams_set)
     run_fetch_mode = _run_fetch_mode(queries_list)

@@ -10,7 +10,9 @@ from benchbox.core.run_service import RunRefusedError
 from benchbox.core.tpcdi import audit
 from benchbox.core.tpcdi.appendix import load_appendix_sql
 from benchbox.core.tpcdi.etl import apply, staging
-from benchbox.core.tpcdi.etl.render import execute_sql
+from benchbox.core.tpcdi.etl.historical import HISTORICAL_STEPS
+from benchbox.core.tpcdi.etl.incremental import INCREMENTAL_STEPS
+from benchbox.core.tpcdi.etl.render import execute_sql, execute_statements
 from benchbox.core.tpcdi.hooks import TPCDIRuntime
 from benchbox.core.tpcdi.phases import run_initialization
 from benchbox.core.tpcdi.platform_profile import profile_for
@@ -220,6 +222,32 @@ def test_client_side_xml_rows_load_as_text(warehouse):
     assert connection.execute("SELECT customerid FROM tpcdi_src_xml ORDER BY customerid").fetchall() == [
         ("7",),
         (None,),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("steps", "batch"), [(HISTORICAL_STEPS, 1), (INCREMENTAL_STEPS, 2)], ids=["historical", "update"]
+)
+def test_trade_alerts_preserve_cents_and_both_violations(warehouse, steps, batch):
+    _, connection, runtime = warehouse
+    run_initialization(connection, runtime=runtime)
+    connection.execute(
+        "CREATE TABLE traderaw (t_id Int64, batchid Int32, commission Decimal(10,2), fee Nullable(Decimal(10,2)), "
+        "tradeprice Decimal(8,2), quantity Int32) ENGINE = Memory"
+    )
+    connection.execute(
+        f"INSERT INTO traderaw VALUES (1, {batch}, 44615.20, 500.00, 1, 1), (2, {batch}, 1.01, NULL, 1, 1)"
+    )
+    step = next(step for step in steps if step.name == "dim_trade")
+    statements = staging.render_step(step, runtime.profile)
+    execute_statements(connection, statements[:1], runtime, {"batch_id": batch})
+    assert connection.execute(
+        "SELECT batchid, messagedata FROM dimessages "
+        "WHERE messagesource = 'DimTrade' AND messagetype = 'Alert' ORDER BY messagedata"
+    ).fetchall() == [
+        (batch, "T_ID = 1, T_CHRG = 500.00"),
+        (batch, "T_ID = 1, T_COMM = 44615.20"),
+        (batch, "T_ID = 2, T_COMM = 1.01"),
     ]
 
 

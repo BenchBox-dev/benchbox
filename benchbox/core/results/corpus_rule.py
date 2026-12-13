@@ -1037,7 +1037,9 @@ def _platform_key(name: Any) -> str:
     return re.sub(r"[^a-z0-9]", "", name.lower()) if isinstance(name, str) else ""
 
 
-def _tpcdi_provenance_problems(block: Mapping[str, Any], rule: Mapping[str, Any], platform: Any) -> list[str]:
+def _tpcdi_provenance_problems(
+    block: Mapping[str, Any], rule: Mapping[str, Any], platform: Any, version: Any
+) -> list[str]:
     problems = []
     etl = _mapping(block.get("etl"))
     profile = _mapping(rule.get("tpcdi_etl"))
@@ -1048,12 +1050,18 @@ def _tpcdi_provenance_problems(block: Mapping[str, Any], rule: Mapping[str, Any]
     strategies = _mapping(etl.get("strategies"))
     departures = etl.get("departures_kept")
     digest = etl.get("sql_sha256")
+    legacy_duckdb = (
+        (recorded or named) == "duckdb"
+        and version in ("2.10", "2.11", "2.12")
+        and digest == "7ddf0e04e38138a70a391be38cbb585b10374f837d56ba7481b30153e18f71d9"
+    )
     if not isinstance(digest, str) or re.fullmatch("[0-9a-f]{64}", digest) is None:
         problems.append("The ETL provenance is missing or incomplete.")
     elif not (
         profile
         and agreed
-        and all(etl.get(key) == profile[key] for key in ("base", "canonical_dialect", "sql_sha256"))
+        and all(etl.get(key) == profile[key] for key in ("base", "canonical_dialect"))
+        and (digest == profile["sql_sha256"] or legacy_duckdb)
         and expected
         and all(strategies.get(key) == value for key, value in expected.items())
         and isinstance(departures, list)
@@ -1095,7 +1103,7 @@ def tpcdi_evidence_problems(data: Mapping[str, Any], rule_data: Mapping[str, Any
         problems.append(version_problem)
     rule = rule_data if rule_data is not None else load_data()
     platform = _mapping(data.get("platform")).get("name")
-    problems.extend(_tpcdi_provenance_problems(block, rule, platform))
+    problems.extend(_tpcdi_provenance_problems(block, rule, platform, version))
     audit = _mapping(block.get("audit"))
     inventory = _mapping(rule.get("tpcdi_audit"))
     audit_problems = [*_tpcdi_audit_problems(audit), *_tpcdi_audit_detail_problems(audit, inventory)]
