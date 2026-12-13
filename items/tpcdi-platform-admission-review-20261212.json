@@ -12,7 +12,6 @@
     "D5: version result schema; retain source hash and bind actual statement sequence to independent per-platform pins. Reject tampered or absent new receipts, preserve historical DuckDB.",
     "D7–9: goldens cover every rendered branch, actual source replacement and shadow targets. Register DDL under DDL_OPTIMIZE and pass compatibility inventory. Fix registry counts and UAT coverage using eligibility evidence."
   ],
-  "blocked_reason": "Owner pause: SQLGlot #241 needs hosted review after provider quota recovery. No release artifact for the required clickhouse_statement_timestamp rewrite yet.",
   "context": "Owner pause: SQLGlot #241 head f5f60ae9523ff6023bd8c526c0eef682ee84f502 pending hosted review. Exact-head retry https://github.com/BenchBox-dev/benchbox-sqlglot/actions/runs/49020069099 exhausted quota on every tier. Non-review checks passed. BenchBox feat/tpcdi-platforms-1 at be18ba8881956cf715d27453eb45453a7c7399c5 in /Users/joe/Developer/worktrees/BenchBox.wt-tpcdi-platforms-1, unpublished since #5032 head 33e8a64072. Includes 751d5761c7 (receipt), dea80866f9 (export), f8a8c3b61f (layout + DDL). All 10 findings and registry/UAT failures addressed locally. 1143 passed, 1 Windows skip using isolated local #241 candidate built via downstream.build, NOT the shipped wheel. Ruff, inventory, layers, corpus data and comment policy passed. No official qualification yet. After hosted success merge #241 and publish authorized fork patch via documented release workflow; adopt verified delivery via scripts.adopt_sqlglot_wheel before pushing BenchBox. Recheck runtime pins, schema/corpus and focused tests on actual artifact, repeat SF3 and SF5 evidence per acceptance; no waiver or reuse of old cast comparisons. Only then push, resolve review threads, get fresh review/checks and merge #5032; close platform items and forecast then stop. PostgreSQL remains deferred.",
   "decisions": [
     {
@@ -133,6 +132,15 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "4bcb6de0c22d461c9d5882e7f691a0fc",
+      "session_id": "c80b0542c84343bc9364bdae7392a791"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "at": "2026-12-13T02:56:48Z",
+      "client": "omp-coding-agent",
+      "generation": "7dd2b52d4e6f43829883738b601a6292",
+      "op": "take",
+      "op_id": "d0178fbe84154fe4b37ee9442aef2bb5",
       "session_id": "c80b0542c84343bc9364bdae7392a791"
     }
   ]

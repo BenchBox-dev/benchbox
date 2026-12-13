@@ -65958,10 +65958,15 @@
       "title": "TPC-DI plan based on shannon-barrow/databricks-tpc-di: full text (notes; not a work item)"
     },
     "tpcdi-platform-admission-review-20261212": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-14T02:56:48Z",
+        "generation": "7dd2b52d4e6f43829883738b601a6292",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203"
+      },
       "needs": [],
       "priority": "high",
-      "status": "blocked",
+      "status": "active",
       "title": "Repair TPC-DI qualification evidence and requalify both SQL adapters before merging #5032"
     },
     "tpcdi-platform-config-overrides-20261211": {
