@@ -139,10 +139,29 @@ def test_worker_checks_backend_specific_tpcds_tables(
         assert result["file_count"] == 24 and "dbgen_version" not in result["tables"]
 
 
-def test_legacy_fractional_thousandths_fail_before_generation() -> None:
-    args = argparse.Namespace(scales="0.0105", benchmarks="tpch", repeats=1, datagen_backend="legacy")
+@pytest.mark.parametrize(("bench", "scale"), [("tpch", "0.0105"), ("tpch", "0.009"), ("tpcds", "2")])
+def test_unsupported_measurement_scales_fail_before_generation(bench: str, scale: str) -> None:
+    args = argparse.Namespace(scales=scale, benchmarks=bench, repeats=1, datagen_backend="legacy")
     with pytest.raises(SystemExit, match="2"):
         measure._measurement_selection(argparse.ArgumentParser(), args)
+
+
+def test_version_file_must_contain_one_record(tmp_path: Path) -> None:
+    version = tmp_path / "dbgen_version.dat"
+    version.write_bytes(b"\n")
+    manifest = {"tables": {"dbgen_version": [{"path": version.name, "size_bytes": 1}]}}
+    with pytest.raises(ValueError, match="dbgen_version.*found 0"):
+        measure._check_tpc_rows("tpcds", 1, tmp_path, manifest)
+
+
+def test_missing_and_contradictory_backend_are_not_evidence(tmp_path: Path) -> None:
+    path = tmp_path / "_datagen_manifest.json"
+    path.write_text("{}", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="Missing measured backend"):
+        measure._generation_result(None, "tpcds", tmp_path, None)
+    path.write_text('{"generator_backend":"benchbox-datagen"}', encoding="utf-8")
+    with pytest.raises(RuntimeError, match="Expected legacy"):
+        measure._generation_result(None, "tpcds", tmp_path, "legacy")
 
 
 def test_unmeasured_subscale_requires_more_than_manifest_sizes(tmp_path: Path) -> None:
