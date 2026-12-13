@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -40,6 +41,8 @@ def derive_outcome(
         validation_status=validation_status,
         failed_queries=failed_query_count,
     )
+    if facts.public_validation_refused and not corpus_rule.retained_obt_no_reference(data):
+        facts = replace(facts, validation_failed=True)
     outcome = corpus_rule.derive_outcome(facts)
     if outcome.class_name == corpus_rule.CLASS_UNDETERMINED:
         raise UndeterminedOutcomeError(

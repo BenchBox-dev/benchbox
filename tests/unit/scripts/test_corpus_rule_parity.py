@@ -346,6 +346,8 @@ def test_no_reference_claims_match_every_path(tmp_path, monkeypatch, scale, shap
 
 
 def test_retained_obt_no_reference_results_keep_their_ranked_lanes() -> None:
+    from _project.scripts.explorer_pipeline import corpus_outcome
+
     validator = _validator()
     results_data = REPO_ROOT / "results-data"
     snapshot = json.loads((results_data / "compliance-classes.json").read_text(encoding="utf-8"))
@@ -364,6 +366,8 @@ def test_retained_obt_no_reference_results_keep_their_ranked_lanes() -> None:
 
         scales.add(identity["scale_factor"])
         assert validator.bundle_lanes(data, path) == expected_lanes, name
+        outcome = corpus_outcome.derive_outcome(data, path, validation_status="no_reference", failed_query_count=0)
+        assert set(outcome.lanes) == set(expected_lanes), name
         assert validator.bundle_rankable(data, path), name
         assert validator.admission_reason(data, path) == "validation_not_clean", name
         submitted = ValidationResult(str(path))
@@ -376,8 +380,30 @@ def test_retained_obt_no_reference_results_keep_their_ranked_lanes() -> None:
         assert any("contradicts the recorded row-count evidence" in error for error in changed.errors), name
         assert validator.bundle_lanes(data, path) == (), name
         assert validator.exclusion_reason(data, path) == "validation_not_clean", name
+        changed_outcome = corpus_outcome.derive_outcome(
+            data, path, validation_status="no_reference", failed_query_count=0
+        )
+        assert changed_outcome.lanes == (), name
 
     assert scales == {0.01, 0.1, 1.0}
+
+
+def test_obt_replay_requires_the_exact_retained_set(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(REPO_ROOT / "_project" / "scripts"))
+    replay = _load_module("obt_replay", "_project/scripts/replay_tpcds_obt_row_counts.py")
+    bundles = replay.archived_bundles(REPO_ROOT / "results-data" / "bundles")
+    assert len(bundles) == 11
+    for path, data in bundles:
+        (tmp_path / path.name).write_bytes(path.read_bytes())
+    path, data = bundles[0]
+    data["run"]["timestamp"] = "2026-12-09T00:00:00"
+    (tmp_path / path.name).write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(ValueError, match="Missing 1 archived"):
+        replay.archived_bundles(tmp_path)
+    (tmp_path / path.name).write_bytes(path.read_bytes())
+    (tmp_path / "tpcds_obt_duplicate.json").write_bytes(path.read_bytes())
+    with pytest.raises(ValueError, match="Duplicate archived"):
+        replay.archived_bundles(tmp_path)
 
 
 def test_known_defect_is_admitted_but_not_ranked(tmp_path, monkeypatch):

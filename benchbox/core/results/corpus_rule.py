@@ -33,12 +33,45 @@ RETAINED_OBT_NO_REFERENCE_DIGESTS = frozenset(
 )
 
 
-def retained_obt_no_reference(payload: dict[str, Any]) -> bool:
+RETAINED_LEGACY_OBT_DIGESTS = frozenset(
+    {
+        "0d576c05c00b8f0aeafcff64464c38f6fee48b269b4cff69f99b55c08a5a5d1e",
+        "1b4c236aecfbf1d4048ea6a6a652215aaa891452b75dfd1d8a1a1a5573fc3f45",
+        "245990ab6592fe7237477a28929f3532f7cbb24073bb499cb532e9797b6df989",
+        "3596a78e818b1af79e282dfdf944b3318cf0eff3ace68401fe9dbbfdd9f00ddb",
+        "7769420b13db05ce09210c3a98266dc24bd2ec84134ac724023fe764f4cae68f",
+        "7b1893b0b84eb90b84ca91949c9208571a57a5a5d24c42b69c8958ec07628418",
+        "8f740b378b932505d27c651189bfb800ed4413858e3c0fb7d47e57c99345e4e6",
+        "97cb3ba70e3ada1aa81eff6cd46d7e1f54e0bb6f5fd68661a2e5a9707e7d295b",
+        "9ee395192edf85a69b6d4e5c2351944a56076c6af59029cb469b36fce5036abe",
+        "a02a05172e0c3c49ba6c78cb52c889153883009f857dc31d5353bb89b1afc80f",
+        "a940d0de8a4cb6d11218a470065820af695f9a5e7739b00aceb0dfcb0176a3d1",
+        "b4f7d181ae45862d367ed8c069548ad8006e2379b139b6d75781decb2e7f5c70",
+        "b555d672a5b7cd66d568dc5d94ecd1452fbc7983fda41472095e231dc5182ade",
+        "c67db0b33b689ddcf6bec21b9d0ccaebeeb220cf90f42e543c15bb60252417ea",
+        "c7d909e6896ded8f9d4c932d2ecff10757bd3751290b924781f3e3290174fb61",
+        "cbae49f3727180e9f8d4599af1e6528cec28f8b3eb02a153f4a609ced6b14781",
+        "d4d215bb92fe9d2f0d6c8f1631c1affe71c7e87a75ab1b78db15356f9c601055",
+        "f4b0ca8133b832630147e7d7e89debcdf3a0179c3499f8a584c4467f7fd6ac6c",
+        "f8e264b46620da9d60daf831bc756e3267d23514526d814830ec42ff33b7d189",
+    }
+)
+
+
+def obt_archive_digest(payload: Mapping[str, Any]) -> str | None:
     benchmark = payload.get("benchmark")
     if not isinstance(benchmark, dict) or benchmark.get("id") != "tpcds_obt":
-        return False
+        return None
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(canonical.encode("utf-8")).hexdigest() in RETAINED_OBT_NO_REFERENCE_DIGESTS
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def retained_legacy_obt(payload: Mapping[str, Any]) -> bool:
+    return obt_archive_digest(payload) in RETAINED_LEGACY_OBT_DIGESTS
+
+
+def retained_obt_no_reference(payload: Mapping[str, Any]) -> bool:
+    return obt_archive_digest(payload) in RETAINED_OBT_NO_REFERENCE_DIGESTS
 
 
 def _load_sibling(name: str) -> ModuleType:

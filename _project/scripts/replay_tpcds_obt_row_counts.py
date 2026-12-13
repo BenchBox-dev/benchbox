@@ -10,6 +10,7 @@ import duckdb
 import row_count_reference_generation as gen
 
 from benchbox.core.expected_results.row_count_references import load_row_count_reference
+from benchbox.core.results.corpus_rule import RETAINED_OBT_NO_REFERENCE_DIGESTS, obt_archive_digest
 from benchbox.core.results.query_status import row_evidence_roll_up
 from benchbox.core.tpcds_obt.benchmark import TPCDSOBTBenchmark
 from benchbox.core.tpcds_obt.schema import OBT_TABLE_NAME
@@ -51,19 +52,28 @@ def replay(
     return row_evidence_roll_up(checked, reference_exists=True)[0]
 
 
-def main() -> None:
+def archived_bundles(directory: Path) -> list[tuple[Path, dict[str, Any]]]:
+    remaining = set(RETAINED_OBT_NO_REFERENCE_DIGESTS)
     bundles = []
-    for path in sorted(Path("results-data/bundles").glob("tpcds_obt_*.json")):
+    for path in sorted(directory.glob("tpcds_obt_*.json")):
         if path.name.endswith(".manifest.json"):
             continue
         bundle = json.loads(path.read_bytes())
-        benchmark = bundle["benchmark"]
-        if benchmark.get("data_generator_backend_version") == "0.4.0":
-            bundles.append((path, bundle))
-    counts = Counter(bundle["benchmark"]["scale_factor"] for _, bundle in bundles)
-    if counts != {0.01: 4, 0.1: 4, 1.0: 3}:
-        raise SystemExit(f"Unexpected native OBT bundles from 0.4.0 by scale: {counts}")
-    for scale in sorted(counts):
+        digest = obt_archive_digest(bundle)
+        if digest not in RETAINED_OBT_NO_REFERENCE_DIGESTS:
+            continue
+        if digest not in remaining:
+            raise ValueError(f"Duplicate archived OBT result: {path.name}")
+        remaining.remove(digest)
+        bundles.append((path, bundle))
+    if remaining:
+        raise ValueError(f"Missing {len(remaining)} archived OBT results")
+    return bundles
+
+
+def main() -> None:
+    bundles = archived_bundles(Path("results-data/bundles"))
+    for scale in sorted({bundle["benchmark"]["scale_factor"] for _, bundle in bundles}):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory)
             benchmark_run = TPCDSOBTBenchmark(scale_factor=scale, output_dir=source)

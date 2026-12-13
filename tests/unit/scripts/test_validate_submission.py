@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 import benchbox.validation.bundle as bundle_module
+from benchbox.core.validation.stream_checks import reference_for, stream_checks_record
 from benchbox.validation.bundle import (
     KNOWN_DEFECT_IDS,
     KNOWN_DEFECT_REASON_MAX_LEN,
@@ -359,6 +360,129 @@ def _minimal_bundle() -> dict:
             for i in range(1, 23)
         ],
     }
+
+
+def _obt_exact_bundle(*workloads: tuple[str, int, int, int | None]) -> dict:
+    reference = reference_for("tpcds_obt", 1.0)
+    assert reference is not None
+    data = _minimal_bundle()
+    data["version"] = "2.7"
+    data["benchmark"].update(id="tpcds_obt", data_generation_hash=reference.data_stamp)
+    data["run"].update(timing_method=1, net_estimate_status="timing_method")
+    data["tables"] = {"tpcds_sales_returns_obt": {"rows": 8_000_000}}
+    queries = []
+    for phase, iteration, stream, seed in workloads:
+        draw = reference.exact_stream(seed, None)
+        assert draw is not None
+        for index, (statement, count) in enumerate(draw.row_counts.items()):
+            row = _passed_row_count(count)
+            row["row_count_validation"].update(check="exact", bound=f"exactly {count}", seed=seed, streams_index=None)
+            queries.append(
+                {
+                    **row,
+                    "id": statement,
+                    "ms": 100 + index,
+                    "status": "SUCCESS",
+                    "test_type": phase,
+                    "iter": iteration,
+                    "stream": stream,
+                }
+            )
+    data["queries"] = queries
+    data["validation"] = {"stream_checks": stream_checks_record("tpcds_obt", 1.0, queries)}
+    data["summary"]["queries"].update(total=len(queries), passed=len(queries))
+    streams = {stream for phase, _, stream, _ in workloads if phase == "throughput"}
+    if streams:
+        data["phases"]["throughput_test"] = {
+            "status": "COMPLETED",
+            "stream_results": [{"stream_id": stream, "success": True} for stream in sorted(streams)],
+        }
+    return data
+
+
+class TestOBTExactSubmission:
+    @pytest.mark.parametrize(
+        "workloads",
+        [
+            (("power", 1, 0, None),),
+            (("power", 1, 1, None), ("power", 2, 2, None)),
+            (("power", 1, 0, None), ("throughput", 1, 1, 1001), ("throughput", 1, 2, 1002)),
+        ],
+    )
+    def test_complete_workloads_pass(self, workloads):
+        vr = ValidationResult("obt")
+        _validate_bundle(_obt_exact_bundle(*workloads), vr)
+        assert vr.ok, vr.errors
+
+    @pytest.mark.parametrize("allow_partial_validation", [False, True])
+    def test_matching_reported_counts_do_not_override_exact_draw(self, allow_partial_validation):
+        data = _obt_exact_bundle(("power", 1, 1, 1001))
+        row = data["queries"][1]
+        count = row["rows"] + 1
+        row["rows"] = count
+        row["row_count_validation"].update(actual=count, expected=count, bound=f"exactly {count}")
+        vr = ValidationResult("obt")
+        _validate_bundle(data, vr, allow_partial_validation=allow_partial_validation)
+        assert any("must return" in error and "for draw (1001, None)" in error for error in vr.errors)
+
+    @pytest.mark.parametrize("allow_partial_validation", [False, True])
+    def test_matching_reported_layouts_do_not_override_reference(self, allow_partial_validation):
+        data = _obt_exact_bundle(("power", 1, 1, None))
+        forged = "a" * 64
+        data["benchmark"]["data_generation_hash"] = forged
+        data["validation"]["stream_checks"]["references"][0]["data_stamp"] = forged
+        vr = ValidationResult("obt")
+        _validate_bundle(data, vr, allow_partial_validation=allow_partial_validation)
+        assert any("must match the shipped reference layout" in error for error in vr.errors)
+
+    def test_unshipped_draw_is_not_exact_evidence(self):
+        data = _obt_exact_bundle(("power", 1, 1, None))
+        for row in data["queries"]:
+            row["row_count_validation"]["streams_index"] = 1
+        vr = ValidationResult("obt")
+        _validate_bundle(data, vr)
+        assert any("unknown TPC-DS OBT reference draw" in error for error in vr.errors)
+
+    @pytest.mark.parametrize(
+        ("mutation", "error_fragment"),
+        [("missing", "covers 92 of 93"), ("duplicate", "duplicates TPC-DS OBT"), ("extra", "unexpected TPC-DS OBT")],
+    )
+    def test_workloads_reject_missing_duplicate_and_extra_statements(self, mutation, error_fragment):
+        data = _obt_exact_bundle(("power", 1, 1, None), ("power", 2, 2, None))
+        queries = data["queries"]
+        if mutation == "missing":
+            queries.pop()
+        else:
+            row = queries[-1].copy()
+            if mutation == "extra":
+                row["id"] = "8"
+            queries.append(row)
+        vr = ValidationResult("obt")
+        _validate_bundle(data, vr)
+        assert any(error_fragment in error for error in vr.errors), vr.errors
+
+    def test_retained_no_reference_requires_an_exact_archive_in_partial_mode(self):
+        corpus = Path(__file__).resolve().parents[3] / "results-data" / "bundles"
+        retained = []
+        for path in corpus.glob("tpcds_obt_*.json"):
+            if not bundle_module.is_primary_bundle_file(path):
+                continue
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if bundle_module._corpus_rule.retained_obt_no_reference(data):
+                retained.append(data)
+        assert len(retained) == 11
+        for data in retained:
+            trusted = ValidationResult("archive")
+            _validate_bundle(data, trusted, allow_partial_validation=True)
+            assert trusted.ok, trusted.errors
+            strict = ValidationResult("archive")
+            _validate_bundle(data, strict)
+            assert not strict.ok
+        data = retained[0]
+        data["run"]["id"] += "-modified"
+        trusted = ValidationResult("modified archive")
+        _validate_bundle(data, trusted, allow_partial_validation=True)
+        assert not trusted.ok
 
 
 def _normalized_cost_block(cost: str | None = "1.25", status: str = "normalized") -> dict:

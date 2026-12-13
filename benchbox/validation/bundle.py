@@ -13,7 +13,10 @@ import sys
 from collections.abc import Callable, Iterable, Mapping
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from benchbox.core.expected_results.row_count_references import RowCountReference
 
 FETCH_MODES = ("rows", "arrow")
 
@@ -1926,8 +1929,7 @@ def _validate_query_coverage(
     if allow_partial_validation:
         return
     normalized_id = _bundle_benchmark_id(data)
-    obt = normalized_id == "tpcds_obt"
-    canonical = _TPCDS_OBT_STATEMENT_IDS if obt else CANONICAL_LOGICAL_QUERY_IDS.get(normalized_id or "")
+    canonical = CANONICAL_LOGICAL_QUERY_IDS.get(normalized_id or "")
     if not canonical:
         return
     queries = data.get("queries")
@@ -1937,13 +1939,6 @@ def _validate_query_coverage(
     uncounted = 0
     for q in queries:
         if not isinstance(q, dict):
-            continue
-        if obt and (
-            q.get("test_type") == "maintenance"
-            or str(q.get("run_type") or "measurement").strip().lower() != "measurement"
-            or str(q.get("status")).upper() not in _PASS_TIMING_STATUSES
-            or not _has_positive_timing(q)
-        ):
             continue
         normalized_qid = _normalize_coverage_query_id(q.get("id"))
         if normalized_qid is None:
@@ -2741,24 +2736,106 @@ def _validate_stream_checks_section(data: dict, version: Any, vr: ValidationResu
         vr.error("validation.stream_checks.checks counts must be positive integers")
 
 
-def _validate_obt_layout_receipt(data: dict[str, Any], vr: ValidationResult) -> None:
-    if _bundle_benchmark_id(data) != "tpcds_obt":
-        return
-    scale = _bundle_scale_factor(data)
-    if not _corpus_rule.row_count_reference_exists("tpcds_obt", scale):
-        return
+def _validate_obt_reference_receipt(data: dict[str, Any], reference: RowCountReference, vr: ValidationResult) -> None:
     validation = data.get("validation")
     checks = validation.get("stream_checks") if isinstance(validation, dict) else None
-    references = checks.get("references") if isinstance(checks, dict) else None
-    if not isinstance(references, list) or len(references) != 1 or not isinstance(references[0], dict):
-        vr.error("TPC-DS OBT requires one validation.stream_checks reference receipt at a supported scale")
+    receipts = checks.get("references") if isinstance(checks, dict) else None
+    expected_receipt = {
+        "benchmark": reference.benchmark,
+        "scale_factor": reference.scale_factor,
+        "file": f"{reference.benchmark}_row_counts_sf{reference.scale_factor:g}.json",
+        "sha256": reference.file_sha256,
+        "data_stamp": reference.data_stamp,
+        "query_generation_hash": reference.query_generation_hash,
+        "sample_draws": reference.integrity.draws if reference.integrity is not None else None,
+    }
+    if receipts != [expected_receipt]:
+        vr.error("TPC-DS OBT stream-check receipt must match the shipped row-count reference")
+    if data["benchmark"].get("data_generation_hash") != reference.data_stamp:
+        vr.error("TPC-DS OBT benchmark.data_generation_hash must match the shipped reference layout")
+
+
+def _validate_obt_workloads(data: dict[str, Any], vr: ValidationResult) -> None:
+    if _bundle_benchmark_id(data) != "tpcds_obt" or not isinstance(data.get("queries"), list):
         return
-    reference = references[0]
-    if reference.get("benchmark") != "tpcds_obt" or reference.get("scale_factor") != scale:
-        vr.error("TPC-DS OBT stream-check reference must match the benchmark and scale factor")
-    stamp = reference.get("data_stamp")
-    if not isinstance(stamp, str) or stamp != data["benchmark"].get("data_generation_hash"):
-        vr.error("TPC-DS OBT stream-check reference data_stamp must match benchmark.data_generation_hash")
+
+    from benchbox.core.validation.stream_checks import reference_for
+
+    scale = _bundle_scale_factor(data)
+    reference = reference_for("tpcds_obt", scale) if scale is not None else None
+    if reference is not None:
+        _validate_obt_reference_receipt(data, reference, vr)
+
+    workloads: dict[tuple[str, int, int, int], set[str]] = {}
+    draws: dict[tuple[str, int, int, int], tuple[int | None, int | None]] = {}
+    for index, query in enumerate(data["queries"]):
+        if not isinstance(query, dict):
+            continue
+        phase = query.get("test_type") or "power"
+        if phase == "maintenance" or str(query.get("run_type") or "measurement").strip().lower() != "measurement":
+            continue
+        run = _coerce_stream_id(query.get("run", 1))
+        iteration = _coerce_stream_id(query.get("iter", query.get("iteration", 1)))
+        stream = _coerce_stream_id(query.get("stream", query.get("stream_id", 0)))
+        if (
+            phase not in ("power", "throughput")
+            or run not in (1, 2)
+            or iteration is None
+            or iteration < 1
+            or stream is None
+            or stream < 0
+        ):
+            vr.error(f"queries[{index}] has invalid TPC-DS OBT workload coordinates")
+            continue
+        workload = (phase, run, iteration, stream)
+        observed = workloads.setdefault(workload, set())
+        statement = _normalize_coverage_query_id(query.get("id"))
+        if statement is None or statement not in _TPCDS_OBT_STATEMENT_IDS:
+            vr.error(f"queries[{index}] has unexpected TPC-DS OBT statement {query.get('id')!r}")
+            continue
+        if str(query.get("status")).upper() not in _PASS_TIMING_STATUSES or not _has_positive_timing(query):
+            continue
+        if statement in observed:
+            vr.error(f"queries[{index}] duplicates TPC-DS OBT statement {statement!r} in workload {workload}")
+        observed.add(statement)
+        if reference is None:
+            continue
+
+        evidence = query.get("row_count_validation")
+        if (
+            not isinstance(evidence, dict)
+            or evidence.get("status") != "PASSED"
+            or evidence.get("check") != "exact"
+            or not {"seed", "streams_index"} <= evidence.keys()
+        ):
+            vr.error(f"queries[{index}] requires exact TPC-DS OBT row-count evidence")
+            continue
+        draw = (evidence["seed"], evidence["streams_index"])
+        entry = reference.exact_stream(*draw)
+        if entry is None:
+            vr.error(f"queries[{index}] names an unknown TPC-DS OBT reference draw {draw}")
+            continue
+        if draws.setdefault(workload, draw) != draw:
+            vr.error(f"queries[{index}] mixes TPC-DS OBT reference draws in workload {workload}")
+        expected = entry.row_counts[statement]
+        if (
+            query.get("rows") != expected
+            or evidence.get("expected") != expected
+            or evidence.get("actual") != expected
+            or evidence.get("bound") != f"exactly {expected}"
+        ):
+            vr.error(f"queries[{index}] TPC-DS OBT statement {statement!r} must return {expected} rows for draw {draw}")
+
+    if not workloads:
+        vr.error("TPC-DS OBT requires a scored workload")
+    for workload, observed in workloads.items():
+        missing = _TPCDS_OBT_STATEMENT_IDS - observed
+        if missing:
+            shown = ", ".join(sorted(missing, key=_canonical_id_sort_key)[:12])
+            vr.error(
+                f"TPC-DS OBT workload {workload} covers {len(observed)} of "
+                f"{len(_TPCDS_OBT_STATEMENT_IDS)} catalog statements (missing: {shown})"
+            )
 
 
 def _validate_row_count_validation(index: int, q: dict[str, Any], version: Any, vr: ValidationResult) -> None:
@@ -3490,8 +3567,11 @@ def _validate_bundle(
     _validate_required_timing_fields(data, version, vr)
     _validate_capture_and_vendor_fields(data, version, vr, manifest_present=manifest_present)
     _validate_stream_checks_section(data, version, vr)
-    if not allow_partial_validation:
-        _validate_obt_layout_receipt(data, vr)
+    if not (
+        allow_partial_validation
+        and (_corpus_rule.retained_obt_no_reference(data) or _corpus_rule.retained_legacy_obt(data))
+    ):
+        _validate_obt_workloads(data, vr)
     _warn_empty_result_rows(data, vr)
     _warn_timing_plateau(data, vr)
     _warn_small_scale_floor(data, vr)
