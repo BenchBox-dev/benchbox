@@ -18,7 +18,9 @@ from benchbox.core.manifest import (
     write_manifest,
 )
 from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY, merge_entry_metadata
+from benchbox.core.qualification.receipt import sha256_file
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, DatagenBackendError
+from benchbox.utils.datagen_manifest import compute_entry_size
 from benchbox.utils.format_converters import (
     ConversionOptions,
     ConversionResult,
@@ -28,6 +30,7 @@ from benchbox.utils.format_converters import (
     ParquetConverter,
     VortexConverter,
 )
+from benchbox.utils.format_converters.base import ArrowTypeMapper
 from benchbox.utils.native_datagen import (
     NATIVE_ORGANIZATION_VERSION,
     PARQUET_ROW_GROUP_ROWS,
@@ -35,6 +38,7 @@ from benchbox.utils.native_datagen import (
     read_parquet_writer,
     write_native_tables,
 )
+from benchbox.utils.table_inventory import source_paths
 
 logger = logging.getLogger(__name__)
 
@@ -42,8 +46,13 @@ _DIGIT_RUN = re.compile(r"(\d+)")
 _DELIMITED_SOURCE_FORMATS = ("tbl", "dat", "csv")
 
 
-def _parquet_physical_options(options: ConversionOptions) -> dict[str, Any]:
+def _parquet_physical_options(
+    options: ConversionOptions, schema: dict[str, Any], source_entries: list[ConvertedFileEntry]
+) -> dict[str, Any]:
+    fields = ArrowTypeMapper.build_arrow_schema(schema, strict=options.strict_schema)
     return {
+        "schema": [[field.name, str(field.type), field.nullable] for field in fields],
+        "sources": [[entry.path, entry.size_bytes, entry.row_count] for entry in source_entries],
         "compression": options.compression,
         "row_group_size": options.row_group_size,
         "merge_shards": options.merge_shards,
@@ -55,6 +64,33 @@ def _parquet_physical_options(options: ConversionOptions) -> dict[str, Any]:
         "file_headers": options.file_headers,
         "strict_schema": options.strict_schema,
     }
+
+
+def _validate_conversion_sources(
+    paths: list[Path], entries: list[ConvertedFileEntry], *, parquet: bool, targets: list[ConvertedFileEntry]
+) -> None:
+    source_paths(paths)
+    for path, entry in zip(paths, entries, strict=True):
+        if path.stat().st_size != entry.size_bytes:
+            raise ValueError(f"Manifest source size differs at {path}")
+        if parquet:
+            expected = entry.metadata.get("sha256")
+            if targets and not expected:
+                raise ValueError(f"Cannot verify historical source {path}; regenerate the source data")
+            digest = sha256_file(path)
+            if expected is not None and expected != digest:
+                raise ValueError(f"Manifest source content differs at {path}; regenerate the source data")
+            entry.metadata["sha256"] = digest
+
+
+def _published_layout(entry: ConvertedFileEntry) -> dict[str, Any]:
+    layout = {key: entry.metadata[key] for key in ("row_group_size", "compression")}
+    layout["writer"] = entry.metadata["parquet_writer"]
+    if options := entry.conversion_options.get("physical_options"):
+        layout["physical_options"] = {
+            key: value for key, value in options.items() if key not in {"sources", "file_headers"}
+        }
+    return layout
 
 
 def _chunk_order_key(entry: Any) -> list[str | int]:
@@ -79,11 +115,8 @@ class FormatConversionOrchestrator:
         schemas: dict[str, dict[str, Any]],
         options: ConversionOptions | None = None,
     ) -> dict[str, ConversionResult]:
-        logger.info(f"Loading manifest: {manifest_path}")
         manifest = load_manifest(manifest_path)
-
         if not isinstance(manifest, ManifestV2):
-            logger.info("Upgrading manifest v1 to v2")
             manifest = upgrade_v1_to_v2(manifest)
 
         target_key = target_format.lower()
@@ -108,17 +141,13 @@ class FormatConversionOrchestrator:
             write_manifest(manifest, manifest_path)
             return native_results
 
-        results = {}
-        tables_list = list(manifest.tables.keys())
-        total_tables = len(tables_list)
-
+        plans = []
+        total_tables = len(manifest.tables)
         logger.info(f"Converting {total_tables} tables to {target_format}")
 
         base_options = options or ConversionOptions()
 
-        for idx, table_name in enumerate(tables_list, 1):
-            logger.info(f"[{idx}/{total_tables}] Converting table: {table_name}")
-
+        for idx, table_name in enumerate(manifest.tables, 1):
             source_format, source_entries = self._get_source_format_and_entries(
                 manifest, table_name, target_format=target_key
             )
@@ -129,21 +158,8 @@ class FormatConversionOrchestrator:
                 continue
 
             if source_format == target_key:
-                if not base_options.partition_cols and all(f.exists() for f in source_files):
-                    if base_options.validate_row_count:
-                        expected_rows = base_options.expected_row_count
-                        if expected_rows is None:
-                            expected_rows = _recorded_row_total(source_entries)
-                        self._validate_existing_same_format_files(table_name, target_key, source_files, expected_rows)
-                    logger.info(f"[{idx}/{total_tables}] Skipping {table_name}: already available in {target_format}")
-                    continue
-                raise RuntimeError(
-                    f"Cannot convert {table_name} from {source_format} to {target_format} without delimited source files"
-                )
-
-            missing_files = [f for f in source_files if not f.exists()]
-            if missing_files:
-                logger.error(f"Missing source files for {table_name}: {missing_files}")
+                self._check_same_format(table_name, target_key, source_files, source_entries, base_options)
+                logger.info(f"[{idx}/{total_tables}] Skipping {table_name}: already available in {target_format}")
                 continue
 
             schema = schemas.get(table_name)
@@ -152,11 +168,22 @@ class FormatConversionOrchestrator:
                 continue
 
             table_options = self._resolve_conversion_options(manifest, base_options, source_entries)
-            physical_options = _parquet_physical_options(table_options) if layout and target_key == "parquet" else None
-            if physical_options is not None and self._reuse_mixed_parquet(
-                manifest, table_name, output_dir, source_entries, table_options, physical_options
+            physical_options = (
+                _parquet_physical_options(table_options, schema, source_entries) if target_key == "parquet" else None
+            )
+            if physical_options is not None and self._reuse_parquet(
+                manifest, table_name, output_dir, source_files[0], table_options, physical_options
             ):
+                logger.info(f"[{idx}/{total_tables}] Skipping {table_name}: already available in {target_format}")
                 continue
+
+            targets = manifest.tables[table_name].formats.get(target_key, [])
+            _validate_conversion_sources(source_files, source_entries, parquet=target_key == "parquet", targets=targets)
+            plans.append((table_name, source_files, schema, table_options, physical_options, f"{idx}/{total_tables}"))
+
+        results = {}
+        for table_name, source_files, schema, table_options, physical_options, position in plans:
+            logger.info(f"[{position}] Converting table: {table_name}")
             results[table_name] = self._convert_table(
                 converter,
                 manifest,
@@ -165,7 +192,7 @@ class FormatConversionOrchestrator:
                 schema,
                 table_options,
                 physical_options,
-                f"{idx}/{total_tables}",
+                position,
             )
 
         if results:
@@ -176,6 +203,23 @@ class FormatConversionOrchestrator:
             logger.info(f"Updated manifest: {manifest_path}")
 
         return results
+
+    def _check_same_format(
+        self,
+        table: str,
+        fmt: str,
+        paths: list[Path],
+        entries: list[ConvertedFileEntry],
+        options: ConversionOptions,
+    ) -> None:
+        if options.partition_cols or not all(path.exists() for path in paths):
+            raise RuntimeError(f"Cannot convert {table} from {fmt} to {fmt} without delimited source files")
+        source_paths(paths, check_files=False)
+        if options.validate_row_count:
+            expected = options.expected_row_count
+            if expected is None:
+                expected = _recorded_row_total(entries)
+            self._validate_existing_same_format_files(table, fmt, paths, expected)
 
     def _convert_table(
         self,
@@ -217,30 +261,48 @@ class FormatConversionOrchestrator:
         if layout.get("version") != NATIVE_ORGANIZATION_VERSION:
             raise DatagenBackendError("The organized data predates typed layouts; regenerate it with --force.")
 
-    def _reuse_mixed_parquet(
+    def _reuse_parquet(
         self,
         manifest: ManifestV2,
         table_name: str,
         output_dir: Path,
-        source_entries: list[Any],
+        first_source: Path,
         options: ConversionOptions,
         physical_options: dict[str, Any],
     ) -> bool:
         existing = manifest.tables[table_name].formats.get("parquet", [])
-        output_root = options.output_dir or output_dir
-        paths = [output_dir / entry.path for entry in existing]
-        if not existing or not all(
-            entry.conversion_options.get("physical_options") == physical_options
-            and path.parent == output_root
-            and path.is_file()
-            for entry, path in zip(existing, paths, strict=True)
-        ):
+        if len(existing) != 1:
             return False
+
+        entry = existing[0]
+        if entry.conversion_options.get("physical_options") != physical_options:
+            return False
+
+        partitioned = bool(options.partition_cols)
+        expected_path = (options.output_dir or first_source.parent) / (
+            table_name if partitioned else f"{table_name}.parquet"
+        )
+        path = output_dir / entry.path
+        if path != expected_path or entry.is_directory != partitioned:
+            return False
+
+        if not (path.is_dir() if partitioned else path.is_file()) or compute_entry_size(path) != entry.size_bytes:
+            return False
+
+        files = sorted(path.rglob("*.parquet")) if partitioned else [path]
+        if not files:
+            return False
+        expected_rows = None
         if options.validate_row_count:
             expected_rows = options.expected_row_count
             if expected_rows is None:
-                expected_rows = _recorded_row_total(source_entries)
-            self._validate_existing_same_format_files(table_name, "parquet", paths, expected_rows)
+                expected_rows = self._get_source_row_count(manifest, table_name)
+            if expected_rows is None:
+                expected_rows = entry.row_count
+        try:
+            self._validate_existing_same_format_files(table_name, "parquet", files, expected_rows)
+        except RuntimeError:
+            return False
         return True
 
     def _convert_native_parquet(
@@ -514,16 +576,7 @@ class FormatConversionOrchestrator:
         table_layouts = None
         if layout:
             table_layouts = {
-                table: {
-                    "writer": entries[0].metadata["parquet_writer"],
-                    "row_group_size": entries[0].metadata["row_group_size"],
-                    "compression": entries[0].metadata["compression"],
-                    **(
-                        {"physical_options": physical_options}
-                        if (physical_options := entries[0].conversion_options.get("physical_options"))
-                        else {}
-                    ),
-                }
+                table: _published_layout(entries[0])
                 for table, formats in manifest.tables.items()
                 if (entries := formats.formats.get("parquet"))
             }

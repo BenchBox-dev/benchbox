@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Parquet conversion checks every planned source before replacing existing tables. If an older manifest lacks the checksums needed to verify its source files, regenerate the data before changing conversion settings."
+    }
+  ]
+}
