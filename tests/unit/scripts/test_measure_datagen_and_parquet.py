@@ -88,11 +88,9 @@ m._run_worker("generate", "tpch", 1.0, Path({str(tmp_path)!r}), Path("."), 12288
     assert result["status"] == "capped_timeout"
     pid = int(pidfile.read_text(encoding="ascii"))
     try:
-        child = psutil.Process(pid)
+        assert psutil.Process(pid).status() == psutil.STATUS_ZOMBIE
     except psutil.NoSuchProcess:
         return
-    child.wait(timeout=2)
-    assert not child.is_running()
 
 
 def test_timeout_discards_partial_encoded_output(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -179,7 +177,8 @@ def test_generation_rejects_short_output_after_measuring_worker(
     report = {"results": {}}
     measure._measure_cells(args, report, [1.0], ["tpcds"], None)
     cell = report["results"]["sf1"]["tpcds"]
-    assert cell["convert"]["median_wall_s"] == 0.2
+    assert cell["convert"]["median_wall_s"] is None
+    assert [run["status"] for run in cell["convert"]["runs"]] == ["invalid_input", "invalid_input"]
     assert cell["generate"]["median_wall_s"] is None
     result = cell["generate"]["runs"][0]
     assert result["status"] == "error"

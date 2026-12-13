@@ -513,12 +513,17 @@ def run_step(
     return payload
 
 
-def _verify_generation(bench: str, sf: float, data_dir: Path, manifest: bytes, result: dict[str, Any]) -> None:
+def _verify_generation(
+    bench: str, sf: float, data_dir: Path, manifest: bytes, result: dict[str, Any], conversions: list[dict[str, Any]]
+) -> None:
     (data_dir / "_datagen_manifest.json").write_bytes(manifest)
     verification = run_step("verify_rows", bench, sf, data_dir, data_dir, 300)
     result["row_verification"] = verification
     if verification.get("status") != "ok" or not verification.get("verified"):
         result["status"] = "error"
+        for conversion in conversions:
+            if conversion["status"] == "ok":
+                conversion["status"] = "invalid_input"
 
 
 def _verify_except_all(ref_dir: Path, test_dir: Path) -> dict[str, Any]:
@@ -796,7 +801,8 @@ def _measure_cells(
                     if gen_ok and bench in {"tpch", "tpcds"} and (not args.reuse_generated or rep == args.repeats - 1):
                         if manifest_backup is None:
                             raise ValueError(f"Missing generation manifest for {bench}")
-                        _verify_generation(bench, sf, data_dir, manifest_backup, gen_runs[-1])
+                        affected = conv_runs if args.reuse_generated else conv_runs[-1:]
+                        _verify_generation(bench, sf, data_dir, manifest_backup, gen_runs[-1], affected)
                     if not args.reuse_generated:
                         shutil.rmtree(data_dir, ignore_errors=True)
 
