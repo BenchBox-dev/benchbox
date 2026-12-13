@@ -141,6 +141,7 @@ def paired_samples() -> list[dict[str, Any]]:
             "cpu_scope": {"available_cpus": 10, "affinity": None},
             "reported_parallel": None if backend == "native" else 1,
             "payload": (2, 1 if backend == "native" else 2),
+            "secondary_payloads": {"other": (6, 4)},
             "table_rows": {"table": 2, "other": 6},
             "wall_s": (1 if backend == "native" else 10) + repetition,
             "sampled_tree_peak_rss_mib": (2 if backend == "native" else 20) + repetition,
@@ -305,8 +306,12 @@ def test_recounts_generated_files_and_requires_full_benchmark_inventory(tmp_path
             harness._generated_rows(tmp_path, manifest, columns, "table")
 
 
-def test_repeated_backend_payload_must_be_stable(paired_samples: list[dict[str, Any]]) -> None:
-    paired_samples[2]["payload"] = (2, 3)
+@pytest.mark.parametrize("secondary", [True, False])
+def test_repeated_backend_payload_must_be_stable(paired_samples: list[dict[str, Any]], secondary: bool) -> None:
+    if secondary:
+        paired_samples[2]["secondary_payloads"]["other"] = (6, 5)
+    else:
+        paired_samples[2]["payload"] = (2, 3)
     result = harness._compare(paired_samples, 3, (5, 5))
     assert not result["comparable"] and "legacy payload" in result["reason"]
 
@@ -578,23 +583,24 @@ def test_process_tree_peak_excludes_worker_setup_and_validation(tmp_path: Path) 
         memory_info=lambda: SimpleNamespace(rss=rss[step][0]),
     )
 
-    def wait(timeout: float) -> int:
+    def status() -> str:
         nonlocal step
         step += 1
         if step == 1:
             (tmp_path / harness.WORK_START).touch()
         if step == 3:
             (tmp_path / harness.WORK_END).touch()
-        if step == 4:
-            return 0
-        raise subprocess.TimeoutExpired("worker", timeout)
+        return psutil.STATUS_ZOMBIE if step == 4 else psutil.STATUS_RUNNING
 
-    assert harness._observe(SimpleNamespace(wait=wait), tmp_path, 1, parent) == (65, None)
+    parent.status = status
+    assert harness._observe(tmp_path, 1, parent) == (65, None)
 
 
 @pytest.mark.skipif(os.name != "posix", reason="requires symlinks")
 def test_sample_reports_output_loop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    def observe(process, root, timeout, parent):
+    observe_worker = harness._observe
+
+    def observe(root, timeout, parent):
         output = root / "loop.parquet"
         output.symlink_to(output)
         receipt = {
@@ -604,7 +610,7 @@ def test_sample_reports_output_loop(tmp_path: Path, monkeypatch: pytest.MonkeyPa
             "expected_payload": [1, 2],
         }
         (root / "receipt.json").write_text(json.dumps(receipt), encoding="utf-8")
-        return 1, None
+        return observe_worker(root, timeout, parent)
 
     launch = harness._managed_worker
     monkeypatch.setattr(harness, "_managed_worker", lambda cmd, **kw: launch([sys.executable, "-c", "pass"], **kw))
@@ -615,10 +621,11 @@ def test_sample_reports_output_loop(tmp_path: Path, monkeypatch: pytest.MonkeyPa
 
 @pytest.mark.skipif(os.name != "posix", reason="requires POSIX process groups")
 @pytest.mark.parametrize("status", [0, 3])
-def test_exited_worker_leaves_no_descendant_holding_the_pipe(status: int) -> None:
+def test_exited_worker_leaves_no_descendant_holding_the_pipe(status: int, tmp_path: Path) -> None:
     command = [sys.executable, "-c", f"import os,time\nif os.fork(): os._exit({status})\ntime.sleep(10)"]
     with harness._managed_worker(command, stdout=subprocess.PIPE, start_new_session=True) as worker:
-        assert worker.wait(timeout=3) == status
+        assert harness._observe(tmp_path, 3, psutil.Process(worker.pid))[1] is None
+    assert worker.returncode == status
     with worker.stdout as stream:
         readable, _, _ = select.select([stream], [], [], 2)
         assert readable and stream.read() == b""
@@ -626,7 +633,7 @@ def test_exited_worker_leaves_no_descendant_holding_the_pipe(status: int) -> Non
 
 @pytest.mark.skipif(os.name != "posix", reason="organized comparison requires POSIX process groups")
 def test_timeout_stops_in_group_children_before_returning(tmp_path: Path) -> None:
-    with subprocess.Popen(
+    with harness._managed_worker(
         [
             sys.executable,
             "-c",
@@ -638,7 +645,8 @@ def test_timeout_stops_in_group_children_before_returning(tmp_path: Path) -> Non
         assert worker.stdout is not None
         readable, _, _ = select.select([worker.stdout], [], [], 3)
         assert readable and worker.stdout.readline() == b"ready\n"
-        _, failure = harness._observe(worker, tmp_path, 0.01, psutil.Process(worker.pid))
+        _, failure = harness._observe(tmp_path, 0.01, psutil.Process(worker.pid))
         assert failure == "timed out after 0.01 s"
-        readable, _, _ = select.select([worker.stdout], [], [], 1)
-        assert readable and worker.stdout.read() == b""
+    with worker.stdout as stream:
+        readable, _, _ = select.select([stream], [], [], 1)
+        assert readable and stream.read() == b""

@@ -7,6 +7,7 @@ import hashlib
 import importlib
 import importlib.metadata
 import importlib.util
+import io
 import json
 import math
 import os
@@ -18,6 +19,7 @@ import statistics
 import subprocess
 import sys
 import tempfile
+import time
 import tomllib
 from collections.abc import Iterable, Iterator, Mapping
 from contextlib import AbstractContextManager, contextmanager, nullcontext
@@ -46,7 +48,7 @@ from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
 from benchbox.utils.format_converters import ConversionOptions
 from benchbox.utils.format_converters.base import ArrowTypeMapper, normalize_schema_columns
-from benchbox.utils.host_lock import OWNER_ENV, LockOwnershipError, _inherits_lock, lock_path
+from benchbox.utils.host_lock import OWNER_ENV, LockOwnershipError, _inherits_lock, default_lock_path
 from benchbox.utils.native_datagen import (
     DATA_ORGANIZATION_ENV,
     DELIMITED_EXTENSIONS,
@@ -594,6 +596,13 @@ def _finish_sample(
             {
                 **receipt,
                 "expected_payload": fingerprint,
+                "secondary_payloads": {
+                    name: _payload_fingerprint(
+                        _legacy_batches(case, name, data, manifest, _output_schema(case, benchmark, schema))
+                    )
+                    for name, schema in schemas.items()
+                    if name != table
+                },
                 "output": str(output.relative_to(root)),
                 "expected_rows": counts[table],
                 "expected_schema": base64.b64encode(expected_schema.serialize()).decode(),
@@ -612,7 +621,7 @@ def _finish_sample(
 
 def _output_schema(case: str, benchmark: Any, schema: dict[str, Any]) -> pa.Schema:
     arrow = ArrowTypeMapper.build_arrow_schema(schema, strict=True)
-    if case == "vector_search":
+    if case == "vector_search" and "embedding" in arrow.names:
         index = arrow.get_field_index("embedding")
         field = arrow.field(index).with_type(pa.list_(pa.float32(), benchmark.dimensions))
         return arrow.set(index, field)
@@ -694,7 +703,7 @@ def _tree_rss(root: psutil.Process) -> int:
     return rss
 
 
-def _observe(process: subprocess.Popen, workdir: Path, timeout: float, root: psutil.Process) -> tuple[int, str | None]:
+def _observe(workdir: Path, timeout: float, root: psutil.Process) -> tuple[int, str | None]:
     start = mono_time()
     started, ended = workdir / WORK_START, workdir / WORK_END
     peak = 0
@@ -705,16 +714,10 @@ def _observe(process: subprocess.Popen, workdir: Path, timeout: float, root: psu
                 peak = max(peak, rss)
         remaining = timeout - elapsed_seconds(start)
         if remaining <= 0:
-            kill_process_group(process)
-            process.wait()
             return peak, f"timed out after {timeout:g} s"
-        try:
-            status = process.wait(timeout=min(RSS_INTERVAL_S, remaining))
-        except subprocess.TimeoutExpired:
-            continue
-        if status:
-            return peak, f"exit {status}"
-        return peak, None
+        if root.status() == psutil.STATUS_ZOMBIE:
+            return peak, None
+        time.sleep(min(RSS_INTERVAL_S, remaining))
 
 
 def _observed_bytes(root: Path) -> int:
@@ -789,7 +792,9 @@ def _sample(
                 },
             ) as process,
         ):
-            peak, failure = _observe(process, root, timeout, psutil.Process(process.pid))
+            peak, failure = _observe(root, timeout, psutil.Process(process.pid))
+        if failure is None and process.returncode:
+            failure = f"exit {process.returncode}"
         sample.update(
             subprocess_wall_s=elapsed_seconds(start),
             sampled_tree_peak_rss_mib=peak / MIB if peak else None,
@@ -871,7 +876,12 @@ def _compare(
     for backend in ("native", "legacy"):
         if len({s["reported_parallel"] for s in samples if s["backend"] == backend}) != 1:
             return {"comparable": False, "reason": f"{backend} reported inconsistent parallel settings"}
-        if len({tuple(s["payload"]) for s in samples if s["backend"] == backend}) != 1:
+        payloads = {
+            json.dumps([s["payload"], s["secondary_payloads"]], sort_keys=True)
+            for s in samples
+            if s["backend"] == backend
+        }
+        if len(payloads) != 1:
             return {"comparable": False, "reason": f"{backend} payload changed across repetitions"}
     summaries = {}
     for backend in ("native", "legacy"):
@@ -956,7 +966,7 @@ def _owns_host_lock() -> bool:
     if sys.platform != "darwin" or not os.environ.get(OWNER_ENV):
         return False
     try:
-        return _inherits_lock(lock_path(), os.environ)
+        return _inherits_lock(default_lock_path(), os.environ)
     except LockOwnershipError:
         return False
 
@@ -964,8 +974,8 @@ def _owns_host_lock() -> bool:
 def _verified_wheel(path: Path) -> dict[str, str]:
     lock = tomllib.loads((REPO / "uv.lock").read_text(encoding="utf-8"))
     (pin,) = (entry for entry in lock["package"] if entry["name"] == "benchbox-datagen")
-    with path.open("rb") as archive:
-        digest = hashlib.file_digest(archive, "sha256").hexdigest()
+    archive = path.read_bytes()
+    digest = hashlib.sha256(archive).hexdigest()
     if pin["source"] != {"registry": "https://pypi.org/simple"} or not any(
         entry["url"].endswith(f"/{path.name}") and entry["hash"] == f"sha256:{digest}" for entry in pin["wheels"]
     ):
@@ -975,7 +985,7 @@ def _verified_wheel(path: Path) -> dict[str, str]:
     origin = Path(dist.locate_file("benchbox_datagen/__init__.py")).resolve()
     if dist.version != pin["version"] or spec is None or not spec.origin or Path(spec.origin).resolve() != origin:
         raise ValueError("imported benchbox-datagen is not the pinned installed distribution")
-    with ZipFile(path) as wheel:
+    with ZipFile(io.BytesIO(archive)) as wheel:
         files = {name for name in wheel.namelist() if name.startswith("benchbox_datagen/") and not name.endswith("/")}
         installed = {
             file.relative_to(origin.parent.parent).as_posix()
