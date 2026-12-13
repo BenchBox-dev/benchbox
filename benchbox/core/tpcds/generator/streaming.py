@@ -301,6 +301,7 @@ class StreamingGenerationMixin:
                     {"path": output_file.name, "size_bytes": size_bytes, "row_count": row_count}
                 )
         else:
+            raw_has_data = potential_dat_file.is_file() and potential_dat_file.stat().st_size > 0
             if potential_dat_file.exists():
                 potential_dat_file.unlink()
 
@@ -310,6 +311,11 @@ class StreamingGenerationMixin:
                     stderr_output = process.stderr.read().decode("utf-8", errors="replace")
                 raise subprocess.CalledProcessError(process.returncode, cmd, stderr=stderr_output)
 
+            if raw_has_data:
+                raise RuntimeError(f"dsdgen wrote {potential_dat_file.name} without streaming its rows")
+
+            with self._manifest_lock:
+                self._empty_shards.setdefault(table_name, []).append(potential_dat_file.name)
             if self.verbose:
                 emit(f"○ Skipped {table_name} chunk {chunk_id}/{self.parallel} (no data in this chunk)")
 
@@ -354,16 +360,14 @@ class StreamingGenerationMixin:
                 stderr=None if self.verbose else subprocess.PIPE,
             )
 
-            all_tables = [parent_table] + child_tables
             files_processed = 0
 
-            for table_name in all_tables:
+            for table_name in [parent_table, *child_tables]:
                 expected_filename = f"{table_name}_{chunk_id}_{self.parallel}.dat"
                 dat_file = output_dir / expected_filename
 
                 if dat_file.exists() and self._is_valid_data_file(dat_file):
                     if self.should_use_compression():
-                        row_count = 0
                         with open(dat_file, "rb") as f:
                             row_count = sum(1 for _ in f)
 
@@ -401,8 +405,10 @@ class StreamingGenerationMixin:
 
                         if self.verbose:
                             emit(f"✓ Generated {table_name} chunk {chunk_id}/{self.parallel} -> {expected_filename}")
-                elif dat_file.exists():
+                elif dat_file.is_file():
                     dat_file.unlink()
+                    with self._manifest_lock:
+                        self._empty_shards.setdefault(table_name, []).append(expected_filename)
                     if self.verbose:
                         emit(f"○ Skipped {table_name} chunk {chunk_id}/{self.parallel} (no data in this chunk)")
 

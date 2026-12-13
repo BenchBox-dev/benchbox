@@ -24,6 +24,7 @@ from benchbox.platforms.base import (
     StreamConnectionCapability,
 )
 from benchbox.platforms.base.execution import _power_query_result, _power_test_error_result
+from benchbox.utils.datagen_manifest import DataGenerationManifest
 from benchbox.utils.dialect_utils import SQLTranslationError, SqlTranslationOutcome
 from tests.fixtures.result_dict_fixtures import make_benchmark_results
 
@@ -1736,11 +1737,36 @@ class TestCalculateDataSize:
         adapter = MockPlatformAdapter()
 
         test_file = tmp_path / "test.csv"
-        test_file.write_text("a,b,c\n1,2,3\n4,5,6\n")
+        data = b"a,b,c\n1,2,3\n4,5,6\n"
+        test_file.write_bytes(data)
 
         result = adapter._calculate_data_size(tmp_path)
 
-        assert result >= 0
+        assert result == len(data) / (1024 * 1024)
+
+    @pytest.mark.parametrize("with_alternate", [False, True])
+    def test_calculate_data_size_for_mixed_organized_tpch(self, tmp_path, with_alternate):
+        manifest = DataGenerationManifest(
+            output_dir=tmp_path,
+            benchmark="tpch",
+            scale_factor=0.01,
+            formats=["tbl", "parquet", "csv"],
+            generator_backend="native",
+            stamp=False,
+        )
+        lineitem = tmp_path / "lineitem.parquet"
+        orders = tmp_path / "orders.tbl"
+        parquet_bytes = lineitem.write_bytes(b"PAR1" * 100)
+        tbl_bytes = orders.write_bytes(b"1|2|3|\n")
+        manifest.add_entry("lineitem", lineitem, row_count=1, format="parquet")
+        manifest.add_entry("orders", orders, row_count=1, format="tbl")
+        if with_alternate:
+            alternate = tmp_path / "orders.csv"
+            alternate.write_bytes(b"1,2,3\n")
+            manifest.add_entry("orders", alternate, row_count=1, format="csv")
+        manifest.write()
+
+        assert MockPlatformAdapter()._calculate_data_size(tmp_path) == (parquet_bytes + tbl_bytes) / (1024 * 1024)
 
     def test_calculate_data_size_nonexistent_path(self):
         adapter = MockPlatformAdapter()

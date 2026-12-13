@@ -104,7 +104,10 @@ def test_a_directory_left_by_a_killed_generator_is_regenerated(scenario, deadlin
 
     assert (data / GENERATION_IN_PROGRESS_MARKER).exists()
     assert not (data / "_datagen_manifest.json").exists()
-    assert _line_count(data / sample) < _expected_rows(benchmark)[sample.split(".")[0]]
+    if benchmark == "tpcds":
+        assert not (data / sample).exists()
+    else:
+        assert _line_count(data / sample) < _expected_rows(benchmark)[sample.split(".")[0]]
 
     complete, stub = generator(files=files(False))
     complete.generate()

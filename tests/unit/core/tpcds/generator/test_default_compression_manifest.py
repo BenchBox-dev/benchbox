@@ -115,6 +115,7 @@ def test_write_manifest_counts_zstd_rows_without_streaming_entries(tmp_path: Pat
     gen.compress_data = True
     gen.compression_type = "zstd"
     gen._manifest_entries = {}
+    gen._empty_shards = {}
 
     data_file = tmp_path / "item.dat.zst"
     data_file.write_bytes(zstd.ZstdCompressor().compress(b"1|a|\n2|b|\n3|c|\n"))

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import gzip
+from hashlib import sha256
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -320,14 +321,15 @@ class TestAggregateStateSourceConversion:
         datagen_root.mkdir(parents=True)
         gz_file = datagen_root / "lineitem.tbl.1.gz"
         row = b"1|2|3|4|5|6|0.01|0.02|N|O|1996-01-01|1996-01-02|1996-01-03|NONE|AIR|c|\n"
-        gz_file.write_bytes(gzip.compress(row))
+        payload = gzip.compress(row)
+        gz_file.write_bytes(payload)
         manifest = DataGenerationManifest(
             output_dir=datagen_root,
             benchmark="tpch",
             scale_factor=0.01,
             extra_metadata={"row_counts_source": "measured", "generator_binary_sha256": "f" * 64},
         )
-        manifest.add_entry("lineitem", gz_file, row_count=1)
+        manifest.add_entry("lineitem", gz_file, row_count=1, sha256=sha256(payload).hexdigest())
         manifest.write()
 
         result = wp._resolve_aggregate_source_path("lineitem", adapter=None, output_dir=output_dir, spark=None)

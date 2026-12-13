@@ -119,24 +119,16 @@ class TestTPCDSDataGenerator:
 
         generator = TPCDSDataGenerator(scale_factor=1.0, output_dir=temp_dir)
 
-        table_files = {}
-        for table in ["store_sales", "catalog_sales", "customer", "item"]:
-            data_file = temp_dir / f"{table}.dat"
-            data_file.write_text(f"1|sample {table} data|test\n")
-            table_files[table] = data_file
+        tables = {"store_sales", "catalog_sales", "customer", "item"}
 
-        with (
-            patch.object(generator, "_run_dsdgen_native", return_value=None),
-            patch.object(
-                generator,
-                "_get_generated_dat_files",
-                return_value=list(table_files.values()),
-            ),
-        ):
+        def generate(directory):
+            for table in tables:
+                (directory / f"{table}.dat").write_text(f"1|sample {table} data|test\n")
+
+        with patch.object(generator, "_run_dsdgen_native", side_effect=generate):
             result = generator.generate()
 
-            assert isinstance(result, dict)
-            assert len(result) >= 4
+            assert set(result) == tables
             for table, file_paths in result.items():
                 assert isinstance(file_paths, list), f"Expected list for table {table}"
                 assert len(file_paths) > 0, f"Expected at least one file for table {table}"
@@ -278,10 +270,10 @@ class TestGeneratorExtended:
 
         test_tables = ["customer", "item", "store_sales", "date_dim"]
 
-        def _mock_run_dsdgen_native(_: Path) -> None:
+        def _mock_run_dsdgen_native(directory: Path) -> None:
             for table in test_tables:
                 for chunk_id in range(1, 3):
-                    dat_file = temp_dir / f"{table}_{chunk_id}_2.dat"
+                    dat_file = directory / f"{table}_{chunk_id}_2.dat"
                     dat_file.write_text(f"1|sample {table} data chunk {chunk_id}|test\n")
 
         with patch.object(generator, "_run_dsdgen_native", side_effect=_mock_run_dsdgen_native):
@@ -310,13 +302,13 @@ class TestGeneratorExtended:
 
         generator = TPCDSDataGenerator(scale_factor=1.0, output_dir=temp_dir, parallel=2, compress_data=False)
 
-        test_tables = ["customer", "item", "store_sales"]
-        for table in test_tables:
-            for chunk_id in range(1, 3):
-                dat_file = temp_dir / f"{table}_{chunk_id}_2.dat"
-                dat_file.write_text(f"1|sample {table} data chunk {chunk_id}|test\n")
+        def generate(directory):
+            for table in ["customer", "item", "store_sales"]:
+                for chunk_id in range(1, 3):
+                    dat_file = directory / f"{table}_{chunk_id}_2.dat"
+                    dat_file.write_text(f"1|sample {table} data chunk {chunk_id}|test\n")
 
-        with patch.object(generator, "_run_parallel_file_based_dsdgen", return_value=None):
+        with patch.object(generator, "_run_dsdgen_native", side_effect=generate):
             generator._generate_local(temp_dir)
 
             all_files = list(temp_dir.glob("*"))

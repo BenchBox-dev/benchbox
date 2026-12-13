@@ -318,6 +318,23 @@ class TestTableExistenceValidation:
 
 
 class TestRowCountValidation:
+    def test_unmeasured_compressed_numbered_shard_pushes_count_over_limit(self, tmp_path):
+        import gzip
+
+        validator = BenchmarkDataValidator("tpch")
+        validator.table_expectations = {"lineitem": TableExpectation("lineitem", 100, ["lineitem.tbl"])}
+        first = tmp_path / "lineitem.tbl.1"
+        first.write_bytes(b"1|\n" * 105)
+        second = tmp_path / "lineitem.tbl.2.gz"
+        second.write_bytes(gzip.compress(b"2|\n"))
+        entries = [
+            {"path": first.name, "size_bytes": first.stat().st_size, "row_count": 105},
+            {"path": second.name, "size_bytes": second.stat().st_size},
+        ]
+        result = validator._validate_with_manifest(tmp_path, {"tables": {"lineitem": entries}})
+        assert not result.valid
+        assert result.row_count_mismatches == {"lineitem": (100, 106)}
+
     @pytest.mark.parametrize(("table", "scale", "expected"), [("store_sales", 1, 2880404), ("call_center", 2, 0)])
     def test_measured_zero_in_compressed_scan_fails_required_table(self, tmp_path, table, scale, expected):
         import gzip
@@ -443,6 +460,54 @@ class TestRowCountValidation:
         )
         assert valid is False
         assert any("empty" in issue.lower() for issue in issues)
+
+
+@pytest.mark.parametrize("backend", ["legacy", "benchbox-datagen"])
+def test_tpch_organized_digest_rejects_same_size_replacement(tmp_path, backend):
+    import hashlib
+
+    from benchbox.utils.data_validation import validate_tpc_artifacts
+
+    path = tmp_path / "orders.parquet"
+    path.write_bytes(b"original")
+    entry = {"path": path.name, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+    manifest = {
+        "benchmark": "tpch",
+        "generator_backend": backend,
+        "data_organization": {"format": "parquet", "tables": {"orders": {}}},
+        "tables": {"orders": {"formats": {"parquet": [entry]}}},
+    }
+    assert validate_tpc_artifacts(tmp_path, manifest) is None
+    path.write_bytes(b"modified")
+    assert "digest mismatch" in validate_tpc_artifacts(tmp_path, manifest)
+
+
+def test_organized_digest_rejects_external_paths_and_special_files(tmp_path):
+    import os
+
+    from benchbox.utils.data_validation import organized_artifact_sha256, validate_tpc_artifacts
+
+    root = tmp_path / "data"
+    root.mkdir()
+    other = tmp_path / "external"
+    other.write_bytes(b"outside")
+    entry = {"path": "../external", "sha256": organized_artifact_sha256(other)}
+    manifest = {
+        "benchmark": "tpcds",
+        "data_organization": {"format": "delta", "tables": {"store_sales": {}}},
+        "tables": {"store_sales": {"formats": {"delta": [entry]}}},
+    }
+    assert "Invalid organized artifact path" in validate_tpc_artifacts(root, manifest)
+    if os.name == "posix":
+        lake = root / "lake"
+        lake.mkdir()
+        (lake / "linked").symlink_to(other)
+        with pytest.raises(ValueError, match="Invalid artifact member"):
+            organized_artifact_sha256(lake)
+        fifo = root / "pipe"
+        os.mkfifo(fifo)
+        with pytest.raises(ValueError, match="Invalid artifact type"):
+            organized_artifact_sha256(fifo)
 
 
 class TestShouldRegenerateData:

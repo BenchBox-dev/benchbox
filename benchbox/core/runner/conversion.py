@@ -18,6 +18,7 @@ from benchbox.core.manifest import (
     write_manifest,
 )
 from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY, merge_entry_metadata
+from benchbox.utils.data_validation import organized_artifact_sha256
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, DatagenBackendError
 from benchbox.utils.format_converters import (
     ConversionOptions,
@@ -40,6 +41,14 @@ logger = logging.getLogger(__name__)
 
 _DIGIT_RUN = re.compile(r"(\d+)")
 _DELIMITED_SOURCE_FORMATS = ("tbl", "dat", "csv")
+
+
+def _is_sketch_parquet_conversion(manifest: ManifestV2, table_name: str, target_format: str) -> bool:
+    return (
+        target_format == "parquet"
+        and manifest.benchmark in {"tpch", "write_primitives"}
+        and table_name in {"lineitem", "orders"}
+    )
 
 
 def _parquet_physical_options(options: ConversionOptions) -> dict[str, Any]:
@@ -144,6 +153,11 @@ class FormatConversionOrchestrator:
             if not schema:
                 logger.warning(f"No schema found for table: {table_name}, skipping")
                 continue
+
+            if _is_sketch_parquet_conversion(manifest, table_name, target_key):
+                for path, entry in zip(source_files, source_entries, strict=True):
+                    if entry.sha256 is not None and organized_artifact_sha256(path) != entry.sha256:
+                        raise RuntimeError(f"{path}: content digest does not match the source manifest")
 
             table_options = self._resolve_conversion_options(manifest, base_options, source_entries)
             physical_options = _parquet_physical_options(table_options) if layout and target_key == "parquet" else None
@@ -435,6 +449,10 @@ class FormatConversionOrchestrator:
                 except ValueError:
                     relative_path = output_file.name
 
+                is_directory = output_file.is_dir()
+                record_sketch_digest = not is_directory and _is_sketch_parquet_conversion(
+                    manifest, table_name, target_format
+                )
                 file_entry = ConvertedFileEntry(
                     path=str(relative_path),
                     size_bytes=result.output_size_bytes,
@@ -443,7 +461,8 @@ class FormatConversionOrchestrator:
                     converted_at=result.converted_at,
                     compression=result.conversion_options.get("compression"),
                     row_groups=result.metadata.get("row_groups"),
-                    is_directory=output_file.is_dir(),
+                    is_directory=is_directory,
+                    sha256=organized_artifact_sha256(output_file) if record_sketch_digest else None,
                     conversion_options=result.conversion_options,
                     metadata={
                         "parquet_writer": result.metadata["parquet_writer"],

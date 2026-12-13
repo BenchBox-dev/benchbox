@@ -346,6 +346,13 @@ class FileArtifactMixin:
             sum(len(entries) for entries in manifest["tables"].values()), label="TPC-DS", output_dir=output_dir
         )
 
+        empty_shards = {
+            table: sorted(self._empty_shards[table])
+            for table, paths in table_paths.items()
+            if table in self._empty_shards and any(strip_compression_suffix(path).suffix == ".dat" for path in paths)
+        }
+        if empty_shards:
+            manifest["tpcds_empty_shards"] = empty_shards
         if "data_organization" in manifest:
             self._group_manifest_formats(manifest)
         out = output_dir / "_datagen_manifest.json"

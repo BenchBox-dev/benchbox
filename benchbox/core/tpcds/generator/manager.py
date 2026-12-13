@@ -73,6 +73,7 @@ class TPCDSDataGenerator(
         self.validator = BenchmarkDataValidator("tpcds", scale_factor)
 
         self._manifest_entries: dict[str, list[dict[str, str | int]]] = {}
+        self._empty_shards: dict[str, list[str]] = {}
         self._manifest_lock = threading.Lock()
 
         self._package_root = self._package_root_dir()
@@ -189,6 +190,7 @@ class TPCDSDataGenerator(
                             return cached_paths
                         if self._data_organization_config is not None:
                             self._manifest_entries = {table: get_table_files(manifest, table) for table in cached_paths}
+                            self._empty_shards = manifest.get("tpcds_empty_shards", {})
                             return self._apply_organization_to_existing(target_dir, cached_paths)
 
         self._log_regeneration_reason(validation_result)
@@ -236,11 +238,17 @@ class TPCDSDataGenerator(
 
     def _regenerate(self, target_dir: Path) -> dict[str, list[Path]]:
         self._manifest_entries.clear()
+        self._empty_shards.clear()
         if self.uses_native_datagen:
             removed_stale = self._prune_stale_table_artifacts(target_dir)
             if removed_stale and self.verbose:
                 emit(f"🧹 Removed {len(removed_stale)} stale TPC-DS table artifacts before regeneration")
-            return self._generate_native(target_dir)
+            try:
+                return self._generate_native(target_dir)
+            except BaseException:
+                (target_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
+                self._prune_stale_table_artifacts(target_dir)
+                raise
 
         with TemporaryDirectory(dir=target_dir) as scratch:
             generation_dir = Path(scratch)

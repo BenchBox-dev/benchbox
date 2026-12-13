@@ -1,13 +1,19 @@
 #!/usr/bin/env python3
 
+import json
 import tempfile
+from contextlib import contextmanager
+from io import BytesIO
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
 
 from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn
+from benchbox.core.tpcds.c_tools import tpcds_option
 from benchbox.core.tpcds.generator import TPCDSDataGenerator
+from benchbox.utils.data_validation import TableExpectation
 
 pytestmark = [
     pytest.mark.unit,
@@ -175,6 +181,101 @@ def test_streaming_compression_integration():
         except Exception as e:
             if "dsdgen" not in str(e):
                 raise e
+
+
+@pytest.mark.parametrize("exit_code", [0, 1])
+def test_empty_filter_output_requires_success(tmp_path, monkeypatch, exit_code):
+    monkeypatch.setattr(TPCDSDataGenerator, "_find_or_build_dsdgen", lambda self: tmp_path / "dsdgen")
+    generator = TPCDSDataGenerator(
+        scale_factor=1.0, output_dir=tmp_path, parallel=2, compress_data=True, compression_type="gzip"
+    )
+
+    @contextmanager
+    def stream_child(cmd, **kwargs):
+        child = int(cmd[cmd.index(tpcds_option("child")) + 1])
+        yield SimpleNamespace(
+            stdout=BytesIO(b"1|123456789|\n" if child == 1 else b""),
+            stderr=None,
+            returncode=0 if child == 1 else exit_code,
+            wait=lambda: None,
+        )
+
+    monkeypatch.setattr("benchbox.core.tpcds.generator.streaming.stream_child", stream_child)
+    generator._generate_single_table_chunk_streaming(tmp_path, "customer", 1)
+    if exit_code:
+        with pytest.raises(RuntimeError, match="exit code 1"):
+            generator._generate_single_table_chunk_streaming(tmp_path, "customer", 2)
+    else:
+        generator._generate_single_table_chunk_streaming(tmp_path, "customer", 2)
+
+    paths = generator._gather_existing_table_files(tmp_path)
+    generator._write_manifest(tmp_path, paths)
+    manifest = json.loads((tmp_path / "_datagen_manifest.json").read_text(encoding="utf-8"))
+    assert paths == {"customer": [tmp_path / "customer_1_2.dat.gz"]}
+    assert manifest.get("tpcds_empty_shards", {}) == ({} if exit_code else {"customer": ["customer_2_2.dat"]})
+
+
+@pytest.mark.parametrize("compress_data", [False, True])
+@pytest.mark.parametrize("empty_file", [False, True])
+def test_parallel_returns_shard_reuse(tmp_path, monkeypatch, compress_data, empty_file):
+    generator_options = {
+        "scale_factor": 1.0,
+        "output_dir": tmp_path,
+        "parallel": 2,
+        "compress_data": compress_data,
+        "compression_type": "gzip" if compress_data else "none",
+    }
+
+    def make_generator(**options):
+        generator = TPCDSDataGenerator(**generator_options, **options)
+        generator.validator.table_expectations = {
+            "store_returns": TableExpectation("store_returns", 1, ["store_returns.dat"]),
+            "reason": TableExpectation("reason", 1, ["reason.dat"]),
+        }
+        return generator
+
+    calls = []
+
+    def run_dsdgen(cmd, *, cwd, **kwargs):
+        child = int(cmd[cmd.index(tpcds_option("child")) + 1])
+        calls.append(child)
+        if child == 1:
+            (cwd / "store_returns_1_2.dat").write_bytes(b"1|123456789|\n")
+            (cwd / "reason.dat").write_bytes(b"1|AAAAAAAAAAAAAAAA|reason|\n")
+        elif empty_file:
+            (cwd / "store_returns_2_2.dat").touch()
+
+    def generate_compressed(directory):
+        for child in (1, 2):
+            generator._generate_parent_table_chunk_with_children(directory, "store_sales", child, ["store_returns"])
+
+    (tmp_path / "dsdgen").touch()
+    monkeypatch.setattr(TPCDSDataGenerator, "_find_or_build_dsdgen", lambda self: tmp_path / "dsdgen")
+    monkeypatch.setattr(TPCDSDataGenerator, "_get_sample_data_dir", lambda self: None)
+    monkeypatch.setattr("benchbox.core.tpcds.generator.runner.run_child", run_dsdgen)
+    monkeypatch.setattr("benchbox.core.tpcds.generator.streaming.run_child", run_dsdgen)
+    generator = make_generator()
+    if compress_data:
+        monkeypatch.setattr(generator, "_run_dsdgen_native", generate_compressed)
+
+    generated = generator.generate()
+    manifest_path = tmp_path / "_datagen_manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    expected_shard = tmp_path / ("store_returns_1_2.dat.gz" if compress_data else "store_returns_1_2.dat")
+    assert generated["store_returns"] == [expected_shard]
+    assert generator.validator.validate_data_directory(tmp_path).valid is empty_file
+    if not empty_file:
+        assert "tpcds_empty_shards" not in manifest
+        return
+
+    assert manifest["tpcds_empty_shards"] == {"store_returns": ["store_returns_2_2.dat"]}
+    assert make_generator().generate() == generated
+    layout = DataOrganizationConfig(table_configs={"reason": [SortColumn(name="r_reason_sk")]})
+    organized = make_generator(data_organization=layout).generate()
+    assert organized["reason"][0].suffix == ".parquet"
+    assert organized["store_returns"] == [expected_shard]
+    assert make_generator(data_organization=layout).generate() == organized
+    assert sorted(calls) == [1, 2]
 
 
 @patch("benchbox.core.tpcds.generator.TPCDSDataGenerator._find_or_build_dsdgen")

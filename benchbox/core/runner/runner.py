@@ -2624,9 +2624,9 @@ def _validate_manifest_if_present(
         if _check_table_directory_collisions(output_dir, tables):
             return False, None, "present"
 
-        from benchbox.utils.data_validation import validate_legacy_tpcds_organized_artifacts
+        from benchbox.utils.data_validation import validate_tpc_artifacts
 
-        if issue := validate_legacy_tpcds_organized_artifacts(output_dir, manifest):
+        if issue := validate_tpc_artifacts(output_dir, manifest):
             logger.warning("%s; regenerating benchmark data", issue)
             return False, None, "present"
 

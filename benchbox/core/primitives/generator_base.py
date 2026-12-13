@@ -108,6 +108,8 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             tpch_kwargs["compression_level"] = compression_level
 
         self.tpch_generator = TPCHDataGenerator(**tpch_kwargs, **kwargs)
+        if self._benchmark_name == "write_primitives":
+            self.tpch_generator.sketch_source_tables = frozenset({"lineitem"})
 
         self.files_dir = self.output_dir / self._auxiliary_dir
         self.staging_data: dict[str, Path] = {}
@@ -302,25 +304,24 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         for table_name, file_path in table_paths.items():
             source_entries = get_table_files(source, table_name)
             tbl_entries = get_table_files(source, table_name, "tbl")
-            if reusing_staging and not all(
-                (entry.get("metadata") or {}).get("row_counts_source") == "measured" for entry in tbl_entries
-            ):
-                if source_entries is tbl_entries:
-                    source_entries = []
-                tbl_entries = []
+            if reusing_staging:
+                if not all(
+                    (entry.get("metadata") or {}).get("row_counts_source") == "measured" for entry in tbl_entries
+                ):
+                    if source_entries is tbl_entries:
+                        source_entries = []
+                    tbl_entries = []
+                elif tbl_entries and source_entries is not tbl_entries:
+                    selected = file_path if isinstance(file_path, list) else [file_path]
+                    if selected == [source_dir / entry["path"] for entry in tbl_entries]:
+                        source_entries = tbl_entries
             if source_entries:
                 self._copy_source_entries(manifest, table_name, source, source_entries, prior)
                 file_count += len(source_entries)
                 if (
                     tbl_entries
                     and tbl_entries is not source_entries
-                    and (
-                        all(entry.get("is_directory") for entry in source_entries)
-                        or (
-                            source_entries is get_table_files(source, table_name, "parquet")
-                            and any(entry.get("sha256") is None for entry in source_entries)
-                        )
-                    )
+                    and all(entry.get("is_directory") for entry in source_entries)
                 ):
                     self._copy_source_entries(manifest, table_name, source, tbl_entries, prior)
                     file_count += len(tbl_entries)
@@ -397,8 +398,8 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             if isinstance(table_formats, dict)
             else "tbl"
         )
-        prior_counts = {
-            (entry["path"], entry["size_bytes"], bool(entry.get("is_directory"))): entry["row_count"]
+        prior_entries = {
+            (entry["path"], entry["size_bytes"], bool(entry.get("is_directory"))): entry
             for entry in get_table_files(prior, table_name, source_format)
             if (entry.get("metadata") or {}).get("row_counts_source") == "measured"
         }
@@ -406,10 +407,14 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             path = self.source_dir / entry["path"]
             metadata = entry.get("metadata")
             row_count = entry["row_count"]
+            digest = entry.get("sha256")
             if source_format == "tbl" and source.get("row_counts_source") == "measured":
                 metadata = {**(metadata or {}), "row_counts_source": "measured"}
             artifact_key = (entry["path"], entry["size_bytes"], bool(entry.get("is_directory")))
-            if (prior_count := prior_counts.get(artifact_key)) is not None:
+            prior_entry = prior_entries.get(artifact_key)
+            if prior_entry is not None and (digest is None or prior_entry.get("sha256") == digest):
+                prior_count = prior_entry["row_count"]
+                digest = prior_entry.get("sha256")
                 if (metadata or {}).get("row_counts_source") == "measured" and prior_count != row_count:
                     raise RuntimeError(f"{path}: conflicting measured row counts ({prior_count} and {row_count})")
                 row_count = prior_count
@@ -422,7 +427,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
                     size_bytes=entry["size_bytes"],
                     format=source_format,
                     metadata=metadata,
-                    sha256=entry.get("sha256"),
+                    sha256=digest,
                 )
             else:
                 manifest.extend(
@@ -435,7 +440,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
                             format=source_format,
                             metadata=metadata,
                             is_directory=entry.get("is_directory"),
-                            sha256=entry.get("sha256"),
+                            sha256=digest,
                         )
                     ],
                     format=source_format,

@@ -33,6 +33,7 @@ class _StreamingHarness(StreamingGenerationMixin):
         self.parallel = 3
         self._manifest_lock = threading.Lock()
         self._manifest_entries = {}
+        self._empty_shards = {}
 
     def _copy_distribution_files(self, _output_dir: Path) -> None:
         return None

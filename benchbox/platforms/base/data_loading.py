@@ -2307,21 +2307,23 @@ def run_staged_table_loads(
 class SchemaHelpersMixin:
     def _calculate_data_size(self, data_dir: Path) -> float:
         from benchbox.utils.cloud_storage import is_cloud_path
+        from benchbox.utils.datagen_manifest import get_table_files, read_source_manifest
 
-        total_size = 0
         try:
-            if is_cloud_path(str(data_dir)):
+            if is_cloud_path(str(data_dir)) or not hasattr(data_dir, "rglob"):
                 return 0.0
 
-            if not hasattr(data_dir, "rglob"):
-                return 0.0
-
-            for file_path in data_dir.rglob("*"):
-                if file_path.is_file() and file_path.suffix in [".csv", ".tbl"]:
-                    total_size += file_path.stat().st_size
-        except (AttributeError, NotImplementedError, OSError):
-            return 0.0
-        except Exception:
+            manifest = read_source_manifest(data_dir)
+            tables = manifest.get("tables")
+            if tables:
+                total_size = sum(entry["size_bytes"] for table in tables for entry in get_table_files(manifest, table))
+            else:
+                total_size = sum(
+                    path.stat().st_size
+                    for path in data_dir.rglob("*")
+                    if path.suffix in {".csv", ".tbl"} and path.is_file()
+                )
+        except (AttributeError, KeyError, NotImplementedError, OSError, TypeError):
             return 0.0
 
         return total_size / (1024 * 1024)

@@ -291,6 +291,12 @@ class DsdgenRunnerMixin:
                     stdout=subprocess.DEVNULL,
                     stderr=None if self.verbose else subprocess.PIPE,
                 )
+                for table in self._known_table_names():
+                    path = output_dir / f"{table}_{chunk_id}_{self.parallel}.dat"
+                    if path.is_file() and path.stat().st_size == 0:
+                        path.unlink()
+                        with self._manifest_lock:
+                            self._empty_shards.setdefault(table, []).append(path.name)
             except subprocess.CalledProcessError as e:
                 error_msg = f"Failed to generate TPC-DS data chunk {chunk_id} with exit code {e.returncode}"
                 if e.stderr:

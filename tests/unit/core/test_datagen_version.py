@@ -199,6 +199,7 @@ def test_tpcds_direct_manifest_writer_stamps_version(tmp_path: Path) -> None:
             self.scale_factor = 0.01
             self.parallel = 1
             self._manifest_entries: dict = {}
+            self._empty_shards: dict[str, list[str]] = {}
 
         def should_use_compression(self) -> bool:
             return False

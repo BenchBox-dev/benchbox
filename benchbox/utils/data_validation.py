@@ -13,7 +13,7 @@ from typing import Optional, Union
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, manifest_backend_name
 from benchbox.utils.datagen_manifest import get_table_files, manifest_matches_compression
 from benchbox.utils.datagen_version import describe_datagen_staleness, manifest_datagen_is_current
-from benchbox.utils.file_format import detect_compression, strip_compression_suffix
+from benchbox.utils.file_format import detect_compression, get_data_extension, strip_compression_suffix
 from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER, generation_in_progress
 from benchbox.utils.printing import emit
 from benchbox.utils.tpcds_row_counts import TPCDS_LINEAR_TABLES, tpcds_spec_row_count, tpcds_subscale_row_count
@@ -25,12 +25,16 @@ _COUNTABLE_COMPRESSION_SUFFIXES = ("", ".gz", ".zst", ".bz2", ".xz")
 
 
 def organized_artifact_sha256(path: Path) -> str:
-    if not path.is_dir():
+    if path.is_symlink() or not (path.is_file() or path.is_dir()):
+        raise ValueError(f"Invalid artifact type: {path}")
+    if path.is_file():
         with path.open("rb") as stream:
             return hashlib.file_digest(stream, "sha256").hexdigest()
 
     digest = hashlib.sha256()
     for member in sorted(path.rglob("*")):
+        if member.is_symlink() or not (member.is_file() or member.is_dir()):
+            raise ValueError(f"Invalid artifact member: {member}")
         if member.is_file():
             digest.update(member.relative_to(path).as_posix().encode("utf-8"))
             digest.update(b"\0")
@@ -39,13 +43,36 @@ def organized_artifact_sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def validate_legacy_tpcds_organized_artifacts(data_dir: Path, manifest: dict) -> str | None:
+def _invalid_manifest_shards(manifest: dict, table: str, entries: list[dict]) -> bool:
+    paths = [Path(entry["path"]) for entry in entries]
+    if manifest_backend_name(manifest.get("generator_backend")) != NATIVE_BACKEND_NAME:
+        empty = manifest.get("tpcds_empty_shards", {}).get(table, [])
+        if empty and any(strip_compression_suffix(path).suffix == ".dat" for path in paths):
+            if not isinstance(empty, list) or not all(isinstance(name, str) for name in empty):
+                return True
+            planned = paths[0]
+            total = strip_compression_suffix(planned).stem.rsplit("_", 1)[-1]
+            for name in empty:
+                child = Path(name)
+                index = child.stem.removeprefix(f"{table}_").split("_")[0]
+                if not index.isdecimal() or not total.isdecimal() or name != f"{table}_{index}_{total}.dat":
+                    return True
+                paths.append(child)
+    return BenchmarkDataValidator._has_invalid_tpcds_shards(table, paths)
+
+
+def validate_tpc_artifacts(data_dir: Path, manifest: dict) -> str | None:
+    benchmark = manifest.get("benchmark", "").lower()
     layout = manifest.get("data_organization")
-    if (
-        not layout
-        or manifest.get("benchmark", "").lower() != "tpcds"
-        or manifest_backend_name(manifest.get("generator_backend")) == NATIVE_BACKEND_NAME
-    ):
+    if benchmark == "tpcds":
+        for table in manifest["tables"]:
+            if _invalid_manifest_shards(manifest, table, get_table_files(manifest, table)):
+                return f"Invalid shard set for {table}"
+        if manifest_backend_name(manifest.get("generator_backend")) == NATIVE_BACKEND_NAME:
+            return None
+    elif benchmark != "tpch" or not layout or layout["format"] != "parquet":
+        return None
+    if not layout:
         return None
 
     for table in layout["tables"]:
@@ -58,9 +85,14 @@ def validate_legacy_tpcds_organized_artifacts(data_dir: Path, manifest: dict) ->
             if not expected:
                 return f"Missing content digest for organized artifact {rel}"
             try:
-                if organized_artifact_sha256(data_dir / rel) != expected:
+                path = data_dir / rel
+                if Path(rel).is_absolute() or not path.resolve(strict=True).is_relative_to(data_dir.resolve()):
+                    return f"Invalid organized artifact path: {rel}"
+                if path.is_dir() != bool(entry.get("is_directory")):
+                    return f"Invalid organized artifact type: {rel}"
+                if organized_artifact_sha256(path) != expected:
                     return f"Content digest mismatch for organized artifact {rel}"
-            except OSError as exc:
+            except (OSError, RuntimeError, ValueError) as exc:
                 return f"Unable to verify organized artifact {rel}: {exc}"
     return None
 
@@ -218,7 +250,7 @@ class BenchmarkDataValidator:
             result = self._validate_with_manifest(data_path, manifest)
             if not result.valid:
                 return result
-            issue = validate_legacy_tpcds_organized_artifacts(data_path, manifest)
+            issue = validate_tpc_artifacts(data_path, manifest)
             return self._rejected(issue) if issue else result
         return self._validate_from_scan(data_path)
 
@@ -602,13 +634,6 @@ class BenchmarkDataValidator:
             )
             issues.extend(entry_issues)
             file_size_info.update(entry_sizes)
-            if (
-                table_ok
-                and self.benchmark_name == "tpcds"
-                and self._has_invalid_tpcds_shards(table_name, [Path(entry["path"]) for entry in entries])
-            ):
-                table_ok = False
-                issues.append(f"Invalid shard set for {table_name}")
             complete = not unmeasured
             if (
                 table_ok
@@ -623,7 +648,7 @@ class BenchmarkDataValidator:
                         if path.is_file() and (
                             path.suffix == ".parquet"
                             or (
-                                raw.suffix in _DELIMITED_SUFFIXES
+                                get_data_extension(raw) in _DELIMITED_SUFFIXES
                                 and path.name[len(raw.name) :] in _COUNTABLE_COMPRESSION_SUFFIXES
                             )
                         ):

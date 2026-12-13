@@ -1550,7 +1550,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
                         source_table, fixture_root, source_manifest, fixture_root, source_format="tbl"
                     )
                     listed = self._find_aggregate_manifest_sources(
-                        source_table, root, manifest, fixture_root, source_format="tbl", allow_estimated=True
+                        source_table, root, manifest, fixture_root, allow_estimated=True
                     )
                     if measured.keys() == listed.keys():
                         sources = {path: measured[path] for path in listed}
@@ -1603,14 +1603,6 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             return {}
         if source_format not in {"tbl", "parquet"} or not isinstance(entries, list):
             return {}
-        if source_format == "parquet" and any(
-            isinstance(entry, dict) and entry.get("sha256") is None for entry in entries
-        ):
-            tbl_sources = WritePrimitivesBenchmark._find_aggregate_manifest_sources(
-                source_table, root, manifest, source_dir, source_format="tbl"
-            )
-            if tbl_sources:
-                return tbl_sources
         if standalone_tpch and not manifest_datagen_is_current(
             manifest, expected_backend=manifest.get("generator_backend"), expected_table_format=source_format
         ):
@@ -1627,7 +1619,6 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
                     return {}
 
         return WritePrimitivesBenchmark._validate_aggregate_source_entries(
-            source_table,
             entries,
             source_format,
             root.resolve(),
@@ -1637,13 +1628,15 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
 
     @staticmethod
     def _validate_aggregate_source_entries(
-        source_table: str,
         entries: list[Any],
         source_format: str,
         run_root: Path,
         source_root: Path,
         source_prefix: Path,
     ) -> dict[Path, int]:
+        import pyarrow.parquet as pq
+
+        from benchbox.utils.data_validation import organized_artifact_sha256
         from benchbox.utils.file_format import detect_data_format
 
         paths: dict[Path, int] = {}
@@ -1685,42 +1678,19 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
                 size_bytes = entry.get("size_bytes")
                 if type(size_bytes) is not int or resolved.stat().st_size != size_bytes:
                     return {}
-                if source_format == "parquet" and not WritePrimitivesBenchmark._validate_aggregate_parquet(
-                    source_table, resolved, row_count, entry.get("sha256")
+                expected_digest = entry.get("sha256")
+                if (
+                    not isinstance(expected_digest, str)
+                    or not re.fullmatch(r"[0-9a-f]{64}", expected_digest)
+                    or organized_artifact_sha256(resolved) != expected_digest
                 ):
+                    return {}
+                if source_format == "parquet" and pq.read_metadata(resolved).num_rows != row_count:
                     return {}
             except (OSError, ValueError):
                 return {}
             paths[resolved] = row_count
         return paths
-
-    @staticmethod
-    def _validate_aggregate_parquet(source_table: str, path: Path, row_count: int, expected_digest: str | None) -> bool:
-        import pyarrow.parquet as pq
-
-        if expected_digest is not None:
-            if not isinstance(expected_digest, str) or not re.fullmatch(r"[0-9a-f]{64}", expected_digest):
-                return False
-            if pq.read_metadata(path).num_rows != row_count:
-                return False
-            from benchbox.utils.data_validation import organized_artifact_sha256
-
-            return organized_artifact_sha256(path) == expected_digest
-
-        from benchbox.core.tpch.generator import TPCHDataGenerator
-        from benchbox.utils.format_converters.base import ArrowTypeMapper
-
-        expected_schema = ArrowTypeMapper.build_arrow_schema(TPCHDataGenerator._build_schema_registry()[source_table])
-        with pq.ParquetFile(path, page_checksum_verification=True) as parquet:
-            schema = parquet.schema_arrow
-            if (
-                parquet.metadata.num_rows != row_count
-                or schema.names != expected_schema.names
-                or schema.types != expected_schema.types
-            ):
-                return False
-            decoded_rows = sum(batch.num_rows for batch in parquet.iter_batches(batch_size=8192, use_threads=False))
-            return decoded_rows == row_count
 
     def _convert_aggregate_tbl_sources(self, source_table: str, tbl_files: dict[Path, int], cache_dir: Path) -> Path:
         from contextlib import ExitStack

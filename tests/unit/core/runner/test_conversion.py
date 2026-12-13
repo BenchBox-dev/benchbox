@@ -401,6 +401,18 @@ def test_mixed_legacy_tpcds_conversion_preserves_organized_cache_integrity(tmp_p
 
     organized.write_bytes(original)
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    shards = []
+    for filename in ("customer_1_2.dat", "customer_1_2.dat.gz", "customer_2_2.dat"):
+        path = tmp_path / filename
+        path.write_bytes(b"1|\n")
+        shards.append({"path": filename, "size_bytes": 3, "row_count": 1})
+    manifest["tables"]["customer"] = {"formats": {"tbl": shards}}
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    valid, _, presence = _validate_manifest_if_present(benchmark, config)
+    assert (valid, presence) == (False, "present")
+    shards.pop(1)
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    assert _validate_manifest_if_present(benchmark, config)[0]
     del manifest["tables"]["store_sales"]["formats"]["parquet"][0]["sha256"]
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
     valid, _, presence = _validate_manifest_if_present(benchmark, config)

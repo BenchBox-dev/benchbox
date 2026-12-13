@@ -44,6 +44,7 @@ def tmp_gen(tmp_path):
     gen._data_organization_config = None
     gen.tools_dir = tmp_path
     gen._manifest_entries = {}
+    gen._empty_shards = {}
     import threading
 
     gen._manifest_lock = threading.Lock()

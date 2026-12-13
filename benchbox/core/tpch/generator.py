@@ -118,6 +118,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
     declared_nullability = True
 
     _legacy_organized_formats = frozenset({"parquet", "delta", "iceberg"})
+    sketch_source_tables: frozenset[str] = frozenset()
 
     def __init__(
         self,
@@ -670,6 +671,11 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             raise PermissionError(f"Output directory {target_dir} is not writable")
 
         bound_backend = resolve_bound_backend(self)
+        prior = (
+            self._load_existing_manifest(target_dir)
+            if self.sketch_source_tables and not self.force_regenerate
+            else None
+        )
         should_regenerate, validation_result = self.validator.should_regenerate_data(
             target_dir,
             self.force_regenerate,
@@ -679,6 +685,8 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
         )
 
         existing_manifest = self._load_existing_manifest(target_dir) if not should_regenerate else None
+        if self.sketch_source_tables and not self._sketch_sources_current(target_dir, existing_manifest, prior):
+            should_regenerate = True
         if (
             self.uses_native_datagen
             or (
@@ -837,6 +845,34 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             if paths:
                 table_paths[table_name] = paths[0] if len(paths) == 1 else paths
         return table_paths
+
+    def _sketch_digest(self, table: str, path: Path) -> str | None:
+        return organized_artifact_sha256(path) if table in self.sketch_source_tables else None
+
+    def _sketch_sources_current(
+        self, root: Path, manifest: dict[str, Any] | None, prior: dict[str, Any] | None
+    ) -> bool:
+        if manifest is None or not prior or prior.get("scale_factor") != self.scale_factor:
+            return False
+        for table in self.sketch_source_tables:
+            entries = get_table_files(prior, table, skip_directory_only_formats=True)
+            selected = get_table_files(manifest, table, skip_directory_only_formats=True)
+            if not entries or [e["path"] for e in entries] != [e["path"] for e in selected]:
+                return False
+            for entry in entries:
+                path = root / entry["path"]
+                try:
+                    if (
+                        not entry.get("sha256")
+                        or not path.is_file()
+                        or not path.resolve().is_relative_to(root.resolve())
+                    ):
+                        return False
+                    if organized_artifact_sha256(path) != entry["sha256"]:
+                        return False
+                except (OSError, RuntimeError, ValueError):
+                    return False
+        return True
 
     def _refresh_reused_manifest(self, target_dir: Path, manifest: dict[str, Any]) -> None:
         if (
@@ -1209,13 +1245,31 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             if path != table_file.path and formats[0] == "parquet":
                 self._add_organized_parquet_entry(manifest, table, path)
             else:
-                self._add_native_manifest_entry(manifest, table, table_file, path, formats[0])
-                if path != table_file.path and path.is_dir():
-                    self._add_native_manifest_entry(manifest, table, table_file, table_file.path, "tbl")
+                if path != table_file.path:
+                    self._add_native_manifest_entry(manifest, table, table_file, path, formats[0])
+                manifest.add_entry(
+                    table,
+                    table_file.path,
+                    row_count=table_file.rows,
+                    size_bytes=table_file.size_bytes,
+                    sha256=self._sketch_digest(table, table_file.path),
+                )
         require_manifest_files(manifest.file_counts()[1], label="TPC-H", output_dir=target_dir)
         manifest.write()
         self.log_operation_complete("TPC-H data generation (benchbox-datagen)")
         return paths
+
+    def _add_manifest_chunks(
+        self, manifest: DataGenerationManifest, table: str, chunks: list[Path], expected_rows: int
+    ) -> None:
+        for path in chunks:
+            manifest.add_entry(
+                table,
+                path,
+                row_count=self._manifest_row_count(path, expected_rows // len(chunks)),
+                sha256=self._sketch_digest(table, path),
+            )
+        self.log_very_verbose(f"Added {len(chunks)} chunk files for {table} to manifest")
 
     def _write_manifest(
         self,
@@ -1250,15 +1304,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             expected_rows_total = self._expected_row_count(table)
 
             if isinstance(file_path_or_paths, list):
-                chunk_files = file_path_or_paths
-                if chunk_files:
-                    for chunk_file in chunk_files:
-                        manifest.add_entry(
-                            table,
-                            chunk_file,
-                            row_count=self._manifest_row_count(chunk_file, expected_rows_total // len(chunk_files)),
-                        )
-                    self.log_very_verbose(f"Added {len(chunk_files)} chunk files for {table} to manifest")
+                self._add_manifest_chunks(manifest, table, file_path_or_paths, expected_rows_total)
                 continue
 
             first_file_path = file_path_or_paths
@@ -1273,7 +1319,12 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
                 assert source_paths is not None
                 source = source_paths[table]
                 for path in source if isinstance(source, list) else [source]:
-                    manifest.add_entry(table, path, row_count=self._count_file_rows(path))
+                    manifest.add_entry(
+                        table,
+                        path,
+                        row_count=self._count_file_rows(path),
+                        sha256=self._sketch_digest(table, path),
+                    )
                 continue
 
             filename = first_file_path.name
@@ -1301,14 +1352,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
                 )
 
                 if chunk_files:
-                    for chunk_file in chunk_files:
-                        manifest.add_entry(
-                            table,
-                            chunk_file,
-                            row_count=self._manifest_row_count(chunk_file, expected_rows_total // len(chunk_files)),
-                        )
-
-                    self.log_very_verbose(f"Added {len(chunk_files)} chunk files for {table} to manifest")
+                    self._add_manifest_chunks(manifest, table, chunk_files, expected_rows_total)
                     continue
 
             if detect_data_format(first_file_path) == "parquet":
@@ -1318,6 +1362,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
                     table,
                     first_file_path,
                     row_count=self._manifest_row_count(first_file_path, expected_rows_total),
+                    sha256=self._sketch_digest(table, first_file_path),
                 )
 
         require_manifest_files(manifest.file_counts()[1], label="TPC-H", output_dir=output_dir)

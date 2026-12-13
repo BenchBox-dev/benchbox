@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 from dataclasses import replace
 from hashlib import file_digest
 from pathlib import Path
@@ -270,6 +271,7 @@ def test_dispatch_skipped_on_spark_version_for_topk(
 
 
 _LINEITEM_ROW = "1|2|3|4|5|6|0.01|0.02|N|O|1996-01-01|1996-01-02|1996-01-03|NONE|AIR|c|\n"
+_ORDERS_ROW = "1|2|O|10.00|1996-01-01|1-URGENT|Clerk#000000001|0|c|\n"
 _FIXTURE_DBGEN_DIGEST = "f" * 64
 
 
@@ -303,9 +305,7 @@ def _write_lineitem_manifest(
                 size_bytes=(root / path).stat().st_size if (root / path).is_file() else 0,
                 row_count=row_count,
                 format=source_format,
-                sha256=(
-                    _fixture_sha256(root / path) if source_format == "parquet" and (root / path).is_file() else None
-                ),
+                sha256=_fixture_sha256(root / path) if (root / path).is_file() else None,
             )
             for path in paths
         ],
@@ -462,7 +462,7 @@ def test_sketch_uses_the_source_recorded_by_the_primitives_generator(
         selected,
         row_count=1,
         format=source_format,
-        sha256=_fixture_sha256(selected) if source_format == "parquet" else None,
+        sha256=_fixture_sha256(selected),
     )
     manifest.write()
     generator._write_manifest({"lineitem": selected})
@@ -510,7 +510,7 @@ def test_sketch_uses_run_local_conversion_in_split_native_run(tmp_path: Path, ru
         generator_backend_version="0.3.0",
         extra_metadata={"row_counts_source": "measured"},
     )
-    manifest.add_entry("lineitem", tbl, row_count=1)
+    manifest.add_entry("lineitem", tbl, row_count=1, sha256=_fixture_sha256(tbl))
     manifest.write()
     run.mkdir(exist_ok=True)
     generator._write_manifest({"lineitem": tbl})
@@ -529,6 +529,19 @@ def test_sketch_uses_run_local_conversion_in_split_native_run(tmp_path: Path, ru
     manifest_path.write_text(json.dumps(run_manifest), encoding="utf-8")
 
     assert benchmark._resolve_aggregate_source_path("lineitem", None, run, None) == local
+
+    inherited = source / "lineitem.parquet"
+    pq.write_table(pa.table({"l_orderkey": [2]}), inherited)
+    formats["parquet"].append(
+        {
+            "path": os.path.relpath(inherited, run),
+            "size_bytes": inherited.stat().st_size,
+            "row_count": 1,
+            "sha256": _fixture_sha256(inherited),
+        }
+    )
+    manifest_path.write_text(json.dumps(run_manifest), encoding="utf-8")
+    assert benchmark._resolve_aggregate_source_path("lineitem", None, run, None) == [local, inherited]
 
     formats["parquet"].append(
         {
@@ -575,9 +588,8 @@ def test_sketch_rejects_stale_relocated_tpch_fixture(
 
 
 @pytest.mark.parametrize("writer", ["tpch", "legacy_same_root", "legacy_split", "legacy_split_estimated", "native"])
-def test_sketch_rejects_same_size_tbl_shard_with_fewer_rows(
-    tmp_path: Path, writer: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
+@pytest.mark.parametrize("replacement", [_LINEITEM_ROW[:-2] + "x" * len(_LINEITEM_ROW) + "|\n", _LINEITEM_ROW * 2])
+def test_sketch_rejects_same_size_tbl_shard_with_changed_payload(tmp_path: Path, writer: str, replacement: str) -> None:
     run = tmp_path / ("write_primitives_sf1" if writer.startswith("legacy_split") else "run")
     benchmark = WritePrimitivesBenchmark(scale_factor=1, output_dir=run)
     bind_datagen_backend(
@@ -597,7 +609,7 @@ def test_sketch_rejects_same_size_tbl_shard_with_fewer_rows(
             generator_backend_version="0.3.0",
             extra_metadata={"row_counts_source": "measured"},
         )
-        manifest.add_entry("lineitem", tbl, row_count=2)
+        manifest.add_entry("lineitem", tbl, row_count=2, sha256=_fixture_sha256(tbl))
         manifest.write()
     elif writer == "legacy_same_root":
         generator.tpch_generator._write_manifest(root, {"lineitem": tbl})
@@ -617,24 +629,81 @@ def test_sketch_rejects_same_size_tbl_shard_with_fewer_rows(
     assert isinstance(original, Path)
     assert pq.read_table(original).column("l_orderkey").to_pylist() == [1, 1]
 
-    tbl.write_bytes((_LINEITEM_ROW[:-2] + "x" * len(_LINEITEM_ROW) + "|\n").encode())
+    tbl.write_bytes(replacement.replace("1|", "3|", 1).encode())
 
-    if writer == "legacy_same_root":
-        tpch = generator.tpch_generator
-        monkeypatch.setattr(tpch, "_find_or_build_dbgen", lambda: tmp_path / "dbgen")
-        monkeypatch.setattr(
-            tpch.validator,
-            "table_expectations",
-            {"lineitem": replace(tpch.validator.table_expectations["lineitem"], expected_rows=2)},
-        )
-        monkeypatch.setattr(generator, "check_bulk_load_files_exist", lambda: True)
-        with pytest.raises(RuntimeError, match="conflicting measured row counts"):
-            generator.generate()
-    else:
-        with pytest.raises(RuntimeError, match="expected 2 rows, parsed 1"):
-            benchmark._resolve_aggregate_source_path("lineitem", None, run, None)
+    with pytest.raises(RuntimeError, match="Could not locate lineitem"):
+        benchmark._resolve_aggregate_source_path("lineitem", None, run, None)
 
     assert list((run / "_aggregate_state_sources").rglob("*.parquet")) == [original]
+
+
+def test_sketch_rejects_a_verified_tbl_with_the_wrong_measured_row_count(
+    wp_benchmark: WritePrimitivesBenchmark, tmp_path: Path
+) -> None:
+    tbl = tmp_path / "lineitem.tbl"
+    tbl.write_text(_LINEITEM_ROW, encoding="utf-8")
+    _write_lineitem_manifest(tmp_path, [tbl.name], wp_benchmark.scale_factor, "tbl", row_count=2)
+
+    with pytest.raises(RuntimeError, match="expected 2 rows, parsed 1"):
+        wp_benchmark._resolve_aggregate_source_path("lineitem", None, tmp_path, None)
+
+
+@pytest.mark.parametrize("backend", ["legacy", "native"])
+def test_generated_sketch_sources_survive_reuse_but_discard_changed_payloads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, backend: str
+) -> None:
+    run = tmp_path / "run"
+    benchmark = WritePrimitivesBenchmark(scale_factor=1, output_dir=run)
+    bind_datagen_backend(benchmark, backend, "0.3.0" if backend == "native" else None)
+    generator = benchmark.data_generator
+    tpch = generator.tpch_generator
+    rows = {"lineitem": _LINEITEM_ROW, "orders": _ORDERS_ROW}
+    generated = 0
+
+    def write_sources(target: Path) -> dict[str, Path]:
+        nonlocal generated
+        generated += 1
+        paths = {}
+        for name, row in rows.items():
+            path = target / f"{name}.tbl"
+            path.write_text(row, encoding="utf-8")
+            paths[name] = path
+        return paths
+
+    def write_native(_benchmark: str, _scale: float, target: Path, **_options: Any) -> NativeGeneration:
+        files = {name: NativeTableFile(path, 1, path.stat().st_size) for name, path in write_sources(target).items()}
+        return NativeGeneration("0.3.0", files)
+
+    monkeypatch.setattr(generator, "check_bulk_load_files_exist", lambda: True)
+    monkeypatch.setattr(
+        tpch.validator,
+        "table_expectations",
+        {name: replace(tpch.validator.table_expectations[name], expected_rows=1) for name in rows},
+    )
+    if backend == "native":
+        monkeypatch.setattr("benchbox.core.tpch.generator.write_native_tables", write_native)
+    else:
+        monkeypatch.setattr(tpch, "_find_or_build_dbgen", lambda: tmp_path / "dbgen")
+        monkeypatch.setattr(tpch, "_run_dbgen_native", write_sources)
+        monkeypatch.setattr("benchbox.utils.datagen_version.generator_binary_digest", lambda _: _FIXTURE_DBGEN_DIGEST)
+
+    first = generator.generate()
+    source = benchmark._resolve_aggregate_source_path("lineitem", None, run, None)
+    assert isinstance(source, Path)
+    assert pq.read_table(source).column(0).to_pylist() == [1]
+
+    assert generator.generate()["lineitem"] == first["lineitem"]
+    assert generated == 1
+
+    tbl = first["lineitem"]
+    assert isinstance(tbl, Path)
+    tbl.write_text(_LINEITEM_ROW.replace("1|", "9|", 1), encoding="utf-8")
+    with pytest.raises(RuntimeError, match="Could not locate lineitem"):
+        benchmark._resolve_aggregate_source_path("lineitem", None, run, None)
+
+    assert generator.generate()["lineitem"] == tbl
+    assert generated == 2
+    assert tbl.read_text(encoding="utf-8") == _LINEITEM_ROW
 
 
 def test_sketch_rejects_legacy_same_root_without_original_measured_counts(tmp_path: Path) -> None:
@@ -697,8 +766,9 @@ def test_sketch_resolves_generated_organized_source(
             benchmark._resolve_aggregate_source_path("lineitem", None, run, None)
 
 
-def test_unsigned_parquet_prefers_tbl_and_checks_pages_without_it(
-    wp_benchmark: WritePrimitivesBenchmark, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("keep_tbl", [True, False])
+def test_sketch_requires_published_parquet_digest_without_falling_back(
+    wp_benchmark: WritePrimitivesBenchmark, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, keep_tbl: bool
 ) -> None:
     monkeypatch.chdir(tmp_path)
     tbl = tmp_path / "lineitem.tbl"
@@ -713,37 +783,26 @@ def test_unsigned_parquet_prefers_tbl_and_checks_pages_without_it(
     manifest = read_source_manifest(tmp_path)
     (entry,) = get_table_files(manifest, "lineitem", "parquet")
     parquet = tmp_path / entry["path"]
-    arrow = pq.read_table(parquet)
-    key = arrow.schema.field("l_orderkey")
-    pq.write_table(
-        arrow.set_column(arrow.schema.get_field_index(key.name), key, pa.array([3], type=key.type)),
-        parquet,
-        compression="NONE",
-        write_page_checksum=True,
-        use_dictionary=False,
-    )
-    entry.pop("sha256", None)
-    entry["size_bytes"] = parquet.stat().st_size
-    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
-
-    resolved = wp_benchmark._resolve_aggregate_source_path("lineitem", None, tmp_path, None)
-
-    assert isinstance(resolved, Path)
-    assert pq.read_table(resolved).column("l_orderkey").to_pylist() == [1]
-
-    tbl.unlink()
     assert wp_benchmark._resolve_aggregate_source_path("lineitem", None, tmp_path, None) == parquet
 
-    key_chunk = pq.read_metadata(parquet).row_group(0).column(0)
-    with parquet.open("r+b") as stream:
-        offset = key_chunk.data_page_offset + key_chunk.total_compressed_size - 1
-        stream.seek(offset)
-        original = stream.read(1)
-        stream.seek(offset)
-        stream.write(bytes([original[0] ^ 1]))
+    if keep_tbl:
+        tbl.write_text(_LINEITEM_ROW.replace("1|", "3|", 1).rstrip("\n|") + "\n", encoding="utf-8")
+    else:
+        tbl.unlink()
+    entry.pop("sha256")
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
     with pytest.raises(RuntimeError, match="Could not locate lineitem"):
         wp_benchmark._resolve_aggregate_source_path("lineitem", None, tmp_path, None)
+
+    if keep_tbl:
+        with pytest.raises(RuntimeError, match="content digest does not match"):
+            FormatConversionOrchestrator().convert_benchmark_tables(
+                manifest_path=tmp_path / "_datagen_manifest.json",
+                output_dir=tmp_path,
+                target_format="parquet",
+                schemas=wp_benchmark.data_generator.tpch_generator._build_schema_registry(),
+            )
 
 
 @pytest.mark.parametrize("primitives_manifest", [False, True])
@@ -792,16 +851,33 @@ def test_primitives_manifest_keeps_current_tbl_selection_after_partitioned_parqu
     generator = benchmark.data_generator
     tbl = tmp_path / "lineitem.tbl"
     tbl.write_text(_LINEITEM_ROW, encoding="utf-8")
+    orders = tmp_path / "orders.tbl"
+    orders.write_text(_ORDERS_ROW, encoding="utf-8")
     _write_lineitem_manifest(tmp_path, [tbl.name], 1, "tbl")
+    manifest_path = tmp_path / "_datagen_manifest.json"
+    manifest = read_source_manifest(tmp_path)
+    manifest["tables"]["orders"] = {
+        "formats": {
+            "tbl": [
+                {
+                    "path": orders.name,
+                    "size_bytes": orders.stat().st_size,
+                    "row_count": 1,
+                    "sha256": _fixture_sha256(orders),
+                }
+            ]
+        }
+    }
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
     FormatConversionOrchestrator().convert_benchmark_tables(
         manifest_path=tmp_path / "_datagen_manifest.json",
         output_dir=tmp_path,
         target_format="parquet",
-        schemas=generator.tpch_generator._build_schema_registry(),
+        schemas={"lineitem": generator.tpch_generator._build_schema_registry()["lineitem"]},
         options=ConversionOptions(partition_cols=["l_returnflag"]),
     )
     partitioned = tmp_path / "lineitem"
-    generator._write_manifest({"lineitem": partitioned})
+    generator._write_manifest({"lineitem": partitioned, "orders": orders})
     assert get_table_files(read_source_manifest(tmp_path), "lineitem")[0]["is_directory"]
     partitioned.rename(tmp_path / "old-lineitem")
     tpch = generator.tpch_generator
@@ -809,7 +885,7 @@ def test_primitives_manifest_keeps_current_tbl_selection_after_partitioned_parqu
     monkeypatch.setattr(
         tpch.validator,
         "table_expectations",
-        {"lineitem": replace(tpch.validator.table_expectations["lineitem"], expected_rows=1)},
+        {name: replace(tpch.validator.table_expectations[name], expected_rows=1) for name in ("lineitem", "orders")},
     )
     monkeypatch.setattr(generator, "check_bulk_load_files_exist", lambda: True)
 
@@ -837,6 +913,7 @@ def test_sketch_rebuilds_tampered_tbl_conversion(
     cache = wp_benchmark._resolve_aggregate_source_path("lineitem", None, tmp_path, None)
     assert isinstance(cache, Path)
     sidecar = cache.with_suffix(".sha256")
+    checksum_read_sizes: list[int] = []
     if order_keys is None:
         with sidecar.open("ab") as stream:
             stream.write(b"extra")
@@ -845,6 +922,7 @@ def test_sketch_rebuilds_tampered_tbl_conversion(
         class BoundedChecksumReader(io.BufferedReader):
             def read(self, size: int = -1) -> bytes:
                 assert 0 < size <= 65
+                checksum_read_sizes.append(size)
                 return super().read(size)
 
         def open_path(path: Path, mode: str = "r", *args: Any, **kwargs: Any) -> Any:
@@ -865,6 +943,8 @@ def test_sketch_rebuilds_tampered_tbl_conversion(
     assert isinstance(repaired, Path)
     assert pq.read_table(repaired).column("l_orderkey").to_pylist() == [1, 2]
     assert sidecar.stat().st_size == 64
+    if order_keys is None:
+        assert checksum_read_sizes and sum(checksum_read_sizes) <= 65
 
 
 @pytest.mark.parametrize("manifest", ["{}", "{", '{"benchmark":"tpcds","scale_factor":1}'])
