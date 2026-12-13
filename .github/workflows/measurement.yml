@@ -223,11 +223,31 @@ jobs:
         if: ${{ inputs.cell == 'clickhouse-chdb-defaults' }}
         run: |
           export BENCHBOX_RESULTS_DIR="$OUT/results"
+          mkdir "$BENCHBOX_RESULTS_DIR"
           rc=0
-          uv run -- python -c 'import resource, subprocess, sys; status = subprocess.call(sys.argv[1:]); print("max_rss_kib", resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss); sys.exit(status)' \
+          uv run -- python - \
             benchbox run --platform clickhouse-local \
             --benchmark tpchavoc --scale 1 --phases generate,load,power --queries 5_v8 --tuning notuning \
-            --seed "$SEED" --non-interactive --output "$DATA/tpchavoc_sf1" 2>&1 | tee "$OUT/tpchavoc-chdb.log" || rc=1
+            --seed "$SEED" --quiet --non-interactive --output "$DATA/tpchavoc_sf1" \
+            <<'PY' 2>&1 | tee "$OUT/tpchavoc-chdb.log" || rc=1
+          import os
+          import resource
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          result = subprocess.run(sys.argv[1:], stdout=subprocess.PIPE, text=True)
+          lines = result.stdout.splitlines()
+          if lines and lines[-1].strip():
+              path = Path(lines[-1].strip())
+              if path.parent == Path(os.environ["BENCHBOX_RESULTS_DIR"]) and path.suffix == ".json":
+                  print("result_json", path.name)
+                  lines.pop()
+          if lines:
+              print("\n".join(lines))
+          print("max_rss_kib", resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss)
+          sys.exit(result.returncode)
+          PY
           uv run -- python -c 'import chdb; print(chdb.__version__)' | tee "$OUT/env/chdb-version.txt"
           exit "$rc"
 
@@ -245,8 +265,32 @@ jobs:
           mkdir -p "$OUT/uat"
           rc=0
           for cell in clickhouse-server:datavault clickhouse-server:tpch clickhouse-server:tpchavoc clickhouse-local:tpchavoc clickhouse-local:tpch; do
-            make uat-cell PLATFORM="${cell%%:*}" BENCHMARK="${cell##*:}" SCALE=1 TIMEOUT_S=1200 LOG_DIR="$OUT/uat" \
-              2>&1 | tee "$OUT/uat/${cell/:/-}.out" || { rc=1; echo "::error::UAT cell $cell failed"; }
+            stem="${cell/:/-}"
+            results="$OUT/uat/$stem-results"
+            raw="$WORK/$stem.out"
+            mkdir "$results" || { rc=1; continue; }
+            BENCHBOX_RESULTS_DIR="$results" \
+              make uat-cell PLATFORM="${cell%%:*}" BENCHMARK="${cell##*:}" SCALE=1 TIMEOUT_S=1200 LOG_DIR="$OUT/uat" \
+              2>&1 | tee "$raw" || { rc=1; echo "::error::UAT cell $cell failed"; }
+            uv run -- python - "$raw" "$results" "$OUT/uat/$stem.out" <<'PY' || rc=1
+          import json
+          import sys
+          from pathlib import Path
+
+          from scripts.tuning_evidence.verdict import parse_cell_record
+
+          raw, results, out = map(Path, sys.argv[1:])
+          record = parse_cell_record(raw.read_text(encoding="utf-8", errors="replace"))
+          if record is None:
+              sys.exit(f"No UAT cell record in {raw.name}")
+          for field, parent in (("result_path", results), ("log_path", out.parent)):
+              value = record.get(field)
+              path = Path(value) if isinstance(value, str) and value else None
+              record[field] = (
+                  path.relative_to(out.parent).as_posix() if path is not None and path.parent == parent else None
+              )
+          out.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+          PY
           done
           exit "$rc"
 

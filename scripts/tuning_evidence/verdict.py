@@ -10,8 +10,8 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from scripts.tuning_evidence.capture import JOIN_ORDER_SETTING
-from scripts.tuning_evidence.harness import PHASE_TIMED, PHASE_WARMUP
+from scripts.tuning_evidence.capture import CANDIDATES, CAPTURE_LIMITS, JOIN_ORDER_SETTING, coerce
+from scripts.tuning_evidence.harness import PHASE_TIMED, PHASE_WARMUP, _arm_blockers
 
 JOIN_ORDER_LIMITS = ("10", "0")
 UAT_FIELDS = ("platform", "benchmark", "scale", "status", "exit_code", "elapsed_s")
@@ -33,7 +33,7 @@ def check_settings(
     problems = [
         f"{label}: logged setting {name} is {logged.get(name)!r}, expected {value!r}"
         for name, value in expected.items()
-        if str(logged.get(name)) != value
+        if name not in logged or coerce(logged[name]) != coerce(value)
     ]
     problems += [
         f"{label}: setting {name} is set to {logged[name]!r}, expected unset" for name in unset if name in logged
@@ -63,6 +63,7 @@ def check_harness(
         arm_names = list(payload.get("arms", {}))
     if not arm_names:
         problems.append("harness recorded no arms")
+    problems += _arm_blockers(payload, arm_names)
     executions = [e for e in payload.get("executions", []) if e.get("accepted")]
     for arm in arm_names:
         if arm not in payload.get("arms", {}):
@@ -81,6 +82,8 @@ def check_harness(
                         problems.append(f"{label} round {record['round']} failed: {_clip(record.get('error'))}")
                     elif record.get("rows") is None:
                         problems.append(f"{label} round {record['round']} recorded no row count")
+                    elif not record.get("checksum"):
+                        problems.append(f"{label} round {record['round']} recorded no answer digest")
     return problems
 
 
@@ -92,17 +95,36 @@ def _setting_absent(report: Mapping[str, Any], settings: Mapping[str, Any]) -> b
 def check_sweep(report: Mapping[str, Any], required: Sequence[str]) -> list[str]:
     problems: list[str] = []
     sweep = report.get("sweep") or {}
+    baseline = report.get("arms", {}).get(report.get("baseline"), {})
+    answers = {
+        (entry.get("rows"), entry.get("checksum"))
+        for entry in baseline.get("executions", [])
+        if entry.get("accepted") and entry["ok"]
+    }
     for name in required:
         record = sweep.get(name)
         if record is None:
             problems.append(f"sweep candidate {name} has no record")
         elif record.get("skipped"):
-            if not _setting_absent(report, record["settings"]):
+            if not _setting_absent(report, CANDIDATES[name]):
                 problems.append(f"sweep candidate {name} was skipped although its settings exist: {record['skipped']}")
         elif not record.get("ok"):
             problems.append(f"sweep candidate {name} failed: {_clip(record.get('error'))}")
         elif record.get("logged_settings") is None:
             problems.append(f"sweep candidate {name}: client settings were not captured")
+        else:
+            answer = (record.get("rows"), record.get("checksum"))
+            if not answer[1] or answer[0] is None or answers != {answer}:
+                problems.append(f"sweep candidate {name}: answer differs from the verified baseline")
+            expected = CANDIDATES[name]
+            if record.get("settings") != expected:
+                problems.append(f"sweep candidate {name}: wrong requested settings")
+            problems += check_settings(
+                f"sweep candidate {name}",
+                record.get("effective_settings"),
+                {k: str(v) for k, v in expected.items()},
+                (),
+            )
     return problems
 
 
@@ -123,6 +145,8 @@ def check_join_order_plans(report: Mapping[str, Any]) -> list[str]:
             problems.append(f"{label} returned no plan")
         elif plan.get("logged_settings") is None:
             problems.append(f"{label}: client settings were not captured")
+        else:
+            problems += check_settings(label, plan.get("effective_settings"), {JOIN_ORDER_SETTING: limit}, ())
     return problems
 
 
@@ -151,7 +175,13 @@ def check_capture(
         elif plan.get("logged_settings") is None:
             problems.append(f"capture arm {arm}: EXPLAIN client settings were not captured")
         if expected or unset:
-            problems += check_settings(f"capture arm {arm}", record.get("logged_settings"), expected or {}, unset)
+            accepted = [e for e in record.get("executions", []) if e.get("accepted")]
+            if not accepted:
+                problems.append(f"capture arm {arm}: no accepted executions")
+            for entry in accepted:
+                log = entry.get("log") or {}
+                label = f"capture arm {arm} execution {entry.get('engine_query_id')}"
+                problems += check_settings(label, log.get("settings"), expected or {}, unset)
     problems += check_sweep(report, required_candidates)
     if explain_join_order:
         problems += check_join_order_plans(report)
@@ -171,22 +201,108 @@ def parse_cell_record(text: str) -> dict[str, Any] | None:
     return found
 
 
-def result_rows(path: str | None) -> list[dict[str, Any]] | None:
+def result_rows(
+    path: str | None, *, platform: str | None = None, benchmark: str | None = None
+) -> list[dict[str, Any]] | None:
     if not path:
         return None
     try:
         data = load_json(Path(path))
     except (OSError, ValueError):
         return None
-    rows = data.get("queries") if isinstance(data, dict) else None
-    return [row for row in rows if isinstance(row, dict)] if isinstance(rows, list) else None
+    if not isinstance(data, dict):
+        return None
+    if platform is not None:
+        platform_info = data.get("platform")
+        if not isinstance(platform_info, dict) or platform_info.get("name") != platform:
+            return None
+    if benchmark is not None:
+        benchmark_info = data.get("benchmark")
+        if not isinstance(benchmark_info, dict) or benchmark_info.get("id") != benchmark:
+            return None
+        scale = benchmark_info.get("scale_factor")
+        if type(scale) not in (int, float) or scale != 1:
+            return None
+    rows = data.get("queries")
+    return rows if isinstance(rows, list) and all(isinstance(row, dict) for row in rows) else None
+
+
+def _retained_result(root: Path, filename: object) -> str | None:
+    if not isinstance(filename, str) or Path(filename).name != filename or Path(filename).suffix != ".json":
+        return None
+    path = root / filename
+    try:
+        if path.resolve() == path and path.is_file():
+            return str(path)
+    except (OSError, ValueError, RuntimeError):
+        pass
+    return None
+
+
+def _uat_queries(benchmark: str) -> set[str]:
+    if benchmark == "tpch":
+        return {str(i) for i in range(1, 23)}
+    if benchmark == "datavault":
+        from benchbox.core.datavault.queries import DataVaultQueryManager
+
+        return {str(query) for query in DataVaultQueryManager.QUERY_TEMPLATES}
+
+    from benchbox.core.tpchavoc.queries import TPCHavocQueryManager
+    from benchbox.sql_compat.rules.execution_filter.clickhouse_tpchavoc import CLICKHOUSE_TPCHAVOC_SKIPS
+
+    return {
+        f"{query}_v{variant}"
+        for query, variants in TPCHavocQueryManager().variant_generators.items()
+        for variant in variants
+    } - CLICKHOUSE_TPCHAVOC_SKIPS.keys()
+
+
+def _check_power_rows(
+    rows: list[dict[str, Any]], queries: set[str], label: str, *, require_warmup: bool = False
+) -> list[str]:
+    import math
+
+    phases = {1: "measurement", 2: "measurement", 3: "measurement"}
+    if require_warmup:
+        phases[0] = "warmup"
+    seen: dict[int, set[str]] = {iteration: set() for iteration in phases}
+    problems = []
+    for row in rows:
+        phase, iteration, query = row.get("run_type"), row.get("iter"), row.get("id")
+        if not require_warmup and phase == "warmup" and type(iteration) is int and iteration == 0:
+            continue
+        if (
+            not isinstance(query, str)
+            or query not in queries
+            or type(iteration) is not int
+            or iteration not in phases
+            or phase != phases[iteration]
+            or row.get("test_type") != "power"
+        ):
+            problems.append(f"{label}: unexpected power record {query!r} ({phase!r}, iteration {iteration!r})")
+            continue
+        if query in seen[iteration]:
+            problems.append(f"{label}: duplicate query {query} in {phase} iteration {iteration}")
+        seen[iteration].add(query)
+        elapsed = row.get("ms")
+        if row.get("status") != "SUCCESS":
+            problems.append(f"{label}: query {query} status {row.get('status')} in {phase} iteration {iteration}")
+        elif phase == "measurement" and (type(elapsed) not in (int, float) or not 0 <= elapsed < math.inf):
+            problems.append(f"{label}: query {query} has no valid timing in measurement iteration {iteration}")
+    for iteration, phase in phases.items():
+        if missing := queries - seen[iteration]:
+            problems.append(f"{label}: {phase} iteration {iteration} missing queries: {', '.join(sorted(missing))}")
+    return problems
 
 
 def check_uat_cell(directory: Path, cell: str) -> tuple[dict[str, Any], list[str]]:
-    platform, benchmark = cell.split(":")
+    platform, _, benchmark = cell.partition(":")
     row: dict[str, Any] = {"platform": platform, "benchmark": benchmark, "status": "missing", "elapsed_s": None}
-    out = directory / f"{platform}-{benchmark}.out"
-    if not out.is_file():
+    if platform not in {"clickhouse-local", "clickhouse-server"} or benchmark not in {"tpch", "tpchavoc", "datavault"}:
+        return row, [f"{cell}: unsupported UAT cell"]
+    stem = f"{platform}-{benchmark}"
+    out = directory / f"{stem}.out"
+    if out.is_symlink() or not out.is_file():
         return row, [f"{cell}: no output file {out.name}"]
     record = parse_cell_record(out.read_text(encoding="utf-8", errors="replace"))
     if record is None:
@@ -199,12 +315,23 @@ def check_uat_cell(directory: Path, cell: str) -> tuple[dict[str, Any], list[str
         row["elapsed_s"] = elapsed
     if (record.get("platform"), record.get("benchmark")) != (platform, benchmark):
         problems.append(f"{cell}: record is for {record.get('platform')}/{record.get('benchmark')}")
+    scale = record.get("scale")
+    if type(scale) not in (int, float) or scale != 1:
+        problems.append(f"{cell}: record scale {scale!r} is not SF1")
     row["status"] = str(record.get("status"))
     if record.get("status") != "passed" or record.get("exit_code") != 0:
         problems.append(f"{cell}: status {record.get('status')}, exit code {record.get('exit_code')}")
-    rows = result_rows(record.get("result_path"))
+    result = record.get("result_path")
+    path = None
+    if isinstance(result, str):
+        parent, _, filename = result.partition("/")
+        if parent == f"{stem}-results":
+            path = _retained_result(directory.resolve() / parent, filename)
+    rows = result_rows(path, platform=f"ClickHouse {platform.removeprefix('clickhouse-').title()}", benchmark=benchmark)
     if not rows:
-        problems.append(f"{cell}: result file {record.get('result_path')} has no query records")
+        problems.append(f"{cell}: no query records in a matching retained result bundle")
+    else:
+        problems.extend(_check_power_rows(rows, _uat_queries(benchmark), cell))
     if problems and row["status"] == "passed":
         row["status"] = "invalid"
     return row, problems
@@ -220,18 +347,14 @@ def render_uat_summary(rows: Sequence[Mapping[str, Any]]) -> str:
 
 def check_chdb(results: Path, log: Path, version_file: Path, query: str) -> list[str]:
     problems: list[str] = []
-    pattern = re.compile(rf"(^|[^0-9]){re.escape(query)}$", re.IGNORECASE)
-    matching = []
-    for path in sorted(results.rglob("*.json")) if results.is_dir() else []:
-        matching += [
-            row for row in result_rows(str(path)) or [] if pattern.search(str(row.get("id", row.get("query_id", ""))))
-        ]
-    if not matching:
-        problems.append(f"chDB: no result record for query {query} under {results}")
-    for row in matching:
-        if str(row.get("status")).upper() not in {"SUCCESS", "PASSED", "OK"}:
-            problems.append(f"chDB: query {query} status {row.get('status')}")
     text = log.read_text(encoding="utf-8", errors="replace") if log.is_file() else ""
+    names = re.findall(r"^result_json (.+)$", text, re.MULTILINE)
+    path = _retained_result(results.parent.resolve() / results.name, names[0]) if len(names) == 1 else None
+    rows = result_rows(path, platform="ClickHouse Local", benchmark="tpchavoc")
+    if not rows:
+        problems.append(f"chDB: no query records in the retained invocation bundle for {query}")
+    else:
+        problems.extend(_check_power_rows(rows, {query}, "chDB", require_warmup=True))
     if not re.search(r"^max_rss_kib \d+\s*$", text, re.MULTILINE):
         problems.append(f"chDB: no peak RSS line in {log.name}")
     if not version_file.is_file() or not version_file.read_text(encoding="utf-8").strip():
@@ -247,13 +370,43 @@ def _q_times(payload: Mapping[str, Any], arm: str, query: str) -> list[float]:
     ]
 
 
+def _comparison_problems(payload: dict, report: dict, query: str) -> list[str]:
+    arms = ("N", "N2")
+    problems = check_harness(payload, queries=[query], rounds=9, warmups=1, arms=arms)
+    problems += check_capture(
+        report,
+        required_candidates=("default", "join_order_0", "join_order_16"),
+        explain_join_order=True,
+        expected={name: str(value) for name, value in CAPTURE_LIMITS.items()},
+        unset=["max_threads"],
+    )
+    for arm in arms:
+        expected = {
+            e.get("engine_query_id"): (e["rows"], e.get("checksum"))
+            for e in payload["executions"]
+            if e["arm"] == arm and str(e["query"]) == query and e.get("accepted")
+        }
+        captured = report.get("arms", {}).get(arm, {}).get("executions", [])
+        observed = {
+            (e.get("log") or {}).get("query_id"): (e.get("rows"), e.get("checksum"))
+            for e in captured
+            if e.get("accepted")
+        }
+        if len(expected) != 10 or None in expected or expected != observed:
+            problems.append(f"arm {arm}: accepted executions do not match the captured queries")
+    return problems
+
+
 def compare_runs(runs: Mapping[str, Path], query: str, arm: str) -> tuple[dict[str, Any], list[str]]:
     problems: list[str] = []
     summary: dict[str, Any] = {}
     manifests = {}
+    if len(runs) != 2:
+        problems.append("the comparison requires two pinned runs")
     for label, directory in runs.items():
         payload = load_json(directory / "harness" / "harness.json")
         report = load_json(directory / "capture" / "capture.json")
+        problems.extend(f"{label}: {problem}" for problem in _comparison_problems(payload, report, query))
         times = _q_times(payload, arm, query)
         join_order = (report.get("settings") or {}).get(JOIN_ORDER_SETTING) or {}
         arm_record = payload["arms"].get(arm, {})
@@ -289,7 +442,9 @@ def compare_runs(runs: Mapping[str, Path], query: str, arm: str) -> tuple[dict[s
             },
             "data_manifest_sha256": _sha(manifests[label]),
         }
-    if len(set(manifests.values())) != 1 or None in manifests.values():
+    if len({item["server_version"] for item in summary.values()}) != 2:
+        problems.append("the comparison requires two distinct server versions")
+    if len(set(manifests.values())) != 1 or not all(manifests.values()):
         problems.append(
             "the runs did not measure identical data: " + json.dumps({k: _sha(v) for k, v in manifests.items()})
         )
@@ -409,6 +564,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         args.out.mkdir(parents=True, exist_ok=True)
         (args.out / "comparison.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
         text = render_comparison(summary, args.query)
+        if problems:
+            text = "**Diagnostic only: comparison failed verification.**\n\n" + text
         (args.out / "comparison.md").write_text(text, encoding="utf-8")
         print(text)
         return report_problems(problems)

@@ -20,6 +20,7 @@ def execution(arm: str, query: str, phase: str, index: int, *, ok: bool = True, 
         "phase": phase,
         "round": index,
         "accepted": True,
+        "engine_query_id": f"{arm}-{query}-{phase}-{index}",
         "ok": ok,
         "rows": 5 if ok else None,
         "checksum": "same-answer" if ok else None,
@@ -38,7 +39,15 @@ def harness_payload(*, rounds: int = 3, arms: tuple[str, ...] = ("N", "N2"), que
     ]
     return {
         "status": "completed",
-        "arms": {arm: {"load_seconds": 20.0, "load_plus_settle_seconds": 21.0} for arm in arms},
+        "arms": {
+            arm: {
+                "load_seconds": 20.0,
+                "load_plus_settle_seconds": 21.0,
+                "settle": {"settled": True},
+                "pre_timing_settle": {"settled": True},
+            }
+            for arm in arms
+        },
         "executions": executions,
         "evidence": {"blockers": []},
     }
@@ -55,22 +64,32 @@ def plan(**overrides: Any) -> dict[str, Any]:
 
 
 def capture_report(**overrides: Any) -> dict[str, Any]:
+    answer = {"ok": True, "skipped": None, "rows": 5, "checksum": "same-answer", "logged_settings": {}}
+    executions = harness_payload(rounds=9)["executions"]
+    for entry in executions:
+        entry["log"] = {
+            "query_id": entry["engine_query_id"],
+            "settings": {"max_memory_usage": "8589934592", "max_execution_time": "300.000"},
+        }
     report: dict[str, Any] = {
         "server_version": "26.8.46.6",
         "settings": {ORDER: {"available": True, "value": "10", "changed": False}},
+        "baseline": "N",
         "arms": {
-            "N": {
+            arm: {
                 "plan": {"plan": "Join\n", "algorithms": ["ConcurrentHashJoin"], "error": None, "logged_settings": {}},
-                "logged_settings": {"max_memory_usage": "8589934592", "max_execution_time": "300"},
+                "executions": [e for e in executions if e["arm"] == arm],
                 "peak_memory_bytes": 2**30,
             }
+            for arm in ("N", "N2")
         },
         "sweep": {
-            "default": {"ok": True, "skipped": None, "settings": {}, "logged_settings": {}},
-            "join_order_0": {"ok": True, "skipped": None, "settings": {ORDER: 0}, "logged_settings": {}},
+            "default": {**answer, "settings": {}, "effective_settings": {}},
+            "join_order_0": {**answer, "settings": {ORDER: 0}, "effective_settings": {ORDER: "0"}},
+            "join_order_16": {**answer, "settings": {ORDER: 16}, "effective_settings": {ORDER: "16"}},
             "grace_hash_32": {"ok": False, "skipped": None, "settings": {}, "error": "Code: 241"},
         },
-        "join_order_plans": {"10": plan(), "0": plan()},
+        "join_order_plans": {limit: plan(effective_settings={ORDER: limit}) for limit in ("10", "0")},
     }
     report.update(overrides)
     return report
@@ -140,21 +159,75 @@ def test_logged_client_settings_must_match_the_expected_vendor_defaults() -> Non
     report = capture_report()
     expect = {"max_memory_usage": "8589934592", "max_execution_time": "300"}
     assert verdict.check_capture(report, expected=expect, unset=["max_threads"]) == []
-    report["arms"]["N"]["logged_settings"]["max_threads"] = "2"
-    report["arms"]["N"]["logged_settings"]["max_memory_usage"] = "1"
+    timed = report["arms"]["N"]["executions"][-1]
+    timed["log"]["settings"].update(max_threads="2", max_memory_usage="1")
     problems = verdict.check_capture(report, expected=expect, unset=["max_threads"])
     assert len(problems) == 2
 
 
-def write_cell(directory: Path, cell: str, **overrides: Any) -> None:
-    record = {"platform": "p", "benchmark": "b", "scale": 1.0, "status": "passed", "exit_code": 0, "elapsed_s": 12.5}
-    result = directory / "result.json"
-    result.write_text(json.dumps({"queries": [{"id": "1", "status": "SUCCESS"}]}), encoding="utf-8")
-    record.update(result_path=str(result), **overrides)
+@pytest.mark.parametrize("field,value", [("rows", 4), ("checksum", "wrong"), ("effective_settings", {ORDER: "10"})])
+def test_sweep_requires_the_same_answer_and_effective_override(field, value):
+    report = capture_report()
+    report["sweep"]["join_order_16"][field] = value
+    assert verdict.check_capture(report, required_candidates=["join_order_16"])
+
+
+def test_explain_requires_verified_limit():
+    report = capture_report()
+    report["join_order_plans"]["0"]["effective_settings"] = {ORDER: "10"}
+    assert verdict.check_capture(report, explain_join_order=True)
+
+
+def power_rows(*queries: str) -> list[dict[str, Any]]:
+    return [
+        {
+            "id": query,
+            "iter": iteration,
+            "run_type": "measurement" if iteration else "warmup",
+            "test_type": "power",
+            "status": "SUCCESS",
+            "ms": 1.0,
+        }
+        for iteration in range(4)
+        for query in queries
+    ]
+
+
+def write_power_bundle(
+    path: Path, platform: str, benchmark: str, rows: list[dict[str, Any]], *, scale: float = 1.0
+) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    bundle = {
+        "benchmark": {"id": benchmark, "scale_factor": scale},
+        "platform": {"name": platform},
+        "queries": rows,
+    }
+    path.write_text(json.dumps(bundle), encoding="utf-8")
+
+
+def write_cell(directory: Path, cell: str, *, queries: list[dict[str, Any]] | None = None, **overrides: Any) -> Path:
     platform, benchmark = cell.split(":")
-    record.update({"platform": platform, "benchmark": benchmark} | overrides)
+    stem = f"{platform}-{benchmark}"
+    result = directory / f"{stem}-results" / "result.json"
+    write_power_bundle(
+        result,
+        f"ClickHouse {platform.removeprefix('clickhouse-').title()}",
+        benchmark,
+        power_rows(*(str(i) for i in range(1, 23))) if queries is None else queries,
+    )
+    record = {
+        "platform": platform,
+        "benchmark": benchmark,
+        "scale": 1.0,
+        "status": "passed",
+        "exit_code": 0,
+        "elapsed_s": 12.5,
+        "result_path": result.relative_to(directory).as_posix(),
+        **overrides,
+    }
     noise = "make: Entering\n{not json\n"
-    (directory / f"{platform}-{benchmark}.out").write_text(noise + json.dumps(record, indent=2) + "\ndone\n")
+    (directory / f"{stem}.out").write_text(noise + json.dumps(record, indent=2) + "\ndone\n", encoding="utf-8")
+    return result
 
 
 def test_uat_cells_are_judged_from_their_records_and_summarised(tmp_path: Path) -> None:
@@ -172,27 +245,102 @@ def test_uat_cells_are_judged_from_their_records_and_summarised(tmp_path: Path) 
     assert "| clickhouse-local | tpchavoc | missing |  |" in table
 
 
-def test_a_passed_uat_cell_without_query_records_fails(tmp_path: Path) -> None:
-    write_cell(tmp_path, "clickhouse-server:tpch")
-    (tmp_path / "result.json").write_text(json.dumps({"queries": []}), encoding="utf-8")
-    _, problems = verdict.check_uat_cell(tmp_path, "clickhouse-server:tpch")
-    assert problems and "no query records" in problems[0]
+@pytest.mark.parametrize("workload", ["datavault", "tpch"])
+def test_uat_requires_all_queries_in_each_measured_iteration(tmp_path: Path, workload: str) -> None:
+    cell = f"clickhouse-server:{workload}"
+    queries = power_rows(*(str(i) for i in range(1, 23)))
+    write_cell(tmp_path, cell, queries=queries)
+    assert verdict.check_uat_cell(tmp_path, cell)[1] == []
+
+    incomplete = [row for row in queries if row["iter"] != 2 or row["id"] != "17"]
+    write_cell(tmp_path, cell, queries=incomplete)
+    row, problems = verdict.check_uat_cell(tmp_path, cell)
+    assert row["status"] == "invalid"
+    assert problems == [f"{cell}: measurement iteration 2 missing queries: 17"]
+
+    write_cell(tmp_path, cell, queries=[row for row in queries if row["run_type"] == "warmup"])
+    assert len(verdict.check_uat_cell(tmp_path, cell)[1]) == 3
+
+
+def test_uat_havoc_uses_all_variant_ids_except_documented_clickhouse_exclusions(tmp_path: Path) -> None:
+    from benchbox.sql_compat.rules.execution_filter.clickhouse_tpchavoc import CLICKHOUSE_TPCHAVOC_SKIPS
+
+    cell = "clickhouse-local:tpchavoc"
+    queries = {f"{n}_v{v}" for n in range(1, 23) for v in range(1, 11)} - CLICKHOUSE_TPCHAVOC_SKIPS.keys()
+    write_cell(tmp_path, cell, queries=power_rows(*sorted(queries)))
+    assert verdict.check_uat_cell(tmp_path, cell)[1] == []
+
+    write_cell(tmp_path, cell, queries=power_rows(*sorted(queries - {"5_v8"})))
+    problems = verdict.check_uat_cell(tmp_path, cell)[1]
+    assert len(problems) == 3 and all("missing queries: 5_v8" in problem for problem in problems)
+
+
+def test_uat_replays_after_artifact_move_and_rejects_unretained_paths(tmp_path: Path) -> None:
+    cell = "clickhouse-server:tpch"
+    original = tmp_path / "original"
+    result = write_cell(original, cell)
+    moved = original.rename(tmp_path / "replay")
+    assert not result.exists()
+    assert verdict.check_uat_cell(moved, cell)[1] == []
+
+    external = tmp_path / "outside.json"
+    bundle = moved / result.relative_to(original)
+    external.write_bytes(bundle.read_bytes())
+    for path in (str(external), f"{bundle.parent.name}/../../outside.json", "../outside.json"):
+        write_cell(moved, cell, result_path=path)
+        assert "matching retained result bundle" in verdict.check_uat_cell(moved, cell)[1][0]
+
+    write_cell(moved, cell)
+    bundle.unlink()
+    bundle.symlink_to(external)
+    assert "matching retained result bundle" in verdict.check_uat_cell(moved, cell)[1][0]
+
+
+def test_uat_rejects_a_bundle_for_the_wrong_scale(tmp_path: Path) -> None:
+    cell = "clickhouse-server:tpch"
+    result = write_cell(tmp_path, cell)
+    write_power_bundle(result, "ClickHouse Server", "tpch", power_rows("1"), scale=0.1)
+    assert "matching retained result bundle" in verdict.check_uat_cell(tmp_path, cell)[1][0]
 
 
 def test_chdb_evidence_needs_the_query_record_peak_rss_and_version(tmp_path: Path) -> None:
     results = tmp_path / "results"
-    results.mkdir()
-    (results / "run.json").write_text(json.dumps({"queries": [{"id": "5_v8", "status": "SUCCESS"}]}), encoding="utf-8")
+    rows = power_rows("5_v8")
+    write_power_bundle(results / "run.json", "ClickHouse Local", "tpchavoc", rows)
     log = tmp_path / "run.log"
-    log.write_text("output\nmax_rss_kib 123456\n", encoding="utf-8")
+    log.write_text("output\nresult_json run.json\nmax_rss_kib 123456\n", encoding="utf-8")
     version = tmp_path / "chdb-version.txt"
     version.write_text("4.5.0\n", encoding="utf-8")
     assert verdict.check_chdb(results, log, version, "5_v8") == []
 
-    (results / "run.json").write_text(json.dumps({"queries": [{"id": "5_v8", "status": "FAILED"}]}), encoding="utf-8")
-    log.write_text("output\n", encoding="utf-8")
+    rows[2]["status"] = "FAILED"
+    write_power_bundle(results / "run.json", "ClickHouse Local", "tpchavoc", rows)
+    log.write_text("result_json run.json\n", encoding="utf-8")
     version.write_text("", encoding="utf-8")
+    assert verdict.check_chdb(results, log, version, "5_v8") == [
+        "chDB: query 5_v8 status FAILED in measurement iteration 2",
+        "chDB: no peak RSS line in run.log",
+        "chDB: no chDB version was recorded",
+    ]
+
+
+def test_chdb_uses_only_the_invocation_bundle_and_rejects_duplicate_iterations(tmp_path: Path) -> None:
+    results = tmp_path / "results"
+    warm, first, second, third = power_rows("5_v8")
+    run = results / "run.json"
+    write_power_bundle(results / "unrelated.json", "ClickHouse Local", "tpchavoc", [first, second, third])
+    write_power_bundle(run, "ClickHouse Local", "tpchavoc", [warm])
+    log = tmp_path / "run.log"
+    log.write_text("result_json run.json\nmax_rss_kib 123456\n", encoding="utf-8")
+    version = tmp_path / "chdb-version.txt"
+    version.write_text("4.5.0\n", encoding="utf-8")
     assert len(verdict.check_chdb(results, log, version, "5_v8")) == 3
+
+    write_power_bundle(run, "ClickHouse Local", "tpchavoc", [warm, first, second, second])
+    assert verdict.check_chdb(results, log, version, "5_v8") == [
+        "chDB: duplicate query 5_v8 in measurement iteration 2",
+        "chDB: measurement iteration 3 missing queries: 5_v8",
+    ]
 
 
 def test_q5_comparison_requires_identical_data_and_rows(tmp_path: Path) -> None:
@@ -201,7 +349,7 @@ def test_q5_comparison_requires_identical_data_and_rows(tmp_path: Path) -> None:
         directory = tmp_path / label
         (directory / "harness").mkdir(parents=True)
         (directory / "capture").mkdir()
-        (directory / "harness" / "harness.json").write_text(json.dumps(harness_payload()), encoding="utf-8")
+        (directory / "harness" / "harness.json").write_text(json.dumps(harness_payload(rounds=9)), encoding="utf-8")
         report = capture_report(server_version=version)
         (directory / "capture" / "capture.json").write_text(json.dumps(report), encoding="utf-8")
         (directory / "data-manifest.txt").write_text(manifest, encoding="utf-8")
@@ -212,11 +360,24 @@ def test_q5_comparison_requires_identical_data_and_rows(tmp_path: Path) -> None:
     assert summary["old"]["load_over_query_median"] == 20.0
     assert "25.8.33.6" in verdict.render_comparison(summary, "5")
 
+    harness = runs["new"] / "harness" / "harness.json"
+    original = harness.read_text(encoding="utf-8")
+    for key in ("settle", "pre_timing_settle"):
+        incomplete = json.loads(original)
+        incomplete["arms"]["N"][key]["settled"] = False
+        harness.write_text(json.dumps(incomplete), encoding="utf-8")
+        assert any("not settled" in p for p in verdict.compare_runs(runs, "5", "N")[1])
+    incomplete = json.loads(original)
+    incomplete["executions"][1]["checksum"] = None
+    harness.write_text(json.dumps(incomplete), encoding="utf-8")
+    assert any("no answer digest" in p for p in verdict.compare_runs(runs, "5", "N")[1])
+    harness.write_text(original, encoding="utf-8")
+
     (runs["new"] / "data-manifest.txt").write_text("b", encoding="utf-8")
     _, problems = verdict.compare_runs(runs, "5", "N")
     assert problems and "identical data" in problems[0]
 
-    changed = harness_payload()
+    changed = harness_payload(rounds=9)
     for record in changed["executions"]:
         record["checksum"] = "different-answer"
     (runs["new"] / "harness" / "harness.json").write_text(json.dumps(changed), encoding="utf-8")
