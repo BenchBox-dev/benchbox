@@ -7,17 +7,58 @@ import shutil
 import pytest
 import yaml
 
+from benchbox.core.joinorder.queries import CANONICAL_JOINORDER_QUERIES
 from scripts.verify_uat_shard_memory import _shared_plan, release_shard, verify
 from tests.uat.phases.enumerate import Cell
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 
-def _write_summary(run, verdict="green"):
-    digest = hashlib.sha256((run / "cells.jsonl").read_bytes()).hexdigest()
-    (run / "uat_gate_summary.json").write_text(
-        json.dumps({"verdict": verdict, "aborted": False, "artifact_digests": {"cells_jsonl": digest}})
+def _write_summary(run, verdict="green", change=None):
+    ledger = (run / "cells.jsonl").read_bytes()
+    summary = {
+        "verdict": verdict,
+        "aborted": False,
+        "artifact_digests": {"cells_jsonl": hashlib.sha256(ledger).hexdigest()},
+    }
+    if verdict == "red":
+        summary.update(
+            phase_exit_codes={
+                "preflight": 0,
+                "execute": 1,
+                "validate": 1,
+                "package": int(change == "package"),
+                "report": 1,
+            },
+            validator_floor_breached=True,
+            cross_scale_floor_breached=False,
+            accounting=dict.fromkeys(
+                ("startup_failed", "died_mid_platform", "timed_out", "unreachable", "unvalidated"), 0
+            ),
+        )
+        rows = ["result_path\tvalidator_status"]
+        for cell in map(json.loads, ledger.splitlines()):
+            status = "error" if cell["status"] == "failed" or change == "other-validator" else "clean"
+            rows.append(f"{cell['result_path']}\t{status}")
+        (run / "validator_rollup.tsv").write_text("\n".join(rows))
+    (run / "uat_gate_summary.json").write_text(json.dumps(summary))
+
+
+def _allocation_refusal(row, result, error="[MEM_LIMIT_EXCEEDED] Cannot alloc:512.00 MB"):
+    row.update(
+        status="failed",
+        failure_signature="query_failure",
+        exit_code=1,
+        timed_out=False,
+        failed_queries=[{"query_id": "6f", "error": error}],
     )
+    next(q for q in result["queries"] if q["id"] == "6f" and q["iter"] == 1)["status"] = "FAILED"
+    result["summary"]["queries"].update(passed=338, failed=1)
+
+
+def _write_result(root, path, result):
+    path.write_text(json.dumps(result))
+    (root / "logs/joinorder.sha256").write_text(hashlib.sha256(path.read_bytes()).hexdigest())
 
 
 @pytest.fixture
@@ -33,8 +74,12 @@ def evidence(tmp_path):
             {
                 "benchmark": {"id": "joinorder", "scale_factor": 1.0},
                 "platform": {"name": "Apache Doris"},
-                "summary": {"queries": {"failed": 0}},
-                "queries": [],
+                "summary": {"queries": {"total": 339, "passed": 339, "failed": 0}},
+                "queries": [
+                    {"id": key, "iter": i, "run_type": "measurement" if i else "warmup", "status": "SUCCESS"}
+                    for i in range(4)
+                    for key in CANONICAL_JOINORDER_QUERIES
+                ],
                 "execution": {"timestamp": "1970-01-01T00:00:03"},
                 "run": {"id": "1234", "timestamp": "1970-01-01T00:00:19"},
             }
@@ -133,6 +178,14 @@ def release_matrix(tmp_path, monkeypatch):
         "refusal",
         "unrelated-error",
         "incomplete-refusal",
+        "package",
+        "other-validator",
+        "both-refused",
+        "fresh-refused",
+        "truncated-pass",
+        "truncated-refusal",
+        "duplicate-query",
+        "counts",
     ],
 )
 def test_shared_ledger_must_match_the_complete_release_plan(evidence, release_matrix, change):
@@ -157,7 +210,13 @@ def test_shared_ledger_must_match_the_complete_release_plan(evidence, release_ma
     ledger = logs / "uat_test/cells.jsonl"
     template = json.loads(ledger.read_bytes())
     cells = [
-        template | {"platform": cell.platform, "benchmark": cell.benchmark, "scale": cell.scale}
+        template
+        | {
+            "platform": cell.platform,
+            "benchmark": cell.benchmark,
+            "scale": cell.scale,
+            "result_path": f"{cell.platform}-{cell.benchmark}.json",
+        }
         for cell in [Cell("doris", "tpch", 0.01), Cell("doris", "joinorder", 1.0), Cell("singlestore", "tpch", 0.01)]
     ]
     run_id = "1234" if change == "same-result" else "5678"
@@ -167,19 +226,34 @@ def test_shared_ledger_must_match_the_complete_release_plan(evidence, release_ma
     result["run"] = {"id": run_id, "timestamp": f"1970-01-01T00:00:{shift + 19:02}"}
     joinorder = cells[1]
     joinorder["result_path"] = result_path.name
-    red = change in {"refusal", "unrelated-error", "incomplete-refusal"}
+    red = change in {
+        "refusal",
+        "unrelated-error",
+        "incomplete-refusal",
+        "truncated-refusal",
+        "package",
+        "other-validator",
+        "both-refused",
+    }
     if red:
-        error = "unrelated" if change == "unrelated-error" else "[MEM_LIMIT_EXCEEDED] Cannot alloc:512.00 MB"
-        joinorder.update(
-            status="failed",
-            failure_signature="query_failure",
-            exit_code=1,
-            timed_out=False,
-            failed_queries=[{"query_id": "6f", "error": error}],
-        )
-        result.update(queries=[{"id": "6f", "status": "FAILED"}], summary={"queries": {"failed": 1}})
-    result_path.write_text(json.dumps(result))
-    (logs / "joinorder.sha256").write_text(hashlib.sha256(result_path.read_bytes()).hexdigest())
+        _allocation_refusal(joinorder, result)
+        if change == "unrelated-error":
+            joinorder["failed_queries"][0]["error"] = "unrelated"
+    if change in {"fresh-refused", "both-refused"}:
+        fresh_result_path = evidence / "results/cell_1234.json"
+        fresh_result = json.loads(fresh_result_path.read_bytes())
+        _allocation_refusal(template, fresh_result)
+        _write_result(evidence, fresh_result_path, fresh_result)
+        fresh_ledger = evidence / "logs/uat_test/cells.jsonl"
+        fresh_ledger.write_text(json.dumps(template))
+        _write_summary(fresh_ledger.parent, "red")
+    if change in {"truncated-pass", "truncated-refusal"}:
+        result["queries"].pop()
+    elif change == "duplicate-query":
+        result["queries"][-1] = result["queries"][0]
+    elif change == "counts":
+        result["summary"]["queries"]["passed"] -= 1
+    _write_result(shared, result_path, result)
     if change in {"missing", "incomplete-refusal"}:
         cells.pop()
     elif change == "failed":
@@ -188,7 +262,7 @@ def test_shared_ledger_must_match_the_complete_release_plan(evidence, release_ma
         cells[-2], cells[-1] = cells[-1], cells[-2]
     ledger.write_text("\n".join(json.dumps(row) for row in cells))
     ledger.with_suffix(".jsonl.finalized").write_text(json.dumps({"row_count": len(cells)}))
-    _write_summary(ledger.parent, "red" if red else "green")
+    _write_summary(ledger.parent, "red" if red else "green", change)
     if change == "digest":
         with ledger.open("ab") as stream:
             stream.write(b"\n")
@@ -211,6 +285,10 @@ def test_shared_ledger_must_match_the_complete_release_plan(evidence, release_ma
             "digest": "ledger digest",
             "early-stop": "overlapped container teardown",
             "unrelated-error": "inconclusive",
+            "package": "independent sweep phase",
+            "other-validator": "validation errors",
+            **dict.fromkeys(("both-refused", "fresh-refused"), "passing fresh control"),
+            **dict.fromkeys(("truncated-pass", "truncated-refusal", "counts", "duplicate-query"), "JoinOrder query"),
             **dict.fromkeys(("same-container", "same-result", "overlap"), "separate, sequential servers"),
             **dict.fromkeys((*fields, "image"), "same checkout, workflow attempt, VM and image"),
         }

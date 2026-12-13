@@ -9,10 +9,16 @@ from pathlib import Path
 
 import yaml
 
+from benchbox.core.constants import (
+    GENERIC_POWER_DEFAULT_MEASUREMENT_ITERATIONS,
+    GENERIC_POWER_DEFAULT_WARMUP_ITERATIONS,
+)
+from benchbox.core.joinorder.queries import CANONICAL_JOINORDER_QUERIES
 from tests.uat.config import load_config
 from tests.uat.orchestrator import shard_config
 from tests.uat.phases.enumerate import Cell, enumerate_cells
 from tests.uat.phases.execute import _reorder_for_topology
+from tests.uat.phases.validate import parse_validator_status_by_path
 
 
 def _result_time(value: str) -> float:
@@ -69,6 +75,31 @@ def _lifetime(logs: Path) -> tuple[str, list[int], int]:
     return events[0][1], timestamps, timestamps[actions.index("die")]
 
 
+def _check_red_phases(ledger: Path, summary: dict, cells: list[dict], joinorder: dict) -> None:
+    phases = {
+        "preflight": 0,
+        "execute": 1,
+        "validate": int(summary["validator_floor_breached"]),
+        "package": 0,
+        "report": 1,
+    }
+    if summary["phase_exit_codes"] != phases or summary["cross_scale_floor_breached"]:
+        raise ValueError("inconclusive: independent sweep phase failure")
+    accounting = summary["accounting"]
+    if any(
+        accounting[key] for key in ("startup_failed", "died_mid_platform", "timed_out", "unreachable", "unvalidated")
+    ):
+        raise ValueError("inconclusive: incomplete sweep accounting")
+    statuses = parse_validator_status_by_path(ledger.with_name("validator_rollup.tsv"))
+    paths = {Path(c["result_path"]).resolve() for c in cells}
+    failed_path = Path(joinorder["result_path"]).resolve()
+    if set(statuses) != paths or any(
+        status not in ({"error"} if path == failed_path else {"clean", "advisory_only", "refused-by-cli"})
+        for path, status in statuses.items()
+    ):
+        raise ValueError("inconclusive: validation errors are not confined to JoinOrder")
+
+
 def _ledger(root: Path, engine: str) -> tuple[list[dict], dict]:
     (ledger,) = (root / "logs").glob("uat_*/cells.jsonl")
     ledger_bytes = ledger.read_bytes()
@@ -89,14 +120,45 @@ def _ledger(root: Path, engine: str) -> tuple[list[dict], dict]:
             raise ValueError("expected every planned shard cell in release order, with no other failures")
         if not any(c["platform"] == engine for c in cells[: cells.index(joinorder)]):
             raise ValueError("no preceding cell on the shared server")
+    if verdict == "red":
+        _check_red_phases(ledger, summary, cells, joinorder)
     return cells, joinorder
+
+
+def _query_failures(result: dict) -> set[str]:
+    warmups = GENERIC_POWER_DEFAULT_WARMUP_ITERATIONS
+    iterations = GENERIC_POWER_DEFAULT_MEASUREMENT_ITERATIONS
+    remaining = {
+        (query_id, index, "warmup" if index < warmups else "measurement")
+        for query_id in CANONICAL_JOINORDER_QUERIES
+        for index in range(warmups + iterations)
+    }
+    failed_ids: set[str] = set()
+    measured_failures = 0
+    for query in result["queries"]:
+        key = query["id"], query["iter"], query["run_type"]
+        if key not in remaining or query["status"] not in {"SUCCESS", "FAILED"}:
+            raise ValueError("incomplete or unexpected JoinOrder query workload")
+        remaining.remove(key)
+        if query["status"] == "FAILED":
+            failed_ids.add(query["id"])
+            measured_failures += query["run_type"] == "measurement"
+    total = len(CANONICAL_JOINORDER_QUERIES) * iterations
+    counts = result["summary"]["queries"]
+    if remaining or (counts["total"], counts["passed"], counts["failed"]) != (
+        total,
+        total - measured_failures,
+        measured_failures,
+    ):
+        raise ValueError("incomplete or inconsistent JoinOrder query counts")
+    return failed_ids
 
 
 def _refused(joinorder: dict, result: dict) -> bool:
     failures = joinorder["failed_queries"]
-    if joinorder["status"] == "passed" and not failures and result["summary"]["queries"]["failed"] == 0:
+    failed_ids = _query_failures(result)
+    if joinorder["status"] == "passed" and not failures and not failed_ids:
         return False
-    failed_ids = {q["id"] for q in result["queries"] if q["status"] == "FAILED"}
     if (
         joinorder["platform"] == "doris"
         and joinorder["status"] == "failed"
@@ -145,6 +207,8 @@ def verify(root: Path, engine: str) -> Arm:
     arm = Arm(identity, container, result["run"]["id"], timestamps[0], timestamps[-1], _refused(joinorder, result))
     if root.name == "shared":
         fresh = verify(root.with_name("fresh"), engine)
+        if fresh.refused:
+            raise ValueError("shared comparison requires a passing fresh control")
         if arm.identity != fresh.identity:
             raise ValueError("fresh and shared must use the same checkout, workflow attempt, VM and image")
         if fresh.container == arm.container or fresh.result_id == arm.result_id or fresh.destroy >= arm.start:
