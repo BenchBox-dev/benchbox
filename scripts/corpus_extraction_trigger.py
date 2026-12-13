@@ -35,7 +35,7 @@ GH_ATTEMPTS = 3
 GH_RETRY_SECONDS = 20
 CI_READ_WORKERS = 4
 RUN_FIELDS = (
-    ".workflow_runs[] | {id, head_sha, created_at, display_title, run_attempt, "
+    ".workflow_runs[] | {id, node_id, head_sha, created_at, display_title, run_attempt, "
     'prs: [.pull_requests[] | if .base.ref == "develop" then .number else null end]}'
 )
 
@@ -132,17 +132,61 @@ def results_data_signal(size_bytes: int) -> Signal:
     )
 
 
+def _batch_evidence(repo: str, prs: list[dict[str, Any]], runs: list[dict[str, Any]]) -> None:
+    owner, name = repo.split("/")
+    for offset in range(0, len(prs), 40):
+        batch = prs[offset : offset + 40]
+        fields = " ".join(
+            f"p{pr['number']}:pullRequest(number:{pr['number']})"
+            "{timelineItems(last:1,itemTypes:[BASE_REF_CHANGED_EVENT]){nodes{...on BaseRefChangedEvent{createdAt}}}}"
+            for pr in batch
+        )
+        query = "query($o:String!,$n:String!){repository(owner:$o,name:$n){" + fields + "}}"
+        result = gh_json("api", "graphql", "-f", f"query={query}", "-f", f"o={owner}", "-f", f"n={name}")
+        for pr in batch:
+            events = result["data"]["repository"][f"p{pr['number']}"]["timelineItems"]["nodes"]
+            pr["retarget"] = events[0]["createdAt"] if events else None
+    for offset in range(0, len(runs), 20):
+        group = runs[offset : offset + 20]
+        ids = json.dumps([run["node_id"] for run in group])
+        query = (
+            "{nodes(ids:" + ids + "){...on WorkflowRun{databaseId runAttempt checkSuite{commit{oid}"
+            "checkRuns(first:100){totalCount nodes{databaseId name conclusion completedAt}}}}}}"
+        )
+        nodes = gh_json("api", "graphql", "-f", f"query={query}")["data"]["nodes"]
+        for run, node in zip(group, nodes, strict=True):
+            if not node or node["databaseId"] != run["id"] or node["runAttempt"] != 1 or not node["checkSuite"]:
+                continue
+            suite = node["checkSuite"]
+            checks = suite["checkRuns"]
+            if len(checks["nodes"]) == checks["totalCount"]:
+                run["jobs"] = [
+                    {
+                        "id": job["databaseId"],
+                        "name": job["name"],
+                        "head_sha": suite["commit"]["oid"],
+                        "conclusion": (job["conclusion"] or "").lower(),
+                        "completed_at": job["completedAt"],
+                    }
+                    for job in checks["nodes"]
+                    if job["name"] in UNITS
+                ]
+
+
 def _required_completion(repo: str, run: dict[str, Any], merged_at: datetime) -> datetime | None:
     completed: dict[str, datetime] = {}
+    evidence: dict[str, Any] = {}
     created_at = parse_time(run["created_at"])
     for attempt in range(1, run["run_attempt"] + 1):
-        jobs = gh_lines(
-            "api",
-            "--paginate",
-            f"repos/{repo}/actions/runs/{run['id']}/attempts/{attempt}/jobs?per_page=100",
-            "--jq",
-            ".jobs[] | {name, head_sha, conclusion, completed_at}",
-        )
+        jobs = run.get("jobs")
+        if jobs is None:
+            jobs = gh_lines(
+                "api",
+                "--paginate",
+                f"repos/{repo}/actions/runs/{run['id']}/attempts/{attempt}/jobs?per_page=100",
+                "--jq",
+                ".jobs[] | {id, name, head_sha, conclusion, completed_at}",
+            )
         for job in jobs:
             name = job["name"]
             if name not in UNITS:
@@ -151,9 +195,11 @@ def _required_completion(repo: str, run: dict[str, Any], merged_at: datetime) ->
             if job["head_sha"] != run["head_sha"] or job["conclusion"] != "success" or not job["completed_at"]:
                 continue
             end = parse_time(job["completed_at"])
-            if created_at <= end <= merged_at:
+            if created_at <= end < merged_at:
                 completed[name] = end
+                evidence[name] = {"job": job.get("id"), "attempt": attempt, "completed_at": job["completed_at"]}
         if len(completed) == len(UNITS):
+            run["completion"] = evidence
             return max(completed.values())
     return None
 
@@ -178,31 +224,34 @@ def initial_ci_seconds(
         for run in runs
         if run["head_sha"] == head
         and run["display_title"] != TEXT_EDIT_RUN_NAME
-        and opened <= parse_time(run["created_at"]) <= merged_at
-        and run["prs"] == [pr["number"]]
+        and opened <= parse_time(run["created_at"]) < merged_at
+        and (not run["prs"] or pr["number"] in run["prs"])
     )
     ordered = sorted(matching, key=lambda run: (run["created_at"], run["id"]))
-    if not ordered:
-        return None
-    changes = gh_lines(
-        "api",
-        "--paginate",
-        f"repos/{repo}/issues/{pr['number']}/timeline?per_page=100",
-        "--jq",
-        '.[] | select(.event == "base_ref_changed") | {created_at}',
-    )
-    if changes:
-        retarget = max(parse_time(change["created_at"]) for change in changes)
+    proof = pr.setdefault("timing", {})
+    if pr.get("retarget"):
+        retarget = parse_time(pr["retarget"])
         ordered = [run for run in ordered if parse_time(run["created_at"]) >= retarget]
         if ordered and parse_time(ordered[0]["created_at"]) == retarget:
+            proof["reason"] = "run coincides with retarget"
             return None
+    if not ordered:
+        proof["reason"] = "no matching full run"
+        return None
     earliest = None
     for run in ordered:
         if earliest is not None and parse_time(run["created_at"]) >= earliest:
             break
+        if run["prs"] != [pr["number"]]:
+            proof.update(reason="ambiguous PR association", run=run["id"])
+            return None
         completion = _required_completion(repo, run, merged_at)
         if completion is not None and (earliest is None or completion < earliest):
             earliest = completion
+            proof.update(completion_run=run["id"], jobs=run["completion"])
+    proof.update(start_run=ordered[0]["id"], started_at=ordered[0]["created_at"])
+    if earliest is None:
+        proof["reason"] = "no complete required success before merge"
     return (earliest - parse_time(ordered[0]["created_at"])).total_seconds() if earliest is not None else None
 
 
@@ -224,24 +273,29 @@ def code_pr_delays(repo: str, merged_prs: list[dict[str, Any]], months: list[dat
             continue
         group = delay_group(data_merges, week)
         if not touches_data(pr) and group is not None:
+            pr["timing"] = {
+                "pr": pr.get("number"),
+                "head": pr["headRefOid"],
+                "merged_at": pr["mergedAt"],
+                "week": week.isoformat(),
+                "group": group,
+                "data_merges": data_merges.get(week, 0),
+            }
             candidates.append((week, merged_at, pr))
             counts[month_start(week), group] += 1
     comparable = {month for month in months if min(counts[month, "busy"], counts[month, "quiet"]) >= MIN_PRS_PER_GROUP}
     timed = [(week, merged_at, pr) for week, merged_at, pr in candidates if month_start(week) in comparable]
     untimed: list[Delay] = [(week, "not_collected") for week, _, _ in candidates if month_start(week) not in comparable]
+    for week, _, pr in candidates:
+        if month_start(week) not in comparable:
+            pr["timing"]["reason"] = "insufficient candidates for comparison"
     if not timed:
         return untimed
 
     start, end = min(comparable) - timedelta(days=7), max(merged_at.date() for _, merged_at, _ in timed)
-    windows = day_slices(start, end, 1)
-    by_head: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    if len(timed) > len(windows):
-        with ThreadPoolExecutor(max_workers=CI_READ_WORKERS) as pool:
-            for runs in pool.map(lambda window: ci_runs(repo, f"created={window}"), windows):
-                for run in runs:
-                    by_head[run["head_sha"]].append(run)
+    by_head = _candidate_runs(repo, [pr for _, _, pr in timed], start, end)
     with ThreadPoolExecutor(max_workers=CI_READ_WORKERS) as pool:
-        timings = pool.map(lambda candidate: time_code_pr(repo, candidate, start, by_head), timed)
+        timings = pool.map(lambda candidate: time_code_pr(repo, candidate, by_head), timed)
         try:
             return untimed + list(timings)
         except subprocess.CalledProcessError:
@@ -249,17 +303,45 @@ def code_pr_delays(repo: str, merged_prs: list[dict[str, Any]], months: list[dat
             raise
 
 
+def _candidate_runs(repo: str, prs: list[dict[str, Any]], start: date, end: date) -> dict[str, list[dict[str, Any]]]:
+    windows = day_slices(start, end, 1)
+    by_head: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    heads = {pr["headRefOid"] for pr in prs}
+    older = {pr["headRefOid"] for pr in prs if parse_time(pr["createdAt"]).date() < start}
+    queries = []
+    if len(heads - older) > len(windows):
+        queries = [f"created={window}" for window in windows]
+    else:
+        older = heads
+    queries.extend(f"head_sha={head}" for head in sorted(older))
+    with ThreadPoolExecutor(max_workers=CI_READ_WORKERS) as pool:
+        for query, runs in zip(queries, pool.map(lambda q: ci_runs(repo, q), queries), strict=True):
+            for run in runs:
+                if run["head_sha"] in heads and (query.startswith("head_sha=") or run["head_sha"] not in older):
+                    by_head[run["head_sha"]].append(run)
+    numbers = {pr["number"] for pr in prs}
+    linked = [
+        run
+        for runs in by_head.values()
+        for run in runs
+        if len(run["prs"]) == 1
+        and run["prs"][0] in numbers
+        and run["run_attempt"] == 1
+        and run["display_title"] != TEXT_EDIT_RUN_NAME
+    ]
+    _batch_evidence(repo, prs, linked)
+    return by_head
+
+
 def time_code_pr(
     repo: str,
     candidate: tuple[date, datetime, dict[str, Any]],
-    start: date,
     by_head: dict[str, list[dict[str, Any]]],
 ) -> Delay:
     week, merged_at, pr = candidate
-    head = pr["headRefOid"]
-    opened = parse_time(pr["createdAt"])
-    runs = by_head.get(head) if opened.date() >= start else None
-    return week, initial_ci_seconds(repo, pr, merged_at, runs)
+    seconds = initial_ci_seconds(repo, pr, merged_at, by_head.get(pr["headRefOid"], []))
+    pr["timing"]["seconds"] = seconds
+    return week, seconds
 
 
 def weekly_data_merges(merged_prs: list[dict[str, Any]]) -> dict[date, int]:
@@ -471,12 +553,14 @@ def list_prs(repo: str, qualifier: str, start: date, end: date) -> list[dict[str
     return prs
 
 
-def collect(repo: str, today: date, results_data: Path) -> list[Signal]:
+def collect(repo: str, today: date, results_data: Path, evidence: Path | None = None) -> list[Signal]:
     months = last_complete_months(today, CI_WINDOW_MONTHS)
     start = months[0]
     with ThreadPoolExecutor(max_workers=2) as pool:
         created = pool.submit(list_prs, repo, "created", start, month_start(today) - timedelta(days=1))
-        merged = pool.submit(list_prs, repo, "merged", start, week_start(today) - timedelta(days=1))
+        last_week = week_start(month_start(today) - timedelta(days=1))
+        end = min(week_start(today), last_week + timedelta(days=7)) - timedelta(days=1)
+        merged = pool.submit(list_prs, repo, "merged", start + timedelta(days=(-start.weekday()) % 7), end)
     try:
         all_prs = created.result()
     except (CITimingUnavailable, subprocess.CalledProcessError) as exc:
@@ -489,6 +573,11 @@ def collect(repo: str, today: date, results_data: Path) -> list[Signal]:
     except (CITimingUnavailable, subprocess.CalledProcessError) as exc:
         print(f"CI timing evidence unavailable: {exc}", file=sys.stderr)
         delays = None
+    if evidence is not None:
+        rows = [pr["timing"] for pr in merged_prs if "timing" in pr]
+        evidence.write_text(
+            json.dumps({"complete": delays is not None, "samples": rows}, sort_keys=True) + "\n", encoding="utf-8"
+        )
     return evaluate(
         today=today,
         all_prs=all_prs,
@@ -506,8 +595,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--develop-sha", default="")
     parser.add_argument("--today", type=date.fromisoformat, default=datetime.now(timezone.utc).date())
     args = parser.parse_args(argv)
-    signals = collect(args.repo, args.today, args.results_data)
     args.out_dir.mkdir(parents=True, exist_ok=True)
+    signals = collect(args.repo, args.today, args.results_data, args.out_dir / "ci-evidence.json")
     markdown = render_markdown(signals, args.today, args.develop_sha)
     (args.out_dir / "summary.md").write_text(markdown, encoding="utf-8")
     payload = {

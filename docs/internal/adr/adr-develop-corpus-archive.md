@@ -166,9 +166,11 @@ between run IDs. Count only runs linked to the PR during its final period
 targeting `develop`. A branch name alone cannot identify a PR. If a matching
 run starts in the same second as the last target change, the API cannot
 establish the first start. Report the timing as unavailable even if a later
-run succeeds. For changes beyond the
-file-list limit, compare the corpus tree at the PR merge base and head, not
-the eventual squash commit.
+run succeeds. An ambiguous run that could affect the timing also makes it
+unavailable. Required jobs must finish strictly before the merge. The workflow
+retains `ci-evidence.json` with each candidate's cohort and run and job evidence
+or the reason no timing was used. For changes beyond the file-list limit,
+compare the corpus tree at the PR merge base and head, not the eventual squash commit.
 
 Code PRs touch no `results-data/` path; mixed data and code PRs count as data
 merges. Merge weeks are assigned to the month containing their Monday (UTC).

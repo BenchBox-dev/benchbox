@@ -62,7 +62,10 @@ def test_tree_size_sums_regular_files(tmp_path: Path) -> None:
     assert trigger.tree_size_bytes(tmp_path) == 15
 
 
-@pytest.mark.parametrize("core_result", ["success", "failure", "missing", "stale", "after_merge", "retried", "split"])
+@pytest.mark.parametrize(
+    "core_result",
+    ["success", "failure", "missing", "stale", "after_merge", "at_merge", "retried", "split", "ambiguous"],
+)
 def test_initial_ci_uses_required_jobs_on_exact_head(core_result: str, monkeypatch: pytest.MonkeyPatch) -> None:
     runs = [
         {"head_sha": "old", "created_at": "2026-11-01T10:00:00Z", "id": 0, "display_title": "CI"},
@@ -76,9 +79,10 @@ def test_initial_ci_uses_required_jobs_on_exact_head(core_result: str, monkeypat
         [
             {**runs[2], "id": 4, "created_at": "2026-11-02T09:30:00Z", "prs": [8]},
             {**runs[2], "id": 5, "created_at": "2026-11-02T08:30:00Z"},
-            {**runs[2], "id": 6, "created_at": "2026-11-02T09:05:00Z", "prs": []},
         ]
     )
+    if core_result == "ambiguous":
+        runs.append({**runs[2], "id": 6, "created_at": "2026-11-02T09:05:00Z", "prs": []})
     jobs = [
         {
             "name": name,
@@ -111,8 +115,6 @@ def test_initial_ci_uses_required_jobs_on_exact_head(core_result: str, monkeypat
     def lines(*args: str) -> list[dict[str, object]]:
         if "head_sha=head" in args[2]:
             return runs
-        if "/timeline?" in args[2]:
-            return []
         if "/runs/2/" in args[2]:
             return []
         assert args[2] in {
@@ -124,8 +126,10 @@ def test_initial_ci_uses_required_jobs_on_exact_head(core_result: str, monkeypat
 
     monkeypatch.setattr(trigger, "gh_lines", lines)
     merged_at = datetime(2026, 11, 3, 12, tzinfo=timezone.utc)
+    if core_result == "at_merge":
+        merged_at = datetime(2026, 11, 2, 10, 20, tzinfo=timezone.utc)
     expected = 1200 if core_result in {"success", "retried", "split"} else None
-    assert trigger.initial_ci_seconds("o/r", PR, merged_at) == expected
+    assert trigger.initial_ci_seconds("o/r", PR.copy(), merged_at) == expected
 
 
 def test_replacement_run_preserves_initial_start_without_combining_run_ids(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -133,8 +137,6 @@ def test_replacement_run_preserves_initial_start_without_combining_run_ids(monke
     runs = [{**run, "id": i, "created_at": f"2026-11-02T10:0{i}:00Z"} for i in range(3)]
 
     def jobs(*args: str) -> list[dict[str, str]]:
-        if "/timeline?" in args[2]:
-            return []
         run_id = int(args[2].split("/runs/")[1].split("/")[0])
         names = [trigger.UNITS[:1], trigger.UNITS[1:], trigger.UNITS][run_id]
         return [
@@ -159,15 +161,14 @@ def test_only_the_final_develop_target_counts(
         runs.append({**run, "id": 2, "created_at": "2026-11-02T11:00:00Z"})
 
     def lines(*args: str) -> list[dict[str, str]]:
-        if "/timeline?" in args[2]:
-            return [{"created_at": "2026-11-02T10:30:00Z"}, {"created_at": "2026-11-02T09:15:00Z"}]
         end = "2026-11-02T09:32:00Z" if "/runs/1/" in args[2] else "2026-11-02T11:30:00Z"
         return [
             {"name": name, "head_sha": "head", "conclusion": "success", "completed_at": end} for name in trigger.UNITS
         ]
 
     monkeypatch.setattr(trigger, "gh_lines", lines)
-    actual = trigger.initial_ci_seconds("o/r", PR, datetime(2026, 11, 3, tzinfo=timezone.utc), runs)
+    pr = {**PR, "retarget": "2026-11-02T10:30:00Z"}
+    actual = trigger.initial_ci_seconds("o/r", pr, datetime(2026, 11, 3, tzinfo=timezone.utc), runs)
     assert actual == (1800 if new_run and not simultaneous else None)
 
 
@@ -275,8 +276,6 @@ def test_code_pr_opened_before_bulk_window_still_uses_its_first_run(monkeypatch:
     def lines(*args: str) -> list[dict[str, object]]:
         if "head_sha=head" in args[2]:
             return [newer_run, earlier_run]
-        if "/timeline?" in args[2]:
-            return []
         assert "/runs/1/" in args[2]
         return [
             {"name": unit, "head_sha": head, "conclusion": "success", "completed_at": "2026-10-01T12:20:00Z"}
@@ -284,7 +283,10 @@ def test_code_pr_opened_before_bulk_window_still_uses_its_first_run(monkeypatch:
         ]
 
     monkeypatch.setattr(trigger, "gh_lines", lines)
-    assert trigger.time_code_pr("o/r", candidate, date(2026, 10, 25), {head: [newer_run]}) == (candidate[0], 1200)
+    monkeypatch.setattr(trigger, "_batch_evidence", lambda *_: None)
+    indexed = trigger._candidate_runs("o/r", [candidate[2]], date(2026, 10, 25), candidate[0])
+    assert trigger.time_code_pr("o/r", candidate, indexed) == (candidate[0], 1200)
+    assert candidate[2]["timing"]["start_run"] == 1
 
 
 def test_ci_delay_needs_both_recent_months() -> None:
@@ -326,6 +328,75 @@ def test_evaluate_and_render_report_every_verdict() -> None:
     assert text.count("| not met |") == 1
     assert text.count("| unknown |") == 1
     assert "| fork_data_prs |" in text and "| ci_delay |" in text
+
+
+def test_batched_cohort_records_reproducible_samples(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    prs = [
+        {
+            **PR,
+            "number": i,
+            "files": CODE_FILE,
+            "headRefOid": str(i),
+            "mergedAt": f"2026-11-{2 if i < 5 else 9:02}T12:00:00Z",
+        }
+        for i in range(10)
+    ]
+    prs.extend([{"files": DATA_FILE, "mergedAt": "2026-11-02T11:00:00Z"} for _ in range(3)])
+
+    def search(_repo, qualifier, start, end):
+        if qualifier == "merged":
+            assert (start, end) == (date(2026, 9, 7), date(2026, 12, 6))
+            return prs
+        return []
+
+    def runs(_repo, query):
+        if not query.startswith("head_sha=") and "2026-11-02" not in query:
+            return []
+        return [
+            {
+                "id": i,
+                "node_id": str(i),
+                "head_sha": str(i),
+                "prs": [i],
+                "run_attempt": 1,
+                "display_title": "CI",
+                "created_at": "2026-11-02T10:00:00Z",
+            }
+            for i in range(10)
+            if not query.startswith("head_sha=") or query == f"head_sha={i}"
+        ]
+
+    def graphql(*args):
+        if "timelineItems" in args[3]:
+            return {"data": {"repository": {f"p{i}": {"timelineItems": {"nodes": []}} for i in range(10)}}}
+        ids = json.loads(args[3].split("ids:")[1].split(")")[0])
+        jobs = [
+            {"name": name, "databaseId": j, "conclusion": "SUCCESS", "completedAt": "2026-11-02T10:15:00Z"}
+            for j, name in enumerate(trigger.UNITS)
+        ]
+        return {
+            "data": {
+                "nodes": [
+                    {
+                        "databaseId": int(i),
+                        "runAttempt": 1,
+                        "checkSuite": {"commit": {"oid": i}, "checkRuns": {"nodes": jobs, "totalCount": len(jobs)}},
+                    }
+                    for i in ids
+                ]
+            }
+        }
+
+    monkeypatch.setattr(trigger, "list_prs", search)
+    monkeypatch.setattr(trigger, "ci_runs", runs)
+    monkeypatch.setattr(trigger, "gh_json", graphql)
+    monkeypatch.setattr(trigger, "gh_lines", lambda *_: pytest.fail("unexpected per-PR REST request"))
+    evidence = tmp_path / "evidence.json"
+    signal = trigger.collect("o/r", date(2026, 12, 28), tmp_path, evidence)[-1]
+    samples = json.loads(evidence.read_text(encoding="utf-8"))["samples"]
+    assert signal.detail["per_month"]["2026-11"]["ratio"] == 1
+    assert {sample["pr"] for sample in samples} == set(range(10))
+    assert all(sample["seconds"] == 900 and sample["jobs"]["core"]["attempt"] == 1 for sample in samples)
 
 
 def test_main_writes_summary_and_json(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
