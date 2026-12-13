@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import hashlib
 import json
 import os
@@ -280,22 +281,65 @@ def _synthetic_counts(bench: str, sf: float, root: Path, backend: str | None) ->
     raise ValueError(f"No independent row counts for {bench}")
 
 
-def _check_generated_rows(bench: str, sf: float, root: Path, manifest: dict[str, Any]) -> None:
-    from benchbox.utils.format_converters.base import _count_source_lines
+_TPCH_LINEITEM_ROWS = {0.01: 60_175, 0.1: 600_572, 1.0: 6_001_215, 10.0: 59_986_052}
+_DSDGEN_SF001_FACT_ROWS = {
+    "catalog_returns": 1_377,
+    "catalog_sales": 14_313,
+    "store_returns": 2_829,
+    "store_sales": 28_810,
+    "web_returns": 685,
+    "web_sales": 7_212,
+}
 
+
+def _record_counts(bench: str, sf: float, root: Path, manifest: dict[str, Any]) -> dict[str, int]:
+    from benchbox.core.runner.runner import get_table_schemas_from_benchmark
+    from benchbox.utils.format_converters.base import normalize_schema_columns
+
+    instance = _make_benchmark(bench, sf, root)
+    schemas = get_table_schemas_from_benchmark(instance)
+    counts = {}
+    for table in manifest["tables"]:
+        names = [column["name"] for column in normalize_schema_columns(schemas[table])]
+        counts[table] = sum(
+            _count_records(
+                root / entry["path"], bench, table, names, manifest | (entry.get("metadata") or {}), instance
+            )
+            for entry in get_table_files(manifest, table)
+        )
+    return counts
+
+
+def _count_records(path: Path, bench: str, table: str, names: list[str], metadata: dict, instance: Any) -> int:
+    delimiter, header = _LEGACY_FIXED_DIALECTS.get(bench, ("|", False))
+    delimiter = metadata.get("csv_delimiter", delimiter)
+    quote = metadata.get("csv_quote", '"' if path.suffix == ".csv" else None)
+    rows = 0
+    with path.open(encoding="utf-8", newline="") as file:
+        records = csv.reader(file, delimiter=delimiter, quotechar=quote, strict=True)
+        if metadata.get("csv_has_header", header) and next(records, None) != names:
+            raise ValueError(f"{bench}.{table}: invalid header")
+        for record in records:
+            if len(record) == len(names) + 1 and not record[-1] and path.suffix in {".dat", ".tbl"}:
+                record.pop()
+            if len(record) != len(names):
+                raise ValueError(f"{bench}.{table}: incomplete record {rows + 1}")
+            if bench == "vector_search":
+                vector = json.loads(record[1])
+                if not isinstance(vector, list) or len(vector) != instance.dimensions:
+                    raise ValueError(f"{bench}.{table}: incomplete vector {rows + 1}")
+            rows += 1
+    return rows
+
+
+def _check_generated_rows(bench: str, sf: float, root: Path, manifest: dict[str, Any]) -> None:
     if bench in {"tpch", "tpch_skew", "tpcds"}:
         _check_tpc_rows("tpch" if bench == "tpch_skew" else bench, sf, root, manifest)
         return
 
     reference = _synthetic_counts(bench, sf, root, manifest_backend_name(manifest.get("generator_backend")))
-    header = manifest.get("csv_has_header", _LEGACY_FIXED_DIALECTS.get(bench, ("|", False))[1])
-    for name in manifest["tables"]:
-        entries = get_table_files(manifest, name)
+    for name, rows in _record_counts(bench, sf, root, manifest).items():
         expected = reference[name]
-        rows = sum(
-            _count_source_lines(root / entry["path"]) - int((entry.get("metadata") or {}).get("csv_has_header", header))
-            for entry in entries
-        )
         if rows != expected or not rows:
             raise ValueError(f"{bench}.{name} SF {sf}: expected {expected} rows, found {rows}")
     if reference.keys() != manifest["tables"].keys():
@@ -304,38 +348,27 @@ def _check_generated_rows(bench: str, sf: float, root: Path, manifest: dict[str,
 
 def _check_tpc_rows(bench: str, sf: float, root: Path, manifest: dict[str, Any]) -> None:
     from benchbox.utils.data_validation import BenchmarkDataValidator
-    from benchbox.utils.format_converters.base import _count_source_lines
-    from benchbox.utils.tpcds_row_counts import TPCDS_LINEAR_TABLES, tpcds_spec_row_count
+    from benchbox.utils.tpcds_row_counts import tpcds_spec_row_count, tpcds_subscale_row_count
 
-    if bench == "tpcds" and "dbgen_version" in manifest["tables"]:
-        versions = get_table_files(manifest, "dbgen_version")
-        count = sum(_count_source_lines(root / entry["path"]) for entry in versions)
-        if count != 1:
-            raise ValueError(f"tpcds.dbgen_version SF {sf}: expected 1 row, found {count}")
+    counts = _record_counts(bench, sf, root, manifest)
+    if bench == "tpcds" and "dbgen_version" in counts and counts["dbgen_version"] != 1:
+        raise ValueError(f"tpcds.dbgen_version SF {sf}: expected 1 row, found {counts['dbgen_version']}")
 
     validator = BenchmarkDataValidator(bench, sf)
     for name, expectation in validator.table_expectations.items():
-        entries = get_table_files(manifest, name)
         if bench == "tpcds":
             expected = tpcds_spec_row_count(name, sf)
+            if sf == 0.01:
+                expected = _DSDGEN_SF001_FACT_ROWS.get(name, tpcds_subscale_row_count(name, sf))
         elif name == "lineitem":
-            expected = {0.01: 60_175, 0.1: 600_572, 1.0: 6_001_215, 10.0: 59_986_052}.get(sf)
+            expected = _TPCH_LINEITEM_ROWS.get(sf)
         elif sf < 1 and name not in {"region", "nation"} and sf == round(sf, 3):
             expected = validator.TPCH_TABLE_EXPECTATIONS[name].expected_rows * round(sf * 1000) // 1000
         else:
             expected = expectation.expected_rows
-        rows = sum(_count_source_lines(root / entry["path"]) for entry in entries)
+        rows = counts.get(name, 0)
         if expected is None:
-            if manifest.get("row_counts_source") == "measured" and rows != sum(e["row_count"] for e in entries):
-                raise ValueError(f"{bench}.{name} SF {sf}: measured row count disagrees with files")
-            estimate = expectation.expected_rows
-            if not estimate:
-                raise ValueError(f"{bench}.{name} SF {sf}: no independent row-count reference")
-            if not rows or abs(rows - estimate) > max(1, int(estimate * 0.05)):
-                raise ValueError(f"{bench}.{name} SF {sf}: expected approximately {estimate} rows, found {rows}")
-            if bench != "tpcds" or name in TPCDS_LINEAR_TABLES:
-                continue
-            expected = estimate
+            raise ValueError(f"{bench}.{name} SF {sf}: no independent row-count reference")
         if rows != expected:
             raise ValueError(f"{bench}.{name} SF {sf}: expected {expected} rows, found {rows}")
 
@@ -699,13 +732,10 @@ def _measurement_selection(parser: argparse.ArgumentParser, args: argparse.Names
     if "tpcds" in benches:
         from benchbox.utils.tpcds_row_counts import TPCDS_SPEC_SCALES
 
-        if any(sf >= 1 and sf not in TPCDS_SPEC_SCALES for sf in scales):
-            parser.error(f"TPC-DS measurements require independent reference counts: subscales or {TPCDS_SPEC_SCALES}")
-    if args.datagen_backend == "legacy" and {"tpch", "tpch_skew"}.intersection(benches):
-        if any(sf >= 1 and not sf.is_integer() for sf in scales):
-            parser.error("legacy TPC-H requires integral scale factors at or above 1")
-        if any(sf < 1 and (sf < 0.01 or int(sf * 1000) / 1000 != sf) for sf in scales):
-            parser.error("legacy TPC-H subscales must be at least 0.01 and representable in whole thousandths")
+        if any(sf not in (0.01, *TPCDS_SPEC_SCALES) for sf in scales):
+            parser.error(f"TPC-DS measurements require independent reference counts: 0.01 or {TPCDS_SPEC_SCALES}")
+    if {"tpch", "tpch_skew"}.intersection(benches) and any(sf not in _TPCH_LINEITEM_ROWS for sf in scales):
+        parser.error(f"TPC-H measurements require independent reference counts: {tuple(_TPCH_LINEITEM_ROWS)}")
     return scales, benches
 
 

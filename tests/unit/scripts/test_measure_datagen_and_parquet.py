@@ -105,8 +105,8 @@ def test_timeout_discards_partial_encoded_output(tmp_path: Path, monkeypatch: py
 
 def test_short_table_with_matching_manifest_size_is_rejected(tmp_path: Path) -> None:
     path = tmp_path / "customer.tbl"
-    path.write_bytes(b"1|\n")
-    manifest = {"tables": {"customer": [{"path": path.name, "size_bytes": 3, "row_count": 1}]}}
+    path.write_bytes(b"1|name|address|1|phone|0|market|comment|\n")
+    manifest = {"tables": {"customer": [{"path": path.name, "size_bytes": path.stat().st_size, "row_count": 1}]}}
     with pytest.raises(ValueError, match="customer.*expected 1500 rows, found 1"):
         measure._check_tpc_rows("tpch", 0.01, tmp_path, manifest)
 
@@ -152,25 +152,39 @@ def test_deterministic_dimensions_reject_wrong_counts_with_matching_manifest(tmp
     path = tmp_path / "table.dat"
     path.write_bytes(b"1|\n2|\n")
     entries = [{"path": path.name, "row_count": 2, "size_bytes": 6}]
-    with pytest.raises(ValueError, match="call_center.*expected 1 rows, found 2"):
+    with pytest.raises(ValueError, match="call_center.*incomplete record"):
         measure._check_generated_rows("tpcds", 0.01, tmp_path, {"tables": {"call_center": entries}})
+    path.write_bytes(b"1|a|b|c|d|e|f|g|\n" * 2)
     with pytest.raises(ValueError, match="customer.*expected 30000 rows, found 2"):
         measure._check_generated_rows("ssb", 1, tmp_path, {"tables": {"customer": entries}})
 
 
 def test_short_vector_output_cannot_certify_its_own_count(tmp_path: Path) -> None:
     path = tmp_path / "vectors.csv"
-    path.write_bytes(b"id|embedding\n1|[0.0]\n")
+    path.write_text("id|embedding|category|doc_id\n1|[" + ",".join(["0.0"] * 128) + "]|a|1\n", encoding="utf-8")
     entry = {"path": path.name, "row_count": 1, "size_bytes": path.stat().st_size}
     with pytest.raises(ValueError, match="vectors.*expected 10000 rows, found 1"):
         measure._check_generated_rows("vector_search", 0.01, tmp_path, {"tables": {"vectors": [entry]}})
 
 
-def test_version_file_must_contain_one_record(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("bench", "table", "payload"),
+    [("tpch", "nation", b"1|"), ("vector_search", "vectors", b"id|embedding|category|doc_id\n1|[0.1,")],
+)
+def test_final_record_truncated_mid_row(tmp_path: Path, bench: str, table: str, payload: bytes) -> None:
+    path = tmp_path / "table.tbl"
+    path.write_bytes(payload)
+    entry = {"path": path.name, "size_bytes": len(payload), "row_count": 1}
+    with pytest.raises(ValueError, match="incomplete record"):
+        measure._check_generated_rows(bench, 0.01, tmp_path, {"tables": {table: [entry]}})
+
+
+@pytest.mark.parametrize("record", [b"\n", b"4.0.0|"])
+def test_version_file_must_contain_one_record(tmp_path: Path, record: bytes) -> None:
     version = tmp_path / "dbgen_version.dat"
-    version.write_bytes(b"\n")
-    manifest = {"tables": {"dbgen_version": [{"path": version.name, "size_bytes": 1}]}}
-    with pytest.raises(ValueError, match="dbgen_version.*found 0"):
+    version.write_bytes(record)
+    manifest = {"tables": {"dbgen_version": [{"path": version.name, "size_bytes": len(record)}]}}
+    with pytest.raises(ValueError, match="dbgen_version.*incomplete record"):
         measure._check_tpc_rows("tpcds", 1, tmp_path, manifest)
 
 
@@ -190,7 +204,7 @@ def test_unmeasured_subscale_requires_more_than_manifest_sizes(tmp_path: Path) -
     manifest = {
         "tables": {"catalog_page": [{"path": path.name, "size_bytes": 3}], "call_center": [{"path": path.name}]}
     }
-    with pytest.raises(ValueError, match="catalog_page.*found 1"):
+    with pytest.raises(ValueError, match="catalog_page.*incomplete record"):
         measure._check_tpc_rows("tpcds", 0.01, tmp_path, manifest)
 
 
@@ -240,7 +254,7 @@ def test_generation_rejects_short_output_after_measuring_worker(
     result = cell["generate"]["runs"][0]
     assert result["status"] == "error"
     assert result["wall_s"] == 0.1
-    assert "found 1" in result["row_verification"]["stderr_tail"]
+    assert "incomplete record" in result["row_verification"]["stderr_tail"]
 
 
 def test_sidecars_do_not_count_as_generated_tables(tmp_path: Path) -> None:
