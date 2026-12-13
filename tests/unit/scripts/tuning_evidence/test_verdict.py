@@ -220,7 +220,8 @@ def test_logged_client_settings_must_match_the_expected_vendor_defaults() -> Non
     timed = report["arms"]["N"]["executions"][-1]
     timed["log"]["settings"].update(max_threads="2", max_memory_usage="1")
     problems = verdict.check_capture(report, expected=expect, unset=["max_threads"])
-    assert len(problems) == 2
+    assert any("max_threads" in p for p in problems)
+    assert any("max_memory_usage" in p for p in problems)
 
 
 @pytest.mark.parametrize("field,value", [("rows", 4), ("checksum", "wrong"), ("effective_settings", {ORDER: "10"})])
@@ -254,9 +255,10 @@ def power_rows(*queries: str) -> list[dict[str, Any]]:
 def write_power_bundle(
     path: Path, platform: str, benchmark: str, rows: list[dict[str, Any]], *, scale: float = 1.0
 ) -> None:
+    measured = sum(row["run_type"] == "measurement" for row in rows)
     path.parent.mkdir(parents=True, exist_ok=True)
     bundle = {
-        "summary": {"queries": {"failed": 0, "total": len(rows), "passed": len(rows)}},
+        "summary": {"queries": {"failed": 0, "total": measured, "passed": measured}},
         "benchmark": {"id": benchmark, "scale_factor": scale},
         "platform": {"name": platform},
         "queries": rows,
@@ -441,6 +443,22 @@ def test_reused_execution_id_cannot_substitute_for_calibration():
     assert any("reused" in p for p in verdict.match_capture(payload, report, "5"))
 
 
+@pytest.mark.parametrize("setting", ["join_algorithm", ORDER, "max_bytes_before_external_sort", "use_query_cache"])
+def test_timed_overrides_rejected_even_when_both_arms_match(setting):
+    report = capture_report()
+    for arm in report["arms"].values():
+        for entry in arm["executions"]:
+            entry["log"]["settings"][setting] = 1
+    assert any(setting in problem for problem in verdict.check_capture(report))
+
+
+def test_warmup_id_cannot_substitute_for_timed_sample():
+    payload = harness_payload(rounds=9)
+    first, second = payload["executions"][:2]
+    first["engine_query_id"], second["engine_query_id"] = second["engine_query_id"], first["engine_query_id"]
+    assert verdict.match_capture(payload, capture_report(), "5")
+
+
 def test_mismatched_run_context_cannot_support_a_comparison():
     payload = q5_payload("26.8.46.6")
     payload["config"]["seed"] = 1
@@ -513,6 +531,10 @@ def test_q5_comparison_requires_identical_data_and_rows(tmp_path: Path) -> None:
     assert verdict.main(args) != 0
     receipt = verdict.load_json(output / "comparison.json")
     assert receipt["verified"] is False and receipt["problems"] == problems
+    stale = output / "comparison.json"
+    stale.write_text('{"verified": true}', encoding="utf-8")
+    assert verdict.main(["compare", "--run", f"missing={tmp_path}", "--out", str(output)]) != 0
+    assert verdict.load_json(stale)["verified"] is False
 
     changed = q5_payload("26.8.46.6")
     for record in changed["executions"]:

@@ -198,6 +198,7 @@ def capture_arms(client: Any, payload: Mapping[str, Any], query: str) -> dict[st
             records.append(
                 {
                     "phase": execution["phase"],
+                    "round": execution.get("round"),
                     "accepted": execution.get("accepted"),
                     "ok": execution["ok"],
                     "rows": execution.get("rows"),
@@ -229,6 +230,7 @@ def sweep(
     candidates: Mapping[str, Mapping[str, str | int]],
     tag: str,
     state: Mapping[str, Mapping[str, Any]] | None = None,
+    baseline: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     results: dict[str, Any] = {}
     statement = rewrite_query_for_clickhouse(strip_settings(sql))
@@ -247,7 +249,7 @@ def sweep(
             results[name] = record
             continue
         try:
-            rows = _execute_in_capture_session(client, database, statement, settings, record)
+            rows = _execute_in_capture_session(client, database, statement, {**(baseline or {}), **settings}, record)
             record.update(ok=True, rows=len(rows), checksum=compute_result_digest(rows), error=None)
         except Exception as exc:
             record.update(ok=False, rows=None, error=f"{type(exc).__name__}: {exc}"[:2000])
@@ -309,6 +311,7 @@ def explain_join_order_plans(
     sql: str,
     limits: Sequence[int],
     state: Mapping[str, Mapping[str, Any]] | None = None,
+    baseline: Mapping[str, Any] | None = None,
 ) -> dict[int, dict[str, Any]]:
     plans: dict[int, dict[str, Any]] = {}
     for limit in limits:
@@ -324,7 +327,8 @@ def explain_join_order_plans(
                 "skipped": f"setting unavailable on this server: {missing}",
             }
             continue
-        plans[limit] = {**explain_plan(client, database, sql, settings, f"order{limit}"), "skipped": None}
+        replay = {**(baseline or {}), **settings}
+        plans[limit] = {**explain_plan(client, database, sql, replay, f"order{limit}"), "skipped": None}
     return plans
 
 
@@ -349,12 +353,12 @@ def build_report(
     names = {*TRACKED_SETTINGS, *(name for settings in candidates.values() for name in settings)}
     state = setting_state(client, sorted(names))
     results = (
-        sweep(client, reference_database, sample["query"], candidates, "q", state)
+        sweep(client, reference_database, sample["query"], candidates, "q", state, sample["settings"])
         if sample and reference_database
         else {}
     )
     plans = (
-        explain_join_order_plans(client, reference_database, sample["query"], (10, 0), state)
+        explain_join_order_plans(client, reference_database, sample["query"], (10, 0), state, sample["settings"])
         if sample and reference_database and explain_join_order
         else {}
     )

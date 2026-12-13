@@ -13,6 +13,7 @@ from typing import Any
 
 from benchbox.core.results.query_status import qualification_failed
 from benchbox.core.results.status import CLI_FAILURE_VALIDATION_STATUSES, normalize_validation_status
+from benchbox.core.tuning.interface import CLICKHOUSE_PERFORMANCE_SETTINGS
 from scripts.tuning_evidence.capture import CANDIDATES, CAPTURE_LIMITS, CAPTURE_SESSION, JOIN_ORDER_SETTING, coerce
 from scripts.tuning_evidence.harness import PHASE_TIMED, PHASE_WARMUP, _arm_blockers
 
@@ -117,6 +118,13 @@ def _finished(record: Mapping[str, Any]) -> bool:
     return record.get("type") == "QueryFinish" and "exception_code" in record and not record["exception_code"]
 
 
+def _baseline_problems(label: str, settings: Mapping[str, Any], overrides: Mapping[str, Any]) -> list[str]:
+    expected = {**CAPTURE_SESSION, **overrides}
+    present = {key: str(value) for key, value in expected.items() if key in settings}
+    unexpected = sorted(CLICKHOUSE_PERFORMANCE_SETTINGS.intersection(settings).difference(overrides))
+    return check_settings(label, settings, present, unexpected)
+
+
 def _check_readback(label: str, record: Mapping[str, Any], overrides: Mapping[str, Any]) -> list[str]:
     expected = {name: str(value) for name, value in {**CAPTURE_SESSION, **overrides}.items()}
     problems = check_settings(label, record.get("effective_settings"), expected, ())
@@ -124,8 +132,7 @@ def _check_readback(label: str, record: Mapping[str, Any], overrides: Mapping[st
         problems.append(f"{label}: server did not confirm query completion")
     logged = record.get("logged_settings")
     if logged is not None:
-        present = {name: value for name, value in expected.items() if name in logged}
-        problems += check_settings(label, logged, present, () if "max_threads" in overrides else ("max_threads",))
+        problems += _baseline_problems(label, logged, overrides)
     return problems
 
 
@@ -206,6 +213,8 @@ def check_capture(
             sql.add(log.get("query"))
             label = f"capture arm {arm} execution {entry.get('engine_query_id')}"
             problems += check_settings(label, log.get("settings"), expected or {}, unset)
+            if log.get("settings") is not None:
+                problems += _baseline_problems(label, log["settings"], expected or {})
             if not _finished(log) or not entry.get("ok"):
                 problems.append(f"{label}: execution did not finish successfully")
             if not entry.get("engine_query_id") or log.get("query_id") != entry["engine_query_id"]:
@@ -268,14 +277,17 @@ def result_rows(
     summary = data.get("summary")
     if not isinstance(summary, dict) or qualification_failed(data.get("validation")):
         return None
-    counts = summary.get("queries")
-    if not isinstance(counts, dict) or counts.get("failed") != 0 or counts.get("total") != counts.get("passed"):
-        return None
     status = normalize_validation_status(summary.get("validation"))
     if status in CLI_FAILURE_VALIDATION_STATUSES or status == "invalid":
         return None
     rows = data.get("queries")
-    return rows if isinstance(rows, list) and all(isinstance(row, dict) for row in rows) else None
+    if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+        return None
+    measured = sum(row.get("run_type") == "measurement" for row in rows)
+    counts = summary.get("queries")
+    if not isinstance(counts, dict) or counts.get("failed") != 0 or counts.get("skipped", 0) != 0:
+        return None
+    return rows if counts.get("total") == counts.get("passed") == measured else None
 
 
 def _retained_result(root: Path, filename: object) -> str | None:
@@ -454,6 +466,7 @@ def _check_q5_config(payload: dict, report: dict) -> list[str]:
         if not isinstance(session, dict) or state.get("available") != (JOIN_ORDER_SETTING in session):
             problems.append(f"arm {arm}: unverified join-order setting availability")
             continue
+        problems += _baseline_problems(f"arm {arm}", session, {JOIN_ORDER_SETTING: state.get("value")})
         if session.get(JOIN_ORDER_SETTING) != state.get("value"):
             problems.append(f"arm {arm}: join-order limit differs from server default")
     return problems
@@ -482,13 +495,13 @@ def match_capture(payload: dict, report: dict, query: str) -> list[str]:
     seen = set()
     for arm in sorted(arms):
         expected = {
-            e.get("engine_query_id"): (e["rows"], e.get("checksum"))
+            e.get("engine_query_id"): (e["phase"], e["round"], e["rows"], e.get("checksum"))
             for e in payload["executions"]
             if e["arm"] == arm and str(e["query"]) == query and e.get("accepted")
         }
         captured = report.get("arms", {}).get(arm, {}).get("executions", [])
         observed = {
-            (e.get("log") or {}).get("query_id"): (e.get("rows"), e.get("checksum"))
+            (e.get("log") or {}).get("query_id"): (e.get("phase"), e.get("round"), e.get("rows"), e.get("checksum"))
             for e in captured
             if e.get("accepted")
         }
@@ -534,6 +547,10 @@ def compare_runs(runs: Mapping[str, Path], query: str, arm: str) -> tuple[dict[s
         ]
         capture_arm = (report.get("arms") or {}).get(arm, {})
         load = arm_record.get("load_seconds")
+        settled = arm_record.get("load_plus_settle_seconds")
+        if not all(type(v) in (float, int) and 0 <= v < math.inf for v in (load, settled)) or settled < load:
+            problems.append(f"{label}: invalid load or settle duration")
+            load = settled = None
         manifest = directory / "data-manifest.txt"
         manifests[label] = manifest.read_text(encoding="utf-8") if manifest.is_file() else None
         summary[label] = {
@@ -541,7 +558,7 @@ def compare_runs(runs: Mapping[str, Path], query: str, arm: str) -> tuple[dict[s
             "join_order_setting_available": join_order.get("available"),
             "join_order_setting_value": join_order.get("value"),
             "load_seconds": load,
-            "load_plus_settle_seconds": arm_record.get("load_plus_settle_seconds"),
+            "load_plus_settle_seconds": settled,
             "query_seconds": {
                 "n": len(times),
                 "median": statistics.median(times) if times else None,
@@ -686,9 +703,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             return report_problems(problems)
         if args.command == "chdb":
             return report_problems(check_chdb(args.results, args.log, args.version_file, args.query))
-        runs = {label: Path(path) for label, path in (item.split("=", 1) for item in args.run)}
-        summary, problems = compare_runs(runs, args.query, args.arm)
         args.out.mkdir(parents=True, exist_ok=True)
+        try:
+            runs = {label: Path(path) for label, path in (item.split("=", 1) for item in args.run)}
+            summary, problems = compare_runs(runs, args.query, args.arm)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            summary, problems = {}, [f"Invalid comparison evidence: {exc}"]
         receipt = {"verified": not problems, "problems": problems, "runs": summary}
         (args.out / "comparison.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
         text = render_comparison(summary, args.query)

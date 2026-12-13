@@ -88,6 +88,22 @@ jobs:
         with:
           ref: ${{ inputs.ref || github.sha }}
 
+      - name: Check out the measurement tools for historical runs
+        if: ${{ inputs.ref != '' && contains(fromJSON('["clickhouse-defaults","clickhouse-chdb-defaults","clickhouse-uat-cells","clickhouse-q5-versions"]'), inputs.cell) }}
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.sha }}
+          path: .measurement-tools
+          sparse-checkout: scripts/tuning_evidence
+          persist-credentials: false
+
+      - name: Use the dispatched harness with the measured BenchBox source
+        if: ${{ inputs.ref != '' && contains(fromJSON('["clickhouse-defaults","clickhouse-chdb-defaults","clickhouse-uat-cells","clickhouse-q5-versions"]'), inputs.cell) }}
+        run: |
+          mv .measurement-tools "$RUNNER_TEMP/measurement-tools"
+          echo "PYTHONPATH=$RUNNER_TEMP/measurement-tools:$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+          echo "PYTHONSAFEPATH=1" >> "$GITHUB_ENV"
+
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
