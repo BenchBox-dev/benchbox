@@ -58887,9 +58887,9 @@
     },
     "seed-plan-companions-refused-by-intake-verifier-20261212": {
       "claim": {
-        "expires_at": "2026-12-14T03:40:35Z",
-        "generation": "2530e1b0f1ea4073bdd63427e18a57e9",
-        "renewals": 5,
+        "expires_at": "2026-12-14T05:39:51Z",
+        "generation": "0e3c0f7a03d449caad29c9b55c9db688",
+        "renewals": 6,
         "worker": "SeedPlanCompanions"
       },
       "needs": [],
