@@ -11,6 +11,7 @@ import json
 import math
 import os
 import platform
+import signal
 import statistics
 import subprocess
 import sys
@@ -438,6 +439,9 @@ def _measure(case: str, scale: float, root: Path, backend: str, group_rows: int)
                 source = scratch / f"{table}.parquet"
                 _vector_parquet(_source(data, entry.path), source, expected_schema, group_rows)
             else:
+                for files in manifest.tables[table].formats.values():
+                    for entry in files:
+                        _source(data, entry.path)
                 subset = scratch / MANIFEST_FILENAME
                 write_manifest(replace(manifest, tables={table: manifest.tables[table]}), subset)
                 converted = FormatConversionOrchestrator().convert_benchmark_tables(
@@ -468,6 +472,26 @@ def _measure(case: str, scale: float, root: Path, backend: str, group_rows: int)
         worker_peak_rss_mib=worker_peak / MIB,
     )
     _finish_sample(case, scale, root, benchmark, schemas, layout, manifest or _manifest(data), legacy_output, receipt)
+
+
+def _validate_companion(case: str, table: str, data: Path, manifest: ManifestV2, names: list[str], rows: int) -> None:
+    companion = _source(data, table + DELIMITED_EXTENSIONS[case])
+    formats = manifest.tables[table]
+    (entry,) = formats.formats["parquet"]
+    source = replace(
+        entry,
+        path=companion.name,
+        size_bytes=companion.stat().st_size,
+        row_count=rows,
+        metadata={
+            "csv_delimiter": "|" if case in {"clickbench", "vector_search"} else ",",
+            "csv_has_header": case in {"vector_search", "tsbs_devops"},
+        },
+    )
+    table_files = replace(formats, formats={companion.suffix[1:]: [source]})
+    subset = replace(manifest, tables={table: table_files})
+    if _generated_rows(data, subset, {table: names}, None)[table] != rows:
+        raise ValueError(f"wrong companion row count for {table}")
 
 
 def _requested_options(case: str, benchmark: Any) -> dict[str, Any]:
@@ -539,11 +563,7 @@ def _finish_sample(
             raise ValueError("wrong native organization layout")
         (entry,) = manifest.tables[table].formats["parquet"]
         output = data / entry.path
-        companion = _source(data, table + DELIMITED_EXTENSIONS[case])
-        with companion.open("rb") as file:
-            companion_rows = sum(1 for _ in file) - int(case in {"vector_search", "tsbs_devops"})
-        if companion_rows != counts[table]:
-            raise ValueError(f"wrong companion row count for {table}: {companion_rows}")
+        _validate_companion(case, table, data, manifest, columns[table], counts[table])
         requested = receipt["requested_options"]
         if extras.get("native_options", {}) != requested:
             raise ValueError("native manifest options differ from the requested workload")
@@ -1124,11 +1144,15 @@ def _run_pairs(
                 "scale": scale,
                 "sorted_table": CASES[case][1],
                 "sort": CASES[case][2],
-                "native_budget": budget,
+                "native_budget": budget if comparison["comparable"] else None,
                 "samples": samples,
                 **comparison,
             }
         )
+
+
+def _terminate(signum: int, frame: Any) -> None:
+    raise SystemExit(128 + signum)
 
 
 if __name__ == "__main__":
@@ -1136,4 +1160,6 @@ if __name__ == "__main__":
         _, _, case, scale, root, backend, group_rows = sys.argv
         _measure(case, float(scale), Path(root), backend, int(group_rows))
     else:
+        if (terminate_signal := getattr(signal, "SIGTERM", None)) is not None:
+            signal.signal(terminate_signal, _terminate)
         sys.exit(main())
