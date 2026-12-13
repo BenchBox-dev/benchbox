@@ -72,6 +72,15 @@ def test_rejects_invalid_parquet(tmp_path: Path, defect: str, reason: str) -> No
         harness._validate(tmp_path, path.name, 4 if defect == "rows" else 3, _SCHEMA, _SORT, 2, (0, 0))
 
 
+@pytest.mark.skipif(os.name != "posix", reason="requires symlinks")
+def test_failed_sample_diagnostics_ignore_dangling_and_aliased_outputs(tmp_path: Path) -> None:
+    valid = tmp_path / "table.parquet"
+    valid.write_bytes(b"PAR1")
+    (tmp_path / "missing.parquet").symlink_to(tmp_path / "deleted")
+    (tmp_path / "alias.parquet").symlink_to(valid)
+    assert harness._observed_bytes(tmp_path) == 4
+
+
 def test_rejects_empty_group_after_full_group(tmp_path: Path) -> None:
     path = tmp_path / "table.parquet"
     table = pa.table({"key": [1, 2]}).replace_schema_metadata(_WRITER_STAMP)

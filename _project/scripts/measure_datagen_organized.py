@@ -11,14 +11,16 @@ import json
 import math
 import os
 import platform
+import shutil
 import signal
+import stat
 import statistics
 import subprocess
 import sys
 import tempfile
 import tomllib
 from collections.abc import Iterable, Iterator, Mapping
-from contextlib import AbstractContextManager, nullcontext
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import replace
 from datetime import timedelta
 from functools import partial
@@ -461,7 +463,8 @@ def _measure(case: str, scale: float, root: Path, backend: str, group_rows: int)
             output = SortedParquetWriter(layout, schema_registry=schemas).write_sorted_from_parquet(
                 table, source, root / "organized"
             )
-            legacy_output = (source, output)
+            shutil.rmtree(scratch)
+            legacy_output = output
         wall = elapsed_seconds(start)
         worker_peak = _worker_peak_rss()
     finally:
@@ -480,7 +483,7 @@ def _validate_companion(case: str, table: str, data: Path, manifest: ManifestV2,
     (entry,) = formats.formats["parquet"]
     source = replace(
         entry,
-        path=companion.name,
+        path=companion.relative_to(data).as_posix(),
         size_bytes=companion.stat().st_size,
         row_count=rows,
         metadata={
@@ -512,7 +515,7 @@ def _finish_sample(
     schemas: dict[str, Any],
     layout: DataOrganizationConfig,
     manifest: ManifestV2,
-    legacy_output: tuple[Path, Path] | None,
+    legacy_output: Path | None,
     receipt: dict[str, Any],
 ) -> None:
     import benchbox_datagen
@@ -544,8 +547,7 @@ def _finish_sample(
     if legacy_output is not None:
         if extras.get("data_organization"):
             raise ValueError("legacy manifest already contains organized output")
-        source, output = legacy_output
-        source.unlink()
+        output = legacy_output
         fingerprint = _payload_fingerprint(_legacy_batches(case, table, data, manifest, expected_schema))
     else:
         physical = extras["data_organization"]
@@ -697,6 +699,42 @@ def _observe(process: subprocess.Popen, workdir: Path, timeout: float, root: psu
         return peak, None
 
 
+def _observed_bytes(root: Path) -> int:
+    total = 0
+    for path in root.rglob("*.parquet"):
+        try:
+            info = path.lstat()
+        except OSError:
+            continue
+        if stat.S_ISREG(info.st_mode):
+            total += info.st_size
+    return total
+
+
+@contextmanager
+def _managed_worker(command: list[str], **kwargs: Any) -> Iterator[subprocess.Popen]:
+    pending = []
+    previous = {}
+    process = None
+    try:
+        try:
+            for name in ("SIGINT", "SIGTERM", "SIGHUP"):
+                sig = getattr(signal, name, None)
+                if sig is not None and signal.getsignal(sig) != signal.SIG_IGN:
+                    previous[sig] = signal.signal(sig, lambda signum, frame: pending.append(signum))
+            process = subprocess.Popen(command, **kwargs)
+        finally:
+            for sig, handler in previous.items():
+                signal.signal(sig, handler)
+        if pending:
+            _terminate(pending[0], None)
+        yield process
+    finally:
+        if process is not None and process.returncode is None:
+            kill_process_group(process)
+            process.wait()
+
+
 def _sample(
     case: str, scale: float, workdir: Path, backend: str, timeout: float, group_rows: int, repetition: int
 ) -> dict[str, Any]:
@@ -707,7 +745,7 @@ def _sample(
         start = mono_time()
         with (
             log_path.open("w") as log,
-            subprocess.Popen(
+            _managed_worker(
                 [
                     sys.executable,
                     "-m",
@@ -733,12 +771,7 @@ def _sample(
                 },
             ) as process,
         ):
-            try:
-                peak, failure = _observe(process, root, timeout, psutil.Process(process.pid))
-            except BaseException:
-                kill_process_group(process)
-                process.wait()
-                raise
+            peak, failure = _observe(process, root, timeout, psutil.Process(process.pid))
         sample.update(
             subprocess_wall_s=elapsed_seconds(start),
             sampled_tree_peak_rss_mib=peak / MIB if peak else None,
@@ -767,7 +800,7 @@ def _sample(
                 )
             except (OSError, ValueError) as exc:
                 sample["failed"] = str(exc)
-        sample["observed_parquet_bytes"] = sum(path.stat().st_size for path in root.rglob("*.parquet"))
+        sample["observed_parquet_bytes"] = _observed_bytes(root)
     return sample
 
 
@@ -1101,7 +1134,9 @@ def main() -> int:
         wheel,
         expected_linux_cpus=STANDARD_LINUX_VCPUS if sys.platform == "linux" else None,
     )
-    qualified_cells = sum(result["native_budget"] is not None for result in report["results"])
+    qualified_cells = sum(
+        result["comparable"] and result.get("native_meets_budget") is not None for result in report["results"]
+    )
     report["settings"]["qualification"] = (
         "budget_candidate" if qualified_cells == len(budgets) else "mixed" if qualified_cells else "diagnostic"
     )
@@ -1144,7 +1179,7 @@ def _run_pairs(
                 "scale": scale,
                 "sorted_table": CASES[case][1],
                 "sort": CASES[case][2],
-                "native_budget": budget if comparison["comparable"] else None,
+                "native_budget": budget if comparison.get("native_meets_budget") is not None else None,
                 "samples": samples,
                 **comparison,
             }
@@ -1160,6 +1195,7 @@ if __name__ == "__main__":
         _, _, case, scale, root, backend, group_rows = sys.argv
         _measure(case, float(scale), Path(root), backend, int(group_rows))
     else:
-        if (terminate_signal := getattr(signal, "SIGTERM", None)) is not None:
-            signal.signal(terminate_signal, _terminate)
+        for name in ("SIGTERM", "SIGHUP"):
+            if (sig := getattr(signal, name, None)) is not None and signal.getsignal(sig) != signal.SIG_IGN:
+                signal.signal(sig, _terminate)
         sys.exit(main())
