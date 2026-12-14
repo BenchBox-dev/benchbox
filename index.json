@@ -36516,15 +36516,10 @@
       "title": "Implement DataFrame Maintenance Operations for TPC-H/TPC-DS"
     },
     "dataframe-memory-guard-overstates-small-runs-20261124": {
-      "claim": {
-        "expires_at": "2026-12-15T19:00:38Z",
-        "generation": "8003e73f62e1417291fe5d797292f19e",
-        "renewals": 0,
-        "worker": "mcp:antigravity-client:joe@joe-mac-mini.local:e37be7b0900a846d0a467ec6"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "open",
       "title": "Size the DataFrame memory guard to the run: count real generator processes and treat the Polars allowance consistently"
     },
     "dataframe-memory-management-and-scale-factor-limits": {
