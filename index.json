@@ -48454,9 +48454,9 @@
     },
     "native-datagen-multipart-output-20261212": {
       "claim": {
-        "expires_at": "2026-12-15T23:34:14Z",
-        "generation": "12687c49fa0f4f65a5fbb25d4700c4a9",
-        "renewals": 0,
+        "expires_at": "2026-12-15T23:40:33Z",
+        "generation": "d94a771e0a3a4db2bd24c27aa061dcab",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4e456652c853d42a4aaa8b1b"
       },
       "needs": [],
