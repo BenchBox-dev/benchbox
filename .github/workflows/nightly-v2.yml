@@ -539,10 +539,10 @@ jobs:
       pull-requests: read
       statuses: read
     steps:
-      - name: Check out develop
+      - name: Check out the run revision
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
-          ref: develop
+          ref: ${{ github.sha }}
           fetch-depth: 1
           persist-credentials: false
 
@@ -1183,7 +1183,7 @@ jobs:
           retention-days: 14
 
   report:
-    name: Report T3 results
+    name: "Report T3 results | incidents drift=${{ needs.drift-gate.outputs.run }}"
     needs:
       - mirror-cedardb
       - matrix
@@ -1216,144 +1216,17 @@ jobs:
       contents: read
       issues: write
     env:
-      GH_TOKEN: ${{ github.token }}
       NEEDS_JSON: ${{ toJSON(needs) }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       DOC_URL: ${{ github.server_url }}/${{ github.repository }}/blob/develop/docs/internal/nightly-t3.md
     steps:
-      - name: Open, update, or close one issue per domain
-        shell: bash
-        run: |
-          set -euo pipefail
-          reopen_days=14
-          marker_prefix='<!-- t3-signature:'
-          result_of() {
-            printf '%s' "$NEEDS_JSON" | jq -r --arg j "$1" '.[$j].result // "skipped"'
-          }
-          if raw_jobs="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/jobs?per_page=100" --jq '.jobs' 2>/dev/null)"; then
-            run_jobs_json="$(printf '%s\n' "$raw_jobs" | jq -s 'add // []')"
-          else
-            run_jobs_json='[]'
-          fi
-          domain_had_execution_timeout() {
-            local domain_label="$1"
-            printf '%s' "$run_jobs_json" | jq -e --arg prefix "${domain_label} |" \
-              'any(.[]; .conclusion == "cancelled" and ((.name | startswith($prefix)) or .name == ($prefix | sub(" \\|$"; ""))) and ((.steps // []) | length) > 0)' >/dev/null 2>&1
-          }
-          for job in matrix extension throughput throughput-cedardb fullspec-chdb fullspec-cedardb drift quarantine liveness windows tpcds-obt sql-execution-gate-obt security cross-engine integration-smoke integration parity sqlglot-generator mirror-questdb mirror-postgres17; do
-            domain="$job"
-            label="t3:${domain}"
-            result="$(result_of "$job")"
-            failure_detail="Domain job result: ${result}."
-            case "$job" in
-              throughput) legs="throughput throughput-signal" ;;
-              drift) legs="drift-gate drift" ;;
-              throughput-cedardb) legs="mirror-cedardb throughput-cedardb" ;;
-              fullspec-cedardb) legs="mirror-cedardb fullspec-cedardb" ;;
-              *) legs="$job" ;;
-            esac
-            failed_jobs=""
-            cancelled_jobs=""
-            for leg in $legs; do
-              case "$(result_of "$leg")" in
-                failure) failed_jobs="${failed_jobs}${leg}"$'\n' ;;
-                cancelled) cancelled_jobs="${cancelled_jobs}${leg}"$'\n' ;;
-              esac
-            done
-            signature="$(printf '%s' "$failed_jobs" | sed '/^$/d' | LC_ALL=C sort | paste -sd, -)"
-            if [ "$job" = throughput-cedardb ] && [ "$(result_of mirror-cedardb)" = failure ]; then
-              failure_detail="CedarDB image mirror infrastructure failed; throughput cell result: ${result}."
-            fi
-            if [ "$job" = fullspec-cedardb ] && [ "$(result_of mirror-cedardb)" = failure ]; then
-              failure_detail="CedarDB image mirror infrastructure failed; full-specification cell result: ${result}."
-            fi
-            if [ "$job" = throughput ] && [ "$(result_of throughput-signal)" = failure ]; then
-              failure_detail="The nightly/throughput-uat commit status was not published; throughput job result: ${result}."
-            fi
-            if [ "$job" = drift ] && [ "$(result_of drift-gate)" = failure ]; then
-              failure_detail="Drift selection (drift-gate) failed, so drift checks did not run; drift job result: ${result}."
-            fi
-            if [ -n "$signature" ]; then
-              result=failure
-              failure_detail="${failure_detail} Failed jobs: ${signature}."
-            elif [ -n "$cancelled_jobs" ]; then
-              if domain_had_execution_timeout "$label"; then
-                result=failure
-                signature="timeout:${job}"
-                failure_detail="Domain job timed out (cancelled after starting execution). Failed jobs: ${signature}."
-              else
-                result=cancelled
-              fi
-            fi
-            echo "${label}: ${result}"
-            if [ "$job" = drift ] && [ "$result" = skipped ]; then
-              echo "Drift not selected: drift-gate ran and chose run=$(printf '%s' "$NEEDS_JSON" | jq -r '.["drift-gate"].outputs.run // "unknown"')."
-            fi
-
-            existing="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --label "$label" \
-              --limit 1 --json number --jq '.[0].number // empty')"
-
-            case "$result" in
-              failure)
-                marker="${marker_prefix} ${signature} -->"
-                comment="Nightly T3 run ${GITHUB_RUN_ID} failed for \`${label}\` on $(date -u +%F): ${RUN_URL}. ${failure_detail}
-          ${marker}"
-                if [ -n "$existing" ]; then
-                  recorded="$(gh issue view "$existing" --repo "$GITHUB_REPOSITORY" --json body,comments \
-                    --jq '[.body, (.comments[].body)] | map(select(contains("<!-- t3-signature:"))) | last // ""' \
-                    | sed -n 's/.*<!-- t3-signature: \(.*\) -->.*/\1/p' | tail -n 1)"
-                  if [ "$recorded" = "$signature" ]; then
-                    echo "No new comment on issue #${existing}: failure signature unchanged (${signature})."
-                  else
-                    gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "$comment"
-                    echo "Updated issue #${existing}"
-                  fi
-                else
-                  cutoff="$(( $(date -u +%s) - reopen_days * 86400 ))"
-                  recent="$(gh issue list --repo "$GITHUB_REPOSITORY" --state closed --label "$label" \
-                    --limit 100 --json number,closedAt \
-                    | jq -r --argjson cutoff "$cutoff" \
-                      '[.[] | select((.closedAt | fromdateiso8601) >= $cutoff)] | sort_by(.closedAt) | last | .number // empty')"
-                  if [ -n "$recent" ]; then
-                    gh issue reopen "$recent" --repo "$GITHUB_REPOSITORY"
-                    gh issue comment "$recent" --repo "$GITHUB_REPOSITORY" --body "$comment"
-                    echo "Reopened issue #${recent}"
-                  else
-                    gh label create "$label" --repo "$GITHUB_REPOSITORY" \
-                      --description "Nightly T3 ${domain} domain is red" --color B60205 >/dev/null 2>&1 || true
-                    body="The nightly T3 \`${domain}\` domain failed.
-
-          - Run: ${RUN_URL}
-          - Commit: ${GITHUB_SHA}
-          - Failure: ${failure_detail}
-          - Artifacts: attached to the run (names start with \`t3-${domain}\` where the domain uploads any)
-
-          The owner fixes or reverts within one working day. See ${DOC_URL} for the response policy. This issue stays open while the domain is red and closes when a nightly run passes.
-          ${marker}"
-                    gh issue create --repo "$GITHUB_REPOSITORY" --label "$label" \
-                      --title "Nightly T3 ${domain} failing" --body "$body"
-                  fi
-                fi
-                ;;
-              success)
-                if [ -n "$existing" ]; then
-                  gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" \
-                    --body "Nightly T3 run ${GITHUB_RUN_ID} passed for \`${label}\`: ${RUN_URL}"
-                  gh issue close "$existing" --repo "$GITHUB_REPOSITORY" --reason completed
-                  echo "Closed issue #${existing}"
-                fi
-                ;;
-              cancelled)
-                if [ -n "$existing" ]; then
-                  gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" \
-                    --body "Nightly T3 run ${GITHUB_RUN_ID} has no verdict (cancelled or timed out) for \`${label}\`: ${RUN_URL}"
-                  echo "Commented on issue #${existing}: no verdict"
-                else
-                  echo "No issue change for ${label} (cancelled, no open issue)."
-                fi
-                ;;
-              *)
-                echo "No issue change for ${label} (${result})."
-                ;;
-            esac
-          done
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/scheduled_incident_report.py
+          sparse-checkout-cone-mode: false
+      - name: Report scheduled incidents
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: python3 scripts/scheduled_incident_report.py nightly-v2
