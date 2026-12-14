@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import glob
 import importlib
 import logging
 import re
@@ -341,21 +340,6 @@ def _build_vortex_scan(connection: Any, vortex_paths: list[Path], ext_loaded: bo
     return scan_expr
 
 
-def _duckdb_file_scan_argument(paths: list[Path]) -> str:
-    from benchbox.platforms.base.data_loading import DataLoadingError, escape_sql_string_literal
-
-    literals = []
-    for path in paths:
-        filename = path.absolute().as_posix()
-        pattern = glob.escape(filename)
-        if pattern != filename and "\\" in filename:
-            raise DataLoadingError(
-                f"DuckDB cannot scan a literal path containing both backslashes and glob characters: {path}"
-            )
-        literals.append(f"'{escape_sql_string_literal(pattern)}'")
-    return literals[0] if len(literals) == 1 else "[" + ", ".join(literals) + "]"
-
-
 def _build_duckdb_external_scan_expression(
     connection: Any,
     source_paths: list[Path],
@@ -368,7 +352,7 @@ def _build_duckdb_external_scan_expression(
     table_name: str | None = None,
     benchmark: Any | None = None,
 ) -> tuple[str, bool, bool, bool, str, list[Path]]:
-    from benchbox.platforms.base.data_loading import escape_sql_string_literal
+    from benchbox.platforms.base.data_loading import duckdb_file_scan_arguments, escape_sql_string_literal
 
     fmt, paths = _select_external_scan_paths(source_paths, table_name)
     if fmt in ("delta", "iceberg"):
@@ -384,7 +368,8 @@ def _build_duckdb_external_scan_expression(
         scan_expr = _build_vortex_scan(connection, paths, vortex_extension_loaded)
         vortex_extension_loaded = True
     elif fmt == "parquet":
-        scan_expr = f"read_parquet({_duckdb_file_scan_argument(paths)})"
+        path_arg, _ = duckdb_file_scan_arguments(paths)
+        scan_expr = f"read_parquet({path_arg})"
     else:
         scan_expr = _build_csv_scan_expression(
             paths, column_names, data_source=data_source, table_name=table_name, benchmark=benchmark
@@ -405,6 +390,7 @@ def _build_csv_scan_expression(
         DUCKDB_NO_NULL_CONVERSION_SENTINEL,
         NO_BENCHMARK,
         DataSource,
+        duckdb_file_scan_arguments,
         escape_sql_string_literal,
         resolve_csv_dialect,
     )
@@ -432,7 +418,7 @@ def _build_csv_scan_expression(
         benchmark if benchmark is not None else NO_BENCHMARK,
     )
     delimiter = dialect.delimiter
-    path_expr = _duckdb_file_scan_argument(text_paths)
+    path_expr, _ = duckdb_file_scan_arguments(text_paths)
 
     csv_params = [
         f"delim='{escape_sql_string_literal(delimiter)}'",

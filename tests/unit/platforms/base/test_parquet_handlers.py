@@ -190,6 +190,31 @@ class TestDuckDBParquetHandler:
                 *((part, part + 10, f"customer{part}") for part in range(len(paths))),
             ]
 
+    @pytest.mark.parametrize("bulk", [False, True], ids=["single", "bulk"])
+    @pytest.mark.parametrize("decoy_has_extra_column", [False, True], ids=["same-schema", "different-schema"])
+    def test_load_reads_literal_paths(self, handler, tmp_path, bulk, decoy_has_extra_column):
+        literal = tmp_path / "part[1].parquet"
+        decoy = tmp_path / "part1.parquet"
+        pq.write_table(pa.table({"id": [10]}), literal)
+        decoy_columns = {"id": [99]}
+        if decoy_has_extra_column:
+            decoy_columns["extra"] = [1]
+        pq.write_table(pa.table(decoy_columns), decoy)
+
+        with duckdb.connect() as connection:
+            connection.execute("CREATE TABLE customer (id INTEGER)")
+            if bulk:
+                ordinary = tmp_path / "part2.parquet"
+                pq.write_table(pa.table({"id": [20]}), ordinary)
+                count = handler.load_table_bulk("customer", [ordinary, literal], connection, Mock(), Mock())
+                expected = [(10,), (20,)]
+            else:
+                count = handler.load_table("customer", literal, connection, Mock(), Mock())
+                expected = [(10,)]
+
+            assert count == len(expected)
+            assert connection.execute("SELECT id FROM customer ORDER BY id").fetchall() == expected
+
     @pytest.mark.parametrize(
         ("parts", "mismatch"),
         [(1, "missing"), (1, "extra"), (2, "missing"), (2, "extra"), (2, "extra_in_later_shard")],
@@ -253,7 +278,7 @@ class TestDuckDBParquetHandler:
         adapter.capture_sql.assert_called_once()
         call_args = adapter.capture_sql.call_args
         assert "INSERT INTO customer" in call_args[0][0]
-        assert f"read_parquet('{parquet_file}')" in call_args[0][0]
+        assert f"read_parquet('{parquet_file.absolute().as_posix()}')" in call_args[0][0]
         assert call_args[0][1] == "load_data"
         assert call_args[0][2] == "customer"
 

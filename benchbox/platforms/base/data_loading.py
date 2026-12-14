@@ -4,6 +4,7 @@ import bz2
 import contextlib
 import csv
 import functools
+import glob
 import gzip
 import hashlib
 import inspect
@@ -95,6 +96,20 @@ def validate_sql_identifier(name: str, context: str = "identifier") -> str:
 
 def escape_sql_string_literal(value: str) -> str:
     return value.replace("'", "''")
+
+
+def duckdb_file_scan_arguments(paths: Sequence[Path]) -> tuple[str, list[str]]:
+    literals = []
+    for path in paths:
+        filename = path.absolute().as_posix()
+        pattern = glob.escape(filename)
+        if pattern != filename and "\\" in filename:
+            raise DataLoadingError(
+                f"DuckDB cannot scan a literal path containing both backslashes and glob characters: {path}"
+            )
+        literals.append(f"'{escape_sql_string_literal(pattern)}'")
+    argument = literals[0] if len(literals) == 1 else "[" + ", ".join(literals) + "]"
+    return argument, literals
 
 
 @dataclass
@@ -1111,9 +1126,8 @@ class DuckDBParquetHandler(FileFormatHandler):
 
     def _load_parquet(self, table_name: str, file_paths: list[Path], connection: Any) -> int:
         validated_table = validate_sql_identifier(table_name, "table name")
-        path_literals = [f"'{escape_sql_string_literal(str(path))}'" for path in file_paths]
-        single_file = len(path_literals) == 1
-        scan_argument = path_literals[0] if single_file else "[" + ", ".join(path_literals) + "]"
+        scan_argument, path_literals = duckdb_file_scan_arguments(file_paths)
+        single_file = len(file_paths) == 1
         projection = f"SELECT * FROM read_parquet({scan_argument})"
         insert_sql = f"INSERT INTO {validated_table} BY NAME {projection}"
 
