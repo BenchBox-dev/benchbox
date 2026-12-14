@@ -88,12 +88,13 @@ class ClickHouseTuningMixin:
 
     def configure_for_benchmark(self, connection: Any, benchmark_type: str) -> None:
 
+        join_settings = {"join_use_nulls": 1, "join_default_strictness": "ALL"}
         settings = {
             "max_memory_usage": self._parse_memory_setting(self.max_memory_usage),
             "max_execution_time": self.max_execution_time,
             "use_uncompressed_cache": 0,
             "allow_experimental_correlated_subqueries": 1,
-            "join_use_nulls": 1,
+            **join_settings,
         }
 
         if self.max_threads is not None:
@@ -130,13 +131,13 @@ class ClickHouseTuningMixin:
         critical_failures = []
         harness = harness_connection(connection)
         for setting, value in settings.items():
-            required = setting == "join_use_nulls" or (
+            required = setting in join_settings or (
                 setting in {"max_memory_usage", "max_execution_time", "max_threads"}
                 and self.platform_config.get(setting) is not None
             )
             success = self._apply_setting_with_validation(harness, setting, value, required=required)
-            if not success and setting == "join_use_nulls":
-                raise ConfigurationError("ClickHouse requires join_use_nulls = 1 for outer join correctness")
+            if not success and setting in join_settings:
+                raise ConfigurationError(f"ClickHouse requires {setting} = {value!r} for join correctness")
             if not success and required:
                 raise ConfigurationError(f"ClickHouse rejected requested platform option '{setting}'")
             if not success and setting in [

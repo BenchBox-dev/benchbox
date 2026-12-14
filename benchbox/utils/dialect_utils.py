@@ -720,6 +720,16 @@ def _rewrite_tree(name: str, expression, resolved: str, **args):
     import inspect
 
     function = _fork_rewrite(name)
+    if name == "add_query_settings" and resolved == "clickhouse" and expression.args.get("settings"):
+        from benchbox._vendor.sqlglot import exp
+
+        if isinstance(expression, exp.SetOperation):
+            if args.pop("copy", True):
+                expression = expression.copy()
+            select = exp.Select(settings=expression.args["settings"])
+            merged = function(select, copy=False, **args)
+            expression.set("settings", merged.args["settings"])
+            return expression
     if "dialect" in inspect.signature(function).parameters:
         args.setdefault("dialect", resolved)
     return function(expression, **args)

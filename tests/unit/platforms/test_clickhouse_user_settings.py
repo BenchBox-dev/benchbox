@@ -80,6 +80,7 @@ def test_session_settings_are_executed_and_recorded_as_tuning(deployment_mode):
     assert "SET join_algorithm = 'grace_hash'" in statements
     assert "SET max_threads = 2" in statements
     assert statements.index("SET max_threads = 2") > statements.index("SET join_use_nulls = 1")
+    assert "SET join_default_strictness = 'ALL'" in statements
     assert "SET optimize_read_in_order = 0" in statements
     recorded = {entry.statement: entry for entry in adapter._applied_tuning_ledger.statements}
     for statement in ("SET join_algorithm = 'grace_hash'", "SET max_threads = 2", "SET optimize_read_in_order = 0"):
@@ -307,21 +308,40 @@ def test_untargeted_unsupported_shape_still_runs():
     assert not adapter._applied_tuning_ledger.statements
 
 
+@pytest.mark.parametrize("operation", ["UNION ALL", "INTERSECT DISTINCT", "EXCEPT DISTINCT"])
+@pytest.mark.parametrize("tuned", [False, True])
+def test_set_queries_merge_existing_settings_before_execution(operation, tuned):
+    adapter = _adapter("server", _config(clickhouse_query_settings=_Q7_SETTINGS), tuning_enabled=tuned)
+    raw = Mock()
+    raw.execute.return_value = [(1,)]
+    sql = f"SELECT 1 {operation} SELECT 2 SETTINGS max_threads = 4, query_plan_optimize_join_order_limit = 10"
+
+    result = _run_result(adapter, raw, sql)
+
+    assert result["status"] == "SUCCESS"
+    executed = raw.execute.call_args_list[0].args[0]
+    assert executed.count("SETTINGS") == 1
+    assert "max_threads = 4" in executed and "joined_subquery_requires_alias = 0" in executed
+    assert executed.count("query_plan_optimize_join_order_limit") == 1
+    assert f"query_plan_optimize_join_order_limit = {0 if tuned else 10}" in executed
+
+
 @pytest.mark.parametrize("mode", ["server", "local"])
-def test_null_join_rejection_stops_setup(mode):
+@pytest.mark.parametrize("setting", ["join_use_nulls", "join_default_strictness"])
+def test_required_join_setting_rejection_stops_setup(mode, setting):
     adapter = _adapter(mode, None)
     raw = Mock()
 
     def execute(sql):
-        if sql.startswith("SET join_use_nulls"):
+        if sql.startswith(f"SET {setting}"):
             raise RuntimeError("readonly")
         return []
 
     raw.execute.side_effect = execute
-    with pytest.raises(ConfigurationError, match="join_use_nulls"):
+    with pytest.raises(ConfigurationError, match=setting):
         adapter.configure_for_benchmark(adapter._session_recording_connection(raw), "tpch")
     ledger = adapter._applied_tuning_ledger
-    assert [(s.statement, s.status) for s in ledger.statements if s.error] == [("SET join_use_nulls", "failed")]
+    assert [(s.statement, s.status) for s in ledger.statements if s.error] == [(f"SET {setting}", "failed")]
     assert ledger.snapshot() == (0, 1, 0)
     assert ledger.overall_status(tuning_enabled=True, has_config=True) == "failed"
 
