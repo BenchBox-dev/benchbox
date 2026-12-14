@@ -53,9 +53,12 @@ def _off_list_scale(benchmark_id: str) -> float:
 
 
 def _timed_queries(benchmark: str) -> list[dict]:
-    from benchbox.validation.bundle import CANONICAL_LOGICAL_QUERY_IDS
+    from benchbox.validation.bundle import _TPCDS_OBT_STATEMENT_IDS, CANONICAL_LOGICAL_QUERY_IDS
 
-    canonical = sorted(CANONICAL_LOGICAL_QUERY_IDS.get(benchmark, frozenset({"Q1", "Q2"})))
+    if benchmark == "tpcds_obt":
+        canonical = sorted(_TPCDS_OBT_STATEMENT_IDS)
+    else:
+        canonical = sorted(CANONICAL_LOGICAL_QUERY_IDS.get(benchmark, frozenset({"Q1", "Q2"})))
     return [
         {"id": query_id, "ms": 10.0 + index, "iter": 1, "run_type": "measurement", "status": "SUCCESS"}
         for index, query_id in enumerate(canonical)
