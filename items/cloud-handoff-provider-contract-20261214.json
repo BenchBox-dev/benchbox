@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Existing Claude and explicit Claude dry runs agree. Unknown providers fail before side effects. Keep protected/dirty/detached/batch refusals, exact remote SHA checks, reviewed-PR updates and rebase safeguards.",
+    "Contract tests preserve pending/success/failure/error, timeout 3, failure 1, report cleanup, head/branch/attribution verification, safe findings and model/effort handling. No passing result from exit code alone.",
+    "No cloud dependency on local tracker or unrelated provider installation. Existing CLI callers and Claude tests pass."
+  ],
+  "description": "Extend scripts/cloud_handoff.py, its prompt and make cloud-handoff. Preserve Claude behavior, ordinary clone and trust handling. No new service or second publication path. Keep default Claude until live acceptance. Guardrails: BenchBox core only; follow docs/agent/cloud-builder.md and repository worktree, lock, identity, review and merge rules. No batch dispatch, bypasses, raw output, credential values, private endpoints, new spend, undocumented APIs or silent retries. Local closer owns tracker and merge. Block on missing authority or unverifiable evidence; record sanitized outcomes, exact heads, checks and merge for code.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "at": "2026-12-14T23:36:19Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "9bd223d6581dd793841d362e74386b9b",
+      "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
+    }
+  ]
+}

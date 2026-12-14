@@ -32725,6 +32725,13 @@
       "status": "done",
       "title": "Cloud-handoff prompt does not name TITLE/PR_BODY_FILE, so the written PR body is silently ignored"
     },
+    "cloud-handoff-provider-contract-20261214": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Separate cloud launch from shared branch, evidence and wait handling"
+    },
     "cloud-integration-test-gaps": {
       "claim": null,
       "needs": [],
