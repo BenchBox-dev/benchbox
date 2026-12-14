@@ -34,6 +34,15 @@
       "session": "3fa0b9fcacb84ac58ac7e2da5fc07c67",
       "source": "Owner decision, 2026-12-13, publication=batch (session resume instructions)",
       "text": "publication=batch: stage and validate the whole conversion, then publish it with rollback. Keep the previous files until the manifest is saved. Temporary space for the new outputs and a verified source snapshot is accepted. Do not require a fresh output directory."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4e456652c853d42a4aaa8b1b",
+      "id": 4,
+      "kind": "decision",
+      "recorded_at": "2026-12-14T23:49:09Z",
+      "session": "dffc10ebf7f64d98a713cd0bd9ab2b64",
+      "source": "Owner selected resume=local on 2026-12-14",
+      "text": "Continue local preparation, verification and hosted review. Pause cloud handoff and the TPC-DS study."
     }
   ],
   "description": "BenchBox calls benchbox-datagen write_tables without parts, so every table is one file (TPC-H SF10 lineitem 7.7 GB) and the recorded parallel setting is unused. The legacy generators wrote 10 parallel parts. Owner decision 2026-12-12: pass the parallel setting as parts for delimited output.",
@@ -130,6 +139,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "7c78aa8b2e014c339a38e87fc70dba72",
+      "session_id": "dffc10ebf7f64d98a713cd0bd9ab2b64"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4e456652c853d42a4aaa8b1b",
+      "at": "2026-12-14T23:49:10Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "e74cedb78f8843728821644f3851fbe4",
       "session_id": "dffc10ebf7f64d98a713cd0bd9ab2b64"
     }
   ]
