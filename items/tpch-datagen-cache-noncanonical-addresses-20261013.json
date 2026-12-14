@@ -47,6 +47,15 @@
       "op": "update",
       "op_id": "8b02d4f6a9135c7e0f2b3d4e5f607182",
       "session_id": "e548b190ffd74d4ead4a37024c8f8f0e"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:b1a1eeba2fa696cc37e4fcdf",
+      "at": "2026-12-14T18:49:49Z",
+      "client": "antigravity-client",
+      "generation": "a89e78baa25842fdb5782dbfff512bc3",
+      "op": "finish",
+      "op_id": "ad24f6b8c1357e902b4d5f60718293a4",
+      "session_id": "e548b190ffd74d4ead4a37024c8f8f0e"
     }
   ]
 }
