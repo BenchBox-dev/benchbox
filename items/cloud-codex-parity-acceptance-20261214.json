@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Observe first-minute checks, named branch and exact head, full bootstrap, independent gateway review, preflight receipt and make pr-open draft; wait validates same PR/branch/SHA. Local closer uses required hosted review, arm and merge with current head. Record both PRs and merge SHAs.",
+    "Hand back a genuine CI or review finding to Codex after disabling auto-merge; update same PR, rerun affected checks and head-bound review, resolve only fixed findings. Record both heads and outcome.",
+    "Demonstrate interrupted session recovery or safe refusal without duplicate publication, two isolated handoffs, stale report and wrong-head rejection, gateway failure and safe diagnostics. Use deterministic tests for unsafe failure injection, clearly separate from live proof."
+  ],
+  "description": "Run a real low-risk committed docs/test handoff separate from the builder PR. Validate offline failure cases plus live evidence, using ordinary PR controls. No fabricated findings. A genuine Codex revision can come from either pilot; absent one, leave open. Guardrails: BenchBox core only; follow docs/agent/cloud-builder.md and repository worktree, lock, identity, review and merge rules. No batch dispatch, bypasses, raw output, credential values, private endpoints, new spend, undocumented APIs or silent retries. Local closer owns tracker and merge. Block on missing authority or unverifiable evidence; record sanitized outcomes, exact heads, checks and merge for code.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "at": "2026-12-14T23:37:12Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "4f745b1ba5ea4d6fdddabbc39b7d4768",
+      "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
+    }
+  ]
+}

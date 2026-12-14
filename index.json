@@ -32553,6 +32553,21 @@
       "status": "open",
       "title": "Prove Codex CLI environment selection, exact checkout and scoped publication access"
     },
+    "cloud-codex-parity-acceptance-20261214": {
+      "claim": null,
+      "needs": [
+        "cloud-handoff-codex-dispatch-20261214",
+        "cloud-handoff-usage-routing-20261214",
+        "codex-cloud-builder-push-access-20261208",
+        "preflight-receipt-passes-when-killed-20261125",
+        "cloud-gateway-status-reports-stale-marker-20261208",
+        "cloud-verify-raw-logs-unredacted-20261208",
+        "oracle-gateway-cloud-builder-smoke-20261031"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Prove exact Codex handoff, update, recovery and real review revision"
+    },
     "cloud-config-error-messages-give-broken-instructions": {
       "claim": null,
       "needs": [],
