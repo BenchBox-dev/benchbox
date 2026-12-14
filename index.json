@@ -66759,9 +66759,9 @@
     },
     "tpcds-rejected-query-phase-duration-20261213": {
       "claim": {
-        "expires_at": "2026-12-15T23:38:41Z",
-        "generation": "ed7dbcf1ab94440bbb295481086b9300",
-        "renewals": 0,
+        "expires_at": "2026-12-15T23:38:52Z",
+        "generation": "054caa6f5f7a43e78c5afa34a877e57f",
+        "renewals": 1,
         "worker": "chreview-20261212"
       },
       "needs": [],
