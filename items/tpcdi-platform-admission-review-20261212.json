@@ -50,6 +50,15 @@
       "session": "c80b0542c84343bc9364bdae7392a791",
       "source": "Owner: “so continue” after discussion of local qualification.",
       "text": "Continue independent local candidate SF3 qualification, comparisons and SF3/SF5 controls while hosted review is unavailable. No cloud handoff or release bypass."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "id": 5,
+      "kind": "decision",
+      "recorded_at": "2026-12-14T23:19:59Z",
+      "session": "c80b0542c84343bc9364bdae7392a791",
+      "source": "2026-12-14 takeover choice dialog, fork=yes",
+      "text": "Owner answered “yes” to “After hosted approval, may I merge BenchBox-dev/benchbox-sqlglot #241 and publish its narrow patch release for BenchBox adoption?” No BenchBox release."
     }
   ],
   "description": "Review of 33e8a64072 found five High and five Medium blockers. Remediate on the existing PR. No PostgreSQL, DataFrame, site publication, release, silent settings or audit semantic changes. Stop on unexplained differences or new owner decisions. Use the host lock, shared data and repository review gates. Do not arm before all findings are fixed and fresh review succeeds.",
@@ -167,6 +176,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "aae905b87f0847b2a3557054c8fd1181",
+      "session_id": "c80b0542c84343bc9364bdae7392a791"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "at": "2026-12-14T23:19:59Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "50350a65cedb4397b5d0a4644b7cba94",
       "session_id": "c80b0542c84343bc9364bdae7392a791"
     }
   ]
