@@ -35,6 +35,15 @@
       "session": "b8bd67b68c4a4b838f3d9330e38cfc13",
       "source": "Owner choice dialog, BenchBox Codex parity, 2026-12-14",
       "text": "Proceed with independent hardening and offline provider work; require live proof before enabling Codex."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "id": 4,
+      "kind": "decision",
+      "recorded_at": "2026-12-14T23:38:08Z",
+      "session": "b8bd67b68c4a4b838f3d9330e38cfc13",
+      "source": "Owner choice dialog, BenchBox Codex parity, 2026-12-14",
+      "text": "Auto by default after acceptance. Choose the greater minimum remaining quota percentage across windows, reserve 20%, Claude wins ties. Explicit pins never switch."
     }
   ],
   "deferrals": [
@@ -323,6 +332,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "d34c4012562d169b9da1646833e44513",
+      "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "at": "2026-12-14T23:38:08Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "566c94c36d9dcdf016dfa50e4ef6af7c",
       "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
     }
   ]
