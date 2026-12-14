@@ -443,9 +443,22 @@ def test_native_parquet_checks_explicit_count_when_enabled(monkeypatch, tmp_path
         with pytest.raises(RuntimeError, match="expected 0, found (5|25) in Parquet"):
             orchestrator.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas={}, options=options)
         assert "parquet" not in json.loads(manifest_path.read_text(encoding="utf-8"))["formats"]
+        assert not list(tmp_path.glob("*.parquet"))
     else:
         results = orchestrator.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas={}, options=options)
         assert {table: result.row_count for table, result in results.items()} == TPCH_ROWS
+
+
+def test_native_parquet_rejects_unowned_output_without_partial_publication(monkeypatch, tmp_path):
+    manifest_path = _native_tpch_dir(monkeypatch, tmp_path)
+    original = manifest_path.read_bytes()
+    target = tmp_path / "region.parquet"
+    target.write_bytes(b"unrelated")
+    with pytest.raises(ValueError, match="unowned"):
+        FormatConversionOrchestrator().convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas={})
+    assert target.read_bytes() == b"unrelated"
+    assert not (tmp_path / "nation.parquet").exists()
+    assert manifest_path.read_bytes() == original
 
 
 def test_native_parquet_honours_output_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

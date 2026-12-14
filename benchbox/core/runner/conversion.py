@@ -5,7 +5,6 @@ import hashlib
 import logging
 import os
 import re
-import shutil
 import stat
 import tempfile
 from collections.abc import Mapping
@@ -59,6 +58,8 @@ _SNAPSHOT_CHUNK_BYTES = 1024 * 1024
 
 
 def _parquet_destination(table: str, first_source: Path, options: ConversionOptions) -> Path:
+    if not table or table in {".", ".."} or Path(table).name != table:
+        raise ValueError(f"Invalid Parquet table name: {table!r}")
     return (options.output_dir or first_source.parent) / (table if options.partition_cols else f"{table}.parquet")
 
 
@@ -166,7 +167,10 @@ def _check_destination_ownership(
     ]
     if not owned:
         raise ValueError(f"Cannot replace unowned Parquet destination: {destination}")
-    return True, owned[0].metadata.get("parquet_sha256")
+    checksums = owned[0].metadata.get("parquet_sha256")
+    if partitioned and owned[0].conversion_options.get("physical_options") and checksums is None:
+        raise ValueError(f"Cannot replace unverified partitioned Parquet destination: {destination}")
+    return True, checksums
 
 
 def _validate_conversion_sources(
@@ -303,11 +307,7 @@ class FormatConversionOrchestrator:
             and not layout
         ):
             native_options = options or ConversionOptions()
-            native_results = self._convert_native_parquet(manifest, output_dir, native_options)
-            self._retain_native_selection(manifest, native_results)
-            self._update_manifest_with_results(manifest, native_results, target_key, output_dir, native_options)
-            write_manifest(manifest, manifest_path)
-            return native_results
+            return self._publish_native_parquet(manifest, manifest_path, output_dir, native_options)
 
         base_options = options or ConversionOptions()
         use_parquet_batch = target_key == "parquet" and isinstance(converter, ParquetConverter)
@@ -437,10 +437,8 @@ class FormatConversionOrchestrator:
         base_options: ConversionOptions,
     ) -> dict[str, ConversionResult]:
         results: dict[str, ConversionResult] = {}
-        published: list[tuple[Path, Path | None]] = []
         with contextlib.ExitStack() as stack:
             stage_dirs: dict[Path, Path] = {}
-            backup_roots: dict[Path, Path] = {}
             for plan in plans:
                 assert plan.destination is not None
                 parent = plan.destination.parent
@@ -448,9 +446,6 @@ class FormatConversionOrchestrator:
                     parent.mkdir(parents=True, exist_ok=True)
                     stage_dirs[parent] = Path(
                         stack.enter_context(tempfile.TemporaryDirectory(prefix=".benchbox-parquet-stage-", dir=parent))
-                    )
-                    backup_roots[parent] = Path(
-                        stack.enter_context(tempfile.TemporaryDirectory(prefix=".benchbox-parquet-backup-", dir=parent))
                     )
             snapshot_parent = next(iter(stage_dirs))
             snapshot_root = Path(
@@ -470,40 +465,50 @@ class FormatConversionOrchestrator:
                     stage_dir=stage_dirs[plan.destination.parent],
                     source_files_override=snapshots[plan.table_name],
                 )
-            try:
-                for idx, plan in enumerate(plans):
-                    assert plan.destination is not None
-                    result = results[plan.table_name]
-                    staged_path = Path(result.metadata.pop("_staged_path"))
-                    backup = publish_staged_output(
-                        staged_path,
+            for plan in plans:
+                assert plan.destination is not None
+                staged = Path(results[plan.table_name].metadata.pop("_staged_path"))
+                stack.enter_context(
+                    publish_staged_output(
+                        staged,
                         plan.destination,
                         partitioned=bool(plan.table_options.partition_cols),
                         allow_replace=plan.destination_exists,
                         checksums=plan.replacement_checksums,
-                        backup_root=backup_roots[plan.destination.parent],
-                        backup_name=f"{idx}_{plan.table_name}",
                     )
-                    published.append((plan.destination, backup))
-                self._update_manifest_with_results(manifest, results, "parquet", output_dir, base_options)
-                write_manifest(manifest, manifest_path)
-            except BaseException:
-                rollback_errors: list[str] = []
-                for destination, backup in reversed(published):
-                    try:
-                        if destination.is_symlink() or destination.is_file():
-                            destination.unlink(missing_ok=True)
-                        elif destination.is_dir():
-                            shutil.rmtree(destination)
-                        if backup is not None and backup.exists():
-                            backup.rename(destination)
-                    except OSError as exc:
-                        rollback_errors.append(f"{destination}: {exc}")
-                if rollback_errors:
-                    raise ConversionError(
-                        f"Failed to roll back published Parquet outputs ({'; '.join(rollback_errors)})"
-                    ) from None
-                raise
+                )
+            self._update_manifest_with_results(manifest, results, "parquet", output_dir, base_options)
+            write_manifest(manifest, manifest_path)
+        return results
+
+    def _publish_native_parquet(
+        self, manifest: ManifestV2, manifest_path: Path, output_dir: Path, options: ConversionOptions
+    ) -> dict[str, ConversionResult]:
+        root = options.output_dir or output_dir
+        root.mkdir(parents=True, exist_ok=True)
+        with contextlib.ExitStack() as stack:
+            stage = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix=".benchbox-native-", dir=root)))
+            results = self._convert_native_parquet(manifest, output_dir, replace(options, output_dir=stage))
+            self._retain_native_selection(manifest, results)
+            destinations = {name: root / result.output_files[0].name for name, result in results.items()}
+            _validate_destinations(manifest, output_dir, destinations, [])
+            for name, result in results.items():
+                destination = destinations[name]
+                owned, checksums = _check_destination_ownership(
+                    destination, output_dir, _table_format_entries(manifest, name, "parquet"), partitioned=False
+                )
+                stack.enter_context(
+                    publish_staged_output(
+                        result.output_files[0],
+                        destination,
+                        partitioned=False,
+                        allow_replace=owned,
+                        checksums=checksums,
+                    )
+                )
+                result.output_files = [destination]
+            self._update_manifest_with_results(manifest, results, "parquet", output_dir, options)
+            write_manifest(manifest, manifest_path)
         return results
 
     @staticmethod

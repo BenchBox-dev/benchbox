@@ -769,6 +769,55 @@ def test_snapshot_isolates_conversion_from_source_mutation_after_preflight(monke
     assert updated.tables["last"].formats["tbl"][0].metadata["sha256"] == original_digest
 
 
+def test_failed_restore_keeps_recoverable_backup(monkeypatch, tmp_path):
+    import benchbox.utils.format_converters.parquet_converter as writer
+
+    manifest_path, schemas = _two_table_conversion(tmp_path)
+    converter = FormatConversionOrchestrator()
+    converter.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas)
+    original = (tmp_path / "first.parquet").read_bytes()
+    before = manifest_path.read_bytes()
+    rename = writer._rename_path
+
+    def fail_restore(source, target):
+        if target == tmp_path / "first.parquet":
+            raise PermissionError("restore refused")
+        rename(source, target)
+
+    def fail_manifest(*args):
+        raise OSError("manifest not saved")
+
+    monkeypatch.setattr(writer, "_rename_path", fail_restore)
+    monkeypatch.setattr(conv_module, "write_manifest", fail_manifest)
+    with pytest.raises(ConversionError, match="previous dataset remains at") as error:
+        converter.convert_benchmark_tables(
+            manifest_path, tmp_path, "parquet", schemas, ConversionOptions(compression="gzip")
+        )
+    recovery = Path(str(error.value).split("remains at ")[1])
+    assert recovery.read_bytes() == original
+    assert manifest_path.read_bytes() == before
+
+
+def test_concurrent_output_creation_does_not_clobber_foreign_data(monkeypatch, tmp_path):
+    import benchbox.utils.format_converters.parquet_converter as writer
+
+    manifest_path, schemas = _two_table_conversion(tmp_path)
+    before = manifest_path.read_bytes()
+    install = writer._install_staged
+
+    def concurrent_install(source, target):
+        if target == tmp_path / "last.parquet":
+            target.write_bytes(b"other writer")
+        install(source, target)
+
+    monkeypatch.setattr(writer, "_install_staged", concurrent_install)
+    with pytest.raises(FileExistsError):
+        FormatConversionOrchestrator().convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas)
+    assert (tmp_path / "last.parquet").read_bytes() == b"other writer"
+    assert not (tmp_path / "first.parquet").exists()
+    assert manifest_path.read_bytes() == before
+
+
 def test_parquet_batch_rolls_back_all_outputs_when_manifest_write_fails(monkeypatch, tmp_path):
     manifest_path, schemas = _two_table_conversion(tmp_path)
     orchestrator = FormatConversionOrchestrator()
@@ -919,6 +968,15 @@ def test_rejects_same_size_foreign_file_replacing_partition_receipt_on_reuse(tmp
     orchestrator = FormatConversionOrchestrator()
     options = ConversionOptions(partition_cols=["id"])
     orchestrator.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas, options)
+
+    original = manifest_path.read_bytes()
+    missing_map = load_manifest(manifest_path)
+    del missing_map.tables["first"].formats["tbl"]
+    del missing_map.tables["first"].formats["parquet"][0].metadata["parquet_sha256"]
+    write_manifest(missing_map, manifest_path)
+    with pytest.raises(RuntimeError, match="checksum mismatch"):
+        orchestrator.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas)
+    manifest_path.write_bytes(original)
 
     receipt = tmp_path / "first" / "_benchbox_parquet_checksums.json"
     receipt_size = receipt.stat().st_size

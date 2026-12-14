@@ -45,7 +45,7 @@ def _verify_partition_ownership(
 
     receipt = dataset / _PARTITION_RECEIPT
     has_receipt = receipt.is_file() and not receipt.is_symlink()
-    if require_receipt and not has_receipt:
+    if require_receipt and (not has_receipt or checksums is None):
         raise ConversionError(error)
     if has_receipt:
         if receipt.stat().st_nlink > 1:
@@ -84,61 +84,70 @@ def _rename_path(source: Path, target: Path) -> None:
     source.rename(target)
 
 
-def _publish_partitioned(staged: Path, destination: Path, checksums: Mapping[str, str] | None) -> None:
-    if not destination.exists() and not destination.is_symlink():
+def _install_staged(staged: Path, destination: Path) -> None:
+    if staged.is_dir():
         _rename_path(staged, destination)
-        return
-
-    backup_root = Path(tempfile.mkdtemp(prefix=f".{destination.name}.backup-", dir=destination.parent))
-    backup = backup_root / "previous"
-    try:
-        _rename_path(destination, backup)
-    except OSError:
-        backup_root.rmdir()
-        raise
-    try:
-        _verify_partition_ownership(backup, destination, checksums)
-        _rename_path(staged, destination)
-    except BaseException:
-        try:
-            if destination.exists() or destination.is_symlink():
-                raise FileExistsError(destination)
-            _rename_path(backup, destination)
-        except OSError as exc:
-            raise ConversionError(f"Could not restore {destination}; previous dataset remains at {backup}") from exc
-        backup_root.rmdir()
-        raise
-    shutil.rmtree(backup_root, ignore_errors=True)
+    else:
+        destination.hardlink_to(staged)
 
 
+@contextlib.contextmanager
 def publish_staged_output(
     staged: Path,
     destination: Path,
     *,
     partitioned: bool,
-    allow_replace: bool = True,
+    allow_replace: bool,
     checksums: Mapping[str, str] | None,
-    backup_root: Path,
-    backup_name: str,
-) -> Path | None:
-    if not destination.exists() and not destination.is_symlink():
-        _rename_path(staged, destination)
-        return None
-    if not allow_replace:
-        raise ConversionError(f"Cannot replace unowned Parquet destination: {destination}")
-    backup = backup_root / backup_name
-    _rename_path(destination, backup)
-    try:
-        if partitioned:
-            _verify_partition_ownership(backup, destination, checksums)
-        elif not backup.is_file() or backup.is_symlink() or backup.stat().st_nlink > 1:
+) -> Iterator[None]:
+    original = staged.stat()
+    backup = None
+    if destination.exists() or destination.is_symlink():
+        if not allow_replace:
             raise ConversionError(f"Cannot replace unowned Parquet destination: {destination}")
-        _rename_path(staged, destination)
+        root = Path(tempfile.mkdtemp(prefix=f".{destination.name}.backup-", dir=destination.parent))
+        backup = root / "previous"
+        try:
+            _rename_path(destination, backup)
+        except BaseException:
+            root.rmdir()
+            raise
+    installed = False
+    try:
+        if backup is not None:
+            if partitioned:
+                _verify_partition_ownership(backup, destination, checksums)
+            elif not backup.is_file() or backup.is_symlink() or backup.stat().st_nlink > 1:
+                raise ConversionError(f"Cannot replace unowned Parquet destination: {destination}")
+        _install_staged(staged, destination)
+        installed = True
+        yield
     except BaseException:
-        if not destination.exists() and not destination.is_symlink() and backup.exists():
-            _rename_path(backup, destination)
+        try:
+            if installed:
+                current = destination.lstat()
+                if (original.st_dev, original.st_ino) != (current.st_dev, current.st_ino):
+                    raise FileExistsError(destination)
+                if partitioned:
+                    _rename_path(destination, staged)
+                else:
+                    destination.unlink()
+            if backup is not None:
+                if destination.exists() or destination.is_symlink():
+                    raise FileExistsError(destination)
+                _rename_path(backup, destination)
+                backup.parent.rmdir()
+        except OSError as exc:
+            recovery = f"; previous dataset remains at {backup}" if backup is not None else ""
+            raise ConversionError(f"Could not restore {destination}{recovery}") from exc
         raise
-    return backup
+    if backup is not None:
+        shutil.rmtree(backup.parent, ignore_errors=True)
+
+
+def _publish_partitioned(staged: Path, destination: Path, checksums: Mapping[str, str] | None) -> None:
+    with publish_staged_output(staged, destination, partitioned=True, allow_replace=True, checksums=checksums):
+        pass
 
 
 def _combine_group(batches: list[pa.RecordBatch], schema: pa.Schema) -> pa.Table:
