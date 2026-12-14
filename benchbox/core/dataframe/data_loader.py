@@ -893,7 +893,7 @@ class DataFrameDataLoader:
         inventory: _SourceInventory,
         dialects: dict[str, list[tuple[str, CsvDialect | None]]],
     ) -> dict[str, tuple[list[str] | None, dict[str, str] | None]]:
-        from benchbox.platforms.dataframe.shared_loading import csv_column_names
+        from benchbox.utils.file_format import csv_column_names
 
         names = self._get_schema_info(benchmark)
         types = self._get_pyarrow_types(benchmark)

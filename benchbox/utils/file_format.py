@@ -5,9 +5,11 @@
 from __future__ import annotations
 
 import csv
+import io
 import logging
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Union
+from typing import Any, BinaryIO, Union, cast
 
 logger = logging.getLogger(__name__)
 
@@ -222,3 +224,32 @@ def validate_tbl_compression_consistency(target_dir: Path, file_extension: str) 
         names = ", ".join(f.name for f in empties[:5])
         more = "..." if len(empties) > 5 else ""
         raise RuntimeError(f"File format consistency violation: Found empty compressed files: {names}{more}")
+
+
+def csv_column_names(names: list[str] | None, file_dialects: Mapping[Path, Any] | None) -> list[str] | None:
+    if not file_dialects or all(dialect.has_header for dialect in file_dialects.values()):
+        return names
+
+    from benchbox.utils.compression import CompressionManager
+
+    manager = None
+    for path, dialect in file_dialects.items():
+        if not dialect.has_header:
+            continue
+        if manager is None:
+            manager = CompressionManager()
+        compressor = manager.get_compressor(manager.detect_compression(path) or "none")
+        with (
+            compressor.open_for_read(path, mode="rb") as stream,
+            io.TextIOWrapper(cast(BinaryIO, stream), encoding=dialect.encoding, newline="") as text,
+        ):
+            quote = '"' if dialect.quote is None else dialect.quote or None
+            reader = csv.reader(text, delimiter=dialect.delimiter, quotechar=quote)
+            header = next((row for row in reader if row), None)
+        if header is None:
+            continue
+        if names is None:
+            names = header
+        elif header != names:
+            raise ValueError(f"{path}: Inconsistent CSV header in mixed-header shards: expected {names}, got {header}")
+    return names

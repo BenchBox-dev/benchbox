@@ -1,11 +1,9 @@
 from __future__ import annotations
 
-import csv
-import io
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, BinaryIO, Iterable, Iterator, Protocol, cast, runtime_checkable
+from typing import TYPE_CHECKING, Any, Iterable, Iterator, Protocol, runtime_checkable
 
 from benchbox.core.dataframe.csv_dialect import (
     dialect_preserves_empty_strings as dialect_preserves_empty_strings,
@@ -16,6 +14,7 @@ from benchbox.core.dataframe.schema_utils import (
     get_benchmark_schema_columns,
     iter_schema_columns,
 )
+from benchbox.utils.file_format import csv_column_names as csv_column_names
 
 if TYPE_CHECKING:
     from benchbox.platforms.base.data_loading import CsvDialect
@@ -98,35 +97,6 @@ def resolve_dataframe_csv_dialect(
         return dialect.null_marker, dialect.has_header
 
     return ("" if format_type == "tbl" else None), default_has_header
-
-
-def csv_column_names(names: list[str] | None, file_dialects: dict[Path, CsvDialect] | None) -> list[str] | None:
-    if not file_dialects or all(dialect.has_header for dialect in file_dialects.values()):
-        return names
-
-    from benchbox.utils.compression import CompressionManager
-
-    manager = None
-    for path, dialect in file_dialects.items():
-        if not dialect.has_header:
-            continue
-        if manager is None:
-            manager = CompressionManager()
-        compressor = manager.get_compressor(manager.detect_compression(path) or "none")
-        with (
-            compressor.open_for_read(path, mode="rb") as stream,
-            io.TextIOWrapper(cast(BinaryIO, stream), encoding=dialect.encoding, newline="") as text,
-        ):
-            quote = '"' if dialect.quote is None else dialect.quote or None
-            reader = csv.reader(text, delimiter=dialect.delimiter, quotechar=quote)
-            header = next((row for row in reader if row), None)
-        if header is None:
-            continue
-        if names is None:
-            names = header
-        elif header != names:
-            raise ValueError(f"{path}: Inconsistent CSV header in mixed-header shards: expected {names}, got {header}")
-    return names
 
 
 def csv_file_options(
