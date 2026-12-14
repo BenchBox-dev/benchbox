@@ -4,6 +4,7 @@
     "If the field is engine time, preserve explicit zero for rejected requests in both paths; retain fallback when the adapter supplies no duration. If wall time is intentional, document the distinction with evidence. Do not infer rejection from error strings or zero alone.",
     "Verify both phase rows, summary inclusion, error identity and fallback with focused tests and a non-ClickHouse control. Preserve successful intervals and scoring. Require compatibility review before a public schema change and normal merge checks for any fix."
   ],
+  "context": "The exported queries[].ms field records the request/receipt duration, not the phase window or the server-only platform_timing field. TPC-DS and TPC-H power and throughput overwrote returned failures. Commit 2fee382f53 preserves explicit failure durations including zero; missing/null and exceptions use the stopwatch. 203 focused tests passed, including export, error identity, fallback, timeouts, successful-only summary timing, phase window and scoring. Publication in progress.",
   "description": "TPC-DS power_test.py:331-360 and throughput_test.py:326-336 substitute wall time for failed platform results. ClickHouse workload rejection before submission returns zero engine seconds. Decide whether the durable field means phase elapsed or engine time before changing either runner. This is shared runner policy, not a ClickHouse setting or successful timing change.",
   "sessions": [
     {
@@ -30,6 +31,14 @@
       "generation": "054caa6f5f7a43e78c5afa34a877e57f",
       "op": "take",
       "op_id": "aabfd5ff8b121211f990d3fd2566463d",
+      "session_id": "886955ddb2814e3b8736a9d2e38813e8"
+    },
+    {
+      "actor": "chreview-20261212",
+      "at": "2026-12-14T23:51:48Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "1708ad596155b1d90f8b8c870db68404",
       "session_id": "886955ddb2814e3b8736a9d2e38813e8"
     }
   ]
