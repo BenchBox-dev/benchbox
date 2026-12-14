@@ -6,7 +6,13 @@
     "Run the original DuckDB vector_search SQL preview at 0.1, zstd:3, force all in a fresh directory. Verify saved Q1–Q6, schema, no execution warning, and options/phase behavior. Exercise negative cases, registry and caller tests, lint, typing, comment policy and review.",
     "Add changelog and flag for 0.5.2 final inclusion. Record passing gates and merged develop PR; do not publish a release or backport."
   ],
-  "context": "Gates: record both owner choices before claiming. Strict failures supersede prior best-effort offline platform previews. Never connect to live services, generate data or execute workload SQL. Honor explicit phases, lazy imports, dependency and support gates, and sanitized diagnostics. Keep optional tuning and estimates best effort. Use a linked worktree and lock-taking verification; no bypass, tag change, backport or package publish. Land one reviewed PR to develop before closing.",
+  "acceptance_met": [
+    "Registry iteration at default scales exercises real dry-run construction for every supported ID, not a mock or fixed list. Honor compression, dimensions, selected backend, seeds, family plugins and output isolation.",
+    "Benchmark/dependency, requested platform configuration/adapter, translation/extraction and missing or failed required schema errors stop before success or files. Assert nonzero CLI and structured MCP error, including SQL and DataFrame paths. Preserve valid no-platform data-only and empty load-only previews and optional tuning warnings.",
+    "Examples use only core results and never repopulate intentionally empty selections or hide fatal failures; no duplicate classes or query fallback. Update affected tests and docs.",
+    "Run the original DuckDB vector_search SQL preview at 0.1, zstd:3, force all in a fresh directory. Verify saved Q1–Q6, schema, no execution warning, and options/phase behavior. Exercise negative cases, registry and caller tests, lint, typing, comment policy and review."
+  ],
+  "context": "Gates: record both owner choices before claiming. Strict failures supersede prior best-effort offline platform previews. Never connect to live services, generate data or execute workload SQL. Honor explicit phases, lazy imports, dependency and support gates, and sanitized diagnostics. Keep optional tuning and estimates best effort. Use a linked worktree and lock-taking verification; no bypass, tag change, backport or package publish. Land one reviewed PR to develop before closing.\n\nImplemented on fix/dry-run-registry-parity. Focused pytest across CLI, registry, platform, examples and MCP passed (1,085). Real DuckDB vector_search SQL preview at 0.1, zstd:3, force all saved Q1–Q6, both tables, requested power phase, zero warnings. Self-review: no unresolved critical or required defects. Ruff, comment policy, changelog and source type checks passed (existing run.py warnings). Publication gates pending.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a9912ec56ec51155c5663a5b",
@@ -67,6 +73,14 @@
       "generation": "c436b524e54d45b29a92229598112522",
       "op": "take",
       "op_id": "bfab463770fe419495f41866738753a1",
+      "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a9912ec56ec51155c5663a5b",
+      "at": "2026-12-14T23:37:46Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "64dc68417f4149de87233f5a70c429d8",
       "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
     }
   ]
