@@ -3,7 +3,7 @@
     "Validate curated section, make release-prep VERSION=0.6.0rc1 SECTION_FILE=<approved file>, make release-check VERSION=0.6.0rc1 RELEASE_PRE_TAG=1 including freshness and advisory checks. Confirm tag unused.",
     "Merged prep PR has green Trunk push with exact SHA and dist artifact. Record candidate and compare subsequent material changes; no tagging here."
   ],
-  "context": "Draft /Users/joe/.omp/agent/sessions/-Developer-BenchBox/2026-11-22T21-06-46-196Z_01a20515-3734-7023-a7f5-af658df1238b/local/benchbox-0.6.0-section.md SHA256 ac8b48da795e942817a89659edd19d5b5b8e34a441b35401f20830d50246339f, curation_problems=[] for rc1, 958 words. Reconcile pending merges and verify live pins before prep. No tag or prep yet.",
+  "context": "Draft /Users/joe/.omp/agent/sessions/-Developer-BenchBox/2026-11-22T21-06-46-196Z_01a20515-3734-7023-a7f5-af658df1238b/local/benchbox-0.6.0-section.md SHA256 ac8b48da795e942817a89659edd19d5b5b8e34a441b35401f20830d50246339f, curation_problems=[] for rc1, 958 words. Reconcile pending merges and verify live pins before prep. No tag or prep yet.\n\nClickHouse revision for release owner (does not overwrite the approved working copy): /Users/joe/.omp/agent/sessions/-Developer-tractable/2026-12-11T15-59-46-165Z_01a265d4-f9f5-74ae-9782-b1dcd83f8500/local/benchbox-0.6.0-section-clickhouse.md SHA-256 aa64c525f518c4e89b7d8de6dbd8f9da8cba8a1c240e2a30fba208da874efcdc. Source section SHA ac8b48da795e942817a89659edd19d5b5b8e34a441b35401f20830d50246339f. Clarifies successful settings, per-deployment join history including Local 5_v7, and source example not replay. 930 words; curated_section_from_file and curation_problems passed for 0.6.0rc1 against current schema 2.12 and SQLGlot 30.40.0.3. Not admitted: wait for #5043, recheck candidate pins, unrelated pending DuckDB 5_v1 scope and any newer owner changes before prep.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
@@ -40,6 +40,14 @@
       "op": "update",
       "op_id": "188e3f9c3899ca86cfa6cd7a5121d3fd",
       "session_id": "8f9dca626e1c4431b921de6d2d62b246"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
+      "at": "2026-12-14T23:56:21Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "fefae08dfc39236ec3c289c164d556f2",
+      "session_id": "9c36365d9fa546f2a91bfb66030fe451"
     }
   ]
 }
