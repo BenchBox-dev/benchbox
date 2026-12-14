@@ -16,6 +16,15 @@
       "session": "b8bd67b68c4a4b838f3d9330e38cfc13",
       "source": "Owner choice dialog, BenchBox Codex parity, 2026-12-14",
       "text": "Authorize agent-launched credentialed Claude and Codex smoke checks after access prerequisites, including one disposable draft smoke PR closed unmerged, missing-token and approved denial checks. Use a real Codex pilot for Codex publication."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-14T23:34:56Z",
+      "session": "b8bd67b68c4a4b838f3d9330e38cfc13",
+      "source": "Owner choice dialog, BenchBox Codex parity, 2026-12-14",
+      "text": "Authorize necessary Claude and Codex probes, reviews, handoffs and genuine revisions within existing subscriptions and ordinary CI only; no purchased credits, additional metered services or benchmark spend."
     }
   ],
   "description": "The owner waived the live cloud smoke for cloud-builder gateway access on 2026-10-30 so the code (#3830, 800fcc09ca) could land. In an owner-launched Claude cloud session, after cloud-builder-review-gateway-access-20261119 has restored cloud-session access under the tag the owner chooses there (tag:review-ci per current docs, or tag:review-cloud), record: (1) 'make cloud-bootstrap' reports gateway=reachable and the marker records gateway_proxy (see docs/agent/cloud-builder.md and 'make cloud-gateway' status); (2) 'make pr-open' on a clean branch completes the pre-PR review through the review-cloud gateway client and opens a PR (closed afterwards as a smoke artifact); (3) a connection to any other tailnet host or port is refused. Record the outputs in the item.\n\nBlocked: waits on cloud-builder-review-gateway-access-20261119, which holds the open owner decision on the tag and restores gateway access.",
@@ -67,6 +76,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "23ce722e8a7b862c7a1add711a711032",
+      "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "at": "2026-12-14T23:34:56Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "49792fe2b7f18cc828b4cff7188e4f27",
       "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
     }
   ]
