@@ -25,7 +25,7 @@ from benchbox.utils.native_datagen import (
     PARQUET_WRITER_METADATA_KEY,
 )
 
-pytestmark = [pytest.mark.unit, pytest.mark.fast]
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 _SCRIPT = Path(__file__).resolve().parents[3] / "_project" / "scripts" / "measure_datagen_organized.py"
 _spec = importlib.util.spec_from_file_location("measure_datagen_organized", _SCRIPT)
