@@ -16,7 +16,7 @@
       "text": "Redact before writing any reportable log, retain failed test IDs and exit codes, no raw originals."
     }
   ],
-  "description": "## Problem\n`scripts/cloud_verify.sh` writes raw test logs to `${CLOUD_VERIFY_LOG_DIR:-/tmp/benchbox-cloud-verify}`. A test that prints its environment would put session secrets (gateway token, Tailscale key, TypeSafe key) into those files, and builders are asked to report from them.\n\n## Change\nRedact known secret variables' values and credential patterns from the logs as they are written, or keep raw logs private and emit only a sanitized summary (test IDs, counts, error summaries). Document which the builder may share.\n\n## Decision gate\nChoose with the owner (choice dialog): redact the raw logs in place, or keep raw logs private and publish only a sanitized summary. Do not delete or shorten logs in a way that hides failed test IDs.\n\n## Verification rubric\nPass: a test runs the log writer with a fake secret in the environment that a test prints, and asserts the value is absent from every file the builder reports from. Fail: a secret value survives.\n\n## Guardrails\n- Follow BenchBox AGENTS.md: linked worktree only (`make worktree-create`, `make agent-write-preflight`); the primary clone is read-only. Commit as the pinned human identity, no agent attribution, stage named paths only.\n- Heavy work only through lock-taking entry points or `make heavy-run`.\n- No CI waivers, skipped or xfailed tests, threshold changes or forced dispatches.\n- Land through `make cloud-handoff` or `make pr-open`, then `make pr-arm`; finish only after merge.\n",
+  "description": "## Problem\n`scripts/cloud_verify.sh` writes raw test logs to `${CLOUD_VERIFY_LOG_DIR:-/tmp/benchbox-cloud-verify}`. A test that prints its environment would put session secrets (gateway token, Tailscale key, TypeSafe key) into those files, and builders are asked to report from them.\n\nRedact known credential values and patterns before any log or failure tail reaches disk or console. No private raw originals. Preserve failed IDs and exit status. Test fake short, multiline and ordinary secrets, redactor failure and successful and failing lanes. Fail closed if filtering fails. Guardrails: BenchBox core only; follow docs/agent/cloud-builder.md and repository worktree, lock, identity, review and merge rules. No batch dispatch, bypasses, raw output, credential values, private endpoints, new spend, undocumented APIs or silent retries. Local closer owns tracker and merge. Block on missing authority or unverifiable evidence; record sanitized outcomes, exact heads, checks and merge for code.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4be434c2dd9e727c51e0e27e",
@@ -56,6 +56,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "36f7be9f0f28b19df6026423fbeeb8d5",
+      "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "at": "2026-12-14T23:39:09Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "2132080cb23b699fe9b6ca1fdeb4be57",
       "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
     }
   ]
