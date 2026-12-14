@@ -262,6 +262,8 @@ def _usable_queries_by_stream(payload: dict) -> dict[int, set[str]] | None:
     observed: dict[int, set[str]] = {}
     for row in rows if isinstance(rows, list) else []:
         data = _mapping(row)
+        if not CORPUS_RULE._QUERY_STATUS.is_scored_query_phase(data.get("test_type")):
+            continue
         status = data.get("status")
         if not isinstance(status, str) or status.upper() not in THROUGHPUT_USABLE_STATUSES:
             continue
@@ -419,6 +421,8 @@ def _query_timings(payload: dict) -> list[tuple[str, float, bool, str | None]]:
     timings = []
     for row in rows if isinstance(rows, list) else []:
         data = _mapping(row)
+        if not CORPUS_RULE._QUERY_STATUS.is_scored_query_phase(data.get("test_type")):
+            continue
         run_type = data.get("run_type")
         run_type = None if run_type is None else str(run_type)
         if run_type is not None and run_type not in EXECUTION_RUN_TYPES:
@@ -680,6 +684,8 @@ def _eligibility_reason(payload: dict, bundle: pathlib.Path | None, *, ranking: 
     if CORPUS_RULE.facts_from_result(payload).public_validation_refused and not (
         ranking and CORPUS_RULE.retained_obt_no_reference(payload)
     ):
+        return "validation_not_clean"
+    if _load_bundle_validation().obt_eligibility_errors(payload, allow_retained=ranking):
         return "validation_not_clean"
     if failed_query_count(payload):
         return "failed_queries"

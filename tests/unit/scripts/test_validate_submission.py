@@ -362,12 +362,37 @@ def _minimal_bundle() -> dict:
     }
 
 
+def _load_validate_corpus():
+    import importlib.util
+    import sys
+
+    path = Path(__file__).resolve().parents[3] / "results-data" / "validate_corpus.py"
+    spec = importlib.util.spec_from_file_location("validate_corpus_submission_test", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
 def _obt_exact_bundle(*workloads: tuple[str, int, int, int | None]) -> dict:
     reference = reference_for("tpcds_obt", 1.0)
     assert reference is not None
+    native_version = reference.provenance["generator"]["query_generation"]["native_generator_version"]
     data = _minimal_bundle()
     data["version"] = "2.7"
     data["benchmark"].update(id="tpcds_obt", data_generation_hash=reference.data_stamp)
+    data["config"] = {
+        "query_generator": {
+            "backend": "native",
+            "name": "benchbox-datagen",
+            "version": native_version,
+            "wrapped_queries": [],
+        }
+    }
+    power_seeds = [seed for phase, _, _, seed in workloads if phase == "power" and seed is not None]
+    if power_seeds:
+        data["config"]["seed"] = power_seeds[0]
     data["run"].update(timing_method=1, net_estimate_status="timing_method")
     data["tables"] = {"tpcds_sales_returns_obt": {"rows": 8_000_000}}
     queries = []
@@ -483,6 +508,109 @@ class TestOBTExactSubmission:
         trusted = ValidationResult("modified archive")
         _validate_bundle(data, trusted, allow_partial_validation=True)
         assert not trusted.ok
+
+    @pytest.mark.parametrize(
+        "mutator",
+        [
+            lambda d: d.pop("config"),
+            lambda d: d["config"].pop("query_generator"),
+            lambda d: d["config"]["query_generator"].update(version="0.4.0"),
+            lambda d: d["config"].update(seed=1001),
+        ],
+    )
+    def test_rejects_missing_or_mismatched_query_generator_and_draw_seed(self, mutator):
+        data = _obt_exact_bundle(("power", 1, 0, None))
+        mutator(data)
+        vr = ValidationResult("obt")
+        _validate_bundle(data, vr)
+        assert not vr.ok
+
+    def test_rejects_declared_throughput_stream_with_no_rows(self):
+        data = _obt_exact_bundle(("power", 1, 0, None), ("throughput", 1, 1, 1001))
+        data["phases"]["throughput_test"]["stream_results"].append({"stream_id": 2, "success": True})
+        vr = ValidationResult("obt")
+        _validate_bundle(data, vr)
+        assert any("('throughput', 1, 1, 2) covers 0 of 93" in error for error in vr.errors), vr.errors
+
+    @pytest.mark.parametrize("bad_ms", [0, -1.5, float("nan"), float("inf")])
+    def test_rejects_nonpositive_or_nonfinite_duration_without_skipping_checks(self, bad_ms):
+        data = _obt_exact_bundle(("power", 1, 0, None))
+        row = data["queries"][0]
+        row["ms"] = bad_ms
+        row["row_count_validation"]["actual"] = row["rows"] + 1
+        duplicate = dict(row)
+        data["queries"].append(duplicate)
+        data["validation"]["stream_checks"]["checks"]["exact"] += 1
+        vr = ValidationResult("obt")
+        _validate_bundle(data, vr)
+        assert any("nonpositive or nonfinite duration" in error for error in vr.errors), vr.errors
+        assert any("duplicates TPC-DS OBT statement" in error for error in vr.errors), vr.errors
+        assert any("must return" in error for error in vr.errors), vr.errors
+
+    def test_rejects_mismatched_stream_check_totals(self):
+        data = _obt_exact_bundle(("power", 1, 0, None))
+        data["validation"]["stream_checks"]["checks"]["exact"] = 92
+        vr = ValidationResult("obt")
+        _validate_bundle(data, vr)
+        assert any("does not match bundle query rows" in error for error in vr.errors), vr.errors
+
+    def test_claimed_pass_without_receipt_is_rejected_by_corpus_explorer_and_publisher(self, tmp_path):
+        from _project.scripts.explorer_pipeline import corpus_outcome
+        from benchbox.core.publishing.bundle_publisher import BundlePublisher
+        from benchbox.core.publishing.store import PublicationStore
+
+        data = _obt_exact_bundle(("power", 1, 0, None))
+        data.pop("validation")
+        data["summary"]["validation"] = "passed"
+        bundle_path = tmp_path / "tpcds_obt_fake.json"
+        bundle_path.write_text(json.dumps(data), encoding="utf-8")
+
+        validate_corpus = _load_validate_corpus()
+        assert validate_corpus.admission_reason(data, bundle_path) == "validation_not_clean"
+        assert validate_corpus.bundle_lanes(data, bundle_path) == ()
+        assert validate_corpus.exclusion_reason(data, bundle_path) == "validation_not_clean"
+
+        outcome = corpus_outcome.derive_outcome(data, bundle_path, validation_status="passed", failed_query_count=0)
+        assert outcome.lanes == ()
+
+        dest = tmp_path / "published"
+        pub = BundlePublisher(dest, store=PublicationStore(tmp_path / "store.json")).publish(bundle_path)
+        assert not pub.success
+        assert not dest.exists()
+
+    def test_maintenance_measurements_are_excluded_from_both_scoring_medians(self):
+        from _project.scripts.explorer_pipeline import medians, models, transformer
+
+        validate_corpus = _load_validate_corpus()
+        payload = {
+            "queries": [
+                {
+                    "id": "1",
+                    "ms": 10.0,
+                    "status": "SUCCESS",
+                    "run_type": "measurement",
+                    "test_type": "power",
+                    "iter": 1,
+                },
+                {
+                    "id": "1",
+                    "ms": 9999.0,
+                    "status": "SUCCESS",
+                    "run_type": "measurement",
+                    "test_type": "maintenance",
+                    "iter": 1,
+                },
+            ]
+        }
+        assert validate_corpus._display_timings(payload) == [("1", 10.0, 1)]
+
+        doc = models.BundleDocument.model_validate(payload)
+        display = transformer._build_display_timings(transformer._query_timings(doc))
+        assert [(item.query_id, item.display_ms, item.sample_count) for item in display] == [("1", 10.0, 1)]
+
+        final = medians._final_measured(payload)
+        assert list(final.keys()) == [("power", 1)]
+        assert len(final[("power", 1)]) == 1
 
 
 def _normalized_cost_block(cost: str | None = "1.25", status: str = "normalized") -> dict:

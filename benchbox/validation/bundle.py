@@ -692,8 +692,11 @@ def _tpchavoc_documented_skips(platform_name: Any) -> frozenset[str]:
 
 
 def _has_positive_timing(query: dict) -> bool:
+    raw = query.get("ms")
+    if isinstance(raw, bool):
+        return False
     try:
-        ms = float(query.get("ms"))
+        ms = float(raw)
     except (TypeError, ValueError):
         return False
     return math.isfinite(ms) and ms > 0
@@ -1938,7 +1941,7 @@ def _validate_query_coverage(
     observed: set[str] = set()
     uncounted = 0
     for q in queries:
-        if not isinstance(q, dict):
+        if not isinstance(q, dict) or not _query_status.is_scored_query_phase(q.get("test_type")):
             continue
         normalized_qid = _normalize_coverage_query_id(q.get("id"))
         if normalized_qid is None:
@@ -2687,6 +2690,16 @@ def _validate_qualification_receipt(data: dict, version: Any, vr: ValidationResu
         vr.error(problem)
 
 
+def _recomputed_stream_check_counts(queries: Any) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for row in queries if isinstance(queries, list) else ():
+        evidence = row.get("row_count_validation") if isinstance(row, dict) else None
+        check = evidence.get("check") if isinstance(evidence, dict) else None
+        if check in ROW_COUNT_VALIDATION_CHECKS:
+            counts[check] = counts.get(check, 0) + 1
+    return counts
+
+
 def _validate_stream_checks_section(data: dict, version: Any, vr: ValidationResult) -> None:
     if "validation" not in data:
         return
@@ -2734,6 +2747,23 @@ def _validate_stream_checks_section(data: dict, version: Any, vr: ValidationResu
         vr.error("validation.stream_checks.checks must count known check kinds")
     elif any(isinstance(n, bool) or not isinstance(n, int) or n < 1 for n in checks.values()):
         vr.error("validation.stream_checks.checks counts must be positive integers")
+    elif isinstance(data.get("queries"), list):
+        recomputed = _recomputed_stream_check_counts(data.get("queries"))
+        if checks != recomputed:
+            vr.error(f"validation.stream_checks.checks {checks} does not match bundle query rows {recomputed}")
+
+
+def _validate_obt_query_generator(data: Mapping[str, Any], reference: RowCountReference, vr: ValidationResult) -> None:
+    expected_version = reference.provenance["generator"]["query_generation"].get("native_generator_version")
+    config = data.get("config")
+    qg = config.get("query_generator") if isinstance(config, Mapping) else None
+    if (
+        not isinstance(qg, Mapping)
+        or str(qg.get("backend") or "").strip().lower() != "native"
+        or str(qg.get("name") or "").strip().lower() != "benchbox-datagen"
+        or qg.get("version") != expected_version
+    ):
+        vr.error(f"TPC-DS OBT config.query_generator must match native benchbox-datagen {expected_version}")
 
 
 def _validate_obt_reference_receipt(data: dict[str, Any], reference: RowCountReference, vr: ValidationResult) -> None:
@@ -2751,8 +2781,84 @@ def _validate_obt_reference_receipt(data: dict[str, Any], reference: RowCountRef
     }
     if receipts != [expected_receipt]:
         vr.error("TPC-DS OBT stream-check receipt must match the shipped row-count reference")
-    if data["benchmark"].get("data_generation_hash") != reference.data_stamp:
+    recorded_checks = checks.get("checks") if isinstance(checks, dict) else None
+    recomputed = _recomputed_stream_check_counts(data.get("queries"))
+    if recorded_checks != recomputed:
+        vr.error(f"TPC-DS OBT stream-check totals {recorded_checks} do not match bundle query rows {recomputed}")
+    benchmark = data.get("benchmark")
+    if not isinstance(benchmark, dict) or benchmark.get("data_generation_hash") != reference.data_stamp:
         vr.error("TPC-DS OBT benchmark.data_generation_hash must match the shipped reference layout")
+    _validate_obt_query_generator(data, reference, vr)
+
+
+def _declared_obt_throughput_streams(data: Mapping[str, Any]) -> list[tuple[int, int]]:
+    phases = data.get("phases")
+    if not isinstance(phases, Mapping):
+        return []
+    declared: set[tuple[int, int]] = set()
+    for run, phase_name in ((1, "throughput_test"), (2, "throughput_test_2")):
+        block = phases.get(phase_name)
+        if not isinstance(block, Mapping):
+            continue
+        stream_results = block.get("stream_results")
+        if isinstance(stream_results, list):
+            for entry in stream_results:
+                stream_id = _coerce_stream_id(entry.get("stream_id")) if isinstance(entry, Mapping) else None
+                if stream_id is not None and stream_id > 0:
+                    declared.add((run, stream_id))
+        num_streams = _coerce_stream_id(block.get("num_streams"))
+        if num_streams is None and run == 1 and str(block.get("status") or "").upper() == "COMPLETED":
+            for section_name in ("run", "config"):
+                section = data.get(section_name)
+                if isinstance(section, Mapping):
+                    num_streams = _coerce_stream_id(section.get("streams"))
+                    if num_streams is not None:
+                        break
+        if num_streams is not None and num_streams > 0:
+            for stream_id in range(1, num_streams + 1):
+                declared.add((run, stream_id))
+    return sorted(declared)
+
+
+def _validate_obt_row_evidence(
+    index: int,
+    query: dict[str, Any],
+    statement: str,
+    workload: tuple[str, int, int, int],
+    reference: RowCountReference,
+    expected_power_seed: Any,
+    draws: dict[tuple[str, int, int, int], tuple[int | None, int | None]],
+    vr: ValidationResult,
+) -> None:
+    evidence = query.get("row_count_validation")
+    if (
+        not isinstance(evidence, dict)
+        or evidence.get("status") != "PASSED"
+        or evidence.get("check") != "exact"
+        or not {"seed", "streams_index"} <= evidence.keys()
+    ):
+        vr.error(f"queries[{index}] requires exact TPC-DS OBT row-count evidence")
+        return
+    draw = (evidence["seed"], evidence["streams_index"])
+    entry = reference.exact_stream(*draw)
+    if entry is None:
+        vr.error(f"queries[{index}] names an unknown TPC-DS OBT reference draw {draw}")
+        return
+    if workload[0] == "power" and draw[0] != expected_power_seed:
+        vr.error(
+            f"queries[{index}] TPC-DS OBT power draw seed {draw[0]!r} does not match executed seed {expected_power_seed!r}"
+        )
+        return
+    if draws.setdefault(workload, draw) != draw:
+        vr.error(f"queries[{index}] mixes TPC-DS OBT reference draws in workload {workload}")
+    expected = entry.row_counts[statement]
+    if (
+        query.get("rows") != expected
+        or evidence.get("expected") != expected
+        or evidence.get("actual") != expected
+        or evidence.get("bound") != f"exactly {expected}"
+    ):
+        vr.error(f"queries[{index}] TPC-DS OBT statement {statement!r} must return {expected} rows for draw {draw}")
 
 
 def _validate_obt_workloads(data: dict[str, Any], vr: ValidationResult) -> None:
@@ -2766,13 +2872,18 @@ def _validate_obt_workloads(data: dict[str, Any], vr: ValidationResult) -> None:
     if reference is not None:
         _validate_obt_reference_receipt(data, reference, vr)
 
+    config = data.get("config")
+    expected_power_seed = config.get("seed") if isinstance(config, Mapping) else None
     workloads: dict[tuple[str, int, int, int], set[str]] = {}
     draws: dict[tuple[str, int, int, int], tuple[int | None, int | None]] = {}
     for index, query in enumerate(data["queries"]):
         if not isinstance(query, dict):
             continue
         phase = query.get("test_type") or "power"
-        if phase == "maintenance" or str(query.get("run_type") or "measurement").strip().lower() != "measurement":
+        if (
+            not _query_status.is_scored_query_phase(phase)
+            or str(query.get("run_type") or "measurement").strip().lower() != "measurement"
+        ):
             continue
         run = _coerce_stream_id(query.get("run", 1))
         iteration = _coerce_stream_id(query.get("iter", query.get("iteration", 1)))
@@ -2793,38 +2904,19 @@ def _validate_obt_workloads(data: dict[str, Any], vr: ValidationResult) -> None:
         if statement is None or statement not in _TPCDS_OBT_STATEMENT_IDS:
             vr.error(f"queries[{index}] has unexpected TPC-DS OBT statement {query.get('id')!r}")
             continue
-        if str(query.get("status")).upper() not in _PASS_TIMING_STATUSES or not _has_positive_timing(query):
+        if str(query.get("status")).upper() not in _PASS_TIMING_STATUSES:
             continue
+        if not _has_positive_timing(query):
+            vr.error(f"queries[{index}] has nonpositive or nonfinite duration for TPC-DS OBT statement {statement!r}")
         if statement in observed:
             vr.error(f"queries[{index}] duplicates TPC-DS OBT statement {statement!r} in workload {workload}")
         observed.add(statement)
-        if reference is None:
-            continue
+        if reference is not None:
+            _validate_obt_row_evidence(index, query, statement, workload, reference, expected_power_seed, draws, vr)
 
-        evidence = query.get("row_count_validation")
-        if (
-            not isinstance(evidence, dict)
-            or evidence.get("status") != "PASSED"
-            or evidence.get("check") != "exact"
-            or not {"seed", "streams_index"} <= evidence.keys()
-        ):
-            vr.error(f"queries[{index}] requires exact TPC-DS OBT row-count evidence")
-            continue
-        draw = (evidence["seed"], evidence["streams_index"])
-        entry = reference.exact_stream(*draw)
-        if entry is None:
-            vr.error(f"queries[{index}] names an unknown TPC-DS OBT reference draw {draw}")
-            continue
-        if draws.setdefault(workload, draw) != draw:
-            vr.error(f"queries[{index}] mixes TPC-DS OBT reference draws in workload {workload}")
-        expected = entry.row_counts[statement]
-        if (
-            query.get("rows") != expected
-            or evidence.get("expected") != expected
-            or evidence.get("actual") != expected
-            or evidence.get("bound") != f"exactly {expected}"
-        ):
-            vr.error(f"queries[{index}] TPC-DS OBT statement {statement!r} must return {expected} rows for draw {draw}")
+    for run, stream_id in _declared_obt_throughput_streams(data):
+        if not any(phase == "throughput" and r == run and s == stream_id for phase, r, _, s in workloads):
+            workloads[("throughput", run, 1, stream_id)] = set()
 
     if not workloads:
         vr.error("TPC-DS OBT requires a scored workload")
@@ -2836,6 +2928,19 @@ def _validate_obt_workloads(data: dict[str, Any], vr: ValidationResult) -> None:
                 f"TPC-DS OBT workload {workload} covers {len(observed)} of "
                 f"{len(_TPCDS_OBT_STATEMENT_IDS)} catalog statements (missing: {shown})"
             )
+
+
+def obt_eligibility_errors(data: Mapping[str, Any], *, allow_retained: bool = False) -> list[str]:
+    payload = dict(data)
+    if _bundle_benchmark_id(payload) != "tpcds_obt":
+        return []
+    if allow_retained and (
+        _corpus_rule.retained_obt_no_reference(payload) or _corpus_rule.retained_legacy_obt(payload)
+    ):
+        return []
+    vr = ValidationResult("tpcds_obt")
+    _validate_obt_workloads(payload, vr)
+    return vr.errors
 
 
 def _validate_row_count_validation(index: int, q: dict[str, Any], version: Any, vr: ValidationResult) -> None:
@@ -3025,7 +3130,7 @@ def _throughput_measurement_queries(queries: Any) -> list[dict[str, Any]]:
         return []
     selected: list[dict[str, Any]] = []
     for query in queries:
-        if not isinstance(query, dict):
+        if not isinstance(query, dict) or not _query_status.is_scored_query_phase(query.get("test_type")):
             continue
         if not isinstance(query.get("status"), str):
             continue
@@ -3421,7 +3526,7 @@ def _validate_tpchavoc_variant_row_counts(
 
     by_base: dict[str, dict[str, set[int]]] = {}
     for query in queries:
-        if not isinstance(query, dict):
+        if not isinstance(query, dict) or not _query_status.is_scored_query_phase(query.get("test_type")):
             continue
         if str(query.get("run_type") or "measurement").strip().lower() != "measurement":
             continue

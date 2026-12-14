@@ -19,6 +19,7 @@ from _project.scripts.explorer_pipeline.models import (
 from _project.scripts.explorer_pipeline.ranking import MINIMUM_RANKED_COHORT, rank_scores
 from benchbox.core.results import corpus_rule, corpus_score
 from benchbox.core.results.comparison_identity import NOT_RECORDED
+from benchbox.core.results.query_status import is_scored_query_phase
 
 _TIMING_KEYS = frozenset({"ms", "execution_time_ms", "duration_ms"})
 _VERSION_PART = re.compile(r"(\d+)")
@@ -73,7 +74,11 @@ def _final_measured(data: Mapping[str, Any]) -> dict[tuple[str, int], list[Mappi
     default_iteration = 1 if legacy else 0
     groups: dict[tuple[str, int], list[Mapping[str, Any]]] = defaultdict(list)
     for query in queries if isinstance(queries, list) else []:
-        if not isinstance(query, Mapping) or query.get("run_type", default_run_type) != "measurement":
+        if (
+            not isinstance(query, Mapping)
+            or not is_scored_query_phase(query.get("test_type"))
+            or query.get("run_type", default_run_type) != "measurement"
+        ):
             continue
         if _iteration(query, default_iteration) > 0:
             groups[(str(query.get("test_type") or "power").lower(), corpus_rule.row_run(query))].append(query)

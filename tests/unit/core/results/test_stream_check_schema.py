@@ -205,6 +205,10 @@ def test_obt_stream_receipt_survives_export_and_is_required_at_admission(tmp_pat
     )
     builder.set_execution_phases(ExecutionPhases(setup=SetupPhase(validation=validation)))
     builder.set_total_duration(30.0)
+    native_version = reference.provenance["generator"]["query_generation"]["native_generator_version"]
+    builder.set_query_generator_source(
+        lambda: {"backend": "native", "name": "benchbox-datagen", "version": native_version, "wrapped_queries": []}
+    )
     for query_id in QUERY_IDS["tpcds_obt"]:
         count = stream.row_counts[query_id]
         row = _row(
@@ -250,3 +254,11 @@ def test_obt_stream_receipt_survives_export_and_is_required_at_admission(tmp_pat
 
     broken["validation"]["stream_checks"]["references"].clear()
     assert any("receipt must match the shipped row-count reference" in error for error in admission_errors(broken))
+
+    wrong_gen = copy.deepcopy(payload)
+    wrong_gen["config"]["query_generator"]["version"] = "0.4.0"
+    assert any("config.query_generator must match" in error for error in admission_errors(wrong_gen))
+
+    wrong_totals = copy.deepcopy(payload)
+    wrong_totals["validation"]["stream_checks"]["checks"]["exact"] = 92
+    assert any("does not match bundle query rows" in error for error in admission_errors(wrong_totals))

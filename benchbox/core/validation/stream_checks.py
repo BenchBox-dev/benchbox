@@ -320,7 +320,7 @@ def _query_backend_mismatch(
     benchmark: str, statement: str, scale: float, generation: QueryGeneration, reference: RowCountReference | None
 ) -> str | None:
     native = _native_run_backend()
-    if benchmark == "tpcds_obt" and reference is not None and _run_query_backend is not None:
+    if benchmark == "tpcds_obt" and reference is not None:
         version = reference.provenance["generator"]["query_generation"].get("native_generator_version")
         if native is None or native.version != version:
             return "the OBT reference requires the native parameter generator used to record its counts."

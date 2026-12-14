@@ -247,6 +247,12 @@ def generator_stamp(datagen: Path) -> dict[str, Any]:
 FetchRows = Callable[[str], list[tuple[Any, ...]]]
 
 
+def _duckdb_parquet_sql(table: str, files: list[Path]) -> str:
+    quoted_table = table.replace('"', '""')
+    quoted_files = ", ".join("'" + str(path).replace("'", "''") + "'" for path in files)
+    return f'CREATE VIEW "{quoted_table}" AS SELECT * FROM read_parquet([{quoted_files}])'
+
+
 def _open_engines(
     root_by_engine: Mapping[str, Path], *, materialize: bool, parquet_sources: Mapping[str, list[Path]] | None = None
 ) -> tuple[dict[str, Callable[[str], Any]], Callable[[], None]]:
@@ -255,17 +261,30 @@ def _open_engines(
 
     runners: dict[str, Callable[[str], Any]] = {}
     closers: list[Callable[[], None]] = []
-    if "duckdb" in root_by_engine:
-        database = next((root_by_engine["duckdb"] / "databases").glob("*/*.duckdb"))
-        connection = duckdb.connect(
-            str(database),
-            read_only=True,
-            config={
-                "memory_limit": "3GiB",
-                "threads": 2,
-                "temp_directory": str(database.with_suffix(".spill")),
-            },
-        )
+    if "duckdb" in root_by_engine or parquet_sources:
+        if parquet_sources:
+            spill_dir = next(iter(parquet_sources.values()))[0].parent / "duckdb.spill"
+            connection = duckdb.connect(
+                ":memory:",
+                config={
+                    "memory_limit": "3GiB",
+                    "threads": 2,
+                    "temp_directory": str(spill_dir),
+                },
+            )
+            for table, files in parquet_sources.items():
+                connection.execute(_duckdb_parquet_sql(table, files))
+        else:
+            database = next((root_by_engine["duckdb"] / "databases").glob("*/*.duckdb"))
+            connection = duckdb.connect(
+                str(database),
+                read_only=True,
+                config={
+                    "memory_limit": "3GiB",
+                    "threads": 2,
+                    "temp_directory": str(database.with_suffix(".spill")),
+                },
+            )
         runners["duckdb"] = (
             (lambda sql: connection.execute(sql).fetchall())
             if materialize

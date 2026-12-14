@@ -469,3 +469,23 @@ def test_every_committed_tpch_reference_is_bound_to_the_current_query_templates(
     for scale in references.reference_scales("tpch"):
         reference = references.load_row_count_reference("tpch", scale)
         assert reference.provenance["generator"]["query_generation"]["query_generation_hash"] == expected, scale
+
+
+def test_open_counters_with_parquet_sources_reads_same_shards_in_duckdb_and_datafusion(tmp_path) -> None:
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    shard1 = tmp_path / "part1.parquet"
+    shard2 = tmp_path / "part2.parquet"
+    pq.write_table(pa.table({"k": ["01", "02"]}), shard1)
+    pq.write_table(pa.table({"k": ["03"]}), shard2)
+
+    counters, close = gen.open_counters({}, parquet_sources={"sample_tbl": [shard1, shard2]})
+    try:
+        assert set(counters) == {"duckdb", "datafusion"}
+        assert counters["duckdb"]("SELECT k FROM sample_tbl WHERE k = '01'") == 1
+        assert counters["datafusion"]("SELECT k FROM sample_tbl WHERE k = '01'") == 1
+        assert counters["duckdb"]("SELECT k FROM sample_tbl") == 3
+        assert counters["datafusion"]("SELECT k FROM sample_tbl") == 3
+    finally:
+        close()

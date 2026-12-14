@@ -60,6 +60,7 @@ from benchbox.core.results.execution_variant import (
     read_requested_variant,
 )
 from benchbox.core.results.hardware_class import CLASS_MANAGED, classify_hardware
+from benchbox.core.results.query_status import is_scored_query_phase
 from benchbox.core.results.release_history import resolve_benchbox_version
 from benchbox.core.results.resource_settings import resource_settings
 from benchbox.core.results.schema_policy import EXPLORER_INPUT_SCHEMA_POLICY, result_schema_version_value
@@ -1593,6 +1594,8 @@ def _platform_percentile_stats(display_timings: list[QueryDisplayTiming]) -> Per
 def _query_timings(bundle: BundleDocument) -> list[QueryTiming]:
     timings: list[QueryTiming] = []
     for q in bundle.queries:
+        if not is_scored_query_phase(q.test_type):
+            continue
         if q.run_type is not None and q.run_type not in _ALLOWED_EXECUTION_RUN_TYPES:
             continue
         duration_ms_raw = q.ms if q.ms is not None else (q.execution_time_ms or 0.0)

@@ -162,6 +162,10 @@ def int_or_none(value: Any) -> int | None:
     return None
 
 
+def is_scored_query_phase(test_type: Any) -> bool:
+    return str(test_type or "").strip().lower() != "maintenance"
+
+
 def _row_statuses(query_rows: Any) -> list[tuple[bool, str, Mapping[str, Any], bool]]:
     if not isinstance(query_rows, list):
         return []
@@ -170,7 +174,7 @@ def _row_statuses(query_rows: Any) -> list[tuple[bool, str, Mapping[str, Any], b
         if not isinstance(query, Mapping):
             continue
         run_type = str(query.get("run_type") or "measurement").strip().lower()
-        maintenance = query.get("test_type") == "maintenance"
+        maintenance = not is_scored_query_phase(query.get("test_type"))
         evidence = query.get("row_count_validation")
         if isinstance(evidence, Mapping):
             rows.append(

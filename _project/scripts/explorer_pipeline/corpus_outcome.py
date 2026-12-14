@@ -10,6 +10,7 @@ from benchbox.core.results import comparison_identity, corpus_rule
 from benchbox.core.results.power_stream_policy import cohort_power_sequence
 from benchbox.core.results.query_workload_policy import bundle_query_workload_tag
 from benchbox.core.results.schema import recorded_compliance_class
+from benchbox.validation.bundle import obt_eligibility_errors
 
 LANE_PHASES = {
     corpus_rule.LANE_COMBINED: "combined",
@@ -41,7 +42,9 @@ def derive_outcome(
         validation_status=validation_status,
         failed_queries=failed_query_count,
     )
-    if facts.public_validation_refused and not corpus_rule.retained_obt_no_reference(data):
+    if (facts.public_validation_refused and not corpus_rule.retained_obt_no_reference(data)) or obt_eligibility_errors(
+        data, allow_retained=True
+    ):
         facts = replace(facts, validation_failed=True)
     outcome = corpus_rule.derive_outcome(facts)
     if outcome.class_name == corpus_rule.CLASS_UNDETERMINED:
