@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+import gzip
 import json
 import tempfile
 from contextlib import contextmanager
@@ -13,6 +14,7 @@ import pytest
 from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn
 from benchbox.core.tpcds.c_tools import tpcds_option
 from benchbox.core.tpcds.generator import TPCDSDataGenerator
+from benchbox.core.tpcds.schema import TABLES_BY_NAME
 from benchbox.utils.data_validation import TableExpectation
 
 pytestmark = [
@@ -216,8 +218,8 @@ def test_empty_filter_output_requires_success(tmp_path, monkeypatch, exit_code):
 
 
 @pytest.mark.parametrize("compress_data", [False, True])
-@pytest.mark.parametrize("empty_file", [False, True])
-def test_parallel_returns_shard_reuse(tmp_path, monkeypatch, compress_data, empty_file):
+@pytest.mark.parametrize("missing_output", ["nonempty", "probe_failed", "empty_file", "empty_stream", "empty_group"])
+def test_parallel_returns_shard_reuse(tmp_path, monkeypatch, compress_data, missing_output):
     generator_options = {
         "scale_factor": 1.0,
         "output_dir": tmp_path,
@@ -229,21 +231,47 @@ def test_parallel_returns_shard_reuse(tmp_path, monkeypatch, compress_data, empt
     def make_generator(**options):
         generator = TPCDSDataGenerator(**generator_options, **options)
         generator.validator.table_expectations = {
+            "store_sales": TableExpectation(
+                "store_sales", 1 if missing_output == "empty_group" else 2, ["store_sales.dat"]
+            ),
             "store_returns": TableExpectation("store_returns", 1, ["store_returns.dat"]),
-            "reason": TableExpectation("reason", 1, ["reason.dat"]),
+            "reason": TableExpectation("reason", 2, ["reason.dat"]),
         }
         return generator
 
     calls = []
+    observed_probes = []
+    sales_row = ("|".join(["123456789"] * len(TABLES_BY_NAME["store_sales"].columns)) + "\n").encode()
+    returns_row = ("|".join(["123456789"] * len(TABLES_BY_NAME["store_returns"].columns)) + "\n").encode()
 
     def run_dsdgen(cmd, *, cwd, **kwargs):
         child = int(cmd[cmd.index(tpcds_option("child")) + 1])
         calls.append(child)
+        reason = f"{child}|AAAAAAAAAAAAAAAA|reason {child}|\n".encode()
+        if compress_data:
+            (cwd / f"reason_{child}_2.dat.gz").write_bytes(gzip.compress(reason))
+        else:
+            (cwd / f"reason_{child}_2.dat").write_bytes(reason)
+        if child == 1 or missing_output != "empty_group":
+            (cwd / f"store_sales_{child}_2.dat").write_bytes(sales_row)
         if child == 1:
-            (cwd / "store_returns_1_2.dat").write_bytes(b"1|123456789|\n")
-            (cwd / "reason.dat").write_bytes(b"1|AAAAAAAAAAAAAAAA|reason|\n")
-        elif empty_file:
+            (cwd / "store_returns_1_2.dat").write_bytes(returns_row)
+        elif missing_output == "empty_file":
             (cwd / "store_returns_2_2.dat").touch()
+
+    @contextmanager
+    def probe_dsdgen(cmd, **kwargs):
+        table = cmd[cmd.index(tpcds_option("table")) + 1]
+        child = cmd[cmd.index(tpcds_option("child")) + 1]
+        observed_probes.append((table, child))
+        output = b"" if missing_output == "empty_group" else sales_row
+        if missing_output == "nonempty":
+            output += returns_row
+        yield SimpleNamespace(
+            stdout=BytesIO(output),
+            terminate=lambda: None,
+            wait=lambda: int(missing_output == "probe_failed"),
+        )
 
     def generate_compressed(directory):
         for child in (1, 2):
@@ -252,23 +280,35 @@ def test_parallel_returns_shard_reuse(tmp_path, monkeypatch, compress_data, empt
     (tmp_path / "dsdgen").touch()
     monkeypatch.setattr(TPCDSDataGenerator, "_find_or_build_dsdgen", lambda self: tmp_path / "dsdgen")
     monkeypatch.setattr(TPCDSDataGenerator, "_get_sample_data_dir", lambda self: None)
+    monkeypatch.setattr(
+        TPCDSDataGenerator, "_known_table_names", lambda self: ["store_sales", "store_returns", "reason"]
+    )
     monkeypatch.setattr("benchbox.core.tpcds.generator.runner.run_child", run_dsdgen)
     monkeypatch.setattr("benchbox.core.tpcds.generator.streaming.run_child", run_dsdgen)
+    monkeypatch.setattr("benchbox.core.tpcds.generator.streaming.stream_child", probe_dsdgen)
     generator = make_generator()
     if compress_data:
         monkeypatch.setattr(generator, "_run_dsdgen_native", generate_compressed)
 
-    generated = generator.generate()
     manifest_path = tmp_path / "_datagen_manifest.json"
+    if missing_output in {"nonempty", "probe_failed"}:
+        with pytest.raises(RuntimeError, match="TPC-DS shards: store_returns_2_2.dat"):
+            generator.generate()
+        assert observed_probes == [("store_sales", "2")]
+        assert not manifest_path.exists()
+        assert not list(tmp_path.glob("store_returns*"))
+        return
+
+    generated = generator.generate()
+    assert observed_probes == ([] if missing_output == "empty_file" else [("store_sales", "2")])
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     expected_shard = tmp_path / ("store_returns_1_2.dat.gz" if compress_data else "store_returns_1_2.dat")
     assert generated["store_returns"] == [expected_shard]
-    assert generator.validator.validate_data_directory(tmp_path).valid is empty_file
-    if not empty_file:
-        assert "tpcds_empty_shards" not in manifest
-        return
-
-    assert manifest["tpcds_empty_shards"] == {"store_returns": ["store_returns_2_2.dat"]}
+    assert generator.validator.validate_data_directory(tmp_path).valid
+    expected_empty = {"store_returns": ["store_returns_2_2.dat"]}
+    if missing_output == "empty_group":
+        expected_empty["store_sales"] = ["store_sales_2_2.dat"]
+    assert manifest["tpcds_empty_shards"] == expected_empty
     assert make_generator().generate() == generated
     layout = DataOrganizationConfig(table_configs={"reason": [SortColumn(name="r_reason_sk")]})
     organized = make_generator(data_organization=layout).generate()

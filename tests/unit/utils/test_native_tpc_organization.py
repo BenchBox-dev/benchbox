@@ -16,7 +16,7 @@ from benchbox.core.data_organization.config import DataOrganizationConfig, SortC
 from benchbox.core.native_organization import generate_native_organized_parquet
 from benchbox.core.read_primitives.generator import ReadPrimitivesDataGenerator
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
-from benchbox.core.runner.runner import _manifest_identity_matches
+from benchbox.core.runner.runner import _check_table_directory_collisions, _manifest_identity_matches
 from benchbox.core.tpcds.generator.manager import TPCDSDataGenerator
 from benchbox.core.tpcds_obt.benchmark import TPCDSOBTBenchmark
 from benchbox.core.tpcds_obt.schema import OBT_TABLE_NAME
@@ -378,6 +378,10 @@ def test_legacy_tpcds_reuses_mixed_lake_and_delimited_manifest(tmp_path, monkeyp
     generator.datagen_binding = BoundDatagenBackend("legacy", None)
     generator.validator.table_expectations.clear()
     monkeypatch.setattr(generator, "dsdgen_available", True)
+    unrelated = tmp_path / "organized" / output_format / "reason"
+    unrelated.mkdir(parents=True)
+    notes = unrelated / "notes.txt"
+    notes.write_text("keep", encoding="utf-8")
     paths = generator._apply_organization_to_existing(tmp_path)
 
     manifest_path = tmp_path / "_datagen_manifest.json"
@@ -394,6 +398,13 @@ def test_legacy_tpcds_reuses_mixed_lake_and_delimited_manifest(tmp_path, monkeyp
     original = manifest_path.read_bytes()
     assert generator.generate() == paths
     assert manifest_path.read_bytes() == original
+
+    delimited = TPCDSDataGenerator(scale_factor=0.01, output_dir=tmp_path, compress_data=False)
+    delimited._write_manifest(tmp_path, {"reason": [reason], "income_band": [income]})
+
+    assert not _check_table_directory_collisions(tmp_path, json.loads(manifest_path.read_bytes())["tables"])
+    assert stored.is_dir()
+    assert notes.read_text(encoding="utf-8") == "keep"
 
 
 def test_legacy_tpcds_mixed_conversion_preserves_organized_parquet_metadata(tmp_path):

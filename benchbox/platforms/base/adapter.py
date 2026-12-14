@@ -255,6 +255,7 @@ class PlatformAdapter(
         self._second_maintenance_test_result = None
         self._last_power_workload_timing = None
         self._last_per_table_timings: dict[str, Any] | None = None
+        self._resolved_load_source = None
         self._sorted_ingestion_applied_tables = []
         self._sorted_ingestion_total_apply_seconds = 0.0
         self._post_load_maintenance_seconds = 0.0
@@ -794,7 +795,9 @@ class PlatformAdapter(
             total_rows_loaded = (
                 sum(rows for name, rows in table_stats.items() if name not in kept_tables) if table_stats else 0
             )
-            data_size_mb = self._calculate_data_size(benchmark.output_dir) if hasattr(benchmark, "output_dir") else 0.0
+            data_size_mb = (
+                self._calculate_data_size(benchmark.output_dir, benchmark) if hasattr(benchmark, "output_dir") else 0.0
+            )
 
             resource_snapshot = self._collect_resource_utilization()
             execution_metadata["resource_utilization_start"] = resource_start_snapshot

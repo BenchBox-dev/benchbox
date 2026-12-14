@@ -579,16 +579,20 @@ class DataSourceResolver:
         return source
 
 
-def resolve_adapter_data_source(adapter: Any, benchmark: Any, data_dir: Path) -> DataSource:
-    resolver = DataSourceResolver(
+def _adapter_data_source_resolver(adapter: Any) -> DataSourceResolver:
+    return DataSourceResolver(
         platform_name=adapter.platform_name,
         table_mode=adapter.table_mode,
         platform_config=adapter.platform_config,
-        requested_format=adapter.requested_table_format,
+        requested_format=getattr(adapter, "requested_table_format", None),
     )
-    data_source = resolver.resolve(benchmark, data_dir)
+
+
+def resolve_adapter_data_source(adapter: Any, benchmark: Any, data_dir: Path) -> DataSource:
+    data_source = _adapter_data_source_resolver(adapter).resolve(benchmark, data_dir)
     if not data_source or not data_source.tables:
         raise ValueError("No data files found. Ensure benchmark.generate_data() was called first.")
+    adapter._resolved_load_source = data_source
     return data_source
 
 
@@ -2012,12 +2016,7 @@ class DataLoader:
         self.benchmark = benchmark
         self.connection = connection
         self.data_dir = data_dir
-        self.resolver = DataSourceResolver(
-            platform_name=adapter.platform_name,
-            table_mode=adapter.table_mode,
-            platform_config=adapter.platform_config,
-            requested_format=getattr(adapter, "requested_table_format", None),
-        )
+        self.resolver = _adapter_data_source_resolver(adapter)
         self.handler_factory = handler_factory
         self.tuning_config = tuning_config
 
@@ -2036,6 +2035,7 @@ class DataLoader:
                 return table_stats, elapsed_seconds(start_time)
             raise ValueError("No data files found. Ensure benchmark.generate_data() was called first.")
 
+        self.adapter._resolved_load_source = data_source
         table_stats = self._load_file_based_data(data_source)
 
         if hasattr(self.connection, "commit"):
@@ -2305,18 +2305,24 @@ def run_staged_table_loads(
 
 
 class SchemaHelpersMixin:
-    def _calculate_data_size(self, data_dir: Path) -> float:
+    _resolved_load_source: DataSource | None = None
+
+    def _calculate_data_size(self, data_dir: Path, benchmark: Any = None) -> float:
         from benchbox.utils.cloud_storage import is_cloud_path
-        from benchbox.utils.datagen_manifest import get_table_files, read_source_manifest
+        from benchbox.utils.datagen_manifest import compute_entry_size
 
         try:
             if is_cloud_path(str(data_dir)) or not hasattr(data_dir, "rglob"):
                 return 0.0
 
-            manifest = read_source_manifest(data_dir)
-            tables = manifest.get("tables")
-            if tables:
-                total_size = sum(entry["size_bytes"] for table in tables for entry in get_table_files(manifest, table))
+            source = self._resolved_load_source or _adapter_data_source_resolver(self).resolve(benchmark, data_dir)
+            if source and source.tables:
+                total_size = 0
+                for paths in source.tables.values():
+                    for path in normalize_table_paths(paths):
+                        if not is_cloud_path(path):
+                            with contextlib.suppress(FileNotFoundError):
+                                total_size += compute_entry_size(path)
             else:
                 total_size = sum(
                     path.stat().st_size

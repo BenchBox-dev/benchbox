@@ -10,7 +10,7 @@ from typing import Any
 from benchbox.core.native_organization import generate_native_organized_parquet, pop_data_organization_config
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
-from benchbox.utils.data_validation import BenchmarkDataValidator, DataValidationResult
+from benchbox.utils.data_validation import BenchmarkDataValidator, DataValidationResult, _invalid_manifest_shards
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, BoundDatagenBackend, resolve_bound_backend
 from benchbox.utils.datagen_manifest import (
     MANIFEST_FILENAME,
@@ -254,14 +254,17 @@ class TPCDSDataGenerator(
             generation_dir = Path(scratch)
             sample_dir = self._get_sample_data_dir()
             generated = self._generate_from_sample(sample_dir, generation_dir) if sample_dir is not None else None
+            parallel = None
             if generated is None:
+                parallel = self.parallel
                 self._run_dsdgen_native(generation_dir)
                 if self._data_organization_config is None:
                     self._compress_raw_dat_files(generation_dir)
                     self._validate_file_format_consistency(generation_dir)
-                    generated = self._gather_existing_table_files(generation_dir)
+                    generated = self._gather_existing_table_files(generation_dir, include_parallel_with_single=True)
                 else:
                     generated = self._organization_sources(generation_dir)
+            self._validate_generated_shards(generated, parallel=parallel)
 
             table_paths = {
                 table: [path.replace(target_dir / path.name) for path in paths] for table, paths in generated.items()
@@ -276,10 +279,33 @@ class TPCDSDataGenerator(
         self._write_manifest(target_dir, table_paths)
         return table_paths
 
+    def _validate_generated_shards(self, sources: dict[str, list[Path]], *, parallel: int | None) -> None:
+        if parallel is not None and parallel > 1:
+            missing_tables = self.validator.table_expectations.keys() - sources.keys()
+            if missing_tables:
+                raise RuntimeError(f"Missing TPC-DS output for {', '.join(sorted(missing_tables))}")
+
+        manifest = {"tpcds_empty_shards": self._empty_shards}
+        for table, paths in sources.items():
+            entries = [{"path": path.name} for path in paths]
+            if _invalid_manifest_shards(manifest, table, entries):
+                raise RuntimeError(f"Invalid TPC-DS shard set for {table}")
+            if parallel is None or (
+                table == "dbgen_version" and strip_compression_suffix(paths[0]).name == "dbgen_version.dat"
+            ):
+                continue
+            suffix = f"_{parallel}.dat" if parallel > 1 else f"{table}.dat"
+            if any(not strip_compression_suffix(path).name.endswith(suffix) for path in paths):
+                raise RuntimeError(f"Invalid TPC-DS shard set for {table}: expected {parallel} children")
+
     def _organization_sources(self, directory: Path) -> dict[str, list[Path]]:
-        sources = self._gather_existing_table_files(directory, use_compression=False)
+        sources = self._gather_existing_table_files(directory, use_compression=False, include_parallel_with_single=True)
         if self.should_use_compression():
-            sources.update(self._gather_existing_table_files(directory, use_compression=True))
+            compressed = self._gather_existing_table_files(
+                directory, use_compression=True, include_parallel_with_single=True
+            )
+            for table, paths in compressed.items():
+                sources.setdefault(table, []).extend(paths)
         return sources
 
     def _apply_organization_to_existing(
@@ -392,7 +418,9 @@ class TPCDSDataGenerator(
             generator_backend_version=generation.version,
         )
         for table, table_file in generation.files.items():
-            self._add_native_manifest_entry(manifest, table, table_file, paths[table][0], formats[0])
+            self._add_native_manifest_entry(
+                manifest, table, table_file, paths[table][0], formats[0], verify_content=True
+            )
         require_manifest_files(manifest.file_counts()[1], label="TPC-DS", output_dir=target_dir)
         manifest.write()
         return paths
@@ -435,7 +463,7 @@ class TPCDSDataGenerator(
                     except Exception:
                         pass
 
-        table_paths = self._gather_existing_table_files(target_dir)
+        table_paths = self._gather_existing_table_files(target_dir, include_parallel_with_single=True)
         if table_paths:
             self._validate_file_format_consistency(target_dir)
             return table_paths

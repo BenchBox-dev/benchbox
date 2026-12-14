@@ -3,6 +3,7 @@ from __future__ import annotations
 import contextlib
 import os
 import subprocess
+from collections.abc import Sequence
 from pathlib import Path
 
 from benchbox.core.exceptions import RunTimeoutError
@@ -10,17 +11,18 @@ from benchbox.core.tpcds.c_tools import tpcds_option
 from benchbox.utils.printing import emit
 from benchbox.utils.run_deadline import current_run_deadline, run_child, stream_child
 
+_FILTER_ROW_LIMIT_BYTES = 4096
+_SALES_CHILDREN = {
+    "catalog_sales": ["catalog_returns"],
+    "store_sales": ["store_returns"],
+    "web_sales": ["web_returns"],
+}
+
 
 class StreamingGenerationMixin:
     def _generate_table_with_streaming(self, output_dir: Path, table_name: str) -> None:
-        child_tables = {
-            "catalog_sales": ["catalog_returns"],
-            "store_sales": ["store_returns"],
-            "web_sales": ["web_returns"],
-        }
-
-        if table_name in child_tables:
-            self._generate_parent_table_with_children(output_dir, table_name, child_tables[table_name])
+        if table_name in _SALES_CHILDREN:
+            self._generate_parent_table_with_children(output_dir, table_name, _SALES_CHILDREN[table_name])
         else:
             self._generate_single_table_streaming(output_dir, table_name)
 
@@ -319,6 +321,76 @@ class StreamingGenerationMixin:
             if self.verbose:
                 emit(f"○ Skipped {table_name} chunk {chunk_id}/{self.parallel} (no data in this chunk)")
 
+    def _record_empty_file_chunks(self, output_dir: Path, table: str, tables: Sequence[str], chunk: int) -> None:
+        missing = {}
+        empty = {}
+        for name in tables:
+            path = output_dir / f"{name}_{chunk}_{self.parallel}.dat"
+            if not path.is_file():
+                missing[name] = path
+            elif path.stat().st_size == 0:
+                path.unlink()
+                empty[name] = path
+
+        if missing:
+            present = [name for name in tables if name not in missing and name not in empty]
+            self._verify_missing_file_chunks(output_dir, table, present, missing, chunk)
+            empty.update(missing)
+        if empty:
+            with self._manifest_lock:
+                for name, path in empty.items():
+                    self._empty_shards.setdefault(name, []).append(path.name)
+
+    def _verify_missing_file_chunks(
+        self, output_dir: Path, table: str, present: Sequence[str], missing: dict[str, Path], chunk: int
+    ) -> None:
+        from benchbox.core.tpcds.schema import TABLES_BY_NAME
+
+        present_widths = {len(TABLES_BY_NAME[name].columns) - 1 for name in present}
+        if present_widths:
+            present_widths.difference_update(len(TABLES_BY_NAME[name].columns) - 1 for name in missing)
+        missing_names = ", ".join(path.name for path in missing.values())
+        cmd = [
+            str(self.dsdgen_exe),
+            tpcds_option("quiet"),
+            tpcds_option("terminate"),
+            "n",
+            tpcds_option("scale"),
+            str(self.scale_factor),
+            tpcds_option("table"),
+            table,
+            tpcds_option("child"),
+            str(chunk),
+            tpcds_option("parallel"),
+            str(self.parallel),
+            tpcds_option("filter"),
+            "Y",
+        ]
+        with stream_child(
+            cmd,
+            tool="dsdgen",
+            deadline=current_run_deadline(),
+            cwd=output_dir,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+        ) as process:
+            stdout = process.stdout
+            assert stdout is not None
+            if present_widths:
+                rows = iter(lambda: stdout.readline(_FILTER_ROW_LIMIT_BYTES), b"")
+                unexpected_rows = any(not row.endswith(b"\n") or row.count(b"|") not in present_widths for row in rows)
+            else:
+                unexpected_rows = bool(stdout.read(1))
+
+            if unexpected_rows:
+                process.terminate()
+                raise RuntimeError(f"Missing nonempty TPC-DS shards: {missing_names}")
+            returncode = process.wait()
+            if returncode:
+                raise RuntimeError(f"Could not verify empty TPC-DS shards: {missing_names} (dsdgen exit {returncode})")
+            if any(path.exists() for path in missing.values()):
+                raise RuntimeError(f"Could not verify empty TPC-DS shards: {missing_names} (dsdgen wrote files)")
+
     def _generate_parent_table_chunk_with_children(
         self,
         output_dir: Path,
@@ -361,8 +433,10 @@ class StreamingGenerationMixin:
             )
 
             files_processed = 0
+            tables = (parent_table, *child_tables)
+            self._record_empty_file_chunks(output_dir, parent_table, tables, chunk_id)
 
-            for table_name in [parent_table, *child_tables]:
+            for table_name in tables:
                 expected_filename = f"{table_name}_{chunk_id}_{self.parallel}.dat"
                 dat_file = output_dir / expected_filename
 
@@ -388,7 +462,6 @@ class StreamingGenerationMixin:
                                 f"✓ Generated and compressed {table_name} chunk {chunk_id}/{self.parallel} -> {compressed_file.name}"
                             )
                     else:
-                        row_count = 0
                         with open(dat_file, "rb") as f:
                             row_count = sum(1 for _ in f)
 
@@ -405,12 +478,6 @@ class StreamingGenerationMixin:
 
                         if self.verbose:
                             emit(f"✓ Generated {table_name} chunk {chunk_id}/{self.parallel} -> {expected_filename}")
-                elif dat_file.is_file():
-                    dat_file.unlink()
-                    with self._manifest_lock:
-                        self._empty_shards.setdefault(table_name, []).append(expected_filename)
-                    if self.verbose:
-                        emit(f"○ Skipped {table_name} chunk {chunk_id}/{self.parallel} (no data in this chunk)")
 
             if files_processed == 0 and self.verbose:
                 tables_str = f"{parent_table} + {', '.join(child_tables)}"

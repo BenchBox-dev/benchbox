@@ -463,7 +463,8 @@ class TestRowCountValidation:
 
 
 @pytest.mark.parametrize("backend", ["legacy", "benchbox-datagen"])
-def test_tpch_organized_digest_rejects_same_size_replacement(tmp_path, backend):
+@pytest.mark.parametrize("benchmark_name", ["tpch", "tpcds"])
+def test_organized_digest_rejects_same_size_replacement(tmp_path, backend, benchmark_name):
     import hashlib
 
     from benchbox.utils.data_validation import validate_tpc_artifacts
@@ -472,7 +473,7 @@ def test_tpch_organized_digest_rejects_same_size_replacement(tmp_path, backend):
     path.write_bytes(b"original")
     entry = {"path": path.name, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
     manifest = {
-        "benchmark": "tpch",
+        "benchmark": benchmark_name,
         "generator_backend": backend,
         "data_organization": {"format": "parquet", "tables": {"orders": {}}},
         "tables": {"orders": {"formats": {"parquet": [entry]}}},

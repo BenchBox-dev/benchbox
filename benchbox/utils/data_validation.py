@@ -68,9 +68,7 @@ def validate_tpc_artifacts(data_dir: Path, manifest: dict) -> str | None:
         for table in manifest["tables"]:
             if _invalid_manifest_shards(manifest, table, get_table_files(manifest, table)):
                 return f"Invalid shard set for {table}"
-        if manifest_backend_name(manifest.get("generator_backend")) == NATIVE_BACKEND_NAME:
-            return None
-    elif benchmark != "tpch" or not layout or layout["format"] != "parquet":
+    elif benchmark != "tpch":
         return None
     if not layout:
         return None
@@ -247,11 +245,9 @@ class BenchmarkDataValidator:
                     manifest, expected_backend=expected_backend, expected_backend_version=expected_backend_version
                 )
                 return self._rejected(f"Datagen manifest is stale ({reason}); regenerating benchmark data")
-            result = self._validate_with_manifest(data_path, manifest)
-            if not result.valid:
-                return result
-            issue = validate_tpc_artifacts(data_path, manifest)
-            return self._rejected(issue) if issue else result
+            if issue := validate_tpc_artifacts(data_path, manifest):
+                return self._rejected(issue)
+            return self._validate_with_manifest(data_path, manifest)
         return self._validate_from_scan(data_path)
 
     def _validate_from_scan(self, data_path: Path) -> DataValidationResult:

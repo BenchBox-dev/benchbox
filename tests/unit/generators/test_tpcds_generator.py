@@ -269,6 +269,8 @@ class TestGeneratorExtended:
         )
 
         test_tables = ["customer", "item", "store_sales", "date_dim"]
+        expectations = generator.validator.table_expectations
+        generator.validator.table_expectations = {table: expectations[table] for table in test_tables}
 
         def _mock_run_dsdgen_native(directory: Path) -> None:
             for table in test_tables:
@@ -301,9 +303,12 @@ class TestGeneratorExtended:
         mock_subprocess.return_value = Mock(returncode=0, stdout="", stderr="")
 
         generator = TPCDSDataGenerator(scale_factor=1.0, output_dir=temp_dir, parallel=2, compress_data=False)
+        test_tables = ["customer", "item", "store_sales"]
+        expectations = generator.validator.table_expectations
+        generator.validator.table_expectations = {table: expectations[table] for table in test_tables}
 
         def generate(directory):
-            for table in ["customer", "item", "store_sales"]:
+            for table in test_tables:
                 for chunk_id in range(1, 3):
                     dat_file = directory / f"{table}_{chunk_id}_2.dat"
                     dat_file.write_text(f"1|sample {table} data chunk {chunk_id}|test\n")

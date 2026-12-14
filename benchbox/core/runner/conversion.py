@@ -51,6 +51,12 @@ def _is_sketch_parquet_conversion(manifest: ManifestV2, table_name: str, target_
     )
 
 
+def _verify_source_digests(files: list[Path], entries: list[Any]) -> None:
+    for path, entry in zip(files, entries, strict=True):
+        if entry.sha256 is not None and organized_artifact_sha256(path) != entry.sha256:
+            raise RuntimeError(f"{path}: content digest does not match the source manifest")
+
+
 def _parquet_physical_options(options: ConversionOptions) -> dict[str, Any]:
     return {
         "compression": options.compression,
@@ -155,9 +161,7 @@ class FormatConversionOrchestrator:
                 continue
 
             if _is_sketch_parquet_conversion(manifest, table_name, target_key):
-                for path, entry in zip(source_files, source_entries, strict=True):
-                    if entry.sha256 is not None and organized_artifact_sha256(path) != entry.sha256:
-                        raise RuntimeError(f"{path}: content digest does not match the source manifest")
+                _verify_source_digests(source_files, source_entries)
 
             table_options = self._resolve_conversion_options(manifest, base_options, source_entries)
             physical_options = _parquet_physical_options(table_options) if layout and target_key == "parquet" else None
@@ -428,6 +432,14 @@ class FormatConversionOrchestrator:
             return None
         return total
 
+    def _has_verified_source(self, manifest: ManifestV2, table_name: str) -> bool:
+        if manifest.extra_fields.get("generator_backend") == NATIVE_BACKEND_NAME and not manifest.extra_fields.get(
+            "data_organization"
+        ):
+            return True
+        sources = self._get_source_entries(manifest, table_name)
+        return bool(sources) and all(entry.sha256 for entry in sources)
+
     def _update_manifest_with_results(
         self,
         manifest: ManifestV2,
@@ -450,8 +462,10 @@ class FormatConversionOrchestrator:
                     relative_path = output_file.name
 
                 is_directory = output_file.is_dir()
-                record_sketch_digest = not is_directory and _is_sketch_parquet_conversion(
-                    manifest, table_name, target_format
+                record_sketch_digest = (
+                    not is_directory
+                    and _is_sketch_parquet_conversion(manifest, table_name, target_format)
+                    and self._has_verified_source(manifest, table_name)
                 )
                 file_entry = ConvertedFileEntry(
                     path=str(relative_path),

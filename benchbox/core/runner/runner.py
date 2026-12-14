@@ -2613,7 +2613,12 @@ def _validate_manifest_if_present(
                 emit("Cached data configuration differs from this benchmark; regenerating (as if --force datagen)")
             return False, None, "present"
 
+        from benchbox.utils.data_validation import validate_tpc_artifacts
         from benchbox.utils.datagen_manifest import get_table_files
+
+        if issue := validate_tpc_artifacts(output_dir, manifest):
+            logger.warning("%s; regenerating benchmark data", issue)
+            return False, None, "present"
 
         tables = manifest.get("tables", {}) or {}
         for table_name in tables.keys():
@@ -2622,12 +2627,6 @@ def _validate_manifest_if_present(
                     return False, None, "present"
 
         if _check_table_directory_collisions(output_dir, tables):
-            return False, None, "present"
-
-        from benchbox.utils.data_validation import validate_tpc_artifacts
-
-        if issue := validate_tpc_artifacts(output_dir, manifest):
-            logger.warning("%s; regenerating benchmark data", issue)
             return False, None, "present"
 
         return True, manifest, "present"

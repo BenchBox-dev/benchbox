@@ -55,19 +55,22 @@ class FileArtifactMixin:
         self,
         target_dir: Path,
         use_compression: bool | None = None,
+        *,
+        include_parallel_with_single: bool = False,
     ) -> dict[str, list[Path]]:
 
         use_compression = self.should_use_compression() if use_compression is None else use_compression
         table_paths: dict[str, list[Path]] = {}
         for table_name in self._known_table_names():
             single_file = self._find_existing_single_table_file(target_dir, table_name, use_compression)
-            if single_file is not None:
+            if single_file is not None and not include_parallel_with_single:
                 table_paths[table_name] = [single_file]
                 continue
-
-            parallel_files = self._find_existing_parallel_table_files(target_dir, table_name, use_compression)
-            if parallel_files:
-                table_paths[table_name] = parallel_files
+            files = self._find_existing_parallel_table_files(target_dir, table_name, use_compression)
+            if single_file is not None:
+                files.insert(0, single_file)
+            if files:
+                table_paths[table_name] = files
 
         return table_paths
 

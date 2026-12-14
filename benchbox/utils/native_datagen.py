@@ -338,12 +338,12 @@ class NativeDatagenMixin(DatagenBackendBinding):
 
     @staticmethod
     @contextmanager
-    def _native_organization_dir(target_dir: Path, output_format: str) -> Iterator[Path]:
+    def _native_organization_dir(target_dir: Path, output_format: str, *, isolated: bool = False) -> Iterator[Path]:
         if output_format == "parquet":
             yield target_dir
             return
         output_dir = target_dir / "organized" / output_format
-        if output_format == "iceberg":
+        if isolated or output_format == "iceberg":
             output_dir.mkdir(parents=True, exist_ok=True)
             generation_dir = Path(mkdtemp(dir=output_dir))
             try:
@@ -358,11 +358,8 @@ class NativeDatagenMixin(DatagenBackendBinding):
     def _legacy_organization_dir(self, target_dir: Path) -> Iterator[Path]:
         config = self._data_organization_config
         assert config is not None
-        if config.output_format == "iceberg":
-            with self._native_organization_dir(target_dir, "iceberg") as path:
-                yield path
-        else:
-            yield target_dir
+        with self._native_organization_dir(target_dir, config.output_format, isolated=True) as path:
+            yield path
 
     def _organized_parquet_entry_metadata(self, footer: Any) -> dict[str, Any]:
         config = getattr(self, "_data_organization_config", None)
@@ -384,6 +381,8 @@ class NativeDatagenMixin(DatagenBackendBinding):
         output: Path,
         output_format: str,
         source_metadata: Mapping[str, Any] | None = None,
+        *,
+        verify_content: bool = False,
     ) -> None:
         if output == file.path:
             manifest.add_entry(
@@ -399,6 +398,8 @@ class NativeDatagenMixin(DatagenBackendBinding):
                 import pyarrow.parquet as pq
 
                 metadata = self._organized_parquet_entry_metadata(pq.read_metadata(output))
+            from benchbox.utils.data_validation import organized_artifact_sha256
+
             manifest.add_entry(
                 table,
                 output,
@@ -406,6 +407,7 @@ class NativeDatagenMixin(DatagenBackendBinding):
                 size_bytes=compute_entry_size(output),
                 format=output_format,
                 metadata=metadata,
+                sha256=organized_artifact_sha256(output) if verify_content else None,
             )
 
 

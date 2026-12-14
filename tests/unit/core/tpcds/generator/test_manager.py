@@ -642,7 +642,8 @@ def test_generate_local_regenerates_invalid_shard_sets(subset_gen, tmp_path, mon
     def generate(directory):
         (directory / "item_1_2.dat").write_text(rows[0] + "\n", encoding="utf-8")
         (directory / "item_2_2.dat").write_text((rows[1] + "\n") * 24, encoding="utf-8")
-        (directory / "customer.dat").write_text("new|customer\n", encoding="utf-8")
+        for child in range(1, 3):
+            (directory / f"customer_{child}_2.dat").write_text("new|customer\n", encoding="utf-8")
 
     subset_gen._data_organization_config = _item_layout(25)
     monkeypatch.setattr(subset_gen, "_run_dsdgen_native", generate)
@@ -667,6 +668,7 @@ def test_generate_local_organizes_only_current_parallel_plan(subset_gen, tmp_pat
     old_only.write_text("stale only\n", encoding="utf-8")
     subset_gen._write_manifest(tmp_path, {"item": old, "customer": [old_only]})
     subset_gen.parallel = parallel
+    del subset_gen.validator.table_expectations["customer"]
     subset_gen.force_regenerate = True
     subset_gen._data_organization_config = _item_layout(1)
 
@@ -684,6 +686,39 @@ def test_generate_local_organizes_only_current_parallel_plan(subset_gen, tmp_pat
     assert all(shard.read_text(encoding="utf-8") == rows[0] + "\n" for shard in old)
     assert old_only.read_text(encoding="utf-8") == "stale only\n"
     assert unrelated.read_text(encoding="utf-8") == "keep\n"
+
+
+@pytest.mark.parametrize("organize", [False, True])
+@pytest.mark.parametrize("defect", ["missing_child", "wrong_total", "missing_table", "duplicate"])
+def test_generate_local_rejects_incomplete_fresh_shards(subset_gen, tmp_path, monkeypatch, organize, defect):
+    subset_gen.parallel = 2
+    subset_gen.force_regenerate = True
+    if organize:
+        subset_gen._data_organization_config = _item_layout(1)
+    previous = tmp_path / MANIFEST_FILENAME
+    previous.write_text("{}", encoding="utf-8")
+    existing = tmp_path / "item_1_2.dat"
+    existing.write_text("previous contents\n", encoding="utf-8")
+
+    def generate(directory):
+        rows = _item_tbl_rows(subset_gen)
+        if defect == "wrong_total":
+            (directory / "item_1_1.dat").write_text(rows[0] + "\n", encoding="utf-8")
+        elif defect != "missing_table":
+            (directory / "item_1_2.dat").write_text(rows[0] + "\n", encoding="utf-8")
+            if defect == "duplicate":
+                (directory / "item_2_2.dat").write_text(rows[1] + "\n", encoding="utf-8")
+                (directory / "item.dat").write_text(rows[2] + "\n", encoding="utf-8")
+        for child in range(1, 3):
+            (directory / f"customer_{child}_2.dat").write_text("new|customer\n", encoding="utf-8")
+
+    monkeypatch.setattr(subset_gen, "_run_dsdgen_native", generate)
+    with pytest.raises(RuntimeError, match="TPC-DS .*item"):
+        subset_gen._generate_local()
+
+    assert previous.read_text(encoding="utf-8") == "{}"
+    assert existing.read_text(encoding="utf-8") == "previous contents\n"
+    assert not list(tmp_path.glob("*.parquet"))
 
 
 @pytest.mark.parametrize("damage", [None, "footer", "payload", "missing_digest"])

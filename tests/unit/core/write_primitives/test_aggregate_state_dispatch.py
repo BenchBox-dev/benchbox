@@ -766,6 +766,26 @@ def test_sketch_resolves_generated_organized_source(
             benchmark._resolve_aggregate_source_path("lineitem", None, run, None)
 
 
+def test_unsigned_legacy_conversion_is_not_a_sketch_source(
+    wp_benchmark: WritePrimitivesBenchmark, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    tbl = tmp_path / "lineitem.tbl"
+    tbl.write_text(_LINEITEM_ROW.rstrip("\n|") + "\n", encoding="utf-8")
+    _write_lineitem_manifest(tmp_path, [tbl.name], wp_benchmark.scale_factor, "tbl")
+    manifest = read_source_manifest(tmp_path)
+    get_table_files(manifest, "lineitem", "tbl")[0].pop("sha256")
+    path = tmp_path / "_datagen_manifest.json"
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    FormatConversionOrchestrator().convert_benchmark_tables(
+        path, tmp_path, "parquet", wp_benchmark.data_generator.tpch_generator._build_schema_registry()
+    )
+    (entry,) = get_table_files(read_source_manifest(tmp_path), "lineitem", "parquet")
+    assert pq.read_metadata(tmp_path / entry["path"]).num_rows == 1
+    with pytest.raises(RuntimeError, match="Could not locate lineitem"):
+        wp_benchmark._resolve_aggregate_source_path("lineitem", None, tmp_path, None)
+
+
 @pytest.mark.parametrize("keep_tbl", [True, False])
 def test_sketch_requires_published_parquet_digest_without_falling_back(
     wp_benchmark: WritePrimitivesBenchmark, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, keep_tbl: bool

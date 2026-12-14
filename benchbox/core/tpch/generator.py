@@ -1246,7 +1246,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
                 self._add_organized_parquet_entry(manifest, table, path)
             else:
                 if path != table_file.path:
-                    self._add_native_manifest_entry(manifest, table, table_file, path, formats[0])
+                    self._add_native_manifest_entry(manifest, table, table_file, path, formats[0], verify_content=True)
                 manifest.add_entry(
                     table,
                     table_file.path,
@@ -1315,6 +1315,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
                     row_count=lake_rows[first_file_path],
                     size_bytes=compute_entry_size(first_file_path),
                     format=output_format,
+                    sha256=organized_artifact_sha256(first_file_path),
                 )
                 assert source_paths is not None
                 source = source_paths[table]
