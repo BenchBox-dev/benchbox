@@ -6,6 +6,17 @@
     "Legacy-generated data and organized data keep a working path; obsolete conversion code is deleted",
     "Exercise actual multipart inputs, nulls, money arithmetic and unchanged organized and legacy loading. Hand reviewed fixture to benchbox-site explorer-native-decimal-series. No unapproved accuracy tolerances. Use a preflighted BenchBox worktree. Merge to develop only with required CI and current hosted review; keep parity, budgets and historical evidence intact. Heavy work only under the lock; no cloud spend."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4e456652c853d42a4aaa8b1b",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-14T23:42:30Z",
+      "session": "dffc10ebf7f64d98a713cd0bd9ab2b64",
+      "source": "Owner choice site=both, 2026-12-14",
+      "text": "Also continue in BenchBox-dev/benchbox-site: verify decimal series separation, update the study draft, coordinate both PRs. Keep site #340 held until explicitly authorized."
+    }
+  ],
   "description": "DataFrame platforms convert generated delimited files with their own loader (benchbox/core/dataframe/data_loader.py) instead of the shared FormatConversionOrchestrator, which since #4559 asks benchbox-datagen to write Parquet directly. The duplicate path maps DECIMAL(15,2) to Float64 and read whole files until the streaming fix. Owner decision 2026-12-12 (df_decimal=decimal_end_to_end): route DataFrame loading for native-generated data through the shared converter, keep decimal128 money columns end to end, and remove the duplicate conversion where the shared path covers it.",
   "sessions": [
     {
@@ -23,6 +34,14 @@
       "op": "update",
       "op_id": "4fd9f2f3acea4e779ef7e92f600449ca",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4e456652c853d42a4aaa8b1b",
+      "at": "2026-12-14T23:42:30Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "5b55391a8c3042e3bfdfb50b88b01350",
+      "session_id": "dffc10ebf7f64d98a713cd0bd9ab2b64"
     }
   ]
 }
