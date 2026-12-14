@@ -103,6 +103,17 @@
       "op": "decide",
       "op_id": "d0a99d25350743cbadec2024781af8e3",
       "session_id": "3fa0b9fcacb84ac58ac7e2da5fc07c67"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4e456652c853d42a4aaa8b1b",
+      "at": "2026-12-14T23:34:15Z",
+      "client": "omp-coding-agent",
+      "displaced": "mcp:antigravity-client:joe@joe-mac-mini.local:12cacdd4e758b45ba74ed6fa",
+      "generation": "12687c49fa0f4f65a5fbb25d4700c4a9",
+      "op": "takeover",
+      "op_id": "8f63d7d0bde241d586b488571458f01a",
+      "reason": "Owner transferred the handoff here. AGY 7d173936 ended with its final response; no matching process, worktree writer or index lock remains. The running AGY is a different conversation.",
+      "session_id": "dffc10ebf7f64d98a713cd0bd9ab2b64"
     }
   ]
 }

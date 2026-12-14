@@ -48384,10 +48384,10 @@
     },
     "native-datagen-multipart-output-20261212": {
       "claim": {
-        "expires_at": "2026-12-15T14:37:30Z",
-        "generation": "a3d6da55fcfe4097bbc1b18f9f61a101",
+        "expires_at": "2026-12-15T23:34:14Z",
+        "generation": "12687c49fa0f4f65a5fbb25d4700c4a9",
         "renewals": 0,
-        "worker": "mcp:antigravity-client:joe@joe-mac-mini.local:12cacdd4e758b45ba74ed6fa"
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4e456652c853d42a4aaa8b1b"
       },
       "needs": [],
       "priority": "medium",
