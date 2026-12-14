@@ -9,6 +9,17 @@
   ],
   "blocked_reason": "Authorize cloud review access with the existing review-ci tag or require a dedicated tag?",
   "context": "2026-12-05: BenchBox docs now describe the cloud key as tagged tag:review-ci rather than a new tag:review-cloud, so the original plan to mint tag:review-cloud is superseded pending the owner's tag choice. Theseus's `theseus infra` supports one CI tag per environment (docs/infra.md); managing a second tag would be a Theseus feature request and is not part of this item unless the owner chooses a separate tag and asks for it. Live proof: oracle-gateway-cloud-builder-smoke-20261031 depends on this item.\n\nAuthorize cloud review access with the existing review-ci tag or require a dedicated tag?",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-14T23:34:48Z",
+      "session": "b8bd67b68c4a4b838f3d9330e38cfc13",
+      "source": "Owner choice dialog, BenchBox Codex parity, 2026-12-14",
+      "text": "Authorize cloud review using tag:review-ci only after verifying gateway TCP 4000 only, no SSH or other targets; owner controls policy and ephemeral keys."
+    }
+  ],
   "description": "On 2026-11-19 the owner removed `tag:oracle-cloud` from the tailnet policy (tagOwners, grant, test) while retiring oracle infrastructure names. That tag was in use by the cloud builder TS_AUTHKEY and its grant was the only path from cloud sessions to the review gateway on tcp:4000, so cloud sessions cannot reach the gateway and the existing key likely no longer authenticates. Current BenchBox docs (docs/agent/cloud-builder.md:26,86-88; docs/internal/review-gateway-host.md:49,406-423) already describe the cloud auth key as tagged `tag:review-ci`, the same tag the hosted review runner uses; no live doc names `tag:oracle-cloud`. The original plan was a separate `tag:review-cloud` (tagOwners, a grant to the gateway host on tcp:4000 only, and a tests block accepting :4000 and denying :22) with a newly minted reusable, ephemeral, pre-approved key. The tag choice, the tailnet policy edit and the key are owner console actions.",
   "sessions": [
     {
@@ -41,6 +52,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "ebea8799d3bce6923d62d920234c7d98",
+      "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "at": "2026-12-14T23:34:48Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "357a44ccb89d0d9d5928876174fa3738",
       "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
     }
   ]
