@@ -32948,10 +32948,14 @@
     "codex-cloud-builder-push-access-20261208": {
       "claim": null,
       "needs": [
-        "cloud-builder-review-gateway-access-20261119"
+        "cloud-codex-access-probe-20261214",
+        "oracle-gateway-cloud-builder-smoke-20261031",
+        "cloud-verify-raw-logs-unredacted-20261208",
+        "cloud-gateway-status-reports-stale-marker-20261208",
+        "preflight-receipt-passes-when-killed-20261125"
       ],
       "priority": "medium",
-      "status": "blocked",
+      "status": "open",
       "title": "Codex Cloud builder tasks cannot push: choose and prove a publication path through make pr-open"
     },
     "codex-memory-provenance-cursor-and-summary-treatment": {
