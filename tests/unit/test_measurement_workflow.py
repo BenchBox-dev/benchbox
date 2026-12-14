@@ -54,6 +54,8 @@ def test_starrocks_measurement_cells_match_compose_pin() -> None:
 
 
 def test_q5_version_comparison_is_pinned_and_takes_no_free_input() -> None:
+    from scripts.tuning_evidence.verdict import Q5_PINS
+
     workflow = yaml.safe_load(WORKFLOW_PATH.read_text(encoding="utf-8"))
     triggers = workflow.get("on", workflow.get(True))
     inputs = triggers["workflow_dispatch"]["inputs"]
@@ -62,7 +64,7 @@ def test_q5_version_comparison_is_pinned_and_takes_no_free_input() -> None:
 
     pins = dict(pin.split("=", 1) for pin in workflow["env"]["CLICKHOUSE_Q5_PINS"].split())
     assert list(pins) == ["25.8.33.6", "26.8.46.6"]
-    assert all("@sha256:" in image for image in pins.values())
+    assert pins == Q5_PINS
     assert pins["26.8.46.6"] == workflow["env"]["CLICKHOUSE_IMAGE"].replace(":26.8@", "@")
 
     steps = {step["name"]: step for step in workflow["jobs"]["measure"]["steps"]}

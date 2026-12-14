@@ -44,8 +44,12 @@ class FakeClient:
     def execute(self, statement: str, *args: Any, **kwargs: Any) -> list[Any]:
         self.statements.append(statement)
         if statement.startswith("SET "):
-            self.assignments.append(args[0])
-            self.session.update({k: v for k, v in args[0].items() if k != self.ignored_setting})
+            settings = {
+                name.strip("`"): args[0][parameter[2:-2]]
+                for name, _, parameter in (assignment.partition(" = ") for assignment in statement[4:].split(", "))
+            }
+            self.assignments.append(settings)
+            self.session.update({k: v for k, v in settings.items() if k != self.ignored_setting})
             return []
         if "FROM system.settings" in statement:
             return [
@@ -118,6 +122,21 @@ def test_join_order_plans_are_explained_at_each_effective_limit_including_the_de
         assert effective.items() <= state.items()
     assert plans[10]["plan"] != plans[0]["plan"]
     assert client.session == client.defaults
+
+
+def test_replay_uses_database_context_rather_than_setting_it() -> None:
+    class DatabaseClient(FakeClient):
+        def execute(self, statement: str, *args: Any, **kwargs: Any) -> list[Any]:
+            if statement == "SELECT currentDatabase()":
+                return [("test_db",)]
+            return super().execute(statement, *args, **kwargs)
+
+    client = DatabaseClient()
+    result = capture.sweep(client, "test_db", "SELECT 1", {"default": {}}, "t", baseline={"database": "test_db"})
+    assert result["default"]["ok"] is True
+    assert result["default"]["effective_settings"]["database"] == "test_db"
+    assert "USE `test_db`" in client.statements
+    assert "database" not in client.assignments[0]
 
 
 def test_incorrect_readback_does_not_run_the_candidate_or_plan() -> None:

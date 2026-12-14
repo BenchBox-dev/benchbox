@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import logging
 import os
 import platform as host_platform
@@ -581,7 +582,8 @@ class ClickHouseSeam(AdapterSeam):
     def session_settings(self, handle: ArmHandle) -> dict[str, Any]:
         rows = raw_connection(handle.connection).execute(
             "SELECT name, value FROM system.settings "
-            "WHERE changed OR name = 'query_plan_optimize_join_order_limit' ORDER BY name"
+            "WHERE changed OR name IN ('query_plan_optimize_join_order_limit', 'join_default_strictness', "
+            "'join_use_nulls') ORDER BY name"
         )
         return dict(rows)
 
@@ -715,6 +717,37 @@ class ClickHouseServerSeam(ServerSeam, ClickHouseSeam):
     password_env = "CLICKHOUSE_PASSWORD"
     cold_cache_support = "partial: drops the mark, uncompressed and query caches; the guest page cache is kept"
     cache_statements = ("SYSTEM DROP MARK CACHE", "SYSTEM DROP UNCOMPRESSED CACHE", "SYSTEM DROP QUERY CACHE")
+
+    def __init__(self, *, hash_load_inputs: bool = False, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.hash_load_inputs = hash_load_inputs
+
+    def build_adapter(self, arm: ArmSpec, tuning: Mapping[str, Any], database: str) -> Any:
+        adapter = super().build_adapter(arm, tuning, database)
+        if self.hash_load_inputs:
+            inputs: dict[str, list[Path]] = {}
+
+            def record_inputs(table: str, paths: Sequence[Path]) -> None:
+                inputs.setdefault(table, []).extend(paths)
+
+            adapter._load_input_observer = record_inputs
+            adapter._measurement_load_inputs = inputs
+        return adapter
+
+    def load(self, arm: ArmSpec, loaded: Mapping[str, ArmHandle]) -> ArmHandle:
+        handle = super().load(arm, loaded)
+        if self.hash_load_inputs:
+            inputs = handle.adapter._measurement_load_inputs
+            if not inputs or inputs.keys() != handle.details["table_rows"].keys():
+                raise ValueError("the loader did not report resolved inputs for every loaded table")
+            digests: dict[str, list[str]] = {}
+            for table, paths in inputs.items():
+                digests[table] = []
+                for path in paths:
+                    with path.open("rb") as stream:
+                        digests[table].append(hashlib.file_digest(stream, "sha256").hexdigest())
+            handle.details["load_input_sha256"] = digests
+        return handle
 
     def adapter_options(self, arm: ArmSpec, database: str) -> dict[str, Any]:
         return {"host": self.host, "port": self.port, "username": self.user, "password": self.password}

@@ -1,16 +1,19 @@
 from __future__ import annotations
 
 import json
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from scripts.tuning_evidence import verdict
+from scripts.tuning_evidence.harness import ArmSpec, HarnessConfig
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 ORDER = "query_plan_optimize_join_order_limit"
+BASELINE_LOG = {"max_memory_usage": "8589934592", "max_execution_time": "300.000", "join_use_nulls": "1"}
 
 
 def execution(arm: str, query: str, phase: str, index: int, *, ok: bool = True, seconds: float = 1.0) -> dict[str, Any]:
@@ -39,10 +42,25 @@ def harness_payload(*, rounds: int = 3, arms: tuple[str, ...] = ("N", "N2"), que
     ]
     return {
         "status": "completed",
+        "environment": {
+            "git": {"commit": "c" * 40, "dirty": False},
+            "host": {"node": "runner", "machine": "x86_64", "cpu_count": 4, "cpu_model": "Xeon", "memory_total_gb": 16},
+        },
+        "config": {
+            "baseline": "N",
+            "calibration_arm": "N2",
+            "queries": list(queries),
+            "seed": 42,
+            "thresholds": asdict(verdict.stats.RuleThresholds()),
+            "resamples": verdict.stats.DEFAULT_RESAMPLES,
+            "confidence": verdict.stats.DEFAULT_CONFIDENCE,
+        },
+        "queries": list(queries),
         "query_sql_sha256": {arm: dict.fromkeys(queries, "same-sql") for arm in arms},
         "results": {"calibration": {"passed": True}},
         "arms": {
             arm: {
+                "database": f"loaded_{arm}",
                 "load_seconds": 20.0,
                 "load_plus_settle_seconds": 21.0,
                 "settle": {"settled": True},
@@ -63,13 +81,13 @@ def plan(**overrides: Any) -> dict[str, Any]:
         "effective_settings": dict(verdict.CAPTURE_SESSION),
         "error": None,
         "skipped": None,
-        "logged_settings": {"max_memory_usage": "8589934592"},
+        "logged_settings": dict(BASELINE_LOG),
         **overrides,
     }
 
 
 def capture_report(**overrides: Any) -> dict[str, Any]:
-    answer = {"ok": True, "skipped": None, "rows": 5, "checksum": "same-answer", "logged_settings": {}}
+    answer = {"ok": True, "skipped": None, "rows": 5, "checksum": "same-answer", "logged_settings": dict(BASELINE_LOG)}
     answer.update({"type": "QueryFinish", "exception_code": None})
     executions = harness_payload(rounds=9)["executions"]
     for entry in executions:
@@ -78,15 +96,18 @@ def capture_report(**overrides: Any) -> dict[str, Any]:
             "type": "QueryFinish",
             "exception_code": None,
             "query": "SELECT 5",
-            "settings": {"max_memory_usage": "8589934592", "max_execution_time": "300.000"},
+            "settings": dict(BASELINE_LOG),
+            "memory_usage_bytes": 2**30 if entry["phase"] == "timed" else 2**31,
         }
     report: dict[str, Any] = {
         "server_version": "26.8.46.6",
+        "commit": "c" * 40,
         "query": "5",
         "settings": {ORDER: {"available": True, "value": "10", "changed": False}},
         "baseline": "N",
         "arms": {
             arm: {
+                "database": f"loaded_{arm}",
                 "plan": plan(algorithms=["ConcurrentHashJoin"]),
                 "executions": [e for e in executions if e["arm"] == arm],
                 "peak_memory_bytes": 2**30,
@@ -99,16 +120,22 @@ def capture_report(**overrides: Any) -> dict[str, Any]:
                 **answer,
                 "settings": {ORDER: 0},
                 "effective_settings": {**verdict.CAPTURE_SESSION, ORDER: 0},
+                "logged_settings": {**BASELINE_LOG, ORDER: "0"},
             },
             "join_order_16": {
                 **answer,
                 "settings": {ORDER: 16},
                 "effective_settings": {**verdict.CAPTURE_SESSION, ORDER: 16},
+                "logged_settings": {**BASELINE_LOG, ORDER: "16"},
             },
             "grace_hash_32": {"ok": False, "skipped": None, "settings": {}, "error": "Code: 241"},
         },
         "join_order_plans": {
-            limit: plan(effective_settings={**verdict.CAPTURE_SESSION, ORDER: limit}) for limit in ("10", "0")
+            limit: plan(
+                effective_settings={**verdict.CAPTURE_SESSION, ORDER: limit},
+                logged_settings={**BASELINE_LOG, ORDER: limit},
+            )
+            for limit in ("10", "0", "16")
         },
     }
     report.update(overrides)
@@ -123,14 +150,39 @@ def test_missing_correctness_summary_cannot_hide_answer_mismatch():
 
 def test_contradictory_log_rejects_readback_for_sweep_and_plan():
     report = capture_report()
-    report["sweep"]["join_order_0"]["logged_settings"] = {ORDER: "10"}
-    report["join_order_plans"]["0"]["logged_settings"] = {ORDER: "10"}
+    report["sweep"]["join_order_0"]["logged_settings"][ORDER] = "10"
+    report["join_order_plans"]["0"]["logged_settings"][ORDER] = "10"
     problems = verdict.check_capture(report, required_candidates=["join_order_0"], explain_join_order=True)
-    assert len(problems) == 2 and all("expected '0'" in problem for problem in problems)
+    assert len(problems) == 2 and all(ORDER in problem for problem in problems)
 
 
 def test_a_complete_harness_run_passes() -> None:
-    assert verdict.check_harness(harness_payload(), queries=["5"], rounds=3, warmups=1) == []
+    assert verdict.check_harness(harness_payload(rounds=9), queries=["5"], rounds=9, warmups=1) == []
+
+
+def test_calibration_is_recomputed_from_paired_accepted_samples() -> None:
+    payload = harness_payload(rounds=9)
+    for entry in payload["executions"]:
+        if entry["arm"] == "N2" and entry["phase"] == "timed":
+            entry["elapsed_seconds"] = 1.1
+    problems = verdict.check_harness(payload, queries=["5"], rounds=9, warmups=1)
+    assert any("recomputed A/A calibration" in problem and "outside" in problem for problem in problems)
+    payload["config"]["thresholds"]["aa_point_high"] = 1.25
+    assert "incompatible in-run A/A calibration policy" in verdict.check_harness(
+        payload, queries=["5"], rounds=9, warmups=1
+    )
+
+
+@pytest.mark.parametrize("field", ["configured", "recorded", "executions"])
+def test_q5_comparison_rejects_mixed_workloads(field: str) -> None:
+    payload = q5_payload("26.8.46.6")
+    if field == "configured":
+        payload["config"]["queries"].append("21")
+    elif field == "recorded":
+        payload["queries"].append("21")
+    else:
+        payload["executions"].append(execution("N", "21", "timed", 0))
+    assert any("workload" in problem for problem in verdict._comparison_problems(payload, capture_report(), "5"))
 
 
 def test_failed_and_missing_required_query_records_fail_the_harness_verdict() -> None:
@@ -174,7 +226,7 @@ def test_a_skip_is_accepted_only_when_the_setting_is_absent_on_the_server() -> N
     skipped = {"ok": None, "skipped": "setting unavailable", "settings": {ORDER: 0}}
     report = capture_report()
     report["sweep"]["join_order_0"] = skipped
-    report["join_order_plans"] = {"10": plan(plan=None, skipped="x"), "0": plan(plan=None, skipped="x")}
+    report["join_order_plans"] = {limit: plan(plan=None, skipped="setting unavailable") for limit in ("10", "0", "16")}
     assert verdict.check_capture(report, required_candidates=["join_order_0"], explain_join_order=True)
     report["settings"][ORDER] = {"available": False, "value": None, "changed": False}
     assert verdict.check_capture(report, required_candidates=["join_order_0"], explain_join_order=True) == []
@@ -229,6 +281,45 @@ def test_sweep_requires_the_same_answer_and_effective_override(field, value):
     report = capture_report()
     report["sweep"]["join_order_16"][field] = value
     assert verdict.check_capture(report, required_candidates=["join_order_16"])
+
+
+def test_sweep_and_explain_must_replay_observed_resource_limits():
+    report = capture_report()
+    for arm in report["arms"].values():
+        for entry in arm["executions"]:
+            entry["log"]["settings"]["max_memory_usage"] = "1073741824"
+    problems = verdict.check_capture(report, required_candidates=["default"], explain_join_order=True)
+    assert any("sweep candidate default" in problem and "max_memory_usage" in problem for problem in problems)
+    assert any("EXPLAIN at join order limit" in problem and "max_memory_usage" in problem for problem in problems)
+    for replay in [
+        *(arm["plan"] for arm in report["arms"].values()),
+        report["sweep"]["default"],
+        *report["join_order_plans"].values(),
+    ]:
+        replay["effective_settings"]["max_memory_usage"] = 2**30
+        replay["logged_settings"]["max_memory_usage"] = "1073741824"
+    assert verdict.check_capture(report, required_candidates=["default"], explain_join_order=True) == []
+    del report["sweep"]["default"]["logged_settings"]["max_memory_usage"]
+    assert any("max_memory_usage" in p for p in verdict.check_sweep(report, ["default"]))
+
+
+def test_predicate_override_is_not_a_corrected_baseline_setting():
+    report = capture_report()
+    setting = verdict.PREDICATE_SETTING
+    for arm in report["arms"].values():
+        for entry in arm["executions"]:
+            entry["log"]["settings"][setting] = "1"
+        arm["plan"]["effective_settings"][setting] = 1
+        arm["plan"]["logged_settings"][setting] = "1"
+    assert any(setting in problem for problem in verdict.check_capture(report))
+    payload = q5_payload("26.8.46.6")
+    for arm in payload["arms"].values():
+        arm["session_settings"][setting] = "1"
+    assert verdict._historical_predicate_override(payload, "c" * 40) == {}
+    historical = verdict._historical_predicate_override(payload, "d" * 40)
+    assert verdict.check_capture(report, historical_predicate=historical) == []
+    payload["arms"]["N"]["session_settings"]["join_default_strictness"] = "ANY"
+    assert any("join_default_strictness" in p for p in verdict._comparison_problems(payload, capture_report(), "5"))
 
 
 def test_explain_requires_verified_limit():
@@ -375,14 +466,15 @@ def test_successful_queries_cannot_mask_validation_failure_or_missing_warmup(tmp
 def test_uat_rejects_a_bundle_for_the_wrong_scale(tmp_path: Path) -> None:
     cell = "clickhouse-server:tpch"
     result = write_cell(tmp_path, cell)
-    write_power_bundle(result, "ClickHouse Server", "tpch", power_rows("1"), scale=0.1)
+    write_power_bundle(result, "ClickHouse (Server)", "tpch", power_rows("1"), scale=0.1)
     assert "matching retained result bundle" in verdict.check_uat_cell(tmp_path, cell)[1][0]
 
 
-def test_chdb_evidence_needs_the_query_record_peak_rss_and_version(tmp_path: Path) -> None:
+@pytest.mark.parametrize("platform_name", ["ClickHouse Local", "ClickHouse (Local)"])
+def test_chdb_evidence_needs_the_query_record_peak_rss_and_version(tmp_path: Path, platform_name: str) -> None:
     results = tmp_path / "results"
     rows = power_rows("5_v8")
-    write_power_bundle(results / "run.json", "ClickHouse Local", "tpchavoc", rows)
+    write_power_bundle(results / "run.json", platform_name, "tpchavoc", rows)
     log = tmp_path / "run.log"
     log.write_text("output\nresult_json run.json\nmax_rss_kib 123456\n", encoding="utf-8")
     version = tmp_path / "chdb-version.txt"
@@ -390,7 +482,7 @@ def test_chdb_evidence_needs_the_query_record_peak_rss_and_version(tmp_path: Pat
     assert verdict.check_chdb(results, log, version, "5_v8") == []
 
     rows[2]["status"] = "FAILED"
-    write_power_bundle(results / "run.json", "ClickHouse Local", "tpchavoc", rows)
+    write_power_bundle(results / "run.json", platform_name, "tpchavoc", rows)
     log.write_text("result_json run.json\n", encoding="utf-8")
     version.write_text("", encoding="utf-8")
     assert verdict.check_chdb(results, log, version, "5_v8") == [
@@ -404,15 +496,17 @@ def test_chdb_uses_only_the_invocation_bundle_and_rejects_duplicate_iterations(t
     results = tmp_path / "results"
     warm, first, second, third = power_rows("5_v8")
     run = results / "run.json"
-    write_power_bundle(results / "unrelated.json", "ClickHouse Local", "tpchavoc", [first, second, third])
-    write_power_bundle(run, "ClickHouse Local", "tpchavoc", [warm])
+    write_power_bundle(results / "unrelated.json", "ClickHouse (Local)", "tpchavoc", [first, second, third])
+    write_power_bundle(run, "ClickHouse (Local)", "tpchavoc", [warm])
     log = tmp_path / "run.log"
     log.write_text("result_json run.json\nmax_rss_kib 123456\n", encoding="utf-8")
     version = tmp_path / "chdb-version.txt"
     version.write_text("4.5.0\n", encoding="utf-8")
     assert len(verdict.check_chdb(results, log, version, "5_v8")) == 3
 
-    write_power_bundle(run, "ClickHouse Local", "tpchavoc", [warm, first, second, second])
+    write_power_bundle(run, "ClickHouse (Server)", "tpchavoc", [warm, first, second, third])
+    assert any("no query records" in p for p in verdict.check_chdb(results, log, version, "5_v8"))
+    write_power_bundle(run, "ClickHouse (Local)", "tpchavoc", [warm, first, second, second])
     assert verdict.check_chdb(results, log, version, "5_v8") == [
         "chDB: duplicate query 5_v8 in measurement iteration 2",
         "chDB: measurement iteration 3 missing queries: 5_v8",
@@ -420,16 +514,18 @@ def test_chdb_uses_only_the_invocation_bundle_and_rejects_duplicate_iterations(t
 
 
 def q5_payload(version: str) -> dict:
-    from dataclasses import asdict
-
-    from scripts.tuning_evidence.harness import ArmSpec, HarnessConfig
-
     arms = (ArmSpec("N"), ArmSpec("N2"))
-    config = HarnessConfig("clickhouse-server", "datavault", 1, arms, "N", calibration_arm="N2")
+    config = HarnessConfig("clickhouse-server", "datavault", 1, arms, "N", calibration_arm="N2", queries=("5",))
     payload = harness_payload(rounds=9)
-    payload["config"] = {**asdict(config), "cache_policy": "warm"}
+    payload["config"] = {**asdict(config), "queries": ["5"], "cache_policy": "warm"}
     for arm in arms:
-        payload["arms"][arm.name].update(spec=asdict(arm), engine_version=version, session_settings={ORDER: "10"})
+        payload["arms"][arm.name].update(
+            spec=asdict(arm),
+            engine_version=version,
+            session_settings={ORDER: "10", "join_default_strictness": "ALL", "join_use_nulls": "1"},
+            table_rows={"hub_customer": 5},
+            load_input_sha256={"hub_customer": ["a" * 64]},
+        )
     return payload
 
 
@@ -470,7 +566,7 @@ def test_mismatched_run_context_cannot_support_a_comparison():
 
 def test_q5_comparison_requires_identical_data_and_rows(tmp_path: Path) -> None:
     runs = {}
-    for label, version, manifest in (("old", "25.8.33.6", "a"), ("new", "26.8.46.6", "a")):
+    for label, version in (("old", "25.8.33.6"), ("new", "26.8.46.6")):
         directory = tmp_path / label
         (directory / "harness").mkdir(parents=True)
         (directory / "capture").mkdir()
@@ -480,27 +576,61 @@ def test_q5_comparison_requires_identical_data_and_rows(tmp_path: Path) -> None:
             json.dumps({"Memory": memory, "MemorySwap": memory}), encoding="utf-8"
         )
         (directory / "env" / "guest-memory-max-start.txt").write_text(str(memory), encoding="utf-8")
+        image_id = "sha256:" + "a" * 64
+        (directory / "env" / "docker-container-image-id.txt").write_text(image_id, encoding="utf-8")
+        (directory / "env" / "ch-version.txt").write_text(version, encoding="utf-8")
+        (directory / "env" / "docker-image.json").write_text(
+            json.dumps({"id": image_id, "repo_digests": [verdict.Q5_PINS[version]]}), encoding="utf-8"
+        )
         (directory / "harness" / "harness.json").write_text(json.dumps(q5_payload(version)), encoding="utf-8")
         report = capture_report(server_version=version)
         (directory / "capture" / "capture.json").write_text(json.dumps(report), encoding="utf-8")
-        (directory / "data-manifest.txt").write_text(manifest, encoding="utf-8")
         runs[label] = directory
     summary, problems = verdict.compare_runs(runs, "5", "N")
     assert problems == []
     assert summary["old"]["query_seconds"]["median"] == 1.0
     assert summary["old"]["load_over_query_median"] == 20.0
+    assert summary["old"]["peak_memory_bytes"] == 2**30
     assert "25.8.33.6" in verdict.render_comparison(summary, "5")
+    output = tmp_path / "comparison"
+    args = ["compare", "--run", f"old={runs['old']}", "--run", f"new={runs['new']}", "--out", str(output)]
+    assert verdict.main([*args, "--prior-step-failed"]) != 0
+    assert verdict.load_json(output / "comparison.json")["verified"] is False
 
     assert verdict.compare_runs(runs, "5", "T")[1]
+    image_path = runs["new"] / "env" / "docker-image.json"
+    identity = image_path.read_text(encoding="utf-8")
+    wrong = json.loads(identity)
+    wrong["repo_digests"] = [verdict.Q5_PINS["25.8.33.6"]]
+    image_path.write_text(json.dumps(wrong), encoding="utf-8")
+    assert any("image identity" in p for p in verdict.compare_runs(runs, "5", "N")[1])
+    image_path.write_text(identity, encoding="utf-8")
     capture = runs["new"] / "capture" / "capture.json"
     mismatched = verdict.load_json(capture)
     mismatched["arms"]["N2"]["executions"][1]["log"]["query"] = "SELECT 6"
     capture.write_text(json.dumps(mismatched), encoding="utf-8")
     assert any("executed SQL" in p for p in verdict.compare_runs(runs, "5", "N")[1])
+    mismatched = json.loads(json.dumps(report))
+    mismatched["arms"]["N"]["peak_memory_bytes"] = "not a number"
+    capture.write_text(json.dumps(mismatched), encoding="utf-8")
+    summary, problems = verdict.compare_runs(runs, "5", "N")
+    assert not problems and summary["new"]["peak_memory_bytes"] == 2**30
+    mismatched["arms"]["N"]["executions"][1]["log"]["memory_usage_bytes"] = "1048576"
+    capture.write_text(json.dumps(mismatched), encoding="utf-8")
+    assert any("terminal memory" in p for p in verdict.compare_runs(runs, "5", "N")[1])
     capture.write_text(json.dumps(report), encoding="utf-8")
 
     harness = runs["new"] / "harness" / "harness.json"
     original = harness.read_text(encoding="utf-8")
+    for section, key, value, expected in (
+        ("git", "dirty", True, "clean source"),
+        ("git", "commit", "d" * 40, "clean source"),
+        ("host", "node", "other-runner", "same recorded host"),
+    ):
+        invalid = json.loads(original)
+        invalid["environment"][section][key] = value
+        harness.write_text(json.dumps(invalid), encoding="utf-8")
+        assert any(expected in p for p in verdict.compare_runs(runs, "5", "N")[1])
     for key in ("settle", "pre_timing_settle"):
         incomplete = json.loads(original)
         incomplete["arms"]["N"][key]["settled"] = False
@@ -523,11 +653,11 @@ def test_q5_comparison_requires_identical_data_and_rows(tmp_path: Path) -> None:
     memory_file.write_text(str(12 * 2**30), encoding="utf-8")
     harness.write_text(original, encoding="utf-8")
 
-    (runs["new"] / "data-manifest.txt").write_text("b", encoding="utf-8")
+    invalid = json.loads(original)
+    invalid["arms"]["N2"]["load_input_sha256"]["hub_customer"] = ["b" * 64]
+    harness.write_text(json.dumps(invalid), encoding="utf-8")
     _, problems = verdict.compare_runs(runs, "5", "N")
     assert problems and "identical data" in problems[0]
-    output = tmp_path / "comparison"
-    args = ["compare", "--run", f"old={runs['old']}", "--run", f"new={runs['new']}", "--out", str(output)]
     assert verdict.main(args) != 0
     receipt = verdict.load_json(output / "comparison.json")
     assert receipt["verified"] is False and receipt["problems"] == problems

@@ -229,7 +229,7 @@ jobs:
           verdict="uv run -- python -m scripts.tuning_evidence.verdict"
           sweep=default,join_order_0,join_order_16
           $verdict harness "$OUT/datavault/harness.json" --queries 5,21 --rounds "$ROUNDS" || rc=1
-          limits=(--expect max_memory_usage=8589934592 --expect max_execution_time=300 --unset max_threads)
+          limits=(--dispatch-commit "$GITHUB_SHA" --expect max_memory_usage=8589934592 --expect max_execution_time=300 --unset max_threads)
           $verdict capture "$OUT/datavault-capture-q5/capture.json" --harness "$OUT/datavault/harness.json" --query 5 --require-candidates "$sweep" --explain-join-order "${limits[@]}" || rc=1
           $verdict capture "$OUT/datavault-capture-q21/capture.json" --harness "$OUT/datavault/harness.json" --query 21 --require-candidates "$sweep" "${limits[@]}" || rc=1
           $verdict harness "$OUT/tpch/harness.json" --queries 21 --rounds "$ROUNDS" || rc=1
@@ -348,15 +348,18 @@ jobs:
             done
             if [ "$ready" != 1 ] || [ "$(cat "$run/env/ch-version.txt")" != "$version" ]; then
               echo "::error::ClickHouse $version did not start as that version"
-              docker logs ch | tail -50
-              docker rm -f ch >/dev/null
+              docker logs ch | tail -50 || true
+              docker rm -f ch >/dev/null || true
               rc=1
               continue
             fi
-            docker inspect --format '{{json .HostConfig}}' ch > "$run/env/docker-host-config.json"
-            docker exec ch cat /sys/fs/cgroup/memory.max | tee "$run/env/guest-memory-max-start.txt"
+            docker inspect --format '{{json .HostConfig}}' ch > "$run/env/docker-host-config.json" || rc=1
+            docker inspect --format '{{.Image}}' ch > "$run/env/docker-container-image-id.txt" || rc=1
+            docker image inspect --format '{"id":{{json .Id}},"repo_digests":{{json .RepoDigests}}}' \
+              "$(cat "$run/env/docker-container-image-id.txt")" > "$run/env/docker-image.json" || rc=1
+            docker exec ch cat /sys/fs/cgroup/memory.max | tee "$run/env/guest-memory-max-start.txt" || rc=1
             uv run -- python -m scripts.tuning_evidence run --platform clickhouse-server --port 9000 --container ch \
-              --benchmark datavault --scale 1 --data-dir "$DATA/datavault_sf1" --queries 5 \
+              --benchmark datavault --scale 1 --data-dir "$DATA/datavault_sf1" --queries 5 --hash-load-inputs \
               --arm N=notuning --arm N2=notuning --baseline N --calibration-arm N2 \
               --rounds "$ROUNDS" --seed "$SEED" --timeout 300 --load-ceiling 12 --round-retries 5 --keep-databases \
               --out "$run/harness" 2>&1 | tee "$run/harness.log" || rc=1
@@ -367,16 +370,16 @@ jobs:
             else
               rc=1
             fi
-            (cd "$DATA/datavault_sf1" && find . -type f ! -name '*.json' ! -name '*.log' ! -name '*.txt' -print0 | sort -z | xargs -0 sha256sum) > "$run/data-manifest.txt" || rc=1
             [ -f "$run/harness/harness.json" ] && { $verdict harness "$run/harness/harness.json" --queries 5 --rounds "$ROUNDS" || rc=1; }
             [ -f "$run/capture/capture.json" ] && { $verdict capture "$run/capture/capture.json" --harness "$run/harness/harness.json" --query 5 --require-candidates "$sweep" --explain-join-order \
               --expect max_memory_usage=8589934592 --expect max_execution_time=300 --unset max_threads || rc=1; }
             docker exec ch cat /sys/fs/cgroup/memory.events > "$run/env/guest-memory-events-end.txt" || true
             docker logs ch > "$run/env/clickhouse-server.log" 2>&1 || true
-            docker rm -f ch >/dev/null
+            docker rm -f ch >/dev/null || rc=1
           done
           runs=()
           for pin in $CLICKHOUSE_Q5_PINS; do runs+=(--run "${pin%%=*}=$OUT/${pin%%=*}"); done
+          if [ "$rc" != 0 ]; then runs+=(--prior-step-failed); fi
           $verdict compare "${runs[@]}" --query 5 --out "$OUT/comparison" || rc=1
           exit "$rc"
 

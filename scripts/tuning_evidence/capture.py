@@ -10,18 +10,21 @@ from pathlib import Path
 from typing import Any
 
 from benchbox.core.results.result_digest import compute_result_digest
+from benchbox.platforms.clickhouse.delta_lake import quote_identifier
 from benchbox.platforms.clickhouse.query_rewrites import SESSION_SETTINGS, rewrite_query_for_clickhouse
 
 TRAILING_SETTINGS = re.compile(r"\s+SETTINGS\s+[^;]*;?\s*$", re.IGNORECASE)
 ALGORITHM_LINE = re.compile(r"Algorithm:\s*(\w+)")
 SECRET_SETTING = re.compile(r"password|passwd|secret|token|credential|api_?key|access_?key|private_?key|ssh_key", re.I)
 JOIN_ORDER_SETTING = "query_plan_optimize_join_order_limit"
+PREDICATE_SETTING = "enable_optimize_predicate_expression"
 TRACKED_SETTINGS = (JOIN_ORDER_SETTING, "join_algorithm", "max_threads", "max_memory_usage", "max_execution_time")
 CAPTURE_LIMITS = {"max_memory_usage": 8 * 2**30, "max_execution_time": 300}
 CAPTURE_SESSION = {
     **SESSION_SETTINGS,
     **CAPTURE_LIMITS,
     "join_use_nulls": 1,
+    "join_default_strictness": "ALL",
     "allow_experimental_correlated_subqueries": 1,
     "use_uncompressed_cache": 0,
     "use_query_cache": 0,
@@ -138,13 +141,19 @@ def _execute_in_capture_session(
     settings: Mapping[str, Any],
     record: dict[str, Any],
 ) -> list[tuple[Any, ...]]:
-    expected = {**CAPTURE_SESSION, **{name: coerce(value) for name, value in settings.items()}}
-    assignments = ", ".join(f"`{name}` = %({name})s" for name in expected)
+    expected = {**CAPTURE_SESSION, **{name: coerce(value) for name, value in settings.items() if name != "database"}}
     try:
-        client.execute(f"USE `{database}`")
-        client.execute(f"SET {assignments}", expected)
+        if any(not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_]*", name) for name in expected):
+            raise ValueError("Invalid setting name in capture replay")
+        assignments = ", ".join(f"{quote_identifier(name)} = %(s{index})s" for index, name in enumerate(expected))
+        parameters = {f"s{index}": value for index, value in enumerate(expected.values())}
+        client.execute(f"USE {quote_identifier(database)}")
+        client.execute(f"SET {assignments}", parameters)
         state = setting_state(client, tuple(expected))
         effective = {name: coerce(setting["value"]) for name, setting in state.items() if setting["available"]}
+        if "database" in settings:
+            expected["database"] = settings["database"]
+            effective["database"] = client.execute("SELECT currentDatabase()")[0][0]
         record["effective_settings"] = effective
         if effective != expected:
             mismatches = {
@@ -266,10 +275,19 @@ def sweep(
 
 
 def render(report: Mapping[str, Any]) -> str:
+    baseline = report["arms"].get(report["baseline"], {})
+    settings = baseline.get("logged_settings") or {}
     lines = [
         f"# Capture for {report['benchmark']} Q{report['query']} on ClickHouse {report['server_version']}",
         "",
         f"Commit {report['commit']}; harness output `{report['harness_json']}`.",
+    ]
+    if PREDICATE_SETTING in settings:
+        lines += [
+            "",
+            f"The baseline logged `{PREDICATE_SETTING}={settings[PREDICATE_SETTING]}`; it is not an unforced baseline.",
+        ]
+    lines += [
         "",
         "## Harness arms",
         "",
@@ -358,7 +376,7 @@ def build_report(
         else {}
     )
     plans = (
-        explain_join_order_plans(client, reference_database, sample["query"], (10, 0), state, sample["settings"])
+        explain_join_order_plans(client, reference_database, sample["query"], (10, 0, 16), state, sample["settings"])
         if sample and reference_database and explain_join_order
         else {}
     )
