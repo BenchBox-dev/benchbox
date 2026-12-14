@@ -4,8 +4,7 @@
     "A test with a printed fake secret pins it.",
     "docs/agent/cloud-builder.md says which log output may be shared."
   ],
-  "blocked_reason": "Redact logs as written or retain private originals and publish summaries?",
-  "context": "Redact logs as written or retain private originals and publish summaries?",
+  "context": "Redact logs as written or retain private originals and publish summaries?\n\n2026-12-14: Recorded owner decision supersedes manual launch or unresolved choice language. All remaining proof and safety gates stand.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
@@ -49,6 +48,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "e84305e81d20c0d47a09566631897c13",
+      "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "at": "2026-12-14T23:35:13Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "36f7be9f0f28b19df6026423fbeeb8d5",
       "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
     }
   ]
