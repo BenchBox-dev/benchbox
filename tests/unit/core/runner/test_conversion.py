@@ -351,13 +351,47 @@ def test_replacing_partition_layout_publishes_only_new_rows(tmp_path):
     assert sorted(pq.read_table(tmp_path / "last")["id"].to_pylist()) == [1, 2]
 
 
-def test_reuse_checks_unmeasured_source_total_instead_of_target_count(tmp_path):
+def test_reuse_uses_validated_source_count_for_unmeasured_legacy_estimates(tmp_path):
     manifest_path, schemas = _two_table_conversion(tmp_path)
     manifest = load_manifest(manifest_path)
-    manifest.tables["last"].formats["tbl"][0].row_count = 3
+    last_raw = tmp_path / "last.tbl"
+    last_raw.write_text("1|\n2|\n3|\n", encoding="utf-8")
+    manifest.tables["last"].formats["tbl"][0].size_bytes = last_raw.stat().st_size
+    manifest.tables["last"].formats["tbl"][0].row_count = 250
     write_manifest(manifest, manifest_path)
     converter = FormatConversionOrchestrator()
     converter.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas)
+
+    updated = load_manifest(manifest_path)
+    parquet_entry = updated.tables["last"].formats["parquet"][0]
+    assert parquet_entry.row_count == 3
+    assert parquet_entry.metadata["validated_source_row_count"] == 3
+
+    last_raw.unlink()
+    assert converter.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas) == {}
+
+
+def test_reuse_refuses_unvalidated_unmeasured_parquet_when_validation_enabled(tmp_path):
+    manifest_path, schemas = _two_table_conversion(tmp_path)
+    converter = FormatConversionOrchestrator()
+    converter.convert_benchmark_tables(
+        manifest_path, tmp_path, "parquet", schemas, ConversionOptions(validate_row_count=False)
+    )
+    (tmp_path / "last.tbl").unlink()
+    with pytest.raises(ValueError, match="not a file"):
+        converter.convert_benchmark_tables(
+            manifest_path, tmp_path, "parquet", schemas, ConversionOptions(validate_row_count=True)
+        )
+
+
+def test_reuse_rejects_measured_manifest_row_count_mismatch(tmp_path):
+    manifest_path, schemas = _two_table_conversion(tmp_path)
+    converter = FormatConversionOrchestrator()
+    converter.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas)
+    manifest = load_manifest(manifest_path)
+    manifest.extra_fields["row_counts_source"] = "measured"
+    manifest.tables["last"].formats["tbl"][0].row_count = 99
+    write_manifest(manifest, manifest_path)
     (tmp_path / "last.tbl").unlink()
     with pytest.raises(ValueError, match="not a file"):
         converter.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas)
@@ -703,32 +737,36 @@ def test_rejects_unowned_existing_parquet_absent_from_manifest(tmp_path):
     assert unowned.read_bytes() == b"unowned-parquet-payload"
 
 
-def test_rejects_source_mutation_between_preflight_and_read(monkeypatch, tmp_path):
+def test_snapshot_isolates_conversion_from_source_mutation_after_preflight(monkeypatch, tmp_path):
+    import hashlib
+
+    import pyarrow.parquet as pq
+
     manifest_path, schemas = _two_table_conversion(tmp_path)
     orchestrator = FormatConversionOrchestrator()
     orchestrator.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas, ConversionOptions())
 
-    original_first = (tmp_path / "first.parquet").read_bytes()
-    source = tmp_path / "first.tbl"
+    source = tmp_path / "last.tbl"
+    original_digest = hashlib.sha256(source.read_bytes()).hexdigest()
     real_convert = orchestrator._get_converter("parquet").convert
 
-    def _mutate_before_convert(source_files, table_name, schema, options, **kwargs):
+    def _mutate_during_first_table(source_files, table_name, schema, options, **kwargs):
         if table_name == "first":
             source.write_text("9|\n8|\n", encoding="utf-8")
         return real_convert(source_files, table_name, schema, options, **kwargs)
 
-    monkeypatch.setattr(orchestrator._get_converter("parquet"), "convert", _mutate_before_convert)
-    with pytest.raises(RuntimeError, match="Conversion failed for table first") as exc_info:
-        orchestrator.convert_benchmark_tables(
-            manifest_path,
-            tmp_path,
-            "parquet",
-            schemas,
-            ConversionOptions(compression="gzip"),
-        )
-    assert "Source file changed during conversion" in str(exc_info.value.__cause__)
+    monkeypatch.setattr(orchestrator._get_converter("parquet"), "convert", _mutate_during_first_table)
+    orchestrator.convert_benchmark_tables(
+        manifest_path,
+        tmp_path,
+        "parquet",
+        schemas,
+        ConversionOptions(compression="gzip"),
+    )
 
-    assert (tmp_path / "first.parquet").read_bytes() == original_first
+    assert pq.read_table(tmp_path / "last.parquet")["id"].to_pylist() == [1, 2]
+    updated = load_manifest(manifest_path)
+    assert updated.tables["last"].formats["tbl"][0].metadata["sha256"] == original_digest
 
 
 def test_parquet_batch_rolls_back_all_outputs_when_manifest_write_fails(monkeypatch, tmp_path):
@@ -758,7 +796,104 @@ def test_parquet_batch_rolls_back_all_outputs_when_manifest_write_fails(monkeypa
     assert manifest_path.read_text(encoding="utf-8") == original_manifest
 
 
-def test_rejects_foreign_file_inside_partitioned_parquet_directory_on_reuse(tmp_path):
+@pytest.mark.parametrize("failure_stage", ["convert", "publish"])
+def test_partitioned_batch_failure_is_retryable_after_repair(monkeypatch, tmp_path, failure_stage):
+    import pyarrow.parquet as pq
+
+    import benchbox.utils.format_converters.parquet_converter as parquet_converter_module
+
+    schemas = {
+        name: {"columns": [{"name": "id", "type": "INTEGER"}, {"name": "val", "type": "VARCHAR"}]}
+        for name in ("first", "last")
+    }
+    manifest = _build_manifest_with_tbl()
+    manifest.tables = {}
+    for name in schemas:
+        path = tmp_path / f"{name}.tbl"
+        path.write_text("1|a|\n2|b|\n", encoding="utf-8")
+        manifest.tables[name] = TableFormats(
+            formats={"tbl": [ConvertedFileEntry(path=path.name, size_bytes=path.stat().st_size, row_count=2)]}
+        )
+    manifest_path = tmp_path / "_datagen_manifest.json"
+    write_manifest(manifest, manifest_path)
+
+    orchestrator = FormatConversionOrchestrator()
+    options = ConversionOptions(partition_cols=["id"])
+    orchestrator.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas, options)
+
+    original_manifest = manifest_path.read_text(encoding="utf-8")
+    next_options = ConversionOptions(partition_cols=["val"], compression="gzip")
+
+    if failure_stage == "convert":
+        (tmp_path / "last.tbl").write_text("bad|a|\n2|b|\n", encoding="utf-8")
+        manifest = load_manifest(manifest_path)
+        manifest.tables["last"].formats["tbl"][0].size_bytes = (tmp_path / "last.tbl").stat().st_size
+        manifest.tables["last"].formats["tbl"][0].metadata["sha256"] = conv_module.sha256_file(tmp_path / "last.tbl")
+        write_manifest(manifest, manifest_path)
+        with pytest.raises(RuntimeError, match="Conversion failed for table last"):
+            orchestrator.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas, next_options)
+        (tmp_path / "last.tbl").write_text("1|a|\n2|b|\n", encoding="utf-8")
+        manifest_path.write_text(original_manifest, encoding="utf-8")
+    else:
+        real_rename = parquet_converter_module._rename_path
+
+        def _fail_second_table_publish(source: Path, target: Path) -> None:
+            if source.name == "last" and target == tmp_path / "last":
+                raise OSError("injected second-table publish failure")
+            real_rename(source, target)
+
+        monkeypatch.setattr(parquet_converter_module, "_rename_path", _fail_second_table_publish)
+        with pytest.raises(OSError, match="injected second-table publish failure"):
+            orchestrator.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas, next_options)
+        monkeypatch.setattr(parquet_converter_module, "_rename_path", real_rename)
+
+    assert manifest_path.read_text(encoding="utf-8") == original_manifest
+    assert {file.parent.name for file in (tmp_path / "first").rglob("*.parquet")} == {"id=1", "id=2"}
+    assert sorted(pq.read_table(tmp_path / "first")["id"].to_pylist()) == [1, 2]
+    assert sorted(pq.read_table(tmp_path / "last")["id"].to_pylist()) == [1, 2]
+
+    retried = orchestrator.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas, next_options)
+    assert set(retried) == {"first", "last"}
+    assert {file.parent.name for file in (tmp_path / "first").rglob("*.parquet")} == {"val=a", "val=b"}
+    assert {file.parent.name for file in (tmp_path / "last").rglob("*.parquet")} == {"val=a", "val=b"}
+
+
+def test_external_output_dir_records_resolvable_path_and_rejects_unowned(tmp_path):
+    import pyarrow.parquet as pq
+
+    input_dir = tmp_path / "input"
+    external_dir = tmp_path / "external"
+    input_dir.mkdir()
+    external_dir.mkdir()
+    manifest_path, schemas = _two_table_conversion(input_dir)
+    orchestrator = FormatConversionOrchestrator()
+
+    stale_in_input = input_dir / "first.parquet"
+    stale_in_input.write_bytes(b"stale-input-copy")
+
+    options = ConversionOptions(output_dir=external_dir)
+    orchestrator.convert_benchmark_tables(manifest_path, input_dir, "parquet", schemas, options)
+
+    manifest = load_manifest(manifest_path)
+    recorded_entry = manifest.tables["first"].formats["parquet"][0]
+    resolved_from_manifest = (input_dir / recorded_entry.path).resolve()
+    assert resolved_from_manifest == (external_dir / "first.parquet").resolve()
+    assert stale_in_input.read_bytes() == b"stale-input-copy"
+    assert pq.read_table(resolved_from_manifest)["id"].to_pylist() == [1, 2]
+    assert orchestrator.convert_benchmark_tables(manifest_path, input_dir, "parquet", schemas, options) == {}
+
+    other_external = tmp_path / "other_external"
+    other_external.mkdir()
+    unowned = other_external / "first.parquet"
+    unowned.write_bytes(b"foreign-parquet")
+    with pytest.raises(ValueError, match="Cannot replace unowned Parquet destination"):
+        orchestrator.convert_benchmark_tables(
+            manifest_path, input_dir, "parquet", schemas, ConversionOptions(output_dir=other_external)
+        )
+    assert unowned.read_bytes() == b"foreign-parquet"
+
+
+def test_rejects_same_size_foreign_file_replacing_partition_receipt_on_reuse(tmp_path):
     raw = tmp_path / "first.tbl"
     raw.write_bytes(b"1|a|\n2|b|\n")
     manifest = ManifestV2(
@@ -785,8 +920,83 @@ def test_rejects_foreign_file_inside_partitioned_parquet_directory_on_reuse(tmp_
     options = ConversionOptions(partition_cols=["id"])
     orchestrator.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas, options)
 
-    foreign = tmp_path / "first" / "foreign.parquet"
-    foreign.write_bytes(b"foreign-bytes")
+    receipt = tmp_path / "first" / "_benchbox_parquet_checksums.json"
+    receipt_size = receipt.stat().st_size
+    receipt.unlink()
+    (tmp_path / "first" / "foreign.csv").write_bytes(b"x" * receipt_size)
 
-    with pytest.raises((ValueError, ConversionError), match="foreign|unowned|unexpected|partition"):
+    with pytest.raises((ValueError, ConversionError), match="unowned|partition"):
         orchestrator.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas, options)
+
+
+def test_check_same_format_rejects_missing_physical_checksum_and_partition_foreign_file(tmp_path):
+    manifest_path, schemas = _two_table_conversion(tmp_path)
+    orchestrator = FormatConversionOrchestrator()
+    orchestrator.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas, ConversionOptions())
+
+    manifest = load_manifest(manifest_path)
+    del manifest.tables["last"].formats["tbl"]
+    manifest.tables["last"].formats["parquet"][0].metadata.pop("parquet_sha256")
+    write_manifest(manifest, manifest_path)
+
+    with pytest.raises(RuntimeError, match="checksum mismatch"):
+        orchestrator.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas, ConversionOptions())
+
+
+def test_published_layout_normalizes_uniform_header_overrides_and_distinguishes_mixed():
+    base_meta = {"row_group_size": 100, "compression": "snappy", "parquet_writer": "pyarrow"}
+    uniform_single = ConvertedFileEntry(
+        path="t.parquet",
+        size_bytes=10,
+        row_count=2,
+        metadata=base_meta,
+        conversion_options={
+            "physical_options": {
+                "sources": [["t.tbl", 10, 2, "a", None]],
+                "has_header": False,
+                "file_headers": {"t.tbl": False},
+            }
+        },
+    )
+    uniform_two = ConvertedFileEntry(
+        path="t.parquet",
+        size_bytes=10,
+        row_count=2,
+        metadata=base_meta,
+        conversion_options={
+            "physical_options": {
+                "sources": [["t.tbl.1", 5, 1, "a", None], ["t.tbl.2", 5, 1, "b", None]],
+                "has_header": False,
+                "file_headers": {},
+            }
+        },
+    )
+    mixed_first = ConvertedFileEntry(
+        path="t.parquet",
+        size_bytes=10,
+        row_count=2,
+        metadata=base_meta,
+        conversion_options={
+            "physical_options": {
+                "sources": [["t.tbl.1", 5, 1, "a", None], ["t.tbl.2", 5, 1, "b", None]],
+                "has_header": False,
+                "file_headers": {"t.tbl.1": True},
+            }
+        },
+    )
+    mixed_second = ConvertedFileEntry(
+        path="t.parquet",
+        size_bytes=10,
+        row_count=2,
+        metadata=base_meta,
+        conversion_options={
+            "physical_options": {
+                "sources": [["t.tbl.1", 5, 1, "a", None], ["t.tbl.2", 5, 1, "b", None]],
+                "has_header": False,
+                "file_headers": {"t.tbl.2": True},
+            }
+        },
+    )
+    assert conv_module._published_layout(uniform_single) == conv_module._published_layout(uniform_two)
+    assert conv_module._published_layout(mixed_first) != conv_module._published_layout(mixed_second)
+    assert conv_module._published_layout(mixed_first) != conv_module._published_layout(uniform_two)

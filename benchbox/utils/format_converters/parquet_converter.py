@@ -20,7 +20,6 @@ from benchbox.utils.format_converters.base import (
     ConversionOptions,
     ConversionResult,
     SchemaError,
-    expected_source_sha256_scope,
     normalize_schema_columns,
 )
 from benchbox.utils.native_datagen import PARQUET_WRITER_METADATA_KEY
@@ -33,14 +32,24 @@ def _file_checksum(path: Path) -> str:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def _verify_partition_ownership(dataset: Path, destination: Path, checksums: Mapping[str, str] | None) -> None:
+def _verify_partition_ownership(
+    dataset: Path,
+    destination: Path,
+    checksums: Mapping[str, str] | None,
+    *,
+    require_receipt: bool = False,
+) -> None:
     error = f"Cannot replace unowned partitioned Parquet destination: {destination}"
     if dataset.is_symlink() or not dataset.is_dir():
         raise ConversionError(error)
 
     receipt = dataset / _PARTITION_RECEIPT
     has_receipt = receipt.is_file() and not receipt.is_symlink()
+    if require_receipt and not has_receipt:
+        raise ConversionError(error)
     if has_receipt:
+        if receipt.stat().st_nlink > 1:
+            raise ConversionError(error)
         try:
             recorded = json.loads(receipt.read_text(encoding="utf-8"))
         except (ValueError, OSError) as exc:
@@ -60,7 +69,7 @@ def _verify_partition_ownership(dataset: Path, destination: Path, checksums: Map
         if path.is_dir():
             directories.add(path.relative_to(dataset))
         elif path != receipt or not has_receipt:
-            if not path.is_file() or path.suffix != ".parquet":
+            if not path.is_file() or path.suffix != ".parquet" or path.stat().st_nlink > 1:
                 raise ConversionError(error)
             files[path.relative_to(dataset).as_posix()] = path
 
@@ -107,6 +116,7 @@ def publish_staged_output(
     destination: Path,
     *,
     partitioned: bool,
+    allow_replace: bool = True,
     checksums: Mapping[str, str] | None,
     backup_root: Path,
     backup_name: str,
@@ -114,6 +124,8 @@ def publish_staged_output(
     if not destination.exists() and not destination.is_symlink():
         _rename_path(staged, destination)
         return None
+    if not allow_replace:
+        raise ConversionError(f"Cannot replace unowned Parquet destination: {destination}")
     backup = backup_root / backup_name
     _rename_path(destination, backup)
     try:
@@ -190,7 +202,6 @@ class ParquetConverter(BaseFormatConverter):
         progress_callback: Callable[[str, float], None] | None = None,
         *,
         partition_replacement_checksums: Mapping[str, str] | None = None,
-        expected_source_sha256: Mapping[Path, str] | None = None,
         stage_dir: Path | None = None,
     ) -> ConversionResult:
         opts = options or ConversionOptions()
@@ -223,63 +234,60 @@ class ParquetConverter(BaseFormatConverter):
         }
         compression = compression_map.get(opts.compression, "SNAPPY")
 
-        with expected_source_sha256_scope(expected_source_sha256):
-            if opts.partition_cols:
-                destination = output_dir / table_name
-                resolved_destination = destination.resolve()
-                for source in source_files:
-                    if source.resolve().is_relative_to(resolved_destination) or (
-                        source.parent.resolve() / source.name
-                    ).is_relative_to(resolved_destination):
-                        raise ConversionError(f"Partitioned Parquet destination contains a source file: {destination}")
+        if opts.partition_cols:
+            destination = output_dir / table_name
+            resolved_destination = destination.resolve()
+            for source in source_files:
+                if source.resolve().is_relative_to(resolved_destination) or (
+                    source.parent.resolve() / source.name
+                ).is_relative_to(resolved_destination):
+                    raise ConversionError(f"Partitioned Parquet destination contains a source file: {destination}")
 
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                if stage_dir is not None:
-                    staged = stage_dir / table_name
-                    result = self._write_partitioned(
-                        source_files=source_files,
-                        schema=schema,
-                        arrow_schema=arrow_schema,
-                        table_name=table_name,
-                        staged=staged,
-                        destination=destination,
-                        opts=opts,
-                        compression=compression,
-                        progress_callback=progress_callback,
-                    )
-                    result.metadata["_staged_path"] = str(staged)
-                    return result
-                with tempfile.TemporaryDirectory(
-                    prefix=f".{destination.name}.stage-", dir=destination.parent
-                ) as staging:
-                    staged = Path(staging) / "dataset"
-                    result = self._write_partitioned(
-                        source_files=source_files,
-                        schema=schema,
-                        arrow_schema=arrow_schema,
-                        table_name=table_name,
-                        staged=staged,
-                        destination=destination,
-                        opts=opts,
-                        compression=compression,
-                        progress_callback=progress_callback,
-                    )
-                    try:
-                        _publish_partitioned(staged, destination, partition_replacement_checksums)
-                    except OSError as exc:
-                        raise ConversionError(f"Failed to publish partitioned Parquet at {destination}: {exc}") from exc
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            if stage_dir is not None:
+                staged = stage_dir / table_name
+                result = self._write_partitioned(
+                    source_files=source_files,
+                    schema=schema,
+                    arrow_schema=arrow_schema,
+                    table_name=table_name,
+                    staged=staged,
+                    destination=destination,
+                    opts=opts,
+                    compression=compression,
+                    progress_callback=progress_callback,
+                )
+                result.metadata["_staged_path"] = str(staged)
                 return result
-            return self._write_single_file(
-                source_files=source_files,
-                schema=schema,
-                arrow_schema=arrow_schema,
-                table_name=table_name,
-                output_dir=output_dir,
-                opts=opts,
-                compression=compression,
-                progress_callback=progress_callback,
-                stage_dir=stage_dir,
-            )
+            with tempfile.TemporaryDirectory(prefix=f".{destination.name}.stage-", dir=destination.parent) as staging:
+                staged = Path(staging) / "dataset"
+                result = self._write_partitioned(
+                    source_files=source_files,
+                    schema=schema,
+                    arrow_schema=arrow_schema,
+                    table_name=table_name,
+                    staged=staged,
+                    destination=destination,
+                    opts=opts,
+                    compression=compression,
+                    progress_callback=progress_callback,
+                )
+                try:
+                    _publish_partitioned(staged, destination, partition_replacement_checksums)
+                except OSError as exc:
+                    raise ConversionError(f"Failed to publish partitioned Parquet at {destination}: {exc}") from exc
+            return result
+        return self._write_single_file(
+            source_files=source_files,
+            schema=schema,
+            arrow_schema=arrow_schema,
+            table_name=table_name,
+            output_dir=output_dir,
+            opts=opts,
+            compression=compression,
+            progress_callback=progress_callback,
+            stage_dir=stage_dir,
+        )
 
     def _write_single_file_pyarrow(
         self,
@@ -410,9 +418,11 @@ class ParquetConverter(BaseFormatConverter):
             "partitioned": False,
             "parquet_writer": PARQUET_WRITER,
         }
+        if opts.validate_row_count:
+            metadata["validated_source_row_count"] = expected_source_rows
         if stage_dir is not None:
             metadata["_staged_path"] = str(write_path)
-            metadata["parquet_sha256"] = {"": _file_checksum(write_path)}
+            metadata["parquet_sha256"] = {".": _file_checksum(write_path)}
 
         if progress_callback:
             progress_callback(f"Conversion complete: {rows_read:,} rows", 1.0)
@@ -507,6 +517,7 @@ class ParquetConverter(BaseFormatConverter):
         source_size = self.calculate_file_size(source_files)
         output_size = sum(f.stat().st_size for f in output_files)
 
+        validated_source_rows: int | None = None
         if opts.validate_row_count:
             written_rows = sum(pq.read_metadata(f).num_rows for f in output_files)
             expected_rows = (
@@ -519,6 +530,7 @@ class ParquetConverter(BaseFormatConverter):
                 self._verify_inline_row_count(
                     expected_rows=expected_rows, written_rows=rows_read, table_name=table_name
                 )
+            validated_source_rows = expected_rows
 
         checksums = {path.relative_to(staged).as_posix(): _file_checksum(path) for path in output_files}
         receipt = (json.dumps(checksums, sort_keys=True) + "\n").encode()
@@ -537,6 +549,8 @@ class ParquetConverter(BaseFormatConverter):
             "parquet_sha256": checksums,
             "table_path": str(destination),
         }
+        if validated_source_rows is not None:
+            metadata["validated_source_row_count"] = validated_source_rows
 
         if progress_callback:
             progress_callback(
