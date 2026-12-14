@@ -4,7 +4,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "ClickHouse Local runs TPC-Havoc query 5_v7 with the default hash join instead of a spilling grace hash join, which cut the TPC-Havoc scale factor 1 power phase from about 820 s to a few minutes; only 5_v8 still needs the spilling join."
+      "text": "ClickHouse Local runs TPC-Havoc query 5_v7 with ClickHouse's default join settings instead of forcing a spilling grace hash join, which cut the TPC-Havoc scale factor 1 power phase from about 820 s to a few minutes. All remaining harness join overrides (including 5_v8) were also removed, so ClickHouse Local uses vendor join defaults for every TPC-Havoc variant."
     }
   ]
 }
