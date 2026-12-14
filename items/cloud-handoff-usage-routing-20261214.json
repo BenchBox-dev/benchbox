@@ -22,6 +22,15 @@
       "session": "b8bd67b68c4a4b838f3d9330e38cfc13",
       "source": "Owner choice dialog, BenchBox Codex parity, 2026-12-14",
       "text": "Auto by default after acceptance. Choose the greater minimum remaining quota percentage across windows, reserve 20%, Claude wins ties. Explicit pins never switch."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-14T23:36:45Z",
+      "session": "b8bd67b68c4a4b838f3d9330e38cfc13",
+      "source": "Owner choice dialog, BenchBox Codex parity, 2026-12-14",
+      "text": "Prefer known eligible capacity. With no known eligible capacity, keep Claude only if its usage is unknown and no rate limit is known; otherwise stop. Never assume unknown Codex capacity."
     }
   ],
   "description": "Build a deterministic selector using supported read-only, fresh account usage from the correct account. No scraping or inspecting secrets. Keep auto behind rollout gate; report only sanitized selection reason. If no supported data exists mark unknown, never invent headroom. Guardrails: BenchBox core only; follow docs/agent/cloud-builder.md and repository worktree, lock, identity, review and merge rules. No batch dispatch, bypasses, raw output, credential values, private endpoints, new spend, undocumented APIs or silent retries. Local closer owns tracker and merge. Block on missing authority or unverifiable evidence; record sanitized outcomes, exact heads, checks and merge for code.",
@@ -48,6 +57,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "b23ba4b052b1e18f6d388ba223b74dbf",
+      "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "at": "2026-12-14T23:36:45Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "ccd9e0298ba1c8c60ea82c08acbd0bab",
       "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
     }
   ]
