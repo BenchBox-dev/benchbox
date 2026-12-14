@@ -62,6 +62,15 @@
       "session": "b8bd67b68c4a4b838f3d9330e38cfc13",
       "source": "Owner choice dialog, BenchBox Codex parity, 2026-12-14",
       "text": "Authorize necessary Claude and Codex probes, reviews, handoffs and genuine revisions within existing subscriptions and ordinary CI only; no purchased credits, additional metered services or benchmark spend."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "id": 7,
+      "kind": "decision",
+      "recorded_at": "2026-12-14T23:38:21Z",
+      "session": "b8bd67b68c4a4b838f3d9330e38cfc13",
+      "source": "Owner choice dialog, BenchBox Codex parity, 2026-12-14",
+      "text": "Use eligible low-risk BenchBox documentation or test changes within this programme for both the committed handoff and a separate cloud-built PR; allow genuine revisions and normal merge close-out."
     }
   ],
   "deferrals": [
@@ -374,6 +383,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "610505c696d6f52a53e54b4699b65584",
+      "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "at": "2026-12-14T23:38:21Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "7a758827e7cb7c00228ef03932fa2cfd",
       "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
     }
   ]
