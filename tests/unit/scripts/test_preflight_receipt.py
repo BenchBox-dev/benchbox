@@ -1064,7 +1064,7 @@ def test_signal_during_lock_wait_and_step_never_writes_a_passed_receipt(
     marker = tmp_path / "ready"
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    lock_dir = tmp_path / "lock"
+    lock_path = tmp_path / "lock" / host_lock.LOCK_NAME
     real_git = shutil.which("git")
     assert real_git is not None
     git_stub = bin_dir / "git"
@@ -1074,9 +1074,8 @@ def test_signal_during_lock_wait_and_step_never_writes_a_passed_receipt(
     if stage_kind == "lock-wait":
         helper_py.write_text(
             "import pathlib\n"
-            f"pathlib.Path({str(marker)!r}).write_text('1', encoding='utf-8')\n"
             "from benchbox.utils import host_lock\n"
-            f"handle = host_lock.acquire(pathlib.Path({str(lock_dir / host_lock.LOCK_NAME)!r}), wait_seconds=30, phase='test')\n"
+            f"handle = host_lock.acquire(pathlib.Path({str(lock_path)!r}), wait_seconds=30, phase='test')\n"
             "handle.release()\n",
             encoding="utf-8",
         )
@@ -1108,11 +1107,7 @@ def test_signal_during_lock_wait_and_step_never_writes_a_passed_receipt(
     _git(work, env, "add", ".")
     _git(work, env, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "init")
 
-    blocker = (
-        host_lock.acquire(lock_dir / host_lock.LOCK_NAME, wait_seconds=0, phase="blocker")
-        if stage_kind == "lock-wait"
-        else None
-    )
+    blocker = host_lock.wait_for_lock(lock_path, 0) if stage_kind == "lock-wait" else None
     try:
         proc = subprocess.Popen(
             ["make", "-s", "pr-preflight", "BASE=HEAD"],
@@ -1124,15 +1119,23 @@ def test_signal_during_lock_wait_and_step_never_writes_a_passed_receipt(
             text=True,
         )
         deadline = time.monotonic() + 10.0
-        while not marker.exists() and time.monotonic() < deadline and proc.poll() is None:
-            time.sleep(0.05)
-        assert marker.exists(), f"preflight did not reach {stage_kind}: {proc.communicate()}"
-        time.sleep(0.2)
-        os.killpg(proc.pid, sig)
-        proc.communicate(timeout=10)
+        try:
+            while proc.poll() is None and time.monotonic() < deadline:
+                ready = host_lock.live_waiter_count(lock_path) > 0 if blocker is not None else marker.exists()
+                if ready:
+                    break
+                time.sleep(0.05)
+            else:
+                pytest.fail(f"preflight did not reach {stage_kind}")
+            os.killpg(proc.pid, sig)
+            proc.communicate(timeout=10)
+        finally:
+            if hasattr(signal, "SIGKILL") and proc.poll() is None:
+                os.killpg(proc.pid, signal.SIGKILL)
+                proc.communicate(timeout=10)
     finally:
         if blocker is not None:
-            blocker.release()
+            os.close(blocker)
 
     assert proc.returncode != 0
     for path in [*list((tmp_path / "receipts").glob("*.json")), work / ".benchbox-preflight-receipt"]:
