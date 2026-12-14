@@ -66458,8 +66458,8 @@
     },
     "tpcds-obt-row-count-reference-20261210": {
       "claim": {
-        "expires_at": "2026-12-13T17:04:48Z",
-        "generation": "0730b6a4ec7c4f09b4cc9dc679b4dbb3",
+        "expires_at": "2026-12-15T23:17:16Z",
+        "generation": "9328c720690c456f9ad4457299518306",
         "renewals": 0,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d"
       },
