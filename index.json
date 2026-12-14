@@ -32668,10 +32668,15 @@
       "title": "cloud_gateway.sh prints 20 unredacted tailscaled.log lines on a failed bring-up"
     },
     "cloud-gateway-status-reports-stale-marker-20261208": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-15T23:57:13Z",
+        "generation": "943931d0ba7343acb7a0344d839f3835",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "cloud_gateway.sh status prints the bootstrap marker without probing, so a dead proxy reads as reachable"
     },
     "cloud-handoff-attribution-footer-still-appended-20261208": {
