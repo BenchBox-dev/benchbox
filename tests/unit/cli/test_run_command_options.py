@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import json
 import sys
 from unittest.mock import MagicMock, patch
 
@@ -331,6 +332,63 @@ class TestDryRunValidation:
         )
 
         assert "must be whole integers" not in result.output
+
+    def test_vector_search_dry_run_saves_duckdb_queries_and_schema(self, tmp_path):
+        result = CliRunner().invoke(
+            run,
+            [
+                "--platform",
+                "duckdb",
+                "--benchmark",
+                "vector_search",
+                "--scale",
+                "0.1",
+                "--compression",
+                "zstd:3",
+                "--mode",
+                "sql",
+                "--force",
+                "all",
+                "--dry-run",
+                str(tmp_path),
+            ],
+            obj=_run_obj(),
+        )
+
+        assert result.exit_code == 0, result.output
+        (summary,) = tmp_path.glob("vector_search_duckdb_*.json")
+        preview = json.loads(summary.read_text(encoding="utf-8"))
+        assert preview["warnings"] == []
+        assert preview["benchmark_config"]["compression_type"] == "zstd"
+        assert preview["benchmark_config"]["compression_level"] == 3
+        assert set(preview["queries"]) == {f"Q{i}" for i in range(1, 7)}
+        for query_id, sql in preview["queries"].items():
+            (saved,) = tmp_path.glob(f"*_queries_*/query_{query_id}.sql")
+            assert sql.strip() and saved.read_text(encoding="utf-8") == sql
+        (schema,) = tmp_path.glob("*_schema_*.sql")
+        ddl = schema.read_text(encoding="utf-8")
+        assert "CREATE TABLE vectors" in ddl
+        assert "CREATE TABLE vector_queries" in ddl
+
+    @pytest.mark.parametrize(
+        ("target", "message"),
+        [
+            ("get_benchmark_instance", "Cannot load benchmark"),
+            ("get_platform_adapter", "Cannot initialize duckdb"),
+            ("DryRunExecutor._generate_schema_sql", "Cannot generate sql schema"),
+        ],
+    )
+    def test_required_preview_failure_stops_before_saving(self, target, message, tmp_path):
+        with patch(f"benchbox.core.dryrun.{target}", side_effect=RuntimeError("unavailable")):
+            result = CliRunner().invoke(
+                run,
+                ["--platform", "duckdb", "--benchmark", "tpch", "--scale", "0.01", "--dry-run", str(tmp_path)],
+                obj=_run_obj(),
+            )
+        assert result.exit_code == 1, result.output
+        assert message in result.output
+        assert "Dry run completed" not in result.output
+        assert not list(tmp_path.iterdir())
 
     def test_dry_run_rejects_invalid_query_subset_without_saving_preview(self, tmp_path):
         output_dir = tmp_path / "invalid-query-preview"

@@ -11,7 +11,9 @@ if TYPE_CHECKING:
 
 import yaml
 
-from benchbox.core.deployment import configured_deployment
+from benchbox.core.benchmark_loader import get_benchmark_instance, get_core_benchmark_class
+from benchbox.core.deployment import DEPLOYMENT_SELECTOR_OPTION, configured_deployment
+from benchbox.core.platform_config import dataframe_adapter_options
 from benchbox.core.platform_registry import PlatformRegistry
 from benchbox.core.results.builder import normalize_benchmark_id
 from benchbox.core.results.platform_options import sanitize_platform_options
@@ -79,7 +81,11 @@ def _build_table_ddl_entry(tuning_clauses: Any) -> dict[str, Any]:
 _REDACTED_CONFIG_FIELDS = ("benchmark_config", "database_config", "platform_config")
 
 
-class DryRunQueryExtractionError(RuntimeError):
+class DryRunError(RuntimeError):
+    pass
+
+
+class DryRunQueryExtractionError(DryRunError):
     pass
 
 
@@ -99,14 +105,14 @@ class DryRunExecutor:
         benchmark_config: BenchmarkConfig,
         system_profile: SystemProfile,
         database_config: Optional[DatabaseConfig],
-        *,
-        preview_platform: str | None = None,
-        preview_platform_note: str | None = None,
     ) -> DryRunResult:
-        refuse_unsupported_run(
-            benchmark_config.name, platform=database_config.type if database_config else preview_platform
-        )
+        platform_type = database_config.type if database_config else None
+        refuse_unsupported_run(benchmark_config.name, platform=platform_type)
         execution_mode = self._resolve_execution_mode(database_config)
+        try:
+            benchmark = self._get_benchmark_instance(benchmark_config, system_profile)
+        except Exception as exc:
+            raise DryRunError(f"Cannot load benchmark '{benchmark_config.name}': {exc}") from exc
 
         result = DryRunResult(
             benchmark_config=self._serialize_config(benchmark_config),
@@ -119,166 +125,88 @@ class DryRunExecutor:
             execution_mode=execution_mode,
         )
 
-        if database_config is not None:
-            result.deployment = configured_deployment(database_config) or PlatformRegistry.get_default_deployment(
-                database_config.type
-            )
-
-        try:
-            benchmark = self._get_benchmark_instance(benchmark_config, system_profile)
-
-            if database_config is None:
-                platform_adapter = None
-                result.platform_config = {"data_only": True}
-            else:
-                platform_config = self._get_platform_config(
+        platform_adapter = None
+        if database_config is None:
+            result.platform_config = {"data_only": True}
+        else:
+            try:
+                result.platform_config = self._get_platform_config(
                     database_config, system_profile, benchmark_config, benchmark=benchmark
                 )
-                platform_config["dry_run"] = True
-                result.platform_config = platform_config
-
-                platform_adapter = None
-                try:
-                    if execution_mode == "dataframe" and self._has_dataframe_adapter(database_config.type):
-                        platform_adapter = self._build_dataframe_adapter(
-                            database_config, benchmark_config, platform_config
-                        )
-                    elif execution_mode != "dataframe" or self._has_sql_adapter(database_config.type):
-                        platform_adapter = get_platform_adapter(database_config.type, **platform_config)
-                except Exception as e:
-                    result.warnings.append(f"Platform adapter initialization failed: {e}")
-                result.deployment = getattr(platform_adapter, "deployment_selected", None) or result.deployment
-
-            platform_type = database_config.type if database_config else None
-            result.queries = self._extract_queries(
-                benchmark, benchmark_config, platform_adapter, execution_mode, platform_type
+                result.platform_config["dry_run"] = True
+                base_platform = database_config.type.lower().removesuffix("-df")
+                if execution_mode == "dataframe" and not PlatformRegistry.supports_mode(base_platform, "dataframe"):
+                    raise ValueError(f"{base_platform} does not support DataFrame execution")
+                if execution_mode == "dataframe" and is_dataframe_platform(f"{base_platform}-df"):
+                    platform_adapter = get_adapter(
+                        database_config.type,
+                        mode="dataframe",
+                        deployment=database_config.options.get(DEPLOYMENT_SELECTOR_OPTION),
+                        working_dir=self.output_dir,
+                        tuning_config=benchmark_config.options.get("df_tuning_config"),
+                        execution_engine=database_config.execution_engine,
+                        dry_run=True,
+                        **dataframe_adapter_options(database_config),
+                    )
+                else:
+                    platform_adapter = get_platform_adapter(database_config.type, **result.platform_config)
+            except Exception as exc:
+                raise DryRunError(
+                    f"Cannot initialize {platform_type} {execution_mode} adapter ({type(exc).__name__}). "
+                    "Check the driver and platform options."
+                ) from exc
+            if platform_adapter is None:
+                raise DryRunError(f"No {execution_mode} adapter available for {platform_type}")
+            result.deployment = (
+                getattr(platform_adapter, "deployment_selected", None)
+                or configured_deployment(database_config)
+                or PlatformRegistry.get_default_deployment(database_config.type)
             )
 
-            test_execution_type = getattr(benchmark_config, "test_execution_type", "standard")
-            result.query_preview = {
-                "query_count": len(result.queries),
-                "queries": list(result.queries.keys()) if result.queries else [],
-                "estimated_time": f"{self._estimate_runtime(benchmark):.1f} seconds",
-                "data_size_mb": self._estimate_data_size(benchmark, benchmark_config.name),
-                "test_execution_type": test_execution_type,
-                "execution_context": self._get_execution_context(benchmark_config, len(result.queries)),
-            }
+        result.queries = self._extract_queries(
+            benchmark, benchmark_config, platform_adapter, execution_mode, platform_type
+        )
+        try:
+            if execution_mode == "dataframe":
+                schema = result.dataframe_schema = self._generate_dataframe_schema(benchmark, benchmark_config)
+            else:
+                schema = result.schema_sql = self._generate_schema_sql(benchmark, benchmark_config)
+        except Exception as exc:
+            raise DryRunError(f"Cannot generate {execution_mode} schema for {benchmark_config.name}: {exc}") from exc
+        if not schema or not schema.strip():
+            raise DryRunError(f"No {execution_mode} schema available for {benchmark_config.name}")
 
+        query_count = len(result.queries)
+        test_execution_type = benchmark_config.test_execution_type
+        result.query_preview = {
+            "query_count": query_count,
+            "queries": list(result.queries),
+            "test_execution_type": test_execution_type,
+            "execution_context": self._get_execution_context(benchmark_config, query_count),
+        }
+        result.estimated_resources = self._estimate_resources(
+            benchmark, system_profile, benchmark_config.name, query_count
+        )
+        if "error" in result.estimated_resources:
+            result.warnings.append(f"Resource estimation failed: {result.estimated_resources['error']}")
+        else:
+            minutes = result.estimated_resources["estimated_runtime_minutes"]
+            result.query_preview["estimated_time"] = f"{minutes * 60:.1f} seconds"
+            result.query_preview["data_size_mb"] = result.estimated_resources["estimated_data_size_mb"]
+
+        if benchmark_config.options.get("tuning_enabled", False):
+            result.tuning_config = self._extract_tuning_config(benchmark, benchmark_config, platform_type)
+
+        if execution_mode == "sql" and platform_type:
             try:
-                if execution_mode == "dataframe":
-                    result.dataframe_schema = self._generate_dataframe_schema(benchmark, benchmark_config)
-                else:
-                    result.schema_sql = self._generate_schema_sql(benchmark, benchmark_config)
-            except Exception as e:
-                result.warnings.append(f"Schema generation failed: {e}")
+                result.ddl_preview, result.post_load_statements, result.ddl_preview_notes = self._extract_ddl_preview(
+                    benchmark, benchmark_config, platform_type, platform_adapter
+                )
+            except Exception as exc:
+                result.warnings.append(f"DDL preview extraction failed: {exc}")
 
-            if benchmark_config.options.get("tuning_enabled", False):
-                result.tuning_config = self._extract_tuning_config(benchmark, benchmark_config, platform_type)
-
-            preview_type = database_config.type if database_config else preview_platform
-            if execution_mode == "sql" and preview_type:
-                if database_config is None:
-                    reason = f" ({preview_platform_note})" if preview_platform_note else ""
-                    result.warnings.append(
-                        f"No {preview_type} configuration is available{reason}; the tuning DDL preview comes "
-                        f"from the {preview_type} generator only."
-                    )
-                try:
-                    ddl_preview, post_load, notes = self._extract_ddl_preview(
-                        benchmark, benchmark_config, preview_type, platform_adapter
-                    )
-                    result.ddl_preview = ddl_preview
-                    result.post_load_statements = post_load
-                    result.ddl_preview_notes = notes
-                except Exception as e:
-                    result.warnings.append(f"DDL preview extraction failed: {e}")
-
-            result.constraint_config = self._extract_constraint_config(benchmark_config)
-
-            result.estimated_resources = self._estimate_resources(benchmark, system_profile, benchmark_config.name)
-
-        except DryRunQueryExtractionError:
-            raise
-        except Exception as e:
-            result.warnings.append(f"Dry run execution error: {e}")
-
+        result.constraint_config = self._extract_constraint_config(benchmark_config)
         return result
-
-    @staticmethod
-    def _has_dataframe_adapter(platform_type: str) -> bool:
-        base_platform = platform_type.lower().split(":", 1)[0].removesuffix("-df")
-        return is_dataframe_platform(f"{base_platform}-df")
-
-    @staticmethod
-    def _has_sql_adapter(platform_type: str) -> bool:
-        canonical_name = PlatformRegistry.resolve_platform_name(platform_type)
-        return canonical_name in PlatformRegistry.get_available_platforms()
-
-    def _build_dataframe_adapter(
-        self,
-        database_config: DatabaseConfig,
-        benchmark_config: BenchmarkConfig,
-        platform_config: dict[str, Any],
-    ):
-        from benchbox.core.deployment import DEPLOYMENT_SELECTOR_OPTION
-        from benchbox.core.hooks.platform_hooks import PlatformHookRegistry
-        from benchbox.core.platform_config import DATABASE_ONLY_PLATFORM_OPTIONS
-        from benchbox.core.platform_manifest import get_all_platform_aliases
-
-        excluded_config_keys = {
-            "benchmark",
-            "connection_string",
-            "driver_auto_install",
-            "driver_auto_install_used",
-            "driver_package",
-            "driver_runtime_path",
-            "driver_runtime_python_executable",
-            "driver_runtime_strategy",
-            "driver_version",
-            "driver_version_actual",
-            "driver_version_resolved",
-            "dry_run",
-            "execution_engine",
-            "execution_mode",
-            "force",
-            "force_recreate",
-            "gateway",
-            "memory_limit",
-            "name",
-            "options",
-            "scale_factor",
-            "thread_limit",
-            "type",
-        }
-        options = database_config.options if isinstance(database_config.options, dict) else {}
-        platform_key = database_config.type.lower()
-        registered_option_names = PlatformHookRegistry.list_option_specs(
-            get_all_platform_aliases().get(platform_key, platform_key)
-        )
-        adapter_kwargs: dict[str, Any] = {
-            "working_dir": self.output_dir,
-            "verbose": False,
-            "very_verbose": False,
-            "tuning_config": benchmark_config.options.get("df_tuning_config")
-            if benchmark_config is not None and isinstance(benchmark_config.options, dict)
-            else None,
-            "execution_engine": getattr(database_config, "execution_engine", None) or "default",
-        }
-        adapter_kwargs.update(
-            {
-                key: value
-                for key, value in options.items()
-                if key in registered_option_names and key not in DATABASE_ONLY_PLATFORM_OPTIONS
-            }
-        )
-        adapter_kwargs.update({key: value for key, value in platform_config.items() if key not in excluded_config_keys})
-        adapter_kwargs.pop("deployment", None)
-        return get_adapter(
-            database_config.type,
-            mode="dataframe",
-            deployment=options.get(DEPLOYMENT_SELECTOR_OPTION),
-            **adapter_kwargs,
-        )
 
     @staticmethod
     def _resolve_execution_mode(database_config: Optional[DatabaseConfig]) -> str:
@@ -402,57 +330,14 @@ class DryRunExecutor:
         return {}
 
     def _get_benchmark_instance(self, config: BenchmarkConfig, system_profile: SystemProfile):
-        from benchbox import (
-            H2ODB,
-            SSB,
-            TPCDI,
-            TPCDS,
-            TPCDSOBT,
-            TPCH,
-            AMPLab,
-            ClickBench,
-            CoffeeShop,
-            JoinOrder,
-            MetadataPrimitives,
-            ReadPrimitives,
-            TPCHavoc,
-            TSBSDevOps,
-            WritePrimitives,
+        return get_benchmark_instance(
+            config,
+            system_profile,
+            benchmark_class=get_core_benchmark_class(config.name),
+            output_dir=self.output_dir,
+            verbose=False,
+            quiet=True,
         )
-
-        benchmark_classes = {
-            "tpch": TPCH,
-            "tpcds": TPCDS,
-            "tpcds_obt": TPCDSOBT,
-            "tpcdi": TPCDI,
-            "ssb": SSB,
-            "clickbench": ClickBench,
-            "h2odb": H2ODB,
-            "amplab": AMPLab,
-            "joinorder": JoinOrder,
-            "metadata_primitives": MetadataPrimitives,
-            "read_primitives": ReadPrimitives,
-            "write_primitives": WritePrimitives,
-            "tpchavoc": TPCHavoc,
-            "coffeeshop": CoffeeShop,
-            "tsbs_devops": TSBSDevOps,
-        }
-
-        benchmark_name = config.name.lower()
-        if benchmark_name not in benchmark_classes:
-            raise ValueError(f"Unknown benchmark: {benchmark_name}")
-
-        benchmark_class = benchmark_classes[benchmark_name]
-        benchmark_config = {
-            "scale_factor": config.scale_factor,
-            "output_dir": "/tmp/dryrun",
-            "verbose": False,
-        }
-
-        if hasattr(config, "options") and config.options:
-            benchmark_config.update(config.options)
-
-        return benchmark_class(**benchmark_config)
 
     def _get_platform_config(
         self,
@@ -487,26 +372,16 @@ class DryRunExecutor:
         try:
             test_execution_type = getattr(benchmark_config, "test_execution_type", "standard")
 
-            if test_execution_type == "load_only":
+            if test_execution_type in ("load_only", "data_only"):
                 return {}
 
             if execution_mode == "dataframe" and self._dataframe_maintenance_requested(
                 benchmark_config, test_execution_type
             ):
-                return {
-                    "_maintenance_not_supported": (
-                        "-- Maintenance phase is not yet implemented for DataFrame mode.\n"
-                        "--\n"
-                        "-- DataFrame platforms like Spark (Delta Lake, Iceberg), Polars, and others\n"
-                        "-- can support maintenance operations (INSERT/UPDATE/DELETE), but this\n"
-                        "-- functionality has not been implemented yet.\n"
-                        "--\n"
-                        "-- For now, please use SQL mode (e.g., --platform duckdb) for maintenance\n"
-                        "-- phase benchmarks.\n"
-                        "--\n"
-                        f"-- Requested: test_execution_type={test_execution_type}, execution_mode={execution_mode}\n"
-                    )
-                }
+                raise DryRunQueryExtractionError(
+                    f"Maintenance phase is not yet implemented for DataFrame mode ({test_execution_type}). "
+                    "Use SQL mode for maintenance previews."
+                )
 
             if execution_mode == "dataframe":
                 return self._extract_dataframe_queries(benchmark_config, benchmark, platform_type)
@@ -543,8 +418,8 @@ class DryRunExecutor:
 
         except DryRunQueryExtractionError:
             raise
-        except Exception:
-            return {}
+        except Exception as exc:
+            raise DryRunQueryExtractionError(f"Dry-run query extraction failed: {exc}") from exc
 
     @staticmethod
     def _dataframe_maintenance_requested(benchmark_config: Any, test_execution_type: str) -> bool:
@@ -706,7 +581,7 @@ class DryRunExecutor:
             return result
 
         except Exception as e:
-            return {"_maintenance_error": f"-- Failed to extract maintenance operations: {e}"}
+            raise DryRunQueryExtractionError(f"Failed to extract TPC-H maintenance operations: {e}") from e
 
     def _extract_tpcds_maintenance_operations(self, benchmark, benchmark_config: BenchmarkConfig) -> dict[str, str]:
         try:
@@ -733,7 +608,7 @@ class DryRunExecutor:
             return result
 
         except Exception as e:
-            return {"_maintenance_error": f"-- Failed to extract TPC-DS maintenance operations: {e}"}
+            raise DryRunQueryExtractionError(f"Failed to extract TPC-DS maintenance operations: {e}") from e
 
     def _extract_dataframe_queries(
         self,
@@ -769,45 +644,30 @@ class DryRunExecutor:
                     if impl is None:
                         continue
 
-                try:
-                    source = inspect.getsource(impl)
-                    result[query_id] = source
-                except (OSError, TypeError):
-                    result[query_id] = f"# Could not extract source for {query_id}\n# {query.description}"
+                result[query_id] = inspect.getsource(impl)
 
             return result
 
         except Exception as e:
-            return {"_error": f"# Failed to extract DataFrame queries: {e}"}
+            raise DryRunQueryExtractionError(f"Failed to extract DataFrame queries: {e}") from e
 
     def _generate_schema_sql(self, benchmark, config: BenchmarkConfig) -> Optional[str]:
         table_mode = config.options.get("table_mode", "native")
         if table_mode == "external":
             return self._generate_external_schema_sql(benchmark, config)
 
-        try:
-            if hasattr(benchmark, "get_create_tables_sql"):
-                unified_config = config.options.get("unified_tuning_configuration")
-                enable_primary_keys = unified_config.primary_keys.enabled if unified_config else False
-                enable_foreign_keys = unified_config.foreign_keys.enabled if unified_config else False
+        if not hasattr(benchmark, "get_create_tables_sql"):
+            return None
 
-                try:
-                    import inspect
+        import inspect
 
-                    sig = inspect.signature(benchmark.get_create_tables_sql)
-                    if "enable_primary_keys" in sig.parameters:
-                        return benchmark.get_create_tables_sql(
-                            enable_primary_keys=enable_primary_keys,
-                            enable_foreign_keys=enable_foreign_keys,
-                        )
-                    else:
-                        return benchmark.get_create_tables_sql()
-                except (TypeError, AttributeError):
-                    return benchmark.get_create_tables_sql()
-            else:
-                return None
-        except Exception as e:
-            raise Exception(f"Schema SQL generation failed: {e}") from e
+        if "enable_primary_keys" not in inspect.signature(benchmark.get_create_tables_sql).parameters:
+            return benchmark.get_create_tables_sql()
+        unified_config = config.options.get("unified_tuning_configuration")
+        return benchmark.get_create_tables_sql(
+            enable_primary_keys=unified_config.primary_keys.enabled if unified_config else False,
+            enable_foreign_keys=unified_config.foreign_keys.enabled if unified_config else False,
+        )
 
     def _generate_external_schema_sql(self, benchmark, config: BenchmarkConfig) -> Optional[str]:
         table_format = config.options.get("table_format") or getattr(config, "table_format", None)
@@ -829,7 +689,7 @@ class DryRunExecutor:
                 schema = {t["name"]: t for t in raw if isinstance(t, dict) and "name" in t}
 
         if not schema:
-            return f"-- External mode ({table_format or 'parquet'}): schema not available for preview"
+            return None
 
         lines = [f"-- External table mode: views using {scan_fn}()", ""]
         for table_name in schema:
@@ -879,7 +739,7 @@ class DryRunExecutor:
         for line in sql_schema.split("\n"):
             line = line.strip()
 
-            table_match = re.match(r"CREATE TABLE\s+(\w+)\s*\(", line, re.IGNORECASE)
+            table_match = re.match(r'CREATE TABLE\s+(?:IF NOT EXISTS\s+)?"?(\w+)"?\s*\(', line, re.IGNORECASE)
             if table_match:
                 current_table = table_match.group(1)
                 current_columns = []
@@ -898,6 +758,9 @@ class DryRunExecutor:
                 current_table = None
 
         benchmark_name = config.name.upper().replace("-", "_")
+        if not tables or not all(tables.values()):
+            return None
+
         lines = [
             '"""',
             f"{benchmark_name} Schema for Polars DataFrame",
@@ -1067,7 +930,9 @@ class DryRunExecutor:
             "enable_foreign_keys": False,
         }
 
-    def _estimate_resources(self, benchmark, system_profile: SystemProfile, benchmark_slug: str) -> dict[str, Any]:
+    def _estimate_resources(
+        self, benchmark, system_profile: SystemProfile, benchmark_slug: str, query_count: int
+    ) -> dict[str, Any]:
         try:
             benchmark_name = benchmark_slug
 
@@ -1075,7 +940,7 @@ class DryRunExecutor:
                 "scale_factor": benchmark.scale_factor,
                 "estimated_data_size_mb": self._estimate_data_size(benchmark, benchmark_name),
                 "estimated_memory_usage_mb": self._estimate_memory_usage(benchmark, system_profile, benchmark_name),
-                "estimated_runtime_minutes": self._estimate_runtime(benchmark),
+                "estimated_runtime_minutes": self._estimate_runtime(benchmark, query_count),
                 "cpu_cores_available": getattr(system_profile, "cpu_cores_logical", 1),
                 "memory_gb_available": getattr(system_profile, "memory_gb", 4),
             }
@@ -1098,8 +963,7 @@ class DryRunExecutor:
         data_size = self._estimate_data_size(benchmark, benchmark_name)
         return min(data_size * 2.5, getattr(system_profile, "memory_gb", 4) * 1024 * 0.8)
 
-    def _estimate_runtime(self, benchmark) -> float:
-        query_count = len(getattr(benchmark, "get_all_queries", dict)())
+    def _estimate_runtime(self, benchmark, query_count: int) -> float:
         base_seconds = query_count * 10
         scaled_seconds = base_seconds * max(benchmark.scale_factor, 0.01)
         return scaled_seconds / 60.0
@@ -1291,11 +1155,15 @@ def preview_benchmark_run(
             queries=[q.strip() for q in queries.split(",")] if queries else None,
         )
 
-        database_config = _DatabaseConfig(
-            type=platform_lower,
-            name=f"mcp_dryrun_{platform_lower}",
-            execution_mode=resolved_mode,
-        )
+        database_config = None
+        if resolved_mode == "data_only":
+            benchmark_config.test_execution_type = "data_only"
+        else:
+            database_config = _DatabaseConfig(
+                type=platform_lower,
+                name=f"mcp_dryrun_{platform_lower}",
+                execution_mode=resolved_mode,
+            )
 
         profiler = _SystemProfiler()
         system_profile = profiler.get_system_profile()
@@ -1310,13 +1178,13 @@ def preview_benchmark_run(
             "platform": platform,
             "benchmark": benchmark,
             "scale_factor": scale_factor,
-            "execution_mode": result.execution_mode,
+            "execution_mode": resolved_mode,
         }
 
         if result.query_preview:
             query_ids = result.query_preview.get("queries", [])
             response["execution_plan"] = {
-                "phases": ["load", "power"],
+                "phases": ["generate"] if resolved_mode == "data_only" else ["load", "power"],
                 "total_queries": result.query_preview.get("query_count", 0),
                 "query_ids": query_ids[:30],
                 "query_ids_truncated": len(query_ids) > 30,

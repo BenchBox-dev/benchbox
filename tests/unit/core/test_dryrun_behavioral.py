@@ -6,6 +6,7 @@ import pytest
 
 from benchbox.core.dryrun import (
     DryRunExecutor,
+    DryRunQueryExtractionError,
     _build_table_ddl_entry,
     _extract_df_write_tuning,
 )
@@ -154,24 +155,12 @@ class TestExtractQueriesBranches:
         result = self.executor._extract_queries(bm, cfg)
         assert result == {}
 
-    def test_dataframe_maintenance_returns_not_supported(self):
-        bm = MagicMock()
-        cfg = MagicMock()
-        cfg.test_execution_type = "maintenance"
-        result = self.executor._extract_queries(
-            bm, cfg, platform_adapter=None, execution_mode="dataframe", platform_type="polars-df"
-        )
-        assert "_maintenance_not_supported" in result
-        assert "not yet implemented" in result["_maintenance_not_supported"]
-
-    def test_dataframe_combined_returns_not_supported(self):
-        bm = MagicMock()
-        cfg = MagicMock()
-        cfg.test_execution_type = "combined"
-        result = self.executor._extract_queries(
-            bm, cfg, platform_adapter=None, execution_mode="dataframe", platform_type="polars-df"
-        )
-        assert "_maintenance_not_supported" in result
+    @pytest.mark.parametrize("phase", ["maintenance", "combined"])
+    def test_dataframe_maintenance_is_a_failed_preview(self, phase):
+        cfg = MagicMock(test_execution_type=phase)
+        cfg.name = "tpcds"
+        with pytest.raises(DryRunQueryExtractionError, match="Maintenance phase"):
+            self.executor._extract_queries(MagicMock(), cfg, execution_mode="dataframe", platform_type="polars-df")
 
     def test_dataframe_combined_tpch_previews_its_queries(self):
         bm = MagicMock()
@@ -192,11 +181,8 @@ class TestExtractQueriesBranches:
         cfg.name = "tpch"
         cfg.test_execution_type = "combined"
         cfg.options = {"requested_phases": ["power", "maintenance"]}
-        result = self.executor._extract_queries(
-            bm, cfg, platform_adapter=None, execution_mode="dataframe", platform_type="polars-df"
-        )
-
-        assert "_maintenance_not_supported" in result
+        with pytest.raises(DryRunQueryExtractionError, match="Maintenance phase"):
+            self.executor._extract_queries(bm, cfg, execution_mode="dataframe", platform_type="polars-df")
 
 
 class TestGenerateDataframeSchema:

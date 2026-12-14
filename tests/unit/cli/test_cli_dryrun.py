@@ -9,6 +9,7 @@ import tempfile
 from pathlib import Path
 from unittest.mock import Mock, patch
 
+import click
 import pytest
 
 from benchbox.cli.benchmarks import BenchmarkConfig
@@ -341,20 +342,10 @@ class TestDryRunExecutor:
             timestamp=datetime.now(),
         )
 
-        with patch.object(self.executor, "_get_benchmark_instance") as mock_get_bench:
-            mock_benchmark = Mock()
-            mock_benchmark._name = "tpch"
-            mock_benchmark.get_query_list.return_value = ["Q1", "Q2", "Q3"]
-            mock_benchmark.get_query.return_value = "SELECT COUNT(*) FROM customer"
-            mock_get_bench.return_value = mock_benchmark
-
-            result = self.executor.execute_dry_run(config, system_profile, None)
-
-            assert result is not None
-            assert hasattr(result, "benchmark_config")
-            assert hasattr(result, "database_config")
-            assert hasattr(result, "platform_config")
-            assert hasattr(result, "query_preview")
+        result = self.executor.execute_dry_run(config, system_profile, None)
+        assert result.queries == {}
+        assert result.query_preview["query_count"] == 0
+        assert result.schema_sql
 
     @patch("benchbox.cli.dryrun.console")
     def test_execute_dry_run_with_database(self, mock_console):
@@ -377,29 +368,14 @@ class TestDryRunExecutor:
             timestamp=datetime.now(),
         )
 
-        database_config = Mock()
-        database_config.type = "duckdb"
-        database_config.options = {"tuning_enabled": True}
-        database_config.connection_params = {}
-        database_config.execution_mode = "sql"
-        database_config.model_dump.return_value = {
-            "type": "duckdb",
-            "options": {"tuning_enabled": True},
-            "connection_params": {},
-        }
+        from benchbox.core.schemas import DatabaseConfig
 
-        with patch.object(self.executor, "_get_benchmark_instance") as mock_get_bench:
-            mock_benchmark = Mock()
-            mock_benchmark._name = "tpch"
-            mock_benchmark.get_query_list.return_value = ["Q1", "Q2"]
-            mock_benchmark.get_query.return_value = "SELECT * FROM lineitem LIMIT 100"
-            mock_get_bench.return_value = mock_benchmark
+        database_config = DatabaseConfig(type="duckdb", name="dry", options={"tuning_enabled": True})
+        result = self.executor.execute_dry_run(config, system_profile, database_config)
 
-            result = self.executor.execute_dry_run(config, system_profile, database_config)
-
-            assert result.database_config is not None
-            assert result.database_config["type"] == "duckdb"
-            assert result.database_config["options"]["tuning_enabled"] is True
+        assert result.database_config["type"] == "duckdb"
+        assert result.database_config["options"]["tuning_enabled"] is True
+        assert result.queries
 
     def test_get_platform_config_with_database(self):
 
@@ -648,18 +624,10 @@ class TestDryRunResultHandling:
             timestamp=datetime.now(),
         )
 
-        with patch.object(executor, "_get_benchmark_instance") as mock_get_bench:
-            mock_benchmark = Mock()
-            mock_benchmark._name = "tpch"
-            mock_benchmark.get_query_list.return_value = ["Q1"]
-            mock_benchmark.get_query.return_value = "SELECT 1"
-            mock_get_bench.return_value = mock_benchmark
-
-            result = executor.execute_dry_run(config, system_profile, None)
-
-            assert result.benchmark_config["compress_data"] is True
-            assert result.benchmark_config["compression_type"] == "zstd"
-            assert result.benchmark_config["compression_level"] == 5
+        result = executor.execute_dry_run(config, system_profile, None)
+        assert result.benchmark_config["compress_data"] is True
+        assert result.benchmark_config["compression_type"] == "zstd"
+        assert result.benchmark_config["compression_level"] == 5
 
 
 class TestDryRunErrorHandling:
@@ -689,14 +657,8 @@ class TestDryRunErrorHandling:
             timestamp=datetime.now(),
         )
 
-        with patch.object(self.executor, "_get_benchmark_instance") as mock_get_bench:
-            mock_get_bench.side_effect = ValueError("Unknown benchmark: invalid")
-
-            result = self.executor.execute_dry_run(config, system_profile, None)
-
-            assert result is not None
-            assert len(result.warnings) > 0
-            assert "Unknown benchmark: invalid" in str(result.warnings)
+        with pytest.raises(click.ClickException, match="Cannot load benchmark 'invalid'"):
+            self.executor.execute_dry_run(config, system_profile, None)
 
     @pytest.mark.skipif(sys.platform == "win32", reason="Path handling differs on Windows")
     def test_dry_run_with_missing_output_dir(self, tmp_path):
@@ -725,84 +687,24 @@ class TestDryRunErrorHandling:
             timestamp=datetime.now(),
         )
 
-        with patch.object(self.executor, "_get_benchmark_instance") as mock_get_bench:
-            mock_benchmark = Mock()
-            mock_benchmark._name = "empty"
-            mock_benchmark.get_query_list.return_value = []
-            mock_get_bench.return_value = mock_benchmark
-
+        benchmark = Mock(scale_factor=0.01)
+        benchmark.get_queries.return_value = {}
+        benchmark.get_all_queries.return_value = {}
+        benchmark.query_manager.get_all_queries.return_value = {}
+        benchmark.get_create_tables_sql.return_value = "CREATE TABLE t (id INT)"
+        with patch.object(self.executor, "_get_benchmark_instance", return_value=benchmark):
             result = self.executor.execute_dry_run(config, system_profile, None)
 
-            assert result.query_preview is None
-
-
-@pytest.mark.unit
-class TestDryRunExecutorCoverageGaps:
-    def setup_method(self):
-        self.temp_dir = tempfile.mkdtemp()
-        self.output_dir = Path(self.temp_dir)
-
-    def teardown_method(self):
-        if self.temp_dir and Path(self.temp_dir).exists():
-            shutil.rmtree(self.temp_dir)
-
-    def test_dryrun_with_benchmark_config(self):
-
-        config = BenchmarkConfig(
-            name="tpch",
-            display_name="TPC-H",
-            scale_factor=0.01,
-        )
-        system_profile = Mock()
-
-        executor = DryRunExecutor(output_dir=self.output_dir)
-
-        with patch.object(executor, "_get_benchmark_instance") as mock_get:
-            mock_bench = Mock()
-            mock_bench.get_query_list.return_value = []
-            mock_get.return_value = mock_bench
-
-            result = executor.execute_dry_run(config, system_profile, None)
-            assert result is None or hasattr(result, "query_preview")
+        assert result.queries == {}
+        assert result.query_preview["query_count"] == 0
 
     def test_dryrun_exception_in_query_list(self):
-
-        config = BenchmarkConfig(
-            name="tpch",
-            display_name="TPC-H",
-            scale_factor=0.01,
-        )
-        system_profile = Mock()
-
-        executor = DryRunExecutor(output_dir=self.output_dir)
-
-        with patch.object(executor, "_get_benchmark_instance") as mock_get:
-            mock_bench = Mock()
-            mock_bench.get_query_list.side_effect = RuntimeError("Query error")
-            mock_get.return_value = mock_bench
-
-            result = executor.execute_dry_run(config, system_profile, None)
-            assert result is None or result is not None
-
-    def test_dryrun_schema_extraction(self):
-
-        config = BenchmarkConfig(
-            name="tpch",
-            display_name="TPC-H",
-            scale_factor=0.01,
-        )
-        system_profile = Mock()
-
-        executor = DryRunExecutor(output_dir=self.output_dir)
-
-        with patch.object(executor, "_get_benchmark_instance") as mock_get:
-            mock_bench = Mock()
-            mock_bench.get_query_list.return_value = ["Q1"]
-            mock_bench.get_schema.return_value = {"table1": "CREATE TABLE table1 (id INT)"}
-            mock_get.return_value = mock_bench
-
-            result = executor.execute_dry_run(config, system_profile, None)
-            assert result is None or result is not None
+        config = BenchmarkConfig(name="tpch", display_name="TPC-H", scale_factor=0.01)
+        benchmark = Mock()
+        benchmark.get_queries.side_effect = RuntimeError("Query error")
+        with patch.object(self.executor, "_get_benchmark_instance", return_value=benchmark):
+            with pytest.raises(click.ClickException, match="Query error"):
+                self.executor.execute_dry_run(config, Mock(), None)
 
 
 class TestDryRunDisplayConfigurationSummary:

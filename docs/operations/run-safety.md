@@ -33,7 +33,10 @@ passed as a platform option or `BENCHBOX_DRIVER_AUTO_INSTALL=1` is set. BenchBox
 
 In a non-interactive session (stdin or stdout is not a terminal, or `BENCHBOX_NON_INTERACTIVE` is set) the platform
 option alone is refused with exit 6; set `BENCHBOX_DRIVER_AUTO_INSTALL=1` to allow the install. A dry run never
-installs a package: a missing or mismatched driver is reported and the preview continues without it.
+installs a package. If a requested driver is missing or mismatched, or BenchBox cannot build the benchmark,
+platform adapter, queries or schema, the command exits with an error before saving preview files.
+Use `--phases generate` for a data-only preview without a platform. Load-only previews can also have no queries.
+Optional tuning and resource estimates can report warnings without stopping the preview.
 
 `benchbox platforms install` prints installation instructions only; it never installs.
 

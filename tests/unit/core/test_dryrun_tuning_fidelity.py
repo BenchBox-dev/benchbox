@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from benchbox.core.dryrun import DryRunExecutor, tuning_preview_notes
+from benchbox.core.dryrun import DryRunError, DryRunExecutor, tuning_preview_notes
 from benchbox.core.schemas import BenchmarkConfig, DatabaseConfig
 from benchbox.core.system import SystemProfiler
 from benchbox.core.tuning.ddl_generator import ColumnDefinition, get_ddl_generator
@@ -30,22 +30,19 @@ def _benchmark_config(unified: UnifiedTuningConfiguration) -> BenchmarkConfig:
     )
 
 
-def test_missing_database_config_still_previews_the_requested_platform(tmp_path: Path):
-    executor = DryRunExecutor(output_dir=tmp_path)
-
-    result = executor.execute_dry_run(
-        _benchmark_config(_template("snowflake")),
-        SystemProfiler().get_system_profile(),
-        None,
-        preview_platform="snowflake",
-        preview_platform_note="Driver package 'snowflake-connector-python' is not installed.",
-    )
-
-    assert result.ddl_preview, result.warnings
-    assert any("snowflake-connector-python" in warning for warning in result.warnings)
-    assert any("generator only" in warning for warning in result.warnings)
-    assert any("comes from the tuning generator" in note for note in result.ddl_preview_notes)
-    assert not any("comes from the tuning generator" in warning for warning in result.warnings)
+@pytest.mark.parametrize("mode", ["sql", "dataframe"])
+def test_missing_schema_refuses_preview(tmp_path: Path, monkeypatch, mode):
+    executor = DryRunExecutor(tmp_path)
+    monkeypatch.setattr(executor, "_generate_schema_sql", lambda *_: None)
+    config = _benchmark_config(_template("duckdb"))
+    config.test_execution_type = "load_only"
+    platform = "duckdb" if mode == "sql" else "polars-df"
+    with pytest.raises(DryRunError, match=f"No {mode} schema"):
+        executor.execute_dry_run(
+            config,
+            SystemProfiler().get_system_profile(),
+            DatabaseConfig(type=platform, name="dry", execution_mode=mode),
+        )
 
 
 def test_data_only_dry_run_has_no_tuning_preview(tmp_path: Path):
@@ -64,13 +61,13 @@ def test_generator_lookup_failure_is_reported(tmp_path: Path, monkeypatch):
 
     monkeypatch.setattr(ddl_generator, "get_ddl_generator", _fail)
     result = DryRunExecutor(output_dir=tmp_path).execute_dry_run(
-        _benchmark_config(_template("snowflake")),
+        _benchmark_config(_template("duckdb")),
         SystemProfiler().get_system_profile(),
-        None,
-        preview_platform="snowflake",
+        DatabaseConfig(type="duckdb", name="dry"),
     )
 
-    assert any("no tuning DDL generator for snowflake" in warning for warning in result.warnings)
+    assert result.queries and result.schema_sql
+    assert any("no tuning DDL generator for duckdb" in warning for warning in result.warnings)
 
 
 def test_preview_only_platforms_get_a_banner_and_per_type_notes():
