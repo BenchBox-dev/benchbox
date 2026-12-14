@@ -95,7 +95,9 @@ class TestSelectorInType:
 
 class TestDryRunRecordsDeployment:
     def test_selector_form_records_mode(self, tmp_path: Path) -> None:
-        config = DatabaseConfig(type="timescaledb:cloud", name="db", host="h", password="p")
+        config = DatabaseConfig.model_validate(
+            {"type": "timescaledb:cloud", "name": "db", "host": "h", "password": "p"}
+        )
 
         result = DryRunExecutor(tmp_path).execute_dry_run(_tpch(), _profile(), config)
 
