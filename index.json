@@ -59259,8 +59259,8 @@
     },
     "shared-scheduled-incident-reporter-20261210": {
       "claim": {
-        "expires_at": "2026-12-13T14:27:43Z",
-        "generation": "04df49e4163e42c4816729334caf0552",
+        "expires_at": "2026-12-15T23:44:50Z",
+        "generation": "f14f5c640d164d259d211518eac55310",
         "renewals": 0,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:6e1f7e5e2aa7177c5260f402"
       },
