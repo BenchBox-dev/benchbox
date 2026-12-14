@@ -32578,10 +32578,11 @@
     "cloud-dev-loop-pilot-20261019": {
       "claim": null,
       "needs": [
+        "cloud-handoff-operational-readiness-20261214",
         "codex-cloud-builder-push-access-20261208"
       ],
       "priority": "medium",
-      "status": "blocked",
+      "status": "open",
       "title": "Prove checkout-free close-out on two serial Claude cloud items"
     },
     "cloud-dw-sorted-data-ingestion": {
