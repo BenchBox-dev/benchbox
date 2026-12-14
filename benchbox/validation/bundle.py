@@ -2791,33 +2791,27 @@ def _validate_obt_reference_receipt(data: dict[str, Any], reference: RowCountRef
     _validate_obt_query_generator(data, reference, vr)
 
 
-def _declared_obt_throughput_streams(data: Mapping[str, Any]) -> list[tuple[int, int]]:
-    phases = data.get("phases")
-    if not isinstance(phases, Mapping):
-        return []
-    declared: set[tuple[int, int]] = set()
-    for run, phase_name in ((1, "throughput_test"), (2, "throughput_test_2")):
-        block = phases.get(phase_name)
-        if not isinstance(block, Mapping):
+def _declared_obt_streams(data: dict[str, Any], vr: ValidationResult) -> set[tuple[str, int, int]]:
+    declared: set[tuple[str, int, int]] = set()
+    if data["benchmark"].get("test_type") == "power":
+        declared.add(("power", 1, 0))
+    first_id = 1
+    for run, suffix in ((1, ""), (2, "_2")):
+        if _completed_throughput_block(data, f"power_test{suffix}") is not None:
+            declared.add(("power", run, 0))
+        name = f"throughput_test{suffix}"
+        block = _completed_throughput_block(data, name)
+        if block is None:
             continue
-        stream_results = block.get("stream_results")
-        if isinstance(stream_results, list):
-            for entry in stream_results:
-                stream_id = _coerce_stream_id(entry.get("stream_id")) if isinstance(entry, Mapping) else None
-                if stream_id is not None and stream_id > 0:
-                    declared.add((run, stream_id))
-        num_streams = _coerce_stream_id(block.get("num_streams"))
-        if num_streams is None and run == 1 and str(block.get("status") or "").upper() == "COMPLETED":
-            for section_name in ("run", "config"):
-                section = data.get(section_name)
-                if isinstance(section, Mapping):
-                    num_streams = _coerce_stream_id(section.get("streams"))
-                    if num_streams is not None:
-                        break
-        if num_streams is not None and num_streams > 0:
-            for stream_id in range(1, num_streams + 1):
-                declared.add((run, stream_id))
-    return sorted(declared)
+        ids = _validated_throughput_stream_ids(block.get("stream_results"), vr, first_id, name)
+        if ids is None:
+            continue
+        for count in (block.get("num_streams"), _configured_streams(data)):
+            if count is not None and _coerce_stream_id(count) != len(ids):
+                vr.error(f"phases.{name} declares {count} streams but records {len(ids)}")
+        declared.update(("throughput", run, stream_id) for stream_id in ids)
+        first_id += len(ids)
+    return declared
 
 
 def _validate_obt_row_evidence(
@@ -2827,7 +2821,6 @@ def _validate_obt_row_evidence(
     workload: tuple[str, int, int, int],
     reference: RowCountReference,
     expected_power_seed: Any,
-    draws: dict[tuple[str, int, int, int], tuple[int | None, int | None]],
     vr: ValidationResult,
 ) -> None:
     evidence = query.get("row_count_validation")
@@ -2844,13 +2837,13 @@ def _validate_obt_row_evidence(
     if entry is None:
         vr.error(f"queries[{index}] names an unknown TPC-DS OBT reference draw {draw}")
         return
-    if workload[0] == "power" and draw[0] != expected_power_seed:
-        vr.error(
-            f"queries[{index}] TPC-DS OBT power draw seed {draw[0]!r} does not match executed seed {expected_power_seed!r}"
-        )
+    if workload[0] == "power":
+        expected_draw = reference.exact_stream(expected_power_seed, None)
+    else:
+        expected_draw = reference.stream_reference(workload[3])
+    if entry is not expected_draw:
+        vr.error(f"queries[{index}] TPC-DS OBT draw {draw} does not match executed workload {workload}")
         return
-    if draws.setdefault(workload, draw) != draw:
-        vr.error(f"queries[{index}] mixes TPC-DS OBT reference draws in workload {workload}")
     expected = entry.row_counts[statement]
     if (
         query.get("rows") != expected
@@ -2862,20 +2855,25 @@ def _validate_obt_row_evidence(
 
 
 def _validate_obt_workloads(data: dict[str, Any], vr: ValidationResult) -> None:
-    if _bundle_benchmark_id(data) != "tpcds_obt" or not isinstance(data.get("queries"), list):
+    if _bundle_benchmark_id(data) != "tpcds_obt":
+        return
+    if not isinstance(data.get("queries"), list):
+        vr.error("TPC-DS OBT requires scored query rows")
         return
 
     from benchbox.core.validation.stream_checks import reference_for
 
     scale = _bundle_scale_factor(data)
     reference = reference_for("tpcds_obt", scale) if scale is not None else None
-    if reference is not None:
-        _validate_obt_reference_receipt(data, reference, vr)
+    if reference is None:
+        vr.error(f"No shipped TPC-DS OBT row-count reference for scale {scale}")
+        return
+    _validate_obt_reference_receipt(data, reference, vr)
 
     config = data.get("config")
     expected_power_seed = config.get("seed") if isinstance(config, Mapping) else None
+    declared = _declared_obt_streams(data, vr)
     workloads: dict[tuple[str, int, int, int], set[str]] = {}
-    draws: dict[tuple[str, int, int, int], tuple[int | None, int | None]] = {}
     for index, query in enumerate(data["queries"]):
         if not isinstance(query, dict):
             continue
@@ -2894,11 +2892,12 @@ def _validate_obt_workloads(data: dict[str, Any], vr: ValidationResult) -> None:
             or iteration is None
             or iteration < 1
             or stream is None
-            or stream < 0
+            or (phase == "power" and stream not in (0, iteration))
+            or (phase == "throughput" and stream < 1)
         ):
             vr.error(f"queries[{index}] has invalid TPC-DS OBT workload coordinates")
             continue
-        workload = (phase, run, iteration, stream)
+        workload = (phase, run, iteration, 0 if phase == "power" else stream)
         observed = workloads.setdefault(workload, set())
         statement = _normalize_coverage_query_id(query.get("id"))
         if statement is None or statement not in _TPCDS_OBT_STATEMENT_IDS:
@@ -2911,13 +2910,33 @@ def _validate_obt_workloads(data: dict[str, Any], vr: ValidationResult) -> None:
         if statement in observed:
             vr.error(f"queries[{index}] duplicates TPC-DS OBT statement {statement!r} in workload {workload}")
         observed.add(statement)
-        if reference is not None:
-            _validate_obt_row_evidence(index, query, statement, workload, reference, expected_power_seed, draws, vr)
+        _validate_obt_row_evidence(index, query, statement, workload, reference, expected_power_seed, vr)
 
-    for run, stream_id in _declared_obt_throughput_streams(data):
-        if not any(phase == "throughput" and r == run and s == stream_id for phase, r, _, s in workloads):
-            workloads[("throughput", run, 1, stream_id)] = set()
+    _validate_obt_coverage(data, declared, workloads, vr)
 
+
+def _validate_obt_coverage(
+    data: dict[str, Any],
+    declared: set[tuple[str, int, int]],
+    workloads: dict[tuple[str, int, int, int], set[str]],
+    vr: ValidationResult,
+) -> None:
+    iterations: dict[tuple[str, int, int], set[int]] = {}
+    for phase, run, iteration, stream in workloads:
+        iterations.setdefault((phase, run, stream), set()).add(iteration)
+    for key in iterations.keys() - declared:
+        vr.error(f"Undeclared TPC-DS OBT workload {key}")
+    run_info = data.get("run")
+    count = run_info.get("iterations") if isinstance(run_info, Mapping) else None
+    for key in sorted(declared):
+        observed_iterations = iterations.get(key)
+        if not observed_iterations:
+            phase, run, stream = key
+            workloads[(phase, run, 1, stream)] = set()
+        elif max(observed_iterations) != len(observed_iterations) or (
+            count is not None and _coerce_stream_id(count) != len(observed_iterations)
+        ):
+            vr.error(f"Incomplete TPC-DS OBT iterations for {key}: {sorted(observed_iterations)}")
     if not workloads:
         vr.error("TPC-DS OBT requires a scored workload")
     for workload, observed in workloads.items():

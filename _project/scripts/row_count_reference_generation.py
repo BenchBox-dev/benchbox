@@ -205,7 +205,9 @@ def data_checksum(datagen: Path) -> dict[str, Any]:
         if table in VOLATILE_TABLES:
             continue
         entries = spec if isinstance(spec, list) else [entry for group in spec["formats"].values() for entry in group]
-        files = sorted({entry["path"] for entry in entries}, key=_shard_order)
+        files = sorted((entry["path"] for entry in entries), key=_shard_order)
+        if len({(datagen / name).resolve() for name in files}) != len(files):
+            raise ValueError(f"Duplicate reference shard for {table}")
         digest = hashlib.sha256()
         for name in files:
             for chunk in _stream_bytes(datagen / name):

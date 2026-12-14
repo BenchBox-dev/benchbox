@@ -31,6 +31,24 @@ class TestGenericPowerTest:
 
         return MagicMock()
 
+    def test_obt_power_executes_and_validates_the_same_seeded_sql(self, mock_adapter, mock_connection):
+        from benchbox.core.tpcds_obt.benchmark import TPCDSOBTBenchmark
+        from benchbox.core.validation.stream_checks import current_query_generation
+
+        benchmark = TPCDSOBTBenchmark(scale_factor=1.0)
+        expected = benchmark.get_query("1", seed=1001, dialect="duckdb")
+        assert expected != benchmark.get_query("1", dialect="duckdb")
+
+        def measure(benchmark, connection, config, queries):
+            assert current_query_generation().seed == 1001
+            return [{"query_id": "1", "status": "SUCCESS", "sql": queries["1"]}]
+
+        mock_adapter._execute_all_queries.side_effect = measure
+        config = {"benchmark_name": "tpcds_obt", "seed": 1001, "iterations": 1, "warm_up_iterations": 0}
+        rows = mock_adapter._execute_power_test(benchmark, mock_connection, config)
+        assert rows[0]["sql"] == expected
+        assert current_query_generation() is None
+
     def test_warmup_results_discarded(self, mock_adapter, mock_benchmark, mock_connection):
 
         run_config = {

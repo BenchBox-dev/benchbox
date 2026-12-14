@@ -361,6 +361,12 @@ def test_the_data_checksum_is_stable_across_shard_listing_order_and_ignores_the_
     assert "dbgen_version" not in gen.data_checksum(first)["tables"]
 
 
+def test_reference_checksum_rejects_duplicate_shards(tmp_path) -> None:
+    _manifest(tmp_path, {"orders": [("orders.parquet", b"data"), ("./orders.parquet", b"data")]})
+    with pytest.raises(ValueError, match="Duplicate reference shard for orders"):
+        gen.data_checksum(tmp_path)
+
+
 def test_the_data_checksum_changes_when_a_table_changes(tmp_path) -> None:
     first = tmp_path / "first"
     second = tmp_path / "second"

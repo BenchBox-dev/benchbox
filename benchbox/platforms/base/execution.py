@@ -962,6 +962,11 @@ class TestDriversMixin:
         harness = resolve_power_harness(benchmark_id)
         if harness is not None:
             return getattr(self, harness.adapter_method)(benchmark, connection, run_config)
+        if benchmark_id == "tpcds_obt":
+            from benchbox.core.validation.stream_checks import QueryGeneration, query_generation_context
+
+            with query_generation_context(QueryGeneration(seed=run_config.get("seed"))):
+                return self._execute_generic_power_test(benchmark, connection, run_config)
         return self._execute_generic_power_test(benchmark, connection, run_config)
 
     def _execute_throughput_test(self, benchmark, connection: Any, run_config: dict) -> list[dict[str, Any]]:

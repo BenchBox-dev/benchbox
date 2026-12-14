@@ -525,6 +525,41 @@ class TestOBTExactSubmission:
         _validate_bundle(data, vr)
         assert not vr.ok
 
+    @pytest.mark.parametrize("stream,seed", [(1, 1002), (2, 1001)])
+    def test_rejects_substitution_of_another_streams_complete_draw(self, stream, seed):
+        data = _obt_exact_bundle(("power", 1, 0, None), ("throughput", 1, 1, 1001), ("throughput", 1, 2, 1002))
+        other = _obt_exact_bundle(("throughput", 1, stream, seed))
+        data["queries"] = [q for q in data["queries"] if q["stream"] != stream] + other["queries"]
+        errors = bundle_module.obt_eligibility_errors(data)
+        assert any("does not match executed workload" in error for error in errors)
+
+    def test_rejects_undeclared_complete_stream(self):
+        data = _obt_exact_bundle(("power", 1, 0, None), ("throughput", 1, 1, 1001), ("throughput", 1, 2, 1002))
+        data["phases"]["throughput_test"]["stream_results"].pop()
+        assert any("Undeclared" in error for error in bundle_module.obt_eligibility_errors(data))
+
+    def test_rejects_whole_missing_power_iteration(self):
+        data = _obt_exact_bundle(("power", 1, 1, None), ("power", 3, 3, None))
+        data["run"]["iterations"] = 3
+        assert any("Incomplete" in error for error in bundle_module.obt_eligibility_errors(data))
+
+    def test_second_throughput_round_uses_cumulative_ids(self):
+        data = _obt_exact_bundle(("power", 1, 0, None), ("throughput", 1, 1, 1001), ("throughput", 1, 2, 1002))
+        for row in data["queries"]:
+            if row["stream"] == 2:
+                row["run"] = 2
+        first = data["phases"]["throughput_test"]
+        first["num_streams"] = 1
+        data["phases"]["throughput_test_2"] = {**first, "stream_results": [first["stream_results"].pop()]}
+        assert not bundle_module.obt_eligibility_errors(data)
+
+    def test_eligibility_requires_query_rows_and_a_shipped_reference(self):
+        data = _obt_exact_bundle(("power", 1, 0, None))
+        data["benchmark"]["scale_factor"] = 2
+        assert any("No shipped" in error for error in bundle_module.obt_eligibility_errors(data))
+        del data["queries"]
+        assert any("scored query rows" in error for error in bundle_module.obt_eligibility_errors(data))
+
     def test_rejects_declared_throughput_stream_with_no_rows(self):
         data = _obt_exact_bundle(("power", 1, 0, None), ("throughput", 1, 1, 1001))
         data["phases"]["throughput_test"]["stream_results"].append({"stream_id": 2, "success": True})
