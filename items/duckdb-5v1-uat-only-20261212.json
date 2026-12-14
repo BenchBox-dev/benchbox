@@ -224,6 +224,17 @@
       "op": "update",
       "op_id": "4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a",
       "session_id": "c87f85cbb54645a9b4ab5c947abe0238"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
+      "at": "2026-12-14T23:18:55Z",
+      "client": "omp-coding-agent",
+      "displaced": "mcp:antigravity-client:joe@joe-mac-mini.local:61be3b860a5a775c4210b4f1",
+      "generation": "e78000a383cb401bacd4fecd1a7d396b",
+      "op": "takeover",
+      "op_id": "6b30d23447decbb3e16f0048e954e7cb",
+      "reason": "Owner explicitly transferred this work on Dec 14 and confirmed AGY will not resume. Its session ended with committed unpublished work and no active worktree writer.",
+      "session_id": "8f9dca626e1c4431b921de6d2d62b246"
     }
   ]
 }
