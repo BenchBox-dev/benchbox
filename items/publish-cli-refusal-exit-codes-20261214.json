@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "publish_run exits non-zero when no source bundle resolves or when loading fails; publish_bundle refuses unloadable bundles cleanly.",
+    "Direct and interactive benchbox run --publish exit non-zero when publication returns no reference, and reject --publish on data_only/load_only runs.",
+    "Targeted CLI unit tests cover all refusal and exit-code paths."
+  ],
+  "context": "Noticed while narrowing fix/uat-duckdb-5v1-scope (duckdb-5v1-uat-only-20261212); filed as a separate follow-up per owner scope boundary.",
+  "description": "benchbox publish run (benchbox/cli/commands/publish.py) exits 0 when _resolve_source returns None and swallows ResultLoadError, UnsupportedSchemaError, and FileNotFoundError in publish_run and publish_bundle. Direct and interactive benchbox run --publish (benchbox/cli/commands/run.py, benchbox/cli/run_interactive.py) exit 0 when publish_bundle refuses, and data_only/load_only runs accept --publish without a measurement phase.",
+  "sessions": [
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:61be3b860a5a775c4210b4f1",
+      "at": "2026-12-14T14:01:02Z",
+      "client": "antigravity-client",
+      "op": "create",
+      "op_id": "2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e",
+      "session_id": "c87f85cbb54645a9b4ab5c947abe0238"
+    }
+  ]
+}

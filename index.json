@@ -53340,6 +53340,13 @@
       "status": "done",
       "title": "Publication Pages deploy never reaches terminal success; live bytes and durable journal head diverge"
     },
+    "publish-cli-refusal-exit-codes-20261214": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Exit non-zero when CLI publish cannot load, resolve, or publish a bundle"
+    },
     "publish-first-plan-capture-bundles-20261111": {
       "claim": null,
       "needs": [
