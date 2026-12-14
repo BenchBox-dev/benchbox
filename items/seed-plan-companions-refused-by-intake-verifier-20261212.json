@@ -36,6 +36,15 @@
       "session": "1fe9413577f94f89a488f1453341b3cf",
       "source": "Owner: claude isbout of usage. proceed locally",
       "text": "Owner confirms Claude is out of usage. Proceed locally with normal reviewed publication. Supersedes cloud-handoff instruction for resumed work. No new cloud session. Remote handoff refs are stale start messages; no cloud publisher. Do not bypass any required checks, use make heavy-status and lock-taking entry points. If local preflight waits, let it take the normal lock. Use make pr-open or existing PR landing procedure, make pr-arm and pr-status per policy. No duplicate PR. Verify current exact head. Do not dispatch seeds."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "id": 4,
+      "kind": "decision",
+      "recorded_at": "2026-12-14T23:46:45Z",
+      "session": "1fe9413577f94f89a488f1453341b3cf",
+      "source": "Owner handoff in AGY dc590e63, 2026-12-14 13:56 UTC, throughput boundary",
+      "text": "Keep coordinator throughput replay, identify it as an estimate and reject it as measured-session evidence. Do not require worker-session capture."
     }
   ],
   "description": "Seed PR #5027 failed intake on three plans companions. (1) TPC-H DuckDB SF1 official: power stream 0 executes twice (run 1 and run 2) but the plans key Q<n>#0:power carries no run, so one entry maps to two primary executions. (2) polars-df: plans companion records fingerprint_varied/fingerprint_variants whose earlier fingerprints have no bodies; the verifier refuses them.",
@@ -249,6 +258,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "e26180ca3e0f2bcd66321845559c9807",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-14T23:46:45Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "a173617b2f4ca13db9805647ba860d6c",
       "session_id": "1fe9413577f94f89a488f1453341b3cf"
     }
   ]
