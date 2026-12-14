@@ -69995,10 +69995,15 @@
       "title": "Vector Search Benchmark Support"
     },
     "vector-search-constant-size-scale-adoption": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-15T23:41:12Z",
+        "generation": "0a7d3a238fc646b4ba93411fa3263e0f",
+        "renewals": 0,
+        "worker": "native-wheel-budget-pin-5021"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Adopt size-based Vector Search scaling and document it"
     },
     "vector-search-refuse-platforms-without-vector-functions-20261126": {
