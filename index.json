@@ -48413,10 +48413,15 @@
       "title": "Reconcile all published layouts changed by native output defaults"
     },
     "native-organized-bounded-defaults": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-15T23:36:03Z",
+        "generation": "a14f6790e95e40fe976d724349c56bbd",
+        "renewals": 0,
+        "worker": "native-organized-bounded-5023"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Bound organized writes on real defaults including TPC-H and TPC-DS"
     },
     "native-organized-certified-evidence": {
