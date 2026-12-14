@@ -4,7 +4,12 @@
     "Known stale caches are regenerated or removed.",
     "Published results loaded from pre-fix TPC-H data are listed in the item context."
   ],
-  "context": "Found 2026-10-13 by comparing _datagen_manifest.json and the first customer row across local caches (datagen/tpch_sf001, sf01, sf1 and the 2026-10-12 tpch_sf1/tpch_sf100 regenerations are canonical).\n\n2026-11-22 live read of ~/Developer/benchmark_runs/datagen: neither tpch_sf10 nor tpch_sf100 is present. The tpch_sf10 there before today's cleanup had been moved in from polars-version-matrix-20261120 (generated 2026-11-20) and was deleted the same day. Re-check the 'known stale caches' list against the host before acting on it; smaller-scale TPC-H folders (sf001, sf01, sf1) remain and were not checked for the address defect.",
+  "acceptance_met": [
+    "The datagen reuse path refuses or warns on TPC-H caches generated before the canonical-address fix, with a unit test.",
+    "Known stale caches are regenerated or removed.",
+    "Published results loaded from pre-fix TPC-H data are listed in the item context."
+  ],
+  "context": "Found 2026-10-13 by comparing _datagen_manifest.json and the first customer row across local caches (datagen/tpch_sf001, sf01, sf1 and the 2026-10-12 tpch_sf1/tpch_sf100 regenerations are canonical).\n\n2026-11-22 live read of ~/Developer/benchmark_runs/datagen: neither tpch_sf10 nor tpch_sf100 is present.\n\n2026-12-14 live verification:\n1. Reuse path & unit tests: `manifest_datagen_is_current` in `benchbox/utils/datagen_version.py` refuses TPC-H manifests lacking `data_generation_version` or `generator_binary_sha256`, covered by `tests/unit/core/test_datagen_version.py::test_missing_stamp_is_stale` (lines 30-35) and lines 854-859.\n2. Local caches: neither `tpch_sf10` nor `tpch_sf100` exists in `~/Developer/benchmark_runs/datagen/`. Remaining TPC-H folders (`tpch_sf001`, `tpch_sf01`, `tpch_sf1`) were generated on 2026-12-12 with `benchbox-datagen 0.4.2` (`data_generation_version: 1`); `tpch_sf001/customer.parquet` row 1 has canonical `c_address = 'IVhzIApeRb ot,c,E'`.\n3. Published pre-2026-10-04 TPC-H bundles in `results-data/` (59 total):\n   - `results-data/bundles/` (39 bundles, 2026-08-24..2026-08-26)\n   - `results-data/bundles/duckdb-version-matrix/` (7 bundles, 2026-08-29, `tpch_sf10_duckdb_v1_0_0..v1_6_0_dev365_median.json`)\n   - `results-data/bundles/tpch/clickhouse-local/sf1.0/` (1 bundle, 2026-10-01)\n   - `results-data/bundles/tpch/datafusion/{sf0.01,sf0.1}/` (4 bundles, 2026-09-01 & 2026-10-01)\n   - `results-data/bundles/tpch/duckdb/{sf0.01,sf0.1,sf1.0}/` (6 bundles, 2026-09-01 & 2026-10-01)\n   - `results-data/bundles/tpch/polars-df/{sf0.01,sf0.1}/` (2 bundles, 2026-09-01)",
   "description": "## Problem\nTPC-H data generated before commit e23ba66c9 (#2622, 2026-10-04) has non-canonical `c_address` and `s_address` values. For example, customer 1 has `j5JsirBM9PsCy0O1m` instead of the canonical `IVhzIApeRb ot,c,E`. Known local caches on the maintainer host:\n- `~/Developer/benchmark_runs/datagen/tpch_sf10`: generator 0.4.1, created 2026-09-30\n- `~/Developer/benchmark_runs/datagen/tpch_sf100`: generator 0.3.1, created 2026-08-18; the customer and supplier files differ from a 2026-10-12 regeneration, and lineitem, orders, part, partsupp, nation and region are byte-identical\n\nCloud databases loaded from such data, such as Snowflake TPC-H baselines before 2026-10-04, carry the same content. Timing impact is likely negligible, but answer content for queries returning addresses (Q10, Q15, Q20) differs.\n\n## Change\n- Determine whether the datagen reuse path refuses manifests that lack `data_generation_version`/`generator_binary_sha256` or predate the fix.\n- If it does not, make it refuse or warn.\n- Regenerate or delete the stale caches, and list any published results loaded from pre-fix data.",
   "links": [
     "benchbox/core/tpch"
@@ -33,6 +38,14 @@
       "generation": "a89e78baa25842fdb5782dbfff512bc3",
       "op": "take",
       "op_id": "7a91c3e5f8024b6d9e1a2c3d4e5f6071",
+      "session_id": "e548b190ffd74d4ead4a37024c8f8f0e"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:b1a1eeba2fa696cc37e4fcdf",
+      "at": "2026-12-14T18:49:30Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "8b02d4f6a9135c7e0f2b3d4e5f607182",
       "session_id": "e548b190ffd74d4ead4a37024c8f8f0e"
     }
   ]
