@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import datetime as _dt
 import json
+import re
 import sys
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -28,6 +30,8 @@ def _write_result_json(
     scale_factor: float = 0.01,
     validation: str | None = None,
     translation_status: str | None = None,
+    benchmark: tuple[str, str] = ("tpch", "TPC-H"),
+    platform: str = "DuckDB",
 ) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     passed = 1 if failed == 0 else 0
@@ -44,12 +48,12 @@ def _write_result_json(
             "streams": 1,
         },
         "benchmark": {
-            "id": "tpch",
-            "name": "TPC-H",
+            "id": benchmark[0],
+            "name": benchmark[1],
             "scale_factor": scale_factor,
             "test_type": "power",
         },
-        "platform": {"name": "DuckDB"},
+        "platform": {"name": platform},
         "summary": {
             "queries": {"total": 1, "passed": passed, "failed": failed},
             "validation": {"status": validation},
@@ -137,6 +141,41 @@ def test_duckdb_tpchavoc_logs_the_release_exclusion_only_when_applied(tmp_path, 
     assert (run.call_args.kwargs["env"].get("BENCHBOX_UAT_DUCKDB_SKIP_5_V1") == "1") is release_gate
     log = result.log_path.read_text(encoding="utf-8")
     assert ("Skipping 5_v1: DuckDB 2.0.1 exhausted 83 GiB" in log) is release_gate
+
+
+def test_flightdata_cell_logs_fetch_and_transform_without_polluting_result_stdout(tmp_path: Path, monkeypatch):
+    monkeypatch.delenv("BENCHBOX_BTS_TIMING", raising=False)
+    archive = tmp_path / "month.zip"
+    with zipfile.ZipFile(archive, "w") as zipped:
+        zipped.writestr("month.csv", "FlightDate\n2024-12-01\n")
+    result_path = tmp_path / "results" / "flightdata.json"
+    _write_result_json(result_path, benchmark=("flightdata", "FlightData"), platform="CedarDB")
+    child = """\
+import csv
+import sys
+from pathlib import Path
+from benchbox.core.flightdata.downloader import FlightDataDownloader
+from benchbox.utils.printing import silence_output
+
+url, result = sys.argv[1:]
+print(result)
+downloader = FlightDataDownloader(scale_factor=0.01, output_dir=Path.cwd())
+with silence_output(), open("flights.csv", "w", encoding="utf-8", newline="") as output:
+    downloader._download_bts_month(csv.writer(output), url, 2024, 12, 1)
+"""
+    url = archive.as_uri()
+    argv = [sys.executable, "-c", child, url, str(result_path)]
+    with patch.object(runner, "benchbox_run_argv", return_value=argv):
+        result = runner.run_cell("cedardb", "flightdata", 0.01, log_dir=tmp_path, benchmark_runs_dir=tmp_path)
+
+    assert result.status == "passed"
+    assert result.result_path == result_path
+    assert (tmp_path / "flights.csv").read_text(encoding="utf-8").startswith("1,2024-12-01,")
+    log = result.log_path.read_text(encoding="utf-8")
+    assert re.findall(rf"^BTS (\w+) \d+\.\d{{3}}s {re.escape(url)}$", log, re.MULTILINE) == [
+        "archive_fetch",
+        "transform",
+    ]
 
 
 def test_run_cell_sets_benchbox_output_dir_for_subprocess(tmp_path: Path):

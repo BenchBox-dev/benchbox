@@ -4,7 +4,7 @@
     {
       "category": "changed",
       "breaking": false,
-      "text": "DataFusion SQL sessions now map VARCHAR, CHAR, TEXT and STRING in SQL to plain Utf8 instead of Utf8View for every benchmark. Tables registered from Parquet keep their view types, and TPC-H and TPC-DS results at SF1 are unchanged; tables built through SQL use less memory.",
+      "text": "DataFusion SQL sessions now map VARCHAR, CHAR, TEXT and STRING to plain Utf8 instead of Utf8View for every benchmark. This can change memory use and timing compared with earlier runs. Tables registered from Parquet keep their view types.",
       "platforms": ["datafusion"]
     }
   ]

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
@@ -170,6 +171,29 @@ def test_execute_query_site_takes_text_and_never_generates(monkeypatch):
 
     assert benchmark.calls == []
     assert executed == ["SELECT 1"]
+
+
+@pytest.mark.parametrize("scale", [0.1, 1.0, 10.0])
+def test_stream_order_does_not_draw_queries_at_default_scale(monkeypatch, scale):
+    benchmark = _Benchmark(_TimerWatch(monkeypatch))
+    draws = []
+
+    def draw(query_id, *, scale_factor=1.0, seed, **kwargs):
+        draws.append((query_id, scale_factor, seed))
+        return f"SELECT {query_id}, {scale_factor}"
+
+    benchmark.query_manager = SimpleNamespace(get_query=draw)
+    monkeypatch.setattr(benchmark, "get_query", draw)
+    connection, executed = _connection()
+    power = _power(benchmark, connection)
+    power.config.scale_factor = scale
+
+    result = power.run()
+
+    assert result.success
+    order = (3, 4, 1, 2)
+    assert draws == [(qid, scale, 1007) for qid in order]
+    assert executed == [f"SELECT {qid}, {scale}" for qid in order]
 
 
 def test_generation_runs_exactly_once_per_query_with_preflight(monkeypatch):

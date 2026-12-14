@@ -98,13 +98,30 @@ class TestDataFusionRealConnection:
         assert result["rows_returned"] == 2
         assert result.get("error") is None
 
-    def test_sql_string_types_are_plain_utf8(self, ctx):
+    @pytest.mark.parametrize("benchmark_id", ["tpch", "tpcdi"])
+    def test_sql_string_types_are_plain_utf8(self, adapter, ctx, benchmark_id):
         import pyarrow as pa
 
+        from benchbox.platforms.base.runtime_metadata import build_default_normalized_result_metadata
+        from benchbox.platforms.datafusion import PLAIN_STRING_TYPES_SETTING
+
+        adapter.configure_for_benchmark(ctx, benchmark_id)
+        metadata = build_default_normalized_result_metadata(adapter=adapter, connection=ctx)
+        assert metadata["platform_raw_config"][PLAIN_STRING_TYPES_SETTING] is False
         ctx.sql("CREATE TABLE plain_strings (name VARCHAR, note TEXT)").collect()
         schema = ctx.sql("SELECT name, note, CAST(1 AS VARCHAR) AS cast_name FROM plain_strings").schema()
 
         assert [field.type for field in schema] == [pa.string(), pa.string(), pa.string()]
+
+    def test_sql_string_setting_preserves_parquet_view_types(self, ctx, tmp_path):
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+
+        path = tmp_path / "strings.parquet"
+        pq.write_table(pa.table({"name": ["one"]}), path)
+        for session in (datafusion.SessionContext(), ctx):
+            session.register_parquet("strings", str(path))
+            assert session.sql("SELECT name FROM strings").schema().field("name").type == pa.string_view()
 
     def test_configure_for_benchmark_is_no_op(self, adapter, ctx):
         adapter.configure_for_benchmark(ctx, "olap")

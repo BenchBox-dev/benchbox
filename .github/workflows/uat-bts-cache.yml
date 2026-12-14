@@ -1,0 +1,129 @@
+name: Prepare UAT BTS archive cache
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+      head-sha:
+        required: true
+        type: string
+      run-scoped-key:
+        description: Save a complete set in the caller's ref scope even when a default-branch seed is available
+        type: boolean
+        default: false
+
+    outputs:
+      key:
+        description: Exact cache key for the complete verified archive set
+        value: ${{ jobs.prepare.outputs.key }}
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    outputs:
+      key: ${{ steps.confirm.outputs.cache-hit == 'true' && steps.complete.outputs.key || '' }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ inputs.head-sha }}
+
+      - name: Name the cache key
+        id: key
+        run: echo "key=bts-zips-v1-${{ hashFiles('benchbox/core/flightdata/downloader_specs.yaml') }}" >> "$GITHUB_OUTPUT"
+
+      - name: Look up the pinned BTS archives
+        id: lookup
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/bts-zips
+          key: ${{ steps.key.outputs.key }}-verified-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ steps.key.outputs.key }}-verified-
+
+      - name: Prepare the admitted distribution
+        uses: ./.github/actions/release-uat-env
+        with:
+          tag: ${{ inputs.tag }}
+          head-sha: ${{ inputs.head-sha }}
+
+      - name: Check the restored complete set
+        id: verify
+        continue-on-error: true
+        env:
+          BENCHBOX_BTS_ZIP_CACHE_DIR: ${{ runner.temp }}/bts-zips
+        run: &verify-archives |
+          .venv/bin/python -c 'import sys; from benchbox.core.flightdata.prefetch import prefetch_pinned_zips; sys.exit("\n".join(prefetch_pinned_zips(rounds=0)) or 0)'
+
+      - name: Restore the exact pinned seed before partial progress
+        if: ${{ steps.verify.outcome != 'success' }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        env: &keep-verified
+          TAR_OPTIONS: --skip-old-files
+        with:
+          path: ${{ runner.temp }}/bts-zips
+          key: ${{ steps.key.outputs.key }}
+
+      - name: Check the restored seed
+        id: verify-seed
+        if: ${{ steps.verify.outcome != 'success' }}
+        continue-on-error: true
+        env:
+          BENCHBOX_BTS_ZIP_CACHE_DIR: ${{ runner.temp }}/bts-zips
+        run: *verify-archives
+
+      - name: Select the complete cache key
+        id: complete
+        env:
+          KEY: ${{ !inputs.run-scoped-key && steps.verify.outcome == 'success' && steps.lookup.outputs.cache-matched-key || steps.lookup.outputs.cache-primary-key }}
+        run: echo "key=$KEY" >> "$GITHUB_OUTPUT"
+
+      - name: Recover partial progress before filling missing archives
+        if: &needs-fill ${{ steps.verify.outcome != 'success' && steps.verify-seed.outcome != 'success' }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        env: *keep-verified
+        with:
+          path: ${{ runner.temp }}/bts-zips
+          key: ${{ steps.key.outputs.key }}-partial-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ steps.key.outputs.key }}-partial-
+
+      - name: Download the pinned BTS archives
+        id: fill
+        if: *needs-fill
+        timeout-minutes: 60
+        env:
+          BENCHBOX_BTS_ZIP_CACHE_DIR: ${{ runner.temp }}/bts-zips
+        run: .venv/bin/python -m benchbox.core.flightdata.prefetch
+
+      - name: Save the pinned BTS archives
+        if: ${{ steps.complete.outputs.key != steps.lookup.outputs.cache-matched-key }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/bts-zips
+          key: ${{ steps.complete.outputs.key }}
+
+      - name: Confirm the saved archives are available to the shards
+        id: confirm
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/bts-zips
+          key: ${{ steps.complete.outputs.key }}
+          lookup-only: true
+          fail-on-cache-miss: true
+
+      - name: Reject an unconfirmed cache save
+        if: ${{ steps.confirm.outputs.cache-hit != 'true' }}
+        run: |
+          echo "::error::The complete BTS archive cache was not found under its exact key."
+          exit 1
+
+      - name: Save the partial BTS archives
+        if: ${{ !cancelled() && steps.fill.outcome == 'failure' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/bts-zips
+          key: ${{ steps.key.outputs.key }}-partial-${{ github.run_id }}-${{ github.run_attempt }}

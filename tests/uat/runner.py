@@ -271,6 +271,7 @@ def _cell_environment(
 ) -> dict[str, str]:
     env = os.environ.copy()
     env["BENCHBOX_OUTPUT_DIR"] = str(runs_dir)
+    env["BENCHBOX_BTS_TIMING"] = "1"
     env.pop("BENCHBOX_UAT_DUCKDB_SKIP_5_V1", None)
     if release_gate_runtime_envelopes and platform == "duckdb" and benchmark == "tpchavoc":
         env["BENCHBOX_UAT_DUCKDB_SKIP_5_V1"] = "1"
