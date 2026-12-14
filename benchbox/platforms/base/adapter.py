@@ -795,9 +795,7 @@ class PlatformAdapter(
             total_rows_loaded = (
                 sum(rows for name, rows in table_stats.items() if name not in kept_tables) if table_stats else 0
             )
-            data_size_mb = (
-                self._calculate_data_size(benchmark.output_dir, benchmark) if hasattr(benchmark, "output_dir") else 0.0
-            )
+            data_size_mb = self._calculate_benchmark_data_size(benchmark)
 
             resource_snapshot = self._collect_resource_utilization()
             execution_metadata["resource_utilization_start"] = resource_start_snapshot
@@ -920,6 +918,9 @@ class PlatformAdapter(
             self._defer_connection_close_until_quiescent(connection, self._contained_throughput_result)
         else:
             self.close_connection(connection)
+
+    def _calculate_benchmark_data_size(self, benchmark: Any) -> float:
+        return self._calculate_data_size(benchmark.output_dir, benchmark) if hasattr(benchmark, "output_dir") else 0.0
         self.connection = None
 
     def _collect_client_link_metadata(self, connection: Any, run_config: Mapping[str, Any]) -> None:
