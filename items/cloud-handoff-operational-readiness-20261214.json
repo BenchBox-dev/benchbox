@@ -22,6 +22,15 @@
       "session": "b8bd67b68c4a4b838f3d9330e38cfc13",
       "source": "Owner choice dialog, BenchBox Codex parity, 2026-12-14",
       "text": "Prefer known eligible capacity. With no known eligible capacity, keep Claude only if its usage is unknown and no rate limit is known; otherwise stop. Never assume unknown Codex capacity."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-14T23:37:38Z",
+      "session": "b8bd67b68c4a4b838f3d9330e38cfc13",
+      "source": "Owner choice dialog, BenchBox Codex parity, 2026-12-14",
+      "text": "Authorize necessary Claude and Codex probes, reviews, handoffs and genuine revisions within existing subscriptions and ordinary CI only; no purchased credits, additional metered services or benchmark spend."
     }
   ],
   "description": "After acceptance only, enable auto and explicit Claude/Codex via the shared wrapper. Extend docs/agent/cloud-builder.md and coverage map, no manual prompts or browser relay for normal use. Guardrails: BenchBox core only; follow docs/agent/cloud-builder.md and repository worktree, lock, identity, review and merge rules. No batch dispatch, bypasses, raw output, credential values, private endpoints, new spend, undocumented APIs or silent retries. Local closer owns tracker and merge. Block on missing authority or unverifiable evidence; record sanitized outcomes, exact heads, checks and merge for code.",
@@ -48,6 +57,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "ad7c2832ea666623db0b4e7f7d20e8d8",
+      "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "at": "2026-12-14T23:37:38Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "240ad9c2f33b6c12277bf54b8207b2f6",
       "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
     }
   ]
