@@ -918,6 +918,7 @@ class PlatformAdapter(
             self._defer_connection_close_until_quiescent(connection, self._contained_throughput_result)
         else:
             self.close_connection(connection)
+        self.connection = None
 
     def _calculate_benchmark_data_size(self, benchmark: Any) -> float:
         return self._calculate_data_size(benchmark.output_dir, benchmark) if hasattr(benchmark, "output_dir") else 0.0
