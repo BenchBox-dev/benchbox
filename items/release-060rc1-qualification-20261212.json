@@ -3,7 +3,7 @@
     "Record both run links, event, attempts, source SHAs, all shards/gate/record and Data Vault SF1 result. No count for empty green workflow.",
     "Newest eligible ancestor release-canary green under 48 hours from start at tag time; dispatch if needed. Check release blockers, drift, artifact match and exact version. No bypass of release-v2 fallback."
   ],
-  "context": "First stability green: workflow_dispatch 48976112295 on 2fc1c0282ae10b23226de0373f42804634e52b84, concluded success. Not scheduled and not candidate evidence. Require consecutive executed green, at least one scheduled and latest covering candidate; check intervening runs before tagging.\n\nCanary 49004478107 dispatched after #5030 merge. Check conclusion, newest qualifying ancestor, and 48h freshness from start at tag time; refresh when needed.\n\nRelease canary 49004478107 passed: 2c86879e1bb588232d765d861ae0341d9c29fb36 2026-12-12T17:33:29Z success. Recheck freshness and ancestry before RC tagging; this does not replace candidate UAT.",
+  "context": "First stability green: workflow_dispatch 48976112295 on 2fc1c0282ae10b23226de0373f42804634e52b84, concluded success. Not scheduled and not candidate evidence. Require consecutive executed green, at least one scheduled and latest covering candidate; check intervening runs before tagging.\n\nCanary 49004478107 dispatched after #5030 merge. Check conclusion, newest qualifying ancestor, and 48h freshness from start at tag time; refresh when needed.\n\nRelease canary 49004478107 passed: 2c86879e1bb588232d765d861ae0341d9c29fb36 2026-12-12T17:33:29Z success. Recheck freshness and ancestry before RC tagging; this does not replace candidate UAT.\n\nInspected the retained execution record and ClickHouse Server artifact of https://github.com/BenchBox-dev/BenchBox/actions/runs/48976112295 attempt 1: workflow_dispatch, clean source 2fc1c0282ae10b23226de0373f42804634e52b84, all 19 shards, executed green, no partial or carried shards, gate and record green. SF1 Data Vault passed in 443.809 s under 1200 s with no retry or failed queries. Predates #5043 and is not scheduled confirmation. Latest scheduled release canary https://github.com/BenchBox-dev/BenchBox/actions/runs/49258745530 attempt 1, 2026-12-14T09:52:01Z, f3ce2dc26d62c81065b9ce4df85847a1a5eb5795: summary artifact confirms 1043 non-fast tests collected, six shards and collection, non-fast, drift and installability success. Recheck fresher runs and exact candidate at admission; this evidence expires 2026-12-16T09:52:01Z.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
@@ -56,6 +56,14 @@
       "op": "update",
       "op_id": "bc0922e4bc35294a0d444a6ed01e176b",
       "session_id": "8f9dca626e1c4431b921de6d2d62b246"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
+      "at": "2026-12-14T23:56:26Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "7fe10bcdd73cfec9914047c9757daa9a",
+      "session_id": "9c36365d9fa546f2a91bfb66030fe451"
     }
   ]
 }
