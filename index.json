@@ -32977,7 +32977,8 @@
         "oracle-gateway-cloud-builder-smoke-20261031",
         "cloud-verify-raw-logs-unredacted-20261208",
         "cloud-gateway-status-reports-stale-marker-20261208",
-        "preflight-receipt-passes-when-killed-20261125"
+        "preflight-receipt-passes-when-killed-20261125",
+        "cloud-handoff-codex-dispatch-20261214"
       ],
       "priority": "medium",
       "status": "open",
