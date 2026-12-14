@@ -40448,6 +40448,13 @@
       "status": "done",
       "title": "Sync published-results validator with develop's per-file hash contract (release-blocker)"
     },
+    "dry-run-registry-and-required-previews": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Use the shared benchmark loader and reject incomplete required dry-run previews"
+    },
     "dryrun-dataframe-mode-option-checks-20261017": {
       "claim": null,
       "needs": [],

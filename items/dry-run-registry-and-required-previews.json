@@ -1,0 +1,28 @@
+{
+  "acceptance": [
+    "Registry iteration at default scales exercises real dry-run construction for every supported ID, not a mock or fixed list. Honor compression, dimensions, selected backend, seeds, family plugins and output isolation.",
+    "Benchmark/dependency, requested platform configuration/adapter, translation/extraction and missing or failed required schema errors stop before success or files. Assert nonzero CLI and structured MCP error, including SQL and DataFrame paths. Preserve valid no-platform data-only and empty load-only previews and optional tuning warnings.",
+    "Examples use only core results and never repopulate intentionally empty selections or hide fatal failures; no duplicate classes or query fallback. Update affected tests and docs.",
+    "Run the original DuckDB vector_search SQL preview at 0.1, zstd:3, force all in a fresh directory. Verify saved Q1–Q6, schema, no execution warning, and options/phase behavior. Exercise negative cases, registry and caller tests, lint, typing, comment policy and review.",
+    "Add changelog and flag for 0.5.2 final inclusion. Record passing gates and merged develop PR; do not publish a release or backport."
+  ],
+  "context": "Gates: record both owner choices before claiming. Strict failures supersede prior best-effort offline platform previews. Never connect to live services, generate data or execute workload SQL. Honor explicit phases, lazy imports, dependency and support gates, and sanitized diagnostics. Keep optional tuning and estimates best effort. Use a linked worktree and lock-taking verification; no bypass, tag change, backport or package publish. Land one reviewed PR to develop before closing.",
+  "description": "The CLI accepts registered benchmarks that dry-run rejects (8 of 23 including vector_search); failures can look successful. Deliver one atomic BenchBox core correction: first share real benchmark construction, then enforce required preview failures across core, CLI and MCP, then remove the examples fallback and verify end to end. Reuse benchmark_loader and orchestrator conventions; no additional lists, registries or fallback SQL.",
+  "links": [
+    "benchbox/core/dryrun.py",
+    "benchbox/core/benchmark_loader.py",
+    "benchbox/cli/orchestrator.py",
+    "benchbox/examples/dryrun_utils.py",
+    "tests/unit/core/test_loader_registry_parity.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a9912ec56ec51155c5663a5b",
+      "at": "2026-12-14T23:25:19Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "617ae721d0da434689e8a2c513c4bc45",
+      "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
+    }
+  ]
+}
