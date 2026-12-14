@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Fresh codex exec --cloud --json selects the intended repository; verify origin privately, fetch develop and named pushed feature ref, check expected HEAD before work. Capture versions, UID, elapsed seconds and structured final outcome; wrong repo or SHA stops.",
+    "Report sanitized dry-run push to a unique nonprotected ref, GitHub PR capability, gh and uv presence. A 403 or unsupported safe credential mechanism blocks this item, not offline work.",
+    "After access succeeds, bootstrap with gateway disabled: exit 0, history=full and nonshallow verified. Document environment allowlist, setup and reproducible selection without manual browser steps. Never treat success of CLI alone as proof."
+  ],
+  "description": "Replace the old UI-only prerequisite. CLI 0.177.3 dispatched and fetched but a resumed thread lacked a workspace and fresh dry-run push returned 403. Verify supported native write access first. If denied, require documented injection isolation (no readable token, repo and operation restrictions, expiry and revocation, redirects cannot disclose it) before any owner-only provisioning. Stop if unsupported. No real push or PR here. Guardrails: BenchBox core only; follow docs/agent/cloud-builder.md and repository worktree, lock, identity, review and merge rules. No batch dispatch, bypasses, raw output, credential values, private endpoints, new spend, undocumented APIs or silent retries. Local closer owns tracker and merge. Block on missing authority or unverifiable evidence; record sanitized outcomes, exact heads, checks and merge for code.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "at": "2026-12-14T23:36:08Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "a7018a79fb2955f8a57aad2833436825",
+      "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
+    }
+  ]
+}

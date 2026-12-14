@@ -32543,6 +32543,13 @@
       "status": "open",
       "title": "Cloud result bundles omit cache receipts, versions, regions and compliance class on some platforms"
     },
+    "cloud-codex-access-probe-20261214": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Prove Codex CLI environment selection, exact checkout and scoped publication access"
+    },
     "cloud-config-error-messages-give-broken-instructions": {
       "claim": null,
       "needs": [],
