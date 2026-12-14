@@ -32717,6 +32717,15 @@
       "status": "done",
       "title": "Make a cloud-handoff local review DO NOT SHIP actionable by showing its findings"
     },
+    "cloud-handoff-operational-readiness-20261214": {
+      "claim": null,
+      "needs": [
+        "cloud-codex-parity-acceptance-20261214"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Enable usage-aware handoffs and document evidence, limits and operation"
+    },
     "cloud-handoff-plain-push-rejected-after-rebase-then-wait-stalls-20261209": {
       "claim": null,
       "needs": [],

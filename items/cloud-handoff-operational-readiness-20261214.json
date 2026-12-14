@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Verify default, explicit provider, wait, resume, quota reserve, stale usage, refusal, model/effort and rollback to Claude with command examples. Compare comparable tasks for both providers; no silent provider substitution.",
+    "Record per provider and exact SHA lane status (passed, failed, skipped, not selected, not run), exact sanitized failure IDs, root/proxy/history/DuckDB/zstd/lock/signal/offline differences, timing per stage and actual costs or unknown. No blanket exclusions.",
+    "Document safe environment setup, gateway restart, troubleshooting, live limitations and rollback; hosted CI stays authoritative. Verify actual wrapper and both paths; normal merged PR and final pilot reconciliation."
+  ],
+  "description": "After acceptance only, enable auto and explicit Claude/Codex via the shared wrapper. Extend docs/agent/cloud-builder.md and coverage map, no manual prompts or browser relay for normal use. Guardrails: BenchBox core only; follow docs/agent/cloud-builder.md and repository worktree, lock, identity, review and merge rules. No batch dispatch, bypasses, raw output, credential values, private endpoints, new spend, undocumented APIs or silent retries. Local closer owns tracker and merge. Block on missing authority or unverifiable evidence; record sanitized outcomes, exact heads, checks and merge for code.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "at": "2026-12-14T23:37:26Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "a550d88e530edb9595174dbd06977ae4",
+      "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
+    }
+  ]
+}
