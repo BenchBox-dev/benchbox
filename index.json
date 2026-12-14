@@ -66758,10 +66758,15 @@
       "title": "Rebuild the TPC-DS binaries with a corrected scaling table so Q85/Q93 verify against official answers"
     },
     "tpcds-rejected-query-phase-duration-20261213": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-15T23:38:41Z",
+        "generation": "ed7dbcf1ab94440bbb295481086b9300",
+        "renewals": 0,
+        "worker": "chreview-20261212"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Distinguish rejected SQL from engine time in TPC-DS failure rows"
     },
     "tpcds-restore-100000-maximum-and-official-points-20261120": {
