@@ -5,7 +5,7 @@
     "The shared reporter consistently enforces: schedule-only (or develop dispatch for nightly-v2) gating, 14-day reopen window for recently closed issues, job-ID / \"<id> / \" execution-timeout matching (covering mirror-questdb, mirror-postgres17, throughput-signal, and all single/matrix jobs), ::warning:: logged when the GitHub jobs API lookup fails, and --assignee joeharris76 on newly created/reopened incident issues per owner decision D4.",
     "make comment-policy-check, make duplicate-check-delta (+0), workflow unit tests, make pr-preflight, hosted benchbox-review (soundness path), and required CI pass."
   ],
-  "context": "Addresses Findings 5, 10, 11, 12, and owner decision D4 from the 2026-12-10 adversarial review (2026-12-10-044500-agy-nightly-remediation-review.md and 2026-12-10-124500-agy-response-adjudication.md). Owner decision D4 (2026-12-10, choice dialog): \"(Recommended) Auto-assign scheduled incident GitHub issues to joeharris76 (--assignee) in the shared reporter\". Sequencing note: deliver cause-bearing signature first (or together in one cleanly reviewed PR) so #4387 and #4388 stop hiding rotating failure causes, and consolidate all four inline reporters so Findings 11 and 12 are fixed once instead of patched four times.\n\nBranch fix/shared-scheduled-incident-reporter. a98aa27ae3 handoff obsolete; live assignment not exercised. Historical progress in todo-state at cc30f36123dc68085b73d06765021f08b5b01e01.\n\ndaa20220ef local: 434 focused and 2345 preflight tests passed, Ruff/comment/duplicates and receipt/journal fixtures green. pr-open refused after c1-D4 dispute on unchanged planner. No PR. High findings: preserve undelivered failures across validation reruns and later passes; prevent stale reopen/closure, distinguish skipped jobs and enforce qualification FAIL. Durable per-attempt outcomes independent of issue delivery needed. Historical skip policy unchanged per decision 1.",
+  "context": "Earlier context: todo-state 463a524bb75833517284a6b714d92d667a9ccd28. Producer verification preserved at 65b63379b1 on fix/shared-scheduled-incident-reporter. 3117 preflight tests passed; review blocked publication over incomplete replay and recovery. Incident-only branch fix/scheduled-incident-delivery.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:6e1f7e5e2aa7177c5260f402",
@@ -125,6 +125,14 @@
       "generation": "f14f5c640d164d259d211518eac55310",
       "op": "take",
       "op_id": "f95aa96edcd7419cbb5c4f3a02c2de82",
+      "session_id": "ed50b64a0d624e3ba3fd9fc9f68cc646"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:6e1f7e5e2aa7177c5260f402",
+      "at": "2026-12-14T23:45:05Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "badde6a364f7426ab68b35b9b0d3b461",
       "session_id": "ed50b64a0d624e3ba3fd9fc9f68cc646"
     }
   ]
