@@ -1,6 +1,6 @@
 {
   "acceptance": [
-    "Decision gate: the owner launches the cloud session and approves the throwaway smoke PR; no live cloud spend or PR is created without that approval.",
+    "Agent may launch within approved limits only after access item completes. Use owner-managed keys only.",
     "Verify: make cloud-bootstrap output shows gateway=reachable with gateway_proxy set, recorded in the item.",
     "Verify: make pr-open on a clean branch completes the review through the review-cloud gateway client and opens a PR, which is then closed as a smoke artifact; the PR number is recorded.",
     "Negative check: a connection from the cloud session to any other tailnet host or port is refused (command and refusal recorded); with REVIEW_CLOUD_GATEWAY_TOKEN unset, make pr-open either refuses before any push (exit 2) or opens a draft marked 'Local review: unavailable (...); the hosted review decides' that make pr-arm refuses, as docs/agent/cloud-builder.md describes; it never reports a pass.",
@@ -27,7 +27,7 @@
       "text": "Authorize necessary Claude and Codex probes, reviews, handoffs and genuine revisions within existing subscriptions and ordinary CI only; no purchased credits, additional metered services or benchmark spend."
     }
   ],
-  "description": "The owner waived the live cloud smoke for cloud-builder gateway access on 2026-10-30 so the code (#3830, 800fcc09ca) could land. In an owner-launched Claude cloud session, after cloud-builder-review-gateway-access-20261119 has restored cloud-session access under the tag the owner chooses there (tag:review-ci per current docs, or tag:review-cloud), record: (1) 'make cloud-bootstrap' reports gateway=reachable and the marker records gateway_proxy (see docs/agent/cloud-builder.md and 'make cloud-gateway' status); (2) 'make pr-open' on a clean branch completes the pre-PR review through the review-cloud gateway client and opens a PR (closed afterwards as a smoke artifact); (3) a connection to any other tailnet host or port is refused. Record the outputs in the item.\n\nBlocked: waits on cloud-builder-review-gateway-access-20261119, which holds the open owner decision on the tag and restores gateway access.",
+  "description": "Prove the existing review-cloud client actually reaches the gateway from Claude after the access gate. Agent launches the smoke per recorded decision. Open one disposable draft via make pr-open then close unmerged; no merge or additional disposable PR. Codex equivalent is tested separately by the real builder task. Guardrails: BenchBox core only; follow docs/agent/cloud-builder.md and repository worktree, lock, identity, review and merge rules. No batch dispatch, bypasses, raw output, credential values, private endpoints, new spend, undocumented APIs or silent retries. Local closer owns tracker and merge. Block on missing authority or unverifiable evidence; record sanitized outcomes, exact heads, checks and merge for code.",
   "not_before": "2026-11-06T00:00:00Z",
   "sessions": [
     {
@@ -92,6 +92,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "6ff7c422497866bd783a7beb1fd88976",
+      "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "at": "2026-12-14T23:38:59Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d14b54b7c74f81e1c00452d006850dcc",
       "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
     }
   ]
