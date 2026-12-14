@@ -7,8 +7,7 @@
     "Negative check: every other host and port is refused from a cloud-builder node.",
     "Guardrail: the key is ephemeral, tagged and pre-approved; no agent reads, prints or stores the auth key; tailnet policy and key creation are owner console actions only."
   ],
-  "blocked_reason": "Authorize cloud review access with the existing review-ci tag or require a dedicated tag?",
-  "context": "2026-12-05: BenchBox docs now describe the cloud key as tagged tag:review-ci rather than a new tag:review-cloud, so the original plan to mint tag:review-cloud is superseded pending the owner's tag choice. Theseus's `theseus infra` supports one CI tag per environment (docs/infra.md); managing a second tag would be a Theseus feature request and is not part of this item unless the owner chooses a separate tag and asks for it. Live proof: oracle-gateway-cloud-builder-smoke-20261031 depends on this item.\n\nAuthorize cloud review access with the existing review-ci tag or require a dedicated tag?",
+  "context": "2026-12-05: BenchBox docs now describe the cloud key as tagged tag:review-ci rather than a new tag:review-cloud, so the original plan to mint tag:review-cloud is superseded pending the owner's tag choice. Theseus's `theseus infra` supports one CI tag per environment (docs/infra.md); managing a second tag would be a Theseus feature request and is not part of this item unless the owner chooses a separate tag and asks for it. Live proof: oracle-gateway-cloud-builder-smoke-20261031 depends on this item.\n\nAuthorize cloud review access with the existing review-ci tag or require a dedicated tag?\n\n2026-12-14: Recorded owner decision supersedes manual launch or unresolved choice language. All remaining proof and safety gates stand.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
@@ -60,6 +59,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "357a44ccb89d0d9d5928876174fa3738",
+      "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "at": "2026-12-14T23:35:17Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "23dd408a85c34f8509b7abb29dbcb792",
       "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
     }
   ]
