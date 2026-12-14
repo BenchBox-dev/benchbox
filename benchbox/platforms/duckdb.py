@@ -24,7 +24,7 @@ from benchbox.utils.duckdb_extensions import (
     finish_unfinished_result,
 )
 from benchbox.utils.duckdb_lambda import duckdb_query_text
-from benchbox.utils.printing import emit, quiet_console
+from benchbox.utils.printing import diagnostic, emit, quiet_console
 
 from .base import DriverIsolationCapability, PlatformAdapter
 from .base.arrow_result import ArrowRows, fetch_result
@@ -800,6 +800,7 @@ class DuckDBAdapter(PlatformAdapter):
                     "max_temp_directory_size must use a DuckDB size (e.g., '4GB' or '90% of available disk space')"
                 )
         self.max_temp_directory_size = raw_temp
+        self._warned_tpchavoc_spill = False
         raw_temp_directory = config.get("temp_directory")
         self.temp_directory = str(raw_temp_directory) if raw_temp_directory else None
         raw_threads = config.get("thread_limit")
@@ -1140,10 +1141,17 @@ class DuckDBAdapter(PlatformAdapter):
                 "dry_run": True,
             }
 
-        if query_id == "5_v1" and benchmark_type == "tpchavoc":
-            self.logger.warning(
-                "TPC-Havoc 5_v1 exhausted temporary storage on DuckDB 2.0.1 at SF1. "
-                "Set a safe max_temp_directory_size before running it. See duckdb/duckdb#30056."
+        if (
+            query_id == "5_v1"
+            and benchmark_type == "tpchavoc"
+            and self.platform_name == "DuckDB"
+            and not self._warned_tpchavoc_spill
+        ):
+            self._warned_tpchavoc_spill = True
+            diagnostic(
+                "Warning: TPC-Havoc 5_v1 exhausted about 83 GiB of temporary storage on DuckDB 2.0.1 at SF1. "
+                "Limit spill space with --platform-option max_temp_directory_size=4GB (example). "
+                "See duckdb/duckdb#30056."
             )
 
         ledger = RequestLedger()

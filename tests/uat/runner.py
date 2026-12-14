@@ -266,18 +266,16 @@ def _write_exit_markers(log_fh, timeout_result: TimeoutResult, timeout_s: int, m
     return False
 
 
-def _cell_environment(
-    runs_dir: Path, platform: str, benchmark: str, release_gate_runtime_envelopes: bool, log_fh
-) -> dict[str, str]:
-    env = os.environ.copy()
-    env["BENCHBOX_OUTPUT_DIR"] = str(runs_dir)
-    env["BENCHBOX_BTS_TIMING"] = "1"
-    env.pop("BENCHBOX_UAT_DUCKDB_SKIP_5_V1", None)
-    if release_gate_runtime_envelopes and platform == "duckdb" and benchmark == "tpchavoc":
-        env["BENCHBOX_UAT_DUCKDB_SKIP_5_V1"] = "1"
-        log_fh.write("# Skipping 5_v1: DuckDB 2.0.1 exhausted 83 GiB of temporary storage (duckdb/duckdb#30056).\n")
-    log_fh.write(f"# BENCHBOX_OUTPUT_DIR={runs_dir}\n")
-    return env
+def _apply_release_selection(argv: list[str], platform: str, benchmark: str, enabled: bool, log_fh) -> None:
+    if not enabled or platform != "duckdb" or benchmark != "tpchavoc":
+        return
+    from benchbox.validation.bundle import TPCHAVOC_CANONICAL_VARIANTS
+
+    variants = sorted(TPCHAVOC_CANONICAL_VARIANTS - {"5_v1"}, key=lambda q: tuple(map(int, q.split("_v"))))
+    argv.extend(["--queries", ",".join(variants)])
+    log_fh.write(
+        "# Skipping 5_v1: DuckDB 2.0.1 exhausted about 83 GiB of temporary storage at SF1 (duckdb/duckdb#30056).\n"
+    )
 
 
 def run_cell(
@@ -331,8 +329,12 @@ def run_cell(
         )
 
     with log_path.open("w", encoding="utf-8") as log_fh:
+        _apply_release_selection(argv, platform, benchmark, release_gate_runtime_envelopes, log_fh)
         log_fh.write(f"# {' '.join(argv)}\n")
-        env = _cell_environment(runs_dir, platform, benchmark, release_gate_runtime_envelopes, log_fh)
+        env = os.environ.copy()
+        env["BENCHBOX_OUTPUT_DIR"] = str(runs_dir)
+        env["BENCHBOX_BTS_TIMING"] = "1"
+        log_fh.write(f"# BENCHBOX_OUTPUT_DIR={runs_dir}\n")
         log_fh.flush()
         stderr_start_size = log_path.stat().st_size
         guard = {"memory_limit_bytes": int(memory_limit_gib * 1024**3)} if memory_limit_gib > 0 else {}

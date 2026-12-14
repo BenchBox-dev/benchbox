@@ -7,7 +7,6 @@
 from __future__ import annotations
 
 import contextlib
-import os
 import re
 from pathlib import Path
 from typing import Any, Union
@@ -78,8 +77,6 @@ class TPCHavocBenchmark(TPCHBenchmark):
             return list({**POSTGRES_TPCHAVOC_SKIPS, **POSTGRES_DUCKDB_BACKED_TPCHAVOC_SKIPS})
         if platform == "timescaledb":
             return list(POSTGRES_TPCHAVOC_SKIPS)
-        if platform == "duckdb" and os.getenv("BENCHBOX_UAT_DUCKDB_SKIP_5_V1") == "1":
-            return ["5_v1"]
         if platform == "sqlite":
             return list(SQLITE_TPCHAVOC_SKIPS)
         if platform in CLOUD_TPCHAVOC_SKIPS:

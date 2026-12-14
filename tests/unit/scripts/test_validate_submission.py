@@ -2506,6 +2506,21 @@ class TestSubmissionDeterministicGates:
         assert not vr.ok
         assert any("2_v1" in error for error in vr.errors)
 
+    def test_tpchavoc_refuses_partial_duckdb_submission_missing_5v1(self):
+        from benchbox.validation.bundle import TPCHAVOC_CANONICAL_VARIANTS
+
+        variants = sorted(TPCHAVOC_CANONICAL_VARIANTS - {"5_v1"})
+        data = _minimal_bundle()
+        data["benchmark"]["id"] = "tpchavoc"
+        data["platform"]["name"] = "DuckDB"
+        data["run"]["query_subset"] = variants
+        data["queries"] = [{"id": query_id, "ms": 100, "status": "SUCCESS", "rows": 100} for query_id in variants]
+        data["summary"]["queries"] = {"total": len(variants), "passed": len(variants), "failed": 0}
+        vr = ValidationResult("test")
+        _validate_bundle(data, vr)
+        assert not vr.ok
+        assert any("5_v1" in error for error in vr.errors)
+
     def test_tpchavoc_mirror_skip_snapshot_matches_runtime_policy(self):
         from benchbox.core.tpchavoc.benchmark import TPCHavocBenchmark
         from benchbox.core.tpchavoc.variant_sets import VARIANT_REGISTRY

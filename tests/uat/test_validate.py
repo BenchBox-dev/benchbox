@@ -135,22 +135,24 @@ def test_run_validate_writes_rollup_and_computes_counts_without_subprocess(tmp_p
 
 
 @pytest.mark.parametrize(
-    ("platform", "missing", "release_gate", "passes"),
+    ("platform", "missing", "with_subset", "release_gate", "passes"),
     [
-        ("DuckDB", "5_v1", True, True),
-        ("DuckDB", "5_v1", False, False),
-        ("DuckDB", "5_v2", True, False),
-        ("SQLite", "5_v1", True, False),
+        ("DuckDB", "5_v1", True, True, True),
+        ("DuckDB", "5_v1", False, True, False),
+        ("DuckDB", "5_v1", True, False, False),
+        ("DuckDB", "5_v1", False, False, False),
+        ("DuckDB", "5_v2", True, True, False),
+        ("SQLite", "5_v1", True, True, False),
     ],
 )
-def test_tpchavoc_spill_exception_is_release_only(tmp_path, platform, missing, release_gate, passes):
+def test_tpchavoc_spill_exception_is_release_only(tmp_path, platform, missing, with_subset, release_gate, passes):
     from benchbox.validation.bundle import TPCHAVOC_CANONICAL_VARIANTS
 
+    variants = sorted(TPCHAVOC_CANONICAL_VARIANTS - {missing})
     data = _minimal_bundle(platform=platform, benchmark="tpchavoc")
-    data["queries"] = [
-        {**data["queries"][0], "id": variant, "status": "SUCCESS"}
-        for variant in sorted(TPCHAVOC_CANONICAL_VARIANTS - {missing})
-    ]
+    if with_subset:
+        data["run"]["query_subset"] = variants
+    data["queries"] = [{**data["queries"][0], "id": variant, "status": "SUCCESS"} for variant in variants]
     data["summary"]["queries"] = {"total": 219, "passed": 219, "failed": 0}
     source = _write_bundle(tmp_path / "result.json", data)
 

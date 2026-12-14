@@ -506,7 +506,17 @@ def _run_sweep_phases(
                     container_engine=container_engine,
                 )
                 break
-            result_paths = [r.result_path for r in execute_outcome.results if r.result_path and r.status == "passed"]
+            result_paths = [
+                r.result_path
+                for r in execute_outcome.results
+                if r.result_path
+                and r.status == "passed"
+                and not (
+                    config.compatibility.release_gate_runtime_envelopes
+                    and r.platform == "duckdb"
+                    and r.benchmark == "tpchavoc"
+                )
+            ]
             submissions_dir = exec_phase.default_submissions_dir(config, now=now)
             pr = run_package(
                 config,

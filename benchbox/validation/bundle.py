@@ -1913,6 +1913,23 @@ def _fold_tpcds_variant_observations(observed: set[str]) -> set[str]:
     return folded
 
 
+def _is_duckdb_tpchavoc_release_subset(data: dict[str, Any]) -> bool:
+    if _bundle_benchmark_id(data) != "tpchavoc":
+        return False
+    platform = data.get("platform")
+    platform_name = platform.get("name") if isinstance(platform, dict) else None
+    if not isinstance(platform_name, str) or platform_name.strip().lower() != "duckdb":
+        return False
+    run = data.get("run")
+    subset = run.get("query_subset") if isinstance(run, dict) else None
+    return (
+        isinstance(subset, list)
+        and len(subset) == len(TPCHAVOC_CANONICAL_VARIANTS) - 1
+        and all(isinstance(query, str) for query in subset)
+        and set(subset) == TPCHAVOC_CANONICAL_VARIANTS - {"5_v1"}
+    )
+
+
 def _validate_query_coverage(
     data: dict[str, Any],
     vr: ValidationResult,
@@ -1946,7 +1963,7 @@ def _validate_query_coverage(
         platform = data.get("platform")
         platform_name = platform.get("name") if isinstance(platform, dict) else None
         documented_skips = _tpchavoc_documented_skips(platform_name)
-        if release_gate_runtime_envelopes and isinstance(platform_name, str) and platform_name.lower() == "duckdb":
+        if release_gate_runtime_envelopes and _is_duckdb_tpchavoc_release_subset(data):
             documented_skips = frozenset({"5_v1"})
         successful = {
             _normalize_coverage_query_id(q.get("id"))
@@ -1954,6 +1971,7 @@ def _validate_query_coverage(
             if isinstance(q, dict)
             and isinstance(q.get("status"), str)
             and q["status"].upper() in {"SUCCESS", "PASS"}
+            and q.get("is_warmup") is not True
             and str(q.get("run_type") or "measurement").strip().lower() == "measurement"
             and _tpchavoc_variant_has_usable_timing(q)
         }

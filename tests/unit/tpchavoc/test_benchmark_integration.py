@@ -27,15 +27,6 @@ def test_benchmark_exposes_variant_helpers(tmp_path):
     assert benchmark.get_variant_description(2, 1)
 
 
-def test_duckdb_spill_exception_is_limited_to_release_uat(tmp_path, monkeypatch):
-    benchmark = TPCHavocBenchmark(output_dir=tmp_path)
-    monkeypatch.delenv("BENCHBOX_UAT_DUCKDB_SKIP_5_V1", raising=False)
-    assert benchmark.get_platform_skip_queries("DuckDB") == []
-    monkeypatch.setenv("BENCHBOX_UAT_DUCKDB_SKIP_5_V1", "1")
-    assert benchmark.get_platform_skip_queries("DuckDB") == ["5_v1"]
-    assert "5_v1" not in benchmark.get_platform_skip_queries("SQLite")
-
-
 def test_postgres_family_platform_skips_unsupported_variants(tmp_path):
     benchmark = TPCHavocBenchmark(output_dir=tmp_path)
 

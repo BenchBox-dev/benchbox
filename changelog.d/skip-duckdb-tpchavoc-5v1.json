@@ -4,7 +4,8 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "Ordinary DuckDB TPC-Havoc runs include `5_v1`. DuckDB 2.0.1 can exhaust temporary storage on this variant at SF1. Limit temporary disk usage before running it. Only release UAT skips the variant."
+      "text": "Ordinary DuckDB TPC-Havoc runs select `5_v1` (including 2.0.0 and 2.0.1) and warn before running it because DuckDB 2.0.1 exhausted about 83 GiB of temporary storage at SF1. Set `--platform-option max_temp_directory_size=...` to cap spill disk usage. Only release UAT excludes `5_v1`, and partial DuckDB TPC-Havoc submissions are refused.",
+      "platforms": ["duckdb"]
     }
   ]
 }

@@ -821,14 +821,24 @@ class TestDuckDBAdapter:
         mock_connection.execute.assert_called_once_with("SET threads TO 1")
 
     @pytest.mark.parametrize("version", ["2.0.0", "2.0.1"])
-    def test_tpchavoc_spill_warning_does_not_skip_execution(self, version, caplog):
+    def test_tpchavoc_spill_warning_does_not_skip_execution(self, version, capsys):
+        from benchbox.utils.printing import silence_output
+
         adapter = DuckDBAdapter(fetch_mode="rows")
         connection = Mock()
         connection.execute.return_value.fetchall.return_value = [(1,)]
-        with patch.object(adapter._duckdb_module, "__version__", version):
-            result = adapter.execute_query(connection, "SELECT 1", "5_v1", benchmark_type="tpchavoc")
-        assert result["status"] == "SUCCESS"
-        assert "max_temp_directory_size" in caplog.text
+        with patch.object(adapter._duckdb_module, "__version__", version), silence_output(True):
+            first = adapter.execute_query(connection, "SELECT 1", "5_v1", benchmark_type="tpchavoc")
+            second = adapter.execute_query(connection, "SELECT 1", "5_v1", benchmark_type="tpchavoc")
+            adjacent = adapter.execute_query(connection, "SELECT 1", "5_v2", benchmark_type="tpchavoc")
+        captured = capsys.readouterr()
+        assert first["status"] == "SUCCESS"
+        assert second["status"] == "SUCCESS"
+        assert adjacent["status"] == "SUCCESS"
+        assert captured.out == ""
+        assert captured.err.count("max_temp_directory_size") == 1
+        assert "83 GiB" in captured.err
+        assert "duckdb/duckdb#30056" in captured.err
 
     @patch("benchbox.platforms.duckdb.duckdb")
     def test_execute_query_success(self, mock_duckdb):
