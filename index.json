@@ -40492,10 +40492,10 @@
     },
     "duckdb-5v1-uat-only-20261212": {
       "claim": {
-        "expires_at": "2026-12-14T04:13:50Z",
-        "generation": "38eeac985275450887b1084e97fa4c59",
+        "expires_at": "2026-12-15T13:51:38Z",
+        "generation": "838ba4e1efb6456794df7a957a8dc955",
         "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97"
+        "worker": "mcp:antigravity-client:joe@joe-mac-mini.local:61be3b860a5a775c4210b4f1"
       },
       "needs": [],
       "priority": "high",
