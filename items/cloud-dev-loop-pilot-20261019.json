@@ -17,6 +17,15 @@
       "session": "b8bd67b68c4a4b838f3d9330e38cfc13",
       "source": "Owner choice dialog, BenchBox Codex parity, 2026-12-14",
       "text": "Resume full parity: CLI handoffs and cloud builders through merge, including a genuine Codex revision."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-14T23:38:01Z",
+      "session": "b8bd67b68c4a4b838f3d9330e38cfc13",
+      "source": "Owner choice dialog, BenchBox Codex parity, 2026-12-14",
+      "text": "the wrapper should check usage levels and delegate as needed"
     }
   ],
   "deferrals": [
@@ -289,6 +298,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "5123b408b46964a9bea8101396d76bd2",
+      "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "at": "2026-12-14T23:38:01Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "1be537fc95409d36159dc0988aabf53f",
       "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
     }
   ]
