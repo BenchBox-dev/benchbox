@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Use fixtures covering correct and wrong environments, named branch and exact SHA, missing develop, installed CLI capability, malformed streams, terminal error on exit 0, interrupted stream, unavailable workspace, timeout and duplicate events.",
+    "Correlate session, provider, branch, SHA and attempt. Check existing report, remote head, and PR before recovery. Resume only the matching thread; fresh session only after proving safe. Never duplicate a PR or dispatch on unknown outcome. Concurrent work is isolated and stale evidence refused.",
+    "Preserve redacted findings, original PR updates, report branch and wait semantics. No public Codex dispatch before proof; only authorized pilots. Tests cover both providers and no credential output."
+  ],
+  "description": "Add the Codex CLI provider behind a pilot-only gate. Use supported exec --cloud --json and resume, never legacy commands. Ship no generally enabled path before live proof. Keep model/effort validation separate from reviewer settings. Guardrails: BenchBox core only; follow docs/agent/cloud-builder.md and repository worktree, lock, identity, review and merge rules. No batch dispatch, bypasses, raw output, credential values, private endpoints, new spend, undocumented APIs or silent retries. Local closer owns tracker and merge. Block on missing authority or unverifiable evidence; record sanitized outcomes, exact heads, checks and merge for code.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "at": "2026-12-14T23:36:27Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "b199c89b3b6bd399ab38deec04c71575",
+      "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
+    }
+  ]
+}
