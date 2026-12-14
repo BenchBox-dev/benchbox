@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+import contextlib
+import contextvars
+import hashlib
+import io
 import queue
 import re
 import threading
 from abc import ABC, abstractmethod
 from collections import deque
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -198,8 +202,64 @@ def _check_decimal_precision(batch: pa.RecordBatch, arrow_schema: pa.Schema) -> 
                 )
 
 
-def _open_source(file_path: Path) -> Any:
+_ACTIVE_SOURCE_SHA256: contextvars.ContextVar[Mapping[Path, str] | None] = contextvars.ContextVar(
+    "benchbox_active_source_sha256", default=None
+)
+
+
+@contextlib.contextmanager
+def expected_source_sha256_scope(digests: Mapping[Path, str] | None) -> Iterator[None]:
+    token = _ACTIVE_SOURCE_SHA256.set(digests)
+    try:
+        yield
+    finally:
+        _ACTIVE_SOURCE_SHA256.reset(token)
+
+
+class _HashingStream(io.RawIOBase):
+    def __init__(self, stream: Any, hasher: Any) -> None:
+        self._stream = stream
+        self._hasher = hasher
+
+    def readable(self) -> bool:
+        return True
+
+    def read(self, size: int = -1) -> bytes:
+        chunk = self._stream.read(size)
+        if chunk:
+            self._hasher.update(chunk)
+        return chunk
+
+    def readinto(self, buffer: Any) -> int:
+        data = self._stream.read(len(buffer))
+        if not data:
+            return 0
+        self._hasher.update(data)
+        buffer[: len(data)] = data
+        return len(data)
+
+    def close(self) -> None:
+        try:
+            self._stream.close()
+        finally:
+            super().close()
+
+
+def _open_source(file_path: Path, *, hasher: Any = None) -> Any:
     compression_type = detect_compression(file_path)
+    if hasher is not None:
+        raw = _HashingStream(file_path.open("rb"), hasher)
+        if compression_type is None or compression_type in _ARROW_STREAM_CODECS:
+            return pa.input_stream(raw, compression=_ARROW_STREAM_CODECS.get(compression_type))
+        if compression_type == "bzip2":
+            import bz2
+
+            return bz2.BZ2File(raw, mode="rb")
+        if compression_type == "xz":
+            import lzma
+
+            return lzma.LZMAFile(raw, mode="rb")
+        return raw
     if compression_type is None or compression_type in _ARROW_STREAM_CODECS:
         return pa.input_stream(str(file_path), compression=_ARROW_STREAM_CODECS.get(compression_type))
     return CompressionManager().get_compressor(compression_type).open_for_read(file_path, mode="rb")
@@ -448,6 +508,7 @@ class BaseFormatConverter(FormatConverter):
         source_line_counter: list[int] | None = None,
         readers: int = PARALLEL_FILE_READERS,
     ) -> Iterator[pa.RecordBatch]:
+        expected_source_sha256 = _ACTIVE_SOURCE_SHA256.get()
         strict = bool(options.strict_schema) if options is not None else False
         arrow_schema = self._build_arrow_schema(schema, strict=strict)
         total_files = len(source_files)
@@ -459,11 +520,12 @@ class BaseFormatConverter(FormatConverter):
         def start_next() -> None:
             nonlocal next_index
             file_path = source_files[next_index]
+            expected_digest = expected_source_sha256.get(file_path) if expected_source_sha256 else None
             line_count = [0] if source_line_counter is not None else None
             out: queue.Queue[tuple[bool, Any]] = queue.Queue(maxsize=_READER_QUEUE_DEPTH)
             thread = threading.Thread(
                 target=self._produce_file_batches,
-                args=(file_path, arrow_schema, options, block_size, line_count, out, stop),
+                args=(file_path, arrow_schema, options, block_size, line_count, out, stop, expected_digest),
                 name=f"benchbox-csv-reader-{file_path.name}",
                 daemon=True,
             )
@@ -511,6 +573,7 @@ class BaseFormatConverter(FormatConverter):
         line_count: list[int] | None,
         out: queue.Queue[tuple[bool, Any]],
         stop: threading.Event,
+        expected_sha256: str | None = None,
     ) -> None:
         def put(entry: tuple[bool, Any]) -> bool:
             while not stop.is_set():
@@ -522,7 +585,9 @@ class BaseFormatConverter(FormatConverter):
             return False
 
         try:
-            for batch in self._iter_file_batches(file_path, arrow_schema, options, block_size, line_count):
+            for batch in self._iter_file_batches(
+                file_path, arrow_schema, options, block_size, line_count, expected_sha256=expected_sha256
+            ):
                 if not put((True, batch)):
                     return
         except Exception as e:
@@ -537,12 +602,19 @@ class BaseFormatConverter(FormatConverter):
         options: ConversionOptions | None,
         block_size: int,
         line_count: list[int] | None,
+        *,
+        expected_sha256: str | None = None,
     ) -> Iterator[pa.RecordBatch]:
         column_names = [field.name for field in arrow_schema]
         delimiter, has_header, has_trailing, is_empty = self._resolve_file_csv_settings(
             file_path, column_names, options
         )
         if is_empty:
+            if expected_sha256 is not None:
+                with file_path.open("rb") as raw:
+                    actual = hashlib.file_digest(raw, "sha256").hexdigest()
+                if actual != expected_sha256:
+                    raise ConversionError(f"Source file changed during conversion: {file_path}")
             return
 
         read_options = csv.ReadOptions(
@@ -566,7 +638,8 @@ class BaseFormatConverter(FormatConverter):
         )
 
         def read_batches() -> Iterator[pa.RecordBatch]:
-            with _open_source(file_path) as raw_stream:
+            hasher = hashlib.sha256() if expected_sha256 is not None else None
+            with _open_source(file_path, hasher=hasher) as raw_stream:
                 reader = csv.open_csv(
                     raw_stream,
                     read_options=read_options,
@@ -581,6 +654,8 @@ class BaseFormatConverter(FormatConverter):
                             if batch.schema != arrow_schema
                             else batch
                         )
+            if hasher is not None and hasher.hexdigest() != expected_sha256:
+                raise ConversionError(f"Source file changed during conversion: {file_path}")
 
         if line_count is None:
             yield from read_batches()

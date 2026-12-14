@@ -561,14 +561,16 @@ class TestParquetPartitioning:
             tbl.write_text("not-an-integer|Bob|West|2024|\n")
             expected_error = "not-an-integer"
         else:
-            rename = Path.rename
+            import benchbox.utils.format_converters.parquet_converter as parquet_converter_module
+
+            rename = parquet_converter_module._rename_path
 
             def fail_publish(path, target):
                 if path.name == "dataset" and target == temp_dir / "test":
                     raise OSError("injected publish failure")
                 return rename(path, target)
 
-            monkeypatch.setattr(Path, "rename", fail_publish)
+            monkeypatch.setattr(parquet_converter_module, "_rename_path", fail_publish)
             expected_error = "injected publish failure"
 
         with pytest.raises(ConversionError, match=expected_error):

@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import logging
 import re
-from dataclasses import replace
+import shutil
+import tempfile
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -30,7 +33,11 @@ from benchbox.utils.format_converters import (
     ParquetConverter,
     VortexConverter,
 )
-from benchbox.utils.format_converters.base import ArrowTypeMapper
+from benchbox.utils.format_converters.base import ArrowTypeMapper, ConversionError
+from benchbox.utils.format_converters.parquet_converter import (
+    _verify_partition_ownership,
+    publish_staged_output,
+)
 from benchbox.utils.native_datagen import (
     NATIVE_ORGANIZATION_VERSION,
     PARQUET_ROW_GROUP_ROWS,
@@ -50,9 +57,12 @@ def _parquet_destination(table: str, first_source: Path, options: ConversionOpti
     return (options.output_dir or first_source.parent) / (table if options.partition_cols else f"{table}.parquet")
 
 
-def _validate_destinations(manifest: ManifestV2, root: Path, destinations: dict[str, Path]) -> None:
+def _validate_destinations(
+    manifest: ManifestV2, root: Path, destinations: dict[str, Path], planned_sources: list[Path]
+) -> None:
     if not destinations:
         return
+    source_inodes = {(st.st_dev, st.st_ino) for path in planned_sources if path.is_file() for st in (path.stat(),)}
     reserved = {
         (root / entry.path).resolve()
         for table, inventory in manifest.tables.items()
@@ -62,7 +72,9 @@ def _validate_destinations(manifest: ManifestV2, root: Path, destinations: dict[
     }
     for table, path in destinations.items():
         resolved = path.resolve()
-        if path.is_symlink() or (path.is_file() and path.stat().st_nlink > 1):
+        if path.is_symlink() or (
+            path.is_file() and (path.stat().st_nlink > 1 or (path.stat().st_dev, path.stat().st_ino) in source_inodes)
+        ):
             raise ValueError(f"Parquet destination aliases another file: {path}")
         if any(resolved.is_relative_to(other) or other.is_relative_to(resolved) for other in reserved):
             raise ValueError(f"Overlapping Parquet destination for {table}: {path}")
@@ -96,9 +108,21 @@ def _parquet_physical_options(
     }
 
 
+def _check_destination_ownership(
+    destination: Path, root: Path, targets: list[ConvertedFileEntry], *, partitioned: bool
+) -> Mapping[str, str] | None:
+    if not destination.exists() and not destination.is_symlink():
+        return None
+    owned = [entry for entry in targets if (root / entry.path) == destination and entry.is_directory == partitioned]
+    if not owned:
+        raise ValueError(f"Cannot replace unowned Parquet destination: {destination}")
+    return owned[0].metadata.get("parquet_sha256")
+
+
 def _validate_conversion_sources(
-    paths: list[Path], entries: list[ConvertedFileEntry], *, parquet: bool, targets: list[ConvertedFileEntry]
-) -> None:
+    paths: list[Path], entries: list[ConvertedFileEntry], *, parquet: bool, require_verified_source: bool
+) -> dict[Path, str]:
+    digests: dict[Path, str] = {}
     for path, entry in zip(paths, entries, strict=True):
         if not path.is_file():
             raise ValueError(f"Manifest source is not a file: {path}")
@@ -106,9 +130,11 @@ def _validate_conversion_sources(
             raise ValueError(f"Manifest source size differs at {path}")
         if parquet:
             digest = sha256_file(path)
-            if not verify_recorded_sha256(entry, digest) and targets:
+            if not verify_recorded_sha256(entry, digest) and require_verified_source:
                 raise ValueError(f"Cannot verify historical source {path}; regenerate the source data")
             entry.metadata["sha256"] = digest
+            digests[path] = digest
+    return digests
 
 
 def _parquet_checksums(path: Path, files: list[Path]) -> dict[str, str]:
@@ -129,6 +155,19 @@ def _published_layout(entry: ConvertedFileEntry) -> dict[str, Any]:
                 if (name := Path(source[0]).name) in overrides and overrides[name] != options["has_header"]
             ]
     return layout
+
+
+@dataclass(frozen=True)
+class _TableConversionPlan:
+    table_name: str
+    source_files: list[Path]
+    schema: dict[str, Any]
+    table_options: ConversionOptions
+    physical_options: dict[str, Any] | None
+    source_digests: dict[Path, str]
+    destination: Path | None
+    replacement_checksums: Mapping[str, str] | None
+    position: str
 
 
 def _chunk_order_key(entry: Any) -> list[str | int]:
@@ -174,12 +213,45 @@ class FormatConversionOrchestrator:
             write_manifest(manifest, manifest_path)
             return native_results
 
-        plans = []
-        destinations = {}
+        base_options = options or ConversionOptions()
+        plans, destinations, reused = self._plan_table_conversions(
+            manifest, output_dir, target_format, target_key, schemas, base_options
+        )
+
+        planned_sources = [path for plan in plans for path in plan.source_files]
+        source_paths(planned_sources)
+        _validate_destinations(manifest, output_dir, destinations, planned_sources)
+        if target_key == "parquet" and plans and isinstance(converter, ParquetConverter):
+            return self._convert_and_publish_parquet_batch(
+                converter, manifest, manifest_path, output_dir, plans, base_options
+            )
+        results = {}
+        for plan in plans:
+            logger.info(f"[{plan.position}] Converting table: {plan.table_name}")
+            results[plan.table_name] = self._convert_table(converter, manifest, output_dir, plan)
+
+        if results:
+            self._update_manifest_with_results(manifest, results, target_key, output_dir, base_options)
+        elif reused and manifest.format_preference[:1] != [target_key]:
+            manifest.format_preference = [target_key, *(fmt for fmt in manifest.format_preference if fmt != target_key)]
+        else:
+            return results
+        write_manifest(manifest, manifest_path)
+        return results
+
+    def _plan_table_conversions(
+        self,
+        manifest: ManifestV2,
+        output_dir: Path,
+        target_format: str,
+        target_key: str,
+        schemas: dict[str, dict[str, Any]],
+        base_options: ConversionOptions,
+    ) -> tuple[list[_TableConversionPlan], dict[str, Path], bool]:
+        plans: list[_TableConversionPlan] = []
+        destinations: dict[str, Path] = {}
         reused = False
         total_tables = len(manifest.tables)
-
-        base_options = options or ConversionOptions()
 
         for idx, table_name in enumerate(manifest.tables, 1):
             source_format, source_entries = self._get_source_format_and_entries(
@@ -212,37 +284,90 @@ class FormatConversionOrchestrator:
                 continue
 
             targets = manifest.tables[table_name].formats.get(target_key, [])
-            _validate_conversion_sources(source_files, source_entries, parquet=target_key == "parquet", targets=targets)
+            destination: Path | None = None
+            replacement_checksums: Mapping[str, str] | None = None
             if physical_options is not None:
-                physical_options["sources"] = _source_key(source_entries)
-                destinations[table_name] = _parquet_destination(table_name, source_files[0], table_options)
-            plans.append((table_name, source_files, schema, table_options, physical_options, f"{idx}/{total_tables}"))
-
-        source_paths(path for plan in plans for path in plan[1])
-        _validate_destinations(manifest, output_dir, destinations)
-        results = {}
-        for table_name, source_files, schema, table_options, physical_options, position in plans:
-            logger.info(f"[{position}] Converting table: {table_name}")
-            results[table_name] = self._convert_table(
-                converter,
-                manifest,
-                output_dir,
-                table_name,
-                source_files,
-                schema,
-                table_options,
-                physical_options,
-                position,
+                destination = _parquet_destination(table_name, source_files[0], table_options)
+                replacement_checksums = _check_destination_ownership(
+                    destination, output_dir, targets, partitioned=bool(table_options.partition_cols)
+                )
+            require_verified = bool(targets) or (
+                destination is not None and (destination.exists() or destination.is_symlink())
             )
+            source_digests = _validate_conversion_sources(
+                source_files,
+                source_entries,
+                parquet=target_key == "parquet",
+                require_verified_source=require_verified,
+            )
+            if physical_options is not None and destination is not None:
+                physical_options["sources"] = _source_key(source_entries)
+                destinations[table_name] = destination
+            plans.append(
+                _TableConversionPlan(
+                    table_name=table_name,
+                    source_files=source_files,
+                    schema=schema,
+                    table_options=table_options,
+                    physical_options=physical_options,
+                    source_digests=source_digests,
+                    destination=destination,
+                    replacement_checksums=replacement_checksums,
+                    position=f"{idx}/{total_tables}",
+                )
+            )
+        return plans, destinations, reused
 
-        if results:
-            self._update_manifest_with_results(manifest, results, target_key, output_dir, base_options)
-        elif reused and manifest.format_preference[:1] != [target_key]:
-            manifest.format_preference = [target_key, *(fmt for fmt in manifest.format_preference if fmt != target_key)]
-        else:
-            return results
-        write_manifest(manifest, manifest_path)
-
+    def _convert_and_publish_parquet_batch(
+        self,
+        converter: Any,
+        manifest: ManifestV2,
+        manifest_path: Path,
+        output_dir: Path,
+        plans: list[_TableConversionPlan],
+        base_options: ConversionOptions,
+    ) -> dict[str, ConversionResult]:
+        first_dest = next(plan.destination for plan in plans if plan.destination is not None)
+        stage_parent = first_dest.parent
+        stage_parent.mkdir(parents=True, exist_ok=True)
+        results: dict[str, ConversionResult] = {}
+        published: list[tuple[Path, Path | None]] = []
+        with (
+            tempfile.TemporaryDirectory(prefix=".benchbox-parquet-stage-", dir=stage_parent) as stage_root_str,
+            tempfile.TemporaryDirectory(prefix=".benchbox-parquet-backup-", dir=stage_parent) as backup_root_str,
+        ):
+            stage_dir = Path(stage_root_str)
+            backup_root = Path(backup_root_str)
+            for plan in plans:
+                logger.info(f"[{plan.position}] Converting table: {plan.table_name}")
+                results[plan.table_name] = self._convert_table(
+                    converter, manifest, output_dir, plan, stage_dir=stage_dir
+                )
+            try:
+                for idx, plan in enumerate(plans):
+                    assert plan.destination is not None
+                    result = results[plan.table_name]
+                    staged_path = Path(result.metadata.pop("_staged_path"))
+                    backup = publish_staged_output(
+                        staged_path,
+                        plan.destination,
+                        partitioned=bool(plan.table_options.partition_cols),
+                        checksums=plan.replacement_checksums,
+                        backup_root=backup_root,
+                        backup_name=f"{idx}_{plan.table_name}",
+                    )
+                    published.append((plan.destination, backup))
+                self._update_manifest_with_results(manifest, results, "parquet", output_dir, base_options)
+                write_manifest(manifest, manifest_path)
+            except BaseException:
+                for destination, backup in reversed(published):
+                    if destination.is_symlink() or destination.is_file():
+                        destination.unlink(missing_ok=True)
+                    elif destination.is_dir():
+                        shutil.rmtree(destination, ignore_errors=True)
+                    if backup is not None and backup.exists():
+                        backup.rename(destination)
+                raise
         return results
 
     @staticmethod
@@ -270,10 +395,16 @@ class FormatConversionOrchestrator:
             for path, entry in zip(paths, entries, strict=True):
                 files = sorted(path.rglob("*.parquet")) if entry.is_directory else [path]
                 recorded = entry.metadata.get("parquet_sha256")
-                if not files or (recorded is not None and recorded != _parquet_checksums(path, files)):
-                    raise RuntimeError(f"Existing Parquet checksum mismatch for {table}: {path}")
-                if entry.checksum or "sha256" in entry.metadata:
-                    verify_recorded_sha256(entry, sha256_file(path))
+                if entry.is_directory:
+                    try:
+                        _verify_partition_ownership(path, path, recorded)
+                    except ConversionError as exc:
+                        raise RuntimeError(f"Existing Parquet checksum mismatch for {table}: {path}") from exc
+                else:
+                    if not files or (recorded is not None and recorded != _parquet_checksums(path, files)):
+                        raise RuntimeError(f"Existing Parquet checksum mismatch for {table}: {path}")
+                    if entry.checksum or "sha256" in entry.metadata:
+                        verify_recorded_sha256(entry, sha256_file(path))
                 selected.extend(files)
             paths = source_paths(selected)
         if options.validate_row_count:
@@ -287,35 +418,42 @@ class FormatConversionOrchestrator:
         converter: Any,
         manifest: ManifestV2,
         output_dir: Path,
-        table_name: str,
-        source_files: list[Path],
-        schema: dict[str, Any],
-        options: ConversionOptions,
-        physical_options: dict[str, Any] | None,
-        position: str,
+        plan: _TableConversionPlan,
+        *,
+        stage_dir: Path | None = None,
     ) -> ConversionResult:
+        options = plan.table_options
         if options.expected_row_count is None:
-            source_row_count = self._get_source_row_count(manifest, table_name)
+            source_row_count = self._get_source_row_count(manifest, plan.table_name)
             if source_row_count is not None:
                 options = replace(options, expected_row_count=source_row_count)
-        kwargs = {}
-        if physical_options is not None and options.partition_cols:
-            destination = _parquet_destination(table_name, source_files[0], options)
-            for entry in manifest.tables[table_name].formats.get("parquet", []):
-                if entry.is_directory and output_dir / entry.path == destination:
-                    kwargs["partition_replacement_checksums"] = entry.metadata.get("parquet_sha256")
+        kwargs: dict[str, Any] = {}
+        if plan.physical_options is not None and isinstance(converter, ParquetConverter):
+            if plan.source_digests:
+                kwargs["expected_source_sha256"] = plan.source_digests
+            if stage_dir is not None:
+                kwargs["stage_dir"] = stage_dir
+            elif options.partition_cols:
+                destination = _parquet_destination(plan.table_name, plan.source_files[0], options)
+                for entry in manifest.tables[plan.table_name].formats.get("parquet", []):
+                    if entry.is_directory and output_dir / entry.path == destination:
+                        kwargs["partition_replacement_checksums"] = entry.metadata.get("parquet_sha256")
         try:
             result = converter.convert(
-                source_files=source_files, table_name=table_name, schema=schema, options=options, **kwargs
+                source_files=plan.source_files,
+                table_name=plan.table_name,
+                schema=plan.schema,
+                options=options,
+                **kwargs,
             )
         except Exception as e:
-            logger.error(f"[{position}] ✗ Failed to convert {table_name}: {e}")
-            raise RuntimeError(f"Conversion failed for table {table_name}") from e
-        if physical_options is not None:
-            result.conversion_options["physical_options"] = physical_options
+            logger.error(f"[{plan.position}] ✗ Failed to convert {plan.table_name}: {e}")
+            raise RuntimeError(f"Conversion failed for table {plan.table_name}") from e
+        if plan.physical_options is not None:
+            result.conversion_options["physical_options"] = plan.physical_options
         compression_info = f"{result.compression_ratio:.2f}x" if result.compression_ratio > 0 else "N/A"
         logger.info(
-            f"[{position}] ✓ Converted {table_name}: {result.row_count:,} rows, compression: {compression_info}"
+            f"[{plan.position}] ✓ Converted {plan.table_name}: {result.row_count:,} rows, compression: {compression_info}"
         )
         return result
 
@@ -357,9 +495,16 @@ class FormatConversionOrchestrator:
         if not (path.is_dir() if partitioned else path.is_file()) or compute_entry_size(path) != entry.size_bytes:
             return False
 
-        files = sorted(path.rglob("*.parquet")) if partitioned else [path]
-        if not files or entry.metadata.get("parquet_sha256") != _parquet_checksums(path, files):
-            return False
+        if partitioned:
+            try:
+                _verify_partition_ownership(path, path, entry.metadata.get("parquet_sha256"))
+            except ConversionError:
+                return False
+            files = sorted(path.rglob("*.parquet"))
+        else:
+            files = [path]
+            if entry.metadata.get("parquet_sha256") != _parquet_checksums(path, files):
+                return False
         expected_rows = None
         if options.validate_row_count:
             expected_rows = options.expected_row_count
