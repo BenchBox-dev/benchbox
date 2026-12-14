@@ -74,6 +74,7 @@ tests/unit/core/tpcds/test_qualification_parameter_choices.py
 tests/unit/core/tpcds/test_qualification_runner.py
 tests/unit/core/tpcds/test_qualification_values.py
 tests/unit/core/tuning/test_tpc_tuning_template_parity.py
+tests/unit/core/write_primitives/test_aggregate_state_dispatch.py
 tests/unit/examples/test_examples_unified_runner.py
 tests/unit/mcp/test_mcp_stdout_isolation.py
 tests/unit/mcp/test_server_construction_state.py

@@ -36,7 +36,7 @@ from benchbox.utils.native_datagen import NativeGeneration, NativeTableFile, bin
 
 from ._mock_manager import MockDataFrameWriteOperationsManager, make_result
 
-pytestmark = [pytest.mark.fast, pytest.mark.unit]
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 
 def _make_op(
