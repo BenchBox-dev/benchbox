@@ -231,6 +231,17 @@
       "op": "take",
       "op_id": "dc590e63f2754685b59f374174d80001",
       "session_id": "1f84970bfe384d87b13a42045cbd67d7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-14T23:44:03Z",
+      "client": "omp-coding-agent",
+      "displaced": "mcp:antigravity-client:joe@joe-mac-mini.local:42b7afb410a2f9e503715a68",
+      "generation": "c77b8de2999842119684e5570bbc9b52",
+      "op": "takeover",
+      "op_id": "e753de4fa9c5521aaa4ef6a1c3117dd9",
+      "reason": "AGY dc590e63 finished with local commits and no active process or writer. Owner requested audit and continuation in this session; no concurrent successor.",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
     }
   ]
 }

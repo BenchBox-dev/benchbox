@@ -58988,10 +58988,10 @@
     },
     "seed-plan-companions-refused-by-intake-verifier-20261212": {
       "claim": {
-        "expires_at": "2026-12-15T13:57:02Z",
-        "generation": "8816cfb7a51f4b2fbf58513ec535c313",
+        "expires_at": "2026-12-15T23:44:03Z",
+        "generation": "c77b8de2999842119684e5570bbc9b52",
         "renewals": 0,
-        "worker": "mcp:antigravity-client:joe@joe-mac-mini.local:42b7afb410a2f9e503715a68"
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6"
       },
       "needs": [],
       "priority": "high",
