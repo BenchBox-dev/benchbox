@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Normalize relevant windows to remaining percentages, use the minimum per provider; >=20% eligible, highest wins, Claude ties. Test 19.99/20/20.01, dissimilar windows, stale/partial/missing data, throttling and resets.",
+    "Known eligible capacity wins. If none, only unknown Claude without known rate limit may run, else stop before dispatch. Explicit pins never switch; unsupported options fail clearly. No retry under a different provider after an uncertain launch.",
+    "Test pinned, auto and unavailable CLI paths, no paid spillover; record supported data source, freshness rule and observable unknown behavior for each. Activation waits for parity acceptance."
+  ],
+  "description": "Build a deterministic selector using supported read-only, fresh account usage from the correct account. No scraping or inspecting secrets. Keep auto behind rollout gate; report only sanitized selection reason. If no supported data exists mark unknown, never invent headroom. Guardrails: BenchBox core only; follow docs/agent/cloud-builder.md and repository worktree, lock, identity, review and merge rules. No batch dispatch, bypasses, raw output, credential values, private endpoints, new spend, undocumented APIs or silent retries. Local closer owns tracker and merge. Block on missing authority or unverifiable evidence; record sanitized outcomes, exact heads, checks and merge for code.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "at": "2026-12-14T23:36:34Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "5af84a076e73ead1ae3c30deb7c8c36e",
+      "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
+    }
+  ]
+}

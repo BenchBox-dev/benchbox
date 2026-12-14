@@ -32741,6 +32741,15 @@
       "status": "open",
       "title": "Separate cloud launch from shared branch, evidence and wait handling"
     },
+    "cloud-handoff-usage-routing-20261214": {
+      "claim": null,
+      "needs": [
+        "cloud-handoff-provider-contract-20261214"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Select cloud handoff provider by verified subscription headroom"
+    },
     "cloud-integration-test-gaps": {
       "claim": null,
       "needs": [],
