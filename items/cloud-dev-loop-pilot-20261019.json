@@ -8,6 +8,17 @@
     "Review both Codex pilot merges and real revision, usage selection evidence, six promoted deferrals and documentation. Close only after operational adoption."
   ],
   "context": "Prior pilot log retained at todo-state b3f7f78d0b68666920c855a747ecffd718855441 items/cloud-dev-loop-pilot-20261019.json. Claude half: met. #3912 and #3935 merged through checkout-free remote close-out; repository, fetch and dry-run push checks were observed in the builder sessions; the actual review round-trip was #3912 (hosted review objected to process-wide subprocess.run patching; a new builder session pushed d3637fd3c7; fresh review, fixed thread resolved, then armed). The cloud hand-off path merged in #4617, #4618, #4619, #4688, #4749; test fixes #4614, #4625; notes #4626; already-reviewed-PR route #4770. Costs were not reported and stay unknown.\nCoverage map (derived from exact cloud failures): treat `make cloud-verify LEVEL=tests` as builder evidence, never a replacement for hosted CI; record per provider and exact commit each lane as passed/failed/skipped/not selected/not run; keep no ignorable-failure list. Baseline: Claude rerun on develop 616abc656d, bootstrap 134 s history=full, fast 42,584 passed / 2 failed (709 s), medium 20,703 passed / 6 failed (1,860 s); all eight were test defects fixed in #4625. Families to recheck on any new provider: network-guard proxy inheritance, root-only chmod skips (keep non-root CI coverage), docker data-dir guard isolation, history-dependent canary cases (check is-shallow and marker), DuckDB delta scan (needs extensions.duckdb.org), zstd variants, ephemeral-clone flag inheritance, signal/zombie cases, nested Make output, offline tractable handshake skip.\n\n2026-12-14: CLI pilot resumed; all six original deferrals promoted. Preserve Claude evidence. Codex requires both PRs, real Codex revision, coverage map and accepted routing. Theseus lock promotion remains excluded. No local builder implementation worktrees, no fabricated hand-backs or CI exemptions.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-14T23:37:57Z",
+      "session": "b8bd67b68c4a4b838f3d9330e38cfc13",
+      "source": "Owner choice dialog, BenchBox Codex parity, 2026-12-14",
+      "text": "Resume full parity: CLI handoffs and cloud builders through merge, including a genuine Codex revision."
+    }
+  ],
   "deferrals": [
     {
       "created_at": "2026-12-02T17:34:59Z",
@@ -270,6 +281,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "87e7d28b6d20a9c3b776983ea0ccefd7",
+      "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "at": "2026-12-14T23:37:57Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "5123b408b46964a9bea8101396d76bd2",
       "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
     }
   ]
