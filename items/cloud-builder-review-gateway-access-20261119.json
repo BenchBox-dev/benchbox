@@ -7,7 +7,8 @@
     "Negative check: every other host and port is refused from a cloud-builder node.",
     "Guardrail: the key is ephemeral, tagged and pre-approved; no agent reads, prints or stores the auth key; tailnet policy and key creation are owner console actions only."
   ],
-  "context": "2026-12-05: BenchBox docs now describe the cloud key as tagged tag:review-ci rather than a new tag:review-cloud, so the original plan to mint tag:review-cloud is superseded pending the owner's tag choice. Theseus's `theseus infra` supports one CI tag per environment (docs/infra.md); managing a second tag would be a Theseus feature request and is not part of this item unless the owner chooses a separate tag and asks for it. Live proof: oracle-gateway-cloud-builder-smoke-20261031 depends on this item.",
+  "blocked_reason": "Authorize cloud review access with the existing review-ci tag or require a dedicated tag?",
+  "context": "2026-12-05: BenchBox docs now describe the cloud key as tagged tag:review-ci rather than a new tag:review-cloud, so the original plan to mint tag:review-cloud is superseded pending the owner's tag choice. Theseus's `theseus infra` supports one CI tag per environment (docs/infra.md); managing a second tag would be a Theseus feature request and is not part of this item unless the owner chooses a separate tag and asks for it. Live proof: oracle-gateway-cloud-builder-smoke-20261031 depends on this item.\n\nAuthorize cloud review access with the existing review-ci tag or require a dedicated tag?",
   "description": "On 2026-11-19 the owner removed `tag:oracle-cloud` from the tailnet policy (tagOwners, grant, test) while retiring oracle infrastructure names. That tag was in use by the cloud builder TS_AUTHKEY and its grant was the only path from cloud sessions to the review gateway on tcp:4000, so cloud sessions cannot reach the gateway and the existing key likely no longer authenticates. Current BenchBox docs (docs/agent/cloud-builder.md:26,86-88; docs/internal/review-gateway-host.md:49,406-423) already describe the cloud auth key as tagged `tag:review-ci`, the same tag the hosted review runner uses; no live doc names `tag:oracle-cloud`. The original plan was a separate `tag:review-cloud` (tagOwners, a grant to the gateway host on tcp:4000 only, and a tests block accepting :4000 and denying :22) with a newly minted reusable, ephemeral, pre-approved key. The tag choice, the tailnet policy edit and the key are owner console actions.",
   "sessions": [
     {
@@ -33,6 +34,14 @@
       "op": "update",
       "op_id": "70e1bf33532845448b3f28e56e7888e2",
       "session_id": "e5c2d158db98426089c12c9c4270bf4a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "at": "2026-12-14T23:26:18Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ebea8799d3bce6923d62d920234c7d98",
+      "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
     }
   ]
 }
