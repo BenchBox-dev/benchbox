@@ -4,7 +4,11 @@
     "Untuned server and local do not force optimizer or thread count; explicit settings still work. Cover row/Arrow and multi-statement handling where applicable.",
     "Focused tests and comment policy pass; clean preflight or cloud receipt, hosted review and CI on final head, merged into develop with evidence."
   ],
-  "context": "Verified 268 tests, Ruff lint/format, comment policy, complexity delta, 346 changelog fragments. Clean handoff 4adde1453ac9617d117de4e14117d75a6cdf554a to https://claude.ai/code/session_01XSrqkEbuatbHX2LwurD4XH while Polars held the host lock.",
+  "acceptance_met": [
+    "Successful settings reach actual SQL and are hashed once. Unsupported root, rejected SET, rewrite and execution failures cannot report success or add executed entries; failures remain visible without sensitive values.",
+    "Untuned server and local do not force optimizer or thread count; explicit settings still work. Cover row/Arrow and multi-statement handling where applicable."
+  ],
+  "context": "Verified 268 tests, Ruff lint/format, comment policy, complexity delta, 346 changelog fragments. Clean handoff 4adde1453ac9617d117de4e14117d75a6cdf554a to https://claude.ai/code/session_01XSrqkEbuatbHX2LwurD4XH while Polars held the host lock.\n\nc68029dc29: required ALL/NULL join semantics on Server and Local, optional harness failures excluded from corroboration, existing query SETTINGS merged on UNION, INTERSECT and EXCEPT. 383 focused tests, Ruff format/check and comment policy passed. Published #5043 is still an older head. Shared TPC timing handled separately in tpcds-rejected-query-phase-duration-20261213.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
@@ -67,6 +71,14 @@
       "generation": "9d87d6adabed4191ad18d7021eb3a205",
       "op": "take",
       "op_id": "9075fa5fb91f560ac51b8e3af1209081",
+      "session_id": "9c36365d9fa546f2a91bfb66030fe451"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
+      "at": "2026-12-14T23:56:30Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "fa1812de79a52489c053df8d1fcf5719",
       "session_id": "9c36365d9fa546f2a91bfb66030fe451"
     }
   ]
