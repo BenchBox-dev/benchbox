@@ -7,6 +7,17 @@
     "Add changelog and flag for 0.5.2 final inclusion. Record passing gates and merged develop PR; do not publish a release or backport."
   ],
   "context": "Gates: record both owner choices before claiming. Strict failures supersede prior best-effort offline platform previews. Never connect to live services, generate data or execute workload SQL. Honor explicit phases, lazy imports, dependency and support gates, and sanitized diagnostics. Keep optional tuning and estimates best effort. Use a linked worktree and lock-taking verification; no bypass, tag change, backport or package publish. Land one reviewed PR to develop before closing.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a9912ec56ec51155c5663a5b",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-14T23:25:28Z",
+      "session": "7bd148c6f63d470f8d0acf5e4a90a69a",
+      "source": "Owner choice dialog, BenchBox dry-run correction, 2026-12-14",
+      "text": "Also fail when the requested platform adapter or schema cannot be built; preserve intentionally empty phases and optional tuning warnings."
+    }
+  ],
   "description": "The CLI accepts registered benchmarks that dry-run rejects (8 of 23 including vector_search); failures can look successful. Deliver one atomic BenchBox core correction: first share real benchmark construction, then enforce required preview failures across core, CLI and MCP, then remove the examples fallback and verify end to end. Reuse benchmark_loader and orchestrator conventions; no additional lists, registries or fallback SQL.",
   "links": [
     "benchbox/core/dryrun.py",
@@ -22,6 +33,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "617ae721d0da434689e8a2c513c4bc45",
+      "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a9912ec56ec51155c5663a5b",
+      "at": "2026-12-14T23:25:28Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "dde7ea984a174752a624257fed112e77",
       "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
     }
   ]
