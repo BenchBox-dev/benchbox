@@ -6,7 +6,7 @@
     "Negative check: a connection from the cloud session to any other tailnet host or port is refused (command and refusal recorded); with REVIEW_CLOUD_GATEWAY_TOKEN unset, make pr-open either refuses before any push (exit 2) or opens a draft marked 'Local review: unavailable (...); the hosted review decides' that make pr-arm refuses, as docs/agent/cloud-builder.md describes; it never reports a pass.",
     "Guardrail: do not run this before the gateway-access item (cloud-builder-review-gateway-access-20261119) is done; record outputs only, no tokens or secrets in the item."
   ],
-  "context": "2026-11-11: merged duplicate oracle-cloud-review-reachability-smoke-20261030 into this item. That item asked for the same cloud-session observation: make cloud-bootstrap reports gateway=reachable with gateway_proxy set in cloud-gateway status, and make pr-open completes a local review through the cloud client. Both checks are in this item's steps.\n\n2026-11-23: depends on cloud-builder-review-gateway-access-20261119. tag:oracle-cloud was removed from the tailnet on 2026-11-19, so cloud sessions cannot reach the gateway until that item restores access under tag:review-cloud. The smoke's 'through oracle-cloud' step now means through the review-cloud tag.\n\n2026-12-05: wording moved from 'oracle-cloud' to 'review-cloud'; the pre-PR review is Theseus's local review (BenchBox locks 0.2.28, #4674). Merged duplicate oracle-cloud-review-reachability-smoke-20261030 (2026-11-11) already covered in the steps.\n\nStill blocked on cloud-builder-review-gateway-access-20261119. The check does not belong in the Theseus tracker: it observes BenchBox's cloud environment.\n\n2026-12-05: the tag cloud sessions join under is an open owner decision on cloud-builder-review-gateway-access-20261119 (tag:review-ci per docs/agent/cloud-builder.md, or a separate tag:review-cloud); this item must not be read as settling it. 'review-cloud' remains only the gateway client name and the REVIEW_CLOUD_GATEWAY_TOKEN variable.",
+  "context": "2026-11-11: merged duplicate oracle-cloud-review-reachability-smoke-20261030 into this item. That item asked for the same cloud-session observation: make cloud-bootstrap reports gateway=reachable with gateway_proxy set in cloud-gateway status, and make pr-open completes a local review through the cloud client. Both checks are in this item's steps.\n\n2026-11-23: depends on cloud-builder-review-gateway-access-20261119. tag:oracle-cloud was removed from the tailnet on 2026-11-19, so cloud sessions cannot reach the gateway until that item restores access under tag:review-cloud. The smoke's 'through oracle-cloud' step now means through the review-cloud tag.\n\n2026-12-05: wording moved from 'oracle-cloud' to 'review-cloud'; the pre-PR review is Theseus's local review (BenchBox locks 0.2.28, #4674). Merged duplicate oracle-cloud-review-reachability-smoke-20261030 (2026-11-11) already covered in the steps.\n\nStill blocked on cloud-builder-review-gateway-access-20261119. The check does not belong in the Theseus tracker: it observes BenchBox's cloud environment.\n\n2026-12-05: the tag cloud sessions join under is an open owner decision on cloud-builder-review-gateway-access-20261119 (tag:review-ci per docs/agent/cloud-builder.md, or a separate tag:review-cloud); this item must not be read as settling it. 'review-cloud' remains only the gateway client name and the REVIEW_CLOUD_GATEWAY_TOKEN variable.\n\n2026-12-14: Recorded owner decision supersedes manual launch or unresolved choice language. All remaining proof and safety gates stand.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
@@ -84,6 +84,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "49792fe2b7f18cc828b4cff7188e4f27",
+      "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "at": "2026-12-14T23:35:21Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6ff7c422497866bd783a7beb1fd88976",
       "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
     }
   ]
