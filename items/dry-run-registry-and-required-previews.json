@@ -16,6 +16,15 @@
       "session": "7bd148c6f63d470f8d0acf5e4a90a69a",
       "source": "Owner choice dialog, BenchBox dry-run correction, 2026-12-14",
       "text": "Also fail when the requested platform adapter or schema cannot be built; preserve intentionally empty phases and optional tuning warnings."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a9912ec56ec51155c5663a5b",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-14T23:25:32Z",
+      "session": "7bd148c6f63d470f8d0acf5e4a90a69a",
+      "source": "Owner choice dialog, BenchBox dry-run correction, 2026-12-14",
+      "text": "Land on develop with a changelog and flag for inclusion before 0.5.2 final. Do not cut a release or backport."
     }
   ],
   "description": "The CLI accepts registered benchmarks that dry-run rejects (8 of 23 including vector_search); failures can look successful. Deliver one atomic BenchBox core correction: first share real benchmark construction, then enforce required preview failures across core, CLI and MCP, then remove the examples fallback and verify end to end. Reuse benchmark_loader and orchestrator conventions; no additional lists, registries or fallback SQL.",
@@ -41,6 +50,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "dde7ea984a174752a624257fed112e77",
+      "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a9912ec56ec51155c5663a5b",
+      "at": "2026-12-14T23:25:32Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "d05cb699ed3246ee8dc3bf9571a4f807",
       "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
     }
   ]
