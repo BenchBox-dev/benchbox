@@ -6,7 +6,7 @@
     "Loaders on every platform read multi-part native data; tests cover it",
     "Check ordered concatenation against single-file golden at 1 and multiple parts, compression, subsets, tiny tables, stale caches, missing or duplicate parts and loaders. No stat overwritten by table name. Use a preflighted BenchBox worktree. Merge to develop only with required CI and current hosted review; keep parity, budgets and historical evidence intact. Heavy work only under the lock; no cloud spend."
   ],
-  "context": "Existing PR #5022, do not duplicate. Independently deliver multipart support; native-parquet-table-selection and this work join before DataFrame integration.",
+  "context": "Existing PR #5022, do not duplicate. Independently deliver multipart support; native-parquet-table-selection and this work join before DataFrame integration.\n\nSuperseding #5022 with the approved split. #5044 head 3c8e3440ef stages native output too, preserves failed-restore backups and validates independent partition checksums. Focused tests: 354 passed. Local preflight stopped at host lock. Cloud push succeeded but cloud session needs claude auth login. Hosted review run 49422398894. Reader and generation remain local, with audit fixes in progress.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -122,6 +122,14 @@
       "generation": "d94a771e0a3a4db2bd24c27aa061dcab",
       "op": "take",
       "op_id": "16ff3a9ccd77475282aafdebe1fd704f",
+      "session_id": "dffc10ebf7f64d98a713cd0bd9ab2b64"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4e456652c853d42a4aaa8b1b",
+      "at": "2026-12-14T23:46:23Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "7c78aa8b2e014c339a38e87fc70dba72",
       "session_id": "dffc10ebf7f64d98a713cd0bd9ab2b64"
     }
   ]
