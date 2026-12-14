@@ -53,6 +53,15 @@
       "session": "b8bd67b68c4a4b838f3d9330e38cfc13",
       "source": "Owner choice dialog, BenchBox Codex parity, 2026-12-14",
       "text": "Prefer known eligible capacity. With no known eligible capacity, keep Claude only if its usage is unknown and no rate limit is known; otherwise stop. Never assume unknown Codex capacity."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "id": 6,
+      "kind": "decision",
+      "recorded_at": "2026-12-14T23:38:17Z",
+      "session": "b8bd67b68c4a4b838f3d9330e38cfc13",
+      "source": "Owner choice dialog, BenchBox Codex parity, 2026-12-14",
+      "text": "Authorize necessary Claude and Codex probes, reviews, handoffs and genuine revisions within existing subscriptions and ordinary CI only; no purchased credits, additional metered services or benchmark spend."
     }
   ],
   "deferrals": [
@@ -357,6 +366,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "7a655334d26a994229947a7ab17d0b70",
+      "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "at": "2026-12-14T23:38:17Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "610505c696d6f52a53e54b4699b65584",
       "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
     }
   ]
