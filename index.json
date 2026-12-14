@@ -32503,7 +32503,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "blocked",
+      "status": "open",
       "title": "Follow ClickHouse issue 140281 and re-measure Data Vault Q5 when a fix ships"
     },
     "clickhouse-upstream-q5-join-order-report-20261211": {
