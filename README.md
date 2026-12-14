@@ -249,7 +249,7 @@ a comparison.
 
 <!-- benchbox-registry-counts:start -->
 
-- Platform registry: **53** metadata entries; **49** SQL-capable; **18** DataFrame-capable; **14** dual-mode; support status counts: stable=5, beta=28, experimental=19, deprecated=1.
+- Platform registry: **54** metadata entries; **50** SQL-capable; **18** DataFrame-capable; **14** dual-mode; support status counts: stable=5, beta=29, experimental=19, deprecated=1.
 - Benchmark registry: **23** metadata entries; **22** public discovery entries.
 
 <!-- benchbox-registry-counts:end -->
@@ -257,6 +257,22 @@ a comparison.
 These counts come from BenchBox's registries and are checked in the test suite.
 Use `benchbox platforms list` and `benchbox benchmarks list` for the current
 names and support details.
+
+For a [Hardcharger](https://github.com/gizmodata/hardcharger) server or cluster
+running 2.15.0 or later, install the Python ADBC client with
+`uv add 'benchbox[hardcharger]'`. Set `HARDCHARGER_USERNAME` and
+`HARDCHARGER_PASSWORD` or use `HARDCHARGER_AUTH_TOKEN` for token authentication.
+Use a dedicated benchmark schema on a TLS endpoint.
+
+```bash
+uv run -- benchbox run --platform hardcharger --benchmark tpch --scale 0.01 \
+  --platform-option host=analytics.example.com --platform-option schema=bench_tpch \
+  --phases generate,load,power --non-interactive
+```
+
+The default port is 31337. Query timings include Chargewire transfer and Arrow
+result retrieval. The cluster setting and distribution policy describe the
+endpoint. Check the server's query history to see which queries ran on workers.
 
 ## Results you can inspect and compare
 

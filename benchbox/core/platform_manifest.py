@@ -2118,6 +2118,67 @@ _PLATFORM_MANIFEST_JSON = """[
     "support_status": "experimental"
   },
   {
+    "key": "hardcharger",
+    "aliases": [],
+    "adapter": {
+      "module": "benchbox.platforms.hardcharger",
+      "class_name": "HardchargerAdapter",
+      "registration_order": 50,
+      "stream_connection_capability": "independent_connection"
+    },
+    "display_name": "Hardcharger",
+    "description": "DuckDB SQL over Chargewire • Hardcharger server • ADBC client",
+    "category": "olap",
+    "libraries": [
+      {
+        "name": "adbc-driver-hardcharger",
+        "required": true,
+        "import_name": "adbc_driver_hardcharger"
+      }
+    ],
+    "requirements": [
+      "adbc-driver-hardcharger>=2.7.2,<3"
+    ],
+    "installation_command": "uv add 'benchbox[hardcharger]'",
+    "adoption": "emerging",
+    "supports": [
+      "olap",
+      "analytics",
+      "chargewire",
+      "duckdb-compatible"
+    ],
+    "driver_package": "adbc-driver-hardcharger",
+    "notes": "Hardcharger 2.15.0 or newer with the Python ADBC driver. The operator supplies a running endpoint. Client-observed timings include Chargewire and Arrow result transfer. A cluster can choose local execution for individual queries.",
+    "capabilities": {
+      "supports_sql": true,
+      "supports_dataframe": false,
+      "default_mode": "sql",
+      "sql_dialect": "duckdb",
+      "platform_family": "duckdb",
+      "inherits_from": "duckdb",
+      "default_deployment": "self-hosted",
+      "deployment_modes": {
+        "self-hosted": {
+          "mode": "self-hosted",
+          "display_name": "Hardcharger Server",
+          "description": "Operator-managed Hardcharger server or cluster endpoint over Chargewire",
+          "requires_credentials": true,
+          "requires_cloud_storage": false,
+          "requires_network": true,
+          "default_for_platform": true,
+          "dependencies": [
+            "adbc-driver-hardcharger"
+          ],
+          "auth_methods": [
+            "password",
+            "token"
+          ]
+        }
+      }
+    },
+    "support_status": "beta"
+  },
+  {
     "key": "synapse",
     "aliases": [
       {

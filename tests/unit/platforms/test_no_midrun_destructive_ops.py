@@ -600,6 +600,7 @@ DRIVER_ROOTS = frozenset(
         "cryptography",
         "flightsql",
         "adbc_driver_gizmosql",
+        "adbc_driver_hardcharger",
         "pyiceberg",
         "vortex",
         "delta",
@@ -892,6 +893,17 @@ SPECS: dict[str, Spec] = {
             r"SELECT count\(\*\)": [(0,)],
         },
     ),
+    "hardcharger": Spec(
+        scripted={
+            r"HARDCHARGER_VERSION\(\)": [("2.15.0", "v2.0.1")],
+            r"FROM hardcharger_settings\(\)": [("hardcharger.cluster_enabled", "false")],
+            r"FROM duckdb_settings\(\) WHERE name IN": [("access_mode", "automatic")],
+            r"readonly FROM duckdb_databases": [(False,)],
+            r"FROM information_schema\.schemata": [(1,)],
+            r"FROM information_schema\.tables": [("region",)],
+            r"SELECT count\(\*\)": [(0,)],
+        },
+    ),
     "motherduck": Spec(config={"token": "tok"}, connection_sites=("execute_query", "test_connection")),
     "polars": Spec(config={"working_dir": "{world}/db/dir_db"}),
     "pyspark": Spec(),
@@ -1030,6 +1042,10 @@ INCOMPLETE_STAGES: dict[str, tuple[frozenset[str], str]] = {
         "the SQL analytics endpoint is read-only, so create_schema and load_data raise ReadOnlyPlatformError by design",
     ),
     "gizmosql": (
+        frozenset({"load_data"}),
+        "load_data streams Arrow batches through ADBC ingest, which the fake driver cannot accept",
+    ),
+    "hardcharger": (
         frozenset({"load_data"}),
         "load_data streams Arrow batches through ADBC ingest, which the fake driver cannot accept",
     ),

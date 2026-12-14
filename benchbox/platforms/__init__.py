@@ -35,6 +35,7 @@ CitusAdapter|.citus
 CedarDBAdapter|.cedardb
 QuestDBAdapter|.questdb
 GizmoSQLAdapter|.gizmosql
+HardchargerAdapter|.hardcharger
 DatabricksAdapter|.databricks
 BigQueryAdapter|.bigquery
 SnowflakeAdapter|.snowflake
@@ -198,7 +199,7 @@ _EXPORT_NAMES = """\
 PlatformAdapter ConnectionConfig BenchmarkResults DuckDBAdapter MotherDuckAdapter DuckLakeAdapter DataFusionAdapter PolarsAdapter
 ClickHouseAdapter ClickHouseCloudAdapter DatabricksAdapter BigQueryAdapter RedshiftAdapter SnowflakeAdapter
 TrinoAdapter AthenaAdapter SparkAdapter PySparkSQLAdapter FireboltAdapter DatabendAdapter InfluxDBAdapter
-PrestoAdapter PostgreSQLAdapter PgDuckDBAdapter PgMooncakeAdapter CedarDBAdapter QuestDBAdapter GizmoSQLAdapter
+PrestoAdapter PostgreSQLAdapter PgDuckDBAdapter PgMooncakeAdapter CedarDBAdapter QuestDBAdapter GizmoSQLAdapter HardchargerAdapter
 AzureSynapseAdapter
 FabricWarehouseAdapter FabricLakehouseAdapter FabricSparkAdapter StarRocksAdapter SingleStoreAdapter QuantonAdapter
 LakeSailAdapter DorisAdapter PolarsDataFrameAdapter PandasDataFrameAdapter CuDFDataFrameAdapter
@@ -637,6 +638,22 @@ gizmosql|query_timeout|Per-query timeout in seconds; the query is cancelled on t
 gizmosql|ingest_batch_bytes|Target size in bytes of each Arrow ingest batch (below the 16 MiB Flight message limit)|{'parser': 'int', 'default': 8388608}
 gizmosql|session_settings|Session-scoped DuckDB settings as name=value pairs separated by commas; server-wide settings are rejected|{}
 gizmosql|allow_unverified_reuse|Query preloaded tables on a read-only server without comparing row counts to local source files|{'parser': 'parse_bool', 'default': False}
+hardcharger|host|Hardcharger server hostname|{'default': 'localhost'}
+hardcharger|port|Hardcharger Chargewire port|{'parser': 'int', 'default': 31337}
+hardcharger|username|Hardcharger username (or set HARDCHARGER_USERNAME)|{}
+hardcharger|password|Hardcharger password (or set HARDCHARGER_PASSWORD)|{}
+hardcharger|auth_token|Hardcharger bearer token used instead of a password (or set HARDCHARGER_AUTH_TOKEN)|{}
+hardcharger|catalog|Attached DuckDB catalog to use; it must already be attached on the server|{}
+hardcharger|schema|Schema holding the benchmark tables (default: one schema per benchmark and scale factor)|{}
+hardcharger|tls|Connect with TLS (disable only for local development with allow_insecure_connection)|{'parser': 'parse_bool', 'default': True}
+hardcharger|tls_skip_verify|Skip TLS certificate verification (development only; needs allow_insecure_connection)|{'parser': 'parse_bool', 'default': False}
+hardcharger|tls_ca_cert|Path to a PEM CA bundle used to verify the server certificate|{}
+hardcharger|allow_insecure_connection|Permit plaintext or unverified TLS connections for local development|{'parser': 'parse_bool', 'default': False}
+hardcharger|autocommit|Run the ADBC session in autocommit mode|{'parser': 'parse_bool', 'default': True}
+hardcharger|query_timeout|Per-query timeout in seconds; the query is cancelled on the server (0 disables)|{'parser': 'int', 'default': 0}
+hardcharger|ingest_batch_bytes|Target size in bytes of each Arrow ingest batch|{'parser': 'int', 'default': 8388608}
+hardcharger|session_settings|Session-scoped DuckDB settings as name=value pairs separated by commas; server-wide settings are rejected|{}
+hardcharger|allow_unverified_reuse|Query preloaded tables on a read-only server without comparing row counts to local source files|{'parser': 'parse_bool', 'default': False}
 synapse|server|Azure Synapse server endpoint (e.g., myworkspace.sql.azuresynapse.net)|{}
 synapse|database|Azure Synapse database name (auto-generated if not specified)|{}
 synapse|username|Azure Synapse username|{}
@@ -898,6 +915,10 @@ force_recreate|Drop and recreate the benchmark database before loading, reusing 
     )
     PlatformHookRegistry.register_config_builder(
         "gizmosql", _make_lazy_config_builder(".gizmosql", "_build_gizmosql_config")
+    )
+    PlatformHookRegistry.register_config_builder(
+        platform="hardcharger",
+        builder=_make_lazy_config_builder(module_path=".hardcharger", builder_name="_build_hardcharger_config"),
     )
 
     PlatformHookRegistry.register_config_builder(

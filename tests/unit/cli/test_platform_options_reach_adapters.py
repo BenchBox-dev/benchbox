@@ -218,7 +218,7 @@ def test_adapter_is_constructed_without_platform_options(
     assert _constructor_kwargs(monkeypatch, tmp_path, platform)
 
 
-@pytest.mark.parametrize("platform", ["datafusion", "gizmosql", "clickhouse"])
+@pytest.mark.parametrize(argnames="platform", argvalues=["datafusion", "gizmosql", "hardcharger", "clickhouse"])
 def test_fetch_mode_option_reaches_the_native_arrow_adapters(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, platform: str
 ) -> None:

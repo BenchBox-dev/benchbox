@@ -7,10 +7,11 @@ import os
 import re
 import threading
 import weakref
+from abc import abstractmethod
 from collections.abc import Mapping
 from itertools import chain
 from pathlib import Path
-from typing import Any
+from typing import Any, Self
 
 from benchbox.core.execution_engine import ExecutionEngineReceipt, platform_default_receipt
 from benchbox.core.manifest.file_headers import table_file_headers
@@ -283,7 +284,7 @@ class GizmoSQLCursor:
         try:
             self._raw.adbc_cancel()
         except Exception as exc:
-            logger.debug("GizmoSQL cancel after timeout failed: %s", type(exc).__name__)
+            logger.debug("ADBC cancel after timeout failed: %s", type(exc).__name__)
 
     def _timeout_error(self) -> GizmoSQLQueryTimeout:
         if self._run_limited:
@@ -360,7 +361,7 @@ class GizmoSQLConnection:
     def guard(self, sql: str) -> None:
         if self.read_only and (_leading_keyword(sql) in _MUTATING_KEYWORDS or _scope_changes_server(sql)):
             raise GizmoSQLReadOnlyError(
-                "The GizmoSQL server is read-only; this statement would modify it. "
+                "The server is read-only; this statement would modify it. "
                 "Run a query-only phase against preloaded data, or point BenchBox at a writable server."
             )
 
@@ -395,7 +396,7 @@ class GizmoSQLConnection:
             try:
                 cursor.close()
             except Exception as exc:
-                logger.debug("GizmoSQL cursor close failed: %s", type(exc).__name__)
+                logger.debug("ADBC cursor close failed: %s", type(exc).__name__)
         self._last_result = None
         self.raw.close()
 
@@ -403,7 +404,7 @@ class GizmoSQLConnection:
 class GizmoSQLDryRunCursor:
     description = None
 
-    def __init__(self, adapter: GizmoSQLAdapter) -> None:
+    def __init__(self, adapter: DuckDBADBCAdapter) -> None:
         self._adapter = adapter
 
     def execute(self, operation: str, parameters: Any = None) -> GizmoSQLDryRunCursor:
@@ -422,7 +423,7 @@ class GizmoSQLDryRunCursor:
 
 
 class GizmoSQLDryRunConnection:
-    def __init__(self, adapter: GizmoSQLAdapter) -> None:
+    def __init__(self, adapter: DuckDBADBCAdapter) -> None:
         self._adapter = adapter
 
     def cursor(self) -> GizmoSQLDryRunCursor:
@@ -449,7 +450,14 @@ def _fetch_arrow_table(cursor: Any) -> Any:
     return cursor.fetch_arrow_table()
 
 
-class GizmoSQLAdapter(PlatformAdapter):
+class DuckDBADBCAdapter(PlatformAdapter):
+    platform_key: str
+    default_port: int
+    server_metadata_fields: tuple[str, ...]
+    display_name: str
+    driver_distribution: str
+    timing_basis: str
+
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
     plan_capture_phase_eligible = True
     timing_method = TIMING_METHOD_QUERY_ONLY
@@ -459,38 +467,55 @@ class GizmoSQLAdapter(PlatformAdapter):
 
     @property
     def platform_name(self) -> str:
-        return "GizmoSQL"
+        return self.display_name
 
     def get_target_dialect(self) -> str:
         return GIZMOSQL_DIALECT
 
     def resolve_execution_engine(self, requested: str) -> ExecutionEngineReceipt:
-        return platform_default_receipt("gizmosql", requested)
-
-    @staticmethod
-    def add_cli_arguments(parser) -> None:
-        if not hasattr(parser, "add_argument"):
-            return
-        group = parser.add_argument_group("GizmoSQL Arguments")
-        group.add_argument("--gizmosql-host", dest="host", default=None, help="GizmoSQL server hostname")
-        group.add_argument(
-            "--gizmosql-port", dest="port", type=int, default=None, help="GizmoSQL Flight SQL port (default: 31337)"
-        )
-        group.add_argument("--gizmosql-username", dest="username", default=None, help="GizmoSQL username")
-        group.add_argument("--gizmosql-catalog", dest="catalog", default=None, help="Attached DuckDB catalog to use")
-        group.add_argument("--gizmosql-schema", dest="schema", default=None, help="Schema holding the benchmark tables")
+        return platform_default_receipt(platform=self.platform_key, requested=requested)
 
     @classmethod
-    def from_config(cls, config: dict[str, Any]) -> GizmoSQLAdapter:
-        adapter_config = build_adapter_config(
-            config, platform="gizmosql", generated_key=None, fields=_CONNECTION_FIELDS, include_none=False
-        )
-        for key, variable in (
-            ("username", "GIZMOSQL_USERNAME"),
-            ("password", "GIZMOSQL_PASSWORD"),
-            ("auth_token", "GIZMOSQL_AUTH_TOKEN"),
+    def add_cli_arguments(cls, parser: Any) -> None:
+        if not hasattr(parser, "add_argument"):
+            return
+        group = parser.add_argument_group(title=f"{cls.display_name} Arguments")
+        for field, description in (
+            ("host", "server hostname"),
+            ("port", f"server port (default {cls.default_port})"),
+            ("username", "username"),
+            ("catalog", "attached catalog"),
+            ("schema", "schema holding the benchmark tables"),
         ):
-            if not adapter_config.get(key) and os.environ.get(variable):
+            group.add_argument(
+                f"--{cls.platform_key}-{field}",
+                dest=field,
+                type=int if field == "port" else str,
+                default=None,
+                help=f"{cls.display_name} {description}",
+            )
+
+    @staticmethod
+    @abstractmethod
+    def _load_driver() -> Any:
+        raise NotImplementedError
+
+    @abstractmethod
+    def _open_client(self, *, autocommit: bool) -> Any:
+        raise NotImplementedError
+
+    @abstractmethod
+    def _server_identity(self, connection: Any) -> dict[str, Any]:
+        raise NotImplementedError
+
+    @classmethod
+    def from_config(cls, config: dict[str, Any]) -> Self:
+        adapter_config = build_adapter_config(
+            config=config, platform=cls.platform_key, generated_key=None, fields=_CONNECTION_FIELDS, include_none=False
+        )
+        for key in ("username", "password", "auth_token"):
+            variable = f"{cls.platform_key}_{key}".upper()
+            if not adapter_config.get(key) and os.environ.get(key=variable):
                 adapter_config[key] = os.environ[variable]
         if not adapter_config.get("schema") and config.get("benchmark") and config.get("scale_factor") is not None:
             from benchbox.utils.database_naming import generate_database_name
@@ -498,7 +523,7 @@ class GizmoSQLAdapter(PlatformAdapter):
             generated = generate_database_name(
                 benchmark_name=config["benchmark"],
                 scale_factor=config["scale_factor"],
-                platform="gizmosql",
+                platform=cls.platform_key,
                 tuning_config=config.get("tuning_config"),
             )
             adapter_config["schema"] = f"benchbox_{generated}".lower().replace("-", "_")
@@ -514,7 +539,7 @@ class GizmoSQLAdapter(PlatformAdapter):
     def __init__(self, **config: Any) -> None:
         super().__init__(**config)
         self.host = config.get("host") or "localhost"
-        self.port = int(config.get("port") or GIZMOSQL_DEFAULT_PORT)
+        self.port = int(self.default_port if config.get("port") is None else config["port"])
         self.username = config.get("username")
         self.password = config.get("password")
         self.auth_token = config.get("auth_token")
@@ -536,30 +561,24 @@ class GizmoSQLAdapter(PlatformAdapter):
         self.effective_session_settings: dict[str, str] = {}
         self._decision_connection: Any = None
         self._validate_configuration()
-        self._driver = None if self.dry_run else load_gizmosql_driver()
+        self._driver = None if self.dry_run else self._load_driver()
 
     def _validate_configuration(self) -> None:
         from benchbox.platforms.gizmosql_loading import MAX_INGEST_BATCH_BYTES, MIN_INGEST_BATCH_BYTES
 
         if self.password and self.auth_token:
-            raise ValueError("Set either password or auth_token for GizmoSQL, not both")
+            raise ValueError(f"Set either password or auth_token for {self.platform_name}, not both")
         if (not self.tls or self.tls_skip_verify) and not self.allow_insecure_connection:
             raise ValueError(
-                "GizmoSQL connections verify TLS by default. Plaintext (tls=false) or tls_skip_verify=true is "
+                f"{self.platform_name} connections verify TLS by default. Plaintext (tls=false) or tls_skip_verify=true is "
                 "for local development only and requires allow_insecure_connection=true."
             )
         if self.query_timeout < 0:
             raise ValueError("query_timeout must be zero (disabled) or a positive number of seconds")
         if not MIN_INGEST_BATCH_BYTES <= self.ingest_batch_bytes <= MAX_INGEST_BATCH_BYTES:
             raise ValueError(
-                f"ingest_batch_bytes must be between {MIN_INGEST_BATCH_BYTES} and {MAX_INGEST_BATCH_BYTES}: "
-                "the GizmoSQL Flight endpoint rejects messages above 16 MiB"
+                f"ingest_batch_bytes must be between {MIN_INGEST_BATCH_BYTES} and {MAX_INGEST_BATCH_BYTES}"
             )
-
-    @property
-    def uri(self) -> str:
-        host = f"[{self.host}]" if ":" in self.host and not self.host.startswith("[") else self.host
-        return f"grpc+{'tls' if self.tls else 'tcp'}://{host}:{self.port}"
 
     def _redact(self, text: str) -> str:
         redacted = text
@@ -569,34 +588,21 @@ class GizmoSQLAdapter(PlatformAdapter):
         return str(sanitize_platform_options({"message": redacted})["message"])
 
     def _connect(self, *, autocommit: bool) -> GizmoSQLConnection:
-        driver = self._driver or load_gizmosql_driver()
-        db_kwargs: dict[str, str] = {}
-        if self.auth_token:
-            db_kwargs[_AUTHORIZATION_HEADER_OPTION] = f"Bearer {self.auth_token}"
-        if self.tls_ca_cert:
-            db_kwargs[_TLS_ROOT_CERTS_OPTION] = Path(str(self.tls_ca_cert)).expanduser().read_text(encoding="utf-8")
         if not self.tls or self.tls_skip_verify:
             self.logger.warning(
-                "GizmoSQL connection to %s:%s is not fully secured (%s); use this for local development only",
+                f"{self.platform_name} connection to %s:%s is not fully secured (%s); use this for local development only",
                 self.host,
                 self.port,
                 "plaintext" if not self.tls else "TLS verification disabled",
             )
         try:
-            raw = driver.connect(
-                self.uri,
-                username=self.username,
-                password=self.password,
-                tls_skip_verify=self.tls_skip_verify,
-                db_kwargs=db_kwargs,
-                autocommit=autocommit,
-            )
+            raw = self._open_client(autocommit=autocommit)
         except Exception as exc:
             raise GizmoSQLConnectionError(
-                f"Could not connect to GizmoSQL at {self.host}:{self.port}: "
-                f"{type(exc).__name__}: {self._redact(str(exc))}"
+                f"Could not connect to {self.platform_name} at {self.host}:{self.port}: "
+                f"{type(exc).__name__}: {self._redact(text=str(exc))}"
             ) from None
-        return GizmoSQLConnection(raw, autocommit=autocommit, query_timeout=self.query_timeout)
+        return GizmoSQLConnection(raw=raw, autocommit=autocommit, query_timeout=self.query_timeout)
 
     def _first_row(self, connection: Any, sql: str, parameters: Any = None) -> Any:
         cursor = connection.cursor()
@@ -615,30 +621,7 @@ class GizmoSQLAdapter(PlatformAdapter):
             cursor.close()
 
     def inspect_server(self, connection: Any) -> dict[str, Any]:
-        try:
-            row = self._first_row(connection, "SELECT GIZMOSQL_VERSION(), GIZMOSQL_EDITION()")
-        except Exception as exc:
-            raise GizmoSQLUnsupportedServerError(
-                "The endpoint did not answer GIZMOSQL_VERSION()/GIZMOSQL_EDITION(); it is not a supported GizmoSQL "
-                f"server ({type(exc).__name__}: {self._redact(str(exc))[:200]})"
-            ) from None
-        server_version, edition = str(row[0]), str(row[1])
-        parsed = parse_server_version(server_version)
-        if parsed is None or parsed[:2] < GIZMOSQL_MIN_SERVER_VERSION:
-            floor = ".".join(str(part) for part in GIZMOSQL_MIN_SERVER_VERSION)
-            raise GizmoSQLUnsupportedServerError(
-                f"GizmoSQL server version '{server_version}' is not supported; BenchBox needs {floor} or newer"
-            )
-        if edition.lower() not in GIZMOSQL_SUPPORTED_EDITIONS:
-            raise GizmoSQLUnsupportedServerError(f"Unsupported GizmoSQL edition '{edition}'")
-        backend, backend_version = self._detect_backend(connection)
-        if backend != GIZMOSQL_SUPPORTED_BACKEND:
-            raise GizmoSQLUnsupportedServerError(
-                f"GizmoSQL backend '{backend or 'unknown'}' is not supported; BenchBox supports the "
-                f"'{GIZMOSQL_SUPPORTED_BACKEND}' backend only (start the server with --backend duckdb)"
-            )
-        duckdb_row = self._first_row(connection, "SELECT version()")
-        duckdb_version = str(duckdb_row[0]).lstrip("v") if duckdb_row else backend_version
+        identity = self._server_identity(connection=connection)
         settings = {
             str(name): str(value)
             for name, value in self._all_rows(
@@ -653,34 +636,16 @@ class GizmoSQLAdapter(PlatformAdapter):
             connection, "SELECT readonly FROM duckdb_databases() WHERE database_name = current_database()"
         )
         read_only = settings.get("access_mode") == "read_only" or bool(catalog_row and catalog_row[0])
-        if edition.lower() == "enterprise":
-            self.logger.warning("GizmoSQL Enterprise detected; BenchBox validates the Core feature set only")
         return {
-            "gizmosql_version": server_version.lstrip("v"),
-            "edition": edition,
-            "backend": backend,
-            "duckdb_version": duckdb_version,
+            **identity,
             "read_only": read_only,
             "server_settings": settings,
         }
 
-    def _detect_backend(self, connection: Any) -> tuple[str | None, str | None]:
-        info = getattr(getattr(connection, "raw", None), "adbc_get_info", None)
-        vendor_version = ""
-        if callable(info):
-            try:
-                vendor_version = str(info().get("vendor_version") or "")
-            except Exception as exc:
-                self.logger.debug("adbc_get_info failed: %s", type(exc).__name__)
-        parts = vendor_version.split()
-        if not parts:
-            return None, None
-        return parts[0].lower(), (parts[1].lstrip("v") if len(parts) > 1 else None)
-
     def require_writable(self, operation: str) -> None:
         if self.server_read_only:
             raise GizmoSQLReadOnlyError(
-                f"Cannot {operation}: the GizmoSQL server is read-only. Query-only phases work against preloaded "
+                f"Cannot {operation}: the server is read-only. Query-only phases work against preloaded "
                 "data; schema creation, loading, statistics and maintenance need a writable server."
             )
 
@@ -698,7 +663,7 @@ class GizmoSQLAdapter(PlatformAdapter):
             connection, "SELECT 1 FROM duckdb_databases() WHERE database_name = ?", [self.catalog]
         ):
             raise GizmoSQLError(
-                f"Catalog '{self.catalog}' is not attached on the GizmoSQL server; attach it on the server first"
+                f"Catalog '{self.catalog}' is not attached on the server; attach it on the server first"
             )
         if self.schema:
             catalog_filter = "?" if self.catalog else "current_database()"
@@ -711,7 +676,7 @@ class GizmoSQLAdapter(PlatformAdapter):
             if not exists:
                 if self.server_read_only:
                     raise GizmoSQLReadOnlyError(
-                        f"Schema '{self.schema}' does not exist on the read-only GizmoSQL server. Set the schema "
+                        f"Schema '{self.schema}' does not exist on the read-only server. Set the schema "
                         "option to the schema that holds the preloaded benchmark tables (for example main)."
                     )
                 target = self._namespace_target()
@@ -736,11 +701,11 @@ class GizmoSQLAdapter(PlatformAdapter):
         }
         for name in names:
             if name not in scopes:
-                raise GizmoSQLSettingScopeError(f"'{name}' is not a DuckDB setting on this GizmoSQL server")
+                raise GizmoSQLSettingScopeError(f"'{name}' is not a DuckDB setting on this {self.platform_name} server")
             if scopes[name].upper() != "LOCAL":
                 raise GizmoSQLSettingScopeError(
                     f"'{name}' is a {scopes[name].lower()}-scoped DuckDB setting; applying it would change the shared "
-                    "GizmoSQL server for every session. Only session-scoped settings are allowed in session_settings."
+                    f"{self.platform_name} server for every session. Only session-scoped settings are allowed in session_settings."
                 )
         for name, value in self.session_settings.items():
             self._run_statement(connection, f"SET SESSION {name} = {setting_literal(value)}")
@@ -761,7 +726,7 @@ class GizmoSQLAdapter(PlatformAdapter):
             cursor.close()
 
     def create_connection(self, **connection_config: Any) -> Any:
-        self.log_operation_start("GizmoSQL connection")
+        self.log_operation_start(operation=f"{self.platform_name} connection")
         if self.dry_run_mode:
             return GizmoSQLDryRunConnection(self)
         connection = self._connect(autocommit=self.autocommit)
@@ -770,15 +735,17 @@ class GizmoSQLAdapter(PlatformAdapter):
             self.server_read_only = bool(self.server_info["read_only"])
             connection.read_only = self.server_read_only
             if self.server_read_only and self.force_recreate:
-                raise GizmoSQLReadOnlyError("force_recreate needs a writable GizmoSQL server; this one is read-only")
+                raise GizmoSQLReadOnlyError(
+                    f"force_recreate needs a writable {self.platform_name} server; this one is read-only"
+                )
             self._prepare_namespace(connection)
             self._decide_database_reuse(connection, **connection_config)
         except Exception:
             connection.close()
             raise
         self.log_operation_complete(
-            "GizmoSQL connection",
-            details=f"GizmoSQL {self.server_info['gizmosql_version']} ({self.server_info['edition']}), "
+            operation=f"{self.platform_name} connection",
+            details=f"{self.platform_name} {self.server_info[self.platform_key + '_version']}, "
             f"DuckDB {self.server_info['duckdb_version']}{', read-only' if self.server_read_only else ''}",
         )
         return connection
@@ -829,14 +796,14 @@ class GizmoSQLAdapter(PlatformAdapter):
         if self.server_read_only:
             if not populated:
                 raise GizmoSQLReadOnlyError(
-                    "The read-only GizmoSQL server does not hold populated tables for this benchmark in the selected "
+                    f"The read-only {self.platform_name} server does not hold populated tables for this benchmark in the selected "
                     "catalog/schema. Preload the data, or set the schema option to where it lives."
                 )
             if mismatched:
                 raise GizmoSQLExistingDataError(self._mismatch_message(mismatched, "read-only"))
             if not verified and not self.allow_unverified_reuse:
                 raise GizmoSQLExistingDataError(
-                    "The read-only GizmoSQL server holds populated tables, but their row counts cannot be checked "
+                    f"The read-only {self.platform_name} server holds populated tables, but their row counts cannot be checked "
                     "because the benchmark source files are not available. Generate the data locally so BenchBox can "
                     "compare counts, or set allow_unverified_reuse=true to query the preloaded tables as they are."
                 )
@@ -846,7 +813,7 @@ class GizmoSQLAdapter(PlatformAdapter):
             return False
         if populated and not verified:
             self.logger.warning(
-                "Source row counts are unavailable, so the populated GizmoSQL tables cannot be verified as complete; "
+                "Source row counts are unavailable, so the populated benchmark tables cannot be verified as complete; "
                 "they are not reused and the load will check each table against its source files."
             )
             return False
@@ -863,11 +830,11 @@ class GizmoSQLAdapter(PlatformAdapter):
         )
         if mode == "read-only":
             return (
-                f"Tables on the read-only GizmoSQL server do not match the source files ({detail}). "
+                f"Tables on the read-only server do not match the source files ({detail}). "
                 "Preload matching data or use another schema."
             )
         return (
-            f"Tables on the GizmoSQL server are partial or stale ({detail}); they are not reused and BenchBox will "
+            f"Tables on the server are partial or stale ({detail}); they are not reused and BenchBox will "
             "not delete them. Re-run with force_recreate=true or point the schema option at a fresh schema."
         )
 
@@ -893,7 +860,7 @@ class GizmoSQLAdapter(PlatformAdapter):
                 counts[name.lower()] = count_source_rows(files, dialect, table_file_headers(data_source, name))
             return counts
         except Exception as exc:
-            self.logger.debug("GizmoSQL source row counts unavailable: %s", type(exc).__name__)
+            self.logger.debug(f"{self.platform_name} source row counts unavailable: %s", type(exc).__name__)
             return None
 
     def new_stream_connection(self, connection: Any, *, benchmark_type: str | None = None) -> Any:
@@ -912,7 +879,9 @@ class GizmoSQLAdapter(PlatformAdapter):
             raise
 
     def configure_for_benchmark(self, connection: Any, benchmark_type: str) -> None:
-        self.log_very_verbose(f"GizmoSQL session ready for {benchmark_type}; no server-wide settings are changed")
+        self.log_very_verbose(
+            message=f"{self.platform_name} session ready for {benchmark_type}; no server-wide settings are changed"
+        )
 
     def _commit(self, connection: Any) -> None:
         if hasattr(connection, "commit"):
@@ -944,7 +913,7 @@ class GizmoSQLAdapter(PlatformAdapter):
                 raise
             except Exception as exc:
                 raise GizmoSQLError(
-                    f"Failed to create table {table or 'unknown'}: {type(exc).__name__}: {self._redact(str(exc))}"
+                    f"Failed to create table {table or 'unknown'}: {type(exc).__name__}: {self._redact(text=str(exc))}"
                 ) from None
         self._commit(connection)
         duration = elapsed_seconds(start_time)
@@ -953,13 +922,19 @@ class GizmoSQLAdapter(PlatformAdapter):
 
     def apply_platform_optimizations(self, platform_config: Any, connection: Any) -> None:
         if platform_config:
-            self.log_verbose("GizmoSQL applies no platform optimizations; the server owns DuckDB tuning")
+            self.log_verbose(
+                message=f"{self.platform_name} applies no platform optimizations; the server owns DuckDB tuning"
+            )
 
     def apply_constraint_configuration(self, primary_key_config: Any, foreign_key_config: Any, connection: Any) -> None:
-        self.log_verbose("GizmoSQL constraints are applied by the generated CREATE TABLE statements")
+        self.log_verbose(
+            message=f"{self.platform_name} constraints are applied by the generated CREATE TABLE statements"
+        )
 
     def apply_unified_tuning(self, unified_config: Any, connection: Any) -> None:
-        self.log_verbose("GizmoSQL does not apply table tunings; constraints come from the CREATE TABLE statements")
+        self.log_verbose(
+            message=f"{self.platform_name} does not apply table tunings; constraints come from the CREATE TABLE statements"
+        )
 
     def _table_files(self, paths: Any) -> list[Path]:
         from benchbox.platforms.base.data_loading import normalize_table_paths
@@ -1031,10 +1006,10 @@ class GizmoSQLAdapter(PlatformAdapter):
                 cursor.close()
                 loader.rollback()
             except Exception as rollback_exc:
-                self.logger.debug("GizmoSQL load rollback failed: %s", type(rollback_exc).__name__)
+                self.logger.debug(f"{self.platform_name} load rollback failed: %s", type(rollback_exc).__name__)
             raise GizmoSQLLoadError(
                 f"Failed to load table {table}; its previous contents were kept: "
-                f"{type(exc).__name__}: {self._redact(str(exc))}"
+                f"{type(exc).__name__}: {self._redact(text=str(exc))}"
             ) from None
         finally:
             cursor.close()
@@ -1160,7 +1135,7 @@ class GizmoSQLAdapter(PlatformAdapter):
             cursor.execute(f"EXPLAIN ({options}) {query}")
             return extract_explain_json(cursor.fetchall())
         except Exception as exc:
-            self.logger.warning("Could not get GizmoSQL query plan: %s", self._redact(str(exc)))
+            self.logger.warning(f"Could not get {self.platform_name} query plan: %s", self._redact(text=str(exc)))
             return None
         finally:
             cursor.close()
@@ -1176,7 +1151,7 @@ class GizmoSQLAdapter(PlatformAdapter):
             try:
                 info = self.inspect_server(connection)
             except Exception as exc:
-                self.logger.debug("GizmoSQL server inspection failed: %s", type(exc).__name__)
+                self.logger.debug(f"{self.platform_name} server inspection failed: %s", type(exc).__name__)
         platform_info = super().get_platform_info(connection)
         requested_configuration = {
             "host": self.host,
@@ -1201,23 +1176,23 @@ class GizmoSQLAdapter(PlatformAdapter):
         )
         platform_info.update(
             {
-                "platform_type": "gizmosql",
-                "platform_name": "GizmoSQL",
+                "platform_type": self.platform_key,
+                "platform_name": self.platform_name,
                 "connection_mode": "server",
                 "host": self.host,
                 "port": self.port,
                 "configuration": configuration,
-                "client_library_version": _driver_version(),
-                "timing_basis": GIZMOSQL_TIMING_BASIS,
+                "client_library_version": _driver_version(package=self.driver_distribution),
+                "timing_basis": self.timing_basis,
             }
         )
         if info:
             platform_info.update(
                 {
-                    "platform_version": info["gizmosql_version"],
+                    "platform_version": info[f"{self.platform_key}_version"],
                     "engine_version": info["duckdb_version"],
                     "engine_version_source": "sql_query",
-                    "edition": info["edition"],
+                    **{key: info[key] for key in self.server_metadata_fields if key in info},
                     "backend": info["backend"],
                     "read_only": info["read_only"],
                 }
@@ -1228,15 +1203,15 @@ class GizmoSQLAdapter(PlatformAdapter):
         info = self.server_info or {}
         return {
             "platform": self.platform_name,
-            "gizmosql_version": info.get("gizmosql_version"),
-            "edition": info.get("edition"),
+            f"{self.platform_key}_version": info.get(f"{self.platform_key}_version"),
+            **{key: info[key] for key in self.server_metadata_fields if key in info},
             "backend": info.get("backend"),
             "duckdb_version": info.get("duckdb_version"),
             "read_only": info.get("read_only"),
             "server_settings_observed": dict(info.get("server_settings", {})),
             "session_settings_requested": dict(self.session_settings),
             "session_settings_effective": dict(self.effective_session_settings),
-            "timing_basis": GIZMOSQL_TIMING_BASIS,
+            "timing_basis": self.timing_basis,
             "result_cache_enabled": False,
         }
 
@@ -1244,11 +1219,11 @@ class GizmoSQLAdapter(PlatformAdapter):
         errors: list[str] = []
         warnings: list[str] = []
         try:
-            load_gizmosql_driver()
+            self._load_driver()
         except ImportError as exc:
             errors.append(str(exc))
         if not self.tls or self.tls_skip_verify:
-            warnings.append("TLS verification is relaxed for this GizmoSQL connection (development only)")
+            warnings.append(f"TLS verification is relaxed for this {self.platform_name} connection (development only)")
         try:
             from benchbox.core.validation import ValidationResult
         except ImportError:
@@ -1276,7 +1251,7 @@ class GizmoSQLAdapter(PlatformAdapter):
             else:
                 details["basic_query_test"] = "passed"
         except Exception as exc:
-            errors.append(f"Connection health check failed: {self._redact(str(exc))}")
+            errors.append(f"Connection health check failed: {self._redact(text=str(exc))}")
         try:
             from benchbox.core.validation import ValidationResult
         except ImportError:
@@ -1287,6 +1262,87 @@ class GizmoSQLAdapter(PlatformAdapter):
             warnings=[],
             details={"platform": self.platform_name, "connection_type": type(connection).__name__, **details},
         )
+
+
+class GizmoSQLAdapter(DuckDBADBCAdapter):
+    platform_key = "gizmosql"
+    default_port = GIZMOSQL_DEFAULT_PORT
+    server_metadata_fields = ("edition",)
+    display_name = "GizmoSQL"
+    driver_distribution = GIZMOSQL_DRIVER_PACKAGE
+    timing_basis = GIZMOSQL_TIMING_BASIS
+
+    @staticmethod
+    def _load_driver() -> Any:
+        return load_gizmosql_driver()
+
+    @property
+    def uri(self) -> str:
+        host = f"[{self.host}]" if ":" in self.host and not self.host.startswith("[") else self.host
+        return f"grpc+{'tls' if self.tls else 'tcp'}://{host}:{self.port}"
+
+    def _open_client(self, *, autocommit: bool) -> Any:
+        driver = self._driver or load_gizmosql_driver()
+        db_kwargs: dict[str, str] = {}
+        if self.auth_token:
+            db_kwargs[_AUTHORIZATION_HEADER_OPTION] = f"Bearer {self.auth_token}"
+        if self.tls_ca_cert:
+            db_kwargs[_TLS_ROOT_CERTS_OPTION] = Path(str(self.tls_ca_cert)).expanduser().read_text(encoding="utf-8")
+        return driver.connect(
+            uri=self.uri,
+            username=self.username,
+            password=self.password,
+            tls_skip_verify=self.tls_skip_verify,
+            db_kwargs=db_kwargs,
+            autocommit=autocommit,
+        )
+
+    def _server_identity(self, connection: Any) -> dict[str, Any]:
+        try:
+            row = self._first_row(connection=connection, sql="SELECT GIZMOSQL_VERSION(), GIZMOSQL_EDITION()")
+        except Exception as exc:
+            raise GizmoSQLUnsupportedServerError(
+                "The endpoint did not answer GIZMOSQL_VERSION()/GIZMOSQL_EDITION(); it is not a supported GizmoSQL "
+                f"server ({type(exc).__name__}: {self._redact(text=str(exc))[:200]})"
+            ) from None
+        server_version, edition = str(row[0]), str(row[1])
+        parsed = parse_server_version(raw=server_version)
+        if parsed is None or parsed[:2] < GIZMOSQL_MIN_SERVER_VERSION:
+            floor = ".".join(str(part) for part in GIZMOSQL_MIN_SERVER_VERSION)
+            raise GizmoSQLUnsupportedServerError(
+                f"GizmoSQL server version '{server_version}' is not supported; BenchBox needs {floor} or newer"
+            )
+        if edition.lower() not in GIZMOSQL_SUPPORTED_EDITIONS:
+            raise GizmoSQLUnsupportedServerError(f"Unsupported GizmoSQL edition '{edition}'")
+        backend, backend_version = self._detect_backend(connection=connection)
+        if backend != GIZMOSQL_SUPPORTED_BACKEND:
+            raise GizmoSQLUnsupportedServerError(
+                f"GizmoSQL backend '{backend or 'unknown'}' is not supported; BenchBox supports the "
+                f"'{GIZMOSQL_SUPPORTED_BACKEND}' backend only (start the server with --backend duckdb)"
+            )
+        duckdb_row = self._first_row(connection=connection, sql="SELECT version()")
+        duckdb_version = str(duckdb_row[0]).lstrip("v") if duckdb_row else backend_version
+        if edition.lower() == "enterprise":
+            self.logger.warning("GizmoSQL Enterprise detected; BenchBox validates the Core feature set only")
+        return {
+            "gizmosql_version": server_version.lstrip("v"),
+            "edition": edition,
+            "backend": backend,
+            "duckdb_version": duckdb_version,
+        }
+
+    def _detect_backend(self, connection: Any) -> tuple[str | None, str | None]:
+        info = getattr(getattr(connection, "raw", None), "adbc_get_info", None)
+        vendor_version = ""
+        if callable(info):
+            try:
+                vendor_version = str(info().get("vendor_version") or "")
+            except Exception as exc:
+                self.logger.debug("adbc_get_info failed: %s", type(exc).__name__)
+        parts = vendor_version.split()
+        if not parts:
+            return None, None
+        return parts[0].lower(), (parts[1].lstrip("v") if len(parts) > 1 else None)
 
 
 def _as_bool(value: Any, default: bool) -> bool:
@@ -1303,9 +1359,9 @@ def _default_ingest_batch_bytes() -> int:
     return DEFAULT_INGEST_BATCH_BYTES
 
 
-def _driver_version() -> str | None:
+def _driver_version(package: str) -> str | None:
     try:
-        return importlib.metadata.version(GIZMOSQL_DRIVER_PACKAGE)
+        return importlib.metadata.version(distribution_name=package)
     except importlib.metadata.PackageNotFoundError:
         return None
 
