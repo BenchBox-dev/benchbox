@@ -32550,7 +32550,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Prove Codex CLI environment selection, exact checkout and scoped publication access"
     },
     "cloud-codex-parity-acceptance-20261214": {
