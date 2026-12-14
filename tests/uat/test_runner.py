@@ -144,6 +144,9 @@ def test_duckdb_tpchavoc_logs_the_release_exclusion_only_when_applied(tmp_path, 
         assert len(selected) == 219
         assert "5_v1" not in selected
         assert "5_v2" in selected
+        assert argv[argv.index("--iterations") + 1] == "3"
+        assert result.status == "failed"
+        assert "missing_manifest" in result.release_coverage
     else:
         assert "--queries" not in argv
     log = result.log_path.read_text(encoding="utf-8")

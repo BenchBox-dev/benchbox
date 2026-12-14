@@ -134,6 +134,29 @@ def test_run_validate_writes_rollup_and_computes_counts_without_subprocess(tmp_p
     assert "# benchmark=tpcds: total=1 submittable=0 clean=0 advisory_only=0 validator_clean_rate=n/a" in text
 
 
+def _havoc_result(platform="DuckDB", missing="5_v1"):
+    from benchbox.validation.bundle import TPCHAVOC_CANONICAL_VARIANTS
+
+    variants = sorted(TPCHAVOC_CANONICAL_VARIANTS - {missing})
+    data = _minimal_bundle(platform=platform, benchmark="tpchavoc")
+    data["run"].update(query_subset=variants, iterations=3)
+    data["queries"] = [
+        {
+            **data["queries"][0],
+            "id": variant,
+            "status": "SUCCESS",
+            "test_type": "power",
+            "iter": iteration,
+            "run_type": "measurement" if iteration else "warmup",
+        }
+        for iteration in range(4)
+        for variant in variants
+    ]
+    data["phases"]["power_test"]["query_count"] = 876
+    data["summary"]["queries"] = {"total": 657, "passed": 657, "failed": 0}
+    return data
+
+
 @pytest.mark.parametrize(
     ("platform", "missing", "with_subset", "release_gate", "passes"),
     [
@@ -146,21 +169,69 @@ def test_run_validate_writes_rollup_and_computes_counts_without_subprocess(tmp_p
     ],
 )
 def test_tpchavoc_spill_exception_is_release_only(tmp_path, platform, missing, with_subset, release_gate, passes):
-    from benchbox.validation.bundle import TPCHAVOC_CANONICAL_VARIANTS
-
-    variants = sorted(TPCHAVOC_CANONICAL_VARIANTS - {missing})
-    data = _minimal_bundle(platform=platform, benchmark="tpchavoc")
-    if with_subset:
-        data["run"]["query_subset"] = variants
-    data["queries"] = [{**data["queries"][0], "id": variant, "status": "SUCCESS"} for variant in variants]
-    data["summary"]["queries"] = {"total": 219, "passed": 219, "failed": 0}
+    data = _havoc_result(platform, missing)
+    if not with_subset:
+        del data["run"]["query_subset"]
     source = _write_bundle(tmp_path / "result.json", data)
 
     result = validate._validate_publishable_form(source, release_gate_runtime_envelopes=release_gate)[0]
     if passes:
         assert not result.errors
+    elif release_gate and platform == "DuckDB":
+        assert any("219 variants excluding 5_v1" in error for error in result.errors)
     else:
         assert any(missing in error and "canonical queries" in error for error in result.errors)
+
+
+@pytest.mark.parametrize(
+    "defect",
+    [None, "one_round", "no_warmup", "duplicate", "extra", "failed", "timing", "phase", "iteration", "scale"],
+)
+def test_release_cell_checks_original_havoc_result(tmp_path, monkeypatch, defect):
+    from tests.uat import cells_io, orchestrator, runner
+    from tests.uat.timeouts import TimeoutResult
+
+    data = _havoc_result()
+    rows = data["queries"]
+    if defect == "one_round":
+        del rows[438:]
+        data["run"]["iterations"] = 1
+        data["summary"]["queries"].update(total=219, passed=219)
+    elif defect == "no_warmup":
+        del rows[:219]
+    elif defect == "duplicate":
+        rows[-1]["id"] = rows[-2]["id"]
+    elif defect == "extra":
+        rows.append({**rows[-1], "id": "5_v1"})
+    elif defect == "failed":
+        rows[0]["status"] = "FAILED"
+    elif defect == "timing":
+        rows[220]["ms"] = 0
+    elif defect == "phase":
+        rows[220]["test_type"] = "throughput"
+    elif defect == "iteration":
+        rows[220]["iter"] = 2
+    elif defect == "scale":
+        data["benchmark"]["scale_factor"] = 0.01
+    data["phases"]["power_test"]["query_count"] = len(rows)
+    path = _write_bundle(tmp_path / "result.json", data)
+    completed = TimeoutResult(exit_code=0, timed_out=False, elapsed_s=1, stdout=str(path).encode(), stderr=b"")
+    monkeypatch.setattr(runner, "run_with_timeout", lambda *args, **kwargs: completed)
+    cell = runner.run_cell(
+        "duckdb", "tpchavoc", 1.0, log_dir=tmp_path, benchmark_runs_dir=tmp_path, release_gate_runtime_envelopes=True
+    )
+
+    assert cell.status == ("passed" if defect is None else "failed")
+    assert cell.submit_terminal_state != "submittable"
+    records = tmp_path / "cells.jsonl"
+    source = orchestrator.RunSourceInfo(commit_sha="abc123", commit_short_sha="abc123", dirty=False)
+    cells_io.write_cells_jsonl(records, [cell], source_info=source)
+    evidence = cells_io.read_cells_jsonl(records)[0].release_coverage
+    assert "219 variants" in evidence and "83 GiB" in evidence
+    outcome = "Coverage passed: 657 measurements" if defect is None else "Coverage failed"
+    assert outcome in evidence
+    log = cell.log_path.read_text(encoding="utf-8")
+    assert "83 GiB" in log and outcome in log
 
 
 def test_run_validate_all_clean_passes_floor(tmp_path: Path):

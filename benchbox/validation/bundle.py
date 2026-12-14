@@ -540,6 +540,8 @@ CANONICAL_LOGICAL_QUERY_IDS: dict[str, frozenset[str]] = {
 }
 
 TPCHAVOC_CANONICAL_VARIANTS = frozenset(f"{query}_v{variant}" for query in range(1, 23) for variant in range(1, 11))
+DUCKDB_HAVOC_RELEASE_VARIANTS = TPCHAVOC_CANONICAL_VARIANTS - {"5_v1"}
+DUCKDB_HAVOC_RELEASE_ITERATIONS = 3
 TPCHAVOC_DOCUMENTED_SKIPS: dict[str, frozenset[str]] = {
     "sqlite": frozenset(["5_v8"]),
     "starrocks": frozenset(["1_v7", "8_v1"]),
@@ -1913,21 +1915,59 @@ def _fold_tpcds_variant_observations(observed: set[str]) -> set[str]:
     return folded
 
 
-def _is_duckdb_tpchavoc_release_subset(data: dict[str, Any]) -> bool:
-    if _bundle_benchmark_id(data) != "tpchavoc":
+def complete_duckdb_havoc_release(data: dict[str, Any], *, scale: float | None = None) -> bool:
+    if _bundle_platform_key(data) != "duckdb" or _bundle_benchmark_id(data) != "tpchavoc":
         return False
-    platform = data.get("platform")
-    platform_name = platform.get("name") if isinstance(platform, dict) else None
-    if not isinstance(platform_name, str) or platform_name.strip().lower() != "duckdb":
+    if scale is not None and _bundle_scale_factor(data) != scale:
         return False
     run = data.get("run")
-    subset = run.get("query_subset") if isinstance(run, dict) else None
-    return (
-        isinstance(subset, list)
-        and len(subset) == len(TPCHAVOC_CANONICAL_VARIANTS) - 1
-        and all(isinstance(query, str) for query in subset)
-        and set(subset) == TPCHAVOC_CANONICAL_VARIANTS - {"5_v1"}
-    )
+    if not isinstance(run, dict) or run.get("iterations") != DUCKDB_HAVOC_RELEASE_ITERATIONS:
+        return False
+    subset = run.get("query_subset")
+    size = len(DUCKDB_HAVOC_RELEASE_VARIANTS)
+    if not isinstance(subset, list) or len(subset) != size or not all(isinstance(q, str) for q in subset):
+        return False
+    if set(subset) != DUCKDB_HAVOC_RELEASE_VARIANTS:
+        return False
+
+    measured = size * DUCKDB_HAVOC_RELEASE_ITERATIONS
+    rows = data.get("queries")
+    if not isinstance(rows, list) or len(rows) != size + measured:
+        return False
+    phases = data.get("phases")
+    power = phases.get("power_test") if isinstance(phases, dict) else None
+    summary = data.get("summary")
+    counts = summary.get("queries") if isinstance(summary, dict) else None
+    if not isinstance(power, dict) or power.get("status") != "COMPLETED" or power.get("query_count") != len(rows):
+        return False
+    if not isinstance(counts, dict) or counts.get("total") != measured or counts.get("passed") != measured:
+        return False
+    if counts.get("failed") != 0 or counts.get("skipped", 0) != 0:
+        return False
+    return _complete_havoc_power_rounds(rows, size)
+
+
+def _complete_havoc_power_rounds(rows: list[Any], size: int) -> bool:
+    seen: set[str] = set()
+    for index, row in enumerate(rows):
+        iteration, position = divmod(index, size)
+        if position == 0:
+            seen.clear()
+        if not isinstance(row, dict) or row.get("test_type") != "power" or row.get("run", 1) != 1:
+            return False
+        variant = row.get("id")
+        if not isinstance(variant, str) or variant not in DUCKDB_HAVOC_RELEASE_VARIANTS or variant in seen:
+            return False
+        if type(row.get("iter")) is not int or row["iter"] != iteration:
+            return False
+        if row.get("run_type") != ("measurement" if iteration else "warmup"):
+            return False
+        if row.get("is_warmup", iteration == 0) is not (iteration == 0):
+            return False
+        if row.get("status") not in ("SUCCESS", "PASS") or not _tpchavoc_variant_has_usable_timing(row):
+            return False
+        seen.add(variant)
+    return True
 
 
 def _validate_query_coverage(
@@ -1963,8 +2003,13 @@ def _validate_query_coverage(
         platform = data.get("platform")
         platform_name = platform.get("name") if isinstance(platform, dict) else None
         documented_skips = _tpchavoc_documented_skips(platform_name)
-        if release_gate_runtime_envelopes and _is_duckdb_tpchavoc_release_subset(data):
-            documented_skips = frozenset({"5_v1"})
+        if release_gate_runtime_envelopes and _bundle_platform_key(data) == "duckdb":
+            if not complete_duckdb_havoc_release(data):
+                vr.error(
+                    "DuckDB TPC-Havoc release UAT requires 219 variants excluding 5_v1, "
+                    "one warmup and three complete power measurements per variant"
+                )
+            return
         successful = {
             _normalize_coverage_query_id(q.get("id"))
             for q in queries
