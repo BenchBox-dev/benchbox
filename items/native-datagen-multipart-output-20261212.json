@@ -25,6 +25,15 @@
       "session": "dffc10ebf7f64d98a713cd0bd9ab2b64",
       "source": "Owner selected split in the delivery question after the third review refusal on #5022, 2026-12-12.",
       "text": "Replace #5022 with separate reviewed PRs for source verification, reader integration, and stable result identity."
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:12cacdd4e758b45ba74ed6fa",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-14T14:37:34Z",
+      "session": "3fa0b9fcacb84ac58ac7e2da5fc07c67",
+      "source": "Owner decision, 2026-12-13, publication=batch (session resume instructions)",
+      "text": "publication=batch: stage and validate the whole conversion, then publish it with rollback. Keep the previous files until the manifest is saved. Temporary space for the new outputs and a verified source snapshot is accepted. Do not require a fresh output directory."
     }
   ],
   "description": "BenchBox calls benchbox-datagen write_tables without parts, so every table is one file (TPC-H SF10 lineitem 7.7 GB) and the recorded parallel setting is unused. The legacy generators wrote 10 parallel parts. Owner decision 2026-12-12: pass the parallel setting as parts for delimited output.",
@@ -85,6 +94,14 @@
       "generation": "a3d6da55fcfe4097bbc1b18f9f61a101",
       "op": "take",
       "op_id": "7b790598cca2425a95840887a10d5699",
+      "session_id": "3fa0b9fcacb84ac58ac7e2da5fc07c67"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:12cacdd4e758b45ba74ed6fa",
+      "at": "2026-12-14T14:37:34Z",
+      "client": "antigravity-client",
+      "op": "decide",
+      "op_id": "d0a99d25350743cbadec2024781af8e3",
       "session_id": "3fa0b9fcacb84ac58ac7e2da5fc07c67"
     }
   ]
