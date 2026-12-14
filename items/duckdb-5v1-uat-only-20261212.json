@@ -25,6 +25,15 @@
       "session": "8f9dca626e1c4431b921de6d2d62b246",
       "source": "Owner choice dialog 2026-12-12, release review remediation",
       "text": "Owner choice dialog: standard UAT evidence only. Validate the exact 219 variants and three rounds against the original result during the sweep, record selection, reason and outcome in existing logs and cell records, refuse partial submissions. Remove dedicated archive/replay, no independent post-run raw row revalidation."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-14T23:20:45Z",
+      "session": "8f9dca626e1c4431b921de6d2d62b246",
+      "source": "Owner scope choice Dec 13 and exclusive transfer choice Dec 14, 2026",
+      "text": "Keep ordinary 220-variant runs, spill warning and cap, exact 219-variant UAT with three measured rounds, and partial submission refusal. General CLI and publication work stays separate in publish-cli-refusal-exit-codes-20261214 and publish-enforce-query-coverage-20261214. Owner transferred the AGY claim back here."
     }
   ],
   "description": "Correct #4838. Remove global product filter for 5_v1, use existing release UAT mechanism only. Warn ordinary users about known DuckDB 2.0.1 spill before running, without changing SQL. Preserve upstream duckdb#30056 and restore-tpchavoc-5v1-duckdb-20261208. Never run unbounded spill repro.",
@@ -242,6 +251,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "ef6b0ce8cf7d0e160f4535cb02a6556c",
+      "session_id": "8f9dca626e1c4431b921de6d2d62b246"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
+      "at": "2026-12-14T23:20:45Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "35e06500a6d248bda71d37854250afa2",
       "session_id": "8f9dca626e1c4431b921de6d2d62b246"
     }
   ]
