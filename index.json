@@ -53347,6 +53347,13 @@
       "status": "open",
       "title": "Exit non-zero when CLI publish cannot load, resolve, or publish a bundle"
     },
+    "publish-enforce-query-coverage-20261214": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Enforce canonical query coverage and benchmark alias normalization before publication"
+    },
     "publish-first-plan-capture-bundles-20261111": {
       "claim": null,
       "needs": [

@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "Local publication and submit classification enforce canonical query coverage consistently with validate_bundles without breaking valid UAT packaging.",
+    "Benchmark alias normalization handles TPC-Havoc display names consistently across corpus_rule.py and bundle.py.",
+    "Targeted publication, classification, and validator-parity tests pass."
+  ],
+  "context": "Noticed while narrowing fix/uat-duckdb-5v1-scope (duckdb-5v1-uat-only-20261212); filed as a separate follow-up per owner scope boundary.",
+  "description": "benchbox publish run (benchbox/cli/commands/publish.py), BundlePublisher._validate_source_bundle_for_publication (benchbox/core/publishing/bundle_publisher.py), and classify_result_path (benchbox/core/results/submit_classification.py) do not run canonical query coverage validation or refuse partial query_subset bundles, unlike benchbox submit and scripts/validate_submission.py. Also benchbox/core/results/corpus_rule.py normalize_benchmark_id squashes tpch/tpcds/tpcdi but not tpchavoc aliases.",
+  "sessions": [
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:61be3b860a5a775c4210b4f1",
+      "at": "2026-12-14T14:01:06Z",
+      "client": "antigravity-client",
+      "op": "create",
+      "op_id": "3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f",
+      "session_id": "c87f85cbb54645a9b4ab5c947abe0238"
+    }
+  ]
+}
