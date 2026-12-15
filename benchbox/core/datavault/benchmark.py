@@ -144,7 +144,7 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
                 compression_type=self.compression_type,
                 compression_level=self.compression_level,
             )
-        return self._etl_transformer
+        return inherit_datagen_binding(self._etl_transformer, self)
 
     @property
     def query_manager(self) -> Any:

@@ -7,9 +7,11 @@
 from pathlib import Path
 from typing import Optional, Union
 
+from benchbox.core.primitives.native_source import NativeTPCHSource
 from benchbox.core.tpch.generator import TPCHDataGenerator
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
+from benchbox.utils.datagen_backend import resolve_bound_backend
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 
 TablePaths = Path | list[Path]
@@ -30,6 +32,7 @@ class ReadPrimitivesDataGenerator(CompressionMixin, CloudStorageGeneratorMixin):
             output_dir = get_benchmark_runs_datagen_path("tpch", scale_factor)
         self.output_dir = create_path_handler(output_dir)
         self.verbose = verbose
+        self.native_source: NativeTPCHSource | None = None
 
         self.tpch_generator = TPCHDataGenerator(
             scale_factor=scale_factor, output_dir=output_dir, verbose=verbose, **kwargs
@@ -52,6 +55,11 @@ class ReadPrimitivesDataGenerator(CompressionMixin, CloudStorageGeneratorMixin):
         self.tpch_generator.output_dir = output_dir
 
         table_paths = self.tpch_generator.generate()
+        self.native_source = None
+        if resolve_bound_backend(self.tpch_generator).is_native:
+            self.native_source = NativeTPCHSource.read(output_dir)
+            selected_tables = self.native_source.manifest["tables"] if tables is None else tables
+            return {table: self.native_source.inventory(table, raw=False).value for table in selected_tables}
 
         if tables is not None:
             filtered_paths = {k: v for k, v in table_paths.items() if k in tables}

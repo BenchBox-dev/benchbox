@@ -8,7 +8,15 @@ from benchbox.core.datavault.etl.hash_functions import (
     generate_hashdiff_sql,
 )
 from benchbox.core.datavault.schema import LOADING_ORDER, TABLES_BY_NAME
+from benchbox.core.primitives.native_source import (
+    NativeTPCHSource,
+    NativeTPCHSourceError,
+    is_native_tpch_source,
+    raw_source_checksums,
+    raw_source_provenance,
+)
 from benchbox.utils.compression_mixin import CompressionMixin
+from benchbox.utils.datagen_backend import resolve_bound_backend
 from benchbox.utils.datagen_manifest import read_source_manifest, select_source_provenance
 from benchbox.utils.file_format import detect_compression
 
@@ -28,7 +36,10 @@ _SOURCE_PROVENANCE_KEYS = (
 
 
 def datavault_source_provenance(source: dict[str, Any]) -> dict[str, Any]:
-    return select_source_provenance(source, _SOURCE_PROVENANCE_KEYS)
+    provenance = select_source_provenance(source, _SOURCE_PROVENANCE_KEYS)
+    if checksums := raw_source_checksums(source):
+        provenance["raw_checksums"] = checksums
+    return provenance
 
 
 class DataVaultETLTransformer(CompressionMixin):
@@ -180,7 +191,8 @@ class DataVaultETLTransformer(CompressionMixin):
         tables_to_generate = tables or LOADING_ORDER
         table_counts: dict[str, int] = {}
 
-        self._source_provenance = datavault_source_provenance(read_source_manifest(tpch_dir))
+        source_manifest = read_source_manifest(tpch_dir)
+        self._source_provenance = datavault_source_provenance(source_manifest)
 
         logger.info("Transforming TPC-H data to Data Vault format")
         logger.info(f"  Source directory: {tpch_dir}")
@@ -192,7 +204,7 @@ class DataVaultETLTransformer(CompressionMixin):
         conn = duckdb.connect(":memory:")
 
         try:
-            self._load_tpch_tables(conn, tpch_dir, tables=tables_to_generate)
+            self._load_tpch_tables(conn, tpch_dir, tables=tables_to_generate, source_manifest=source_manifest)
 
             output_files = {}
             for table_name in tables_to_generate:
@@ -227,6 +239,7 @@ class DataVaultETLTransformer(CompressionMixin):
                 table_row_counts=table_counts,
                 output_format=output_format,
                 load_timestamp=load_dts,
+                source_paths=raw_source_provenance(source_manifest) if is_native_tpch_source(source_manifest) else None,
             )
 
             logger.info(f"Data Vault transformation complete: {len(output_files)} tables")
@@ -269,20 +282,41 @@ class DataVaultETLTransformer(CompressionMixin):
             f"{base_filename}.gz, {base_filename}.*, {base_filename}.*.zst, {base_filename}.*.gz"
         )
 
-    def _load_tpch_tables(self, conn: Any, tpch_dir: Path, tables: Optional[list[str]] = None) -> None:
+    def _load_tpch_tables(
+        self,
+        conn: Any,
+        tpch_dir: Path,
+        tables: Optional[list[str]] = None,
+        *,
+        source_manifest: dict[str, Any] | None = None,
+    ) -> None:
+        from benchbox.platforms.base.data_loading import escape_sql_string_literal
+
+        if source_manifest is None:
+            source_manifest = read_source_manifest(tpch_dir)
+        native = is_native_tpch_source(source_manifest)
+        if resolve_bound_backend(self).is_native and not native:
+            raise NativeTPCHSourceError(f"Native TPC-H source manifest required at {tpch_dir}")
+        source = NativeTPCHSource(tpch_dir, source_manifest) if native else None
         required_sources = self._get_required_sources(tables)
 
         for table_name, columns in self.TPCH_COLUMNS.items():
             if required_sources and table_name not in required_sources:
                 continue
 
-            file_pattern = self._find_tpch_file_pattern(tpch_dir, table_name)
-            parallel = "false" if detect_compression(file_pattern) else "true"
+            if source is not None:
+                paths = source.inventory(table_name).paths
+                file_expression = "[" + ", ".join(f"'{escape_sql_string_literal(str(path))}'" for path in paths) + "]"
+                parallel = "false" if any(detect_compression(path) for path in paths) else "true"
+            else:
+                file_pattern = self._find_tpch_file_pattern(tpch_dir, table_name)
+                file_expression = f"'{escape_sql_string_literal(file_pattern)}'"
+                parallel = "false" if detect_compression(file_pattern) else "true"
 
             sql = f"""
                 CREATE TABLE {table_name} AS
                 SELECT * FROM read_csv(
-                    '{file_pattern}',
+                    {file_expression},
                     delim='|',
                     header=false,
                     names={columns},
@@ -331,6 +365,7 @@ class DataVaultETLTransformer(CompressionMixin):
         table_row_counts: dict[str, int],
         output_format: str,
         load_timestamp: datetime,
+        source_paths: dict[str, list[str]] | None = None,
     ) -> None:
         from benchbox.utils.datagen_manifest import (
             DataGenerationManifest,
@@ -351,6 +386,7 @@ class DataVaultETLTransformer(CompressionMixin):
                 "record_source": self.record_source,
                 "load_timestamp": load_timestamp.isoformat(),
                 **({"source_provenance": self._source_provenance} if self._source_provenance else {}),
+                **({"source_raw_paths": source_paths} if source_paths is not None else {}),
             },
         )
 

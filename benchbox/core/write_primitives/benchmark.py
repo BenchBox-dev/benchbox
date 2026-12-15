@@ -4,6 +4,7 @@
 
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
+import hashlib
 import importlib
 import re
 import time
@@ -19,6 +20,7 @@ if TYPE_CHECKING:
     )
 
 from benchbox.core.connection import DatabaseConnection
+from benchbox.core.primitives.native_source import NativeTPCHSource
 from benchbox.core.primitives_benchmark_utils import (
     build_tpch_staging_tables_sql,
     failed_platform_error,
@@ -57,6 +59,7 @@ from benchbox.sql_compat.rules.execution_filter.starrocks_write_primitives impor
 )
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.cloud_storage import normalize_output_dir
+from benchbox.utils.datagen_backend import resolve_bound_backend
 from benchbox.utils.dialect_utils import split_sql_statements
 from benchbox.utils.duckdb_extensions import (
     datasketches_skip_reason,
@@ -240,7 +243,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         self.data_generator = WritePrimitivesDataGenerator(scale_factor, self.output_dir, **config)
         bind_default_datagen_backend(self, "write_primitives")
 
-        self.tables: dict[str, Path] = {}
+        self.tables = {}
 
         self._setup_dialect: str = "standard"
         self._manifest_verified_connection: Any = None
@@ -1491,28 +1494,18 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
 
     def _resolve_aggregate_source_path(self, source_table: str, adapter: Any, output_dir: Path, spark: Any) -> Path:
         cache_dir = output_dir / "_aggregate_state_sources" / source_table
-        if cache_dir.exists() and any(cache_dir.iterdir()):
-            return cache_dir
+        if resolve_bound_backend(self.data_generator.tpch_generator).is_native:
+            source = NativeTPCHSource.read(Path(self.data_generator.source_dir))
+            tbl_files = source.inventory(source_table).paths
+            digest = hashlib.sha256(repr(tbl_files).encode()).hexdigest()
+            cache_dir = cache_dir / digest
+            if (cache_dir / "data.parquet").is_file():
+                return cache_dir
+        else:
+            if cache_dir.exists() and any(cache_dir.iterdir()):
+                return cache_dir
+            tbl_files = self._find_legacy_aggregate_sources(source_table, output_dir)
         cache_dir.mkdir(parents=True, exist_ok=True)
-
-        from benchbox.utils.scale_factor import format_scale_factor
-
-        scale = float(getattr(self, "scale_factor", 0.01) or 0.01)
-        scale_label = f"tpch_{format_scale_factor(scale)}"
-        candidate_roots = [
-            output_dir,
-            output_dir / scale_label,
-            output_dir.parent / scale_label,
-            output_dir.parent / "datagen" / scale_label,
-            output_dir / "datagen" / scale_label,
-            Path.cwd() / "benchmark_runs" / "datagen" / scale_label,
-        ]
-        tbl_files = self._find_aggregate_tbl_sources(source_table, candidate_roots)
-        if not tbl_files:
-            raise RuntimeError(
-                f"Could not locate {source_table}.tbl fixture for scale {scale} "
-                f"under any of {[str(r) for r in candidate_roots]}"
-            )
 
         import duckdb
 
@@ -1534,6 +1527,26 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             conn.close()
 
         return cache_dir
+
+    def _find_legacy_aggregate_sources(self, source_table: str, output_dir: Path) -> list[Path]:
+        from benchbox.utils.scale_factor import format_scale_factor
+
+        scale = float(getattr(self, "scale_factor", 0.01) or 0.01)
+        scale_label = f"tpch_{format_scale_factor(scale)}"
+        candidate_roots = [
+            output_dir,
+            output_dir / scale_label,
+            output_dir.parent / scale_label,
+            output_dir.parent / "datagen" / scale_label,
+            output_dir / "datagen" / scale_label,
+            Path.cwd() / "benchmark_runs" / "datagen" / scale_label,
+        ]
+        if files := self._find_aggregate_tbl_sources(source_table, candidate_roots):
+            return files
+        raise RuntimeError(
+            f"Could not locate {source_table}.tbl fixture for scale {scale} "
+            f"under any of {[str(r) for r in candidate_roots]}"
+        )
 
     @staticmethod
     def _find_aggregate_tbl_sources(source_table: str, candidate_roots: list[Path]) -> list[Path]:

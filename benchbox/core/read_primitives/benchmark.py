@@ -18,11 +18,13 @@ if TYPE_CHECKING:
 
 from benchbox.core.connection import DatabaseConnection
 from benchbox.core.contracts import run_categorized_query_benchmark
+from benchbox.core.primitives.native_source import NativeTPCHSource, NativeTPCHSourceError
 from benchbox.core.read_primitives.generator import ReadPrimitivesDataGenerator
 from benchbox.core.read_primitives.queries import ReadPrimitivesQueryManager
 from benchbox.core.read_primitives.schema import TABLES, get_all_create_table_sql
 from benchbox.core.utils.tuning import extract_constraint_flags
-from benchbox.utils.file_format import get_delimiter_for_file, is_tpc_format
+from benchbox.utils.datagen_backend import resolve_bound_backend
+from benchbox.utils.file_format import detect_compression, detect_data_format, get_delimiter_for_file, is_tpc_format
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 
 
@@ -370,19 +372,14 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
                 logger.warning(f"Skipping {table_name} - no data file found")
                 continue
 
-            data_file = Path(self.tables[table_name])
-            tbl_file = data_file.with_suffix(".tbl")
-            if data_file.is_dir():
-                tbl_file = Path(self.output_dir) / f"{table_name}.tbl"
-            if tbl_file.exists():
-                data_file = tbl_file
-            elif not data_file.exists():
-                logger.warning(f"Skipping {table_name} - data file does not exist: {data_file}")
+            data_files = self._table_load_paths(table_name)
+            if not data_files:
+                logger.warning(f"Skipping {table_name} - data file does not exist: {self.tables[table_name]}")
                 continue
 
             try:
                 logger.info(f"Loading data for {table_name.upper()}...")
-                rows_loaded = self._load_table_data(connection, table_name, data_file)
+                rows_loaded = sum(self._load_table_data(connection, table_name, path) for path in data_files)
 
                 total_rows += rows_loaded
                 loaded_tables += 1
@@ -399,6 +396,30 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
             logger.error(f"Failed to commit data loading transaction: {e}")
             raise
 
+    def _load_single_table(self, connection: Any, table_name: str, table_def: dict, batch_size: int | None) -> None:
+        if not resolve_bound_backend(self.data_generator.tpch_generator).is_native:
+            super()._load_single_table(connection, table_name, table_def, batch_size)
+            return
+        for path in self._table_load_paths(table_name):
+            self._load_table_data(connection, table_name, path)
+
+    def _table_load_paths(self, table_name: str) -> list[Path]:
+        selected = self.tables[table_name]
+        paths = [Path(path) for path in (selected if isinstance(selected, list) else [selected])]
+        if resolve_bound_backend(self.data_generator.tpch_generator).is_native:
+            if all(detect_data_format(path) == "tbl" for path in paths):
+                return paths
+            source = self.data_generator.native_source or NativeTPCHSource.read(Path(self.output_dir))
+            if source.inventory(table_name, raw=False).paths != paths:
+                raise NativeTPCHSourceError(f"Selected TPC-H files for {table_name!r} do not match the source manifest")
+            return source.inventory(table_name).paths
+
+        data_file = paths[0]
+        tbl_file = Path(self.output_dir) / f"{table_name}.tbl" if data_file.is_dir() else data_file.with_suffix(".tbl")
+        if tbl_file.exists():
+            return [tbl_file]
+        return paths if data_file.exists() else []
+
     def _load_table_data(self, connection: DatabaseConnection, table_name: str, data_file: Path) -> int:
         import csv
 
@@ -412,7 +433,13 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
 
         delimiter = get_delimiter_for_file(data_file)
 
-        with open(data_file, newline="", encoding="utf-8") as f:
+        compression = detect_compression(data_file)
+        if compression:
+            compressor = self.data_generator.compression_manager.get_compressor(compression)
+            stream = compressor.open_for_read(data_file, "rt")
+        else:
+            stream = open(data_file, newline="", encoding="utf-8")
+        with stream as f:
             reader = csv.reader(f, delimiter=delimiter)
 
             for row in reader:

@@ -4,6 +4,9 @@
 
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
+import gzip
+from pathlib import Path
+
 import pytest
 
 from benchbox.core.read_primitives.benchmark import ReadPrimitivesBenchmark
@@ -208,6 +211,47 @@ class TestReadPrimitivesBenchmark:
         assert "region" in file_paths
         assert "nation" in file_paths
         assert benchmark.tables == file_paths
+
+    def test_native_sql_load_keeps_raw_peers_from_selected_generation(self, tmp_path, monkeypatch):
+        import duckdb
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+
+        from benchbox.utils.datagen_manifest import DataGenerationManifest
+        from benchbox.utils.native_datagen import bind_datagen_backend
+
+        benchmark = ReadPrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path)
+        bind_datagen_backend(benchmark, "native", "0.3.0")
+
+        def publish(key: int) -> Path:
+            generation = tmp_path / f".benchbox-generation-{key}"
+            generation.mkdir()
+            parquet = generation / "region.parquet"
+            pq.write_table(pa.table({"r_regionkey": [key]}), parquet)
+            manifest = DataGenerationManifest(
+                output_dir=tmp_path,
+                benchmark="tpch",
+                scale_factor=0.01,
+                formats=["parquet", "tbl"],
+                generator_backend="benchbox-datagen",
+                stamp=False,
+            )
+            manifest.add_entry("region", parquet, row_count=1, format="parquet")
+            for shard in (0, 1):
+                raw = generation / f"region.tbl.{shard + 1}.gz"
+                raw.write_bytes(gzip.compress(f"{key + shard}|REGION|comment|\n".encode()))
+                manifest.add_entry("region", raw, row_count=1)
+            manifest.write()
+            return parquet
+
+        selected = publish(10)
+        monkeypatch.setattr(benchmark.data_generator.tpch_generator, "generate", lambda: {"region": selected})
+        benchmark.generate_data(["region"])
+        publish(20)
+        (tmp_path / "region.tbl").write_text("9|STALE|not selected|\n")
+        with duckdb.connect() as conn:
+            benchmark.load_data_to_database(conn, ["region"])
+            assert conn.execute("SELECT r_regionkey FROM region ORDER BY 1").fetchall() == [(10,), (11,)]
 
     def test_invalid_operations(self):
 

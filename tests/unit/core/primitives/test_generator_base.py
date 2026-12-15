@@ -14,6 +14,9 @@ from unittest.mock import patch
 import pytest
 
 from benchbox.core.primitives.generator_base import PrimitivesDataGeneratorBase
+from benchbox.core.primitives.native_source import NativeTPCHSourceError
+from benchbox.utils.datagen_backend import BoundDatagenBackend
+from benchbox.utils.datagen_manifest import DataGenerationManifest
 
 pytestmark = [
     pytest.mark.unit,
@@ -46,6 +49,52 @@ def _write_orders_tbl(output_dir: Path, rows: list[tuple] | None = None) -> Path
     return path
 
 
+def test_native_staging_and_bulk_pin_raw_shards(tmp_path: Path):
+    gen = _make_gen(tmp_path)
+    gen.tpch_generator.datagen_binding = BoundDatagenBackend("native", "0.3.0")
+    root = gen.source_dir
+    old = root / ".benchbox-generation-old"
+    old.mkdir(parents=True)
+    current = root / ".benchbox-generation-current"
+    current.mkdir()
+    _write_orders_tbl(root)
+    _write_orders_tbl(old)
+    source = DataGenerationManifest(
+        output_dir=root,
+        benchmark="tpch",
+        scale_factor=gen.scale_factor,
+        generator_backend="benchbox-datagen",
+        stamp=False,
+    )
+    for key in (20, 10):
+        path = current / f"orders.tbl.{key}"
+        path.write_text(f"{key}|370|O|10.00|1996-01-02|5-LOW|Clerk#000000951|0|current|\n")
+        source.add_entry("orders", path, row_count=1)
+    lineitem = current / "lineitem.tbl"
+    lineitem.write_text("20|current|\n")
+    source.add_entry("lineitem", lineitem, row_count=1)
+    source.write()
+
+    staged = gen._generate_staging_table_files()
+    assert staged["orders_stage"].read_text(encoding="utf-8").splitlines() == [
+        "20|370|O|10.00|1996-01-02|5-LOW|Clerk#000000951|0|current",
+        "10|370|O|10.00|1996-01-02|5-LOW|Clerk#000000951|0|current",
+    ]
+    assert staged["lineitem_stage"].read_text(encoding="utf-8") == "20|current\n"
+
+    bulk = gen.generate_bulk_load_files()
+    with bulk["csv_small_uncompressed"].open(newline="") as stream:
+        assert [row[0] for row in csv.reader(stream)] == ["o_orderkey", "20", "10"]
+    assert gen.check_bulk_load_files_exist()
+
+    source.add_entry("orders", old / "orders.tbl", row_count=3)
+    source.write()
+    assert not gen.check_bulk_load_files_exist()
+    (current / "orders.tbl.10").unlink()
+    with pytest.raises(NativeTPCHSourceError, match="orders"):
+        gen.generate_bulk_load_files()
+
+
 class TestGetTpchRowCount:
     def test_region_fixed(self, tmp_path: Path):
         gen = _make_gen(tmp_path)
@@ -74,33 +123,33 @@ class TestWriteStagingFile:
     def test_strips_trailing_delimiter(self, tmp_path: Path):
         gen = _make_gen(tmp_path)
         (tmp_path / "orders.tbl").write_bytes(b"1|hello|world|\n2|foo|bar|\n")
-        path = gen._write_staging_file("orders_stage.tbl", "orders.tbl*")
+        path = gen._write_staging_file("orders_stage.tbl", sorted(tmp_path.glob("orders.tbl*")))
         assert path.read_bytes() == b"1|hello|world\n2|foo|bar\n"
 
     def test_keeps_all_columns_without_trailing_delimiter(self, tmp_path: Path):
         gen = _make_gen(tmp_path)
         (tmp_path / "orders.tbl").write_bytes(b"1|hello\n2|world\n")
-        path = gen._write_staging_file("orders_stage.tbl", "orders.tbl*")
+        path = gen._write_staging_file("orders_stage.tbl", sorted(tmp_path.glob("orders.tbl*")))
         assert path.read_bytes() == b"1|hello\n2|world\n"
 
     def test_preserves_empty_fields_and_text(self, tmp_path: Path):
         gen = _make_gen(tmp_path)
         (tmp_path / "orders.tbl").write_bytes(b"1||007|0.10|\n")
-        path = gen._write_staging_file("orders_stage.tbl", "orders.tbl*")
+        path = gen._write_staging_file("orders_stage.tbl", sorted(tmp_path.glob("orders.tbl*")))
         assert path.read_bytes() == b"1||007|0.10\n"
 
     def test_limit_spans_shards(self, tmp_path: Path):
         gen = _make_gen(tmp_path)
         (tmp_path / "orders.tbl.1").write_bytes(b"1|a|\n2|b|\n")
         (tmp_path / "orders.tbl.2").write_bytes(b"3|c|\n4|d|\n")
-        path = gen._write_staging_file("orders_stage.tbl", "orders.tbl*", limit=3)
+        path = gen._write_staging_file("orders_stage.tbl", sorted(tmp_path.glob("orders.tbl*")), limit=3)
         assert path.read_bytes() == b"1|a\n2|b\n3|c\n"
 
     def test_reads_gzip_source(self, tmp_path: Path):
         gen = _make_gen(tmp_path)
         with gzip.open(tmp_path / "orders.tbl.gz", "wb") as f:
             f.write(b"1|a|\n2|b|\n")
-        path = gen._write_staging_file("orders_stage.tbl", "orders.tbl*")
+        path = gen._write_staging_file("orders_stage.tbl", sorted(tmp_path.glob("orders.tbl*")))
         assert path.read_bytes() == b"1|a\n2|b\n"
 
     def test_reads_zstd_source(self, tmp_path: Path):
@@ -108,13 +157,13 @@ class TestWriteStagingFile:
 
         gen = _make_gen(tmp_path)
         (tmp_path / "orders.tbl.zst").write_bytes(zstandard.ZstdCompressor().compress(b"1|a|\n2|b|\n"))
-        path = gen._write_staging_file("orders_stage.tbl", "orders.tbl*")
+        path = gen._write_staging_file("orders_stage.tbl", sorted(tmp_path.glob("orders.tbl*")))
         assert path.read_bytes() == b"1|a\n2|b\n"
 
     def test_empty_source(self, tmp_path: Path):
         gen = _make_gen(tmp_path)
         (tmp_path / "orders.tbl").write_bytes(b"")
-        path = gen._write_staging_file("orders_stage.tbl", "orders.tbl*")
+        path = gen._write_staging_file("orders_stage.tbl", sorted(tmp_path.glob("orders.tbl*")))
         assert path.read_bytes() == b""
 
     def test_zstd_source_stopped_at_the_limit_is_only_read_from_the_calling_thread_while_open(self, tmp_path: Path):
@@ -159,7 +208,7 @@ class TestWriteStagingFile:
                     state["closed"] = True
 
         with patch.object(gen, "_open_tbl_binary", audited_open):
-            path = gen._write_staging_file("lineitem_stage.tbl", "lineitem.tbl*", limit=1_000)
+            path = gen._write_staging_file("lineitem_stage.tbl", sorted(tmp_path.glob("lineitem.tbl*")), limit=1_000)
         time.sleep(0.2)
 
         lines = path.read_bytes().splitlines()
@@ -173,14 +222,14 @@ class TestWriteStagingFile:
     def test_normalises_crlf_line_endings(self, tmp_path: Path):
         gen = _make_gen(tmp_path)
         (tmp_path / "orders.tbl").write_bytes(b"1|a|\r\n2|b|\r\n")
-        path = gen._write_staging_file("orders_stage.tbl", "orders.tbl*")
+        path = gen._write_staging_file("orders_stage.tbl", sorted(tmp_path.glob("orders.tbl*")))
         assert path.read_bytes() == b"1|a\n2|b\n"
 
     def test_skips_a_shard_with_an_empty_first_line(self, tmp_path: Path):
         gen = _make_gen(tmp_path)
         (tmp_path / "orders.tbl.1").write_bytes(b"\n1|a|\n")
         (tmp_path / "orders.tbl.2").write_bytes(b"3|c|\n")
-        path = gen._write_staging_file("orders_stage.tbl", "orders.tbl*")
+        path = gen._write_staging_file("orders_stage.tbl", sorted(tmp_path.glob("orders.tbl*")))
         assert path.read_bytes() == b"3|c\n"
 
 
@@ -211,7 +260,7 @@ class TestReadTblFiles:
     def test_reads_single_file(self, tmp_path: Path):
         gen = _make_gen(tmp_path)
         _write_orders_tbl(tmp_path)
-        rows = gen._read_tbl_files("orders.tbl*")
+        rows = gen._read_tbl_files(sorted(tmp_path.glob("orders.tbl*")))
         assert len(rows) == 3
 
     def test_reads_multiple_shards(self, tmp_path: Path):
@@ -219,7 +268,7 @@ class TestReadTblFiles:
         for i in range(1, 4):
             shard = tmp_path / f"orders.tbl.{i}"
             shard.write_text(f"{i}|data|F|100.0|1996-01-01|1-URGENT|Clerk|0|comment\n")
-        rows = gen._read_tbl_files("orders.tbl*")
+        rows = gen._read_tbl_files(sorted(tmp_path.glob("orders.tbl*")))
         assert len(rows) == 3
 
     def test_reads_gzip_compressed(self, tmp_path: Path):
@@ -227,7 +276,7 @@ class TestReadTblFiles:
         path = tmp_path / "orders.tbl.gz"
         with gzip.open(path, "wt") as f:
             f.write("1|data|F|100.0|1996-01-01|1-URGENT|Clerk|0|comment\n")
-        rows = gen._read_tbl_files("orders.tbl*")
+        rows = gen._read_tbl_files(sorted(tmp_path.glob("orders.tbl*")))
         assert len(rows) == 1
 
 

@@ -24,6 +24,7 @@ def generator(tmp_path: Path) -> TransactionPrimitivesDataGenerator:
     gen.parallel = 1
     gen.force_regenerate = False
     gen.log_verbose = lambda *_args, **_kwargs: None
+    gen.tpch_generator = SimpleNamespace()
     return gen
 
 
@@ -157,7 +158,7 @@ def test_write_staging_file_without_compression(generator: TransactionPrimitives
     generator.tpch_generator = SimpleNamespace(should_use_compression=lambda: False)
     (generator.output_dir / "orders.tbl").write_text("1|2|\n3|4|\n", encoding="utf-8")
 
-    output = generator._write_staging_file("orders_stage.tbl", "orders.tbl*")
+    output = generator._write_staging_file("orders_stage.tbl", [generator.source_dir / "orders.tbl"])
 
     assert Path(output).exists()
     assert Path(output).read_text(encoding="utf-8").splitlines() == ["1|2", "3|4"]
@@ -174,7 +175,7 @@ def test_write_staging_file_with_compression(generator: TransactionPrimitivesDat
 
     generator.tpch_generator = SimpleNamespace(should_use_compression=lambda: True, get_compressor=lambda: Compressor())
 
-    output = generator._write_staging_file("orders_stage.tbl", "orders.tbl*")
+    output = generator._write_staging_file("orders_stage.tbl", [generator.source_dir / "orders.tbl"])
 
     assert output == compressed_path
     assert compressed_path.exists()
@@ -293,9 +294,9 @@ def test_generate_combines_tables_and_writes_manifest(
     wrote_manifest: dict[str, dict[str, Path]] = {}
 
     generator.tpch_generator = SimpleNamespace(generate=lambda: base_tables)
-    monkeypatch.setattr(generator, "_generate_staging_table_files", lambda: stage_tables)
-    monkeypatch.setattr(generator, "check_bulk_load_files_exist", lambda: True)
-    monkeypatch.setattr(generator, "_write_manifest", lambda tables: wrote_manifest.update({"tables": tables}))
+    monkeypatch.setattr(generator, "_generate_staging_table_files", lambda source: stage_tables)
+    monkeypatch.setattr(generator, "_check_bulk_load_files_exist", lambda source: True)
+    monkeypatch.setattr(generator, "_write_manifest", lambda tables, *_: wrote_manifest.update({"tables": tables}))
 
     result = generator.generate()
 

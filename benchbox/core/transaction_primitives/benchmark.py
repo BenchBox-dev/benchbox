@@ -134,7 +134,7 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
         self.data_generator = TransactionPrimitivesDataGenerator(scale_factor, self.output_dir, **config)
         bind_default_datagen_backend(self, "transaction_primitives")
 
-        self.tables: dict[str, Path] = {}
+        self.tables = {}
 
     def _acquire_setup_lock(
         self, connection: DatabaseConnection, timeout_seconds: int = 300, dialect: str = "standard"

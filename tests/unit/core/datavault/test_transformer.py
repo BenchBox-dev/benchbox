@@ -1,3 +1,4 @@
+import gzip
 from datetime import datetime
 from unittest.mock import MagicMock
 
@@ -138,8 +139,6 @@ class TestDataVaultTransformerCompression:
     @pytest.mark.parametrize("suffix", ["", ".gz", ".zst"])
     @pytest.mark.parametrize("sharded", [False, True])
     def test_source_read_parallelism_and_identity(self, tmp_path, suffix, sharded):
-        import gzip
-
         import duckdb
         import zstandard
 
@@ -172,6 +171,45 @@ class TestDataVaultTransformerCompression:
                 ("c4ca4238a0b923820dcc509a6f75849b",),
             ]
             assert conn.execute("SELECT current_setting('threads')").fetchone() == threads
+
+    def test_native_etl_reads_only_the_manifest_raw_peers(self, tmp_path):
+        import duckdb
+
+        from benchbox.utils.datagen_manifest import DataGenerationManifest, read_source_manifest
+
+        source = DataGenerationManifest(
+            output_dir=tmp_path,
+            benchmark="tpch",
+            scale_factor=0.01,
+            formats=["parquet", "tbl"],
+            generator_backend="benchbox-datagen",
+            stamp=False,
+        )
+        generation = tmp_path / ".benchbox-generation-current"
+        generation.mkdir()
+        (tmp_path / "region.tbl").write_text("9|STALE|old|\n")
+        (generation / "region.tbl.3.gz").write_bytes(gzip.compress(b"8|UNLISTED|same directory|\n"))
+        for shard in (1, 2):
+            raw = generation / f"region.tbl.{shard}.gz"
+            raw.write_bytes(gzip.compress(f"{shard}|REGION{shard}|current|\n".encode()))
+            source.add_entry("region", raw, row_count=1)
+        organized = generation / "region.parquet"
+        organized.write_bytes(b"not used by ETL")
+        source.add_entry("region", organized, row_count=2, format="parquet")
+        source.write()
+
+        transformer = DataVaultETLTransformer()
+        output_dir = tmp_path / "vault"
+        outputs = transformer.transform(tmp_path, output_dir, tables=["hub_region"])
+        with duckdb.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM read_csv(?, delim='|', header=false)", [str(outputs["hub_region"])]
+            ).fetchall()
+        assert sorted(row[1] for row in rows) == [1, 2]
+        assert read_source_manifest(output_dir)["source_raw_paths"]["region"] == [
+            ".benchbox-generation-current/region.tbl.1.gz",
+            ".benchbox-generation-current/region.tbl.2.gz",
+        ]
 
     def test_invalid_compressed_source_is_rejected(self, tmp_path):
         import duckdb

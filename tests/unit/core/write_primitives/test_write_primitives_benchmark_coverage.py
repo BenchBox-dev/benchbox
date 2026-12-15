@@ -13,6 +13,7 @@ from benchbox.core.write_primitives.benchmark import (
     _resolve_validation_sql,
 )
 from benchbox.utils.duckdb_extensions import THIRD_PARTY_ENABLE_HINT
+from benchbox.utils.native_datagen import bind_datagen_backend
 
 pytestmark = [
     pytest.mark.unit,
@@ -309,6 +310,36 @@ class TestGetEffectiveWriteSql:
 
 
 class TestAggregateStateSourceConversion:
+    def test_native_aggregate_cache_uses_current_raw_inventory(self, wp, tmp_path):
+        import pyarrow.parquet as pq
+
+        from benchbox.utils.datagen_manifest import DataGenerationManifest
+
+        bind_datagen_backend(wp, "native", "0.3.0")
+        root = wp.data_generator.source_dir
+
+        def write_generation(key):
+            folder = root / f".benchbox-generation-{key}"
+            folder.mkdir(parents=True)
+            raw = folder / "lineitem.tbl"
+            raw.write_text(f"{key}|1|1|1|1|2|0.03|0.04|N|O|1996-01-01|1996-01-01|1996-01-01|NONE|AIR|note|\n")
+            manifest = DataGenerationManifest(
+                output_dir=root,
+                benchmark="tpch",
+                scale_factor=wp.scale_factor,
+                generator_backend="benchbox-datagen",
+                stamp=False,
+            )
+            manifest.add_entry("lineitem", raw, row_count=1)
+            manifest.write()
+            return wp._resolve_aggregate_source_path("lineitem", None, tmp_path, None)
+
+        (tmp_path / "lineitem.tbl").write_text("stale flat file\n")
+        first = write_generation(10)
+        second = write_generation(20)
+        assert pq.read_table(first).column("l_orderkey").to_pylist() == [10]
+        assert pq.read_table(second).column("l_orderkey").to_pylist() == [20]
+
     def test_find_aggregate_tbl_sources_requires_actual_matches(self, tmp_path):
         stale_root = tmp_path / "stale_root"
         stale_root.mkdir()
@@ -324,6 +355,7 @@ class TestAggregateStateSourceConversion:
         assert files == [shard_1, shard_2]
 
     def test_resolve_aggregate_source_path_uses_actual_gzip_match_and_duckdb_infers_compression(self, wp, tmp_path):
+        bind_datagen_backend(wp, "legacy", None)
         wp.scale_factor = 0.01
         output_dir = tmp_path / "run"
         output_dir.mkdir()
@@ -345,6 +377,7 @@ class TestAggregateStateSourceConversion:
 
 class TestAggregateSourceInDataDir:
     def test_resolve_aggregate_source_path_reads_tbl_from_benchmark_data_dir(self, wp, tmp_path):
+        bind_datagen_backend(wp, "legacy", None)
         wp.scale_factor = 0.01
         (tmp_path / "lineitem.tbl").write_text("1|", encoding="utf-8")
         conn = MagicMock()
