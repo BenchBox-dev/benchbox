@@ -12,7 +12,7 @@
     "Examples use only core results and never repopulate intentionally empty selections or hide fatal failures; no duplicate classes or query fallback. Update affected tests and docs.",
     "Run the original DuckDB vector_search SQL preview at 0.1, zstd:3, force all in a fresh directory. Verify saved Q1–Q6, schema, no execution warning, and options/phase behavior. Exercise negative cases, registry and caller tests, lint, typing, comment policy and review."
   ],
-  "context": "Gates: record both owner choices before claiming. Strict failures supersede prior best-effort offline platform previews. Never connect to live services, generate data or execute workload SQL. Honor explicit phases, lazy imports, dependency and support gates, and sanitized diagnostics. Keep optional tuning and estimates best effort. Use a linked worktree and lock-taking verification; no bypass, tag change, backport or package publish. Land one reviewed PR to develop before closing.\n\nImplemented on fix/dry-run-registry-parity. Focused pytest across CLI, registry, platform, examples and MCP passed (1,085). Real DuckDB vector_search SQL preview at 0.1, zstd:3, force all saved Q1–Q6, both tables, requested power phase, zero warnings. Self-review: no unresolved critical or required defects. Ruff, comment policy, changelog and source type checks passed (existing run.py warnings). Publication gates pending.\n\nIndependent review added two preview acceptance checks: PostgreSQL schema must use the requested vector width and dialect with the same tuning as execution, and unmodeled resource estimates must not be presented as sizing evidence.\n\nBranch fix/dry-run-registry-parity at 7a4831b979 in BenchBox.wt-fix-dry-run-registry-parity: 1,086 focused tests pass including target PostgreSQL VECTOR(64) and DuckDB preview. Checked lint/types/comment policy/changelog and original command. First preflight stopped on memory admission; retry in progress. Reclaim for pr-open, pr-arm and merge once admitted; include before 0.5.2 final.",
+  "context": "Gates: record both owner choices before claiming. Strict failures supersede prior best-effort offline platform previews. Never connect to live services, generate data or execute workload SQL. Honor explicit phases, lazy imports, dependency and support gates, and sanitized diagnostics. Keep optional tuning and estimates best effort. Use a linked worktree and lock-taking verification; no bypass, tag change, backport or package publish. Land one reviewed PR to develop before closing.\n\nImplemented on fix/dry-run-registry-parity. Focused pytest across CLI, registry, platform, examples and MCP passed (1,085). Real DuckDB vector_search SQL preview at 0.1, zstd:3, force all saved Q1–Q6, both tables, requested power phase, zero warnings. Self-review: no unresolved critical or required defects. Ruff, comment policy, changelog and source type checks passed (existing run.py warnings). Publication gates pending.\n\nIndependent review added two preview acceptance checks: PostgreSQL schema must use the requested vector width and dialect with the same tuning as execution, and unmodeled resource estimates must not be presented as sizing evidence.\n\nBranch fix/dry-run-registry-parity at 7a4831b979 in BenchBox.wt-fix-dry-run-registry-parity: 1,086 focused tests pass including target PostgreSQL VECTOR(64) and DuckDB preview. Checked lint/types/comment policy/changelog and original command. First preflight stopped on memory admission; retry in progress. Reclaim for pr-open, pr-arm and merge once admitted; include before 0.5.2 final.\n\nLatest preflight on 7a4831b979 received the lock, then failed admission (Error 76) with 45.87 GiB free on both boot and output volumes, below 50 GiB. No bypass or user cleanup authorized. Cloud runner auth unavailable. After owner frees disk, run make heavy-status and make pr-preflight in BenchBox.wt-fix-dry-run-registry-parity, then pr-open/arm/status and close on merge. Include before 0.5.2 final, no backport.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a9912ec56ec51155c5663a5b",
@@ -106,6 +106,14 @@
       "generation": "c436b524e54d45b29a92229598112522",
       "op": "release",
       "op_id": "3a59dbadcbcf476dbdb4b4c39d74c7f1",
+      "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a9912ec56ec51155c5663a5b",
+      "at": "2026-12-15T00:19:19Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ae66f8d2d3514f69a729c861c796fc90",
       "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
     }
   ]
