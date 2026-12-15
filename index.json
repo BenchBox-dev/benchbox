@@ -48555,9 +48555,9 @@
     },
     "native-organized-equivalent-comparator": {
       "claim": {
-        "expires_at": "2026-12-15T23:46:28Z",
-        "generation": "895c8f52702b44148bda4fd8dc6701d1",
-        "renewals": 0,
+        "expires_at": "2026-12-16T22:36:16Z",
+        "generation": "c6ecaac98a09421089188c5d5fe8a6d7",
+        "renewals": 1,
         "worker": "native-query-inventory-5023"
       },
       "needs": [],
