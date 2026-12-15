@@ -2,6 +2,9 @@
   "acceptance": [
     "OBT reference files exist for SF 0.01, 0.1 and 1 with generator and query-identity stamps; make row-count-references-regen regenerates them; the agreement check passes (test).",
     "The 11 native OBT bundles from #4913 re-validate with status passed; a deliberately wrong count fails (test).",
+    "A read failure (OSError) on a previously imported path never withdraws or deletes earlier observations (test).",
+    "The OBT DataFrame surface stays in tests/unit/test_cross_surface_applicability.py and that CI job passes.",
+    "Withdrawal and ranking changes not needed for references are absent from #5057 and listed in obt-evidence-ranking-followup.",
     "Merged PR on develop with required CI green and hosted review SHIP."
   ],
   "context": "Baseline: develop 2fc1c0282a has 30 OBT bundles; 11 native 0.4.0 cells from #4913 pass --require-manifest; #4930 restores shared cohorts. Older 356-row SF1 workloads differ. #3550 ClickHouse e8646728 Q41/Q44 FAILED (zero is not a count).\nReferences: run 49018650269 (2781a730cb) produced OBT references at SF 0.01, 0.1, 1 with released 0.4.2 and catalog-derived bounds; DuckDB and DataFusion agree (engine agreement, not an external TPC answer set). Original 0.4.0 SQL replay: job 150771598804 executed 93 statements at each scale and matched 4,092 archived outcomes from the 11 bundles. Earlier claim from run 49005990019 was a comparison, not an execution; superseded.\nPR #5057 (feat/native-obt-row-evidence): heads c8062bd83a..e9cac579f fixed pre-PR and hosted findings (draw binding, throughput receipts, duplicate shards, coverage map D1/D2 with SQL-only coverage and unguarded DataFrame surface). Hosted SHIP 6360051311 on e9cac579f.\n2026-12-15 plan: before merge, fix (a) a read failure (OSError) on a previously imported path must not withdraw or delete earlier observations, (b) keep the OBT DataFrame surface in the cross-surface applicability sweep (tests/unit/test_cross_surface_applicability.py, CI job 152878588824). Move withdrawal and ranking changes not needed for references to obt-evidence-ranking-followup. Then merge; reconcile the 11 published cells under tpcds-obt-published-hash-rebaseline.\nGuardrails: no historical bundle edits; no admission of no_reference results; stop on any engine disagreement.",
@@ -249,6 +252,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "37e585f05f014c3aa0ecdf22336f9b26",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-15T22:34:27Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3aec3935587c4a55b8c1ab84ef9472bc",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
