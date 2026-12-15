@@ -904,6 +904,33 @@ def test_analyzer_output_has_medians_ranges_speedups_movers_and_comparison_count
     assert by_key[("2.0.0", "C", "oldest")]["candidate_mover"] is False
 
 
+def test_comparisons_include_the_adjacent_previous_version() -> None:
+    def cell(version: str, median: float) -> dict[str, Any]:
+        timing = {"median": median, "min": median - 1, "max": median + 1}
+        return {
+            "benchmark": "tpch",
+            "version": version,
+            "setup": "A",
+            "qualified": True,
+            "headline": {"common_ms": timing},
+        }
+
+    cells = [cell("1.44.2", 200.0), cell("2.1.0", 100.0), cell("2.2.0", 80.0)]
+
+    comparisons = analyze_version_matrix.compare_cells(POLARS_22, cells)
+
+    frames = {(item["version"], item["baseline_frame"]): item for item in comparisons}
+    assert set(frames) == {
+        ("2.1.0", "oldest"),
+        ("2.1.0", "reference"),
+        ("2.2.0", "oldest"),
+        ("2.2.0", "reference"),
+        ("2.2.0", "previous"),
+    }
+    assert frames[("2.2.0", "previous")]["baseline_version"] == "2.1.0"
+    assert frames[("2.2.0", "previous")]["speedup"] == pytest.approx(100.0 / 80.0)
+
+
 def test_analyzer_refuses_a_qualification_file_that_differs_from_the_spec(tmp_path: Path) -> None:
     qualification_path = _qualification(tmp_path)
     spec = _small_spec("0" * 64)
