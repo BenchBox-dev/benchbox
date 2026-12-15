@@ -324,6 +324,7 @@ class TestPlatformComparisonValidation:
         assert any("missing" in w.lower() for w in validation.warnings)
         assert "Q1" in validation.common_queries
         assert "Q2" in validation.common_queries
+        assert set(comparison.compare().query_comparisons) == {"Q1", "Q2"}
 
 
 class TestPlatformComparisonResults:

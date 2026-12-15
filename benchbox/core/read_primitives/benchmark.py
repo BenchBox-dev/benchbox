@@ -42,7 +42,6 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
         super().__init__(scale_factor, quiet=quiet, **config)
 
         self._name = "Read Primitives Benchmark"
-        self._version = "1.0"
         self._description = (
             "Read Primitives benchmark - Testing fundamental database read operations using TPC-H schema"
         )
@@ -53,6 +52,7 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
         self.output_dir = output_dir
 
         self.query_manager: ReadPrimitivesQueryManager = ReadPrimitivesQueryManager()
+        self._version = f"{self.query_manager.catalog_version}.0"
         self.data_generator = ReadPrimitivesDataGenerator(scale_factor, self.output_dir, **config)
         bind_default_datagen_backend(self, "read_primitives")
 
