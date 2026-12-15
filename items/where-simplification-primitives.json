@@ -4,7 +4,11 @@
     "Run lazy Polars and eager pandas equivalents against SQL for default probes. Match exact values and fixture row identities including NULLs, endpoints, negative controls and nonempty matches. Verify translated challenge survives or is explicitly identified as rewritten/unsupported. No per-platform SQL.",
     "Require reproducible bounded live local checks of all pairs on DuckDB, SQLite, isolated PostgreSQL, chDB, DataFusion, Polars and pandas before closure. No external spend/shared data, record versions and outcomes. No bypassing heavy admission. Catalog, default selection, historical common-ID comparisons and caller tests green; changelog and merged PR required."
   ],
-  "context": "BenchBox core only. Entry gate: predecessors merged and done. Wrong results block; missing optimizer rules are observations. Preserve existing workloads except the approved default expansion.\n\nReview gate: run core and extended defaults separately from opt-in timing comparisons; baseline scans use untuned lineitem with individual bounds in range. Verify missing NULL and inclusive/exclusive boundary controls, matching row IDs not just equal counts. No default complexity.\n\nLive fixture observation: chDB 4.5.0 selected 425/500 rows for NOT IN (10,20,NULL) vs standard 0. ClickHouse documents NULL in set semantics. Exclude this SQL pair using catalog skip_on; still exercise the raw mismatch in local live validation. Coverage must report unsupported, not credit an optimization.",
+  "acceptance_met": [
+    "Default 16 challenges (4 bounds, 4 contradictions, 3 Boolean, 2 sets, conditional, 2 composed) plus 6 shared references. Default extended cases cover range union/intersection, disjoint sets, absorption, factoring, De Morgan, NULL/UNKNOWN including NOT IN, conditional elimination, transitive inference and nested composition. Use in-domain literals, compatible types, same projections, no LIMIT. Stable family/reference metadata, not dialect variants.",
+    "Run lazy Polars and eager pandas equivalents against SQL for default probes. Match exact values and fixture row identities including NULLs, endpoints, negative controls and nonempty matches. Verify translated challenge survives or is explicitly identified as rewritten/unsupported. No per-platform SQL."
+  ],
+  "context": "BenchBox core only. Entry gate: predecessors merged and done. Wrong results block; missing optimizer rules are observations. Preserve existing workloads except the approved default expansion.\n\nReview gate: run core and extended defaults separately from opt-in timing comparisons; baseline scans use untuned lineitem with individual bounds in range. Verify missing NULL and inclusive/exclusive boundary controls, matching row IDs not just equal counts. No default complexity.\n\nLive fixture observation: chDB 4.5.0 selected 425/500 rows for NOT IN (10,20,NULL) vs standard 0. ClickHouse documents NULL in set semantics. Exclude this SQL pair using catalog skip_on; still exercise the raw mismatch in local live validation. Coverage must report unsupported, not credit an optimization.\n\nBranch feat/where-simplification at bd6b1dcca5. Combined local proof: 431 passed with BENCHBOX_REQUIRE_WHERE_LIVE_ENGINES=1 uv run --with pgserver -- python -m pytest -o addopts= -n0 tests/integration/validation/test_where_simplification_live.py tests/unit/core/read_primitives/test_simplification*.py plus catalog, parity and comparison tests under make heavy-run. DuckDB 2.0.1, pgserver 0.1.4 PostgreSQL, SQLite, DataFusion 55.0.0, chDB 4.5.0, pandas 3.0.5 and Polars 2.1.0. Static lint, format, type and comment checks passed. Cloud handoff requested because of host memory pressure and lock; wait for merge before closing.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ba9affec080f2660e1db8971",
@@ -60,6 +64,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "c2dfd3e51665407f907c380475389041",
+      "session_id": "ff48be6c79654a96a4ff441a3e4f7f01"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ba9affec080f2660e1db8971",
+      "at": "2026-12-15T14:40:19Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ff3f626035be417e9a848087497f189a",
       "session_id": "ff48be6c79654a96a4ff441a3e4f7f01"
     }
   ]
