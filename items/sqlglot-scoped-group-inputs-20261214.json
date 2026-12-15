@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "Check pinned API and evidence against fork wheel, preserve temporal fields and unrelated dialects. If already correct document proof and avoid churn.",
+    "Validate scoped inputs, aliases, real shadowing, derived sources, unknowns and ordinals through public API. Compare DuckDB versus Trino/Presto results or mark native evidence outstanding."
+  ],
+  "description": "External gate: fork group-alias-source-scope-20261214 must be delivered and adopted via normal verified pin before supplying per-source schema. No dynamic compatibility probes. Reproduce SELECT a+1 AS k, COUNT(*) FROM t GROUP BY k over t(a),u(k) in public translation first.\nGuardrails: Use a dedicated worktree, preserve unrelated edits and published contracts. Stop on unapproved output changes, holds or unresolved blocking reviews. No stand-ins, gate bypasses, cloud spend, waiver or silent rebaseline. Verify focused regressions and caller controls; finish only after protected merge and record evidence. Core: make worktree-create, lock-taking tests, pr-open, pr-arm, review and squash to develop. No fork reconstruction.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-release:joe@joe-mac-mini.local:abe4fc9aace123c62e7190a5",
+      "at": "2026-12-15T00:17:14Z",
+      "client": "omp-release",
+      "op": "create",
+      "op_id": "7b212e90b9f14a9fa65372a63707f161",
+      "session_id": "66f46e699aa649388322458f44fc1e1f"
+    }
+  ]
+}
