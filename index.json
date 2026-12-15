@@ -70237,7 +70237,11 @@
         "renewals": 0,
         "worker": "native-wheel-budget-pin-5021"
       },
-      "needs": [],
+      "needs": [
+        "native-wheel-budget-pin",
+        "wheel-budget-linux-delimited-budgets",
+        "native-option-explicit-errors"
+      ],
       "priority": "high",
       "status": "active",
       "title": "Adopt size-based Vector Search scaling and document it"
