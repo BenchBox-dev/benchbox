@@ -2,14 +2,15 @@
   "acceptance": [
     "Trace a pre-submission rejection through both phase runners into an exported bundle and compare with a submitted error and a timeout. Identify the governing timing schema and consumers.",
     "If the field is engine time, preserve explicit zero for rejected requests in both paths; retain fallback when the adapter supplies no duration. If wall time is intentional, document the distinction with evidence. Do not infer rejection from error strings or zero alone.",
-    "Verify both phase rows, summary inclusion, error identity and fallback with focused tests and a non-ClickHouse control. Preserve successful intervals and scoring. Require compatibility review before a public schema change and normal merge checks for any fix."
+    "Verify both phase rows, summary inclusion, error identity and fallback with focused tests and a non-ClickHouse control. Preserve successful intervals and scoring. Require compatibility review before a public schema change and normal merge checks for any fix.",
+    "Publish the verified timing fix through normal preflight, review and CI, then record the merged PR and commit."
   ],
   "acceptance_met": [
     "Trace a pre-submission rejection through both phase runners into an exported bundle and compare with a submitted error and a timeout. Identify the governing timing schema and consumers.",
     "If the field is engine time, preserve explicit zero for rejected requests in both paths; retain fallback when the adapter supplies no duration. If wall time is intentional, document the distinction with evidence. Do not infer rejection from error strings or zero alone.",
     "Verify both phase rows, summary inclusion, error identity and fallback with focused tests and a non-ClickHouse control. Preserve successful intervals and scoring. Require compatibility review before a public schema change and normal merge checks for any fix."
   ],
-  "context": "The exported queries[].ms field records the request/receipt duration, not the phase window or the server-only platform_timing field. TPC-DS and TPC-H power and throughput overwrote returned failures. Commit 2fee382f53 preserves explicit failure durations including zero; missing/null and exceptions use the stopwatch. 203 focused tests passed, including export, error identity, fallback, timeouts, successful-only summary timing, phase window and scoring. Publication in progress.\n\nCombined smoke using the ClickHouse adapter at c68029dc29 with runners at 2fee382f53, deterministic clock and failing transport: actual SQL guard rejected Q1 without dispatch. Schema 2.12 exported 0 ms for Q1, 375 ms for submitted failures Q2 and Q3; power made two calls, two-stream throughput four. Every failed row kept its error, none contributed to successful timing. Non-ClickHouse control, missing durations, TIMEOUT and phase window in focused tests. Await PR review and merge.\n\nLocal commit 2fee382f53 is not yet published. make pr-preflight failed with Error 76 (45.02 GiB free vs 50 GiB required), not a test failure. Retired only the verified merged clean worktrees for #4995, #4998, #4999 and #5001 with worktree-finish. Bounded 15-minute admission wait ended with 42.40 GiB free. Claude CLI not logged in; cannot use cloud-handoff. Resume with make heavy-status then make pr-preflight and make pr-open once admitted, then resolve review and merge before integrating into #5043.",
+  "context": "Local branch fix/tpc-failed-query-timing at 2fee382f53. Schema 2.12 queries[].ms records request/receipt, not the phase window or server-only platform_timing. TPC-H and TPC-DS power/throughput now preserve explicit failed durations and use elapsed time when missing. 203 focused tests passed including timeout, non-ClickHouse control, failure identity, fallback and summary timing, plus Ruff, changelog and comment checks. A combined smoke using the real adapter at c68029dc29 with a failing transport and deterministic clock exported 0 ms for rejected Q1 (never dispatched), 375 ms for Q2/Q3 in power and both throughput streams. Preflight Error 76: disk stayed below 50 GiB after closing #4995/#4998/#4999/#5001 worktrees and a 15-minute admission wait (42.40 GiB at expiry). Claude CLI logged out. Once admitted, run make pr-preflight, make pr-open, resolve review, arm and monitor through merge before #5043.",
   "description": "TPC-DS power_test.py:331-360 and throughput_test.py:326-336 substitute wall time for failed platform results. ClickHouse workload rejection before submission returns zero engine seconds. Decide whether the durable field means phase elapsed or engine time before changing either runner. This is shared runner policy, not a ClickHouse setting or successful timing change.",
   "sessions": [
     {
@@ -60,6 +61,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "8c3b2e1e63c3bd0bef72a79d5192cb10",
+      "session_id": "886955ddb2814e3b8736a9d2e38813e8"
+    },
+    {
+      "actor": "chreview-20261212",
+      "at": "2026-12-15T00:29:57Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "61b38d507a411974e8f89178536e98bd",
       "session_id": "886955ddb2814e3b8736a9d2e38813e8"
     }
   ]
