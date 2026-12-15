@@ -35766,7 +35766,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Bind cross-surface sort keys to proven outer query outputs"
     },
     "cross-surface-order-check-unverified-terms": {

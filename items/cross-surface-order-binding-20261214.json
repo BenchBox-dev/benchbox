@@ -4,6 +4,13 @@
     "Test outer set result ordinal, nested sort, ambiguous/hidden names, collation, stars and LIMIT tie cases. Unsupported order is unverifiable with reason.",
     "Check existing validator and cross-surface callers; report any newly exposed divergences without suppressing them."
   ],
+  "acceptance_met": [
+    "Public find_cross_surface_divergences rejects reversed (7,1),(7,2) for ORDER BY y.a and ORDER BY 2 with duplicate a labels; true ties pass.",
+    "Test outer set result ordinal, nested sort, ambiguous/hidden names, collation, stars and LIMIT tie cases. Unsupported order is unverifiable with reason.",
+    "Check existing validator and cross-surface callers; report any newly exposed divergences without suppressing them."
+  ],
+  "blocked_reason": "Protected publication requires a successful pr-preflight receipt. Preflight timed out waiting for the shared host lock, and heavy-work admission reports 43.55 GiB free against its 50 GiB floor. No cloud spend or bypass is authorized.",
+  "context": "Branch fix/cross-surface-order-binding, local commit df6c5143120493e71293655386fca1f8660ae55a. Lock-taking checks: 181 unit tests and 3 caller controls passed. Ruff, type check, comment policy, and changelog passed. No PR or baseline changes. Resume with make pr-preflight after host admission clears; then make pr-open, make pr-arm and close only after protected merge.",
   "decisions": [
     {
       "actor": "mcp:omp-release:joe@joe-mac-mini.local:abe4fc9aace123c62e7190a5",
@@ -49,6 +56,14 @@
       "generation": "16720b5553414bdbb287f7b6faedd4ba",
       "op": "release",
       "op_id": "bf3089ab45e800131df5edcbf4b16d97",
+      "session_id": "4793982ca6f74434ab4dfdf4733adef7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:9181f5592aff051f74ca9d1f",
+      "at": "2026-12-15T00:33:59Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c5624373032a5c61ffd4263bf71a4ad0",
       "session_id": "4793982ca6f74434ab4dfdf4733adef7"
     }
   ]
