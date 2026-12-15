@@ -6,6 +6,17 @@
     "Verify baseline and updated site docs in BenchBox-dev/benchbox-site docs/benchmarks/vector-search.md and docs/benchmarks/support-status.md; next for unreleased behavior. Respect no live cloud or release, changelog, targeted tests, review and required merged PRs."
   ],
   "context": "Review at e62e18749f: Q5 duplicates Q1, only tests create an index, the structural validator is not a neighbor oracle. Track cross-repository changes here under site policy. Related: vector-search-constant-size-scale-adoption, vector-search-refuse-platforms-without-vector-functions-20261126, dry-run-registry-and-required-previews.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a9912ec56ec51155c5663a5b",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-15T00:02:37Z",
+      "session": "7bd148c6f63d470f8d0acf5e4a90a69a",
+      "source": "Owner choice dialog, 2026-12-14, delivery=implement",
+      "text": "Also track and implement the accepted benchmark and site changes in their respective repositories. Use explicit unsupported-platform errors where verified loading or execution is unavailable, without live cloud spend."
+    }
+  ],
   "description": "Deliver the retrieval quality and performance comparison promised for Vector Search. Keep exact and filtered SQL, verify Q5 uses DuckDB HNSW or explicitly skip it, and preserve existing query IDs. Confirm recent scale work before editing: preserve the owner-approved size-based formula where adopted and do not take over its active claim. Fix width-dependent reuse for native and legacy with existing identity hooks. Use an independent exact reference outside timing, reject invalid candidates, and export measured quality with timings. Do not install extensions automatically, enable experimental persistent indexes, use live cloud, alter release pins, publish a release or backport. Correct unreleased documentation on benchbox-site next after core delivery. Scope split: unsupported SQL engines in existing compatibility item; release documentation correction in site tracker.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox-site/blob/next/docs/benchmarks/vector-search.md",
@@ -18,6 +29,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "4fd1c4c7aaac48e0b6962ff6fe832956",
+      "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a9912ec56ec51155c5663a5b",
+      "at": "2026-12-15T00:02:37Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "30ade0ebb7d94131a54eea6213595c63",
       "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
     }
   ]
