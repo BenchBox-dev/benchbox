@@ -274,7 +274,7 @@ def test_invalid_pairs_never_report_comparative_or_absolute_success(
     assert "native_meets_budget" not in result
 
 
-@pytest.mark.parametrize("defect", [None, "missing", "short", "aliased", "wrong_header"])
+@pytest.mark.parametrize("defect", [None, "missing", "short", "aliased", "hardlink", "wrong_header"])
 def test_recounts_generated_files_and_requires_full_benchmark_inventory(tmp_path: Path, defect: str | None) -> None:
     header = "value,key" if defect == "wrong_header" else "key,value"
     csv_data = f'{header}\n1,"one\ntwo"\n' + ("" if defect == "short" else "2,three\n")
@@ -285,6 +285,10 @@ def test_recounts_generated_files_and_requires_full_benchmark_inventory(tmp_path
     parquet_file = ConvertedFileEntry(table_path.name, table_path.stat().st_size, 1)
     csv_file = ConvertedFileEntry(csv_path.name, csv_path.stat().st_size, 2, metadata={"csv_has_header": True})
     csv_files = [csv_file, csv_file] if defect == "aliased" else [csv_file]
+    if defect == "hardlink":
+        link = tmp_path / "second.csv"
+        link.hardlink_to(csv_path)
+        csv_files.append(ConvertedFileEntry(link.name, link.stat().st_size, 2, metadata={"csv_has_header": True}))
     tables = {"table": TableFormats({"parquet": [parquet_file]})}
     if defect != "missing":
         tables["other"] = TableFormats({"csv": csv_files})
@@ -301,6 +305,7 @@ def test_recounts_generated_files_and_requires_full_benchmark_inventory(tmp_path
                 "missing": "missing .*other",
                 "short": "wrong generated row count for other",
                 "aliased": "duplicate",
+                "hardlink": "duplicate",
                 "wrong_header": "wrong CSV header for other",
             }[defect],
         ):
@@ -367,6 +372,27 @@ def test_secondary_vector_requires_the_requested_dimensions(tmp_path: Path, inva
     path.write_text(f"1|{invalid}\n", encoding="utf-8")
     with pytest.raises(ValueError):
         list(harness._legacy_batches("vector_search", "vector_queries", tmp_path, manifest, schema))
+
+
+def test_secondary_memory_metrics_require_integer_bytes(tmp_path: Path) -> None:
+    from benchbox.core.tsbs_devops.schema import TSBS_DEVOPS_SCHEMA
+
+    schema = harness._output_schema("tsbs_devops", None, TSBS_DEVOPS_SCHEMA["mem"])
+    path = tmp_path / "mem.csv"
+    header = ";".join(schema.names)
+    row = "2026-01-01 00:00:00;host;16;12;4;10;2;0;25.0;75.0"
+    path.write_text(f"{header}\n{row}\n", encoding="utf-8")
+    manifest = ManifestV2(
+        benchmark="tsbs_devops",
+        scale_factor=0.01,
+        tables={"mem": TableFormats({"csv": [ConvertedFileEntry(path.name, path.stat().st_size, 1)]})},
+        extra_fields={"csv_has_header": True, "csv_delimiter": ";"},
+    )
+    (batch,) = harness._legacy_batches("tsbs_devops", "mem", tmp_path, manifest, schema)
+    assert batch.column("total").to_pylist() == [16]
+    path.write_text(f"{header}\n{row.replace(';16;', ';xx;')}\n", encoding="utf-8")
+    with pytest.raises(pa.ArrowInvalid, match="xx"):
+        harness._payload_fingerprint(harness._legacy_batches("tsbs_devops", "mem", tmp_path, manifest, schema))
 
 
 def test_unquoted_fields_preserve_literal_quotes(tmp_path: Path) -> None:
@@ -560,6 +586,17 @@ def test_parent_cpu_quota_restricts_all_workers(tmp_path: Path, paired_samples: 
     for row in paired_samples:
         row["cpu_scope"] = {"available_cpus": 4, "affinity": [0, 1, 2, 3], "cpu_capacity": capacity}
     assert harness._compare(paired_samples, 3, (2, 4), expected_linux_cpus=4)["native_budget"] is None
+
+
+def test_nondefault_arrow_allocator_cannot_qualify(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("ARROW_DEFAULT_MEMORY_POOL", "system")
+    monkeypatch.setattr(sys, "argv", ["measure", "--workdir", str(tmp_path), "--released-wheel", "released.whl"])
+    with pytest.raises(SystemExit) as exc:
+        harness.main()
+    assert exc.value.code == 2
+    assert "unset ARROW_DEFAULT_MEMORY_POOL" in capsys.readouterr().err
 
 
 def test_ignored_compiled_generator_prevents_qualification(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

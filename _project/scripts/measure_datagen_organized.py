@@ -288,6 +288,7 @@ def _cpu_scope() -> dict[str, Any]:
         "affinity": affinity,
         "arrow_cpu_pool": pa.cpu_count(),
         "arrow_io_pool": pa.io_thread_count(),
+        "arrow_memory_pool": pa.default_memory_pool().backend_name,
     }
 
 
@@ -314,9 +315,11 @@ def _generated_rows(
         width = len(names)
         for entry in files:
             path = _source(data, entry.path)
-            if path in seen or path.stat().st_size != entry.size_bytes:
+            info = path.stat()
+            identity = (info.st_dev, info.st_ino)
+            if identity in seen or info.st_size != entry.size_bytes:
                 raise ValueError(f"duplicate or partial generated file: {entry.path}")
-            seen.add(path)
+            seen.add(identity)
             metadata = entry.metadata
             has_header = metadata.get("csv_has_header", extras.get("csv_has_header", False))
             if source_format == "parquet":
@@ -1137,6 +1140,8 @@ def _run_measurement(
         for scale in args.scales
     }
     wheel = None
+    if args.released_wheel is not None and "ARROW_DEFAULT_MEMORY_POOL" in os.environ:
+        parser.error("budget qualification requires the default allocator; unset ARROW_DEFAULT_MEMORY_POOL")
     if args.released_wheel is not None and (explicit_rows or None in budgets.values()):
         parser.error("budget qualification requires SF 1 or 10 and default layout and memory settings")
     initial_load = os.getloadavg()
