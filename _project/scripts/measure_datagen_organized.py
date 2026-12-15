@@ -146,7 +146,10 @@ def _budget(case: str, scale: float, group_rows: int, memory_cap: str | None) ->
     return organized_row(case, scale)
 
 
-def _worker_env() -> dict[str, str]:
+def _worker_env(*, qualified: bool = False) -> dict[str, str]:
+    if qualified:
+        allowed = ("HOME", "PATH", "USER", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "VIRTUAL_ENV")
+        return {key: os.environ[key] for key in allowed if key in os.environ} | {DATA_ORGANIZATION_ENV: ""}
     return {
         **{key: value for key, value in os.environ.items() if key not in THREAD_ENV and not key.startswith("DSS_")},
         DATA_ORGANIZATION_ENV: "",
@@ -287,17 +290,24 @@ def _worker_peak_rss() -> int:
 
 def _linux_cpu_capacity(root: Path, membership: str) -> float | None:
     group = next((line[3:] for line in membership.splitlines() if line.startswith("0::")), None)
-    if group is None or ".." in Path(group).parts:
+    if not group or not group.startswith("/") or ".." in Path(group).parts:
         return None
     path = root / group.lstrip("/")
+    with (path / "cgroup.procs").open(encoding="ascii") as processes:
+        pid = str(os.getpid())
+        if not any(line.strip() == pid for line in processes):
+            return None
     capacity = float(os.cpu_count() or 0)
     while True:
-        limit = path / "cpu.max"
-        if path == root and not limit.exists():
-            return capacity
-        quota, period = limit.read_text(encoding="ascii").split()
-        if quota != "max":
-            capacity = min(capacity, int(quota) / int(period))
+        try:
+            limit = (path / "cpu.max").read_text(encoding="ascii")
+        except FileNotFoundError:
+            if not path.is_dir():
+                return None
+        else:
+            quota, period = limit.split()
+            if quota != "max":
+                capacity = min(capacity, int(quota) / int(period))
         if path == root:
             return capacity
         path = path.parent
@@ -346,6 +356,8 @@ def _generated_rows(
         width = len(names)
         for entry in files:
             path = _source(data, entry.path)
+            if (path.suffix.lower() == ".parquet") != (source_format == "parquet"):
+                raise ValueError(f"unexpected Parquet output: {entry.path}")
             info = path.stat()
             identity = (info.st_dev, info.st_ino)
             if identity in seen or info.st_size != entry.size_bytes:
@@ -653,6 +665,7 @@ def _finish_sample(
             raise ValueError("wrong native organization layout")
         (entry,) = manifest.tables[table].formats["parquet"]
         output = data / entry.path
+        _require_single_parquet(root, output)
         _validate_companion(case, table, data, manifest, columns[table], counts[table])
         requested = receipt["requested_options"]
         if extras.get("native_options", {}) != requested:
@@ -718,6 +731,11 @@ def _sorted_batches(parquet: pq.ParquetFile, sort: list[tuple[str, str]]) -> Ite
         yield batch
 
 
+def _require_single_parquet(root: Path, path: Path) -> None:
+    if set(root.rglob("*.parquet")) != {path}:
+        raise ValueError("unexpected Parquet output")
+
+
 def _validate(
     root: Path,
     output: str,
@@ -728,8 +746,7 @@ def _validate(
     expected_payload: tuple[int, int],
 ) -> dict[str, Any]:
     path = _source(root, output)
-    if set(root.rglob("*.parquet")) != {path}:
-        raise ValueError("unexpected Parquet output")
+    _require_single_parquet(root, path)
     with pq.ParquetFile(path) as parquet:
         actual = parquet.schema_arrow
         if not actual.equals(schema, check_metadata=False):
@@ -891,7 +908,7 @@ def _sample(
                 stdout=log,
                 stderr=subprocess.STDOUT,
                 start_new_session=True,
-                env=_worker_env()
+                env=_worker_env(qualified=wheel_root is not None)
                 | {
                     "PYTHONDONTWRITEBYTECODE": "1",
                     **(

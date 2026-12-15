@@ -292,11 +292,11 @@ def test_invalid_pairs_never_report_comparative_or_absolute_success(
     assert "native_meets_budget" not in result
 
 
-@pytest.mark.parametrize("defect", [None, "missing", "short", "aliased", "hardlink", "wrong_header"])
+@pytest.mark.parametrize("defect", [None, "missing", "short", "aliased", "hardlink", "wrong_header", "extra_parquet"])
 def test_recounts_generated_files_and_requires_full_benchmark_inventory(tmp_path: Path, defect: str | None) -> None:
     header = "value,key" if defect == "wrong_header" else "key,value"
     csv_data = f'{header}\n1,"one\ntwo"\n' + ("" if defect == "short" else "2,three\n")
-    csv_path = tmp_path / "other.csv"
+    csv_path = tmp_path / ("mem.parquet" if defect == "extra_parquet" else "other.csv")
     csv_path.write_text(csv_data, encoding="utf-8")
     table_path = tmp_path / "table.parquet"
     pq.write_table(pa.table({"key": [1]}), table_path)
@@ -325,6 +325,7 @@ def test_recounts_generated_files_and_requires_full_benchmark_inventory(tmp_path
                 "aliased": "duplicate",
                 "hardlink": "duplicate",
                 "wrong_header": "wrong CSV header for other",
+                "extra_parquet": "unexpected Parquet output",
             }[defect],
         ):
             harness._generated_rows(tmp_path, manifest, columns, "table")
@@ -630,10 +631,17 @@ def test_coffeeshop_pair_requires_temporal_output(tmp_path: Path, paired_samples
 def test_parent_cpu_quota_restricts_all_workers(tmp_path: Path, paired_samples: list[dict[str, Any]]) -> None:
     leaf = tmp_path / "parent" / "worker"
     leaf.mkdir(parents=True)
+    (leaf / "cgroup.procs").write_text(f"{os.getpid()}\n", encoding="ascii")
     (leaf / "cpu.max").write_text("max 100000", encoding="ascii")
     (leaf.parent / "cpu.max").write_text("50000 100000", encoding="ascii")
     capacity = harness._linux_cpu_capacity(tmp_path, "0::/parent/worker")
     assert capacity == 0.5
+    (leaf / "cpu.max").unlink()
+    assert harness._linux_cpu_capacity(tmp_path, "0::/parent/worker") == 0.5
+    (leaf.parent / "cpu.max").unlink()
+    assert harness._linux_cpu_capacity(tmp_path, "0::/parent/worker") == os.cpu_count()
+    (leaf / "cgroup.procs").write_text("", encoding="ascii")
+    assert harness._linux_cpu_capacity(tmp_path, "0::/parent/worker") is None
     for row in paired_samples:
         row["cpu_scope"] = {"available_cpus": 4, "affinity": [0, 1, 2, 3], "cpu_capacity": capacity}
     assert harness._compare(paired_samples, 3, (2, 4), expected_linux_cpus=4)["native_budget"] is None
@@ -711,6 +719,12 @@ def test_worker_removes_both_rayon_overrides_but_preserves_memory_cap(monkeypatc
     assert "DSS_DIST" not in env
     assert env[DATA_ORGANIZATION_ENV] == ""
     assert env["BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES"] == "42"
+
+
+@pytest.mark.parametrize("key", ["MallocScribble", "PYTHONMALLOC", "MALLOC_CONF", "GLIBC_TUNABLES", "LD_PRELOAD"])
+def test_qualified_workers_exclude_allocator_controls(monkeypatch, key):
+    monkeypatch.setenv(key, "1")
+    assert key not in harness._worker_env(qualified=True)
 
 
 @pytest.mark.skipif(os.name != "posix", reason="organized comparison requires POSIX")
