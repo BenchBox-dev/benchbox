@@ -5,7 +5,7 @@
     "Recheck Vector Search on byte-capped release and reconcile documented exceptions. Publish corrected evidence and no universal speedup claims.",
     "Also measure plain TPC-H/DS tbl and Parquet SF1/10 on the final pinned release, N=3 per host; pair generation plus any required conversion on one runner. Apply plain ADR budgets, not 2x. Require strict memory and Mac wall; document Linux wall misses and require the recorded faster-than-legacy condition, otherwise diagnose and fix, then rerun before C retirement."
   ],
-  "context": "Run 48983258936 (0.4.2, 16622921655/16621197681) revealed Linux wall-only misses: TPCH SF1 tbl 3.565/3s; TPCDS SF1 tbl 4.647/3s, Parquet 4.298/4s, SF10 tbl 43.078/30s. SF1 legacy tbl medians 2.9719 / 3.4859 s and DS SF10 45.3126s on Intel 6975P-C vs native AMD EPYC 7763, both 4 CPUs. Legacy conversion skipped. This is not a same-runner comparison, a proven code regression, or grounds for the faster-than-legacy exception. Keep existing defaults; repeat plain alongside organized before retirement. Route any confirmed library defect to benchbox-datagen and require reviewed release + rerun. No waiver.\n\nCoordinate plain TPC evidence with library released-plain-tpc-wall-budgets. Do not mistake Linux wall-only misses on run 49016535692 for an unconditional optimization requirement: test the approved same-runner comparison first; do not claim an absolute pass.\n\nAccept Linux comparator results only by fetching the artifact from the approved hosted workflow run and verifying attribution to the expected repository, workflow, attempt, head, job and immutable artifact digest. Caller-supplied env and local JSON do not authenticate a run. The harness reports only budget_candidate; reject substituted artifacts and unqualified hardware.",
+  "context": "Run 48983258936 (0.4.2, 16622921655/16621197681) revealed Linux wall-only misses: TPCH SF1 tbl 3.565/3s; TPCDS SF1 tbl 4.647/3s, Parquet 4.298/4s, SF10 tbl 43.078/30s. SF1 legacy tbl medians 2.9719 / 3.4859 s and DS SF10 45.3126s on Intel 6975P-C vs native AMD EPYC 7763, both 4 CPUs. Legacy conversion skipped. This is not a same-runner comparison, a proven code regression, or grounds for the faster-than-legacy exception. Keep existing defaults; repeat plain alongside organized before retirement. Route any confirmed library defect to benchbox-datagen and require reviewed release + rerun. No waiver.\n\nCoordinate plain TPC evidence with library released-plain-tpc-wall-budgets. Do not mistake Linux wall-only misses on run 49016535692 for an unconditional optimization requirement: test the approved same-runner comparison first; do not claim an absolute pass.\n\nAccept Linux comparator results only by fetching the artifact from the approved hosted workflow run and verifying attribution to the expected repository, workflow, attempt, head, job and immutable artifact digest. Caller-supplied env and local JSON do not authenticate a run. The harness reports only budget_candidate; reject substituted artifacts and unqualified hardware.\n\n 2026-12-15: run only after organized-harness-default-and-coverage merges; Mac runs in the tonight_freeze window after SSB.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -124,6 +124,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "501ffe4f143d4f6cb4b5cd59899a58d7",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-15T22:28:17Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f1426cc1df1b40ff80b0b4156d518947",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
