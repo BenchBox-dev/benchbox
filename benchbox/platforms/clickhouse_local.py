@@ -79,6 +79,10 @@ class ClickHouseLocalAdapter(ClickHouseAdapter):
             budget = self._parse_memory_setting(
                 self.platform_config.get("stream_max_memory_usage", STREAM_MAX_MEMORY_USAGE)
             )
+            if "stream_max_memory_usage" not in self.platform_config:
+                primary_limit = self._parse_memory_setting(self.max_memory_usage)
+                if primary_limit:
+                    budget = min(primary_limit, budget)
             user_config = self.user_tuning_configuration()
             user_settings = user_config.platform_optimizations.clickhouse_settings if user_config else {}
             spill = {

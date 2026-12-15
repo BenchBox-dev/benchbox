@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from benchbox.core.exceptions import ConfigurationError
-from benchbox.core.tuning.applied_ledger import harness_connection
+from benchbox.core.tuning.applied_ledger import RecordingConnection, harness_connection
 from benchbox.platforms.base.tuning import make_informational_constraint_applier, supports_named_tuning_type
 from benchbox.utils.input_validation import validate_sql_identifier
 
@@ -88,13 +88,13 @@ class ClickHouseTuningMixin:
 
     def configure_for_benchmark(self, connection: Any, benchmark_type: str) -> None:
 
+        join_settings = {"join_use_nulls": 1, "join_default_strictness": "ALL"}
         settings = {
             "max_memory_usage": self._parse_memory_setting(self.max_memory_usage),
             "max_execution_time": self.max_execution_time,
             "use_uncompressed_cache": 0,
-            "enable_optimize_predicate_expression": 1,
             "allow_experimental_correlated_subqueries": 1,
-            "join_use_nulls": 1,
+            **join_settings,
         }
 
         if self.max_threads is not None:
@@ -125,13 +125,21 @@ class ClickHouseTuningMixin:
             }
 
         user_config = self.user_tuning_configuration()
-        if user_config is not None:
-            tuned_settings.update(user_config.platform_optimizations.clickhouse_settings)
+        user_settings = user_config.platform_optimizations.clickhouse_settings if user_config else {}
+        tuned_settings.update(user_settings)
 
         critical_failures = []
         harness = harness_connection(connection)
         for setting, value in settings.items():
-            success = self._apply_setting_with_validation(harness, setting, value)
+            required = setting in join_settings or (
+                setting in {"max_memory_usage", "max_execution_time", "max_threads"}
+                and self.platform_config.get(setting) is not None
+            )
+            success = self._apply_setting_with_validation(harness, setting, value, required=required)
+            if not success and setting in join_settings:
+                raise ConfigurationError(f"ClickHouse requires {setting} = {value!r} for join correctness")
+            if not success and required:
+                raise ConfigurationError(f"ClickHouse rejected requested platform option '{setting}'")
             if not success and setting in [
                 "use_query_cache",
                 "enable_writes_to_query_cache",
@@ -139,7 +147,12 @@ class ClickHouseTuningMixin:
             ]:
                 critical_failures.append(setting)
         for setting, value in tuned_settings.items():
-            self._apply_setting_with_validation(connection, setting, value)
+            applied = self._apply_setting_with_validation(connection, setting, value)
+            if not applied and setting in user_settings:
+                raise ConfigurationError(
+                    f"ClickHouse rejected requested tuning setting '{setting}'; the run would not use the requested tuning",
+                    details={"setting": setting},
+                )
 
         if self.disable_result_cache or critical_failures:
             self.logger.debug("Validating cache control settings...")
@@ -236,7 +249,9 @@ class ClickHouseTuningMixin:
         else:
             return int(memory_str)
 
-    def _apply_setting_with_validation(self, connection: Any, setting: str, value: Any) -> bool:
+    def _apply_setting_with_validation(
+        self, connection: Any, setting: str, value: Any, *, required: bool = True
+    ) -> bool:
         local_incompatible_settings = {"enable_multiple_joins_emulation"}
 
         if self.deployment_mode == "local" and setting in local_incompatible_settings:
@@ -244,15 +259,15 @@ class ClickHouseTuningMixin:
             return False
 
         try:
-            setting_value = self._format_setting_value(value)
-            connection.execute(f"SET {setting} = {setting_value}")
-            self.logger.debug(f"Set {setting} = {value}")
+            statement = f"SET {setting} = {self._format_setting_value(value)}"
+            if isinstance(connection, RecordingConnection):
+                connection.execute_setting(statement, setting, required=required)
+            else:
+                connection.execute(statement)
+            self.logger.debug(f"Set {setting}")
             return True
         except Exception as e:
-            if self.deployment_mode == "local" and setting in local_incompatible_settings:
-                self.logger.debug(f"Setting {setting} not available in local mode: {e}")
-            else:
-                self.logger.warning(f"Failed to set {setting}: {e}")
+            self.logger.warning(f"Failed to set {setting}: {type(e).__name__}")
             return False
 
     def _format_setting_value(self, value: Any) -> Any:
