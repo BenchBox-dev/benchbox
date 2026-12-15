@@ -385,6 +385,7 @@ class World:
     def prepare(self) -> dict[str, Any]:
         code, plan = self.run_plan()
         assert code == 0 and plan["state"] == "adopt"
+        self.expected_plan = delivery.plan_digest(self.tmp / "plan", sh(self.clone, "git", "rev-parse", "HEAD"))
         return delivery.prepare(
             self.clone,
             self.tmp / "plan",
@@ -397,7 +398,11 @@ class World:
 
     def publish(self, **options: Any) -> dict[str, Any]:
         options.setdefault("environ", ENABLED)
-        options.setdefault("reporter", self.reporter)
+        if "binding" not in options:
+            options["binding"] = delivery.verify_prepared(
+                self.config, self.tmp / "prepared", self.clone, self.expected_plan, self.reporter
+            )
+        options.setdefault("expected_plan", self.expected_plan)
         return delivery.publish(
             self.api,
             self.config,
@@ -867,7 +872,7 @@ def test_a_prepared_body_that_hides_the_corpus_changes_is_refused_before_any_mut
     end = pull["body"].index("<!-- sqlglot-delivery:")
     pull["body"] = pull["body"][:start] + pull["body"][end:]
     path.write_text(json.dumps(pull))
-    with pytest.raises(DeliveryError, match="does not list the corpus changes"):
+    with pytest.raises(DeliveryError, match="body differs"):
         world.publish()
     assert not world.api.mutations and world.remote_branches() == ["develop"]
 
@@ -933,6 +938,34 @@ def test_publish_accepts_a_body_matching_the_recomputed_translation_report(world
     assert world.publish(dry_run=True)["outcome"] == "created"
 
 
+@pytest.mark.parametrize(
+    "name", [delivery.PLAN_FILE, delivery.PULL_REQUEST_FILE, delivery.BUNDLE_FILE, delivery.TRANSLATION_FILE]
+)
+def test_publication_rejects_artifact_changes_after_verification(world: World, name: str) -> None:
+    world.deliver(NEW, 2)
+    world.prepare()
+    prepared = world.tmp / "prepared"
+    binding = delivery.verify_prepared(world.config, prepared, world.clone, world.expected_plan, world.reporter)
+    with (prepared / name).open("ab") as stream:
+        stream.write(b" ")
+    with pytest.raises(DeliveryError, match="independently verified"):
+        world.publish(binding=binding)
+    assert not world.api.mutations and world.remote_branches() == ["develop"]
+
+
+def test_writer_requires_the_original_plan_and_independent_report_without_rerunning_it(world: World) -> None:
+    world.deliver(NEW, 2)
+    world.prepare()
+    prepared = world.tmp / "prepared"
+    binding = delivery.verify_prepared(world.config, prepared, world.clone, world.expected_plan, world.reporter)
+    with pytest.raises(DeliveryError, match="independently verified"):
+        world.publish(binding="")
+    with pytest.raises(DeliveryError, match="plan or base changed"):
+        world.publish(binding=binding, expected_plan="")
+    assert not world.api.mutations and world.remote_branches() == ["develop"]
+    assert world.publish(binding=binding)["outcome"] == "created"
+
+
 def test_publish_refuses_a_body_whose_translation_report_differs_from_the_recomputed_one(world: World) -> None:
     world.deliver(NEW, 2)
     world.reporter = lambda root, base, head: [translation_change()]
@@ -953,7 +986,7 @@ def test_publish_refuses_a_body_that_hides_the_translation_report(world: World) 
     end = pull["body"].index("<!-- sqlglot-delivery:")
     pull["body"] = pull["body"][:start] + pull["body"][end:]
     path.write_text(json.dumps(pull))
-    with pytest.raises(DeliveryError, match="does not list the translated query changes"):
+    with pytest.raises(DeliveryError, match="body differs"):
         world.publish()
     assert not world.api.mutations and world.remote_branches() == ["develop"]
 
@@ -968,7 +1001,7 @@ def test_publish_refuses_a_body_with_a_second_translation_section(world: World) 
         "<!-- sqlglot-delivery:", f"{delivery.TRANSLATION_HEADING}\n\n<!-- sqlglot-delivery:"
     )
     path.write_text(json.dumps(pull))
-    with pytest.raises(DeliveryError, match="does not list the translated query changes"):
+    with pytest.raises(DeliveryError, match="body differs"):
         world.publish()
 
 
@@ -996,9 +1029,8 @@ def test_prepare_fails_when_the_translation_report_cannot_be_computed(world: Wor
         world.prepare()
 
 
-def commit_corpus(world: World, prepared: dict[str, Any], text: str) -> None:
-    (world.clone / CORPUS / "area_adapters.json").write_text(text, encoding="utf-8")
-    sh(world.clone, "git", "add", CORPUS)
+def amend_bundle(world: World, prepared: dict[str, Any], path_to_change: Path) -> None:
+    sh(world.clone, "git", "add", str(path_to_change))
     env = {
         "GIT_AUTHOR_NAME": "b",
         "GIT_AUTHOR_EMAIL": delivery.BOT_EMAIL,
@@ -1033,7 +1065,9 @@ def test_a_prepared_corpus_file_that_is_not_a_canonical_recording_is_refused(wor
     world.deliver(NEW, 2)
     world.recorder = rewriting("area_adapters", {"case_a": {"fork": "z", "legacy": "y"}})
     prepared = world.prepare()
-    commit_corpus(world, prepared, text)
+    recording = world.clone / CORPUS / "area_adapters.json"
+    recording.write_text(text, encoding="utf-8")
+    amend_bundle(world, prepared, recording)
     with pytest.raises(DeliveryError, match="not publishable"):
         world.publish()
     assert not world.api.mutations and world.remote_branches() == ["develop"]
@@ -1366,26 +1400,24 @@ def test_a_branch_that_exists_without_a_pull_request_and_is_not_our_adoption_is_
     assert not world.api.mutations
 
 
+def test_a_replaced_wheel_with_the_original_pin_is_refused(world: World) -> None:
+    world.deliver(NEW, 2)
+    prepared = world.prepare()
+    pin = json.loads((world.clone / delivery.PIN).read_bytes())
+    archive = (world.clone / delivery.PIN).with_name(pin["archive"])
+    archive.write_bytes(b"not the verified wheel")
+    amend_bundle(world, prepared, archive)
+    with pytest.raises(DeliveryError, match="bundled wheel differs"):
+        world.publish()
+    assert not world.api.mutations and world.remote_branches() == ["develop"]
+
+
 def test_a_prepared_bundle_that_touches_other_paths_is_refused_before_any_mutation(world: World) -> None:
     world.deliver(NEW, 2)
     prepared = world.prepare()
-    (world.clone / "scripts" / "evil.py").write_text("print('x')\n")
-    sh(world.clone, "git", "add", "scripts/evil.py")
-    env = {
-        "GIT_AUTHOR_NAME": "b",
-        "GIT_AUTHOR_EMAIL": delivery.BOT_EMAIL,
-        "GIT_COMMITTER_NAME": "b",
-        "GIT_COMMITTER_EMAIL": delivery.BOT_EMAIL,
-    }
-    subprocess.check_call(["git", "commit", "--amend", "--no-edit"], cwd=world.clone, env={**os.environ, **env})
-    head = sh(world.clone, "git", "rev-parse", "HEAD")
-    bundle = world.tmp / "prepared" / delivery.BUNDLE_FILE
-    bundle.unlink()
-    sh(world.clone, "git", "bundle", "create", str(bundle), prepared["branch"], f"^{prepared['base']}")
-    pull = json.loads((world.tmp / "prepared" / delivery.PULL_REQUEST_FILE).read_text(encoding="utf-8"))
-    pull["body"] = pull["body"].replace(prepared["head"], head)
-    pull["head"] = head
-    (world.tmp / "prepared" / delivery.PULL_REQUEST_FILE).write_text(json.dumps(pull))
+    extra = world.clone / "scripts" / "evil.py"
+    extra.write_text("print('x')\n")
+    amend_bundle(world, prepared, extra)
     with pytest.raises(DeliveryError, match="not publishable"):
         world.publish()
     assert not world.api.mutations and world.remote_branches() == ["develop"]
@@ -1437,6 +1469,8 @@ def test_publishing_is_restricted_to_the_consumer_repository(world: World) -> No
             world.clone,
             repo="attacker/BenchBox",
             login=APP,
+            binding="",
+            expected_plan="",
             environ=ENABLED,
         )
 

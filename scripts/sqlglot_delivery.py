@@ -495,6 +495,7 @@ def run_plan(api: Api, config: Config, root: Path, out_dir: Path) -> int:
     pin = json.loads((root / PIN).read_text(encoding="utf-8"))
     plan = build_plan(api, config, pin, out_dir)
     (out_dir / PLAN_FILE).write_text(json.dumps(plan, indent=2) + "\n", encoding="utf-8")
+    write_output("plan_digest", plan_digest(out_dir, git(root, "rev-parse", "HEAD")))
     write_output("state", plan["state"])
     write_output("version", plan.get("expected", {}).get("version", ""))
     print(json.dumps(plan, indent=2))
@@ -696,13 +697,6 @@ def render_translation_changes(changes: Sequence[TranslationChange]) -> str:
         size += len(block)
         blocks.append(block)
     return head + note + "\n" + "".join(index) + "\n" + "".join(blocks) + "\n\n"
-
-
-def translation_section(body: str) -> str | None:
-    start, end = body.find(TRANSLATION_HEADING), body.find("<!-- sqlglot-delivery:")
-    if body.count(TRANSLATION_HEADING) != 1 or start < 0 or end < start:
-        return None
-    return body[start:end]
 
 
 def read_corpus(root: Path) -> dict[str, dict[str, Any]]:
@@ -959,9 +953,15 @@ def commit_problem(
             ("fork_sha", expected["forkSha"]),
             ("upstream_sha", expected["upstreamSha"]),
             ("sha256", expected["sha256"]),
+            ("wheel", expected["wheel"]),
+            ("archive", expected["wheel"] + ".zip"),
         ):
             if pin.get(key) != wanted:
                 return f"the adoption pin {key} differs from the verified delivery"
+        archive = f"benchbox/_vendor/{pin['archive']}"
+        wheel = subprocess.run(["git", "show", f"{tip}:{archive}"], cwd=clone, capture_output=True, check=False)
+        if wheel.returncode or hashlib.sha256(wheel.stdout).hexdigest() != expected["sha256"]:
+            return "the bundled wheel differs from the verified delivery"
     except (DeliveryError, ValueError) as error:
         return str(error)
     return None
@@ -1092,6 +1092,64 @@ def supersedable(api: Api, repo: str, version: str, item: OpenAdoption) -> bool:
     )
 
 
+def plan_digest(directory: Path, base: str) -> str:
+    return hashlib.sha256(base.encode() + b"\0" + (directory / PLAN_FILE).read_bytes()).hexdigest()
+
+
+def prepared_digest(directory: Path) -> str:
+    digest = hashlib.sha256()
+    for name in (PLAN_FILE, PULL_REQUEST_FILE, BUNDLE_FILE, TRANSLATION_FILE):
+        with (directory / name).open("rb") as stream:
+            digest.update(hashlib.file_digest(stream, "sha256").digest())
+    return digest.hexdigest()
+
+
+PREPARED_REF = "refs/sqlglot-delivery/prepared"
+
+
+def load_prepared(
+    config: Config, prepared: Path, clone: Path, expected_plan: str, remote: str
+) -> tuple[dict[str, Any], dict[str, Any], list[TranslationChange]]:
+    plan = json.loads((prepared / PLAN_FILE).read_text(encoding="utf-8"))
+    pull_request = json.loads((prepared / PULL_REQUEST_FILE).read_text(encoding="utf-8"))
+    require(plan_digest(prepared, pull_request["base"]) == expected_plan, "the verified plan or base changed")
+    require(plan.get("state") == "adopt", "the prepared plan is not an adoption")
+    version = plan["expected"]["version"]
+    require(pull_request["branch"] == branch_for(config, version), "the prepared branch differs")
+    require(
+        parse_marker(pull_request["body"]) == marker_for(plan, pull_request["head"], pull_request["base"]),
+        "the prepared pull request marker differs",
+    )
+    require(pull_request["title"] == title_for(version), "the prepared pull request title is unexpected")
+    git(clone, "fetch", str(prepared / BUNDLE_FILE), f"+refs/heads/{pull_request['branch']}:{PREPARED_REF}")
+    head = git(clone, "rev-parse", PREPARED_REF)
+    require(head == pull_request["head"], "the prepared bundle tip differs from the prepared pull request")
+    problem = commit_problem(clone, head, plan, config, remote, pull_request["base"])
+    require(problem is None, f"the prepared adoption is not publishable: {problem}")
+    corpus = corpus_changes(corpus_at(clone, pull_request["base"]), corpus_at(clone, head))
+    translations = json.loads((prepared / TRANSLATION_FILE).read_bytes())
+    _, body = pull_request_text(plan, plan["pin"]["version"], head, pull_request["base"], corpus, translations)
+    require(pull_request["body"] == body, "the prepared pull request body differs from the adoption report")
+    return plan, pull_request, translations
+
+
+def verify_prepared(
+    config: Config,
+    prepared: Path,
+    clone: Path,
+    expected_plan: str,
+    reporter: TranslationReporter = translation_report.translation_changes,
+) -> str:
+    binding = prepared_digest(prepared)
+    _, pull_request, translations = load_prepared(config, prepared, clone, expected_plan, "origin")
+    try:
+        recomputed = reporter(clone, pull_request["base"], pull_request["head"])
+    except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
+        raise DeliveryError(f"the translation report could not be recomputed: {error}") from error
+    require(translations == recomputed, "the prepared report does not list the translated query changes")
+    return binding
+
+
 def publish(
     api: Api,
     config: Config,
@@ -1100,49 +1158,24 @@ def publish(
     *,
     repo: str,
     login: str,
+    expected_plan: str,
+    binding: str,
     token: str = "",
     retry: bool = False,
     dry_run: bool = False,
     remote: str = "origin",
     environ: Mapping[str, str] | None = None,
-    reporter: TranslationReporter = translation_report.translation_changes,
 ) -> dict[str, Any]:
     if not enabled(environ):
         return {"outcome": "disabled", "actions": []}
     require(bool(login), "the automation login is empty; pass the App's bot login")
     require(same_repository(repo, config.consumer), f"publishing is restricted to {config.consumer}")
-    plan = json.loads((prepared / PLAN_FILE).read_text(encoding="utf-8"))
-    pull_request = json.loads((prepared / PULL_REQUEST_FILE).read_text(encoding="utf-8"))
-    require(plan.get("state") == "adopt", "the prepared plan is not an adoption")
-    expected = plan["expected"]
-    version, digest = expected["version"], expected["sha256"]
-    require(
-        parse_marker(pull_request["body"]) == marker_for(plan, pull_request["head"], pull_request["base"]),
-        "the prepared pull request marker differs",
-    )
-    require(pull_request["title"] == title_for(version), "the prepared pull request title is unexpected")
+    require(prepared_digest(prepared) == binding, "the independently verified adoption differs")
     auth = authorization(token)
     git(clone, "fetch", remote, f"+refs/heads/{config.base}:refs/remotes/{remote}/{config.base}", env=auth)
-    prepared_ref = "refs/sqlglot-delivery/prepared"
-    git(clone, "fetch", str(prepared / BUNDLE_FILE), f"+refs/heads/{pull_request['branch']}:{prepared_ref}")
-    head = git(clone, "rev-parse", prepared_ref)
-    require(head == pull_request["head"], "the prepared bundle tip differs from the prepared pull request")
-    problem = commit_problem(clone, head, plan, config, remote, pull_request["base"])
-    require(problem is None, f"the prepared adoption is not publishable: {problem}")
-    listing = render_corpus_changes(corpus_changes(corpus_at(clone, pull_request["base"]), corpus_at(clone, head)))
-    require(
-        listing in pull_request["body"],
-        "the prepared pull request body does not list the corpus changes the commit makes",
-    )
-    try:
-        recomputed = reporter(clone, pull_request["base"], head)
-    except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
-        raise DeliveryError(f"the translation report could not be recomputed: {error}") from error
-    require(
-        translation_section(pull_request["body"]) == render_translation_changes(recomputed),
-        "the prepared pull request body does not list the translated query changes the commit makes",
-    )
-
+    plan, pull_request, _ = load_prepared(config, prepared, clone, expected_plan, remote)
+    version, digest = plan["expected"]["version"], plan["expected"]["sha256"]
+    head = pull_request["head"]
     owned, foreign = open_adoptions(api, config, repo, login)
     history, free_index = version_history(api, config, repo, version)
     result: dict[str, Any] = {"outcome": "", "actions": [], "version": version, "dryRun": dry_run}
@@ -1191,7 +1224,7 @@ def publish(
             actions.append({"do": "close-suppressed", "number": item.number, "head": item.pull["head"]["sha"]})
     result["actions"] = actions
     if not dry_run:
-        apply_actions(api, config, repo, clone, remote, auth, prepared_ref, pull_request, version, result)
+        apply_actions(api, config, repo, clone, remote, auth, PREPARED_REF, pull_request, version, result)
     return result
 
 
@@ -1416,6 +1449,9 @@ def main(argv: Sequence[str] | None = None, api: Api | None = None, runner: Runn
     prepare_parser.add_argument("--plan-dir", type=Path, required=True)
     prepare_parser.add_argument("--out-dir", type=Path, required=True)
     prepare_parser.add_argument("--root", type=Path, default=ROOT)
+    verify_parser = commands.add_parser("verify")
+    verify_parser.add_argument("--prepared", type=Path, required=True)
+    verify_parser.add_argument("--plan-digest", required=True)
     for name in ("publish", "arm"):
         sub = commands.add_parser(name)
         sub.add_argument("--clone", type=Path, default=ROOT)
@@ -1424,6 +1460,8 @@ def main(argv: Sequence[str] | None = None, api: Api | None = None, runner: Runn
         sub.add_argument("--dry-run", action="store_true")
         if name == "publish":
             sub.add_argument("--prepared", type=Path, required=True)
+            sub.add_argument("--plan-digest", required=True)
+            sub.add_argument("--binding", required=True)
             sub.add_argument("--retry", action="store_true")
     args = parser.parse_args(argv)
     try:
@@ -1433,6 +1471,9 @@ def main(argv: Sequence[str] | None = None, api: Api | None = None, runner: Runn
             return run_plan(client, config, args.root, args.out_dir)
         if args.action == "prepare":
             prepare(args.root, args.plan_dir, args.out_dir, config)
+            return 0
+        if args.action == "verify":
+            write_output("binding", verify_prepared(config, args.prepared, ROOT, args.plan_digest))
             return 0
         token = os.environ.get("GH_TOKEN", "")
         if args.action == "publish":
@@ -1445,6 +1486,8 @@ def main(argv: Sequence[str] | None = None, api: Api | None = None, runner: Runn
                 login=args.automation_login,
                 token=token,
                 retry=args.retry,
+                expected_plan=args.plan_digest,
+                binding=args.binding,
                 dry_run=args.dry_run,
             )
         else:

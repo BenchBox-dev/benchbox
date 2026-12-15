@@ -80,7 +80,7 @@ def test_every_workflow_that_triggers_arming_exists_by_that_name() -> None:
     assert set(load()[True]["workflow_run"]["workflows"]) <= names
 
 
-@pytest.mark.parametrize("name", ["readiness", "prepare", "publish", "arm"])
+@pytest.mark.parametrize("name", ["readiness", "prepare", "verify", "publish", "arm"])
 def test_every_job_runs_only_in_the_main_repository_on_develop(name: str) -> None:
     condition = job(name)["if"]
     assert "github.repository == 'BenchBox-dev/BenchBox'" in condition
@@ -167,12 +167,23 @@ def test_publication_needs_the_kill_switch_a_real_run_and_an_adoption() -> None:
     assert "vars.SQLGLOT_DELIVERY_ENABLED == 'true'" in condition
     assert "needs.prepare.outputs.state == 'adopt'" in condition
     assert "inputs.dry_run == false" in condition
-    assert job("publish")["needs"] == ["prepare", "readiness"]
+    assert job("publish")["needs"] == ["prepare", "readiness", "verify"]
+
+
+def test_recomputation_has_no_app_credentials_and_binds_the_publication() -> None:
+    assert job("verify")["permissions"] == {"contents": "read"}
+    assert "secrets." not in job_text("verify")
+    verify = next(step for step in job("verify")["steps"] if step.get("id") == "verify")
+    assert "sqlglot_delivery verify" in verify["run"]
+    assert "GH_TOKEN" not in verify["env"]
+    writer = next(step for step in job("publish")["steps"] if "sqlglot_delivery publish" in step.get("run", ""))
+    assert writer["env"]["BINDING"] == "${{ needs.verify.outputs.binding }}"
+    assert writer["env"]["PLAN_DIGEST"] == verify["env"]["PLAN_DIGEST"] == "${{ needs.prepare.outputs.plan_digest }}"
 
 
 def test_every_action_is_pinned_to_a_commit_already_used_elsewhere_in_the_repository() -> None:
     others = "\n".join(path.read_text(encoding="utf-8") for path in WORKFLOWS.glob("*.yml") if path != WORKFLOW)
-    for name in ("prepare", "publish", "arm"):
+    for name in ("prepare", "verify", "publish", "arm"):
         for reference in used(job(name)):
             action, _, sha = reference.partition("@")
             assert re.fullmatch(r"[0-9a-f]{40}", sha), reference
@@ -180,7 +191,7 @@ def test_every_action_is_pinned_to_a_commit_already_used_elsewhere_in_the_reposi
 
 
 def test_checkouts_are_of_develop_without_persisted_credentials() -> None:
-    for name in ("prepare", "publish", "arm"):
+    for name in ("prepare", "verify", "publish", "arm"):
         checkouts = [step for step in job(name)["steps"] if step.get("uses", "").startswith("actions/checkout@")]
         assert checkouts
         for step in checkouts:
