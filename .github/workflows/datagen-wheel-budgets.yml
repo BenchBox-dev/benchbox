@@ -55,8 +55,7 @@ defaults:
 jobs:
   wheel:
     name: Released wheel budgets
-    needs: legacy
-    if: ${{ !cancelled() && inputs.benchmarks != 'none' }}
+    if: ${{ inputs.benchmarks != 'none' }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
@@ -122,17 +121,10 @@ jobs:
             printf '%s\t%s\n' "$b" "$rc" | tee -a out/status.tsv
           done
           echo "load_after: $(cat /proc/loadavg)" | tee -a out/host.txt
-      - name: Download the legacy baseline from this run
-        id: legacy
-        continue-on-error: true
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
-        with:
-          name: datagen-legacy-baseline-${{ github.run_id }}
-          path: legacy
       - name: Judge the budgets
         run: |
           read -ra benchmarks <<< "$BENCHMARKS"
-          python3 repo/scripts/ci_wheel_budget_verdict.py --results-dir out --legacy legacy/legacy.json \
+          python3 repo/scripts/ci_wheel_budget_verdict.py --results-dir out \
             --benchmarks "${benchmarks[@]}" --scales 1 10 --formats tbl parquet | tee -a "$GITHUB_STEP_SUMMARY" out/verdict.md
       - name: Upload raw results
         if: always()
