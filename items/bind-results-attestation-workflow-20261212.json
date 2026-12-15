@@ -4,7 +4,7 @@
     "Verify old policy remained parseable through upgrade; run policy, handoff and eligibility checks; prove current validation is checked before gate success. Update docs, record reviewed activation SHA and tests. Do not relax the merge gate or alter unrelated derived policy."
   ],
   "blocked_reason": "Owner action before activation: prove immutable tested merge enforcement. Live develop ruleset 15611785 has no queue and no strict checks. No head status alone is proof.",
-  "context": "Activation now requires machine-readable receipt plus tested merge binding. A workflow path or step name alone is insufficient. No activation while rule enforcement is absent.\n\nLocal reviewer on ecbd2b1d requires both base movement and subsequent verification failures to invalidate already-posted head clearance before merge and reduced review. No queue, policy, protection or release changed.",
+  "context": "Activation now requires machine-readable receipt plus tested merge binding. A workflow path or step name alone is insufficient. No activation while rule enforcement is absent.\n\nLocal reviewer on ecbd2b1d requires both base movement and subsequent verification failures to invalidate already-posted head clearance before merge and reduced review. No queue, policy, protection or release changed.\n\n2026-12-15: owner waived the stale-review condition for the TPC-H SF 1 power-plan seed only (decision recorded on publish-verified-power-seed-20261212). This item no longer gates that seed and stays blocked as separate work.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
@@ -56,6 +56,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "e87e81abfec14195a9aa2d4abab2a391",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-15T14:42:24Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4b0b6cfbb78d459c8a8366c93e458a1d",
       "session_id": "1fe9413577f94f89a488f1453341b3cf"
     }
   ]
