@@ -37674,6 +37674,7 @@
         "datagen-bb-legacy-only-options-native",
         "datagen-bb-nyctaxi-flightdata-native",
         "datagen-bb-ssb-native-options",
+        "datagen-bb-tpcdi-digen-phaseout",
         "datagen-p3-ssb-cutover",
         "datagen-p3-synthetic-cutover",
         "datagen-ssb-synthetic-reference-rebaseline",
