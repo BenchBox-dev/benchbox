@@ -31,6 +31,7 @@ from benchbox.utils.compression import CompressionManager
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, BoundDatagenBackend
 from benchbox.utils.format_converters import ConversionOptions
 from benchbox.utils.native_datagen import bind_datagen_backend, write_native_tables
+from tests.native_parity_inventory import file_stamps, generation_paths
 from tests.native_parity_scales import TPCDS_PARITY_SCALES, TPCH_PARITY_SCALES
 
 pytestmark = [
@@ -100,8 +101,11 @@ def test_compression_transitions_preserve_delimited_data(cls, name, suffix, tmp_
     config = BenchmarkConfig(name=name, display_name=name, scale_factor=0.01)
     codecs = CompressionManager()
     reference = _generate(cls, config.scale_factor, tmp_path, native=True)
-    reference_files = _manifest_files(_manifest(tmp_path))
-    reference_hashes = _table_hashes(tmp_path, _manifest(tmp_path))
+    reference_manifest = _manifest(tmp_path)
+    reference_files = _manifest_files(reference_manifest)
+    reference_hashes = _table_hashes(tmp_path, reference_manifest)
+    selected = generation_paths(tmp_path, reference_manifest, "tbl")
+    preserved = file_stamps(selected.values())
     assert _validate_manifest_if_present(reference, config, quiet=True)[0]
 
     for codec, level, extension, magic, reuse in (
@@ -119,7 +123,7 @@ def test_compression_transitions_preserve_delimited_data(cls, name, suffix, tmp_
             compression_level=level,
         )
         assert _validate_manifest_if_present(benchmark, config, quiet=True)[0] is reuse
-        before = {path: path.stat().st_mtime_ns for path in tmp_path.glob(f"*{suffix}*")}
+        before = selected
         benchmark.generate_data()
         manifest = _manifest(tmp_path)
         assert manifest["generator_backend"] == NATIVE_BACKEND_NAME
@@ -131,11 +135,10 @@ def test_compression_transitions_preserve_delimited_data(cls, name, suffix, tmp_
         }
         files = _manifest_files(manifest)
         assert files.keys() - {"dbgen_version"} == reference_files.keys()
-        expected_paths = set()
+        selected = generation_paths(tmp_path, manifest, "tbl")
         for table, entries in files.items():
             (entry,) = entries
-            path = tmp_path / entry["path"]
-            expected_paths.add(path)
+            path = selected[table]
             assert path.name.endswith(suffix + extension)
             assert entry["size_bytes"] == path.stat().st_size
             if table in reference_files:
@@ -145,7 +148,11 @@ def test_compression_transitions_preserve_delimited_data(cls, name, suffix, tmp_
             if table in reference_hashes:
                 with codecs.get_compressor(codec).open_for_read(path, "rb") as stream:
                     assert hashlib.file_digest(stream, "sha256").hexdigest() == reference_hashes[table][0][1]
-        assert set(tmp_path.glob(f"*{suffix}*")) == expected_paths
+        assert (selected == before) is reuse
+        assert file_stamps(preserved) == preserved
+        if not reuse:
+            assert set(selected.values()).isdisjoint(preserved)
+            preserved.update(file_stamps(selected.values()))
         fact = "lineitem" if name == "tpch" else "store_sales"
         (fact_entry,) = files[fact]
         with duckdb.connect() as con:
@@ -156,15 +163,17 @@ def test_compression_transitions_preserve_delimited_data(cls, name, suffix, tmp_
         assert count == (fact_entry["row_count"],)
         assert _validate_manifest_if_present(benchmark, config, quiet=True)[0]
 
-        if reuse:
-            assert {path: path.stat().st_mtime_ns for path in expected_paths} == before
-
 
 @pytest.mark.parametrize(("cls", "suffix", "table"), [(TPCH, ".tbl", "nation"), (TPCDS, ".dat", "call_center")])
-def test_failed_native_compressed_generation_cleans_partial_output_and_retries(
+def test_failed_native_compressed_generation_preserves_published_data_and_retries(
     cls, suffix, table, tmp_path, monkeypatch
 ):
     benchmark = cls(scale_factor=0.01, output_dir=tmp_path, compress_data=True, compression_type="gzip")
+    _generate(cls, 0.01, tmp_path, native=True)
+    manifest_path = tmp_path / "_datagen_manifest.json"
+    published = manifest_path.read_bytes()
+    previous_paths = generation_paths(tmp_path, _manifest(tmp_path), "tbl")
+    stamps = file_stamps(previous_paths.values())
     unrelated = tmp_path / "keep.txt"
     unrelated.touch()
     real = benchbox_datagen.write_tables
@@ -176,14 +185,18 @@ def test_failed_native_compressed_generation_cleans_partial_output_and_retries(
     monkeypatch.setattr(benchbox_datagen, "write_tables", fail_after_partial_write)
     with pytest.raises(OSError, match="stream write failed"):
         benchmark.generate_data()
-    assert not list(tmp_path.glob(f"*{suffix}*"))
-    assert not (tmp_path / "_datagen_manifest.json").exists()
+    assert manifest_path.read_bytes() == published
+    assert file_stamps(previous_paths.values()) == stamps
     assert unrelated.exists()
 
     monkeypatch.setattr(benchbox_datagen, "write_tables", real)
     benchmark.generate_data()
-    (entry,) = _manifest_files(_manifest(tmp_path))[table]
-    with CompressionManager().get_compressor("gzip").open_for_read(tmp_path / entry["path"], "rb") as stream:
+    manifest = _manifest(tmp_path)
+    selected = generation_paths(tmp_path, manifest, "tbl")
+    assert selected[table] != previous_paths[table]
+    assert file_stamps(previous_paths.values()) == stamps
+    (entry,) = _manifest_files(manifest)[table]
+    with CompressionManager().get_compressor("gzip").open_for_read(selected[table], "rb") as stream:
         assert sum(1 for _ in stream) == entry["row_count"] > 0
 
 
@@ -310,7 +323,10 @@ def test_tpch_native_backend_matches_legacy_dbgen_through_benchbox(tpch_pair: Pa
     assert native_manifest["generator_backend"] == NATIVE_BACKEND_NAME
     assert native_manifest["generator_backend_version"] == benchbox_datagen.__version__
     assert _row_counts(native_manifest) == _row_counts(legacy_manifest)
-    assert _table_hashes(tpch_pair.native_dir, native_manifest) == _table_hashes(tpch_pair.legacy_dir, legacy_manifest)
+    paths = generation_paths(tpch_pair.native_dir, native_manifest, "tbl")
+    assert {table: [(path.name, _sha256(path))] for table, path in paths.items()} == _table_hashes(
+        tpch_pair.legacy_dir, legacy_manifest
+    )
 
 
 @pytest.mark.tpch
@@ -385,12 +401,13 @@ def test_tpcds_native_backend_matches_legacy_dsdgen_through_benchbox(tpcds_pair:
 
     legacy_files = _manifest_files(legacy_manifest)
     native_files = _manifest_files(native_manifest)
+    paths = generation_paths(tpcds_pair.native_dir, native_manifest, "tbl")
     for table in sorted(native_tables):
         legacy_rows = sum(entry["row_count"] for entry in legacy_files[table])
         native_rows = sum(entry["row_count"] for entry in native_files[table])
         assert native_rows == legacy_rows, table
         legacy_hash = _sha256(tpcds_pair.legacy_dir / legacy_files[table][0]["path"])
-        native_hash = _sha256(tpcds_pair.native_dir / native_files[table][0]["path"])
+        native_hash = _sha256(paths[table])
         assert native_hash == legacy_hash, table
 
 

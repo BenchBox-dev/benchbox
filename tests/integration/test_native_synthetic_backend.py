@@ -33,6 +33,7 @@ from benchbox.utils.datagen_backend import (
 )
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
 from benchbox.utils.datagen_version import compute_datagen_identity_hash, resolve_manifest_datagen_hash
+from tests.native_parity_inventory import file_stamps, generation_paths
 
 if os.environ.get("BENCHBOX_REQUIRE_NATIVE_DATAGEN") == "1":
     import benchbox_datagen
@@ -89,15 +90,18 @@ def test_default_matches_release_goldens(benchmark_name: str, scale: float, tmp_
     benchmark.generate_data()
     manifest = _assert_native_manifest(tmp_path, golden["rows"])
     assert dict(benchbox_datagen.row_counts(benchmark_name, scale)) == golden["rows"]
+    delimited = generation_paths(tmp_path, manifest, "tbl")
+    assert {table: path.name for table, path in delimited.items()} == golden["files"]
     for table, digest in golden["tbl"].items():
-        assert _digest(tmp_path / golden["files"][table]) == digest, table
+        assert _digest(delimited[table]) == digest, table
     if benchmark_name == "tsbs_devops":
         assert manifest["tables"]["cpu"]["formats"]["tbl"][0]["metadata"]["csv_has_header"] is True
     FormatConversionOrchestrator().convert_benchmark_tables(
         tmp_path / MANIFEST_FILENAME, tmp_path, "parquet", benchmark.get_schema()
     )
+    parquet = generation_paths(tmp_path, _manifest(tmp_path), "parquet")
     for table, digest in golden["parquet"].items():
-        path = tmp_path / f"{table}.parquet"
+        path = parquet[table]
         assert _digest(path) == digest, table
         assert pq.read_metadata(path).num_rows == golden["rows"][table], table
 
@@ -176,14 +180,15 @@ def test_api_compresses_natively_and_decodes_to_the_plain_output(
     manifest = _manifest(compressed)
     assert manifest["generator_backend"] == NATIVE_BACKEND_NAME
     assert manifest["compression"] == {"enabled": True, "type": "zstd", "level": 4}
-    plain_files = sorted(path.name for path in plain.iterdir() if path.name != MANIFEST_FILENAME)
-    assert sorted(path.name for path in compressed.iterdir() if path.name != MANIFEST_FILENAME) == [
-        f"{name}.zst" for name in plain_files
-    ]
+    plain_files = generation_paths(plain, _manifest(plain), "tbl")
+    compressed_files = generation_paths(compressed, manifest, "tbl")
+    assert {table: path.name for table, path in compressed_files.items()} == {
+        table: f"{path.name}.zst" for table, path in plain_files.items()
+    }
     decoder = zstandard.ZstdDecompressor()
-    for name in plain_files:
-        with (compressed / f"{name}.zst").open("rb") as source:
-            assert decoder.stream_reader(source).read() == (plain / name).read_bytes()
+    for table, path in plain_files.items():
+        with compressed_files[table].open("rb") as source:
+            assert decoder.stream_reader(source).read() == path.read_bytes()
 
 
 @pytest.mark.parametrize("benchmark_name", sorted(SUBSET_SELECTIONS))
@@ -219,7 +224,8 @@ def test_parquet_conversion_preserves_table_selection(cls, table: str, options: 
     results = converter.convert_benchmark_tables(tmp_path / MANIFEST_FILENAME, tmp_path, "parquet", subset.get_schema())
     assert set(results) == {table}
     assert set(_manifest(tmp_path)["tables"]) == {table}
-    assert list(tmp_path.glob("*.parquet")) == [tmp_path / f"{table}.parquet"]
+    subset_paths = generation_paths(tmp_path, _manifest(tmp_path), "parquet")
+    assert subset_paths[table].name == f"{table}.parquet"
 
     full_dir = tmp_path / "full"
     full = cls(scale_factor=0.01, output_dir=full_dir, **options)
@@ -228,19 +234,22 @@ def test_parquet_conversion_preserves_table_selection(cls, table: str, options: 
         full_dir / MANIFEST_FILENAME, full_dir, "parquet", full.get_schema()
     )
     assert set(all_results) == set(full.get_schema())
-    assert _digest(tmp_path / f"{table}.parquet") == _digest(full_dir / f"{table}.parquet")
+    full_manifest = _manifest(full_dir)
+    full_paths = generation_paths(full_dir, full_manifest, "parquet")
+    assert _digest(subset_paths[table]) == _digest(full_paths[table])
 
     stale = _manifest(tmp_path)
     other = next(name for name in all_results if name != table)
-    parquet = _manifest(full_dir)["tables"][other]["formats"]["parquet"]
-    parquet[0]["path"] = f"full/{other}.parquet"
+    parquet = full_manifest["tables"][other]["formats"]["parquet"]
+    parquet[0]["path"] = full_paths[other].relative_to(tmp_path).as_posix()
+    stamps = file_stamps(full_paths.values())
     stale["tables"][other] = {"formats": {"parquet": parquet}}
     manifest_path = tmp_path / MANIFEST_FILENAME
     manifest_path.write_text(json.dumps(stale), encoding="utf-8")
     converted = converter.convert_benchmark_tables(manifest_path, tmp_path, "parquet", subset.get_schema())
     assert set(converted) == {table}
-    assert set(_manifest(tmp_path)["tables"]) == {table}
-    assert (full_dir / f"{other}.parquet").is_file()
+    assert set(generation_paths(tmp_path, _manifest(tmp_path), "parquet")) == {table}
+    assert file_stamps(full_paths.values()) == stamps
 
 
 def test_top_level_apis_accept_the_backend_choice(tmp_path: Path) -> None:
@@ -313,7 +322,8 @@ def test_tsbs_start_time_generates_natively_as_wall_clock_seconds(start_time: da
             "interval_seconds": 3600,
             "start_time": "2024-02-01T06:00:00",
         }
-        times = [line.split(",")[0] for line in (directory / "cpu.csv").read_text(encoding="utf-8").splitlines()[1:]]
+        cpu = generation_paths(directory, manifest, "tbl")["cpu"]
+        times = [line.split(",")[0] for line in cpu.read_text(encoding="utf-8").splitlines()[1:]]
         assert times[0] == "2024-02-01 06:00:00"
         assert times[-1] == "2024-02-02 05:00:00"
         assert benchmark.query_manager.start_time == start_time
@@ -345,7 +355,10 @@ def test_tsbs_changed_overrides_regenerate_cached_data_with_distinct_identity(tm
     FormatConversionOrchestrator().convert_benchmark_tables(
         tmp_path / MANIFEST_FILENAME, tmp_path, "parquet", default.get_schema()
     )
-    default_parquet_identity = resolve_manifest_datagen_hash(_manifest(tmp_path), table_format="parquet")
+    default_manifest = _manifest(tmp_path)
+    default_parquet_identity = resolve_manifest_datagen_hash(default_manifest, table_format="parquet")
+    default_paths = generation_paths(tmp_path, default_manifest, "parquet")
+    stamps = file_stamps(default_paths.values())
     smaller = TSBSDevOpsBenchmark(scale_factor=0.01, output_dir=tmp_path, duration_days=1, interval_seconds=3600)
     assert not smaller.data_generator.manifest_matches_datagen_identity(_manifest(tmp_path))
     smaller.generate_data()
@@ -355,10 +368,13 @@ def test_tsbs_changed_overrides_regenerate_cached_data_with_distinct_identity(tm
     FormatConversionOrchestrator().convert_benchmark_tables(
         tmp_path / MANIFEST_FILENAME, tmp_path, "parquet", smaller.get_schema()
     )
-    assert pq.read_metadata(tmp_path / "cpu.parquet").num_rows == 240
-    assert pq.read_metadata(tmp_path / "tags.parquet").num_rows == 10
-    assert resolve_manifest_datagen_hash(_manifest(tmp_path), table_format="parquet") != default_parquet_identity
-    assert not default.data_generator.manifest_matches_datagen_identity(_manifest(tmp_path))
+    manifest = _manifest(tmp_path)
+    parquet = generation_paths(tmp_path, manifest, "parquet")
+    assert pq.read_metadata(parquet["cpu"]).num_rows == 240
+    assert pq.read_metadata(parquet["tags"]).num_rows == 10
+    assert file_stamps(default_paths.values()) == stamps
+    assert resolve_manifest_datagen_hash(manifest, table_format="parquet") != default_parquet_identity
+    assert not default.data_generator.manifest_matches_datagen_identity(manifest)
 
 
 def test_tsbs_native_data_follows_the_requested_seed_through_parquet_conversion(tmp_path: Path) -> None:
@@ -368,19 +384,20 @@ def test_tsbs_native_data_follows_the_requested_seed_through_parquet_conversion(
         directory = tmp_path / str(seed)
         benchmark = TSBSDevOpsBenchmark(scale_factor=0.01, output_dir=directory, seed=seed)
         benchmark.generate_data()
-        assert _manifest(directory)["native_seed"] == seed
-        digests[seed] = _digest(directory / "cpu.csv")
-        source_identity = resolve_manifest_datagen_hash(_manifest(directory), table_format="tbl")
+        manifest = _manifest(directory)
+        assert manifest["native_seed"] == seed
+        cpu = generation_paths(directory, manifest, "tbl")["cpu"]
+        digests[seed] = _digest(cpu)
+        source_identity = resolve_manifest_datagen_hash(manifest, table_format="tbl")
         FormatConversionOrchestrator().convert_benchmark_tables(
             directory / MANIFEST_FILENAME, directory, "parquet", benchmark.get_schema()
         )
-        identities[seed] = (
-            source_identity,
-            resolve_manifest_datagen_hash(_manifest(directory), table_format="parquet"),
-        )
-        assert pq.read_metadata(directory / "cpu.parquet").num_rows == 172_800
-        parquet_user = pq.read_table(directory / "cpu.parquet", columns=["usage_user"]).column(0).to_pylist()[:50]
-        with (directory / "cpu.csv").open(encoding="utf-8") as stream:
+        manifest = _manifest(directory)
+        identities[seed] = (source_identity, resolve_manifest_datagen_hash(manifest, table_format="parquet"))
+        parquet = generation_paths(directory, manifest, "parquet")["cpu"]
+        assert pq.read_metadata(parquet).num_rows == 172_800
+        parquet_user = pq.read_table(parquet, columns=["usage_user"]).column(0).to_pylist()[:50]
+        with cpu.open(encoding="utf-8") as stream:
             next(stream)
             csv_user = [float(line.split(",")[2]) for line, _ in zip(stream, range(50), strict=False)]
         assert parquet_user == csv_user

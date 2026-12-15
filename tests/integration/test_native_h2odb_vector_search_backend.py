@@ -19,6 +19,7 @@ from benchbox.utils.compression import CompressionManager
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, DatagenBackendError, resolve_datagen_backend
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
 from benchbox.utils.datagen_version import compute_datagen_identity_hash
+from tests.native_parity_inventory import generation_paths
 
 if os.environ.get("BENCHBOX_REQUIRE_NATIVE_DATAGEN") == "1":
     import benchbox_datagen
@@ -110,8 +111,10 @@ def _assert_output(directory: Path, benchmark: str, golden_key: str, scale: floa
     expected = _expected_rows(benchmark, scale)
     recorded = {table: entry["formats"][fmt][0]["row_count"] for table, entry in manifest["tables"].items()}
     assert recorded == expected
+    paths = generation_paths(directory, manifest, fmt)
     for table, digest in GOLDENS[(golden_key, scale)][fmt].items():
-        path = directory / f"{table}.{EXTENSIONS[fmt][benchmark]}"
+        path = paths[table]
+        assert path.name == f"{table}.{EXTENSIONS[fmt][benchmark]}"
         with path.open("rb") as stream:
             assert hashlib.file_digest(stream, "sha256").hexdigest() == digest, table
         if fmt == "parquet":
@@ -160,8 +163,9 @@ def test_vector_search_default_matches_release_goldens(scale: float, dimensions:
     FormatConversionOrchestrator().convert_benchmark_tables(
         tmp_path / MANIFEST_FILENAME, tmp_path, "parquet", benchmark.get_schema()
     )
-    _assert_output(tmp_path, "vector_search", key, scale, "parquet")
-    embedding = pq.read_schema(tmp_path / "vectors.parquet").field("embedding").type
+    parquet = _assert_output(tmp_path, "vector_search", key, scale, "parquet")
+    vectors = tmp_path / parquet["tables"]["vectors"]["formats"]["parquet"][0]["path"]
+    embedding = pq.read_schema(vectors).field("embedding").type
     assert embedding.list_size == dimensions
 
 
@@ -224,8 +228,12 @@ def test_api_compresses_h2odb_natively(backend: str | None, tmp_path: Path) -> N
     manifest = json.loads((tmp_path / "compressed" / MANIFEST_FILENAME).read_text(encoding="utf-8"))
     assert manifest["generator_backend"] == NATIVE_BACKEND_NAME
     assert manifest["compression"]["type"] == "gzip"
-    with gzip.open(tmp_path / "compressed" / "trips.tbl.gz", "rb") as stream:
-        assert stream.read() == (tmp_path / "plain" / "trips.tbl").read_bytes()
+    compressed = generation_paths(tmp_path / "compressed", manifest, "tbl")
+    plain_manifest = json.loads((tmp_path / "plain" / MANIFEST_FILENAME).read_text(encoding="utf-8"))
+    plain = generation_paths(tmp_path / "plain", plain_manifest, "tbl")
+    assert compressed["trips"].name == "trips.tbl.gz"
+    with gzip.open(compressed["trips"], "rb") as stream:
+        assert stream.read() == plain["trips"].read_bytes()
 
 
 @pytest.mark.parametrize("backend", [None, "native"])
@@ -243,12 +251,12 @@ def test_api_compresses_vector_search_natively(backend: str | None, tmp_path: Pa
     manifest = json.loads((tmp_path / "compressed" / MANIFEST_FILENAME).read_text(encoding="utf-8"))
     assert manifest["generator_backend"] == NATIVE_BACKEND_NAME
     assert manifest["compression"]["type"] == "zstd"
-    with (
-        CompressionManager()
-        .get_compressor("zstd")
-        .open_for_read(tmp_path / "compressed" / "vectors.csv.zst", "rb") as stream
-    ):
-        assert stream.read() == (tmp_path / "plain" / "vectors.csv").read_bytes()
+    compressed = generation_paths(tmp_path / "compressed", manifest, "tbl")
+    plain_manifest = json.loads((tmp_path / "plain" / MANIFEST_FILENAME).read_text(encoding="utf-8"))
+    plain = generation_paths(tmp_path / "plain", plain_manifest, "tbl")
+    assert compressed["vectors"].name == "vectors.csv.zst"
+    with CompressionManager().get_compressor("zstd").open_for_read(compressed["vectors"], "rb") as stream:
+        assert stream.read() == plain["vectors"].read_bytes()
 
 
 def test_cli_default_and_legacy_use_separate_caches(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

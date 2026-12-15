@@ -16,6 +16,7 @@ from benchbox.core.tpch_skew.skew_config import AttributeSkewConfig, SkewConfigu
 from benchbox.utils.compression import CompressionManager
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
+from tests.native_parity_inventory import file_stamps, generation_paths
 
 if os.environ.get("BENCHBOX_REQUIRE_NATIVE_DATAGEN") == "1":
     import benchbox_datagen
@@ -92,8 +93,10 @@ def _assert_output(directory: Path, scale: float, fmt: str) -> dict:
     assert manifest["row_counts_source"] == "measured"
     recorded = {table: entry["formats"][fmt][0]["row_count"] for table, entry in manifest["tables"].items()}
     assert recorded == ROW_COUNTS[scale]
+    paths = generation_paths(directory, manifest, fmt)
     for table, digest in GOLDENS[scale][fmt].items():
-        path = directory / f"{table}.{fmt}"
+        path = paths[table]
+        assert path.name == f"{table}.{fmt}"
         with path.open("rb") as stream:
             assert hashlib.file_digest(stream, "sha256").hexdigest() == digest, table
         if fmt == "parquet":
@@ -138,10 +141,17 @@ def test_api_does_not_reuse_incompatible_backend_data(tmp_path: Path) -> None:
     assert rebuilt["data_generation_identity_hash"] == legacy_manifest["data_generation_identity_hash"]
 
 
-def _delimited_digest(directory: Path) -> str:
+def _delimited_paths(directory: Path) -> dict[str, Path]:
+    manifest = json.loads((directory / MANIFEST_FILENAME).read_text(encoding="utf-8"))
+    paths = generation_paths(directory, manifest, "tbl")
+    assert set(paths) == set(TABLES)
+    return paths
+
+
+def _delimited_digest(paths: dict[str, Path]) -> str:
     digest = hashlib.sha256()
     for table in TABLES:
-        digest.update((directory / f"{table}.tbl").read_bytes())
+        digest.update(paths[table].read_bytes())
     return digest.hexdigest()
 
 
@@ -157,8 +167,8 @@ def test_api_native_preset_matches_library_preset(preset: str, tmp_path: Path) -
     assert benchmark.manifest_matches_datagen_identity(manifest)
     benchbox_datagen.write_tables("tpch_skew", 0.01, tmp_path / "library", format="tbl", options={"preset": preset})
     library = {path.stem: path.read_bytes() for path in (tmp_path / "library").iterdir()}
-    for table in TABLES:
-        assert (tmp_path / "benchbox" / f"{table}.tbl").read_bytes() == library[table], table
+    for table, path in _delimited_paths(tmp_path / "benchbox").items():
+        assert path.read_bytes() == library[table], table
 
 
 def test_api_native_presets_produce_distinct_data(tmp_path: Path) -> None:
@@ -167,7 +177,7 @@ def test_api_native_presets_produce_distinct_data(tmp_path: Path) -> None:
         TPCHSkew(
             scale_factor=0.01, output_dir=tmp_path / preset, skew_preset=preset, datagen_backend="native"
         ).generate_data()
-        digests.add(_delimited_digest(tmp_path / preset))
+        digests.add(_delimited_digest(_delimited_paths(tmp_path / preset)))
     assert len(digests) == 6
 
 
@@ -196,14 +206,22 @@ def test_api_native_custom_config_and_seed(tmp_path: Path) -> None:
     TPCHSkew(
         scale_factor=0.01, output_dir=tmp_path / "reseeded", skew_config=_custom_config(8), datagen_backend="native"
     ).generate_data()
-    assert _delimited_digest(tmp_path / "custom") != _delimited_digest(tmp_path / "reseeded")
+    assert _delimited_digest(_delimited_paths(tmp_path / "custom")) != _delimited_digest(
+        _delimited_paths(tmp_path / "reseeded")
+    )
 
 
 def test_api_native_changed_config_regenerates_cached_data(tmp_path: Path) -> None:
     TPCHSkew(scale_factor=0.01, output_dir=tmp_path, skew_preset="light", datagen_backend="native").generate_data()
-    light = _delimited_digest(tmp_path)
+    light_paths = _delimited_paths(tmp_path)
+    light = _delimited_digest(light_paths)
+    stamps = file_stamps(light_paths.values())
     TPCHSkew(scale_factor=0.01, output_dir=tmp_path, skew_preset="heavy", datagen_backend="native").generate_data()
-    assert _delimited_digest(tmp_path) != light
+    heavy_paths = _delimited_paths(tmp_path)
+    assert set(heavy_paths.values()).isdisjoint(light_paths.values())
+    assert _delimited_digest(heavy_paths) != light
+    assert _delimited_digest(light_paths) == light
+    assert file_stamps(light_paths.values()) == stamps
 
 
 @pytest.mark.parametrize(("codec", "extension"), [("gzip", ".gz"), ("zstd", ".zst")])
@@ -225,9 +243,11 @@ def test_api_native_compression_decodes_to_the_plain_data_and_changes_the_cache_
     assert manifest["compression"] == {"enabled": True, "type": codec, "level": 2}
     assert sorted(Path(path).name for path in paths) == sorted(f"{table}.tbl{extension}" for table in TABLES)
     compressor = CompressionManager().get_compressor(codec)
+    plain_paths = _delimited_paths(tmp_path / "plain")
+    compressed_paths = _delimited_paths(tmp_path / "compressed")
     for table in TABLES:
-        with compressor.open_for_read(tmp_path / "compressed" / f"{table}.tbl{extension}", "rb") as stream:
-            assert stream.read() == (tmp_path / "plain" / f"{table}.tbl").read_bytes()
+        with compressor.open_for_read(compressed_paths[table], "rb") as stream:
+            assert stream.read() == plain_paths[table].read_bytes()
     assert benchmark._impl.data_generator._check_existing_data()
     other_codec = "zstd" if codec == "gzip" else "gzip"
     other = TPCHSkew(
@@ -248,10 +268,10 @@ def test_api_native_parquet_conversion_keeps_skew_options(tmp_path: Path) -> Non
     benchbox_datagen.write_tables(
         "tpch_skew", 0.01, tmp_path / "library", format="parquet", compression="none", options={"preset": "heavy"}
     )
+    manifest = json.loads((tmp_path / MANIFEST_FILENAME).read_text(encoding="utf-8"))
+    paths = generation_paths(tmp_path, manifest, "parquet")
     for table in TABLES:
-        assert pq.read_table(tmp_path / f"{table}.parquet").equals(
-            pq.read_table(tmp_path / "library" / f"{table}.parquet")
-        )
+        assert pq.read_table(paths[table]).equals(pq.read_table(tmp_path / "library" / f"{table}.parquet"))
 
 
 def test_api_legacy_generates_custom_skew(tmp_path: Path) -> None:

@@ -27,7 +27,9 @@ from benchbox.core.transaction_primitives.benchmark import TransactionPrimitives
 from benchbox.core.write_primitives.benchmark import WritePrimitivesBenchmark
 from benchbox.utils.compression import CompressionManager
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, resolve_bound_backend
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
 from benchbox.utils.native_datagen import bind_datagen_backend
+from tests.native_parity_inventory import file_stamps, generation_paths
 
 pytestmark = [
     pytest.mark.integration,
@@ -97,10 +99,15 @@ def manifests(directory: Path) -> dict[str, dict[str, Any]]:
     }
 
 
-def source_digests(directory: Path) -> dict[str, str]:
+def source_digests(directory: Path, *, native_tpch: bool = False) -> dict[str, str]:
+    if native_tpch:
+        manifest = json.loads((directory / MANIFEST_FILENAME).read_text(encoding="utf-8"))
+        paths = generation_paths(directory, manifest, "tbl").values()
+    else:
+        paths = directory.iterdir()
     return {
         path.name: hashlib.sha256(path.read_bytes()).hexdigest()
-        for path in sorted(directory.iterdir())
+        for path in paths
         if path.is_file() and path.suffix in DATA_SUFFIXES and path.name not in UNCOMPARED_FILES
     }
 
@@ -141,9 +148,9 @@ def test_default_binds_native_and_writes_data_identical_to_explicit_legacy(consu
     for manifest in legacy_manifests.values():
         assert manifest.get("generator_backend") in (None, "legacy")
 
-    native_data = source_digests(default_root / consumer.source_directory)
+    native_data = source_digests(default_root / consumer.source_directory, native_tpch=not separated_source)
     if separated_source:
-        native_data.update(source_digests(default.data_generator.source_dir))
+        native_data.update(source_digests(default.data_generator.source_dir, native_tpch=True))
     legacy_data = source_digests(legacy_root / consumer.source_directory)
     assert native_data
     assert native_data == legacy_data
@@ -161,10 +168,10 @@ def test_derived_consumer_generates_and_reads_native_compressed_sources(consumer
     assert manifest["compression"]["type"] == "zstd"
 
     compressor = CompressionManager().get_compressor("zstd")
-    fact = "lineitem.tbl"
-    with compressor.open_for_read(source / f"{fact}.zst", "rt") as stream:
+    fact = generation_paths(source, manifest, "tbl")["lineitem"]
+    assert fact.name == "lineitem.tbl.zst"
+    with compressor.open_for_read(fact, "rt") as stream:
         assert "|" in stream.readline()
-    assert not (source / fact).exists()
 
 
 def test_tpchavoc_queries_match_legacy_qgen(tmp_path: Path) -> None:
@@ -225,18 +232,20 @@ def run_result(benchmark: Any) -> Any:
 def test_legacy_binding_reuses_a_byte_identical_native_directory_and_records_what_wrote_it(tmp_path: Path) -> None:
     directory = tmp_path / "tpch_sf001"
     TPCHBenchmark(scale_factor=SCALE, output_dir=directory).generate_data()
-    manifest_path = directory / "_datagen_manifest.json"
-    before = {path.name: path.stat().st_mtime_ns for path in directory.iterdir() if path.suffix == ".tbl"}
-    assert json.loads(manifest_path.read_text(encoding="utf-8"))["generator_backend"] == NATIVE_BACKEND_NAME
+    manifest_path = directory / MANIFEST_FILENAME
+    original = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert original["generator_backend"] == NATIVE_BACKEND_NAME
+    paths = generation_paths(directory, original, "tbl")
+    before = file_stamps(paths.values())
 
     legacy = TPCHavocBenchmark(scale_factor=SCALE, output_dir=directory)
     bind_datagen_backend(legacy, "legacy", None)
     legacy.generate_data()
 
-    after = {path.name: path.stat().st_mtime_ns for path in directory.iterdir() if path.suffix == ".tbl"}
-    assert after == before
     recorded = json.loads(manifest_path.read_text(encoding="utf-8"))
     assert recorded["generator_backend"] == NATIVE_BACKEND_NAME
+    assert generation_paths(directory, recorded, "tbl") == paths
+    assert file_stamps(paths.values()) == before
     result = run_result(legacy)
     assert result.data_generator_backend == NATIVE_BACKEND_NAME
     assert result.data_generator_backend_version == recorded["generator_backend_version"]
@@ -246,11 +255,15 @@ def test_legacy_binding_regenerates_a_native_directory_outside_the_byte_identica
     scale = 0.02
     directory = tmp_path / "tpch_sf002"
     TPCHBenchmark(scale_factor=scale, output_dir=directory).generate_data()
-    manifest_path = directory / "_datagen_manifest.json"
-    assert json.loads(manifest_path.read_text(encoding="utf-8"))["generator_backend"] == NATIVE_BACKEND_NAME
+    manifest_path = directory / MANIFEST_FILENAME
+    original = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert original["generator_backend"] == NATIVE_BACKEND_NAME
+    paths = generation_paths(directory, original, "tbl")
+    before = file_stamps(paths.values())
 
     legacy = TPCHavocBenchmark(scale_factor=scale, output_dir=directory)
     bind_datagen_backend(legacy, "legacy", None)
     legacy.generate_data()
 
     assert json.loads(manifest_path.read_text(encoding="utf-8")).get("generator_backend") in (None, "legacy")
+    assert file_stamps(paths.values()) == before

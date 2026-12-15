@@ -31,7 +31,9 @@ from benchbox.core.tpch.native_qgen import NativeQGen
 from benchbox.core.tpch.parameter_extractor import _extract_query_params, _from_values
 from benchbox.core.tpch.power_test import TPCHPowerTest
 from benchbox.core.tpch.queries import QGenBinary, clean_qgen_sql
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
 from benchbox.utils.native_datagen import bind_datagen_backend
+from tests.native_parity_inventory import generation_paths
 
 pytestmark = [
     pytest.mark.integration,
@@ -915,7 +917,7 @@ def test_native_datagen_command_runs_without_any_query_generator(
     )
     assert result.exit_code == 0, result.output
     assert constructed == []
-    manifest_paths = list(output.rglob("_datagen_manifest.json"))
-    assert len(manifest_paths) == 1
-    manifest = json.loads(manifest_paths[0].read_text(encoding="utf-8"))
+    (manifest_path,) = output.rglob(MANIFEST_FILENAME)
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     assert manifest["generator_backend"] == "benchbox-datagen"
+    assert len(generation_paths(manifest_path.parent, manifest, "tbl")) == (8 if benchmark_name == "tpch" else 24)

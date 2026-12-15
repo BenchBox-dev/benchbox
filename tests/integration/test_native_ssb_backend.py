@@ -20,7 +20,9 @@ from benchbox.core.ssb.benchmark import SSBBenchmark
 from benchbox.core.ssb.generator import SSB_TABLES, SSBDataGenerator
 from benchbox.core.ssb.row_counts import ssb_specification_row_counts
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, BoundDatagenBackend, DatagenBackendError
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
 from benchbox.utils.datagen_version import manifest_datagen_is_current
+from tests.native_parity_inventory import generation_paths
 
 pytestmark = [
     pytest.mark.integration,
@@ -62,8 +64,11 @@ def _sha256(path: Path) -> str:
 def native_ssb(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory):
     scale = request.param
     output_dir = tmp_path_factory.mktemp(f"native_ssb_{scale:g}")
-    paths = _native_generator(scale, output_dir).generate_data()
-    return scale, output_dir, paths
+    generated = _native_generator(scale, output_dir).generate_data()
+    manifest = json.loads((output_dir / MANIFEST_FILENAME).read_text(encoding="utf-8"))
+    paths = generation_paths(output_dir, manifest, "tbl")
+    assert {table: Path(path) for table, path in generated.items()} == paths
+    return scale, paths, manifest
 
 
 @pytest.mark.parametrize("scale", ROW_COUNT_SCALES)
@@ -80,22 +85,21 @@ def test_part_and_date_rows_follow_the_specification_formula() -> None:
 
 
 def test_golden_per_table_sha256(native_ssb) -> None:
-    scale, _, paths = native_ssb
+    scale, paths, _ = native_ssb
     assert set(paths) == set(SSB_TABLES)
-    assert {table: _sha256(Path(path)) for table, path in paths.items()} == NATIVE_TABLE_SHA256[scale]
+    assert {table: _sha256(path) for table, path in paths.items()} == NATIVE_TABLE_SHA256[scale]
 
 
 def test_generated_row_counts_match_the_specification(native_ssb) -> None:
-    scale, _, paths = native_ssb
+    scale, paths, _ = native_ssb
     expected = ssb_specification_row_counts(scale)
     for table, path in paths.items():
-        with Path(path).open("rb") as handle:
+        with path.open("rb") as handle:
             assert sum(1 for _ in handle) == expected[table], table
 
 
 def test_manifest_records_backend_and_generator_version(native_ssb) -> None:
-    scale, output_dir, _ = native_ssb
-    manifest = json.loads((output_dir / "_datagen_manifest.json").read_text(encoding="utf-8"))
+    scale, _, manifest = native_ssb
     assert manifest["benchmark"] == "ssb"
     assert manifest["generator_backend"] == NATIVE_BACKEND_NAME
     assert manifest["generator_backend_version"] == str(benchbox_datagen.__version__)
@@ -119,7 +123,7 @@ def test_native_generation_is_repeatable(tmp_path: Path) -> None:
 
 
 def test_queries_return_the_recorded_native_row_counts(native_ssb, tmp_path: Path) -> None:
-    scale, _, paths = native_ssb
+    scale, paths, _ = native_ssb
     benchmark = SSBBenchmark(scale_factor=scale, output_dir=tmp_path / "bench")
     connection = duckdb.connect()
     try:
