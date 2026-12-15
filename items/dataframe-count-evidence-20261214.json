@@ -7,6 +7,7 @@
     "CLI export and public API distinguish counts from value validation; failed/skipped comparisons do not claim equality.",
     "Asymmetric swapped columns with equal counts fail positional value gate; same-order control and duplicate labels preserve row order and existing readers."
   ],
+  "context": "Implemented on fix/dataframe-count-evidence at eff2b0c43a. Focused lock-taking checks: 233 lifecycle/CLI/positional tests passed; 10 SQL/DataFrame compatibility tests passed. Ruff, scoped typecheck (four existing warnings), and comment-policy check passed. Publication blocked: make pr-preflight timed out waiting for the test lock and has no passing receipt; host admission also refuses disk below the required 50 GiB. No PR exists. Resume from the verified commit with make pr-preflight, make pr-open, and make pr-arm after host recovery. Finish only after protected merge.",
   "decisions": [
     {
       "actor": "mcp:omp-release:joe@joe-mac-mini.local:abe4fc9aace123c62e7190a5",
@@ -51,6 +52,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "aaab33c2732dad350a65ba6b13c3985e",
+      "session_id": "8fb1cd52040e4793b49aeeeee1a77f72"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:08f2e860df700ee04822fb9c",
+      "at": "2026-12-15T00:33:40Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c404c32486b03f48bff67f2c3f3fad7c",
       "session_id": "8fb1cd52040e4793b49aeeeee1a77f72"
     }
   ]
