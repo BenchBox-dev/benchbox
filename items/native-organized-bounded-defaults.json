@@ -41,6 +41,15 @@
       "session": "cd40a78bf71940c1b904f4261ede50a0",
       "source": "Owner choice dialog 2026-12-15: wait",
       "text": "Keep disk admission in place and continue hosted work while waiting for space. No forced prune or snapshot removal."
+    },
+    {
+      "actor": "native-organized-bounded-5023",
+      "id": 5,
+      "kind": "decision",
+      "recorded_at": "2026-12-15T04:10:38Z",
+      "session": "a1af235d27504a38a4e73fb7c472e68c",
+      "source": "Owner selected typed in the CoffeeShop scope question, 2026-12-15.",
+      "text": "Require typed TIME in organized BenchBox CoffeeShop output for a fair comparison regardless of engine coercion. Keep the wheel and its public Arrow API unchanged."
     }
   ],
   "description": "Extend config.py, sorting.py and native_organization.py; reuse from TPCH generator and TPCDS manager. Owner 2026-12-12: absolute_when_unavailable: matched legacy generation + conversion + organization on same runner where available. Only documented inability to deliver equivalent output permits absolute 2x budgets alone. Kills, timeouts and missing evidence are not proof. align_rows: default 122,880 rows with applicable byte cap; retain explicit overrides, invalidate incompatible caches, revalidate affected published cells.\nGuardrails: Use a preflighted BenchBox worktree. Merge to develop only with required CI and current hosted review; keep parity, budgets and historical evidence intact. Heavy work only under the lock; no cloud spend.",
@@ -196,6 +205,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "b701c544d07d4429bddae726e574fa94",
+      "session_id": "a1af235d27504a38a4e73fb7c472e68c"
+    },
+    {
+      "actor": "native-organized-bounded-5023",
+      "at": "2026-12-15T04:10:38Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "93344bde489f4882bf3d57e94e5bbd6f",
       "session_id": "a1af235d27504a38a4e73fb7c472e68c"
     }
   ]
