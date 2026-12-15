@@ -236,6 +236,14 @@ def test_correctness_only_run_can_validate_work_too_short_to_sample(
     assert result["native_meets_budget"] is None
 
 
+def test_second_slot_speedup_is_not_a_backend_win(paired_samples: list[dict[str, Any]]) -> None:
+    for sample in paired_samples:
+        first = "legacy" if sample["repetition"] % 2 == 0 else "native"
+        sample["wall_s"] = 15 if sample["backend"] == first else 10
+    result = harness._compare(paired_samples, 3, (30, 30))
+    assert result["native_beats_legacy"] is False
+
+
 @pytest.mark.parametrize(("field", "value"), [("wall_s", 11), ("sampled_tree_peak_rss_mib", 22)])
 def test_matching_legacy_is_not_an_improvement(paired_samples: list[dict[str, Any]], field: str, value: int) -> None:
     for sample in paired_samples:
@@ -588,6 +596,7 @@ def test_parent_cpu_quota_restricts_all_workers(tmp_path: Path, paired_samples: 
     assert harness._compare(paired_samples, 3, (2, 4), expected_linux_cpus=4)["native_budget"] is None
 
 
+@pytest.mark.skipif(os.name != "posix", reason="organized comparison requires POSIX")
 def test_nondefault_arrow_allocator_cannot_qualify(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -599,7 +608,10 @@ def test_nondefault_arrow_allocator_cannot_qualify(
     assert "unset ARROW_DEFAULT_MEMORY_POOL" in capsys.readouterr().err
 
 
-def test_ignored_compiled_generator_prevents_qualification(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("extension", ["benchbox/core/generator.abi3.so", "sitecustomize.abi3.so"])
+def test_ignored_compiled_generator_prevents_qualification(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, extension: str
+) -> None:
     subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
     (tmp_path / ".git/info/exclude").write_text("*.so\n__pycache__/\n", encoding="utf-8")
     monkeypatch.setattr(harness, "REPO", tmp_path)
@@ -607,7 +619,7 @@ def test_ignored_compiled_generator_prevents_qualification(tmp_path: Path, monke
     (package / "__pycache__").mkdir(parents=True)
     (package / "__pycache__" / "generator.pyc").touch()
     assert not harness._checkout_dirty()
-    (package / "generator.abi3.so").touch()
+    (tmp_path / extension).touch()
     assert harness._checkout_dirty()
 
 
@@ -656,6 +668,12 @@ def test_worker_removes_both_rayon_overrides_but_preserves_memory_cap(monkeypatc
     assert "DSS_DIST" not in env
     assert env[DATA_ORGANIZATION_ENV] == ""
     assert env["BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES"] == "42"
+
+
+def test_late_exit_does_not_bypass_deadline(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(harness, "elapsed_seconds", lambda start: 1.1)
+    worker = SimpleNamespace(status=lambda: psutil.STATUS_ZOMBIE)
+    assert harness._observe(tmp_path, 1, worker) == (0, "timed out after 1 s")
 
 
 def test_process_tree_peak_excludes_worker_setup_and_validation(tmp_path: Path) -> None:

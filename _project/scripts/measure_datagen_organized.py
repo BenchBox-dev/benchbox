@@ -240,6 +240,10 @@ def _legacy_batches(
                     else:
                         text = pa.array([None if v == null else v for v in values], type=pa.string())
                         array = pc.cast(text, field.type)
+                    if array.null_count and not field.nullable:
+                        raise ValueError(f"unexpected null in {table}.{field.name}")
+                    if pa.types.is_floating(field.type) and pc.any(pc.invert(pc.is_finite(array))).as_py():
+                        raise ValueError(f"non-finite value in {table}.{field.name}")
                     columns.append(array)
                 yield pa.RecordBatch.from_arrays(columns, schema=schema)
 
@@ -722,11 +726,12 @@ def _observe(workdir: Path, timeout: float, root: psutil.Process) -> tuple[int, 
             rss = _tree_rss(root)
             if not ended.exists():
                 peak = max(peak, rss)
+        finished = root.status() == psutil.STATUS_ZOMBIE
         remaining = timeout - elapsed_seconds(start)
-        if root.status() == psutil.STATUS_ZOMBIE:
-            return peak, None
         if remaining <= 0:
             return peak, f"timed out after {timeout:g} s"
+        if finished:
+            return peak, None
         time.sleep(min(RSS_INTERVAL_S, remaining))
 
 
@@ -849,6 +854,17 @@ def _sample(
     return sample
 
 
+def _faster_in_both_orders(samples: list[dict[str, Any]]) -> bool:
+    for parity in (0, 1):
+        times: dict[str, list[float]] = {"native": [], "legacy": []}
+        for sample in samples:
+            if sample["repetition"] % 2 == parity:
+                times[sample["backend"]].append(sample["wall_s"])
+        if statistics.median(times["native"]) >= statistics.median(times["legacy"]):
+            return False
+    return True
+
+
 def _compare(
     samples: list[dict[str, Any]],
     runs: int,
@@ -929,6 +945,7 @@ def _compare(
         **({"qualification_reason": qualification_reason, "native_budget": None} if qualification_reason else {}),
         "native_beats_legacy": (
             native["median_wall_s"] < legacy["median_wall_s"]
+            and _faster_in_both_orders(samples)
             and max(native_tree, native["max_worker_rss_mib"]) < max(legacy_tree, legacy["max_worker_rss_mib"])
             if covered
             else None
@@ -974,11 +991,11 @@ def _checkout_dirty() -> bool:
     if subprocess.check_output(["git", "status", "--porcelain"], cwd=REPO):
         return True
     paths = subprocess.check_output(
-        ["git", "ls-files", "-z", "--others", "--", "benchbox", "_project", "scripts", "benchbox.*", "_project.*"],
+        ["git", "ls-files", "-z", "--others", "--", "benchbox", "_project", "scripts", ":(top,glob)*"],
         cwd=REPO,
     )
     return any(
-        name.endswith((b".py", b".pyc", b".so", b".pyd")) and b"/__pycache__/" not in name
+        name.endswith((b".py", b".pyc", b".so", b".pyd")) and not (name.endswith(b".pyc") and b"/__pycache__/" in name)
         for name in paths.split(b"\0")
     )
 
