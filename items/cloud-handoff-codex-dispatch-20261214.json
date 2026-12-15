@@ -4,6 +4,7 @@
     "Correlate session, provider, branch, SHA and attempt. Check existing report, remote head, and PR before recovery. Resume only the matching thread; fresh session only after proving safe. Never duplicate a PR or dispatch on unknown outcome. Concurrent work is isolated and stale evidence refused.",
     "Preserve redacted findings, original PR updates, report branch and wait semantics. No public Codex dispatch before proof; only authorized pilots. Tests cover both providers and no credential output."
   ],
+  "context": "2026-12-14: Shared feature branch feat/cloud-handoff-providers pushed at fedaca4b2d8dca1a7762e554e401bace4f0fbbdd. 86 focused tests passed, including exit-zero errors, duplicates, timeout, resume, stale heads, concurrency, reserve boundaries, incomplete and stale usage. Ruff, ty, comment policy and hooks passed. Actual make dry runs pinned Claude and Codex, auto selected Codex on live CLI quota. Default remains Claude; no live pilot publication authorized until access proof. Local preflight requested; not merged.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
@@ -31,6 +32,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "a5be605b4964666563cefcaca3834abf",
+      "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "at": "2026-12-15T00:31:00Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "07eded9ceb5ed79af841aa1ebd6b800e",
       "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
     }
   ]
