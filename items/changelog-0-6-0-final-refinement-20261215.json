@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Every user-facing change merged since 12 December (including any after rc1) is reviewed against the section; each is covered, merged into an existing bullet, or excluded with a stated reason.",
+    "The refined section passes curation_problems for 0.6.0 (45 bullets, 1500 words, 60 words per bullet), matches the changelog guidelines and prior-section headings, and every fact is checked against the merged code or PR.",
+    "The owner approves the refined text through a choice dialog before make release-prep VERSION=0.6.0 uses it."
+  ],
+  "description": "The 0.6.0rc1 section used the 12 December approved text plus five post-approval updates (ClickHouse unapplied settings stop the run, WHERE simplification default in Read Primitives, data file digests, SQLGlot 30.40.0.4, DuckDB spill warning). Owner asked for a further refinement pass after rc1 and before v0.6.0. Source text: CHANGELOG.md [0.6.0rc1] on develop; release-prep for 0.6.0 will need SECTION_FILE.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
+      "at": "2026-12-15T23:52:05Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "0f62fae09779b6559fc6d39d8110fcda",
+      "session_id": "8f9dca626e1c4431b921de6d2d62b246"
+    }
+  ]
+}
