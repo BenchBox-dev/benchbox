@@ -1,9 +1,10 @@
 {
   "acceptance": [
-    "Record producer SHA, run, attempt, all expected statuses and paths including three clean official TPC-DS SF1 results and both SF1 plan files. Check served-ready bytes, fingerprints and identity before merge. No relaxed cohorts, qualification, privacy or timing.",
-    "Require exact-head intake receipt matching artifacts, results-data success then metadata reviewed · data attested by results-data, not read, required checks and reviewed merge. Stop and diagnose real failures at source. Record PR, verdict URL, SHA and merge."
+    "#5027 is closed with a pointer to the fix PR before the dispatch.",
+    "One run of gh workflow run seed-corpus.yml --ref develop -f benchmark=tpch. Record producer SHA, run id and every TPC-H cell status. The data PR changes only TPC-H bundle paths under results-data. The SF 1 DuckDB plans file has 44 power entries (22 per run) and is at most 2,000,000 bytes.",
+    "On the data PR's exact head: seed intake (verify) passes, results-data passes, hosted review approves. Then make pr-arm and wait to merge. Record PR, verdict URL, head SHA and merge SHA."
   ],
-  "context": "Site dependency met: benchbox-site #365 merged ce703e1541baee3508fdd7fdc48e6ecbd8a49937, production deploy 48996711529 success; site item done. Legacy selector verified in production. New run data still requires live verification after publication. Retain core gates.",
+  "context": "Site dependency met: benchbox-site #365 merged ce703e1541, production deploy 48996711529; selector verified in production. Before 2026-12-15 this item required an unfiltered dispatch and the attestation binding; both were changed by the recorded owner decisions.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
@@ -51,7 +52,7 @@
       "text": "Trust boundary (answer 'ci_trusted'): the CI producer on develop is trusted. Seed intake means byte match with the CI artifact plus structural checks. Review findings that need a hand-edited file are out of scope and are rebutted with this decision, not answered with code."
     }
   ],
-  "description": "Cross-store gate: confirm deployed benchbox-site/explorer-run-iteration-plan-selection-20261212 first. Supersede #5027 with fix pointer once proven; never edit producer evidence. Dispatch unfiltered seed-corpus.yml once on develop. No stand-ins, slicing, blind polling, fixes by reroll or manual relabeling.",
+  "description": "Publish the corrected TPC-H plans with one dispatch limited to benchmark=tpch, so the data PR is small enough to review. Guardrails: dispatch once, only after the measurement gate passed on every criterion; never edit producer output; a failed cell or intake failure is diagnosed at source, never fixed by rerolling or relabeling; only the owner may post a review stand-in, so a 'too large to review' verdict stops for the owner; arm only under the recorded merge decision. The stale-review condition is waived for this seed only. TPC-DS publication waits for the scheduled seed and is not part of this item.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
@@ -123,6 +124,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "621b0c33cc9c4c18a26c0cd503d13abb",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-15T14:42:01Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "df0b8b3870fc4ae1b4ae4845f01eaf70",
       "session_id": "1fe9413577f94f89a488f1453341b3cf"
     }
   ]
