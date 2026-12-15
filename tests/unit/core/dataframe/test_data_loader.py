@@ -1086,7 +1086,7 @@ def _write_source_manifest(root: Path, tables: dict[str, list[Path]], digests: b
 
 
 class TestSourceHash:
-    def test_source_hash_follows_recorded_digest_not_mtime(self, tmp_path):
+    def test_source_hash_verifies_bytes_against_recorded_digest(self, tmp_path):
         source = tmp_path / "a.tbl"
         source.write_text("data")
         _write_source_manifest(tmp_path, {"a": [source]})
@@ -1096,6 +1096,8 @@ class TestSourceHash:
         stat = source.stat()
         source.write_text("DATA")
         os.utime(source, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+        with pytest.raises(ValueError, match="changed since generation"):
+            _compute_source_hash(tmp_path, {"a": [source]})
         _write_source_manifest(tmp_path, {"a": [source]})
         assert _compute_source_hash(tmp_path, {"a": [source]}) != first
 

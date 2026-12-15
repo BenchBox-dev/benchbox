@@ -13,6 +13,7 @@ import shutil
 import sys
 import uuid
 from collections.abc import Callable, Iterator, Mapping
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -31,7 +32,7 @@ from benchbox.core.dataframe.tuning.write_config import (
 from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY
 from benchbox.core.results import normalize_benchmark_id
 from benchbox.utils.compression import CompressionError, CompressionManager
-from benchbox.utils.datagen_manifest import read_source_manifest, recorded_sha256
+from benchbox.utils.datagen_manifest import file_sha256, read_source_manifest, recorded_sha256
 from benchbox.utils.file_format import (
     TRAILING_DUMMY_COLUMN,
     detect_compression,
@@ -686,7 +687,7 @@ def _recorded_digests(manifest: dict[str, Any]) -> dict[str, str]:
 def _compute_source_hash(source_dir: Path, tables: dict[str, Path | list[Path]]) -> str | None:
     recorded = _recorded_digests(read_source_manifest(source_dir))
     root = source_dir.resolve()
-    parts = []
+    entries: list[tuple[str, str, Path, str]] = []
     for table_name in sorted(tables):
         paths = tables[table_name]
         for file_path in paths if isinstance(paths, list) else [paths]:
@@ -697,7 +698,13 @@ def _compute_source_hash(source_dir: Path, tables: dict[str, Path | list[Path]])
             digest = recorded.get(relative)
             if digest is None:
                 return None
-            parts.append(f"{table_name}:{relative}:{digest}")
+            entries.append((table_name, relative, file_path, digest))
+    with ThreadPoolExecutor(max_workers=min(8, len(entries) or 1)) as pool:
+        actual = list(pool.map(file_sha256, (entry[2] for entry in entries)))
+    changed = [entry[1] for entry, digest in zip(entries, actual, strict=True) if digest != entry[3]]
+    if changed:
+        raise ValueError(f"Source files changed since generation: {changed}")
+    parts = [f"{table}:{relative}:{digest}" for table, relative, _, digest in entries]
     return hashlib.sha256("\n".join(parts).encode()).hexdigest()[:12]
 
 
