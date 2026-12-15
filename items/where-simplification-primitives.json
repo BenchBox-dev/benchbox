@@ -4,7 +4,7 @@
     "Run lazy Polars and eager pandas equivalents against SQL for default probes. Match exact values and fixture row identities including NULLs, endpoints, negative controls and nonempty matches. Verify translated challenge survives or is explicitly identified as rewritten/unsupported. No per-platform SQL.",
     "Require reproducible bounded live local checks of all pairs on DuckDB, SQLite, isolated PostgreSQL, chDB, DataFusion, Polars and pandas before closure. No external spend/shared data, record versions and outcomes. No bypassing heavy admission. Catalog, default selection, historical common-ID comparisons and caller tests green; changelog and merged PR required."
   ],
-  "context": "BenchBox core only. Entry gate: predecessors merged and done. Wrong results block; missing optimizer rules are observations. Preserve existing workloads except the approved default expansion.",
+  "context": "BenchBox core only. Entry gate: predecessors merged and done. Wrong results block; missing optimizer rules are observations. Preserve existing workloads except the approved default expansion.\n\nReview gate: run core and extended defaults separately from opt-in timing comparisons; baseline scans use untuned lineitem with individual bounds in range. Verify missing NULL and inclusive/exclusive boundary controls, matching row IDs not just equal counts. No default complexity.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ba9affec080f2660e1db8971",
@@ -35,6 +35,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "0eab667749124d02bbd68bfb83e9724d",
+      "session_id": "ff48be6c79654a96a4ff441a3e4f7f01"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ba9affec080f2660e1db8971",
+      "at": "2026-12-15T14:19:43Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f086574184144daba514d25996e8833f",
       "session_id": "ff48be6c79654a96a4ff441a3e4f7f01"
     }
   ]
