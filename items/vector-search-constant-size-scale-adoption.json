@@ -6,7 +6,7 @@
     "BenchBox help text, ADR and changelog fragment updated; benchbox-site PR merged updating vector-search.md and sf1-calibrated-sizes.md.",
     "Merged PRs with required CI green and hosted review SHIP."
   ],
-  "context": "#5021 local fix e32af734 requires a vectors table and SF1 122–128000000 rows where width is unavailable. Rebase after #5036 before preflight and verify correct 0.4.3 wheel. Prior 0.1.0 run does not qualify. Do not lift native width gate until released-wheel proof.",
+  "context": "#5021 local fix e32af734 requires a vectors table and SF1 122–128000000 rows where width is unavailable. Rebase after #5036 before preflight and verify correct 0.4.3 wheel. Prior 0.1.0 run does not qualify. Do not lift native width gate until released-wheel proof.\n\nPR #5021 1e5bc29d8d rejects infeasible SF1 counts, handles absent and reported dimensions, enforces 100 queries and isolates TPC-DI. Static checks passed; disk admission prevented pytest, local check queued and exact-head CI requested.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -59,6 +59,14 @@
       "generation": "0a7d3a238fc646b4ba93411fa3263e0f",
       "op": "take",
       "op_id": "4ed04f0300ae45d5a5b7afec6c525922",
+      "session_id": "1e74270b764043ceb3e2439d4fcd691b"
+    },
+    {
+      "actor": "native-wheel-budget-pin-5021",
+      "at": "2026-12-15T00:16:43Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "a190ea17681a4db2a769c9e5c2edd067",
       "session_id": "1e74270b764043ceb3e2439d4fcd691b"
     }
   ]
