@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "For each profile verify a representative query or write whose answer depends on its distinctive data shape, deterministic generation and identity isolation. No model or cloud calls.",
+    "Verify profile selection via public interface, separate results, preserved original benchmark schemas, query counts and scoring. No TPC derivatives."
+  ],
+  "context": "BenchBox core; ordinary single-session feature branch, not a registered batch. Implement in dependency order under semi-structured. Before closing, require merged develop PR, focused evidence and no unresolved review or owner gates. No release, cloud spend or site changes.",
+  "description": "Implement separate non-TPC workload profiles within semi_structured: read/write primitives, TSBS-like metrics and changing tags, ClickBench-like event payloads, nested schema discovery and AI tool-call traces. Reuse the generator and actual operations, not aliases to identical data.",
+  "links": [
+    "benchbox/core/tsbs_devops/schema_specs.yaml",
+    "benchbox/core/clickbench/schema_specs.yaml",
+    "benchbox/core/read_primitives/catalog/queries.yaml"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "at": "2026-12-15T01:28:54Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "3c35718ea76b4f64a18a3b1921419207",
+      "session_id": "78cce849c691498198f60948e2b58e7e"
+    }
+  ]
+}

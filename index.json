@@ -59146,6 +59146,17 @@
       "status": "open",
       "title": "Add capability-gated native document and lakehouse comparisons"
     },
+    "semi-structured-profiles": {
+      "claim": null,
+      "needs": [
+        "semi-structured",
+        "semi-structured-writes",
+        "semi-structured-queries"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Add opt-in document primitives, telemetry, clickstream, metadata and AI traces"
+    },
     "semi-structured-queries": {
       "claim": null,
       "needs": [
