@@ -23,6 +23,15 @@
       "session": "78cce849c691498198f60948e2b58e7e",
       "source": "2026-12-14 BenchBox VARIANT planning, owner choice dialogs",
       "text": "Require in-process Python DataFusion integration"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-15T01:28:21Z",
+      "session": "78cce849c691498198f60948e2b58e7e",
+      "source": "2026-12-14 BenchBox VARIANT planning, owner choice dialogs",
+      "text": "Allow an isolated optional in-process binding in core if required"
     }
   ],
   "description": "Use real Spark 4 SQL and the registered DataFusion Variant extension in Python. Preserve stock DataFusion and distinguish execution identity. Prefer an existing binding; otherwise build isolated optional binding with pinned compatible crate versions. No dfv subprocess or default Rust requirement.",
@@ -54,6 +63,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "2e7c09b6c93a41228d1ba34568021dd4",
+      "session_id": "78cce849c691498198f60948e2b58e7e"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "at": "2026-12-15T01:28:21Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "5c6d004a769d487099e43a95461edeb4",
       "session_id": "78cce849c691498198f60948e2b58e7e"
     }
   ]
