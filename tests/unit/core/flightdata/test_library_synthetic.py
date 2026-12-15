@@ -1,7 +1,6 @@
 import contextlib
 import csv
 import gzip
-import os
 import sqlite3
 
 import benchbox_datagen
@@ -39,7 +38,7 @@ def test_below_sf_point_one_generates_with_the_library(tmp_path):
     expected = benchbox_datagen.row_counts("flightdata", 0.01)
     assert sorted(path.name for path in paths) == ["airlines.csv", "airports.csv", "flights.csv"]
     for table, rows in expected.items():
-        assert _row_count(tmp_path / f"{table}.csv") == rows
+        assert _row_count(benchmark.tables[table]) == rows
     manifest = load_manifest(tmp_path / MANIFEST_FILENAME)
     assert manifest["generator_backend"] == "benchbox-datagen"
     assert manifest["native_seed"] == 11
@@ -53,7 +52,7 @@ def test_library_window_matches_the_benchmark_month_window(tmp_path):
 
     benchmark.generate_data()
 
-    flights = pd.read_csv(tmp_path / "flights.csv", usecols=["year", "month"]).drop_duplicates()
+    flights = pd.read_csv(benchmark.tables["flights"], usecols=["year", "month"]).drop_duplicates()
     assert sorted(zip(flights["year"], flights["month"])) == sorted(benchmark.downloader.months)
     assert load_manifest(tmp_path / MANIFEST_FILENAME)["source_provenance"]["synthetic_months"] == [
         f"{year}-{month:02d}" for year, month in benchmark.downloader.months
@@ -61,24 +60,22 @@ def test_library_window_matches_the_benchmark_month_window(tmp_path):
 
 
 def test_matching_synthetic_data_is_reused_and_regenerated_on_request(tmp_path):
-    FlightDataBenchmark(scale_factor=0.01, output_dir=tmp_path).generate_data()
-    flights = tmp_path / "flights.csv"
-    stamp = os.stat(flights).st_mtime_ns
+    original = FlightDataBenchmark(scale_factor=0.01, output_dir=tmp_path).generate_data()
+    stamps = {path: path.stat().st_mtime_ns for path in original}
+    reused = FlightDataBenchmark(scale_factor=0.01, output_dir=tmp_path).generate_data()
+    assert {path: path.stat().st_mtime_ns for path in reused} == stamps
 
-    FlightDataBenchmark(scale_factor=0.01, output_dir=tmp_path).generate_data()
-    assert os.stat(flights).st_mtime_ns == stamp
-
-    FlightDataBenchmark(scale_factor=0.01, output_dir=tmp_path, force_regenerate=True).generate_data()
-    assert os.stat(flights).st_mtime_ns != stamp
+    fresh = FlightDataBenchmark(scale_factor=0.01, output_dir=tmp_path, force_regenerate=True).generate_data()
+    assert fresh and set(fresh).isdisjoint(original)
+    assert {path: path.stat().st_mtime_ns for path in original} == stamps
 
 
 def test_cache_from_another_seed_is_regenerated(tmp_path):
-    FlightDataBenchmark(scale_factor=0.01, output_dir=tmp_path, seed=1).generate_data()
-    before = (tmp_path / "flights.csv").read_bytes()
-
-    FlightDataBenchmark(scale_factor=0.01, output_dir=tmp_path, seed=2).generate_data()
-
-    assert (tmp_path / "flights.csv").read_bytes() != before
+    first = FlightDataBenchmark(scale_factor=0.01, output_dir=tmp_path, seed=1)
+    first.generate_data()
+    second = FlightDataBenchmark(scale_factor=0.01, output_dir=tmp_path, seed=2)
+    second.generate_data()
+    assert second.tables["flights"].read_bytes() != first.tables["flights"].read_bytes()
     assert load_manifest(tmp_path / MANIFEST_FILENAME)["native_seed"] == 2
 
 
@@ -106,13 +103,10 @@ def test_opt_in_routes_a_failed_download_to_the_library_and_never_mixes_months(t
 
 
 def test_fallback_output_is_not_reused_so_a_reachable_source_is_retried(tmp_path, bts_unreachable):
-    FlightDataBenchmark(scale_factor=0.1, output_dir=tmp_path, allow_synthetic_fallback=True).generate_data()
-    flights = tmp_path / "flights.csv"
-    stamp = os.stat(flights).st_mtime_ns
-
-    FlightDataBenchmark(scale_factor=0.1, output_dir=tmp_path, allow_synthetic_fallback=True).generate_data()
-
-    assert os.stat(flights).st_mtime_ns != stamp
+    options = {"scale_factor": 0.1, "output_dir": tmp_path, "allow_synthetic_fallback": True}
+    original = FlightDataBenchmark(**options).generate_data()
+    fresh = FlightDataBenchmark(**options).generate_data()
+    assert fresh and set(fresh).isdisjoint(original)
 
 
 def test_fallback_is_refused_above_the_verified_scale_so_the_download_error_surfaces(tmp_path, bts_unreachable):
@@ -159,14 +153,14 @@ def test_setup_database_reuses_and_loads_compressed_tables(tmp_path, codec, suff
 def test_cached_synthetic_tables_follow_requested_compression(tmp_path):
     plain = FlightDataBenchmark(scale_factor=0.01, output_dir=tmp_path, seed=42)
     plain.generate_data()
-    expected = (tmp_path / "flights.csv").read_bytes()
+    expected = plain.tables["flights"].read_bytes()
     compressed = FlightDataBenchmark(
         scale_factor=0.01, output_dir=tmp_path, seed=42, compress_data=True, compression_type="gzip"
     )
 
     assert not compressed.manifest_matches_datagen_identity(load_manifest(tmp_path / MANIFEST_FILENAME))
     compressed.generate_data()
-    with gzip.open(tmp_path / "flights.csv.gz", "rb") as flights:
+    with gzip.open(compressed.tables["flights"], "rb") as flights:
         assert flights.read() == expected
     manifest = load_manifest(tmp_path / MANIFEST_FILENAME)
     assert compressed.manifest_matches_datagen_identity(manifest)
@@ -179,7 +173,7 @@ def test_fallback_data_covers_exactly_the_months_the_queries_filter_on(tmp_path,
 
     benchmark.generate_data()
 
-    flights = pd.read_csv(tmp_path / "flights.csv", usecols=["flight_date"])
+    flights = pd.read_csv(benchmark.tables["flights"], usecols=["flight_date"])
     dates = pd.to_datetime(flights["flight_date"])
     assert dates.min().date().isoformat() >= benchmark._query_start_date
     assert dates.max().date().isoformat() < benchmark._query_end_date

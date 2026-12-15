@@ -54,6 +54,7 @@ from benchbox.mcp.schemas import (
 from benchbox.mcp.security import LocalPlatformPolicy, PathProvider, resolve_path_provider
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.datagen_backend import get_default_datagen_backend
+from benchbox.utils.datagen_manifest import get_table_files, read_source_manifest
 from benchbox.utils.dependencies import BENCHMARK_LOAD_ERRORS
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 from benchbox.utils.printing import get_quiet_console, silence_output
@@ -629,6 +630,7 @@ def _shape_run_response(
     benchmark: str,
     result: Any,
     data_dir: Path | None,
+    tables: Any,
 ) -> dict[str, Any]:
     if resolved.resolved_mode == "data_only" and result is not None and data_dir is not None:
         return _build_data_only_response(
@@ -637,6 +639,7 @@ def _shape_run_response(
             execution_id=resolved.execution_id,
             start_time=resolved.start_time,
             data_dir=data_dir,
+            tables=tables,
         )
 
     response = _build_run_response(
@@ -739,7 +742,9 @@ def _execute_mcp_run_via_core(request: MCPRunRequest, resolved: MCPResolvedRun) 
         )
     if result is not None:
         result.execution_context = execution_context.model_dump()
-    return _shape_run_response(request, resolved, benchmark, result, data_dir)
+    return _shape_run_response(
+        request, resolved, benchmark, result, data_dir, getattr(benchmark_instance, "tables", None)
+    )
 
 
 def _benchmark_seed_kwargs(benchmark: str, seed: int | None) -> dict[str, int]:
@@ -887,6 +892,31 @@ def _run_benchmark_impl(
         return error_response
 
 
+def _generated_files(root: Path, tables: Any) -> list[Path]:
+    from benchbox.utils.table_inventory import grouped_source_paths
+
+    if isinstance(tables, Mapping) and tables:
+        paths = [path for parts in grouped_source_paths(tables).values() for path in parts]
+    elif manifest := read_source_manifest(root):
+        paths = [root / entry["path"] for name in manifest["tables"] for entry in get_table_files(manifest, name)]
+    else:
+        paths = list(root.glob("*.parquet")) or list(root.glob("*.*"))
+    files = []
+    for path in paths:
+        resolved = path.resolve()
+        if not resolved.is_relative_to(root):
+            continue
+        if resolved.is_file():
+            files.append(resolved)
+        elif resolved.is_dir() and not resolved.name.startswith("."):
+            files.extend(
+                file
+                for file in sorted(resolved.rglob("*.parquet"))
+                if file.is_file() and file.resolve().is_relative_to(root)
+            )
+    return files
+
+
 def _build_data_only_response(
     *,
     benchmark: str,
@@ -894,12 +924,11 @@ def _build_data_only_response(
     execution_id: str,
     start_time: float,
     data_dir: Path,
+    tables: Any = None,
 ) -> dict[str, Any]:
-    generated_files = list(data_dir.glob("*.parquet"))
-    if not generated_files:
-        generated_files = list(data_dir.glob("*.*"))
-
-    total_size = sum(f.stat().st_size for f in generated_files if f.is_file())
+    root = data_dir.resolve()
+    generated_files = _generated_files(root, tables)
+    total_size = sum(f.stat().st_size for f in generated_files)
     execution_time = elapsed_seconds(start_time)
 
     return {
@@ -917,7 +946,7 @@ def _build_data_only_response(
             "data_path": str(data_dir),
             "file_count": len(generated_files),
             "total_size_mb": round(total_size / (1024 * 1024), 2),
-            "files": [f.name for f in generated_files[:20]],
+            "files": [f.relative_to(root).as_posix() for f in generated_files[:20]],
             "files_truncated": len(generated_files) > 20,
         },
     }

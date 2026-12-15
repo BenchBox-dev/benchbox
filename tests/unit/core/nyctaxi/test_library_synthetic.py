@@ -53,7 +53,7 @@ def test_opt_in_generates_library_synthetic_data_with_recorded_provenance(tmp_pa
     assert sorted(path.name for path in paths) == ["fhv_trips.csv", "taxi_zones.csv", "trips.csv"]
     assert not (tmp_path / "green_trips.csv").exists()
     for table in ("taxi_zones", "trips", "fhv_trips"):
-        assert _row_count(tmp_path / f"{table}.csv") == expected[table]
+        assert _row_count(benchmark.tables[table]) == expected[table]
 
     manifest = load_manifest(tmp_path / MANIFEST_FILENAME)
     assert manifest["generator_backend"] == "benchbox-datagen"

@@ -353,7 +353,7 @@ def test_stale_cache_forces_regeneration_and_direct_generators_reject_stale_mani
     for table in TABLE_ORDER:
         (tsbs_dir / f"{table}.csv").write_text("col\n1\n", encoding="utf-8")
     gen = TSBSDevOpsDataGenerator(scale_factor=0.01, output_dir=tsbs_dir, force_regenerate=False)
-    assert gen._check_existing_data() is False
+    assert not gen._existing_table_files()
 
     dv_dir = tmp_path / "dv"
     dv_dir.mkdir()

@@ -4,7 +4,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "Parquet conversion checks every planned source before replacing existing tables. If an older manifest lacks the checksums needed to verify its source files, regenerate the data before changing conversion settings."
+      "text": "Native generation and Parquet conversion now publish new files together through _datagen_manifest.json. Use its paths rather than assuming fixed filenames in the dataset root. Existing flat datasets remain readable. Old generations stay on disk so active readers can finish. If an older manifest lacks source checksums, regenerate the data before changing conversion settings."
     }
   ]
 }

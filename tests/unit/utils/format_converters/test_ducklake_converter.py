@@ -440,15 +440,15 @@ class TestDuckLakeOrchestratorTarget:
 
         assert results["metrics"].row_count == 2
         updated = json.loads(manifest_path.read_text(encoding="utf-8"))
-        assert updated["tables"]["metrics"]["formats"]["ducklake"][0]["path"] == "metrics"
+        published = tmp_path / updated["tables"]["metrics"]["formats"]["ducklake"][0]["path"]
+        assert [published] == results["metrics"].output_files
         assert updated["format_preference"][0] == "ducklake"
 
         conn = duckdb.connect(":memory:")
         try:
             conn.execute("LOAD ducklake")
             conn.execute(
-                f"ATTACH 'ducklake:{tmp_path / 'metrics' / 'metadata.ducklake'}' AS lake "
-                f"(DATA_PATH '{tmp_path / 'metrics' / 'data'}')"
+                f"ATTACH 'ducklake:{published / 'metadata.ducklake'}' AS lake (DATA_PATH '{published / 'data'}')"
             )
             assert conn.execute("SELECT id, label FROM lake.main.metrics ORDER BY id").fetchall() == [
                 (1, "hello"),

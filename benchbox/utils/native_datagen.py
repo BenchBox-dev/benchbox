@@ -303,11 +303,20 @@ class NativeDatagenMixin(DatagenBackendBinding):
             if output_format == "parquet":
                 import pyarrow.parquet as pq
 
-                parquet = pq.read_metadata(output)
+                from benchbox.core.qualification.receipt import sha256_file
+
+                with pq.ParquetFile(output, page_checksum_verification=True) as reader:
+                    parquet = reader.metadata
+                    rows = sum(batch.num_rows for batch in reader.iter_batches())
+                if rows != file.rows:
+                    raise DatagenBackendError(
+                        f"Organized Parquet row count mismatch for {table}: {rows} != {file.rows}"
+                    )
                 config = getattr(self, "_data_organization_config", None)
                 assert config is not None
                 metadata = {
                     "parquet_writer": (parquet.metadata or {})[PARQUET_WRITER_METADATA_KEY].decode(),
+                    "parquet_sha256": {".": sha256_file(output)},
                     "row_group_size": config.row_group_size,
                     "row_groups": parquet.num_row_groups,
                     "compression": config.compression,
@@ -357,7 +366,7 @@ def generate_native_benchmark_tables(
         )
         return _publish_native_benchmark_tables(
             generator,
-            benchmark,
+            NativeLibraryRequest(benchmark, generator.scale_factor, options, seed),
             output_dir,
             generation_dir,
             generation,
@@ -365,15 +374,13 @@ def generate_native_benchmark_tables(
             required_rows,
             schemas,
             selected,
-            options,
             entry_metadata,
-            seed,
         )
 
 
 def _publish_native_benchmark_tables(
     generator: Any,
-    benchmark: str,
+    request: NativeLibraryRequest,
     output_dir: Path,
     generation_dir: Path,
     generation: NativeGeneration,
@@ -381,10 +388,9 @@ def _publish_native_benchmark_tables(
     required_rows: Mapping[str, int],
     schemas: Mapping[str, Mapping[str, Any]],
     selected: list[str] | None,
-    options: Mapping[str, bool | float | int | str] | None,
     entry_metadata: Mapping[str, Any] | None,
-    seed: int | None,
 ) -> dict[str, Path]:
+    benchmark, options, seed = request.benchmark, request.options, request.seed
     generated = {table: table_file.rows for table, table_file in generation.files.items()}
     if generated != required_rows:
         raise DatagenBackendError(
@@ -405,7 +411,7 @@ def _publish_native_benchmark_tables(
             generator._native_organization_dir(generation_dir, formats[0]),
             generation,
             schemas,
-            NativeLibraryRequest(benchmark, generator.scale_factor, options, seed),
+            request,
         )
     manifest = DataGenerationManifest(
         output_dir=output_dir,

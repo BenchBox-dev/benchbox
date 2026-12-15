@@ -15,6 +15,7 @@ import pyarrow as pa
 import pyarrow.dataset as ds
 import pyarrow.parquet as pq
 
+from benchbox.core.qualification.receipt import sha256_file
 from benchbox.utils.datagen_version import PARQUET_WRITER, PARTITIONED_PARQUET_WRITER
 from benchbox.utils.format_converters.base import (
     BaseFormatConverter,
@@ -25,7 +26,6 @@ from benchbox.utils.format_converters.base import (
     normalize_schema_columns,
 )
 from benchbox.utils.native_datagen import PARQUET_WRITER_METADATA_KEY
-from benchbox.utils.parquet_ownership import file_checksum, ownership_path, published_checksums, record_ownership
 
 _PARTITION_RECEIPT = "_benchbox_parquet_checksums.json"
 
@@ -74,18 +74,13 @@ def _verify_partition_ownership(
     parents = {parent for name in files for parent in Path(name).parents if parent != Path(".")}
     if files.keys() != checksums.keys() or directories != parents:
         raise ConversionError(error)
-    if any(file_checksum(path) != checksums[name] for name, path in files.items()):
+    if any(sha256_file(path) != checksums[name] for name, path in files.items()):
         raise ConversionError(error)
 
 
 def _rename_path(source: Path, target: Path) -> None:
     if os.name == "nt":
         source.rename(target)
-        return
-    if source.is_file() and not source.is_symlink():
-        os.link(source, target)
-        with contextlib.suppress(OSError):
-            source.unlink()
         return
     library = ctypes.CDLL(None, use_errno=True)
     if sys.platform == "darwin" and hasattr(library, "renamex_np"):
@@ -99,93 +94,29 @@ def _rename_path(source: Path, target: Path) -> None:
         raise OSError(code, os.strerror(code), str(target))
 
 
-def _withdraw_installed(destination: Path, original: os.stat_result) -> None:
-    recovery = Path(tempfile.mkdtemp(prefix=f".{destination.name}.recovery-", dir=destination.parent))
-    candidate = recovery / "installed"
+def _publish_partitioned(staged: Path, destination: Path, checksums: Mapping[str, str] | None) -> None:
+    if not destination.exists() and not destination.is_symlink():
+        _rename_path(staged, destination)
+        return
+    root = Path(tempfile.mkdtemp(prefix=f".{destination.name}.backup-", dir=destination.parent))
+    previous = root / "previous"
     try:
-        destination.rename(candidate)
-        if not os.path.samestat(candidate.lstat(), original):
-            _rename_path(candidate, destination)
-            raise FileExistsError(destination)
-        if candidate.is_dir():
-            shutil.rmtree(candidate)
-        else:
-            candidate.unlink()
-    except OSError as exc:
-        if candidate.exists() or candidate.is_symlink():
-            raise OSError(f"Rollback candidate retained at {candidate}: {exc}") from exc
-        raise
+        destination.rename(previous)
+        try:
+            _verify_partition_ownership(previous, destination, checksums)
+            _rename_path(staged, destination)
+        except BaseException:
+            try:
+                _rename_path(previous, destination)
+            except OSError as exc:
+                raise ConversionError(
+                    f"Could not restore {destination}; previous dataset remains at {previous}"
+                ) from exc
+            raise
+        shutil.rmtree(previous, ignore_errors=True)
     finally:
         with contextlib.suppress(OSError):
-            recovery.rmdir()
-
-
-@contextlib.contextmanager
-def publish_staged_output(
-    staged: Path | None,
-    destination: Path,
-    *,
-    partitioned: bool,
-    expected: os.stat_result | None,
-    checksums: Mapping[str, str] | None,
-    manifest: Path | None = None,
-    new_checksums: Mapping[str, str] | None = None,
-) -> Iterator[None]:
-    original = staged.stat() if staged is not None else None
-    backup = None
-    if expected is not None:
-        root = Path(tempfile.mkdtemp(prefix=f".{destination.name}.backup-", dir=destination.parent))
-        backup = root / "previous"
-        try:
-            destination.rename(backup)
-        except BaseException:
             root.rmdir()
-            raise
-    installed = False
-    receipt = None
-    try:
-        if backup is not None and expected is not None:
-            if not os.path.samestat(expected, backup.lstat()):
-                raise ConversionError(f"Parquet destination changed during conversion: {destination}")
-            if partitioned:
-                _verify_partition_ownership(backup, destination, checksums)
-            elif not backup.is_file() or backup.is_symlink() or backup.stat().st_nlink > 1:
-                raise ConversionError(f"Cannot replace unowned Parquet destination: {destination}")
-            elif checksums is not None and checksums != {".": file_checksum(backup)}:
-                raise ConversionError(f"Parquet destination changed during conversion: {destination}")
-        if staged is not None and original is not None:
-            if manifest is not None and new_checksums is not None:
-                receipt = record_ownership(destination, original, manifest, new_checksums)
-            _rename_path(staged, destination)
-            installed = True
-        yield
-    except BaseException:
-        try:
-            if receipt is not None:
-                with contextlib.suppress(OSError):
-                    receipt.unlink(missing_ok=True)
-            if installed and original is not None:
-                _withdraw_installed(destination, original)
-            if backup is not None:
-                if destination.exists() or destination.is_symlink():
-                    raise FileExistsError(destination)
-                _rename_path(backup, destination)
-                backup.parent.rmdir()
-        except OSError as exc:
-            recovery = f"; previous dataset remains at {backup}" if backup is not None else ""
-            raise ConversionError(f"Could not restore {destination}: {exc}{recovery}") from exc
-        raise
-    if backup is not None and expected is not None:
-        shutil.rmtree(backup.parent, ignore_errors=True)
-        if manifest is not None and published_checksums(destination, expected, manifest) is not None:
-            with contextlib.suppress(OSError):
-                ownership_path(destination, expected).unlink()
-
-
-def _publish_partitioned(staged: Path, destination: Path, checksums: Mapping[str, str] | None) -> None:
-    expected = destination.lstat() if destination.exists() or destination.is_symlink() else None
-    with publish_staged_output(staged, destination, partitioned=True, expected=expected, checksums=checksums):
-        pass
 
 
 def _combine_group(batches: list[pa.RecordBatch], schema: pa.Schema) -> pa.Table:
@@ -249,7 +180,6 @@ class ParquetConverter(BaseFormatConverter):
         progress_callback: Callable[[str, float], None] | None = None,
         *,
         partition_replacement_checksums: Mapping[str, str] | None = None,
-        stage_dir: Path | None = None,
     ) -> ConversionResult:
         opts = options or ConversionOptions()
 
@@ -291,21 +221,6 @@ class ParquetConverter(BaseFormatConverter):
                     raise ConversionError(f"Partitioned Parquet destination contains a source file: {destination}")
 
             destination.parent.mkdir(parents=True, exist_ok=True)
-            if stage_dir is not None:
-                staged = stage_dir / table_name
-                result = self._write_partitioned(
-                    source_files=source_files,
-                    schema=schema,
-                    arrow_schema=arrow_schema,
-                    table_name=table_name,
-                    staged=staged,
-                    destination=destination,
-                    opts=opts,
-                    compression=compression,
-                    progress_callback=progress_callback,
-                )
-                result.metadata["_staged_path"] = str(staged)
-                return result
             with tempfile.TemporaryDirectory(prefix=f".{destination.name}.stage-", dir=destination.parent) as staging:
                 staged = Path(staging) / "dataset"
                 result = self._write_partitioned(
@@ -333,7 +248,6 @@ class ParquetConverter(BaseFormatConverter):
             opts=opts,
             compression=compression,
             progress_callback=progress_callback,
-            stage_dir=stage_dir,
         )
 
     def _write_single_file_pyarrow(
@@ -411,17 +325,15 @@ class ParquetConverter(BaseFormatConverter):
         opts: ConversionOptions,
         compression: str | None,
         progress_callback: Callable[[str, float], None] | None,
-        stage_dir: Path | None = None,
     ) -> ConversionResult:
         column_names = list(arrow_schema.names)
         destination = output_dir / f"{table_name}.parquet"
         destination.parent.mkdir(parents=True, exist_ok=True)
-        write_path = (stage_dir / f"{table_name}.parquet") if stage_dir is not None else destination
 
         source_line_counter = [0] if (opts.validate_row_count and opts.expected_row_count is None) else None
         rows_read = self._write_single_file_pyarrow(
             source_files=source_files,
-            output_path=write_path,
+            output_path=destination,
             schema=schema,
             arrow_schema=arrow_schema,
             opts=opts,
@@ -436,8 +348,8 @@ class ParquetConverter(BaseFormatConverter):
         )
 
         source_size = self.calculate_file_size(source_files)
-        output_size = write_path.stat().st_size
-        parquet_meta = pq.read_metadata(write_path)
+        output_size = destination.stat().st_size
+        parquet_meta = pq.read_metadata(destination)
 
         if opts.validate_row_count:
             try:
@@ -453,9 +365,8 @@ class ParquetConverter(BaseFormatConverter):
                         table_name=table_name,
                     )
             except ConversionError:
-                if write_path.exists():
-                    with contextlib.suppress(Exception):
-                        write_path.unlink()
+                with contextlib.suppress(OSError):
+                    destination.unlink(missing_ok=True)
                 raise
 
         metadata: dict[str, Any] = {
@@ -467,9 +378,6 @@ class ParquetConverter(BaseFormatConverter):
         }
         if source_line_counter is not None:
             metadata["measured_source_row_count"] = source_line_counter[0]
-        if stage_dir is not None:
-            metadata["_staged_path"] = str(write_path)
-            metadata["parquet_sha256"] = {".": file_checksum(write_path)}
 
         if progress_callback:
             progress_callback(f"Conversion complete: {rows_read:,} rows", 1.0)
@@ -577,7 +485,7 @@ class ParquetConverter(BaseFormatConverter):
                     expected_rows=expected_rows, written_rows=rows_read, table_name=table_name
                 )
 
-        checksums = {path.relative_to(staged).as_posix(): file_checksum(path) for path in output_files}
+        checksums = {path.relative_to(staged).as_posix(): sha256_file(path) for path in output_files}
         receipt = (json.dumps(checksums, sort_keys=True) + "\n").encode()
         (staged / _PARTITION_RECEIPT).write_bytes(receipt)
         output_size += len(receipt)

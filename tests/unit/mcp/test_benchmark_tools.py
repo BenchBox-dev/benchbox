@@ -910,6 +910,28 @@ class TestMcpCoreRunOutputRoots:
 
 
 class TestBenchmarkTiming:
+    def test_data_only_reports_bound_files_after_manifest_switch(self, tmp_path):
+        from benchbox.mcp.tools import benchmark as benchmark_tools
+
+        (tmp_path / "lineitem.parquet").write_bytes(b"flat")
+        for version in ("first", "second"):
+            folder = tmp_path / version
+            folder.mkdir()
+            (folder / "lineitem.tbl").write_bytes(b"order")
+        manifest = {"tables": {"lineitem": {"formats": {"tbl": [{"path": "second/lineitem.tbl"}]}}}}
+        (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest))
+        args = {
+            "benchmark": "tpch",
+            "scale_factor": 0.01,
+            "execution_id": "exec",
+            "start_time": 0,
+            "data_dir": tmp_path,
+        }
+        pinned = benchmark_tools._build_data_only_response(**args, tables={"lineitem": tmp_path / "first/lineitem.tbl"})
+        assert pinned["data_generation"]["files"] == ["first/lineitem.tbl"]
+        current = benchmark_tools._build_data_only_response(**args)
+        assert current["data_generation"]["files"] == ["second/lineitem.tbl"]
+
     def test_data_only_response_uses_monotonic_elapsed_and_tenant_path(self, tmp_path):
         from benchbox.mcp.tools import benchmark as benchmark_tools
 

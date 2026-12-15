@@ -44,9 +44,11 @@ def test_datagen_writes_native_output_with_the_default_compression_config(
     assert len(manifests) == 1
     manifest = json.loads(manifests[0].read_text(encoding="utf-8"))
     assert manifest["generator_backend"] == "benchbox-datagen"
-    tables = sorted(path for path in manifests[0].parent.glob("*.tbl"))
-    assert len(tables) == 8
-    assert not list(manifests[0].parent.glob("*.zst")) and not list(manifests[0].parent.glob("*.gz"))
+    assert len(manifest["tables"]) == 8
+    for table in manifest["tables"].values():
+        for entry in table["formats"]["tbl"]:
+            path = manifests[0].parent / entry["path"]
+            assert path.is_file() and path.suffix == ".tbl"
 
 
 def test_run_uses_native_for_explicit_compression(default_config_home: Path, tmp_path: Path) -> None:
@@ -114,14 +116,16 @@ def test_run_compresses_explicit_gzip_natively(
     assert result.exit_code == 0, result.output
     manifest = next((tmp_path / "out").rglob("_datagen_manifest.json"))
     metadata = json.loads(manifest.read_text(encoding="utf-8"))
+    nation = manifest.parent / metadata["tables"]["nation"]["formats"]["tbl"][0]["path"]
     if disable_env:
         assert metadata["generator_backend"] == "benchbox-datagen"
         assert metadata["compression"]["enabled"] is False
-        assert (manifest.parent / "nation.tbl").is_file()
+        assert nation.name == "nation.tbl" and nation.is_file()
         return
     assert metadata["generator_backend"] == "benchbox-datagen"
     assert metadata["compression"]["type"] == "gzip"
-    with (manifest.parent / "nation.tbl.gz").open("rb") as stream:
+    assert nation.name == "nation.tbl.gz"
+    with nation.open("rb") as stream:
         assert stream.read(2) == b"\x1f\x8b"
 
 

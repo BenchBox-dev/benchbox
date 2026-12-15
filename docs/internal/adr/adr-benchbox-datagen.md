@@ -380,9 +380,19 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      `benchbox-sqlglot`, query translation, or runner orchestration. BenchBox
      CI runs schema checks against the pinned library version; the library
      repository does not depend on BenchBox.
-   - `benchbox/utils/datagen_manifest.py` (`DataGenerationManifest`) remains
-     the sole writer of `_datagen_manifest.json` and records
+   - Python owns `_datagen_manifest.json`. `DataGenerationManifest` records
      `generator_backend = "benchbox-datagen"` and the library version.
+     Native table generation and Parquet conversion serialize writers for a
+     dataset and publish files in new directories. Replacing the root manifest
+     commits the complete selection, including any unchanged tables. Replacing
+     files one by one would let a reader see a mix of old and new tables even
+     if every individual replacement were atomic.
+   - Read the manifest once per selection. Resolve relative paths from its
+     directory, including paths in older flat datasets. Use the same selection
+     for table data, format options and provenance. Do not scan siblings for
+     additional files. Keep older generations while readers may still hold
+     their paths. This costs disk space but lets long-running readers finish
+     without blocking a new publication.
    - Parquet is written in Rust with BenchBox Arrow types (the
      `ArrowTypeMapper` rules: `INTEGER` as `int64`, `Utf8` strings, bare
      `DECIMAL` as `decimal128(15, 2)`), the 122,880-row row-group policy, and

@@ -17,7 +17,6 @@ from benchbox.core.tpch.generator import TPCHDataGenerator
 from benchbox.utils.datagen_backend import BoundDatagenBackend, DatagenBackendError
 from benchbox.utils.datagen_version import current_datagen_stamp, describe_datagen_staleness
 from benchbox.utils.format_converters import ConversionOptions
-from benchbox.utils.format_converters.base import ConversionError
 from benchbox.utils.native_datagen import (
     bind_datagen_backend,
     load_benchbox_datagen,
@@ -204,7 +203,7 @@ def test_native_compression_keeps_codec_and_level_in_the_request_names_and_manif
     assert manifest["generator_backend"] == "benchbox-datagen"
 
 
-def test_native_compression_uses_the_codec_default_level_and_removes_other_codec_files(
+def test_native_compression_uses_the_codec_default_level_without_removing_flat_files(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     calls: list[dict[str, object]] = []
@@ -216,15 +215,13 @@ def test_native_compression_uses_the_codec_default_level_and_removes_other_codec
     )
     generator.datagen_binding = BoundDatagenBackend("native", "0.1.0")
 
-    generator.generate()
+    generated = generator.generate()
 
     assert [call["compression"] for call in calls] == [{"codec": "zstd", "level": 3}]
-    assert sorted(path.name for path in tmp_path.iterdir()) == [
-        "_datagen_manifest.json",
-        "keep.tbl.gz",
-        "nation.tbl.zst",
-        "region.tbl.zst",
-    ]
+    assert {path.name for path in generated.values()} == {"nation.tbl.zst", "region.tbl.zst"}
+    assert all(path.is_file() for path in generated.values())
+    for stale in ("nation.tbl", "nation.tbl.gz", "region.tbl.gz", "keep.tbl.gz"):
+        assert (tmp_path / stale).read_text(encoding="utf-8") == "stale"
 
 
 def test_native_compression_is_skipped_for_data_organization(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -268,9 +265,12 @@ def test_tpcds_native_subscale_generates_through_the_library(monkeypatch: pytest
     _fake_library(monkeypatch, TPCDS_ROWS, calls)
     generator = TPCDSDataGenerator(scale_factor=0.1, output_dir=tmp_path, force_regenerate=True)
     generator.datagen_binding = BoundDatagenBackend("native", None)
-    generator.generate()
+    paths = generator.generate()
     assert [call["benchmark"] for call in calls] == ["tpcds"]
-    assert sorted(path.name for path in tmp_path.glob("*.dat")) == ["item.dat", "store.dat"]
+    assert sorted(path.name for parts in paths.values() for path in parts if path.is_file()) == [
+        "item.dat",
+        "store.dat",
+    ]
 
 
 def test_bind_datagen_backend_reaches_wrapper_implementation_and_generator() -> None:
@@ -316,7 +316,7 @@ def test_native_parquet_conversion_stamps_library_writer_and_layout(
     assert manifest["parquet_row_group_size"] == 122_880
     assert "parquet" in manifest["formats"]
     assert manifest["tables"]["nation"]["formats"]["parquet"][0]["row_count"] == 25
-    assert (tmp_path / "nation.parquet").is_file()
+    assert (tmp_path / manifest["tables"]["nation"]["formats"]["parquet"][0]["path"]).is_file()
 
 
 def test_native_parquet_conversion_rejects_unsupported_options(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -450,64 +450,68 @@ def test_native_parquet_checks_explicit_count_when_enabled(monkeypatch, tmp_path
         assert {table: result.row_count for table, result in results.items()} == TPCH_ROWS
 
 
-def test_native_parquet_rejects_unowned_output_without_partial_publication(monkeypatch, tmp_path):
-    manifest_path = _native_tpch_dir(monkeypatch, tmp_path)
-    original = manifest_path.read_bytes()
+def test_native_conversion_leaves_previous_generations_and_unrelated_files_intact(monkeypatch, tmp_path):
+    manifest = _native_tpch_dir(monkeypatch, tmp_path)
     target = tmp_path / "region.parquet"
     target.write_bytes(b"unrelated")
-    with pytest.raises(ValueError, match="unowned"):
-        FormatConversionOrchestrator().convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas={})
+    converter = FormatConversionOrchestrator()
+    first = converter.convert_benchmark_tables(manifest, tmp_path, "parquet", {})
+    paths = {name: result.output_files[0] for name, result in first.items()}
+    original = {path: path.read_bytes() for path in paths.values()}
+    _native_tpch_dir(monkeypatch, tmp_path)
+    second = converter.convert_benchmark_tables(manifest, tmp_path, "parquet", {})
+    for name, result in second.items():
+        assert result.output_files[0] != paths[name]
+        assert paths[name].read_bytes() == original[paths[name]]
     assert target.read_bytes() == b"unrelated"
-    assert not (tmp_path / "nation.parquet").exists()
-    assert manifest_path.read_bytes() == original
 
 
-def test_native_upgrade_keeps_ownership_before_manifest_invalidation(monkeypatch, tmp_path):
-    from benchbox.utils.native_datagen import invalidate_native_manifest
+def test_native_regeneration_waits_for_conversion_commit(monkeypatch, tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from contextlib import contextmanager
+    from threading import Event
 
-    manifest = _native_tpch_dir(monkeypatch, tmp_path)
-    raw = manifest.read_bytes()
-    convert = FormatConversionOrchestrator().convert_benchmark_tables
-    convert(manifest, tmp_path, "parquet", {})
-    for receipt in tmp_path.glob(".*.benchbox-owner"):
-        receipt.unlink()
-    invalidate_native_manifest(tmp_path)
-    manifest.write_bytes(raw)
-    assert "region" in convert(manifest, tmp_path, "parquet", {})
+    from benchbox.core.runner import conversion
+    from benchbox.core.tpch import generator as tpch
+    from benchbox.utils.dataset_generation import dataset_lock
+    from benchbox.utils.host_lock import try_lock, unlock
 
+    path = _native_tpch_dir(monkeypatch, tmp_path)
+    generator = TPCHDataGenerator(scale_factor=0.01, output_dir=tmp_path, force_regenerate=True)
+    generator.datagen_binding = BoundDatagenBackend("native", None)
+    publishing = Event()
+    blocked = Event()
+    commit = conversion.write_manifest
 
-def test_native_regeneration_refuses_in_place_change_after_preflight(monkeypatch, tmp_path):
-    manifest = _native_tpch_dir(monkeypatch, tmp_path)
-    raw = manifest.read_bytes()
+    def pause_before_commit(manifest, destination):
+        publishing.set()
+        assert blocked.wait(10)
+        commit(manifest, destination)
+
+    @contextmanager
+    def observe_lock(manifest):
+        with (manifest.parent / f".{manifest.name}.conversion.lock").open("a+b") as lock:
+            if try_lock(lock.fileno()):
+                unlock(lock.fileno())
+                pytest.fail("Native generator could overwrite an active conversion")
+            blocked.set()
+        with dataset_lock(manifest):
+            yield
+
+    monkeypatch.setattr(conversion, "write_manifest", pause_before_commit)
+    monkeypatch.setattr(tpch, "dataset_lock", observe_lock)
     converter = FormatConversionOrchestrator()
-    converter.convert_benchmark_tables(manifest, tmp_path, "parquet", {})
-    manifest.write_bytes(raw)
-    target = tmp_path / "region.parquet"
-    stage = converter._convert_native_parquet
-
-    def edit_after_preflight(*args):
-        target.write_bytes(b"another writer")
-        return stage(*args)
-
-    monkeypatch.setattr(converter, "_convert_native_parquet", edit_after_preflight)
-    with pytest.raises(ConversionError, match="changed during conversion"):
-        converter.convert_benchmark_tables(manifest, tmp_path, "parquet", {})
-    assert target.read_bytes() == b"another writer"
-
-
-def test_native_regeneration_reclaims_only_unchanged_outputs(monkeypatch, tmp_path):
-    manifest_path = _native_tpch_dir(monkeypatch, tmp_path)
-    raw_manifest = manifest_path.read_bytes()
-    converter = FormatConversionOrchestrator()
-    converter.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas={})
-    manifest_path.write_bytes(raw_manifest)
-    assert "region" in converter.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas={})
-    manifest_path.write_bytes(raw_manifest)
-    target = tmp_path / "region.parquet"
-    target.write_bytes(b"foreign")
-    with pytest.raises(ValueError, match="unowned"):
-        converter.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas={})
-    assert target.read_bytes() == b"foreign"
+    with ThreadPoolExecutor(max_workers=2) as writers:
+        converting = writers.submit(converter.convert_benchmark_tables, path, tmp_path, "parquet", {})
+        assert publishing.wait(10)
+        generating = writers.submit(generator.generate)
+        old = converting.result(timeout=15)
+        current = generating.result(timeout=15)
+    active = json.loads(path.read_bytes())
+    for name, table in active["tables"].items():
+        assert "parquet" not in table["formats"]
+        assert tmp_path / table["formats"]["tbl"][0]["path"] == current[name]
+        assert pq.read_metadata(old[name].output_files[0]).num_rows == TPCH_ROWS[name]
 
 
 def test_native_parquet_honours_output_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -517,7 +521,9 @@ def test_native_parquet_honours_output_dir(monkeypatch: pytest.MonkeyPatch, tmp_
     FormatConversionOrchestrator().convert_benchmark_tables(
         manifest_path, tmp_path, "parquet", schemas={}, options=ConversionOptions(output_dir=target)
     )
-    assert (target / "nation.parquet").is_file()
+    entry = json.loads(manifest_path.read_bytes())["tables"]["nation"]["formats"]["parquet"][0]
+    path = tmp_path / entry["path"]
+    assert path.is_relative_to(target) and path.is_file()
     assert not (tmp_path / "nation.parquet").exists()
 
 

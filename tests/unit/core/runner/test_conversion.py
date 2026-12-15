@@ -9,12 +9,16 @@ from benchbox.core.manifest import ConvertedFileEntry, ManifestV2, TableFormats,
 from benchbox.core.runner import conversion as conv_module
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
 from benchbox.utils.format_converters import ConversionOptions, ConversionResult
-from benchbox.utils.format_converters.base import ConversionError
 
 pytestmark = [
     pytest.mark.unit,
     pytest.mark.fast,
 ]
+
+
+def _published(root, table):
+    manifest = load_manifest(root / "_datagen_manifest.json")
+    return root / manifest.tables[table].formats["parquet"][0].path
 
 
 class _FakeConverter:
@@ -108,7 +112,7 @@ def test_convert_benchmark_tables_happy_path(monkeypatch, tmp_path):
     orchestrator = FormatConversionOrchestrator()
     orchestrator._converters = {"parquet": _FakeConverter(output_file)}
 
-    monkeypatch.setattr(conv_module, "load_manifest", lambda _: manifest)
+    monkeypatch.setattr(conv_module, "load_manifest", lambda _, **kwargs: manifest)
     captured = {"written": False}
     monkeypatch.setattr(conv_module, "write_manifest", lambda _manifest, _path: captured.__setitem__("written", True))
 
@@ -284,8 +288,8 @@ def test_published_parquet_identity_ignores_raw_part_boundaries(tmp_path):
 
 
 @pytest.mark.parametrize("partitioned", [False, True])
-def test_destination_cannot_consume_another_tables_source(tmp_path, partitioned):
-    manifest_path, schemas = _two_table_conversion(tmp_path)
+def test_generation_never_consumes_flat_sources(tmp_path, partitioned):
+    manifest_path, schemas = _partitionable_tables(tmp_path)
     raw = tmp_path / "last.tbl"
     if partitioned:
         destination = tmp_path / "first"
@@ -298,8 +302,10 @@ def test_destination_cannot_consume_another_tables_source(tmp_path, partitioned)
         (tmp_path / "first.parquet").hardlink_to(raw)
     original = raw.read_bytes()
     options = ConversionOptions(partition_cols=["id"] if partitioned else [])
-    with pytest.raises(ValueError, match="Parquet destination"):
-        FormatConversionOrchestrator().convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas, options)
+    results = FormatConversionOrchestrator().convert_benchmark_tables(
+        manifest_path, tmp_path, "parquet", schemas, options
+    )
+    assert all(result.output_files[0].parent != tmp_path for result in results.values())
     assert raw.read_bytes() == original
     assert not (tmp_path / "last.parquet").exists()
 
@@ -328,7 +334,7 @@ def test_source_checksum_controls_first_conversion_and_later_reuse(tmp_path):
     source.checksum = source.metadata["sha256"] = hashlib.sha256(raw.read_bytes()).hexdigest()
     write_manifest(manifest, manifest_path)
     assert set(converter.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas)) == {"last"}
-    assert pq.read_table(tmp_path / "last.parquet")["id"].to_pylist() == [9, 2]
+    assert pq.read_table(_published(tmp_path, "last"))["id"].to_pylist() == [9, 2]
 
 
 def test_replacing_partition_layout_publishes_only_new_rows(tmp_path):
@@ -347,8 +353,8 @@ def test_replacing_partition_layout_publishes_only_new_rows(tmp_path):
         options = ConversionOptions(partition_cols=[column])
         converter.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas, options)
         assert not converter.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas, options)
-    assert not list((tmp_path / "last").glob("id=*"))
-    assert sorted(pq.read_table(tmp_path / "last")["id"].to_pylist()) == [1, 2]
+    assert not list(_published(tmp_path, "last").glob("id=*"))
+    assert sorted(pq.read_table(_published(tmp_path, "last"))["id"].to_pylist()) == [1, 2]
 
 
 def test_reuse_uses_validated_source_count_for_unmeasured_legacy_estimates(tmp_path):
@@ -440,7 +446,7 @@ def test_reuse_promotes_parquet_and_checks_digest_without_raw_entries(tmp_path):
     assert manifest.format_preference == ["parquet", "tbl"]
     del manifest.tables["last"].formats["tbl"]
     write_manifest(manifest, manifest_path)
-    target = tmp_path / "last.parquet"
+    target = _published(tmp_path, "last")
     original = target.read_bytes()
     target.write_bytes(original[:20] + bytes([original[20] ^ 1]) + original[21:])
     with pytest.raises(RuntimeError, match="checksum mismatch"):
@@ -474,7 +480,7 @@ def test_repeated_conversion_uses_later_shard_dialect_and_header_identity(tmp_pa
     for header, expected in [(1, ["3", "2", "4"]), (2, ["1", "3", "4"])]:
         options = ConversionOptions(has_header=False, file_headers={f"last.tbl.{header}": True})
         converter.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas, options)
-        assert pq.read_table(tmp_path / "last.parquet")["id"].to_pylist() == expected
+        assert pq.read_table(_published(tmp_path, "last"))["id"].to_pylist() == expected
         identities.append(load_manifest(manifest_path).extra_fields["parquet_data_generation_identity_hash"])
     assert identities[0] != identities[1]
 
@@ -494,7 +500,7 @@ def test_unknown_historical_delimiter_requires_reconversion(tmp_path):
     for delimiter, expected in [(";", "a"), (",", "a;b")]:
         options = ConversionOptions(delimiter=delimiter, has_header=False)
         converter.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas, options)
-        assert pq.read_table(tmp_path / "customer.parquet")["a"].to_pylist() == [expected]
+        assert pq.read_table(_published(tmp_path, "customer"))["a"].to_pylist() == [expected]
         if delimiter == ";":
             manifest = load_manifest(manifest_path)
             manifest.tables["customer"].formats["parquet"][0].conversion_options.pop("physical_options")
@@ -521,7 +527,7 @@ def test_reuse_requires_ordered_schema_and_types(tmp_path):
     ]:
         schemas = {"customer": {"columns": columns}}
         converter.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas)
-        table = pq.read_table(tmp_path / "customer.parquet")
+        table = pq.read_table(_published(tmp_path, "customer"))
         assert table.column_names == list(expected)
         assert table.to_pylist() == [expected]
         assert not converter.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas)
@@ -550,7 +556,7 @@ def test_rejects_corrupt_matching_parquet_and_invalid_reconversion_source(tmp_pa
     options = ConversionOptions()
     orchestrator.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas, options)
 
-    target = tmp_path / "last.parquet"
+    target = _published(tmp_path, "last")
     original = target.read_bytes()
     if corruption == "footer":
         target.write_bytes(original[:-4] + b"BAD!")
@@ -564,7 +570,8 @@ def test_rejects_corrupt_matching_parquet_and_invalid_reconversion_source(tmp_pa
     source.write_text("1|\n2|\n")
     results = orchestrator.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas, options)
     assert set(results) == {"last"}
-    assert target.read_bytes() == original
+    assert _published(tmp_path, "last").read_bytes() == original
+    assert target.read_bytes() != original
 
 
 def test_convert_benchmark_tables_converts_again_from_parquet_when_target_exists(monkeypatch, tmp_path):
@@ -594,7 +601,7 @@ def test_convert_benchmark_tables_converts_again_from_parquet_when_target_exists
 
     orchestrator = FormatConversionOrchestrator()
     orchestrator._converters = {"delta": _RecordingConverter(output_dir)}
-    monkeypatch.setattr(conv_module, "load_manifest", lambda _: manifest)
+    monkeypatch.setattr(conv_module, "load_manifest", lambda _, **kwargs: manifest)
     monkeypatch.setattr(conv_module, "write_manifest", lambda *_args: None)
 
     results = orchestrator.convert_benchmark_tables(
@@ -709,7 +716,7 @@ def test_convert_benchmark_tables_skips_already_parquet_only_tables(monkeypatch,
     )
 
     orchestrator = FormatConversionOrchestrator()
-    monkeypatch.setattr(conv_module, "load_manifest", lambda _: manifest)
+    monkeypatch.setattr(conv_module, "load_manifest", lambda _, **kwargs: manifest)
     wrote = {"called": False}
     monkeypatch.setattr(conv_module, "write_manifest", lambda *_args: wrote.__setitem__("called", True))
 
@@ -756,14 +763,14 @@ def test_convert_benchmark_tables_skips_already_parquet_only_tables(monkeypatch,
         )
 
 
-def test_rejects_unowned_existing_parquet_absent_from_manifest(tmp_path):
+def test_leaves_unowned_existing_parquet_absent_from_manifest_untouched(tmp_path):
     manifest_path, schemas = _two_table_conversion(tmp_path)
     unowned = tmp_path / "first.parquet"
     unowned.write_bytes(b"unowned-parquet-payload")
 
     orchestrator = FormatConversionOrchestrator()
-    with pytest.raises(ValueError, match="unowned|manifest|existing"):
-        orchestrator.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas, ConversionOptions())
+    orchestrator.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas, ConversionOptions())
+    assert _published(tmp_path, "first") != unowned
 
     assert unowned.read_bytes() == b"unowned-parquet-payload"
 
@@ -795,91 +802,63 @@ def test_snapshot_isolates_conversion_from_source_mutation_after_preflight(monke
         ConversionOptions(compression="gzip"),
     )
 
-    assert pq.read_table(tmp_path / "last.parquet")["id"].to_pylist() == [1, 2]
+    assert pq.read_table(_published(tmp_path, "last"))["id"].to_pylist() == [1, 2]
     updated = load_manifest(manifest_path)
     assert updated.tables["last"].formats["tbl"][0].metadata["sha256"] == original_digest
 
 
-def test_failed_restore_keeps_recoverable_backup(monkeypatch, tmp_path):
-    import benchbox.utils.format_converters.parquet_converter as writer
-
-    manifest_path, schemas = _two_table_conversion(tmp_path)
-    converter = FormatConversionOrchestrator()
-    converter.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas)
-    original = (tmp_path / "first.parquet").read_bytes()
-    before = manifest_path.read_bytes()
-    rename = writer._rename_path
-
-    def fail_restore(source, target):
-        if target == tmp_path / "first.parquet":
-            raise PermissionError("restore refused")
-        rename(source, target)
-
-    def fail_manifest(*args):
-        raise OSError("manifest not saved")
-
-    monkeypatch.setattr(writer, "_rename_path", fail_restore)
-    monkeypatch.setattr(conv_module, "write_manifest", fail_manifest)
-    with pytest.raises(ConversionError, match="previous dataset remains at") as error:
-        converter.convert_benchmark_tables(
-            manifest_path, tmp_path, "parquet", schemas, ConversionOptions(compression="gzip")
-        )
-    recovery = Path(str(error.value).split("remains at ")[1])
-    assert recovery.read_bytes() == original
-    assert manifest_path.read_bytes() == before
-
-
 @pytest.mark.parametrize("partitioned", [False, True])
-def test_concurrent_output_creation_does_not_clobber_foreign_data(monkeypatch, tmp_path, partitioned):
-    import benchbox.utils.format_converters.parquet_converter as writer
+def test_pinned_reader_keeps_old_generation_across_commit(monkeypatch, tmp_path, partitioned):
+    import pyarrow.parquet as pq
 
     manifest_path, schemas = _partitionable_tables(tmp_path)
-    before = manifest_path.read_bytes()
-    install = writer._rename_path
-    foreign = tmp_path / ("last" if partitioned else "last.parquet")
-
-    def concurrent_install(source, target):
-        if target == foreign:
-            if partitioned:
-                target.mkdir()
-            else:
-                target.write_bytes(b"other writer")
-        install(source, target)
-
-    monkeypatch.setattr(writer, "_rename_path", concurrent_install)
-    options = ConversionOptions(partition_cols=["id"] if partitioned else [])
-    with pytest.raises(FileExistsError):
-        FormatConversionOrchestrator().convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas, options)
-    if partitioned:
-        assert not list(foreign.iterdir())
-    else:
-        assert foreign.read_bytes() == b"other writer"
-    assert not (tmp_path / ("first" if partitioned else "first.parquet")).exists()
-    assert manifest_path.read_bytes() == before
-
-
-def test_replacing_preflighted_file_during_staging_preserves_new_owner(monkeypatch, tmp_path):
-    manifest_path, schemas = _two_table_conversion(tmp_path)
     converter = FormatConversionOrchestrator()
-    converter.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas)
-    target = tmp_path / "first.parquet"
-    before = manifest_path.read_bytes()
-    move = Path.rename
+    options = ConversionOptions(partition_cols=["id"] if partitioned else [])
+    converter.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas, options)
+    pinned = converter.committed_manifest
+    paths = {name: tmp_path / pinned["tables"][name]["formats"]["parquet"][0]["path"] for name in schemas}
+    first = pq.read_table(paths["first"])
+    original_manifest = manifest_path.read_bytes()
+    commit = conv_module.write_manifest
 
-    def replace_before_backup(source, destination):
-        if source == target:
-            replacement = tmp_path / "replacement"
-            replacement.write_bytes(b"another writer")
-            replacement.replace(target)
-        return move(source, destination)
+    def observe_before_commit(manifest, path):
+        assert path.read_bytes() == original_manifest
+        for name, old in paths.items():
+            assert _published(tmp_path, name) == old
+            assert old != tmp_path / manifest.tables[name].formats["parquet"][0].path
+        commit(manifest, path)
 
-    monkeypatch.setattr(Path, "rename", replace_before_backup)
-    with pytest.raises(ConversionError, match="changed during conversion"):
-        converter.convert_benchmark_tables(
-            manifest_path, tmp_path, "parquet", schemas, ConversionOptions(compression="gzip")
-        )
-    assert target.read_bytes() == b"another writer"
-    assert manifest_path.read_bytes() == before
+    monkeypatch.setattr(conv_module, "write_manifest", observe_before_commit)
+    converter.convert_benchmark_tables(
+        manifest_path, tmp_path, "parquet", schemas, replace(options, compression="gzip")
+    )
+    assert pq.read_table(paths["last"]).equals(first)
+    assert all(_published(tmp_path, name) != old for name, old in paths.items())
+    assert converter.committed_manifest != pinned
+
+
+def test_decode_corrupt_payload_before_publishing(monkeypatch, tmp_path):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    manifest, schemas = _two_table_conversion(tmp_path)
+    original = manifest.read_bytes()
+    converter = FormatConversionOrchestrator()
+    writer = converter._get_converter("parquet")
+    convert = writer.convert
+
+    def corrupt(**kwargs):
+        result = convert(**kwargs)
+        path = result.output_files[0]
+        payload = path.read_bytes()
+        path.write_bytes(payload[:4] + bytes([255]) * 12 + payload[16:])
+        assert pq.read_metadata(path).num_rows == 2
+        return result
+
+    monkeypatch.setattr(writer, "convert", corrupt)
+    with pytest.raises((OSError, pa.ArrowInvalid)):
+        converter.convert_benchmark_tables(manifest, tmp_path, "parquet", schemas)
+    assert manifest.read_bytes() == original
 
 
 @pytest.mark.parametrize("start_partitioned", [False, True])
@@ -891,7 +870,8 @@ def test_round_trip_between_managed_layouts(tmp_path, start_partitioned):
         results = converter.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas, options)
         assert set(results) == schemas.keys()
         assert load_manifest(manifest_path).tables["first"].formats["parquet"][0].is_directory == partitioned
-        assert not (tmp_path / ("first.parquet" if partitioned else "first")).exists()
+        assert _published(tmp_path, "first") == results["first"].output_files[0]
+        assert not converter.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas, options)
 
 
 @pytest.mark.parametrize("partitioned", [False, True])
@@ -912,9 +892,9 @@ def test_reuse_rejects_aliases_without_raw_shards(tmp_path):
     convert(manifest, tmp_path, "parquet", schemas)
     for path in tmp_path.glob("*.tbl"):
         path.unlink()
-    last = tmp_path / "last.parquet"
+    last = _published(tmp_path, "last")
     last.unlink()
-    last.hardlink_to(tmp_path / "first.parquet")
+    last.hardlink_to(_published(tmp_path, "first"))
     with pytest.raises(ValueError, match="aliases another file"):
         convert(manifest, tmp_path, "parquet", schemas)
 
@@ -929,13 +909,13 @@ def test_manifest_lock_spans_load_and_commit_through_symlink(tmp_path, monkeypat
     observed = []
 
     def check_lock(operation):
-        def wrapped(*args):
+        def wrapped(*args, **kwargs):
             with lock.open("a+b") as other:
                 acquired = try_lock(other.fileno())
                 if acquired:
                     unlock(other.fileno())
                 observed.append(acquired)
-            return operation(*args)
+            return operation(*args, **kwargs)
 
         return wrapped
 
@@ -947,39 +927,39 @@ def test_manifest_lock_spans_load_and_commit_through_symlink(tmp_path, monkeypat
     assert load_manifest(manifest).format_preference[0] == "parquet"
 
 
-@pytest.mark.parametrize("partitioned", [False, True])
-def test_rollback_preserves_competing_install(tmp_path, monkeypatch, partitioned):
-    manifest, schemas = _partitionable_tables(tmp_path)
-    target = tmp_path / ("last" if partitioned else "last.parquet")
-    options = ConversionOptions(partition_cols=["id"] if partitioned else [])
-    rename = Path.rename
+def test_conversion_refuses_a_newer_generation_after_runner_selection(tmp_path):
+    import json
+    from types import SimpleNamespace
 
-    def replace_during_rollback(source, destination):
-        if source == target:
-            rename(target, tmp_path / "displaced")
-            target.write_bytes(b"other writer")
-        return rename(source, destination)
+    from benchbox.core.runner.runner import _run_format_conversion
+    from benchbox.core.schemas import BenchmarkConfig
+    from benchbox.utils.table_inventory import ManifestPaths, table_inventory
 
-    def fail_commit(*args):
-        raise OSError("failed commit")
+    path, schemas = _two_table_conversion(tmp_path)
+    original = json.loads(path.read_bytes())
+    tables = ManifestPaths({name: table_inventory(tmp_path, original, name) for name in schemas}, manifest=original)
+    benchmark = SimpleNamespace(output_dir=tmp_path, get_schema=lambda: schemas, tables=tables)
+    config = BenchmarkConfig(name="tpch", display_name="TPC-H", scale_factor=0.01, options={"table_format": "parquet"})
+    FormatConversionOrchestrator().convert_benchmark_tables(path, tmp_path, "parquet", schemas)
+    committed = path.read_bytes()
+    with pytest.raises(RuntimeError, match="conversion to parquet failed") as error:
+        _run_format_conversion(benchmark, config)
+    assert "Dataset changed after selection" in str(error.value.__cause__)
+    assert path.read_bytes() == committed
+    assert benchmark.tables is tables
 
-    monkeypatch.setattr(Path, "rename", replace_during_rollback)
-    monkeypatch.setattr(conv_module, "write_manifest", fail_commit)
-    with pytest.raises(ConversionError, match="Could not restore"):
-        FormatConversionOrchestrator().convert_benchmark_tables(manifest, tmp_path, "parquet", schemas, options)
-    assert target.read_bytes() == b"other writer"
 
-
-def test_file_publication_without_renameat2(tmp_path, monkeypatch):
-    from benchbox.utils.format_converters import parquet_converter as writer
-
+def test_parquet_only_rejects_cross_table_alias(tmp_path):
     manifest, schemas = _two_table_conversion(tmp_path)
-    monkeypatch.setattr(writer.ctypes, "CDLL", lambda *args, **kwargs: object())
     convert = FormatConversionOrchestrator().convert_benchmark_tables
     convert(manifest, tmp_path, "parquet", schemas)
-    assert (
-        convert(manifest, tmp_path, "parquet", schemas, ConversionOptions(compression="gzip")).keys() == schemas.keys()
-    )
+    snapshot = load_manifest(manifest)
+    for table in snapshot.tables.values():
+        del table.formats["tbl"]
+    snapshot.tables["last"].formats["parquet"] = snapshot.tables["first"].formats["parquet"]
+    write_manifest(snapshot, manifest)
+    with pytest.raises(ValueError, match="Overlapping Parquet"):
+        convert(manifest, tmp_path, "parquet", schemas)
 
 
 def test_retry_partition_install_interrupted_before_manifest_commit(tmp_path):
@@ -1002,8 +982,8 @@ def test_parquet_batch_rolls_back_all_outputs_when_manifest_write_fails(monkeypa
     orchestrator = FormatConversionOrchestrator()
     orchestrator.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas, ConversionOptions())
 
-    original_first = (tmp_path / "first.parquet").read_bytes()
-    original_last = (tmp_path / "last.parquet").read_bytes()
+    original_first = _published(tmp_path, "first").read_bytes()
+    original_last = _published(tmp_path, "last").read_bytes()
     original_manifest = manifest_path.read_text(encoding="utf-8")
 
     def _fail_write_manifest(*_args, **_kwargs):
@@ -1019,8 +999,8 @@ def test_parquet_batch_rolls_back_all_outputs_when_manifest_write_fails(monkeypa
             ConversionOptions(compression="gzip"),
         )
 
-    assert (tmp_path / "first.parquet").read_bytes() == original_first
-    assert (tmp_path / "last.parquet").read_bytes() == original_last
+    assert _published(tmp_path, "first").read_bytes() == original_first
+    assert _published(tmp_path, "last").read_bytes() == original_last
     assert manifest_path.read_text(encoding="utf-8") == original_manifest
 
 
@@ -1070,27 +1050,28 @@ def test_partitioned_batch_failure_is_retryable_after_repair(monkeypatch, tmp_pa
         real_rename = parquet_converter_module._rename_path
 
         def _fail_second_table_publish(source: Path, target: Path) -> None:
-            if source.name == "last" and target == tmp_path / "last":
+            if target.name == "last":
                 raise OSError("injected second-table publish failure")
             real_rename(source, target)
 
         monkeypatch.setattr(parquet_converter_module, "_rename_path", _fail_second_table_publish)
-        with pytest.raises(OSError, match="injected second-table publish failure"):
+        with pytest.raises(RuntimeError, match="Conversion failed for table last") as error:
             orchestrator.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas, next_options)
+        assert "injected second-table publish failure" in str(error.value.__cause__)
         monkeypatch.setattr(parquet_converter_module, "_rename_path", real_rename)
 
     assert manifest_path.read_text(encoding="utf-8") == original_manifest
-    assert {file.parent.name for file in (tmp_path / "first").rglob("*.parquet")} == {"id=1", "id=2"}
-    assert sorted(pq.read_table(tmp_path / "first")["id"].to_pylist()) == [1, 2]
-    assert sorted(pq.read_table(tmp_path / "last")["id"].to_pylist()) == [1, 2]
+    assert {file.parent.name for file in _published(tmp_path, "first").rglob("*.parquet")} == {"id=1", "id=2"}
+    assert sorted(pq.read_table(_published(tmp_path, "first"))["id"].to_pylist()) == [1, 2]
+    assert sorted(pq.read_table(_published(tmp_path, "last"))["id"].to_pylist()) == [1, 2]
 
     retried = orchestrator.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas, next_options)
     assert set(retried) == {"first", "last"}
-    assert {file.parent.name for file in (tmp_path / "first").rglob("*.parquet")} == {"val=a", "val=b"}
-    assert {file.parent.name for file in (tmp_path / "last").rglob("*.parquet")} == {"val=a", "val=b"}
+    for name in schemas:
+        assert {file.parent.name for file in _published(tmp_path, name).rglob("*.parquet")} == {"val=a", "val=b"}
 
 
-def test_external_output_dir_records_resolvable_path_and_rejects_unowned(tmp_path):
+def test_external_output_dir_records_resolvable_path_and_preserves_unowned(tmp_path):
     import pyarrow.parquet as pq
 
     input_dir = tmp_path / "input"
@@ -1109,7 +1090,7 @@ def test_external_output_dir_records_resolvable_path_and_rejects_unowned(tmp_pat
     manifest = load_manifest(manifest_path)
     recorded_entry = manifest.tables["first"].formats["parquet"][0]
     resolved_from_manifest = (input_dir / recorded_entry.path).resolve()
-    assert resolved_from_manifest == (external_dir / "first.parquet").resolve()
+    assert resolved_from_manifest.is_relative_to(external_dir.resolve())
     assert stale_in_input.read_bytes() == b"stale-input-copy"
     assert pq.read_table(resolved_from_manifest)["id"].to_pylist() == [1, 2]
     assert orchestrator.convert_benchmark_tables(manifest_path, input_dir, "parquet", schemas, options) == {}
@@ -1118,10 +1099,10 @@ def test_external_output_dir_records_resolvable_path_and_rejects_unowned(tmp_pat
     other_external.mkdir()
     unowned = other_external / "first.parquet"
     unowned.write_bytes(b"foreign-parquet")
-    with pytest.raises(ValueError, match="Cannot replace unowned Parquet destination"):
-        orchestrator.convert_benchmark_tables(
-            manifest_path, input_dir, "parquet", schemas, ConversionOptions(output_dir=other_external)
-        )
+    orchestrator.convert_benchmark_tables(
+        manifest_path, input_dir, "parquet", schemas, ConversionOptions(output_dir=other_external)
+    )
+    assert _published(input_dir, "first").is_relative_to(other_external.resolve())
     assert unowned.read_bytes() == b"foreign-parquet"
 
 
@@ -1161,13 +1142,14 @@ def test_rejects_same_size_foreign_file_replacing_partition_receipt_on_reuse(tmp
         orchestrator.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas)
     manifest_path.write_bytes(original)
 
-    receipt = tmp_path / "first" / "_benchbox_parquet_checksums.json"
+    old = _published(tmp_path, "first")
+    receipt = old / "_benchbox_parquet_checksums.json"
     receipt_size = receipt.stat().st_size
     receipt.unlink()
-    (tmp_path / "first" / "foreign.csv").write_bytes(b"x" * receipt_size)
-
-    with pytest.raises((ValueError, ConversionError), match="unowned|partition"):
-        orchestrator.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas, options)
+    (old / "foreign.csv").write_bytes(b"x" * receipt_size)
+    orchestrator.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas, options)
+    assert (old / "foreign.csv").read_bytes() == b"x" * receipt_size
+    assert _published(tmp_path, "first") != old
 
 
 def test_check_same_format_rejects_missing_physical_checksum_and_partition_foreign_file(tmp_path):

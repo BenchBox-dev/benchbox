@@ -443,21 +443,17 @@ class ManifestFileSource:
 
     @staticmethod
     def _try_manifest_v1(payload: dict[str, Any], data_dir: Path) -> DataSource | None:
-        tables = payload.get("tables") or {}
-        mapping = {}
-        for table, entries in tables.items():
-            if entries:
-                table_files = []
-                for entry in entries:
-                    rel = entry.get("path")
-                    if rel:
-                        table_files.append(Path(data_dir) / rel)
-                if table_files:
-                    mapping[table] = table_files
+        source = DataSource(source_type="manifest", tables={}, pinned=True)
+        for table, entries in (payload.get("tables") or {}).items():
+            for fmt, files in table_formats(entries).items():
+                paths = [Path(data_dir) / entry["path"] for entry in files]
+                source.tables[table] = paths
+                for path, entry in zip(paths, files, strict=True):
+                    source.file_entries[(table.lower(), path)] = (fmt, entry)
 
-        if mapping:
+        if source.tables:
             quiet_console.print("Using data files from _datagen_manifest.json (v1)")
-            return DataSource(source_type="manifest", tables=mapping)
+            return source
 
         return None
 

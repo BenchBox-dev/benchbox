@@ -31,9 +31,11 @@ def detect_version(manifest_dict: dict[str, Any]) -> int:
     return 1
 
 
-def load_manifest(manifest_path: Path) -> ManifestV1 | ManifestV2:
+def load_manifest(manifest_path: Path, *, expected: dict[str, Any] | None = None) -> ManifestV1 | ManifestV2:
     with open(manifest_path, encoding="utf-8") as f:
         data = json.load(f)
+    if expected is not None and data != expected:
+        raise ValueError(f"Dataset changed after selection: {manifest_path}. Retry with the current manifest.")
 
     version = detect_version(data)
 

@@ -308,7 +308,8 @@ class TestCoffeeShopBenchmark:
         sf_fragment = format_scale_factor(0.01)
         expected_root = tmp_path / "benchmark_runs" / "datagen" / f"coffeeshop_{sf_fragment}"
         assert benchmark.output_dir == expected_root
-        assert Path(tables["order_lines"]).parent == expected_root
+        lines = Path(tables["order_lines"])
+        assert lines.is_file() and lines.is_relative_to(expected_root)
 
     def test_manifest_reuse_validation(self, monkeypatch, tmp_path):
         monkeypatch.chdir(tmp_path)

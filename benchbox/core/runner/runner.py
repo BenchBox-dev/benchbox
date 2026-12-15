@@ -1133,6 +1133,7 @@ def _run_format_conversion(
 
     orchestrator = FormatConversionOrchestrator()
     logger.info(f"Converting benchmark data to {table_format} format (compression: {options.compression})")
+    tables = getattr(benchmark, "tables", None)
 
     try:
         results = orchestrator.convert_benchmark_tables(
@@ -1141,6 +1142,7 @@ def _run_format_conversion(
             target_format=table_format,
             schemas=schemas,
             options=options,
+            expected_manifest=tables.manifest if isinstance(tables, ManifestPaths) else None,
         )
         committed = orchestrator.committed_manifest
         if committed is None:

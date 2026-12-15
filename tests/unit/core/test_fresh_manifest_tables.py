@@ -35,6 +35,8 @@ def test_fresh_mapping_matches_manifest_reuse(tmp_path: Path, monkeypatch, compr
         scale_factor=0.01,
         compression={"enabled": compressed, "type": "gzip" if compressed else None, "level": None},
         parallel=3,
+        generator_backend="benchbox-datagen",
+        generator_backend_version=impl.data_generator.tpch_generator.datagen_binding.version,
     )
     for table, chunks in (("customer", 3), ("nation", 1)):
         paths = []

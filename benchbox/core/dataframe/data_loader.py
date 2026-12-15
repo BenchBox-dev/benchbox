@@ -894,12 +894,14 @@ class DataFrameDataLoader:
                 cached.update(prepared)
                 return cached
 
+        if target_format != DataFormat.PARQUET:
+            logger.warning(f"Conversion to {target_format.value} not supported, using source")
+            return source_files
         converted = self._convert_data(
             schemas=schemas,
             benchmark_name=benchmark_name,
             scale_factor=scale_factor,
             source_files=source_files,
-            target_format=target_format,
             source_hash=source_hash,
             dialects=dialects,
             write_config=effective_write_config,
@@ -1112,7 +1114,6 @@ class DataFrameDataLoader:
         benchmark_name: str,
         scale_factor: float,
         source_files: dict[str, Path | list[Path]],
-        target_format: DataFormat,
         source_hash: str,
         dialects: dict[str, list[tuple[str, CsvDialect | None]]],
         write_config: DataFrameWriteConfiguration | None = None,
@@ -1120,11 +1121,7 @@ class DataFrameDataLoader:
         protected_names: set[str],
         cache: DataCache,
     ) -> dict[str, Path | list[Path]]:
-        if target_format != DataFormat.PARQUET:
-            logger.warning(f"Conversion to {target_format.value} not supported, using source")
-            return source_files
-
-        cache_path = cache.get_cache_path(benchmark_name, scale_factor, target_format)
+        cache_path = cache.get_cache_path(benchmark_name, scale_factor, DataFormat.PARQUET)
         cache_path.mkdir(parents=True, exist_ok=True)
 
         if write_config and not write_config.is_default():
@@ -1174,7 +1171,7 @@ class DataFrameDataLoader:
         cache.save_manifest(
             benchmark=benchmark_name,
             scale_factor=scale_factor,
-            format=target_format,
+            format=DataFormat.PARQUET,
             source_hash=source_hash,
             tables=table_metadata,
         )

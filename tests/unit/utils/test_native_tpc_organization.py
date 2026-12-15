@@ -376,7 +376,14 @@ def test_aggregate_state_finds_native_source_under_a_relocated_output_root(tmp_p
     source = tmp_path / f"tpch_{format_scale_factor(0.01)}"
     source.mkdir()
     row = "1|2|3|4|5.00|6.00|0.01|0.02|N|O|1996-01-01|1996-01-02|1996-01-03|NONE|AIR|c|"
-    (source / "lineitem.tbl").write_text(row + "\n", encoding="utf-8")
+    path = source / "lineitem.tbl"
+    path.write_text(row + "\n", encoding="utf-8")
+    manifest = {
+        "benchmark": "tpch",
+        "generator_backend": "benchbox-datagen",
+        "tables": {"lineitem": {"formats": {"tbl": [{"path": path.name, "size_bytes": path.stat().st_size}]}}},
+    }
+    (source / "_datagen_manifest.json").write_text(json.dumps(manifest))
     benchmark = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path)
 
     cache = benchmark._resolve_aggregate_source_path("lineitem", None, tmp_path, None)
