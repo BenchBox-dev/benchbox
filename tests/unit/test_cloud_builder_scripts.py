@@ -3,6 +3,7 @@ from __future__ import annotations
 import http.server
 import os
 import shlex
+import socket
 import subprocess
 import sys
 import threading
@@ -564,6 +565,49 @@ def _installed_omp(tmp_path: Path) -> Path:
 
 def _status(repo: Path) -> str:
     return (repo / ".git" / "theseus-cloud-gateway.status").read_text(encoding="utf-8")
+
+
+def test_gateway_status_without_a_marker(tmp_path: Path) -> None:
+    repo = _clone(tmp_path)
+    result = _run(GATEWAY, "status", cwd=repo, env=_env())
+    assert result.returncode == 0
+    assert "no status recorded" in result.stdout
+
+
+@pytest.mark.parametrize("failure", ["daemon", "proxy"])
+def test_gateway_status_rechecks_the_recorded_listener(tmp_path: Path, failure: str) -> None:
+    repo = _gateway_clone(tmp_path)
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        port = str(listener.getsockname()[1])
+        env = _gateway_env(tmp_path, BENCHBOX_GATEWAY_PROXY_PORT=port)
+        try:
+            assert _run(GATEWAY, "up", cwd=repo, env=env).returncode == 0
+            env.pop("BENCHBOX_GATEWAY_PROXY_PORT")
+            live = _run(GATEWAY, "status", cwd=repo, env=env)
+            assert "gateway=reachable" in live.stdout
+            listener.settimeout(2)
+            listener.accept()[0].close()
+            if failure == "proxy":
+                listener.close()
+            else:
+                pid_file = repo / ".git" / "benchbox-cloud-gateway" / "tailscaled.pid"
+                pid = pid_file.read_bytes()
+                pid_file.write_bytes(b"99999999")
+            try:
+                stale = _run(GATEWAY, "status", cwd=repo, env=env)
+                assert stale.returncode == 0
+                assert stale.stdout == _status(repo)
+                assert "gateway=unreachable" in stale.stdout
+                assert "gateway_proxy=" not in stale.stdout
+                assert "omp=installed" in stale.stdout
+                _assert_no_secrets(stale.stdout, stale.stderr)
+            finally:
+                if failure == "daemon":
+                    pid_file.write_bytes(pid)
+        finally:
+            _stop(repo, env)
 
 
 def test_gateway_without_credentials_reports_unavailable_and_succeeds(tmp_path: Path) -> None:
