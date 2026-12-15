@@ -6,7 +6,7 @@
     "Loaders on every platform read multi-part native data; tests cover it",
     "Check ordered concatenation against single-file golden at 1 and multiple parts, compression, subsets, tiny tables, stale caches, missing or duplicate parts and loaders. No stat overwritten by table name. Use a preflighted BenchBox worktree. Merge to develop only with required CI and current hosted review; keep parity, budgets and historical evidence intact. Heavy work only under the lock; no cloud spend."
   ],
-  "context": "#5044 d5e6a8b365 terminal DO NOT SHIP 3/3. No retry. Verify raw shards before native Parquet regeneration; pin primitives validation and provenance; reject silent first-path DuckDB Delta/Iceberg scans; honor per-shard TBL/DAT headers; migrate refresh fixtures. Windows: path, overlap and newline failures. DuckLake and SingleStore missing flat files. Local dependents 11a3175260 and 484475906f: 3053 then 302 targeted passed, 3371 then 254 targeted passed after repairs. 628 identities, 62 cohorts and Explorer snapshot match. Heavy work refused memory/disk. Not ready for publication.\n\nFirst independent successor fix/tpch-refresh-generated-paths 13d7bf82ea on f3ce2dc26d: 5 refresh loaders use returned files. Ruff, types, policy and nested-file SQLite/DuckDB smoke passed. Integration and pr-preflight refused (43 GiB disk <50 and memory pressure). No PR. Next: publish refresh, reconcile peer raw SHA contract, pin inventory before changing writers, verify conversion integrity, then multipart and Decimal. #5044 CI also failed medium (primitives, stale markers, reuse) and native synthetic CLI stale manifest.\n\nCloud handoff pushed 13d7bf82ea, no session: owner must sign into claude.ai. Digest peer feat/datagen-file-digests: only entry.sha256 identifies on-disk bytes; legacy checksum may be normalized. Use datagen_manifest.verify_file_digests after merge.\n\nRefresh successor #5049 opened on 13d7bf82ea by cloud handoff. Preflight passed without Linux pytest; advisory SHIP. Await hosted gates.\n\nRefresh compatibility #5049 merged 36851d60611d8df70b09783bd8e7744909298bed, hosted SHIP. Digest #5053 still open. Verify sibling files through pinned source manifest, not derived entries.",
+  "context": "#5044 d5e6a8b365 terminal DO NOT SHIP 3/3. No retry. Verify raw shards before native Parquet regeneration; pin primitives validation and provenance; reject silent first-path DuckDB Delta/Iceberg scans; honor per-shard TBL/DAT headers; migrate refresh fixtures. Windows: path, overlap and newline failures. DuckLake and SingleStore missing flat files. Local dependents 11a3175260 and 484475906f: 3053 then 302 targeted passed, 3371 then 254 targeted passed after repairs. 628 identities, 62 cohorts and Explorer snapshot match. Heavy work refused memory/disk. Not ready for publication.\n\nFirst independent successor fix/tpch-refresh-generated-paths 13d7bf82ea on f3ce2dc26d: 5 refresh loaders use returned files. Ruff, types, policy and nested-file SQLite/DuckDB smoke passed. Integration and pr-preflight refused (43 GiB disk <50 and memory pressure). No PR. Next: publish refresh, reconcile peer raw SHA contract, pin inventory before changing writers, verify conversion integrity, then multipart and Decimal. #5044 CI also failed medium (primitives, stale markers, reuse) and native synthetic CLI stale manifest.\n\nCloud handoff pushed 13d7bf82ea, no session: owner must sign into claude.ai. Digest peer feat/datagen-file-digests: only entry.sha256 identifies on-disk bytes; legacy checksum may be normalized. Use datagen_manifest.verify_file_digests after merge.\n\nRefresh successor #5049 opened on 13d7bf82ea by cloud handoff. Preflight passed without Linux pytest; advisory SHIP. Await hosted gates.\n\nRefresh compatibility #5049 merged 36851d60611d8df70b09783bd8e7744909298bed, hosted SHIP. Digest #5053 still open. Verify sibling files through pinned source manifest, not derived entries.\n\nClosed #5022 and #5044 with supersession comments at owner request; branches retained.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -320,6 +320,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "64849464be5b4c60a557ecba0bda3a9f",
+      "session_id": "dffc10ebf7f64d98a713cd0bd9ab2b64"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4e456652c853d42a4aaa8b1b",
+      "at": "2026-12-15T18:55:40Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f0ef3d1d7d184c9da6908be2e9d93e28",
       "session_id": "dffc10ebf7f64d98a713cd0bd9ab2b64"
     }
   ]
