@@ -6,7 +6,7 @@
     "BenchBox help text, ADR and changelog fragment updated; benchbox-site PR merged updating vector-search.md and sf1-calibrated-sizes.md.",
     "Merged PRs with required CI green and hosted review SHIP."
   ],
-  "context": "#5021 local fix e32af734 requires a vectors table and SF1 122–128000000 rows where width is unavailable. Rebase after #5036 before preflight and verify correct 0.4.3 wheel. Prior 0.1.0 run does not qualify. Do not lift native width gate until released-wheel proof.\n\nPR #5021 1e5bc29d8d rejects infeasible SF1 counts, handles absent and reported dimensions, enforces 100 queries and isolates TPC-DI. Static checks passed; disk admission prevented pytest, local check queued and exact-head CI requested.\n\n8e39b0c6e4 pushed: result width, versioned counts, cache and converted identities, integer boundary, validation and tests. Ruff and commit hooks passed. D12 wheel counterpart datagen #69 at 607fa35364; require released fix and parity before clearing. Widths 1, 2, 7 both formats and 128 delimited need Linux timing disposition.",
+  "context": "#5021 local fix e32af734 requires a vectors table and SF1 122–128000000 rows where width is unavailable. Rebase after #5036 before preflight and verify correct 0.4.3 wheel. Prior 0.1.0 run does not qualify. Do not lift native width gate until released-wheel proof.\n\nPR #5021 1e5bc29d8d rejects infeasible SF1 counts, handles absent and reported dimensions, enforces 100 queries and isolates TPC-DI. Static checks passed; disk admission prevented pytest, local check queued and exact-head CI requested.\n\n8e39b0c6e4 pushed: result width, versioned counts, cache and converted identities, integer boundary, validation and tests. Ruff and commit hooks passed. D12 wheel counterpart datagen #69 at 607fa35364; require released fix and parity before clearing. Widths 1, 2, 7 both formats and 128 delimited need Linux timing disposition.\n\nc307241c04 rejects the 128,000,001-vector overflow found in CI, records accepted narrow timing misses. Local vector, integrity, runner reuse and released-wheel tests passed: 254, four skips for absent local results. Native boundary still depends on #69 and release.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -93,6 +93,14 @@
       "op": "decide",
       "op_id": "6fa7e079515547d7a9c6d4fe7fbe54f6",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "native-wheel-budget-pin-5021",
+      "at": "2026-12-15T01:45:27Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "1882c62458204aa19d31ed1df759885e",
+      "session_id": "1e74270b764043ceb3e2439d4fcd691b"
     }
   ]
 }
