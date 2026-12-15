@@ -48579,7 +48579,8 @@
       "claim": null,
       "needs": [
         "native-dynamic-query-inventory",
-        "tpcds-power-test-throwaway-stream-default-scale"
+        "tpcds-power-test-throwaway-stream-default-scale",
+        "vector-search-constant-size-scale-adoption"
       ],
       "priority": "high",
       "status": "blocked",
