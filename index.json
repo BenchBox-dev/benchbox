@@ -37056,9 +37056,10 @@
       "claim": null,
       "needs": [
         "datagen-bb-tpcdi-native-switch",
+        "datagen-lib-tpcdi-digen-port",
         "seed-corpus-tpcdi-without-java-20261209",
-        "tpcdi-subscale-test-scales-20261201",
-        "datagen-lib-tpcdi-digen-port"
+        "tpcdi-native-organization",
+        "tpcdi-subscale-test-scales-20261201"
       ],
       "priority": "high",
       "status": "open",
