@@ -104,6 +104,15 @@
       "session": "78cce849c691498198f60948e2b58e7e",
       "source": "2026-12-15 owner choice dialog: platform-SQL review finding",
       "text": "Fork first: implement the document-platform rewrites (JSON parse, extraction, epoch-hour, CREATE TABLE storage/format properties) as named rewrites in BenchBox-dev/benchbox-sqlglot, release the fork, adopt it in BenchBox, then rebase this feature onto it. Authorizes writes to benchbox-sqlglot and its release; no policy exception."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "id": 12,
+      "kind": "decision",
+      "recorded_at": "2026-12-15T23:56:50Z",
+      "session": "78cce849c691498198f60948e2b58e7e",
+      "source": "Owner message in the implementing session, 2026-12-15: 'We need to ensure that our VARIANT implementation(s) properly credit the upstream inspiration(s), particularly Ramona C. Truta'",
+      "text": "Credit upstream inspiration in every user-facing VARIANT surface, particularly Ramona C. Truta: the README section and changelog name her study 'Measuring Parquet Variant Across DataFusion and DuckDB' and sqlbenchdag harness (Apache-2.0), and the DataFusion reader credits datafusion-variant (Apache-2.0)."
     }
   ],
   "description": "Own one reviewed feature PR: compare identical logical events across JSON text, Parquet VARIANT, native documents and typed columns. Use the existing BenchBox SQL runner, lifecycle, result export and CLI/Python surfaces. Preserve existing scores and APIs. Implement members in needs order before merging; finish umbrella then members after merge. Only Bluesky deferred.",
@@ -290,6 +299,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "c578b79c651b46d9bc5b0ede70ea4d02",
+      "session_id": "78cce849c691498198f60948e2b58e7e"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "at": "2026-12-15T23:56:50Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "a7e26668f51941db8d87af3710d111bd",
       "session_id": "78cce849c691498198f60948e2b58e7e"
     }
   ]
