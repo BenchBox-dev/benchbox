@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "The live results snapshot lists the new TPC-H SF 1 DuckDB result with plans published; record the run id and the has_plans and plans_published counts before and after.",
+    "The benchbox.dev plan viewer URL for that result renders a plan for one query in run 1 and the same query in run 2; keep a screenshot reference and the URL in the closing note.",
+    "No console or network error for the plans file; file served is byte-identical to the merged bundle file (sha256 recorded)."
+  ],
+  "description": "After the seed and ledger merges deploy, confirm a reader can open the plans. Read-only check in a real browser. If the viewer fails on correct data, create an item in the benchbox-site tracker (BenchBox-dev/benchbox-site); do not fix the site from this item.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-15T14:42:05Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "f0ffa324f5274606972bf94f9d2d37a8",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    }
+  ]
+}
