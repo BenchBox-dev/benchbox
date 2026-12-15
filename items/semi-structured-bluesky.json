@@ -5,6 +5,17 @@
   ],
   "blocked_reason": "Owner explicitly deferred Bluesky; await reactivation and licensing decision.",
   "context": "BenchBox core; ordinary single-session feature branch, not a registered batch. Separate future work; not part of current delivery.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-15T01:29:41Z",
+      "session": "78cce849c691498198f60948e2b58e7e",
+      "source": "2026-12-14 BenchBox VARIANT planning, owner choice dialogs",
+      "text": "defer this for now. assume we will make it available later"
+    }
+  ],
   "description": "Owner postponed real-world data. Future work only after explicit reactivation and rights decision for data and queries. Keep synthetic profiles independent.",
   "links": [
     "https://github.com/ClickHouse/ClickBench/tree/main/json",
@@ -25,6 +36,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "f0255b0347d5432e860a7b3eb1ddc097",
+      "session_id": "78cce849c691498198f60948e2b58e7e"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "at": "2026-12-15T01:29:41Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "15d9c4b87c7f4f8c96fa86d7401e2aad",
       "session_id": "78cce849c691498198f60948e2b58e7e"
     }
   ]
