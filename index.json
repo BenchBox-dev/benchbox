@@ -48512,6 +48512,13 @@
       "status": "open",
       "title": "Reconcile all published layouts changed by native output defaults"
     },
+    "native-option-explicit-errors": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Replace silent legacy fallback for unsupported native options with a clear error"
+    },
     "native-organized-bounded-defaults": {
       "claim": {
         "expires_at": "2026-12-15T23:36:03Z",
