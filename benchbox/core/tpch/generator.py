@@ -1252,7 +1252,9 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
                     table_file.path,
                     row_count=table_file.rows,
                     size_bytes=table_file.size_bytes,
-                    sha256=self._sketch_digest(table, table_file.path),
+                    sha256=organized_artifact_sha256(table_file.path)
+                    if path != table_file.path
+                    else self._sketch_digest(table, table_file.path),
                 )
         require_manifest_files(manifest.file_counts()[1], label="TPC-H", output_dir=target_dir)
         manifest.write()

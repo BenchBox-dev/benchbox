@@ -518,18 +518,11 @@ class DataSourceResolver:
         platform_name = str(getattr(self._manifest_source, "_platform_name", "") or "").strip().lower()
         table_mode = str(getattr(self._manifest_source, "_table_mode", "native") or "native").strip().lower()
 
-        if platform_name == "athena" and table_mode == "external":
-            selector = lambda paths: any(path.suffix.lower() != ".parquet" for path in paths)
-        elif platform_name == "redshift" and table_mode != "external":
-            selector = lambda paths: any(path.exists() and path.is_dir() for path in paths)
-        elif platform_name == "bigquery" and table_mode == "native":
-            selector = lambda paths: bool(paths)
-        else:
-            return
+        from benchbox.core.manifest.preferences import needs_manifest_override
 
         manifest_source = None
         for table_name, table_paths in list(source.tables.items()):
-            if not selector(self._normalize_paths(table_paths)):
+            if not needs_manifest_override(platform_name, table_mode, self._normalize_paths(table_paths)):
                 continue
 
             if manifest_source is None:
@@ -1646,6 +1639,8 @@ class ClickHouseNativeHandler(FileFormatHandler):
                 return 0
             return self._load_via_client_insert(validated_table, file_paths, connection)
 
+        if any(re.search(r"[*?{}\[\]]", str(path)) for path in file_paths):
+            raise DataLoadingError("ClickHouse file paths cannot contain glob metacharacters")
         if len(file_paths) == 1:
             return self.load_table(table_name, file_paths[0], connection, benchmark, logger)
 

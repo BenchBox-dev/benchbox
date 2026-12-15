@@ -794,6 +794,15 @@ class TestClickHouseNativeHandlerBulk:
         connection.execute.side_effect = [[[before]], None, [[after]]]
         return connection
 
+    def test_bulk_load_refuses_glob_in_parent(self, tmp_path):
+        from benchbox.platforms.base.data_loading import DataLoadingError
+
+        paths = [tmp_path / "{a,b}" / f"lineitem.tbl.{i}" for i in (1, 2)]
+        connection = Mock()
+        with pytest.raises(DataLoadingError, match="glob metacharacters"):
+            self._make_handler().load_table_bulk("lineitem", paths, connection, Mock(), Mock())
+        connection.execute.assert_not_called()
+
     def test_bulk_load_same_dir_selects_only_requested_shards(self, tmp_path):
         (tmp_path / "lineitem.tbl.5").touch()
         shards = [tmp_path / f"lineitem.tbl.{i}" for i in range(1, 5)]

@@ -901,6 +901,7 @@ def _execute_load_only_mode(
 
     connection_lifecycle = as_connection_lifecycle(adapter)
     adapter._existing_db_decided = False
+    adapter._resolved_load_source = None
     full_lifecycle, effective_tuning_config, tuned_run = _resolve_load_only_tuning(adapter)
     if full_lifecycle:
         adapter._start_applied_tuning_ledger()
@@ -1886,10 +1887,8 @@ def run_benchmark_lifecycle(
     def identity_established() -> bool:
         return dataset_identity_established and not _adapter_reused_database(adapter)
 
-    should_run_load_only = test_type == "load_only" or (phases.load and not phases.execute and adapter is not None)
-
-    if should_run_load_only:
-        _resolve_lifecycle_table_format(adapter, options, table_mode)
+    table_format = _resolve_lifecycle_table_format(adapter, options, table_mode)
+    if test_type == "load_only" or (phases.load and not phases.execute and adapter is not None):
         enter_run_phase("load")
         try:
             with sql_translation_context(strict=strict_translation) as translation_outcomes:
@@ -1959,8 +1958,6 @@ def run_benchmark_lifecycle(
             qualification,
             load_started_at,
         )
-
-    table_format = _resolve_lifecycle_table_format(adapter, options, table_mode)
 
     run_config = _build_run_config_from_options(
         benchmark_config=benchmark_config,
@@ -2304,7 +2301,7 @@ def _populated_tables_are_valid(
     if not output_dir:
         return True, False
 
-    manifest_valid, manifest_data, _manifest_presence = _validate_manifest_if_present(
+    manifest_valid, manifest_data, presence = _validate_manifest_if_present(
         benchmark,
         config,
         quiet=True,
@@ -2312,7 +2309,7 @@ def _populated_tables_are_valid(
         platform_config=platform_config,
     )
     if not manifest_valid or manifest_data is None:
-        return (True, False) if table_mode == "external" else (False, False)
+        return table_mode == "external" and presence == "missing", False
 
     manifest_probe = SimpleNamespace(output_dir=output_dir, tables=None)
     _populate_tables_from_manifest(manifest_probe, manifest_data)
@@ -2423,7 +2420,7 @@ def _emit_manifest_reuse_message(benchmark: Any, summary: dict[str, Any]) -> Non
     emit(f"🔄 Reusing benchmark data ({timestamp}; {table_count} {table_label}, {file_count} {file_label})")
 
 
-def _validate_manifest_entry(entry: dict, output_dir: Any, table_name: str) -> bool:
+def _validate_manifest_entry(entry: dict, output_dir: Any, table_name: str, benchmark: str | None = None) -> bool:
     from pathlib import Path
 
     from benchbox.utils.datagen_manifest import compute_entry_size, manifest_artifact_path
@@ -2432,7 +2429,9 @@ def _validate_manifest_entry(entry: dict, output_dir: Any, table_name: str) -> b
     size = int(entry.get("size_bytes", -1))
     if rel is None or size < 0:
         return False
-    fp = manifest_artifact_path(output_dir, rel) if isinstance(output_dir, Path) else output_dir.joinpath(rel)
+    fp = (
+        manifest_artifact_path(output_dir, rel, benchmark) if isinstance(output_dir, Path) else output_dir.joinpath(rel)
+    )
     if not hasattr(fp, "exists") or not fp.exists():
         return False
     if isinstance(fp, Path):
@@ -2547,33 +2546,41 @@ def _validate_organized_load_sources(
     platform_name: str,
     platform_config: Mapping[str, Any] | None,
 ) -> bool:
-    from benchbox.platforms.base.data_loading import DataSourceResolver, normalize_table_paths
+    from benchbox.core.manifest import ManifestV2, get_preferred_format, load_manifest
+    from benchbox.core.manifest.preferences import needs_manifest_override
     from benchbox.utils.data_validation import organized_artifact_sha256
-    from benchbox.utils.datagen_manifest import get_table_files, manifest_artifact_path
+    from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, get_table_files, manifest_artifact_path
 
-    probe = SimpleNamespace(output_dir=root, tables=None)
-    if not _populate_tables_from_manifest(probe, manifest):
-        return False
-    resolver = DataSourceResolver(
-        platform_name=platform_name,
-        table_mode=options.get("table_mode"),
-        platform_config=dict(platform_config) if platform_config else None,
-        requested_format=options.get("table_format"),
-    )
-    source = resolver.resolve(probe, root)
-    if not source:
-        return False
+    platform = platform_name.strip().lower()
+    mode = str(options.get("table_mode") or "native").strip().lower()
+    requested = str(options.get("table_format") or "").strip().lower()
+    loaded = None
     for table in manifest["data_organization"]["tables"]:
-        preferred = {root / entry["path"] for entry in get_table_files(manifest, table)}
-        selected = normalize_table_paths(source.tables[table])
-        if not selected:
-            return False
-        if set(selected) == preferred:
+        preferred = get_table_files(manifest, table)
+        paths = [root / entry["path"] for entry in preferred]
+        if not needs_manifest_override(platform, mode, paths):
             continue
-        entries = {root / entry["path"]: entry for entry in _collect_all_entries(manifest["tables"][table])}
-        for path in selected:
-            entry = entries.get(path)
-            if not entry or not entry.get("sha256") or not _validate_manifest_entry(entry, root, table):
+        if loaded is None:
+            loaded = load_manifest(root / MANIFEST_FILENAME)
+            if not isinstance(loaded, ManifestV2):
+                return False
+        formats = manifest["tables"][table]["formats"]
+        selected = (
+            requested
+            if requested in formats
+            else get_preferred_format(
+                loaded, table, platform, mode, platform_config, prefer_platform_defaults=mode == "native"
+            )
+        )
+        entries = formats.get(selected, [])
+        if entries == preferred:
+            continue
+        if platform == "bigquery" and not (selected == "tbl" and set(paths) < {root / e["path"] for e in entries}):
+            continue
+        if not entries:
+            return False
+        for entry in entries:
+            if not entry.get("sha256") or not _validate_manifest_entry(entry, root, table):
                 return False
             if organized_artifact_sha256(manifest_artifact_path(root, entry["path"])) != entry["sha256"]:
                 return False
@@ -2664,7 +2671,7 @@ def _validate_manifest_if_present(
         tables = manifest.get("tables", {}) or {}
         for table_name in tables.keys():
             for entry in get_table_files(manifest, table_name):
-                if not _validate_manifest_entry(entry, output_dir, table_name):
+                if not _validate_manifest_entry(entry, output_dir, table_name, manifest_benchmark):
                     return False, None, "present"
 
         if _check_table_directory_collisions(output_dir, tables) or (

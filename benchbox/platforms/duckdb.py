@@ -525,6 +525,7 @@ def _create_duckdb_external_views(
     start_time = mono_time()
     data_dir = Path(data_dir)
     source = _resolve_external_data_source(benchmark, data_dir, adapter=adapter)
+    adapter._resolved_load_source = source
     table_sources = _external_table_sources_from_data_source(source)
     if not table_sources:
         raise RuntimeError(f"No external source files found under {data_dir}")

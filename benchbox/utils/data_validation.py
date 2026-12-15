@@ -72,8 +72,14 @@ def validate_tpc_artifacts(data_dir: Path, manifest: dict) -> str | None:
         return None
     if not layout:
         return None
+    if not layout["tables"].keys() <= manifest["tables"].keys():
+        return "Missing organized table in manifest"
 
-    for table in layout["tables"]:
+    for table, table_data in manifest["tables"].items():
+        if table not in layout["tables"] and not (
+            layout["format"] == "parquet" and table_data.get("formats", {}).get("parquet")
+        ):
+            continue
         entries = get_table_files(manifest, table, layout["format"])
         if not entries or entries != get_table_files(manifest, table):
             return f"Organized artifacts are not selected for {table}"
@@ -575,6 +581,7 @@ class BenchmarkDataValidator:
         *,
         reject_empty: bool = False,
         row_counts_source: str | None = None,
+        benchmark: str | None = None,
     ) -> tuple[bool, list[str], dict[str, int], int, list[Path]]:
         from benchbox.utils.datagen_manifest import compute_entry_size
 
@@ -592,7 +599,7 @@ class BenchmarkDataValidator:
                 issues.append(f"Invalid manifest entry for {table_name}")
                 continue
             try:
-                fp = manifest_artifact_path(data_dir, rel)
+                fp = manifest_artifact_path(data_dir, rel, benchmark)
             except (OSError, RuntimeError, ValueError):
                 ok = False
                 issues.append(f"Invalid manifest path for {table_name}: {rel}")
@@ -633,6 +640,7 @@ class BenchmarkDataValidator:
                 data_dir,
                 reject_empty=expectation is None,
                 row_counts_source=manifest.get("row_counts_source"),
+                benchmark=self.benchmark_name,
             )
             issues.extend(entry_issues)
             file_size_info.update(entry_sizes)

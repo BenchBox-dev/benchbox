@@ -119,20 +119,19 @@ class FormatConversionOrchestrator:
             return native_results
 
         results = {}
-        tables_list = list(manifest.tables.keys())
-        total_tables = len(tables_list)
+        total_tables = len(manifest.tables)
 
         logger.info(f"Converting {total_tables} tables to {target_format}")
 
         base_options = options or ConversionOptions()
 
-        for idx, table_name in enumerate(tables_list, 1):
+        for idx, table_name in enumerate(manifest.tables, 1):
             logger.info(f"[{idx}/{total_tables}] Converting table: {table_name}")
 
             source_format, source_entries = self._get_source_format_and_entries(
                 manifest, table_name, target_format=target_key
             )
-            source_files = [manifest_artifact_path(output_dir, f.path) for f in source_entries]
+            source_files = [manifest_artifact_path(output_dir, f.path, manifest.benchmark) for f in source_entries]
 
             if not source_files:
                 logger.warning(f"No source files found for table: {table_name}")
@@ -140,14 +139,9 @@ class FormatConversionOrchestrator:
 
             if source_format == target_key:
                 if not base_options.partition_cols and all(f.exists() for f in source_files):
-                    if layout and table_name in layout["tables"] and any(not entry.sha256 for entry in source_entries):
-                        raise RuntimeError(f"Missing content digest for organized table {table_name}")
-                    _verify_source_digests(source_files, source_entries)
-                    if base_options.validate_row_count:
-                        expected_rows = base_options.expected_row_count
-                        if expected_rows is None:
-                            expected_rows = _recorded_row_total(source_entries)
-                        self._validate_existing_same_format_files(table_name, target_key, source_files, expected_rows)
+                    self._verify_existing_table(
+                        table_name, target_key, source_files, source_entries, layout, base_options
+                    )
                     logger.info(f"[{idx}/{total_tables}] Skipping {table_name}: already available in {target_format}")
                     continue
                 raise RuntimeError(
@@ -251,6 +245,8 @@ class FormatConversionOrchestrator:
             and path.is_file()
             for entry, path in zip(existing, paths, strict=True)
         ):
+            return False
+        if any(not entry.sha256 for entry in existing):
             return False
         _verify_source_digests(paths, existing)
         if options.validate_row_count:
@@ -467,10 +463,16 @@ class FormatConversionOrchestrator:
                     relative_path = output_file.name
 
                 is_directory = output_file.is_dir()
-                record_sketch_digest = (
+                record_digest = (
                     not is_directory
-                    and _is_sketch_parquet_conversion(manifest, table_name, target_format)
-                    and self._has_verified_source(manifest, table_name)
+                    and target_format == "parquet"
+                    and (
+                        bool(manifest.extra_fields.get("data_organization"))
+                        or (
+                            _is_sketch_parquet_conversion(manifest, table_name, target_format)
+                            and self._has_verified_source(manifest, table_name)
+                        )
+                    )
                 )
                 file_entry = ConvertedFileEntry(
                     path=str(relative_path),
@@ -481,7 +483,7 @@ class FormatConversionOrchestrator:
                     compression=result.conversion_options.get("compression"),
                     row_groups=result.metadata.get("row_groups"),
                     is_directory=is_directory,
-                    sha256=organized_artifact_sha256(output_file) if record_sketch_digest else None,
+                    sha256=organized_artifact_sha256(output_file) if record_digest else None,
                     conversion_options=result.conversion_options,
                     metadata={
                         "parquet_writer": result.metadata["parquet_writer"],
@@ -613,6 +615,24 @@ class FormatConversionOrchestrator:
             parquet_row_group_size=row_group_size,
             scale_factor=manifest.scale_factor,
         )
+
+    def _verify_existing_table(
+        self,
+        table_name: str,
+        target: str,
+        files: list[Path],
+        entries: list[ConvertedFileEntry],
+        layout: dict[str, Any] | None,
+        options: ConversionOptions,
+    ) -> None:
+        if layout and any(not entry.sha256 for entry in entries):
+            raise RuntimeError(f"Missing content digest for organized table {table_name}")
+        _verify_source_digests(files, entries)
+        if options.validate_row_count:
+            expected = options.expected_row_count
+            if expected is None:
+                expected = _recorded_row_total(entries)
+            self._validate_existing_same_format_files(table_name, target, files, expected)
 
     def _validate_existing_same_format_files(
         self,

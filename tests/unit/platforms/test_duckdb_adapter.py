@@ -80,7 +80,10 @@ class TestDuckDBAdapter:
             adapter = DuckDBAdapter()
 
         parquet_path = tmp_path / "lineitem.parquet"
-        parquet_path.touch()
+        parquet_path.write_bytes(b"new")
+        previous = tmp_path / "old.tbl"
+        previous.write_bytes(b"previous")
+        adapter._resolved_load_source = Mock(tables={"lineitem": previous})
         benchmark = Mock()
         benchmark.tables = {"lineitem": parquet_path}
         benchmark.get_table_loading_order.return_value = ["lineitem"]
@@ -104,6 +107,7 @@ class TestDuckDBAdapter:
         assert adapter.supports_external_tables is True
         assert table_stats == {"lineitem": 17}
         assert per_table_timings is None
+        assert adapter._calculate_data_size(tmp_path, benchmark) == 3 / 1024**2
         assert any("CREATE VIEW lineitem AS SELECT * FROM read_parquet(" in sql for sql in executed_sql)
         assert adapter.external_format == "parquet"
 
