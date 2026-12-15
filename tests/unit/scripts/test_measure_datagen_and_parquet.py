@@ -201,8 +201,17 @@ def test_typed_records_distinguish_empty_referrers_from_nulls_and_validate_order
     measure._verify_columns("orders", schema, [["", "20:47:40"]], "__NULL__")
     with pytest.raises(ValueError, match="orders.Referer"):
         measure._verify_columns("orders", schema, [["__NULL__", "20:47:40"]], "__NULL__")
-    with pytest.raises(ValueError):
-        measure._verify_columns("orders", schema, [["", "25:47:40"]], "__NULL__")
+    for invalid in ("25:47:40", "20:47:40+00:00", "20:47:40-05:30", "20:47:40.123456"):
+        with pytest.raises(ValueError):
+            measure._verify_columns("orders", schema, [["", invalid]], "__NULL__")
+
+
+def test_version_child_cannot_exceed_parallel_workers() -> None:
+    record = ["4.0.0", "2026-12-14", "20:47:40", "-scale 1 -parallel 2 -child 2"]
+    measure._verify_dbgen_version(record, 1)
+    record[-1] = "-scale 1 -child 3 -parallel 2"
+    with pytest.raises(ValueError, match="child exceeds"):
+        measure._verify_dbgen_version(record, 1)
 
 
 @pytest.mark.parametrize(

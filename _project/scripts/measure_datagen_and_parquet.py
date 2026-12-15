@@ -359,6 +359,12 @@ def _verify_dsdgen_arguments(arguments: str, scale: float) -> None:
         options[name] = value
     if "scale" not in options or ("parallel" in options) != ("child" in options):
         raise ValueError("incomplete dbgen_version arguments")
+    if "child" in options and int(options["child"]) > int(options["parallel"]):
+        raise ValueError("dbgen_version child exceeds parallel worker count")
+
+
+def _is_local_time(value: str) -> bool:
+    return len(value) == 8 and time.fromisoformat(value).isoformat() == value
 
 
 def _verify_dbgen_version(record: list[str], scale: float) -> None:
@@ -369,8 +375,7 @@ def _verify_dbgen_version(record: list[str], scale: float) -> None:
         not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version)
         or len(version) > 16
         or date.fromisoformat(day).isoformat() != day
-        or len(clock) != 8
-        or time.fromisoformat(clock).isoformat() != clock
+        or not _is_local_time(clock)
         or len(arguments) > 200
     ):
         raise ValueError("invalid dbgen_version record")
@@ -387,7 +392,7 @@ def _verify_columns(table: str, schema: Any, records: list[list[str]], null: str
             raise ValueError(f"missing required value in {table}.{field.name}")
         if pa.types.is_time(field.type):
             for value in values:
-                if value != null and time.fromisoformat(value).isoformat() != value:
+                if value != null and not _is_local_time(value):
                     raise ValueError(f"invalid time in {table}.{field.name}")
         elif not pa.types.is_string(field.type):
             try:
