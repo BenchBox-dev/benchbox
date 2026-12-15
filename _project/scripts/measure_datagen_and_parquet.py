@@ -22,7 +22,12 @@ from pathlib import Path
 from typing import Any
 
 from benchbox.utils.clock import elapsed_seconds, mono_time
-from benchbox.utils.datagen_backend import backend_omits_dbgen_version, manifest_backend_name, resolve_bound_backend
+from benchbox.utils.datagen_backend import (
+    NATIVE_BACKEND_NAME,
+    backend_omits_dbgen_version,
+    manifest_backend_name,
+    resolve_bound_backend,
+)
 from benchbox.utils.datagen_manifest import get_table_files
 from benchbox.utils.native_datagen import bind_datagen_backend
 from benchbox.utils.process_group import kill_process_group
@@ -574,6 +579,29 @@ def _generation_result(instance: Any, bench: str, data_dir: Path, backend: str |
     }
 
 
+def _conversion_inputs(manifest_path: Path) -> list[str]:
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if manifest_backend_name(manifest.get("generator_backend")) == NATIVE_BACKEND_NAME:
+        raise ValueError(
+            "Native Parquet is generated directly, not converted. Use --skip-convert or --datagen-backend legacy."
+        )
+    return sorted(manifest["tables"])
+
+
+def _conversion_outputs(pq_dir: Path, tables: list[str], results: dict[str, Any]) -> list[Path]:
+    files = sorted(pq_dir.rglob("*.parquet"))
+    if not tables or sorted(results) != tables or files != [pq_dir / f"{table}.parquet" for table in tables]:
+        raise ValueError("Expected exactly one merged Parquet file per generated table")
+    for path in files:
+        result = results[path.stem]
+        if result.errors or result.output_files != [path] or not path.is_file() or path.is_symlink():
+            raise ValueError(f"Invalid conversion output for {path.stem}")
+        size = path.stat().st_size
+        if not size or size != result.output_size_bytes:
+            raise ValueError(f"Empty or incomplete conversion output for {path.stem}")
+    return files
+
+
 def _run_worker(
     mode: str, bench: str, sf: float, data_dir: Path, pq_dir: Path, row_group_size: int, datagen_backend: str | None
 ) -> None:
@@ -616,7 +644,7 @@ def _run_worker(
 
         instance = _make_benchmark(bench, sf, data_dir)
         manifest_path = data_dir / "_datagen_manifest.json"
-        source_tables = sorted(json.loads(manifest_path.read_text(encoding="utf-8"))["tables"])
+        source_tables = _conversion_inputs(manifest_path)
         schemas = get_table_schemas_from_benchmark(instance)
         pq_dir.mkdir(parents=True, exist_ok=True)
         opts = ConversionOptions(
@@ -628,28 +656,16 @@ def _run_worker(
         )
         orchestrator = FormatConversionOrchestrator()
         t0 = mono_time()
-        errors: list[str] = []
-        converted: list[str] = []
-        row_counts: dict[str, int] = {}
-        row_groups: dict[str, Any] = {}
-        try:
-            res = orchestrator.convert_benchmark_tables(
-                manifest_path=manifest_path,
-                output_dir=data_dir,
-                target_format="parquet",
-                schemas=schemas,
-                options=opts,
-            )
-            converted = sorted(res.keys())
-            row_counts = {k: v.row_count for k, v in res.items()}
-            row_groups = {k: v.metadata.get("row_groups") for k, v in res.items()}
-        except Exception as exc:
-            errors.append(str(exc))
+        res = orchestrator.convert_benchmark_tables(
+            manifest_path=manifest_path,
+            output_dir=data_dir,
+            target_format="parquet",
+            schemas=schemas,
+            options=opts,
+        )
         dt = elapsed_seconds(t0)
-        pq_files = sorted(p for p in pq_dir.rglob("*.parquet") if p.is_file())
-        pq_bytes = sum(p.stat().st_size for p in pq_files)
-        if not errors and (not pq_bytes or converted != source_tables):
-            errors.append("Conversion did not produce Parquet for every generated table")
+        pq_files = _conversion_outputs(pq_dir, source_tables, res)
+        pq_bytes = sum(res[path.stem].output_size_bytes for path in pq_files)
         print(
             "RESULT:"
             + json.dumps(
@@ -657,10 +673,10 @@ def _run_worker(
                     "wall_s": round(dt, 4),
                     "parquet_bytes": pq_bytes,
                     "parquet_sha256": {str(p.relative_to(pq_dir)): _sha256(p) for p in pq_files},
-                    "converted_tables": converted,
-                    "row_counts": row_counts,
-                    "row_groups": row_groups,
-                    "errors": errors,
+                    "converted_tables": source_tables,
+                    "row_counts": {k: v.row_count for k, v in res.items()},
+                    "row_groups": {k: v.metadata.get("row_groups") for k, v in res.items()},
+                    "errors": [],
                 }
             )
         )
@@ -822,8 +838,10 @@ def _verify_except_all(ref_dir: Path, test_dir: Path) -> dict[str, Any]:
 
     conn = duckdb.connect(config={"memory_limit": "2GB", "threads": 2, "temp_directory": str(ref_dir / "spill")})
     try:
-        ref_files = sorted(ref_dir.glob("*.parquet"))
-        test_files = sorted(test_dir.glob("*.parquet"))
+        ref_files = sorted(ref_dir.rglob("*.parquet"))
+        test_files = sorted(test_dir.rglob("*.parquet"))
+        if any(p.parent != ref_dir for p in ref_files) or any(p.parent != test_dir for p in test_files):
+            return {"passed": False, "tables_checked": [], "mismatches": {"nested_parquet": 1}}
         ref_names = {f.name for f in ref_files}
         mismatches: dict[str, dict[str, Any]] = {}
         checked_tables: list[str] = []
@@ -996,7 +1014,11 @@ def main() -> None:
     parser.add_argument("--verification-timeout", type=int, default=300, help="Seconds per untimed input scan")
     parser.add_argument("--row-group-size", type=int, default=122_880)
     parser.add_argument("--skip-convert", action="store_true")
-    parser.add_argument("--datagen-backend", choices=("legacy",))
+    parser.add_argument(
+        "--datagen-backend",
+        choices=("legacy",),
+        help="Conversion requires legacy delimited input. Use --skip-convert for native generation.",
+    )
     parser.add_argument("--worker-backend", choices=("legacy", "benchbox-datagen"))
     parser.add_argument("--require-success", action="store_true")
     parser.add_argument("--reuse-generated", action="store_true")

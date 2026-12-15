@@ -208,6 +208,31 @@ def test_character_limits_count_characters_not_bytes(tmp_path: Path, index: int,
         measure._record_counts("tpch", 1, tmp_path, manifest)
 
 
+def test_conversion_cannot_time_native_regeneration(tmp_path: Path) -> None:
+    manifest = tmp_path / "_datagen_manifest.json"
+    manifest.write_text(json.dumps({"generator_backend": "benchbox-datagen", "tables": {"orders": []}}))
+    with pytest.raises(ValueError, match="generated directly"):
+        measure._run_worker("convert", "tpch", 1.0, tmp_path, tmp_path / "out", 128, None)
+
+
+def test_conversion_rejects_incomplete_or_misattributed_files(tmp_path: Path) -> None:
+    from benchbox.utils.format_converters.base import ConversionResult
+
+    tables = ["nation", "region"]
+    nation, region = (tmp_path / f"{name}.parquet" for name in tables)
+    results = {p.stem: ConversionResult([p], 1, 1, 1) for p in (nation, region)}
+    nation.write_bytes(b"a")
+    with pytest.raises(ValueError, match="one merged"):
+        measure._conversion_outputs(tmp_path, tables, results)
+    region.touch()
+    with pytest.raises(ValueError, match="incomplete"):
+        measure._conversion_outputs(tmp_path, tables, results)
+    region.write_bytes(b"b")
+    results["region"].output_files = [nation]
+    with pytest.raises(ValueError, match="Invalid conversion"):
+        measure._conversion_outputs(tmp_path, tables, results)
+
+
 def test_parquet_parity_rejects_false_footer_counts(tmp_path: Path) -> None:
     import pyarrow as pa
     import pyarrow.parquet as pq
@@ -274,6 +299,10 @@ def test_clickbench_reference_preserves_empty_referrers(tmp_path: Path) -> None:
     assert pq.read_table(reference / "hits.parquet")["Referer"].to_pylist() == [""] * 4
     measure._run_worker("convert", "clickbench", 0.01, data, measured, 2, "legacy")
     assert measure._verify_except_all(reference, measured)["passed"]
+    nested = measured / "extra"
+    nested.mkdir()
+    (nested / "hits.parquet").write_bytes((measured / "hits.parquet").read_bytes())
+    assert not measure._verify_except_all(reference, measured)["passed"]
 
 
 @pytest.mark.parametrize(("name", "metadata"), [("raw.tbl", {}), ("raw.csv", {"csv_quote": None})])
