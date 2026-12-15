@@ -292,14 +292,12 @@ def _obt_geomean_ms(payload: Mapping[str, Any]) -> float:
     return geometric_mean(median(times) for times in measured.values())
 
 
-def _store_obt_queries(cursor: sqlite3.Cursor, result_id: int, payload: Mapping[str, Any]) -> None:
-    cursor.executemany(
-        "INSERT INTO queries (result_id, query_id, stream_id, execution_order, execution_time_ms, "
-        "status, rows_returned, iteration, phase, run_number) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (
-            (
+def _obt_query_rows(result_id: int, payload: Mapping[str, Any]) -> Iterator[tuple[Any, ...]]:
+    for order, row in enumerate(payload.get("queries", []), 1):
+        if isinstance(row, Mapping) and row.get("run_type") == "measurement" and row.get("ms") is not None:
+            yield (
                 result_id,
-                row["id"],
+                row.get("id"),
                 row.get("stream", row.get("stream_id", 0)),
                 order,
                 row["ms"],
@@ -309,10 +307,19 @@ def _store_obt_queries(cursor: sqlite3.Cursor, result_id: int, payload: Mapping[
                 row.get("test_type") or "power",
                 row.get("run", 1),
             )
-            for order, row in enumerate(payload.get("queries", []), 1)
-            if row.get("run_type") == "measurement" and row.get("ms") is not None
-        ),
-    )
+
+
+def _store_obt_queries(cursor: sqlite3.Cursor, result_id: int, payload: Mapping[str, Any]) -> None:
+    cursor.execute("SAVEPOINT obt_queries")
+    try:
+        cursor.executemany(
+            "INSERT INTO queries (result_id, query_id, stream_id, execution_order, execution_time_ms, "
+            "status, rows_returned, iteration, phase, run_number) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            _obt_query_rows(result_id, payload),
+        )
+    except (sqlite3.Error, TypeError, ValueError):
+        cursor.execute("ROLLBACK TO obt_queries")
+    cursor.execute("RELEASE obt_queries")
 
 
 def _storage_evidence(

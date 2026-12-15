@@ -399,6 +399,18 @@ def test_obt_malformed_reimport_withdraws_the_ranked_result(tmp_path) -> None:
     db.import_results_from_directory(tmp_path, pattern=path.name)
     assert not db.calculate_rankings(result.benchmark_name, 1.0)
     assert db.get_result(result.execution_id).validation_status == "FAILED"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    assert db.import_results_from_directory(tmp_path, pattern=path.name)[0] == 1
+    assert db.calculate_rankings(result.benchmark_name, 1.0)
+    for corruption in ({"id": None}, {"id": {"nested": 1}}, {"stream": [1]}):
+        malformed = copy.deepcopy(payload)
+        malformed["queries"][0].update(corruption)
+        path.write_text(json.dumps(malformed), encoding="utf-8")
+        db.import_results_from_directory(tmp_path, pattern=path.name)
+        assert not db.calculate_rankings(result.benchmark_name, 1.0), corruption
+        assert db.get_result(result.execution_id).validation_status == "FAILED"
+        path.write_text(json.dumps(payload), encoding="utf-8")
+        assert db.import_results_from_directory(tmp_path, pattern=path.name)[0] == 1
 
 
 def test_obt_retargeted_import_path_withdraws_the_previous_run(tmp_path) -> None:
