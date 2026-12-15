@@ -4,7 +4,7 @@
     "Check local engines where available. Verify managed paths offline only; never contact live cloud resources, claim qualification or substitute JSON text for native types.",
     "Reject missing logical fields, unsupported semantics and unverified layout assumptions; never count skipped operations in complete scores."
   ],
-  "context": "BenchBox core; ordinary single-session feature branch, not a registered batch. Implement in dependency order under semi-structured. Before closing, require merged develop PR, focused evidence and no unresolved review or owner gates. No release, cloud spend or site changes.\n\nDepends on fork tracker item native-document-access-20261215 (BenchBox-dev/benchbox-sqlglot todo-state): native document access, its fork release and BenchBox adoption of that wheel.",
+  "context": "BenchBox core; ordinary single-session feature branch, not a registered batch. Implement in dependency order under semi-structured. Before closing, require merged develop PR, focused evidence and no unresolved review or owner gates. No release, cloud spend or site changes.\n\nDepends on fork tracker item native-document-access-20261215 (BenchBox-dev/benchbox-sqlglot todo-state): native document access, its fork release and BenchBox adoption of that wheel.\n\n2026-12-15: 0d2178e6a3 moves document SQL onto the fork native_documents rewrite (needs fork 30.40.0.5) and translate_ddl type_map + TableLayout; local text rewrite deleted; staged JSON round-trips exactly per dialect (tests). Verified against a locally built 30.40.0.5 wheel (not committed); 427 fast tests, ruff, lint-imports, compat-inventory, comment policy pass. Awaits fork merge, delivery and BenchBox adoption, then rebase.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
@@ -61,6 +61,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "64bd31c3deb34d1cb32b40564182558e",
+      "session_id": "78cce849c691498198f60948e2b58e7e"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "at": "2026-12-15T20:59:55Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "8060840417de465492d5a6709c032dfe",
       "session_id": "78cce849c691498198f60948e2b58e7e"
     }
   ]
