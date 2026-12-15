@@ -30,6 +30,15 @@
       "op": "update",
       "op_id": "581eb60be2c14cc79cb6bbe7c6c59253",
       "session_id": "66f46e699aa649388322458f44fc1e1f"
+    },
+    {
+      "actor": "mcp:omp-release:joe@joe-mac-mini.local:abe4fc9aace123c62e7190a5",
+      "at": "2026-12-15T00:28:15Z",
+      "client": "omp-release",
+      "generation": "39e8cec58439457f8e34b192500fef6e",
+      "op": "take",
+      "op_id": "6bd21e0423b6485cb88de317a800e0a5",
+      "session_id": "66f46e699aa649388322458f44fc1e1f"
     }
   ]
 }
