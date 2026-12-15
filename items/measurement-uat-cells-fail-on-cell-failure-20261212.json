@@ -10,7 +10,7 @@
     "UAT runs all five cells despite failures, uploads outputs and shows platform, benchmark, status, elapsed seconds derived from the same validated records.",
     "Sweep and plan client settings are recorded independently from timed rounds, without secrets; pinned Q5 comparison supports only the two approved images with no arbitrary override."
   ],
-  "context": "2026-12-12: the hosted review of #5001 at 17709725c4 raised this defect (D5-D7), so it is fixed inside #5001 at 7ecec3ab8e: each ClickHouse measurement step records any failing command and exits non-zero after running all of them, the chDB wrapper exits with the benchbox status, and tests/unit/test_measurement_workflow.py rejects a piped command ending in || true. Criteria 0, 2 and 3 are met by that commit once #5001 merges; criterion 1 (status table in the step summary) is not done and remains open here.\n\n529073af69 passed 139 focused tests, Ruff, actionlint and comment policy. Second cloud handoff stalled after 90 minutes. Owner directed local-only handoff completion while usage exhausted; serialized preflight started.\n\n3841836ded: verified 211 tests including multipart input capture and failure cases; Ruff, actionlint and comment policy passed. Historical 48910175065 timed harness passed replay, but capture lacks round identities, sweep client evidence and plans. 48910178393 yielded four genuine Local query rows, rejected as Server and correctly refused without an invocation marker. Neither is certified under the new contract. Final integration depends on #5043.\n\nHistorical pair stays restricted to 25.8.33.6 and 26.8.46.6. Integrate corrected settings and the release-evidence capture label before final checks. Reviewed publication is outstanding; the historical run cannot substitute for verification of these guards on the merged branch.",
+  "context": "2026-12-12: the hosted review of #5001 at 17709725c4 raised this defect (D5-D7), so it is fixed inside #5001 at 7ecec3ab8e: each ClickHouse measurement step records any failing command and exits non-zero after running all of them, the chDB wrapper exits with the benchbox status, and tests/unit/test_measurement_workflow.py rejects a piped command ending in || true. Criteria 0, 2 and 3 are met by that commit once #5001 merges; criterion 1 (status table in the step summary) is not done and remains open here.\n\n529073af69 passed 139 focused tests, Ruff, actionlint and comment policy. Second cloud handoff stalled after 90 minutes. Owner directed local-only handoff completion while usage exhausted; serialized preflight started.\n\n3841836ded: verified 211 tests including multipart input capture and failure cases; Ruff, actionlint and comment policy passed. Historical 48910175065 timed harness passed replay, but capture lacks round identities, sweep client evidence and plans. 48910178393 yielded four genuine Local query rows, rejected as Server and correctly refused without an invocation marker. Neither is certified under the new contract. Final integration depends on #5043.\n\nHistorical pair stays restricted to 25.8.33.6 and 26.8.46.6. Integrate corrected settings and the release-evidence capture label before final checks. Reviewed publication is outstanding; the historical run cannot substitute for verification of these guards on the merged branch.\n\nBranch fix/clickhouse-measurement-verdicts at fd11078c5a (pushed): fixture fix bb305523ba and internal changelog fragment fd11078c5a. Cloud preflight passed (receipt tree 7b8a8026bd). pr-open refused: local review High c1-D1/c1-D2, the verdict rejects enable_optimize_predicate_expression=1, which develop's adapter still forces; #5043 removes that forcing. Next: after #5043 merges, merge origin/develop, rerun cloud handoff, then arm.",
   "description": "#5001 fixed shell exits, but completed harness rounds can include failures and capture.py returns success on failed sweeps and exception text in plans. Validate mandatory evidence in the existing measurement path, including local chDB. Keep optional diagnostic failures distinct. Preserve all logs, limits, pinned images and lock policy. Never infer pass from job color or reuse old output.",
   "links": [
     ".github/workflows/measurement.yml",
@@ -89,6 +89,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "fae4d358faa0944102d143089a613e5e",
+      "session_id": "e6c085ea7c5a40b9b53f965af2bab138"
+    },
+    {
+      "actor": "chmeasure-20261212",
+      "at": "2026-12-15T15:33:39Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "df61cead8dd304f24b970a8bfedb1617",
       "session_id": "e6c085ea7c5a40b9b53f965af2bab138"
     }
   ]
