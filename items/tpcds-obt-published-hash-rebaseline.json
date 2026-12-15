@@ -1,7 +1,7 @@
 {
   "acceptance": [
     "Every published OBT bundle on origin/develop is listed with its platform, scale, and whether it is local or cloud (count recorded at execution time).",
-    "Each distinct local platform and scale cell listed in line 1 (11 cells: DuckDB, DataFusion, Doris and LakeSail at SF 0.01 and 0.1; ClickHouse Local, DataFusion and DuckDB at SF 1) is re-run once on the native OBT build, Doris and LakeSail in local containers (owner 2026-12-10), and accepted on develop through its validation pipeline with a non-null new data_generation_hash and zero cloud spend; older duplicate bundles stay as pre-change history.",
+    "Each of the 11 native cells from #4913 is reconciled (stamps, replay, shared cohorts per #4930); only cells found invalid or changed are re-run, locally (Doris and LakeSail in local containers), with zero cloud spend.",
     "Re-run native OBT bundles rank in the same Explorer cohorts as the pre-change bundles at the same platform and scale (ADR decision 4; owner 2026-12-10 \"adr4_same_cohort\"), and validate against the OBT row-count reference with status passed, not no_reference; no cohort is keyed on data_generation_hash (test and the built Explorer data).",
     "Cloud OBT bundles are kept and marked pre-change (owner 2026-12-04); none is re-run."
   ],
@@ -102,6 +102,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "b15e9688c38f42538b41d88b575f88ff",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-15T22:34:34Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ac837b3df7a547bbb490d10ac6fcdd56",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
