@@ -23,6 +23,15 @@
       "session": "cd40a78bf71940c1b904f4261ede50a0",
       "source": "2026-12-12 owner choice dialog: locked",
       "text": "Recover stalled cloud preflights one at a time via normal lock-taking local make pr-preflight while the Mac is too busy for timing. SSB has priority when quiet. No admission, measurement, review or CI exceptions."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-15T00:07:46Z",
+      "session": "cd40a78bf71940c1b904f4261ede50a0",
+      "source": "Owner choice dialog 2026-12-15: prune",
+      "text": "Allow one uv cache prune on /Users/joe/.cache/uv to restore the disk floor for cutover verification. No snapshot, dataset or worktree removal."
     }
   ],
   "description": "Extend config.py, sorting.py and native_organization.py; reuse from TPCH generator and TPCDS manager. Owner 2026-12-12: absolute_when_unavailable: matched legacy generation + conversion + organization on same runner where available. Only documented inability to deliver equivalent output permits absolute 2x budgets alone. Kills, timeouts and missing evidence are not proof. align_rows: default 122,880 rows with applicable byte cap; retain explicit overrides, invalidate incompatible caches, revalidate affected published cells.\nGuardrails: Use a preflighted BenchBox worktree. Merge to develop only with required CI and current hosted review; keep parity, budgets and historical evidence intact. Heavy work only under the lock; no cloud spend.",
@@ -131,6 +140,14 @@
       "op": "take",
       "op_id": "e4a1def72a6240558d44ce23f3d28b41",
       "session_id": "a1af235d27504a38a4e73fb7c472e68c"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-15T00:07:46Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "8a527f5e4ef149609c2322d1f1d5e61f",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
 }
