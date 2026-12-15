@@ -6,6 +6,7 @@ import re
 import uuid
 import warnings
 from collections.abc import Sequence
+from contextlib import ExitStack
 from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -15,7 +16,9 @@ from benchbox.utils.runtime_env import DriverResolution, DriverRuntimeStrategy, 
 
 duckdb: Any = None
 
+from benchbox.core.benchmark_registry import get_benchmark_id_for_class_name
 from benchbox.core.errors import PlanCaptureError
+from benchbox.core.query_catalog_base import QuerySkippedError
 from benchbox.core.results.fetch_mode import FETCH_MODE_ARROW, FETCH_MODE_ROWS
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestLedger, outside_query_timer
 from benchbox.utils.cloud_storage import get_cloud_path_info, is_cloud_path
@@ -785,6 +788,7 @@ class DuckDBAdapter(PlatformAdapter):
         return platform_info
 
     def __init__(self, **config):
+        self._vector_probe: Any = None
         super().__init__(**config)
         self._duckdb_module = self._initialize_duckdb_runtime(config)
         self.database_path = config.get("database_path", ":memory:")
@@ -1140,6 +1144,18 @@ class DuckDBAdapter(PlatformAdapter):
                 "dry_run": True,
             }
 
+        probe = self._vector_probe if query_id == "Q5" else None
+        if isinstance(probe, QuerySkippedError):
+            return {
+                "query_id": query_id,
+                "status": "SKIPPED",
+                "execution_time_seconds": 0.0,
+                "rows_returned": 0,
+                "error": str(probe),
+            }
+        if probe is not None and probe.sql != query:
+            raise ValueError("Q5 SQL differs from the verified HNSW plan")
+
         ledger = RequestLedger()
         start_time = mono_time()
 
@@ -1203,6 +1219,8 @@ class DuckDBAdapter(PlatformAdapter):
             )
 
             self._merge_plan_capture_into_result(result, connection, query, query_id)
+            if probe is not None and result["status"] == "SUCCESS":
+                result["ann_recall"] = probe.score(fetched.rows)
 
             return result
 
@@ -1297,6 +1315,31 @@ class DuckDBAdapter(PlatformAdapter):
         return execute_tpcdi_power_test(self, benchmark, connection, run_config, console=quiet_console)
 
     def _execute_queries_by_type(self, benchmark, connection: Any, run_config: dict) -> list[dict[str, Any]]:
+        if not self.is_dry_run and get_benchmark_id_for_class_name(type(benchmark).__name__) == "vector_search":
+            from benchbox.core.vector_search.ann import ann_metrics, prepare_ann
+
+            impl = getattr(benchmark, "_impl", benchmark)
+            impl.ann_metrics = None
+            subset = run_config.get("query_subset")
+            if not subset or "Q5" in subset:
+                with ExitStack() as stack:
+                    try:
+                        self._vector_probe = stack.enter_context(
+                            prepare_ann(connection, benchmark.get_query("Q5"), benchmark.get_query("Q1"))
+                        )
+                    except QuerySkippedError as exc:
+                        self._vector_probe = exc
+                    try:
+                        results = super()._execute_queries_by_type(benchmark, connection, run_config)
+                    finally:
+                        self._vector_probe = None
+                samples = []
+                for row in results:
+                    recall = row.pop("ann_recall", None)
+                    if recall is not None and row.get("run_type") != "warmup" and row["status"] == "SUCCESS":
+                        samples.append((row["execution_time_seconds"], recall))
+                impl.ann_metrics = ann_metrics(samples)
+                return results
         results = super()._execute_queries_by_type(benchmark, connection, run_config)
         if not callable(getattr(type(benchmark), "complete_power_test", None)):
             return results

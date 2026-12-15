@@ -189,6 +189,8 @@ def supports_dialect_translation(benchmark_id: str, dialect: str | None = None) 
     if bm is None:
         return False
     if dialect is not None:
+        if benchmark_id == "vector_search":
+            return bool(_query_dict(benchmark_id, dialect))
         return _benchmark_supports_dialect(bm, dialect)
     objs = _collect_translation_targets(bm)
     for obj in objs:
@@ -220,7 +222,7 @@ def get_sql_render(
     if bm is None:
         return None
 
-    if dialect is not None and _benchmark_supports_dialect(bm, dialect):
+    if dialect is not None and supports_dialect_translation(benchmark_id, dialect):
         if not bulk and _get_query_accepts_dialect(bm):
             sql = _get_query_single(benchmark_id, query_id, dialect)
             if sql:
@@ -228,6 +230,8 @@ def get_sql_render(
         sql = _lookup(_query_dict(benchmark_id, dialect), query_id)
         if sql:
             return _make_sql_render(sql, dialect)
+        if benchmark_id == "vector_search":
+            return None
 
     sql = _lookup(_query_dict(benchmark_id, None), query_id)
     if sql:

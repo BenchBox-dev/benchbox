@@ -41,6 +41,7 @@ from benchbox.core.results.schema_policy import (
     supports_tpcdi_block,
     supports_tpcdi_etl_platform,
     supports_two_run_tpch,
+    supports_vector_search_metrics,
 )
 from benchbox.core.results.timing_fields import (
     CLIENT_LINK_TIMING_FIELDS,
@@ -457,6 +458,9 @@ def _version_gates() -> list[dict[str, Any]]:
     )
     gates += _unsupported_gate(supports_run_timeout_marker, {"properties": {"execution": _forbid_keys(("timeout",))}})
     gates += _tpcdi_version_gates()
+    gates += _unsupported_gate(
+        supports_vector_search_metrics, {"properties": {"benchmark": _forbid_keys(("vector_search",))}}
+    )
     if with_timing:
         networked_request_fields = {
             "if": {
@@ -762,7 +766,20 @@ def build_result_bundle_schema() -> dict[str, Any]:
         "description": "Legacy spelling of result_schema_version; must match it when both are present.",
     }
     properties["run"] = _run_schema(validator)
-    properties["benchmark"] = _object(validator.BENCHMARK_REQUIRED, {"tpcdi": _tpcdi_schema()})
+    vector_search = _closed_record(
+        {
+            "query_id": {"const": "Q5"},
+            "probe_id": {"const": 1},
+            "operator": {"const": "HNSW_INDEX_SCAN"},
+            "measurements": {"type": "integer", "minimum": 1},
+            "recall_at_10": {"type": "number", "minimum": 0, "maximum": 1},
+            "queries_per_second": {"type": "number", "exclusiveMinimum": 0},
+            "latency_ms": _closed_record({k: {"type": "number", "minimum": 0} for k in ("p50", "p95", "p99")}),
+        }
+    )
+    properties["benchmark"] = _object(
+        validator.BENCHMARK_REQUIRED, {"tpcdi": _tpcdi_schema(), "vector_search": vector_search}
+    )
     properties["platform"] = _object(validator.PLATFORM_REQUIRED, {})
     properties["summary"] = _object(
         validator.SUMMARY_REQUIRED,

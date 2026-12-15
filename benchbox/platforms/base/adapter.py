@@ -9,6 +9,7 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
+from benchbox.core.benchmark_registry import get_benchmark_id_for_class_name
 from benchbox.core.execution_engine import ExecutionEngineHook
 from benchbox.core.loaded_tables import is_data_loading_skipped, require_loaded_tables
 from benchbox.core.removed_options import reject_removed_adapter_keywords
@@ -622,7 +623,14 @@ class PlatformAdapter(
             scope=self.plan_capture_scope,
         )
 
+    def _check_benchmark_support(self, benchmark: Any) -> None:
+        if get_benchmark_id_for_class_name(type(benchmark).__name__) == "vector_search":
+            from benchbox.core.run_service import refuse_unsupported_run
+
+            refuse_unsupported_run("vector_search", platform=self.canonical_platform_type)
+
     def run_enhanced_benchmark(self, benchmark, **run_config) -> EnhancedBenchmarkResults:
+        self._check_benchmark_support(benchmark)
         start_time = mono_time()
         execution_id = str(uuid.uuid4())[:8]
         self._reset_run_scoped_state()
@@ -1168,6 +1176,7 @@ class PlatformAdapter(
         return None
 
     def open_loaded_database(self, benchmark, **connection_config) -> Any:
+        self._check_benchmark_support(benchmark)
         self._reset_run_scoped_state()
         self.benchmark = benchmark
         connection = self.create_connection(**connection_config)

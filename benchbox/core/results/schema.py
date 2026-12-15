@@ -60,6 +60,7 @@ from benchbox.core.results.schema_policy import (
     supports_run_timeout_marker,
     supports_stream_checks,
     supports_tpcdi_block,
+    supports_vector_search_metrics,
     tpcdi_version_problem,
     two_run_field_problem,
 )
@@ -155,6 +156,16 @@ class SchemaV2ValidationError(ValueError):
     pass
 
 
+def _required_block(payload: Mapping[str, Any], name: str, required: tuple[str, ...]) -> Mapping[str, Any]:
+    block = payload.get(name, {})
+    if not isinstance(block, Mapping):
+        raise SchemaV2ValidationError(f"{name} block must be a mapping")
+    missing = [key for key in required if key not in block]
+    if missing:
+        raise SchemaV2ValidationError(f"{name} block missing keys: {missing}")
+    return block
+
+
 class SchemaV2Validator:
     REQUIRED_KEYS = REQUIRED_TOP_KEYS
     OPTIONAL_KEYS = (
@@ -192,33 +203,12 @@ class SchemaV2Validator:
         if not version_decision.accepted:
             raise SchemaV2ValidationError(version_decision.error_message())
 
-        run = payload.get("run", {})
-        if not isinstance(run, Mapping):
-            raise SchemaV2ValidationError("run block must be a mapping")
-        missing_run = [key for key in self.RUN_REQUIRED if key not in run]
-        if missing_run:
-            raise SchemaV2ValidationError(f"run block missing keys: {missing_run}")
-
-        benchmark = payload.get("benchmark", {})
-        if not isinstance(benchmark, Mapping):
-            raise SchemaV2ValidationError("benchmark block must be a mapping")
-        missing_benchmark = [key for key in self.BENCHMARK_REQUIRED if key not in benchmark]
-        if missing_benchmark:
-            raise SchemaV2ValidationError(f"benchmark block missing keys: {missing_benchmark}")
-
-        platform = payload.get("platform", {})
-        if not isinstance(platform, Mapping):
-            raise SchemaV2ValidationError("platform block must be a mapping")
-        missing_platform = [key for key in self.PLATFORM_REQUIRED if key not in platform]
-        if missing_platform:
-            raise SchemaV2ValidationError(f"platform block missing keys: {missing_platform}")
-
-        summary = payload.get("summary", {})
-        if not isinstance(summary, Mapping):
-            raise SchemaV2ValidationError("summary block must be a mapping")
-        missing_summary = [key for key in self.SUMMARY_REQUIRED if key not in summary]
-        if missing_summary:
-            raise SchemaV2ValidationError(f"summary block missing keys: {missing_summary}")
+        run = _required_block(payload, "run", self.RUN_REQUIRED)
+        benchmark = _required_block(payload, "benchmark", self.BENCHMARK_REQUIRED)
+        if "vector_search" in benchmark and not supports_vector_search_metrics(version):
+            raise SchemaV2ValidationError("benchmark.vector_search requires schema version 2.13 or later")
+        _required_block(payload, "platform", self.PLATFORM_REQUIRED)
+        _required_block(payload, "summary", self.SUMMARY_REQUIRED)
 
         queries = payload.get("queries")
         if not isinstance(queries, list):
@@ -684,6 +674,8 @@ def _build_benchmark_section(result: BenchmarkResults, compliance_class: str | N
     query_revisions = getattr(result, "query_revisions", None)
     if isinstance(query_revisions, Mapping) and query_revisions:
         section["query_revisions"] = dict(query_revisions)
+    if getattr(result, "vector_search", None) is not None:
+        section["vector_search"] = result.vector_search
     source_provenance = getattr(result, "flightdata_source_provenance", None)
     if source_provenance is not None:
         section["source_provenance"] = source_provenance

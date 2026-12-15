@@ -42,14 +42,16 @@ class VectorSearch(BaseBenchmark):
         query_id: Union[int, str],
         *,
         params: Optional[dict[str, Any]] = None,
+        dialect: Optional[str] = None,
+        platform_version: str | None = None,
     ) -> str:
-        return self._impl.get_query(query_id, params=params)
+        return self._impl.get_query(query_id, params=params, dialect=dialect, platform_version=platform_version)
 
-    def get_queries(self, dialect: Optional[str] = None) -> dict[str, str]:
-        return self._impl.get_queries(dialect=dialect)
+    def get_queries(self, dialect: Optional[str] = None, platform_version: str | None = None) -> dict[str, str]:
+        return self._impl.get_queries(dialect=dialect, platform_version=platform_version)
 
-    def get_all_queries(self) -> dict[str, str]:
-        return self._impl.get_all_queries()
+    def get_all_queries(self, dialect: Optional[str] = None, platform_version: str | None = None) -> dict[str, str]:
+        return self.get_queries(dialect=dialect, platform_version=platform_version)
 
     def validate_query_result(self, query_id: Union[int, str], rows: Sequence[Sequence[object]]) -> None:
         self._impl.validate_query_result(query_id, rows)

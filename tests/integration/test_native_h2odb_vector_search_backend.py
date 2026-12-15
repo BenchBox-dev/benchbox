@@ -183,10 +183,50 @@ def test_native_default_loads_and_answers_every_query_on_duckdb(benchmark_name: 
         enable_resource_monitoring=False,
     )
     assert result.total_queries > 0
-    assert result.successful_queries == result.total_queries
+    skipped = [row for row in result.query_results if row["status"] == "SKIPPED"]
+    assert result.successful_queries == result.total_queries - len(skipped)
+    if benchmark_name == "vector_search":
+        if skipped:
+            assert {row["query_id"] for row in skipped} == {"Q5"}
+            assert all("VSS" in row["error"] or "HNSW" in row["error"] for row in skipped)
+            assert result.vector_search is None
+        else:
+            assert result.vector_search["measurements"] == 1
+            assert result.vector_search["operator"] == "HNSW_INDEX_SCAN"
+    else:
+        assert not skipped
     assert result.data_generation_hash == compute_datagen_identity_hash(
-        benchmark_name, backend=NATIVE_BACKEND_NAME, backend_version=DATAGEN_RELEASE, scale_factor=0.01
+        benchmark_name,
+        {"options": {"dimensions": 128}} if benchmark_name == "vector_search" else None,
+        backend=NATIVE_BACKEND_NAME,
+        backend_version=DATAGEN_RELEASE,
+        scale_factor=0.01,
     )
+
+
+@pytest.mark.parametrize("backend", ["legacy", "native"])
+def test_vector_width_controls_reuse_and_exported_identity(tmp_path: Path, backend: str) -> None:
+    from benchbox.core.runner.runner import _manifest_matches_effective_configuration
+    from benchbox.utils.datagen_version import resolve_manifest_datagen_hash
+
+    config = BenchmarkConfig(name="vector_search", display_name="Vector Search", scale_factor=0.0001)
+    narrow, wide = (
+        VectorSearch(scale_factor=config.scale_factor, output_dir=tmp_path, dimensions=width, datagen_backend=backend)
+        for width in (128, 768)
+    )
+    narrow.generate_data()
+    original = json.loads((tmp_path / MANIFEST_FILENAME).read_text(encoding="utf-8"))
+    assert _manifest_matches_effective_configuration(narrow, config, original)
+    assert not _manifest_matches_effective_configuration(wide, config, original)
+    assert not _manifest_matches_effective_configuration(
+        narrow, config, {**original, "data_generation_configuration": None}
+    )
+
+    wide.generate_data()
+    regenerated = json.loads((tmp_path / MANIFEST_FILENAME).read_text(encoding="utf-8"))
+    assert _manifest_matches_effective_configuration(wide, config, regenerated)
+    assert not _manifest_matches_effective_configuration(narrow, config, regenerated)
+    assert resolve_manifest_datagen_hash(original) != resolve_manifest_datagen_hash(regenerated)
 
 
 def test_api_does_not_reuse_incompatible_backend_data(tmp_path: Path) -> None:

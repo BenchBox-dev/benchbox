@@ -11,6 +11,7 @@ from benchbox.core.publishing.admission import publish_admission
 from benchbox.core.results.bundle_json_schema import build_result_bundle_schema
 from benchbox.core.results.loader import ResultLoadError, load_result_file
 from benchbox.core.results.schema import SchemaV2ValidationError, SchemaV2Validator, build_result_payload
+from benchbox.core.results.schema_policy import CURRENT_SCHEMA_VERSION
 from benchbox.core.results.tpcdi_audit import legacy_tpcdi_note
 from benchbox.core.tpcdi import audit, benchmark as benchmark_module, phases, platform_power
 from benchbox.core.tpcdi.audit import AuditOutcome, AuditResult, audit_inventory, audit_test_specs, is_evaluable
@@ -476,7 +477,7 @@ def test_tpcdi_evidence_and_metric_round_trip_in_schema_2_10(measured_benchmark,
     payload = build_result_payload(
         benchmark.create_enhanced_benchmark_result("DuckDB", rows, test_execution_type="power")
     )
-    assert payload["result_schema_version"] == "2.12"
+    assert payload["result_schema_version"] == CURRENT_SCHEMA_VERSION
     assert [row["id"] for row in payload["queries"]] == list(row_ids)
     block = payload["benchmark"]["tpcdi"]
     assert set(block) == {

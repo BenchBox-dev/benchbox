@@ -42,6 +42,7 @@ from benchbox.core.results.schema_policy import (
     supports_row_count_validation,
     supports_stream_checks,
     supports_tpcdi_block,
+    supports_vector_search_metrics,
     tpcdi_version_problem,
     two_run_field_problem,
 )
@@ -173,6 +174,8 @@ def _validate_versioned_query_extensions(data: dict[str, Any]) -> None:
     run_problems.extend(net_estimate_problems(data))
     if run_problems:
         raise ValueError(f"run.{run_problems[0]}")
+    if "vector_search" in _mapping_or_empty(data.get("benchmark")) and not supports_vector_search_metrics(version):
+        raise ValueError("benchmark.vector_search requires schema version 2.13 or later")
     if "tpcdi" in _mapping_or_empty(data.get("benchmark")) and not supports_tpcdi_block(version):
         raise ValueError("benchmark.tpcdi requires schema version 2.10 or later")
     source_problem = tpcdi_version_problem(data.get("benchmark"), version)
@@ -285,6 +288,7 @@ def reconstruct_benchmark_results(
 
     result = BenchmarkResults(
         benchmark_name=benchmark_section.get("name", "Unknown"),
+        vector_search=benchmark_section.get("vector_search"),
         platform=platform_section.get("name", "Unknown"),
         scale_factor=benchmark_section.get("scale_factor", 1.0),
         execution_id=run_section.get("id", ""),
