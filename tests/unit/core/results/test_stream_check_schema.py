@@ -452,7 +452,9 @@ def test_obt_publish_dry_run_applies_the_evidence_check(tmp_path) -> None:
     path, payload, _, _ = _exported_obt_bundle(tmp_path)
     del payload["validation"]["stream_checks"]
     path.write_text(json.dumps(payload), encoding="utf-8")
-    result = CliRunner().invoke(publish, ["run", str(path), "--dry-run", "--target", str(tmp_path / "out")])
+    result = CliRunner().invoke(
+        publish, ["run", str(path), "--dry-run", "--label", "community-submission", "--target", str(tmp_path / "out")]
+    )
     assert result.exit_code != 0
     assert "would publish" not in result.output
     assert "stream" in result.output.lower()
