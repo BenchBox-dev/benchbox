@@ -10,6 +10,9 @@ from scripts.ci_wheel_budget_verdict import main
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 
+HOST = "host_class: github-hosted ubuntu-latest x86_64\ncpu: AMD\ncpus: 4\n"
+
+
 def row(wall: float, rss: list[float] | None = None, budget_wall: float = 30.0, scale: float = 10.0) -> dict:
     return {
         "scale": scale,
@@ -18,6 +21,7 @@ def row(wall: float, rss: list[float] | None = None, budget_wall: float = 30.0, 
         "runs_peak_rss_mib": rss or [100.0, 110.0, 120.0],
         "budget_wall_s": budget_wall,
         "budget_peak_rss_mib": 512.0,
+        "met": wall <= budget_wall and max(rss or [100.0, 110.0, 120.0]) <= 512.0,
     }
 
 
@@ -30,11 +34,16 @@ def run(
     rows: list[dict],
     legacy: dict | None,
     capsys: pytest.CaptureFixture[str],
-    code: str = "0",
+    code: str | None = None,
+    legacy_host: str = HOST,
 ) -> tuple[int, str]:
     (tmp_path / "tpch.json").write_text(json.dumps({"results": rows}))
-    (tmp_path / "status.tsv").write_text(f"tpch\t{code}\n")
-    legacy_path = tmp_path / "legacy.json"
+    met = all(r["met"] for r in rows)
+    (tmp_path / "status.tsv").write_text(f"tpch\t{code or ('0' if met else '1')}\n")
+    legacy_path = tmp_path / "legacy" / "legacy.json"
+    legacy_path.parent.mkdir(exist_ok=True)
+    (tmp_path / "host.txt").write_text(HOST)
+    (legacy_path.parent / "host.txt").write_text(legacy_host)
     if legacy is not None:
         legacy_path.write_text(json.dumps(legacy))
     argv = ["--results-dir", str(tmp_path), "--legacy", str(legacy_path), "--benchmarks", "tpch"]
@@ -78,7 +87,14 @@ def test_wall_only_miss_without_usable_legacy_fails(tmp_path, capsys, legacy):
 
 
 def test_missing_native_results_fail(tmp_path, capsys):
-    argv = ["--results-dir", str(tmp_path), "--legacy", str(tmp_path / "legacy.json"), "--benchmarks", "tpch"]
+    argv = [
+        "--results-dir",
+        str(tmp_path),
+        "--legacy",
+        str(tmp_path / "legacy" / "legacy.json"),
+        "--benchmarks",
+        "tpch",
+    ]
     assert main([*argv, "--scales", "10", "--formats", "tbl"]) == 1
     assert "no results" in capsys.readouterr().out
 
@@ -86,7 +102,14 @@ def test_missing_native_results_fail(tmp_path, capsys):
 def test_unmeasured_expected_cell_fails(tmp_path, capsys):
     (tmp_path / "tpch.json").write_text(json.dumps({"results": [row(20.0)]}))
     (tmp_path / "status.tsv").write_text("tpch\t0\n")
-    argv = ["--results-dir", str(tmp_path), "--legacy", str(tmp_path / "legacy.json"), "--benchmarks", "tpch"]
+    argv = [
+        "--results-dir",
+        str(tmp_path),
+        "--legacy",
+        str(tmp_path / "legacy" / "legacy.json"),
+        "--benchmarks",
+        "tpch",
+    ]
     assert main([*argv, "--scales", "1", "10", "--formats", "tbl"]) == 1
     assert "expected cell not measured" in capsys.readouterr().out
 
@@ -95,3 +118,16 @@ def test_abnormal_harness_exit_fails_even_with_passing_cells(tmp_path, capsys):
     code, out = run(tmp_path, [row(20.0)], None, capsys, code="139")
     assert code == 1
     assert "harness exited abnormally" in out
+
+
+def test_legacy_from_a_different_runner_class_is_not_comparable(tmp_path, capsys):
+    other = "host_class: github-hosted ubuntu-latest x86_64\ncpu: AMD\ncpus: 2\n"
+    code, out = run(tmp_path, [row(41.3)], legacy_doc(125.4), capsys, legacy_host=other)
+    assert code == 1
+    assert "no legacy median" in out
+
+
+def test_harness_pass_with_an_unmet_cell_fails(tmp_path, capsys):
+    code, out = run(tmp_path, [row(41.3)], legacy_doc(125.4), capsys, code="0")
+    assert code == 1
+    assert "disagrees" in out

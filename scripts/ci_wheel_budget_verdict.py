@@ -18,6 +18,9 @@ PASS_FASTER = "pass: wall time over budget, faster than legacy"
 FAIL_NO_RESULTS = "fail: no results"
 FAIL_MISSING_CELL = "fail: expected cell not measured"
 FAIL_HARNESS = "fail: harness exited abnormally"
+FAIL_HARNESS_DISAGREES = "fail: harness exit disagrees with its cells"
+FAIL_RUNNER_CLASS = "fail: legacy baseline ran on a different runner class"
+RUNNER_KEYS = ("host_class", "cpus")
 HARNESS_VERDICT_CODES = {"0", "1"}
 
 
@@ -74,6 +77,21 @@ def load_json(path: Path) -> dict[str, Any] | None:
     return data if isinstance(data, dict) else None
 
 
+def runner_class(path: Path) -> tuple[str, ...] | None:
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None
+    values = {key: value.strip() for key, _, value in (line.partition(": ") for line in lines)}
+    found = tuple(values.get(key, "") for key in RUNNER_KEYS)
+    return found if all(found) else None
+
+
+def same_runner_class(native_host: Path, legacy_host: Path) -> bool:
+    native = runner_class(native_host)
+    return native is not None and native == runner_class(legacy_host)
+
+
 def harness_codes(results_dir: Path) -> dict[str, str]:
     path = results_dir / "status.tsv"
     if not path.is_file():
@@ -97,8 +115,11 @@ def judge(
         if not rows:
             problems.append(f"{benchmark}: {FAIL_NO_RESULTS}")
             continue
-        if codes.get(benchmark) not in HARNESS_VERDICT_CODES:
+        code = codes.get(benchmark)
+        if code not in HARNESS_VERDICT_CODES:
             problems.append(f"{benchmark}: {FAIL_HARNESS}")
+        elif (code == "0") != all(row["met"] for row in rows):
+            problems.append(f"{benchmark}: {FAIL_HARNESS_DISAGREES}")
         seen = {(float(row["scale"]), row["format"]) for row in rows}
         problems.extend(f"{benchmark} SF{scale:g} {fmt}: {FAIL_MISSING_CELL}" for scale, fmt in sorted(expected - seen))
         cells.extend(judge_cell(benchmark, row, legacy) for row in rows)
@@ -134,7 +155,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--formats", nargs="+", required=True)
     args = parser.parse_args(argv)
     expected = {(scale, fmt) for scale in args.scales for fmt in args.formats}
-    cells, problems = judge(args.results_dir, args.benchmarks, load_json(args.legacy), expected)
+    legacy = load_json(args.legacy)
+    if legacy is not None and not same_runner_class(args.results_dir / "host.txt", args.legacy.parent / "host.txt"):
+        legacy = None
+    cells, problems = judge(args.results_dir, args.benchmarks, legacy, expected)
     sys.stdout.write(render(cells, problems))
     return 0 if not problems and all(c.passed for c in cells) else 1
 
