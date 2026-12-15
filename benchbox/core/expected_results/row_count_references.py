@@ -82,6 +82,7 @@ class RowCountReference:
     integrity: IntegrityChecks | None = None
     file_sha256: str | None = None
     native: bool = False
+    receipt_sha256: str | None = None
 
     @property
     def data_stamp(self) -> str | None:
@@ -292,6 +293,17 @@ def _validate_integrity(payload: dict[str, Any], name: str) -> None:
         raise ValueError(f"{name} never_empty must not list a statement whose invariant count is zero")
 
 
+def _receipt_digest(payload: dict[str, Any], file_sha256: str | None) -> str | None:
+    if payload["benchmark"] != "tpcds_obt":
+        return file_sha256
+    provenance = dict(payload["provenance"])
+    sample = dict(payload["integrity"]["sample"])
+    provenance.pop("generated_on")
+    sample.pop("generated_on")
+    evidence = {**payload, "provenance": provenance, "integrity": {**payload["integrity"], "sample": sample}}
+    return hashlib.sha256(json.dumps(evidence, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
 def parse_reference(payload: dict[str, Any], name: str, file_sha256: str | None = None) -> RowCountReference:
     validate_payload(payload, name)
     streams = {
@@ -320,6 +332,7 @@ def parse_reference(payload: dict[str, Any], name: str, file_sha256: str | None 
             sample=integrity["sample"],
         ),
         file_sha256=file_sha256,
+        receipt_sha256=_receipt_digest(payload, file_sha256),
         native=payload.get("generator_backend") == NATIVE_REFERENCE_BACKEND,
     )
 

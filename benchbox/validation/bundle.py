@@ -2775,7 +2775,7 @@ def _validate_obt_reference_receipt(data: dict[str, Any], reference: RowCountRef
         "benchmark": reference.benchmark,
         "scale_factor": reference.scale_factor,
         "file": f"{reference.benchmark}_row_counts_sf{reference.scale_factor:g}.json",
-        "sha256": reference.file_sha256,
+        "sha256": reference.receipt_sha256,
         "data_stamp": reference.data_stamp,
         "query_generation_hash": reference.query_generation_hash,
         "sample_draws": reference.integrity.draws if reference.integrity is not None else None,
@@ -2798,6 +2798,9 @@ def _validate_obt_phases(data: dict[str, Any], phases: dict[str, Any], vr: Valid
     requested = config.get("phases") if isinstance(config, Mapping) else None
     if mode == "maintenance" or (isinstance(requested, list) and "maintenance" in requested):
         vr.error("TPC-DS OBT does not support requested maintenance")
+    for name in ("maintenance_test", "maintenance_test_2"):
+        if name in phases and phases[name] != {"status": "NOT_RUN"}:
+            vr.error(f"TPC-DS OBT does not support phases.{name}")
     expected = {phase for phase in ("power", "throughput") if isinstance(requested, list) and phase in requested}
     if mode in ("standard", "power"):
         expected.add("power")
@@ -2914,9 +2917,10 @@ def _validate_obt_workloads(data: dict[str, Any], vr: ValidationResult) -> None:
             continue
         phase = query.get("test_type") or "power"
         if not _query_status.is_scored_query_phase(phase):
+            vr.error(f"queries[{index}] records unsupported TPC-DS OBT maintenance")
             continue
         run_type = query.get("run_type")
-        if run_type not in (None, "measurement"):
+        if run_type != "measurement":
             if run_type != "warmup":
                 vr.error(f"queries[{index}] has invalid TPC-DS OBT run_type")
             continue
@@ -3313,6 +3317,8 @@ def _validate_tpch_second_run(data: dict[str, Any], phases: dict[str, Any], vr: 
 def _validate_second_round_phases(data: dict[str, Any], vr: ValidationResult) -> None:
     phases = data.get("phases")
     if not isinstance(phases, dict):
+        return
+    if _bundle_benchmark_id(data) == "tpcds_obt":
         return
     if _bundle_benchmark_id(data) == "tpch":
         _validate_tpch_second_run(data, phases, vr)

@@ -252,12 +252,20 @@ def test_obt_stream_receipt_survives_export_and_is_required_at_admission(tmp_pat
     db = ResultDatabase(tmp_path / "ranking.db")
     unsigned = copy.deepcopy(payload)
     del unsigned["validation"]["stream_checks"]
-    db.store_result(result, data=unsigned)
+    unsigned["queries"][0]["ms"] = 999
+    unsigned["summary"]["validation"] = "failed"
+    db.store_result(reconstruct_benchmark_results(unsigned), data=unsigned)
+    previous = db.get_result(result.execution_id)
+    assert db.get_queries(previous.id)[0].execution_time_ms == 999
     assert not db.calculate_rankings(result.benchmark_name, 1.0)
     assert db.import_results_from_directory(tmp_path, pattern=path.name)[0] == 1
     stored = db.get_result(result.execution_id)
     assert stored.metadata["obt_workload"] == "seed-1001"
     assert stored.geometric_mean_ms == pytest.approx(250)
+    assert stored.id == previous.id
+    assert stored.validation_status == "PASSED"
+    assert [row.execution_time_ms for row in db.get_queries(stored.id)] == [250] * len(stream.row_counts)
+    assert db.import_results_from_directory(tmp_path, pattern=path.name)[:2] == (0, 1)
     assert db.calculate_rankings(result.benchmark_name, 1.0)
     payload["phases"]["power_test"]["status"] = "completed"
     republished = build_result_payload(reconstruct_benchmark_results(payload))

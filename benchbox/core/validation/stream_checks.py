@@ -667,13 +667,13 @@ def stream_checks_record(benchmark_id: str, scale_factor: float, query_rows: lis
         reference = reference_for(benchmark, TPCH_RANGE_SCALE)
     references = []
     reference_applied = any(kind in counts for kind in REFERENCE_CHECK_KINDS)
-    if reference_applied and reference is not None and reference.file_sha256 and reference.integrity is not None:
+    if reference_applied and reference is not None and reference.receipt_sha256 and reference.integrity is not None:
         references.append(
             {
                 "benchmark": benchmark,
                 "scale_factor": reference.scale_factor,
                 "file": f"{benchmark}_row_counts_sf{reference.scale_factor:g}.json",
-                "sha256": reference.file_sha256,
+                "sha256": reference.receipt_sha256,
                 "data_stamp": reference.data_stamp,
                 "query_generation_hash": reference.query_generation_hash,
                 "sample_draws": reference.integrity.draws,

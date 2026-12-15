@@ -275,16 +275,32 @@ def _ranking_lanes(
 def _obt_geomean_ms(payload: Mapping[str, Any]) -> float:
     from statistics import geometric_mean, median
 
-    from benchbox.core.results.query_status import is_scored_query_phase
-
     measured: dict[str, list[float]] = {}
-    unlabelled: dict[str, list[float]] = {}
     for row in payload["queries"]:
-        if not is_scored_query_phase(row.get("test_type")) or row.get("run_type") not in (None, "measurement"):
-            continue
-        timings = measured if row.get("run_type") == "measurement" else unlabelled
-        timings.setdefault(row["id"], []).append(float(row["ms"]))
-    return geometric_mean(median(times) for times in (unlabelled | measured).values())
+        if row.get("run_type") == "measurement":
+            measured.setdefault(row["id"], []).append(float(row["ms"]))
+    return geometric_mean(median(times) for times in measured.values())
+
+
+def _store_obt_queries(cursor: sqlite3.Cursor, result_id: int, payload: Mapping[str, Any]) -> None:
+    cursor.executemany(
+        "INSERT INTO queries (result_id, query_id, stream_id, execution_order, execution_time_ms, "
+        "status, rows_returned, iteration) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            (
+                result_id,
+                row["id"],
+                row.get("stream", 0),
+                order,
+                row["ms"],
+                row["status"],
+                row.get("rows"),
+                row.get("iter", 1),
+            )
+            for order, row in enumerate(payload.get("queries", []), 1)
+            if row.get("run_type") == "measurement"
+        ),
+    )
 
 
 def _storage_evidence(
@@ -307,6 +323,19 @@ def _storage_evidence(
         return facts_to_json(replace(facts, validation_failed=True)), None, None
     workload = bundle_query_workload_tag(payload) or ""
     return facts_to_json(facts), workload, _obt_geomean_ms(payload) if workload else geomean
+
+
+def _refresh_obt_result(
+    existing: sqlite3.Row, result: BenchmarkResults, metadata: dict[str, Any], facts_text: str
+) -> bool:
+    if (
+        existing["benchmark"] != result.benchmark_name
+        or existing["scale_factor"] != result.scale_factor
+        or existing["platform"] != result.platform
+    ):
+        return False
+    previous = json.loads(existing["metadata_json"] or "{}")
+    return previous.get("obt_bundle_sha256") != metadata["obt_bundle_sha256"] or existing["facts_json"] != facts_text
 
 
 class ResultDatabase:
@@ -464,20 +493,8 @@ class ResultDatabase:
         config_str = json.dumps(config_data, sort_keys=True)
         return hashlib.sha256(config_str.encode()).hexdigest()[:16]
 
-    def store_result(
-        self, result: BenchmarkResults, facts: corpus_rule.Facts | None = None, *, data: Mapping[str, Any] | None = None
-    ) -> int:
-        config_hash = self._compute_config_hash(result)
-        payload = data if data is not None else build_result_payload(result)
-        scores = _stored_scores(payload)
-
-        platform_version = None
-        if result.platform_info:
-            platform_version = result.platform_info.get("platform_version")
-
-        total_cost = published_total_cost(result.cost_summary)
-        persist_per_query_costs = cost_status_of(result.cost_summary) not in {"unavailable", "not_comparable_gateway"}
-
+    @staticmethod
+    def _storage_metadata(result: BenchmarkResults, payload: Mapping[str, Any]) -> dict[str, Any]:
         metadata: dict[str, Any] = {
             "system_profile": result.system_profile,
             "platform_info": sanitize_platform_options(result.platform_info or {}),
@@ -513,26 +530,42 @@ class ResultDatabase:
                 raw_metadata=getattr(result, "platform_raw_metadata", None),
             )
 
+        if result.benchmark_id == "tpcds_obt":
+            metadata["obt_bundle_sha256"] = corpus_rule.obt_archive_digest(payload)
+        return metadata
+
+    def store_result(
+        self, result: BenchmarkResults, facts: corpus_rule.Facts | None = None, *, data: Mapping[str, Any] | None = None
+    ) -> int:
+        payload = data if data is not None else build_result_payload(result)
+        return self._write_result(result, facts, payload, refresh=False)
+
+    def _write_result(
+        self, result: BenchmarkResults, facts: corpus_rule.Facts | None, payload: Mapping[str, Any], *, refresh: bool
+    ) -> int:
+        if facts is not None and not facts_describe_result(facts, result):
+            raise ValueError(
+                f"Facts for execution_id '{result.execution_id}' describe a different benchmark or scale factor"
+            )
+        config_hash = self._compute_config_hash(result)
+        scores = _stored_scores(payload)
+        platform_version = result.platform_info.get("platform_version") if result.platform_info else None
+        total_cost = published_total_cost(result.cost_summary)
+        metadata = self._storage_metadata(result, payload)
+        facts_text, workload, geometric_mean_ms = _storage_evidence(
+            result, facts if facts is not None else facts_for_result(result), payload
+        )
+        if workload is not None:
+            metadata["obt_workload"] = workload
         with self._connection() as conn:
             cursor = conn.cursor()
-
-            cursor.execute(
-                "SELECT id FROM results WHERE execution_id = ?",
-                (result.execution_id,),
-            )
-            if cursor.fetchone():
-                raise ValueError(f"Result with execution_id '{result.execution_id}' already exists")
-
-            if facts is not None and not facts_describe_result(facts, result):
-                raise ValueError(
-                    f"Facts for execution_id '{result.execution_id}' describe a different benchmark or scale factor"
-                )
-            facts_text, workload, geometric_mean_ms = _storage_evidence(
-                result, facts if facts is not None else facts_for_result(result), payload
-            )
-            if workload is not None:
-                metadata["obt_workload"] = workload
-
+            cursor.execute("BEGIN IMMEDIATE")
+            existing = cursor.execute("SELECT * FROM results WHERE execution_id = ?", (result.execution_id,)).fetchone()
+            if existing is not None:
+                if not refresh:
+                    raise ValueError(f"Result with execution_id '{result.execution_id}' already exists")
+                if not _refresh_obt_result(existing, result, metadata, facts_text):
+                    return 0
             cursor.execute(
                 """
                 INSERT INTO results (
@@ -542,6 +575,15 @@ class ResultDatabase:
                     qph_at_size, total_cost, validation_status, config_hash,
                     facts_json, metadata_json
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(execution_id) DO UPDATE SET
+                    platform_version = excluded.platform_version, timestamp = excluded.timestamp,
+                    duration_seconds = excluded.duration_seconds, total_queries = excluded.total_queries,
+                    successful_queries = excluded.successful_queries, failed_queries = excluded.failed_queries,
+                    geometric_mean_ms = excluded.geometric_mean_ms, power_at_size = excluded.power_at_size,
+                    throughput_at_size = excluded.throughput_at_size, qph_at_size = excluded.qph_at_size,
+                    total_cost = excluded.total_cost, validation_status = excluded.validation_status,
+                    config_hash = excluded.config_hash, facts_json = excluded.facts_json,
+                    metadata_json = excluded.metadata_json
             """,
                 (
                     result.execution_id,
@@ -563,29 +605,13 @@ class ResultDatabase:
                     json.dumps(metadata),
                 ),
             )
-            result_id = cursor.lastrowid or 0
-
-            if result.execution_phases and result.execution_phases.power_test:
-                for execution in result.execution_phases.power_test.query_executions:
-                    cursor.execute(
-                        """
-                        INSERT INTO queries (
-                            result_id, query_id, stream_id, execution_order,
-                            execution_time_ms, status, rows_returned, cost, iteration
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                        (
-                            result_id,
-                            execution.query_id,
-                            execution.stream_id,
-                            execution.execution_order,
-                            execution.execution_time_ms,
-                            execution.status,
-                            execution.rows_returned,
-                            execution.cost if persist_per_query_costs else None,
-                            execution.iteration,
-                        ),
-                    )
+            result_id = existing["id"] if existing is not None else cursor.lastrowid or 0
+            if existing is not None:
+                cursor.execute("DELETE FROM queries WHERE result_id = ?", (result_id,))
+            if result.benchmark_id == "tpcds_obt":
+                _store_obt_queries(cursor, result_id, payload)
+            else:
+                self._store_power_queries(cursor, result_id, result)
 
             cursor.execute(
                 """
@@ -606,6 +632,30 @@ class ResultDatabase:
             conn.commit()
             logger.info(f"Stored result {result.execution_id} for {result.platform}/{result.benchmark_name}")
             return result_id
+
+    @staticmethod
+    def _store_power_queries(cursor: sqlite3.Cursor, result_id: int, result: BenchmarkResults) -> None:
+        if not result.execution_phases or not result.execution_phases.power_test:
+            return
+        persist_costs = cost_status_of(result.cost_summary) not in {"unavailable", "not_comparable_gateway"}
+        cursor.executemany(
+            "INSERT INTO queries (result_id, query_id, stream_id, execution_order, execution_time_ms, "
+            "status, rows_returned, cost, iteration) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                (
+                    result_id,
+                    execution.query_id,
+                    execution.stream_id,
+                    execution.execution_order,
+                    execution.execution_time_ms,
+                    execution.status,
+                    execution.rows_returned,
+                    execution.cost if persist_costs else None,
+                    execution.iteration,
+                )
+                for execution in result.execution_phases.power_test.query_executions
+            ),
+        )
 
     def get_result(self, execution_id: str) -> StoredResult | None:
         with self._connection() as conn:
@@ -1187,33 +1237,24 @@ class ResultDatabase:
         payload = data if data is not None else build_result_payload(result)
         scores = _stored_scores(payload)
         version = comparison_identity(payload, "").comparison_version.version
-        facts_text, workload, geomean = _storage_evidence(result, facts, payload)
-        update_score = result.benchmark_id == "tpcds_obt"
+        facts_text = facts_to_json(facts)
         with self._connection() as conn:
             cursor = conn.execute(
                 "UPDATE results SET facts_json = ?, power_at_size = ?, throughput_at_size = ?, qph_at_size = ?, "
-                "geometric_mean_ms = CASE WHEN ? THEN ? ELSE geometric_mean_ms END, "
-                "metadata_json = json_set(COALESCE(metadata_json, '{}'), '$.comparison_version', ?, '$.obt_workload', ?) "
+                "metadata_json = json_set(COALESCE(metadata_json, '{}'), '$.comparison_version', ?) "
                 "WHERE execution_id = ? AND benchmark = ? AND ABS(scale_factor - ?) < 1e-9 "
                 "AND (facts_json IS NOT ? OR power_at_size IS NOT ? OR throughput_at_size IS NOT ? "
-                "OR qph_at_size IS NOT ? OR json_extract(metadata_json, '$.comparison_version') IS NOT ? "
-                "OR json_extract(metadata_json, '$.obt_workload') IS NOT ? OR (? AND geometric_mean_ms IS NOT ?))",
+                "OR qph_at_size IS NOT ? OR json_extract(metadata_json, '$.comparison_version') IS NOT ?)",
                 (
                     facts_text,
                     *scores,
-                    update_score,
-                    geomean,
                     version,
-                    workload,
                     result.execution_id,
                     result.benchmark_name,
                     result.scale_factor,
                     facts_text,
                     *scores,
                     version,
-                    workload,
-                    update_score,
-                    geomean,
                 ),
             )
             conn.commit()
@@ -1257,7 +1298,12 @@ class ResultDatabase:
                 if not include_unofficial and outcome.maintainer_admission and not outcome.public_admission:
                     excluded += 1
                     continue
-                self.store_result(result, facts, data=data)
+                if result.benchmark_id == "tpcds_obt":
+                    if not self._write_result(result, facts, data, refresh=True):
+                        skipped += 1
+                        continue
+                else:
+                    self.store_result(result, facts, data=data)
                 imported += 1
             except ValueError as e:
                 if "already exists" in str(e):

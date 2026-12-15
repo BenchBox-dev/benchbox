@@ -410,6 +410,7 @@ def _obt_exact_bundle(*workloads: tuple[str, int, int, int | None]) -> dict:
                     "id": statement,
                     "ms": 100 + index,
                     "status": "SUCCESS",
+                    "run_type": "measurement",
                     "test_type": phase,
                     "iter": iteration,
                     "stream": stream,
@@ -640,8 +641,17 @@ class TestOBTExactSubmission:
         data["run"]["iterations"] = 3
         assert any("Incomplete" in error for error in bundle_module.obt_eligibility_errors(data))
 
+    def test_obt_rejects_unlabelled_iterations_and_completed_maintenance(self):
+        data = _obt_exact_bundle(("power", 1, 1, None), ("power", 2, 2, None))
+        del data["queries"][0]["run_type"]
+        data["phases"]["maintenance_test"] = {"status": "COMPLETED"}
+        errors = bundle_module.obt_eligibility_errors(data)
+        assert any("run_type" in error for error in errors)
+        assert any("maintenance_test" in error for error in errors)
+
     def test_second_throughput_round_uses_cumulative_ids(self):
         data = _obt_exact_bundle(("power", 1, 0, None), ("throughput", 1, 1, 1001), ("throughput", 1, 2, 1002))
+        data["version"] = "2.9"
         for row in data["queries"]:
             if row["stream"] == 2:
                 row["run"] = 2
@@ -650,6 +660,9 @@ class TestOBTExactSubmission:
         first["num_streams"] = 1
         data["phases"]["throughput_test_2"] = {**first, "stream_results": [first["stream_results"].pop()]}
         assert not bundle_module.obt_eligibility_errors(data)
+        vr = ValidationResult("obt")
+        _validate_bundle(data, vr)
+        assert vr.ok, vr.errors
 
     def test_eligibility_requires_query_rows_and_a_shipped_reference(self):
         data = _obt_exact_bundle(("power", 1, 0, None))

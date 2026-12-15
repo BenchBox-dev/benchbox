@@ -183,6 +183,20 @@ def test_validator_checks_a_tpcds_row_against_the_counts_of_its_own_generator_se
     assert right.is_valid and right.seed == 1002
 
 
+def test_obt_receipt_ignores_only_regeneration_dates(tmp_path, monkeypatch) -> None:
+    payload = _payload("tpcds_obt", 1.0)
+    original = references.load_row_count_reference("tpcds_obt", 1.0)
+    payload["provenance"]["generated_on"] = "2030-01-01"
+    payload["integrity"]["sample"]["generated_on"] = "2030-01-02"
+    _write_reference(tmp_path, monkeypatch, payload)
+    regenerated = references.load_row_count_reference("tpcds_obt", 1.0)
+    assert regenerated.file_sha256 != original.file_sha256
+    assert regenerated.receipt_sha256 == original.receipt_sha256
+    payload["provenance"]["generator"]["description"] = "another generator"
+    _write_reference(tmp_path, monkeypatch, payload)
+    assert references.load_row_count_reference("tpcds_obt", 1.0).receipt_sha256 != original.receipt_sha256
+
+
 def _restamp(payload: dict, mutate) -> None:
     mutate(payload["provenance"]["generator"]["data_stamp"])
     if "integrity" in payload:
