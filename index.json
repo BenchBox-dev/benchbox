@@ -37698,6 +37698,7 @@
         "datagen-bb-tpcds-refresh-wiring",
         "datagen-decision-tpc-derived-code-licensing",
         "datagen-lib-tpcds-refresh-sets",
+        "datagen-p3-legacy-python-generator-retirement",
         "datagen-p3-tpc-default-cutover",
         "duckdb-sf10-tpch-defective-datagen-rerun",
         "native-datagen-multipart-output-20261212",
