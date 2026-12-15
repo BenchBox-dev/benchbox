@@ -93,6 +93,7 @@ OPTION_CASES: dict[str, dict[str, tuple[str, str, Any]]] = {
         "memory_limit": ("2GB", "memory_limit", "2GB"),
         "threads": ("3", "thread_limit", 3),
         "temp_directory": ("/var/tmp/duckdb-spill", "temp_directory", "/var/tmp/duckdb-spill"),
+        "max_temp_directory_size": ("4GB", "max_temp_directory_size", "4GB"),
         "fetch_mode": ("rows", "fetch_mode", "rows"),
         "allow_third_party_extensions": ("true", "allow_third_party_extensions", True),
     },
