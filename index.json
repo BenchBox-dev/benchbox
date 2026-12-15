@@ -70590,6 +70590,15 @@
       "status": "done",
       "title": "WebKit @smoke is deterministically red - diagnose, then fix or demote to nightly (never perma-red in the PR lane)"
     },
+    "wheel-budget-linux-delimited-budgets": {
+      "claim": null,
+      "needs": [
+        "native-wheel-budget-pin"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Judge hosted Linux wheel timings against Linux delimited budgets"
+    },
     "where-simplification-pairs": {
       "claim": {
         "expires_at": "2026-12-16T18:41:54Z",

@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "datagen-wheel-budgets.yml and the ADR budget table set hosted Linux x86_64 (4-CPU) delimited TPC-H/TPC-DS wall budgets to SF1 <= 4 s and SF10 <= 60 s, strict; Parquet, macOS and memory budgets unchanged (tests: within budget passes, over budget fails, memory miss fails).",
+    "No legacy re-measurement, cross-job comparison or report-only mode in the verdict.",
+    "#5059 merged after #5036 with required CI green and hosted review SHIP on the merged head."
+  ],
+  "context": "Guardrails: budgets change only as decided; no waivers, holds or stand-ins. Basis: runs 49545661371 and 49617115481, worst 3.12 s and 48.0 s, 1.25x headroom.",
+  "description": "Owner decision 2026-12-15 (recorded on library released-plain-tpc-wall-budgets): adjust the budget to the accepted hosted Linux timings. PR #5059 (ci/wheel-budget-same-runner-rule).",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-15T22:33:38Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "bf8fa937dbd44179957d52c69942cd4b",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    }
+  ]
+}
