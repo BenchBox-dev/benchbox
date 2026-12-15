@@ -4,6 +4,7 @@
     "Contract tests preserve pending/success/failure/error, timeout 3, failure 1, report cleanup, head/branch/attribution verification, safe findings and model/effort handling. No passing result from exit code alone.",
     "No cloud dependency on local tracker or unrelated provider installation. Existing CLI callers and Claude tests pass."
   ],
+  "context": "One feature branch feat/cloud-handoff-providers will deliver the shared wrapper, pilot-only Codex adapter and usage selector together. Implement the linked adapter and quota rubrics in this branch; their standalone acceptance checks follow the merge and must pass before any live rollout.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
@@ -31,6 +32,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "eeed30b063028b6f9c276bc705863174",
+      "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "at": "2026-12-15T00:09:54Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c93843e1e847eb8398ca2459a2711ff5",
       "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
     }
   ]
