@@ -80,7 +80,7 @@ def test_every_workflow_that_triggers_arming_exists_by_that_name() -> None:
     assert set(load()[True]["workflow_run"]["workflows"]) <= names
 
 
-@pytest.mark.parametrize("name", ["readiness", "prepare", "verify", "publish", "arm"])
+@pytest.mark.parametrize("name", ["readiness", "prepare", "verify", "reconcile", "publish", "arm"])
 def test_every_job_runs_only_in_the_main_repository_on_develop(name: str) -> None:
     condition = job(name)["if"]
     assert "github.repository == 'BenchBox-dev/BenchBox'" in condition
@@ -167,7 +167,20 @@ def test_publication_needs_the_kill_switch_a_real_run_and_an_adoption() -> None:
     assert "vars.SQLGLOT_DELIVERY_ENABLED == 'true'" in condition
     assert "needs.prepare.outputs.state == 'adopt'" in condition
     assert "inputs.dry_run == false" in condition
-    assert job("publish")["needs"] == ["prepare", "readiness", "verify"]
+    assert job("publish")["needs"] == ["prepare", "reconcile", "verify"]
+
+
+def test_reconciliation_is_independent_of_plan_failure_and_read_only_on_dry_runs() -> None:
+    from tests.unit.workflows.workflow_expressions import evaluate
+
+    cleanup = job("reconcile")
+    assert cleanup["needs"] == "readiness"
+    assert "vars.SQLGLOT_DELIVERY_ENABLED == 'true'" in cleanup["if"]
+    token = next(step for step in cleanup["steps"] if step.get("id") == "app-token")
+    assert token["with"]["permission-contents"] == "read"
+    permission = token["with"]["permission-pull-requests"]
+    for dry_run, expected in ((True, "read"), (False, "write")):
+        assert evaluate(permission[3:-2], {"inputs": {"dry_run": dry_run}}) == expected
 
 
 def test_recomputation_has_no_app_credentials_and_binds_the_publication() -> None:
@@ -183,7 +196,7 @@ def test_recomputation_has_no_app_credentials_and_binds_the_publication() -> Non
 
 def test_every_action_is_pinned_to_a_commit_already_used_elsewhere_in_the_repository() -> None:
     others = "\n".join(path.read_text(encoding="utf-8") for path in WORKFLOWS.glob("*.yml") if path != WORKFLOW)
-    for name in ("prepare", "verify", "publish", "arm"):
+    for name in ("prepare", "verify", "reconcile", "publish", "arm"):
         for reference in used(job(name)):
             action, _, sha = reference.partition("@")
             assert re.fullmatch(r"[0-9a-f]{40}", sha), reference
@@ -191,7 +204,7 @@ def test_every_action_is_pinned_to_a_commit_already_used_elsewhere_in_the_reposi
 
 
 def test_checkouts_are_of_develop_without_persisted_credentials() -> None:
-    for name in ("prepare", "verify", "publish", "arm"):
+    for name in ("prepare", "verify", "reconcile", "publish", "arm"):
         checkouts = [step for step in job(name)["steps"] if step.get("uses", "").startswith("actions/checkout@")]
         assert checkouts
         for step in checkouts:

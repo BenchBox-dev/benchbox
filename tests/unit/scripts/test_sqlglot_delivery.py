@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import copy
 import hashlib
 import io
@@ -62,6 +63,7 @@ class FakeGitHub:
         self.calls: list[tuple[str, str]] = []
         self.mutations: list[tuple[str, str, Any]] = []
         self.fail_once: set[tuple[str, str]] = set()
+        self.pin_changes: dict[str, dict[str, Any]] = {}
         self.next_artifact = 1000
         self.next_pull = 100
 
@@ -90,19 +92,18 @@ class FakeGitHub:
             return {"total_count": len(artifacts), "artifacts": self.page(artifacts, params)}
         if path == f"repos/{CONSUMER}/pulls" and method == "GET":
             return self.page(self.filtered(params), params)
+        if match := re.fullmatch(rf"repos/{CONSUMER}/pulls/(\d+)/files", path):
+            head = self.pull(int(match[1]))["head"]["sha"]
+            return [{"filename": delivery.PIN}] if head in self.pin_changes else []
+        if path == f"repos/{CONSUMER}/contents/{delivery.PIN}":
+            data = json.dumps(self.pin_changes[params["ref"]]).encode()
+            return {"content": base64.b64encode(data).decode()}
         if path == f"repos/{CONSUMER}/pulls" and method == "POST":
             return self.create(body or {})
         if path == "graphql":
             return self.graphql(body or {})
         if match := re.fullmatch(rf"repos/{CONSUMER}/pulls/(\d+)", path):
-            pull = self.pull(int(match[1]))
-            if method == "PATCH":
-                pull["state"] = (body or {})["state"]
-            if method == "GET" and self.on_read.get(pull["number"]):
-                hook = self.on_read[pull["number"]].pop(0)
-                if hook is not None:
-                    hook(pull)
-            return copy.deepcopy(pull)
+            return self.pull_request(int(match[1]), method, body or {})
         if match := re.fullmatch(rf"repos/{CONSUMER}/pulls/(\d+)/commits", path):
             return self.page(self.commits.get(int(match[1])) or self.recorded_commits(int(match[1])), params)
         if match := re.fullmatch(rf"repos/{CONSUMER}/commits/([0-9a-f]+)/check-runs", path):
@@ -113,6 +114,16 @@ class FakeGitHub:
         if re.fullmatch(rf"repos/{CONSUMER}/issues/\d+/comments", path):
             return {}
         raise AssertionError(f"unexpected request {method} {path}")
+
+    def pull_request(self, number: int, method: str, body: Mapping[str, Any]) -> dict[str, Any]:
+        pull = self.pull(number)
+        if method == "PATCH":
+            pull["state"] = body["state"]
+        if method == "GET" and self.on_read.get(number):
+            hook = self.on_read[number].pop(0)
+            if hook is not None:
+                hook(pull)
+        return copy.deepcopy(pull)
 
     def download(self, path: str) -> bytes:
         self.calls.append(("DOWNLOAD", path))
@@ -1258,6 +1269,113 @@ def test_an_interruption_before_the_old_pull_request_is_closed_resumes_the_closu
     assert world.api.pull(41)["state"] == "closed"
 
 
+def reconcile(world: World, dry_run: bool = False) -> list[dict[str, Any]]:
+    return delivery.reconcile(
+        world.api, world.config, world.clone, repo=CONSUMER, login=APP, dry_run=dry_run, environ=ENABLED
+    )
+
+
+@pytest.mark.parametrize("refused", [False, True])
+def test_reconcile_uses_the_merged_pin_even_without_a_publishable_plan(world: World, refused: bool) -> None:
+    if refused:
+        world.deliver(OLD, 9, wheel=world.build(OLD, dirty=True))
+    assert world.plan()["state"] == ("exception" if refused else "current")
+    world.api.add_pull(41, f"chore/sqlglot-{OLD}", "1" * 40, digest=world.pin["sha256"])
+    world.api.add_pull(42, "chore/sqlglot-30.23.0.1", "2" * 40)
+    world.api.add_pull(43, "chore/sqlglot-30.23.0.10", "3" * 40)
+    world.api.add_pull(44, f"chore/sqlglot-{OLD}-retry1", "4" * 40, author="human")
+    assert [action["number"] for action in reconcile(world, dry_run=True)] == [41, 42]
+    assert not world.api.mutations
+    reconcile(world)
+    assert [pull["number"] for pull in world.api.pulls if pull["state"] == "open"] == [43, 44]
+    commit = world.api.branch_sha("develop")
+    comments = world.api.mutated("POST")
+    assert len(comments) == 2 and all(commit in body["body"] and OLD in body["body"] for _, _, body in comments)
+    assert not reconcile(world)
+
+
+@pytest.mark.parametrize("protection", ["armed", "held", "green", "edited", "retargeted", "moved"])
+def test_reconcile_rechecks_ownership_and_protection_before_closing(world: World, protection: str) -> None:
+    world.api.add_pull(41, f"chore/sqlglot-{OLD}", "1" * 40, digest=world.pin["sha256"])
+
+    def protect(pull: dict[str, Any]) -> None:
+        if protection == "armed":
+            pull["auto_merge"] = {"merge_method": "squash"}
+        elif protection == "held":
+            pull["labels"] = [{"name": "no-auto-merge"}]
+        elif protection == "green":
+            world.api.checks[pull["head"]["sha"]] = [{"status": "completed", "conclusion": "success"}]
+        elif protection == "edited":
+            world.api.edits[41] = ["human"]
+        elif protection == "retargeted":
+            pull["base"]["ref"] = "release"
+        else:
+            world.api.forge_push(41)
+
+    world.api.on_read[41] = [protect]
+    assert not reconcile(world)
+    assert not world.api.mutations and world.api.pull(41)["state"] == "open"
+
+
+def test_reconciliation_refuses_a_different_hash_at_the_same_version(world: World) -> None:
+    world.api.add_pull(41, f"chore/sqlglot-{OLD}", "1" * 40, digest="0" * 64)
+    with pytest.raises(DeliveryError, match="conflicting wheel hashes"):
+        reconcile(world)
+    assert not world.api.mutations
+
+
+@pytest.mark.parametrize("conflict", [False, True])
+def test_manual_adoption_is_recognized_by_pin_not_title_or_branch(world: World, conflict: bool) -> None:
+    delivered = world.deliver(NEW, 2)
+    world.prepare()
+    world.api.add_pull(41, "release/update", "1" * 40, author="human", title="Refresh", body="")
+    world.api.pin_changes["1" * 40] = {"version": NEW, "sha256": "0" * 64 if conflict else delivered["sha256"]}
+    if conflict:
+        with pytest.raises(DeliveryError, match="conflicting wheel hashes"):
+            world.publish()
+    else:
+        assert world.publish()["outcome"] == "occupied"
+    assert not world.api.mutations and world.remote_branches() == ["develop"]
+
+
+def test_unrelated_and_external_pulls_do_not_reserve_an_adoption(world: World) -> None:
+    delivered = world.deliver(NEW, 2)
+    world.prepare()
+    world.api.add_pull(41, "other", "1" * 40, author="human", title=delivery.title_for(NEW))
+    world.api.add_pull(42, "fork", "2" * 40, author="human")
+    world.api.pull(42)["head"]["repo"]["full_name"] = "other/BenchBox"
+    world.api.pin_changes["2" * 40] = {"version": NEW, "sha256": delivered["sha256"]}
+    assert world.publish()["outcome"] == "created"
+    assert world.api.pull(41)["state"] == world.api.pull(42)["state"] == "open"
+
+
+def test_manual_merge_after_preparation_stops_publication(world: World) -> None:
+    world.deliver(NEW, 2)
+    prepared = world.prepare()
+    sh(world.clone, "git", "push", "origin", f"{prepared['head']}:refs/heads/develop")
+    assert world.publish()["outcome"] == "already-current"
+    assert not world.api.mutations and world.remote_branches() == ["develop"]
+
+
+def test_manual_adoption_opened_during_push_prevents_duplicate_pr(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    delivered = world.deliver(NEW, 2)
+    world.prepare()
+    original = delivery.git
+
+    def racing_git(clone: Path, *args: str, **kwargs: Any) -> str:
+        result = original(clone, *args, **kwargs)
+        if args[0] == "push":
+            world.api.add_pull(41, "chore/adopt-sqlglot-" + NEW, "1" * 40, author="human")
+            world.api.pin_changes["1" * 40] = {"version": NEW, "sha256": delivered["sha256"]}
+        return result
+
+    monkeypatch.setattr(delivery, "git", racing_git)
+    assert world.publish()["outcome"] == "occupied"
+    assert not world.api.mutations and len(world.api.pulls) == 1
+
+
 def test_a_newer_delivery_supersedes_an_older_unarmed_unheld_automation_pull_request(world: World) -> None:
     world.deliver(NEW, 2)
     world.deliver(NEWER, 3)
@@ -1513,6 +1631,26 @@ def arm(world: World, runner: FakeRunner, **options: Any) -> list[dict[str, Any]
     return delivery.arm(
         world.api, world.config, world.clone, repo=CONSUMER, login=APP, token="app-token", runner=runner, **options
     )
+
+
+def test_arm_preserves_a_stale_pull_without_rearming_it(published: World) -> None:
+    head = published.api.pulls[0]["head"]["sha"]
+    sh(published.clone, "git", "push", "origin", f"{head}:refs/heads/develop")
+    runner = FakeRunner()
+    assert arm(published, runner)[0]["outcome"] == "not-armed"
+    assert not runner.calls and not published.api.mutations
+
+
+def test_arm_rechecks_a_manual_merge_during_the_trunk_gate(published: World) -> None:
+    pull = published.api.pulls[0]
+
+    def merge(live: dict[str, Any]) -> None:
+        sh(published.clone, "git", "push", "origin", f"{live['head']['sha']}:refs/heads/develop")
+
+    published.api.on_read[pull["number"]] = [None, merge]
+    runner = FakeRunner()
+    assert arm(published, runner)[0]["outcome"] == "not-armed"
+    assert [call["script"] for call in runner.calls] == ["trunk_revert.py"]
 
 
 def test_arm_uses_the_repository_arming_rules_on_the_exact_head(published: World) -> None:

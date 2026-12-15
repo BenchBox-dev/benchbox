@@ -1083,13 +1083,43 @@ def version_history(api: Api, config: Config, repo: str, version: str) -> tuple[
         index += 1
 
 
-def supersedable(api: Api, repo: str, version: str, item: OpenAdoption) -> bool:
+def can_close(api: Api, repo: str, pull: Mapping[str, Any]) -> bool:
     return (
-        version_key(item.version) < version_key(version)
-        and not item.pull.get("auto_merge")
-        and HOLD_LABEL not in labels_of(item.pull)
-        and not is_green(api, repo, item.pull["head"]["sha"])
+        not pull.get("auto_merge")
+        and HOLD_LABEL not in labels_of(pull)
+        and not is_green(api, repo, pull["head"]["sha"])
     )
+
+
+def covers_delivery(pin: Mapping[str, Any], version: str, digest: str) -> bool:
+    if pin["version"] == version:
+        require(pin["sha256"] == digest, f"conflicting wheel hashes for benchbox-sqlglot {version}")
+    return version_key(pin["version"]) >= version_key(version)
+
+
+def live_pin(clone: Path, remote: str, base: str, auth: Mapping[str, str]) -> dict[str, Any]:
+    ref = f"refs/remotes/{remote}/{base}"
+    git(clone, "fetch", remote, f"+refs/heads/{base}:{ref}", env=auth)
+    return json.loads(git(clone, "show", f"{ref}:{PIN}"))
+
+
+def publication_obstacle(
+    api: Api, config: Config, repo: str, clone: Path, remote: str, auth: Mapping[str, str], version: str, digest: str
+) -> str | None:
+    pulls = paged(api, f"repos/{repo}/pulls", params={"state": "open", "base": config.base})
+    for pull in pulls:
+        head = pull["head"]
+        if not same_repository((head.get("repo") or {}).get("full_name"), repo):
+            continue
+        if not any(entry["filename"] == PIN for entry in paged(api, f"repos/{repo}/pulls/{pull['number']}/files")):
+            continue
+        content = api.request("GET", f"repos/{repo}/contents/{PIN}", params={"ref": head["sha"]})
+        pin = json.loads(base64.b64decode(content["content"]))
+        if covers_delivery(pin, version, digest):
+            return "occupied"
+    if covers_delivery(live_pin(clone, remote, config.base, auth), version, digest):
+        return "already-current"
+    return None
 
 
 def plan_digest(directory: Path, base: str) -> str:
@@ -1186,7 +1216,9 @@ def publish(
     occupied = [
         pull for pull in history if pull.get("state") == "open" and pull["number"] not in {item.number for item in same}
     ]
-    superseded = [item for item in others if supersedable(api, repo, version, item)]
+    superseded = [
+        item for item in others if version_key(item.version) < version_key(version) and can_close(api, repo, item.pull)
+    ]
     create = False
     if any(pull.get("merged_at") for pull in history):
         result["outcome"] = "already-merged"
@@ -1205,6 +1237,9 @@ def publish(
     branch = branch_for(config, version, free_index)
     actions: list[dict[str, Any]] = []
     if create:
+        if obstacle := publication_obstacle(api, config, repo, clone, remote, auth, version, digest):
+            result["outcome"] = obstacle
+            return result
         existing = remote_head(clone, remote, branch, auth)
         if existing is None:
             actions.append({"do": "push", "branch": branch, "head": head})
@@ -1220,11 +1255,11 @@ def publish(
         for item in superseded:
             actions.append({"do": "close-pull-request", "number": item.number, "head": item.pull["head"]["sha"]})
     for item in suppressed_open:
-        if HOLD_LABEL not in labels_of(item.pull):
+        if can_close(api, repo, item.pull):
             actions.append({"do": "close-suppressed", "number": item.number, "head": item.pull["head"]["sha"]})
     result["actions"] = actions
     if not dry_run:
-        apply_actions(api, config, repo, clone, remote, auth, PREPARED_REF, pull_request, version, result)
+        apply_actions(api, config, repo, login, clone, remote, auth, pull_request, version, digest, result)
     return result
 
 
@@ -1232,18 +1267,23 @@ def apply_actions(
     api: Api,
     config: Config,
     repo: str,
+    login: str,
     clone: Path,
     remote: str,
     auth: Mapping[str, str],
-    prepared_ref: str,
     pull_request: Mapping[str, Any],
     version: str,
+    digest: str,
     result: dict[str, Any],
 ) -> None:
     for action in result["actions"]:
         if action["do"] == "push":
-            git(clone, "push", remote, f"{prepared_ref}:refs/heads/{action['branch']}", env=auth)
+            git(clone, "push", remote, f"{PREPARED_REF}:refs/heads/{action['branch']}", env=auth)
         elif action["do"] == "create-pull-request":
+            if obstacle := publication_obstacle(api, config, repo, clone, remote, auth, version, digest):
+                result["outcome"] = obstacle
+                action["skipped"] = True
+                return
             created = api.request(
                 "POST",
                 f"repos/{repo}/pulls",
@@ -1255,51 +1295,58 @@ def apply_actions(
                 },
             )
             result["pullRequest"] = created["number"]
-        elif action["do"] == "close-pull-request":
-            if not close_superseded(api, repo, action, version, result.get("pullRequest")):
-                action["skipped"] = True
-        elif action["do"] == "close-suppressed":
-            if not close_suppressed(api, repo, action):
+        elif action["do"] in {"close-pull-request", "close-suppressed"}:
+            message = (
+                "This version and wheel hash are suppressed in `.github/sqlglot-delivery.json` after a rollback."
+                if action["do"] == "close-suppressed"
+                else f"Superseded by #{result['pullRequest']}, which proposes benchbox-sqlglot {version}. "
+                "The replacement still passes every merge gate before it lands."
+            )
+            if not close_superseded(api, config, repo, login, action, message):
                 action["skipped"] = True
 
 
-def close_superseded(api: Api, repo: str, action: Mapping[str, Any], version: str, replacement: int | None) -> bool:
+def close_superseded(api: Api, config: Config, repo: str, login: str, action: Mapping[str, Any], message: str) -> bool:
     number = action["number"]
-    fresh = api.request("GET", f"repos/{repo}/pulls/{number}")
-    if (
-        fresh.get("state") != "open"
-        or fresh["head"]["sha"] != action["head"]
-        or fresh.get("auto_merge")
-        or HOLD_LABEL in labels_of(fresh)
-    ):
+    fresh, problem = live_check(api, config, repo, login, number)
+    if problem or fresh["head"]["sha"] != action["head"] or not can_close(api, repo, fresh):
         return False
-    where = f"#{replacement}, which proposes" if replacement else "a newer pull request that proposes"
-    api.request(
-        "POST",
-        f"repos/{repo}/issues/{number}/comments",
-        body={
-            "body": f"Superseded by {where} benchbox-sqlglot {version}. "
-            "The replacement still passes every merge gate before it lands."
-        },
-    )
+    api.request("POST", f"repos/{repo}/issues/{number}/comments", body={"body": message})
     api.request("PATCH", f"repos/{repo}/pulls/{number}", body={"state": "closed"})
     return True
 
 
-def close_suppressed(api: Api, repo: str, action: Mapping[str, Any]) -> bool:
-    number = action["number"]
-    fresh = api.request("GET", f"repos/{repo}/pulls/{number}")
-    if fresh.get("state") != "open" or fresh["head"]["sha"] != action["head"] or HOLD_LABEL in labels_of(fresh):
-        return False
-    api.request(
-        "POST",
-        f"repos/{repo}/issues/{number}/comments",
-        body={
-            "body": "This version and wheel hash are suppressed in `.github/sqlglot-delivery.json` after a rollback."
-        },
-    )
-    api.request("PATCH", f"repos/{repo}/pulls/{number}", body={"state": "closed"})
-    return True
+def reconcile(
+    api: Api,
+    config: Config,
+    clone: Path,
+    *,
+    repo: str,
+    login: str,
+    token: str = "",
+    dry_run: bool = False,
+    environ: Mapping[str, str] | None = None,
+) -> list[dict[str, Any]]:
+    if not enabled(environ):
+        return []
+    require(bool(login) and same_repository(repo, config.consumer), "invalid adoption owner or repository")
+    owned, _ = open_adoptions(api, config, repo, login)
+    actions: list[dict[str, Any]] = []
+    for item in owned:
+        pin = live_pin(clone, "origin", config.base, authorization(token))
+        if not covers_delivery(pin, item.version, item.marker["sha256"]) or not can_close(api, repo, item.pull):
+            continue
+        commit = git(clone, "log", "-1", "--format=%H", f"origin/{config.base}", "--", PIN)
+        message = f"Superseded by {commit}, which pins benchbox-sqlglot {pin['version']} on {config.base}."
+        action = {
+            "do": "close-pull-request",
+            "number": item.number,
+            "head": item.pull["head"]["sha"],
+            "reason": message,
+        }
+        if dry_run or close_superseded(api, config, repo, login, action, message):
+            actions.append(action)
+    return actions
 
 
 def arm_refusal(api: Api, config: Config, repo: str, item: OpenAdoption) -> str | None:
@@ -1327,6 +1374,8 @@ def live_check(api: Api, config: Config, repo: str, login: str, number: int) -> 
     live = api.request("GET", f"repos/{repo}/pulls/{number}")
     if live.get("state") != "open":
         return live, "the pull request is no longer open"
+    if live["base"]["ref"] != config.base:
+        return live, "the pull request targets a different base"
     return live, pull_problem(api, config, repo, login, live)
 
 
@@ -1361,6 +1410,9 @@ def arm(
         refusal = arm_refusal(api, config, repo, item)
         if refusal is not None:
             results.append({**entry, "outcome": "not-armed", "reason": refusal})
+            continue
+        if covers_delivery(live_pin(clone, remote, config.base, auth), item.version, item.marker["sha256"]):
+            results.append({**entry, "outcome": "not-armed", "reason": "the base already covers this delivery"})
             continue
         if dry_run:
             results.append({**entry, "outcome": "would-arm"})
@@ -1411,6 +1463,8 @@ def arm_in_worktree(
         live, problem = recheck()
         if problem is not None or live["head"]["sha"] != head:
             return {"outcome": "not-armed", "reason": problem or "the branch moved after it was read"}
+        if covers_delivery(live_pin(clone, remote, config.base, auth), item.version, item.marker["sha256"]):
+            return {"outcome": "not-armed", "reason": "the base already covers this delivery"}
         armed = runner(
             [
                 sys.executable,
@@ -1452,7 +1506,7 @@ def main(argv: Sequence[str] | None = None, api: Api | None = None, runner: Runn
     verify_parser = commands.add_parser("verify")
     verify_parser.add_argument("--prepared", type=Path, required=True)
     verify_parser.add_argument("--plan-digest", required=True)
-    for name in ("publish", "arm"):
+    for name in ("publish", "arm", "reconcile"):
         sub = commands.add_parser(name)
         sub.add_argument("--clone", type=Path, default=ROOT)
         sub.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", ""))
@@ -1488,6 +1542,16 @@ def main(argv: Sequence[str] | None = None, api: Api | None = None, runner: Runn
                 retry=args.retry,
                 expected_plan=args.plan_digest,
                 binding=args.binding,
+                dry_run=args.dry_run,
+            )
+        elif args.action == "reconcile":
+            outcome = reconcile(
+                client,
+                config,
+                args.clone,
+                repo=args.repo,
+                login=args.automation_login,
+                token=token,
                 dry_run=args.dry_run,
             )
         else:
