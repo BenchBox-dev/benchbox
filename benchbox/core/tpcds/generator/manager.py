@@ -4,7 +4,7 @@ import os
 import threading
 from collections.abc import Iterator
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, mkdtemp
 from typing import Any
 
 from benchbox.core.native_organization import generate_native_organized_parquet, pop_data_organization_config
@@ -196,7 +196,28 @@ class TPCDSDataGenerator(
         self._log_regeneration_reason(validation_result)
 
         with track_generation(target_dir):
-            return self._regenerate(target_dir)
+            prior = self.validator._read_manifest(target_dir)
+            paths = self._regenerate(target_dir)
+            self._retire_legacy_lake_directories(target_dir, prior, paths)
+            return paths
+
+    def _retire_legacy_lake_directories(
+        self, root: Path, prior: dict[str, Any] | None, paths: dict[str, list[Path]]
+    ) -> None:
+        if not prior or prior.get("benchmark") != "tpcds":
+            return
+        archive = None
+        for table in paths.keys() & set(self._known_table_names()):
+            directory = root / table
+            if directory.is_symlink() or not directory.is_dir() or directory in paths[table]:
+                continue
+            if not any(entry.get("path") == table for entry in get_table_files(prior, table)):
+                continue
+            if not (directory / "_delta_log").is_dir() and not any((directory / "metadata").glob("*.metadata.json")):
+                continue
+            if archive is None:
+                archive = Path(mkdtemp(prefix=".previous-lake-", dir=root))
+            directory.rename(archive / table)
 
     def _delimited_compression_matches(
         self,
@@ -419,7 +440,7 @@ class TPCDSDataGenerator(
         )
         for table, table_file in generation.files.items():
             self._add_native_manifest_entry(
-                manifest, table, table_file, paths[table][0], formats[0], verify_content=True
+                manifest, table, table_file, paths[table][0], formats[0], verify_content=bool(layout_metadata)
             )
         require_manifest_files(manifest.file_counts()[1], label="TPC-DS", output_dir=target_dir)
         manifest.write()

@@ -544,6 +544,26 @@ def test_generate_local_rebuilds_restored_legacy_layout(subset_gen, tmp_path, mo
     assert subset_gen.validator.validate_data_directory(restored).valid
 
 
+def test_legacy_lake_cutover_preserves_old_data_outside_table_paths(subset_gen, tmp_path, monkeypatch):
+    from benchbox.core.runner.runner import _check_table_directory_collisions
+
+    log = tmp_path / "item" / "_delta_log"
+    log.mkdir(parents=True)
+    (log / "version.json").write_text("{}")
+    prior = {"benchmark": "tpcds", "tables": {"item": [{"path": "item", "row_count": 0}]}}
+    (tmp_path / MANIFEST_FILENAME).write_text(json.dumps(prior))
+    subset_gen.force_regenerate = True
+    subset_gen._data_organization_config = _item_layout(3)
+    monkeypatch.setattr(subset_gen, "_run_dsdgen_native", lambda root: _write_subset(subset_gen, root))
+    paths = subset_gen._generate_local()
+    manifest = load_manifest(tmp_path / MANIFEST_FILENAME)
+    assert paths["item"][0].suffix == ".parquet"
+    assert not _check_table_directory_collisions(tmp_path, manifest["tables"])
+    (preserved,) = tmp_path.glob(".previous-lake-*/item/_delta_log/version.json")
+    assert preserved.read_text(encoding="utf-8") == "{}"
+    assert get_table_files(manifest, "customer", "tbl")[0]["sha256"]
+
+
 def test_generate_local_organizes_only_validated_delimited_subset(subset_gen, tmp_path, monkeypatch):
     import pyarrow.parquet as pq
 

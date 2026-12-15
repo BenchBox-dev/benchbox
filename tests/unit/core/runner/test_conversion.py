@@ -318,7 +318,7 @@ def test_mixed_legacy_tpcds_conversion_preserves_organized_cache_integrity(tmp_p
     import pyarrow as pa
     import pyarrow.parquet as pq
 
-    from benchbox.core.runner.runner import _validate_manifest_if_present
+    from benchbox.core.runner.runner import _run_format_conversion, _validate_manifest_if_present
     from benchbox.core.schemas import BenchmarkConfig
     from benchbox.utils.data_validation import BenchmarkDataValidator, TableExpectation
     from benchbox.utils.datagen_version import PARQUET_WRITER, current_datagen_stamp
@@ -363,30 +363,46 @@ def test_mixed_legacy_tpcds_conversion_preserves_organized_cache_integrity(tmp_p
                         }
                     },
                     "customer": {
-                        "formats": {"tbl": [{"path": source.name, "size_bytes": source.stat().st_size, "row_count": 1}]}
+                        "formats": {
+                            "tbl": [
+                                {
+                                    "path": source.name,
+                                    "size_bytes": source.stat().st_size,
+                                    "row_count": 1,
+                                    "sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+                                }
+                            ]
+                        }
                     },
                 },
             }
         ),
         encoding="utf-8",
     )
-    benchmark = SimpleNamespace(output_dir=tmp_path, tables=None)
+    schemas = {"customer": {"columns": [{"name": "id", "type": "BIGINT"}]}}
+    benchmark = SimpleNamespace(
+        output_dir=tmp_path, tables={"customer": source, "store_sales": organized}, get_schema=lambda: schemas
+    )
     config = BenchmarkConfig(
-        name="tpcds", display_name="TPC-DS", scale_factor=1.0, options={"datagen_backend": "legacy"}
+        name="tpcds",
+        display_name="TPC-DS",
+        scale_factor=1.0,
+        options={"datagen_backend": "legacy", "table_format": "parquet"},
     )
     validator = BenchmarkDataValidator("tpcds")
     validator.table_expectations = {
         table: TableExpectation(table, 1, [f"{table}.dat"]) for table in ("store_sales", "customer")
     }
 
-    results = FormatConversionOrchestrator().convert_benchmark_tables(
-        manifest_path,
-        tmp_path,
-        "parquet",
-        {"customer": {"columns": [{"name": "id", "type": "BIGINT"}]}},
-    )
+    source.write_text("2|\n", encoding="utf-8")
+    assert not validator.validate_data_directory(tmp_path).valid
+    with pytest.raises(RuntimeError, match="content digest"):
+        FormatConversionOrchestrator().convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas)
+    source.write_text("1|\n", encoding="utf-8")
+    results = _run_format_conversion(benchmark, config)
 
     assert results.keys() == {"customer"}
+    assert benchmark.tables == {"store_sales": organized, "customer": tmp_path / "customer.parquet"}
     assert pq.read_table(tmp_path / "customer.parquet").to_pydict() == {"id": [1]}
     assert validator.validate_data_directory(tmp_path).valid
     valid, _, presence = _validate_manifest_if_present(benchmark, config)
@@ -419,7 +435,9 @@ def test_mixed_legacy_tpcds_conversion_preserves_organized_cache_integrity(tmp_p
     for filename in ("customer_1_2.dat", "customer_1_2.dat.gz", "customer_2_2.dat"):
         path = tmp_path / filename
         path.write_bytes(b"1|\n")
-        shards.append({"path": filename, "size_bytes": 3, "row_count": 1})
+        shards.append(
+            {"path": filename, "size_bytes": 3, "row_count": 1, "sha256": hashlib.sha256(b"1|\n").hexdigest()}
+        )
     manifest["tables"]["customer"] = {"formats": {"tbl": shards}}
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
     valid, _, presence = _validate_manifest_if_present(benchmark, config)

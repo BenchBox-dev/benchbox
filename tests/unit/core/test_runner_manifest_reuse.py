@@ -511,10 +511,11 @@ def _write_directory_manifest(tmp_path: Path, *, table_name: str = "lineitem") -
 
 
 @pytest.mark.parametrize("name", ["write_primitives", "transaction_primitives"])
-def test_primitive_manifest_can_reference_only_its_matching_tpch_source(tmp_path: Path, name: str):
+@pytest.mark.parametrize("mixed_case", [False, True])
+def test_primitive_manifest_can_reference_only_its_matching_tpch_source(tmp_path: Path, name: str, mixed_case: bool):
     from benchbox.core.runner.runner import _validate_manifest_entry
 
-    root = tmp_path / f"{name}_sf001__native"
+    root = tmp_path / f"{name.title() if mixed_case else name}_sf001__native"
     root.mkdir()
     for source in ("tpch_sf001__native", "tpch_sf1__native"):
         (tmp_path / source).mkdir()
@@ -523,6 +524,10 @@ def test_primitive_manifest_can_reference_only_its_matching_tpch_source(tmp_path
     assert _validate_manifest_entry(entry, root, "orders", name)
     with pytest.raises(ValueError, match="Invalid manifest artifact"):
         _validate_manifest_entry({**entry, "path": "../tpch_sf1__native/orders.tbl"}, root, "orders", name)
+    link = tmp_path / "tpch_sf001__native" / "redirect.tbl"
+    link.symlink_to(tmp_path / "tpch_sf1__native" / "orders.tbl")
+    with pytest.raises(ValueError, match="Invalid manifest artifact"):
+        _validate_manifest_entry({**entry, "path": "../tpch_sf001__native/redirect.tbl"}, root, "orders", name)
 
 
 def test_selected_redshift_alternate_requires_its_own_digest(tmp_path: Path):
@@ -548,6 +553,39 @@ def test_selected_redshift_alternate_requires_its_own_digest(tmp_path: Path):
     assert _validate_organized_load_sources(tmp_path, manifest, {}, "duckdb", None)
     source.unlink()
     assert not _validate_organized_load_sources(tmp_path, manifest, {}, "redshift", None)
+
+
+def test_cloud_staged_redshift_checks_the_selected_delimited_source(tmp_path: Path):
+    from types import SimpleNamespace
+
+    from benchbox.core.runner.runner import _validate_manifest_if_present
+    from benchbox.utils.data_validation import organized_artifact_sha256
+
+    manifest = _write_directory_manifest(tmp_path)
+    manifest.update(
+        version=2,
+        benchmark="tpch",
+        format_preference=["delta", "tbl"],
+        data_organization={"format": "delta", "tables": {"lineitem": {}}},
+        compression={"enabled": False, "type": None, "level": None},
+        **current_datagen_stamp("tpch", backend="legacy"),
+    )
+    formats = manifest["tables"]["lineitem"]["formats"]
+    formats["delta"][0]["sha256"] = organized_artifact_sha256(tmp_path / "lineitem")
+    source = tmp_path / "lineitem.tbl"
+    source.write_bytes(b"1|\n")
+    formats["tbl"] = [
+        {"path": source.name, "size_bytes": 3, "row_count": 1, "sha256": organized_artifact_sha256(source)}
+    ]
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest))
+    config = BenchmarkConfig(
+        name="tpch", display_name="TPC-H", scale_factor=0.01, options={"datagen_backend": "legacy"}
+    )
+    config.compress_data = False
+    benchmark = SimpleNamespace(output_dir=CloudStagingPath(tmp_path, "s3://bucket/tpch"))
+    assert _validate_manifest_if_present(benchmark, config, platform_name="redshift")[0]
+    source.write_bytes(b"2|\n")
+    assert not _validate_manifest_if_present(benchmark, config, platform_name="redshift")[0]
 
 
 def test_directory_entry_validates_successfully(

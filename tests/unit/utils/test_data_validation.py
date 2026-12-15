@@ -373,7 +373,8 @@ class TestRowCountValidation:
             ([{"row_count": 106}, {}], None, [106, None], 100, 106),
             ([{}, {"row_count": 106}], None, [None, 106], 100, 106),
             ([{"row_count": 105}, {}], None, [105, 1], 100, 106),
-            ([{"row_count": 100}, {}], None, [100, None], 100, None),
+            ([{"row_count": 100}, {}], None, [100, None], 100, "incomplete"),
+            ([{}, {"row_count": 100}], None, [None, 100], 100, "incomplete"),
             ([{"row_count": 90}, {}], None, [90, None], 100, 90),
             ([{"row_count": 90}, {}], None, [90, 0], 100, 90),
         ],
@@ -412,7 +413,11 @@ class TestRowCountValidation:
         result = validator.validate_data_directory(tmp_path)
 
         assert result.valid is (mismatch is None)
-        assert result.row_count_mismatches == ({} if mismatch is None else {"store_sales": (expected, mismatch)})
+        if mismatch == "incomplete":
+            assert any("Missing row-count evidence for store_sales" in issue for issue in result.issues)
+            assert not result.row_count_mismatches
+        else:
+            assert result.row_count_mismatches == ({} if mismatch is None else {"store_sales": (expected, mismatch)})
 
     def test_matching_row_count_passes(self, tmp_path):
         lines = "\n".join([f"row{i}" for i in range(25)]) + "\n"

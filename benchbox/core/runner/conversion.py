@@ -158,7 +158,9 @@ class FormatConversionOrchestrator:
                 logger.warning(f"No schema found for table: {table_name}, skipping")
                 continue
 
-            if _is_sketch_parquet_conversion(manifest, table_name, target_key):
+            if layout and target_key == "parquet" and not all(entry.sha256 for entry in source_entries):
+                raise RuntimeError(f"Missing source content digest for {table_name}")
+            if layout or _is_sketch_parquet_conversion(manifest, table_name, target_key):
                 _verify_source_digests(source_files, source_entries)
 
             table_options = self._resolve_conversion_options(manifest, base_options, source_entries)

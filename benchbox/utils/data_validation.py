@@ -75,13 +75,9 @@ def validate_tpc_artifacts(data_dir: Path, manifest: dict) -> str | None:
     if not layout["tables"].keys() <= manifest["tables"].keys():
         return "Missing organized table in manifest"
 
-    for table, table_data in manifest["tables"].items():
-        if table not in layout["tables"] and not (
-            layout["format"] == "parquet" and table_data.get("formats", {}).get("parquet")
-        ):
-            continue
-        entries = get_table_files(manifest, table, layout["format"])
-        if not entries or entries != get_table_files(manifest, table):
+    for table in manifest["tables"]:
+        entries = get_table_files(manifest, table)
+        if not entries or (table in layout["tables"] and entries != get_table_files(manifest, table, layout["format"])):
             return f"Organized artifacts are not selected for {table}"
         for entry in entries:
             rel = entry["path"]
@@ -661,10 +657,13 @@ class BenchmarkDataValidator:
                             )
                         ):
                             actual_rows += self._count_file_rows(path)
+                        else:
+                            issues.append(f"Missing row-count evidence for {table_name}: {path}")
+                            table_ok = False
                 except (OSError, EOFError, UnicodeError, ValueError) as exc:
                     table_ok = False
                     issues.append(f"Unable to count rows for {table_name}: {exc}")
-            if table_ok and expectation and self._row_count_mismatches(expectation, actual_rows):
+            if expectation and self._row_count_mismatches(expectation, actual_rows):
                 row_count_mismatches[table_name] = (expectation.expected_rows, actual_rows)
                 table_ok = False
                 issues.append(

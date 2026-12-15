@@ -847,7 +847,9 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
         return table_paths
 
     def _sketch_digest(self, table: str, path: Path) -> str | None:
-        return organized_artifact_sha256(path) if table in self.sketch_source_tables else None
+        if table in self.sketch_source_tables or self._data_organization_config is not None:
+            return organized_artifact_sha256(path)
+        return None
 
     def _sketch_sources_current(
         self, root: Path, manifest: dict[str, Any] | None, prior: dict[str, Any] | None
@@ -859,7 +861,10 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             selected = get_table_files(manifest, table, skip_directory_only_formats=True)
             if not entries or [e["path"] for e in entries] != [e["path"] for e in selected]:
                 return False
-            for entry in entries:
+            retained = get_table_files(prior, table, "tbl")
+            if [e["path"] for e in retained] != [e["path"] for e in get_table_files(manifest, table, "tbl")]:
+                return False
+            for entry in entries if retained == entries else entries + retained:
                 path = root / entry["path"]
                 try:
                     if (
@@ -1242,20 +1247,20 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
         for table, table_file in generation.files.items():
             path = paths[table]
             assert isinstance(path, Path)
-            if path != table_file.path and formats[0] == "parquet":
-                self._add_organized_parquet_entry(manifest, table, path)
-            else:
-                if path != table_file.path:
+            if path != table_file.path:
+                if formats[0] == "parquet":
+                    self._add_organized_parquet_entry(manifest, table, path)
+                    if self.native_organized_parquet_source or table not in self.sketch_source_tables:
+                        continue
+                else:
                     self._add_native_manifest_entry(manifest, table, table_file, path, formats[0], verify_content=True)
-                manifest.add_entry(
-                    table,
-                    table_file.path,
-                    row_count=table_file.rows,
-                    size_bytes=table_file.size_bytes,
-                    sha256=organized_artifact_sha256(table_file.path)
-                    if path != table_file.path
-                    else self._sketch_digest(table, table_file.path),
-                )
+            manifest.add_entry(
+                table,
+                table_file.path,
+                row_count=table_file.rows,
+                size_bytes=table_file.size_bytes,
+                sha256=self._sketch_digest(table, table_file.path),
+            )
         require_manifest_files(manifest.file_counts()[1], label="TPC-H", output_dir=target_dir)
         manifest.write()
         self.log_operation_complete("TPC-H data generation (benchbox-datagen)")
@@ -1298,7 +1303,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
                 "row_counts_source": _MEASURED_ROW_COUNTS_SOURCE,
                 **self._legacy_layout_metadata("tpch", table_paths, output_format=output_format),
             },
-            formats=[output_format] if lake_rows else None,
+            formats=[output_format] if lake_rows or (config and config.has_sorting) else None,
             stamp=stamp,
         )
 
@@ -1360,6 +1365,11 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
 
             if detect_data_format(first_file_path) == "parquet":
                 self._add_organized_parquet_entry(manifest, table, first_file_path)
+                if source_paths and table in self.sketch_source_tables:
+                    source = source_paths[table]
+                    self._add_manifest_chunks(
+                        manifest, table, source if isinstance(source, list) else [source], expected_rows_total
+                    )
             else:
                 manifest.add_entry(
                     table,

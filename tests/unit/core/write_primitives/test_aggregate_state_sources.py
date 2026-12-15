@@ -537,6 +537,14 @@ def test_sketch_resolves_generated_organized_source(
     if output_format == "parquet":
         assert resolved == paths["lineitem"]
         assert selected["sha256"] == _fixture_sha256(resolved)
+        if backend == "native":
+            source_manifest = read_source_manifest(source)
+            (staging,) = get_table_files(source_manifest, "lineitem", "tbl")
+            assert staging["sha256"] == _fixture_sha256(tbl)
+            tpch.sketch_source_tables = frozenset({"lineitem"})
+            assert tpch._sketch_sources_current(source, source_manifest, source_manifest)
+            tbl.write_bytes(b"2" + tbl.read_bytes()[1:])
+            assert not tpch._sketch_sources_current(source, source_manifest, source_manifest)
     else:
         assert (run / "_aggregate_state_sources") in resolved.parents
         tbl.unlink()

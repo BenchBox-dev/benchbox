@@ -24,13 +24,24 @@ PathLike = Union[str, Path, "CloudPath"]
 MANIFEST_FILENAME = "_datagen_manifest.json"
 
 
+def primitive_source_sibling(folder: str, benchmark: str, scale: str | None = None) -> str | None:
+    name = folder.lower()
+    prefix = f"{benchmark}_"
+    if not name.startswith(prefix):
+        return None
+    suffix = name[len(prefix) :]
+    if not suffix or (scale is not None and suffix.partition("__")[0] != scale):
+        return None
+    return f"tpch_{suffix}"
+
+
 def manifest_artifact_path(root: Path, relative: str, benchmark: str | None = None) -> Path:
     path = root / relative
     resolved_root = root.resolve()
     resolved = path.resolve()
-    if benchmark in ("write_primitives", "transaction_primitives") and root.name.startswith(f"{benchmark}_"):
-        sibling = "tpch" + root.name[len(benchmark) :]
-        if Path(relative).parts[:2] == ("..", sibling):
+    if benchmark in ("write_primitives", "transaction_primitives"):
+        sibling = primitive_source_sibling(root.name, benchmark)
+        if sibling and Path(relative).parts[:2] == ("..", sibling):
             resolved_root = resolved_root.parent / sibling
     if Path(relative).is_absolute() or resolved == resolved_root or not resolved.is_relative_to(resolved_root):
         raise ValueError(f"Invalid manifest artifact path: {relative}")

@@ -384,6 +384,8 @@ class NativeDatagenMixin(DatagenBackendBinding):
         *,
         verify_content: bool = False,
     ) -> None:
+        from benchbox.utils.data_validation import organized_artifact_sha256
+
         if output == file.path:
             manifest.add_entry(
                 table,
@@ -391,6 +393,7 @@ class NativeDatagenMixin(DatagenBackendBinding):
                 row_count=file.rows,
                 size_bytes=file.size_bytes,
                 metadata=dict(source_metadata) if source_metadata else None,
+                sha256=organized_artifact_sha256(output) if verify_content else None,
             )
         else:
             metadata = None
@@ -398,7 +401,6 @@ class NativeDatagenMixin(DatagenBackendBinding):
                 import pyarrow.parquet as pq
 
                 metadata = self._organized_parquet_entry_metadata(pq.read_metadata(output))
-            from benchbox.utils.data_validation import organized_artifact_sha256
 
             manifest.add_entry(
                 table,

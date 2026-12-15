@@ -1135,6 +1135,15 @@ def _run_format_conversion(
             schemas=schemas,
             options=options,
         )
+        if table_format.lower() == "parquet":
+            converted = _load_manifest_data(output_dir, None)
+            if converted and converted.get("data_organization"):
+                tables = converted["tables"]
+                if not all(table.get("formats", {}).get("parquet") for table in tables.values()):
+                    raise RuntimeError("Incomplete organized Parquet conversion")
+                summary = _populate_tables_from_manifest(benchmark, converted, table_format="parquet")
+                if not summary or summary["table_count"] != len(tables):
+                    raise RuntimeError("Unable to select the converted Parquet tables")
         logger.info(f"✓ Format conversion complete: {len(results)} tables converted")
         return results
     except Exception as e:
@@ -2343,7 +2352,9 @@ def _normalize_table_mapping(value: Any) -> Any:
     return str(value)
 
 
-def _populate_tables_from_manifest(benchmark: Any, manifest: dict | None = None) -> dict[str, Any] | None:
+def _populate_tables_from_manifest(
+    benchmark: Any, manifest: dict | None = None, *, table_format: str | None = None
+) -> dict[str, Any] | None:
     try:
         from benchbox.utils.datagen_manifest import get_table_files
 
@@ -2356,7 +2367,7 @@ def _populate_tables_from_manifest(benchmark: Any, manifest: dict | None = None)
         tbl_map: dict[str, Any] = {}
         total_files = 0
         for table in (manifest_data.get("tables") or {}).keys():
-            entries = get_table_files(manifest_data, table)
+            entries = get_table_files(manifest_data, table, table_format)
             if not entries:
                 continue
             total_files += len(entries)
@@ -2659,7 +2670,8 @@ def _validate_manifest_if_present(
         from benchbox.utils.data_validation import validate_tpc_artifacts
         from benchbox.utils.datagen_manifest import get_table_files
 
-        if issue := validate_tpc_artifacts(output_dir, manifest):
+        local_root = Path(output_dir) if isinstance(output_dir, CloudStagingPath) else output_dir
+        if issue := validate_tpc_artifacts(local_root, manifest):
             logger.warning("%s; regenerating benchmark data", issue)
             return False, None, "present"
 
@@ -2671,11 +2683,11 @@ def _validate_manifest_if_present(
 
         if _check_table_directory_collisions(output_dir, tables) or (
             platform_name
-            and isinstance(output_dir, Path)
+            and isinstance(local_root, Path)
             and manifest_benchmark in ("tpch", "tpcds")
             and manifest.get("data_organization")
             and not _validate_organized_load_sources(
-                output_dir, manifest, config_options, platform_name, platform_config
+                local_root, manifest, config_options, platform_name, platform_config
             )
         ):
             return False, None, "present"

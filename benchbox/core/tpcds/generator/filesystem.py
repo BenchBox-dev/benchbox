@@ -6,7 +6,12 @@ import shutil
 from pathlib import Path
 
 from benchbox.utils.data_validation import organized_artifact_sha256
-from benchbox.utils.datagen_manifest import compute_entry_size, require_manifest_files, stamp_organized_parquet_layout
+from benchbox.utils.datagen_manifest import (
+    compute_entry_size,
+    manifest_artifact_path,
+    require_manifest_files,
+    stamp_organized_parquet_layout,
+)
 from benchbox.utils.file_format import COMPRESSION_EXTENSIONS, detect_compression, strip_compression_suffix
 from benchbox.utils.printing import emit
 from benchbox.utils.scale_factor import format_scale_factor
@@ -357,18 +362,20 @@ class FileArtifactMixin:
         if empty_shards:
             manifest["tpcds_empty_shards"] = empty_shards
         if "data_organization" in manifest:
-            self._group_manifest_formats(manifest)
+            self._group_manifest_formats(manifest, output_dir)
         out = output_dir / "_datagen_manifest.json"
 
         with open(out, "w", encoding="utf-8") as f:
             json.dump(manifest, f, indent=2)
 
     @staticmethod
-    def _group_manifest_formats(manifest: dict) -> None:
+    def _group_manifest_formats(manifest: dict, output_dir: Path) -> None:
         formats: set[str] = set()
         for table, entries in manifest["tables"].items():
             table_formats: dict[str, list[dict]] = {}
             for entry in entries:
+                if not entry.get("sha256"):
+                    entry["sha256"] = organized_artifact_sha256(manifest_artifact_path(output_dir, entry["path"]))
                 table_formats.setdefault(entry.pop("format", "tbl"), []).append(entry)
             formats.update(table_formats)
             manifest["tables"][table] = {"formats": table_formats}
