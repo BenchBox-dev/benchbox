@@ -70,6 +70,15 @@
       "session": "dffc10ebf7f64d98a713cd0bd9ab2b64",
       "source": "Owner chose helpers=yes",
       "text": "Remove the six new generation redesign helper worktrees only after confirming clean and integrated. Retain branches and all primary delivery worktrees."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4e456652c853d42a4aaa8b1b",
+      "id": 8,
+      "kind": "decision",
+      "recorded_at": "2026-12-15T12:58:39Z",
+      "session": "dffc10ebf7f64d98a713cd0bd9ab2b64",
+      "source": "Owner chose split in blocking question after strike 3.",
+      "text": "After #5044 terminal refusal, split into independently reviewable successors, starting with generation and refresh compatibility; retain #5044 as evidence."
     }
   ],
   "description": "BenchBox calls benchbox-datagen write_tables without parts, so every table is one file (TPC-H SF10 lineitem 7.7 GB) and the recorded parallel setting is unused. The legacy generators wrote 10 parallel parts. Owner decision 2026-12-12: pass the parallel setting as parts for delimited output.",
@@ -254,6 +263,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "b6aee8f5db2a449986027a87910058db",
+      "session_id": "dffc10ebf7f64d98a713cd0bd9ab2b64"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4e456652c853d42a4aaa8b1b",
+      "at": "2026-12-15T12:58:40Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "ce72edff0960433fa8d7b6f31d9d7e30",
       "session_id": "dffc10ebf7f64d98a713cd0bd9ab2b64"
     }
   ]
