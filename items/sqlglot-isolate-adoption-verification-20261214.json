@@ -4,6 +4,7 @@
     "Reject modified report, PR body, bundle, base/head, provenance and actual wheel digest. Missing binding cannot publish. Dry run has no writes.",
     "Run delivery and workflow tests plus actionlint; review job permissions and exact artifact handoff."
   ],
+  "context": "Verified local commit 00addaa3d7593ac9ec2900466146e449c244cbf7 in fix/sqlglot-publication-boundary. Both lock-taking pytest files passed: 209 tests. Ruff check/format passed. actionlint 1.7.12 rejects the existing concurrency.queue key on both base and branch; keep queue max. make pr-preflight refused admission before 72 mapped files (exit 76; free disk 43.91 GiB below 50, memory pressure 2). No passing receipt, no push or PR. Owner selected normal host safeguards. Resume with make pr-preflight, make pr-open, make pr-arm after recovery.",
   "decisions": [
     {
       "actor": "mcp:omp-release:joe@joe-mac-mini.local:abe4fc9aace123c62e7190a5",
@@ -58,6 +59,14 @@
       "generation": "31a7aaef545b4b93b25b8474f60c5ba3",
       "op": "take",
       "op_id": "773657263c9741f489d0a5b71fa30e4b",
+      "session_id": "66f46e699aa649388322458f44fc1e1f"
+    },
+    {
+      "actor": "mcp:omp-release:joe@joe-mac-mini.local:abe4fc9aace123c62e7190a5",
+      "at": "2026-12-15T00:51:51Z",
+      "client": "omp-release",
+      "op": "update",
+      "op_id": "5d0dbf320b8a42bc9bb6af91d7907efc",
       "session_id": "66f46e699aa649388322458f44fc1e1f"
     }
   ]
