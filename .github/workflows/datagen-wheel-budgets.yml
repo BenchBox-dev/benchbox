@@ -55,7 +55,8 @@ defaults:
 jobs:
   wheel:
     name: Released wheel budgets
-    if: ${{ inputs.benchmarks != 'none' }}
+    needs: legacy
+    if: ${{ !cancelled() && inputs.benchmarks != 'none' }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
@@ -69,6 +70,12 @@ jobs:
               *) echo "unknown benchmark: $b" >&2; exit 2 ;;
             esac
           done
+      - name: Check out the verdict script
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          path: repo
+          sparse-checkout: scripts/ci_wheel_budget_verdict.py
+          persist-credentials: false
       - name: Check out the tagged library harness
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -113,22 +120,19 @@ jobs:
               --workdir "$RUNNER_TEMP/scratch" --scales 1 10 --formats tbl parquet --threads default --runs 3 \
               > "out/$b.json" 2> "out/$b.stderr" || rc=$?
             printf '%s\t%s\n' "$b" "$rc" | tee -a out/status.tsv
-            [ "$rc" -eq 0 ] || status=1
           done
           echo "load_after: $(cat /proc/loadavg)" | tee -a out/host.txt
-          exit "$status"
-      - name: Summarise
-        if: always()
+      - name: Download the legacy baseline from this run
+        id: legacy
+        continue-on-error: true
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: datagen-legacy-baseline-${{ github.run_id }}
+          path: legacy
+      - name: Judge the budgets
         run: |
-          python3 - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
-          import json, pathlib
-          print("| Benchmark | SF | Format | Median wall s | Runs peak RSS MiB | Budget s / MiB | Met |")
-          print("|---|---|---|---|---|---|---|")
-          for path in sorted(pathlib.Path("out").glob("*.json")):
-              for r in json.loads(path.read_text())["results"]:
-                  rss = ", ".join(f"{v:g}" for v in r["runs_peak_rss_mib"])
-                  print(f"| {path.stem} | {r['scale']:g} | {r['format']} | {r['median_wall_s']} | {rss} | {r['budget_wall_s']:g} / {r['budget_peak_rss_mib']:g} | {r['met']} |")
-          EOF
+          python3 repo/scripts/ci_wheel_budget_verdict.py --results-dir out --legacy legacy/legacy.json \
+            --benchmarks $BENCHMARKS | tee -a "$GITHUB_STEP_SUMMARY" out/verdict.md
       - name: Upload raw results
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f

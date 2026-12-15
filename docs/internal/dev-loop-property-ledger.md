@@ -259,6 +259,7 @@ with maintainer and release-manager escalation as described in
 | `test_dev_loop_pr_metrics.py` | pure-process |
 | `test_ci_unit_result.py` | tooling |
 | `test_ci_units.py` | tooling |
+| `test_ci_wheel_budget_verdict.py` | tooling |
 | `test_duckdb_datasketches_smoke.py` | product-safety |
 | `test_duckdb_version_matrix.py` | product-safety |
 | `test_explorer_build_contract.py` | product-safety |
@@ -365,6 +366,7 @@ with maintainer and release-manager escalation as described in
 | `ruleset_drift_check.py` | product-safety | Ruleset drift (KEEP trap) |
 | `check_dependency_bounds.py` | product-safety | Dependency bounds |
 | `ci_failures.py` | tooling | Read-only excerpt of the failing lines of failed CI jobs for a PR head or a run |
+| `ci_wheel_budget_verdict.py` | tooling | Judges released-wheel budget cells: memory misses fail, a hosted-Linux wall-time-only miss passes only when native beats the legacy median from the same run |
 | `corpus_compliance_snapshot.py` | product-safety | Fails when a code change alters the compliance class or ranking exclusion of a committed result bundle |
 | `generate_corpus_rule_data.py` | product-safety | Fails when the corpus-rule projection differs from the benchmark registry and TPC specification |
 | `changelog_fragments.py` | tooling | Changelog fragment validation, rendering, required-entry decision and Unreleased guard |

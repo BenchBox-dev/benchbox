@@ -1,0 +1,75 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from scripts.ci_wheel_budget_verdict import main
+
+pytestmark = [pytest.mark.unit, pytest.mark.fast]
+
+
+def row(wall: float, rss: list[float] | None = None, budget_wall: float = 30.0, scale: float = 10.0) -> dict:
+    return {
+        "scale": scale,
+        "format": "tbl",
+        "median_wall_s": wall,
+        "runs_peak_rss_mib": rss or [100.0, 110.0, 120.0],
+        "budget_wall_s": budget_wall,
+        "budget_peak_rss_mib": 512.0,
+    }
+
+
+def legacy_doc(wall: float | None, status: str = "ok", scale: str = "sf10") -> dict:
+    return {"results": {scale: {"tpch": {"generate": {"status": status, "median_wall_s": wall}}}}}
+
+
+def run(tmp_path: Path, rows: list[dict], legacy: dict | None, capsys: pytest.CaptureFixture[str]) -> tuple[int, str]:
+    (tmp_path / "tpch.json").write_text(json.dumps({"results": rows}))
+    legacy_path = tmp_path / "legacy.json"
+    if legacy is not None:
+        legacy_path.write_text(json.dumps(legacy))
+    code = main(["--results-dir", str(tmp_path), "--legacy", str(legacy_path), "--benchmarks", "tpch"])
+    return code, capsys.readouterr().out
+
+
+def test_all_met_passes(tmp_path, capsys):
+    code, out = run(tmp_path, [row(20.0)], None, capsys)
+    assert code == 0
+    assert "| tpch | 10 | tbl | 30 | 20 | missing | pass |" in out
+
+
+def test_memory_miss_fails_even_when_faster_than_legacy(tmp_path, capsys):
+    code, out = run(tmp_path, [row(20.0, rss=[100.0, 600.0, 100.0])], legacy_doc(100.0), capsys)
+    assert code == 1
+    assert "memory over budget" in out
+
+
+def test_wall_only_miss_with_faster_native_passes_and_reports_comparison(tmp_path, capsys):
+    code, out = run(tmp_path, [row(41.3)], legacy_doc(125.4), capsys)
+    assert code == 0
+    assert "| tpch | 10 | tbl | 30 | 41.3 | 125.4 | pass: wall time over budget, faster than legacy |" in out
+
+
+@pytest.mark.parametrize("legacy_wall", [41.3, 40.0])
+def test_wall_only_miss_not_faster_than_legacy_fails(tmp_path, capsys, legacy_wall):
+    code, out = run(tmp_path, [row(41.3)], legacy_doc(legacy_wall), capsys)
+    assert code == 1
+    assert "not faster than legacy" in out
+
+
+@pytest.mark.parametrize(
+    "legacy",
+    [None, legacy_doc(100.0, status="error"), legacy_doc(None), legacy_doc(100.0, scale="sf1")],
+)
+def test_wall_only_miss_without_usable_legacy_fails(tmp_path, capsys, legacy):
+    code, out = run(tmp_path, [row(41.3)], legacy, capsys)
+    assert code == 1
+    assert "no legacy median" in out
+
+
+def test_missing_native_results_fail(tmp_path, capsys):
+    code = main(["--results-dir", str(tmp_path), "--legacy", str(tmp_path / "legacy.json"), "--benchmarks", "tpch"])
+    assert code == 1
+    assert "no results" in capsys.readouterr().out
