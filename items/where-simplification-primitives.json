@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "Default 16 challenges (4 bounds, 4 contradictions, 3 Boolean, 2 sets, conditional, 2 composed) plus 6 shared references. Default extended cases cover range union/intersection, disjoint sets, absorption, factoring, De Morgan, NULL/UNKNOWN including NOT IN, conditional elimination, transitive inference and nested composition. Use in-domain literals, compatible types, same projections, no LIMIT. Stable family/reference metadata, not dialect variants.",
+    "Run lazy Polars and eager pandas equivalents against SQL for default probes. Match exact values and fixture row identities including NULLs, endpoints, negative controls and nonempty matches. Verify translated challenge survives or is explicitly identified as rewritten/unsupported. No per-platform SQL.",
+    "Require reproducible bounded live local checks of all pairs on DuckDB, SQLite, isolated PostgreSQL, chDB, DataFusion, Polars and pandas before closure. No external spend/shared data, record versions and outcomes. No bypassing heavy admission. Catalog, default selection, historical common-ID comparisons and caller tests green; changelog and merged PR required."
+  ],
+  "context": "BenchBox core only. Entry gate: predecessors merged and done. Wrong results block; missing optimizer rules are observations. Preserve existing workloads except the approved default expansion.",
+  "description": "Extend benchbox/core/read_primitives catalog and DataFrame registry, preserving historical IDs and labeling changed population. Diagnose redundant work without rewarding wrong SQL. Split declarative cases, expression binding and live checks into separate reviewable units.",
+  "links": [
+    "https://theconsensus.dev/p/2026/12/13/databases-dont-simplify-where-filters.html"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ba9affec080f2660e1db8971",
+      "at": "2026-12-15T14:18:46Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "782fb0a45f214191b58c71e51035d726",
+      "session_id": "ff48be6c79654a96a4ff441a3e4f7f01"
+    }
+  ]
+}

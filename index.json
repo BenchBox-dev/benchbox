@@ -70498,6 +70498,13 @@
       "status": "done",
       "title": "WebKit @smoke is deterministically red - diagnose, then fix or demote to nightly (never perma-red in the PR lane)"
     },
+    "where-simplification-primitives": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Add default WHERE simplification probes to SQL and DataFrame Read Primitives"
+    },
     "wikipedia-pageviews-benchmark": {
       "claim": null,
       "needs": [],
