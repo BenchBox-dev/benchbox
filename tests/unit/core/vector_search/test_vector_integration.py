@@ -275,6 +275,22 @@ class TestDuckDBHNSWIndex:
             reconstruct_benchmark_results(payload)
 
     @pytest.mark.parametrize(
+        ("platform", "keeps_q5"),
+        [("DuckDB", True), ("DuckLake", True), ("MotherDuck", False), ("GizmoSQL", False), ("pg_duckdb", False)],
+    )
+    def test_only_duckdb_adapters_receive_the_indexed_probe(self, platform, keeps_q5, tmp_path):
+        from types import SimpleNamespace
+
+        from benchbox import VectorSearch
+        from benchbox.platforms.duckdb import DuckDBAdapter
+
+        benchmark = VectorSearch(output_dir=tmp_path)
+        adapter = SimpleNamespace(platform_name=platform, get_target_dialect=lambda: "duckdb")
+        queries = DuckDBAdapter._filter_queries(adapter, benchmark.get_queries(), benchmark, "vector_search", {})
+        assert ("Q5" in queries) is keeps_q5
+        assert {"Q1", "Q2", "Q3", "Q4", "Q6"} <= set(queries)
+
+    @pytest.mark.parametrize(
         "rows", [[], [(0, 0.5)] * 10, [(i, 1.5) for i in range(10)], [(i, float("nan")) for i in range(10)]]
     )
     def test_invalid_candidates_never_get_a_score(self, rows):
