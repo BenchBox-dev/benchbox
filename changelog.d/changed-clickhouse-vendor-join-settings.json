@@ -4,7 +4,7 @@
     {
       "category": "changed",
       "breaking": false,
-      "text": "ClickHouse runs use the engine's own join settings: BenchBox no longer forces a join algorithm or join order on TPC-H Q21, Data Vault Q5 and Q21, or TPC-Havoc 5_v7 and 5_v8. Results for these queries are not comparable with 0.5.x. Optional per-query overrides remain available through tuning configs."
+      "text": "ClickHouse runs use the engine's own join settings. On ClickHouse Server, BenchBox no longer forces a hash join on TPC-H Q21 or a grace hash join on Data Vault Q5 and Q21; on ClickHouse Local, it no longer forces a grace hash join on TPC-Havoc 5_v7 and 5_v8. Results for these queries are not comparable with 0.5.x. Optional per-query overrides remain available through tuning configs."
     }
   ]
 }

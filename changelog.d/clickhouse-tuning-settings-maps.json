@@ -4,7 +4,7 @@
     {
       "category": "added",
       "breaking": false,
-      "text": "Tuning files can set ClickHouse session settings (platform_optimizations.clickhouse_settings) and per-query settings (platform_optimizations.clickhouse_query_settings, keyed by benchmark and query id) on clickhouse-server, clickhouse-local, clickhouse-cloud and chDB. Only performance settings that cannot change query results are accepted. Both are recorded as executed tuning, change the applied ledger hash, and are skipped by notuning runs. A session join_algorithm is now applied on clickhouse-local. examples/tunings/clickhouse/legacy_join_settings.yaml is a source example showing optional per-query join overrides for Data Vault Q5 and Q21, TPC-H Q21 and TPC-Havoc 5_v8, not an exact 0.5.x replay.",
+      "text": "Tuning files can set ClickHouse session settings (platform_optimizations.clickhouse_settings) and per-query settings (platform_optimizations.clickhouse_query_settings, keyed by benchmark and query id) on clickhouse-server, clickhouse-local, clickhouse-cloud and chDB. Only performance settings that cannot change query results are accepted. Both are recorded as executed tuning, change the applied ledger hash, and are skipped by notuning runs. A session join_algorithm is now applied on clickhouse-local. examples/tunings/clickhouse/legacy_join_settings.yaml is a source example showing optional per-query join overrides for Data Vault Q5 and Q21, TPC-H Q21 and TPC-Havoc 5_v8, not an exact 0.5.x replay: it applies each override to whichever ClickHouse deployment runs the query, whereas 0.5.1 scoped them to Server or Local.",
       "platforms": ["clickhouse"]
     }
   ]
