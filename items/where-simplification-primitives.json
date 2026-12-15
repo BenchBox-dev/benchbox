@@ -6,7 +6,8 @@
   ],
   "acceptance_met": [
     "Default 16 challenges (4 bounds, 4 contradictions, 3 Boolean, 2 sets, conditional, 2 composed) plus 6 shared references. Default extended cases cover range union/intersection, disjoint sets, absorption, factoring, De Morgan, NULL/UNKNOWN including NOT IN, conditional elimination, transitive inference and nested composition. Use in-domain literals, compatible types, same projections, no LIMIT. Stable family/reference metadata, not dialect variants.",
-    "Run lazy Polars and eager pandas equivalents against SQL for default probes. Match exact values and fixture row identities including NULLs, endpoints, negative controls and nonempty matches. Verify translated challenge survives or is explicitly identified as rewritten/unsupported. No per-platform SQL."
+    "Run lazy Polars and eager pandas equivalents against SQL for default probes. Match exact values and fixture row identities including NULLs, endpoints, negative controls and nonempty matches. Verify translated challenge survives or is explicitly identified as rewritten/unsupported. No per-platform SQL.",
+    "Require reproducible bounded live local checks of all pairs on DuckDB, SQLite, isolated PostgreSQL, chDB, DataFusion, Polars and pandas before closure. No external spend/shared data, record versions and outcomes. No bypassing heavy admission. Catalog, default selection, historical common-ID comparisons and caller tests green; changelog and merged PR required."
   ],
   "context": "BenchBox core only. Entry gate: predecessors merged and done. Wrong results block; missing optimizer rules are observations. Preserve existing workloads except the approved default expansion.\n\nReview gate: run core and extended defaults separately from opt-in timing comparisons; baseline scans use untuned lineitem with individual bounds in range. Verify missing NULL and inclusive/exclusive boundary controls, matching row IDs not just equal counts. No default complexity.\n\nLive fixture observation: chDB 4.5.0 selected 425/500 rows for NOT IN (10,20,NULL) vs standard 0. ClickHouse documents NULL in set semantics. Exclude this SQL pair using catalog skip_on; still exercise the raw mismatch in local live validation. Coverage must report unsupported, not credit an optimization.\n\nBranch feat/where-simplification at bd6b1dcca5. Combined local proof: 431 passed with BENCHBOX_REQUIRE_WHERE_LIVE_ENGINES=1 uv run --with pgserver -- python -m pytest -o addopts= -n0 tests/integration/validation/test_where_simplification_live.py tests/unit/core/read_primitives/test_simplification*.py plus catalog, parity and comparison tests under make heavy-run. DuckDB 2.0.1, pgserver 0.1.4 PostgreSQL, SQLite, DataFusion 55.0.0, chDB 4.5.0, pandas 3.0.5 and Polars 2.1.0. Static lint, format, type and comment checks passed. Cloud handoff requested because of host memory pressure and lock; wait for merge before closing.\n\nCloud preflight found stale version expectations and Polars Float64 membership; 338 focused tests passed after fixing them (9ad5c2fd4c). Cloud review on that head: accepted c1-D1 exporter totals, c1-D2 rankings, c1-D3 coverage guard. At a93f903348, exporter recomputes shared timing, analysis ranks shared means, exact legacy gate retained. 359 comparison/CLI/parity tests passed plus ruff, typecheck and comment policy. Cloud retry on clean head.\n\nPR https://github.com/BenchBox-dev/benchbox/pull/5058 opened on a93f903348; cloud preflight passed. Cloud review advisory: baseline failures with successful current rows are excluded from timing comparisons without a separate label; do not classify them as current failures. pr-arm WAIT=15 expired awaiting CI core and review-verdict, ci-paths queued without a runner. Do not bypass either gate.\n\nHosted D1 on a93f903348 accepted: separated unusable baseline status/reason, tested failed/skipped/missing time without false regressions. CI vendored-parser boundary failure fixed via sql_expressions(). Revision started and withdrawn, 7c755c3a6e pushed to PR 5058. 632 focused tests passed with lint, format, type and comment checks. Await revised review on 7c755c3a6e, then resolve the addressed thread, verify exact readiness, arm and monitor merge.",
   "decisions": [
@@ -96,6 +97,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "3a92f182e1db431abc370b0163211c8d",
+      "session_id": "ff48be6c79654a96a4ff441a3e4f7f01"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ba9affec080f2660e1db8971",
+      "at": "2026-12-15T18:41:24Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "91201a9cffc0446190832c1e9acc66b8",
       "session_id": "ff48be6c79654a96a4ff441a3e4f7f01"
     }
   ]
