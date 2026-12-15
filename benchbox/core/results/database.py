@@ -250,6 +250,28 @@ def _workload_metadata(result: Any) -> dict[str, Any]:
     return {"query_revisions": effective_revisions} if effective_revisions else {}
 
 
+def _stored_scores(payload: Mapping[str, Any]) -> tuple[float | None, float | None, float | None]:
+    return (
+        corpus_score.power_at_size(payload),
+        corpus_score.throughput_at_size(payload),
+        corpus_score.combined_score(payload),
+    )
+
+
+def _ranking_lanes(
+    outcome: corpus_rule.Outcome, metric: str, benchmark_id: str, metadata: Mapping[str, Any]
+) -> tuple[str, ...]:
+    workload_tag = stored_query_workload_tag(benchmark_id, metadata)
+    if benchmark_id == "tpcds_obt" and workload_tag is None:
+        return ()
+    lanes = outcome.lanes or ("timings_only",)
+    if metric == "power_at_size" and corpus_rule.LANE_POWER_ONLY in lanes:
+        lanes = (corpus_rule.LANE_POWER_ONLY,)
+    elif metric == "throughput_at_size" and corpus_rule.LANE_THROUGHPUT in lanes:
+        lanes = (corpus_rule.LANE_THROUGHPUT,)
+    return tuple(f"{lane}/{workload_tag}" for lane in lanes) if workload_tag else lanes
+
+
 def _storage_evidence(
     result: BenchmarkResults, facts: corpus_rule.Facts, payload: Mapping[str, Any]
 ) -> tuple[str, str | None]:
@@ -422,11 +444,7 @@ class ResultDatabase:
     ) -> int:
         config_hash = self._compute_config_hash(result)
         payload = data if data is not None else build_result_payload(result)
-        scores = (
-            corpus_score.power_at_size(payload),
-            corpus_score.throughput_at_size(payload),
-            corpus_score.combined_score(payload),
-        )
+        scores = _stored_scores(payload)
 
         platform_version = None
         if result.platform_info:
@@ -786,17 +804,7 @@ class ResultDatabase:
                 variant = _stored_variant(row["platform"], metadata)
                 variant_id = json.dumps([row["platform"], *variant.comparison_key()])
                 version = metadata.get("comparison_version", row["platform_version"])
-                lanes = outcome.lanes or ("timings_only",)
-                if config.metric == "power_at_size" and corpus_rule.LANE_POWER_ONLY in lanes:
-                    lanes = (corpus_rule.LANE_POWER_ONLY,)
-                elif config.metric == "throughput_at_size" and corpus_rule.LANE_THROUGHPUT in lanes:
-                    lanes = (corpus_rule.LANE_THROUGHPUT,)
-                benchmark_id = _stored_benchmark(benchmark, facts)
-                workload_tag = stored_query_workload_tag(benchmark_id, metadata)
-                if benchmark_id == "tpcds_obt" and workload_tag is None:
-                    continue
-                if workload_tag:
-                    lanes = tuple(f"{lane}/{workload_tag}" for lane in lanes)
+                lanes = _ranking_lanes(outcome, config.metric, _stored_benchmark(benchmark, facts), metadata)
                 groups.extend((row["id"], lane, variant_id, version) for lane in lanes)
             conn.executemany("INSERT INTO ranking_groups VALUES (?, ?, ?, ?)", groups)
             admitted = [group[0] for group in groups]
@@ -1156,11 +1164,7 @@ class ResultDatabase:
             )
             return False
         payload = data if data is not None else build_result_payload(result)
-        scores = (
-            corpus_score.power_at_size(payload),
-            corpus_score.throughput_at_size(payload),
-            corpus_score.combined_score(payload),
-        )
+        scores = _stored_scores(payload)
         version = comparison_identity(payload, "").comparison_version.version
         facts_text, workload = _storage_evidence(result, facts, payload)
         with self._connection() as conn:

@@ -228,6 +228,11 @@ def _execution_receipt(
         facts = facts_from_result(data)
         if normalize_validation_status(status) == "passed" and (facts.validation_failed or facts.tpcdi_problems):
             status = "NOT_VALIDATED"
+    if data.get("benchmark", {}).get("id") == "tpcds_obt":
+        run = data.get("run", {})
+        if "iterations" in run:
+            metadata = {**(metadata or {}), "requested_iterations": run["iterations"]}
+        context = {key: config[key] for key in ("seed", "phases", "streams") if key in config}
     for key, kind in (("execution_engine", str), ("query_generator", dict)):
         value = config.get(key)
         if isinstance(value, kind) and value:
@@ -264,11 +269,6 @@ def reconstruct_benchmark_results(
     execution_metadata, execution_context, validation_status, tpcdi_source_facts = _execution_receipt(
         data, execution_section, config_section
     )
-    if benchmark_section.get("id") == "tpcds_obt":
-        execution_metadata = execution_metadata or {}
-        if "iterations" in run_section:
-            execution_metadata["requested_iterations"] = run_section["iterations"]
-        execution_context = {key: config_section[key] for key in ("seed", "phases", "streams") if key in config_section}
     recorded_phases = _recorded_phase_status(data.get("phases", {}))
     if recorded_phases:
         execution_metadata = {**(execution_metadata or {}), "phase_status": recorded_phases}
