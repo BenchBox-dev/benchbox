@@ -160,6 +160,30 @@ def test_compare_results_separates_pre_and_post_q43_while_keeping_other_queries_
         assert "Separated Queries" in rendered or "SEPARATED QUERIES" in rendered
 
 
+@pytest.mark.parametrize("reverse", [False, True])
+def test_catalog_expansion_does_not_change_shared_query_totals(tmp_path: Path, reverse: bool):
+    paths = [tmp_path / "old.json", tmp_path / "new.json"]
+    queries = [{"id": "count_star", "ms": 10, "rows": 1, "status": "SUCCESS"}]
+    for path in paths:
+        bundle = make_v2_result_dict(
+            benchmark_id="read_primitives",
+            benchmark_name="Read Primitives",
+            queries=queries,
+            total_ms=sum(q["ms"] for q in queries),
+        )
+        path.write_text(json.dumps(bundle))
+        queries.append({"id": "optimizer_simplify_singleton", "ms": 1000, "rows": 1, "status": "SUCCESS"})
+
+    if reverse:
+        paths.reverse()
+    result = ResultExporter(output_dir=tmp_path, anonymize=False).compare_results(*paths)
+    for metric in ("total_execution_time", "average_query_time"):
+        change = result["performance_changes"][metric]
+        assert change["baseline"] == change["current"] == 0.01
+    assert result["summary"]["total_queries_compared"] == 1
+    assert _check_regression(result, 0.1) is reverse
+
+
 def test_compare_results_keeps_q43_when_both_runs_share_revision(tmp_path: Path):
     revision = {CLICKBENCH_Q43_QUERY_ID: CLICKBENCH_Q43_REVISION_LIMIT_OFFSET}
     baseline_path = tmp_path / "post_a.json"

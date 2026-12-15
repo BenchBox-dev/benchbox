@@ -71,6 +71,7 @@ class PlatformComparison:
         self._validation_result: Optional[ValidationResult] = None
         self._comparison_report: Optional[ComparisonReport] = None
         self._workload_transitions: dict[str, dict[str, Any]] = {}
+        self._common_query_ids: set[str] = set()
 
     @classmethod
     def from_files(
@@ -147,6 +148,7 @@ class PlatformComparison:
             warnings.append(f"Results have different scale factors: {scale_factors}")
 
         common_queries = self._validate_query_overlap(errors, warnings)
+        self._common_query_ids = common_queries
         outliers_detected = self._detect_outliers(warnings)
 
         self._validation_result = ValidationResult(
@@ -211,15 +213,7 @@ class PlatformComparison:
         return common_queries
 
     def _comparable_query_times(self, result: BenchmarkResults) -> dict[str, float]:
-        times = _extract_query_times(result)
-        if not self._workload_transitions:
-            return times
-        benchmark_id = result.benchmark_id or result.benchmark_name
-        return {
-            query_id: time_ms
-            for query_id, time_ms in times.items()
-            if match_query_transition(self._workload_transitions, benchmark_id, query_id) is None
-        }
+        return {qid: ms for qid, ms in _extract_query_times(result).items() if qid in self._common_query_ids}
 
     def _detect_outliers(self, warnings: list[str]) -> list[Any]:
         if self.config.outlier_method == "none":
@@ -448,8 +442,9 @@ class PlatformComparison:
 
         for result in self.results:
             platform = result.platform
-            times = self._comparable_query_times(result)
-            query_times = list(times.values()) if times else []
+            query_times = [
+                query.metrics[platform].mean for query in query_comparisons.values() if platform in query.metrics
+            ]
 
             geo_mean = calculate_geometric_mean(query_times) if query_times else 0.0
             total_time = sum(query_times) if query_times else 0.0

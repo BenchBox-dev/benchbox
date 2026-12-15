@@ -324,7 +324,10 @@ class TestPlatformComparisonValidation:
         assert any("missing" in w.lower() for w in validation.warnings)
         assert "Q1" in validation.common_queries
         assert "Q2" in validation.common_queries
-        assert set(comparison.compare().query_comparisons) == {"Q1", "Q2"}
+        report = comparison.compare()
+        assert set(report.query_comparisons) == {"Q1", "Q2"}
+        assert {rank.platform: rank.total_time for rank in report.rankings} == {"duckdb": 250, "clickhouse": 300}
+        assert report.winner == "duckdb"
 
 
 class TestPlatformComparisonResults:

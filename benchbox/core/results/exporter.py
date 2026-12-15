@@ -851,7 +851,11 @@ class ResultExporter:
             if transition is not None or ResultExporter._normalized_status(current_query) == "SKIPPED":
                 continue
 
-            baseline_time = baseline_query.get("execution_time_ms") or 0
+            baseline_time = baseline_query.get("execution_time_ms")
+            if baseline_time is None or ResultExporter._normalized_status(baseline_query) == "SKIPPED":
+                continue
+            if ResultExporter._is_failed_query_status(baseline_query.get("status")):
+                continue
             current_time = current_query["execution_time_ms"]
             change = ((current_time - baseline_time) / baseline_time * 100) if baseline_time else 0
             query_comparisons.append(
@@ -951,9 +955,13 @@ class ResultExporter:
         if failed_queries:
             comparison["failed_queries"] = failed_queries
 
-        if transitions:
-            if incomparable_queries:
-                comparison["incomparable_queries"] = incomparable_queries
+        if incomparable_queries:
+            comparison["incomparable_queries"] = incomparable_queries
+        if (
+            transitions
+            or len(query_comparisons) != len(baseline_queries)
+            or len(query_comparisons) != len(current_queries)
+        ):
             comparison["performance_changes"] = self._comparable_performance_changes(query_comparisons)
 
         if comparison["query_comparisons"] or incomparable_queries or missing_queries or failed_queries:
