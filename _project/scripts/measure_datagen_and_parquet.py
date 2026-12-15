@@ -17,7 +17,7 @@ import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import date, time
-from itertools import islice
+from itertools import islice, zip_longest
 from pathlib import Path
 from typing import Any
 
@@ -335,7 +335,9 @@ def _record_counts(bench: str, sf: float, root: Path, manifest: dict[str, Any]) 
         for column in normalize_schema_columns(schemas[table]):
             sql_type = column["type"].strip().upper()
             kind = declared_types.get(sql_type) or ArrowTypeMapper.map_sql_type_to_arrow(sql_type, strict=True)
-            fields.append(pa.field(column["name"], kind, nullable=column.get("nullable", True)))
+            width = re.fullmatch(r"(?:VAR)?CHAR\((\d+)\)", sql_type)
+            metadata = {"max_chars": width[1]} if width else None
+            fields.append(pa.field(column["name"], kind, nullable=column.get("nullable", True), metadata=metadata))
             if bench in {"tpch", "tpcds"} and column.get("primary_key"):
                 keys.append(fields[-1])
         schema = pa.schema(fields)
@@ -380,7 +382,7 @@ def _verify_dsdgen_arguments(arguments: str, scale: float) -> None:
         if name == "scale":
             valid = re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", value) and float(value) == scale
         elif name in {"parallel", "child"}:
-            valid = value.isdecimal() and int(value) > 0
+            valid = value.isascii() and value.isdecimal() and 1 <= int(value) <= 64
         else:
             valid = value == {"terminate": "n", "filter": "y", "table": "dbgen_version"}.get(name)
         if not valid:
@@ -425,7 +427,11 @@ def _verify_columns(table: str, schema: Any, records: list[list[str]], null: str
             for value in values:
                 if value != null and not _is_local_time(value):
                     raise ValueError(f"invalid time in {table}.{field.name}")
-        elif not pa.types.is_string(field.type):
+        elif pa.types.is_string(field.type):
+            width = (field.metadata or {}).get(b"max_chars")
+            if width and (pc.max(pc.utf8_length(column)).as_py() or 0) > int(width):
+                raise ValueError(f"value exceeds declared width in {table}.{field.name}")
+        else:
             try:
                 typed = pc.cast(column, field.type)
             except pa.ArrowInvalid as exc:
@@ -826,10 +832,22 @@ def _verify_except_all(ref_dir: Path, test_dir: Path) -> dict[str, Any]:
                 checked_tables.append(table_name)
                 continue
             with pq.ParquetFile(ref_file) as reference, pq.ParquetFile(test_file) as measured:
-                if reference.metadata.num_rows == measured.metadata.num_rows and all(
-                    left.equals(right)
-                    for left, right in zip(reference.iter_batches(), measured.iter_batches(), strict=False)
+                identical = True
+                reference_rows = measured_rows = 0
+                for left, right in zip_longest(reference.iter_batches(), measured.iter_batches()):
+                    reference_rows += left.num_rows if left is not None else 0
+                    measured_rows += right.num_rows if right is not None else 0
+                    if identical and (left is None or right is None or not left.equals(right)):
+                        identical = False
+                if (
+                    reference_rows != reference.metadata.num_rows
+                    or measured_rows != measured.metadata.num_rows
+                    or reference_rows != measured_rows
                 ):
+                    mismatches[table_name] = {"reference_rows": reference_rows, "measured_rows": measured_rows}
+                    checked_tables.append(table_name)
+                    continue
+                if identical:
                     checked_tables.append(table_name)
                     continue
             ref_sql = str(ref_file).replace("'", "''")

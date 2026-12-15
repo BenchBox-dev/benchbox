@@ -194,6 +194,40 @@ def test_correct_nation_count_cannot_hide_invalid_keys(tmp_path: Path, key: str)
         measure._check_tpc_rows("tpch", 1, tmp_path, {"tables": {"nation": [entry]}})
 
 
+@pytest.mark.parametrize(("index", "width"), [(1, 25), (3, 152)])
+def test_character_limits_count_characters_not_bytes(tmp_path: Path, index: int, width: int) -> None:
+    path = tmp_path / "nation.tbl"
+    row = ["0", "ALGERIA", "0", "comment"]
+    manifest = {"tables": {"nation": [{"path": path.name}]}}
+    row[index] = "é" * width
+    path.write_text("|".join(row) + "|\n", encoding="utf-8")
+    assert measure._record_counts("tpch", 1, tmp_path, manifest) == {"nation": 1}
+    row[index] = "a" * (width + 1)
+    path.write_text("|".join(row) + "|\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="exceeds declared width"):
+        measure._record_counts("tpch", 1, tmp_path, manifest)
+
+
+def test_parquet_parity_rejects_false_footer_counts(tmp_path: Path) -> None:
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    reference, measured = tmp_path / "reference", tmp_path / "measured"
+    reference.mkdir()
+    measured.mkdir()
+    pq.write_table(pa.table({"id": [1, 2]}), reference / "nation.parquet")
+    output = measured / "nation.parquet"
+    pq.write_table(pa.table({"id": [1]}), output)
+    data = output.read_bytes()
+    footer = len(data) - 8 - int.from_bytes(data[-8:-4], "little")
+    count = data.index(b"\x16\x02\x19\x1c", footer) + 1
+    output.write_bytes(data[:count] + b"\x04" + data[count + 1 :])
+    assert pq.read_metadata(output).num_rows == 2
+    verdict = measure._verify_except_all(reference, measured)
+    assert not verdict["passed"]
+    assert verdict["mismatches"]["nation"]["measured_rows"] == 1
+
+
 def test_duplicate_nation_key_across_files_cannot_replace_a_missing_nation(tmp_path: Path) -> None:
     entries = []
     for part, keys in enumerate((range(13), range(12, 24))):
@@ -255,6 +289,11 @@ def test_typed_records_distinguish_empty_referrers_from_nulls_and_validate_order
 def test_version_child_cannot_exceed_parallel_workers() -> None:
     record = ["4.0.0", "2026-12-14", "20:47:40", "-scale 1 -parallel 2 -child 2"]
     measure._verify_dbgen_version(record, 1)
+    record[-1] = "-scale 1 -parallel 64 -child 64"
+    measure._verify_dbgen_version(record, 1)
+    record[-1] = "-scale 1 -parallel 65 -child 1"
+    with pytest.raises(ValueError, match="invalid dbgen_version arguments"):
+        measure._verify_dbgen_version(record, 1)
     record[-1] = "-scale 1 -child 3 -parallel 2"
     with pytest.raises(ValueError, match="child exceeds"):
         measure._verify_dbgen_version(record, 1)
