@@ -6,6 +6,7 @@
     "Legacy-generated data and organized data keep a working path; obsolete conversion code is deleted",
     "Exercise actual multipart inputs, nulls, money arithmetic and unchanged organized and legacy loading. Hand reviewed fixture to benchbox-site explorer-native-decimal-series. No unapproved accuracy tolerances. Use a preflighted BenchBox worktree. Merge to develop only with required CI and current hosted review; keep parity, budgets and historical evidence intact. Heavy work only under the lock; no cloud spend."
   ],
+  "context": "Locally prepared 8bb7fdee5f on b8483bcc16. Selection, tuning, digest guards; nonempty Q17 and exact Q51 ties; schema after registration governs identity including mixed Polars shards. Dask and cuDF Float64 exception in owner-supplied AGY handoff. 738 passed in final ranking and DataFrame selection, cuDF unavailable. Before and after snapshot digests match for 628 results, 628 rankings, 413 lane scores, 313 medians, 15 leaderboard entries; 62 cohorts match. AGY bounded TPC-DS log: 96 vacuous cells (25 empty and 7 all-null queries x3), not missing implementations. Fresh cross-surface verification and reviewed fixture still needed. SSB prices and revenue are integer in schema_specs.yaml.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4e456652c853d42a4aaa8b1b",
@@ -41,6 +42,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "5b55391a8c3042e3bfdfb50b88b01350",
+      "session_id": "dffc10ebf7f64d98a713cd0bd9ab2b64"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4e456652c853d42a4aaa8b1b",
+      "at": "2026-12-15T00:04:56Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5b66df28ae464f47afbfc4d885afc3a5",
       "session_id": "dffc10ebf7f64d98a713cd0bd9ab2b64"
     }
   ]
