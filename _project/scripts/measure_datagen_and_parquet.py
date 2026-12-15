@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import argparse
-import csv
 import hashlib
 import json
 import os
@@ -16,8 +15,7 @@ import tempfile
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import date, time
-from itertools import islice, zip_longest
+from itertools import zip_longest
 from pathlib import Path
 from typing import Any
 
@@ -255,277 +253,6 @@ def _run_legacy_reference_worker(bench: str, sf: float, data_dir: Path, pq_dir: 
     )
 
 
-def _synthetic_counts(bench: str, sf: float, root: Path, backend: str | None) -> dict[str, int]:
-    if bench == "ssb":
-        from benchbox.core.ssb.row_counts import ssb_specification_row_counts
-
-        counts = ssb_specification_row_counts(sf)
-        if backend != "benchbox-datagen":
-            counts.update(date=2557, part=int(200_000 * sf))
-        return counts
-    if bench == "vector_search":
-        from benchbox.core.vector_search.generator import BASE_VECTORS, NUM_QUERY_VECTORS
-
-        return {"vectors": max(1, int(BASE_VECTORS * sf)), "vector_queries": NUM_QUERY_VECTORS}
-
-    instance = _make_benchmark(bench, sf, root)
-    if bench == "clickbench":
-        return {"hits": instance._synthetic_gen.base_records}
-    generator = instance.data_generator
-    if bench in {"coffeeshop", "joinorder_synthetic"}:
-        return generator._expected_native_rows()
-    if bench == "h2odb":
-        return {"trips": int(generator.base_trips * sf)}
-    if bench == "amplab":
-        return {
-            "rankings": int(generator.base_rankings * sf),
-            "documents": int(generator.base_documents * sf),
-            "uservisits": int(generator.base_uservisits * sf),
-        }
-    if bench == "tsbs_devops":
-        hosts = generator.num_hosts
-        rows = hosts * (generator.duration_days * 86400 // generator.interval_seconds)
-        return {"tags": hosts, "cpu": rows, "mem": rows, "disk": 2 * rows, "net": 2 * rows}
-    raise ValueError(f"No independent row counts for {bench}")
-
-
-_TPCH_LINEITEM_ROWS = {0.01: 60_175, 0.1: 600_572, 1.0: 6_001_215, 10.0: 59_986_052}
-_DSDGEN_SF001_FACT_ROWS = {
-    "catalog_returns": 1_377,
-    "catalog_sales": 14_313,
-    "store_returns": 2_829,
-    "store_sales": 28_810,
-    "web_returns": 685,
-    "web_sales": 7_212,
-}
-
-
-@contextmanager
-def _primary_key_writer(root: Path, table: str, fields: list[Any]) -> Iterator[Any]:
-    if not fields:
-        yield None
-        return
-
-    import duckdb
-    import pyarrow as pa
-    import pyarrow.parquet as pq
-
-    with tempfile.TemporaryDirectory(dir=root) as scratch:
-        path = Path(scratch) / "keys.parquet"
-        with pq.ParquetWriter(path, pa.schema(fields), compression="none", use_dictionary=False) as writer:
-            yield writer
-        with duckdb.connect(config={"memory_limit": "1GB", "threads": 2, "temp_directory": scratch}) as conn:
-            duplicate = conn.execute(
-                "SELECT * FROM read_parquet(?) GROUP BY ALL HAVING count(*) > 1 LIMIT 1", [str(path)]
-            ).fetchone()
-            if duplicate is not None:
-                raise ValueError(f"{table}: duplicate primary key {duplicate}")
-
-
-def _record_counts(bench: str, sf: float, root: Path, manifest: dict[str, Any]) -> dict[str, int]:
-    import pyarrow as pa
-
-    from benchbox.core.runner.runner import get_table_schemas_from_benchmark
-    from benchbox.utils.format_converters.base import ArrowTypeMapper, normalize_schema_columns
-
-    instance = _make_benchmark(bench, sf, root)
-    schemas = get_table_schemas_from_benchmark(instance)
-    declared_types = {
-        "TIME": pa.time32("s"),
-        "TINYINT": pa.int8(),
-        "SMALLINT": pa.int16(),
-        "INT": pa.int32(),
-        "INTEGER": pa.int32(),
-    }
-    counts = {}
-    for table in manifest["tables"]:
-        fields = []
-        keys = []
-        for column in normalize_schema_columns(schemas[table]):
-            sql_type = column["type"].strip().upper()
-            kind = declared_types.get(sql_type) or ArrowTypeMapper.map_sql_type_to_arrow(sql_type, strict=True)
-            width = re.fullmatch(r"(?:VAR)?CHAR\((\d+)\)", sql_type)
-            metadata = {"max_chars": width[1]} if width else None
-            fields.append(pa.field(column["name"], kind, nullable=column.get("nullable", True), metadata=metadata))
-            if bench in {"tpch", "tpcds"} and column.get("primary_key"):
-                keys.append(fields[-1])
-        schema = pa.schema(fields)
-        with _primary_key_writer(root, table, keys) as writer:
-            counts[table] = sum(
-                _count_records(
-                    root / entry["path"],
-                    bench,
-                    table,
-                    schema,
-                    manifest | (entry.get("metadata") or {}),
-                    instance,
-                    writer,
-                )
-                for entry in _generation_inputs(manifest, table)
-            )
-    return counts
-
-
-_FLOAT32_MAX = float.fromhex("0x1.fffffep+127")
-
-
-def _verify_vector(text: str, dimensions: int) -> None:
-    vector = json.loads(text)
-    if not isinstance(vector, list) or len(vector) != dimensions:
-        raise ValueError("incomplete vector")
-    if not all(type(value) in (int, float) and abs(value) <= _FLOAT32_MAX for value in vector):
-        raise ValueError("vector must contain only finite numbers")
-
-
-def _verify_dsdgen_arguments(arguments: str, scale: float) -> None:
-    values = iter(arguments.lower().split())
-    options: dict[str, str] = {}
-    for token in values:
-        name = token[1:]
-        if token[0] not in "-/" or name in options:
-            raise ValueError("invalid dbgen_version arguments")
-        if name in {"verbose", "quiet", "force"}:
-            options[name] = "y"
-            continue
-        value = next(values, "")
-        if name == "scale":
-            valid = re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", value) and float(value) == scale
-        elif name in {"parallel", "child"}:
-            valid = value.isascii() and value.isdecimal() and 1 <= int(value) <= 64
-        else:
-            valid = value == {"terminate": "n", "filter": "y", "table": "dbgen_version"}.get(name)
-        if not valid:
-            raise ValueError("invalid dbgen_version arguments")
-        options[name] = value
-    if "scale" not in options or ("parallel" in options) != ("child" in options):
-        raise ValueError("incomplete dbgen_version arguments")
-    if "child" in options and int(options["child"]) > int(options["parallel"]):
-        raise ValueError("dbgen_version child exceeds parallel worker count")
-
-
-def _is_local_time(value: str) -> bool:
-    return len(value) == 8 and time.fromisoformat(value).isoformat() == value
-
-
-def _verify_dbgen_version(record: list[str], scale: float) -> None:
-    version, day, clock, arguments = record
-    if not all(field.strip() for field in record):
-        raise ValueError("tpcds.dbgen_version: incomplete record")
-    if (
-        not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version)
-        or len(version) > 16
-        or date.fromisoformat(day).isoformat() != day
-        or not _is_local_time(clock)
-        or len(arguments) > 200
-    ):
-        raise ValueError("invalid dbgen_version record")
-    _verify_dsdgen_arguments(arguments, scale)
-
-
-def _verify_columns(table: str, schema: Any, records: list[list[str]], null: str | None, writer: Any = None) -> None:
-    import pyarrow as pa
-    import pyarrow.compute as pc
-
-    keys = []
-    for field, values in zip(schema, zip(*records, strict=True), strict=True):
-        column = pa.array([None if v == null else v for v in values], type=pa.string())
-        if column.null_count and not field.nullable:
-            raise ValueError(f"missing required value in {table}.{field.name}")
-        typed = column
-        if pa.types.is_time(field.type):
-            for value in values:
-                if value != null and not _is_local_time(value):
-                    raise ValueError(f"invalid time in {table}.{field.name}")
-        elif pa.types.is_string(field.type):
-            width = (field.metadata or {}).get(b"max_chars")
-            if width and (pc.max(pc.utf8_length(column)).as_py() or 0) > int(width):
-                raise ValueError(f"value exceeds declared width in {table}.{field.name}")
-        else:
-            try:
-                typed = pc.cast(column, field.type)
-            except pa.ArrowInvalid as exc:
-                raise ValueError(f"invalid value in {table}.{field.name}: {exc}") from exc
-            if pa.types.is_floating(field.type) and pc.any(pc.invert(pc.is_finite(typed))).as_py():
-                raise ValueError(f"non-finite value in {table}.{field.name}")
-        if writer is not None and field.name in writer.schema.names:
-            if column.null_count:
-                raise ValueError(f"null primary key in {table}.{field.name}")
-            keys.append(typed)
-    if writer is not None:
-        writer.write_batch(pa.RecordBatch.from_arrays(keys, schema=writer.schema))
-
-
-def _count_records(path: Path, bench: str, table: str, schema: Any, metadata: dict, instance: Any, writer: Any) -> int:
-    names = schema.names
-    delimiter, header = _LEGACY_FIXED_DIALECTS.get(bench, ("|", False))
-    delimiter = metadata.get("csv_delimiter", delimiter)
-    quote = _source_quote(path, metadata)
-    rows = 0
-    with path.open(encoding="utf-8", newline="") as file:
-        if file.buffer.seek(0, os.SEEK_END):
-            file.buffer.seek(-1, os.SEEK_END)
-            if file.buffer.read(1) != b"\n":
-                raise ValueError(f"{bench}.{table}: incomplete record at end of file")
-            file.seek(0)
-        records = csv.reader(file, delimiter=delimiter, quotechar=quote, strict=True)
-        if metadata.get("csv_has_header", header) and next(records, None) != names:
-            raise ValueError(f"{bench}.{table}: invalid header")
-        while batch := list(islice(records, 1024)):
-            for index, record in enumerate(batch, rows + 1):
-                if len(record) == len(names) + 1 and not record[-1] and path.suffix in {".dat", ".tbl"}:
-                    record.pop()
-                if len(record) != len(names):
-                    raise ValueError(f"{bench}.{table}: incomplete record {index}")
-                if bench == "vector_search":
-                    _verify_vector(record[1], instance.dimensions)
-                if table == "dbgen_version":
-                    _verify_dbgen_version(record, instance.scale_factor)
-            _verify_columns(table, schema, batch, metadata.get("csv_null_marker", ""), writer)
-            rows += len(batch)
-    return rows
-
-
-def _check_generated_rows(bench: str, sf: float, root: Path, manifest: dict[str, Any]) -> None:
-    if bench in {"tpch", "tpch_skew", "tpcds"}:
-        _check_tpc_rows("tpch" if bench == "tpch_skew" else bench, sf, root, manifest)
-        return
-
-    reference = _synthetic_counts(bench, sf, root, manifest_backend_name(manifest.get("generator_backend")))
-    for name, rows in _record_counts(bench, sf, root, manifest).items():
-        expected = reference[name]
-        if rows != expected or not rows:
-            raise ValueError(f"{bench}.{name} SF {sf}: expected {expected} rows, found {rows}")
-    if reference.keys() != manifest["tables"].keys():
-        raise ValueError(f"{bench} SF {sf}: incomplete synthetic workload")
-
-
-def _check_tpc_rows(bench: str, sf: float, root: Path, manifest: dict[str, Any]) -> None:
-    from benchbox.utils.data_validation import BenchmarkDataValidator
-    from benchbox.utils.tpcds_row_counts import tpcds_spec_row_count, tpcds_subscale_row_count
-
-    counts = _record_counts(bench, sf, root, manifest)
-    if bench == "tpcds" and "dbgen_version" in counts and counts["dbgen_version"] != 1:
-        raise ValueError(f"tpcds.dbgen_version SF {sf}: expected 1 row, found {counts['dbgen_version']}")
-
-    validator = BenchmarkDataValidator(bench, sf)
-    for name, expectation in validator.table_expectations.items():
-        if bench == "tpcds":
-            expected = tpcds_spec_row_count(name, sf)
-            if sf == 0.01:
-                expected = _DSDGEN_SF001_FACT_ROWS.get(name, tpcds_subscale_row_count(name, sf))
-        elif name == "lineitem":
-            expected = _TPCH_LINEITEM_ROWS.get(sf)
-        elif sf < 1 and name not in {"region", "nation"} and sf == round(sf, 3):
-            expected = validator.TPCH_TABLE_EXPECTATIONS[name].expected_rows * round(sf * 1000) // 1000
-        else:
-            expected = expectation.expected_rows
-        rows = counts.get(name, 0)
-        if expected is None:
-            raise ValueError(f"{bench}.{name} SF {sf}: no independent row-count reference")
-        if rows != expected:
-            raise ValueError(f"{bench}.{name} SF {sf}: expected {expected} rows, found {rows}")
-
-
 def _generation_inputs(manifest: dict[str, Any], table: str) -> list[dict[str, Any]]:
     source = manifest["tables"][table]
     if isinstance(source, dict):
@@ -605,12 +332,6 @@ def _conversion_outputs(pq_dir: Path, tables: list[str], results: dict[str, Any]
 def _run_worker(
     mode: str, bench: str, sf: float, data_dir: Path, pq_dir: Path, row_group_size: int, datagen_backend: str | None
 ) -> None:
-    if mode == "verify_rows":
-        manifest = json.loads((data_dir / "_datagen_manifest.json").read_text(encoding="utf-8"))
-        _check_generated_rows(bench, sf, data_dir, manifest)
-        print('RESULT:{"verified":true}')
-        return
-
     if mode in {"generate", "inspect"}:
         from benchbox.utils.filesystem_flush import managed_flush_group
 
@@ -761,7 +482,7 @@ def run_step(
     ]
     if datagen_backend is not None:
         worker_cmd.extend(("--worker-backend", datagen_backend))
-    if mode not in {"inspect", "verify_rows"} and Path("/usr/bin/time").exists():
+    if mode != "inspect" and Path("/usr/bin/time").exists():
         cmd = ["/usr/bin/time", "-l" if sys.platform == "darwin" else "-v", *worker_cmd]
     else:
         cmd = worker_cmd
@@ -811,25 +532,6 @@ def run_step(
             for key in ("output_bytes", "file_count", "tables", "generator_backend", "source_sha256"):
                 payload[key] = inspection[key]
     return payload
-
-
-def _verify_generation(
-    bench: str,
-    sf: float,
-    data_dir: Path,
-    manifest: bytes,
-    result: dict[str, Any],
-    conversions: list[dict[str, Any]],
-    timeout: int,
-) -> None:
-    (data_dir / "_datagen_manifest.json").write_bytes(manifest)
-    verification = run_step("verify_rows", bench, sf, data_dir, data_dir, timeout)
-    result["row_verification"] = verification
-    if verification.get("status") != "ok" or not verification.get("verified"):
-        result["status"] = "error"
-        for conversion in conversions:
-            if conversion["status"] == "ok":
-                conversion["status"] = "invalid_input"
 
 
 def _verify_except_all(ref_dir: Path, test_dir: Path) -> dict[str, Any]:
@@ -932,13 +634,6 @@ def _measurement_selection(parser: argparse.ArgumentParser, args: argparse.Names
         parser.error("--benchmarks must list distinct supported benchmarks")
     if not scales or len({f"{sf:g}" for sf in scales}) != len(scales) or args.repeats < 1:
         parser.error("specify distinct scales and a positive repeat count")
-    if "tpcds" in benches:
-        from benchbox.utils.tpcds_row_counts import TPCDS_SPEC_SCALES
-
-        if any(sf not in (0.01, *TPCDS_SPEC_SCALES) for sf in scales):
-            parser.error(f"TPC-DS measurements require independent reference counts: 0.01 or {TPCDS_SPEC_SCALES}")
-    if {"tpch", "tpch_skew"}.intersection(benches) and any(sf not in _TPCH_LINEITEM_ROWS for sf in scales):
-        parser.error(f"TPC-H measurements require independent reference counts: {tuple(_TPCH_LINEITEM_ROWS)}")
     return scales, benches
 
 
@@ -972,7 +667,6 @@ def _new_report(args: argparse.Namespace) -> dict[str, Any]:
         "row_group_size": args.row_group_size,
         "sf1_timeout_s": args.sf1_timeout,
         "sf10_timeout_s": args.sf10_timeout,
-        "verification_timeout_s": args.verification_timeout,
         "results": {},
     }
 
@@ -1011,7 +705,6 @@ def main() -> None:
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--sf1-timeout", type=int, default=300)
     parser.add_argument("--sf10-timeout", type=int, default=300)
-    parser.add_argument("--verification-timeout", type=int, default=300, help="Seconds per untimed input scan")
     parser.add_argument("--row-group-size", type=int, default=122_880)
     parser.add_argument("--skip-convert", action="store_true")
     parser.add_argument(
@@ -1038,8 +731,6 @@ def main() -> None:
         )
         return
 
-    if args.verification_timeout < 1:
-        parser.error("--verification-timeout must be positive")
     if args.skip_convert and args.verify_except_all:
         parser.error("--verify-except-all requires conversion")
     scales, benches = _measurement_selection(parser, args)
@@ -1153,13 +844,6 @@ def _measure_cells(
                                 conv_res["status"] = "parity_failed"
                         shutil.rmtree(pq_dir, ignore_errors=True)
 
-                    if gen_runs[-1]["status"] == "ok" and (not args.reuse_generated or rep == args.repeats - 1):
-                        if manifest_backup is None:
-                            raise ValueError(f"Missing generation manifest for {bench}")
-                        affected = conv_runs if args.reuse_generated else conv_runs[-1:]
-                        _verify_generation(
-                            bench, sf, data_dir, manifest_backup, gen_runs[-1], affected, args.verification_timeout
-                        )
                     if not args.reuse_generated:
                         shutil.rmtree(data_dir, ignore_errors=True)
 

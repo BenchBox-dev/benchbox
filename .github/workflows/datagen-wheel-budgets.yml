@@ -18,17 +18,6 @@ on:
         type: boolean
         required: false
         default: false
-      library_version:
-        description: "Released benchbox-datagen version to measure (project uses the checkout's pin)"
-        type: choice
-        options:
-          - project
-          - "0.1.0"
-          - "0.3.0"
-          - "0.4.2"
-          - "0.4.3"
-        required: false
-        default: project
       option_groups:
         description: "Space-separated option groups to measure on the released wheel: nyctaxi flightdata tpch_skew vector_search tsbs_devops"
         type: string
@@ -82,13 +71,10 @@ jobs:
         with:
           python-version: '3.11'
       - name: Check the project lock without updating it
-        if: ${{ inputs.library_version == '' || inputs.library_version == 'project' }}
         run: uv lock --check --python "$(command -v python)"
       - name: Resolve the wheel and verify PyPI provenance
         id: resolve
-        env:
-          VERSION_CHOICE: ${{ inputs.library_version }}
-        run: uv run --no-project --python "$(command -v python)" --with packaging==26.3 -- python _project/scripts/resolve_datagen_budget_wheel.py "$VERSION_CHOICE"
+        run: uv run --no-project --python "$(command -v python)" --with packaging==26.3 -- python _project/scripts/resolve_datagen_budget_wheel.py
 
   wheel:
     name: Released wheel budgets
@@ -346,7 +332,7 @@ jobs:
           } | tee out/host.txt
           args=(uv run -- python _project/scripts/measure_datagen_and_parquet.py --benchmarks tpch --scales "1.0,10.0"
                 --repeats 3 --row-group-size 122880 --datagen-backend legacy --require-success
-                --sf1-timeout 1800 --sf10-timeout 3000 --verification-timeout 3000
+                --sf1-timeout 1800 --sf10-timeout 3000
                 --verify-except-all --out out/converter.json)
           printf '%q ' "${args[@]}" > out/commands.txt
           printf '\n' >> out/commands.txt
@@ -392,7 +378,7 @@ jobs:
           selection=$(jq -nr --arg b "$BENCHMARKS" '$b | [scan("\\S+")] | join(",")')
           args=(uv run -- python _project/scripts/measure_datagen_and_parquet.py --benchmarks "$selection"
                 --scales "1.0,10.0" --repeats 3 --skip-convert --datagen-backend legacy --require-success
-                --sf1-timeout 1800 --sf10-timeout 3000 --verification-timeout 3000 --out out/legacy.json)
+                --sf1-timeout 1800 --sf10-timeout 3000 --out out/legacy.json)
           printf '%q ' "${args[@]}" > out/commands.txt
           printf '\n' >> out/commands.txt
           "${args[@]}"

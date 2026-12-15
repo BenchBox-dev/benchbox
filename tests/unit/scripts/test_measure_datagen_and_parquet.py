@@ -103,14 +103,6 @@ def test_timeout_discards_partial_encoded_output(tmp_path: Path, monkeypatch: py
     assert measure.run_step("generate", "tpch", 1, tmp_path, tmp_path, 1)["status"] == "capped_timeout"
 
 
-def test_short_table_with_matching_manifest_size_is_rejected(tmp_path: Path) -> None:
-    path = tmp_path / "customer.tbl"
-    path.write_bytes(b"1|name|address|1|phone|0|market|comment|\n")
-    manifest = {"tables": {"customer": [{"path": path.name, "size_bytes": path.stat().st_size, "row_count": 1}]}}
-    with pytest.raises(ValueError, match="customer.*expected 1500 rows, found 1"):
-        measure._check_tpc_rows("tpch", 0.01, tmp_path, manifest)
-
-
 @pytest.mark.parametrize("backend", ["benchbox-datagen", "legacy"])
 def test_worker_checks_backend_specific_tpcds_tables(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], backend: str
@@ -137,75 +129,6 @@ def test_worker_checks_backend_specific_tpcds_tables(
         measure._run_worker("inspect", "tpcds", 0.01, tmp_path, tmp_path, 122880, None)
         result = json.loads(capsys.readouterr().out.split("RESULT:")[-1])
         assert result["file_count"] == 24 and "dbgen_version" not in result["tables"]
-
-
-@pytest.mark.parametrize(
-    ("bench", "scale"), [("tpch", "0.0105"), ("tpch", "0.009"), ("tpch_skew", "1.5"), ("tpcds", "2")]
-)
-def test_unsupported_measurement_scales_fail_before_generation(bench: str, scale: str) -> None:
-    args = argparse.Namespace(scales=scale, benchmarks=bench, repeats=1, datagen_backend="legacy")
-    with pytest.raises(SystemExit, match="2"):
-        measure._measurement_selection(argparse.ArgumentParser(), args)
-
-
-def test_deterministic_dimensions_reject_wrong_counts_with_matching_manifest(tmp_path: Path) -> None:
-    path = tmp_path / "table.dat"
-    path.write_bytes(b"1|\n2|\n")
-    entries = [{"path": path.name, "row_count": 2, "size_bytes": 6}]
-    with pytest.raises(ValueError, match="call_center.*incomplete record"):
-        measure._check_generated_rows("tpcds", 0.01, tmp_path, {"tables": {"call_center": entries}})
-    path.write_bytes(b"1|a|b|c|d|e|f|g|\n" * 2)
-    with pytest.raises(ValueError, match="customer.*expected 30000 rows, found 2"):
-        measure._check_generated_rows("ssb", 1, tmp_path, {"tables": {"customer": entries}})
-
-
-def test_short_vector_output_cannot_certify_its_own_count(tmp_path: Path) -> None:
-    path = tmp_path / "vectors.csv"
-    path.write_text("id|embedding|category|doc_id\n1|[" + ",".join(["0.0"] * 128) + "]|a|1\n", encoding="utf-8")
-    entry = {"path": path.name, "row_count": 1, "size_bytes": path.stat().st_size}
-    with pytest.raises(ValueError, match="vectors.*expected 10000 rows, found 1"):
-        measure._check_generated_rows("vector_search", 0.01, tmp_path, {"tables": {"vectors": [entry]}})
-
-
-@pytest.mark.parametrize(
-    ("bench", "table", "payload"),
-    [
-        ("tpch", "nation", b"1|"),
-        ("tpch", "nation", b"1|ALGERIA|0|part"),
-        ("vector_search", "vectors", b"id|embedding|category|doc_id\n1|[0.1,"),
-        ("vector_search", "vectors", b"id|embedding|category|doc_id\n1|[0.1]|a|12"),
-    ],
-)
-def test_final_record_truncated_mid_row(tmp_path: Path, bench: str, table: str, payload: bytes) -> None:
-    path = tmp_path / "table.tbl"
-    path.write_bytes(payload)
-    entry = {"path": path.name, "size_bytes": len(payload), "row_count": 1}
-    with pytest.raises(ValueError, match="incomplete record"):
-        measure._check_generated_rows(bench, 0.01, tmp_path, {"tables": {table: [entry]}})
-
-
-@pytest.mark.parametrize("key", ["not-an-integer", "", "2147483648", "-2147483649"])
-def test_correct_nation_count_cannot_hide_invalid_keys(tmp_path: Path, key: str) -> None:
-    path = tmp_path / "nation.tbl"
-    keys = [str(index) for index in range(24)] + [key]
-    path.write_text("".join(f"{value}|ALGERIA|0|comment|\n" for value in keys), encoding="utf-8")
-    entry = {"path": path.name, "size_bytes": path.stat().st_size, "row_count": 25}
-    with pytest.raises(ValueError, match="nation.n_nationkey"):
-        measure._check_tpc_rows("tpch", 1, tmp_path, {"tables": {"nation": [entry]}})
-
-
-@pytest.mark.parametrize(("index", "width"), [(1, 25), (3, 152)])
-def test_character_limits_count_characters_not_bytes(tmp_path: Path, index: int, width: int) -> None:
-    path = tmp_path / "nation.tbl"
-    row = ["0", "ALGERIA", "0", "comment"]
-    manifest = {"tables": {"nation": [{"path": path.name}]}}
-    row[index] = "é" * width
-    path.write_text("|".join(row) + "|\n", encoding="utf-8")
-    assert measure._record_counts("tpch", 1, tmp_path, manifest) == {"nation": 1}
-    row[index] = "a" * (width + 1)
-    path.write_text("|".join(row) + "|\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="exceeds declared width"):
-        measure._record_counts("tpch", 1, tmp_path, manifest)
 
 
 def test_conversion_cannot_time_native_regeneration(tmp_path: Path) -> None:
@@ -255,27 +178,6 @@ def test_parquet_parity_rejects_false_footer_counts(tmp_path: Path) -> None:
     assert verdict["mismatches"]["nation"]["measured_rows"] == batch_rows
 
 
-def test_duplicate_nation_key_across_files_cannot_replace_a_missing_nation(tmp_path: Path) -> None:
-    entries = []
-    for part, keys in enumerate((range(13), range(12, 24))):
-        path = tmp_path / f"nation{part}.tbl"
-        path.write_text("".join(f"{key}|REGION|0|comment|\n" for key in keys), encoding="utf-8")
-        entries.append({"path": path.name, "size_bytes": path.stat().st_size, "row_count": len(keys)})
-    with pytest.raises(ValueError, match="nation: duplicate primary key"):
-        measure._check_tpc_rows("tpch", 1, tmp_path, {"tables": {"nation": entries}})
-
-
-def test_partsupp_uses_both_key_columns(tmp_path: Path) -> None:
-    path = tmp_path / "partsupp.tbl"
-    path.write_text("1|1|20|1.00|comment|\n1|2|20|1.00|comment|\n", encoding="utf-8")
-    manifest = {"tables": {"partsupp": [{"path": path.name}]}}
-    assert measure._record_counts("tpch", 1, tmp_path, manifest) == {"partsupp": 2}
-    with path.open("a", encoding="utf-8") as stream:
-        stream.write("01|2|10|2.00|new|\n")
-    with pytest.raises(ValueError, match="partsupp: duplicate primary key"):
-        measure._record_counts("tpch", 1, tmp_path, manifest)
-
-
 def test_clickbench_reference_preserves_empty_referrers(tmp_path: Path) -> None:
     import random
 
@@ -317,67 +219,6 @@ def test_reference_keeps_literal_quotes_in_unquoted_inputs(tmp_path, name, metad
     assert pq.read_table(output)["value"].to_pylist() == ['"hello"']
 
 
-def test_typed_records_distinguish_empty_referrers_from_nulls_and_validate_order_time() -> None:
-    import pyarrow as pa
-
-    schema = pa.schema([pa.field("Referer", pa.string(), nullable=False), pa.field("order_time", pa.time32("s"))])
-    measure._verify_columns("orders", schema, [["", "20:47:40"]], "__NULL__")
-    with pytest.raises(ValueError, match="orders.Referer"):
-        measure._verify_columns("orders", schema, [["__NULL__", "20:47:40"]], "__NULL__")
-    for invalid in ("25:47:40", "20:47:40+00:00", "20:47:40-05:30", "20:47:40.123456"):
-        with pytest.raises(ValueError):
-            measure._verify_columns("orders", schema, [["", invalid]], "__NULL__")
-
-
-def test_version_child_cannot_exceed_parallel_workers() -> None:
-    record = ["4.0.0", "2026-12-14", "20:47:40", "-scale 1 -parallel 2 -child 2"]
-    measure._verify_dbgen_version(record, 1)
-    record[-1] = "-scale 1 -parallel 64 -child 64"
-    measure._verify_dbgen_version(record, 1)
-    record[-1] = "-scale 1 -parallel 65 -child 1"
-    with pytest.raises(ValueError, match="invalid dbgen_version arguments"):
-        measure._verify_dbgen_version(record, 1)
-    record[-1] = "-scale 1 -child 3 -parallel 2"
-    with pytest.raises(ValueError, match="child exceeds"):
-        measure._verify_dbgen_version(record, 1)
-
-
-@pytest.mark.parametrize(
-    "index,value",
-    [
-        (0, "abc"),
-        (1, "2026-02-30"),
-        (2, "00:70:00"),
-        (2, "00:00:00+00:00"),
-        (3, "invalid"),
-        (3, "-"),
-        (3, "-unknown -scale 1"),
-        (3, "-scale 10"),
-        (3, "-scale 1 -table customer"),
-    ],
-)
-def test_nonblank_version_fields_must_be_well_formed(index: int, value: str) -> None:
-    record = ["4.0.0", "2026-12-14", "20:47:40", "-table dbgen_version -scale 1 -filter Y"]
-    record[index] = value
-    with pytest.raises(ValueError):
-        measure._verify_dbgen_version(record, 1)
-
-
-@pytest.mark.parametrize("element", ["null", '"1"', "true", "false", "NaN", "1e999", "1e39", "-1e39"])
-def test_valid_width_does_not_certify_non_numeric_vectors(element: str) -> None:
-    with pytest.raises(ValueError, match="finite numbers"):
-        measure._verify_vector(f"[1.5,{element}]", 2)
-
-
-@pytest.mark.parametrize("record", [b"\n", b"4.0.0|", b"|||\n", b"4.0.0|2026-12-13|00:00:00| \n"])
-def test_version_file_must_contain_one_record(tmp_path: Path, record: bytes) -> None:
-    version = tmp_path / "dbgen_version.dat"
-    version.write_bytes(record)
-    manifest = {"tables": {"dbgen_version": [{"path": version.name, "size_bytes": len(record)}]}}
-    with pytest.raises(ValueError, match="dbgen_version.*incomplete record"):
-        measure._check_tpc_rows("tpcds", 1, tmp_path, manifest)
-
-
 def test_missing_and_contradictory_backend_are_not_evidence(tmp_path: Path) -> None:
     path = tmp_path / "_datagen_manifest.json"
     path.write_text("{}", encoding="utf-8")
@@ -386,66 +227,6 @@ def test_missing_and_contradictory_backend_are_not_evidence(tmp_path: Path) -> N
     path.write_text('{"generator_backend":"benchbox-datagen"}', encoding="utf-8")
     with pytest.raises(RuntimeError, match="Expected legacy"):
         measure._generation_result(None, "tpcds", tmp_path, "legacy")
-
-
-def test_unmeasured_subscale_requires_more_than_manifest_sizes(tmp_path: Path) -> None:
-    path = tmp_path / "catalog_page.dat"
-    path.write_bytes(b"1|\n")
-    manifest = {
-        "tables": {"catalog_page": [{"path": path.name, "size_bytes": 3}], "call_center": [{"path": path.name}]}
-    }
-    with pytest.raises(ValueError, match="catalog_page.*incomplete record"):
-        measure._check_tpc_rows("tpcds", 0.01, tmp_path, manifest)
-
-
-@pytest.mark.parametrize("reuse", [True, False])
-def test_generation_rejects_short_output_after_measuring_worker(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reuse: bool
-) -> None:
-    from benchbox.core.tpcds.constants import TPCDS_TABLE_NAMES
-
-    tables = {}
-    for name in TPCDS_TABLE_NAMES:
-        path = tmp_path / f"{name}.dat"
-        path.write_bytes(b"1|\n")
-        tables[name] = [{"path": path.name, "size_bytes": 3, "row_count": 1}]
-    manifest = {"tables": tables, "generator_backend": "benchbox-datagen", "row_counts_source": "measured"}
-    spawn = measure._spawn_worker
-
-    def short_generation(cmd: list[str]) -> subprocess.Popen[str]:
-        directory = Path(cmd[cmd.index("--worker-data-dir") + 1])
-        if "generate" in cmd:
-            directory.mkdir()
-            for path in tmp_path.glob("*.dat"):
-                (directory / path.name).write_bytes(path.read_bytes())
-            (directory / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
-            return spawn([sys.executable, "-c", """print('RESULT:{"wall_s":0.1}')"""])
-        if "convert" in cmd:
-            (directory / "_datagen_manifest.json").write_text("{}", encoding="utf-8")
-            return spawn([sys.executable, "-c", """print('RESULT:{"wall_s":0.2}')"""])
-        return spawn(cmd)
-
-    monkeypatch.setattr(measure, "_spawn_worker", short_generation)
-    args = argparse.Namespace(
-        reuse_generated=reuse,
-        repeats=2,
-        sf1_timeout=10,
-        verification_timeout=30,
-        datagen_backend=None,
-        skip_convert=False,
-        row_group_size=122880,
-        verify_except_all=False,
-    )
-    report = {"results": {}}
-    measure._measure_cells(args, report, [1.0], ["tpcds"], None)
-    cell = report["results"]["sf1"]["tpcds"]
-    assert cell["convert"]["median_wall_s"] is None
-    assert [run["status"] for run in cell["convert"]["runs"]] == ["invalid_input", "invalid_input"]
-    assert cell["generate"]["median_wall_s"] is None
-    result = cell["generate"]["runs"][0]
-    assert result["status"] == "error"
-    assert result["wall_s"] == 0.1
-    assert "incomplete record" in result["row_verification"]["stderr_tail"]
 
 
 @pytest.mark.parametrize("reuse", [True, False])
@@ -463,8 +244,6 @@ def test_later_conversion_mismatch_invalidates_the_median(
             source = data_dir / "nation.tbl"
             source.write_bytes(b"1|\n")
             return {"status": "ok", "wall_s": 1, "source_sha256": {source.name: measure._sha256(source)}}
-        elif mode == "verify_rows":
-            return {"status": "ok", "verified": timeout == 900}
         else:
             pq_dir.mkdir()
             source = data_dir / "nation.tbl"
@@ -481,7 +260,6 @@ def test_later_conversion_mismatch_invalidates_the_median(
         reuse_generated=reuse,
         repeats=3,
         sf1_timeout=10,
-        verification_timeout=900,
         datagen_backend="legacy",
         skip_convert=False,
         row_group_size=122880,

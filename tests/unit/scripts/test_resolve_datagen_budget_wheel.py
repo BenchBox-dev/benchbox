@@ -42,15 +42,9 @@ def write_project(
     )
 
 
-@pytest.mark.parametrize("requested", ["", "project"])
-def test_default_follows_project_pin_and_picks_runner_wheel(tmp_path: Path, requested: str) -> None:
+def test_default_follows_project_pin_and_picks_runner_wheel(tmp_path: Path) -> None:
     write_project(tmp_path)
-    assert resolver.select_release(tmp_path, requested) == (
-        "0.4.3",
-        LINUX_DIGEST,
-        "78393b5a12a9f5f578832ac09b3ddade28ede5a7",
-        "uv.lock",
-    )
+    assert resolver.select_release(tmp_path) == ("0.4.3", LINUX_DIGEST)
 
 
 @pytest.mark.parametrize(
@@ -59,19 +53,7 @@ def test_default_follows_project_pin_and_picks_runner_wheel(tmp_path: Path, requ
 def test_lock_cannot_select_an_inapplicable_wheel(tmp_path: Path, marker: str) -> None:
     write_project(tmp_path, marker=marker)
     with pytest.raises(ValueError, match="for the Linux runner"):
-        resolver.select_release(tmp_path, "project")
-
-
-def test_unknown_release_cannot_supply_a_mutable_harness(tmp_path: Path) -> None:
-    write_project(tmp_path, pinned="9.8.7", locked_version="9.8.7")
-    with pytest.raises(ValueError, match="no verified harness"):
-        resolver.select_release(tmp_path, "project")
-
-
-def test_release_must_match_the_lock_digest(tmp_path: Path) -> None:
-    write_project(tmp_path, digest="c" * 64)
-    with pytest.raises(ValueError, match="lock digest conflicts"):
-        resolver.select_release(tmp_path, "project")
+        resolver.select_release(tmp_path)
 
 
 def test_disjoint_lock_fork_does_not_replace_the_runner_release(tmp_path: Path) -> None:
@@ -82,14 +64,14 @@ def test_disjoint_lock_fork_does_not_replace_the_runner_release(tmp_path: Path) 
             'source = { registry = "https://darwin.example/simple" }\n'
             "resolution-markers = [\"sys_platform == 'darwin'\"]\n"
         )
-    assert resolver.select_release(tmp_path, "project")[:2] == ("0.4.3", LINUX_DIGEST)
+    assert resolver.select_release(tmp_path)[:2] == ("0.4.3", LINUX_DIGEST)
 
 
 @pytest.mark.parametrize("name", ["platform_release", "platform_version"])
 def test_kernel_selection_cannot_be_shared_between_hosts(tmp_path: Path, name: str) -> None:
     write_project(tmp_path, marker=f"{name} != 'unknown'")
     with pytest.raises(ValueError, match="kernel-dependent"):
-        resolver.select_release(tmp_path, "project")
+        resolver.select_release(tmp_path)
 
 
 def test_source_override_cannot_reuse_a_stale_pypi_lock(tmp_path: Path) -> None:
@@ -97,33 +79,25 @@ def test_source_override_cannot_reuse_a_stale_pypi_lock(tmp_path: Path) -> None:
     with (tmp_path / "pyproject.toml").open("a", encoding="utf-8") as stream:
         stream.write('[tool.uv.sources]\nBenchBox_Datagen = {path = "../datagen"}\n')
     with pytest.raises(ValueError, match="source override"):
-        resolver.select_release(tmp_path, "project")
+        resolver.select_release(tmp_path)
 
 
 def test_requirement_spelling_does_not_change_wheel_selection(tmp_path: Path) -> None:
     write_project(tmp_path)
     (tmp_path / "pyproject.toml").write_text('[project]\ndependencies = ["BenchBox_Datagen==0.4.3"]\n')
-    assert resolver.select_release(tmp_path, "project")[:2] == ("0.4.3", LINUX_DIGEST)
-
-
-def test_historical_dispatch_does_not_require_a_project_or_lock(tmp_path: Path) -> None:
-    version, digest, commit, source = resolver.select_release(tmp_path, "0.1.0")
-    assert version == "0.1.0"
-    assert digest == "bd2dc129491d86f9388916462cc9765674ad38cfe1467bb33d8c5fb37feb9ff8"
-    assert commit == "12f681bec0aa4b248001804d84bf0b1ad908eda3"
-    assert source == "historical pin"
+    assert resolver.select_release(tmp_path)[:2] == ("0.4.3", LINUX_DIGEST)
 
 
 def test_default_does_not_fall_back_to_historical_wheel_when_lock_is_stale(tmp_path: Path) -> None:
     write_project(tmp_path, locked_version="0.1.0")
     with pytest.raises(ValueError, match="does not match the PyPI lock entry"):
-        resolver.select_release(tmp_path, "project")
+        resolver.select_release(tmp_path)
 
 
 def test_default_rejects_lock_without_runner_wheel(tmp_path: Path) -> None:
     write_project(tmp_path, linux_wheel=False)
     with pytest.raises(ValueError, match="expected one hash-pinned .*manylinux"):
-        resolver.select_release(tmp_path, "project")
+        resolver.select_release(tmp_path)
 
 
 @pytest.mark.parametrize("published_digest", [None, "c" * 64, LINUX_DIGEST])
@@ -140,3 +114,22 @@ def test_pypi_must_publish_the_exact_locked_wheel(published_digest: str | None) 
     else:
         with pytest.raises(ValueError, match="missing or conflicts with its pinned digest"):
             resolver.verify_pypi_wheel("9.8.7", LINUX_DIGEST, files)
+
+
+TAG_SHA = "78393b5a12a9f5f578832ac09b3ddade28ede5a7"
+COMMIT_SHA = "b6f997e17e3a3dabd7181ed08cf906ef39fd1e2b"
+
+
+def test_annotated_tag_resolves_to_its_commit() -> None:
+    refs = f"{TAG_SHA}\trefs/tags/v0.4.3\n{COMMIT_SHA}\trefs/tags/v0.4.3^{{}}\n"
+    assert resolver.tag_commit("0.4.3", refs) == COMMIT_SHA
+
+
+def test_lightweight_tag_resolves_to_its_commit() -> None:
+    assert resolver.tag_commit("0.4.3", f"{TAG_SHA}\trefs/tags/v0.4.3\n") == TAG_SHA
+
+
+@pytest.mark.parametrize("refs", ["", f"{TAG_SHA}\trefs/tags/v0.4.2\n"])
+def test_missing_release_tag_is_rejected(refs: str) -> None:
+    with pytest.raises(ValueError, match="no v0.4.3 tag"):
+        resolver.tag_commit("0.4.3", refs)

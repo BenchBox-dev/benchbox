@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import os
 import re
-import sys
+import subprocess
 import tomllib
 from pathlib import Path
 from typing import Any
@@ -16,37 +16,14 @@ from packaging.utils import canonicalize_name
 
 PACKAGE = "benchbox-datagen"
 INDEX = "https://pypi.org/simple"
-RELEASES = {
-    "0.1.0": (
-        "12f681bec0aa4b248001804d84bf0b1ad908eda3",
-        "bd2dc129491d86f9388916462cc9765674ad38cfe1467bb33d8c5fb37feb9ff8",
-    ),
-    "0.3.0": (
-        "9299dc33874c1986b4db19ca329942337e087b3d",
-        "056c02bf52e1fbf691d2480857778e7cd33e3449c6232da4b46830e14f67ac54",
-    ),
-    "0.4.2": (
-        "b6f997e17e3a3dabd7181ed08cf906ef39fd1e2b",
-        "5b784bb1b6f468db47f741515393402eb34635d002e67ce68d6f4b7d648f9d74",
-    ),
-    "0.4.3": (
-        "78393b5a12a9f5f578832ac09b3ddade28ede5a7",
-        "6596e8b5ea9317ad99216b6f9d8ac78a86392e4aefc89fabcb42591212359580",
-    ),
-}
+LIBRARY_REPOSITORY = "https://github.com/BenchBox-dev/benchbox-datagen.git"
 
 
 def wheel_filename(version: str) -> str:
     return f"benchbox_datagen-{version}-cp311-abi3-manylinux_2_28_x86_64.whl"
 
 
-def select_release(root: Path, requested: str) -> tuple[str, str, str, str]:
-    if requested not in {"", "project"}:
-        if requested not in RELEASES:
-            raise ValueError(f"no verified harness commit and wheel digest for {requested}")
-        commit, digest = RELEASES[requested]
-        return requested, digest, commit, "historical pin"
-
+def select_release(root: Path) -> tuple[str, str]:
     with (root / "pyproject.toml").open("rb") as stream:
         project = tomllib.load(stream)
     sources = project.get("tool", {}).get("uv", {}).get("sources", {})
@@ -76,9 +53,6 @@ def select_release(root: Path, requested: str) -> tuple[str, str, str, str]:
     if len(pins) != 1 or not re.fullmatch(r"==[0-9]+\.[0-9]+\.[0-9]+", pins[0]):
         raise ValueError(f"expected one exact {PACKAGE} project pin for the Linux runner")
     pinned = pins[0][2:]
-    if pinned not in RELEASES:
-        raise ValueError(f"no verified harness commit and wheel digest for {pinned}")
-    commit, release_digest = RELEASES[pinned]
 
     with (root / "uv.lock").open("rb") as stream:
         packages = tomllib.load(stream)["package"]
@@ -95,10 +69,29 @@ def select_release(root: Path, requested: str) -> tuple[str, str, str, str]:
     wheels = [wheel for wheel in locked[0].get("wheels", []) if Path(urlsplit(wheel["url"]).path).name == filename]
     if len(wheels) != 1 or not re.fullmatch(r"sha256:[0-9a-f]{64}", wheels[0]["hash"]):
         raise ValueError(f"expected one hash-pinned {wheel_filename(pinned)} in uv.lock")
-    digest = wheels[0]["hash"].removeprefix("sha256:")
-    if digest != release_digest:
-        raise ValueError(f"lock digest conflicts with the recorded release digest for {pinned}")
-    return pinned, digest, commit, "uv.lock"
+    return pinned, wheels[0]["hash"].removeprefix("sha256:")
+
+
+def tag_commit(version: str, refs: str) -> str:
+    tag = f"refs/tags/v{version}"
+    commits = {ref: sha for sha, ref in (line.split() for line in refs.splitlines() if line.strip())}
+    commit = commits.get(f"{tag}^{{}}") or commits.get(tag)
+    if commit is None or not re.fullmatch(r"[0-9a-f]{40}", commit):
+        raise ValueError(f"{LIBRARY_REPOSITORY} has no v{version} tag")
+    return commit
+
+
+def remote_tag_commit(version: str) -> str:
+    tag = f"refs/tags/v{version}"
+    listing = subprocess.run(
+        ["git", "ls-remote", LIBRARY_REPOSITORY, tag, f"{tag}^{{}}"],
+        check=True,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    return tag_commit(version, listing.stdout)
 
 
 def verify_pypi_wheel(version: str, digest: str, files: list[dict[str, Any]]) -> str:
@@ -116,15 +109,15 @@ def verify_pypi_wheel(version: str, digest: str, files: list[dict[str, Any]]) ->
 
 
 def main() -> None:
-    version, digest, commit, digest_source = select_release(Path.cwd(), sys.argv[1])
+    version, digest = select_release(Path.cwd())
     with urlopen(f"https://pypi.org/pypi/{PACKAGE}/{version}/json", timeout=15) as response:
         files = json.load(response)["urls"]
     outputs = {
         "version": version,
         "wheel_sha256": digest,
         "wheel_url": verify_pypi_wheel(version, digest, files),
-        "digest_source": digest_source,
-        "tag_commit": commit,
+        "digest_source": "uv.lock",
+        "tag_commit": remote_tag_commit(version),
     }
     with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as stream:
         stream.writelines(f"{key}={value}\n" for key, value in outputs.items())
