@@ -35203,6 +35203,13 @@
       "status": "open",
       "title": "Cut the corpus rule's fast-tier test time without weakening what the tests prove"
     },
+    "corpus-score-counts-duplicate-final-power-rows-20261215": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Reject duplicate final power rows in corpus scoring"
+    },
     "corpus-score-dedup-power-refresh-call-20261202": {
       "claim": null,
       "needs": [],
