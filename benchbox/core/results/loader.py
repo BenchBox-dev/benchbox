@@ -393,10 +393,17 @@ def _coerce_datagen_hash(value: object) -> str | None:
 
 
 def _datagen_fields(benchmark_section: dict[str, Any]) -> dict[str, Any]:
+    dimensions = None
+    if benchmark_section.get("id") == "vector_search":
+        if "dimensions" in benchmark_section:
+            dimensions = benchmark_section["dimensions"]
+            if type(dimensions) is not int:
+                raise ValueError("vector_search dimensions must be an integer")
+        backend = benchmark_section.get("data_generator_backend")
+        if backend is not None and _coerce_datagen_hash(backend) is None:
+            raise ValueError("vector_search data_generator_backend must be a nonempty string")
     return {
-        "vector_dimensions": _coerce_datagen_version(benchmark_section.get("dimensions"))
-        if benchmark_section.get("id") == "vector_search"
-        else None,
+        "vector_dimensions": dimensions,
         "data_generation_version": _coerce_datagen_version(benchmark_section.get("data_generation_version")),
         "data_generation_hash": _coerce_datagen_hash(benchmark_section.get("data_generation_hash")),
         "data_generation_seed": _coerce_datagen_version(benchmark_section.get("data_generation_seed")),

@@ -691,6 +691,42 @@ def test_vector_search_respects_generator_contract(version, width, count, expect
     assert next(check for check in report.checks if check.name == "sf1_row_counts").status == expected
 
 
+@pytest.mark.parametrize(
+    ("backend", "historical", "width", "count", "expected"),
+    [
+        ("legacy", True, None, 1_000_000, CheckStatus.PASS),
+        ("legacy", True, 1536, 83_333, CheckStatus.FAIL),
+        ("legacy", False, None, 1_000_000, CheckStatus.FAIL),
+        ("legacy", False, 1_048_576, 122, CheckStatus.PASS),
+        ("benchbox-datagn", False, 1_048_576, 122, CheckStatus.FAIL),
+        ("native", False, 1_048_576, 122, CheckStatus.FAIL),
+    ],
+)
+def test_vector_search_requires_recognized_generator_evidence(backend, historical, width, count, expected) -> None:
+    from hashlib import sha256
+
+    from benchbox.core.results.loader import reconstruct_benchmark_results
+
+    result = _make_vector_search_result()
+    result.data_generator_backend = backend
+    result.data_generation_hash = sha256(b"datagen-v1").hexdigest() if historical else None
+    result.vector_dimensions = width
+    result.table_statistics["vectors"] = count
+    payload = build_result_payload(reconstruct_benchmark_results(build_result_payload(result)))
+    report = ResultIntegrityValidator().validate(payload)
+    assert next(check for check in report.checks if check.name == "sf1_row_counts").status == expected
+
+
+@pytest.mark.parametrize("width", ["1536", 1536.0, True, None])
+def test_vector_search_reconstruction_rejects_invalid_width(width) -> None:
+    from benchbox.core.results.loader import reconstruct_benchmark_results
+
+    payload = build_result_payload(_make_vector_search_result())
+    payload["benchmark"]["dimensions"] = width
+    with pytest.raises(ValueError, match="dimensions"):
+        reconstruct_benchmark_results(payload)
+
+
 def test_reused_database_cannot_publish_requested_vector_width() -> None:
     from types import SimpleNamespace
 

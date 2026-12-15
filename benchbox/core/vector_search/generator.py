@@ -16,6 +16,7 @@ from benchbox.core.vector_search.schema import TABLES as SCHEMA_TABLES
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, NATIVE_MAX_VECTOR_DIMENSIONS, DatagenBackendError
+from benchbox.utils.datagen_manifest import get_table_files
 from benchbox.utils.datagen_version import compute_datagen_identity_hash
 from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
@@ -120,6 +121,8 @@ class VectorSearchDataGenerator(
         if manifest.get("data_generation_configuration") != configuration:
             return False
         if set(manifest.get("tables", {})) != set(VECTOR_SEARCH_TABLES):
+            return False
+        if not all(get_table_files(manifest, table) for table in VECTOR_SEARCH_TABLES):
             return False
         if self.uses_native_datagen and manifest.get("native_options") != options:
             return False

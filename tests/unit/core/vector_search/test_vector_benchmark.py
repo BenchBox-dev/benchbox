@@ -796,6 +796,9 @@ class TestVectorSearchScale:
         original = generate(first)
         assert first.manifest_matches_datagen_identity(original)
         assert not second.manifest_matches_datagen_identity(original)
+        for table in ("vectors", "vector_queries"):
+            empty = {**original["tables"], table: {"formats": {"tbl": []}}}
+            assert not first.manifest_matches_datagen_identity({**original, "tables": empty})
         other = generate(second)
         assert resolve_manifest_datagen_hash(original) != resolve_manifest_datagen_hash(other)
         for digest in (None, other["data_generation_identity_hash"]):

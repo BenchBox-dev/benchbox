@@ -12,7 +12,12 @@ from typing import Any
 
 from packaging.version import InvalidVersion, Version
 
-from benchbox.utils.datagen_backend import NATIVE_MAX_VECTOR_DIMENSIONS, backend_omits_dbgen_version
+from benchbox.utils.datagen_backend import (
+    NATIVE_BACKEND_NAME,
+    NATIVE_MAX_VECTOR_DIMENSIONS,
+    backend_omits_dbgen_version,
+    manifest_backend_name,
+)
 
 from . import corpus_rule
 from .benchmark_specs import get_spec
@@ -203,6 +208,9 @@ def _reported_table_rows(tables: Any) -> dict[str, int]:
     return rows
 
 
+_FIXED_COUNT_LEGACY_HASH = "6c2327e588ae42b1c2143d42b84085f7ad57db46061637a9dd2aa3b05063095e"
+
+
 def _matches_vector_count(rows: int, raw: dict[str, Any]) -> bool:
     from benchbox.core.vector_search.generator import BASE_VECTORS, MAX_DIMENSIONS, vector_count
 
@@ -210,11 +218,15 @@ def _matches_vector_count(rows: int, raw: dict[str, Any]) -> bool:
         return False
     benchmark = raw.get("benchmark", {})
     dimensions = benchmark.get("dimensions")
-    backend = benchmark.get("data_generator_backend")
-    native = backend_omits_dbgen_version(backend)
+    backend = manifest_backend_name(benchmark.get("data_generator_backend"))
+    if backend not in (None, "legacy", NATIVE_BACKEND_NAME):
+        return False
+    native = backend == NATIVE_BACKEND_NAME
     limit = NATIVE_MAX_VECTOR_DIMENSIONS if native else MAX_DIMENSIONS
     if dimensions is not None and (type(dimensions) is not int or not 1 <= dimensions <= limit):
         return False
+    if backend == "legacy" and benchmark.get("data_generation_hash") == _FIXED_COUNT_LEGACY_HASH:
+        return rows == BASE_VECTORS
     if native:
         try:
             version = Version(str(benchmark.get("data_generator_backend_version")))
@@ -672,7 +684,7 @@ class ResultIntegrityValidator:
                 f"({checked}/{len(expected_counts)} checked)",
                 {"missing": missing_tables},
             )
-        elif vector_search and dimensions is None:
+        elif vector_search and dimensions is None and raw["benchmark"].get("data_generator_backend") is None:
             _info(
                 checks,
                 _BELIEVABILITY,
