@@ -37670,15 +37670,16 @@
     "datagen-p3-legacy-python-generator-retirement": {
       "claim": null,
       "needs": [
-        "datagen-p3-ssb-cutover",
-        "datagen-p3-synthetic-cutover",
+        "dataframe-loads-native-parquet-decimal-20261212",
         "datagen-bb-legacy-only-options-native",
         "datagen-bb-nyctaxi-flightdata-native",
-        "datagen-ssb-synthetic-reference-rebaseline",
         "datagen-bb-ssb-native-options",
-        "native-query-draws-integration",
+        "datagen-p3-ssb-cutover",
+        "datagen-p3-synthetic-cutover",
+        "datagen-ssb-synthetic-reference-rebaseline",
         "native-datagen-multipart-output-20261212",
-        "dataframe-loads-native-parquet-decimal-20261212"
+        "native-option-explicit-errors",
+        "native-query-draws-integration"
       ],
       "priority": "low",
       "status": "open",
