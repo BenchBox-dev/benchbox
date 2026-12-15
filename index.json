@@ -62300,7 +62300,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Isolate SQLGlot translation verification from adoption writes"
     },
     "sqlglot-mysql-retirement-needs-execution-evidence": {
