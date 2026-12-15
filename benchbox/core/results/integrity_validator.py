@@ -198,17 +198,21 @@ def _expected_row_counts(raw: dict[str, Any], spec: Any | None, scale_factor: fl
 
 
 def _reported_table_rows(tables: Any) -> dict[str, int]:
-    rows: dict[str, int] = {}
     if isinstance(tables, list):
-        for table in tables:
-            if isinstance(table, dict) and "name" in table:
-                rows[str(table["name"]).lower()] = table.get("rows", 0)
+        entries = ((item["name"], item) for item in tables if isinstance(item, dict) and "name" in item)
     elif isinstance(tables, dict):
-        for name, info in tables.items():
-            if isinstance(info, dict):
-                rows[str(name).lower()] = info.get("rows", 0)
-            elif isinstance(info, int):
-                rows[str(name).lower()] = info
+        entries = tables.items()
+    else:
+        return {}
+    rows: dict[str, int] = {}
+    for name, info in entries:
+        key = str(name).strip().lower()
+        if key in rows:
+            raise ValueError(f"Duplicate table name: {key}")
+        count = info.get("rows") if isinstance(info, dict) else info
+        if type(count) is not int or count < 0:
+            raise ValueError(f"Invalid row count for {key}")
+        rows[key] = count
     return rows
 
 
@@ -238,6 +242,8 @@ def _fixed_count_identity(benchmark: dict[str, Any], *, native: bool = False) ->
     if not isinstance(digest, str) or (layout is not None and not isinstance(layout, dict)):
         return False
     writers = ("benchbox-pyarrow-streaming-v2", "benchbox-pyarrow-partitioned-v2")
+    if native:
+        writers += ("benchbox-datagen-0",)
     sizes = (122_880, None)
     if layout is not None:
         writer = layout.get("parquet_writer")
@@ -296,6 +302,9 @@ def _matches_vector_identity(benchmark: dict[str, Any], backend: str | None) -> 
 def _vector_contract(benchmark: dict[str, Any]) -> str:
     from benchbox.core.vector_search.generator import validate_vector_dimensions, vector_width_limit
 
+    generation = benchmark.get("data_generation_version", 1)
+    if type(generation) is not int or generation != 1:
+        raise ValueError("Contradictory vector data_generation_version")
     backend = manifest_backend_name(benchmark.get("data_generator_backend"))
     if "dimensions" in benchmark:
         validate_vector_dimensions(benchmark["dimensions"], backend)
@@ -303,13 +312,13 @@ def _vector_contract(benchmark: dict[str, Any]) -> str:
         vector_width_limit(backend)
     if backend == NATIVE_BACKEND_NAME:
         version = benchmark.get("data_generator_backend_version")
-        if not isinstance(version, str):
+        if not isinstance(version, str) or version != version.strip():
             raise ValueError("Invalid native generator version")
         if Version(version) < Version("0.4.3"):
-            if _fixed_count_identity(benchmark, native=True):
+            if "dimensions" not in benchmark and _fixed_count_identity(benchmark, native=True):
                 return "fixed"
             raise ValueError("Unverified historical native vector identity")
-    if backend == "legacy" and _fixed_count_identity(benchmark):
+    if backend == "legacy" and "dimensions" not in benchmark and _fixed_count_identity(benchmark):
         return "fixed"
     if _matches_vector_identity(benchmark, backend):
         return "scaled"
@@ -329,9 +338,12 @@ def _matches_vector_count(rows: int, raw: dict[str, Any], scale: float) -> bool:
         contract = _vector_contract(benchmark)
     except ValueError:
         return False
-    if contract == "fixed":
-        return rows == max(1, int(BASE_VECTORS * scale))
-    return rows == vector_count(scale, benchmark["dimensions"])
+    try:
+        if contract == "fixed":
+            return rows == max(1, int(BASE_VECTORS * scale))
+        return rows == vector_count(scale, benchmark["dimensions"])
+    except OverflowError:
+        return False
 
 
 class ResultIntegrityValidator:
@@ -749,7 +761,11 @@ class ResultIntegrityValidator:
             _pass(checks, _BELIEVABILITY, "sf1_row_counts", "No tables metadata to check")
             return
 
-        table_rows = _reported_table_rows(tables)
+        try:
+            table_rows = _reported_table_rows(tables)
+        except ValueError as exc:
+            _fail(checks, _BELIEVABILITY, "sf1_row_counts", str(exc))
+            return
 
         tolerance = 0.01
 

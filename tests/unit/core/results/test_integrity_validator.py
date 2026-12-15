@@ -675,7 +675,8 @@ def test_vector_search_checks_recorded_width_and_query_count(width: int, queries
     ("version", "width", "count", "expected"),
     [
         ("0.4.2", 1536, 83_333, CheckStatus.FAIL),
-        ("0.4.2", 1536, 1_000_000, CheckStatus.PASS),
+        ("0.4.2", 1536, 1_000_000, CheckStatus.FAIL),
+        ("0.4.2", None, 1_000_000, CheckStatus.PASS),
         ("0.4.3", None, 83_333, CheckStatus.FAIL),
         ("0.4.3", 128, 83_333, CheckStatus.FAIL),
         ("0.4.3", 1536, 83_333, CheckStatus.PASS),
@@ -879,15 +880,80 @@ def test_old_native_version_cannot_override_current_identity():
     assert next(c for c in report.checks if c.name == "sf1_row_counts").status == CheckStatus.FAIL
 
 
-def test_numeric_backend_version_cannot_establish_fixed_vector_counts() -> None:
+@pytest.mark.parametrize("version", [0.4, " 0.4.3 ", ""])
+def test_malformed_backend_version_cannot_establish_vector_counts(version) -> None:
     from benchbox.core.results.loader import reconstruct_benchmark_results
 
     payload = build_result_payload(_make_vector_search_result())
     payload["benchmark"].pop("dimensions")
-    payload["benchmark"].update(data_generator_backend="benchbox-datagen", data_generator_backend_version=0.4)
-    for candidate in (payload, build_result_payload(reconstruct_benchmark_results(payload))):
-        report = ResultIntegrityValidator().validate(candidate)
-        assert next(check for check in report.checks if check.name == "sf1_row_counts").status == CheckStatus.FAIL
+    payload["benchmark"].update(data_generator_backend="benchbox-datagen", data_generator_backend_version=version)
+    report = ResultIntegrityValidator().validate(payload)
+    assert next(check for check in report.checks if check.name == "sf1_row_counts").status == CheckStatus.FAIL
+    with pytest.raises(ValueError, match="backend_version"):
+        reconstruct_benchmark_results(payload)
+
+
+def test_vector_reconstruction_never_supplies_missing_scale():
+    from benchbox.core.results.loader import reconstruct_benchmark_results
+
+    payload = build_result_payload(_make_vector_search_result())
+    del payload["benchmark"]["scale_factor"]
+    with pytest.raises(ValueError, match="scale_factor"):
+        reconstruct_benchmark_results(payload)
+
+
+@pytest.mark.parametrize("historical", [True, False])
+def test_vector_identity_rejects_changed_generation_and_overflowing_scale(historical):
+    from hashlib import sha256
+
+    payload = build_result_payload(_make_vector_search_result())
+    benchmark = payload["benchmark"]
+    if historical:
+        del benchmark["dimensions"]
+        benchmark["data_generation_hash"] = sha256(b"datagen-v1").hexdigest()
+    for change in ({"data_generation_version": 2}, {"scale_factor": 1e308}):
+        report = ResultIntegrityValidator().validate({**payload, "benchmark": {**benchmark, **change}})
+        assert next(c for c in report.checks if c.name == "sf1_row_counts").status == CheckStatus.FAIL
+
+
+@pytest.mark.parametrize("as_list", [True, False])
+@pytest.mark.parametrize("reverse", [True, False])
+def test_duplicate_vector_counts_fail_independently_of_order(as_list, reverse):
+    payload = build_result_payload(_make_vector_search_result())
+    entries = [("VECTORS", {"rows": 1}), *payload["tables"].items()]
+    if reverse:
+        entries.reverse()
+    payload["tables"] = [{"name": name, **info} for name, info in entries] if as_list else dict(entries)
+    report = ResultIntegrityValidator().validate(payload)
+    assert next(c for c in report.checks if c.name == "sf1_row_counts").status == CheckStatus.FAIL
+
+
+def test_historical_native_parquet_count_does_not_certify_width():
+    from hashlib import sha256
+
+    payload = build_result_payload(_make_vector_search_result())
+    identity = {
+        "base_constants_hash": sha256(b"datagen-v1benchmark-datagen-v2").hexdigest(),
+        "configuration": None,
+        "benchmark_datagen_version": 2,
+        "data_generation_version": 1,
+        "parquet_writer": "benchbox-datagen-0",
+        "parquet_row_group_size": 122880,
+        "generator_backend": "benchbox-datagen",
+        "generator_backend_version": "0.4.2",
+    }
+    benchmark = payload["benchmark"]
+    del benchmark["dimensions"]
+    benchmark.update(
+        data_generator_backend="benchbox-datagen",
+        data_generator_backend_version="0.4.2",
+        data_generation_hash=sha256(json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest(),
+    )
+    report = ResultIntegrityValidator().validate(payload)
+    assert next(c for c in report.checks if c.name == "sf1_row_counts").status == CheckStatus.PASS
+    benchmark["dimensions"] = 1536
+    report = ResultIntegrityValidator().validate(payload)
+    assert next(c for c in report.checks if c.name == "sf1_row_counts").status == CheckStatus.FAIL
 
 
 @pytest.mark.parametrize("scale", [0.01, 1.0])

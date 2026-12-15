@@ -403,16 +403,22 @@ def _datagen_fields(benchmark_section: dict[str, Any]) -> dict[str, Any]:
     if normalize_benchmark_id(benchmark_section.get("id")) == "vector_search":
         from benchbox.core.vector_search.generator import validate_vector_dimensions, vector_width_limit
 
+        scale = benchmark_section.get("scale_factor")
+        if type(scale) not in (int, float) or not 0 < scale < float("inf"):
+            raise ValueError("Invalid or missing vector_search scale_factor")
+        if type(benchmark_section.get("data_generation_version", 1)) is not int:
+            raise ValueError("Invalid vector_search data_generation_version")
+        for key in ("data_generator_backend", "data_generator_backend_version", "data_generation_hash"):
+            if key in benchmark_section:
+                value = benchmark_section[key]
+                if not isinstance(value, str) or not value or value.strip() != value:
+                    raise ValueError(f"Invalid vector_search {key}")
         backend = benchmark_section.get("data_generator_backend")
         if "dimensions" in benchmark_section:
             dimensions = benchmark_section["dimensions"]
             validate_vector_dimensions(dimensions, backend)
         else:
             vector_width_limit(backend)
-        if "data_generation_hash" in benchmark_section:
-            digest = benchmark_section["data_generation_hash"]
-            if not isinstance(digest, str) or not digest or digest.strip() != digest:
-                raise ValueError("Invalid vector_search data_generation_hash")
         layout = benchmark_section.get("vector_layout")
         if "vector_layout" in benchmark_section and not isinstance(layout, dict):
             raise ValueError("vector_layout must be an object")
