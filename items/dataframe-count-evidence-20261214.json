@@ -7,7 +7,7 @@
     "CLI export and public API distinguish counts from value validation; failed/skipped comparisons do not claim equality.",
     "Asymmetric swapped columns with equal counts fail positional value gate; same-order control and duplicate labels preserve row order and existing readers."
   ],
-  "context": "Implemented on fix/dataframe-count-evidence at eff2b0c43a. Focused lock-taking checks: 233 lifecycle/CLI/positional tests passed; 10 SQL/DataFrame compatibility tests passed. Ruff, scoped typecheck (four existing warnings), and comment-policy check passed. Publication blocked: make pr-preflight timed out waiting for the test lock and has no passing receipt; host admission also refuses disk below the required 50 GiB. No PR exists. Resume from the verified commit with make pr-preflight, make pr-open, and make pr-arm after host recovery. Finish only after protected merge.\n\nHost admission recovered to ADMITTED at 50.18 GiB free. Retry standard preflight for the verified local commit; still no overrides.",
+  "context": "Implemented on fix/dataframe-count-evidence at eff2b0c43a. Focused lock-taking checks: 233 lifecycle/CLI/positional tests passed; 10 SQL/DataFrame compatibility tests passed. Ruff, scoped typecheck (four existing warnings), and comment-policy check passed. Publication blocked: make pr-preflight timed out waiting for the test lock and has no passing receipt; host admission also refuses disk below the required 50 GiB. No PR exists. Resume from the verified commit with make pr-preflight, make pr-open, and make pr-arm after host recovery. Finish only after protected merge.\n\nHost admission recovered to ADMITTED at 50.18 GiB free. Retry standard preflight for the verified local commit; still no overrides.\n\nNormal make pr-preflight retry on unchanged eff2b0c43a: 10 tests passed in the initial stage, but host admission refused the 17-file changed-file test stage (memory pressure level 2, requires 1; 49.94 GiB free, requires 50 GiB). Admission exited 76; make exited 2 and recorded a failed receipt. No push, PR, or arm. Resume with standard preflight after host recovery.",
   "decisions": [
     {
       "actor": "mcp:omp-release:joe@joe-mac-mini.local:abe4fc9aace123c62e7190a5",
@@ -94,6 +94,14 @@
       "generation": "372537621e7b4873bd28d51469e54006",
       "op": "take",
       "op_id": "6f7baec9b3ca49bca18572d6733c9606",
+      "session_id": "de313d8534584951a0fc34226af9e590"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:169ec2104f72c7fe3532904e",
+      "at": "2026-12-15T01:19:20Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "cfb8c8d2b7c2491f988eda48751bd008",
       "session_id": "de313d8534584951a0fc34226af9e590"
     }
   ]
