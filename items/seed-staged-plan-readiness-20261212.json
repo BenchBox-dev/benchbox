@@ -4,6 +4,17 @@
     "Check actual final UTF-8 bytes after fallback and publication serialization. Test 2000000 accepted and 2000001 refused, missing, empty, truncated, stale, wrong-run, nonpower and missing evidence in first/second samples. No private data or partial publication.",
     "Focused workflow, measurement, verifier and export regressions pass. Record reviewed merge and measurement command."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-15T14:40:32Z",
+      "session": "1fe9413577f94f89a488f1453341b3cf",
+      "source": "Owner choice dialog in the agent session, 2026-12-15",
+      "text": "Staged readiness (answer 'rebase_small'): rebase only the three-sample measurement change onto develop as its own PR before measuring. Drop the rest of the branch; intake on the data PR is the pre-merge plan check."
+    }
+  ],
   "description": "Measurement used only on-3 and pre-PR validation missed bad attachments. Reuse existing intake functions on anonymized staged pairs before opening PR and for each capture-on sample. Keep exact-head trusted verification independent. No new framework or altered timing windows.",
   "sessions": [
     {
@@ -12,6 +23,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "9f47e9e1e2ce49f982870abb1ae05640",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-15T14:40:33Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "470b9c4c47da4a50a88fa1b58aff0ccf",
       "session_id": "1fe9413577f94f89a488f1453341b3cf"
     }
   ]
