@@ -4,7 +4,6 @@
     "A test with a printed fake secret pins it.",
     "docs/agent/cloud-builder.md says which log output may be shared."
   ],
-  "blocked_reason": "Local preflight queued; Claude sign-in unavailable. Await gate before publication.",
   "context": "Redact logs as written or retain private originals and publish summaries?\n\n2026-12-14: Recorded owner decision supersedes manual launch or unresolved choice language. All remaining proof and safety gates stand.\n\n2026-12-14: Shared hardening pushed to fix/cloud-gateway-live-status at 846183a041 including a78d288097. Six verification tests including both streams, failed log creation and exit 17, Ruff, shell syntax, comment gate and hooks passed.",
   "decisions": [
     {
@@ -116,6 +115,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "a9741bcc27dce8528943244182b8cf60",
+      "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "at": "2026-12-15T00:38:19Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4f5f903140ead2ce64744d638d30df56",
       "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
     }
   ]
