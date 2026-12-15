@@ -2,6 +2,17 @@
   "acceptance": [
     "Two fresh polars-df TPC-H runs at SF 0.01 are compared; either the varying text and a test are shown and the change merges, or the item is dropped with the evidence."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-15T14:43:04Z",
+      "session": "1fe9413577f94f89a488f1453341b3cf",
+      "source": "Owner choice dialog in the agent session, 2026-12-15",
+      "text": "Side fixes (answer 'track_only'): track the corpus_score duplicate-ID fix, the Polars top-k text change and MCP run-variant selection as separate medium items; implement none now."
+    }
+  ],
   "description": "Commit 8ee9463709 on #5031 also changed Polars top-k plan text. Carry it only if a fresh pair of runs shows the text varies for the same plan. Source: local branch fix/seed-plan-companion-intake.",
   "sessions": [
     {
@@ -10,6 +21,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "a15b079f6d8b4ff590085ab0029fa08c",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-15T14:43:04Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "6b3a6c25c7224cc380dddfdf0ab834ac",
       "session_id": "1fe9413577f94f89a488f1453341b3cf"
     }
   ]
