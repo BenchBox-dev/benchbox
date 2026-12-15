@@ -137,14 +137,23 @@ def bundle_query_workload_tag(bundle: Mapping[str, Any]) -> str | None:
     tag = query_workload_cohort_tag(benchmark_id, revisions)
     if benchmark_id != "tpcds_obt":
         return tag
+    from benchbox.core.results.corpus_rule import (
+        RETAINED_LEGACY_OBT_DIGESTS,
+        RETAINED_OBT_NO_REFERENCE_DIGESTS,
+        obt_archive_digest,
+    )
+
+    digest = obt_archive_digest(bundle)
+    if digest in RETAINED_LEGACY_OBT_DIGESTS or digest in RETAINED_OBT_NO_REFERENCE_DIGESTS:
+        return tag
     config = bundle.get("config")
     seed = config.get("seed") if isinstance(config, Mapping) else None
     parts = [tag] if tag else []
     phases = bundle.get("phases")
     if isinstance(phases, Mapping):
         power = phases.get("power_test")
-        if seed is not None and isinstance(power, Mapping) and str(power.get("status")).upper() == "COMPLETED":
-            parts.append(f"seed-{seed}")
+        if isinstance(power, Mapping) and str(power.get("status")).upper() == "COMPLETED":
+            parts.append(f"seed-{seed}" if seed is not None else "seed-default")
         for name in ("throughput_test", "throughput_test_2"):
             block = phases.get(name)
             if isinstance(block, Mapping) and str(block.get("status")).upper() == "COMPLETED":

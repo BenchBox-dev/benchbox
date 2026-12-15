@@ -816,7 +816,7 @@ def _reconstruct_throughput_phase(data: dict[str, Any]) -> ThroughputTestPhase:
         streams=streams,
         total_queries_executed=0,
         throughput_at_size=None,
-        success=data.get("status") == "COMPLETED",
+        success=str(data.get("status")).upper() == "COMPLETED",
         errors=list(data.get("errors", [])),
         outstanding_work=(
             {
@@ -855,7 +855,7 @@ def _reconstruct_maintenance_phase(data: dict[str, Any]) -> MaintenanceTestPhase
         query_executions=[],
         seed=data.get("seed"),
         maintenance_method=data.get("maintenance_method"),
-        success=data.get("status") == "COMPLETED",
+        success=str(data.get("status")).upper() == "COMPLETED",
     )
 
 
@@ -877,7 +877,7 @@ def _reconstruct_power_phase(
         refresh_functions=power_data.get("refresh_functions"),
         validation=power_data.get("validation"),
         query_count=power_data.get("query_count"),
-        success=power_data.get("status") == "COMPLETED",
+        success=str(power_data.get("status")).upper() == "COMPLETED",
     )
 
 

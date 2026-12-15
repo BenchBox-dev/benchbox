@@ -272,16 +272,41 @@ def _ranking_lanes(
     return tuple(f"{lane}/{workload_tag}" for lane in lanes) if workload_tag else lanes
 
 
+def _obt_geomean_ms(payload: Mapping[str, Any]) -> float:
+    from statistics import geometric_mean, median
+
+    from benchbox.core.results.query_status import is_scored_query_phase
+
+    measured: dict[str, list[float]] = {}
+    unlabelled: dict[str, list[float]] = {}
+    for row in payload["queries"]:
+        if not is_scored_query_phase(row.get("test_type")) or row.get("run_type") not in (None, "measurement"):
+            continue
+        timings = measured if row.get("run_type") == "measurement" else unlabelled
+        timings.setdefault(row["id"], []).append(float(row["ms"]))
+    return geometric_mean(median(times) for times in (unlabelled | measured).values())
+
+
 def _storage_evidence(
     result: BenchmarkResults, facts: corpus_rule.Facts, payload: Mapping[str, Any]
-) -> tuple[str, str | None]:
+) -> tuple[str, str | None, float | None]:
+    reported = result.geometric_mean_execution_time
+    geomean = reported * 1000 if reported is not None else None
     if result.benchmark_id != "tpcds_obt":
-        return facts_to_json(facts), None
+        return facts_to_json(facts), None, geomean
     from benchbox.validation.bundle import obt_eligibility_errors
 
-    if facts.benchmark != "tpcds_obt" or obt_eligibility_errors(payload):
-        return facts_to_json(replace(facts, validation_failed=True)), None
-    return facts_to_json(facts), bundle_query_workload_tag(payload) or ""
+    benchmark = payload.get("benchmark", {})
+    if (
+        facts.benchmark != "tpcds_obt"
+        or benchmark.get("id") != "tpcds_obt"
+        or benchmark.get("scale_factor") != result.scale_factor
+        or payload.get("run", {}).get("id") != result.execution_id
+        or obt_eligibility_errors(payload, allow_retained=True)
+    ):
+        return facts_to_json(replace(facts, validation_failed=True)), None, None
+    workload = bundle_query_workload_tag(payload) or ""
+    return facts_to_json(facts), workload, _obt_geomean_ms(payload) if workload else geomean
 
 
 class ResultDatabase:
@@ -498,15 +523,11 @@ class ResultDatabase:
             if cursor.fetchone():
                 raise ValueError(f"Result with execution_id '{result.execution_id}' already exists")
 
-            geometric_mean_ms = None
-            if result.geometric_mean_execution_time is not None:
-                geometric_mean_ms = result.geometric_mean_execution_time * 1000.0
-
             if facts is not None and not facts_describe_result(facts, result):
                 raise ValueError(
                     f"Facts for execution_id '{result.execution_id}' describe a different benchmark or scale factor"
                 )
-            facts_text, workload = _storage_evidence(
+            facts_text, workload, geometric_mean_ms = _storage_evidence(
                 result, facts if facts is not None else facts_for_result(result), payload
             )
             if workload is not None:
@@ -1166,19 +1187,22 @@ class ResultDatabase:
         payload = data if data is not None else build_result_payload(result)
         scores = _stored_scores(payload)
         version = comparison_identity(payload, "").comparison_version.version
-        facts_text, workload = _storage_evidence(result, facts, payload)
+        facts_text, workload, geomean = _storage_evidence(result, facts, payload)
+        update_score = result.benchmark_id == "tpcds_obt"
         with self._connection() as conn:
             cursor = conn.execute(
-                "UPDATE results SET facts_json = ?, power_at_size = ?, "
-                "throughput_at_size = ?, qph_at_size = ?, "
+                "UPDATE results SET facts_json = ?, power_at_size = ?, throughput_at_size = ?, qph_at_size = ?, "
+                "geometric_mean_ms = CASE WHEN ? THEN ? ELSE geometric_mean_ms END, "
                 "metadata_json = json_set(COALESCE(metadata_json, '{}'), '$.comparison_version', ?, '$.obt_workload', ?) "
                 "WHERE execution_id = ? AND benchmark = ? AND ABS(scale_factor - ?) < 1e-9 "
                 "AND (facts_json IS NOT ? OR power_at_size IS NOT ? OR throughput_at_size IS NOT ? "
                 "OR qph_at_size IS NOT ? OR json_extract(metadata_json, '$.comparison_version') IS NOT ? "
-                "OR json_extract(metadata_json, '$.obt_workload') IS NOT ?)",
+                "OR json_extract(metadata_json, '$.obt_workload') IS NOT ? OR (? AND geometric_mean_ms IS NOT ?))",
                 (
                     facts_text,
                     *scores,
+                    update_score,
+                    geomean,
                     version,
                     workload,
                     result.execution_id,
@@ -1188,6 +1212,8 @@ class ResultDatabase:
                     *scores,
                     version,
                     workload,
+                    update_score,
+                    geomean,
                 ),
             )
             conn.commit()

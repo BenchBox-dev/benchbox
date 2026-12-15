@@ -2792,12 +2792,7 @@ def _validate_obt_reference_receipt(data: dict[str, Any], reference: RowCountRef
     _validate_obt_query_generator(data, reference, vr)
 
 
-def _declared_obt_streams(data: dict[str, Any], vr: ValidationResult) -> set[tuple[str, int, int]]:
-    declared: set[tuple[str, int, int]] = set()
-    phases = data.get("phases")
-    if not isinstance(phases, dict):
-        vr.error("TPC-DS OBT requires completed execution phases")
-        return declared
+def _validate_obt_phases(data: dict[str, Any], phases: dict[str, Any], vr: ValidationResult) -> None:
     mode = data["benchmark"].get("test_type")
     config = data.get("config")
     requested = config.get("phases") if isinstance(config, Mapping) else None
@@ -2820,6 +2815,16 @@ def _declared_obt_streams(data: dict[str, Any], vr: ValidationResult) -> set[tup
         if phase in expected or (name in phases and phases[name] != {"status": "NOT_RUN"}):
             if _completed_throughput_block(data, name) is None:
                 vr.error(f"TPC-DS OBT requires completed phases.{name}")
+
+
+def _declared_obt_streams(data: dict[str, Any], vr: ValidationResult) -> set[tuple[str, int, int]]:
+    declared: set[tuple[str, int, int]] = set()
+    phases = data.get("phases")
+    if not isinstance(phases, dict):
+        vr.error("TPC-DS OBT requires completed execution phases")
+        return declared
+    _validate_obt_phases(data, phases, vr)
+    config = data.get("config")
     first_id = 1
     for run, suffix in ((1, ""), (2, "_2")):
         if _completed_throughput_block(data, f"power_test{suffix}") is not None:
@@ -2834,6 +2839,8 @@ def _declared_obt_streams(data: dict[str, Any], vr: ValidationResult) -> set[tup
         if ids is None:
             continue
         requested_count = config.get("streams") if isinstance(config, Mapping) else None
+        if type(requested_count) is not int or requested_count < 1:
+            vr.error("TPC-DS OBT throughput requires a positive integer config.streams")
         for count in (block.get("num_streams"), _configured_streams(data), requested_count):
             if count is not None and _coerce_stream_id(count) != len(ids):
                 vr.error(f"phases.{name} declares {count} streams but records {len(ids)}")
@@ -2903,12 +2910,13 @@ def _validate_obt_workloads(data: dict[str, Any], vr: ValidationResult) -> None:
     workloads: dict[tuple[str, int, int, int], set[str]] = {}
     for index, query in enumerate(data["queries"]):
         if not isinstance(query, dict):
+            vr.error(f"queries[{index}] must be a TPC-DS OBT query record")
             continue
         phase = query.get("test_type") or "power"
         if not _query_status.is_scored_query_phase(phase):
             continue
-        run_type = query.get("run_type") or "measurement"
-        if run_type != "measurement":
+        run_type = query.get("run_type")
+        if run_type not in (None, "measurement"):
             if run_type != "warmup":
                 vr.error(f"queries[{index}] has invalid TPC-DS OBT run_type")
             continue
@@ -2932,7 +2940,8 @@ def _validate_obt_workloads(data: dict[str, Any], vr: ValidationResult) -> None:
         if not isinstance(statement, str) or statement not in _TPCDS_OBT_STATEMENT_IDS:
             vr.error(f"queries[{index}] has unexpected TPC-DS OBT statement {query.get('id')!r}")
             continue
-        if str(query.get("status")).upper() not in _PASS_TIMING_STATUSES:
+        if query.get("status") not in ("PASS", "SUCCESS", "pass", "success"):
+            vr.error(f"queries[{index}] requires a passing TPC-DS OBT measurement")
             continue
         if not _has_positive_timing(query):
             vr.error(f"queries[{index}] has nonpositive or nonfinite duration for TPC-DS OBT statement {statement!r}")
@@ -2987,6 +2996,9 @@ def obt_eligibility_errors(data: Mapping[str, Any], *, allow_retained: bool = Fa
     ):
         return []
     vr = ValidationResult("tpcds_obt")
+    _validate_validation_phase_consistency(payload, vr)
+    if not _bundle_passed_validation(payload):
+        vr.error("TPC-DS OBT requires passed validation")
     _validate_obt_workloads(payload, vr)
     return vr.errors
 

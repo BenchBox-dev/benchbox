@@ -255,9 +255,13 @@ def test_obt_stream_receipt_survives_export_and_is_required_at_admission(tmp_pat
     db.store_result(result, data=unsigned)
     assert not db.calculate_rankings(result.benchmark_name, 1.0)
     assert db.import_results_from_directory(tmp_path, pattern=path.name)[0] == 1
-    assert db.get_result(result.execution_id).metadata["obt_workload"] == "seed-1001"
+    stored = db.get_result(result.execution_id)
+    assert stored.metadata["obt_workload"] == "seed-1001"
+    assert stored.geometric_mean_ms == pytest.approx(250)
     assert db.calculate_rankings(result.benchmark_name, 1.0)
+    payload["phases"]["power_test"]["status"] = "completed"
     republished = build_result_payload(reconstruct_benchmark_results(payload))
+    assert republished["phases"]["power_test"]["status"] == "COMPLETED"
     assert republished["run"]["iterations"] == 1
     assert republished["config"]["seed"] == stream.seed
     assert republished["config"]["phases"] == ["power"]

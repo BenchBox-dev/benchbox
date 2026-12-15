@@ -420,6 +420,7 @@ def _obt_exact_bundle(*workloads: tuple[str, int, int, int | None]) -> dict:
     data["summary"]["queries"].update(total=len(queries), passed=len(queries))
     streams = {stream for phase, _, stream, _ in workloads if phase == "throughput"}
     if streams:
+        data["config"]["streams"] = len(streams)
         data["phases"]["throughput_test"] = {
             "status": "COMPLETED",
             "stream_results": [{"stream_id": stream, "success": True} for stream in sorted(streams)],
@@ -437,6 +438,10 @@ class TestOBTExactSubmission:
         data["phases"]["throughput_test"]["status"] = "completed"
         assert not obt_eligibility_errors(data)
         assert bundle_query_workload_tag(data) == "seed-1001+throughput_test-2"
+        del data["config"]["streams"]
+        assert any("config.streams" in error for error in obt_eligibility_errors(data))
+        data["phases"]["validation"]["status"] = "FAILED"
+        assert any("contradicts phases.validation" in error for error in obt_eligibility_errors(data))
         data["config"].update(phases=["maintenance"], streams=3)
         data["run"]["streams"] = 2
         errors = obt_eligibility_errors(data)
@@ -528,6 +533,10 @@ class TestOBTExactSubmission:
             if bundle_module._corpus_rule.retained_obt_no_reference(data):
                 retained.append(data)
         assert len(retained) == 11
+        from benchbox.core.results.query_workload_policy import bundle_query_workload_tag
+
+        verified = _obt_exact_bundle(("power", 1, 0, None))
+        assert bundle_query_workload_tag(retained[0]) != bundle_query_workload_tag(verified)
         for data in retained:
             trusted = ValidationResult("archive")
             _validate_bundle(data, trusted, allow_partial_validation=True)
@@ -637,6 +646,7 @@ class TestOBTExactSubmission:
             if row["stream"] == 2:
                 row["run"] = 2
         first = data["phases"]["throughput_test"]
+        data["config"]["streams"] = 1
         first["num_streams"] = 1
         data["phases"]["throughput_test_2"] = {**first, "stream_results": [first["stream_results"].pop()]}
         assert not bundle_module.obt_eligibility_errors(data)
