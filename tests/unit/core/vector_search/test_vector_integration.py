@@ -269,6 +269,7 @@ class TestDuckDBHNSWIndex:
         assert evidence["queries_per_second"] == 500
         assert evidence["latency_ms"]["p50"] == 2
         assert reconstruct_benchmark_results(payload).vector_search == evidence
+        assert benchmark.create_enhanced_benchmark_result(platform="duckdb", query_results=[]).vector_search is None
         payload["version"] = payload["result_schema_version"] = "2.12"
         with pytest.raises(ValueError, match="benchmark.vector_search requires schema version 2.13"):
             reconstruct_benchmark_results(payload)

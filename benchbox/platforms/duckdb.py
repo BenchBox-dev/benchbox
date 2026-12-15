@@ -1145,6 +1145,11 @@ class DuckDBAdapter(PlatformAdapter):
             }
 
         probe = self._vector_probe if query_id == "Q5" else None
+        if callable(probe):
+            try:
+                probe = self._vector_probe = probe()
+            except QuerySkippedError as exc:
+                probe = self._vector_probe = exc
         if isinstance(probe, QuerySkippedError):
             return {
                 "query_id": query_id,
@@ -1323,12 +1328,9 @@ class DuckDBAdapter(PlatformAdapter):
             subset = run_config.get("query_subset")
             if not subset or "Q5" in subset:
                 with ExitStack() as stack:
-                    try:
-                        self._vector_probe = stack.enter_context(
-                            prepare_ann(connection, benchmark.get_query("Q5"), benchmark.get_query("Q1"))
-                        )
-                    except QuerySkippedError as exc:
-                        self._vector_probe = exc
+                    self._vector_probe = lambda: stack.enter_context(
+                        prepare_ann(connection, benchmark.get_query("Q5"), benchmark.get_query("Q1"))
+                    )
                     try:
                         results = super()._execute_queries_by_type(benchmark, connection, run_config)
                     finally:

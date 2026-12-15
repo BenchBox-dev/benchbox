@@ -76,7 +76,7 @@ class VectorSearchBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, Dat
 
     def create_enhanced_benchmark_result(self, *args: Any, **kwargs: Any) -> BenchmarkResults:
         result = super().create_enhanced_benchmark_result(*args, **kwargs)
-        result.vector_search = self.ann_metrics
+        result.vector_search, self.ann_metrics = self.ann_metrics, None
         return result
 
     def _get_table_schema(self) -> dict[str, dict]:
