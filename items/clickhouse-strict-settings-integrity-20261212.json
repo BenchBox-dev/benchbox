@@ -8,7 +8,7 @@
     "Successful settings reach actual SQL and are hashed once. Unsupported root, rejected SET, rewrite and execution failures cannot report success or add executed entries; failures remain visible without sensitive values.",
     "Untuned server and local do not force optimizer or thread count; explicit settings still work. Cover row/Arrow and multi-statement handling where applicable."
   ],
-  "context": "Verified 268 tests, Ruff lint/format, comment policy, complexity delta, 346 changelog fragments. Clean handoff 4adde1453ac9617d117de4e14117d75a6cdf554a to https://claude.ai/code/session_01XSrqkEbuatbHX2LwurD4XH while Polars held the host lock.\n\nc68029dc29: required ALL/NULL join semantics on Server and Local, optional harness failures excluded from corroboration, existing query SETTINGS merged on UNION, INTERSECT and EXCEPT. 383 focused tests, Ruff format/check and comment policy passed. Published #5043 is still an older head. Shared TPC timing handled separately in tpcds-rejected-query-phase-duration-20261213.",
+  "context": "Local fix/clickhouse-result-integrity c68029dc296a4b3692577f15e2894658fe940fcf is five commits ahead of open PR #5043 at 081e1e8aa9783ad5aedad510d786c56f2ba40de7. Required ALL and NULL behavior on Server and Local, ignored optional setup failures in corroboration, merged root SETTINGS on set operations. 383 focused tests, Ruff and comment policy passed. Timing separated into tpcds-rejected-query-phase-duration-20261213. Combined smoke exported 0 ms without dispatch for a conflict and 375 ms for submitted failures. Integrate timing after its merge; preflight refused on disk floor (42.40 vs 50 GiB), Claude CLI logged out. Run make pr-preflight then make pr-open on the final integrated head. Hosted D1–D3 resolved; address D4–D6 against the pushed head and confirm review/CI before arming. No outstanding cloud handoff.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
@@ -79,6 +79,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "fa1812de79a52489c053df8d1fcf5719",
+      "session_id": "9c36365d9fa546f2a91bfb66030fe451"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
+      "at": "2026-12-15T00:30:02Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "158a47ed7de9aa4900a633faaf1ab7ed",
       "session_id": "9c36365d9fa546f2a91bfb66030fe451"
     }
   ]
