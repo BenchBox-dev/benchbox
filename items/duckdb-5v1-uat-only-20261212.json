@@ -43,6 +43,15 @@
       "session": "8f9dca626e1c4431b921de6d2d62b246",
       "source": "Owner choice dialog Dec 14: local",
       "text": "Keep preflight and PR delivery local after repeated host memory admission refusals. Do not move this branch to the cloud."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
+      "id": 5,
+      "kind": "decision",
+      "recorded_at": "2026-12-15T14:17:11Z",
+      "session": "8f9dca626e1c4431b921de6d2d62b246",
+      "source": "Owner choice dialog Dec 15: cloud handoffs are unblocked",
+      "text": "Cloud handoff is now available; publish this committed branch through make cloud-handoff instead of waiting on local memory admission."
     }
   ],
   "description": "Correct #4838. Remove global product filter for 5_v1, use existing release UAT mechanism only. Warn ordinary users about known DuckDB 2.0.1 spill before running, without changing SQL. Preserve upstream duckdb#30056 and restore-tpchavoc-5v1-duckdb-20261208. Never run unbounded spill repro.",
@@ -309,6 +318,14 @@
       "generation": "e78000a383cb401bacd4fecd1a7d396b",
       "op": "renew",
       "op_id": "005d57701f08b091b3531443556703e2",
+      "session_id": "8f9dca626e1c4431b921de6d2d62b246"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
+      "at": "2026-12-15T14:17:11Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "5ac2f6e94f8012628750beb320978b1a",
       "session_id": "8f9dca626e1c4431b921de6d2d62b246"
     }
   ]
