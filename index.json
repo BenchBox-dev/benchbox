@@ -49125,6 +49125,13 @@
       "status": "open",
       "title": "Verify NYC Taxi H4 and X3 percentile queries on platforms that needed an H2O Q9 percentile variant"
     },
+    "obt-evidence-ranking-followup": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Split OBT ranking withdrawal and database mutation out of the row-count reference PR"
+    },
     "obt-sql-gate-nightly-timeouts-20261108": {
       "claim": null,
       "needs": [],
