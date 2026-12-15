@@ -13,7 +13,7 @@
     "D7–9: goldens cover every rendered branch, actual source replacement and shadow targets. Register DDL under DDL_OPTIMIZE and pass compatibility inventory. Fix registry counts and UAT coverage using eligibility evidence."
   ],
   "blocked_reason": "Local qualification passed. SQLGlot #241 still lacks hosted review due to provider quota; release and actual artifact verification required before publishing #5032 fixes.",
-  "context": "Local branch feat/tpcdi-platforms-1 (/Users/joe/Developer/worktrees/BenchBox.wt-tpcdi-platforms-1), unpublished since #5032 head 33e8a64072: 751d5761c7 receipt, dea80866f9 lossless export, f8a8c3b61f layout+DDL, be18ba8881 visibility, 95b0a755dc cents in trade alerts, fdda309618 README. All 10 review findings and registry/UAT failures addressed locally.\n\nCandidate evidence (isolated local #241 build, NOT shipped wheel): https://github.com/BenchBox-dev/benchbox/pull/5032#issuecomment-7665527467 . SF3 258/258 DuckDB, DataFusion, ClickHouse Local; zero raw differences over 20 tables; SF3/SF5 equivalence and controls; 1113 passed/1 skip. Reports: ~/Developer/benchmark_runs/tpcdi-5032-candidate-cents (unsuffixed dir predates cents fix). No platform config change.\n\nDec 15 13:02Z: #241 hosted SHIP on f5f60ae9523f (run 49545866816), merged as 0a064e4c02d5 (merge commit). Next: verified delivery 30.40.0.4 with forkSha 0a064e4c02d5, adopt in BenchBox, fresh SF3/SF5 evidence on the delivered wheel, then push and review #5032.",
+  "context": "Local branch feat/tpcdi-platforms-1 (/Users/joe/Developer/worktrees/BenchBox.wt-tpcdi-platforms-1), unpublished since #5032 head 33e8a64072: 751d5761c7 receipt, dea80866f9 lossless export, f8a8c3b61f layout+DDL, be18ba8881 visibility, 95b0a755dc cents in trade alerts, fdda309618 README. All 10 review findings and registry/UAT failures addressed locally.\n\nCandidate evidence (isolated local #241 build, NOT shipped wheel): https://github.com/BenchBox-dev/benchbox/pull/5032#issuecomment-7665527467 . SF3 258/258 DuckDB, DataFusion, ClickHouse Local; zero raw differences over 20 tables; SF3/SF5 equivalence and controls; 1113 passed/1 skip. Reports: ~/Developer/benchmark_runs/tpcdi-5032-candidate-cents (unsuffixed dir predates cents fix). No platform config change.\n\nDec 15 13:02Z: #241 hosted SHIP on f5f60ae9523f (run 49545866816), merged as 0a064e4c02d5 (merge commit). Next: verified delivery 30.40.0.4 with forkSha 0a064e4c02d5, adopt in BenchBox, fresh SF3/SF5 evidence on the delivered wheel, then push and review #5032.\n\nDec 15 14:15Z delivered wheel 30.40.0.4 (forkSha 0a064e4c02d5, sha256 7e22b3de7667) applied uncommitted on the branch: SF3 258/258 DuckDB, DataFusion, ClickHouse Local with evidence PASSED; DuckDB SF5 PASSED; SF3/SF5 equivalence 0 differ, controls 5/6 failures both versions; both exports 0 unaccepted differences over 20 tables; 1616 focused tests passed, 1 Windows skip. Reports: ~/Developer/benchmark_runs/tpcdi-5032-released. Next: adoption PR (run 49553422771, queued on runners) merges, then merge develop and push.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
@@ -216,6 +216,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "fdc400493b824e598f52cbae95fb522a",
+      "session_id": "c80b0542c84343bc9364bdae7392a791"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "at": "2026-12-15T14:05:50Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "71e032defe454aad82178bfefe78c5e0",
       "session_id": "c80b0542c84343bc9364bdae7392a791"
     }
   ]
