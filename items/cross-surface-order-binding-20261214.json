@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Public find_cross_surface_divergences rejects reversed (7,1),(7,2) for ORDER BY y.a and ORDER BY 2 with duplicate a labels; true ties pass.",
+    "Test outer set result ordinal, nested sort, ambiguous/hidden names, collation, stars and LIMIT tie cases. Unsupported order is unverifiable with reason.",
+    "Check existing validator and cross-surface callers; report any newly exposed divergences without suppressing them."
+  ],
+  "description": "benchbox/core/equivalence/cross_surface.py: fast binding ignores qualification and duplicate labels. Restrict it to proven slots, reuse derived resolution, and preserve top-N tie boundaries. Never certify unsupported order as unordered.\nGuardrails: Use a dedicated worktree, preserve unrelated edits and published contracts. Stop on unapproved output changes, holds or unresolved blocking reviews. No stand-ins, gate bypasses, cloud spend, waiver or silent rebaseline. Verify focused regressions and caller controls; finish only after protected merge and record evidence. Core: make worktree-create, lock-taking tests, pr-open, pr-arm, review and squash to develop. No fork reconstruction.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-release:joe@joe-mac-mini.local:abe4fc9aace123c62e7190a5",
+      "at": "2026-12-15T00:16:20Z",
+      "client": "omp-release",
+      "op": "create",
+      "op_id": "f8ed5b70117546d585e4312b8e8228d5",
+      "session_id": "66f46e699aa649388322458f44fc1e1f"
+    }
+  ]
+}
