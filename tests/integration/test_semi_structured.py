@@ -48,7 +48,7 @@ def _run(root: Path, mode: str, *, subset: list[str] | None = None) -> dict[str,
     SchemaV2Validator().validate(payload)
     failures = [q for q in payload["queries"] if q["status"] != "SUCCESS"]
     assert not failures, payload.get("errors", failures)
-    evidence = payload["semi_structured"]
+    evidence = payload["benchmark"]["semi_structured"]
     assert evidence["column_type"] == "VARIANT"
     assert evidence["table_mode"] == mode
     assert evidence["row_count"] == 10000
@@ -61,18 +61,20 @@ def test_identical_mixed_files_validate_on_both_storage_paths(tmp_path: Path) ->
     pytest.importorskip("duckdb", minversion="2.0.0")
     external = _run(tmp_path, "external")
     native = _run(tmp_path, "native")
-    assert external["semi_structured"]["sha256"] == native["semi_structured"]["sha256"]
-    assert native["semi_structured"]["native_segments"]
-    assert external["semi_structured"]["registration_seconds"] >= 0
+    external_evidence = external["benchmark"]["semi_structured"]
+    native_evidence = native["benchmark"]["semi_structured"]
+    assert external_evidence["sha256"] == native_evidence["sha256"]
+    assert native_evidence["native_segments"]
+    assert external_evidence["registration_seconds"] >= 0
     report = build_comparison_report(external, native)
-    assert report["fixed_mix"]["baseline_seconds"] == external["semi_structured"]["fixed_mix_seconds"] > 0
-    assert report["fixed_mix"]["candidate_seconds"] == native["semi_structured"]["fixed_mix_seconds"] > 0
+    assert report["fixed_mix"]["baseline_seconds"] == external_evidence["fixed_mix_seconds"] > 0
+    assert report["fixed_mix"]["candidate_seconds"] == native_evidence["fixed_mix_seconds"] > 0
 
 
 def test_subset_never_receives_a_fixed_mix_score(tmp_path: Path) -> None:
     pytest.importorskip("duckdb", minversion="2.0.0")
     payload = _run(tmp_path, "external", subset=["SS09", "SS10"])
-    assert payload["semi_structured"]["fixed_mix_seconds"] is None
+    assert payload["benchmark"]["semi_structured"]["fixed_mix_seconds"] is None
 
 
 @pytest.mark.skipif(os.getenv("BENCHBOX_RUN_VARIANT_EXTERNAL") != "1", reason="requires external Variant engine")
@@ -87,7 +89,7 @@ def test_external_reader_preserves_parquet(tmp_path: Path, engine: str, layout: 
         result = workload.read_external(engine)
         payload = json.loads(json.dumps(build_result_payload(result)))
         SchemaV2Validator().validate(payload)
-        evidence = payload["semi_structured"]
+        evidence = payload["benchmark"]["semi_structured"]
         assert evidence["validated_queries"] == ["SS01", "SS02", "SS03"]
         assert evidence["fixed_mix_seconds"] is None
         assert payload["platform"]["version"] == engine_version(engine)

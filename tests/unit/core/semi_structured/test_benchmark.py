@@ -66,6 +66,23 @@ def test_mirror_predicate_is_equally_selective(selectivity: float) -> None:
     assert all(row["bucket"] == row["payload"]["mirror"] for row in rows)
 
 
+def test_switching_layouts_reuses_verified_files_unless_forced(tmp_path: Path) -> None:
+    pytest.importorskip("duckdb", minversion="2.0.0")
+    first = SemiStructured(output_dir=tmp_path, layout="deep")
+    files = first.generate_data()
+    stamps = [path.stat().st_mtime_ns for path in files]
+    SemiStructured(output_dir=tmp_path, layout="envelope").generate_data()
+    again = SemiStructured(output_dir=tmp_path, layout="deep")
+    again.force_regenerate = True
+    assert again.generate_data() == files
+    assert [path.stat().st_mtime_ns for path in files] == stamps
+    manifest = json.loads((tmp_path / "_datagen_manifest.json").read_text(encoding="utf-8"))
+    assert again.manifest_matches_datagen_identity(manifest)
+    forced = SemiStructured(output_dir=tmp_path, layout="deep", force_regenerate=True)
+    forced.generate_data()
+    assert [path.stat().st_mtime_ns for path in files] != stamps
+
+
 def test_reuse_and_value_validation_fail_closed(tmp_path: Path) -> None:
     pytest.importorskip("duckdb", minversion="2.0.0")
     benchmark = SemiStructured(output_dir=tmp_path, layout="mixed")

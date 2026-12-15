@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Sequence
+from contextlib import suppress
 from dataclasses import asdict
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -67,6 +68,7 @@ class SemiStructuredBenchmark(BaseBenchmark):
         self.row_group_size = row_group_size
         self.clustered = clustered
         self.force_regenerate = force_regenerate
+        self._explicit_force = force_regenerate
         self._receipt: dict[str, Any] = {}
         self._validated: set[str] = set()
         self.run_evidence: dict[str, Any] = {}
@@ -80,9 +82,15 @@ class SemiStructuredBenchmark(BaseBenchmark):
         return self.output_dir / self._dataset_id
 
     def generate_data(self) -> list[Path]:
-        from benchbox.core.semi_structured.layouts import generate
+        from benchbox.core.semi_structured.layouts import generate, verify
 
-        self._receipt = generate(
+        receipt: dict[str, Any] | None = None
+        if not self._explicit_force:
+            with suppress(ValueError):
+                receipt = verify(
+                    self._directory, self.spec, self.layout, self.codec, self.row_group_size, self.clustered
+                )
+        self._receipt = receipt or generate(
             self._directory,
             self.spec,
             self.layout,
@@ -182,6 +190,7 @@ class SemiStructuredBenchmark(BaseBenchmark):
         return evidence
 
     def _attach_performance_snapshot(self, result: BenchmarkResults, performance: Any, **kwargs: Any) -> None:
+        super()._attach_performance_snapshot(result, performance, **kwargs)
         if self.run_evidence:
             result.execution_metadata["semi_structured"] = {
                 **self.run_evidence,

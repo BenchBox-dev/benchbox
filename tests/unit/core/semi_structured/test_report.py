@@ -40,7 +40,7 @@ def _export(scale: float = 1.0, **metadata: Any) -> dict[str, Any]:
             query_results=queries,
         )
     )
-    payload["semi_structured"] = {
+    payload["benchmark"]["semi_structured"] = {
         "profile": "events",
         "seed": 42,
         "row_count": 100,
@@ -122,7 +122,7 @@ def test_cross_engine_requires_identical_external_layout_and_files() -> None:
     candidate = _export()
     candidate["platform"] = {"name": "datafusion", "version": "52.0"}
     assert build_comparison_report(baseline, candidate)["changed_axis"] == "platform"
-    candidate["semi_structured"]["sha256"] = ["c" * 64]
+    candidate["benchmark"]["semi_structured"]["sha256"] = ["c" * 64]
     with pytest.raises(ValueError, match="identical files"):
         build_comparison_report(baseline, candidate)
 
@@ -227,7 +227,7 @@ def test_partial_comparison_rejects_mismatched_run_controls(field: str) -> None:
 def test_optional_ss21_never_contributes_to_fixed_mix() -> None:
     baseline, candidate = _export(), _export(0.5)
     for payload in (baseline, candidate):
-        payload["semi_structured"]["validated_queries"].append("SS21")
+        payload["benchmark"]["semi_structured"]["validated_queries"].append("SS21")
         payload["queries"].append(dict(payload["queries"][-1], id="SS21", ms=100_000))
     report = build_comparison_report(baseline, candidate)
     assert report["per_query"]["SS21"]["baseline_seconds"] == 100

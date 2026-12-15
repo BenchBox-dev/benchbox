@@ -703,10 +703,6 @@ def _fork_rewrite(name: str) -> Callable[..., object]:
     import importlib
     import inspect
 
-    if name == "variant_integer_division":
-        from benchbox.sql_compat.semi_structured import variant_integer_division
-
-        return variant_integer_division
     if name == "semistructured_documents":
         from benchbox.sql_compat.semistructured_documents import semistructured_documents
 

@@ -426,8 +426,8 @@ def build_result_payload(result: BenchmarkResults, *, sanitize_platform_secrets:
         if evidence:
             from benchbox.core.semi_structured.report import fixed_mix_seconds
 
-            payload["semi_structured"] = dict(evidence)
-            payload["semi_structured"]["fixed_mix_seconds"] = fixed_mix_seconds(payload)
+            section = payload["benchmark"]["semi_structured"] = dict(evidence)
+            section["fixed_mix_seconds"] = fixed_mix_seconds(payload)
     if platform.get("gateway", {}).get("routed") is True:
         payload["tpc_compliant"] = False
         gateway_name = platform["gateway"].get("name")

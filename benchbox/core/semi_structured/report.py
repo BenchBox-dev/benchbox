@@ -47,10 +47,11 @@ def _choice(value: Any, choices: set[str]) -> bool:
 
 
 def _metadata(payload: Mapping[str, Any]) -> Mapping[str, Any]:
-    benchmark_id = _block(payload, "benchmark").get("id")
+    benchmark = _block(payload, "benchmark")
+    benchmark_id = benchmark.get("id")
     if not isinstance(benchmark_id, str) or benchmark_id.replace("-", "").replace("_", "") != "semistructured":
         raise ValueError("Unsupported benchmark")
-    meta = _block(payload, "semi_structured")
+    meta = _block(benchmark, "semi_structured")
     validated = meta.get("validated_queries")
     if (
         not isinstance(validated, list)

@@ -13,7 +13,7 @@ def load_events(
     benchmark: SemiStructuredBenchmark, connection: Any, *, external: bool
 ) -> tuple[dict[str, int], float, None]:
     files = benchmark.verified_files()
-    threads, version = connection.execute("SELECT current_setting('threads'), version()").fetchone()
+    threads, version = connection.execute("SELECT current_setting('threads'), version()").fetchall()[0]
     start = mono_time()
     source = connection.read_parquet([str(path) for path in files])
     if external:
@@ -29,9 +29,11 @@ def load_events(
     relation = connection.table("events")
     column_type = str(relation.types[1])
     expected = benchmark.get_schema()["events"]["columns"][1]["type"]
-    if relation.columns != ["event_id", "data"] or column_type.split("(")[0] != expected.split("(")[0]:
+    if relation.columns != ["event_id", "data"] or column_type != str(
+        connection.sql(f"SELECT NULL::{expected}").types[0]
+    ):
         raise ValueError(f"Expected events(event_id, data {expected}), got {relation.columns} {relation.types}")
-    rows = relation.count("*").fetchone()[0]
+    rows = relation.count("*").fetchall()[0][0]
     if rows != benchmark.spec.rows:
         raise ValueError(f"Loaded {rows} events; expected {benchmark.spec.rows}")
     evidence = benchmark.storage_evidence("external" if external else "native", threads)
@@ -46,11 +48,11 @@ def load_events(
         evidence["registration_seconds"] = registration
     else:
         evidence["ingest_seconds"] = registration
-        path = connection.execute(
+        paths = connection.execute(
             "SELECT path FROM duckdb_databases() WHERE database_name = current_database()"
-        ).fetchone()
-        if path and path[0]:
-            evidence["storage_bytes"] = Path(path[0]).stat().st_size
+        ).fetchall()
+        if paths and paths[0][0]:
+            evidence["storage_bytes"] = Path(paths[0][0]).stat().st_size
         evidence["native_segments"] = connection.execute(
             "SELECT column_path, segment_type, compression, sum(count) FROM pragma_storage_info('events') "
             "WHERE column_name = 'data' GROUP BY ALL ORDER BY ALL"

@@ -33,7 +33,10 @@ def common_queries(kind: str = "kind", user: str = "user_id", time: str = "time_
     return {
         "SS01": f"SELECT {kind}, COUNT(*) FROM events GROUP BY 1 ORDER BY 1",
         "SS02": f"SELECT {kind}, COUNT(DISTINCT {user}) FROM events GROUP BY 1 ORDER BY 1",
-        "SS03": f"SELECT {time} // {_EPOCH_HOUR_US}, COUNT(*) FROM events GROUP BY 1 ORDER BY 1",
+        "SS03": (
+            f"SELECT CAST(({time} - {time} % {_EPOCH_HOUR_US}) / {_EPOCH_HOUR_US} AS BIGINT), COUNT(*) "
+            "FROM events GROUP BY 1 ORDER BY 1"
+        ),
     }
 
 

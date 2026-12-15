@@ -1090,7 +1090,7 @@ def _run_format_conversion(
     options_dict = getattr(benchmark_config, "options", {}) or {}
     table_format = options_dict.get("table_format")
     if benchmark_config.name == "semi_structured":
-        if table_format and table_format.lower() != "parquet":
+        if table_format and str(table_format).lower() != "parquet":
             raise ValueError("Semi-Structured requires the original Parquet files; conversion changes the layout")
         return None
 
@@ -1785,7 +1785,8 @@ def _refuse_unsupported_run(benchmark_config: BenchmarkConfig, database_config: 
             "The Semi-Structured SQL lifecycle requires DuckDB. Use read_external or run_documents "
             "for capability-qualified readers."
         )
-    if (benchmark_config.options or {}).get("table_format") not in (None, "parquet"):
+    table_format = (benchmark_config.options or {}).get("table_format")
+    if table_format and str(table_format).lower() != "parquet":
         raise ValueError("Semi-Structured requires the original Parquet files")
 
 

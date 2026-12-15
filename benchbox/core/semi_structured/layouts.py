@@ -92,9 +92,10 @@ def _physical_leaves(connection: DuckDBPyConnection, path: Path) -> dict[tuple[s
 
 def inspect_file(connection: DuckDBPyConnection, path: Path, layout: str, codec: str, depth: int = 4) -> dict[str, Any]:
     path_arg = [str(path)]
-    footer = connection.execute("SELECT num_rows, num_row_groups FROM parquet_file_metadata(?)", path_arg).fetchone()
-    if footer is None:
+    footers = connection.execute("SELECT num_rows, num_row_groups FROM parquet_file_metadata(?)", path_arg).fetchall()
+    if not footers:
         raise ValueError(f"Missing Parquet footer: {path.name}")
+    footer = footers[0]
     rows, groups = footer
     expected = _ENVELOPE if layout == "envelope" else _TYPED_FIELDS if layout == "deep" else {}
     if layout in _SHREDDING:

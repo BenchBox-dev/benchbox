@@ -55,6 +55,10 @@ def _spark_reader(paths: list[Path], threads: int) -> Iterator[Callable[[str], l
     from pyspark.sql import SparkSession
     from pyspark.sql.types import VariantType
 
+    from benchbox.platforms.spark import _ensure_compatible_java
+
+    _ensure_compatible_java()
+
     config = spark.SparkConf().setMaster(f"local[{threads}]").setAppName("BenchBox Variant reader")
     config.set("spark.ui.enabled", "false")
     context = spark.SparkContext(conf=config)

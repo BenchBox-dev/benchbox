@@ -5,6 +5,11 @@
       "category": "added",
       "breaking": false,
       "text": "Compare Parquet VARIANT layouts, JSON text and nested columns with the experimental semi_structured benchmark. It checks query answers, records the actual storage layout and reports a fixed mix only for complete runs."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Dry runs now work for every registered benchmark and apply --benchmark-option values. Previously NYC Taxi, Flight Data, TPC-H Skew, Data Vault, Vector Search and several others failed with \"Unknown benchmark\"."
     }
   ]
 }

@@ -70,11 +70,10 @@ def _measure(
 
 
 def _buffer_memory(connection: DuckDBPyConnection) -> int | None:
-    available = connection.execute("SELECT 1 FROM duckdb_functions() WHERE function_name = 'duckdb_memory'").fetchone()
-    if available is None:
+    available = connection.execute("SELECT 1 FROM duckdb_functions() WHERE function_name = 'duckdb_memory'").fetchall()
+    if not available:
         return None
-    result = connection.execute("SELECT sum(memory_usage_bytes) FROM duckdb_memory()").fetchone()
-    return result[0] if result else None
+    return connection.execute("SELECT sum(memory_usage_bytes) FROM duckdb_memory()").fetchall()[0][0]
 
 
 def _metrics(

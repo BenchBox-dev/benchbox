@@ -163,7 +163,7 @@ benchbox run --platform duckdb --benchmark semi_structured --scale 0.01 \
 Use `--table-mode native` to import the same files and checkpoint before
 querying. External setup counts rows, so neither path measures cold storage.
 Use `--queries SS09,SS10` for the paired promoted and residual filters.
-The `semi_structured` block in the result records the files, writer, physical
+The `benchmark.semi_structured` block in the result records the files, writer, physical
 paths, storage mode, thread count, validation and setup costs. Native segment
 metadata is separate: a shredded source does not imply shredded native storage.
 
