@@ -75,7 +75,8 @@ def _matches(key: str, name: str) -> bool:
     if name == key or name.startswith((key + " / ", key + " (")):
         return True
     if key in DISPLAY_NAMES:
-        return name == DISPLAY_NAMES[key]
+        display = DISPLAY_NAMES[key]
+        return name == display or name.startswith(display + " / ")
     if key.startswith("uat-stage"):
         return name.startswith(f"UAT stage {key[-1]} ")
     return name != DISPLAY_NAMES["drift-gate"] and (name == f"t3:{key}" or name.startswith(f"t3:{key} | "))

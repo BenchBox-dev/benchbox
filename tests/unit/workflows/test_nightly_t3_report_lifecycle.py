@@ -705,6 +705,7 @@ CASES = [
     ("nightly-v2", "mirror-postgres17", "mirror-postgres17 / mirror (postgres17)", "t3:mirror-postgres17"),
     ("nightly-v2", "throughput-signal", "throughput-signal", "t3:throughput"),
     ("docker-integration", "postgres17", "postgres17", "incident:docker-integration-red"),
+    ("trunk-uat", "bts-cache", "BTS archive cache / prepare", "incident:trunk-uat-red"),
     ("trunk-uat", "uat-stage2", "UAT stage 2 clickhouse-server", "incident:trunk-uat-red"),
     (
         "tpcds-official-qualification",
