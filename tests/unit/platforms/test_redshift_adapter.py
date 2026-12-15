@@ -1208,6 +1208,7 @@ class TestRedshiftAdapter:
                 patch.object(adapter, "_load_table_via_s3", return_value=7) as mock_copy_loader,
             ):
                 table_stats, _, _ = adapter.load_data(mock_benchmark, mock_connection, data_dir)
+                assert adapter._calculate_data_size(data_dir, mock_benchmark) == tbl_path.stat().st_size / 1024**2
 
         assert table_stats["orders"] == 7
         assert mock_copy_loader.call_args.args[2] == "orders"

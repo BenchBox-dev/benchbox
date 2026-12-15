@@ -2,6 +2,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, call, patch
 
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 
 from benchbox.platforms.base.spark_execution_mixin import SparkDataLoadMixin, SparkQueryExecutionMixin
@@ -96,11 +98,33 @@ def test_load_data_spark_uses_hudi_reader_for_hudi_directory(tmp_path: Path) -> 
     spark.read.format.return_value.load.assert_called_once_with(str(hudi_dir))
 
 
+def test_spark_load_reads_clock_strings_without_mutating_typed_parquet(tmp_path: Path) -> None:
+    path = tmp_path / "order_lines.parquet"
+    clocks = pa.array([0, None, 86399000, 1234], type=pa.time32("ms"))
+    original = pa.table({"order_time": clocks, "id": [3, 2, 1, 4]})
+    pq.write_table(original, path, row_group_size=1)
+    spark = MagicMock()
+    staged = []
+
+    def read(file):
+        staged.append(Path(file))
+        assert pq.read_table(file).to_pydict() == {
+            "id": [3, 2, 1, 4],
+            "order_time": ["00:00:00", None, "23:59:59", "00:00:01.234"],
+        }
+        return _make_dataframe(["order_time", "id"])
+
+    spark.read.parquet.side_effect = read
+    _run_load(_DummySparkAdapter(), spark, path)
+    assert staged and not staged[0].exists()
+    assert pq.read_table(path).equals(original)
+
+
 def test_load_data_spark_parquet_path_unchanged(tmp_path: Path) -> None:
     adapter = _DummySparkAdapter()
     spark = MagicMock()
     parquet_path = tmp_path / "orders.parquet"
-    parquet_path.write_bytes(b"PAR1")
+    pq.write_table(pa.table({"id": [1]}), parquet_path)
     parquet_df = _make_dataframe(["id"])
     spark.read.parquet.return_value = parquet_df
 
@@ -114,7 +138,7 @@ def test_load_data_spark_preserves_mixed_case_table_names(tmp_path: Path) -> Non
     adapter = _DummySparkAdapter()
     spark = MagicMock()
     parquet_path = tmp_path / "DimCustomer.parquet"
-    parquet_path.write_bytes(b"PAR1")
+    pq.write_table(pa.table({"id": [1]}), parquet_path)
     spark.read.parquet.return_value = _make_dataframe(["id"])
 
     with patch("benchbox.platforms.base.data_loading.DataSourceResolver.resolve") as mock_resolve:
@@ -163,7 +187,7 @@ def test_load_data_spark_passes_platform_name_to_resolver(tmp_path: Path) -> Non
     adapter.platform_name = "databricks"
     spark = MagicMock()
     parquet_path = tmp_path / "orders.parquet"
-    parquet_path.write_bytes(b"PAR1")
+    pq.write_table(pa.table({"id": [1]}), parquet_path)
     spark.read.parquet.return_value = _make_dataframe(["id"])
 
     with patch("benchbox.platforms.base.data_loading.DataSourceResolver", autospec=True) as mock_cls:
@@ -184,7 +208,7 @@ def test_load_data_spark_passes_config_to_resolver(tmp_path: Path) -> None:
     adapter.platform_config = {"staging_root": "s3://bucket/prefix"}
     spark = MagicMock()
     parquet_path = tmp_path / "orders.parquet"
-    parquet_path.write_bytes(b"PAR1")
+    pq.write_table(pa.table({"id": [1]}), parquet_path)
     spark.read.parquet.return_value = _make_dataframe(["id"])
 
     with patch("benchbox.platforms.base.data_loading.DataSourceResolver", autospec=True) as mock_cls:
@@ -252,7 +276,7 @@ def test_load_data_spark_no_cache_writes_before_count(tmp_path: Path) -> None:
     adapter = _NoCacheAdapter()
     spark = MagicMock()
     parquet_path = tmp_path / "orders.parquet"
-    parquet_path.write_bytes(b"PAR1")
+    pq.write_table(pa.table({"id": [1]}), parquet_path)
     parquet_df = _make_dataframe(["id"])
     spark.read.parquet.return_value = parquet_df
     count_dfs = [MagicMock(), MagicMock()]
@@ -278,7 +302,7 @@ def test_load_data_spark_no_cache_counts_chunked_table_once(tmp_path: Path) -> N
     spark = MagicMock()
     parquet_paths = [tmp_path / "orders_1.parquet", tmp_path / "orders_2.parquet"]
     for parquet_path in parquet_paths:
-        parquet_path.write_bytes(b"PAR1")
+        pq.write_table(pa.table({"id": [1]}), parquet_path)
 
     first_df = _make_dataframe(["id"])
     second_df = _make_dataframe(["id"])
@@ -313,7 +337,7 @@ def test_load_data_spark_no_cache_tolerates_missing_preload_count(tmp_path: Path
     adapter = _NoCacheAdapter()
     spark = MagicMock()
     parquet_path = tmp_path / "orders.parquet"
-    parquet_path.write_bytes(b"PAR1")
+    pq.write_table(pa.table({"id": [1]}), parquet_path)
     parquet_df = _make_dataframe(["id"])
     spark.read.parquet.return_value = parquet_df
 
@@ -340,7 +364,7 @@ def test_load_data_spark_no_cache_postload_count_failure_marks_table_failed(tmp_
     adapter = _NoCacheAdapter()
     spark = MagicMock()
     parquet_path = tmp_path / "orders.parquet"
-    parquet_path.write_bytes(b"PAR1")
+    pq.write_table(pa.table({"id": [1]}), parquet_path)
     parquet_df = _make_dataframe(["id"])
     spark.read.parquet.return_value = parquet_df
 
@@ -364,7 +388,7 @@ def test_load_data_spark_no_cache_negative_row_delta_warns(tmp_path: Path) -> No
     adapter = _NoCacheAdapter()
     spark = MagicMock()
     parquet_path = tmp_path / "orders.parquet"
-    parquet_path.write_bytes(b"PAR1")
+    pq.write_table(pa.table({"id": [1]}), parquet_path)
     parquet_df = _make_dataframe(["id"])
     spark.read.parquet.return_value = parquet_df
 

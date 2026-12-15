@@ -18,7 +18,9 @@ from benchbox.core.manifest import (
     write_manifest,
 )
 from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY, merge_entry_metadata
+from benchbox.utils.data_validation import organized_artifact_sha256
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, DatagenBackendError
+from benchbox.utils.datagen_manifest import manifest_artifact_path
 from benchbox.utils.format_converters import (
     ConversionOptions,
     ConversionResult,
@@ -40,6 +42,20 @@ logger = logging.getLogger(__name__)
 
 _DIGIT_RUN = re.compile(r"(\d+)")
 _DELIMITED_SOURCE_FORMATS = ("tbl", "dat", "csv")
+
+
+def _is_sketch_parquet_conversion(manifest: ManifestV2, table_name: str, target_format: str) -> bool:
+    return (
+        target_format == "parquet"
+        and manifest.benchmark in {"tpch", "write_primitives"}
+        and table_name in {"lineitem", "orders"}
+    )
+
+
+def _verify_source_digests(files: list[Path], entries: list[Any]) -> None:
+    for path, entry in zip(files, entries, strict=True):
+        if entry.sha256 is not None and organized_artifact_sha256(path) != entry.sha256:
+            raise RuntimeError(f"{path}: content digest does not match the source manifest")
 
 
 def _parquet_physical_options(options: ConversionOptions) -> dict[str, Any]:
@@ -90,39 +106,36 @@ class FormatConversionOrchestrator:
         converter = self._get_converter(target_key)
         layout = manifest.extra_fields.get("data_organization")
         self._require_compatible_layout(layout, target_key)
+        options = options or ConversionOptions()
+        if options.output_dir is None:
+            options = replace(options, output_dir=output_dir)
+        publish = Path(options.output_dir).resolve().is_relative_to(output_dir.resolve())
 
         if (
             target_key == "parquet"
             and manifest.extra_fields.get("generator_backend") == NATIVE_BACKEND_NAME
             and not layout
         ):
-            native_options = options or ConversionOptions()
-            native_results = self._convert_native_parquet(manifest, output_dir, native_options)
-            selection = manifest.extra_fields.get("native_table_selection")
-            if selection is not None:
-                if native_results.keys() != set(selection):
-                    raise DatagenBackendError("Native Parquet output does not match the requested table selection.")
-                for stale_table in manifest.tables.keys() - native_results.keys():
-                    del manifest.tables[stale_table]
-            self._update_manifest_with_results(manifest, native_results, target_key, output_dir, native_options)
-            write_manifest(manifest, manifest_path)
+            native_results = self._convert_native_parquet(manifest, output_dir, options)
+            if publish:
+                self._update_manifest_with_results(manifest, native_results, target_key, output_dir, options)
+                write_manifest(manifest, manifest_path)
             return native_results
 
         results = {}
-        tables_list = list(manifest.tables.keys())
-        total_tables = len(tables_list)
+        total_tables = len(manifest.tables)
 
         logger.info(f"Converting {total_tables} tables to {target_format}")
 
-        base_options = options or ConversionOptions()
+        base_options = options
 
-        for idx, table_name in enumerate(tables_list, 1):
+        for idx, table_name in enumerate(manifest.tables, 1):
             logger.info(f"[{idx}/{total_tables}] Converting table: {table_name}")
 
             source_format, source_entries = self._get_source_format_and_entries(
                 manifest, table_name, target_format=target_key
             )
-            source_files = [output_dir / f.path for f in source_entries]
+            source_files = [manifest_artifact_path(output_dir, f.path, manifest.benchmark) for f in source_entries]
 
             if not source_files:
                 logger.warning(f"No source files found for table: {table_name}")
@@ -130,11 +143,9 @@ class FormatConversionOrchestrator:
 
             if source_format == target_key:
                 if not base_options.partition_cols and all(f.exists() for f in source_files):
-                    if base_options.validate_row_count:
-                        expected_rows = base_options.expected_row_count
-                        if expected_rows is None:
-                            expected_rows = _recorded_row_total(source_entries)
-                        self._validate_existing_same_format_files(table_name, target_key, source_files, expected_rows)
+                    self._verify_existing_table(
+                        table_name, target_key, source_files, source_entries, layout, base_options
+                    )
                     logger.info(f"[{idx}/{total_tables}] Skipping {table_name}: already available in {target_format}")
                     continue
                 raise RuntimeError(
@@ -150,6 +161,11 @@ class FormatConversionOrchestrator:
             if not schema:
                 logger.warning(f"No schema found for table: {table_name}, skipping")
                 continue
+
+            if layout and not all(entry.sha256 for entry in source_entries):
+                raise RuntimeError(f"Missing source content digest for {table_name}")
+            if layout or _is_sketch_parquet_conversion(manifest, table_name, target_key):
+                _verify_source_digests(source_files, source_entries)
 
             table_options = self._resolve_conversion_options(manifest, base_options, source_entries)
             physical_options = _parquet_physical_options(table_options) if layout and target_key == "parquet" else None
@@ -168,7 +184,7 @@ class FormatConversionOrchestrator:
                 f"{idx}/{total_tables}",
             )
 
-        if results:
+        if results and publish:
             logger.info("Updating manifest with conversion results")
             self._update_manifest_with_results(manifest, results, target_key, output_dir, base_options)
 
@@ -228,7 +244,7 @@ class FormatConversionOrchestrator:
     ) -> bool:
         existing = manifest.tables[table_name].formats.get("parquet", [])
         output_root = options.output_dir or output_dir
-        paths = [output_dir / entry.path for entry in existing]
+        paths = [manifest_artifact_path(output_dir, entry.path) for entry in existing]
         if not existing or not all(
             entry.conversion_options.get("physical_options") == physical_options
             and path.parent == output_root
@@ -236,6 +252,9 @@ class FormatConversionOrchestrator:
             for entry, path in zip(existing, paths, strict=True)
         ):
             return False
+        if any(not entry.sha256 for entry in existing):
+            return False
+        _verify_source_digests(paths, existing)
         if options.validate_row_count:
             expected_rows = options.expected_row_count
             if expected_rows is None:
@@ -273,6 +292,7 @@ class FormatConversionOrchestrator:
                 f"the delimited data was generated by benchbox-datagen {recorded_version}, but "
                 f"{installed_version} is installed; regenerate the data with --force."
             )
+        selection = manifest.extra_fields.get("native_table_selection")
         generation = write_native_tables(
             manifest.benchmark,
             manifest.scale_factor,
@@ -281,8 +301,13 @@ class FormatConversionOrchestrator:
             compression=options.compression or "none",
             options=manifest.extra_fields.get("native_options"),
             seed=manifest.extra_fields.get("native_seed"),
-            tables=manifest.extra_fields.get("native_table_selection"),
+            tables=selection,
         )
+        if selection is not None:
+            if generation.files.keys() != set(selection):
+                raise DatagenBackendError("Native Parquet output does not match the requested table selection.")
+            for stale_table in manifest.tables.keys() - generation.files.keys():
+                del manifest.tables[stale_table]
         results: dict[str, ConversionResult] = {}
         for table_name, table_file in generation.files.items():
             parquet_metadata = pq.read_metadata(table_file.path)
@@ -421,6 +446,14 @@ class FormatConversionOrchestrator:
             return None
         return total
 
+    def _has_verified_source(self, manifest: ManifestV2, table_name: str) -> bool:
+        if manifest.extra_fields.get("generator_backend") == NATIVE_BACKEND_NAME and not manifest.extra_fields.get(
+            "data_organization"
+        ):
+            return True
+        sources = self._get_source_entries(manifest, table_name)
+        return bool(sources) and all(entry.sha256 for entry in sources)
+
     def _update_manifest_with_results(
         self,
         manifest: ManifestV2,
@@ -437,11 +470,13 @@ class FormatConversionOrchestrator:
 
             converted_files = []
             for output_file in result.output_files:
-                try:
-                    relative_path = output_file.relative_to(output_dir)
-                except ValueError:
-                    relative_path = output_file.name
+                relative_path = output_file.resolve().relative_to(output_dir.resolve())
 
+                is_directory = output_file.is_dir()
+                record_digest = bool(manifest.extra_fields.get("data_organization")) or (
+                    _is_sketch_parquet_conversion(manifest, table_name, target_format)
+                    and self._has_verified_source(manifest, table_name)
+                )
                 file_entry = ConvertedFileEntry(
                     path=str(relative_path),
                     size_bytes=result.output_size_bytes,
@@ -450,7 +485,8 @@ class FormatConversionOrchestrator:
                     converted_at=result.converted_at,
                     compression=result.conversion_options.get("compression"),
                     row_groups=result.metadata.get("row_groups"),
-                    is_directory=output_file.is_dir(),
+                    is_directory=is_directory,
+                    sha256=organized_artifact_sha256(output_file) if record_digest else None,
                     conversion_options=result.conversion_options,
                     metadata={
                         "parquet_writer": result.metadata["parquet_writer"],
@@ -582,6 +618,29 @@ class FormatConversionOrchestrator:
             parquet_row_group_size=row_group_size,
             scale_factor=manifest.scale_factor,
         )
+
+    def _verify_existing_table(
+        self,
+        table_name: str,
+        target: str,
+        files: list[Path],
+        entries: list[ConvertedFileEntry],
+        layout: dict[str, Any] | None,
+        options: ConversionOptions,
+    ) -> None:
+        if layout and any(not entry.sha256 for entry in entries):
+            raise RuntimeError(f"Missing content digest for organized table {table_name}")
+        _verify_source_digests(files, entries)
+        if target == "iceberg":
+            from benchbox.utils.iceberg_layout import validate_local_snapshot
+
+            for path in files:
+                validate_local_snapshot(path)
+        if options.validate_row_count:
+            expected = options.expected_row_count
+            if expected is None:
+                expected = _recorded_row_total(entries)
+            self._validate_existing_same_format_files(table_name, target, files, expected)
 
     def _validate_existing_same_format_files(
         self,

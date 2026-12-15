@@ -271,6 +271,7 @@ def test_sharded_tables_use_prepared_paths_when_prefer_parquet(tmp_path):
     assert result.validation_status == "NOT_RUN"
     prep.assert_called_once()
     assert adapter.loaded_paths["lineitem"] == [prepared]
+    assert adapter._resolved_load_source.tables == {"lineitem": prepared}
 
 
 def test_prefer_parquet_fails_fast_when_preparation_raises(tmp_path):

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
+import gzip
 import json
-import sys
 from collections import Counter
 from decimal import Decimal
 from pathlib import Path
@@ -13,9 +13,10 @@ import pytest
 
 from benchbox.core.ai_primitives.benchmark import AIPrimitivesBenchmark
 from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn, SortOrder
+from benchbox.core.native_organization import generate_native_organized_parquet
 from benchbox.core.read_primitives.generator import ReadPrimitivesDataGenerator
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
-from benchbox.core.runner.runner import _manifest_identity_matches
+from benchbox.core.runner.runner import _check_table_directory_collisions, _manifest_identity_matches
 from benchbox.core.tpcds.generator.manager import TPCDSDataGenerator
 from benchbox.core.tpcds_obt.benchmark import TPCDSOBTBenchmark
 from benchbox.core.tpcds_obt.schema import OBT_TABLE_NAME
@@ -23,32 +24,62 @@ from benchbox.core.tpch.generator import TPCHDataGenerator
 from benchbox.utils.datagen_backend import BoundDatagenBackend, DatagenBackendError
 from benchbox.utils.datagen_version import PARQUET_WRITER, manifest_datagen_is_current
 from benchbox.utils.format_converters import ConversionOptions
-from benchbox.utils.native_datagen import ORGANIZED_PARQUET_WRITER, bind_datagen_backend, read_parquet_writer
+from benchbox.utils.native_datagen import (
+    ORGANIZED_PARQUET_WRITER,
+    NativeLibraryRequest,
+    bind_datagen_backend,
+    read_parquet_writer,
+)
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 ROWS = ["2|A|second|", "1|B|first|", "3|B||", "2|A|second|"]
 
 
-def _install_input(monkeypatch, table, extra_table=None, *, rows=ROWS):
+def _install_input(monkeypatch, table, extra_table=None, *, rows=ROWS, wrong_extra_table=False, complete=False):
     writes = []
 
     def write_tables(benchmark, scale, output_dir, **kwargs):
         writes.append(benchmark)
         inputs = {table: rows}
+        if complete:
+            inputs.update({name: ["7|"] for name in TPCHDataGenerator._build_schema_registry() if name != table})
         if extra_table is not None:
             inputs[extra_table] = ["7|", "8|", "7|", "9|"]
         stats = []
         for name, table_rows in inputs.items():
-            path = output_dir / f"{name}.tbl"
-            path.write_bytes(("\n".join(table_rows) + "\n").encode())
-            stats.append(SimpleNamespace(table=name, path=path, rows=len(table_rows), bytes=path.stat().st_size))
+            if kwargs.get("tables") is not None and name not in kwargs["tables"]:
+                continue
+            if kwargs["format"] == "parquet":
+                path = output_dir / f"{name}.parquet"
+                keys, names, comments = zip(*(row[:-1].split("|") for row in table_rows), strict=True)
+                pq.write_table(
+                    pa.table({"r_regionkey": [int(key) for key in keys], "r_name": names, "r_comment": comments}), path
+                )
+            else:
+                path = output_dir / f"{name}.tbl"
+                path.write_bytes(("\n".join(table_rows) + "\n").encode())
+            reported = "unexpected" if wrong_extra_table and name == extra_table else name
+            stats.append(SimpleNamespace(table=reported, path=path, rows=len(table_rows), bytes=path.stat().st_size))
         return stats
 
-    monkeypatch.setitem(
-        sys.modules, "benchbox_datagen", SimpleNamespace(__version__="0.3.0", write_tables=write_tables)
+    monkeypatch.setattr(
+        "benchbox.utils.native_datagen.load_benchbox_datagen",
+        lambda: SimpleNamespace(__version__="0.3.0", write_tables=write_tables),
     )
     return writes
+
+
+@pytest.mark.parametrize("extra_table", [None, "nation"], ids=["missing", "wrong"])
+def test_split_native_generation_requires_the_complete_delimited_selection(tmp_path, monkeypatch, extra_table):
+    writes = _install_input(monkeypatch, "region", extra_table, wrong_extra_table=True)
+    config = DataOrganizationConfig(table_configs={"region": [SortColumn("r_regionkey")]})
+    registry = TPCHDataGenerator._build_schema_registry()
+    schemas = {name: registry[name] for name in ("region", "nation")}
+    with pytest.raises(DatagenBackendError, match="Expected native delimited tables"):
+        generate_native_organized_parquet(NativeLibraryRequest("tpch", 0.01), tmp_path, config, schemas)
+    assert writes == ["tpch", "tpch"]
+    assert not (tmp_path / "region.parquet").exists()
 
 
 @pytest.mark.parametrize(
@@ -240,7 +271,7 @@ def test_native_organized_table_format_can_be_read_and_reused(tmp_path, monkeypa
 
 
 def test_ai_alias_rejects_cache_from_a_different_source_layout(tmp_path, monkeypatch):
-    _install_input(monkeypatch, "region")
+    _install_input(monkeypatch, "region", complete=True)
     organized = {"table_configs": {"region": [{"name": "r_regionkey", "order": "desc"}]}}
 
     ai = AIPrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path, data_organization=organized)
@@ -255,6 +286,165 @@ def test_ai_alias_rejects_cache_from_a_different_source_layout(tmp_path, monkeyp
     assert not unorganized.manifest_matches_datagen_identity(manifest)
     unorganized.generate_data()
     assert unorganized.tables["region"].read_text(encoding="utf-8").splitlines() == ROWS
+
+
+@pytest.mark.parametrize(
+    ("generator_type", "table", "key"),
+    [(TPCHDataGenerator, "region", "r_regionkey"), (TPCDSDataGenerator, "reason", "r_reason_sk")],
+)
+def test_legacy_organized_manifest_rejects_the_old_row_group_policy(tmp_path, generator_type, table, key):
+    def generator_for(config):
+        generator = generator_type(scale_factor=0.01, output_dir=tmp_path, data_organization=config)
+        generator.datagen_binding = BoundDatagenBackend("legacy", None)
+        return generator
+
+    raw = tmp_path / (f"{table}.tbl" if table == "region" else f"{table}.dat")
+    raw.write_text("\n".join(ROWS) + "\n", encoding="utf-8")
+    source_paths = {table: raw if table == "region" else [raw]}
+    manifest_path = tmp_path / "_datagen_manifest.json"
+    generator_for(None)._write_manifest(tmp_path, source_paths)
+    historical = json.loads(manifest_path.read_bytes())
+
+    config = DataOrganizationConfig(table_configs={table: [SortColumn(key)]})
+    generator = generator_for(config)
+    assert not generator.manifest_matches_datagen_identity(historical)
+    paths = generator._apply_data_organization(tmp_path, source_paths)
+    generator._write_manifest(tmp_path, paths)
+    manifest = json.loads(manifest_path.read_bytes())
+    assert generator.manifest_matches_datagen_identity(manifest)
+    assert manifest["data_organization"]["row_group_size"] == 122_880
+    assert manifest["parquet_table_layouts"][table]["row_group_size"] == len(ROWS)
+    assert not generator_for(None).manifest_matches_datagen_identity(manifest)
+    config.row_group_size = 1_000_000
+    assert not generator.manifest_matches_datagen_identity(manifest)
+    generator._write_manifest(tmp_path, generator._apply_data_organization(tmp_path, source_paths))
+    old_policy = json.loads(manifest_path.read_bytes())
+    assert manifest["data_generation_identity_hash"] != old_policy["data_generation_identity_hash"]
+
+
+def test_legacy_tpch_streaming_organizes_compressed_rows_and_rejects_false_history(tmp_path, monkeypatch):
+    generator = TPCHDataGenerator(
+        scale_factor=2,
+        parallel=1,
+        output_dir=tmp_path,
+        compress_data=True,
+        compression_type="gzip",
+        data_organization=DataOrganizationConfig(table_configs={"region": [SortColumn("r_regionkey")]}),
+    )
+    generator.datagen_binding = BoundDatagenBackend("legacy", None)
+    raw = tmp_path / "region.tbl.gz"
+
+    def stream_tables(output_dir):
+        with gzip.open(raw, "wt", encoding="utf-8") as stream:
+            stream.write("\n".join(ROWS) + "\n")
+        return {"region": raw}
+
+    monkeypatch.setattr(generator, "_check_stdout_support", lambda: True)
+    monkeypatch.setattr(generator, "_run_streaming_dbgen", stream_tables)
+    paths = generator._regenerate(tmp_path, tmp_path, None)
+
+    assert pq.read_table(paths["region"]).column("r_regionkey").to_pylist() == [1, 2, 2, 3]
+    manifest_path = tmp_path / "_datagen_manifest.json"
+    organized = json.loads(manifest_path.read_bytes())
+    assert generator.manifest_matches_datagen_identity(organized)
+
+    generator._write_manifest(tmp_path, {"region": raw})
+    historical = json.loads(manifest_path.read_bytes())
+    assert "data_organization" not in historical
+    historical["data_organization"] = organized["data_organization"]
+    assert not generator.manifest_matches_datagen_identity(historical)
+
+
+@pytest.mark.parametrize(("output_format", "dependency"), [("delta", "deltalake"), ("iceberg", "pyiceberg")])
+def test_legacy_tpcds_reuses_mixed_lake_and_delimited_manifest(tmp_path, monkeypatch, output_format, dependency):
+    from benchbox.core.manifest.io import load_manifest
+    from benchbox.core.manifest.models import ManifestV2
+
+    pytest.importorskip(dependency)
+    if output_format == "iceberg":
+        pytest.importorskip("sqlalchemy")
+    reason = tmp_path / "reason.dat"
+    reason.write_text("2|B|second|\n1|A|first|\n", encoding="utf-8")
+    income = tmp_path / "income_band.dat"
+    income.write_text("1|0|100|\n", encoding="utf-8")
+    generator = TPCDSDataGenerator(
+        scale_factor=0.01,
+        output_dir=tmp_path,
+        compress_data=False,
+        data_organization=DataOrganizationConfig(
+            output_format=output_format, table_configs={"reason": [SortColumn("r_reason_sk")]}
+        ),
+    )
+    generator.datagen_binding = BoundDatagenBackend("legacy", None)
+    generator.validator.table_expectations.clear()
+    monkeypatch.setattr(generator, "dsdgen_available", True)
+    unrelated = tmp_path / "organized" / output_format / "reason"
+    unrelated.mkdir(parents=True)
+    notes = unrelated / "notes.txt"
+    notes.write_text("keep", encoding="utf-8")
+    paths = generator._apply_organization_to_existing(tmp_path)
+
+    manifest_path = tmp_path / "_datagen_manifest.json"
+    manifest = load_manifest(manifest_path)
+    assert isinstance(manifest, ManifestV2)
+    (entry,) = manifest.tables["reason"].formats[output_format]
+    (stored,) = paths["reason"]
+    assert tmp_path / entry.path == stored
+    assert entry.is_directory
+    assert entry.row_count == 2
+    assert entry.size_bytes == sum(path.stat().st_size for path in stored.rglob("*") if path.is_file())
+    assert manifest.tables["income_band"].formats["tbl"][0].path == income.name
+
+    original = manifest_path.read_bytes()
+    assert generator.generate() == paths
+    assert manifest_path.read_bytes() == original
+
+    delimited = TPCDSDataGenerator(scale_factor=0.01, output_dir=tmp_path, compress_data=False)
+    delimited._write_manifest(tmp_path, {"reason": [reason], "income_band": [income]})
+
+    assert not _check_table_directory_collisions(tmp_path, json.loads(manifest_path.read_bytes())["tables"])
+    assert stored.is_dir()
+    assert notes.read_text(encoding="utf-8") == "keep"
+
+
+def test_legacy_tpcds_mixed_conversion_preserves_organized_parquet_metadata(tmp_path):
+    from benchbox.core.manifest.io import load_manifest
+    from benchbox.core.manifest.models import ManifestV2
+
+    reason = tmp_path / "reason.dat"
+    reason.write_text("2|B|second|\n1|A|first|\n", encoding="utf-8")
+    income = tmp_path / "income_band.dat"
+    income.write_text("1|0|100|\n", encoding="utf-8")
+    generator = TPCDSDataGenerator(
+        scale_factor=0.01,
+        output_dir=tmp_path,
+        data_organization=DataOrganizationConfig(table_configs={"reason": [SortColumn("r_reason_sk")]}),
+    )
+    generator.datagen_binding = BoundDatagenBackend("legacy", None)
+    paths = generator._apply_data_organization(tmp_path, {"reason": [reason], "income_band": [income]})
+    generator._write_manifest(tmp_path, paths)
+
+    manifest_path = tmp_path / "_datagen_manifest.json"
+    written = json.loads(manifest_path.read_bytes())
+    historical = {
+        **written,
+        "version": 1,
+        "tables": {name: next(iter(table["formats"].values())) for name, table in written["tables"].items()},
+    }
+    assert not generator.manifest_matches_datagen_identity(historical)
+    manifest = load_manifest(manifest_path)
+    assert isinstance(manifest, ManifestV2)
+    organized_entry = manifest.tables["reason"].formats["parquet"][0]
+    assert organized_entry.metadata["parquet_writer"] == ORGANIZED_PARQUET_WRITER
+    results = FormatConversionOrchestrator().convert_benchmark_tables(
+        manifest_path, tmp_path, "parquet", generator._build_schema_registry()
+    )
+
+    assert set(results) == {"income_band"}
+    assert pq.read_table(tmp_path / "income_band.parquet").column("ib_income_band_sk").to_pylist() == [1]
+    converted = load_manifest(manifest_path)
+    assert isinstance(converted, ManifestV2)
+    assert converted.tables["reason"].formats["parquet"][0].metadata == organized_entry.metadata
 
 
 def test_legacy_data_vault_consumes_raw_peer_of_organized_input(tmp_path):
@@ -310,20 +500,6 @@ def test_failed_iceberg_layout_removes_only_its_own_work_directory(tmp_path, mon
         generator.generate()
     assert list(sibling.parent.iterdir()) == [sibling]
     assert (sibling / "notes.txt").read_bytes() == b"keep"
-
-
-def test_aggregate_state_finds_native_source_under_a_relocated_output_root(tmp_path):
-    from benchbox.core.write_primitives.benchmark import WritePrimitivesBenchmark
-    from benchbox.utils.scale_factor import format_scale_factor
-
-    source = tmp_path / f"tpch_{format_scale_factor(0.01)}"
-    source.mkdir()
-    row = "1|2|3|4|5.00|6.00|0.01|0.02|N|O|1996-01-01|1996-01-02|1996-01-03|NONE|AIR|c|"
-    (source / "lineitem.tbl").write_text(row + "\n", encoding="utf-8")
-    benchmark = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path)
-
-    cache = benchmark._resolve_aggregate_source_path("lineitem", None, tmp_path, None)
-    assert pq.read_table(cache / "data.parquet").column("l_orderkey").to_pylist() == [1]
 
 
 def test_wrapper_identity_defers_to_the_implementation_before_its_generator():

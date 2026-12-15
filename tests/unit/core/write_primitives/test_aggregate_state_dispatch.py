@@ -250,23 +250,3 @@ def test_dispatch_skipped_on_spark_version_for_topk(
 
     assert manager.last_persist_path is None
     assert manager.last_merge_path is None
-
-
-def test_resolve_aggregate_source_path_short_circuits_on_cached_dir(
-    wp_benchmark: WritePrimitivesBenchmark,
-    tmp_path: Path,
-) -> None:
-    cache_dir = tmp_path / "_aggregate_state_sources" / "lineitem"
-    cache_dir.mkdir(parents=True)
-    (cache_dir / "data.parquet").write_bytes(b"PAR1\x00\x00")
-
-    resolved = wp_benchmark._resolve_aggregate_source_path(
-        source_table="lineitem",
-        adapter=SimpleNamespace(),
-        output_dir=tmp_path,
-        spark=SimpleNamespace(),
-    )
-
-    assert resolved == cache_dir
-
-    assert (cache_dir / "data.parquet").read_bytes() == b"PAR1\x00\x00"

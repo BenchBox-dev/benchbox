@@ -268,6 +268,7 @@ def test_v1_to_v2_manifest_upgrade_and_conversion_preserve_provenance(
             self.scale_factor = 0.01
             self.parallel = 1
             self._manifest_entries: dict[str, Any] = {}
+            self._empty_shards: dict[str, list[str]] = {}
 
         def should_use_compression(self) -> bool:
             return False

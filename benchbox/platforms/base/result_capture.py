@@ -1274,7 +1274,9 @@ class ResultCaptureMixin:
         }
 
         total_rows_loaded = sum(table_stats.values()) if table_stats else 0
-        data_size_mb = self._calculate_data_size(benchmark.output_dir) if hasattr(benchmark, "output_dir") else 0.0
+        data_size_mb = (
+            self._calculate_data_size(benchmark.output_dir, benchmark) if hasattr(benchmark, "output_dir") else 0.0
+        )
 
         return benchmark.create_enhanced_benchmark_result(
             platform=self.platform_name,

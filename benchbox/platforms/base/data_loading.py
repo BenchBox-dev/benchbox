@@ -518,18 +518,11 @@ class DataSourceResolver:
         platform_name = str(getattr(self._manifest_source, "_platform_name", "") or "").strip().lower()
         table_mode = str(getattr(self._manifest_source, "_table_mode", "native") or "native").strip().lower()
 
-        if platform_name == "athena" and table_mode == "external":
-            selector = lambda paths: any(path.suffix.lower() != ".parquet" for path in paths)
-        elif platform_name == "redshift" and table_mode != "external":
-            selector = lambda paths: any(path.exists() and path.is_dir() for path in paths)
-        elif platform_name == "bigquery" and table_mode == "native":
-            selector = lambda paths: bool(paths)
-        else:
-            return
+        from benchbox.core.manifest.preferences import needs_manifest_override
 
         manifest_source = None
         for table_name, table_paths in list(source.tables.items()):
-            if not selector(self._normalize_paths(table_paths)):
+            if not needs_manifest_override(platform_name, table_mode, self._normalize_paths(table_paths)):
                 continue
 
             if manifest_source is None:
@@ -579,16 +572,20 @@ class DataSourceResolver:
         return source
 
 
-def resolve_adapter_data_source(adapter: Any, benchmark: Any, data_dir: Path) -> DataSource:
-    resolver = DataSourceResolver(
+def _adapter_data_source_resolver(adapter: Any) -> DataSourceResolver:
+    return DataSourceResolver(
         platform_name=adapter.platform_name,
         table_mode=adapter.table_mode,
         platform_config=adapter.platform_config,
-        requested_format=adapter.requested_table_format,
+        requested_format=getattr(adapter, "requested_table_format", None),
     )
-    data_source = resolver.resolve(benchmark, data_dir)
+
+
+def resolve_adapter_data_source(adapter: Any, benchmark: Any, data_dir: Path) -> DataSource:
+    data_source = _adapter_data_source_resolver(adapter).resolve(benchmark, data_dir)
     if not data_source or not data_source.tables:
         raise ValueError("No data files found. Ensure benchmark.generate_data() was called first.")
+    adapter._resolved_load_source = data_source
     return data_source
 
 
@@ -1642,6 +1639,8 @@ class ClickHouseNativeHandler(FileFormatHandler):
                 return 0
             return self._load_via_client_insert(validated_table, file_paths, connection)
 
+        if any(re.search(r"[*?{}\[\]]", str(path)) for path in file_paths):
+            raise DataLoadingError("ClickHouse file paths cannot contain glob metacharacters")
         if len(file_paths) == 1:
             return self.load_table(table_name, file_paths[0], connection, benchmark, logger)
 
@@ -1650,12 +1649,11 @@ class ClickHouseNativeHandler(FileFormatHandler):
             return super().load_table_bulk(table_name, file_paths, connection, benchmark, logger)
 
         names = [p.name for p in file_paths]
-        common_prefix = os.path.commonprefix(names)
-        if not common_prefix:
+        if not all(re.fullmatch(r"[\w.-]+", name) for name in names):
             return super().load_table_bulk(table_name, file_paths, connection, benchmark, logger)
 
         parent = file_paths[0].parent
-        glob_pattern = str(parent / (common_prefix + "*"))
+        glob_pattern = str(parent / ("{" + ",".join(names) + "}"))
 
         validated_table = validate_sql_identifier(table_name, "table name")
         escaped_glob = escape_sql_string_literal(glob_pattern)
@@ -2012,12 +2010,7 @@ class DataLoader:
         self.benchmark = benchmark
         self.connection = connection
         self.data_dir = data_dir
-        self.resolver = DataSourceResolver(
-            platform_name=adapter.platform_name,
-            table_mode=adapter.table_mode,
-            platform_config=adapter.platform_config,
-            requested_format=getattr(adapter, "requested_table_format", None),
-        )
+        self.resolver = _adapter_data_source_resolver(adapter)
         self.handler_factory = handler_factory
         self.tuning_config = tuning_config
 
@@ -2036,6 +2029,7 @@ class DataLoader:
                 return table_stats, elapsed_seconds(start_time)
             raise ValueError("No data files found. Ensure benchmark.generate_data() was called first.")
 
+        self.adapter._resolved_load_source = data_source
         table_stats = self._load_file_based_data(data_source)
 
         if hasattr(self.connection, "commit"):
@@ -2305,23 +2299,31 @@ def run_staged_table_loads(
 
 
 class SchemaHelpersMixin:
-    def _calculate_data_size(self, data_dir: Path) -> float:
+    _resolved_load_source: DataSource | None = None
+
+    def _calculate_data_size(self, data_dir: Path, benchmark: Any = None) -> float:
         from benchbox.utils.cloud_storage import is_cloud_path
+        from benchbox.utils.datagen_manifest import compute_entry_size
 
-        total_size = 0
         try:
-            if is_cloud_path(str(data_dir)):
+            if is_cloud_path(str(data_dir)) or not hasattr(data_dir, "rglob"):
                 return 0.0
 
-            if not hasattr(data_dir, "rglob"):
-                return 0.0
-
-            for file_path in data_dir.rglob("*"):
-                if file_path.is_file() and file_path.suffix in [".csv", ".tbl"]:
-                    total_size += file_path.stat().st_size
-        except (AttributeError, NotImplementedError, OSError):
-            return 0.0
-        except Exception:
+            source = self._resolved_load_source or _adapter_data_source_resolver(self).resolve(benchmark, data_dir)
+            if source and source.tables:
+                total_size = 0
+                for paths in source.tables.values():
+                    for path in normalize_table_paths(paths):
+                        if not is_cloud_path(path):
+                            with contextlib.suppress(FileNotFoundError):
+                                total_size += compute_entry_size(path)
+            else:
+                total_size = sum(
+                    path.stat().st_size
+                    for path in data_dir.rglob("*")
+                    if path.suffix in {".csv", ".tbl"} and path.is_file()
+                )
+        except (AttributeError, KeyError, NotImplementedError, OSError, TypeError):
             return 0.0
 
         return total_size / (1024 * 1024)

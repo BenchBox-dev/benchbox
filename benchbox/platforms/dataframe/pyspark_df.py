@@ -13,6 +13,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from benchbox.platforms._spark_helpers import spark_parquet_source
 from benchbox.platforms.pyspark import (
     PYSPARK_AVAILABLE,
     PYSPARK_VERSION,
@@ -89,6 +90,7 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
             tuning_config=tuning_config,
         )
 
+        self._parquet_sources = contextlib.ExitStack()
         self._master = master
         self._app_name = app_name
         self._driver_memory = driver_memory
@@ -147,6 +149,7 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
         return self._get_or_create_session()
 
     def close(self) -> None:
+        self._parquet_sources.close()
         if self._session_claimed:
             SparkSessionManager.release()
             self._session_claimed = False
@@ -257,7 +260,8 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
         return StructType([StructField(name, StringType(), nullable=True) for name in column_names])
 
     def read_parquet(self, path: Path) -> PySparkLazyDF:
-        return self.spark.read.parquet(str(path))
+        compatible = self._parquet_sources.enter_context(spark_parquet_source(Path(path)))
+        return self.spark.read.parquet(str(compatible))
 
     def collect(self, df: PySparkLazyDF) -> PySparkDF:
         _ = df.count()

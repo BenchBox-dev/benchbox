@@ -221,6 +221,7 @@ class TPCHBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         self.tpch_refresh_first_set = tpch_refresh_first_set
         self.query_manager = self._new_query_manager()
         self.data_generator = TPCHDataGenerator(
+            native_organized_parquet_source=True,
             scale_factor=scale_factor,
             parallel=parallel,
             output_dir=self.output_dir,

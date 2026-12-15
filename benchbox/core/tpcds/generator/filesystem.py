@@ -5,9 +5,14 @@ import logging
 import shutil
 from pathlib import Path
 
-from benchbox.utils.datagen_manifest import require_manifest_files
+from benchbox.utils.data_validation import organized_artifact_sha256
+from benchbox.utils.datagen_manifest import (
+    compute_entry_size,
+    manifest_artifact_path,
+    require_manifest_files,
+    stamp_organized_parquet_layout,
+)
 from benchbox.utils.file_format import COMPRESSION_EXTENSIONS, detect_compression, strip_compression_suffix
-from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER
 from benchbox.utils.printing import emit
 from benchbox.utils.scale_factor import format_scale_factor
 from benchbox.utils.stale_artifact_pruning import TableArtifactPattern, prune_stale_table_artifacts
@@ -27,8 +32,7 @@ class FileArtifactMixin:
             compression_extensions=COMPRESSION_EXTENSIONS,
             use_compression=self.should_use_compression(),
             expect_sharded=int(getattr(self, "parallel", 1) or 1) > 1,
-            replace_all=self.uses_native_datagen
-            or (self.should_use_compression() and self._data_organization_config is None),
+            replace_all=True,
         )
 
     def _copy_distribution_files(self, output_dir: Path) -> None:
@@ -56,19 +60,22 @@ class FileArtifactMixin:
         self,
         target_dir: Path,
         use_compression: bool | None = None,
+        *,
+        include_parallel_with_single: bool = False,
     ) -> dict[str, list[Path]]:
 
         use_compression = self.should_use_compression() if use_compression is None else use_compression
         table_paths: dict[str, list[Path]] = {}
         for table_name in self._known_table_names():
             single_file = self._find_existing_single_table_file(target_dir, table_name, use_compression)
-            if single_file is not None:
+            if single_file is not None and not include_parallel_with_single:
                 table_paths[table_name] = [single_file]
                 continue
-
-            parallel_files = self._find_existing_parallel_table_files(target_dir, table_name, use_compression)
-            if parallel_files:
-                table_paths[table_name] = parallel_files
+            files = self._find_existing_parallel_table_files(target_dir, table_name, use_compression)
+            if single_file is not None:
+                files.insert(0, single_file)
+            if files:
+                table_paths[table_name] = files
 
         return table_paths
 
@@ -154,7 +161,7 @@ class FileArtifactMixin:
                 valid_dat = [f for f in dat_files if self._is_valid_data_file(f)]
                 emit(f"✓ File format validation passed: {len(valid_dat)} .dat files, 0 compressed files")
 
-    def _write_manifest(self, output_dir: Path, table_paths: dict[str, list[Path]]) -> None:
+    def _manifest_header(self) -> dict:
         from datetime import datetime, timezone
 
         compliance_class = getattr(self, "compliance_class", None)
@@ -166,7 +173,7 @@ class FileArtifactMixin:
             else "unknown"
         )
 
-        manifest = {
+        return {
             "benchmark": "tpcds",
             "scale_factor": self.scale_factor,
             "compliance_class": compliance_str,
@@ -248,22 +255,65 @@ class FileArtifactMixin:
             },
             "tables": {},
         }
+
+    def _write_manifest(
+        self,
+        output_dir: Path,
+        table_paths: dict[str, list[Path]],
+        *,
+        lake_rows: dict[Path, int] | None = None,
+    ) -> None:
+        manifest = self._manifest_header()
         try:
             from benchbox.utils.datagen_version import current_datagen_stamp
 
             manifest.update(current_datagen_stamp("tpcds"))
         except Exception as exc:
             logging.getLogger(__name__).debug("datagen stamp unavailable for tpcds: %s", exc)
+        output_format = self._data_organization_config.output_format if lake_rows else "parquet"
+        if lake_rows or any(path.suffix == ".parquet" for paths in table_paths.values() for path in paths):
+            manifest.update(self._legacy_layout_metadata("tpcds", table_paths, output_format=output_format))
+        lake_rows = lake_rows or {}
         for table, file_paths in table_paths.items():
             entries = self._manifest_entries.get(table)
-            if entries:
-                for e in entries:
-                    manifest["tables"].setdefault(table, []).append(e)
+            if entries and not any(path in lake_rows or path.suffix == ".parquet" for path in file_paths):
+                for entry in entries:
+                    if not entry.get("sha256"):
+                        path = manifest_artifact_path(output_dir, entry["path"])
+                        entry["sha256"] = organized_artifact_sha256(path)
+                    manifest["tables"].setdefault(table, []).append(entry)
                 continue
 
             for file_path in file_paths:
+                if file_path in lake_rows:
+                    manifest["tables"].setdefault(table, []).append(
+                        {
+                            "path": file_path.resolve().relative_to(output_dir.resolve()).as_posix(),
+                            "size_bytes": compute_entry_size(file_path),
+                            "row_count": lake_rows[file_path],
+                            "sha256": organized_artifact_sha256(file_path),
+                            "format": output_format,
+                            "is_directory": True,
+                        }
+                    )
+                    continue
                 size = file_path.stat().st_size if file_path.exists() else 0
-                row_count = 0
+                if file_path.suffix == ".parquet":
+                    import pyarrow.parquet as pq
+
+                    footer = pq.read_metadata(file_path)
+                    manifest["tables"].setdefault(table, []).append(
+                        {
+                            "path": file_path.name,
+                            "size_bytes": size,
+                            "row_count": footer.num_rows,
+                            "sha256": organized_artifact_sha256(file_path),
+                            "format": "parquet",
+                            "metadata": self._organized_parquet_entry_metadata(footer),
+                        }
+                    )
+                    continue
+                count_metadata = {}
                 try:
                     compression = detect_compression(file_path)
                     if compression == "gzip":
@@ -292,12 +342,15 @@ class FileArtifactMixin:
                 except Exception as exc:
                     logging.getLogger(__name__).debug("row counting failed for %s: %s", file_path, exc)
                     row_count = 0
+                    count_metadata = {"metadata": {"row_counts_source": "unknown"}}
 
                 manifest["tables"].setdefault(table, []).append(
                     {
                         "path": file_path.name,
                         "size_bytes": size,
                         "row_count": row_count,
+                        "sha256": organized_artifact_sha256(file_path),
+                        **count_metadata,
                     }
                 )
 
@@ -305,10 +358,32 @@ class FileArtifactMixin:
             sum(len(entries) for entries in manifest["tables"].values()), label="TPC-DS", output_dir=output_dir
         )
 
+        empty_shards = {
+            table: sorted(self._empty_shards[table])
+            for table, paths in table_paths.items()
+            if table in self._empty_shards and any(strip_compression_suffix(path).suffix == ".dat" for path in paths)
+        }
+        if empty_shards:
+            manifest["tpcds_empty_shards"] = empty_shards
+        if "data_organization" in manifest:
+            self._group_manifest_formats(manifest)
         out = output_dir / "_datagen_manifest.json"
 
         with open(out, "w", encoding="utf-8") as f:
             json.dump(manifest, f, indent=2)
+
+    @staticmethod
+    def _group_manifest_formats(manifest: dict) -> None:
+        formats: set[str] = set()
+        for table, entries in manifest["tables"].items():
+            table_formats: dict[str, list[dict]] = {}
+            for entry in entries:
+                table_formats.setdefault(entry.pop("format", "tbl"), []).append(entry)
+            formats.update(table_formats)
+            manifest["tables"][table] = {"formats": table_formats}
+        manifest["version"] = 2
+        manifest["formats"] = manifest["format_preference"] = sorted(formats)
+        stamp_organized_parquet_layout(manifest)
 
     def _get_sample_data_dir(self) -> Path | None:
 
@@ -320,15 +395,6 @@ class FileArtifactMixin:
         return candidate if candidate.exists() else None
 
     def _copy_sample_dataset(self, sample_dir: Path, target_dir: Path) -> None:
-
-        for child in target_dir.iterdir():
-            if child.name == GENERATION_IN_PROGRESS_MARKER:
-                continue
-            if child.is_dir():
-                shutil.rmtree(child)
-            else:
-                child.unlink()
-
         for item in sample_dir.iterdir():
             destination = target_dir / item.name
             if item.is_dir():

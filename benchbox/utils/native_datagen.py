@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from tempfile import mkdtemp
 from types import ModuleType
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from benchbox.utils.datagen_backend import (
     NATIVE_BACKEND_NAME,
@@ -33,9 +33,6 @@ from benchbox.utils.datagen_manifest import (
 from benchbox.utils.datagen_version import compute_datagen_identity_hash
 from benchbox.utils.file_format import COMPRESSION_EXTENSIONS, strip_compression_suffix
 
-if TYPE_CHECKING:
-    pass
-
 DELIMITED_EXTENSIONS: dict[str, str] = {
     "tpch": ".tbl",
     "tpcds": ".dat",
@@ -58,6 +55,7 @@ PARQUET_WRITER_METADATA_KEY = b"benchbox.parquet_writer"
 NATIVE_ORGANIZATION_VERSION = 2
 ORGANIZED_PARQUET_WRITER = "pyarrow-organized-v2"
 PARQUET_ROW_GROUP_ROWS = 122_880
+PARQUET_ROW_GROUP_BYTES = 256 * 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -197,7 +195,10 @@ class DatagenBackendBinding:
 
 
 class NativeDatagenMixin(DatagenBackendBinding):
+    declared_nullability = False
+    _legacy_organized_formats = frozenset({"parquet"})
     native_options_in_identity = False
+    native_organized_parquet_source = False
 
     def native_compression(self) -> dict[str, Any] | None:
         if not self.should_use_compression() or getattr(self, "_data_organization_config", None) is not None:
@@ -224,15 +225,82 @@ class NativeDatagenMixin(DatagenBackendBinding):
             return None
         return {
             "version": NATIVE_ORGANIZATION_VERSION,
+            **({"declared_nullability": True} if self.declared_nullability else {}),
             "tables": layout,
             "format": config.output_format,
             "compression": config.compression,
             **({"row_group_size": config.row_group_size} if config.output_format == "parquet" else {}),
+            **(
+                {"row_group_target_bytes": PARQUET_ROW_GROUP_BYTES}
+                if config.output_format == "parquet" and config.caps_parquet_row_group_bytes
+                else {}
+            ),
+            **(
+                {"source_format": "parquet", "decoded_width_bounds": True}
+                if config.output_format == "parquet"
+                and self.native_organized_parquet_source
+                and self.uses_native_datagen
+                else {}
+            ),
         }
 
     def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
-        expected_layout = self._native_layout(manifest.get("tables", {})) if self.uses_native_datagen else None
-        return manifest.get("data_organization") == expected_layout
+        layout = self._native_layout(manifest.get("tables", {}))
+        expected_layout = (
+            layout
+            if self.uses_native_datagen or (layout and layout["format"] in self._legacy_organized_formats)
+            else None
+        )
+        if manifest.get("data_organization") != expected_layout:
+            return False
+        if self.uses_native_datagen or expected_layout is None:
+            return True
+        if manifest.get("version") != 2:
+            return False
+        output_format = expected_layout["format"]
+        for table in expected_layout["tables"]:
+            entries = get_table_files(manifest, table, output_format)
+            if not entries:
+                return False
+            if output_format == "parquet":
+                if not all(entry.get("metadata", {}).get("parquet_writer") for entry in entries):
+                    return False
+            elif not all(
+                entry.get("is_directory") is True
+                and (
+                    output_format != "iceberg"
+                    or (
+                        isinstance(path := entry.get("path"), str)
+                        and len(parts := Path(path).parts) == 4
+                        and parts[:2] == ("organized", "iceberg")
+                    )
+                )
+                for entry in entries
+            ):
+                return False
+        return True
+
+    def _legacy_layout_metadata(
+        self, benchmark: str, table_paths: Mapping[str, Path | list[Path]], *, output_format: str = "parquet"
+    ) -> dict[str, Any]:
+        def matches(path: Path) -> bool:
+            return path.suffix == ".parquet" if output_format == "parquet" else path.is_dir()
+
+        organized_tables = (
+            table
+            for table, paths in table_paths.items()
+            if (matches(paths) if isinstance(paths, Path) else bool(paths) and all(matches(path) for path in paths))
+        )
+        layout = self._native_layout(organized_tables)
+        if layout is None or layout["format"] != output_format:
+            return {}
+        configuration = {"data_organization": layout}
+        return {
+            **configuration,
+            "data_generation_identity_hash": compute_datagen_identity_hash(
+                benchmark, configuration, scale_factor=self.scale_factor, backend="legacy"
+            ),
+        }
 
     def _native_layout_metadata(
         self,
@@ -256,22 +324,6 @@ class NativeDatagenMixin(DatagenBackendBinding):
         return [output_format], {
             "data_organization": layout,
             "data_generation_identity_hash": identity,
-            **(
-                {
-                    "parquet_writer": ORGANIZED_PARQUET_WRITER,
-                    "parquet_data_generation_identity_hash": compute_datagen_identity_hash(
-                        benchmark,
-                        scale_factor=scale,
-                        backend=NATIVE_BACKEND_NAME,
-                        backend_version=generation.version,
-                        configuration=identity_configuration,
-                        parquet_writer=ORGANIZED_PARQUET_WRITER,
-                        parquet_row_group_size=layout["row_group_size"],
-                    ),
-                }
-                if output_format == "parquet"
-                else {}
-            ),
         }
 
     def _native_table_paths_from_manifest(self, output_dir: Path) -> dict[str, Path] | None:
@@ -286,12 +338,12 @@ class NativeDatagenMixin(DatagenBackendBinding):
 
     @staticmethod
     @contextmanager
-    def _native_organization_dir(target_dir: Path, output_format: str) -> Iterator[Path]:
+    def _native_organization_dir(target_dir: Path, output_format: str, *, isolated: bool = False) -> Iterator[Path]:
         if output_format == "parquet":
             yield target_dir
             return
         output_dir = target_dir / "organized" / output_format
-        if output_format == "iceberg":
+        if isolated or output_format == "iceberg":
             output_dir.mkdir(parents=True, exist_ok=True)
             generation_dir = Path(mkdtemp(dir=output_dir))
             try:
@@ -302,6 +354,25 @@ class NativeDatagenMixin(DatagenBackendBinding):
         else:
             yield output_dir
 
+    @contextmanager
+    def _legacy_organization_dir(self, target_dir: Path) -> Iterator[Path]:
+        config = self._data_organization_config
+        assert config is not None
+        with self._native_organization_dir(target_dir, config.output_format, isolated=True) as path:
+            yield path
+
+    def _organized_parquet_entry_metadata(self, footer: Any) -> dict[str, Any]:
+        config = getattr(self, "_data_organization_config", None)
+        assert config is not None
+        return {
+            "parquet_writer": (footer.metadata or {})[PARQUET_WRITER_METADATA_KEY].decode(),
+            "row_group_size": max(
+                (footer.row_group(index).num_rows for index in range(footer.num_row_groups)), default=0
+            ),
+            "row_groups": footer.num_row_groups,
+            "compression": config.compression,
+        }
+
     def _add_native_manifest_entry(
         self,
         manifest: DataGenerationManifest,
@@ -310,7 +381,11 @@ class NativeDatagenMixin(DatagenBackendBinding):
         output: Path,
         output_format: str,
         source_metadata: Mapping[str, Any] | None = None,
+        *,
+        verify_content: bool = False,
     ) -> None:
+        from benchbox.utils.data_validation import organized_artifact_sha256
+
         if output == file.path:
             manifest.add_entry(
                 table,
@@ -318,21 +393,15 @@ class NativeDatagenMixin(DatagenBackendBinding):
                 row_count=file.rows,
                 size_bytes=file.size_bytes,
                 metadata=dict(source_metadata) if source_metadata else None,
+                sha256=organized_artifact_sha256(output) if verify_content else None,
             )
         else:
             metadata = None
             if output_format == "parquet":
                 import pyarrow.parquet as pq
 
-                parquet = pq.read_metadata(output)
-                config = getattr(self, "_data_organization_config", None)
-                assert config is not None
-                metadata = {
-                    "parquet_writer": (parquet.metadata or {})[PARQUET_WRITER_METADATA_KEY].decode(),
-                    "row_group_size": config.row_group_size,
-                    "row_groups": parquet.num_row_groups,
-                    "compression": config.compression,
-                }
+                metadata = self._organized_parquet_entry_metadata(pq.read_metadata(output))
+
             manifest.add_entry(
                 table,
                 output,
@@ -340,6 +409,7 @@ class NativeDatagenMixin(DatagenBackendBinding):
                 size_bytes=compute_entry_size(output),
                 format=output_format,
                 metadata=metadata,
+                sha256=organized_artifact_sha256(output) if verify_content else None,
             )
 
 
@@ -428,11 +498,11 @@ def generate_native_benchmark_tables(
         formats=formats,
         generator_backend=NATIVE_BACKEND_NAME,
         generator_backend_version=generation.version,
-        parquet_writer=layout_metadata.get("parquet_writer"),
-        parquet_row_group_size=layout_metadata.get("data_organization", {}).get("row_group_size"),
     )
     for table, table_file in generation.files.items():
-        generator._add_native_manifest_entry(manifest, table, table_file, paths[table], formats[0], entry_metadata)
+        generator._add_native_manifest_entry(
+            manifest, table, table_file, paths[table], formats[0], entry_metadata, verify_content=bool(layout_metadata)
+        )
     require_manifest_files(manifest.file_counts()[1], label=label, output_dir=output_dir)
     manifest.write()
     return paths

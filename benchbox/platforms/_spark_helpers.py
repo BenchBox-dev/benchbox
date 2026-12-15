@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import logging
 import socket
-from collections.abc import Callable, Mapping
+import tempfile
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
+from pathlib import Path
 from typing import Any
 
 from benchbox.core.results.platform_options import REDACTED_VALUE
@@ -25,6 +28,34 @@ SPARK_CBO_KEYS = (
     "spark.sql.cbo.enabled",
     "spark.sql.cbo.joinReorder.enabled",
 )
+
+
+@contextmanager
+def spark_parquet_source(source: Path, parent: Path | None = None) -> Iterator[Path]:
+    import pyarrow as pa
+    import pyarrow.compute as pc
+    import pyarrow.parquet as pq
+
+    if not source.is_file():
+        yield source
+        return
+    schema = pq.read_schema(source)
+    clocks = [i for i, field in enumerate(schema) if pa.types.is_time(field.type)]
+    if not clocks:
+        yield source
+        return
+    output_schema = schema
+    for i in clocks:
+        output_schema = output_schema.set(i, schema.field(i).with_type(pa.string()))
+    with tempfile.TemporaryDirectory(dir=parent, prefix="spark-clocks-") as directory:
+        target = Path(directory) / source.name
+        with pq.ParquetFile(source) as reader, pq.ParquetWriter(target, output_schema) as writer:
+            for batch in reader.iter_batches():
+                for i in clocks:
+                    clocks_as_text = pc.replace_substring_regex(batch.column(i).cast(pa.string()), r"\.0+$", "")
+                    batch = batch.set_column(i, output_schema.field(i), clocks_as_text)
+                writer.write_batch(batch)
+        yield target
 
 
 def spark_aqe_conf_entries(adaptive_enabled: bool) -> dict[str, str]:

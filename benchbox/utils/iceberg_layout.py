@@ -53,6 +53,46 @@ def resolve_iceberg_metadata_file(path: str | Path) -> Path | None:
     return candidates[-1]
 
 
+def validate_local_snapshot(table_dir: Path) -> None:
+    from urllib.parse import urlsplit
+    from urllib.request import url2pathname
+
+    from pyiceberg.io.pyarrow import PyArrowFileIO
+    from pyiceberg.manifest import read_manifest_list
+    from pyiceberg.table.metadata import TableMetadataUtil
+
+    root = table_dir.resolve(strict=True)
+
+    def local_path(location: str) -> Path:
+        path = Path(location)
+        if not path.is_absolute():
+            uri = urlsplit(location)
+            if uri.scheme != "file" or uri.netloc or uri.query or uri.fragment:
+                raise ValueError(f"Invalid Iceberg file location: {location}")
+            path = Path(url2pathname(uri.path))
+        if not path.is_absolute() or not path.resolve(strict=True).is_relative_to(root):
+            raise ValueError(f"Iceberg reference outside table directory: {location}")
+        return path
+
+    metadata_file = resolve_iceberg_metadata_file(root)
+    if metadata_file is None:
+        raise ValueError(f"Missing Iceberg metadata for {root}")
+    metadata = TableMetadataUtil.parse_obj(json.loads(metadata_file.read_text(encoding="utf-8")))
+    if local_path(metadata.location).resolve() != root:
+        raise ValueError(f"Iceberg table location does not match {root}")
+    if metadata.current_snapshot_id is None:
+        return
+    snapshot = next((s for s in metadata.snapshots if s.snapshot_id == metadata.current_snapshot_id), None)
+    if snapshot is None or not snapshot.manifest_list:
+        raise ValueError(f"Missing active Iceberg snapshot for {root}")
+    io = PyArrowFileIO()
+    local_path(snapshot.manifest_list)
+    for manifest in read_manifest_list(io.new_input(snapshot.manifest_list)):
+        local_path(manifest.manifest_path)
+        for entry in manifest.fetch_manifest_entry(io):
+            local_path(entry.data_file.file_path)
+
+
 _METADATA_VERSION_RE = re.compile(r"(\d+)-.*\.metadata\.json")
 
 

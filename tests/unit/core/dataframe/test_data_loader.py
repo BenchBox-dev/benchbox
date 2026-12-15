@@ -1010,6 +1010,28 @@ class TestDataFrameDataLoader:
 
             assert "customer" in paths
 
+    @pytest.mark.parametrize("parquet_first", [True, False])
+    @pytest.mark.parametrize("sort", [True, False])
+    def test_mixed_sources_keep_binary_tables_out_of_csv_conversion(self, tmp_path, parquet_first, sort):
+        from types import SimpleNamespace
+
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+
+        source = tmp_path / "sample.parquet"
+        pq.write_table(pa.table({"id": [2, 1]}), source)
+        raw = tmp_path / "region.tbl"
+        raw.write_text("1|AFRICA|sample|\n", encoding="utf-8")
+        tables = [("sample", source), ("region", raw)]
+        benchmark = SimpleNamespace(name="tpch", tables=dict(tables if parquet_first else reversed(tables)))
+        loader = DataFrameDataLoader(cache_dir=tmp_path / "cache")
+        config = DataFrameWriteConfiguration(sort_by=[SortColumn(name="id")]) if sort else None
+        for _ in range(2):
+            prepared = loader.prepare_benchmark_data(benchmark, 1.0, write_config=config)
+            assert pq.read_table(prepared["region"])["r_name"].to_pylist() == ["AFRICA"]
+            assert pq.read_table(prepared["sample"])["id"].to_pylist() == ([1, 2] if sort else [2, 1])
+        assert pq.read_table(source)["id"].to_pylist() == [2, 1]
+
     def test_prepare_benchmark_data_preserves_shards(self):
 
         with tempfile.TemporaryDirectory() as tmpdir:

@@ -748,16 +748,21 @@ class DataFrameDataLoader:
             effective_write_config and not effective_write_config.is_default() and target_format == DataFormat.PARQUET
         )
 
-        source_format = self._detect_source_format(source_files)
-        needs_layout_transform = bool(effective_write_config and effective_write_config.sort_by)
-        if source_format == target_format and not needs_layout_transform:
-            logger.info(f"Source data already in {target_format.value} format")
+        if target_format != DataFormat.PARQUET:
             return source_files
-        if source_format == target_format and needs_layout_transform:
-            logger.info(
-                f"Source data is already in {target_format.value} format but sort_by is configured; "
-                "routing through conversion pipeline to apply physical sort."
-            )
+        prepared = {}
+        for name, paths in source_files.items():
+            formats = {detect_data_format(path) for path in paths}
+            if "parquet" in formats:
+                if len(formats) != 1:
+                    raise ValueError(f"Mixed Parquet and delimited shards for {name}")
+                if not layout_applied:
+                    prepared[name] = paths
+        if prepared:
+            source_files = {name: paths for name, paths in source_files.items() if name not in prepared}
+            if not source_files:
+                return prepared
+        source_format = self._detect_source_format(source_files)
 
         first_entry = next(iter(source_files.values()))
         first_path = first_entry[0] if isinstance(first_entry, list) else first_entry
@@ -784,10 +789,11 @@ class DataFrameDataLoader:
             benchmark_name, scale_factor, target_format, source_hash
         ):
             cached = self.cache.get_cached_files(benchmark_name, scale_factor, target_format)
-            if cached:
+            if cached and cached.keys() == source_files.keys():
                 logger.info(f"Using cached {target_format.value} data")
                 if layout_applied:
                     self.applied_write_layout = effective_write_config
+                cached.update(prepared)
                 return cached
 
         converted = self._convert_data(
@@ -803,6 +809,7 @@ class DataFrameDataLoader:
         )
         if layout_applied:
             self.applied_write_layout = effective_write_config
+        converted.update(prepared)
         return converted
 
     def _get_source_files(self, benchmark: Any, data_dir: Path | None) -> dict[str, list[Path]]:
@@ -1043,6 +1050,14 @@ class DataFrameDataLoader:
 
             target_path = cache_path / f"{base_name}.parquet"
 
+            if format_type == "parquet":
+                if table_write_config is None:
+                    raise ValueError("Rewriting Parquet requires a write configuration")
+                row_count = self._rewrite_parquet(source_entry, target_path, table_write_config)
+                converted_list.append(target_path)
+                table_entries.append({"file": target_path.name, "row_count": row_count, "source": source_entry.name})
+                continue
+
             status, row_count = FormatConverter.convert_csv_to_parquet(
                 source_path=source_entry,
                 target_path=target_path,
@@ -1065,6 +1080,28 @@ class DataFrameDataLoader:
                 )
 
         return converted_list, table_entries
+
+    @staticmethod
+    def _rewrite_parquet(source: Path, target: Path, config: DataFrameWriteConfiguration) -> int:
+        import pyarrow.parquet as pq
+
+        from benchbox.core.data_organization.sorting import SortedParquetWriter
+
+        if source.resolve() == target.resolve():
+            raise ValueError(f"Parquet cache would overwrite source: {source}")
+        with pq.ParquetFile(source) as parquet:
+            decoder = SortedParquetWriter._decoder_workspace(parquet)
+            SortedParquetWriter._check_in_memory_limit(decoder)
+            widths = SortedParquetWriter._parquet_column_widths(source, parquet)
+            rows = parquet.metadata.num_rows
+            SortedParquetWriter._check_reorder_limit(
+                rows, rows * sum(widths.values()) + decoder, bool(config.sort_by), False
+            )
+            table = FormatConverter._apply_write_config(parquet.read(), config)
+        options = FormatConverter._build_write_kwargs(config.compression, config, table)
+        with _atomic_cache_write(target) as temp:
+            pq.write_table(table, temp, **options)
+        return rows
 
     def _prune_cache_leaf_files(self, cache_path: Path, tracked_files: set[str]) -> int:
         if not cache_path.exists():

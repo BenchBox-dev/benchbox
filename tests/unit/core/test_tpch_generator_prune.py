@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 import pytest
 
+from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn
 from benchbox.core.tpch.generator import TPCHDataGenerator
 
 pytestmark = [
@@ -76,7 +77,7 @@ def test_finalize_generation_prefers_data_organization_over_compression(mock_fin
     tbl.write_text("1|1992-01-01|\n", encoding="utf-8")
     organized = tmp_path / "lineitem.parquet"
     organized.write_text("placeholder", encoding="utf-8")
-    generator._data_organization_config = object()
+    generator._data_organization_config = DataOrganizationConfig(sort_columns=[SortColumn("l_shipdate")])
 
     with patch.object(generator, "_gather_generated_table_paths", return_value=({"lineitem": tbl}, set())):
         with patch.object(generator, "_apply_data_organization", return_value={"lineitem": organized}) as mock_apply:
@@ -85,9 +86,9 @@ def test_finalize_generation_prefers_data_organization_over_compression(mock_fin
                     result = generator._finalize_generation(tmp_path)
 
     assert result == {"lineitem": organized}
-    mock_apply.assert_called_once_with(tmp_path, {"lineitem": tbl})
+    assert mock_apply.call_args.args == (tmp_path, {"lineitem": tbl})
     mock_compress.assert_not_called()
-    mock_manifest.assert_called_once_with(tmp_path, {"lineitem": organized})
+    assert mock_manifest.call_args.args == (tmp_path, result)
 
 
 @patch("benchbox.core.tpch.generator.TPCHDataGenerator._find_or_build_dbgen")

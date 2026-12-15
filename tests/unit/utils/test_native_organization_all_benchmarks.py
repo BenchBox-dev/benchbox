@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import time
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -11,6 +12,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
+from benchbox import TPCDS, TPCH
 from benchbox.core.amplab.benchmark import AMPLabBenchmark
 from benchbox.core.clickbench.benchmark import ClickBenchBenchmark
 from benchbox.core.coffeeshop.benchmark import CoffeeShopBenchmark
@@ -39,6 +41,27 @@ wheel = pytest.importorskip("benchbox_datagen")
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 
+def test_aggregate_state_resolves_relocated_native_organized_lineitem(tmp_path):
+    from benchbox.core.write_primitives.benchmark import WritePrimitivesBenchmark
+    from benchbox.utils.scale_factor import format_scale_factor
+
+    output_dir = tmp_path / "write-primitives"
+    relocated = output_dir.parent / "datagen" / f"tpch_{format_scale_factor(0.01)}"
+    tpch = TPCH(
+        scale_factor=0.01,
+        output_dir=relocated,
+        data_organization=DataOrganizationConfig(table_configs={"lineitem": [SortColumn("l_orderkey")]}),
+    )
+    bind_datagen_backend(tpch, "native", str(wheel.__version__))
+    tpch.generate_data()
+    assert not (relocated / "lineitem.tbl").exists()
+
+    benchmark = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=output_dir)
+    path = benchmark._resolve_aggregate_source_path("lineitem", None, output_dir, None)
+    assert path == relocated / "lineitem.parquet"
+    assert pq.read_metadata(path).num_rows > 0
+
+
 @dataclass(frozen=True)
 class Case:
     benchmark: str
@@ -48,9 +71,30 @@ class Case:
     sort: tuple[tuple[str, SortOrder], ...]
     library_arguments: dict[str, Any]
     delimited: str
+    retains_organized_delimited: bool = True
 
 
 CASES = [
+    Case(
+        "tpch",
+        lambda directory, layout: TPCH(scale_factor=0.01, output_dir=directory, data_organization=layout),
+        0.01,
+        "orders",
+        (("o_orderstatus", SortOrder.DESC), ("o_orderkey", SortOrder.ASC)),
+        {},
+        ".tbl",
+        retains_organized_delimited=False,
+    ),
+    Case(
+        "tpcds",
+        lambda directory, layout: TPCDS(scale_factor=0.01, output_dir=directory, data_organization=layout),
+        0.01,
+        "store_sales",
+        (("ss_sold_date_sk", SortOrder.DESC), ("ss_item_sk", SortOrder.ASC)),
+        {},
+        ".dat",
+        retains_organized_delimited=False,
+    ),
     Case(
         "ssb",
         lambda directory, layout: SSBBenchmark(scale_factor=0.01, output_dir=directory, data_organization=layout),
@@ -165,11 +209,19 @@ def _manifest(directory: Path) -> dict[str, Any]:
     return json.loads((directory / MANIFEST_FILENAME).read_text(encoding="utf-8"))
 
 
+def _expected_types(case: Case, table: pa.Table) -> pa.Table:
+    if case.benchmark != "coffeeshop":
+        return table
+    index = table.schema.get_field_index("order_time")
+    values = [time.fromisoformat(text) for text in table.column(index).to_pylist()]
+    return table.set_column(index, "order_time", pa.array(values, type=pa.time32("ms")))
+
+
 def _expected(case: Case, directory: Path) -> pa.Table:
     generation = write_native_tables(
         case.benchmark, case.scale, directory, table_format="parquet", **case.library_arguments
     )
-    table = pq.read_table(generation.files[case.table].path)
+    table = _expected_types(case, pq.read_table(generation.files[case.table].path))
     return table.sort_by(
         [(name, "descending" if order is SortOrder.DESC else "ascending") for name, order in case.sort]
     )
@@ -189,6 +241,8 @@ def test_organized_native_output_matches_the_library_parquet_in_sorted_order(tmp
         str(field.type).replace("element", "item") for field in expected.schema
     ]
     assert organized.column_names == expected.column_names
+    if case.benchmark == "tpch_skew":
+        assert all(not field.nullable for field in organized.schema)
     assert _same_values(organized, expected)
     for field in expected.schema:
         assert organized.column(field.name).null_count == expected.column(field.name).null_count
@@ -225,7 +279,7 @@ def test_bounded_organization_is_byte_identical_to_sorting_the_whole_table(
         if registries[0]
         else {}
     )
-    source = pq.read_table(reference.files[case.table].path)
+    source = _expected_types(case, pq.read_table(reference.files[case.table].path))
     schema = pa.schema([pa.field(f.name, f.type, nullable=declared.get(f.name, f.nullable)) for f in source.schema])
     sort = [SortColumn(name, order) for name, order in case.sort]
     expected = writer._reorder_table(source.cast(schema), sort, [], [], "z_order")
@@ -236,7 +290,7 @@ def test_bounded_organization_is_byte_identical_to_sorting_the_whole_table(
 
 
 @pytest.mark.parametrize("case", CASES, ids=lambda case: case.benchmark)
-def test_organization_leaves_delimited_files_byte_identical_and_parquet_is_deterministic(
+def test_organization_preserves_unreplaced_delimited_bytes_and_parquet_is_deterministic(
     tmp_path: Path, case: Case
 ) -> None:
     first = tmp_path / "first"
@@ -246,7 +300,10 @@ def test_organization_leaves_delimited_files_byte_identical_and_parquet_is_deter
 
     for source in sorted(reference.iterdir()):
         if source.suffix == case.delimited:
-            assert (first / source.name).read_bytes() == source.read_bytes()
+            if source.stem == case.table and not case.retains_organized_delimited:
+                assert not (first / source.name).exists()
+            else:
+                assert (first / source.name).read_bytes() == source.read_bytes()
 
     second = tmp_path / "second"
     _generate(case, second, _layout(case))
@@ -274,12 +331,18 @@ def test_manifest_records_the_layout_and_the_run_reuses_it_only_for_the_same_lay
     assert entry["row_count"] == footer.num_rows
     assert entry["metadata"]["parquet_writer"] == ORGANIZED_PARQUET_WRITER
     assert entry["metadata"]["row_groups"] == footer.num_row_groups
-    assert entry["metadata"]["row_group_size"] == 1000
+    assert entry["metadata"]["row_group_size"] == max(
+        footer.row_group(index).num_rows for index in range(footer.num_row_groups)
+    )
     assert manifest_datagen_is_current(manifest, expected_backend="native", expected_table_format="parquet")
 
     config = BenchmarkConfig(name=case.benchmark, display_name=case.benchmark, scale_factor=case.scale)
     assert _validate_manifest_if_present(benchmark, config)[0]
     assert _manifest_identity_matches(benchmark, manifest)
+    if case.benchmark == "coffeeshop":
+        old_layout = dict(recorded)
+        del old_layout["order_time_type"]
+        assert not _manifest_identity_matches(benchmark, {**manifest, "data_organization": old_layout})
 
     other = _bound(case.create(tmp_path, _layout(case, descending=False)))
     assert not _manifest_identity_matches(other, manifest)

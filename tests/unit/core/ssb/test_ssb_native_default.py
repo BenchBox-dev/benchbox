@@ -97,6 +97,26 @@ def test_a_table_subset_generates_only_the_requested_tables_natively(tmp_path) -
     }
 
 
+def test_mixed_native_layout_converts_and_reuses_verified_parquet(tmp_path) -> None:
+    import pyarrow.parquet as pq
+
+    from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn
+    from benchbox.core.runner.conversion import FormatConversionOrchestrator
+    from benchbox.core.ssb.schema import TABLES
+
+    benchmark = SSB(scale_factor=0.01, output_dir=tmp_path)._impl
+    benchmark.data_generator._data_organization_config = DataOrganizationConfig(
+        table_configs={"customer": [SortColumn(name="c_custkey")]}
+    )
+    benchmark.generate_data(["customer", "supplier"])
+    converter = FormatConversionOrchestrator()
+    manifest = tmp_path / "_datagen_manifest.json"
+    converted = converter.convert_benchmark_tables(manifest, tmp_path, "parquet", TABLES)
+    assert set(converted) == {"supplier"}
+    assert pq.read_metadata(tmp_path / "supplier.parquet").num_rows == 20
+    assert not converter.convert_benchmark_tables(manifest, tmp_path, "parquet", TABLES)
+
+
 def test_full_generation_after_a_subset_replaces_the_partial_manifest(tmp_path) -> None:
     benchmark = SSB(scale_factor=0.01, output_dir=tmp_path)._impl
     benchmark.generate_data(["date"])

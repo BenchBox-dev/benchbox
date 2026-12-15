@@ -9,6 +9,8 @@ from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 
+from benchbox.utils.datagen_manifest import DataGenerationManifest
+
 pytestmark = [
     pytest.mark.unit,
     pytest.mark.medium,
@@ -2052,6 +2054,34 @@ class TestLoadTableViaInsert:
 
 
 class TestLoadData:
+    def test_native_load_size_counts_tbl_shards_instead_of_delta_directory(self, tmp_path):
+        adapter = _make_adapter()
+        adapter.s3_bucket = None
+        delta = tmp_path / "lineitem"
+        (delta / "_delta_log").mkdir(parents=True)
+        delta_size = (delta / "part-0.parquet").write_bytes(b"PAR1" * 100)
+        manifest = DataGenerationManifest(
+            output_dir=tmp_path,
+            benchmark="tpch",
+            scale_factor=0.01,
+            formats=["delta", "tbl"],
+            generator_backend="legacy",
+            stamp=False,
+        )
+        manifest.add_entry("lineitem", delta, row_count=2, size_bytes=delta_size, format="delta")
+        tbl_size = 0
+        for shard in ("lineitem.tbl.1", "lineitem.tbl.2"):
+            path = tmp_path / shard
+            tbl_size += path.write_bytes(b"1|2|3|\n")
+            manifest.add_entry("lineitem", path, row_count=1)
+        manifest.write()
+        benchmark = SimpleNamespace(output_dir=tmp_path, tables={"lineitem": delta})
+
+        table_stats, _, _ = adapter.load_data(benchmark, MagicMock(), tmp_path)
+
+        assert table_stats == {"lineitem": 2}
+        assert adapter._calculate_data_size(tmp_path, benchmark) == tbl_size / (1024 * 1024)
+
     def test_s3_path_calls_load_table_via_s3(self, tmp_path):
         adapter = _make_adapter(
             staging_root="s3://bench-bucket/prefix",

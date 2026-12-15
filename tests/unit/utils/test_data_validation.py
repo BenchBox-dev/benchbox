@@ -318,6 +318,107 @@ class TestTableExistenceValidation:
 
 
 class TestRowCountValidation:
+    def test_unmeasured_compressed_numbered_shard_pushes_count_over_limit(self, tmp_path):
+        import gzip
+
+        validator = BenchmarkDataValidator("tpch")
+        validator.table_expectations = {"lineitem": TableExpectation("lineitem", 100, ["lineitem.tbl"])}
+        first = tmp_path / "lineitem.tbl.1"
+        first.write_bytes(b"1|\n" * 105)
+        second = tmp_path / "lineitem.tbl.2.gz"
+        second.write_bytes(gzip.compress(b"2|\n"))
+        entries = [
+            {"path": first.name, "size_bytes": first.stat().st_size, "row_count": 105},
+            {"path": second.name, "size_bytes": second.stat().st_size},
+        ]
+        result = validator._validate_with_manifest(tmp_path, {"tables": {"lineitem": entries}})
+        assert not result.valid
+        assert result.row_count_mismatches == {"lineitem": (100, 106)}
+
+    @pytest.mark.parametrize(("table", "scale", "expected"), [("store_sales", 1, 2880404), ("call_center", 2, 0)])
+    def test_measured_zero_in_compressed_scan_fails_required_table(self, tmp_path, table, scale, expected):
+        import gzip
+
+        (tmp_path / f"{table}.dat.gz").write_bytes(gzip.compress(b""))
+        validator = BenchmarkDataValidator("tpcds", scale_factor=scale)
+        validator.table_expectations = {table: validator.table_expectations[table]}
+
+        result = validator.validate_data_directory(tmp_path)
+
+        assert not result.valid
+        assert result.row_count_mismatches == {table: (expected, 0)}
+        assert not (tmp_path / "_datagen_manifest.json").exists()
+
+    def test_zero_inventory_is_allowed_when_subscale_has_no_products(self, tmp_path):
+        (tmp_path / "inventory.dat").touch()
+        validator = BenchmarkDataValidator("tpcds", scale_factor=0.00001)
+        validator.table_expectations = {"inventory": validator.table_expectations["inventory"]}
+
+        result = validator.validate_data_directory(tmp_path)
+
+        assert result.valid
+        assert result.row_count_mismatches == {}
+
+    @pytest.mark.parametrize(
+        ("entry_counts", "source", "actual_counts", "expected", "mismatch"),
+        [
+            ([{"row_count": 0}], None, [0], 1, 0),
+            ([{"row_count": 0}], "measured", [0], 0, 0),
+            ([{"row_count": 0}], "estimated", [1], 1, None),
+            ([{"row_count": 0, "metadata": {"row_counts_source": "unknown"}}], None, [None], 1, "incomplete"),
+            ([{}], None, [None], 1, "incomplete"),
+            ([{"row_count": None}], None, [None], 1, "incomplete"),
+            ([{"row_count": 0}, {}], None, [0, 0], 1, 0),
+            ([{"row_count": 0}, {}], None, [0, 1], 1, None),
+            ([{"row_count": 106}, {}], None, [106, None], 100, 106),
+            ([{}, {"row_count": 106}], None, [None, 106], 100, 106),
+            ([{"row_count": 105}, {}], None, [105, 1], 100, 106),
+            ([{"row_count": 100}, {}], None, [100, None], 100, "incomplete"),
+            ([{}, {"row_count": 100}], None, [None, 100], 100, "incomplete"),
+            ([{"row_count": 90}, {}], None, [90, None], 100, "incomplete"),
+            ([{"row_count": 90}, {}], None, [90, 0], 100, 90),
+        ],
+    )
+    def test_manifest_validates_counts_from_available_evidence(
+        self, tmp_path, entry_counts, source, actual_counts, expected, mismatch
+    ):
+        import json
+
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+
+        from benchbox.utils.datagen_version import current_datagen_stamp
+
+        validator = BenchmarkDataValidator("tpcds")
+        validator.table_expectations = {"store_sales": TableExpectation("store_sales", expected, ["store_sales.dat"])}
+        entries = []
+        for index, (count, actual) in enumerate(zip(entry_counts, actual_counts, strict=True)):
+            if actual is None:
+                path = tmp_path / f"store_sales_{index}.opaque"
+                path.write_bytes(b"opaque data")
+            else:
+                path = tmp_path / f"store_sales_{index}.parquet"
+                pq.write_table(pa.table({"ss_item_sk": pa.array(range(actual), type=pa.int64())}), path)
+            entries.append({"path": path.name, "size_bytes": path.stat().st_size, **count})
+        manifest = {
+            "benchmark": "tpcds",
+            "scale_factor": 1.0,
+            "tables": {"store_sales": entries},
+            **current_datagen_stamp("tpcds"),
+        }
+        if source is not None:
+            manifest["row_counts_source"] = source
+        (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+        result = validator.validate_data_directory(tmp_path)
+
+        assert result.valid is (mismatch is None)
+        if mismatch == "incomplete":
+            assert any("Missing row-count evidence for store_sales" in issue for issue in result.issues)
+            assert not result.row_count_mismatches
+        else:
+            assert result.row_count_mismatches == ({} if mismatch is None else {"store_sales": (expected, mismatch)})
+
     def test_matching_row_count_passes(self, tmp_path):
         lines = "\n".join([f"row{i}" for i in range(25)]) + "\n"
         (tmp_path / "nation.tbl").write_text(lines)
@@ -327,7 +428,9 @@ class TestRowCountValidation:
         sizes: dict[str, int] = {}
         issues: list[str] = []
         expectation = v.table_expectations["nation"]
-        valid = v._validate_single_table(tmp_path, "nation", expectation, missing, mismatches, sizes, issues)
+        valid = v._validate_single_table(
+            [tmp_path / "nation.tbl"], "nation", expectation, missing, mismatches, sizes, issues, scanned_rows={}
+        )
         assert valid is True
         assert "nation" not in mismatches
 
@@ -340,7 +443,9 @@ class TestRowCountValidation:
         sizes: dict[str, int] = {}
         issues: list[str] = []
         expectation = v.table_expectations["nation"]
-        valid = v._validate_single_table(tmp_path, "nation", expectation, missing, mismatches, sizes, issues)
+        valid = v._validate_single_table(
+            [tmp_path / "nation.tbl"], "nation", expectation, missing, mismatches, sizes, issues, scanned_rows={}
+        )
         assert valid is False
         assert "nation" in mismatches
         expected_rows, actual_rows = mismatches["nation"]
@@ -355,9 +460,76 @@ class TestRowCountValidation:
         sizes: dict[str, int] = {}
         issues: list[str] = []
         expectation = v.table_expectations["customer"]
-        valid = v._validate_single_table(tmp_path, "customer", expectation, missing, mismatches, sizes, issues)
+        valid = v._validate_single_table(
+            [tmp_path / "customer.tbl"], "customer", expectation, missing, mismatches, sizes, issues, scanned_rows={}
+        )
         assert valid is False
         assert any("empty" in issue.lower() for issue in issues)
+
+
+@pytest.mark.parametrize("backend", ["legacy", "benchbox-datagen"])
+@pytest.mark.parametrize("benchmark_name", ["tpch", "tpcds"])
+def test_organized_digest_rejects_same_size_replacement(tmp_path, backend, benchmark_name):
+    import hashlib
+
+    from benchbox.utils.data_validation import validate_tpc_artifacts
+
+    path = tmp_path / "orders.parquet"
+    path.write_bytes(b"original")
+    entry = {"path": path.name, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+    manifest = {
+        "benchmark": benchmark_name,
+        "generator_backend": backend,
+        "data_organization": {"format": "parquet", "tables": {"orders": {}}},
+        "tables": {"orders": {"formats": {"parquet": [entry]}}},
+    }
+    assert validate_tpc_artifacts(tmp_path, manifest) is None
+    path.write_bytes(b"modified")
+    assert "digest mismatch" in validate_tpc_artifacts(tmp_path, manifest)
+
+
+@pytest.mark.parametrize("link", [False, True])
+def test_unmeasured_rows_cannot_come_from_outside_the_dataset(tmp_path, link):
+    root = tmp_path / "data"
+    root.mkdir()
+    outside = tmp_path / "customer.dat"
+    outside.write_bytes(b"1|\n")
+    if link:
+        (root / outside.name).symlink_to(outside)
+    entry = {"path": outside.name if link else "../customer.dat", "size_bytes": outside.stat().st_size}
+    validator = BenchmarkDataValidator("tpcds")
+    validator.table_expectations = {"customer": TableExpectation("customer", 1, ["customer.dat"])}
+    result = validator._validate_with_manifest(root, {"tables": {"customer": [entry]}})
+    assert not result.valid
+    assert any("Invalid manifest path" in issue for issue in result.issues)
+
+
+def test_organized_digest_rejects_external_paths_and_special_files(tmp_path):
+    import os
+
+    from benchbox.utils.data_validation import organized_artifact_sha256, validate_tpc_artifacts
+
+    root = tmp_path / "data"
+    root.mkdir()
+    other = tmp_path / "external"
+    other.write_bytes(b"outside")
+    entry = {"path": "../external", "sha256": organized_artifact_sha256(other)}
+    manifest = {
+        "benchmark": "tpcds",
+        "data_organization": {"format": "delta", "tables": {"store_sales": {}}},
+        "tables": {"store_sales": {"formats": {"delta": [entry]}}},
+    }
+    assert "Invalid organized artifact path" in validate_tpc_artifacts(root, manifest)
+    if os.name == "posix":
+        lake = root / "lake"
+        lake.mkdir()
+        (lake / "linked").symlink_to(other)
+        with pytest.raises(ValueError, match="Invalid artifact member"):
+            organized_artifact_sha256(lake)
+        fifo = root / "pipe"
+        os.mkfifo(fifo)
+        with pytest.raises(ValueError, match="Invalid artifact type"):
+            organized_artifact_sha256(fifo)
 
 
 class TestShouldRegenerateData:

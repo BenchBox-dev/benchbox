@@ -1,9 +1,18 @@
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any, Mapping
 
 from benchbox.core.manifest.models import ManifestV2
 from benchbox.platforms.base.format_capabilities import get_supported_formats
+
+
+def needs_manifest_override(platform: str, mode: str, paths: list[Path]) -> bool:
+    if platform == "athena" and mode == "external":
+        return any(path.suffix.lower() != ".parquet" for path in paths)
+    if platform == "redshift" and mode != "external":
+        return any(path.is_dir() for path in paths)
+    return platform == "bigquery" and mode == "native" and bool(paths)
 
 
 def get_preferred_format(

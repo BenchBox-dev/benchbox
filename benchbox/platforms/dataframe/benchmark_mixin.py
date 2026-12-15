@@ -74,6 +74,7 @@ from benchbox.core.schemas import BenchmarkConfig, SystemProfile
 from benchbox.core.tpc_spec import apply_load_end_seed
 from benchbox.platforms.base.adapter import DriverIsolationCapability
 from benchbox.platforms.base.client_region import discover_client_region
+from benchbox.platforms.base.data_loading import DataSource
 from benchbox.platforms.base.result_capture import ResultCaptureMixin
 from benchbox.platforms.dataframe._result_helpers import (
     build_failure_result_dict,
@@ -535,8 +536,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         logger.info(f"Platform: {platform_name}, Scale Factor: {scale_factor}")
 
         platform_info = build_platform_info(self, execution_mode="dataframe")
-        self._engine_observations = []
-        self._unrecognized_observations = 0
+        self._reset_load_observations()
 
         builder = ResultBuilder(
             benchmark=BenchmarkInfoInput(
@@ -758,6 +758,11 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         config = self._extract_benchmark_config(benchmark, run_config)
         self._load_data_phase(ctx, config, benchmark, Path(data_dir), options or DataFrameRunOptions())
         return ctx
+
+    def _reset_load_observations(self) -> None:
+        self._resolved_load_source = None
+        self._engine_observations = []
+        self._unrecognized_observations = 0
 
     def _extract_benchmark_config(self, benchmark: Any, run_config: dict[str, Any]) -> BenchmarkConfig:
         if hasattr(benchmark, "config") and isinstance(benchmark.config, BenchmarkConfig):
@@ -1041,6 +1046,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         loaded = self._load_tables_into_context(
             ctx, data_paths, column_names_map, csv_delimiter, benchmark=benchmark_instance
         )
+        self._resolved_load_source = DataSource(source_type="dataframe", tables=data_paths)
 
         if hasattr(self, "_fold_write_layout_into_ledger"):
             self._fold_write_layout_into_ledger(getattr(loader, "applied_write_layout", None))

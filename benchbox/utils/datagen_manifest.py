@@ -24,6 +24,30 @@ PathLike = Union[str, Path, "CloudPath"]
 MANIFEST_FILENAME = "_datagen_manifest.json"
 
 
+def primitive_source_sibling(folder: str, benchmark: str, scale: str | None = None) -> str | None:
+    name = folder.lower()
+    prefix = f"{benchmark}_"
+    if not name.startswith(prefix):
+        return None
+    suffix = name[len(prefix) :]
+    if not suffix or (scale is not None and suffix.partition("__")[0] != scale):
+        return None
+    return f"tpch_{suffix}"
+
+
+def manifest_artifact_path(root: Path, relative: str, benchmark: str | None = None) -> Path:
+    path = root / relative
+    resolved_root = root.resolve()
+    resolved = path.resolve()
+    if benchmark in ("write_primitives", "transaction_primitives"):
+        sibling = primitive_source_sibling(root.name, benchmark)
+        if sibling and Path(relative).parts[:2] == ("..", sibling):
+            resolved_root = resolved_root.parent / sibling
+    if Path(relative).is_absolute() or resolved == resolved_root or not resolved.is_relative_to(resolved_root):
+        raise ValueError(f"Invalid manifest artifact path: {relative}")
+    return path
+
+
 def compute_entry_size(path: Path) -> int:
     if path.is_dir():
         return sum(f.stat().st_size for f in path.rglob("*") if f.is_file())
@@ -71,6 +95,7 @@ class ManifestTableEntry:
     format: str | None = None
     metadata: dict[str, Any] | None = None
     is_directory: bool | None = None
+    sha256: str | None = None
 
     def to_json(self) -> dict[str, Any]:
 
@@ -205,6 +230,7 @@ class DataGenerationManifest:
         checksum: str | None = None,
         format: str = "tbl",
         metadata: dict[str, Any] | None = None,
+        sha256: str | None = None,
     ) -> None:
 
         resolved, manifest_path = _normalise_to_root(self._root, file_path)
@@ -224,6 +250,7 @@ class DataGenerationManifest:
             format=format,
             metadata=metadata,
             is_directory=True if isinstance(resolved, Path) and resolved.is_dir() else None,
+            sha256=sha256,
         )
 
         if table_name not in self._tables:
@@ -256,17 +283,7 @@ class DataGenerationManifest:
         )
         return table_count, file_count
 
-    def to_dict(self) -> dict[str, Any]:
-
-        tables_data = {}
-        for table_name, format_entries in self._tables.items():
-            tables_data[table_name] = {
-                "formats": {
-                    format_name: [entry.to_json() for entry in entries]
-                    for format_name, entries in format_entries.items()
-                }
-            }
-
+    def _generation_stamp(self) -> dict[str, Any]:
         datagen_stamp: dict[str, Any] = {}
         if self._stamp:
             try:
@@ -340,7 +357,19 @@ class DataGenerationManifest:
                         )
             except Exception as exc:
                 logging.getLogger(__name__).debug("datagen stamp unavailable for %s: %s", self._benchmark, exc)
+        return datagen_stamp
 
+    def to_dict(self) -> dict[str, Any]:
+        tables_data = {}
+        for table_name, format_entries in self._tables.items():
+            tables_data[table_name] = {
+                "formats": {
+                    format_name: [entry.to_json() for entry in entries]
+                    for format_name, entries in format_entries.items()
+                }
+            }
+
+        datagen_stamp = self._generation_stamp()
         manifest: dict[str, Any] = {
             "version": 2,
             "benchmark": self._benchmark.lower(),
@@ -376,6 +405,7 @@ class DataGenerationManifest:
             datagen_stamp.pop("generator_binary_sha256", None)
 
         manifest.update(datagen_stamp)
+        stamp_organized_parquet_layout(manifest)
 
         if (
             "generator_binary_sha256" in self._extra_metadata
@@ -437,6 +467,43 @@ def read_source_generator(source_dir: PathLike) -> tuple[str | None, str | None]
     return (
         str(backend).strip().lower() if isinstance(backend, str) and backend.strip() else None,
         str(version).strip() if isinstance(version, str) and version.strip() else None,
+    )
+
+
+def stamp_organized_parquet_layout(manifest: dict[str, Any]) -> None:
+    if manifest.get("data_organization", {}).get("format") != "parquet":
+        return
+    from benchbox.utils.datagen_version import compute_datagen_identity_hash
+
+    layouts = {}
+    for table in manifest["data_organization"]["tables"]:
+        entries = get_table_files(manifest, table, "parquet")
+        if not entries:
+            continue
+        metadata = entries[0]["metadata"]
+        layouts[table] = {
+            "writer": metadata["parquet_writer"],
+            "row_group_size": metadata["row_group_size"],
+            "compression": metadata["compression"],
+        }
+    if not layouts:
+        return
+    writer = "+".join(sorted({layout["writer"] for layout in layouts.values()}))
+    sizes = {layout["row_group_size"] for layout in layouts.values()}
+    if len(sizes) == 1:
+        manifest["parquet_row_group_size"] = next(iter(sizes))
+    else:
+        manifest.pop("parquet_row_group_size", None)
+    manifest["parquet_writer"] = writer
+    manifest["parquet_table_layouts"] = layouts
+    manifest["parquet_data_generation_identity_hash"] = compute_datagen_identity_hash(
+        manifest["benchmark"],
+        {"source_identity": manifest["data_generation_identity_hash"], "parquet_table_layouts": layouts},
+        scale_factor=manifest["scale_factor"],
+        backend=manifest.get("generator_backend", "legacy"),
+        backend_version=manifest.get("generator_backend_version"),
+        parquet_writer=writer,
+        parquet_row_group_size=manifest.get("parquet_row_group_size"),
     )
 
 

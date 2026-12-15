@@ -6,7 +6,10 @@ from unittest.mock import patch
 
 import pytest
 
+from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn
 from benchbox.core.tpch.generator import TPCHDataGenerator
+from benchbox.utils.datagen_backend import BoundDatagenBackend
+from benchbox.utils.datagen_manifest import get_table_files, load_manifest
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -18,6 +21,57 @@ def _manifest_lineitem_counts(output_dir: Path) -> list[int]:
 
 def _write_rows(path: Path, row_count: int) -> None:
     path.write_text("".join(f"row-{index}|\n" for index in range(row_count)), encoding="utf-8")
+
+
+@pytest.mark.parametrize("output_format", ["delta", "iceberg"])
+def test_legacy_manifest_records_organized_table_directory(tmp_path: Path, output_format: str) -> None:
+    if output_format == "delta":
+        pytest.importorskip("deltalake")
+    else:
+        pytest.importorskip("pyiceberg")
+        pytest.importorskip("sqlalchemy")
+
+    config = DataOrganizationConfig(sort_columns=[SortColumn("r_regionkey")], output_format=output_format)
+    generator = TPCHDataGenerator(scale_factor=0.01, output_dir=tmp_path, quiet=True, data_organization=config)
+    generator.datagen_binding = BoundDatagenBackend("legacy", None)
+    source = tmp_path / "region.tbl"
+    source.write_text("4|EUROPE|old\n", encoding="utf-8")
+    previous_paths = generator._organize_legacy_tables(tmp_path, {"region": source})
+
+    source.write_text("2|ASIA|test\n1|AFRICA|test\n", encoding="utf-8")
+    paths = generator._organize_legacy_tables(tmp_path, {"region": source})
+
+    manifest = load_manifest(tmp_path / "_datagen_manifest.json")
+    (entry,) = get_table_files(manifest, "region", output_format)
+    stored = tmp_path / entry["path"]
+    assert entry["format"] == output_format
+    assert entry["is_directory"] is True
+    assert entry["row_count"] == 2
+    assert entry["size_bytes"] == sum(path.stat().st_size for path in stored.rglob("*") if path.is_file())
+    assert manifest["data_organization"]["format"] == output_format
+    assert manifest["data_organization"]["tables"]["region"]["sort"] == [SortColumn("r_regionkey").to_dict()]
+    assert generator.manifest_matches_datagen_identity(manifest)
+    assert generator._paths_from_manifest(tmp_path, manifest) == paths
+
+    if output_format == "delta":
+        from deltalake import DeltaTable
+
+        snapshot = DeltaTable(str(stored)).to_pyarrow_table(columns=["r_regionkey"])
+        assert snapshot["r_regionkey"].to_pylist() == [1, 2]
+    else:
+        from pyiceberg.table import StaticTable
+
+        from benchbox.utils.iceberg_layout import resolve_iceberg_metadata_file
+
+        assert paths["region"] != previous_paths["region"]
+        assert isinstance(previous := previous_paths["region"], Path)
+        previous_metadata = resolve_iceberg_metadata_file(previous)
+        current_metadata = resolve_iceberg_metadata_file(stored)
+        assert previous_metadata is not None and current_metadata is not None
+        assert StaticTable.from_metadata(str(previous_metadata)).scan().count() == 1
+        assert StaticTable.from_metadata(str(current_metadata)).scan().count() == 2
+        entry["path"] = "region"
+        assert not generator.manifest_matches_datagen_identity(manifest)
 
 
 def test_manifest_records_uneven_rows_for_explicit_shards(tmp_path: Path) -> None:

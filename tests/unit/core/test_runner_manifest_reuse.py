@@ -390,6 +390,21 @@ def test_populated_tables_must_match_manifest_before_reuse(tmp_path: Path, bench
     dummy.generate_data.assert_called_once()
 
 
+def test_external_populated_tables_cannot_override_a_rejected_manifest(
+    tmp_path: Path, benchmark_config: BenchmarkConfig
+):
+    from types import SimpleNamespace
+
+    from benchbox.core.runner.runner import _populated_tables_are_valid
+
+    _write_manifest(tmp_path, table_names=["orders"])
+    benchmark_config.options["table_mode"] = "external"
+    orders = tmp_path / "orders.dat"
+    orders.write_bytes(b"changed size\n")
+    benchmark = SimpleNamespace(output_dir=tmp_path, tables={"orders": orders})
+    assert _populated_tables_are_valid(benchmark, benchmark_config) == (False, False)
+
+
 def test_external_populated_tables_without_manifest_are_reused(tmp_path: Path, benchmark_config: BenchmarkConfig):
     benchmark_config.options["table_mode"] = "external"
 
@@ -493,6 +508,125 @@ def _write_directory_manifest(tmp_path: Path, *, table_name: str = "lineitem") -
         json.dump(manifest, fh)
 
     return manifest
+
+
+@pytest.mark.parametrize("name", ["write_primitives", "transaction_primitives"])
+@pytest.mark.parametrize("mixed_case", [False, True])
+def test_primitive_manifest_can_reference_only_its_matching_tpch_source(tmp_path: Path, name: str, mixed_case: bool):
+    from benchbox.core.runner.runner import _validate_manifest_entry
+
+    root = tmp_path / f"{name.title() if mixed_case else name}_sf001__native"
+    root.mkdir()
+    for source in ("tpch_sf001__native", "tpch_sf1__native"):
+        (tmp_path / source).mkdir()
+        (tmp_path / source / "orders.tbl").write_bytes(b"1|\n")
+    entry = {"path": "../tpch_sf001__native/orders.tbl", "size_bytes": 3}
+    assert _validate_manifest_entry(entry, root, "orders", name)
+    with pytest.raises(ValueError, match="Invalid manifest artifact"):
+        _validate_manifest_entry({**entry, "path": "../tpch_sf1__native/orders.tbl"}, root, "orders", name)
+    link = tmp_path / "tpch_sf001__native" / "redirect.tbl"
+    link.symlink_to(tmp_path / "tpch_sf1__native" / "orders.tbl")
+    with pytest.raises(ValueError, match="Invalid manifest artifact"):
+        _validate_manifest_entry({**entry, "path": "../tpch_sf001__native/redirect.tbl"}, root, "orders", name)
+
+
+def test_mixed_primitive_load_uses_actual_paths_not_platform_preferences(tmp_path):
+    from types import SimpleNamespace
+
+    from benchbox.core.runner.runner import _attach_datagen_version
+    from benchbox.platforms.base.data_loading import DataSource
+
+    manifest = {
+        **current_datagen_stamp("tpch", backend="legacy"),
+        "version": 2,
+        "benchmark": "tpch",
+        "scale_factor": 1.0,
+        "format_preference": ["tbl", "parquet"],
+        "parquet_writer": "benchbox-pyarrow-streaming-v2",
+        "parquet_row_group_size": 122880,
+        "data_organization": {"format": "parquet", "tables": {"lineitem": {}}},
+        "data_generation_identity_hash": "a" * 64,
+        "parquet_data_generation_identity_hash": "b" * 64,
+        "tables": {
+            "lineitem": {
+                "formats": {
+                    fmt: [{"path": f"lineitem.{fmt}", "size_bytes": 1, "row_count": 1}] for fmt in ("tbl", "parquet")
+                }
+            }
+        },
+    }
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest))
+    benchmark = SimpleNamespace(output_dir=tmp_path, tables={"lineitem": tmp_path / "lineitem.tbl"})
+    source = DataSource(
+        "benchmark_tables", {"lineitem": tmp_path / "lineitem.parquet", "orders": tmp_path / "orders.tbl"}
+    )
+    result = SimpleNamespace(platform="duckdb", benchmark_id="tpch", scale_factor=1.0)
+    config = SimpleNamespace(options={"datagen_backend": "legacy"}, name="tpch", scale_factor=1.0)
+    assert (
+        _attach_datagen_version(result, benchmark, config=config, load_source=source).data_generation_hash == "b" * 64
+    )
+
+
+@pytest.mark.parametrize("organized", [True, False])
+def test_selected_redshift_alternate_requires_its_own_digest(tmp_path: Path, organized: bool):
+    from benchbox.core.runner.runner import _validate_organized_load_sources
+    from benchbox.utils.data_validation import organized_artifact_sha256
+
+    manifest = _write_directory_manifest(tmp_path)
+    manifest.update(
+        version=2,
+        benchmark="tpch",
+        format_preference=["delta", "tbl"],
+        data_organization={"format": "delta", "tables": {"lineitem": {}}},
+    )
+    if not organized:
+        manifest["tables"].update(_write_directory_manifest(tmp_path, table_name="orders")["tables"])
+        manifest["data_organization"]["tables"] = {"orders": {}}
+    source = tmp_path / "lineitem.tbl"
+    source.write_bytes(b"1|\n")
+    entry = {"path": source.name, "size_bytes": 3, "row_count": 1, "sha256": organized_artifact_sha256(source)}
+    manifest["tables"]["lineitem"]["formats"]["tbl"] = [entry]
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest))
+
+    assert _validate_organized_load_sources(tmp_path, manifest, {}, "redshift", None)
+    source.write_bytes(b"2|\n")
+    assert not _validate_organized_load_sources(tmp_path, manifest, {}, "redshift", None)
+    assert _validate_organized_load_sources(tmp_path, manifest, {}, "duckdb", None)
+    source.unlink()
+    assert not _validate_organized_load_sources(tmp_path, manifest, {}, "redshift", None)
+
+
+def test_cloud_staged_redshift_checks_the_selected_delimited_source(tmp_path: Path):
+    from types import SimpleNamespace
+
+    from benchbox.core.runner.runner import _validate_manifest_if_present
+    from benchbox.utils.data_validation import organized_artifact_sha256
+
+    manifest = _write_directory_manifest(tmp_path)
+    manifest.update(
+        version=2,
+        benchmark="tpch",
+        format_preference=["delta", "tbl"],
+        data_organization={"format": "delta", "tables": {"lineitem": {}}},
+        compression={"enabled": False, "type": None, "level": None},
+        **current_datagen_stamp("tpch", backend="legacy"),
+    )
+    formats = manifest["tables"]["lineitem"]["formats"]
+    formats["delta"][0]["sha256"] = organized_artifact_sha256(tmp_path / "lineitem")
+    source = tmp_path / "lineitem.tbl"
+    source.write_bytes(b"1|\n")
+    formats["tbl"] = [
+        {"path": source.name, "size_bytes": 3, "row_count": 1, "sha256": organized_artifact_sha256(source)}
+    ]
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest))
+    config = BenchmarkConfig(
+        name="tpch", display_name="TPC-H", scale_factor=0.01, options={"datagen_backend": "legacy"}
+    )
+    config.compress_data = False
+    benchmark = SimpleNamespace(output_dir=CloudStagingPath(tmp_path, "s3://bucket/tpch"))
+    assert _validate_manifest_if_present(benchmark, config, platform_name="redshift")[0]
+    source.write_bytes(b"2|\n")
+    assert not _validate_manifest_if_present(benchmark, config, platform_name="redshift")[0]
 
 
 def test_directory_entry_validates_successfully(

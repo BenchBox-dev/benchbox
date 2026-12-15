@@ -809,18 +809,18 @@ def pyspark_supports_approx_top_k(spark_session: Any) -> bool:
 
 def make_pyspark_hll_persist_builder(
     spark_session: Any,
-    source_path: Path | str,
+    source_path: Path | str | list[Path],
     group_cols: list[str],
     value_col: str,
     sketch_alias: str = "sketch",
 ) -> Any:
-    source_str = str(source_path)
+    source_paths = [str(path) for path in source_path] if isinstance(source_path, list) else [str(source_path)]
 
     def builder() -> Any:
         from pyspark.sql import functions as F
 
         return (
-            spark_session.read.parquet(source_str)
+            spark_session.read.parquet(*source_paths)
             .groupBy(*group_cols)
             .agg(F.hll_sketch_agg(value_col).alias(sketch_alias))
         )
@@ -845,18 +845,18 @@ def make_pyspark_hll_merge_extract(
 
 def make_pyspark_topk_persist_builder(
     spark_session: Any,
-    source_path: Path | str,
+    source_path: Path | str | list[Path],
     group_cols: list[str],
     value_col: str,
     sketch_alias: str = "sketch",
 ) -> Any:
-    source_str = str(source_path)
+    source_paths = [str(path) for path in source_path] if isinstance(source_path, list) else [str(source_path)]
 
     def builder() -> Any:
         from pyspark.sql import functions as F
 
         return (
-            spark_session.read.parquet(source_str)
+            spark_session.read.parquet(*source_paths)
             .groupBy(*group_cols)
             .agg(F.approx_top_k_accumulate(value_col).alias(sketch_alias))
         )

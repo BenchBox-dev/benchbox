@@ -62,6 +62,8 @@ _COLUMN_INDICES = _GENERATOR_SPECS["column_indices"]
 
 
 class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionMixin, VerbosityMixin):
+    declared_nullability = True
+
     def __init__(
         self,
         scale_factor: float = 1.0,
@@ -293,13 +295,16 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
             generator_backend_version=version,
             extra_metadata={**metadata, **layout_metadata},
             formats=formats,
-            parquet_writer=layout_metadata.get("parquet_writer"),
-            parquet_row_group_size=layout_metadata.get("data_organization", {}).get("row_group_size"),
         )
         for table_name, file_path in table_paths.items():
             if native is not None:
                 self._add_native_manifest_entry(
-                    manifest, table_name, native.files[table_name], file_path, (formats or ["tbl"])[0]
+                    manifest,
+                    table_name,
+                    native.files[table_name],
+                    file_path,
+                    (formats or ["tbl"])[0],
+                    verify_content=bool(layout_metadata),
                 )
             else:
                 base_rows = _TPCH_BASE_ROW_COUNTS.get(table_name, 0)

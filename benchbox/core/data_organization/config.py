@@ -4,6 +4,8 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
 
+from benchbox.utils.native_datagen import PARQUET_ROW_GROUP_ROWS
+
 
 class SortOrder(Enum):
     ASC = "asc"
@@ -37,6 +39,10 @@ class SortColumn:
         return cls(name=data["name"], order=order)
 
 
+class _DefaultRowGroupRows(int):
+    pass
+
+
 @dataclass
 class DataOrganizationConfig:
     sort_columns: list[SortColumn] = field(default_factory=list)
@@ -44,7 +50,7 @@ class DataOrganizationConfig:
     cluster_by: list[str] = field(default_factory=list)
     clustering_method: str = "z_order"
     output_format: str = "parquet"
-    row_group_size: int = 128 * 1024 * 1024
+    row_group_size: int = _DefaultRowGroupRows(PARQUET_ROW_GROUP_ROWS)
     compression: str = "zstd"
     table_configs: dict[str, list[SortColumn]] = field(default_factory=dict)
     table_partition_configs: dict[str, list[str]] = field(default_factory=dict)
@@ -69,6 +75,10 @@ class DataOrganizationConfig:
             raise ValueError(
                 f"Invalid output_format: '{self.output_format}'. Must be one of {sorted(valid_output_formats)}"
             )
+
+    @property
+    def caps_parquet_row_group_bytes(self) -> bool:
+        return isinstance(self.row_group_size, _DefaultRowGroupRows)
 
     @property
     def has_sorting(self) -> bool:
@@ -96,7 +106,7 @@ class DataOrganizationConfig:
     def to_dict(self) -> dict[str, Any]:
         result: dict[str, Any] = {
             "compression": self.compression,
-            "row_group_size": self.row_group_size,
+            **({} if self.caps_parquet_row_group_bytes else {"row_group_size": self.row_group_size}),
         }
         if self.sort_columns:
             result["sort_columns"] = [sc.to_dict() for sc in self.sort_columns]
@@ -134,7 +144,7 @@ class DataOrganizationConfig:
             cluster_by=list(data.get("cluster_by", [])),
             clustering_method=data.get("clustering_method", "z_order"),
             output_format=data.get("output_format", "parquet"),
-            row_group_size=data.get("row_group_size", 128 * 1024 * 1024),
+            **({"row_group_size": data["row_group_size"]} if "row_group_size" in data else {}),
             compression=data.get("compression", "zstd"),
             table_configs=table_configs,
             table_partition_configs={

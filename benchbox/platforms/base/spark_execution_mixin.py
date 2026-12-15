@@ -8,6 +8,7 @@ import logging
 import shutil
 import tempfile
 from collections.abc import Callable
+from contextlib import ExitStack
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +16,7 @@ from benchbox.core.execution_engine import ExecutionEngineHook
 from benchbox.core.loaded_tables import is_data_loading_skipped
 from benchbox.core.results.fetch_mode import FETCH_MODE_ARROW
 from benchbox.core.results.timer_scope import REQUEST_KIND_QUERY, RequestLedger, outside_query_timer
+from benchbox.platforms._spark_helpers import spark_parquet_source
 from benchbox.platforms.base.arrow_result import ArrowRows, ArrowSource, fetch_result
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.file_format import DATA_FORMAT_EXTENSIONS, detect_compression, strip_compression_suffix
@@ -276,11 +278,10 @@ class SparkDataLoadMixin:
 
             self.log_verbose(f"Data source type: {data_source.source_type}")
 
-            with tempfile.TemporaryDirectory(
-                prefix="benchbox_csv_",
-                dir=self._csv_compat_temp_dir_parent(Path(data_dir)),
-            ) as csv_tmp_name:
-                csv_tmp_dir = Path(csv_tmp_name)
+            with ExitStack() as sources:
+                parent = self._csv_compat_temp_dir_parent(Path(data_dir))
+                scratch = tempfile.TemporaryDirectory(prefix="benchbox_csv_", dir=parent)
+                csv_tmp_dir = Path(sources.enter_context(scratch))
 
                 for table_name, file_paths in data_source.tables.items():
                     valid_files = self._normalize_and_validate_file_paths(file_paths)
@@ -311,7 +312,8 @@ class SparkDataLoadMixin:
                             if table_format is not None:
                                 df = spark.read.format(table_format).load(str(file_path))
                             elif format_info.format_type == "parquet":
-                                df = spark.read.parquet(str(file_path))
+                                compatible = sources.enter_context(spark_parquet_source(file_path, csv_tmp_dir))
+                                df = spark.read.parquet(str(compatible))
                             else:
                                 compression = detect_compression(file_path)
                                 csv_path = self._csv_compat_path(file_path, csv_tmp_dir, compression=compression)

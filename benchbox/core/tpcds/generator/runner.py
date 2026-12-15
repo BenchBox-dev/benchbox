@@ -21,6 +21,10 @@ from benchbox.utils.run_deadline import (
 )
 from benchbox.utils.tpc_compilation import CompilationStatus, ensure_tpc_binaries
 
+from .streaming import _SALES_CHILDREN
+
+_RETURNS_TABLES = frozenset(child for children in _SALES_CHILDREN.values() for child in children)
+
 
 class DsdgenRunnerMixin:
     def _find_or_build_dsdgen(self) -> Path:
@@ -224,15 +228,9 @@ class DsdgenRunnerMixin:
         def generate_table_chunk(args):
             table_name, chunk_id = args
 
-            child_tables = {
-                "catalog_sales": ["catalog_returns"],
-                "store_sales": ["store_returns"],
-                "web_sales": ["web_returns"],
-            }
-
-            if table_name in child_tables:
+            if table_name in _SALES_CHILDREN:
                 self._generate_parent_table_chunk_with_children(
-                    output_dir, table_name, chunk_id, child_tables[table_name]
+                    output_dir, table_name, chunk_id, _SALES_CHILDREN[table_name]
                 )
             else:
                 self._generate_single_table_chunk_streaming(output_dir, table_name, chunk_id)
@@ -263,7 +261,6 @@ class DsdgenRunnerMixin:
         self._generate_single_table_streaming(output_dir, "dbgen_version")
 
     def _run_parallel_file_based_dsdgen(self, output_dir: Path) -> None:
-
         def generate_chunk(chunk_id: int) -> None:
             cmd = [
                 str(self.dsdgen_exe),
@@ -291,6 +288,12 @@ class DsdgenRunnerMixin:
                     stdout=subprocess.DEVNULL,
                     stderr=None if self.verbose else subprocess.PIPE,
                 )
+                for table in self._known_table_names():
+                    if table in _RETURNS_TABLES:
+                        continue
+                    self._record_empty_file_chunks(
+                        output_dir, table, (table, *_SALES_CHILDREN.get(table, ())), chunk_id
+                    )
             except subprocess.CalledProcessError as e:
                 error_msg = f"Failed to generate TPC-DS data chunk {chunk_id} with exit code {e.returncode}"
                 if e.stderr:

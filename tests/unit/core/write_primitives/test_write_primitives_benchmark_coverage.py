@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import gzip
+from hashlib import sha256
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+import pyarrow.parquet as pq
 import pytest
 
 from benchbox.core.write_primitives.benchmark import (
@@ -12,6 +15,7 @@ from benchbox.core.write_primitives.benchmark import (
     _check_validation_query,
     _resolve_validation_sql,
 )
+from benchbox.utils.datagen_manifest import DataGenerationManifest
 from benchbox.utils.duckdb_extensions import THIRD_PARTY_ENABLE_HINT
 
 pytestmark = [
@@ -309,51 +313,29 @@ class TestGetEffectiveWriteSql:
 
 
 class TestAggregateStateSourceConversion:
-    def test_find_aggregate_tbl_sources_requires_actual_matches(self, tmp_path):
-        stale_root = tmp_path / "stale_root"
-        stale_root.mkdir()
-        good_root = tmp_path / "good_root"
-        good_root.mkdir()
-        shard_2 = good_root / "lineitem.tbl.2"
-        shard_1 = good_root / "lineitem.tbl.1"
-        shard_2.write_text("2|", encoding="utf-8")
-        shard_1.write_text("1|", encoding="utf-8")
-
-        files = WritePrimitivesBenchmark._find_aggregate_tbl_sources("lineitem", [stale_root, good_root])
-
-        assert files == [shard_1, shard_2]
-
-    def test_resolve_aggregate_source_path_uses_actual_gzip_match_and_duckdb_infers_compression(self, wp, tmp_path):
+    def test_resolve_aggregate_source_path_reads_gzip_shard_from_datagen_dir(self, wp, tmp_path):
         wp.scale_factor = 0.01
         output_dir = tmp_path / "run"
         output_dir.mkdir()
         datagen_root = tmp_path / "datagen" / "tpch_sf001"
         datagen_root.mkdir(parents=True)
         gz_file = datagen_root / "lineitem.tbl.1.gz"
-        gz_file.write_bytes(b"not read by mocked duckdb")
-        conn = MagicMock()
+        row = b"1|2|3|4|5|6|0.01|0.02|N|O|1996-01-01|1996-01-02|1996-01-03|NONE|AIR|c|\n"
+        payload = gzip.compress(row)
+        gz_file.write_bytes(payload)
+        manifest = DataGenerationManifest(
+            output_dir=datagen_root,
+            benchmark="tpch",
+            scale_factor=0.01,
+            extra_metadata={"row_counts_source": "measured", "generator_binary_sha256": "f" * 64},
+        )
+        manifest.add_entry("lineitem", gz_file, row_count=1, sha256=sha256(payload).hexdigest())
+        manifest.write()
 
-        with patch("duckdb.connect", return_value=conn):
-            result = wp._resolve_aggregate_source_path("lineitem", adapter=None, output_dir=output_dir, spark=None)
+        result = wp._resolve_aggregate_source_path("lineitem", adapter=None, output_dir=output_dir, spark=None)
 
-        assert result == output_dir / "_aggregate_state_sources" / "lineitem"
-        sql = conn.execute.call_args.args[0]
-        assert "read_csv([" in sql
-        assert "lineitem.tbl.1.gz" in sql
-        assert "compression='zstd'" not in sql
-
-
-class TestAggregateSourceInDataDir:
-    def test_resolve_aggregate_source_path_reads_tbl_from_benchmark_data_dir(self, wp, tmp_path):
-        wp.scale_factor = 0.01
-        (tmp_path / "lineitem.tbl").write_text("1|", encoding="utf-8")
-        conn = MagicMock()
-
-        with patch("duckdb.connect", return_value=conn):
-            result = wp._resolve_aggregate_source_path("lineitem", adapter=None, output_dir=tmp_path, spark=None)
-
-        assert result == tmp_path / "_aggregate_state_sources" / "lineitem"
-        assert "/lineitem.tbl" in conn.execute.call_args.args[0]
+        assert isinstance(result, Path)
+        assert pq.read_table(result).column("l_orderkey").to_pylist() == [1]
 
 
 class TestDataFrameParityDialect:
