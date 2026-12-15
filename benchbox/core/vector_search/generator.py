@@ -150,6 +150,8 @@ class VectorSearchDataGenerator(
         return {t: str(p) for t, p in table_paths.items()}
 
     def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
+        if "native_seed" in manifest:
+            return False
         options = {"dimensions": self.dimensions}
         configuration = {"options": options}
         recorded = manifest.get("data_generation_configuration")

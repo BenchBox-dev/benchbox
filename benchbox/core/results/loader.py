@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import logging
-import re
 from collections import defaultdict, deque
 from datetime import datetime
 from pathlib import Path
@@ -13,7 +12,7 @@ from benchbox.core.results.corpus_rule import (
     Facts,
     carries_tpcdi_evidence,
     facts_from_result,
-    normalize_benchmark_id,
+    is_vector_search_section,
     tpcdi_execution_mode,
 )
 from benchbox.core.results.execution_variant import read_execution_engine, read_platform_compute
@@ -402,21 +401,30 @@ def _coerce_datagen_hash(value: object) -> str | None:
     return None
 
 
-def _table_statistics(tables: dict[str, Any], benchmark_id: str | None) -> dict[str, Any]:
-    if benchmark_id == "vector_search" and len({name.lower() for name in tables}) != len(tables):
+def _table_statistics(tables: Any, benchmark_id: str | None) -> dict[str, Any]:
+    if isinstance(tables, list):
+        entries = [(item["name"], item) for item in tables if isinstance(item, dict) and "name" in item]
+    elif isinstance(tables, dict):
+        entries = list(tables.items())
+    else:
+        entries = []
+    if benchmark_id == "vector_search" and len({str(name).lower() for name, _ in entries}) != len(entries):
         raise ValueError("Duplicate table name in vector_search result")
-    return {
-        name: {**({"rows": stats["rows"]} if "rows" in stats else {}), "load_time_ms": stats.get("load_ms")}
-        for name, stats in tables.items()
-    }
+    statistics: dict[str, Any] = {}
+    for name, info in entries:
+        if isinstance(info, dict):
+            statistics[name] = {
+                **({"rows": info["rows"]} if "rows" in info else {}),
+                "load_time_ms": info.get("load_ms"),
+            }
+        else:
+            statistics[name] = {"rows": info, "load_time_ms": None}
+    return statistics
 
 
 def _recorded_benchmark(benchmark_section: dict[str, Any]) -> tuple[str | None, float]:
-    recorded = benchmark_section.get("id")
-    candidate = recorded or benchmark_section.get("name", "")
-    normalized = re.sub(r"[ _-]+", "_", str(candidate).strip().lower()).removesuffix("_benchmark")
-    if normalize_benchmark_id(normalized) != "vector_search":
-        return recorded, benchmark_section.get("scale_factor", 1.0)
+    if not is_vector_search_section(benchmark_section):
+        return benchmark_section.get("id"), benchmark_section.get("scale_factor", 1.0)
     scale = benchmark_section.get("scale_factor")
     if type(scale) not in (int, float) or not 0 < scale < float("inf"):
         raise ValueError("Invalid or missing vector_search scale_factor")

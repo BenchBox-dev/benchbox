@@ -796,6 +796,7 @@ class TestVectorSearchScale:
         original = generate(first)
         assert first.manifest_matches_datagen_identity(original)
         assert not second.manifest_matches_datagen_identity(original)
+        assert not first.manifest_matches_datagen_identity({**original, "native_seed": 7})
         malformed = {"data_generation_configuration": {"options": {"dimensions": 127.0}}}
         assert not first.manifest_matches_datagen_identity({**original, **malformed})
         if backend == "native":

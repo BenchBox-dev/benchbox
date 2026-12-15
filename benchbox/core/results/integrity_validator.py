@@ -314,6 +314,9 @@ def _matches_vector_identity(benchmark: dict[str, Any], backend: str | None) -> 
     )
 
 
+VERIFIED_NATIVE_VECTOR_VERSIONS = frozenset({"0.4.3"})
+
+
 def _vector_contract(benchmark: dict[str, Any]) -> str:
     from benchbox.core.vector_search.generator import validate_vector_dimensions, vector_width_limit
 
@@ -331,6 +334,8 @@ def _vector_contract(benchmark: dict[str, Any]) -> str:
             if "dimensions" not in benchmark and _fixed_count_identity(benchmark, native=True):
                 return "fixed"
             raise ValueError("Unverified historical native vector identity")
+        if version not in VERIFIED_NATIVE_VECTOR_VERSIONS:
+            raise ValueError("Unverified native vector generator version")
     if backend == "legacy" and "dimensions" not in benchmark and _fixed_count_identity(benchmark):
         return "fixed"
     if _matches_vector_identity(benchmark, backend):
@@ -382,7 +387,7 @@ class ResultIntegrityValidator:
         if any(not isinstance(raw.get(key, {}), dict) for key in ("benchmark", "platform", "run", "summary")):
             return _unreadable_report(Path(filepath))
         benchmark_id = raw.get("benchmark", {}).get("id", "unknown")
-        if corpus_rule.normalize_benchmark_id(benchmark_id) == "vector_search":
+        if corpus_rule.is_vector_search_section(raw.get("benchmark", {})):
             benchmark_id = "vector_search"
         platform = raw.get("platform", {}).get("name", "unknown")
         scale_factor = raw.get("benchmark", {}).get("scale_factor", 0.0)

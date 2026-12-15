@@ -331,6 +331,12 @@ def normalize_benchmark_id(benchmark_id: Any) -> str | None:
     return BENCHMARK_ALIASES.get(lowered, lowered)
 
 
+def is_vector_search_section(benchmark: Mapping[str, Any]) -> bool:
+    candidate = benchmark.get("id") or benchmark.get("name", "")
+    squashed = re.sub(r"[ _-]+", "_", str(candidate).strip().lower()).removesuffix("_benchmark")
+    return normalize_benchmark_id(squashed) == "vector_search"
+
+
 def _scale_value(scale_factor: Any) -> float | None:
     if isinstance(scale_factor, bool) or not isinstance(scale_factor, int | float):
         return None

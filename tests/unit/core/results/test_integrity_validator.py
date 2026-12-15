@@ -1138,3 +1138,45 @@ def test_vector_search_sf1_requires_table_evidence(omit: bool) -> None:
     check = next(check for check in report.checks if check.name == "sf1_row_counts")
     assert check.status == CheckStatus.FAIL
     assert "vectors" in check.details["missing"]
+
+
+@pytest.mark.parametrize("identifier", ["vector-search", "Vector Search", "VECTOR_SEARCH", "vector search benchmark"])
+def test_every_loader_vector_id_gets_vector_checks_before_and_after_reload(identifier):
+    from benchbox.core.results.loader import reconstruct_benchmark_results
+
+    payload = build_result_payload(_make_vector_search_result())
+    payload["benchmark"]["id"] = identifier
+    payload["tables"]["vectors"]["rows"] = 1
+    for candidate in (payload, build_result_payload(reconstruct_benchmark_results(payload))):
+        report = ResultIntegrityValidator().validate(candidate)
+        assert report.benchmark_id == "vector_search"
+        assert next(c for c in report.checks if c.name == "sf1_row_counts").status == CheckStatus.FAIL
+
+
+def test_unknown_future_native_vector_version_is_not_verified() -> None:
+    from benchbox.utils.datagen_version import compute_datagen_identity_hash
+
+    payload = build_result_payload(_make_vector_search_result())
+    benchmark = payload["benchmark"]
+    benchmark.update(data_generator_backend="benchbox-datagen", data_generator_backend_version="999.0")
+    benchmark["data_generation_hash"] = compute_datagen_identity_hash(
+        "vector_search", {"options": {"dimensions": 128}}, backend="benchbox-datagen", backend_version="999.0"
+    )
+    payload["tables"]["vectors"]["rows"] = 1_000_000
+    report = ResultIntegrityValidator().validate(payload)
+    assert next(c for c in report.checks if c.name == "vector_dimensions").status == CheckStatus.FAIL
+
+
+@pytest.mark.parametrize("encoding", ["list", "counts"])
+def test_vector_reconstruction_accepts_every_table_encoding_integrity_accepts(encoding):
+    from benchbox.core.results.loader import reconstruct_benchmark_results
+
+    payload = build_result_payload(_make_vector_search_result())
+    rows = {name: info["rows"] for name, info in payload["tables"].items() if "rows" in info}
+    payload["tables"] = (
+        [{"name": name, **info} for name, info in payload["tables"].items()] if encoding == "list" else rows
+    )
+    report = ResultIntegrityValidator().validate(payload)
+    assert next(c for c in report.checks if c.name == "sf1_row_counts").status == CheckStatus.PASS
+    result = reconstruct_benchmark_results(payload)
+    assert {name: stats["rows"] for name, stats in result.table_statistics.items()} == rows
