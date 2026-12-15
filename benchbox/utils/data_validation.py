@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional, Union
 
+from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, manifest_backend_name
 from benchbox.utils.datagen_manifest import manifest_matches_compression
 from benchbox.utils.datagen_version import describe_datagen_staleness, manifest_datagen_is_current
 from benchbox.utils.file_format import detect_compression, strip_compression_suffix
@@ -167,6 +168,9 @@ class BenchmarkDataValidator:
                 )
                 return self._rejected(f"Datagen manifest is stale ({reason}); regenerating benchmark data")
             return self._validate_with_manifest(data_path, manifest)
+
+        if manifest_backend_name(expected_backend) == NATIVE_BACKEND_NAME:
+            return self._rejected("No matching native datagen manifest")
 
         tables_validated = {}
         missing_tables = []

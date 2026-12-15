@@ -101,7 +101,7 @@ def test_native_organization_preserves_rows_and_reuses_effective_layout(
     assert len(writes) == 2
     assert json.loads(manifest_path.read_text(encoding="utf-8")) == first_manifest
 
-    raw_bytes = {path: path.read_bytes() for path in (raw, raw.with_name(untreated + raw.suffix))}
+    raw_bytes = {path: path.read_bytes() for path in (raw, organized.with_name(untreated + raw.suffix))}
     converter = FormatConversionOrchestrator()
     schemas = {untreated: {"name": untreated, "columns": [{"name": "key", "type": "INTEGER"}]}}
     options = ConversionOptions(compression="gzip", row_group_size=3, validate_row_count=True)
@@ -151,12 +151,16 @@ def test_native_organization_preserves_rows_and_reuses_effective_layout(
     config.table_cluster_configs[table] = [key]
     benchmark = SimpleNamespace(_impl=SimpleNamespace(data_generator=generator_for(config)))
     assert not _manifest_identity_matches(benchmark, first_manifest)
-    assert generate(config) == organized
-    assert pq.read_table(organized).column(key).to_pylist() == [1, 2, 2, 3]
+    reorganized = generate(config)
+    assert reorganized != organized
+    assert pq.read_table(reorganized).column(key).to_pylist() == [1, 2, 2, 3]
+    assert pq.read_table(organized).equals(result)
     next_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     assert next_manifest["data_generation_identity_hash"] != first_manifest["data_generation_identity_hash"]
     assert len(writes) == 3
-    assert generate(None) == raw
+    new_raw = generate(None)
+    assert new_raw != raw
+    assert new_raw.read_bytes() == raw_bytes[raw] == raw.read_bytes()
     assert len(writes) == 4
 
 
@@ -173,7 +177,8 @@ def test_native_customer_address_organization_preserves_declared_values(tmp_path
     generator = TPCDSDataGenerator(scale_factor=0.01, output_dir=tmp_path, data_organization=config)
     generator.datagen_binding = BoundDatagenBackend("native", "0.3.0")
     generator.validator.table_expectations.clear()
-    organized = pq.read_table(generator.generate()[table][0])
+    organized_path = generator.generate()[table][0]
+    organized = pq.read_table(organized_path)
 
     assert organized.schema.field("ca_zip").type == pa.string()
     assert pa.types.is_decimal(organized.schema.field("ca_gmt_offset").type)
@@ -186,7 +191,7 @@ def test_native_customer_address_organization_preserves_declared_values(tmp_path
         for row in rows
     ]
     assert Counter(tuple(row.values()) for row in organized.to_pylist()) == Counter(expected)
-    assert (tmp_path / f"{table}.dat").read_bytes() == ("\n".join(rows) + "\n").encode()
+    assert organized_path.with_suffix(".dat").read_bytes() == ("\n".join(rows) + "\n").encode()
 
 
 @pytest.mark.parametrize(("output_format", "dependency"), [("delta", "deltalake"), ("iceberg", "pyiceberg")])
@@ -293,13 +298,63 @@ def test_legacy_staging_uses_delimited_source_not_organized_peer(tmp_path):
     assert staged.read_bytes() == b"2|second\n1|first\n"
 
 
-def test_failed_iceberg_layout_removes_only_its_own_work_directory(tmp_path, monkeypatch):
+@pytest.mark.parametrize("generator_type", [TPCHDataGenerator, TPCDSDataGenerator])
+def test_sample_copy_leaves_prior_generations_and_dataset_lock_in_place(tmp_path, generator_type):
+    source = tmp_path / "sample"
+    source.mkdir()
+    (source / "sample.dat").write_text("sample", encoding="utf-8")
+    target = tmp_path / "target"
+    generation = target / ".benchbox-generation-earlier"
+    generation.mkdir(parents=True)
+    data = generation / "old.dat"
+    data.write_text("prior rows", encoding="utf-8")
+    lock = target / "._datagen_manifest.json.conversion.lock"
+    lock.touch()
+    inode = lock.stat().st_ino
+
+    generator_type(scale_factor=0.01, output_dir=target)._copy_sample_dataset(source, target)
+
+    assert data.read_text(encoding="utf-8") == "prior rows"
+    assert lock.stat().st_ino == inode
+    assert (target / "sample.dat").read_text(encoding="utf-8") == "sample"
+
+
+@pytest.mark.parametrize(("generator_type", "table"), [(TPCHDataGenerator, "region"), (TPCDSDataGenerator, "reason")])
+def test_legacy_binding_reuses_verified_native_manifest_paths(tmp_path, monkeypatch, generator_type, table):
+    writes = _install_input(monkeypatch, table)
+    native = generator_type(scale_factor=0.01, output_dir=tmp_path)
+    native.datagen_binding = BoundDatagenBackend("native", "0.3.0")
+    original = native.generate()
+    manifest_path = tmp_path / "_datagen_manifest.json"
+    original_manifest = manifest_path.read_bytes()
+
+    legacy = generator_type(scale_factor=0.01, output_dir=tmp_path)
+    legacy.datagen_binding = BoundDatagenBackend("legacy")
+    legacy.validator.table_expectations.clear()
+    if isinstance(legacy, TPCHDataGenerator):
+        legacy._dbgen_exe = tmp_path / "dbgen"
+    else:
+        legacy.dsdgen_available = True
+
+    assert legacy.generate() == original
+    assert manifest_path.read_bytes() == original_manifest
+    assert len(writes) == 1
+
+
+def test_failed_iceberg_layout_preserves_the_published_generation(tmp_path, monkeypatch):
     _install_input(monkeypatch, "region")
+    initial = TPCHDataGenerator(scale_factor=0.01, output_dir=tmp_path)
+    initial.datagen_binding = BoundDatagenBackend("native", "0.3.0")
+    previous = initial.generate()["region"]
+    (tmp_path / "region.tbl").write_text("previous flat data", encoding="utf-8")
+    manifest_path = tmp_path / "_datagen_manifest.json"
+    original_manifest = manifest_path.read_bytes()
+    original_data = previous.read_bytes()
     sibling = tmp_path / "organized" / "iceberg" / "user"
     sibling.mkdir(parents=True)
     (sibling / "notes.txt").write_bytes(b"keep")
     generator = TPCHDataGenerator(
-        scale_factor=0.01,
+        scale_factor=0.1,
         output_dir=tmp_path,
         data_organization=DataOrganizationConfig(
             output_format="iceberg", table_configs={"region": [SortColumn("invalid_key")]}
@@ -308,7 +363,9 @@ def test_failed_iceberg_layout_removes_only_its_own_work_directory(tmp_path, mon
     generator.datagen_binding = BoundDatagenBackend("native", "0.3.0")
     with pytest.raises(ValueError, match="invalid_key"):
         generator.generate()
-    assert list(sibling.parent.iterdir()) == [sibling]
+    assert manifest_path.read_bytes() == original_manifest
+    assert previous.read_bytes() == original_data
+    assert (tmp_path / "region.tbl").read_text(encoding="utf-8") == "previous flat data"
     assert (sibling / "notes.txt").read_bytes() == b"keep"
 
 

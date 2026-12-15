@@ -117,10 +117,10 @@ class TSBSDevOpsDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compr
     def generate(self) -> dict[str, Path]:
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
-        if not self.force_regenerate and self._check_existing_data():
+        reused = None if self.force_regenerate else self._existing_table_files()
+        if reused:
             self.log_verbose("Valid TSBS DevOps data found, skipping generation")
-            reused = self._native_table_paths_from_manifest(self.output_dir)
-            return {table: reused[table] for table in TABLE_ORDER} if reused else self._collect_table_files()
+            return reused
 
         if self.uses_native_datagen:
             return self._generate_native()
@@ -205,38 +205,36 @@ class TSBSDevOpsDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compr
         self._table_row_counts = expected_rows
         return {table: files[table] for table in TABLE_ORDER}
 
-    def _check_existing_data(self) -> bool:
+    def _existing_table_files(self) -> dict[str, Path]:
         if generation_in_progress(self.output_dir):
-            return False
+            return {}
         from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, load_manifest
         from benchbox.utils.datagen_version import manifest_datagen_is_current
 
         manifest_path = self.output_dir / MANIFEST_FILENAME
-        if not manifest_path.exists():
-            return False
         try:
             manifest = load_manifest(manifest_path)
-        except Exception:
-            return False
-        if str(manifest.get("benchmark", "")).lower() != "tsbs_devops":
-            return False
-        try:
             if float(manifest.get("scale_factor", -1)) != float(self.scale_factor):
-                return False
-        except (TypeError, ValueError):
-            return False
+                return {}
+        except (OSError, TypeError, ValueError):
+            return {}
+        if str(manifest.get("benchmark", "")).lower() != "tsbs_devops":
+            return {}
         bound = resolve_bound_backend(self)
         if not manifest_datagen_is_current(
             manifest, benchmark="tsbs_devops", expected_backend=bound.name, expected_backend_version=bound.version
         ):
-            return False
+            return {}
         if not self.manifest_matches_datagen_identity(manifest):
-            return False
-        for table in TABLE_ORDER:
-            filename = self.get_compressed_filename(f"{table}.csv")
-            if not (self.output_dir / filename).exists():
-                return False
-        return True
+            return {}
+        files = (
+            self._native_table_paths_from_manifest(self.output_dir, manifest)
+            if self.uses_native_datagen
+            else self._collect_table_files()
+        )
+        if all(table in files and files[table].exists() for table in TABLE_ORDER):
+            return {table: files[table] for table in TABLE_ORDER}
+        return {}
 
     def _collect_table_files(self) -> dict[str, Path]:
         return {

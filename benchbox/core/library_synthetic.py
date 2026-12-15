@@ -118,9 +118,5 @@ class LibrarySyntheticSource(NativeOrganizationMixin, NativeDatagenMixin, Compre
             )
         ):
             return None
-        paths = self._native_table_paths_from_manifest(output_dir) or {
-            table: output_dir / self.get_compressed_filename(f"{table}.csv")
-            for table in self.schemas
-            if table in tables
-        }
+        paths = self._native_table_paths_from_manifest(output_dir, manifest)
         return paths if set(paths) == set(tables) and all(path.exists() for path in paths.values()) else None

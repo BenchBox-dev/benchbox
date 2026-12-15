@@ -24,7 +24,7 @@ from benchbox.core.native_organization import pop_data_organization_config
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.data_validation import BenchmarkDataValidator
-from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, resolve_bound_backend
+from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, manifest_backend_name, resolve_bound_backend
 from benchbox.utils.datagen_manifest import (
     MANIFEST_FILENAME,
     DataGenerationManifest,
@@ -33,10 +33,11 @@ from benchbox.utils.datagen_manifest import (
     require_manifest_files,
     resolve_compression_metadata,
 )
+from benchbox.utils.dataset_generation import dataset_lock, is_dataset_generation_artifact, new_generation
 from benchbox.utils.file_format import COMPRESSION_EXTENSIONS, detect_data_format
 from benchbox.utils.filesystem_flush import flush_filesystem
 from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER, track_generation
-from benchbox.utils.native_datagen import NativeDatagenMixin, invalidate_native_manifest, write_native_tables
+from benchbox.utils.native_datagen import NativeDatagenMixin, publish_native_manifest, write_native_tables
 from benchbox.utils.run_deadline import bind_run_deadline, current_run_deadline, run_child, stream_child
 from benchbox.utils.scale_factor import format_scale_factor
 from benchbox.utils.stale_artifact_pruning import TableArtifactPattern, prune_stale_table_artifacts
@@ -661,6 +662,12 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
         if not os.access(target_dir, os.W_OK):
             raise PermissionError(f"Output directory {target_dir} is not writable")
 
+        if self.uses_native_datagen:
+            with dataset_lock(target_dir / MANIFEST_FILENAME):
+                return self._generate_in_dir(target_dir, output_dir)
+        return self._generate_in_dir(target_dir, output_dir)
+
+    def _generate_in_dir(self, target_dir: Path, output_dir: Path | None) -> dict[str, Path | list[Path]]:
         bound_backend = resolve_bound_backend(self)
         should_regenerate, validation_result = self.validator.should_regenerate_data(
             target_dir,
@@ -671,9 +678,18 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
         )
 
         existing_manifest = self._load_existing_manifest(target_dir) if not should_regenerate else None
-        if self.uses_native_datagen and (
-            existing_manifest is None or not self.manifest_matches_datagen_identity(existing_manifest)
+        if self.uses_native_datagen:
+            if existing_manifest is not None and self.manifest_matches_datagen_identity(existing_manifest):
+                if paths := self._paths_from_manifest(target_dir, existing_manifest):
+                    return paths
+            return self._generate_native(target_dir)
+        if (
+            existing_manifest
+            and manifest_backend_name(existing_manifest.get("generator_backend")) == NATIVE_BACKEND_NAME
         ):
+            if self._data_organization_config is None:
+                if paths := self._paths_from_manifest(target_dir, existing_manifest, "tbl"):
+                    return paths
             should_regenerate = True
         if not should_regenerate:
             if self.verbose_enabled:
@@ -709,8 +725,6 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
         if removed_stale and self.verbose_enabled:
             self.logger.info("Removed %d stale TPC-H table artifacts before regeneration", len(removed_stale))
 
-        if self.uses_native_datagen:
-            return self._generate_native(target_dir)
         sample_dir = self._get_sample_data_dir()
         if sample_dir is not None:
             self.log_verbose(f"⚡ Using bundled TPC-H sample dataset for scale factor {self.scale_factor}")
@@ -802,14 +816,16 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
         path = Path(manifest_path)
         return path if path.is_absolute() else target_dir / path
 
-    def _paths_from_manifest(self, target_dir: Path, manifest: dict[str, Any]) -> dict[str, Path | list[Path]]:
+    def _paths_from_manifest(
+        self, target_dir: Path, manifest: dict[str, Any], table_format: str | None = None
+    ) -> dict[str, Path | list[Path]]:
         tables = manifest.get("tables")
         if not isinstance(tables, dict):
             return {}
 
         table_paths: dict[str, Path | list[Path]] = {}
         for table_name in tables:
-            entries = get_table_files(manifest, table_name)
+            entries = get_table_files(manifest, table_name, table_format)
             paths = [
                 resolved
                 for entry in entries
@@ -895,8 +911,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             compression_extensions=COMPRESSION_EXTENSIONS,
             use_compression=self.should_use_compression(),
             expect_sharded=int(getattr(self, "parallel", 1) or 1) > 1,
-            replace_all=self.uses_native_datagen
-            or (self.should_use_compression() and self._data_organization_config is None),
+            replace_all=self.should_use_compression() and self._data_organization_config is None,
         )
 
     def _get_sample_data_dir(self) -> Path | None:
@@ -910,7 +925,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
 
     def _copy_sample_dataset(self, sample_dir: Path, target_dir: Path) -> None:
         for child in target_dir.iterdir():
-            if child.name == GENERATION_IN_PROGRESS_MARKER:
+            if child.name == GENERATION_IN_PROGRESS_MARKER or is_dataset_generation_artifact(child, MANIFEST_FILENAME):
                 continue
             if child.is_dir():
                 shutil.rmtree(child)
@@ -918,6 +933,8 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
                 child.unlink()
 
         for item in sample_dir.iterdir():
+            if is_dataset_generation_artifact(item, MANIFEST_FILENAME):
+                continue
             destination = target_dir / item.name
             if item.is_dir():
                 shutil.copytree(item, destination)
@@ -1139,13 +1156,14 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             "TPC-H data generation (benchbox-datagen)",
             details=f"scale_factor={self.scale_factor}",
         )
-        invalidate_native_manifest(target_dir)
-        generation = write_native_tables("tpch", self.scale_factor, target_dir, compression=self.native_compression())
+        generation_dir = new_generation(target_dir)
+        generation = write_native_tables(
+            "tpch", self.scale_factor, generation_dir, compression=self.native_compression()
+        )
         formats, layout_metadata = self._native_layout_metadata("tpch", self.scale_factor, generation)
         paths: dict[str, Path | list[Path]] = {table: file.path for table, file in generation.files.items()}
         if layout_metadata:
-            with self._native_organization_dir(target_dir, formats[0]) as organization_dir:
-                paths = self._apply_data_organization(organization_dir, paths)
+            paths = self._apply_data_organization(self._native_organization_dir(generation_dir, formats[0]), paths)
         manifest = DataGenerationManifest(
             output_dir=target_dir,
             benchmark="tpch",
@@ -1165,7 +1183,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             assert isinstance(path, Path)
             self._add_native_manifest_entry(manifest, table, table_file, path, formats[0])
         require_manifest_files(manifest.file_counts()[1], label="TPC-H", output_dir=target_dir)
-        manifest.write()
+        publish_native_manifest(manifest)
         self.log_operation_complete("TPC-H data generation (benchbox-datagen)")
         return paths
 

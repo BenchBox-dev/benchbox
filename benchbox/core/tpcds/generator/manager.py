@@ -10,18 +10,23 @@ from benchbox.core.native_organization import pop_data_organization_config
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.data_validation import BenchmarkDataValidator
-from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, BoundDatagenBackend, resolve_bound_backend
+from benchbox.utils.datagen_backend import (
+    NATIVE_BACKEND_NAME,
+    BoundDatagenBackend,
+    manifest_backend_name,
+    resolve_bound_backend,
+)
 from benchbox.utils.datagen_manifest import (
     MANIFEST_FILENAME,
     DataGenerationManifest,
     get_table_files,
-    load_manifest,
     require_manifest_files,
     resolve_compression_metadata,
 )
+from benchbox.utils.dataset_generation import dataset_lock, new_generation
 from benchbox.utils.file_format import is_tpc_format
 from benchbox.utils.generation_marker import track_generation
-from benchbox.utils.native_datagen import NativeDatagenMixin, invalidate_native_manifest, write_native_tables
+from benchbox.utils.native_datagen import NativeDatagenMixin, publish_native_manifest, write_native_tables
 from benchbox.utils.printing import emit
 
 from ..compliance import TpcdsComplianceClass, validate_tpcds_scale
@@ -144,7 +149,12 @@ class TPCDSDataGenerator(
 
     def _generate_local(self, output_dir: Path | None = None) -> dict[str, list[Path]]:
         target_dir = self._prepare_output_dir(output_dir)
+        if self.uses_native_datagen:
+            with dataset_lock(target_dir / MANIFEST_FILENAME):
+                return self._generate_in_dir(target_dir)
+        return self._generate_in_dir(target_dir)
 
+    def _generate_in_dir(self, target_dir: Path) -> dict[str, list[Path]]:
         bound_backend = resolve_bound_backend(self)
         should_regenerate, validation_result = self.validator.should_regenerate_data(
             target_dir,
@@ -154,25 +164,26 @@ class TPCDSDataGenerator(
             expected_compression=resolve_compression_metadata(self) if self._data_organization_config is None else None,
         )
 
-        if not should_regenerate and self.uses_native_datagen:
-            manifest = self.validator._read_manifest(target_dir)
+        manifest = self.validator._read_manifest(target_dir) if not should_regenerate else None
+        if self.uses_native_datagen:
             if manifest is not None and self.manifest_matches_datagen_identity(manifest):
-                return {
-                    table: [target_dir / entry["path"] for entry in get_table_files(manifest, table)]
-                    for table in manifest["tables"]
-                }
+                if paths := self._paths_from_manifest(target_dir, manifest):
+                    return paths
+            self._log_regeneration_reason(validation_result)
+            return self._generate_native(target_dir)
+        if (
+            isinstance(manifest, dict)
+            and manifest_backend_name(manifest.get("generator_backend")) == NATIVE_BACKEND_NAME
+        ):
+            if self._data_organization_config is None:
+                if paths := self._paths_from_manifest(target_dir, manifest, "tbl"):
+                    return paths
             should_regenerate = True
         if not should_regenerate:
             if self.verbose:
                 emit(f"✅ Valid TPC-DS data found for scale factor {self.scale_factor}")
                 self.validator.print_validation_report(validation_result, verbose=False)
                 emit("   Skipping data generation")
-            if bound_backend.is_native:
-                manifest = load_manifest(target_dir / MANIFEST_FILENAME)
-                return {
-                    table: [target_dir / entry["path"] for entry in get_table_files(manifest, table, "tbl")]
-                    for table in manifest["tables"]
-                }
             if self._data_organization_config is not None:
                 return self._apply_organization_to_existing(target_dir)
             return self._gather_existing_table_files(target_dir)
@@ -188,14 +199,22 @@ class TPCDSDataGenerator(
                     self._prune_stale_table_artifacts(target_dir)
                 raise
 
+    @staticmethod
+    def _paths_from_manifest(
+        target_dir: Path, manifest: dict[str, Any], table_format: str | None = None
+    ) -> dict[str, list[Path]]:
+        return {
+            table: [target_dir / entry["path"] for entry in entries]
+            for table in manifest["tables"]
+            if (entries := get_table_files(manifest, table, table_format))
+        }
+
     def _regenerate(self, target_dir: Path) -> dict[str, list[Path]]:
         self._manifest_entries.clear()
         removed_stale = self._prune_stale_table_artifacts(target_dir)
         if removed_stale and self.verbose:
             emit(f"🧹 Removed {len(removed_stale)} stale TPC-DS table artifacts before regeneration")
 
-        if self.uses_native_datagen:
-            return self._generate_native(target_dir)
         sample_dir = self._get_sample_data_dir()
         if sample_dir is not None:
             result = self._generate_from_sample(sample_dir, target_dir)
@@ -305,14 +324,15 @@ class TPCDSDataGenerator(
         return schema_registry
 
     def _generate_native(self, target_dir: Path) -> dict[str, list[Path]]:
-        invalidate_native_manifest(target_dir)
-        generation = write_native_tables("tpcds", self.scale_factor, target_dir, compression=self.native_compression())
+        generation_dir = new_generation(target_dir)
+        generation = write_native_tables(
+            "tpcds", self.scale_factor, generation_dir, compression=self.native_compression()
+        )
         self.datagen_binding = BoundDatagenBackend(resolve_bound_backend(self).name or "native", generation.version)
         formats, layout_metadata = self._native_layout_metadata("tpcds", self.scale_factor, generation)
         paths = {table: [file.path] for table, file in generation.files.items()}
         if layout_metadata:
-            with self._native_organization_dir(target_dir, formats[0]) as organization_dir:
-                paths = self._apply_data_organization(organization_dir, paths)
+            paths = self._apply_data_organization(self._native_organization_dir(generation_dir, formats[0]), paths)
         manifest = DataGenerationManifest(
             output_dir=target_dir,
             benchmark="tpcds",
@@ -335,7 +355,7 @@ class TPCDSDataGenerator(
         for table, table_file in generation.files.items():
             self._add_native_manifest_entry(manifest, table, table_file, paths[table][0], formats[0])
         require_manifest_files(manifest.file_counts()[1], label="TPC-DS", output_dir=target_dir)
-        manifest.write()
+        publish_native_manifest(manifest)
         return paths
 
     def _prepare_output_dir(self, output_dir: Path | None) -> Path:

@@ -32,8 +32,8 @@ class StubCursor:
         return [("ok",)]
 
 
-def _manifest(directory: Path) -> dict[str, Any]:
-    return json.loads((directory / "tpcds_sales_returns_obt_manifest.json").read_text(encoding="utf-8"))
+def _manifest(path: Path) -> dict[str, Any]:
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def test_generate_data_writes_the_obt_with_the_library_and_nothing_else(tmp_path: Path) -> None:
@@ -48,19 +48,17 @@ def test_generate_data_writes_the_obt_with_the_library_and_nothing_else(tmp_path
 
     assert [path.name for path in result["output_files"]] == ["tpcds_sales_returns_obt.dat"]
     assert benchmark.tables[OBT_TABLE_NAME] == result["output_files"]
-    assert benchmark.manifest == result["manifest"] == out_dir / "tpcds_sales_returns_obt_manifest.json"
-    assert sorted(path.name for path in out_dir.iterdir()) == [
-        "_datagen_manifest.json",
-        "tpcds_sales_returns_obt.dat",
-        "tpcds_sales_returns_obt_manifest.json",
-    ]
-    manifest = _manifest(out_dir)
+    assert benchmark.manifest == result["manifest"]
+    manifest = _manifest(result["manifest"])
     assert manifest["rows_by_channel"] == {"store": SF001_ROWS_BY_CHANNEL["store"]}
     datagen = json.loads((out_dir / "_datagen_manifest.json").read_text(encoding="utf-8"))
     assert datagen["generator_backend"] == "benchbox-datagen"
     assert datagen["generator_backend_version"] == benchbox_datagen.__version__
     assert datagen["data_generation_identity_hash"]
-    assert datagen["tables"][OBT_TABLE_NAME]["formats"]["dat"][0]["row_count"] == SF001_ROWS_BY_CHANNEL["store"]
+    entry = datagen["tables"][OBT_TABLE_NAME]["formats"]["dat"][0]
+    assert entry["row_count"] == SF001_ROWS_BY_CHANNEL["store"]
+    assert out_dir / entry["path"] == result["output_files"][0]
+    assert out_dir / datagen["obt_manifest_path"] == result["manifest"]
 
 
 @pytest.mark.parametrize(
@@ -72,7 +70,7 @@ def test_manifest_matches_the_reference_build_at_scale_factor_001(tmp_path: Path
 
     result = benchmark.generate_data()
 
-    manifest = _manifest(tmp_path)
+    manifest = _manifest(result["manifest"])
     assert benchmark.output_format == "parquet"
     assert [path.suffix for path in result["output_files"]] == [".parquet"]
     assert manifest["column_count"] == columns
@@ -89,10 +87,24 @@ def test_manifest_matches_the_reference_build_at_scale_factor_001(tmp_path: Path
     }
 
 
-def test_second_generate_data_reuses_the_cached_output(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("flat", [False, True])
+def test_second_generate_data_reuses_the_cached_output(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flat: bool
+) -> None:
     benchmark = TPCDSOBTBenchmark(scale_factor=0.01, output_dir=tmp_path, dimension_mode="minimal")
     first = benchmark.generate_data()
-    before = {path: path.stat().st_mtime_ns for path in tmp_path.iterdir()}
+    manifest_path = tmp_path / "_datagen_manifest.json"
+    if flat:
+        manifest = _manifest(manifest_path)
+        del manifest["obt_manifest_path"]
+        for entry in manifest["tables"][OBT_TABLE_NAME]["formats"]["parquet"]:
+            entry["path"] = Path(entry["path"]).name
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        first = {
+            "output_files": [path.replace(tmp_path / path.name) for path in first["output_files"]],
+            "manifest": first["manifest"].replace(tmp_path / first["manifest"].name),
+        }
+    original_manifest = manifest_path.read_bytes()
 
     def _must_not_generate(*args: Any, **kwargs: Any) -> None:
         raise AssertionError("the library was called although the cache is current")
@@ -100,20 +112,27 @@ def test_second_generate_data_reuses_the_cached_output(tmp_path: Path, monkeypat
     monkeypatch.setattr("benchbox.core.tpcds_obt.benchmark.write_native_obt", _must_not_generate)
     second = TPCDSOBTBenchmark(scale_factor=0.01, output_dir=tmp_path, dimension_mode="minimal").generate_data()
 
-    assert second["output_files"] == first["output_files"]
-    assert {path: path.stat().st_mtime_ns for path in tmp_path.iterdir()} == before
+    assert second == first
+    assert manifest_path.read_bytes() == original_manifest
 
 
-def test_force_regenerate_rebuilds_the_output(tmp_path: Path) -> None:
+def test_force_regenerate_preserves_previous_output(tmp_path: Path) -> None:
     benchmark = TPCDSOBTBenchmark(scale_factor=0.01, output_dir=tmp_path, dimension_mode="minimal")
     (path,) = benchmark.generate_data()["output_files"]
     path.write_bytes(b"damaged")
 
-    TPCDSOBTBenchmark(
+    regenerated = TPCDSOBTBenchmark(
         scale_factor=0.01, output_dir=tmp_path, dimension_mode="minimal", force_regenerate=True
     ).generate_data()
 
-    assert path.stat().st_size > len(b"damaged")
+    (new_path,) = regenerated["output_files"]
+    assert new_path != path
+    assert new_path.stat().st_size > len(b"damaged")
+    assert path.read_bytes() == b"damaged"
+    assert (
+        TPCDSOBTBenchmark(scale_factor=0.01, output_dir=tmp_path, dimension_mode="minimal").generate_data()
+        == regenerated
+    )
 
 
 def test_a_damaged_output_file_is_not_reused(tmp_path: Path) -> None:
@@ -141,10 +160,10 @@ def test_existing_obt_is_regenerated_when_the_manifest_does_not_match_the_model(
     tmp_path: Path, stale: dict[str, Any], caplog: pytest.LogCaptureFixture
 ) -> None:
     benchmark = TPCDSOBTBenchmark(scale_factor=0.01, output_dir=tmp_path, dimension_mode="minimal")
-    benchmark.generate_data()
-    manifest = {**_manifest(tmp_path), **stale}
+    path = benchmark.generate_data()["manifest"]
+    manifest = {**_manifest(path), **stale}
     manifest = {key: value for key, value in manifest.items() if value is not None}
-    (tmp_path / "tpcds_sales_returns_obt_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    path.write_text(json.dumps(manifest), encoding="utf-8")
 
     fresh = TPCDSOBTBenchmark(scale_factor=0.01, output_dir=tmp_path, dimension_mode="minimal")
     with caplog.at_level(logging.INFO, logger="benchbox.core.tpcds_obt.benchmark"):

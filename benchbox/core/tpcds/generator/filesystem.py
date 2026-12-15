@@ -5,7 +5,8 @@ import logging
 import shutil
 from pathlib import Path
 
-from benchbox.utils.datagen_manifest import require_manifest_files
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, require_manifest_files
+from benchbox.utils.dataset_generation import is_dataset_generation_artifact
 from benchbox.utils.file_format import COMPRESSION_EXTENSIONS, detect_compression, strip_compression_suffix
 from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER
 from benchbox.utils.printing import emit
@@ -27,8 +28,7 @@ class FileArtifactMixin:
             compression_extensions=COMPRESSION_EXTENSIONS,
             use_compression=self.should_use_compression(),
             expect_sharded=int(getattr(self, "parallel", 1) or 1) > 1,
-            replace_all=self.uses_native_datagen
-            or (self.should_use_compression() and self._data_organization_config is None),
+            replace_all=self.should_use_compression() and self._data_organization_config is None,
         )
 
     def _copy_distribution_files(self, output_dir: Path) -> None:
@@ -322,7 +322,7 @@ class FileArtifactMixin:
     def _copy_sample_dataset(self, sample_dir: Path, target_dir: Path) -> None:
 
         for child in target_dir.iterdir():
-            if child.name == GENERATION_IN_PROGRESS_MARKER:
+            if child.name == GENERATION_IN_PROGRESS_MARKER or is_dataset_generation_artifact(child, MANIFEST_FILENAME):
                 continue
             if child.is_dir():
                 shutil.rmtree(child)
@@ -330,6 +330,8 @@ class FileArtifactMixin:
                 child.unlink()
 
         for item in sample_dir.iterdir():
+            if is_dataset_generation_artifact(item, MANIFEST_FILENAME):
+                continue
             destination = target_dir / item.name
             if item.is_dir():
                 shutil.copytree(item, destination)

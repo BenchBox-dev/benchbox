@@ -200,8 +200,7 @@ class TestCoverageEnforcement:
         import json
 
         benchmark = TPCDSOBTBenchmark(scale_factor=0.01, output_dir=tmp_path, dimension_mode="minimal")
-        benchmark.generate_data()
-        path = tmp_path / "tpcds_sales_returns_obt_manifest.json"
+        path = benchmark.generate_data()["manifest"]
         manifest = json.loads(path.read_text(encoding="utf-8"))
         manifest["coverage"]["enforced"] = True
         path.write_text(json.dumps(manifest), encoding="utf-8")

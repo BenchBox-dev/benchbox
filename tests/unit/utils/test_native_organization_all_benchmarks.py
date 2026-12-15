@@ -165,6 +165,10 @@ def _manifest(directory: Path) -> dict[str, Any]:
     return json.loads((directory / MANIFEST_FILENAME).read_text(encoding="utf-8"))
 
 
+def _parquet_path(directory: Path, table: str) -> Path:
+    return directory / _manifest(directory)["tables"][table]["formats"]["parquet"][0]["path"]
+
+
 def _expected(case: Case, directory: Path) -> pa.Table:
     generation = write_native_tables(
         case.benchmark, case.scale, directory, table_format="parquet", **case.library_arguments
@@ -181,8 +185,10 @@ def _same_values(actual: pa.Table, expected: pa.Table) -> bool:
 
 @pytest.mark.parametrize("case", CASES, ids=lambda case: case.benchmark)
 def test_organized_native_output_matches_the_library_parquet_in_sorted_order(tmp_path: Path, case: Case) -> None:
-    _generate(case, tmp_path / "organized", _layout(case))
-    organized = pq.read_table(tmp_path / "organized" / f"{case.table}.parquet")
+    directory = tmp_path / "organized"
+    _generate(case, directory, _layout(case))
+    path = _parquet_path(directory, case.table)
+    organized = pq.read_table(path)
     expected = _expected(case, tmp_path / "reference")
 
     assert [str(field.type).replace("element", "item") for field in organized.schema] == [
@@ -192,7 +198,7 @@ def test_organized_native_output_matches_the_library_parquet_in_sorted_order(tmp
     assert _same_values(organized, expected)
     for field in expected.schema:
         assert organized.column(field.name).null_count == expected.column(field.name).null_count
-    footer = pq.read_metadata(tmp_path / "organized" / f"{case.table}.parquet")
+    footer = pq.read_metadata(path)
     assert (footer.metadata or {})[b"benchbox.parquet_writer"].decode() == ORGANIZED_PARQUET_WRITER
     assert footer.row_group(0).num_rows == min(1000, footer.num_rows)
 
@@ -212,7 +218,8 @@ def test_bounded_organization_is_byte_identical_to_sorting_the_whole_table(
 
     monkeypatch.setattr(SortedParquetWriter, "write_sorted_from_parquet", record)
     layout = _layout(case)
-    _generate(case, tmp_path / "organized", layout)
+    directory = tmp_path / "organized"
+    _generate(case, directory, layout)
     reference = write_native_tables(
         case.benchmark, case.scale, tmp_path / "library", table_format="parquet", **case.library_arguments
     )
@@ -231,8 +238,9 @@ def test_bounded_organization_is_byte_identical_to_sorting_the_whole_table(
     expected = writer._reorder_table(source.cast(schema), sort, [], [], "z_order")
     writer._write_parquet_table(case.table, expected, tmp_path / "whole")
     name = f"{case.table}.parquet"
-    assert (tmp_path / "organized" / name).read_bytes() == (tmp_path / "whole" / name).read_bytes()
-    assert not [path for path in (tmp_path / "organized").iterdir() if path.name.startswith(".")]
+    path = _parquet_path(directory, case.table)
+    assert path.read_bytes() == (tmp_path / "whole" / name).read_bytes()
+    assert not list(path.parent.glob(".library-*"))
 
 
 @pytest.mark.parametrize("case", CASES, ids=lambda case: case.benchmark)
@@ -241,17 +249,17 @@ def test_organization_leaves_delimited_files_byte_identical_and_parquet_is_deter
 ) -> None:
     first = tmp_path / "first"
     _generate(case, first, _layout(case))
+    first_path = _parquet_path(first, case.table)
     reference = tmp_path / "reference"
     write_native_tables(case.benchmark, case.scale, reference, **case.library_arguments)
 
     for source in sorted(reference.iterdir()):
         if source.suffix == case.delimited:
-            assert (first / source.name).read_bytes() == source.read_bytes()
+            assert first_path.with_name(source.name).read_bytes() == source.read_bytes()
 
     second = tmp_path / "second"
     _generate(case, second, _layout(case))
-    name = f"{case.table}.parquet"
-    assert (first / name).read_bytes() == (second / name).read_bytes()
+    assert first_path.read_bytes() == _parquet_path(second, case.table).read_bytes()
 
 
 @pytest.mark.parametrize("case", CASES, ids=lambda case: case.benchmark)
@@ -294,13 +302,14 @@ def test_an_unorganized_native_run_records_no_layout_and_is_not_reused_as_organi
     plain = _generate(case, tmp_path, None)
     manifest = _manifest(tmp_path)
     assert "data_organization" not in manifest
-    assert not list(tmp_path.glob("*.parquet"))
+    assert not list(tmp_path.rglob("*.parquet"))
     assert _manifest_identity_matches(plain, manifest)
     organized = _bound(case.create(tmp_path, _layout(case)))
     assert not _manifest_identity_matches(organized, manifest)
 
 
-def test_skew_and_tsbs_regeneration_is_skipped_for_the_same_layout(tmp_path: Path, monkeypatch) -> None:
+@pytest.mark.parametrize("organized", [False, True])
+def test_skew_and_tsbs_reuse_manifest_paths(tmp_path: Path, monkeypatch, organized: bool) -> None:
     writes: list[str] = []
     original = native_datagen.write_native_tables
 
@@ -312,15 +321,34 @@ def test_skew_and_tsbs_regeneration_is_skipped_for_the_same_layout(tmp_path: Pat
     monkeypatch.setattr("benchbox.core.tpch_skew.generator.write_native_tables", counting)
     for case in (case for case in CASES if case.benchmark in {"tpch_skew", "tsbs_devops"}):
         directory = tmp_path / case.benchmark
-        first = _generate(case, directory, _layout(case)).tables
+        layout = _layout(case) if organized else None
+        first = _generate(case, directory, layout).tables
         manifest_bytes = (directory / MANIFEST_FILENAME).read_bytes()
         count = len(writes)
-        rerun = _bound(case.create(directory, _layout(case)))
+        rerun = _bound(case.create(directory, layout))
         rerun.generate_data()
         assert len(writes) == count
         assert (directory / MANIFEST_FILENAME).read_bytes() == manifest_bytes
-        assert first[case.table] == directory / f"{case.table}.parquet"
+        table_format = "parquet" if organized else "tbl"
+        entry = _manifest(directory)["tables"][case.table]["formats"][table_format][0]
+        assert first[case.table] == directory / entry["path"]
         assert rerun.tables[case.table] == first[case.table]
+
+
+def test_library_synthetic_cache_reuses_committed_paths_not_flat_files(tmp_path: Path) -> None:
+    from benchbox.core.flightdata.schema import FLIGHT_SCHEMA
+    from benchbox.core.library_synthetic import LibrarySyntheticSource
+
+    tables = ["airlines"]
+    source = LibrarySyntheticSource("flightdata", "Flight Data", 0.01, FLIGHT_SCHEMA, seed=7)
+    paths = source.generate(tmp_path, tables)
+    flat = tmp_path / "airlines.csv"
+    flat.write_text("unrelated rows\n", encoding="utf-8")
+
+    assert source.reusable_tables(tmp_path, tables, lambda _: True) == paths
+    paths["airlines"].unlink()
+    assert source.reusable_tables(tmp_path, tables, lambda _: True) is None
+    assert flat.read_text(encoding="utf-8") == "unrelated rows\n"
 
 
 def test_native_accepts_data_organization_for_every_covered_benchmark_and_tpcdi_still_refuses() -> None:
@@ -337,8 +365,8 @@ def test_native_accepts_data_organization_for_every_covered_benchmark_and_tpcdi_
 
 def test_vector_columns_keep_their_float_arrays_when_organized(tmp_path: Path) -> None:
     case = next(case for case in CASES if case.benchmark == "vector_search")
-    _generate(case, tmp_path / "organized", _layout(case))
-    organized = pq.read_table(tmp_path / "organized" / "vectors.parquet")
+    benchmark = _generate(case, tmp_path / "organized", _layout(case))
+    organized = pq.read_table(benchmark.tables["vectors"])
     reference = write_native_tables(
         "vector_search", 0.01, tmp_path / "reference", table_format="parquet", options={"dimensions": 4}
     )
