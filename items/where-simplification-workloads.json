@@ -5,6 +5,17 @@
     "Prove live local five-engine SQL equivalence and local DataFrame progression, scaled and negative cases, grouping and evidence report. Record unsupported physical capabilities rather than awarding credit. No live cloud, shared mutations or lock bypass. Focused tests, changelog, review and merged PR before close."
   ],
   "context": "BenchBox core only. Entry gate: predecessors merged and done. Wrong results block; missing optimizer rules are observations. Preserve existing workloads except the approved default expansion.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ba9affec080f2660e1db8971",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-15T14:19:11Z",
+      "session": "ff48be6c79654a96a4ff441a3e4f7f01",
+      "source": "Owner choice dialogs, BenchBox WHERE simplification conversation, 2026-12-15",
+      "text": "“they should be included in read primitives by default. the pair wise comparison can be opt-in”\n“22 fixed plus extended families, Q6/Q19, DataFrames and complexity”\n“Require live local execution across all five SQL engines and local DataFrames”\n“extend bundles as needed. pair wise comparison processs can be added as an isolated feature”\n“Default fixed and extended queries; only complexity opt-in; compare common IDs”\n“Use embedded chDB for ClickHouse and isolated local PostgreSQL, plus DuckDB, SQLite, DataFusion, Polars and pandas; retain live gate”"
+    }
+  ],
   "description": "Extend benchbox/core/tpchavoc variants and equivalence checks without changing canonical TPC or existing IDs. Reuse paired diagnostics; split Havoc and complexity generation into independent units.",
   "links": [
     "https://theconsensus.dev/p/2026/12/13/databases-dont-simplify-where-filters.html"
@@ -16,6 +27,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "112704ec1f4645bc8db77289be2c7a19",
+      "session_id": "ff48be6c79654a96a4ff441a3e4f7f01"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ba9affec080f2660e1db8971",
+      "at": "2026-12-15T14:19:11Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "ebb3357c494041769dcf87b45d48f943",
       "session_id": "ff48be6c79654a96a4ff441a3e4f7f01"
     }
   ]
