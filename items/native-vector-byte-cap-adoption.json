@@ -1,10 +1,10 @@
 {
   "acceptance": [
-    "Verify release hashes and TPC-DI. Store row ceiling and effective byte policy in conversion metadata/identity when binding; verify observed row groups and cache behavior; unbound golden outputs unchanged.",
-    "Check 1,536, 65,536, 65,537, 131,072 and 1,048,576 widths for sizing, deterministic rows and 100 queries; SF1/10 N=3 on both hosts for 131,072 plus boundary safety. Recheck 1,536 SF1 only; keep documented exception until passing.",
-    "Lift gate only for verified widths meeting owner rows or permitted same-runner legacy comparison. Update ADR, CLI, changelog and coordinate site vector-search-scale-docs."
+    "Verify the 0.4.4 pin is installed; store row ceiling and effective byte policy in conversion metadata and identity when binding; verify observed row groups and cache behavior; unbound golden outputs unchanged. (Release hashes and TPC-DI parity are owned by release-0-4-4.)",
+    "Check widths 65,536, 65,537, 131,072 and 1,048,576 for sizing, deterministic rows and 100 queries; SF1/10 N=3 on both hosts for 131,072 plus boundary safety. Lower and normal widths belong to vector-search-row-size-scaling; the 1,536 exception belongs to datagen-bb-legacy-only-options-native.",
+    "Lift gate only for verified widths meeting owner rows. Update ADR, CLI, changelog and coordinate site vector-search-scale-docs."
   ],
-  "blocked_reason": "Require released library parquet-row-groups-bounded-by-bytes before adopting.",
+  "blocked_reason": "Waits for library release-0-4-4 and #5021 pinning 0.4.4.",
   "context": "Actions 48926156631 artifact 16599505792 (0.4.3 installed) has 21 missed rows including low widths. Test widths 1,2,7,128 at SF1/10 as well as wide boundaries: Linux wall misses need matching legacy evidence or fixes, never rely on #5021 run 48979530545 (actually installed 0.1.0). SF1 d1 delimited 4,961,778,248 bytes at 18.532 s: formula holds component count not actual output bytes. Keep the existing SF1 1536-only exception.\n\n 2026-12-15: unblocks on library release-0-4-4. Run focused released-wheel checks only for affected widths (65,536 to 1,048,576, both formats, SF1 and SF10), not the full matrix.",
   "description": "Requires merged #5021 and released benchbox-datagen parquet-row-groups-bounded-by-bytes, not a development build. Keep native through 65,536 and explicit error beyond until evidence.  default 122,880 rows with applicable byte cap; retain explicit overrides, invalidate incompatible caches, revalidate affected published cells.\nGuardrails: Use a preflighted BenchBox worktree. Merge to develop only with required CI and current hosted review; keep parity, budgets and historical evidence intact. Heavy work only under the lock; no cloud spend.",
   "sessions": [
@@ -38,6 +38,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "4c52d550d7784e41906c556c375aaf79",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-15T22:34:18Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ecc4c811536743ff8e3b4d4e9fcbcfb2",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]

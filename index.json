@@ -48613,7 +48613,8 @@
       "claim": null,
       "needs": [
         "native-wheel-budget-pin",
-        "vector-search-constant-size-scale-adoption"
+        "vector-search-constant-size-scale-adoption",
+        "native-option-explicit-errors"
       ],
       "priority": "high",
       "status": "blocked",
