@@ -9,8 +9,7 @@
     "Test outer set result ordinal, nested sort, ambiguous/hidden names, collation, stars and LIMIT tie cases. Unsupported order is unverifiable with reason.",
     "Check existing validator and cross-surface callers; report any newly exposed divergences without suppressing them."
   ],
-  "blocked_reason": "Protected publication requires a successful pr-preflight receipt. Preflight timed out waiting for the shared host lock, and heavy-work admission reports 43.55 GiB free against its 50 GiB floor. No cloud spend or bypass is authorized.",
-  "context": "Branch fix/cross-surface-order-binding, local commit df6c5143120493e71293655386fca1f8660ae55a. Lock-taking checks: 181 unit tests and 3 caller controls passed. Ruff, type check, comment policy, and changelog passed. No PR or baseline changes. Resume with make pr-preflight after host admission clears; then make pr-open, make pr-arm and close only after protected merge.",
+  "context": "Branch fix/cross-surface-order-binding, local commit df6c5143120493e71293655386fca1f8660ae55a. Lock-taking checks: 181 unit tests and 3 caller controls passed. Ruff, type check, comment policy, and changelog passed. No PR or baseline changes. Resume with make pr-preflight after host admission clears; then make pr-open, make pr-arm and close only after protected merge.\n\nHost admission recovered to ADMITTED at 50.18 GiB free. Retry standard preflight for the verified local commit; still no overrides.",
   "decisions": [
     {
       "actor": "mcp:omp-release:joe@joe-mac-mini.local:abe4fc9aace123c62e7190a5",
@@ -65,6 +64,14 @@
       "op": "update",
       "op_id": "c5624373032a5c61ffd4263bf71a4ad0",
       "session_id": "4793982ca6f74434ab4dfdf4733adef7"
+    },
+    {
+      "actor": "mcp:omp-release:joe@joe-mac-mini.local:abe4fc9aace123c62e7190a5",
+      "at": "2026-12-15T01:15:13Z",
+      "client": "omp-release",
+      "op": "update",
+      "op_id": "4f82a434368e4b808bb60d6932711dda",
+      "session_id": "66f46e699aa649388322458f44fc1e1f"
     }
   ]
 }
