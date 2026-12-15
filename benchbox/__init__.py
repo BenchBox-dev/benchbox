@@ -73,6 +73,7 @@ _BENCHMARK_REGISTRY: dict[str, _BenchmarkSpec] = {
     "DataVault": _BenchmarkSpec("datavault", "DataVault", ()),
     "TPCDSOBT": _BenchmarkSpec("tpcds_obt", "TPCDSOBT", ()),
     "VectorSearch": _BenchmarkSpec("vector_search", "VectorSearch", ()),
+    "SemiStructured": _BenchmarkSpec("semi_structured", "SemiStructured", ()),
 }
 
 
@@ -175,6 +176,7 @@ __all__ = [
     "DataVault",
     "TPCDSOBT",
     "VectorSearch",
+    "SemiStructured",
     "TPCH_DATAFRAME_QUERIES",
     "TPCDS_DATAFRAME_QUERIES",
     "DATAFRAME_PLATFORMS",

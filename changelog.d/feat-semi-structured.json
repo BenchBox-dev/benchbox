@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "Compare Parquet VARIANT layouts, JSON text and nested columns with the experimental semi_structured benchmark. It checks query answers, records the actual storage layout and reports a fixed mix only for complete runs."
+    }
+  ]
+}

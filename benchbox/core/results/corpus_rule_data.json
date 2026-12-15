@@ -121,6 +121,16 @@
         10.0
       ]
     },
+    "semi_structured": {
+      "minimum": 0.01,
+      "standard": [
+        0.01,
+        0.1,
+        1.0,
+        10.0,
+        100.0
+      ]
+    },
     "ssb": {
       "minimum": 0.01,
       "standard": [
@@ -279,6 +289,7 @@
     "metadata_primitives": "beta",
     "nyctaxi": "beta",
     "read_primitives": "beta",
+    "semi_structured": "experimental",
     "ssb": "stable",
     "tpcdi": "experimental",
     "tpcds": "stable",

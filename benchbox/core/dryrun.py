@@ -401,56 +401,20 @@ class DryRunExecutor:
             return {k: v for k, v in obj.__dict__.items() if not k.startswith("_") and not callable(v)}
         return {}
 
-    def _get_benchmark_instance(self, config: BenchmarkConfig, system_profile: SystemProfile):
-        from benchbox import (
-            H2ODB,
-            SSB,
-            TPCDI,
-            TPCDS,
-            TPCDSOBT,
-            TPCH,
-            AMPLab,
-            ClickBench,
-            CoffeeShop,
-            JoinOrder,
-            MetadataPrimitives,
-            ReadPrimitives,
-            TPCHavoc,
-            TSBSDevOps,
-            WritePrimitives,
-        )
-
-        benchmark_classes = {
-            "tpch": TPCH,
-            "tpcds": TPCDS,
-            "tpcds_obt": TPCDSOBT,
-            "tpcdi": TPCDI,
-            "ssb": SSB,
-            "clickbench": ClickBench,
-            "h2odb": H2ODB,
-            "amplab": AMPLab,
-            "joinorder": JoinOrder,
-            "metadata_primitives": MetadataPrimitives,
-            "read_primitives": ReadPrimitives,
-            "write_primitives": WritePrimitives,
-            "tpchavoc": TPCHavoc,
-            "coffeeshop": CoffeeShop,
-            "tsbs_devops": TSBSDevOps,
-        }
+    def _get_benchmark_instance(self, config: BenchmarkConfig, system_profile: SystemProfile | None):
+        from benchbox.core.benchmark_registry import get_public_benchmark_class
 
         benchmark_name = config.name.lower()
-        if benchmark_name not in benchmark_classes:
+        benchmark_class = get_public_benchmark_class(benchmark_name)
+        if benchmark_class is None:
             raise ValueError(f"Unknown benchmark: {benchmark_name}")
-
-        benchmark_class = benchmark_classes[benchmark_name]
-        benchmark_config = {
+        benchmark_config: dict[str, Any] = {
             "scale_factor": config.scale_factor,
             "output_dir": "/tmp/dryrun",
             "verbose": False,
+            **config.options,
         }
-
-        if hasattr(config, "options") and config.options:
-            benchmark_config.update(config.options)
+        benchmark_config.update(benchmark_config.pop("benchmark_options", None) or {})
 
         return benchmark_class(**benchmark_config)
 

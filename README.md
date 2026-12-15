@@ -138,11 +138,90 @@ BenchBox includes several kinds of analytical workloads:
   Taxi, Flight Data, TSBS DevOps, and CoffeeShop
 - **Focused primitives:** read, write, transaction, metadata, and AI operations
 - **AI and machine learning:** Vector Search
+- **Semi-structured data:** [Parquet VARIANT, JSON and nested columns](#semi-structured-data-experimental)
 - **Experimental variants:** TPC-DS One Big Table, TPC-Havoc, TPC-H Skew, and
   TPC-H Data Vault
 
 See the [benchmark catalog](https://benchbox.dev/docs/benchmarks/index.html) for workload details,
 resource guidance, and selection help.
+
+### Semi-structured data (experimental)
+
+Use DuckDB 2.x for the controlled Parquet writer. This smoke run generates
+10,000 synthetic events and scans their files directly. Use a fresh database
+for each run, not a database from a previous layout.
+DuckDB 1.5 cannot reliably disable automatic shredding, so it cannot write
+`unshredded` or `mixed` or run the write suite. On 1.5, SS16 inspects
+the projected payload as JSON to distinguish missing keys from explicit nulls.
+
+```bash
+benchbox run --platform duckdb --benchmark semi_structured --scale 0.01 \
+  --phases generate,load,power --table-mode external \
+  --benchmark-option layout=envelope --seed 42 --non-interactive
+```
+
+Use `--table-mode native` to import the same files and checkpoint before
+querying. External setup counts rows, so neither path measures cold storage.
+Use `--queries SS09,SS10` for the paired promoted and residual filters.
+The `semi_structured` block in the result records the files, writer, physical
+paths, storage mode, thread count, validation and setup costs. Native segment
+metadata is separate: a shredded source does not imply shredded native storage.
+
+- **Standard:** scale 1 generates one million events. Keep the seed, domain,
+  threads, cache policy and query repetitions fixed across comparisons.
+- **Shredding:** change `--benchmark-option layout=...` to `unshredded`,
+  `envelope`, `deep` (also promotes sparse text and a nested code), or `mixed`
+  (unshredded and deep shards). The controls are `json` (text) and `struct`
+  (typed nested columns). STRUCT omits mixed-type, missing/null and full
+  document queries because its conversion loses information.
+- **Storage:** repeat `--benchmark-option` for `codec=zstd` (`snappy` and
+  `uncompressed` also work), `row_group_size=65536` or `clustered=true`.
+  Compare 16,384 through 1,048,576 rows per group and check actual groups.
+- **Evolution and research:** use `evolution=true` to add fields halfway
+  through the stream. Vary `drift`, `sparsity` (text presence probability),
+  `selectivity`, `depth`, `vocabulary` or `kinds` one at a time.
+  `profile=read`, `write`, `telemetry`, `clickstream`, `metadata` or `ai`
+  adds domain fields and SS21. No existing benchmark or TPC score changes.
+
+`fixed_mix_seconds` sums one measured median for each of SS01–SS20.
+SS17 serializes whole documents. SS18 enumerates dynamic keys and sums
+values by converting only the attributes object to JSON on the VARIANT path.
+Missing, failed, unvalidated or duplicated measurements give no score.
+SS21 and warm-ups do not count. Use
+`benchbox.core.semi_structured.report.build_comparison_report(baseline, candidate)`
+on two exported JSON dictionaries for matched ratios and native ingest
+payback. Do not interpret the smoke run as a speed ranking.
+
+```python
+from benchbox import SemiStructured
+
+workload = SemiStructured(layout="mixed", profile="write", seed=42)
+files = workload.generate_data()
+write_metrics = workload.run_writes()
+```
+
+`run_writes()` uses temporary targets for parse, serialization, shredding,
+re-shredding, native import, append, layout rewrite and nested update. It
+reopens outputs for verification. Amplification is output file size divided
+by input size, not device I/O. Memory samples are not peak usage.
+
+`workload.read_external("spark", threads=2)` uses local PySpark 4 with a
+compatible JDK. For `workload.read_external("datafusion", threads=2)`, build
+the optional in-process reader from this checkout with Rust 1.95 or later:
+`uv pip install ./bindings/datafusion_variant`. Stock DataFusion is unchanged.
+Both readers check SS01–SS03 on the original files. A missing engine or
+unsupported type is an error, not a fallback to JSON or a different engine.
+
+For offline checks, `compile_document_sql` in
+`benchbox.core.semi_structured.documents` generates SQL for Snowflake,
+Databricks Delta, Spark Delta or Iceberg v3, Doris, ClickHouse JSON,
+PostgreSQL JSONB, Redshift SUPER and BigQuery JSON. The last four are
+document comparisons, not Parquet VARIANT readers. Only call
+`workload.run_documents(adapter, connection, enabled=True, table="new_events")`
+on a provisioned test connection with permission to create a new table.
+Pass `table_format="delta"` or `"iceberg"` for Spark. Execution can incur
+charges and leaves the table for inspection, including on partial failure.
+SQL generation alone does not establish runtime support.
 
 ### TPC-DI
 

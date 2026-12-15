@@ -421,6 +421,13 @@ def build_result_payload(result: BenchmarkResults, *, sanitize_platform_secrets:
         "phases": order_dict(phases_block, PHASE_KEY_ORDER),
         "queries": queries_list,
     }
+    if result.benchmark_id == "semi_structured" and isinstance(result.execution_metadata, Mapping):
+        evidence = result.execution_metadata.get("semi_structured")
+        if evidence:
+            from benchbox.core.semi_structured.report import fixed_mix_seconds
+
+            payload["semi_structured"] = dict(evidence)
+            payload["semi_structured"]["fixed_mix_seconds"] = fixed_mix_seconds(payload)
     if platform.get("gateway", {}).get("routed") is True:
         payload["tpc_compliant"] = False
         gateway_name = platform["gateway"].get("name")
