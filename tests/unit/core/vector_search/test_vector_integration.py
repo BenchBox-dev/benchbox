@@ -19,6 +19,7 @@ _DIM = 64
 pytestmark = [
     pytest.mark.unit,
     pytest.mark.integration,
+    pytest.mark.fast,
 ]
 
 
