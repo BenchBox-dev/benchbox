@@ -215,6 +215,31 @@ def test_partsupp_uses_both_key_columns(tmp_path: Path) -> None:
         measure._record_counts("tpch", 1, tmp_path, manifest)
 
 
+def test_clickbench_reference_preserves_empty_referrers(tmp_path: Path) -> None:
+    import random
+
+    import pyarrow.parquet as pq
+
+    from benchbox.utils.native_datagen import bind_datagen_backend
+
+    data = tmp_path / "data"
+    benchmark = measure._make_benchmark("clickbench", 0.01, data)
+    generator = benchmark._synthetic_gen
+    bind_datagen_backend(generator, "legacy", None)
+    generator.base_records = 4
+    generator.referers = [""]
+    state = random.getstate()
+    try:
+        generator.generate_data()
+    finally:
+        random.setstate(state)
+    reference, measured = tmp_path / "reference", tmp_path / "measured"
+    measure._run_legacy_reference_worker("clickbench", 0.01, data, reference)
+    assert pq.read_table(reference / "hits.parquet")["Referer"].to_pylist() == [""] * 4
+    measure._run_worker("convert", "clickbench", 0.01, data, measured, 2, "legacy")
+    assert measure._verify_except_all(reference, measured)["passed"]
+
+
 def test_typed_records_distinguish_empty_referrers_from_nulls_and_validate_order_time() -> None:
     import pyarrow as pa
 

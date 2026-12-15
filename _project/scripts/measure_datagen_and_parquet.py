@@ -115,7 +115,7 @@ def _legacy_map_sql_type(sql_type: str) -> Any:
     import pyarrow as pa
 
     sql_upper = sql_type.upper().strip()
-    if sql_upper in ("INTEGER", "INT", "BIGINT"):
+    if sql_upper in ("INTEGER", "INT", "BIGINT", "SMALLINT", "TINYINT", "HUGEINT"):
         return pa.int64()
     if sql_upper.startswith("DECIMAL"):
         if "(" in sql_upper and ")" in sql_upper:
@@ -163,46 +163,47 @@ def _legacy_schema_fields(raw_schema: dict[str, Any]) -> Any:
 
 
 def _legacy_convert_table(
-    src_files: list[Path],
+    entries: list[dict[str, Any]],
+    data_dir: Path,
     arrow_schema: Any,
-    delim: str,
-    has_header: bool,
+    dialect: tuple[str, bool],
+    manifest: dict[str, Any],
     output_path: Path,
 ) -> None:
-    import pyarrow as pa
     import pyarrow.csv as pacsv
     import pyarrow.parquet as pq
 
-    col_names = [f.name for f in arrow_schema]
-    tables = []
-    for src in src_files:
-        with src.open("r", encoding="utf-8", errors="replace") as fh:
-            if has_header:
-                fh.readline()
-            sample_line = fh.readline().rstrip("\r\n")
-        trailing = (
-            bool(sample_line) and sample_line.endswith(delim) and len(sample_line.split(delim)) == len(col_names) + 1
-        )
-        read_cols = [*col_names, "_trailing_empty"] if trailing else list(col_names)
-        tables.append(
-            pacsv.read_csv(
+    names = arrow_schema.names
+    with pq.ParquetWriter(output_path, arrow_schema, compression="SNAPPY") as writer:
+        for entry in entries:
+            src = data_dir / entry["path"]
+            metadata = manifest | (entry.get("metadata") or {})
+            delimiter = metadata.get("csv_delimiter", dialect[0])
+            header = metadata.get("csv_has_header", dialect[1])
+            null = metadata.get("csv_null_marker", "")
+            with src.open(encoding="utf-8") as stream:
+                if header:
+                    stream.readline()
+                sample = stream.readline().rstrip("\r\n")
+            trailing = (
+                src.suffix in {".tbl", ".dat"} and sample.endswith(delimiter) and sample.count(delimiter) == len(names)
+            )
+            with pacsv.open_csv(
                 src,
                 read_options=pacsv.ReadOptions(
-                    column_names=read_cols,
-                    autogenerate_column_names=False,
-                    skip_rows=1 if has_header else 0,
+                    column_names=[*names, "_trailing_empty"] if trailing else names,
+                    skip_rows=int(header),
                 ),
-                parse_options=pacsv.ParseOptions(delimiter=delim, quote_char='"', escape_char="\\"),
+                parse_options=pacsv.ParseOptions(delimiter=delimiter, quote_char=metadata.get("csv_quote") or '"'),
                 convert_options=pacsv.ConvertOptions(
                     column_types=arrow_schema,
-                    null_values=[""],
+                    null_values=[] if null is None else [null],
                     strings_can_be_null=True,
-                    include_columns=col_names,
+                    include_columns=names,
                 ),
-            )
-        )
-    combined = pa.concat_tables(tables) if len(tables) > 1 else tables[0]
-    pq.write_table(combined, output_path, compression="SNAPPY")
+            ) as reader:
+                for batch in reader:
+                    writer.write_batch(batch.cast(arrow_schema))
 
 
 def _run_legacy_reference_worker(bench: str, sf: float, data_dir: Path, pq_dir: Path) -> None:
@@ -212,25 +213,21 @@ def _run_legacy_reference_worker(bench: str, sf: float, data_dir: Path, pq_dir: 
     manifest = json.loads((data_dir / "_datagen_manifest.json").read_text(encoding="utf-8"))
     schemas = get_table_schemas_from_benchmark(instance)
     pq_dir.mkdir(parents=True, exist_ok=True)
-    delim, has_header = _LEGACY_FIXED_DIALECTS.get(bench, ("|", False))
+    dialect = _LEGACY_FIXED_DIALECTS.get(bench, ("|", False))
     t0 = mono_time()
     converted: list[str] = []
     errors: list[str] = []
-    for table_name, table_info in (manifest.get("tables") or {}).items():
-        schema = schemas.get(table_name)
-        if not schema:
-            continue
-        formats_map = table_info.get("formats") or {}
-        entries = formats_map.get("tbl") or next(iter(formats_map.values()), [])
-        src_files = [data_dir / e["path"] for e in entries if (data_dir / e["path"]).exists()]
-        if not src_files:
-            continue
+    for table_name in manifest["tables"]:
         try:
+            entries = get_table_files(manifest, table_name)
+            if not entries:
+                raise ValueError("missing reference inputs")
             _legacy_convert_table(
-                src_files,
-                _legacy_schema_fields(schema),
-                delim,
-                has_header,
+                entries,
+                data_dir,
+                _legacy_schema_fields(schemas[table_name]),
+                dialect,
+                manifest,
                 pq_dir / f"{table_name}.parquet",
             )
             converted.append(table_name)
@@ -801,7 +798,7 @@ def _verify_except_all(ref_dir: Path, test_dir: Path) -> dict[str, Any]:
     import duckdb
     import pyarrow.parquet as pq
 
-    conn = duckdb.connect(":memory:")
+    conn = duckdb.connect(config={"memory_limit": "2GB", "threads": 2, "temp_directory": str(ref_dir / "spill")})
     try:
         ref_files = sorted(ref_dir.glob("*.parquet"))
         test_files = sorted(test_dir.glob("*.parquet"))
@@ -828,6 +825,13 @@ def _verify_except_all(ref_dir: Path, test_dir: Path) -> dict[str, Any]:
                 }
                 checked_tables.append(table_name)
                 continue
+            with pq.ParquetFile(ref_file) as reference, pq.ParquetFile(test_file) as measured:
+                if reference.metadata.num_rows == measured.metadata.num_rows and all(
+                    left.equals(right)
+                    for left, right in zip(reference.iter_batches(), measured.iter_batches(), strict=False)
+                ):
+                    checked_tables.append(table_name)
+                    continue
             ref_sql = str(ref_file).replace("'", "''")
             test_sql = str(test_file).replace("'", "''")
             left_diff = conn.execute(

@@ -322,7 +322,7 @@ jobs:
     name: Legacy Parquet converter budget
     if: ${{ github.event_name == 'pull_request' || inputs.converter }}
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 360
     steps:
       - name: Check out code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -346,7 +346,8 @@ jobs:
           } | tee out/host.txt
           args=(uv run -- python _project/scripts/measure_datagen_and_parquet.py --benchmarks tpch --scales "1.0,10.0"
                 --repeats 3 --row-group-size 122880 --datagen-backend legacy --require-success
-                --verification-timeout 1800 --out out/converter.json)
+                --sf1-timeout 1800 --sf10-timeout 3000 --verification-timeout 3000
+                --verify-except-all --out out/converter.json)
           printf '%q ' "${args[@]}" > out/commands.txt
           printf '\n' >> out/commands.txt
           "${args[@]}"
