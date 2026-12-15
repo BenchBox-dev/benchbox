@@ -1,0 +1,4 @@
+{
+  "schema": 1,
+  "internal": "The datagen wheel budget workflow now measures the wheel pinned by the project and checks conversion outputs completely; no shipped behavior changes."
+}
