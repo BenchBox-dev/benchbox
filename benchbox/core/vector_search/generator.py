@@ -61,8 +61,15 @@ def vector_count(scale_factor: float, dimensions: int) -> int:
     return max(1, int(BASE_VECTORS * DEFAULT_DIMENSIONS * scale_factor / dimensions))
 
 
+def vector_width_limit(backend: str | None) -> int:
+    name = manifest_backend_name(backend)
+    if name not in (None, "legacy", NATIVE_BACKEND_NAME):
+        raise ValueError(f"Unknown vector_search data_generator_backend: {backend!r}")
+    return NATIVE_MAX_VECTOR_DIMENSIONS if name == NATIVE_BACKEND_NAME else MAX_DIMENSIONS
+
+
 def validate_vector_dimensions(dimensions: object, backend: str | None = None) -> None:
-    limit = NATIVE_MAX_VECTOR_DIMENSIONS if manifest_backend_name(backend) == NATIVE_BACKEND_NAME else MAX_DIMENSIONS
+    limit = vector_width_limit(backend)
     if type(dimensions) is not int or not 1 <= dimensions <= limit:
         raise ValueError(f"dimensions must be between 1 and {limit}, got {dimensions}")
 
@@ -145,7 +152,8 @@ class VectorSearchDataGenerator(
     def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
         options = {"dimensions": self.dimensions}
         configuration = {"options": options}
-        if manifest.get("data_generation_configuration") != configuration:
+        recorded = manifest.get("data_generation_configuration")
+        if recorded != configuration or type(recorded["options"]["dimensions"]) is not int:
             return False
         tables = manifest.get("tables")
         counts = self._expected_rows()
@@ -153,7 +161,8 @@ class VectorSearchDataGenerator(
             return False
         if not all(_has_expected_rows(tables[table], count) for table, count in counts.items()):
             return False
-        if self.uses_native_datagen and manifest.get("native_options") != options:
+        native_options = manifest.get("native_options")
+        if self.uses_native_datagen and (native_options != options or type(native_options["dimensions"]) is not int):
             return False
         if not super().manifest_matches_datagen_identity(manifest):
             return False

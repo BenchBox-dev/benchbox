@@ -796,6 +796,10 @@ class TestVectorSearchScale:
         original = generate(first)
         assert first.manifest_matches_datagen_identity(original)
         assert not second.manifest_matches_datagen_identity(original)
+        malformed = {"data_generation_configuration": {"options": {"dimensions": 127.0}}}
+        assert not first.manifest_matches_datagen_identity({**original, **malformed})
+        if backend == "native":
+            assert not first.manifest_matches_datagen_identity({**original, "native_options": {"dimensions": 127.0}})
         for table in ("vectors", "vector_queries"):
             empty = {**original["tables"], table: {"formats": {"tbl": []}}}
             assert not first.manifest_matches_datagen_identity({**original, "tables": empty})

@@ -393,18 +393,22 @@ def _coerce_datagen_hash(value: object) -> str | None:
 
 
 def _datagen_fields(benchmark_section: dict[str, Any]) -> dict[str, Any]:
-    dimensions = None
+    dimensions = layout = None
     if benchmark_section.get("id") == "vector_search":
-        if "dimensions" in benchmark_section:
-            from benchbox.core.vector_search.generator import validate_vector_dimensions
+        from benchbox.core.vector_search.generator import validate_vector_dimensions, vector_width_limit
 
-            dimensions = benchmark_section["dimensions"]
-            validate_vector_dimensions(dimensions, benchmark_section.get("data_generator_backend"))
         backend = benchmark_section.get("data_generator_backend")
-        if backend is not None and _coerce_datagen_hash(backend) is None:
-            raise ValueError("vector_search data_generator_backend must be a nonempty string")
+        if "dimensions" in benchmark_section:
+            dimensions = benchmark_section["dimensions"]
+            validate_vector_dimensions(dimensions, backend)
+        else:
+            vector_width_limit(backend)
+        layout = benchmark_section.get("vector_layout")
+        if layout is not None and not isinstance(layout, dict):
+            raise ValueError("vector_layout must be an object")
     return {
         "vector_dimensions": dimensions,
+        "vector_layout": layout,
         "data_generation_version": _coerce_datagen_version(benchmark_section.get("data_generation_version")),
         "data_generation_hash": _coerce_datagen_hash(benchmark_section.get("data_generation_hash")),
         "data_generation_seed": _coerce_datagen_version(benchmark_section.get("data_generation_seed")),
