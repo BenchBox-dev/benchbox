@@ -319,6 +319,7 @@ def run_cell(
         log_fh.write(f"# {' '.join(argv)}\n")
         env = os.environ.copy()
         env["BENCHBOX_OUTPUT_DIR"] = str(runs_dir)
+        env["BENCHBOX_BTS_TIMING"] = "1"
         log_fh.write(f"# BENCHBOX_OUTPUT_DIR={runs_dir}\n")
         log_fh.flush()
         stderr_start_size = log_path.stat().st_size
