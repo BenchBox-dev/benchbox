@@ -67,9 +67,6 @@ def _expr_condition(ctx: DataFrameContext, node: exp.Expression) -> Any:
         return (value >= _expr_value(ctx, node.args["low"])) & (value <= _expr_value(ctx, node.args["high"]))
     if isinstance(node, exp.In):
         value = _expr_value(ctx, node.this)
-        values = [_literal(item) for item in node.expressions]
-        if None not in values:
-            return value.is_in(values)
         condition = value == _expr_value(ctx, node.expressions[0])
         for item in node.expressions[1:]:
             condition = condition | (value == _expr_value(ctx, item))
