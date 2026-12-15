@@ -3,6 +3,7 @@
     "Record approval and licensing posture before access, redistribution or reuse. No automatic personal-content download.",
     "Pin source version, shard hashes, deterministic malformed-record policy and accepted/rejected counts. Verify the five analytical equivalents independently from BenchBox diagnostics; avoid official-score claims."
   ],
+  "blocked_reason": "Owner explicitly deferred Bluesky; await reactivation and licensing decision.",
   "context": "BenchBox core; ordinary single-session feature branch, not a registered batch. Separate future work; not part of current delivery.",
   "description": "Owner postponed real-world data. Future work only after explicit reactivation and rights decision for data and queries. Keep synthetic profiles independent.",
   "links": [
@@ -16,6 +17,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "0a213650fd4c415d92b0947d69146af8",
+      "session_id": "78cce849c691498198f60948e2b58e7e"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "at": "2026-12-15T01:29:38Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f0255b0347d5432e860a7b3eb1ddc097",
       "session_id": "78cce849c691498198f60948e2b58e7e"
     }
   ]
