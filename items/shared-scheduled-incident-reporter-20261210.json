@@ -5,7 +5,7 @@
     "The shared reporter consistently enforces: schedule-only (or develop dispatch for nightly-v2) gating, 14-day reopen window for recently closed issues, job-ID / \"<id> / \" execution-timeout matching (covering mirror-questdb, mirror-postgres17, throughput-signal, and all single/matrix jobs), ::warning:: logged when the GitHub jobs API lookup fails, and --assignee joeharris76 on newly created/reopened incident issues per owner decision D4.",
     "make comment-policy-check, make duplicate-check-delta (+0), workflow unit tests, make pr-preflight, hosted benchbox-review (soundness path), and required CI pass."
   ],
-  "context": "Earlier context: todo-state 463a524bb75833517284a6b714d92d667a9ccd28. Producer verification preserved at 65b63379b1 on fix/shared-scheduled-incident-reporter. 3117 preflight tests passed; review blocked publication over incomplete replay and recovery. Incident-only branch fix/scheduled-incident-delivery.\n\nD4 branch fix/scheduled-incident-delivery pushed at dd5673491c7d61deddfd5a95247413dcda8032e6. 480 passed, 2 platform skips, lint/comment/duplicate checks passed. Preflight refused local disk 45.95 GiB below 50 GiB; cloud-handoff requires owner sign-in. No PR. Resume make pr-preflight, pr-open, review, pr-arm, merge.",
+  "context": "Earlier context: todo-state 463a524bb75833517284a6b714d92d667a9ccd28. Producer verification preserved at 65b63379b1 on fix/shared-scheduled-incident-reporter. 3117 preflight tests passed; review blocked publication over incomplete replay and recovery. Incident-only branch fix/scheduled-incident-delivery.\n\nD4 branch fix/scheduled-incident-delivery pushed at dd5673491c7d61deddfd5a95247413dcda8032e6. 480 passed, 2 platform skips, lint/comment/duplicate checks passed. Preflight refused local disk 45.95 GiB below 50 GiB; cloud-handoff requires owner sign-in. No PR. Resume make pr-preflight, pr-open, review, pr-arm, merge.\n\nCloud handoff restored. Session https://claude.ai/code/session_01XSrqkBEEGSU4LqHG16cxHQ reported preflight running on dd5673491c7d61deddfd5a95247413dcda8032e6. Await make cloud-handoff ACTION=wait for publication.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:6e1f7e5e2aa7177c5260f402",
@@ -184,6 +184,14 @@
       "generation": "c8c7a8b527a74bfcb594be46c7046dfe",
       "op": "take",
       "op_id": "0e8f5f3c315540ce8344231764beff0e",
+      "session_id": "ed50b64a0d624e3ba3fd9fc9f68cc646"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:6e1f7e5e2aa7177c5260f402",
+      "at": "2026-12-15T14:43:39Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "8cde85465dda474d8126f2ce071167a6",
       "session_id": "ed50b64a0d624e3ba3fd9fc9f68cc646"
     }
   ]
