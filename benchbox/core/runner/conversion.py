@@ -106,16 +106,20 @@ class FormatConversionOrchestrator:
         converter = self._get_converter(target_key)
         layout = manifest.extra_fields.get("data_organization")
         self._require_compatible_layout(layout, target_key)
+        options = options or ConversionOptions()
+        if options.output_dir is None:
+            options = replace(options, output_dir=output_dir)
+        publish = Path(options.output_dir).resolve().is_relative_to(output_dir.resolve())
 
         if (
             target_key == "parquet"
             and manifest.extra_fields.get("generator_backend") == NATIVE_BACKEND_NAME
             and not layout
         ):
-            native_options = options or ConversionOptions()
-            native_results = self._convert_native_parquet(manifest, output_dir, native_options)
-            self._update_manifest_with_results(manifest, native_results, target_key, output_dir, native_options)
-            write_manifest(manifest, manifest_path)
+            native_results = self._convert_native_parquet(manifest, output_dir, options)
+            if publish:
+                self._update_manifest_with_results(manifest, native_results, target_key, output_dir, options)
+                write_manifest(manifest, manifest_path)
             return native_results
 
         results = {}
@@ -123,7 +127,7 @@ class FormatConversionOrchestrator:
 
         logger.info(f"Converting {total_tables} tables to {target_format}")
 
-        base_options = options or ConversionOptions()
+        base_options = options
 
         for idx, table_name in enumerate(manifest.tables, 1):
             logger.info(f"[{idx}/{total_tables}] Converting table: {table_name}")
@@ -180,7 +184,7 @@ class FormatConversionOrchestrator:
                 f"{idx}/{total_tables}",
             )
 
-        if results:
+        if results and publish:
             logger.info("Updating manifest with conversion results")
             self._update_manifest_with_results(manifest, results, target_key, output_dir, base_options)
 
@@ -459,10 +463,7 @@ class FormatConversionOrchestrator:
 
             converted_files = []
             for output_file in result.output_files:
-                try:
-                    relative_path = output_file.relative_to(output_dir)
-                except ValueError:
-                    relative_path = output_file.name
+                relative_path = output_file.resolve().relative_to(output_dir.resolve())
 
                 is_directory = output_file.is_dir()
                 record_digest = bool(manifest.extra_fields.get("data_organization")) or (

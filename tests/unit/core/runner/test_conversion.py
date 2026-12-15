@@ -310,24 +310,53 @@ def test_convert_benchmark_tables_skips_already_parquet_only_tables(monkeypatch,
         )
 
 
+def test_conversion_cannot_record_an_external_output_by_basename(tmp_path):
+    manifest = _build_manifest_with_tbl()
+    output = tmp_path / "customer.parquet"
+    output.touch()
+    result = _FakeConverter(output).convert([], "customer", {}, ConversionOptions())
+    with pytest.raises(ValueError):
+        FormatConversionOrchestrator()._update_manifest_with_results(
+            manifest, {"customer": result}, "parquet", tmp_path / "run"
+        )
+    assert "parquet" not in manifest.tables["customer"].formats
+
+
 @pytest.mark.parametrize("target", ["delta", "iceberg"])
-def test_published_lake_directory_is_bound_to_its_contents(target, tmp_path):
+@pytest.mark.parametrize("benchmark_id", ["tpch", "ssb"])
+def test_published_lake_directory_is_bound_to_its_contents(target, benchmark_id, tmp_path):
+    import shutil
+
     from benchbox.core.manifest import write_manifest
     from benchbox.utils.data_validation import validate_tpc_artifacts
     from benchbox.utils.datagen_manifest import load_manifest
 
     manifest = _build_manifest_with_tbl()
+    manifest.benchmark = benchmark_id
     manifest.extra_fields["data_organization"] = {"format": target, "tables": {"customer": {}}}
     directory = tmp_path / "customer"
-    directory.mkdir()
-    member = directory / "part.parquet"
-    member.write_bytes(b"abc")
+    if target == "iceberg":
+        import pyarrow as pa
+
+        pytest.importorskip("pyiceberg.catalog.sql")
+        from benchbox.utils.format_converters.iceberg_converter import IcebergConverter
+
+        IcebergConverter().write_arrow_table(pa.table({"id": [1]}), "customer", tmp_path, "snappy")
+        member = next(directory.rglob("*.parquet"))
+    else:
+        directory.mkdir()
+        member = directory / "part.parquet"
+        member.write_bytes(b"abc")
     conversion = _FakeConverter(directory).convert([], "customer", {}, ConversionOptions())
     FormatConversionOrchestrator()._update_manifest_with_results(manifest, {"customer": conversion}, target, tmp_path)
     path = tmp_path / "_datagen_manifest.json"
     write_manifest(manifest, path)
     published = load_manifest(path)
     assert validate_tpc_artifacts(tmp_path, published) is None
+    if target == "iceberg":
+        copied = tmp_path / "copy"
+        shutil.copytree(directory, copied / "customer")
+        assert "outside table directory" in validate_tpc_artifacts(copied, published)
     member.write_bytes(b"xyz")
     assert "digest mismatch" in validate_tpc_artifacts(tmp_path, published)
 

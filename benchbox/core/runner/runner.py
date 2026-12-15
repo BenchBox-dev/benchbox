@@ -526,12 +526,11 @@ def _collect_reused_table_stats(adapter: Any, benchmark: Any, connection: Any) -
 
 
 def _loaded_table_format(tables: Mapping[str, Any]) -> str | None:
-    from benchbox.platforms.base.data_loading import normalize_table_paths
     from benchbox.utils.file_format import get_data_extension
 
     formats = set()
     for value in tables.values():
-        for path in normalize_table_paths(value):
+        for path in value if isinstance(value, list) else (value,):
             extension = get_data_extension(path)
             if extension == ".parquet":
                 return "parquet"
@@ -2585,9 +2584,9 @@ def _validate_organized_load_sources(
     mode = str(options.get("table_mode") or "native").strip().lower()
     requested = str(options.get("table_format") or "").strip().lower()
     loaded = None
-    for table in manifest["data_organization"]["tables"]:
+    for table in manifest["tables"]:
         preferred = get_table_files(manifest, table)
-        paths = [root / entry["path"] for entry in preferred]
+        paths = [manifest_artifact_path(root, entry["path"], manifest["benchmark"]) for entry in preferred]
         if not needs_manifest_override(platform, mode, paths):
             continue
         if loaded is None:
@@ -2610,9 +2609,10 @@ def _validate_organized_load_sources(
         if not entries:
             return False
         for entry in entries:
-            if not entry.get("sha256") or not _validate_manifest_entry(entry, root, table):
+            if not entry.get("sha256") or not _validate_manifest_entry(entry, root, table, manifest["benchmark"]):
                 return False
-            if organized_artifact_sha256(manifest_artifact_path(root, entry["path"])) != entry["sha256"]:
+            path = manifest_artifact_path(root, entry["path"], manifest["benchmark"])
+            if organized_artifact_sha256(path) != entry["sha256"]:
                 return False
     return True
 
@@ -2708,7 +2708,6 @@ def _validate_manifest_if_present(
         if _check_table_directory_collisions(output_dir, tables) or (
             platform_name
             and isinstance(local_root, Path)
-            and manifest_benchmark in ("tpch", "tpcds")
             and manifest.get("data_organization")
             and not _validate_organized_load_sources(
                 local_root, manifest, config_options, platform_name, platform_config

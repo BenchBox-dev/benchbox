@@ -862,6 +862,8 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             if not entries or [e["path"] for e in entries] != [e["path"] for e in selected]:
                 return False
             retained = get_table_files(prior, table, "tbl")
+            if not retained and not self.native_organized_parquet_source:
+                return False
             if [e["path"] for e in retained] != [e["path"] for e in get_table_files(manifest, table, "tbl")]:
                 return False
             for entry in entries if retained == entries else entries + retained:

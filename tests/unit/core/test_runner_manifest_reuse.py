@@ -567,7 +567,8 @@ def test_mixed_primitive_load_uses_actual_paths_not_platform_preferences(tmp_pat
     )
 
 
-def test_selected_redshift_alternate_requires_its_own_digest(tmp_path: Path):
+@pytest.mark.parametrize("organized", [True, False])
+def test_selected_redshift_alternate_requires_its_own_digest(tmp_path: Path, organized: bool):
     from benchbox.core.runner.runner import _validate_organized_load_sources
     from benchbox.utils.data_validation import organized_artifact_sha256
 
@@ -578,6 +579,9 @@ def test_selected_redshift_alternate_requires_its_own_digest(tmp_path: Path):
         format_preference=["delta", "tbl"],
         data_organization={"format": "delta", "tables": {"lineitem": {}}},
     )
+    if not organized:
+        manifest["tables"].update(_write_directory_manifest(tmp_path, table_name="orders")["tables"])
+        manifest["data_organization"]["tables"] = {"orders": {}}
     source = tmp_path / "lineitem.tbl"
     source.write_bytes(b"1|\n")
     entry = {"path": source.name, "size_bytes": 3, "row_count": 1, "sha256": organized_artifact_sha256(source)}

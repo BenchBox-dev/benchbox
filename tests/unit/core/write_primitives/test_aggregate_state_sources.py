@@ -543,6 +543,10 @@ def test_sketch_resolves_generated_organized_source(
             assert staging["sha256"] == _fixture_sha256(tbl)
             tpch.sketch_source_tables = frozenset({"lineitem"})
             assert tpch._sketch_sources_current(source, source_manifest, source_manifest)
+            formats = source_manifest["tables"]["lineitem"]["formats"]
+            retained = formats.pop("tbl")
+            assert not tpch._sketch_sources_current(source, source_manifest, source_manifest)
+            formats["tbl"] = retained
             tbl.write_bytes(b"2" + tbl.read_bytes()[1:])
             assert not tpch._sketch_sources_current(source, source_manifest, source_manifest)
     else:

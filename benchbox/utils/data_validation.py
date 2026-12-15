@@ -68,8 +68,6 @@ def validate_tpc_artifacts(data_dir: Path, manifest: dict) -> str | None:
         for table in manifest["tables"]:
             if _invalid_manifest_shards(manifest, table, get_table_files(manifest, table)):
                 return f"Invalid shard set for {table}"
-    elif benchmark != "tpch":
-        return None
     if not layout:
         return None
     if not layout["tables"].keys() <= manifest["tables"].keys():
@@ -85,7 +83,7 @@ def validate_tpc_artifacts(data_dir: Path, manifest: dict) -> str | None:
             if not expected:
                 return f"Missing content digest for organized artifact {rel}"
             try:
-                path = manifest_artifact_path(data_dir, rel)
+                path = manifest_artifact_path(data_dir, rel, benchmark)
             except (OSError, RuntimeError, ValueError):
                 return f"Invalid organized artifact path: {rel}"
             try:
@@ -93,7 +91,11 @@ def validate_tpc_artifacts(data_dir: Path, manifest: dict) -> str | None:
                     return f"Invalid organized artifact type: {rel}"
                 if organized_artifact_sha256(path) != expected:
                     return f"Content digest mismatch for organized artifact {rel}"
-            except (OSError, RuntimeError, ValueError) as exc:
+                if path.is_dir() and entries == get_table_files(manifest, table, "iceberg"):
+                    from benchbox.utils.iceberg_layout import validate_local_snapshot
+
+                    validate_local_snapshot(path)
+            except (ImportError, OSError, RuntimeError, ValueError) as exc:
                 return f"Unable to verify organized artifact {rel}: {exc}"
     return None
 
