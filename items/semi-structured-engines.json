@@ -4,7 +4,7 @@
     "Reject missing extension, incompatible versions and mismatched file identities before measurement. Verify stock contexts remain usable and default package imports without optional dependencies.",
     "If a new binding is needed, check isolated build and Python execution against a real VARIANT fixture. Do not publish wheels."
   ],
-  "context": "BenchBox core; ordinary single-session feature branch, not a registered batch. Implement in dependency order under semi-structured. Before closing, require merged develop PR, focused evidence and no unresolved review or owner gates. No release, cloud spend or site changes.",
+  "context": "BenchBox core; ordinary single-session feature branch, not a registered batch. Implement in dependency order under semi-structured. Before closing, require merged develop PR, focused evidence and no unresolved review or owner gates. No release, cloud spend or site changes.\n\n2026-12-15: dfbd0f16ab extends both readers to SS01-SS20 with one canonical translated query set. Live under make heavy-run: 14/14 integration tests. Spark 4.2.0 validates all 20 on unshredded, envelope, deep, mixed. DataFusion 56.0.0 validates all 20 on single-file layouts; mixed layout is a recorded gap (DataFusion cannot union VARIANT structs whose shredding differs; schema_force_view_types and a merged schema were tried, the latter returned wrong answers). Fix belongs in datafusion-variant or arrow-rs.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
@@ -121,6 +121,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "d827bb8b0ee14adeb169667bdd23df3e",
+      "session_id": "78cce849c691498198f60948e2b58e7e"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "at": "2026-12-15T19:47:34Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "543bc7f86e3b45dcb8703b132936a8e1",
       "session_id": "78cce849c691498198f60948e2b58e7e"
     }
   ]
