@@ -971,24 +971,26 @@ class TestDriversMixin:
         with self._power_generation_context(benchmark, run_config):
             return self._execute_generic_power_test(benchmark, connection, run_config)
 
-    def _execute_throughput_test(self, benchmark, connection: Any, run_config: dict) -> list[dict[str, Any]]:
-        console = quiet_console
+    def _unsupported_sql_mode(
+        self, benchmark: Any, connection: Any, run_config: dict, benchmark_name: str, mode: str
+    ) -> list[dict[str, Any]]:
+        if normalize_benchmark_id(benchmark_name) == "tpcds_obt":
+            raise ValueError(f"TPC-DS OBT does not support SQL {mode} tests; request power instead")
+        quiet_console.print(f"[yellow]⚠️ {mode.title()} test not supported for benchmark: {benchmark_name}[/yellow]")
+        quiet_console.print("[yellow]  Falling back to standard query execution[/yellow]")
+        run_config["_effective_execution_type"] = "power"
+        return self._execute_power_fallback(benchmark, connection, run_config)
 
+    def _execute_throughput_test(self, benchmark, connection: Any, run_config: dict) -> list[dict[str, Any]]:
         benchmark_name = self._resolve_benchmark_slug(benchmark, run_config)
         benchmark_id = normalize_benchmark_id(benchmark_name)
 
         harness = resolve_throughput_harness(benchmark_id)
         if harness is not None:
             return getattr(self, harness.adapter_method)(benchmark, connection, run_config)
-        if benchmark_id == "tpcds_obt":
-            raise ValueError("TPC-DS OBT does not support SQL throughput tests; request power instead")
-        console.print(f"[yellow]⚠️ Throughput test not supported for benchmark: {benchmark_name}[/yellow]")
-        console.print("[yellow]  Falling back to standard query execution[/yellow]")
-        run_config["_effective_execution_type"] = "power"
-        return self._execute_power_fallback(benchmark, connection, run_config)
+        return self._unsupported_sql_mode(benchmark, connection, run_config, benchmark_name, "throughput")
 
     def _execute_maintenance_test(self, benchmark, connection: Any, run_config: dict) -> list[dict[str, Any]]:
-        console = quiet_console
         if _greybeam_routed(self):
             raise_greybeam_maintenance_unsupported()
 
@@ -998,12 +1000,7 @@ class TestDriversMixin:
         harness = resolve_maintenance_harness(benchmark_id)
         if harness is not None:
             return getattr(self, harness.adapter_method)(benchmark, connection, run_config)
-        if benchmark_id == "tpcds_obt":
-            raise ValueError("TPC-DS OBT does not support SQL maintenance tests; request power instead")
-        console.print(f"[yellow]⚠️ Maintenance test not supported for benchmark: {benchmark_name}[/yellow]")
-        console.print("[yellow]  Falling back to standard query execution[/yellow]")
-        run_config["_effective_execution_type"] = "power"
-        return self._execute_power_fallback(benchmark, connection, run_config)
+        return self._unsupported_sql_mode(benchmark, connection, run_config, benchmark_name, "maintenance")
 
     def _execute_combined_test(self, benchmark, connection: Any, run_config: dict) -> list[dict[str, Any]]:
         console = quiet_console
@@ -1019,12 +1016,7 @@ class TestDriversMixin:
 
         combined = resolve_combined_harness(benchmark_id)
         if combined is None:
-            if benchmark_id == "tpcds_obt":
-                raise ValueError("TPC-DS OBT does not support SQL combined tests; request power instead")
-            console.print(f"[yellow]⚠️ Combined test not supported for benchmark: {benchmark_name}[/yellow]")
-            console.print("[yellow]  Falling back to standard query execution[/yellow]")
-            run_config["_effective_execution_type"] = "power"
-            return self._execute_power_fallback(benchmark, connection, run_config)
+            return self._unsupported_sql_mode(benchmark, connection, run_config, benchmark_name, "combined")
 
         console.print(f"[blue]Running combined {combined.label} test[/blue]")
 
