@@ -70560,15 +70560,10 @@
       "title": "Compare equivalent WHERE predicates with independent plan, work and timing evidence"
     },
     "where-simplification-primitives": {
-      "claim": {
-        "expires_at": "2026-12-16T14:19:47Z",
-        "generation": "79455a406166412ebbf1db452ee99a10",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ba9affec080f2660e1db8971"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Add default WHERE simplification probes to SQL and DataFrame Read Primitives"
     },
     "where-simplification-workloads": {
