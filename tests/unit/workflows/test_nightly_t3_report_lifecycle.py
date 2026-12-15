@@ -1346,6 +1346,33 @@ def test_repeated_comment_signature_does_not_notify_again():
     assert not _mutations(calls)
 
 
+def test_incomplete_replayed_evidence_names_the_producing_run(monkeypatch):
+    monkeypatch.setenv("GITHUB_RUN_ID", "123")
+    monkeypatch.setenv("GITHUB_REPOSITORY", "example/project")
+    validation = reporter.Validation(
+        122,
+        1,
+        "a" * 40,
+        "schedule",
+        jobs=[
+            {"name": "windows", "id": 1, "conclusion": "failure"},
+            {"name": "windows", "id": 2, "conclusion": "failure"},
+        ],
+    )
+    log = (
+        "[sweep] FAILED CELL duckdb/tpcds@1 status=failed exit=1 log=/private/path\n"
+        + "[sweep]   query Q1 ERROR: private diagnostic\n" * 50
+        + "[gate-check] HOLD: missing (+3 more)\n"
+    )
+    with patch.object(reporter, "_gh", side_effect=[log, subprocess.TimeoutExpired("gh", 8)]):
+        causes, *_ = reporter._classify({"windows": "failure"}, validation)
+    evidence = "\n".join(causes["windows"])
+    assert "possibly truncated in run 122" in evidence
+    assert "truncated gate evidence in run 122" in evidence
+    assert "log unavailable in run 122" in evidence
+    assert "run 123" not in evidence
+
+
 def test_query_and_gate_reasons_change_without_publishing_private_diagnostics():
     def report(query, gate, case, steps, previous):
         _, calls = _run_report(

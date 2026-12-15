@@ -86,7 +86,7 @@ def _digest(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()[:16]
 
 
-def _summaries(log: str) -> set[str]:
+def _summaries(log: str, run_id: int) -> set[str]:
     failures: set[str] = set()
     cell = ""
     count = 0
@@ -107,7 +107,7 @@ def _summaries(log: str) -> set[str]:
             count += 1
             failures.add(f"{cell} query {query[1]} {query[2]}")
             if count == 50:
-                failures.add(f"{cell} possibly truncated in run {os.environ['GITHUB_RUN_ID']}")
+                failures.add(f"{cell} possibly truncated in run {run_id}")
         elif line.startswith(("FAILED tests/", "ERROR tests/")):
             node = re.match(r"((?:FAILED|ERROR) tests/[\w./:-]+)(\[.*\](?= - |$))?", line)
             if node:
@@ -116,23 +116,24 @@ def _summaries(log: str) -> set[str]:
             reason = re.sub(r"\b[0-9a-f]{32,}\b|\d{4}-\d\d-\d\dT\S+|\b\d{9,}\b", "...", line)
             failures.add(f"{line.partition(':')[0]} reason {_digest(reason)}")
             if re.search(r"\(\+\d+ more\)", line):
-                failures.add(f"truncated gate evidence in run {os.environ['GITHUB_RUN_ID']}")
+                failures.add(f"truncated gate evidence in run {run_id}")
         elif re.fullmatch(r"qualification (polars|pandas|datafusion|preflight) (?:\d+[ab]?|engine) [a-z_]+", line):
             failures.add(line)
     return failures
 
 
-def _causes(job: Job, deadline: float) -> set[str]:
+def _causes(job: Job, deadline: float, run_id: int) -> set[str]:
     try:
         budget = min(8, deadline - time.monotonic())
         if budget <= 0:
             raise subprocess.TimeoutExpired("gh", 0)
         summaries = _summaries(
-            _gh("api", f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/jobs/{job['id']}/logs", timeout=budget)
+            _gh("api", f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/jobs/{job['id']}/logs", timeout=budget),
+            run_id,
         )
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
         print(f"::warning::Could not read failure log for job {job['id']}; using failed step")
-        summaries = {f"log unavailable in run {os.environ['GITHUB_RUN_ID']}"}
+        summaries = {f"log unavailable in run {run_id}"}
     for step in job.get("steps") or []:
         if step.get("conclusion") == "failure":
             summaries.add(f"failed step {step['number']}")
@@ -663,7 +664,7 @@ def _classify(
             if conclusion == "failure" or (
                 key in timeouts and conclusion in {"timed_out", "cancelled"} and job.get("steps")
             ):
-                causes[key].update(_causes(job, deadline))
+                causes[key].update(_causes(job, deadline, validation.run_id))
     return causes, failed_keys, timeouts, unknown
 
 
