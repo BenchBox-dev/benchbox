@@ -268,6 +268,46 @@ def test_verify_passes_the_merge_base_as_a_full_commit_sha(tmp_path: Path) -> No
     assert f"duplicate-check-delta BASE_REF={base}" in calls
 
 
+@pytest.mark.parametrize("status", [0, 17])
+def test_verify_filters_both_streams_without_losing_step_results(tmp_path: Path, status: int) -> None:
+    repo = _clone_with_origin(tmp_path)
+    bin_dir, _ = _stub_tools(tmp_path)
+    log_dir = tmp_path / "logs"
+    (bin_dir / "make").write_text(
+        '#!/bin/sh\nprintf "%s\\n" "$TS_AUTHKEY" "$REVIEW_CLOUD_GATEWAY_TOKEN" "$TYPESAFE_API_KEY"\n'
+        'echo "Authorization: Bearer fake-bearer-value" >&2\n'
+        'echo "tests/test_demo.py::test_failure" >&2\n'
+        f"exit {status}\n",
+        encoding="utf-8",
+    )
+    env = _env(
+        PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+        CLOUD_VERIFY_LOG_DIR=str(log_dir),
+        BASE_REF=None,
+        TS_AUTHKEY="z!",
+        REVIEW_CLOUD_GATEWAY_TOKEN="first-part\nsecond-part",
+        TYPESAFE_API_KEY="fake.api+key",
+    )
+    result = _run(VERIFY, "static", cwd=repo, env=env)
+    assert result.returncode == int(status != 0)
+    assert f"typecheck\t{status}\t" in result.stdout
+    assert "tests/test_demo.py::test_failure" in (log_dir / "typecheck.log").read_text(encoding="utf-8")
+    output = result.stdout + result.stderr + "".join(p.read_text(encoding="utf-8") for p in log_dir.iterdir())
+    for value in ("z!", "first-part", "second-part", "fake.api+key", "fake-bearer-value"):
+        assert value not in output
+
+
+def test_verify_does_not_run_an_unlogged_step(tmp_path: Path) -> None:
+    repo = _clone_with_origin(tmp_path)
+    bin_dir, make_log = _stub_tools(tmp_path)
+    log_dir = tmp_path / "logs"
+    (log_dir / "typecheck.log").mkdir(parents=True)
+    env = _env(PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}", CLOUD_VERIFY_LOG_DIR=str(log_dir), BASE_REF=None)
+    result = _run(VERIFY, "static", cwd=repo, env=env)
+    assert result.returncode == 1
+    assert "typecheck" not in make_log.read_text(encoding="utf-8")
+
+
 def test_verify_refuses_a_base_ref_that_is_not_a_commit(tmp_path: Path) -> None:
     repo = _clone_with_origin(tmp_path)
     bin_dir, make_log = _stub_tools(tmp_path)

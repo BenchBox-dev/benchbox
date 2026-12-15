@@ -294,6 +294,10 @@ again.
    make cloud-verify LEVEL=tests > /tmp/cloud-verify.log 2>&1
    ```
 
+   Share the summary table and sanitized failure IDs, not entire logs.
+   The verifier filters known secret values and credential patterns before
+   writing each step log. Check excerpts for sensitive data before reporting.
+
    `LEVEL=static` runs the comment policy, duplicate-code delta, and type
    checks. `LEVEL=tests` adds `pr-preflight`, the fast lane, and the
    medium tests selected for the changed paths. Fix every failure, then rerun on
