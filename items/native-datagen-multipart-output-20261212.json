@@ -43,6 +43,15 @@
       "session": "dffc10ebf7f64d98a713cd0bd9ab2b64",
       "source": "Owner selected resume=local on 2026-12-14",
       "text": "Continue local preparation, verification and hosted review. Pause cloud handoff and the TPC-DS study."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4e456652c853d42a4aaa8b1b",
+      "id": 5,
+      "kind": "decision",
+      "recorded_at": "2026-12-15T00:17:55Z",
+      "session": "dffc10ebf7f64d98a713cd0bd9ab2b64",
+      "source": "Owner selection cleanup=yes, publish=push",
+      "text": "Remove only the five clean helper worktrees created for the audit, retaining branches. Push committed fixes directly to the existing #5044 branch for normal CI and hosted review; cloud handoff remains paused."
     }
   ],
   "description": "BenchBox calls benchbox-datagen write_tables without parts, so every table is one file (TPC-H SF10 lineitem 7.7 GB) and the recorded parallel setting is unused. The legacy generators wrote 10 parallel parts. Owner decision 2026-12-12: pass the parallel setting as parts for delimited output.",
@@ -155,6 +164,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "1c1c586133a14b82a832fd2ffb37f439",
+      "session_id": "dffc10ebf7f64d98a713cd0bd9ab2b64"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4e456652c853d42a4aaa8b1b",
+      "at": "2026-12-15T00:17:55Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "267befdb89f547799ea91adc7647bfe9",
       "session_id": "dffc10ebf7f64d98a713cd0bd9ab2b64"
     }
   ]
