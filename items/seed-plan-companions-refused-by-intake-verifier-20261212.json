@@ -5,7 +5,7 @@
     "Rehearsal on the PR head: staged TPC-H DuckDB SF 1 official pair has 44 power entries, 22 keyed to run 2; polars-df SF 0.01 and 0.1 pairs; all pass check_plans. Committed develop TPC-DS, DataFusion, SSB and Trino companions still verify.",
     "Preflight receipt for the exact tree (local or cloud handoff), self-review with no Critical or Required finding open, hosted review approves the head, PR merged. #5031 closed with a pointer to the new PR. PR body states the trust boundary."
   ],
-  "context": "History before 2026-12-15: hosted #5031 at 05a603722e (strike 2 of 3, never armed); 14 unpushed commits to 55fba8fc3b answered six local DO NOT SHIP rounds and grew the diff to 56 files. An independent review found the growth defended against hand-edited files that check_diff already refuses, plus a plan-loss regression and an RF2 cleanup risk in the checkpoint code. Plan reset to the minimal fix. Retained rehearsal inputs: ~/Developer/benchmark_runs/companion-5031-yeywkukm.",
+  "context": "Reset 2026-12-15 to the minimal fix after an independent review. Hosted #5031 at 05a603722e (strike 2 of 3, never armed). Local 14-commit head 55fba8fc3b is source only. Rehearsal inputs: ~/Developer/benchmark_runs/companion-5031-yeywkukm.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
@@ -107,7 +107,7 @@
       "text": "PR #5031 (answer 'close_fresh'): close #5031 with a note and open a fresh minimal PR from develop. Keep the 14 local commits on a local backup branch."
     }
   ],
-  "description": "Seed PR #5027 failed intake on three plans companions: (1) TPC-H DuckDB SF 1 official runs the power stream twice, but the key Q<n>#0:power carries no run, so one entry maps to two executions; (2) and (3) the two polars-df companions record varied fingerprints without bodies. Scope is only what makes a benchmark=tpch dispatch pass intake. Guardrails: fresh branch from origin/develop, never the 14-commit local head (kept on fix/seed-plan-companion-intake and the fix/preserve-5031-* backup as source only). No pre-RF2 checkpoint, interrupt or drain code, SQL-hash receipts, replay labels, companion markers or MCP/CLI changes. Do not touch the timed power path (core/tpch/power_test.py, platforms/base/platform_power.py, core/errors.py). A review finding that needs a hand-edited file is answered with the trust-boundary decision, not code. Stop for the owner if the diff passes 1,500 changed lines or a second DO NOT SHIP names a defect reachable from the CI producer.",
+  "description": "Seed PR #5027 failed intake on three plans companions: TPC-H DuckDB SF 1 official runs the power stream twice but the key Q<n>#0:power carries no run; two polars-df companions record varied fingerprints without bodies. Scope: only what makes a benchmark=tpch dispatch pass intake. Guardrails: fresh branch from origin/develop, never the local 14-commit head. No pre-RF2 checkpoint, interrupt or drain code, SQL-hash receipts, replay labels, companion markers or MCP/CLI changes. Timed power path untouched (core/tpch/power_test.py, platforms/base/platform_power.py, core/errors.py). A finding that needs a hand-edited file gets the trust-boundary decision, not code. Stop for the owner if the diff passes 1,500 changed lines or a second DO NOT SHIP names a defect reachable from the CI producer.",
   "sessions": [
     {
       "actor": "SeedPlanCompanions",
@@ -438,6 +438,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "bcbe8872a5b347b49c7c330b4b0ff5f2",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-15T14:42:52Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "1f5faea77dfe4486b897ad6f7d952741",
       "session_id": "1fe9413577f94f89a488f1453341b3cf"
     }
   ]
