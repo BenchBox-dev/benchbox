@@ -109,8 +109,6 @@ def query_revisions_key(revisions: Mapping[str, str] | None) -> str:
 
 def stored_query_revisions_key(benchmark_id: str | None, metadata: Mapping[str, Any]) -> str:
     normalized = _normalize_benchmark_id(benchmark_id)
-    if normalized == "tpcds_obt":
-        return stored_query_workload_tag(normalized, metadata) or ""
     revisions, _ = _effective_revisions_for(
         normalized,
         metadata.get("query_revisions") if isinstance(metadata, Mapping) else None,
@@ -134,59 +132,11 @@ def query_workload_cohort_tag(benchmark_id: str | None, revisions: Mapping[str, 
 def bundle_query_workload_tag(bundle: Mapping[str, Any]) -> str | None:
     benchmark_id = _benchmark_id_from_bundle(bundle)
     revisions, _ = effective_query_revisions(bundle)
-    tag = query_workload_cohort_tag(benchmark_id, revisions)
-    if benchmark_id != "tpcds_obt":
-        return tag
-    from benchbox.core.results.corpus_rule import (
-        RETAINED_LEGACY_OBT_DIGESTS,
-        RETAINED_OBT_NO_REFERENCE_DIGESTS,
-        obt_archive_digest,
-    )
-
-    digest = obt_archive_digest(bundle)
-    if digest in RETAINED_LEGACY_OBT_DIGESTS or digest in RETAINED_OBT_NO_REFERENCE_DIGESTS:
-        return tag
-    config = bundle.get("config")
-    seed = config.get("seed") if isinstance(config, Mapping) else None
-    identity = _obt_generation_identity(bundle)
-    if identity is None:
-        return tag
-    parts = [tag] if tag else []
-    parts.extend(identity)
-    phases = bundle.get("phases")
-    if isinstance(phases, Mapping):
-        power = phases.get("power_test")
-        if isinstance(power, Mapping) and str(power.get("status")).upper() == "COMPLETED":
-            parts.append(f"seed-{seed}" if seed is not None else "seed-default")
-        second = phases.get("power_test_2")
-        if isinstance(second, Mapping) and str(second.get("status")).upper() == "COMPLETED":
-            parts.append("power_test_2")
-        for name in ("throughput_test", "throughput_test_2"):
-            block = phases.get(name)
-            if isinstance(block, Mapping) and str(block.get("status")).upper() == "COMPLETED":
-                streams = block.get("stream_results")
-                if isinstance(streams, list):
-                    parts.append(f"{name}-{len(streams)}")
-    return "+".join(parts) or None
-
-
-def _obt_generation_identity(bundle: Mapping[str, Any]) -> list[str] | None:
-    validation = bundle.get("validation")
-    checks = validation.get("stream_checks") if isinstance(validation, Mapping) else None
-    references = checks.get("references") if isinstance(checks, Mapping) else None
-    receipt = references[0] if isinstance(references, list) and len(references) == 1 else None
-    benchmark = bundle.get("benchmark")
-    query_generation = receipt.get("query_generation_hash") if isinstance(receipt, Mapping) else None
-    layout = benchmark.get("data_generation_hash") if isinstance(benchmark, Mapping) else None
-    if not (isinstance(query_generation, str) and query_generation and isinstance(layout, str) and layout):
-        return None
-    return [f"qgen-{query_generation[:12]}", f"layout-{layout[:12]}"]
+    return query_workload_cohort_tag(benchmark_id, revisions)
 
 
 def stored_query_workload_tag(benchmark_id: str | None, metadata: Mapping[str, Any]) -> str | None:
     normalized = _normalize_benchmark_id(benchmark_id)
-    if normalized == "tpcds_obt":
-        return metadata.get("obt_workload")
     revisions, _ = _effective_revisions_for(
         normalized,
         metadata.get("query_revisions") if isinstance(metadata, Mapping) else None,

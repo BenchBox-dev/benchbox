@@ -263,6 +263,7 @@ def build_coverage_map() -> list[dict[str, Any]]:
                 "guarded": primary != ORACLE_NONE,
                 "cross_surface_enforced": cross_surface_enforced,
                 "cross_surface_applicable": dual_surface and primary == ORACLE_NONE,
+                "dataframe_unguarded": dual_surface and benchmark_id in _SQL_ONLY_ORACLE_BENCHMARKS,
             }
         )
     return rows

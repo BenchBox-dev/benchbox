@@ -60,7 +60,6 @@ from benchbox.core.results.execution_variant import (
     read_requested_variant,
 )
 from benchbox.core.results.hardware_class import CLASS_MANAGED, classify_hardware
-from benchbox.core.results.query_status import is_scored_query_phase
 from benchbox.core.results.release_history import resolve_benchbox_version
 from benchbox.core.results.resource_settings import resource_settings
 from benchbox.core.results.schema_policy import EXPLORER_INPUT_SCHEMA_POLICY, result_schema_version_value
@@ -1591,13 +1590,9 @@ def _platform_percentile_stats(display_timings: list[QueryDisplayTiming]) -> Per
     )
 
 
-def _query_timings(bundle: BundleDocument, *, phase: str | None = None) -> list[QueryTiming]:
+def _query_timings(bundle: BundleDocument) -> list[QueryTiming]:
     timings: list[QueryTiming] = []
     for q in bundle.queries:
-        if phase and q.test_type != phase:
-            continue
-        if not is_scored_query_phase(q.test_type):
-            continue
         if q.run_type is not None and q.run_type not in _ALLOWED_EXECUTION_RUN_TYPES:
             continue
         duration_ms_raw = q.ms if q.ms is not None else (q.execution_time_ms or 0.0)
@@ -1617,18 +1612,6 @@ def _query_timings(bundle: BundleDocument, *, phase: str | None = None) -> list[
             )
         )
     return timings
-
-
-def _verified_obt_phase(bundle: BundleDocument, data: dict[str, Any]) -> str | None:
-    if bundle.benchmark.id == "tpcds_obt" and not (
-        corpus_rule.retained_legacy_obt(data) or corpus_rule.retained_obt_no_reference(data)
-    ):
-        return corpus_outcome.lane_phase(corpus_rule.LANE_OWN, data)
-    return None
-
-
-def _ranking_timings(bundle: BundleDocument, data: dict[str, Any]) -> list[QueryTiming]:
-    return _query_timings(bundle, phase=_verified_obt_phase(bundle, data))
 
 
 def _query_display_ms(query_timings: list[QueryTiming]) -> tuple[float | None, int]:
@@ -1719,24 +1702,12 @@ def _summary_query_count(bundle: BundleDocument) -> int:
         return 0
 
 
-def _logical_query_count(
-    bundle: BundleDocument, display_timings: list[QueryDisplayTiming], phase: str | None = None
-) -> int:
+def _logical_query_count(bundle: BundleDocument, display_timings: list[QueryDisplayTiming]) -> int:
     dataframe_skip_total = _dataframe_skip_logical_query_count(bundle)
     if dataframe_skip_total is not None:
         return dataframe_skip_total
 
-    maintenance = sum(
-        1
-        for query in bundle.queries
-        if not is_scored_query_phase(query.test_type) and query.run_type in (None, "measurement")
-    )
-    if phase is None:
-        raw_query_count = max(0, _summary_query_count(bundle) - maintenance)
-    else:
-        raw_query_count = sum(
-            1 for query in bundle.queries if query.test_type == phase and query.run_type in (None, "measurement")
-        )
+    raw_query_count = _summary_query_count(bundle)
     observed_query_count = len({timing.query_id for timing in display_timings if timing.query_id})
     if observed_query_count <= 0:
         return raw_query_count
@@ -1759,8 +1730,7 @@ def _bundle_timing_eligibility(
 ) -> TimingEligibility:
     coverage = corpus_score.tpcds_full_spec_timing_coverage(data)
     if coverage is None:
-        phase = _verified_obt_phase(bundle, data)
-        return timing_eligibility(display_timings, _logical_query_count(bundle, display_timings, phase))
+        return timing_eligibility(display_timings, _logical_query_count(bundle, display_timings))
     return timing_eligibility(
         [QueryDisplayTiming(query_id=qid, display_ms=ms, sample_count=count) for qid, ms, count in coverage],
         corpus_score.POWER_QUERY_COUNTS["tpcds"],
@@ -1770,8 +1740,6 @@ def _bundle_timing_eligibility(
 def _dataframe_skip_logical_query_count(bundle: BundleDocument) -> int | None:
     best_total: int | None = None
     for query in bundle.queries:
-        if not is_scored_query_phase(query.test_type):
-            continue
         summary = query.dataframe_skip_summary
         if not isinstance(summary, dict):
             continue
@@ -1912,7 +1880,7 @@ class BundleTransformer:
         query_count = _summary_query_count(bundle)
         failed_query_count = bundle_failed_query_count(bundle_data)
 
-        timings = _ranking_timings(bundle, bundle_data)
+        timings = _query_timings(bundle)
         display_timings = _build_display_timings(timings)
         timing_contract = _bundle_timing_eligibility(bundle_data, bundle, display_timings)
         normalized_cost = _normalized_cost(bundle)
@@ -2084,7 +2052,7 @@ class BundleTransformer:
         has_tuning = _has_requested_tuning(bundle) or bundle_path.with_name(f"{stem}.tuning.json").exists()
         override = _override_display(bundle_path)
 
-        timings = _ranking_timings(bundle, bundle_data)
+        timings = _query_timings(bundle)
         display_timings = _build_display_timings(timings)
         query_count = _summary_query_count(bundle)
         timing_contract = _bundle_timing_eligibility(bundle_data, bundle, display_timings)

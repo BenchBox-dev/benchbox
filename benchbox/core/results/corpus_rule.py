@@ -1476,8 +1476,6 @@ def _measured_iterations(data: Mapping[str, Any]) -> frozenset[int]:
     for query in queries:
         if not isinstance(query, Mapping) or (query.get("run_type") or "measurement") != "measurement":
             continue
-        if not _QUERY_STATUS.is_scored_query_phase(query.get("test_type")):
-            continue
         iteration = query.get("iter", query.get("iteration", 1))
         duration = query.get("ms", query.get("execution_time_ms"))
         status = query.get("status")
@@ -1651,7 +1649,8 @@ def facts_from_result(
         ),
         row_counts_checked=row_counts_checked(data),
         public_validation_refused=status == "no_reference"
-        and row_count_reference_exists(benchmark_id, benchmark.get("scale_factor")),
+        and row_count_reference_exists(benchmark_id, benchmark.get("scale_factor"))
+        and not retained_obt_no_reference(data),
         measured_iterations=len(_measured_iterations(data)) or None,
         tpcdi_problems=tpcdi_evidence_problems(data) if normalize_benchmark_id(benchmark_id) == "tpcdi" else None,
         median_of_runs=median_run_count(data),

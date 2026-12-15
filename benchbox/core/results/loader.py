@@ -229,9 +229,6 @@ def _execution_receipt(
         if normalize_validation_status(status) == "passed" and (facts.validation_failed or facts.tpcdi_problems):
             status = "NOT_VALIDATED"
     if data.get("benchmark", {}).get("id") == "tpcds_obt":
-        from benchbox.core.results.comparison_modes import _bundle_obt_workload
-
-        metadata = {**(metadata or {}), "obt_workload": _bundle_obt_workload(data)}
         run = data.get("run", {})
         if "iterations" in run:
             metadata = {**(metadata or {}), "requested_iterations": run["iterations"]}

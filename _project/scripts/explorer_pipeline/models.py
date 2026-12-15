@@ -940,7 +940,6 @@ class BundlePhaseBlock(_BundleBlock):
 class BundleQueryRow(_BundleBlock):
     query_id: str = ""
     run_type: str | None = None
-    test_type: str | None = None
     status: str = "pass"
     ms: Any = None
     execution_time_ms: Any = None

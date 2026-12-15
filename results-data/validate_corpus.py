@@ -262,8 +262,6 @@ def _usable_queries_by_stream(payload: dict) -> dict[int, set[str]] | None:
     observed: dict[int, set[str]] = {}
     for row in rows if isinstance(rows, list) else []:
         data = _mapping(row)
-        if not CORPUS_RULE._QUERY_STATUS.is_scored_query_phase(data.get("test_type")):
-            continue
         status = data.get("status")
         if not isinstance(status, str) or status.upper() not in THROUGHPUT_USABLE_STATUSES:
             continue
@@ -421,8 +419,6 @@ def _query_timings(payload: dict) -> list[tuple[str, float, bool, str | None]]:
     timings = []
     for row in rows if isinstance(rows, list) else []:
         data = _mapping(row)
-        if not CORPUS_RULE._QUERY_STATUS.is_scored_query_phase(data.get("test_type")):
-            continue
         run_type = data.get("run_type")
         run_type = None if run_type is None else str(run_type)
         if run_type is not None and run_type not in EXECUTION_RUN_TYPES:
@@ -471,12 +467,8 @@ def _summary_query_total(payload: dict) -> int:
 
 def _logical_query_count(payload: dict, display: list[tuple[str, float | None, int]]) -> int:
     best = None
-    maintenance = 0
     rows = payload.get("queries")
     for row in rows if isinstance(rows, list) else []:
-        if not CORPUS_RULE._QUERY_STATUS.is_scored_query_phase(_mapping(row).get("test_type")):
-            maintenance += row.get("run_type") in (None, "measurement")
-            continue
         skip = _mapping(_mapping(row).get("dataframe_skip_summary"))
         executed = _int_or_none(skip.get("executed_total"))
         skipped = _int_or_none(skip.get("skipped_total"))
@@ -487,7 +479,7 @@ def _logical_query_count(payload: dict, display: list[tuple[str, float | None, i
             best = total
     if best is not None:
         return best
-    raw = max(0, _summary_query_total(payload) - maintenance)
+    raw = _summary_query_total(payload)
     observed = len({query_id for query_id, _, _ in display if query_id})
     if observed <= 0:
         return raw
@@ -675,21 +667,13 @@ def lane_reasons(payload: dict, bundle: pathlib.Path | None = None) -> dict[str,
 def bundle_lanes(payload: dict, bundle: pathlib.Path | None = None) -> tuple[str, ...]:
     if bundle is not None and sidecar_known_defects(bundle):
         return ()
-    if _eligibility_reason(payload, bundle, ranking=True) is not None:
+    if admission_reason(payload, bundle) is not None:
         return ()
     return tuple(lane for lane, reason in lane_reasons(payload, bundle).items() if reason is None)
 
 
 def admission_reason(payload: dict, bundle: pathlib.Path | None = None) -> str | None:
-    return _eligibility_reason(payload, bundle, ranking=False)
-
-
-def _eligibility_reason(payload: dict, bundle: pathlib.Path | None, *, ranking: bool) -> str | None:
-    if CORPUS_RULE.facts_from_result(payload).public_validation_refused and not (
-        ranking and CORPUS_RULE.retained_obt_no_reference(payload)
-    ):
-        return "validation_not_clean"
-    if _load_bundle_validation().obt_eligibility_errors(payload, allow_retained=ranking):
+    if CORPUS_RULE.facts_from_result(payload).public_validation_refused:
         return "validation_not_clean"
     if failed_query_count(payload):
         return "failed_queries"
@@ -724,7 +708,7 @@ def _eligibility_reason(payload: dict, bundle: pathlib.Path | None, *, ranking: 
 def exclusion_reason(payload: dict, bundle: pathlib.Path | None = None) -> str | None:
     if bundle is not None and sidecar_known_defects(bundle):
         return KNOWN_DEFECTIVE_DATA
-    reason = _eligibility_reason(payload, bundle, ranking=True)
+    reason = admission_reason(payload, bundle)
     outcome = rule_outcome(payload, bundle)
     if not outcome.lanes and (reason is None or reason == outcome.held_reason):
         metric_reason = _primary_metric_reason(payload, _display_timings(payload))
@@ -758,16 +742,7 @@ def _cohort_key(payload: dict) -> CohortKey:
             scale_factor = str(float(scale_factor))
     except Exception as exc:
         raise CorpusReadError(f"ERROR missing cohort fields: {exc}") from exc
-    return (benchmark_id, f"{scale_factor}{_obt_draw_suffix(payload)}{cohort_phase_suffix(payload)}")
-
-
-def _obt_draw_suffix(payload: dict) -> str:
-    if CORPUS_RULE.normalize_benchmark_id(_mapping(payload.get("benchmark")).get("id")) != "tpcds_obt":
-        return ""
-    from benchbox.core.results.query_workload_policy import bundle_query_workload_tag
-
-    tag = bundle_query_workload_tag(payload)
-    return f"#{tag}" if tag else ""
+    return (benchmark_id, f"{scale_factor}{cohort_phase_suffix(payload)}")
 
 
 _VARIANT_PLATFORM_SUFFIX_RE = re.compile(r"[-_]trust[-_](?:ci|community|local|unknown)", re.IGNORECASE)
@@ -852,33 +827,16 @@ def _declares_execution_class(payload: dict, bundle: pathlib.Path) -> bool:
     return isinstance(sidecar, dict) and "execution_class" in sidecar
 
 
-def _own_cohort_key(payload: dict) -> CohortKey:
-    benchmark_id, scale = _cohort_key(payload)
-    if CORPUS_RULE.normalize_benchmark_id(benchmark_id) != "tpcds_obt" or (
-        CORPUS_RULE.retained_legacy_obt(payload) or CORPUS_RULE.retained_obt_no_reference(payload)
-    ):
-        return benchmark_id, scale
-    ran = CORPUS_RULE.phases_ran(payload) or frozenset()
-    if CORPUS_RULE.PHASE_THROUGHPUT not in ran or CORPUS_RULE.PHASE_POWER in ran:
-        return benchmark_id, scale.split("#", 1)[0] + _obt_draw_suffix(payload)
-    streams = _stream_count(payload)
-    return (
-        benchmark_id,
-        f"{scale.split('#', 1)[0]}{_obt_draw_suffix(payload)}#{THROUGHPUT_PHASE}"
-        + ("" if streams is None else f"#{streams}streams"),
-    )
-
-
 def lane_cohort_key(payload: dict, lane: str) -> CohortKey:
     benchmark_id, scale = _cohort_key(payload)
-    scale = scale.split("#", 1)[0] + _obt_draw_suffix(payload)
+    scale = scale.split("#", 1)[0]
     if lane == CORPUS_RULE.LANE_COMBINED:
         return (benchmark_id, f"{scale}#{COMBINED_PHASE}")
     if lane == CORPUS_RULE.LANE_THROUGHPUT:
         streams = _stream_count(payload)
         return (benchmark_id, f"{scale}#{THROUGHPUT_PHASE}" + ("" if streams is None else f"#{streams}streams"))
     if lane == CORPUS_RULE.LANE_OWN:
-        return _own_cohort_key(payload)
+        return _cohort_key(payload)
     return (benchmark_id, scale)
 
 

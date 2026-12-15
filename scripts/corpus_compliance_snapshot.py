@@ -23,11 +23,7 @@ CHECKOUT_ROOT = Path(__file__).resolve().parents[1]
 if str(CHECKOUT_ROOT) not in sys.path:
     sys.path.insert(0, str(CHECKOUT_ROOT))
 
-from _project.scripts.explorer_pipeline import (
-    corpus_outcome,
-    pipeline as explorer_pipeline,
-    transformer as explorer_transformer,
-)
+from _project.scripts.explorer_pipeline import pipeline as explorer_pipeline, transformer as explorer_transformer
 from _project.scripts.explorer_pipeline.medians import build_identity_medians
 from _project.scripts.explorer_pipeline.models import (
     ManifestEntry,
@@ -302,11 +298,11 @@ def _compute(bundles_dir: Path) -> tuple[Snapshot, IdentityMedians]:
 
     outcomes = {
         item.name: corpus_rule.derive_outcome(
-            corpus_outcome.eligibility_facts(
+            corpus_rule.facts_from_result(
                 item.data,
-                item.path,
+                known_defects=corpus_rule.sidecar_known_defects(item.path),
                 validation_status=item.entry.validation_status,
-                failed_query_count=item.entry.failed_query_count,
+                failed_queries=item.entry.failed_query_count,
             )
         )
         for item in loaded

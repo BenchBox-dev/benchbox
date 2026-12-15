@@ -7,7 +7,6 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-import os
 import re
 import sqlite3
 from collections.abc import Iterator, Mapping
@@ -34,7 +33,6 @@ from benchbox.core.results.models import BenchmarkResults
 from benchbox.core.results.platform_options import sanitize_platform_options
 from benchbox.core.results.power_stream_policy import power_sequence, results_power_sequence
 from benchbox.core.results.query_workload_policy import (
-    bundle_query_workload_tag,
     effective_results_query_revisions,
     stored_query_revisions_key,
     stored_query_workload_tag,
@@ -55,7 +53,7 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_DB_PATH = Path.home() / ".benchbox" / "results.db"
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 4
 _RANKING_METRIC_CONFIG = {
     "geometric_mean": ("geometric_mean_ms", "ASC"),
     "power_at_size": ("power_at_size", "DESC"),
@@ -160,8 +158,6 @@ class StoredQuery:
     rows_returned: int | None
     cost: float | None
     iteration: int | None
-    phase: str | None = None
-    run_number: int | None = None
 
     @classmethod
     def from_row(cls, row: sqlite3.Row) -> StoredQuery:
@@ -176,8 +172,6 @@ class StoredQuery:
             rows_returned=row["rows_returned"],
             cost=row["cost"],
             iteration=row["iteration"],
-            phase=row["phase"],
-            run_number=row["run_number"],
         )
 
 
@@ -255,121 +249,6 @@ def _workload_metadata(result: Any) -> dict[str, Any]:
     return {"query_revisions": effective_revisions} if effective_revisions else {}
 
 
-def _stored_scores(payload: Mapping[str, Any]) -> tuple[float | None, float | None, float | None]:
-    return (
-        corpus_score.power_at_size(payload),
-        corpus_score.throughput_at_size(payload),
-        corpus_score.combined_score(payload),
-    )
-
-
-def _ranking_lanes(
-    outcome: corpus_rule.Outcome, metric: str, benchmark_id: str, metadata: Mapping[str, Any]
-) -> tuple[str, ...]:
-    workload_tag = stored_query_workload_tag(benchmark_id, metadata)
-    if benchmark_id == "tpcds_obt" and workload_tag is None:
-        return ()
-    lanes = outcome.lanes or ("timings_only",)
-    if metric == "power_at_size" and corpus_rule.LANE_POWER_ONLY in lanes:
-        lanes = (corpus_rule.LANE_POWER_ONLY,)
-    elif metric == "throughput_at_size" and corpus_rule.LANE_THROUGHPUT in lanes:
-        lanes = (corpus_rule.LANE_THROUGHPUT,)
-    return tuple(f"{lane}/{workload_tag}" for lane in lanes) if workload_tag else lanes
-
-
-def _import_source_key(path: Path) -> str:
-    return hashlib.sha256(os.path.abspath(path).encode()).hexdigest()
-
-
-def _obt_geomean_ms(payload: Mapping[str, Any]) -> float:
-    from statistics import geometric_mean, median
-
-    measured: dict[str, list[float]] = {}
-    phase = "power" if corpus_rule.PHASE_POWER in (corpus_rule.phases_ran(payload) or ()) else "throughput"
-    for row in payload["queries"]:
-        if row.get("run_type") == "measurement" and row["test_type"] == phase:
-            measured.setdefault(row["id"], []).append(float(row["ms"]))
-    return geometric_mean(median(times) for times in measured.values())
-
-
-def _obt_query_rows(result_id: int, payload: Mapping[str, Any]) -> Iterator[tuple[Any, ...]]:
-    for order, row in enumerate(payload.get("queries", []), 1):
-        if isinstance(row, Mapping) and row.get("run_type") == "measurement" and row.get("ms") is not None:
-            yield (
-                result_id,
-                row.get("id"),
-                row.get("stream", row.get("stream_id", 0)),
-                order,
-                row["ms"],
-                row.get("status", "FAILED"),
-                row.get("rows"),
-                row.get("iter", row.get("iteration", 1)),
-                row.get("test_type") or "power",
-                row.get("run", 1),
-            )
-
-
-def _store_obt_queries(cursor: sqlite3.Cursor, result_id: int, payload: Mapping[str, Any]) -> None:
-    cursor.execute("SAVEPOINT obt_queries")
-    try:
-        cursor.executemany(
-            "INSERT INTO queries (result_id, query_id, stream_id, execution_order, execution_time_ms, "
-            "status, rows_returned, iteration, phase, run_number) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            _obt_query_rows(result_id, payload),
-        )
-    except (sqlite3.Error, TypeError, ValueError):
-        cursor.execute("ROLLBACK TO obt_queries")
-    cursor.execute("RELEASE obt_queries")
-
-
-def _storage_evidence(
-    result: BenchmarkResults, facts: corpus_rule.Facts, payload: Mapping[str, Any]
-) -> tuple[str, str | None, float | None]:
-    reported = result.geometric_mean_execution_time
-    geomean = reported * 1000 if reported is not None else None
-    if result.benchmark_id != "tpcds_obt":
-        return facts_to_json(facts), None, geomean
-    from benchbox.validation.bundle import obt_eligibility_errors
-
-    benchmark = payload.get("benchmark", {})
-    if (
-        facts.benchmark != "tpcds_obt"
-        or benchmark.get("id") != "tpcds_obt"
-        or benchmark.get("scale_factor") != result.scale_factor
-        or payload.get("run", {}).get("id") != result.execution_id
-        or obt_eligibility_errors(payload, allow_retained=True)
-    ):
-        return facts_to_json(replace(facts, validation_failed=True)), None, None
-    workload = bundle_query_workload_tag(payload) or ""
-    return facts_to_json(facts), workload, _obt_geomean_ms(payload) if workload else geomean
-
-
-def _refresh_obt_result(
-    existing: sqlite3.Row, result: BenchmarkResults, metadata: dict[str, Any], facts_text: str
-) -> bool:
-    if (
-        existing["benchmark"] != result.benchmark_name
-        or existing["scale_factor"] != result.scale_factor
-        or existing["platform"] != result.platform
-    ):
-        return False
-    facts = facts_from_json(existing["facts_json"])
-    if facts is not None and facts.benchmark != "tpcds_obt":
-        return False
-    previous = json.loads(existing["metadata_json"] or "{}")
-    source = previous.get("obt_import_source")
-    if not source:
-        if "obt_bundle_sha256" in previous:
-            return True
-        digest = metadata["obt_bundle_sha256"]
-        return (
-            digest in corpus_rule.RETAINED_LEGACY_OBT_DIGESTS or digest in corpus_rule.RETAINED_OBT_NO_REFERENCE_DIGESTS
-        )
-    if source != metadata["obt_import_source"]:
-        return False
-    return previous.get("obt_bundle_sha256") != metadata["obt_bundle_sha256"] or existing["facts_json"] != facts_text
-
-
 class ResultDatabase:
     def __init__(self, db_path: Path | str | None = None):
         self.db_path = Path(db_path) if db_path else DEFAULT_DB_PATH
@@ -412,15 +291,6 @@ class ResultDatabase:
                         self._migrate_to_v3(cursor)
                     if current_version < 4:
                         self._migrate_to_v4(cursor)
-                    if current_version < 5:
-                        columns = {column["name"] for column in cursor.execute("PRAGMA table_info(queries)")}
-                        if "phase" not in columns:
-                            cursor.execute("ALTER TABLE queries ADD COLUMN phase TEXT")
-                        if "run_number" not in columns:
-                            cursor.execute("ALTER TABLE queries ADD COLUMN run_number INTEGER")
-                cursor.execute(
-                    "CREATE INDEX IF NOT EXISTS results_obt_source ON results(json_extract(metadata_json, '$.obt_import_source'))"
-                )
                 cursor.execute("DELETE FROM schema_version")
                 cursor.execute(
                     "INSERT INTO schema_version (version) VALUES (?)",
@@ -471,8 +341,6 @@ class ResultDatabase:
                 rows_returned INTEGER,
                 cost REAL,
                 iteration INTEGER,
-                phase TEXT,
-                run_number INTEGER,
                 FOREIGN KEY (result_id) REFERENCES results(id) ON DELETE CASCADE
             )
         """
@@ -536,8 +404,24 @@ class ResultDatabase:
         config_str = json.dumps(config_data, sort_keys=True)
         return hashlib.sha256(config_str.encode()).hexdigest()[:16]
 
-    @staticmethod
-    def _storage_metadata(result: BenchmarkResults, payload: Mapping[str, Any]) -> dict[str, Any]:
+    def store_result(
+        self, result: BenchmarkResults, facts: corpus_rule.Facts | None = None, *, data: Mapping[str, Any] | None = None
+    ) -> int:
+        config_hash = self._compute_config_hash(result)
+        payload = data if data is not None else build_result_payload(result)
+        scores = (
+            corpus_score.power_at_size(payload),
+            corpus_score.throughput_at_size(payload),
+            corpus_score.combined_score(payload),
+        )
+
+        platform_version = None
+        if result.platform_info:
+            platform_version = result.platform_info.get("platform_version")
+
+        total_cost = published_total_cost(result.cost_summary)
+        persist_per_query_costs = cost_status_of(result.cost_summary) not in {"unavailable", "not_comparable_gateway"}
+
         metadata: dict[str, Any] = {
             "system_profile": result.system_profile,
             "platform_info": sanitize_platform_options(result.platform_info or {}),
@@ -573,75 +457,26 @@ class ResultDatabase:
                 raw_metadata=getattr(result, "platform_raw_metadata", None),
             )
 
-        if result.benchmark_id == "tpcds_obt":
-            metadata["obt_bundle_sha256"] = corpus_rule.obt_archive_digest(payload)
-        return metadata
-
-    def store_result(
-        self, result: BenchmarkResults, facts: corpus_rule.Facts | None = None, *, data: Mapping[str, Any] | None = None
-    ) -> int:
-        payload = data if data is not None else build_result_payload(result)
-        return self._write_result(result, facts, payload)
-
-    def _prepare_result_import(
-        self,
-        conn: sqlite3.Connection,
-        result: BenchmarkResults,
-        metadata: dict[str, Any],
-        facts_text: str,
-        import_path: Path | None,
-        existing_only: bool,
-    ) -> tuple[bool, sqlite3.Row | None]:
-        if import_path is not None:
-            source = _import_source_key(import_path)
-            replacement = result if result.benchmark_id == "tpcds_obt" else None
-            self._withdraw_obt_source(conn, source, replacement)
-            if replacement is not None:
-                metadata["obt_import_source"] = source
-        existing = conn.execute("SELECT * FROM results WHERE execution_id = ?", (result.execution_id,)).fetchone()
-        if existing is None:
-            return not existing_only, None
-        if import_path is None or result.benchmark_id != "tpcds_obt":
-            conn.commit()
-            raise ValueError(f"Result with execution_id '{result.execution_id}' already exists")
-        return _refresh_obt_result(existing, result, metadata, facts_text), existing
-
-    def _write_result(
-        self,
-        result: BenchmarkResults,
-        facts: corpus_rule.Facts | None,
-        payload: Mapping[str, Any],
-        *,
-        import_path: Path | None = None,
-        existing_only: bool = False,
-    ) -> int:
-        if facts is not None and not facts_describe_result(facts, result):
-            raise ValueError(
-                f"Facts for execution_id '{result.execution_id}' describe a different benchmark or scale factor"
-            )
-        config_hash = self._compute_config_hash(result)
-        scores = _stored_scores(payload)
-        platform_version = result.platform_info.get("platform_version") if result.platform_info else None
-        total_cost = published_total_cost(result.cost_summary)
-        metadata = self._storage_metadata(result, payload)
-        facts_text, workload, geometric_mean_ms = _storage_evidence(
-            result, facts if facts is not None else facts_for_result(result), payload
-        )
-        status = result.validation_status.upper()
-        if workload is not None:
-            metadata["obt_workload"] = workload
-        elif result.benchmark_id == "tpcds_obt":
-            status = "FAILED"
-            scores = (None, None, None)
         with self._connection() as conn:
             cursor = conn.cursor()
-            cursor.execute("BEGIN IMMEDIATE")
-            write, existing = self._prepare_result_import(
-                conn, result, metadata, facts_text, import_path, existing_only
+
+            cursor.execute(
+                "SELECT id FROM results WHERE execution_id = ?",
+                (result.execution_id,),
             )
-            if not write:
-                conn.commit()
-                return 0
+            if cursor.fetchone():
+                raise ValueError(f"Result with execution_id '{result.execution_id}' already exists")
+
+            geometric_mean_ms = None
+            if result.geometric_mean_execution_time is not None:
+                geometric_mean_ms = result.geometric_mean_execution_time * 1000.0
+
+            if facts is not None and not facts_describe_result(facts, result):
+                raise ValueError(
+                    f"Facts for execution_id '{result.execution_id}' describe a different benchmark or scale factor"
+                )
+            facts_text = facts_to_json(facts if facts is not None else facts_for_result(result))
+
             cursor.execute(
                 """
                 INSERT INTO results (
@@ -651,15 +486,6 @@ class ResultDatabase:
                     qph_at_size, total_cost, validation_status, config_hash,
                     facts_json, metadata_json
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(execution_id) DO UPDATE SET
-                    platform_version = excluded.platform_version, timestamp = excluded.timestamp,
-                    duration_seconds = excluded.duration_seconds, total_queries = excluded.total_queries,
-                    successful_queries = excluded.successful_queries, failed_queries = excluded.failed_queries,
-                    geometric_mean_ms = excluded.geometric_mean_ms, power_at_size = excluded.power_at_size,
-                    throughput_at_size = excluded.throughput_at_size, qph_at_size = excluded.qph_at_size,
-                    total_cost = excluded.total_cost, validation_status = excluded.validation_status,
-                    config_hash = excluded.config_hash, facts_json = excluded.facts_json,
-                    metadata_json = excluded.metadata_json
             """,
                 (
                     result.execution_id,
@@ -675,19 +501,35 @@ class ResultDatabase:
                     geometric_mean_ms,
                     *scores,
                     total_cost,
-                    status,
+                    result.validation_status.upper(),
                     config_hash,
                     facts_text,
                     json.dumps(metadata),
                 ),
             )
-            result_id = existing["id"] if existing is not None else cursor.lastrowid or 0
-            if existing is not None:
-                cursor.execute("DELETE FROM queries WHERE result_id = ?", (result_id,))
-            if result.benchmark_id == "tpcds_obt":
-                _store_obt_queries(cursor, result_id, payload)
-            else:
-                self._store_power_queries(cursor, result_id, result)
+            result_id = cursor.lastrowid or 0
+
+            if result.execution_phases and result.execution_phases.power_test:
+                for execution in result.execution_phases.power_test.query_executions:
+                    cursor.execute(
+                        """
+                        INSERT INTO queries (
+                            result_id, query_id, stream_id, execution_order,
+                            execution_time_ms, status, rows_returned, cost, iteration
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                        (
+                            result_id,
+                            execution.query_id,
+                            execution.stream_id,
+                            execution.execution_order,
+                            execution.execution_time_ms,
+                            execution.status,
+                            execution.rows_returned,
+                            execution.cost if persist_per_query_costs else None,
+                            execution.iteration,
+                        ),
+                    )
 
             cursor.execute(
                 """
@@ -708,30 +550,6 @@ class ResultDatabase:
             conn.commit()
             logger.info(f"Stored result {result.execution_id} for {result.platform}/{result.benchmark_name}")
             return result_id
-
-    @staticmethod
-    def _store_power_queries(cursor: sqlite3.Cursor, result_id: int, result: BenchmarkResults) -> None:
-        if not result.execution_phases or not result.execution_phases.power_test:
-            return
-        persist_costs = cost_status_of(result.cost_summary) not in {"unavailable", "not_comparable_gateway"}
-        cursor.executemany(
-            "INSERT INTO queries (result_id, query_id, stream_id, execution_order, execution_time_ms, "
-            "status, rows_returned, cost, iteration) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                (
-                    result_id,
-                    execution.query_id,
-                    execution.stream_id,
-                    execution.execution_order,
-                    execution.execution_time_ms,
-                    execution.status,
-                    execution.rows_returned,
-                    execution.cost if persist_costs else None,
-                    execution.iteration,
-                )
-                for execution in result.execution_phases.power_test.query_executions
-            ),
-        )
 
     def get_result(self, execution_id: str) -> StoredResult | None:
         with self._connection() as conn:
@@ -927,7 +745,6 @@ class ResultDatabase:
         with self._connection() as conn:
             cursor = conn.cursor()
 
-            cursor.execute("BEGIN")
             metric_col, order = _RANKING_METRIC_CONFIG.get(config.metric, _RANKING_METRIC_CONFIG["geometric_mean"])
 
             validation_filter = ""
@@ -952,7 +769,14 @@ class ResultDatabase:
                 variant = _stored_variant(row["platform"], metadata)
                 variant_id = json.dumps([row["platform"], *variant.comparison_key()])
                 version = metadata.get("comparison_version", row["platform_version"])
-                lanes = _ranking_lanes(outcome, config.metric, _stored_benchmark(benchmark, facts), metadata)
+                lanes = outcome.lanes or ("timings_only",)
+                if config.metric == "power_at_size" and corpus_rule.LANE_POWER_ONLY in lanes:
+                    lanes = (corpus_rule.LANE_POWER_ONLY,)
+                elif config.metric == "throughput_at_size" and corpus_rule.LANE_THROUGHPUT in lanes:
+                    lanes = (corpus_rule.LANE_THROUGHPUT,)
+                workload_tag = stored_query_workload_tag(benchmark, metadata)
+                if workload_tag:
+                    lanes = tuple(f"{lane}/{workload_tag}" for lane in lanes)
                 groups.extend((row["id"], lane, variant_id, version) for lane in lanes)
             conn.executemany("INSERT INTO ranking_groups VALUES (?, ?, ?, ?)", groups)
             admitted = [group[0] for group in groups]
@@ -1139,27 +963,24 @@ class ResultDatabase:
             """,
                 (platform, benchmark, scale_factor),
             )
-            parsed = []
-            for row in cursor:
-                canonical = _stored_benchmark(benchmark, facts_from_json(row["facts_json"]))
-                metadata = json.loads(row["metadata_json"] or "{}")
-                if is_tpcdi_id(canonical) or (canonical == "tpcds_obt" and "obt_workload" not in metadata):
-                    continue
-                revision = stored_query_revisions_key(canonical, metadata)
-                parsed.append((row["timestamp"], row["geometric_mean_ms"], metadata, revision))
+            parsed = [
+                (row["timestamp"], row["geometric_mean_ms"], json.loads(row["metadata_json"] or "{}"))
+                for row in cursor.fetchall()
+                if not is_tpcdi_id(_stored_benchmark(benchmark, facts_from_json(row["facts_json"])))
+            ]
         newest_mode = stored_fetch_mode(parsed[0][2]) if parsed else None
         if newest_mode == MIXED_FETCH_MODE:
             return []
         newest_method = stored_timing_method(parsed[0][2]) if parsed else None
         newest_sequence = power_sequence(parsed[0][2].get("power_sequence")) if parsed else None
-        newest_revisions = parsed[0][3] if parsed else None
+        newest_revisions = stored_query_revisions_key(benchmark, parsed[0][2]) if parsed else None
         return [
             (timestamp, value, _stored_variant(platform, metadata))
-            for timestamp, value, metadata, revision in parsed
+            for timestamp, value, metadata in parsed
             if stored_fetch_mode(metadata) == newest_mode
             and stored_timing_method(metadata) == newest_method
             and power_sequence(metadata.get("power_sequence")) == newest_sequence
-            and revision == newest_revisions
+            and stored_query_revisions_key(benchmark, metadata) == newest_revisions
         ]
 
     def _distinct_variants(self, platform: str, benchmark: str, scale_factor: float) -> list[ExecutionVariant]:
@@ -1315,17 +1136,19 @@ class ResultDatabase:
             )
             return False
         payload = data if data is not None else build_result_payload(result)
-        scores = _stored_scores(payload)
+        scores = (
+            corpus_score.power_at_size(payload),
+            corpus_score.throughput_at_size(payload),
+            corpus_score.combined_score(payload),
+        )
         version = comparison_identity(payload, "").comparison_version.version
         facts_text = facts_to_json(facts)
         with self._connection() as conn:
             cursor = conn.execute(
-                "UPDATE results SET facts_json = ?, power_at_size = ?, throughput_at_size = ?, qph_at_size = ?, "
+                "UPDATE results SET facts_json = ?, power_at_size = ?, "
+                "throughput_at_size = ?, qph_at_size = ?, "
                 "metadata_json = json_set(COALESCE(metadata_json, '{}'), '$.comparison_version', ?) "
                 "WHERE execution_id = ? AND benchmark = ? AND ABS(scale_factor - ?) < 1e-9 "
-                "AND COALESCE(json_extract(facts_json, '$.benchmark'), benchmark) <> 'tpcds_obt' "
-                "AND json_type(metadata_json, '$.obt_bundle_sha256') IS NULL "
-                "AND json_type(metadata_json, '$.obt_import_source') IS NULL "
                 "AND (facts_json IS NOT ? OR power_at_size IS NOT ? OR throughput_at_size IS NOT ? "
                 "OR qph_at_size IS NOT ? OR json_extract(metadata_json, '$.comparison_version') IS NOT ?)",
                 (
@@ -1357,38 +1180,13 @@ class ResultDatabase:
             if outcome_from_stored_facts(row["facts_json"]).class_name == corpus_rule.CLASS_UNDETERMINED
         )
 
-    @staticmethod
-    def _withdraw_obt_source(
-        conn: sqlite3.Connection, source: str, replacement: BenchmarkResults | None = None
-    ) -> None:
-        identity = (
-            (replacement.execution_id, replacement.benchmark_name, replacement.scale_factor, replacement.platform)
-            if replacement
-            else (None,) * 4
-        )
-        cursor = conn.execute(
-            "UPDATE results SET validation_status = 'FAILED', geometric_mean_ms = NULL, power_at_size = NULL, "
-            "throughput_at_size = NULL, qph_at_size = NULL, "
-            "facts_json = json_set(facts_json, '$.validation_failed', json('true')), "
-            "metadata_json = json_remove(metadata_json, '$.obt_workload', '$.obt_bundle_sha256') "
-            "WHERE json_extract(metadata_json, '$.obt_import_source') = ? "
-            "AND (execution_id, benchmark, scale_factor, platform) IS NOT (?, ?, ?, ?) RETURNING id",
-            (source, *identity),
-        )
-        conn.executemany("DELETE FROM queries WHERE result_id = ?", cursor.fetchall())
-
-    def _withdraw_invalid_import(self, path: Path) -> None:
-        with self._connection() as conn:
-            self._withdraw_obt_source(conn, _import_source_key(path))
-            conn.commit()
-
     def import_results_from_directory(
         self,
         directory: Path,
         pattern: str = "**/*.json",
         include_unofficial: bool = False,
     ) -> tuple[int, int, int]:
-        from benchbox.core.results.loader import ResultLoadError, load_result_file
+        from benchbox.core.results.loader import load_result_file
 
         imported = 0
         skipped = 0
@@ -1397,31 +1195,16 @@ class ResultDatabase:
         for file_path in directory.glob(pattern):
             try:
                 result, data = load_result_file(file_path)
-            except (ResultLoadError, ValueError, OSError, AttributeError, TypeError) as exc:
-                self._withdraw_invalid_import(file_path)
-                logger.warning("Failed to load %s: %s", file_path, exc)
-                skipped += 1
-                continue
-            try:
                 facts = corpus_rule.facts_from_result(data, known_defects=corpus_rule.sidecar_known_defects(file_path))
                 outcome = corpus_rule.derive_outcome(facts)
-                no_timing = outcome.held_reason == corpus_rule.HELD_NO_TIMED_PHASE
-                unofficial = not include_unofficial and outcome.maintainer_admission and not outcome.public_admission
-                if no_timing or unofficial:
-                    if result.benchmark_id == "tpcds_obt":
-                        self._write_result(result, facts, data, import_path=file_path, existing_only=True)
-                    else:
-                        self._withdraw_invalid_import(file_path)
-                if no_timing:
+                if outcome.held_reason == corpus_rule.HELD_NO_TIMED_PHASE:
                     logger.warning("Skipped %s: no timed phase ran, so it is not a result", file_path.name)
                     skipped += 1
                     continue
-                if unofficial:
+                if not include_unofficial and outcome.maintainer_admission and not outcome.public_admission:
                     excluded += 1
                     continue
-                if not self._write_result(result, facts, data, import_path=file_path):
-                    skipped += 1
-                    continue
+                self.store_result(result, facts, data=data)
                 imported += 1
             except ValueError as e:
                 if "already exists" in str(e):

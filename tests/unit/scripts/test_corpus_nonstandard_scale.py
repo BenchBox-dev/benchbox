@@ -53,12 +53,9 @@ def _off_list_scale(benchmark_id: str) -> float:
 
 
 def _timed_queries(benchmark: str) -> list[dict]:
-    from benchbox.validation.bundle import _TPCDS_OBT_STATEMENT_IDS, CANONICAL_LOGICAL_QUERY_IDS
+    from benchbox.validation.bundle import CANONICAL_LOGICAL_QUERY_IDS
 
-    if benchmark == "tpcds_obt":
-        canonical = sorted(_TPCDS_OBT_STATEMENT_IDS)
-    else:
-        canonical = sorted(CANONICAL_LOGICAL_QUERY_IDS.get(benchmark, frozenset({"Q1", "Q2"})))
+    canonical = sorted(CANONICAL_LOGICAL_QUERY_IDS.get(benchmark, frozenset({"Q1", "Q2"})))
     return [
         {"id": query_id, "ms": 10.0 + index, "iter": 1, "run_type": "measurement", "status": "SUCCESS"}
         for index, query_id in enumerate(canonical)
@@ -207,10 +204,7 @@ def test_three_platform_off_list_cohort_never_ranks(tmp_path: Path, benchmark_id
     assert cohorts == {(benchmark_id, f"{scale}"): set()}
     assert validator.unranked_cohorts(cohorts) == [(benchmark_id, f"{scale}")]
     assert validator.shallow_cohorts(cohorts) == {}
-    expected = {
-        "tpcdi": "not_admitted_none",
-        "tpcds_obt": "validation_not_clean",
-    }.get(benchmark_id, "not_ranked_nonstandard_scale")
+    expected = "not_admitted_none" if benchmark_id == "tpcdi" else "not_ranked_nonstandard_scale"
     for path in paths:
         assert validator.exclusion_reason(json.loads(path.read_text(encoding="utf-8"))) == expected
 

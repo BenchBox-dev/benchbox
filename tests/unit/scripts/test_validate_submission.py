@@ -445,39 +445,6 @@ class TestOBTExactSubmission:
         del data["phases"][phase]["duration_ms"]
         assert any(f"{phase}.duration_ms" in error for error in bundle_module.obt_eligibility_errors(data))
 
-    def test_power_score_excludes_slow_concurrent_streams(self):
-        from _project.scripts.explorer_pipeline.transformer import (
-            _build_display_timings,
-            _parse_bundle,
-            _ranking_timings,
-        )
-        from benchbox.core.results.database import _obt_geomean_ms
-
-        data = _obt_exact_bundle(("power", 1, 0, None), ("throughput", 1, 1, 1001))
-        for row in data["queries"]:
-            row["ms"] = 100 if row["test_type"] == "power" else 900
-        data["phases"]["throughput_test"]["duration_ms"] = 100_000
-        assert not bundle_module.obt_eligibility_errors(data)
-        assert _obt_geomean_ms(data) == pytest.approx(100)
-        timings = _build_display_timings(_ranking_timings(_parse_bundle(data), data))
-        assert len(timings) == 93
-        assert all(timing.display_ms == 100 and timing.sample_count == 1 for timing in timings)
-
-    def test_mixed_workload_coverage_counts_only_the_verified_phase(self):
-        from _project.scripts.explorer_pipeline.transformer import (
-            _build_display_timings,
-            _bundle_timing_eligibility,
-            _parse_bundle,
-            _ranking_timings,
-        )
-
-        data = _obt_exact_bundle(("power", 1, 0, None), ("throughput", 1, 1, 1001), ("throughput", 1, 2, 1002))
-        bundle = _parse_bundle(data)
-        timings = _build_display_timings(_ranking_timings(bundle, data))
-        contract = _bundle_timing_eligibility(data, bundle, timings)
-        assert contract.missing_query_count == 0
-        assert contract.comparison_exclusion_reason is None
-
     def test_phase_shorter_than_its_longest_stream_is_rejected(self):
         data = _obt_exact_bundle(("power", 1, 0, None), ("throughput", 1, 1, 1001))
         data["phases"]["throughput_test"]["duration_ms"] = 1
@@ -493,15 +460,12 @@ class TestOBTExactSubmission:
             assert any("contradicts the recorded row-count evidence" in error for error in errors)
 
     def test_requested_phases_and_stream_count_must_match_evidence(self):
-        from benchbox.core.results.query_workload_policy import bundle_query_workload_tag
         from benchbox.validation.bundle import obt_eligibility_errors
 
         data = _obt_exact_bundle(("power", 1, 0, 1001), ("throughput", 1, 1, 1001), ("throughput", 1, 2, 1002))
         data["phases"]["power_test"]["status"] = "completed"
         data["phases"]["throughput_test"]["status"] = "completed"
         assert not obt_eligibility_errors(data)
-        tag = bundle_query_workload_tag(data)
-        assert tag.split("+")[-2:] == ["seed-1001", "throughput_test-2"]
         del data["config"]["streams"]
         assert any("config.streams" in error for error in obt_eligibility_errors(data))
         data["phases"]["validation"]["status"] = "FAILED"
@@ -513,7 +477,6 @@ class TestOBTExactSubmission:
         assert any("declares 3 streams but records 2" in error for error in errors)
 
     def test_obt_counts_and_scoring_filters_are_strict(self):
-        from benchbox.core.results.corpus_rule import facts_from_result
         from benchbox.validation.bundle import obt_eligibility_errors
 
         data = _obt_exact_bundle(("power", 1, 0, None))
@@ -524,8 +487,6 @@ class TestOBTExactSubmission:
         row["rows"] = True
         row["row_count_validation"].update(expected=True, actual=True)
         assert any("must return 1 rows" in error for error in obt_eligibility_errors(data))
-        data["queries"].append({**row, "test_type": "maintenance", "iter": 2})
-        assert facts_from_result(data).measured_iterations == 1
 
     @pytest.mark.parametrize(
         "workloads",
@@ -597,10 +558,6 @@ class TestOBTExactSubmission:
             if bundle_module._corpus_rule.retained_obt_no_reference(data):
                 retained.append(data)
         assert len(retained) == 11
-        from benchbox.core.results.query_workload_policy import bundle_query_workload_tag
-
-        verified = _obt_exact_bundle(("power", 1, 0, None))
-        assert bundle_query_workload_tag(retained[0]) != bundle_query_workload_tag(verified)
         for data in retained:
             trusted = ValidationResult("archive")
             _validate_bundle(data, trusted, allow_partial_validation=True)
@@ -681,24 +638,6 @@ class TestOBTExactSubmission:
         data["phases"]["throughput_test"][field] = ["failed"]
         assert any("outstanding work" in error for error in bundle_module.obt_eligibility_errors(data))
 
-    def test_power_cohorts_separate_mixed_stream_counts(self):
-        from benchbox.core.results.query_workload_policy import bundle_query_workload_tag
-
-        power = ("power", 1, 0, None)
-        first = ("throughput", 1, 1, 1001)
-        second = ("throughput", 1, 2, 1002)
-        runs = [_obt_exact_bundle(power), _obt_exact_bundle(power, first), _obt_exact_bundle(power, first, second)]
-        assert len({bundle_query_workload_tag(data) for data in runs}) == 3
-
-    def test_seeded_draw_is_a_distinct_ranking_cohort(self):
-        from benchbox.core.results.query_workload_policy import bundle_query_workload_tag
-
-        corpus = _load_validate_corpus()
-        runs = [_obt_exact_bundle(("power", 1, 0, seed)) for seed in (None, 1001, 1002)]
-        assert all(not bundle_module.obt_eligibility_errors(data) for data in runs)
-        assert len({bundle_query_workload_tag(data) for data in runs}) == 3
-        assert len({corpus.lane_cohort_key(data, corpus.CORPUS_RULE.LANE_POWER_ONLY) for data in runs}) == 3
-
     def test_rejects_whole_missing_power_iteration(self):
         data = _obt_exact_bundle(("power", 1, 1, None), ("power", 3, 3, None))
         data["run"]["iterations"] = 3
@@ -763,8 +702,7 @@ class TestOBTExactSubmission:
         _validate_bundle(data, vr)
         assert any("does not match bundle query rows" in error for error in vr.errors), vr.errors
 
-    def test_claimed_pass_without_receipt_is_rejected_by_corpus_explorer_and_publisher(self, tmp_path):
-        from _project.scripts.explorer_pipeline import corpus_outcome
+    def test_claimed_pass_without_receipt_is_rejected_by_the_publisher(self, tmp_path):
         from benchbox.core.publishing.bundle_publisher import BundlePublisher
         from benchbox.core.publishing.store import PublicationStore
 
@@ -774,55 +712,10 @@ class TestOBTExactSubmission:
         bundle_path = tmp_path / "tpcds_obt_fake.json"
         bundle_path.write_text(json.dumps(data), encoding="utf-8")
 
-        validate_corpus = _load_validate_corpus()
-        assert validate_corpus.admission_reason(data, bundle_path) == "validation_not_clean"
-        assert validate_corpus.bundle_lanes(data, bundle_path) == ()
-        assert validate_corpus.exclusion_reason(data, bundle_path) == "validation_not_clean"
-
-        outcome = corpus_outcome.derive_outcome(data, bundle_path, validation_status="passed", failed_query_count=0)
-        assert outcome.lanes == ()
-
         dest = tmp_path / "published"
         pub = BundlePublisher(dest, store=PublicationStore(tmp_path / "store.json")).publish(bundle_path)
         assert not pub.success
         assert not dest.exists()
-
-    def test_maintenance_measurements_are_excluded_from_both_scoring_medians(self):
-        from _project.scripts.explorer_pipeline import medians, models, transformer
-
-        validate_corpus = _load_validate_corpus()
-        payload = {
-            "queries": [
-                {
-                    "id": "1",
-                    "ms": 10.0,
-                    "status": "SUCCESS",
-                    "run_type": "measurement",
-                    "test_type": "power",
-                    "iter": 1,
-                },
-                {
-                    "id": "1",
-                    "ms": 9999.0,
-                    "status": "SUCCESS",
-                    "run_type": "measurement",
-                    "test_type": "maintenance",
-                    "iter": 1,
-                },
-            ]
-        }
-        payload["summary"] = {"queries": {"total": 2}}
-        assert validate_corpus._display_timings(payload) == [("1", 10.0, 1)]
-        assert validate_corpus._logical_query_count(payload, validate_corpus._display_timings(payload)) == 1
-
-        doc = models.BundleDocument.model_validate(payload)
-        display = transformer._build_display_timings(transformer._query_timings(doc))
-        assert [(item.query_id, item.display_ms, item.sample_count) for item in display] == [("1", 10.0, 1)]
-        assert transformer._logical_query_count(doc, display) == 1
-
-        final = medians._final_measured(payload)
-        assert list(final.keys()) == [("power", 1)]
-        assert len(final[("power", 1)]) == 1
 
 
 def _normalized_cost_block(cost: str | None = "1.25", status: str = "normalized") -> dict:
