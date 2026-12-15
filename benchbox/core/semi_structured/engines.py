@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from collections.abc import Callable, Iterator, MutableMapping
 from contextlib import contextmanager
 from importlib import import_module
@@ -57,13 +58,14 @@ def _spark_reader(paths: list[Path], threads: int) -> Iterator[Callable[[str], l
 
     from benchbox.platforms.spark import _ensure_compatible_java
 
-    _ensure_compatible_java()
-
-    config = spark.SparkConf().setMaster(f"local[{threads}]").setAppName("BenchBox Variant reader")
-    config.set("spark.ui.enabled", "false")
-    context = spark.SparkContext(conf=config)
+    environment = os.environ.copy()
+    context = None
     session = None
     try:
+        _ensure_compatible_java()
+        config = spark.SparkConf().setMaster(f"local[{threads}]").setAppName("BenchBox Variant reader")
+        config.set("spark.ui.enabled", "false")
+        context = spark.SparkContext(conf=config)
         session = SparkSession(context)
         runtime_version = _require_spark4(session.version)
         if runtime_version != spark.__version__:
@@ -82,10 +84,15 @@ def _spark_reader(paths: list[Path], threads: int) -> Iterator[Callable[[str], l
 
         yield execute
     finally:
-        if session is None:
-            context.stop()
-        else:
+        if session is not None:
             session.stop()
+        elif context is not None:
+            context.stop()
+        for key in set(os.environ) | set(environment):
+            if key not in environment:
+                del os.environ[key]
+            elif os.environ.get(key) != environment[key]:
+                os.environ[key] = environment[key]
 
 
 def _execute(
