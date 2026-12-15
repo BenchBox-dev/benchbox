@@ -287,10 +287,8 @@ def reconstruct_benchmark_results(
     plans_captured, plan_failures = _extract_plans_info(plans_data)
 
     queries_counts = summary_section.get("queries", {})
-    table_statistics = {
-        name: {**({"rows": stats["rows"]} if "rows" in stats else {}), "load_time_ms": stats.get("load_ms")}
-        for name, stats in data.get("tables", {}).items()
-    }
+    benchmark_id, scale_factor = _recorded_benchmark(benchmark_section)
+    table_statistics = _table_statistics(data.get("tables", {}), benchmark_id)
 
     execution_phases = _reconstruct_execution_phases(data.get("phases", {}), summary_section)
     native_comparison = _reconstruct_native_comparison(data.get("comparisons", {}))
@@ -298,7 +296,7 @@ def reconstruct_benchmark_results(
     result = BenchmarkResults(
         benchmark_name=benchmark_section.get("name", "Unknown"),
         platform=platform_section.get("name", "Unknown"),
-        scale_factor=benchmark_section.get("scale_factor", 1.0),
+        scale_factor=scale_factor,
         execution_id=run_section.get("id", ""),
         timestamp=timestamp,
         duration_seconds=run_section.get("total_duration_ms", 0) / 1000.0,
@@ -352,13 +350,13 @@ def reconstruct_benchmark_results(
         cost_summary=cost_summary,
         execution_phases=execution_phases,
         native_comparison=native_comparison,
-        _benchmark_id_override=benchmark_section.get("id"),
+        _benchmark_id_override=benchmark_id,
         compliance_class=benchmark_section.get("compliance_class"),
         dataset_version=benchmark_section.get("dataset_version"),
-        **_datagen_fields(benchmark_section),
+        **_datagen_fields(benchmark_section, benchmark_id),
         query_revisions=normalize_query_revisions(
             benchmark_section.get("query_revisions"),
-            benchmark_id=benchmark_section.get("id") or benchmark_section.get("name"),
+            benchmark_id=benchmark_id or benchmark_section.get("name"),
         ),
         flightdata_source_provenance=benchmark_section.get("source_provenance"),
         **_tpcdi_fields(benchmark_section, summary_section),
@@ -404,19 +402,32 @@ def _coerce_datagen_hash(value: object) -> str | None:
     return None
 
 
-def _datagen_fields(benchmark_section: dict[str, Any]) -> dict[str, Any]:
+def _table_statistics(tables: dict[str, Any], benchmark_id: str | None) -> dict[str, Any]:
+    if benchmark_id == "vector_search" and len({name.lower() for name in tables}) != len(tables):
+        raise ValueError("Duplicate table name in vector_search result")
+    return {
+        name: {**({"rows": stats["rows"]} if "rows" in stats else {}), "load_time_ms": stats.get("load_ms")}
+        for name, stats in tables.items()
+    }
+
+
+def _recorded_benchmark(benchmark_section: dict[str, Any]) -> tuple[str | None, float]:
+    recorded = benchmark_section.get("id")
+    candidate = recorded or benchmark_section.get("name", "")
+    normalized = re.sub(r"[ _-]+", "_", str(candidate).strip().lower()).removesuffix("_benchmark")
+    if normalize_benchmark_id(normalized) != "vector_search":
+        return recorded, benchmark_section.get("scale_factor", 1.0)
+    scale = benchmark_section.get("scale_factor")
+    if type(scale) not in (int, float) or not 0 < scale < float("inf"):
+        raise ValueError("Invalid or missing vector_search scale_factor")
+    return "vector_search", scale
+
+
+def _datagen_fields(benchmark_section: dict[str, Any], benchmark_id: str | None) -> dict[str, Any]:
     dimensions = layout = None
-    benchmark_id = benchmark_section.get("id")
-    if not benchmark_id:
-        benchmark_id = re.sub(r"[ _-]+", "_", str(benchmark_section.get("name", "")).strip().lower()).removesuffix(
-            "_benchmark"
-        )
-    if normalize_benchmark_id(benchmark_id) == "vector_search":
+    if benchmark_id == "vector_search":
         from benchbox.core.vector_search.generator import validate_vector_dimensions, vector_width_limit
 
-        scale = benchmark_section.get("scale_factor")
-        if type(scale) not in (int, float) or not 0 < scale < float("inf"):
-            raise ValueError("Invalid or missing vector_search scale_factor")
         validate_vector_generation_fields(benchmark_section)
         backend = benchmark_section.get("data_generator_backend")
         if "dimensions" in benchmark_section:

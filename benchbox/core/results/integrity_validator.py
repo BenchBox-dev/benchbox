@@ -198,7 +198,7 @@ def _expected_row_counts(raw: dict[str, Any], spec: Any | None, scale_factor: fl
     return spec.sf1_row_counts
 
 
-def _reported_table_rows(tables: Any) -> dict[str, int | None]:
+def _reported_table_rows(tables: Any, *, vector_search: bool) -> dict[str, int | None]:
     if isinstance(tables, list):
         entries = ((item["name"], item) for item in tables if isinstance(item, dict) and "name" in item)
     elif isinstance(tables, dict):
@@ -214,6 +214,8 @@ def _reported_table_rows(tables: Any) -> dict[str, int | None]:
             rows[key] = None
             continue
         count = info.get("rows") if isinstance(info, dict) else info
+        if not vector_search and isinstance(count, float) and count.is_integer():
+            count = int(count)
         if type(count) is not int or count < 0:
             raise ValueError(f"Invalid row count for {key}")
         rows[key] = count
@@ -377,6 +379,8 @@ class ResultIntegrityValidator:
             )
 
     def validate(self, raw: dict[str, Any], filepath: str = "") -> IntegrityReport:
+        if any(not isinstance(raw.get(key, {}), dict) for key in ("benchmark", "platform", "run", "summary")):
+            return _unreadable_report(Path(filepath))
         benchmark_id = raw.get("benchmark", {}).get("id", "unknown")
         if corpus_rule.normalize_benchmark_id(benchmark_id) == "vector_search":
             benchmark_id = "vector_search"
@@ -385,13 +389,14 @@ class ResultIntegrityValidator:
 
         checks: list[CheckResult] = []
 
-        self._check_tpcdi_evidence(raw, checks)
+        schema_ok = self._check_schema(raw, checks)
+        if schema_ok:
+            self._check_tpcdi_evidence(raw, checks)
         if type(scale_factor) not in (int, float) or not 0 < scale_factor < math.inf:
             _fail(checks, _STRUCTURAL, "scale_factor", "Scale factor must be a finite positive number")
             scale_factor = 0.0
         if benchmark_id == "vector_search":
             self._check_vector_provenance(raw["benchmark"], checks)
-        schema_ok = self._check_schema(raw, checks)
         if schema_ok:
             self._check_required_keys(raw, checks)
             self._check_query_count_math(raw, checks)
@@ -773,7 +778,7 @@ class ResultIntegrityValidator:
             return
 
         try:
-            table_rows = _reported_table_rows(tables)
+            table_rows = _reported_table_rows(tables, vector_search=vector_search)
         except ValueError as exc:
             _fail(checks, _BELIEVABILITY, "sf1_row_counts", str(exc))
             return

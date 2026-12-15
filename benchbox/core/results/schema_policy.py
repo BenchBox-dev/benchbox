@@ -41,6 +41,12 @@ def unique_result_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 
 
 def validate_vector_generation_fields(benchmark: Mapping[str, Any]) -> None:
+    if "data_generation_seed" in benchmark:
+        from benchbox.core.vector_search.generator import VECTOR_SEED
+
+        seed = benchmark["data_generation_seed"]
+        if type(seed) is not int or seed != VECTOR_SEED:
+            raise ValueError("Invalid vector_search data_generation_seed")
     if "vector_layout" in benchmark and not isinstance(benchmark["vector_layout"], dict):
         raise ValueError("vector_layout must be an object")
     generation = benchmark.get("data_generation_version", 1)
@@ -251,7 +257,7 @@ def result_schema_version_value(data: dict[str, Any]) -> Any:
     if "result_schema_version" in data and "version" in data:
         result_version, result_problem = normalize_schema_version_value(data.get("result_schema_version"))
         legacy_version, legacy_problem = normalize_schema_version_value(data.get("version"))
-        if result_problem is None and legacy_problem is None and result_version != legacy_version:
+        if result_problem or legacy_problem or result_version != legacy_version:
             raise ValueError("result_schema_version and version must match when both are present")
     if "result_schema_version" in data:
         return data.get("result_schema_version")

@@ -44,7 +44,7 @@ MAX_DIMENSIONS = 1_048_576
 
 NUM_CATEGORIES = 10
 
-_SEED = 42
+VECTOR_SEED = 42
 
 _CSV_METADATA = {
     "csv_delimiter": "|",
@@ -229,14 +229,14 @@ class VectorSearchDataGenerator(
         self.output_dir = output_dir
         try:
             output_dir.mkdir(parents=True, exist_ok=True)
-            rng = np.random.default_rng(_SEED)
+            rng = np.random.default_rng(VECTOR_SEED)
             file_paths: dict[str, Path] = {}
             self._manifest_row_counts = {}
 
             if "vectors" in tables:
                 file_paths["vectors"] = self._generate_vectors(output_dir, rng)
             if "vector_queries" in tables:
-                query_rng = np.random.default_rng(_SEED + 1)
+                query_rng = np.random.default_rng(VECTOR_SEED + 1)
                 file_paths["vector_queries"] = self._generate_query_vectors(output_dir, query_rng)
 
             return {t: str(p) for t, p in file_paths.items()}

@@ -466,15 +466,29 @@ class TestIntegrityValidatorSyntheticData:
             "inventory": inventory,
             "both": {**data, **inventory},
             "conflict": {**data, "version": "2.7", "result_schema_version": "2.12"},
+            "malformed": {**inventory, "benchmark": None},
+            "tpcdi": {**data, "benchmark": {**data["benchmark"], "id": "tpcdi"}, "result_schema_version": "2.12"},
+            "bad_alias": {**data, "version": "broken", "result_schema_version": "2.12"},
             "valid": data,
         }
         for name, payload in files.items():
             (tmp_path / f"{name}.json").write_text(json.dumps(payload))
         assert {Path(r.file).stem: r.overall_status for r in validate_directory(tmp_path)} == {
             "both": CheckStatus.FAIL,
+            "malformed": CheckStatus.FAIL,
+            "tpcdi": CheckStatus.FAIL,
+            "bad_alias": CheckStatus.FAIL,
             "conflict": CheckStatus.FAIL,
             "valid": CheckStatus.PASS,
         }
+
+    def test_non_vector_table_counts_allow_integral_numbers(self):
+        data = _make_valid_tpch_result()
+        nation = next(table for table in data["tables"] if table["name"] == "nation")
+        for count, expected in [(25.0, CheckStatus.PASS), (25.1, CheckStatus.FAIL), (True, CheckStatus.FAIL)]:
+            nation["rows"] = count
+            report = ResultIntegrityValidator().validate(data)
+            assert next(c for c in report.checks if c.name == "sf1_row_counts").status == expected
 
     def test_validate_directory_bad_json(self, tmp_path: Path) -> None:
         (tmp_path / "bad.json").write_text("not json")
@@ -960,6 +974,39 @@ def test_duplicate_vector_counts_fail_independently_of_order(as_list, reverse):
     payload["tables"] = [{"name": name, **info} for name, info in entries] if as_list else dict(entries)
     report = ResultIntegrityValidator().validate(payload)
     assert next(c for c in report.checks if c.name == "sf1_row_counts").status == CheckStatus.FAIL
+
+
+def test_name_only_vector_reload_keeps_invalid_cardinality_visible():
+    from benchbox.core.results.loader import reconstruct_benchmark_results
+
+    payload = build_result_payload(_make_vector_search_result())
+    del payload["benchmark"]["id"]
+    payload["benchmark"]["name"] = "Vector Search Benchmark"
+    payload["tables"]["vectors"]["rows"] = 1
+    rebuilt = build_result_payload(reconstruct_benchmark_results(payload))
+    assert rebuilt["benchmark"]["id"] == "vector_search"
+    report = ResultIntegrityValidator().validate(rebuilt)
+    assert next(c for c in report.checks if c.name == "sf1_row_counts").status == CheckStatus.FAIL
+
+
+def test_vector_reconstruction_rejects_duplicate_even_if_it_has_no_statistics():
+    from benchbox.core.results.loader import reconstruct_benchmark_results
+
+    payload = build_result_payload(_make_vector_search_result())
+    payload["tables"]["VECTORS"] = {}
+    with pytest.raises(ValueError, match="Duplicate table"):
+        reconstruct_benchmark_results(payload)
+
+
+@pytest.mark.parametrize("seed", [99, "42", 42.0, None])
+def test_vector_reconstruction_rejects_contradictory_seed(seed):
+    from benchbox.core.results.loader import reconstruct_benchmark_results
+
+    payload = build_result_payload(_make_vector_search_result())
+    payload["benchmark"]["data_generation_seed"] = seed
+    with pytest.raises(ValueError, match="data_generation_seed"):
+        reconstruct_benchmark_results(payload)
+    assert ResultIntegrityValidator().validate(payload).overall_status == CheckStatus.FAIL
 
 
 def test_duplicate_json_counts_cannot_be_lost_during_validation_or_reload(tmp_path):
