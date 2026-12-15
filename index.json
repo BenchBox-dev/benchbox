@@ -31120,9 +31120,7 @@
     },
     "ci-delete-framing-job-when-bundled-tools-retire-20261205": {
       "claim": null,
-      "needs": [
-        "datagen-p3-legacy-retirement-decision"
-      ],
+      "needs": [],
       "priority": "low",
       "status": "open",
       "title": "Delete the TPC-H binary framing job when the bundled TPC tools retire"
