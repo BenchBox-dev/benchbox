@@ -4,7 +4,6 @@ import argparse
 import csv
 import hashlib
 import json
-import math
 import os
 import platform
 import re
@@ -303,14 +302,19 @@ def _record_counts(bench: str, sf: float, root: Path, manifest: dict[str, Any]) 
 
     instance = _make_benchmark(bench, sf, root)
     schemas = get_table_schemas_from_benchmark(instance)
+    declared_types = {
+        "TIME": pa.time32("s"),
+        "TINYINT": pa.int8(),
+        "SMALLINT": pa.int16(),
+        "INT": pa.int32(),
+        "INTEGER": pa.int32(),
+    }
     counts = {}
     for table in manifest["tables"]:
         fields = []
         for column in normalize_schema_columns(schemas[table]):
-            sql_type = column["type"]
-            kind = (
-                pa.time32("s") if sql_type == "TIME" else ArrowTypeMapper.map_sql_type_to_arrow(sql_type, strict=True)
-            )
+            sql_type = column["type"].strip().upper()
+            kind = declared_types.get(sql_type) or ArrowTypeMapper.map_sql_type_to_arrow(sql_type, strict=True)
             fields.append(pa.field(column["name"], kind, nullable=column.get("nullable", True)))
         schema = pa.schema(fields)
         counts[table] = sum(
@@ -322,25 +326,55 @@ def _record_counts(bench: str, sf: float, root: Path, manifest: dict[str, Any]) 
     return counts
 
 
+_FLOAT32_MAX = float.fromhex("0x1.fffffep+127")
+
+
 def _verify_vector(text: str, dimensions: int) -> None:
     vector = json.loads(text)
     if not isinstance(vector, list) or len(vector) != dimensions:
         raise ValueError("incomplete vector")
-    if not all(type(value) in (int, float) and math.isfinite(value) for value in vector):
+    if not all(type(value) in (int, float) and abs(value) <= _FLOAT32_MAX for value in vector):
         raise ValueError("vector must contain only finite numbers")
 
 
-def _verify_dbgen_version(record: list[str]) -> None:
+def _verify_dsdgen_arguments(arguments: str, scale: float) -> None:
+    values = iter(arguments.lower().split())
+    options: dict[str, str] = {}
+    for token in values:
+        name = token[1:]
+        if token[0] not in "-/" or name in options:
+            raise ValueError("invalid dbgen_version arguments")
+        if name in {"verbose", "quiet", "force"}:
+            options[name] = "y"
+            continue
+        value = next(values, "")
+        if name == "scale":
+            valid = re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", value) and float(value) == scale
+        elif name in {"parallel", "child"}:
+            valid = value.isdecimal() and int(value) > 0
+        else:
+            valid = value == {"terminate": "n", "filter": "y", "table": "dbgen_version"}.get(name)
+        if not valid:
+            raise ValueError("invalid dbgen_version arguments")
+        options[name] = value
+    if "scale" not in options or ("parallel" in options) != ("child" in options):
+        raise ValueError("incomplete dbgen_version arguments")
+
+
+def _verify_dbgen_version(record: list[str], scale: float) -> None:
     version, day, clock, arguments = record
     if not all(field.strip() for field in record):
         raise ValueError("tpcds.dbgen_version: incomplete record")
     if (
-        not re.fullmatch(r"\d+\.\d+\.\d+", version)
+        not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version)
+        or len(version) > 16
         or date.fromisoformat(day).isoformat() != day
+        or len(clock) != 8
         or time.fromisoformat(clock).isoformat() != clock
-        or not arguments.lstrip().startswith("-")
+        or len(arguments) > 200
     ):
         raise ValueError("invalid dbgen_version record")
+    _verify_dsdgen_arguments(arguments, scale)
 
 
 def _verify_columns(table: str, schema: Any, records: list[list[str]], null: str | None) -> None:
@@ -388,7 +422,7 @@ def _count_records(path: Path, bench: str, table: str, schema: Any, metadata: di
                 if bench == "vector_search":
                     _verify_vector(record[1], instance.dimensions)
                 if table == "dbgen_version":
-                    _verify_dbgen_version(record)
+                    _verify_dbgen_version(record, instance.scale_factor)
             _verify_columns(table, schema, batch, metadata.get("csv_null_marker", ""))
             rows += len(batch)
     return rows

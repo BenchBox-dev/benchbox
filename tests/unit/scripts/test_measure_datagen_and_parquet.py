@@ -184,7 +184,7 @@ def test_final_record_truncated_mid_row(tmp_path: Path, bench: str, table: str, 
         measure._check_generated_rows(bench, 0.01, tmp_path, {"tables": {table: [entry]}})
 
 
-@pytest.mark.parametrize("key", ["not-an-integer", ""])
+@pytest.mark.parametrize("key", ["not-an-integer", "", "2147483648", "-2147483649"])
 def test_correct_nation_count_cannot_hide_invalid_keys(tmp_path: Path, key: str) -> None:
     path = tmp_path / "nation.tbl"
     keys = [str(index) for index in range(24)] + [key]
@@ -205,15 +205,28 @@ def test_typed_records_distinguish_empty_referrers_from_nulls_and_validate_order
         measure._verify_columns("orders", schema, [["", "25:47:40"]], "__NULL__")
 
 
-@pytest.mark.parametrize("index,value", [(0, "abc"), (1, "2026-02-30"), (2, "00:70:00"), (3, "invalid")])
+@pytest.mark.parametrize(
+    "index,value",
+    [
+        (0, "abc"),
+        (1, "2026-02-30"),
+        (2, "00:70:00"),
+        (2, "00:00:00+00:00"),
+        (3, "invalid"),
+        (3, "-"),
+        (3, "-unknown -scale 1"),
+        (3, "-scale 10"),
+        (3, "-scale 1 -table customer"),
+    ],
+)
 def test_nonblank_version_fields_must_be_well_formed(index: int, value: str) -> None:
     record = ["4.0.0", "2026-12-14", "20:47:40", "-table dbgen_version -scale 1 -filter Y"]
     record[index] = value
     with pytest.raises(ValueError):
-        measure._verify_dbgen_version(record)
+        measure._verify_dbgen_version(record, 1)
 
 
-@pytest.mark.parametrize("element", ["null", '"1"', "true", "false", "NaN", "1e999"])
+@pytest.mark.parametrize("element", ["null", '"1"', "true", "false", "NaN", "1e999", "1e39", "-1e39"])
 def test_valid_width_does_not_certify_non_numeric_vectors(element: str) -> None:
     with pytest.raises(ValueError, match="finite numbers"):
         measure._verify_vector(f"[1.5,{element}]", 2)
