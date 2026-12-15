@@ -36598,8 +36598,7 @@
     "dataframe-loads-native-parquet-decimal-20261212": {
       "claim": null,
       "needs": [
-        "native-parquet-table-selection",
-        "native-datagen-multipart-output-20261212"
+        "native-parquet-table-selection"
       ],
       "priority": "medium-high",
       "status": "open",
