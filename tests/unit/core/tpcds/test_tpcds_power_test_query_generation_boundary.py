@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
@@ -92,6 +93,26 @@ def test_no_generation_while_per_query_timer_is_open(monkeypatch):
     assert len(executed) == len(QUERY_IDS)
 
 
+def test_rejected_query_keeps_the_phase_window_but_has_no_request_time(monkeypatch):
+    benchmark = _Benchmark(SimpleNamespace(depth=0))
+    connection = Mock()
+    connection.execute.return_value.platform_result = {
+        "status": "FAILED",
+        "execution_time_seconds": 0.0,
+        "error": "settings conflict",
+    }
+    monkeypatch.setattr(module, "mono_time", lambda: 5.0)
+    monkeypatch.setattr(module, "elapsed_seconds", lambda start: 2.0)
+
+    result = _power(benchmark, connection).run()
+
+    row = result.query_results[0]
+    assert row["error"] == "settings conflict"
+    assert row["execution_time_seconds"] == 0.0
+    assert (row["start_monotonic"], row["end_monotonic"]) == (5.0, 7.0)
+    assert result.power_at_size == 0.0
+
+
 def test_generation_on_cache_miss_stays_outside_timer(monkeypatch):
     watch = _TimerWatch(monkeypatch)
     benchmark = _Benchmark(watch)
@@ -170,6 +191,29 @@ def test_execute_query_site_takes_text_and_never_generates(monkeypatch):
 
     assert benchmark.calls == []
     assert executed == ["SELECT 1"]
+
+
+@pytest.mark.parametrize("scale", [0.1, 1.0, 10.0])
+def test_stream_order_does_not_draw_queries_at_default_scale(monkeypatch, scale):
+    benchmark = _Benchmark(_TimerWatch(monkeypatch))
+    draws = []
+
+    def draw(query_id, *, scale_factor=1.0, seed, **kwargs):
+        draws.append((query_id, scale_factor, seed))
+        return f"SELECT {query_id}, {scale_factor}"
+
+    benchmark.query_manager = SimpleNamespace(get_query=draw)
+    monkeypatch.setattr(benchmark, "get_query", draw)
+    connection, executed = _connection()
+    power = _power(benchmark, connection)
+    power.config.scale_factor = scale
+
+    result = power.run()
+
+    assert result.success
+    order = (3, 4, 1, 2)
+    assert draws == [(qid, scale, 1007) for qid in order]
+    assert executed == [f"SELECT {qid}, {scale}" for qid in order]
 
 
 def test_generation_runs_exactly_once_per_query_with_preflight(monkeypatch):

@@ -164,6 +164,7 @@ def test_every_probe_variant_reaches_the_dry_run_with_real_jobs_and_never_the_re
     assert runs["install-matrix"].result == "success"
     assert (runs["probe-reused-evidence"].result == "success") == (reuse == "true")
     assert (runs["probe-uat-stub"].result == "success") == (reuse == "false")
+    assert runs["bts-cache"].result == "skipped"
     assert runs["uat-reuse"].result == "success"
     assert runs["release-outcome"].result == "success"
 

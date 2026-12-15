@@ -1692,7 +1692,7 @@ def _format_markdown_comparison(comparison: dict[str, Any], baseline: Any, curre
     if incomparable_queries:
         lines.extend(
             [
-                "## Workload Transitions (Separated Queries)",
+                "## Separated Queries",
                 "",
                 "| Query | Baseline Revision | Baseline (ms) | Current Revision | Current (ms) | Reason |",
                 "| --- | --- | ---: | --- | ---: | --- |",
@@ -1962,7 +1962,7 @@ def _format_incomparable_queries_section(lines: list[str], incomparable_queries:
     if not incomparable_queries:
         return
     lines.append("-" * 80)
-    lines.append("WORKLOAD TRANSITIONS (SEPARATED QUERIES)")
+    lines.append("SEPARATED QUERIES")
     lines.append("-" * 80)
     lines.append(f"{'Query':10s} {'Baseline':>22s} {'Current':>22s}")
     lines.append("-" * 80)
@@ -2192,7 +2192,7 @@ def _append_html_incomparable_queries(html: list[str], comparison: dict[str, Any
     incomparable_queries = comparison.get("incomparable_queries", [])
     if not incomparable_queries:
         return
-    html.append("<h2>Workload Transitions (Separated Queries)</h2>")
+    html.append("<h2>Separated Queries</h2>")
     html.append("<table>")
     html.append(
         "<tr><th>Query</th><th>Baseline Revision</th><th>Baseline (ms)</th>"
