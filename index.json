@@ -32409,15 +32409,10 @@
       "title": "Measure each ClickHouse tuned session-pack setting on TPC-H, SSB and TPC-DS, and record the pack's benchmark scope"
     },
     "clickhouse-strict-settings-integrity-20261212": {
-      "claim": {
-        "expires_at": "2026-12-16T16:03:17Z",
-        "generation": "9d87d6adabed4191ad18d7021eb3a205",
-        "renewals": 1,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Reject unapplied ClickHouse settings and hash only executed tuning"
     },
     "clickhouse-tpcdi-dialect-overrides": {
