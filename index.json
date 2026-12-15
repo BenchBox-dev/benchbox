@@ -37797,8 +37797,7 @@
         "crr-c2-row-count-references-tpc-and-ssb",
         "datagen-p3-synthetic-cutover",
         "datagen-bb-nyctaxi-flightdata-native",
-        "datagen-bb-ssb-local-rebaseline",
-        "datagen-bb-legacy-only-options-native"
+        "datagen-bb-ssb-local-rebaseline"
       ],
       "priority": "medium",
       "status": "open",
