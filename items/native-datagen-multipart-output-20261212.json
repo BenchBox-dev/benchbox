@@ -88,6 +88,15 @@
       "session": "dffc10ebf7f64d98a713cd0bd9ab2b64",
       "source": "Owner chose cloud in publication question.",
       "text": "Resume cloud handoff after owner signs in for refresh successor 13d7bf82ea; local admission refused."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4e456652c853d42a4aaa8b1b",
+      "id": 10,
+      "kind": "decision",
+      "recorded_at": "2026-12-15T21:50:50Z",
+      "session": "dffc10ebf7f64d98a713cd0bd9ab2b64",
+      "source": "owner, blocking question 2026-12-15",
+      "text": "Off the Polars study path. Deliver as one small PR from develop that passes the configured part count to write_native_tables and lists every part in the manifest. Immutable generations, pinned readers and digest consumers are deferred."
     }
   ],
   "description": "BenchBox calls benchbox-datagen write_tables without parts, so every table is one file (TPC-H SF10 lineitem 7.7 GB) and the recorded parallel setting is unused. The legacy generators wrote 10 parallel parts. Owner decision 2026-12-12: pass the parallel setting as parts for delimited output.",
@@ -336,6 +345,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "e76c430e35ed48aeafc47c790c69874b",
+      "session_id": "dffc10ebf7f64d98a713cd0bd9ab2b64"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4e456652c853d42a4aaa8b1b",
+      "at": "2026-12-15T21:50:50Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "693652eb4eb9498ca97ba69022611287",
       "session_id": "dffc10ebf7f64d98a713cd0bd9ab2b64"
     }
   ]
