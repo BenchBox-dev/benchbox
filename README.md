@@ -224,12 +224,14 @@ different engine.
 For offline checks, `compile_document_sql` in
 `benchbox.core.semi_structured.documents` generates SQL for Snowflake,
 Databricks Delta, Spark Delta or Iceberg v3, Doris, ClickHouse JSON,
-PostgreSQL JSONB, Redshift SUPER and BigQuery JSON. The last four are
-document comparisons, not Parquet VARIANT readers. Only call
+PostgreSQL JSONB, Redshift SUPER and BigQuery JSON, reading and parsing the
+document column natively on each. The last four are document comparisons,
+not Parquet VARIANT readers. Only call
 `workload.run_documents(adapter, connection, enabled=True, table="new_events")`
 on a provisioned test connection with permission to create a new table.
 Pass `table_format="delta"` or `"iceberg"` for Spark. Execution can incur
-charges and leaves the table for inspection, including on partial failure.
+charges and leaves the table for inspection. A failed PostgreSQL load rolls
+back and leaves no table; on the other platforms a partial load remains.
 SQL generation alone does not establish runtime support.
 
 ### TPC-DI

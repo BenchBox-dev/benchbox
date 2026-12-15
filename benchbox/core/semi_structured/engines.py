@@ -32,9 +32,10 @@ def _load_datafusion() -> ModuleType:
     return binding
 
 
-def _require_spark4(version: str) -> str:
-    if version.split(".", 1)[0] != "4":
-        raise RuntimeError(f"Spark 4 is required for shredded Parquet Variant; found {version}")
+def require_spark_variant(version: str) -> str:
+    major = version.split(".", 1)[0]
+    if not major.isdigit() or int(major) < 4:
+        raise RuntimeError(f"Spark 4 or later is required for VARIANT; found {version}")
     return version
 
 
@@ -45,7 +46,7 @@ def _load_spark() -> ModuleType:
         if exc.name != "pyspark":
             raise
         raise RuntimeError("Install the optional PySpark 4 package and configure Java") from exc
-    _require_spark4(spark.__version__)
+    require_spark_variant(spark.__version__)
     return spark
 
 
@@ -81,7 +82,7 @@ def _spark_reader(paths: list[Path], threads: int) -> Iterator[Callable[[str], l
         config.set("spark.ui.enabled", "false")
         context = spark.SparkContext(conf=config)
         session = SparkSession(context)
-        runtime_version = _require_spark4(session.version)
+        runtime_version = require_spark_variant(session.version)
         if runtime_version != spark.__version__:
             raise RuntimeError(f"PySpark {spark.__version__} does not match the Spark runtime {runtime_version}")
         session.conf.set("spark.sql.variant.allowReadingShredded", "true")

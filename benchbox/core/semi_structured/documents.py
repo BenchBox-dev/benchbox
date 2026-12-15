@@ -9,8 +9,10 @@ from itertools import chain
 from pathlib import Path
 from typing import Any, Protocol
 
+from benchbox._vendor.sqlglot import exp
+from benchbox.core.semi_structured.engines import require_spark_variant
 from benchbox.utils.clock import elapsed_seconds, mono_time
-from benchbox.utils.dialect_utils import SCHEMA_DDL_SCOPE, translate_sql_query
+from benchbox.utils.dialect_utils import translate_ddl, translate_sql_query
 
 _DEFAULT_TABLE = "semi_structured_events"
 _DIALECTS = {
@@ -34,17 +36,30 @@ _ALIASES = {
     "google_bigquery": "bigquery",
 }
 _QUERIES = {
-    "SS01": "SELECT grp, COUNT(*) FROM (SELECT BB_DOCUMENT_TEXT(data, 'kind') AS grp FROM {table}) AS projected "
+    "SS01": "SELECT grp, COUNT(*) FROM (SELECT data ->> '$.kind' AS grp FROM {table}) AS projected "
     "GROUP BY grp ORDER BY grp",
-    "SS02": "SELECT grp, COUNT(DISTINCT uid) FROM (SELECT BB_DOCUMENT_TEXT(data, 'kind') AS grp, "
-    "BB_DOCUMENT_INT(data, 'user_id') AS uid FROM {table}) AS projected GROUP BY grp ORDER BY grp",
-    "SS03": "SELECT grp, COUNT(*) FROM (SELECT BB_DOCUMENT_HOUR(data, 'time_us') AS grp FROM {table}) AS projected "
+    "SS02": "SELECT grp, COUNT(DISTINCT uid) FROM (SELECT data ->> '$.kind' AS grp, "
+    "CAST(data ->> '$.user_id' AS BIGINT) AS uid FROM {table}) AS projected GROUP BY grp ORDER BY grp",
+    "SS03": "SELECT grp, COUNT(*) FROM (SELECT CAST((t - t % 3600000000) / 3600000000 AS BIGINT) AS grp "
+    "FROM (SELECT CAST(data ->> '$.time_us' AS BIGINT) AS t FROM {table}) AS times) AS projected "
     "GROUP BY grp ORDER BY grp",
 }
 _PROBE = (
-    "SELECT COUNT(*), COUNT(BB_DOCUMENT_TEXT(data, 'kind')), COUNT(BB_DOCUMENT_INT(data, 'user_id')), "
-    "COUNT(BB_DOCUMENT_INT(data, 'time_us')) FROM {table}"
+    "SELECT COUNT(*), COUNT(data ->> '$.kind'), COUNT(CAST(data ->> '$.user_id' AS BIGINT)), "
+    "COUNT(CAST(data ->> '$.time_us' AS BIGINT)) FROM {table}"
 )
+_NATIVE_DOCUMENTS = [("native_documents", {"columns": ["data"]})]
+_LAYOUTS: dict[str, dict[str, Any]] = {
+    "databricks": {"format": "DELTA"},
+    "doris": {
+        "key_model": "DUPLICATE",
+        "key_columns": ("event_id",),
+        "distribute_by": ("event_id",),
+        "buckets": 1,
+        "properties": {"replication_num": "1"},
+    },
+    "clickhouse": {"engine": "MergeTree", "sort_by": ("event_id",)},
+}
 
 
 class DocumentAdapter(Protocol):
@@ -112,16 +127,34 @@ def _table_name(table: str) -> str:
 
 
 def _translate(sql: str, capability: DocumentCapability) -> str:
-    dialect = _DIALECTS[capability.platform][0]
     return translate_sql_query(
         sql,
-        dialect,
+        _DIALECTS[capability.platform][0],
         source_dialect="duckdb",
         identify=False,
         strict=True,
-        scope=SCHEMA_DDL_SCOPE if sql.startswith("CREATE TABLE") else None,
-        rewrites=[("semistructured_documents", {"dialect": dialect, "table_format": capability.table_format})],
+        rewrites=_NATIVE_DOCUMENTS,
     )
+
+
+def _create(capability: DocumentCapability, table: str) -> str:
+    dialect, storage = _DIALECTS[capability.platform]
+    layout = _LAYOUTS.get(dialect)
+    if dialect == "spark":
+        layout = (
+            {"format": "ICEBERG", "properties": {"format-version": "3"}}
+            if capability.table_format == "iceberg"
+            else {"format": "DELTA"}
+        )
+    (statement,) = translate_ddl(
+        f"CREATE TABLE {table} (event_id BIGINT NOT NULL, data JSON NOT NULL)",
+        dialect,
+        source_dialect="duckdb",
+        identify=False,
+        type_map={"JSON": storage},
+        **({"default_layout": layout} if layout else {}),
+    )
+    return statement
 
 
 def compile_document_sql(
@@ -135,12 +168,8 @@ def compile_document_sql(
 
 def _compile(capability: DocumentCapability, table: str) -> dict[str, str]:
     return {
-        key: _translate(sql.format(table=table), capability)
-        for key, sql in {
-            "create": "CREATE TABLE {table} (event_id BIGINT NOT NULL, data JSON)",
-            "probe": _PROBE,
-            **_QUERIES,
-        }.items()
+        "create": _create(capability, table),
+        **{key: _translate(sql.format(table=table), capability) for key, sql in {"probe": _PROBE, **_QUERIES}.items()},
     }
 
 
@@ -152,8 +181,8 @@ def _batches(lines: Iterator[str]) -> Iterator[tuple[int, list[str]]]:
         event_id = event.get("event_id") if isinstance(event, dict) else None
         if type(event_id) is not int or not 0 <= event_id < 2**63:
             raise ValueError(f"Invalid event_id at staged NDJSON line {line_no}")
-        encoded = json.dumps(event, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode().hex()
-        row = f"SELECT {event_id} AS event_id, '{encoded}' AS encoded"
+        document = exp.Literal.string(json.dumps(event, separators=(",", ":"), ensure_ascii=False, allow_nan=False))
+        row = f"SELECT {event_id} AS event_id, {document.sql('duckdb')} AS doc"
         if batch and (len(batch) == 64 or size + len(row) > 400_000):
             yield len(batch), batch
             batch = []
@@ -188,8 +217,10 @@ def _execution_target(adapter: DocumentAdapter, capability: DocumentCapability, 
     if capability.platform == "databricks" and getattr(adapter, "gateway", "native") != "native":
         raise DocumentCapabilityError("Databricks VARIANT requires the native Databricks gateway")
     if capability.platform == "spark":
-        if not re.match(r"^[4-9]\.|^[1-9][0-9]+\.", connection.version):
-            raise DocumentCapabilityError("Spark VARIANT requires Spark 4 or later")
+        try:
+            require_spark_variant(connection.version)
+        except RuntimeError as error:
+            raise DocumentCapabilityError(str(error)) from error
         if getattr(adapter, "table_format", None) != capability.table_format:
             raise DocumentCapabilityError("Spark adapter must be configured for the selected VARIANT table format")
     if capability.platform == "bigquery":
@@ -232,8 +263,7 @@ def run_document_suite(
         for size, batch in chain((first,), batches):
             select = " UNION ALL ".join(batch)
             statement = _translate(
-                f"INSERT INTO {target} (event_id, data) "
-                f"SELECT event_id, BB_DOCUMENT_PARSE(encoded) FROM ({select}) AS staged",
+                f"INSERT INTO {target} (event_id, data) SELECT event_id, CAST(doc AS JSON) FROM ({select}) AS staged",
                 capability,
             )
             start = mono_time()

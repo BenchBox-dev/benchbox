@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import re
 from contextlib import nullcontext
 from dataclasses import asdict
 from pathlib import Path
@@ -9,6 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from benchbox._vendor.sqlglot import exp, parse_one
 from benchbox.core.semi_structured.documents import (
     DocumentCapabilityError,
     compile_document_sql,
@@ -20,28 +20,33 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 
 @pytest.mark.parametrize(
-    ("platform", "table_format", "ddl", "access", "hour", "classification"),
+    ("platform", "table_format", "ddl", "access", "classification"),
     [
-        ("Snowflake", None, "DATA VARIANT", "DATA:KIND", "MOD(", "variant"),
-        ("Databricks", "delta", "USING DELTA", "VARIANT_GET(", " DIV ", "variant"),
-        ("Apache Doris", None, "DUPLICATE KEY (EVENT_ID)", "`DATA`['KIND']", " DIV ", "variant"),
-        ("ClickHouse Server", None, "ENGINE = MERGETREE", "DATA.KIND", "INTDIV(", "document_comparator"),
-        ("PostgreSQL", None, "DATA JSONB", "->> 'KIND'", " / 3600000000", "document_comparator"),
-        ("Redshift", None, "DATA SUPER", "DATA.KIND", " / 3600000000", "document_comparator"),
-        ("BigQuery", None, "DATA JSON", "JSON_VALUE(", "DIV(", "document_comparator"),
-        ("Spark", "delta", "USING DELTA", "VARIANT_GET(", " DIV ", "variant"),
+        ("Snowflake", None, "DATA VARIANT NOT NULL", "GET_PATH(DATA, 'KIND')", "variant"),
+        ("Databricks", "delta", "USING DELTA", "DATA:KIND", "variant"),
+        ("Apache Doris", None, "DUPLICATE KEY (EVENT_ID)", "`DATA`['KIND']", "variant"),
+        (
+            "ClickHouse Server",
+            None,
+            "DATA JSON NOT NULL) ENGINE=MERGETREE ORDER BY (EVENT_ID)",
+            "CAST(DATA.KIND AS NULLABLE(STRING))",
+            "document_comparator",
+        ),
+        ("PostgreSQL", None, "DATA JSONB NOT NULL", "DATA ->> 'KIND'", "document_comparator"),
+        ("Redshift", None, "DATA SUPER NOT NULL", "CAST(DATA.KIND AS VARCHAR(MAX))", "document_comparator"),
+        ("BigQuery", None, "DATA JSON NOT NULL", "JSON_VALUE(DATA, '$.KIND')", "document_comparator"),
+        ("Spark", "delta", "USING DELTA", "VARIANT_GET(DATA, '$.KIND', 'STRING')", "variant"),
         (
             "Spark",
             "iceberg",
-            "USING ICEBERG TBLPROPERTIES ('FORMAT-VERSION' = '3')",
-            "VARIANT_GET(",
-            " DIV ",
+            "USING ICEBERG TBLPROPERTIES ('FORMAT-VERSION'='3')",
+            "VARIANT_GET(DATA, '$.KIND', 'STRING')",
             "variant",
         ),
     ],
 )
 def test_compile_native_queries(
-    platform: str, table_format: str | None, ddl: str, access: str, hour: str, classification: str
+    platform: str, table_format: str | None, ddl: str, access: str, classification: str
 ) -> None:
     capability = document_capability(platform, table_format=table_format)
     statements = {key: sql.upper() for key, sql in compile_document_sql(platform, table_format=table_format).items()}
@@ -51,11 +56,10 @@ def test_compile_native_queries(
     if platform.startswith("ClickHouse"):
         assert "EVENT_ID INT64" in statements["create"]
     assert access in statements["SS01"] and access in statements["probe"]
-    assert hour in statements["SS03"]
-    assert "3600000000" in statements["SS03"]
+    assert "3600000000" in statements["SS03"] and ("%" in statements["SS03"] or "MOD(" in statements["SS03"])
     assert "ORDER BY GRP" in statements["SS01"]
-    assert ("UNIQEXACT(UID)" if platform.startswith("ClickHouse") else "COUNT(DISTINCT UID)") in statements["SS02"]
-    assert all("BB_DOCUMENT_" not in sql for sql in statements.values())
+    assert "COUNT(DISTINCT UID)" in statements["SS02"]
+    assert all("PARSE_JSON(DATA" not in sql and "GET_JSON_OBJECT" not in sql for sql in statements.values())
     assert "SS03" not in capability.skipped_queries and "SS04" in capability.skipped_queries
 
 
@@ -113,22 +117,29 @@ class _Connection:
 
 
 def _stage(path: Path) -> dict:
-    record = {"event_id": 0, "kind": "clicked", "user_id": 3, "time_us": 3_600_000_002, "payload": "'\\😀"}
+    record = {"event_id": 0, "kind": "clicked", "user_id": 3, "time_us": 3_600_000_002, "payload": "'\\😀\n\""}
     path.write_text(json.dumps(record) + "\n", encoding="utf-8")
     return record
 
 
+def _staged_document(statement: str, dialect: str) -> dict:
+    (literal,) = [node.this for node in parse_one(statement, read=dialect).find_all(exp.Literal) if node.is_string]
+    return json.loads(literal)
+
+
 @pytest.mark.parametrize(
-    ("platform", "parse"),
+    ("platform", "dialect", "parse"),
     [
-        ("Snowflake", "PARSE_JSON(HEX_DECODE_STRING("),
-        ("Databricks", "PARSE_JSON(DECODE(UNHEX("),
-        ("Apache Doris", "CAST(CAST(UNHEX("),
-        ("PostgreSQL", "CAST(CONVERT_FROM(DECODE("),
-        ("Redshift", "JSON_PARSE(FROM_HEX("),
+        ("Snowflake", "snowflake", "PARSE_JSON(doc)"),
+        ("Databricks", "databricks", "PARSE_JSON(doc)"),
+        ("Apache Doris", "doris", "CAST(doc AS VARIANT)"),
+        ("PostgreSQL", "postgres", "CAST(doc AS JSON)"),
+        ("Redshift", "redshift", "JSON_PARSE(doc)"),
     ],
 )
-def test_loads_the_whole_document_then_probes_and_queries(tmp_path: Path, platform: str, parse: str) -> None:
+def test_loads_the_whole_document_then_probes_and_queries(
+    tmp_path: Path, platform: str, dialect: str, parse: str
+) -> None:
     path = tmp_path / "events.ndjson"
     record = _stage(path)
     connection = _Connection([[(1, 1, 1, 1)], [("clicked", 1)], [("clicked", 1)], [(1, 1)]])
@@ -141,8 +152,7 @@ def test_loads_the_whole_document_then_probes_and_queries(tmp_path: Path, platfo
     assert report.rows == {"SS01": (("clicked", 1),), "SS02": (("clicked", 1),), "SS03": ((1, 1),)}
     insert = connection.statements[1]
     assert parse in insert
-    encoded = re.search(r"'([0-9a-f]+)'", insert)
-    assert encoded and json.loads(bytes.fromhex(encoded[1])) == record
+    assert _staged_document(insert, dialect) == record
 
 
 def test_collision_does_not_modify_existing_table(tmp_path: Path) -> None:
@@ -163,18 +173,18 @@ def test_probe_rejects_a_load_that_cannot_extract_native_values(tmp_path: Path) 
 
 
 @pytest.mark.parametrize(
-    ("platform", "table_format", "parse"),
+    ("platform", "table_format", "dialect", "parse"),
     [
-        ("Spark", "iceberg", "PARSE_JSON(DECODE(UNHEX("),
-        ("BigQuery", None, "PARSE_JSON(CAST(FROM_HEX("),
-        ("ClickHouse Cloud", None, "CAST(unhex("),
+        ("Spark", "iceberg", "spark", "PARSE_JSON(doc)"),
+        ("BigQuery", None, "bigquery", "PARSE_JSON(doc)"),
+        ("ClickHouse Cloud", None, "clickhouse", "CAST(doc AS JSON)"),
     ],
 )
 def test_runs_via_adapter_native_connection_interfaces(
-    tmp_path: Path, platform: str, table_format: str | None, parse: str
+    tmp_path: Path, platform: str, table_format: str | None, dialect: str, parse: str
 ) -> None:
     path = tmp_path / "events.ndjson"
-    _stage(path)
+    record = _stage(path)
     statements: list[str] = []
     results = iter([[(1, 1, 1, 1)], [("clicked", 1)], [("clicked", 1)], [(1, 1)]])
 
@@ -196,5 +206,6 @@ def test_runs_via_adapter_native_connection_interfaces(
     report = run_document_suite(adapter, connection, path, enabled=True, table_format=table_format)
     assert report.rows["SS03"] == ((1, 1),)
     assert parse in statements[1]
+    assert _staged_document(statements[1], dialect) == record
     if platform == "BigQuery":
         assert "project-123" in statements[0] and "test_dataset" in statements[0]
