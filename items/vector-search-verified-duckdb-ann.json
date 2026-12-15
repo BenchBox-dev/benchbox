@@ -9,6 +9,7 @@
     "Test changing 128 to 768 in one output root, unchanged-width reuse, old unstamped manifests, distinct generation hashes and cache rejection on both backends. Validate known exact and filtered IDs and scores via real load.",
     "Keep Q1–Q6. Require proof of an indexed DuckDB Q5 with independently computed exact neighbors, no scan substitution, missing VSS and unsupported engines explicitly skipped. No persistent experimental HNSW setting, silent installation or setup inside query timing."
   ],
+  "blocked_reason": "Host admission refused (Error 76); free at least 50 GiB with headroom and normal memory pressure before the bounded run and make pr-preflight. No bypass. Resume committed work described in context.",
   "context": "Review at e62e18749f: Q5 duplicates Q1, only tests create an index, the structural validator is not a neighbor oracle. Track cross-repository changes here under site policy. Related: vector-search-constant-size-scale-adoption, vector-search-refuse-platforms-without-vector-functions-20261126, dry-run-registry-and-required-previews.\n\nCore feat/verified-vector-search 2eb60fbd15. 1,238 focused tests passed with signed DuckDB VSS, including two-width reuse on both backends, known IDs/scores through actual CSV load, absent-extension and full-scan negatives, 0.7 planted recall and result-schema gating. DuckDB 2.0.1 lifecycle on a persistent database exported HNSW_INDEX_SCAN, recall@10 0.8, p50 2.63 ms, serial QPS 380 on a single measurement; this proves the path, not comparative performance. Ruff, type check (two existing warnings), comment policy, changelog, compatibility inventory and result schema checks passed. Optional result metrics require schema 2.13 per ADR. No cloud spends or release actions. Pending: heavy-run bounded CLI, publication, site next.\n\nLatest head 33bb13ffcb includes the speed marker fix verified with its 32 tests. Required make pr-preflight refused at 43.31 GiB free; bounded CLI via make heavy-run HEAVY_ADMIT_WAIT=10 also refused, before CLI execution (Error 76). No weakening of safety limits. When the host is ready run the DuckDB Vector Search CLI with VSS installed, scale 0.01, width 64, zstd:3, generate/load/power and verify result schema 2.13 benchmark.vector_search. Reconcile upstream scale and schema changes if needed before pr-preflight/pr-open/pr-arm/status. Site unreleased docs on docs/vector-verified-ann at 39f5a0b2c9, based on the released correction tip b487989d9e; rebase onto synced next after site PR 372. Local docs lint, contracts, core link inventory, Astro conversion, website check and the two rendered guide/API pages passed. Do not merge unreleased measurement claims before core lands.\n\nSite correction merged in 371, synced by 372. Development-only docs rebased onto next and verified with all CI checks in https://github.com/BenchBox-dev/benchbox-site/pull/374 at 45a48238a8. Mark ready and squash into next only after core lands. The approved site-only cleanup reclaimed approximately 1 GiB, but the host subsequently fell below the floor again. Normal bounded admission at scale 0.01 refused before invoking the CLI. Last heavy-status: 47.65 GiB below 50 GiB; cloud CLI logged out. Keep all local commits, do not duplicate work. Publish dry-run-registry-and-required-previews first, then this branch together with vector-search-refuse-platforms-without-vector-functions-20261126.",
   "decisions": [
     {
@@ -134,6 +135,14 @@
       "generation": "94f175de9c7242adba6f2ec655c6accd",
       "op": "release",
       "op_id": "64c529b531144181a2979ba9a0611b5f",
+      "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a9912ec56ec51155c5663a5b",
+      "at": "2026-12-15T02:16:55Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d3a9146a42664d0a94f4fa53ba6c7f10",
       "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
     }
   ]
