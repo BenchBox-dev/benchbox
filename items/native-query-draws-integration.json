@@ -4,6 +4,7 @@
     "Official, qualification and DataFrame paths agree. Reject unsupported requests explicitly. Confirm released wheel pin and independent TPC-DI verification."
   ],
   "blocked_reason": "Require reviewed published Rust dynamic-query-draws version and inventory; then lift cross-store hold.",
+  "context": " 2026-12-15: unblocks when library release-0-4-4 (library tracker) publishes #65; then replace TSBS, Taxi and TPC-DS ordering draws through public callers with frozen fixtures.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -39,6 +40,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "f8fea78c3e68446db8c592c7e1456421",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-15T22:27:59Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6c0d1a42d635409c88af2af3d5943c5f",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
