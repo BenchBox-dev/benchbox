@@ -56461,6 +56461,13 @@
       "status": "done",
       "title": "Result Export Format Documentation"
     },
+    "result-ingestion-hardening-followup": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Collect result-loader and integrity-validator hardening beyond the Vector Search change"
+    },
     "result-integrity-validator": {
       "claim": null,
       "needs": [],

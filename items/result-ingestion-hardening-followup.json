@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Each finding moved here cites its source review comment and a reproduction.",
+    "Fixes ship in their own PRs with tests."
+  ],
+  "context": "Not a migration or retirement blocker.",
+  "description": "Home for generic result-ingestion findings (malformed inventory lookalikes, non-vector table encodings, historical alias handling not caused by a generator change) raised on #5021 or later PRs. Keeps generator PRs scoped to regressions they introduce.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-15T22:27:19Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "f2c7826c348148ff94b66925b253fdf5",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    }
+  ]
+}
