@@ -186,6 +186,31 @@ def _expected_row_counts(raw: dict[str, Any], spec: Any | None, scale_factor: fl
     return spec.sf1_row_counts
 
 
+def _reported_table_rows(tables: Any) -> dict[str, int]:
+    rows: dict[str, int] = {}
+    if isinstance(tables, list):
+        for table in tables:
+            if isinstance(table, dict) and "name" in table:
+                rows[str(table["name"]).lower()] = table.get("rows", 0)
+    elif isinstance(tables, dict):
+        for name, info in tables.items():
+            if isinstance(info, dict):
+                rows[str(name).lower()] = info.get("rows", 0)
+            elif isinstance(info, int):
+                rows[str(name).lower()] = info
+    return rows
+
+
+def _matches_vector_count(rows: int, dimensions: int | None) -> bool:
+    from benchbox.core.vector_search.generator import MAX_DIMENSIONS, vector_count
+
+    if type(rows) is not int or rows < 1:
+        return False
+    if dimensions is None:
+        dimensions = min(MAX_DIMENSIONS, vector_count(1.0, 1) // rows)
+    return type(dimensions) is int and 1 <= dimensions <= MAX_DIMENSIONS and vector_count(1.0, dimensions) == rows
+
+
 class ResultIntegrityValidator:
     def __init__(self) -> None:
         self._schema_validator = SchemaV2Validator()
@@ -580,22 +605,14 @@ class ResultIntegrityValidator:
                 "Row count check not applicable (no spec, no SF1 counts, or SF != 1.0)",
             )
             return
+        vector_search = spec is not None and spec.benchmark_id == "vector_search"
+        dimensions = raw.get("benchmark", {}).get("dimensions") if vector_search else None
         tables = raw.get("tables")
-        if tables is None:
+        if tables is None and not vector_search:
             _pass(checks, _BELIEVABILITY, "sf1_row_counts", "No tables metadata to check")
             return
 
-        table_rows: dict[str, int] = {}
-        if isinstance(tables, list):
-            for t in tables:
-                if isinstance(t, dict) and "name" in t:
-                    table_rows[str(t["name"]).lower()] = t.get("rows", 0)
-        elif isinstance(tables, dict):
-            for name, info in tables.items():
-                if isinstance(info, dict):
-                    table_rows[str(name).lower()] = info.get("rows", 0)
-                elif isinstance(info, int):
-                    table_rows[str(name).lower()] = info
+        table_rows = _reported_table_rows(tables)
 
         tolerance = 0.01
 
@@ -606,13 +623,12 @@ class ResultIntegrityValidator:
             if actual is None:
                 missing_tables.append(table_name)
                 continue
-            if spec.benchmark_id == "vector_search" and table_name == "vectors":
-                from benchbox.core.vector_search.generator import MAX_DIMENSIONS, vector_count
-
-                minimum = vector_count(scale_factor, MAX_DIMENSIONS)
-                maximum = vector_count(scale_factor, 1)
-                if not minimum <= actual <= maximum:
-                    mismatches[table_name] = {"minimum": minimum, "maximum": maximum, "actual": actual}
+            if vector_search:
+                if table_name == "vectors":
+                    if not _matches_vector_count(actual, dimensions):
+                        mismatches[table_name] = {"dimensions": dimensions, "actual": actual}
+                elif actual != expected_rows:
+                    mismatches[table_name] = {"expected": expected_rows, "actual": actual}
                 continue
             if expected_rows == 0:
                 continue
@@ -637,6 +653,13 @@ class ResultIntegrityValidator:
                 f"{len(missing_tables)} expected tables missing from tables metadata "
                 f"({checked}/{len(expected_counts)} checked)",
                 {"missing": missing_tables},
+            )
+        elif vector_search and dimensions is None:
+            _info(
+                checks,
+                _BELIEVABILITY,
+                "sf1_row_counts",
+                "Plausible SF1 vector count; exact count unverified because dimensions were not recorded",
             )
         else:
             matched = len(expected_counts)

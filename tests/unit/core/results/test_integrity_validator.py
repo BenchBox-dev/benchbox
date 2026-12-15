@@ -631,9 +631,11 @@ def test_native_tpcds_sf1_run_still_fails_when_another_table_is_missing() -> Non
         (None, CheckStatus.FAIL),
         (1, CheckStatus.FAIL),
         (121, CheckStatus.FAIL),
-        (122, CheckStatus.PASS),
-        (83_333, CheckStatus.PASS),
-        (128_000_000, CheckStatus.PASS),
+        (122, CheckStatus.INFO),
+        (83_333, CheckStatus.INFO),
+        (64_000_000, CheckStatus.INFO),
+        (96_000_000, CheckStatus.FAIL),
+        (128_000_000, CheckStatus.INFO),
         (128_000_001, CheckStatus.FAIL),
     ],
 )
@@ -646,3 +648,28 @@ def test_vector_search_sf1_checks_possible_vector_counts(vectors: int | None, st
         {"benchmark": {"id": "vector_search"}, "tables": tables}, get_spec("vector_search"), 1.0, checks
     )
     assert checks[0].status == status
+
+
+@pytest.mark.parametrize(
+    ("width", "queries", "status"),
+    [(128, 100, CheckStatus.PASS), (1536, 100, CheckStatus.FAIL), (128, 99, CheckStatus.FAIL)],
+)
+def test_vector_search_checks_recorded_width_and_query_count(width: int, queries: int, status: CheckStatus) -> None:
+    payload = build_result_payload(_make_vector_search_result())
+    payload["benchmark"]["dimensions"] = width
+    payload["tables"] = {"vectors": 1_000_000, "vector_queries": queries}
+    report = ResultIntegrityValidator().validate(payload)
+    assert next(check for check in report.checks if check.name == "sf1_row_counts").status == status
+
+
+@pytest.mark.parametrize("omit", [True, False])
+def test_vector_search_sf1_requires_table_evidence(omit: bool) -> None:
+    payload = build_result_payload(_make_vector_search_result())
+    if omit:
+        del payload["tables"]
+    else:
+        payload["tables"] = None
+    report = ResultIntegrityValidator().validate(payload)
+    check = next(check for check in report.checks if check.name == "sf1_row_counts")
+    assert check.status == CheckStatus.FAIL
+    assert "vectors" in check.details["missing"]
