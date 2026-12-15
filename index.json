@@ -36520,7 +36520,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "blocked",
+      "status": "open",
       "title": "Identify count-only SQL versus DataFrame comparisons"
     },
     "dataframe-csv-coercion-single-shared-step": {
