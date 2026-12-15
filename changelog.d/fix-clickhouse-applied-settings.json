@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "ClickHouse stops if requested settings or required outer join semantics cannot be applied. Failed queries no longer count their settings as applied tuning. Untuned runs leave predicate optimization to ClickHouse. Local throughput streams respect memory limits below 3 GiB unless a separate stream limit is set."
+    }
+  ]
+}

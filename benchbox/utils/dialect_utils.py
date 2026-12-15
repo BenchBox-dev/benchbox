@@ -743,6 +743,16 @@ def _rewrite_tree(rewrite_name: str, expression, resolved: str, **args):
     import inspect
 
     function = _fork_rewrite(rewrite_name)
+    if rewrite_name == "add_query_settings" and resolved == "clickhouse" and expression.args.get("settings"):
+        from benchbox._vendor.sqlglot import exp
+
+        if isinstance(expression, exp.SetOperation):
+            if args.pop("copy", True):
+                expression = expression.copy()
+            select = exp.Select(settings=expression.args["settings"])
+            merged = function(select, copy=False, **args)
+            expression.set("settings", merged.args["settings"])
+            return expression
     if "dialect" in inspect.signature(function).parameters:
         args.setdefault("dialect", resolved)
     return function(expression, **args)
@@ -1168,6 +1178,58 @@ def outer_select_output_bound(sql: str, dialect: str) -> tuple[int | None, bool]
 def is_create_table(ddl: str) -> bool:
     body = "\n".join(line for line in ddl.splitlines() if not line.lstrip().startswith("--"))
     return body.lstrip().upper().startswith("CREATE TABLE")
+
+
+def _clickhouse_null_join_enabled(value: Any) -> bool:
+    from benchbox._vendor.sqlglot import exp
+
+    while isinstance(value, exp.Pos):
+        value = value.this
+    if isinstance(value, exp.Boolean):
+        return value.this is True
+    if not isinstance(value, exp.Literal):
+        return False
+    return value.to_py() == 1 if value.is_number else value.name.lower() in {"1", "true"}
+
+
+def clickhouse_attached_settings(statement: str) -> dict[str, str | int | float] | None:
+    from benchbox._vendor import sqlglot
+    from benchbox._vendor.sqlglot import exp
+
+    node = sqlglot.parse_one(statement, read="clickhouse")
+    for part in node.walk():
+        assignments = (part.this,) if isinstance(part, exp.SetItem) else part.args.get("settings") or ()
+        for item in assignments:
+            if not isinstance(item, exp.EQ):
+                continue
+            name = item.this.name
+            if "\\" in name:
+                raise ValueError("Escaped ClickHouse setting names cannot be checked for join_use_nulls")
+            if name.lower() == "profile":
+                raise ValueError("ClickHouse settings profiles cannot guarantee join_use_nulls = 1")
+            if name.lower() == "join_default_strictness":
+                if not isinstance(item.expression, exp.Literal) or item.expression.name.upper() != "ALL":
+                    raise ValueError("ClickHouse workload SQL must preserve join_default_strictness = 'ALL'")
+            if name.lower() == "join_use_nulls" and not _clickhouse_null_join_enabled(item.expression):
+                raise ValueError("ClickHouse workload SQL must preserve join_use_nulls = 1")
+    if not isinstance(node, exp.Query):
+        return None
+    while isinstance(node, exp.SetOperation) and not node.args.get("settings"):
+        node = node.expression
+    attached: dict[str, str | int | float] = {}
+    for item in node.args.get("settings") or ():
+        if not isinstance(item, exp.EQ):
+            continue
+        negative = isinstance(item.expression, exp.Neg)
+        value = item.expression.this if negative else item.expression
+        if not isinstance(value, exp.Literal):
+            continue
+        if value.is_number:
+            number = int(value.name) if value.is_int else float(value.name)
+            attached[item.this.name] = -number if negative else number
+        elif not negative:
+            attached[item.this.name] = value.name
+    return attached
 
 
 def is_unfiltered_update_or_delete(sql: str, dialect: str) -> bool:
