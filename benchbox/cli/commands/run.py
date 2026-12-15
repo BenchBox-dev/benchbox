@@ -636,6 +636,10 @@ def _parse_queries_list(s: types.SimpleNamespace) -> None:
         s.ctx.exit(1)
 
     max_queries = 100
+    if s.benchmark == "tpchavoc":
+        from benchbox.validation.bundle import TPCHAVOC_CANONICAL_VARIANTS
+
+        max_queries = len(TPCHAVOC_CANONICAL_VARIANTS)
     if len(queries_to_run) > max_queries:
         console.print(f"[red]❌ Too many queries: {len(queries_to_run)} (max {max_queries})[/red]")
         if s.logger:

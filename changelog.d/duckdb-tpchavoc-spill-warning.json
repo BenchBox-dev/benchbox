@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "DuckDB exposes `max_temp_directory_size` as a platform option and warns before running TPC-Havoc `5_v1` because DuckDB 2.0.1 exhausted about 83 GiB of temporary storage at SF1. `--queries` now accepts up to all 220 TPC-Havoc variants.",
+      "platforms": ["duckdb"]
+    }
+  ]
+}

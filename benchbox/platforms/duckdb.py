@@ -24,7 +24,7 @@ from benchbox.utils.duckdb_extensions import (
     finish_unfinished_result,
 )
 from benchbox.utils.duckdb_lambda import duckdb_query_text
-from benchbox.utils.printing import emit
+from benchbox.utils.printing import diagnostic, emit
 
 from .base import DriverIsolationCapability, PlatformAdapter
 from .base.arrow_result import ArrowRows, fetch_result
@@ -800,6 +800,7 @@ class DuckDBAdapter(PlatformAdapter):
                     "max_temp_directory_size must use a DuckDB size (e.g., '4GB' or '90% of available disk space')"
                 )
         self.max_temp_directory_size = raw_temp
+        self._warned_tpchavoc_spill = False
         raw_temp_directory = config.get("temp_directory")
         self.temp_directory = str(raw_temp_directory) if raw_temp_directory else None
         raw_threads = config.get("thread_limit")
@@ -1111,6 +1112,21 @@ class DuckDBAdapter(PlatformAdapter):
         if self.show_query_plans and not self.capture_plans:
             connection.execute("SET enable_profiling = 'query_tree'")
 
+    def _warn_tpchavoc_spill(self, query_id: str, benchmark_type: str | None) -> None:
+        if (
+            query_id != "5_v1"
+            or benchmark_type != "tpchavoc"
+            or self.platform_name != "DuckDB"
+            or self._warned_tpchavoc_spill
+        ):
+            return
+        self._warned_tpchavoc_spill = True
+        diagnostic(
+            "Warning: TPC-Havoc 5_v1 exhausted about 83 GiB of temporary storage on DuckDB 2.0.1 at SF1. "
+            "Limit spill space with --platform-option max_temp_directory_size=4GB (example). "
+            "See duckdb/duckdb#30056."
+        )
+
     def execute_query(
         self,
         connection: Any,
@@ -1128,17 +1144,9 @@ class DuckDBAdapter(PlatformAdapter):
 
         if self.dry_run_mode:
             self.capture_sql(query, "query", None)
-            self.log_very_verbose(f"Captured query {query_id} for dry-run")
+            return self._build_dry_run_result(query_id)
 
-            return {
-                "query_id": query_id,
-                "status": "DRY_RUN",
-                "execution_time_seconds": 0.0,
-                "rows_returned": 0,
-                "first_row": None,
-                "error": None,
-                "dry_run": True,
-            }
+        self._warn_tpchavoc_spill(query_id, benchmark_type)
 
         ledger = RequestLedger()
         start_time = mono_time()
