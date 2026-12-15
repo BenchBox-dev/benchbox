@@ -138,3 +138,10 @@ def test_cell_the_harness_marked_unmet_fails_when_budgets_look_met(tmp_path, cap
     code, out = run(tmp_path, [unmet], None, capsys, code="1")
     assert code == 1
     assert "disagrees" in out
+
+
+def test_legacy_from_a_different_cpu_model_is_not_comparable(tmp_path, capsys):
+    other = "host_class: github-hosted ubuntu-latest x86_64\ncpu: Intel\ncpus: 4\n"
+    code, out = run(tmp_path, [row(41.3)], legacy_doc(125.4), capsys, legacy_host=other)
+    assert code == 1
+    assert "no legacy median" in out

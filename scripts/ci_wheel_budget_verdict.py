@@ -20,7 +20,7 @@ FAIL_MISSING_CELL = "fail: expected cell not measured"
 FAIL_HARNESS = "fail: harness exited abnormally"
 FAIL_HARNESS_DISAGREES = "fail: harness exit disagrees with its cells"
 FAIL_RUNNER_CLASS = "fail: legacy baseline ran on a different runner class"
-RUNNER_KEYS = ("host_class", "cpus")
+RUNNER_KEYS = ("host_class", "cpu", "cpus")
 HARNESS_VERDICT_CODES = {"0", "1"}
 
 
