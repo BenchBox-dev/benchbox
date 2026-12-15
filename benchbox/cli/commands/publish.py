@@ -378,6 +378,13 @@ def _redacted_publish_source(source_bundle: Path) -> tuple[Path | None, Temporar
         payload = json.loads(source.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None, None
+    if isinstance(payload, dict):
+        from benchbox.validation.bundle import obt_eligibility_errors
+
+        errors = obt_eligibility_errors(payload)
+        if errors:
+            console.print(f"[red]Publish refused:[/red] {escape(errors[0])}")
+            return None, None
     source_status = _source_bundle_is_clean_and_complete(source, payload)
     if source_status is None:
         return None, None

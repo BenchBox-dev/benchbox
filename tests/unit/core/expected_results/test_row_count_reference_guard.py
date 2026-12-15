@@ -68,13 +68,16 @@ def test_the_stamp_guard_fails_when_the_generator_stamp_changes_without_regenera
         references.load_row_count_reference("tpcds", 1.0)
 
 
-def test_the_identity_guard_fails_when_a_template_override_changes_without_regenerated_references(monkeypatch) -> None:
+@pytest.mark.parametrize("suite", ["tpcds", "tpcds_obt"])
+def test_the_identity_guard_fails_when_a_template_override_changes_without_regenerated_references(
+    monkeypatch, suite
+) -> None:
     from benchbox.core.tpcds import c_tools
 
     monkeypatch.setattr(c_tools, "SUBSCALE_TEMPLATE_OVERRIDES", {})
 
     with pytest.raises(ValueError, match="query generation"):
-        references.load_row_count_reference("tpcds", 1.0)
+        references.load_row_count_reference(suite, 1.0)
 
 
 def test_the_runtime_path_reads_a_stale_reference_instead_of_refusing_it(monkeypatch) -> None:

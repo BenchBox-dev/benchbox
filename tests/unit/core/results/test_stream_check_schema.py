@@ -268,6 +268,16 @@ def test_obt_stream_receipt_survives_export_and_is_required_at_admission(tmp_pat
     assert {(q.phase, q.run_number, q.iteration) for q in db.get_queries(stored.id)} == {("power", 1, 1)}
     assert db.import_results_from_directory(tmp_path, pattern=path.name)[:2] == (0, 1)
     assert db.calculate_rankings(result.benchmark_name, 1.0)
+    broken = copy.deepcopy(payload)
+    broken["queries"][0]["rows"] += 1
+    path.write_text(json.dumps(broken), encoding="utf-8")
+    assert db.import_results_from_directory(tmp_path, pattern=path.name)[:2] == (0, 1)
+    assert not db.calculate_rankings(result.benchmark_name, 1.0)
+    assert db.get_result(result.execution_id).validation_status == "FAILED"
+    assert not db.get_queries(stored.id)
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    assert db.import_results_from_directory(tmp_path, pattern=path.name)[0] == 1
+    assert db.calculate_rankings(result.benchmark_name, 1.0)
     withdrawn = copy.deepcopy(payload)
     withdrawn["summary"]["validation"] = "no_reference"
     withdrawn["queries"][0]["ms"] = 125
@@ -319,6 +329,18 @@ def test_obt_stream_receipt_survives_export_and_is_required_at_admission(tmp_pat
     requested = copy.deepcopy(payload)
     requested["benchmark"]["mode"] = "combined"
     assert any("completed phases.throughput_test" in error for error in admission_errors(requested))
+    rebuilt = build_result_payload(reconstruct_benchmark_results(requested))
+    assert any("completed phases.throughput_test" in error for error in admission_errors(rebuilt))
+    from benchbox.cli.commands.publish import _redacted_publish_source
+
+    assert _redacted_publish_source(path) == (None, None)
+    for field in ("test_type", "iter"):
+        incomplete = copy.deepcopy(payload)
+        del incomplete["queries"][0][field]
+        assert admission_errors(incomplete)
+    other = copy.deepcopy(payload)
+    other["phases"]["power_test_2"] = other["phases"]["power_test"]
+    assert any("OBT workload" in diff for diff in bundle_mode_differences(payload, other))
     requested = copy.deepcopy(payload)
     requested.setdefault("execution", {})["phases"] = ["throughput"]
     assert any("completed phases.throughput_test" in error for error in admission_errors(requested))

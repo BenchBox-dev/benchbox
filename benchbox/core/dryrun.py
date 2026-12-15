@@ -491,16 +491,12 @@ class DryRunExecutor:
                 return {}
 
             if execution_mode == "sql" and normalize_benchmark_id(benchmark_config.name) == "tpcds_obt":
-                requested = (benchmark_config.options or {}).get("requested_phases") or ()
-                unsupported = {"throughput", "maintenance"}.intersection(requested)
-                if test_execution_type in {"throughput", "maintenance"} or (
-                    test_execution_type == "combined" and not requested
-                ):
-                    unsupported.add(test_execution_type)
-                if unsupported:
-                    raise DryRunQueryExtractionError(
-                        f"TPC-DS OBT does not support SQL {', '.join(sorted(unsupported))} tests; request power instead"
-                    )
+                from benchbox.core.tpc_spec import require_obt_sql_power
+
+                try:
+                    require_obt_sql_power(test_execution_type, benchmark_config.options)
+                except ValueError as exc:
+                    raise DryRunQueryExtractionError(str(exc)) from exc
 
             if execution_mode == "dataframe" and self._dataframe_maintenance_requested(
                 benchmark_config, test_execution_type

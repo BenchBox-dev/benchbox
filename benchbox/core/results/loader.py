@@ -236,8 +236,16 @@ def _execution_receipt(
         if "iterations" in run:
             metadata = {**(metadata or {}), "requested_iterations": run["iterations"]}
         context = {key: config[key] for key in ("seed", "phases", "streams") if key in config}
+        requested = list(context.get("phases") or [])
         if isinstance(execution.get("phases"), list):
-            context["phases"] = list(dict.fromkeys([*context.get("phases", []), *execution["phases"]]))
+            requested.extend(execution["phases"])
+        mode = str(data["benchmark"].get("mode", "")).strip().lower()
+        if mode == "combined":
+            requested.extend(("power", "throughput"))
+        elif mode in ("standard", "power", "throughput", "maintenance"):
+            requested.append("power" if mode == "standard" else mode)
+        if requested:
+            context["phases"] = list(dict.fromkeys(requested))
     for key, kind in (("execution_engine", str), ("query_generator", dict)):
         value = config.get(key)
         if isinstance(value, kind) and value:

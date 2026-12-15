@@ -58,6 +58,17 @@ class TestGenericPowerTest:
         assert rows[0]["sql"] == expected
         assert current_query_generation() is None
 
+    @pytest.mark.parametrize("phase", ["throughput", "maintenance"])
+    def test_obt_refuses_unsupported_phase_before_power(self, mock_adapter, mock_benchmark, mock_connection, phase):
+        config = {
+            "benchmark_name": "tpcds_obt",
+            "test_execution_type": "power",
+            "options": {"requested_phases": [phase]},
+        }
+        with pytest.raises(ValueError, match="request power"):
+            mock_adapter._dispatch_queries_by_type(mock_benchmark, mock_connection, config)
+        mock_adapter._execute_all_queries.assert_not_called()
+
     def test_warmup_results_discarded(self, mock_adapter, mock_benchmark, mock_connection):
 
         run_config = {

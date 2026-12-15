@@ -340,10 +340,18 @@ def _refresh_obt_result(
         or existing["platform"] != result.platform
     ):
         return False
+    facts = facts_from_json(existing["facts_json"])
+    if facts is not None and facts.benchmark != "tpcds_obt":
+        return False
     previous = json.loads(existing["metadata_json"] or "{}")
     source = previous.get("obt_import_source")
     if not source:
-        return True
+        if "obt_bundle_sha256" in previous:
+            return True
+        digest = metadata["obt_bundle_sha256"]
+        return (
+            digest in corpus_rule.RETAINED_LEGACY_OBT_DIGESTS or digest in corpus_rule.RETAINED_OBT_NO_REFERENCE_DIGESTS
+        )
     if source != metadata["obt_import_source"]:
         return False
     return previous.get("obt_bundle_sha256") != metadata["obt_bundle_sha256"] or existing["facts_json"] != facts_text
@@ -580,8 +588,12 @@ class ResultDatabase:
         facts_text, workload, geometric_mean_ms = _storage_evidence(
             result, facts if facts is not None else facts_for_result(result), payload
         )
+        status = result.validation_status.upper()
         if workload is not None:
             metadata["obt_workload"] = workload
+        elif result.benchmark_id == "tpcds_obt":
+            status = "FAILED"
+            scores = (None, None, None)
         if import_path is not None:
             metadata["obt_import_source"] = hashlib.sha256(str(import_path.resolve()).encode()).hexdigest()
         with self._connection() as conn:
@@ -628,7 +640,7 @@ class ResultDatabase:
                     geometric_mean_ms,
                     *scores,
                     total_cost,
-                    result.validation_status.upper(),
+                    status,
                     config_hash,
                     facts_text,
                     json.dumps(metadata),
@@ -1276,6 +1288,9 @@ class ResultDatabase:
                 "UPDATE results SET facts_json = ?, power_at_size = ?, throughput_at_size = ?, qph_at_size = ?, "
                 "metadata_json = json_set(COALESCE(metadata_json, '{}'), '$.comparison_version', ?) "
                 "WHERE execution_id = ? AND benchmark = ? AND ABS(scale_factor - ?) < 1e-9 "
+                "AND COALESCE(json_extract(facts_json, '$.benchmark'), benchmark) <> 'tpcds_obt' "
+                "AND json_type(metadata_json, '$.obt_bundle_sha256') IS NULL "
+                "AND json_type(metadata_json, '$.obt_import_source') IS NULL "
                 "AND (facts_json IS NOT ? OR power_at_size IS NOT ? OR throughput_at_size IS NOT ? "
                 "OR qph_at_size IS NOT ? OR json_extract(metadata_json, '$.comparison_version') IS NOT ?)",
                 (
@@ -1307,13 +1322,28 @@ class ResultDatabase:
             if outcome_from_stored_facts(row["facts_json"]).class_name == corpus_rule.CLASS_UNDETERMINED
         )
 
+    def _withdraw_obt_source(self, path: Path) -> None:
+        source = hashlib.sha256(str(path.resolve()).encode()).hexdigest()
+        with self._connection() as conn:
+            cursor = conn.execute(
+                "UPDATE results SET validation_status = 'FAILED', geometric_mean_ms = NULL, power_at_size = NULL, "
+                "throughput_at_size = NULL, qph_at_size = NULL, "
+                "facts_json = json_set(facts_json, '$.validation_failed', json('true')), "
+                "metadata_json = json_remove(metadata_json, '$.obt_workload', '$.obt_bundle_sha256') "
+                "WHERE json_extract(metadata_json, '$.obt_import_source') = ? RETURNING id",
+                (source,),
+            )
+            ids = cursor.fetchall()
+            conn.executemany("DELETE FROM queries WHERE result_id = ?", ids)
+            conn.commit()
+
     def import_results_from_directory(
         self,
         directory: Path,
         pattern: str = "**/*.json",
         include_unofficial: bool = False,
     ) -> tuple[int, int, int]:
-        from benchbox.core.results.loader import load_result_file
+        from benchbox.core.results.loader import ResultLoadError, load_result_file
 
         imported = 0
         skipped = 0
@@ -1322,6 +1352,12 @@ class ResultDatabase:
         for file_path in directory.glob(pattern):
             try:
                 result, data = load_result_file(file_path)
+            except (ResultLoadError, ValueError, OSError, AttributeError, TypeError) as exc:
+                self._withdraw_obt_source(file_path)
+                logger.warning("Failed to load %s: %s", file_path, exc)
+                skipped += 1
+                continue
+            try:
                 facts = corpus_rule.facts_from_result(data, known_defects=corpus_rule.sidecar_known_defects(file_path))
                 outcome = corpus_rule.derive_outcome(facts)
                 no_timing = outcome.held_reason == corpus_rule.HELD_NO_TIMED_PHASE

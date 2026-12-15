@@ -2923,7 +2923,7 @@ def _validate_obt_workloads(data: dict[str, Any], vr: ValidationResult) -> None:
         if not isinstance(query, dict):
             vr.error(f"queries[{index}] must be a TPC-DS OBT query record")
             continue
-        phase = query.get("test_type") or "power"
+        phase = query.get("test_type")
         if not _query_status.is_scored_query_phase(phase):
             vr.error(f"queries[{index}] records unsupported TPC-DS OBT maintenance")
             continue
@@ -2933,7 +2933,7 @@ def _validate_obt_workloads(data: dict[str, Any], vr: ValidationResult) -> None:
                 vr.error(f"queries[{index}] has invalid TPC-DS OBT run_type")
             continue
         run = _coerce_stream_id(query.get("run", 1))
-        iteration = _coerce_stream_id(query.get("iter", query.get("iteration", 1)))
+        iteration = _coerce_stream_id(query.get("iter", query.get("iteration")))
         stream = _coerce_stream_id(query.get("stream", query.get("stream_id", 0)))
         if (
             phase not in ("power", "throughput")

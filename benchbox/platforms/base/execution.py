@@ -897,6 +897,10 @@ class TestDriversMixin:
 
     def _dispatch_queries_by_type(self, benchmark, connection: Any, run_config: dict) -> list[dict[str, Any]]:
         test_execution_type = run_config.get("test_execution_type", "standard")
+        if normalize_benchmark_id(self._resolve_benchmark_slug(benchmark, run_config)) == "tpcds_obt":
+            from benchbox.core.tpc_spec import require_obt_sql_power
+
+            require_obt_sql_power(test_execution_type, run_config.get("options"))
         self._plan_capture_phase = "power" if test_execution_type == "standard" else test_execution_type
 
         if test_execution_type == "power":

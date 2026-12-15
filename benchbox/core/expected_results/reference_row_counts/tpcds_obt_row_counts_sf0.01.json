@@ -520,7 +520,10 @@
         "query_generation_version": 1,
         "native_generator_version": "0.4.2",
         "catalog_sha256": "14b9daedaac283bc8af7aaff632673f00f359a1f1e7ed70c6705b58b455601a3",
-        "query_generation_hash": "e9901f600b82cef5f3d2d467652512a3c4e01ad84408b0ec4fd3695217a0c35b"
+        "distributions_sha256": "19c11f3bc9745b342346ae3f5982f9fac33f8dcf0dd88f71db86f737489a2e5a",
+        "templates_sha256": "d115633b2ecaa94b69f990c719d020266bbb13b4b5d45ec8a63e5fff00331393",
+        "overrides_sha256": "7ffb660fe11e205a188ba6dfbc407b69cb891174422522b4ed247a9e7d40a979",
+        "query_generation_hash": "4cffef9ed409e73dfac63e9a1783e430616cfc1ba551b429b58a41d26193ca6f"
       }
     },
     "data_checksum": {
@@ -1189,7 +1192,10 @@
         "query_generation_version": 1,
         "native_generator_version": "0.4.2",
         "catalog_sha256": "14b9daedaac283bc8af7aaff632673f00f359a1f1e7ed70c6705b58b455601a3",
-        "query_generation_hash": "e9901f600b82cef5f3d2d467652512a3c4e01ad84408b0ec4fd3695217a0c35b"
+        "distributions_sha256": "19c11f3bc9745b342346ae3f5982f9fac33f8dcf0dd88f71db86f737489a2e5a",
+        "templates_sha256": "d115633b2ecaa94b69f990c719d020266bbb13b4b5d45ec8a63e5fff00331393",
+        "overrides_sha256": "7ffb660fe11e205a188ba6dfbc407b69cb891174422522b4ed247a9e7d40a979",
+        "query_generation_hash": "4cffef9ed409e73dfac63e9a1783e430616cfc1ba551b429b58a41d26193ca6f"
       },
       "data_checksum": "60a0f053abd032258fd130804ab00867623dca0523a99bdb206f21eb1d94561e",
       "benchbox_version": "0.5.1",

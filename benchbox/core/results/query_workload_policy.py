@@ -154,6 +154,9 @@ def bundle_query_workload_tag(bundle: Mapping[str, Any]) -> str | None:
         power = phases.get("power_test")
         if isinstance(power, Mapping) and str(power.get("status")).upper() == "COMPLETED":
             parts.append(f"seed-{seed}" if seed is not None else "seed-default")
+        second = phases.get("power_test_2")
+        if isinstance(second, Mapping) and str(second.get("status")).upper() == "COMPLETED":
+            parts.append("power_test_2")
         for name in ("throughput_test", "throughput_test_2"):
             block = phases.get(name)
             if isinstance(block, Mapping) and str(block.get("status")).upper() == "COMPLETED":

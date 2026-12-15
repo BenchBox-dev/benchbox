@@ -170,6 +170,17 @@ def with_official_power_options(benchmark: str | None, options: Mapping[str, Any
     return merged
 
 
+def require_obt_sql_power(mode: str, options: Mapping[str, Any] | None) -> None:
+    requested = (options or {}).get("requested_phases") or ()
+    unsupported = {"throughput", "maintenance"}.intersection(requested)
+    if mode in {"throughput", "maintenance"} or (mode == "combined" and not requested):
+        unsupported.add(mode)
+    if unsupported:
+        raise ValueError(
+            f"TPC-DS OBT does not support SQL {', '.join(sorted(unsupported))} tests; request power instead"
+        )
+
+
 def generator_seed(seed: int | None) -> int | None:
     if seed is None:
         return None
