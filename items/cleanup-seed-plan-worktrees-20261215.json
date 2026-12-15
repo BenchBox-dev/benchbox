@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "git worktree list shows no worktree for the fix, measurement-check and rehearsal branches; the three source branches still resolve.",
+    "Scratch run directories created by this work under ~/Developer/benchmark_runs are removed or listed with a reason to keep."
+  ],
+  "description": "Remove only worktrees this workstream created, with the repository's worktree removal command, after checking each is clean and its PR merged or closed. Keep the local branches fix/seed-plan-companion-intake, fix/preserve-5031-companion-7e4d3a4889 and feat/seed-staged-plan-readiness: three follow-up items use them as source. Delete /tmp scratch and any datagen or databases directories this work created under private roots. No global prune or gc.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-15T14:42:09Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "4bf9c4026e884ebf868d9aa398c58cbb",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    }
+  ]
+}
