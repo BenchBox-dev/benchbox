@@ -554,6 +554,81 @@ def test_one_visible_row_final_value_bug_is_caught_when_not_tied_past_limit():
     assert [d.key for d in divergences] == ["Q1_expression"], "a deterministic final-row bug must still be caught"
 
 
+@pytest.mark.parametrize(
+    "sql, candidate, status, diverges",
+    [
+        ("SELECT x.a, y.a FROM x, y ORDER BY y.a", [(7, 2), (7, 1)], ORDER_VERIFIED, True),
+        ("SELECT x.a, y.a FROM x, y ORDER BY 2", [(7, 2), (7, 1)], ORDER_VERIFIED, True),
+        ("SELECT x.a, y.a FROM x, y ORDER BY x.a", [(7, 2), (7, 1)], ORDER_VERIFIED, False),
+        ("SELECT x.a, y.a FROM x, y ORDER BY a", [(7, 2), (7, 1)], None, True),
+        ("SELECT x.a FROM x, y ORDER BY y.a", [(7,), (7,)], ORDER_UNVERIFIABLE, False),
+        ("SELECT x.a FROM x, y ORDER BY y.a", [(7,), (8,)], ORDER_UNVERIFIABLE, True),
+        ("SELECT a FROM (SELECT a FROM y ORDER BY a) s", [(2,), (1,)], ORDER_UNORDERED, False),
+        ("SELECT a FROM (SELECT a FROM y ORDER BY a DESC) s ORDER BY a", [(2,), (1,)], ORDER_VERIFIED, True),
+        ("SELECT 7 AS a, 2 AS b UNION ALL SELECT 7, 1 ORDER BY 2", [(7, 2), (7, 1)], ORDER_VERIFIED, True),
+        ("SELECT 7 AS a UNION ALL BY NAME SELECT 2 AS b ORDER BY 2", [(7, None), (None, 2)], ORDER_VERIFIED, True),
+        ("SELECT 2 AS a UNION ALL SELECT 1 ORDER BY a", [(2,), (1,)], ORDER_UNVERIFIABLE, False),
+        ("SELECT a COLLATE NOCASE AS k FROM words ORDER BY k", [("Z",), ("a",)], ORDER_UNVERIFIABLE, False),
+        ("SELECT a FROM words ORDER BY a COLLATE NOCASE", [("Z",), ("a",)], ORDER_UNVERIFIABLE, False),
+        ("SELECT * FROM y ORDER BY a", [(2,), (1,)], ORDER_VERIFIED, True),
+        ("SELECT y.* FROM y ORDER BY y.a", [(2,), (1,)], ORDER_UNVERIFIABLE, False),
+        ("SELECT x.a, y.a FROM x, y ORDER BY x.a LIMIT 1", [(7, 2)], ORDER_VERIFIED, False),
+        ("SELECT x.a, y.a FROM x, y ORDER BY y.a LIMIT 1", [(7, 2)], ORDER_VERIFIED, True),
+    ],
+)
+def test_public_order_binding(sql, candidate, status, diverges):
+    import duckdb
+
+    statuses = {}
+    with duckdb.connect() as connection:
+        connection.execute("CREATE TABLE x AS SELECT 7 AS a")
+        connection.execute("CREATE TABLE y AS SELECT * FROM (VALUES (1), (2)) t(a)")
+        connection.execute("CREATE TABLE words AS SELECT * FROM (VALUES ('a'), ('Z')) t(a)")
+        divergences = find_cross_surface_divergences(
+            connection,
+            query_ids=["Q1"],
+            reference_sql=lambda _: sql,
+            dataframe_query=lambda _: _FakeQuery({"expression": lambda ctx: _FakeFrame(candidate)}),
+            contexts={"expression": object()},
+            validator=ResultValidator(),
+            backends=("expression",),
+            order_statuses=statuses,
+        )
+
+    expected_cell = "reference" if status is None else "expression"
+    assert [d.cell for d in divergences] == ([expected_cell] if diverges else [])
+    if status is None:
+        assert not statuses
+        assert "Ambiguous" in divergences[0].detail
+    else:
+        reported = statuses[("Q1", "expression")]
+        assert reported.kind == status
+        if status == ORDER_UNVERIFIABLE:
+            assert reported.reason
+
+
+def test_public_duplicate_output_label_is_unverifiable_when_reference_accepts_it():
+    sql = "SELECT 7 AS a, n AS a FROM (VALUES (1), (2)) t(n) ORDER BY a"
+    rows = [(7, 1), (7, 2)]
+    connection, reference_sql, dataframe_query, contexts = _make_inputs(rows, {"expression": rows[::-1]}, sql)
+    connection._rows_by_sql[f"DESCRIBE {sql}"] = [("a", "INTEGER"), ("a", "INTEGER")]
+    statuses = {}
+    divergences = find_cross_surface_divergences(
+        connection,
+        query_ids=["Q1"],
+        reference_sql=reference_sql,
+        dataframe_query=dataframe_query,
+        contexts=contexts,
+        validator=ResultValidator(),
+        backends=("expression",),
+        order_statuses=statuses,
+    )
+    assert divergences == []
+    status = statuses[("Q1", "expression")]
+    assert status.kind == ORDER_UNVERIFIABLE
+    assert "not a unique output column" in status.reason
+
+
 def test_missing_backend_impl_is_skipped_not_a_divergence():
     ref = [(1, 2.0)]
     connection, reference_sql, dataframe_query, contexts = _make_inputs(ref, {"expression": ref})
