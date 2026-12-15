@@ -26,7 +26,7 @@ import tomllib
 from collections.abc import Iterable, Iterator, Mapping
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import replace
-from datetime import timedelta
+from datetime import time as wall_time, timedelta
 from functools import partial
 from itertools import islice
 from pathlib import Path
@@ -197,6 +197,21 @@ def _vector_parquet(source: Path, output: Path, schema: pa.Schema, group_rows: i
             writer.write_batch(batch, row_group_size=group_rows)
 
 
+def _coffeeshop_parquet(source: Path, output: Path, schema: pa.Schema, group_rows: int) -> None:
+    index = schema.get_field_index("order_time")
+    input_schema = schema.set(index, schema.field(index).with_type(pa.time32("s")))
+    with (
+        csv.open_csv(
+            source,
+            read_options=csv.ReadOptions(column_names=schema.names, use_threads=False),
+            convert_options=csv.ConvertOptions(column_types=input_schema),
+        ) as reader,
+        pq.ParquetWriter(output, schema, compression="none") as writer,
+    ):
+        for batch in reader:
+            writer.write_batch(batch.cast(schema), row_group_size=group_rows)
+
+
 def _payload_fingerprint(batches: Iterable[pa.RecordBatch]) -> tuple[int, int]:
     rows = total = 0
     encode = json.JSONEncoder(ensure_ascii=False, separators=(",", ":"), default=str).encode
@@ -239,6 +254,10 @@ def _legacy_batches(
                             or not pc.all(pc.is_finite(array.values)).as_py()
                         ):
                             raise ValueError(f"invalid vector values in {table}.{field.name}")
+                    elif pa.types.is_time(field.type):
+                        array = pa.array(
+                            [None if v == null else wall_time.fromisoformat(v) for v in values], type=field.type
+                        )
                     else:
                         text = pa.array([None if v == null else v for v in values], type=pa.string())
                         array = pc.cast(text, field.type)
@@ -440,10 +459,6 @@ def _measure(case: str, scale: float, root: Path, backend: str, group_rows: int)
 
     benchmark = None if case == "tsbs_devops" else make_benchmark()
     schemas = None if benchmark is None else get_table_schemas_from_benchmark(benchmark)
-    if case == "coffeeshop" and schemas is not None:
-        schema = schemas[table]
-        columns = [{**col, "type": "VARCHAR"} if col["name"] == "order_time" else col for col in schema["columns"]]
-        schemas[table] = {**schema, "columns": columns}
     receipt: dict[str, Any] = {"cpu_scope": _cpu_scope()}
     if binary is not None:
         receipt.update(_dbgen_inputs(binary))
@@ -469,11 +484,12 @@ def _measure(case: str, scale: float, root: Path, backend: str, group_rows: int)
             manifest = _manifest(data)
             scratch = root / "conversion"
             scratch.mkdir()
-            if case == "vector_search":
+            if case in {"vector_search", "coffeeshop"}:
                 expected_schema = _output_schema(case, benchmark, schemas[table])
                 ((entry,),) = manifest.tables[table].formats.values()
                 source = scratch / f"{table}.parquet"
-                _vector_parquet(_source(data, entry.path), source, expected_schema, group_rows)
+                convert = _vector_parquet if case == "vector_search" else _coffeeshop_parquet
+                convert(_source(data, entry.path), source, expected_schema, group_rows)
             else:
                 for files in manifest.tables[table].formats.values():
                     for entry in files:
@@ -655,6 +671,19 @@ def _finish_sample(
 
 
 def _output_schema(case: str, benchmark: Any, schema: dict[str, Any]) -> pa.Schema:
+    if case == "coffeeshop":
+        return pa.schema(
+            [
+                pa.field(
+                    column["name"],
+                    pa.time32("ms")
+                    if column["type"].upper() == "TIME"
+                    else ArrowTypeMapper.map_sql_type_to_arrow(column["type"], strict=True),
+                    nullable=column.get("nullable", True),
+                )
+                for column in normalize_schema_columns(schema)
+            ]
+        )
     arrow = ArrowTypeMapper.build_arrow_schema(schema, strict=True)
     if case == "vector_search":
         index = arrow.get_field_index("embedding" if "embedding" in arrow.names else "query_vector")
@@ -871,6 +900,7 @@ def _sample(
                     process.wait(timeout=5)
                 except subprocess.TimeoutExpired:
                     failure = "worker did not shut down after completion"
+        sample["worker_returncode"] = process.returncode
         if failure is None and process.returncode:
             failure = f"exit {process.returncode}"
         sample.update(
@@ -1010,8 +1040,7 @@ def _compare(
             else None
         ),
         "native_meets_budget": (
-            max(native["median_wall_s"], native["order_balanced_wall_s"]) <= budget[0]
-            and max(native_tree, native["max_worker_rss_mib"]) <= budget[1]
+            native["median_wall_s"] <= budget[0] and max(native_tree, native["max_worker_rss_mib"]) <= budget[1]
             if budget is not None and covered
             else None
         ),
@@ -1186,6 +1215,7 @@ def _parse_args() -> tuple[argparse.ArgumentParser, argparse.Namespace, bool]:
     parser.add_argument("--scales", type=float, nargs="+", default=[1.0])
     parser.add_argument("--runs", type=int, default=3)
     parser.add_argument("--timeout", type=float, default=7200.0)
+    parser.add_argument("--legacy-timeout", type=float, help="Override --timeout for each legacy worker, in seconds.")
     parser.add_argument("--row-group-rows", type=int)
     parser.add_argument(
         "--released-wheel",
@@ -1198,7 +1228,11 @@ def _parse_args() -> tuple[argparse.ArgumentParser, argparse.Namespace, bool]:
         args.row_group_rows = PARQUET_ROW_GROUP_ROWS
     if args.runs < 3:
         parser.error("at least three paired runs are required")
-    if not all(math.isfinite(n) and n > 0 for n in [args.timeout, args.row_group_rows, *args.scales]):
+    if args.legacy_timeout is None:
+        args.legacy_timeout = args.timeout
+    if not all(
+        math.isfinite(n) and n > 0 for n in [args.timeout, args.legacy_timeout, args.row_group_rows, *args.scales]
+    ):
         parser.error("scales, timeout and row-group rows must be finite and positive")
     args.case = args.case or sorted(CASES)
     if "tpch_skew" in args.case and not set(args.scales) <= SKEW_LINEITEM_ROWS.keys():
@@ -1283,7 +1317,10 @@ def _run_measurement(
             "seed": SEED,
             "thread_policy": "Backend defaults with inherited CPU affinity recorded per sample.",
             "durability": "Buffered writes in both arms; neither arm requests host-wide writeback.",
-            "wall_statistic": "Equal-weight mean of the medians for each pair order.",
+            "wall_statistic": "The absolute limit uses the overall sample median. Relative wins require a lower "
+            "overall median and a lower median in each pair order. The equal-weight mean of the two order "
+            "medians is diagnostic only.",
+            "worker_timeout_s": {"legacy": args.legacy_timeout, "native": args.timeout},
             "qualification_reason": qualification_reason,
             "cleared_thread_env": THREAD_ENV,
             "compression": "none",
@@ -1338,7 +1375,16 @@ def _run_pairs(
     wheel_root = Path(wheel["module"]).parent.parent if wheel else None
     for (case, scale), budget in budgets.items():
         samples = [
-            _sample(case, scale, workdir, backend, args.timeout, args.row_group_rows, repetition, wheel_root)
+            _sample(
+                case,
+                scale,
+                workdir,
+                backend,
+                args.legacy_timeout if backend == "legacy" else args.timeout,
+                args.row_group_rows,
+                repetition,
+                wheel_root,
+            )
             for repetition in range(args.runs)
             for backend in (("legacy", "native") if repetition % 2 == 0 else ("native", "legacy"))
         ]

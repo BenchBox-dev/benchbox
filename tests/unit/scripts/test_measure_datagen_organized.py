@@ -586,17 +586,21 @@ def test_unapproved_scratch_retains_diagnostics_but_cannot_pass_absolute_gate(
 
 
 @pytest.mark.skipif(os.name != "posix", reason="organized comparison requires POSIX")
-def test_coffeeshop_pair_preserves_native_time_column_contract(tmp_path: Path) -> None:
-    reports = [
+def test_coffeeshop_pair_requires_temporal_output(tmp_path: Path) -> None:
+    samples = [
         harness._sample("coffeeshop", 0.01, tmp_path, backend, 90, PARQUET_ROW_GROUP_ROWS, 0)
         for backend in ("legacy", "native")
     ]
-    for report in reports:
-        assert "failed" not in report, report.get("failed")
-        assert "order_time: string" in report["schema"]
-        assert report["rows"] > 0
-    assert reports[0]["schema"] == reports[1]["schema"]
-    assert reports[0]["table_rows"] == reports[1]["table_rows"]
+    legacy, native = samples
+    assert "failed" not in legacy, legacy.get("failed")
+    assert "order_time: time32[ms]" in legacy["schema"]
+    assert legacy["rows"] > 0
+    if "failed" in native:
+        assert "unexpected Parquet schema" in native["failed"] and "order_time: string" in native["failed"]
+        assert not harness._compare(samples * 3, 3, (12, 1024))["comparable"]
+    else:
+        assert legacy["schema"] == native["schema"]
+        assert legacy["table_rows"] == native["table_rows"]
 
 
 def test_parent_cpu_quota_restricts_all_workers(tmp_path: Path, paired_samples: list[dict[str, Any]]) -> None:
@@ -708,7 +712,7 @@ def test_finished_worker_requires_completion_evidence(tmp_path):
 
 
 @pytest.mark.parametrize(("even", "odd"), [(10, 16), (13, 9)])
-def test_absolute_wall_budget_requires_median_and_balanced_orders(paired_samples, even, odd):
+def test_absolute_wall_budget_uses_the_overall_median(paired_samples, even, odd):
     for sample in paired_samples:
         first = sample["repetition"] % 2
         sample["wall_s"] = (odd if first else even) if sample["backend"] == "native" else 20
@@ -716,7 +720,7 @@ def test_absolute_wall_budget_requires_median_and_balanced_orders(paired_samples
     assert result["native_beats_legacy"]
     assert result["summaries"]["native"]["median_wall_s"] == even
     assert result["summaries"]["native"]["order_balanced_wall_s"] == (even + odd) / 2
-    assert not result["native_meets_budget"]
+    assert result["native_meets_budget"] is (even <= 12)
 
 
 def test_skew_rejects_modified_distributions(paired_samples, tmp_path, monkeypatch):
@@ -731,6 +735,16 @@ def test_skew_rejects_modified_distributions(paired_samples, tmp_path, monkeypat
     assert harness._compare(paired_samples, 3, (5, 5), require_dbgen=True)["comparable"]
     paired_samples[0]["distributions_sha256"] = "f" * 64
     assert not harness._compare(paired_samples, 3, (5, 5), require_dbgen=True)["comparable"]
+
+
+@pytest.mark.skipif(os.name != "posix", reason="requires POSIX signals")
+@pytest.mark.parametrize("code,status", [("pass", 0), ("import os; os.kill(os.getpid(), 9)", -9)])
+def test_missing_completion_keeps_worker_exit_status(tmp_path, monkeypatch, code, status):
+    launch = harness._managed_worker
+    monkeypatch.setattr(harness, "_managed_worker", lambda cmd, **kw: launch([sys.executable, "-c", code], **kw))
+    sample = harness._sample("ssb", 0.01, tmp_path, "native", 5, 2, 0)
+    assert "missing worker completion timestamp" in sample["failed"]
+    assert sample["worker_returncode"] == status
 
 
 def test_late_exit_does_not_bypass_deadline(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

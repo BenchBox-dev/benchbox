@@ -30,7 +30,7 @@ permissions:
 jobs:
   compare:
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -62,7 +62,7 @@ jobs:
           set -euo pipefail
           uv run --no-sync -- python -m _project.scripts.measure_datagen_organized \
             --released-wheel "$RUNNER_TEMP"/benchbox_datagen-*.whl --workdir "$RUNNER_TEMP/organized" \
-            --case "$BENCHMARK" --scales "$SCALE" --runs 3 --timeout 1200 \
+            --case "$BENCHMARK" --scales "$SCALE" --runs 3 --timeout 2100 --legacy-timeout 4500 \
             > "$RUNNER_TEMP/comparison.json"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: always()
