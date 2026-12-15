@@ -167,8 +167,18 @@ def test_valid_pairs_score_measured_median_and_peak(
         "native_beats_legacy": True,
         "native_meets_budget": meets,
         "summaries": {
-            "native": {"median_wall_s": 2, "max_sampled_tree_rss_mib": 4, "max_worker_rss_mib": 3},
-            "legacy": {"median_wall_s": 11, "max_sampled_tree_rss_mib": 22, "max_worker_rss_mib": 21},
+            "native": {
+                "median_wall_s": 2,
+                "order_balanced_wall_s": 2,
+                "max_sampled_tree_rss_mib": 4,
+                "max_worker_rss_mib": 3,
+            },
+            "legacy": {
+                "median_wall_s": 11,
+                "order_balanced_wall_s": 11,
+                "max_sampled_tree_rss_mib": 22,
+                "max_worker_rss_mib": 21,
+            },
         },
     }
 
@@ -494,6 +504,8 @@ def test_budget_host_requires_actual_maintainer_or_hosted_workflow_context() -> 
 def test_qualification_refuses_an_unapproved_host_before_sampling(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    monkeypatch.delenv("ARROW_DEFAULT_MEMORY_POOL", raising=False)
+    monkeypatch.delenv(harness.MEMORY_CAP_ENV, raising=False)
     workdir = tmp_path / "uncreated"
     monkeypatch.setattr(harness, "_budget_host", lambda *args: False)
     monkeypatch.setattr(sys, "argv", ["measure", "--workdir", str(workdir), "--released-wheel", "released.whl"])
@@ -508,6 +520,8 @@ def test_qualification_refuses_an_unapproved_host_before_sampling(
 def test_explicit_default_layout_cannot_qualify(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    monkeypatch.delenv("ARROW_DEFAULT_MEMORY_POOL", raising=False)
+    monkeypatch.delenv(harness.MEMORY_CAP_ENV, raising=False)
     command = ["measure", "--workdir", str(tmp_path), "--released-wheel", "released.whl", "--row-group-rows", "122880"]
     monkeypatch.setattr(sys, "argv", command)
     with pytest.raises(SystemExit) as exc:
@@ -671,9 +685,11 @@ def test_worker_removes_both_rayon_overrides_but_preserves_memory_cap(monkeypatc
     assert env["BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES"] == "42"
 
 
-@pytest.mark.parametrize(("elapsed", "on_time"), [(0.99, True), (1.01, False)])
+@pytest.mark.skipif(os.name != "posix", reason="organized comparison requires POSIX")
+@pytest.mark.parametrize(("elapsed", "on_time"), [(0.99, True), (1.01, False), (-1.0, False), (float("nan"), False)])
 def test_worker_completion_time_decides_deadline_even_after_late_poll(tmp_path, monkeypatch, elapsed, on_time):
-    monkeypatch.setattr(harness, "mono_time", lambda: 10.0)
+    clock = iter((10.0, 12.0))
+    monkeypatch.setattr(harness, "mono_time", lambda: next(clock))
     reader, writer = harness.socket.socketpair(type=harness.socket.SOCK_DGRAM)
     with reader, writer:
         writer.send(str(10 + elapsed).encode())
@@ -682,13 +698,24 @@ def test_worker_completion_time_decides_deadline_even_after_late_poll(tmp_path, 
     assert (failure is None) == on_time
 
 
-def test_absolute_wall_budget_balances_pair_order(paired_samples):
+@pytest.mark.skipif(os.name != "posix", reason="organized comparison requires POSIX")
+def test_finished_worker_requires_completion_evidence(tmp_path):
+    reader, writer = harness.socket.socketpair(type=harness.socket.SOCK_DGRAM)
+    with reader, writer:
+        worker = SimpleNamespace(status=lambda: psutil.STATUS_ZOMBIE)
+        _, failure = harness._observe(tmp_path, 1, worker, reader)
+    assert failure == "missing worker completion timestamp"
+
+
+@pytest.mark.parametrize(("even", "odd"), [(10, 16), (13, 9)])
+def test_absolute_wall_budget_requires_median_and_balanced_orders(paired_samples, even, odd):
     for sample in paired_samples:
         first = sample["repetition"] % 2
-        sample["wall_s"] = (16 if first else 10) if sample["backend"] == "native" else 20
+        sample["wall_s"] = (odd if first else even) if sample["backend"] == "native" else 20
     result = harness._compare(paired_samples, 3, (12, 10))
     assert result["native_beats_legacy"]
-    assert result["summaries"]["native"]["median_wall_s"] == 13
+    assert result["summaries"]["native"]["median_wall_s"] == even
+    assert result["summaries"]["native"]["order_balanced_wall_s"] == (even + odd) / 2
     assert not result["native_meets_budget"]
 
 
@@ -738,7 +765,7 @@ def test_process_tree_peak_excludes_worker_setup_and_validation(tmp_path: Path) 
 def test_sample_reports_output_loop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     observe_worker = harness._observe
 
-    def observe(root, timeout, parent, completion):
+    def observe(root, timeout, parent, completion, start):
         output = root / "loop.parquet"
         output.symlink_to(output)
         receipt = {
@@ -748,10 +775,18 @@ def test_sample_reports_output_loop(tmp_path: Path, monkeypatch: pytest.MonkeyPa
             "expected_payload": [1, 2],
         }
         (root / "receipt.json").write_text(json.dumps(receipt), encoding="utf-8")
-        return observe_worker(root, timeout, parent, completion)
+        return observe_worker(root, timeout, parent, completion, start)
 
     launch = harness._managed_worker
-    monkeypatch.setattr(harness, "_managed_worker", lambda cmd, **kw: launch([sys.executable, "-c", "pass"], **kw))
+
+    def complete(cmd, **kwargs):
+        code = (
+            "import socket, sys; from benchbox.utils.clock import mono_time; "
+            "socket.socket(fileno=int(sys.argv[1])).send(str(mono_time()).encode())"
+        )
+        return launch([sys.executable, "-c", code, cmd[-1]], **kwargs)
+
+    monkeypatch.setattr(harness, "_managed_worker", complete)
     monkeypatch.setattr(harness, "_observe", observe)
     result = harness._sample("coffeeshop", 0.01, tmp_path, "legacy", 5, 2, 0)
     assert "loop.parquet" in result["failed"]

@@ -739,9 +739,14 @@ def _tree_rss(root: psutil.Process) -> int:
 
 
 def _observe(
-    workdir: Path, timeout: float, root: psutil.Process, completion: socket.socket | None = None
+    workdir: Path,
+    timeout: float,
+    root: psutil.Process,
+    completion: socket.socket | None = None,
+    start: float | None = None,
 ) -> tuple[int, str | None]:
-    start = mono_time()
+    if start is None:
+        start = mono_time()
     started, ended = workdir / WORK_START, workdir / WORK_END
     peak = 0
     while True:
@@ -754,14 +759,19 @@ def _observe(
         if completion is not None:
             wait = 0 if finished else max(0, min(RSS_INTERVAL_S, remaining))
             if select.select([completion], [], [], wait)[0]:
-                completed = float(completion.recv(64))
+                try:
+                    completed = float(completion.recv(64))
+                except ValueError:
+                    return peak, "invalid worker completion timestamp"
+                if not math.isfinite(completed) or completed < start or completed > mono_time():
+                    return peak, "invalid worker completion timestamp"
                 if elapsed_seconds(start, completed) <= timeout:
                     return peak, None
                 return peak, f"timed out after {timeout:g} s"
         if remaining <= 0:
             return peak, f"timed out after {timeout:g} s"
         if finished:
-            return peak, None
+            return peak, "missing worker completion timestamp" if completion is not None else None
         if completion is None:
             time.sleep(min(RSS_INTERVAL_S, remaining))
 
@@ -855,7 +865,7 @@ def _sample(
                 },
             ) as process,
         ):
-            peak, failure = _observe(root, timeout, psutil.Process(process.pid), reader)
+            peak, failure = _observe(root, timeout, psutil.Process(process.pid), reader, start)
             if failure is None:
                 try:
                     process.wait(timeout=5)
@@ -974,7 +984,8 @@ def _compare(
         group = [sample for sample in samples if sample["backend"] == backend]
         tree = [sample["sampled_tree_peak_rss_mib"] for sample in group]
         summaries[backend] = {
-            "median_wall_s": statistics.mean(
+            "median_wall_s": statistics.median(s["wall_s"] for s in group),
+            "order_balanced_wall_s": statistics.mean(
                 statistics.median(s["wall_s"] for s in group if s["repetition"] % 2 == parity) for parity in (0, 1)
             ),
             "max_sampled_tree_rss_mib": max(tree) if all(value is not None for value in tree) else None,
@@ -999,7 +1010,8 @@ def _compare(
             else None
         ),
         "native_meets_budget": (
-            native["median_wall_s"] <= budget[0] and max(native_tree, native["max_worker_rss_mib"]) <= budget[1]
+            max(native["median_wall_s"], native["order_balanced_wall_s"]) <= budget[0]
+            and max(native_tree, native["max_worker_rss_mib"]) <= budget[1]
             if budget is not None and covered
             else None
         ),
