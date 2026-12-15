@@ -61682,8 +61682,9 @@
     "sqlglot-e2e-first-release-certification": {
       "claim": null,
       "needs": [
-        "sqlglot-e2e-activation-proof",
-        "sqlglot-delivery-leaves-stale-adoption-pr-open-20261211"
+        "sqlglot-isolate-adoption-verification-20261214",
+        "sqlglot-delivery-leaves-stale-adoption-pr-open-20261211",
+        "sqlglot-e2e-activation-proof"
       ],
       "priority": "medium",
       "status": "open",
