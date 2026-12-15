@@ -677,6 +677,10 @@ class DryRunExecutor:
             kwargs["dialect"] = adapter.get_target_dialect()
         adapter_tuning = getattr(adapter, "get_effective_tuning_configuration", lambda: None)()
         tuning = adapter_tuning or config.options.get("unified_tuning_configuration")
+        if isinstance(tuning, dict):
+            from benchbox.core.tuning.interface import UnifiedTuningConfiguration
+
+            tuning = UnifiedTuningConfiguration.from_dict(tuning)
         if "tuning_config" in parameters:
             kwargs["tuning_config"] = tuning
         elif "enable_primary_keys" in parameters:

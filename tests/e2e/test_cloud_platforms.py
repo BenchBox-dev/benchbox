@@ -12,6 +12,13 @@ from tests.integration._cli_e2e_utils import run_cli_command
 pytestmark = pytest.mark.slow
 
 
+def _skip_without_driver(result, output_dir: Path, platform: str) -> None:
+    if result.returncode != 0 and "Driver package" in result.stdout + result.stderr:
+        assert "Dry run completed" not in result.stdout
+        assert not list(output_dir.iterdir())
+        pytest.skip(f"{platform} driver is not installed")
+
+
 class TestSnowflakeE2E:
     @pytest.mark.e2e
     @pytest.mark.e2e_cloud
@@ -149,6 +156,7 @@ def test_cloud_platform_dry_run(tmp_path: Path, platform: str) -> None:
         ]
     )
 
+    _skip_without_driver(result, output_dir, platform)
     assert result.returncode == 0, f"Dry run failed for {platform}: {result.stdout}"
     assert "Dry run completed" in result.stdout
 
@@ -189,5 +197,6 @@ def test_cloud_platform_benchmark_dry_run(tmp_path: Path, platform: str, benchma
         ]
     )
 
+    _skip_without_driver(result, output_dir, platform)
     assert result.returncode == 0, f"Dry run failed for {platform}/{benchmark_name}: {result.stdout}"
     assert "Dry run completed" in result.stdout
