@@ -95,6 +95,15 @@
       "session": "78cce849c691498198f60948e2b58e7e",
       "source": "2026-12-14 BenchBox owner choice dialog on local disk pressure; no bypass or shared-data cleanup authorized.",
       "text": "I’ll free at least 10 GiB now. Continue when the normal gate admits work."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "id": 11,
+      "kind": "decision",
+      "recorded_at": "2026-12-15T14:31:17Z",
+      "session": "78cce849c691498198f60948e2b58e7e",
+      "source": "2026-12-15 owner choice dialog: platform-SQL review finding",
+      "text": "Fork first: implement the document-platform rewrites (JSON parse, extraction, epoch-hour, CREATE TABLE storage/format properties) as named rewrites in BenchBox-dev/benchbox-sqlglot, release the fork, adopt it in BenchBox, then rebase this feature onto it. Authorizes writes to benchbox-sqlglot and its release; no policy exception."
     }
   ],
   "description": "Own one reviewed feature PR: compare identical logical events across JSON text, Parquet VARIANT, native documents and typed columns. Use the existing BenchBox SQL runner, lifecycle, result export and CLI/Python surfaces. Preserve existing scores and APIs. Implement members in needs order before merging; finish umbrella then members after merge. Only Bluesky deferred.",
@@ -257,6 +266,14 @@
       "generation": "e48d69aab15040948b4eaf0844947fa2",
       "op": "take",
       "op_id": "cdbc2a93bec441409b7323d849bc73cc",
+      "session_id": "78cce849c691498198f60948e2b58e7e"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "at": "2026-12-15T14:31:17Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "7c443cac98074c9bb7248336ac478daa",
       "session_id": "78cce849c691498198f60948e2b58e7e"
     }
   ]
