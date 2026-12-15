@@ -47,6 +47,15 @@
       "session": "7bd148c6f63d470f8d0acf5e4a90a69a",
       "source": "Owner choice dialog: cleanup yes",
       "text": "Owner approved removal of the session-created site dependencies and generated output only. Retry normal core gates, with no override."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a9912ec56ec51155c5663a5b",
+      "id": 5,
+      "kind": "decision",
+      "recorded_at": "2026-12-15T02:18:23Z",
+      "session": "7bd148c6f63d470f8d0acf5e4a90a69a",
+      "source": "Closeout choice dialog: local",
+      "text": "Owner reports additional space freed and requests resuming the normal local gated workflow. No bypass."
     }
   ],
   "description": "Deliver the retrieval quality and performance comparison promised for Vector Search. Keep exact and filtered SQL, verify Q5 uses DuckDB HNSW or explicitly skip it, and preserve existing query IDs. Confirm recent scale work before editing: preserve the owner-approved size-based formula where adopted and do not take over its active claim. Fix width-dependent reuse for native and legacy with existing identity hooks. Use an independent exact reference outside timing, reject invalid candidates, and export measured quality with timings. Do not install extensions automatically, enable experimental persistent indexes, use live cloud, alter release pins, publish a release or backport. Correct unreleased documentation on benchbox-site next after core delivery. Scope split: unsupported SQL engines in existing compatibility item; release documentation correction in site tracker.",
@@ -143,6 +152,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "d3a9146a42664d0a94f4fa53ba6c7f10",
+      "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a9912ec56ec51155c5663a5b",
+      "at": "2026-12-15T02:18:23Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "a24fe35fbb7a4eafa6cde17fd6332516",
       "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
     }
   ]
