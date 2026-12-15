@@ -95,7 +95,7 @@ class FakeGitHub:
         if match := re.fullmatch(rf"repos/{CONSUMER}/pulls/(\d+)/files", path):
             head = self.pull(int(match[1]))["head"]["sha"]
             return [{"filename": delivery.PIN}] if head in self.pin_changes else []
-        if path == f"repos/{CONSUMER}/contents/{delivery.PIN}":
+        if re.fullmatch(rf"repos/[^/]+/[^/]+/contents/{delivery.PIN}", path):
             data = json.dumps(self.pin_changes[params["ref"]]).encode()
             return {"content": base64.b64encode(data).decode()}
         if path == f"repos/{CONSUMER}/pulls" and method == "POST":
@@ -172,10 +172,14 @@ class FakeGitHub:
 
     def create(self, body: Mapping[str, Any]) -> dict[str, Any]:
         self.next_pull += 1
+        sha = self.branch_sha(body["head"])
+        self.pin_changes[sha] = json.loads(
+            subprocess.check_output(["git", "show", f"{sha}:{delivery.PIN}"], cwd=self.bare, encoding="utf-8")
+        )
         return self.add_pull(
             self.next_pull,
             body["head"],
-            self.branch_sha(body["head"]),
+            sha,
             title=body["title"],
             body=body["body"],
         )
@@ -189,6 +193,7 @@ class FakeGitHub:
         title: str | None = None,
         body: str | None = None,
         author: str = APP,
+        association: str = "MEMBER",
         labels: Sequence[str] = (),
         auto_merge: bool = False,
         state: str = "open",
@@ -219,6 +224,7 @@ class FakeGitHub:
             "title": title or delivery.title_for(version),
             "body": body,
             "user": {"login": author},
+            "author_association": association,
             "labels": [{"name": name} for name in labels],
             "auto_merge": {"merge_method": "squash"} if auto_merge else None,
             "base": {"ref": "develop"},
@@ -1338,15 +1344,30 @@ def test_manual_adoption_is_recognized_by_pin_not_title_or_branch(world: World, 
     assert not world.api.mutations and world.remote_branches() == ["develop"]
 
 
-def test_unrelated_and_external_pulls_do_not_reserve_an_adoption(world: World) -> None:
+@pytest.mark.parametrize("association", ["CONTRIBUTOR", "MEMBER"])
+def test_a_fork_pull_reserves_an_adoption_only_when_a_maintainer_opened_it(world: World, association: str) -> None:
     delivered = world.deliver(NEW, 2)
     world.prepare()
     world.api.add_pull(41, "other", "1" * 40, author="human", title=delivery.title_for(NEW))
-    world.api.add_pull(42, "fork", "2" * 40, author="human")
+    world.api.add_pull(42, "fork", "2" * 40, author="human", association=association)
     world.api.pull(42)["head"]["repo"]["full_name"] = "other/BenchBox"
     world.api.pin_changes["2" * 40] = {"version": NEW, "sha256": delivered["sha256"]}
-    assert world.publish()["outcome"] == "created"
+    assert world.publish()["outcome"] == ("occupied" if association == "MEMBER" else "created")
+    assert ("GET", f"repos/other/BenchBox/contents/{delivery.PIN}") in world.api.calls or association != "MEMBER"
     assert world.api.pull(41)["state"] == world.api.pull(42)["state"] == "open"
+
+
+def test_a_hash_conflict_is_refused_even_after_an_open_pull_already_covers_the_version(world: World) -> None:
+    delivered = world.deliver(NEW, 2)
+    world.prepare()
+    world.api.add_pull(41, "first", "1" * 40, author="human", title="Refresh", body="")
+    world.api.add_pull(42, "second", "2" * 40, author="human", title="Refresh", body="")
+    world.api.pin_changes["1" * 40] = {"version": NEWER, "sha256": "9" * 64}
+    world.api.pin_changes["2" * 40] = {"version": NEW, "sha256": "0" * 64}
+    assert delivered["sha256"] != "0" * 64
+    with pytest.raises(DeliveryError, match="conflicting wheel hashes"):
+        world.publish()
+    assert not world.api.mutations
 
 
 def test_manual_merge_after_preparation_stops_publication(world: World) -> None:
@@ -1389,7 +1410,9 @@ def test_a_newer_delivery_supersedes_an_older_unarmed_unheld_automation_pull_req
     assert any(path.endswith("/issues/41/comments") for _, path, _ in world.api.mutations)
 
 
-def test_an_open_pull_request_for_a_suppressed_pair_is_closed_when_the_next_delivery_publishes(world: World) -> None:
+def test_an_open_pull_request_for_a_suppressed_pair_is_closed_by_reconcile_and_does_not_block_the_next(
+    world: World,
+) -> None:
     old = world.deliver(NEW, 2)
     world.prepare()
     world.publish()
@@ -1398,10 +1421,63 @@ def test_an_open_pull_request_for_a_suppressed_pair_is_closed_when_the_next_deli
     world.use_config(suppressed=[{"version": NEW, "sha256": old["sha256"], "reason": "reverted"}])
     world.reset()
     world.prepare()
-    result = world.publish()
-    assert result["outcome"] == "created"
+    assert world.publish()["outcome"] == "created"
+    assert world.api.pull(suppressed)["state"] == "open"
+    assert [action["number"] for action in reconcile(world)] == [suppressed]
     assert world.api.pull(suppressed)["state"] == "closed"
-    assert any(action["do"] == "close-suppressed" for action in result["actions"])
+
+
+def test_a_suppressed_pull_request_is_closed_even_when_nothing_newer_is_publishable(world: World) -> None:
+    old = world.deliver(NEWER, 2)
+    world.prepare()
+    world.publish()
+    suppressed = world.api.pulls[0]["number"]
+    world.use_config(suppressed=[{"version": NEWER, "sha256": old["sha256"], "reason": "reverted"}])
+    assert [action["number"] for action in reconcile(world)] == [suppressed]
+    assert world.api.pull(suppressed)["state"] == "closed"
+
+
+def test_a_rollback_between_the_scan_and_the_close_keeps_the_pull_request_open(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world.api.add_pull(41, f"chore/sqlglot-{OLD}", "1" * 40, digest=world.pin["sha256"])
+    original = delivery.live_pin
+    reads: list[int] = []
+
+    def rolled_back(*args: Any) -> dict[str, Any]:
+        pin = original(*args)
+        reads.append(1)
+        return pin if len(reads) == 1 else {**pin, "version": "30.23.0.1", "sha256": "5" * 64}
+
+    monkeypatch.setattr(delivery, "live_pin", rolled_back)
+    assert not reconcile(world)
+    assert len(reads) == 2 and not world.api.mutations and world.api.pull(41)["state"] == "open"
+
+
+@pytest.mark.parametrize("moment", ["before", "after"])
+def test_a_branch_moved_around_pull_request_creation_is_a_failure(
+    world: World, monkeypatch: pytest.MonkeyPatch, moment: str
+) -> None:
+    world.deliver(NEW, 2)
+    world.prepare()
+    if moment == "before":
+        original_head = delivery.remote_head
+        heads = iter([original_head, lambda *args: "f" * 40])
+        monkeypatch.setattr(delivery, "remote_head", lambda *args: next(heads)(*args))
+        with pytest.raises(DeliveryError, match="moved before its pull request opened"):
+            world.publish()
+        assert not world.api.mutated("POST")
+        return
+    original = world.api.create
+
+    def moved(body: Mapping[str, Any]) -> dict[str, Any]:
+        created = original(body)
+        world.api.pull(created["number"])["head"]["sha"] = created["head"]["sha"] = "e" * 40
+        return created
+
+    monkeypatch.setattr(world.api, "create", moved)
+    with pytest.raises(DeliveryError, match="opened on a moved branch"):
+        world.publish()
 
 
 @pytest.mark.parametrize("preserved", ["armed", "green", "held"])
