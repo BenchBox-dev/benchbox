@@ -32768,7 +32768,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Separate cloud launch from shared branch, evidence and wait handling"
     },
     "cloud-handoff-usage-routing-20261214": {
