@@ -134,22 +134,9 @@ class DryRunExecutor:
                     database_config, system_profile, benchmark_config, benchmark=benchmark
                 )
                 result.platform_config["dry_run"] = True
-                base_platform = database_config.type.lower().removesuffix("-df")
-                if execution_mode == "dataframe" and not PlatformRegistry.supports_mode(base_platform, "dataframe"):
-                    raise ValueError(f"{base_platform} does not support DataFrame execution")
-                if execution_mode == "dataframe" and is_dataframe_platform(f"{base_platform}-df"):
-                    platform_adapter = get_adapter(
-                        database_config.type,
-                        mode="dataframe",
-                        deployment=database_config.options.get(DEPLOYMENT_SELECTOR_OPTION),
-                        working_dir=self.output_dir,
-                        tuning_config=benchmark_config.options.get("df_tuning_config"),
-                        execution_engine=database_config.execution_engine,
-                        dry_run=True,
-                        **dataframe_adapter_options(database_config),
-                    )
-                else:
-                    platform_adapter = get_platform_adapter(database_config.type, **result.platform_config)
+                platform_adapter = self._build_platform_adapter(
+                    database_config, benchmark_config, result.platform_config, execution_mode
+                )
             except Exception as exc:
                 raise DryRunError(
                     f"Cannot initialize {platform_type} {execution_mode} adapter ({type(exc).__name__}). "
@@ -211,6 +198,29 @@ class DryRunExecutor:
 
         result.constraint_config = self._extract_constraint_config(benchmark_config)
         return result
+
+    def _build_platform_adapter(
+        self,
+        database_config: DatabaseConfig,
+        benchmark_config: BenchmarkConfig,
+        platform_config: dict[str, Any],
+        execution_mode: str,
+    ) -> Any:
+        base_platform = database_config.type.lower().removesuffix("-df")
+        if execution_mode == "dataframe" and not PlatformRegistry.supports_mode(base_platform, "dataframe"):
+            raise ValueError(f"{base_platform} does not support DataFrame execution")
+        if execution_mode == "dataframe" and is_dataframe_platform(f"{base_platform}-df"):
+            return get_adapter(
+                database_config.type,
+                mode="dataframe",
+                deployment=database_config.options.get(DEPLOYMENT_SELECTOR_OPTION),
+                working_dir=self.output_dir,
+                tuning_config=benchmark_config.options.get("df_tuning_config"),
+                execution_engine=database_config.execution_engine,
+                dry_run=True,
+                **dataframe_adapter_options(database_config),
+            )
+        return get_platform_adapter(database_config.type, **platform_config)
 
     @staticmethod
     def _resolve_execution_mode(database_config: Optional[DatabaseConfig]) -> str:
@@ -757,10 +767,7 @@ class DryRunExecutor:
             if current_table and line and not line.startswith(")"):
                 col_match = re.match(r"(\w+)\s+([A-Z]+(?:\([^)]*\))?)", line, re.IGNORECASE)
                 if col_match:
-                    col_name = col_match.group(1)
-                    col_type = col_match.group(2)
-                    polars_type = sql_type_to_polars(col_type)
-                    current_columns.append((col_name, polars_type))
+                    current_columns.append((col_match.group(1), sql_type_to_polars(col_match.group(2))))
 
             if current_table and line.startswith(")"):
                 tables[current_table] = current_columns
@@ -1166,23 +1173,16 @@ def preview_benchmark_run(
             display_name=display_name,
             scale_factor=scale_factor,
             queries=[q.strip() for q in queries.split(",")] if queries else None,
+            test_execution_type="data_only" if resolved_mode == "data_only" else "standard",
+        )
+        database_config = (
+            None
+            if resolved_mode == "data_only"
+            else _DatabaseConfig(type=platform_lower, name=f"mcp_dryrun_{platform_lower}", execution_mode=resolved_mode)
         )
 
-        database_config = None
-        if resolved_mode == "data_only":
-            benchmark_config.test_execution_type = "data_only"
-        else:
-            database_config = _DatabaseConfig(
-                type=platform_lower,
-                name=f"mcp_dryrun_{platform_lower}",
-                execution_mode=resolved_mode,
-            )
-
-        profiler = _SystemProfiler()
-        system_profile = profiler.get_system_profile()
-
-        executor = DryRunExecutor(output_dir=None)
-        result = executor.execute_dry_run(benchmark_config, system_profile, database_config)
+        system_profile = _SystemProfiler().get_system_profile()
+        result = DryRunExecutor(output_dir=None).execute_dry_run(benchmark_config, system_profile, database_config)
 
         warnings.extend(result.warnings)
 
