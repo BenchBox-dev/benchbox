@@ -36927,12 +36927,14 @@
     "datagen-bb-legacy-only-options-native": {
       "claim": null,
       "needs": [
+        "datagen-bb-pin-030",
         "datagen-lib-legacy-only-options",
         "datagen-p3-synthetic-cutover",
-        "datagen-bb-pin-030",
-        "native-parquet-table-selection",
+        "native-option-explicit-errors",
         "native-organized-certified-evidence",
-        "native-vector-byte-cap-adoption"
+        "native-parquet-table-selection",
+        "native-vector-byte-cap-adoption",
+        "tpcdi-native-organization"
       ],
       "priority": "medium",
       "status": "open",
