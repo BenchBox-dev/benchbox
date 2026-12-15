@@ -215,17 +215,19 @@ def test_parquet_parity_rejects_false_footer_counts(tmp_path: Path) -> None:
     reference, measured = tmp_path / "reference", tmp_path / "measured"
     reference.mkdir()
     measured.mkdir()
-    pq.write_table(pa.table({"id": [1, 2]}), reference / "nation.parquet")
+    batch_rows = 65536
+    table = pa.table({"id": range(batch_rows + 1)})
+    pq.write_table(table, reference / "nation.parquet")
     output = measured / "nation.parquet"
-    pq.write_table(pa.table({"id": [1]}), output)
+    pq.write_table(table.slice(0, batch_rows), output)
     data = output.read_bytes()
     footer = len(data) - 8 - int.from_bytes(data[-8:-4], "little")
-    count = data.index(b"\x16\x02\x19\x1c", footer) + 1
-    output.write_bytes(data[:count] + b"\x04" + data[count + 1 :])
-    assert pq.read_metadata(output).num_rows == 2
+    count = data.index(b"\x16\x80\x80\x08\x19\x1c", footer) + 1
+    output.write_bytes(data[:count] + b"\x82" + data[count + 1 :])
+    assert pq.read_metadata(output).num_rows == table.num_rows
     verdict = measure._verify_except_all(reference, measured)
     assert not verdict["passed"]
-    assert verdict["mismatches"]["nation"]["measured_rows"] == 1
+    assert verdict["mismatches"]["nation"]["measured_rows"] == batch_rows
 
 
 def test_duplicate_nation_key_across_files_cannot_replace_a_missing_nation(tmp_path: Path) -> None:
@@ -272,6 +274,18 @@ def test_clickbench_reference_preserves_empty_referrers(tmp_path: Path) -> None:
     assert pq.read_table(reference / "hits.parquet")["Referer"].to_pylist() == [""] * 4
     measure._run_worker("convert", "clickbench", 0.01, data, measured, 2, "legacy")
     assert measure._verify_except_all(reference, measured)["passed"]
+
+
+@pytest.mark.parametrize(("name", "metadata"), [("raw.tbl", {}), ("raw.csv", {"csv_quote": None})])
+def test_reference_keeps_literal_quotes_in_unquoted_inputs(tmp_path, name, metadata):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    (tmp_path / name).write_text('"hello"\n', encoding="utf-8")
+    output = tmp_path / "table.parquet"
+    schema = pa.schema([("value", pa.string())])
+    measure._legacy_convert_table([{"path": name}], tmp_path, schema, ("|", False), metadata, output)
+    assert pq.read_table(output)["value"].to_pylist() == ['"hello"']
 
 
 def test_typed_records_distinguish_empty_referrers_from_nulls_and_validate_order_time() -> None:
@@ -406,7 +420,10 @@ def test_generation_rejects_short_output_after_measuring_worker(
 
 
 @pytest.mark.parametrize("reuse", [True, False])
-def test_later_conversion_mismatch_invalidates_the_median(monkeypatch: pytest.MonkeyPatch, reuse: bool) -> None:
+@pytest.mark.parametrize("mutate_source", [True, False])
+def test_later_conversion_mismatch_invalidates_the_median(
+    monkeypatch: pytest.MonkeyPatch, reuse: bool, mutate_source: bool
+) -> None:
     import pyarrow as pa
     import pyarrow.parquet as pq
 
@@ -414,11 +431,19 @@ def test_later_conversion_mismatch_invalidates_the_median(monkeypatch: pytest.Mo
         if mode == "generate":
             data_dir.mkdir()
             (data_dir / "_datagen_manifest.json").write_bytes(b"{}")
+            source = data_dir / "nation.tbl"
+            source.write_bytes(b"1|\n")
+            return {"status": "ok", "wall_s": 1, "source_sha256": {source.name: measure._sha256(source)}}
         elif mode == "verify_rows":
             return {"status": "ok", "verified": timeout == 900}
         else:
             pq_dir.mkdir()
-            value = 2 if mode == "convert" and "_r1_" in pq_dir.name else 1
+            source = data_dir / "nation.tbl"
+            value = int(source.read_bytes()[:1])
+            if mode == "convert" and "_r1_" in pq_dir.name:
+                value = 2
+                if mutate_source:
+                    source.write_bytes(b"2|\n")
             pq.write_table(pa.table({"value": [value]}), pq_dir / "nation.parquet")
         return {"status": "ok", "wall_s": 1}
 
@@ -436,8 +461,13 @@ def test_later_conversion_mismatch_invalidates_the_median(monkeypatch: pytest.Mo
     report = {"results": {}}
     measure._measure_cells(args, report, [1.0], ["tpch"], None)
     cell = report["results"]["sf1"]["tpch"]
-    assert cell["generate"]["status"] == "ok"
-    assert [run["passed"] for run in cell["except_all"]["runs"]] == [True, False, True]
+    if mutate_source:
+        assert cell["generate"]["status"] == "error"
+        assert cell["convert"]["runs"][1]["changed_source"] == "nation.tbl"
+        assert len(cell["convert"]["runs"]) == (2 if reuse else 3)
+    else:
+        assert cell["generate"]["status"] == "ok"
+        assert [run["passed"] for run in cell["except_all"]["runs"]] == [True, False, True]
     assert not cell["except_all"]["passed"]
     assert cell["convert"]["median_wall_s"] is None
     with pytest.raises(SystemExit, match="tpch sf1"):

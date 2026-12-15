@@ -162,6 +162,10 @@ def _legacy_schema_fields(raw_schema: dict[str, Any]) -> Any:
     return pa.schema(fields)
 
 
+def _source_quote(path: Path, metadata: dict[str, Any]) -> str | None:
+    return metadata.get("csv_quote", '"' if path.suffix == ".csv" else None) or None
+
+
 def _legacy_convert_table(
     entries: list[dict[str, Any]],
     data_dir: Path,
@@ -194,7 +198,7 @@ def _legacy_convert_table(
                     column_names=[*names, "_trailing_empty"] if trailing else names,
                     skip_rows=int(header),
                 ),
-                parse_options=pacsv.ParseOptions(delimiter=delimiter, quote_char=metadata.get("csv_quote") or '"'),
+                parse_options=pacsv.ParseOptions(delimiter=delimiter, quote_char=_source_quote(src, metadata) or False),
                 convert_options=pacsv.ConvertOptions(
                     column_types=arrow_schema,
                     null_values=[] if null is None else [null],
@@ -450,7 +454,7 @@ def _count_records(path: Path, bench: str, table: str, schema: Any, metadata: di
     names = schema.names
     delimiter, header = _LEGACY_FIXED_DIALECTS.get(bench, ("|", False))
     delimiter = metadata.get("csv_delimiter", delimiter)
-    quote = metadata.get("csv_quote", '"' if path.suffix == ".csv" else None)
+    quote = _source_quote(path, metadata)
     rows = 0
     with path.open(encoding="utf-8", newline="") as file:
         if file.buffer.seek(0, os.SEEK_END):
@@ -550,8 +554,10 @@ def _generation_result(instance: Any, bench: str, data_dir: Path, backend: str |
     if bench == "tpcds" and backend_omits_dbgen_version(actual):
         expected.discard("dbgen_version")
     files = _table_sizes(data_dir, manifest, expected)
+    root = data_dir.resolve()
     return {
         "output_bytes": sum(files.values()),
+        "source_sha256": {str(path.relative_to(root)): _sha256(path) for path in files},
         "file_count": len(files),
         "tables": sorted(expected),
         "generator_backend": actual,
@@ -776,7 +782,7 @@ def run_step(
         if inspection["status"] != "ok":
             payload.update(status="error", inspection=inspection)
         else:
-            for key in ("output_bytes", "file_count", "tables", "generator_backend"):
+            for key in ("output_bytes", "file_count", "tables", "generator_backend", "source_sha256"):
                 payload[key] = inspection[key]
     return payload
 
@@ -1031,6 +1037,15 @@ def _compare_conversion(
         return _verify_except_all(reference, pq_dir)
 
 
+def _check_conversion_sources(directory: Path, generation: dict[str, Any], conversion: dict[str, Any]) -> None:
+    for name, digest in generation["source_sha256"].items():
+        path = directory / name
+        if not path.is_file() or path.is_symlink() or _sha256(path) != digest:
+            generation.update(status="error", changed_source=name)
+            conversion.update(status="invalid_input", changed_source=name)
+            return
+
+
 def _measure_cells(
     args: argparse.Namespace, report: dict[str, Any], scales: list[float], benches: list[str], out_path: Path | None
 ) -> None:
@@ -1098,6 +1113,7 @@ def _measure_cells(
                             row_group_size=args.row_group_size,
                         )
                         conv_runs.append(conv_res)
+                        _check_conversion_sources(data_dir, gen_runs[-1], conv_res)
                         if args.verify_except_all and conv_res.get("status") == "ok":
                             comparison = _compare_conversion(bench, sf, data_dir, pq_dir, timeout_s, manifest_backup)
                             comparisons.append({"repeat": rep, **comparison})
@@ -1105,7 +1121,7 @@ def _measure_cells(
                                 conv_res["status"] = "parity_failed"
                         shutil.rmtree(pq_dir, ignore_errors=True)
 
-                    if gen_ok and (not args.reuse_generated or rep == args.repeats - 1):
+                    if gen_runs[-1]["status"] == "ok" and (not args.reuse_generated or rep == args.repeats - 1):
                         if manifest_backup is None:
                             raise ValueError(f"Missing generation manifest for {bench}")
                         affected = conv_runs if args.reuse_generated else conv_runs[-1:]
