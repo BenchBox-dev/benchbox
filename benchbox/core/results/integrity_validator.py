@@ -226,7 +226,7 @@ def _matches_vector_count(rows: int, raw: dict[str, Any]) -> bool:
         if backend is not None or "result_schema_version" in raw:
             return False
         dimensions = min(limit, vector_count(1.0, 1) // rows)
-    return vector_count(1.0, dimensions) == rows
+    return dimensions > 0 and vector_count(1.0, dimensions) == rows
 
 
 class ResultIntegrityValidator:

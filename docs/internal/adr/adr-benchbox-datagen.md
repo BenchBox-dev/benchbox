@@ -872,7 +872,9 @@ every supported platform:
     rows at dimensions 1, 2 and 7 in both formats at SF 1 and SF 10, and at
     128 dimensions in delimited at both scales. For example, at one dimension
     SF 1 delimited was 4.96 GB and 18.53 s. No matching narrow-width legacy
-    measurements were collected; these rows are not certified.
+    measurements were collected. For this release the owner accepts these
+    timing misses at widths 1, 2, 7 and 128 without changing the budgets or
+    the native default. These rows are not certified.
 
 ## Consequences
 
