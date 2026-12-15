@@ -62,6 +62,16 @@ def test_postgres_vector_preview_uses_pgvector_for_schema_and_queries(tmp_path: 
     assert "vector width" in result.estimated_resources["note"]
 
 
+def test_tuned_sql_preview_keeps_requested_primary_keys(tmp_path: Path):
+    unified = _template("duckdb")
+    unified.primary_keys.enabled = True
+    result = DryRunExecutor(tmp_path).execute_dry_run(
+        _benchmark_config(unified), SystemProfiler().get_system_profile(), DatabaseConfig(type="duckdb", name="dry")
+    )
+
+    assert result.schema_sql and "PRIMARY KEY" in result.schema_sql.upper()
+
+
 def test_data_only_dry_run_has_no_tuning_preview(tmp_path: Path):
     result = DryRunExecutor(output_dir=tmp_path).execute_dry_run(
         _benchmark_config(_template("snowflake")), SystemProfiler().get_system_profile(), None

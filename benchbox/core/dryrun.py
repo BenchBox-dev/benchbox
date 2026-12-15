@@ -669,9 +669,8 @@ class DryRunExecutor:
         kwargs: dict[str, Any] = {}
         if "dialect" in parameters and hasattr(adapter, "get_target_dialect"):
             kwargs["dialect"] = adapter.get_target_dialect()
-        tuning = config.options.get("unified_tuning_configuration")
-        if hasattr(adapter, "get_effective_tuning_configuration"):
-            tuning = adapter.get_effective_tuning_configuration()
+        adapter_tuning = getattr(adapter, "get_effective_tuning_configuration", lambda: None)()
+        tuning = adapter_tuning or config.options.get("unified_tuning_configuration")
         if "tuning_config" in parameters:
             kwargs["tuning_config"] = tuning
         elif "enable_primary_keys" in parameters:
