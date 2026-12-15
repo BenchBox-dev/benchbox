@@ -1,14 +1,11 @@
 {
   "acceptance": [
-    "Round trip 44 TPC-H power executions across two runs; loader, MCP, writer and verifier agree. Reject duplicate, ambiguous, missing, swapped and run-2 non-power evidence; preserve unambiguous legacy forms.",
-    "Compare fresh Polars Q8,Q17,Q10 and all seven varying queries at both scales. Canonicalize only demonstrated volatile generated IDs, preserving identity relationships and literals. Distinct real measured plans retain bodies and iteration; identical iterations stay compact. Reject unsupported history and verify fingerprints, including adversarial cases.",
-    "Fresh staged DuckDB and Polars pairs pass check_plans; test existing single-run TPC-DS and unchanged DataFusion, SSB and Trino handling. Record checks, reviewed merge and key contract."
+    "Refresh comparison recorded: on one DuckDB TPC-H SF 1 database, plain EXPLAIN fingerprints of the 22 power queries before RF1 and after RF2; any differing query is listed in the spec and the PR body. Run under the heavy lock.",
+    "Fresh PR from origin/develop holds only: run-qualified power-plan keys, the Polars handling that the #5027 failures demonstrate, the spec text (official cells capture post-run EXPLAIN estimates), and tests. Timed power path files are unchanged.",
+    "Rehearsal on the PR head: staged TPC-H DuckDB SF 1 official pair has 44 power entries, 22 keyed to run 2; polars-df SF 0.01 and 0.1 pairs; all pass check_plans. Committed develop TPC-DS, DataFusion, SSB and Trino companions still verify.",
+    "Preflight receipt for the exact tree (local or cloud handoff), self-review with no Critical or Required finding open, hosted review approves the head, PR merged. #5031 closed with a pointer to the new PR. PR body states the trust boundary."
   ],
-  "acceptance_met": [
-    "Round trip 44 TPC-H power executions across two runs; loader, MCP, writer and verifier agree. Reject duplicate, ambiguous, missing, swapped and run-2 non-power evidence; preserve unambiguous legacy forms.",
-    "Compare fresh Polars Q8,Q17,Q10 and all seven varying queries at both scales. Canonicalize only demonstrated volatile generated IDs, preserving identity relationships and literals. Distinct real measured plans retain bodies and iteration; identical iterations stay compact. Reject unsupported history and verify fingerprints, including adversarial cases."
-  ],
-  "context": "Preserve #5027 and #5031 (strike 2/3 hosted 05a603722); unarmed. No push without clearance. No seed dispatch or starting readiness. Prior history through 281782d375f8d9ebcc0f06e236cfb07c09b32d16. AGY preflight only 7e4d3a4889. Staged 2109747478 needs 44 not Q1, distinct samples, raw thresholds, fatal staging_failed. Local fix/seed-plan-companion-intake 55fba8fc3b rejects extra integer IDs and missing-mode unlabeled SQL. 397 passed, 3 slow deselected, Ruff/format/comment/type passed (2 warnings); both retained Polars pairs pass. Preflight 76: 40.76 GiB<50, pressure 2. Prior and current DO NOT SHIP summaries have no keyed findings or hosted threads. Challenged SQL oracle, nonseed submission parity, stripped replay as seed blocker in remediation-contract-evidence.md:35-49. New review flags duplicate uncaptured CedarDB measurement, defaults drift, group deletion, stripped replay labels, earlier-iteration comparison, daemon RF2 cleanup (errors.py:35). No clearance. Prioritize RF2 data integrity over wider scope. Fresh staged proof and slow checks still required.",
+  "context": "History before 2026-12-15: hosted #5031 at 05a603722e (strike 2 of 3, never armed); 14 unpushed commits to 55fba8fc3b answered six local DO NOT SHIP rounds and grew the diff to 56 files. An independent review found the growth defended against hand-edited files that check_diff already refuses, plus a plan-loss regression and an RF2 cleanup risk in the checkpoint code. Plan reset to the minimal fix. Retained rehearsal inputs: ~/Developer/benchmark_runs/companion-5031-yeywkukm.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
@@ -110,7 +107,7 @@
       "text": "PR #5031 (answer 'close_fresh'): close #5031 with a note and open a fresh minimal PR from develop. Keep the 14 local commits on a local backup branch."
     }
   ],
-  "description": "Seed PR #5027 failed intake on three plans companions. (1) TPC-H DuckDB SF1 official: power stream 0 executes twice (run 1 and run 2) but the plans key Q<n>#0:power carries no run, so one entry maps to two primary executions. (2) polars-df: plans companion records fingerprint_varied/fingerprint_variants whose earlier fingerprints have no bodies; the verifier refuses them.",
+  "description": "Seed PR #5027 failed intake on three plans companions: (1) TPC-H DuckDB SF 1 official runs the power stream twice, but the key Q<n>#0:power carries no run, so one entry maps to two executions; (2) and (3) the two polars-df companions record varied fingerprints without bodies. Scope is only what makes a benchmark=tpch dispatch pass intake. Guardrails: fresh branch from origin/develop, never the 14-commit local head (kept on fix/seed-plan-companion-intake and the fix/preserve-5031-* backup as source only). No pre-RF2 checkpoint, interrupt or drain code, SQL-hash receipts, replay labels, companion markers or MCP/CLI changes. Do not touch the timed power path (core/tpch/power_test.py, platforms/base/platform_power.py, core/errors.py). A review finding that needs a hand-edited file is answered with the trust-boundary decision, not code. Stop for the owner if the diff passes 1,500 changed lines or a second DO NOT SHIP names a defect reachable from the CI producer.",
   "sessions": [
     {
       "actor": "SeedPlanCompanions",
@@ -433,6 +430,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "05b3735f63d54da3bf2fc6b27591aa2e",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-15T14:41:45Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "bcbe8872a5b347b49c7c330b4b0ff5f2",
       "session_id": "1fe9413577f94f89a488f1453341b3cf"
     }
   ]
