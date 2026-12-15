@@ -171,6 +171,8 @@ def paired_samples() -> list[dict[str, Any]]:
             "worker_setup_peak_rss_mib": 0.5,
             "worker_peak_rss_mib": (1 if backend == "native" else 19) + repetition,
             "parquet_bytes": 100,
+            "backend_version": "1.0.0" if backend == "native" else None,
+            "backend_module": "/wheel/benchbox_datagen/__init__.py" if backend == "native" else None,
         }
         for repetition in range(3)
         for backend in ("legacy", "native")
@@ -695,16 +697,24 @@ def test_nondefault_arrow_allocator_cannot_qualify(
     assert "unset ARROW_DEFAULT_MEMORY_POOL" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("flag", ["--assume-unchanged", "--skip-worktree"])
-def test_unreported_generator_changes_prevent_qualification(tmp_path: Path, monkeypatch, flag: str) -> None:
-    monkeypatch.setattr(harness, "REPO", tmp_path)
-    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
-    source = tmp_path / "generator.py"
-    source.write_text("seed = 1\n", encoding="utf-8")
-    subprocess.run(["git", "add", source.name], cwd=tmp_path, check=True)
+def _isolated_git(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    config = tmp_path.parent / f"{tmp_path.name}-gitconfig"
+    config.write_text("", encoding="utf-8")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(config))
+    monkeypatch.setenv("GIT_CONFIG_SYSTEM", str(config))
+
+
+def _commit_generator(root: Path, monkeypatch: pytest.MonkeyPatch, seed: int = 1) -> Path:
+    _isolated_git(root, monkeypatch)
+    subprocess.run(["git", "init", "-q", "--template="], cwd=root, check=True)
+    source = root / "generator.py"
+    source.write_text(f"seed = {seed}\n", encoding="utf-8")
+    subprocess.run(["git", "add", source.name], cwd=root, check=True)
     subprocess.run(
         [
             "git",
+            "-c",
+            "core.hooksPath=/dev/null",
             "-c",
             "user.name=Test",
             "-c",
@@ -715,13 +725,46 @@ def test_unreported_generator_changes_prevent_qualification(tmp_path: Path, monk
             "-qm",
             "Record generator",
         ],
-        cwd=tmp_path,
+        cwd=root,
         check=True,
     )
+    return source
+
+
+@pytest.mark.parametrize("flag", ["--assume-unchanged", "--skip-worktree"])
+def test_unreported_generator_changes_prevent_qualification(tmp_path: Path, monkeypatch, flag: str) -> None:
+    monkeypatch.setattr(harness, "REPO", tmp_path)
+    source = _commit_generator(tmp_path, monkeypatch)
     assert not harness._checkout_dirty()
     subprocess.run(["git", "update-index", flag, source.name], cwd=tmp_path, check=True)
     source.write_text("seed = 2\n", encoding="utf-8")
     assert harness._checkout_dirty()
+
+
+def test_git_probes_ignore_inherited_repository_overrides(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    measured, sibling = tmp_path / "measured", tmp_path / "sibling"
+    measured.mkdir()
+    sibling.mkdir()
+    source = _commit_generator(measured, monkeypatch)
+    _commit_generator(sibling, monkeypatch, seed=7)
+    expected = subprocess.check_output(["git", "-C", str(measured), "rev-parse", "HEAD"], encoding="utf-8")
+    source.write_text("seed = 2\n", encoding="utf-8")
+    monkeypatch.setattr(harness, "REPO", measured)
+    monkeypatch.setenv("GIT_DIR", str(sibling / ".git"))
+    monkeypatch.setenv("GIT_WORK_TREE", str(sibling))
+    assert harness._checkout_dirty()
+    assert harness._checkout_head() == expected.strip()
+
+
+def test_git_probes_refuse_a_checkout_nested_in_another_repository(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _commit_generator(tmp_path, monkeypatch)
+    nested = tmp_path / "nested"
+    nested.mkdir()
+    monkeypatch.setattr(harness, "REPO", nested)
+    with pytest.raises(ValueError, match="measured checkout"):
+        harness._checkout_head()
 
 
 @pytest.mark.parametrize("extension", ["benchbox/core/generator.abi3.so", "sitecustomize.abi3.so"])
@@ -737,6 +780,22 @@ def test_ignored_compiled_generator_prevents_qualification(
     assert not harness._checkout_dirty()
     (tmp_path / extension).touch()
     assert harness._checkout_dirty()
+
+
+def test_mixed_native_builds_cannot_be_pooled(paired_samples: list[dict[str, Any]]) -> None:
+    next(s for s in paired_samples if s["backend"] == "native" and s["repetition"] == 1)["backend_version"] = "1.0.1"
+    assert harness._compare(paired_samples, 3, None) == {
+        "comparable": False,
+        "reason": "missing or inconsistent native build identity",
+    }
+
+
+@pytest.mark.parametrize("field", ["backend_version", "backend_module"])
+def test_native_build_identity_is_required(paired_samples: list[dict[str, Any]], field: str) -> None:
+    for sample in paired_samples:
+        if sample["backend"] == "native":
+            sample[field] = None
+    assert harness._compare(paired_samples, 3, None)["comparable"] is False
 
 
 def test_wheel_label_alone_does_not_verify_released_build(tmp_path: Path) -> None:
@@ -907,6 +966,50 @@ def test_sample_reports_output_loop(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     monkeypatch.setattr(harness, "_observe", observe)
     result = harness._sample("coffeeshop", 0.01, tmp_path, "legacy", 5, 2, 0)
     assert "loop.parquet" in result["failed"]
+
+
+@pytest.mark.skipif(os.name != "posix", reason="requires POSIX process groups")
+def test_qualified_worker_skips_user_site_startup_code(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    site_probe = "import site; print(site.getusersitepackages())"
+    user_site = Path(
+        subprocess.check_output(
+            [sys.executable, "-c", site_probe], env={**os.environ, "HOME": str(home)}, encoding="utf-8"
+        ).strip()
+    )
+    user_site.mkdir(parents=True)
+    (user_site / "usercustomize.py").write_text("import builtins; builtins.USER_HOOK = True\n", encoding="utf-8")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("PYTHONNOUSERSITE", raising=False)
+    launch = harness._managed_worker
+    seen: dict[str, Any] = {}
+
+    def inspect(cmd, **kwargs):
+        code = (
+            "import builtins, os, pathlib, sys; "
+            "pathlib.Path(os.environ['TMPDIR'], 'seen').write_text(repr(hasattr(builtins, 'USER_HOOK')))"
+        )
+        seen["env"] = kwargs["env"]
+        return launch([*cmd[: cmd.index("-m")], "-c", code], **kwargs)
+
+    monkeypatch.setattr(harness, "_managed_worker", inspect)
+    monkeypatch.setattr(harness, "_observe", lambda *args: (0, None))
+    workdir = tmp_path / "work"
+    workdir.mkdir()
+    marker = []
+    real_run = harness.tempfile.TemporaryDirectory
+
+    class Recording(real_run):
+        def __exit__(self, *exc):
+            seen_file = Path(self.name, "seen")
+            marker.append(seen_file.read_text(encoding="utf-8") if seen_file.exists() else None)
+            return super().__exit__(*exc)
+
+    monkeypatch.setattr(harness.tempfile, "TemporaryDirectory", Recording)
+    harness._sample("coffeeshop", 0.01, workdir, "native", 5, 2, 0, wheel_root=tmp_path / "wheel")
+    assert marker == ["False"]
+    assert not {"PYTHONSTARTUP", "PYTHONHOME"} & seen["env"].keys()
 
 
 @pytest.mark.skipif(os.name != "posix", reason="requires POSIX process groups")

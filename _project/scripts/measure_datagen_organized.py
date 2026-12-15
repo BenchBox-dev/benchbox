@@ -900,6 +900,7 @@ def _sample(
             _managed_worker(
                 [
                     sys.executable,
+                    *(["-s"] if wheel_root else []),
                     "-m",
                     "_project.scripts.measure_datagen_organized",
                     "_worker",
@@ -919,7 +920,11 @@ def _sample(
                 | {
                     "PYTHONDONTWRITEBYTECODE": "1",
                     **(
-                        {"PYTHONSAFEPATH": "1", "PYTHONPATH": os.pathsep.join((str(wheel_root), str(REPO)))}
+                        {
+                            "PYTHONNOUSERSITE": "1",
+                            "PYTHONSAFEPATH": "1",
+                            "PYTHONPATH": os.pathsep.join((str(wheel_root), str(REPO))),
+                        }
                         if wheel_root
                         else {}
                     ),
@@ -1018,6 +1023,9 @@ def _compare(
             return {"comparable": False, "reason": "legacy dbgen or dists.dss differs from the packaged pair"}
     if not all(s.get("pyarrow") for s in samples):
         return {"comparable": False, "reason": "missing worker PyArrow version"}
+    builds = {(s.get("backend_version"), s.get("backend_module")) for s in samples if s["backend"] == "native"}
+    if len(builds) != 1 or not all(builds.copy().pop()):
+        return {"comparable": False, "reason": "missing or inconsistent native build identity"}
     for field in ("rows", "schema", "row_groups", "table_rows", "cpu_scope", "pyarrow"):
         if any(s[field] != samples[0][field] for s in samples):
             return {"comparable": False, "reason": f"mismatched {field}"}
@@ -1110,20 +1118,28 @@ def _standard_runner(jobs: list[dict[str, Any]], runner: str, head: str) -> bool
     )
 
 
+def _git_probe(*args: str) -> bytes:
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    return subprocess.check_output(["git", "-C", str(REPO), *args], env=env)
+
+
+def _git(*args: str) -> bytes:
+    if Path(_git_probe("rev-parse", "--show-toplevel").decode().strip()).resolve() != REPO.resolve():
+        raise ValueError("Git probes do not resolve to the measured checkout")
+    return _git_probe(*args)
+
+
 def _checkout_head() -> str:
-    return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO, encoding="utf-8").strip()
+    return _git("rev-parse", "HEAD").decode().strip()
 
 
 def _checkout_dirty() -> bool:
-    if subprocess.check_output(["git", "-c", "core.fsmonitor=false", "status", "--porcelain"], cwd=REPO):
+    if _git("-c", "core.fsmonitor=false", "status", "--porcelain"):
         return True
-    tracked = subprocess.check_output(["git", "ls-files", "-v", "-z"], cwd=REPO)
+    tracked = _git("ls-files", "-v", "-z")
     if any(entry and not entry.startswith(b"H ") for entry in tracked.split(b"\0")):
         return True
-    paths = subprocess.check_output(
-        ["git", "ls-files", "-z", "--others", "--", "benchbox", "_project", "scripts", ":(top,glob)*"],
-        cwd=REPO,
-    )
+    paths = _git("ls-files", "-z", "--others", "--", "benchbox", "_project", "scripts", ":(top,glob)*")
     return any(
         name.endswith((b".py", b".pyc", b".so", b".pyd")) and not (name.endswith(b".pyc") and b"/__pycache__/" in name)
         for name in paths.split(b"\0")
