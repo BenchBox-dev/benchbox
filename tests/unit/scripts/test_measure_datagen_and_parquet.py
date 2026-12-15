@@ -194,6 +194,27 @@ def test_correct_nation_count_cannot_hide_invalid_keys(tmp_path: Path, key: str)
         measure._check_tpc_rows("tpch", 1, tmp_path, {"tables": {"nation": [entry]}})
 
 
+def test_duplicate_nation_key_across_files_cannot_replace_a_missing_nation(tmp_path: Path) -> None:
+    entries = []
+    for part, keys in enumerate((range(13), range(12, 24))):
+        path = tmp_path / f"nation{part}.tbl"
+        path.write_text("".join(f"{key}|REGION|0|comment|\n" for key in keys), encoding="utf-8")
+        entries.append({"path": path.name, "size_bytes": path.stat().st_size, "row_count": len(keys)})
+    with pytest.raises(ValueError, match="nation: duplicate primary key"):
+        measure._check_tpc_rows("tpch", 1, tmp_path, {"tables": {"nation": entries}})
+
+
+def test_partsupp_uses_both_key_columns(tmp_path: Path) -> None:
+    path = tmp_path / "partsupp.tbl"
+    path.write_text("1|1|20|1.00|comment|\n1|2|20|1.00|comment|\n", encoding="utf-8")
+    manifest = {"tables": {"partsupp": [{"path": path.name}]}}
+    assert measure._record_counts("tpch", 1, tmp_path, manifest) == {"partsupp": 2}
+    with path.open("a", encoding="utf-8") as stream:
+        stream.write("01|2|10|2.00|new|\n")
+    with pytest.raises(ValueError, match="partsupp: duplicate primary key"):
+        measure._record_counts("tpch", 1, tmp_path, manifest)
+
+
 def test_typed_records_distinguish_empty_referrers_from_nulls_and_validate_order_time() -> None:
     import pyarrow as pa
 
@@ -302,6 +323,7 @@ def test_generation_rejects_short_output_after_measuring_worker(
         reuse_generated=reuse,
         repeats=2,
         sf1_timeout=10,
+        verification_timeout=30,
         datagen_backend=None,
         skip_convert=False,
         row_group_size=122880,
@@ -317,6 +339,45 @@ def test_generation_rejects_short_output_after_measuring_worker(
     assert result["status"] == "error"
     assert result["wall_s"] == 0.1
     assert "incomplete record" in result["row_verification"]["stderr_tail"]
+
+
+@pytest.mark.parametrize("reuse", [True, False])
+def test_later_conversion_mismatch_invalidates_the_median(monkeypatch: pytest.MonkeyPatch, reuse: bool) -> None:
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    def run(mode, bench, sf, data_dir, pq_dir, timeout, **kwargs):
+        if mode == "generate":
+            data_dir.mkdir()
+            (data_dir / "_datagen_manifest.json").write_bytes(b"{}")
+        elif mode == "verify_rows":
+            return {"status": "ok", "verified": timeout == 900}
+        else:
+            pq_dir.mkdir()
+            value = 2 if mode == "convert" and "_r1_" in pq_dir.name else 1
+            pq.write_table(pa.table({"value": [value]}), pq_dir / "nation.parquet")
+        return {"status": "ok", "wall_s": 1}
+
+    monkeypatch.setattr(measure, "run_step", run)
+    args = argparse.Namespace(
+        reuse_generated=reuse,
+        repeats=3,
+        sf1_timeout=10,
+        verification_timeout=900,
+        datagen_backend="legacy",
+        skip_convert=False,
+        row_group_size=122880,
+        verify_except_all=True,
+    )
+    report = {"results": {}}
+    measure._measure_cells(args, report, [1.0], ["tpch"], None)
+    cell = report["results"]["sf1"]["tpch"]
+    assert cell["generate"]["status"] == "ok"
+    assert [run["passed"] for run in cell["except_all"]["runs"]] == [True, False, True]
+    assert not cell["except_all"]["passed"]
+    assert cell["convert"]["median_wall_s"] is None
+    with pytest.raises(SystemExit, match="tpch sf1"):
+        measure._require_success(report["results"], args)
 
 
 def test_sidecars_do_not_count_as_generated_tables(tmp_path: Path) -> None:

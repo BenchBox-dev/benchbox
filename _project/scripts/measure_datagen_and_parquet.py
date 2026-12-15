@@ -294,6 +294,28 @@ _DSDGEN_SF001_FACT_ROWS = {
 }
 
 
+@contextmanager
+def _primary_key_writer(root: Path, table: str, fields: list[Any]) -> Iterator[Any]:
+    if not fields:
+        yield None
+        return
+
+    import duckdb
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    with tempfile.TemporaryDirectory(dir=root) as scratch:
+        path = Path(scratch) / "keys.parquet"
+        with pq.ParquetWriter(path, pa.schema(fields), compression="none", use_dictionary=False) as writer:
+            yield writer
+        with duckdb.connect(config={"memory_limit": "1GB", "threads": 2, "temp_directory": scratch}) as conn:
+            duplicate = conn.execute(
+                "SELECT * FROM read_parquet(?) GROUP BY ALL HAVING count(*) > 1 LIMIT 1", [str(path)]
+            ).fetchone()
+            if duplicate is not None:
+                raise ValueError(f"{table}: duplicate primary key {duplicate}")
+
+
 def _record_counts(bench: str, sf: float, root: Path, manifest: dict[str, Any]) -> dict[str, int]:
     import pyarrow as pa
 
@@ -312,17 +334,27 @@ def _record_counts(bench: str, sf: float, root: Path, manifest: dict[str, Any]) 
     counts = {}
     for table in manifest["tables"]:
         fields = []
+        keys = []
         for column in normalize_schema_columns(schemas[table]):
             sql_type = column["type"].strip().upper()
             kind = declared_types.get(sql_type) or ArrowTypeMapper.map_sql_type_to_arrow(sql_type, strict=True)
             fields.append(pa.field(column["name"], kind, nullable=column.get("nullable", True)))
+            if bench in {"tpch", "tpcds"} and column.get("primary_key"):
+                keys.append(fields[-1])
         schema = pa.schema(fields)
-        counts[table] = sum(
-            _count_records(
-                root / entry["path"], bench, table, schema, manifest | (entry.get("metadata") or {}), instance
+        with _primary_key_writer(root, table, keys) as writer:
+            counts[table] = sum(
+                _count_records(
+                    root / entry["path"],
+                    bench,
+                    table,
+                    schema,
+                    manifest | (entry.get("metadata") or {}),
+                    instance,
+                    writer,
+                )
+                for entry in get_table_files(manifest, table)
             )
-            for entry in get_table_files(manifest, table)
-        )
     return counts
 
 
@@ -382,14 +414,16 @@ def _verify_dbgen_version(record: list[str], scale: float) -> None:
     _verify_dsdgen_arguments(arguments, scale)
 
 
-def _verify_columns(table: str, schema: Any, records: list[list[str]], null: str | None) -> None:
+def _verify_columns(table: str, schema: Any, records: list[list[str]], null: str | None, writer: Any = None) -> None:
     import pyarrow as pa
     import pyarrow.compute as pc
 
+    keys = []
     for field, values in zip(schema, zip(*records, strict=True), strict=True):
         column = pa.array([None if v == null else v for v in values], type=pa.string())
         if column.null_count and not field.nullable:
             raise ValueError(f"missing required value in {table}.{field.name}")
+        typed = column
         if pa.types.is_time(field.type):
             for value in values:
                 if value != null and not _is_local_time(value):
@@ -401,9 +435,15 @@ def _verify_columns(table: str, schema: Any, records: list[list[str]], null: str
                 raise ValueError(f"invalid value in {table}.{field.name}: {exc}") from exc
             if pa.types.is_floating(field.type) and pc.any(pc.invert(pc.is_finite(typed))).as_py():
                 raise ValueError(f"non-finite value in {table}.{field.name}")
+        if writer is not None and field.name in writer.schema.names:
+            if column.null_count:
+                raise ValueError(f"null primary key in {table}.{field.name}")
+            keys.append(typed)
+    if writer is not None:
+        writer.write_batch(pa.RecordBatch.from_arrays(keys, schema=writer.schema))
 
 
-def _count_records(path: Path, bench: str, table: str, schema: Any, metadata: dict, instance: Any) -> int:
+def _count_records(path: Path, bench: str, table: str, schema: Any, metadata: dict, instance: Any, writer: Any) -> int:
     names = schema.names
     delimiter, header = _LEGACY_FIXED_DIALECTS.get(bench, ("|", False))
     delimiter = metadata.get("csv_delimiter", delimiter)
@@ -428,7 +468,7 @@ def _count_records(path: Path, bench: str, table: str, schema: Any, metadata: di
                     _verify_vector(record[1], instance.dimensions)
                 if table == "dbgen_version":
                     _verify_dbgen_version(record, instance.scale_factor)
-            _verify_columns(table, schema, batch, metadata.get("csv_null_marker", ""))
+            _verify_columns(table, schema, batch, metadata.get("csv_null_marker", ""), writer)
             rows += len(batch)
     return rows
 
@@ -739,10 +779,16 @@ def run_step(
 
 
 def _verify_generation(
-    bench: str, sf: float, data_dir: Path, manifest: bytes, result: dict[str, Any], conversions: list[dict[str, Any]]
+    bench: str,
+    sf: float,
+    data_dir: Path,
+    manifest: bytes,
+    result: dict[str, Any],
+    conversions: list[dict[str, Any]],
+    timeout: int,
 ) -> None:
     (data_dir / "_datagen_manifest.json").write_bytes(manifest)
-    verification = run_step("verify_rows", bench, sf, data_dir, data_dir, 300)
+    verification = run_step("verify_rows", bench, sf, data_dir, data_dir, timeout)
     result["row_verification"] = verification
     if verification.get("status") != "ok" or not verification.get("verified"):
         result["status"] = "error"
@@ -870,6 +916,7 @@ def _new_report(args: argparse.Namespace) -> dict[str, Any]:
         "row_group_size": args.row_group_size,
         "sf1_timeout_s": args.sf1_timeout,
         "sf10_timeout_s": args.sf10_timeout,
+        "verification_timeout_s": args.verification_timeout,
         "results": {},
     }
 
@@ -908,6 +955,7 @@ def main() -> None:
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--sf1-timeout", type=int, default=300)
     parser.add_argument("--sf10-timeout", type=int, default=300)
+    parser.add_argument("--verification-timeout", type=int, default=300, help="Seconds per untimed input scan")
     parser.add_argument("--row-group-size", type=int, default=122_880)
     parser.add_argument("--skip-convert", action="store_true")
     parser.add_argument("--datagen-backend", choices=("legacy",))
@@ -930,6 +978,10 @@ def main() -> None:
         )
         return
 
+    if args.verification_timeout < 1:
+        parser.error("--verification-timeout must be positive")
+    if args.skip_convert and args.verify_except_all:
+        parser.error("--verify-except-all requires conversion")
     scales, benches = _measurement_selection(parser, args)
     out_path = Path(args.out) if args.out else None
 
@@ -941,6 +993,20 @@ def main() -> None:
         print(json.dumps(report, indent=2), flush=True)
     if args.require_success:
         _require_success(report["results"], args)
+
+
+def _compare_conversion(
+    bench: str, sf: float, data_dir: Path, pq_dir: Path, timeout_s: int, manifest: bytes | None
+) -> dict[str, Any]:
+    if manifest is None:
+        raise ValueError(f"Missing generation manifest for {bench}")
+    (data_dir / "_datagen_manifest.json").write_bytes(manifest)
+    with tempfile.TemporaryDirectory(dir=pq_dir.parent) as scratch:
+        reference = Path(scratch) / "parquet"
+        result = run_step("legacy_reference", bench, sf, data_dir, reference, timeout_s)
+        if result.get("status") != "ok":
+            return {"passed": False, "reference_error": result}
+        return _verify_except_all(reference, pq_dir)
 
 
 def _measure_cells(
@@ -956,7 +1022,7 @@ def _measure_cells(
                 print(f"=== {bench} {sf_key} (repeats={args.repeats}, cap={timeout_s}s) ===", flush=True)
                 gen_runs: list[dict[str, Any]] = []
                 conv_runs: list[dict[str, Any]] = []
-                except_all_res: dict[str, Any] | None = None
+                comparisons = []
 
                 shared_data_dir = work_root / f"{bench}_{sf_key}_shared"
                 manifest_backup: bytes | None = None
@@ -1010,35 +1076,31 @@ def _measure_cells(
                             row_group_size=args.row_group_size,
                         )
                         conv_runs.append(conv_res)
-                        if rep == 0 and args.verify_except_all and conv_res.get("status") == "ok":
-                            if manifest_backup is not None:
-                                (data_dir / "_datagen_manifest.json").write_bytes(manifest_backup)
-                            ref_pq_dir = work_root / f"{bench}_{sf_key}_ref_pq"
-                            ref_res = run_step(
-                                "legacy_reference",
-                                bench,
-                                sf,
-                                data_dir,
-                                ref_pq_dir,
-                                timeout_s,
-                            )
-                            if ref_res.get("status") == "ok":
-                                except_all_res = _verify_except_all(ref_pq_dir, pq_dir)
-                            else:
-                                except_all_res = {"passed": False, "reference_error": ref_res}
-                            shutil.rmtree(ref_pq_dir, ignore_errors=True)
+                        if args.verify_except_all and conv_res.get("status") == "ok":
+                            comparison = _compare_conversion(bench, sf, data_dir, pq_dir, timeout_s, manifest_backup)
+                            comparisons.append({"repeat": rep, **comparison})
+                            if not comparison["passed"]:
+                                conv_res["status"] = "parity_failed"
                         shutil.rmtree(pq_dir, ignore_errors=True)
 
                     if gen_ok and (not args.reuse_generated or rep == args.repeats - 1):
                         if manifest_backup is None:
                             raise ValueError(f"Missing generation manifest for {bench}")
                         affected = conv_runs if args.reuse_generated else conv_runs[-1:]
-                        _verify_generation(bench, sf, data_dir, manifest_backup, gen_runs[-1], affected)
+                        _verify_generation(
+                            bench, sf, data_dir, manifest_backup, gen_runs[-1], affected, args.verification_timeout
+                        )
                     if not args.reuse_generated:
                         shutil.rmtree(data_dir, ignore_errors=True)
 
                 shutil.rmtree(shared_data_dir, ignore_errors=True)
-                _record_cell(report, sf_key, bench, gen_runs, conv_runs, except_all_res)
+                parity = None
+                if args.verify_except_all:
+                    parity = {
+                        "passed": len(comparisons) == args.repeats and all(c["passed"] for c in comparisons),
+                        "runs": comparisons,
+                    }
+                _record_cell(report, sf_key, bench, gen_runs, conv_runs, parity)
                 if out_path is not None:
                     out_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
 
