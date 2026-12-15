@@ -936,6 +936,32 @@ def test_idle_trunk_still_delivers_a_missed_legacy_failure(action):
     assert "Unverified tested source" in _body(created) and "/runs/122/attempts/1" in _body(created)
 
 
+@pytest.mark.parametrize("include_dependent", [False, True])
+def test_delivered_cedar_sibling_preserves_mirror_cause_for_other_domain(include_dependent):
+    jobs = [{"name": "mirror-cedardb / cache", "id": 55, "conclusion": "failure"}]
+    if include_dependent:
+        jobs.append({"name": "fullspec-cedardb", "id": 56, "conclusion": "skipped"})
+    _, initial = _run_report({"windows": "success"}, label="t3:windows", previous_jobs=jobs)
+    label = "t3:throughput-cedardb"
+    recorded = next(_body(call) for call in _mutations(initial) if label in call)
+    _, calls = _run_report(
+        {"windows": "success"}, label=label, open_issue=42, recorded_comment=recorded, previous_jobs=jobs
+    )
+    (created,) = _mutations(calls)
+    assert "t3:fullspec-cedardb" in created
+    assert "mirror-cedardb: failure" in _body(created)
+
+
+def test_older_pending_repeat_after_body_refresh_does_not_ping_owner():
+    job = {"name": "windows", "id": 11, "conclusion": "failure"}
+    _, initial = _run_report({"windows": "failure"}, label="t3:windows", run_jobs=[job])
+    refreshed = _body(_mutations(initial)[0])
+    _, calls = _run_report(
+        {"windows": "skipped"}, label="t3:windows", open_issue=42, issue_body=refreshed, previous_jobs=[job]
+    )
+    assert not _mutations(calls)
+
+
 def test_unreported_mirror_failure_is_replayed_for_missing_dependents():
     _, calls = _run_report(
         {"windows": "success"},

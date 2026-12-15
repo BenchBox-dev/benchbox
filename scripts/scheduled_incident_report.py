@@ -598,6 +598,8 @@ def _notify(existing: str, prefix: str, marker: str, body: str) -> None:
     ):
         return
     if _position(latest) > position:
+        if marker in latest.splitlines() and not _pending_reopen(existing):
+            return
         _gh("issue", "comment", existing, "--body", f"@{OWNER} Earlier undelivered failure:\n{body}")
         return
     if marker in latest.splitlines() and not _pending_reopen(existing):
@@ -763,7 +765,9 @@ def _deliver_current(workflow: str, current: Validation, needs: dict[str, Job], 
         _deliver(workflow, current, needs, False, errors)
 
 
-def _undelivered(workflow: str, validation: Validation, prior: dict[str, Job]) -> dict[str, Job]:
+def _undelivered(workflow: str, validation: Validation, prior: dict[str, Job]) -> tuple[dict[str, Job], set[str]]:
+    outstanding = set()
+    delivered = set()
     results = {key: job["result"] for key, job in prior.items()}
     candidates = {key for key, result in results.items() if result in {"failure", "cancelled"}}
     candidates.update(_unexpected_skips(workflow, validation, results, prior))
@@ -774,9 +778,10 @@ def _undelivered(workflow: str, validation: Validation, prior: dict[str, Job]) -
         if target and not _pending_reopen(target):
             entries, _, _ = _failure_record(target, prefix)
             if any(f"- Run: {validation.url}" in entry.splitlines() for entry in entries):
-                for key in outcomes:
-                    prior.pop(key, None)
-    return prior
+                delivered.add(label)
+                continue
+        outstanding.update(outcomes)
+    return {key: value for key, value in prior.items() if key in outstanding}, delivered
 
 
 def main(workflow: str) -> None:
@@ -807,12 +812,12 @@ def main(workflow: str) -> None:
         if _needs_reconciliation(workflow, validation, prior):
             _report_unmapped(workflow, validation, errors)
         try:
-            outstanding = _undelivered(workflow, validation, prior)
+            outstanding, delivered = _undelivered(workflow, validation, prior)
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired, RuntimeError):
             errors.append(f"delivery history {validation.url}")
             continue
         if outstanding:
-            _deliver(workflow, validation, outstanding, False, errors)
+            _deliver(workflow, validation, outstanding, False, errors, delivered=delivered)
     if report_only and not errors:
         _deliver(workflow, current, needs, True, errors, recovery_only=True)
     if errors:
@@ -886,6 +891,7 @@ def _deliver(
     delivery_errors: list[str],
     *,
     recovery_only: bool = False,
+    delivered: set[str] | None = None,
 ) -> None:
     if workflow == "trunk-uat" and _idle_plan(needs):
         return
@@ -898,6 +904,8 @@ def _deliver(
             workflow, validation, needs, results, delivery_errors
         )
     for label, title, prefix, result, failed, outcomes in _domains(workflow, needs, results, failed_keys, timeouts):
+        if delivered and label in delivered:
+            continue
         if (validation.jobs is not None and not failed) or (recovery_only and result != "success"):
             continue
         manual = workflow in {"trunk-uat", "tpcds-official-qualification"}
