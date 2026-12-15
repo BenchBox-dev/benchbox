@@ -4,7 +4,7 @@
     "Each reachable platform has a variant with an equivalence test or a SKIP_QUERY rule with a reason and a test.",
     "No reachable platform is sent a function its documentation lacks."
   ],
-  "context": "Filed 2026-11-26 from the sqlglot-rewrites-into-fork close-out.\n\nOwner decision 2026-11-26. G1: on every reachable platform without COSINE_SIMILARITY, skip with a documented reason (QuerySkippedError). Write no variants unless someone asks for one later. G0 still runs first.\n\nScope confirmed by owner: refuse unsupported routes instead of adding unverified cloud variants. Check Snowflake direct COPY to VECTOR (requires ARRAY staging), BigQuery repeated fields and distance functions, DataFusion and all reachable fallback dialects. Verify StarRocks Q2 at 3.1, 3.1.1 and 3.2; keep documented supported queries. Use compatibility registry and offline CLI/query tests only. No live cloud. Related: vector-search-verified-duckdb-ann.",
+  "context": "Filed 2026-11-26 from the sqlglot-rewrites-into-fork close-out.\n\nOwner decision 2026-11-26. G1: on every reachable platform without COSINE_SIMILARITY, skip with a documented reason (QuerySkippedError). Write no variants unless someone asks for one later. G0 still runs first.\n\nScope confirmed by owner: refuse unsupported routes instead of adding unverified cloud variants. Check Snowflake direct COPY to VECTOR (requires ARRAY staging), BigQuery repeated fields and distance functions, DataFusion and all reachable fallback dialects. Verify StarRocks Q2 at 3.1, 3.1.1 and 3.2; keep documented supported queries. Use compatibility registry and offline CLI/query tests only. No live cloud. Related: vector-search-verified-duckdb-ann.\n\nG0: Registered BigQuery, SQLite, Redshift and DataFusion SQL reach unverified fallback SQL, Snowflake directs COPY into VECTOR, QuestDB already has a benchmark gate. MySQL is dialect-only. Refuse these paths before execution, retain Snowflake SQL rendering and SingleStore. StarRocks upstream 3.3.15 lacks l2_distance; 3.4.0 registers it. Keep unknown-version previews and forward known versions. Deliver alongside vector-search-verified-duckdb-ann on feat/verified-vector-search.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a9912ec56ec51155c5663a5b",
@@ -52,6 +52,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "514d132f637b4a03b9d2357681c5841a",
+      "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a9912ec56ec51155c5663a5b",
+      "at": "2026-12-15T00:14:15Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "9a5b68b205a9461fbac0134cc576439b",
       "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
     }
   ]
