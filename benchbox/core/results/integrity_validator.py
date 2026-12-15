@@ -11,7 +11,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Any
 
-from packaging.version import InvalidVersion, Version
+from packaging.version import Version
 
 from benchbox.utils.datagen_backend import (
     NATIVE_BACKEND_NAME,
@@ -185,7 +185,11 @@ def _expected_row_counts(raw: dict[str, Any], spec: Any | None, scale_factor: fl
         if float(scale_factor).is_integer():
             return REFERENCE_ROW_COUNTS.get(int(scale_factor))
         return None
-    if spec is None or spec.sf1_row_counts is None or scale_factor != 1.0:
+    if spec is None or spec.sf1_row_counts is None:
+        return None
+    if spec.benchmark_id == "vector_search":
+        return spec.sf1_row_counts if scale_factor > 0 else None
+    if scale_factor != 1.0:
         return None
     recorded_backend = raw.get("benchmark", {}).get("data_generator_backend")
     if spec.benchmark_id.startswith("tpcds") and backend_omits_dbgen_version(recorded_backend):
@@ -208,14 +212,29 @@ def _reported_table_rows(tables: Any) -> dict[str, int]:
     return rows
 
 
-def _fixed_count_legacy(benchmark: dict[str, Any]) -> bool:
+def _fixed_count_identity(benchmark: dict[str, Any], *, native: bool = False) -> bool:
     from hashlib import sha256
 
     digest = benchmark.get("data_generation_hash")
-    base = "6c2327e588ae42b1c2143d42b84085f7ad57db46061637a9dd2aa3b05063095e"
     layout = benchmark.get("vector_layout")
-    if not layout and digest == base:
-        return True
+    base = sha256(b"datagen-v1")
+    if native:
+        base.update(b"benchmark-datagen-v2")
+    identity = {"base_constants_hash": base.hexdigest(), "configuration": None, "data_generation_version": 1}
+    if native:
+        identity.update(
+            benchmark_datagen_version=2,
+            generator_backend=NATIVE_BACKEND_NAME,
+            generator_backend_version=benchmark["data_generator_backend_version"],
+        )
+    if layout is None:
+        plain = (
+            sha256(json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+            if native
+            else base.hexdigest()
+        )
+        if digest == plain:
+            return True
     if not isinstance(digest, str) or (layout is not None and not isinstance(layout, dict)):
         return False
     writers = ("benchbox-pyarrow-streaming-v2", "benchbox-pyarrow-partitioned-v2")
@@ -230,14 +249,12 @@ def _fixed_count_legacy(benchmark: dict[str, Any]) -> bool:
         writers, sizes = (writer,), (size,)
     for writer in writers:
         for size in sizes:
-            identity = {
-                "base_constants_hash": base,
-                "configuration": None,
-                "data_generation_version": 1,
+            parquet = {
+                **identity,
                 "parquet_writer": writer,
                 **({"parquet_row_group_size": size} if size is not None else {}),
             }
-            if sha256(json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest() == digest:
+            if sha256(json.dumps(parquet, sort_keys=True, separators=(",", ":")).encode()).hexdigest() == digest:
                 return True
     return False
 
@@ -249,8 +266,10 @@ def _matches_vector_identity(benchmark: dict[str, Any], backend: str | None) -> 
     layout = benchmark.get("vector_layout", {})
     if not isinstance(layout, dict):
         return False
-    if digest is None:
-        return not layout
+    if not isinstance(digest, str) or backend is None or "dimensions" not in benchmark:
+        return False
+    if layout.keys() - {"data_organization", "parquet_table_layouts", "parquet_writer", "parquet_row_group_size"}:
+        return False
     configuration = {"options": {"dimensions": benchmark.get("dimensions")}}
     for key in ("data_organization", "parquet_table_layouts"):
         if key in layout:
@@ -274,38 +293,45 @@ def _matches_vector_identity(benchmark: dict[str, Any], backend: str | None) -> 
     )
 
 
-def _matches_vector_count(rows: int, raw: dict[str, Any]) -> bool:
-    from benchbox.core.vector_search.generator import BASE_VECTORS, vector_count, vector_width_limit
+def _vector_contract(benchmark: dict[str, Any]) -> str:
+    from benchbox.core.vector_search.generator import validate_vector_dimensions, vector_width_limit
+
+    backend = manifest_backend_name(benchmark.get("data_generator_backend"))
+    if "dimensions" in benchmark:
+        validate_vector_dimensions(benchmark["dimensions"], backend)
+    else:
+        vector_width_limit(backend)
+    if backend == NATIVE_BACKEND_NAME:
+        version = benchmark.get("data_generator_backend_version")
+        if not isinstance(version, str):
+            raise ValueError("Invalid native generator version")
+        if Version(version) < Version("0.4.3"):
+            if _fixed_count_identity(benchmark, native=True):
+                return "fixed"
+            raise ValueError("Unverified historical native vector identity")
+    if backend == "legacy" and _fixed_count_identity(benchmark):
+        return "fixed"
+    if _matches_vector_identity(benchmark, backend):
+        return "scaled"
+    raise ValueError("Missing or contradictory vector generation identity")
+
+
+def _matches_vector_count(rows: int, raw: dict[str, Any], scale: float) -> bool:
+    from benchbox.core.vector_search.generator import BASE_VECTORS, MAX_DIMENSIONS, vector_count
 
     if type(rows) is not int or rows < 1:
         return False
     benchmark = raw.get("benchmark", {})
-    dimensions = benchmark.get("dimensions")
-    backend = manifest_backend_name(benchmark.get("data_generator_backend"))
+    if not {"result_schema_version", "version"}.intersection(raw) and set(benchmark) == {"id"}:
+        width = min(MAX_DIMENSIONS, vector_count(scale, 1) // rows)
+        return width > 0 and vector_count(scale, width) == rows
     try:
-        limit = vector_width_limit(backend)
+        contract = _vector_contract(benchmark)
     except ValueError:
         return False
-    native = backend == NATIVE_BACKEND_NAME
-    if dimensions is not None and (type(dimensions) is not int or not 1 <= dimensions <= limit):
-        return False
-    if backend == "legacy" and _fixed_count_legacy(benchmark):
-        return rows == BASE_VECTORS
-    if native:
-        try:
-            recorded = benchmark.get("data_generator_backend_version")
-            if not isinstance(recorded, str) or not recorded.strip():
-                return False
-            version = Version(recorded)
-        except InvalidVersion:
-            return False
-        if version < Version("0.4.3"):
-            return rows == BASE_VECTORS
-    if dimensions is None:
-        if backend is not None or "result_schema_version" in raw or "version" in raw:
-            return False
-        dimensions = min(limit, vector_count(1.0, 1) // rows)
-    return dimensions > 0 and vector_count(1.0, dimensions) == rows and _matches_vector_identity(benchmark, backend)
+    if contract == "fixed":
+        return rows == max(1, int(BASE_VECTORS * scale))
+    return rows == vector_count(scale, benchmark["dimensions"])
 
 
 class ResultIntegrityValidator:
@@ -329,6 +355,8 @@ class ResultIntegrityValidator:
 
     def validate(self, raw: dict[str, Any], filepath: str = "") -> IntegrityReport:
         benchmark_id = raw.get("benchmark", {}).get("id", "unknown")
+        if corpus_rule.normalize_benchmark_id(benchmark_id) == "vector_search":
+            benchmark_id = "vector_search"
         platform = raw.get("platform", {}).get("name", "unknown")
         scale_factor = raw.get("benchmark", {}).get("scale_factor", 0.0)
 
@@ -384,31 +412,10 @@ class ResultIntegrityValidator:
 
     @staticmethod
     def _check_vector_provenance(benchmark: dict[str, Any], checks: list[CheckResult]) -> None:
-        from benchbox.core.vector_search.generator import validate_vector_dimensions, vector_width_limit
-
-        backend = manifest_backend_name(benchmark.get("data_generator_backend"))
         try:
-            if "dimensions" in benchmark:
-                validate_vector_dimensions(benchmark["dimensions"], backend)
-            else:
-                vector_width_limit(backend)
+            _vector_contract(benchmark)
         except ValueError as exc:
             _fail(checks, _STRUCTURAL, "vector_dimensions", str(exc))
-            return
-        if backend == NATIVE_BACKEND_NAME:
-            version = benchmark.get("data_generator_backend_version")
-            try:
-                if not isinstance(version, str):
-                    raise InvalidVersion(str(version))
-                if Version(version) < Version("0.4.3"):
-                    return
-            except InvalidVersion:
-                _fail(checks, _STRUCTURAL, "vector_identity", "Invalid native generator version")
-                return
-        if backend == "legacy" and _fixed_count_legacy(benchmark):
-            return
-        if not _matches_vector_identity(benchmark, backend):
-            _fail(checks, _STRUCTURAL, "vector_identity", "Vector dimensions or layout contradict the generation hash")
 
     def _check_schema(self, raw: dict[str, Any], checks: list[CheckResult]) -> bool:
         try:
@@ -755,7 +762,7 @@ class ResultIntegrityValidator:
                 continue
             if vector_search:
                 if table_name == "vectors":
-                    if not _matches_vector_count(actual, raw):
+                    if not _matches_vector_count(actual, raw, scale_factor):
                         mismatches[table_name] = {"dimensions": dimensions, "actual": actual}
                 elif actual != expected_rows:
                     mismatches[table_name] = {"expected": expected_rows, "actual": actual}
@@ -793,7 +800,12 @@ class ResultIntegrityValidator:
             )
         else:
             matched = len(expected_counts)
-            _pass(checks, _BELIEVABILITY, "sf1_row_counts", f"{matched} tables meet SF1 row-count expectations")
+            _pass(
+                checks,
+                _BELIEVABILITY,
+                "sf1_row_counts",
+                f"{matched} tables meet SF{scale_factor:g} row-count expectations",
+            )
 
     def _check_timing_outliers(self, raw: dict[str, Any], checks: list[CheckResult]) -> None:
         queries = raw.get("queries", [])

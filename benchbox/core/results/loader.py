@@ -8,7 +8,13 @@ from pathlib import Path
 from typing import Any
 
 from benchbox.core.execution_variant import resolve_variant_platform_id
-from benchbox.core.results.corpus_rule import Facts, carries_tpcdi_evidence, facts_from_result, tpcdi_execution_mode
+from benchbox.core.results.corpus_rule import (
+    Facts,
+    carries_tpcdi_evidence,
+    facts_from_result,
+    normalize_benchmark_id,
+    tpcdi_execution_mode,
+)
 from benchbox.core.results.execution_variant import read_execution_engine, read_platform_compute
 from benchbox.core.results.models import (
     BenchmarkResults,
@@ -394,7 +400,7 @@ def _coerce_datagen_hash(value: object) -> str | None:
 
 def _datagen_fields(benchmark_section: dict[str, Any]) -> dict[str, Any]:
     dimensions = layout = None
-    if benchmark_section.get("id") == "vector_search":
+    if normalize_benchmark_id(benchmark_section.get("id")) == "vector_search":
         from benchbox.core.vector_search.generator import validate_vector_dimensions, vector_width_limit
 
         backend = benchmark_section.get("data_generator_backend")
@@ -403,8 +409,12 @@ def _datagen_fields(benchmark_section: dict[str, Any]) -> dict[str, Any]:
             validate_vector_dimensions(dimensions, backend)
         else:
             vector_width_limit(backend)
+        if "data_generation_hash" in benchmark_section:
+            digest = benchmark_section["data_generation_hash"]
+            if not isinstance(digest, str) or not digest or digest.strip() != digest:
+                raise ValueError("Invalid vector_search data_generation_hash")
         layout = benchmark_section.get("vector_layout")
-        if layout is not None and not isinstance(layout, dict):
+        if "vector_layout" in benchmark_section and not isinstance(layout, dict):
             raise ValueError("vector_layout must be an object")
     return {
         "vector_dimensions": dimensions,

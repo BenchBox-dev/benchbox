@@ -503,6 +503,8 @@ class TestBenchmarkSpecPins:
 
 
 def _make_vector_search_result() -> BenchmarkResults:
+    from benchbox.utils.datagen_version import compute_datagen_identity_hash
+
     query_results = [
         {
             "query_id": f"Q{i}",
@@ -521,6 +523,10 @@ def _make_vector_search_result() -> BenchmarkResults:
         scale_factor=1.0,
         execution_id="vector-001",
         vector_dimensions=128,
+        data_generator_backend="legacy",
+        data_generation_hash=compute_datagen_identity_hash(
+            "vector_search", {"options": {"dimensions": 128}}, backend="legacy"
+        ),
         timestamp=datetime(2026, 1, 1),
         duration_seconds=5.0,
         total_queries=6,
@@ -677,12 +683,34 @@ def test_vector_search_checks_recorded_width_and_query_count(width: int, queries
     ],
 )
 def test_vector_search_respects_generator_contract(version, width, count, expected) -> None:
+    from hashlib import sha256
+
     from benchbox.core.results.loader import reconstruct_benchmark_results
+    from benchbox.utils.datagen_version import compute_datagen_identity_hash
 
     result = _make_vector_search_result()
     result.data_generator_backend = "benchbox-datagen"
     result.data_generator_backend_version = version
     result.vector_dimensions = width
+    if version == "0.4.2":
+        identity = {
+            "base_constants_hash": sha256(b"datagen-v1benchmark-datagen-v2").hexdigest(),
+            "benchmark_datagen_version": 2,
+            "data_generation_version": 1,
+            "configuration": None,
+            "generator_backend": result.data_generator_backend,
+            "generator_backend_version": version,
+        }
+        result.data_generation_hash = sha256(
+            json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()
+        ).hexdigest()
+    else:
+        result.data_generation_hash = compute_datagen_identity_hash(
+            "vector_search",
+            {"options": {"dimensions": width}},
+            backend=result.data_generator_backend,
+            backend_version=version,
+        )
     result.table_statistics["vectors"] = count
     payload = build_result_payload(reconstruct_benchmark_results(build_result_payload(result)))
     assert payload["benchmark"].get("dimensions") == width
@@ -696,7 +724,7 @@ def test_vector_search_respects_generator_contract(version, width, count, expect
         ("legacy", True, None, 1_000_000, CheckStatus.PASS),
         ("legacy", True, 1536, 83_333, CheckStatus.FAIL),
         ("legacy", False, None, 1_000_000, CheckStatus.FAIL),
-        ("legacy", False, 1_048_576, 122, CheckStatus.PASS),
+        ("legacy", False, 1_048_576, 122, CheckStatus.FAIL),
     ],
 )
 def test_vector_search_requires_recognized_generator_evidence(backend, historical, width, count, expected) -> None:
@@ -804,6 +832,51 @@ def test_same_cardinality_cannot_mask_a_different_vector_width(parquet) -> None:
     payload["benchmark"]["dimensions"] = 65_536
     report = ResultIntegrityValidator().validate(payload)
     assert next(check for check in report.checks if check.name == "sf1_row_counts").status == CheckStatus.FAIL
+
+
+@pytest.mark.parametrize("bad", [123, "", None, " "])
+def test_vector_reconstruction_cannot_erase_an_invalid_digest(bad):
+    from benchbox.core.results.loader import reconstruct_benchmark_results
+
+    payload = build_result_payload(_make_vector_search_result())
+    payload["benchmark"].update(id=" VECTOR_SEARCH ", data_generation_hash=bad)
+    with pytest.raises(ValueError, match="data_generation_hash"):
+        reconstruct_benchmark_results(payload)
+
+
+@pytest.mark.parametrize("scale", [0.01, 0.1, 1.0000000001, 0.9999999999, 10.0])
+def test_vector_cardinality_uses_the_recorded_scale_and_corpus_id(scale):
+    from benchbox.core.results.loader import reconstruct_benchmark_results
+    from benchbox.core.vector_search.generator import vector_count
+
+    payload = build_result_payload(_make_vector_search_result())
+    payload["benchmark"].update(id=" VECTOR_SEARCH ", scale_factor=scale)
+    payload["tables"]["vectors"]["rows"] = vector_count(scale, 128)
+    restored = build_result_payload(reconstruct_benchmark_results(payload))
+    assert restored["benchmark"]["dimensions"] == 128
+    for candidate in (payload, restored):
+        report = ResultIntegrityValidator().validate(candidate)
+        assert next(c for c in report.checks if c.name == "sf1_row_counts").status == CheckStatus.PASS
+        candidate["tables"]["vectors"]["rows"] = 1
+        report = ResultIntegrityValidator().validate(candidate)
+        assert next(c for c in report.checks if c.name == "sf1_row_counts").status == CheckStatus.FAIL
+
+
+def test_old_native_version_cannot_override_current_identity():
+    from benchbox.utils.datagen_version import compute_datagen_identity_hash
+
+    payload = build_result_payload(_make_vector_search_result())
+    backend = "benchbox-datagen"
+    payload["benchmark"].update(
+        data_generator_backend=backend,
+        data_generator_backend_version="0.4.2",
+        dimensions=1536,
+        data_generation_hash=compute_datagen_identity_hash(
+            "vector_search", {"options": {"dimensions": 128}}, backend=backend, backend_version="0.4.3"
+        ),
+    )
+    report = ResultIntegrityValidator().validate(payload)
+    assert next(c for c in report.checks if c.name == "sf1_row_counts").status == CheckStatus.FAIL
 
 
 def test_numeric_backend_version_cannot_establish_fixed_vector_counts() -> None:
