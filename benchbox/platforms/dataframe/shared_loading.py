@@ -15,7 +15,7 @@ from benchbox.core.dataframe.schema_utils import (
     get_benchmark_schema_columns,
     iter_schema_columns,
 )
-from benchbox.utils.table_inventory import grouped_source_paths, source_paths
+from benchbox.utils.table_inventory import grouped_source_paths
 
 if TYPE_CHECKING:
     from benchbox.platforms.base.data_loading import CsvDialect
@@ -238,7 +238,7 @@ def load_tables_from_data_source_impl(
     data_dir: Path,
     schema_info: dict[str, Any] | None = None,
 ) -> dict[str, int]:
-    from benchbox.core.dataframe.data_loader import DataFrameDataLoader
+    from benchbox.core.dataframe.data_loader import _SourceInventory
     from benchbox.platforms.base.data_loading import DataSource, DataSourceResolver
 
     resolver = DataSourceResolver(
@@ -258,10 +258,9 @@ def load_tables_from_data_source_impl(
         raise ValueError(f"No data files found in {data_dir}")
 
     tables = grouped_source_paths(data_source.tables)
-    for paths in tables.values():
-        source_paths(paths)
     table_formats = getattr(data_source, "table_formats", {}) or {}
-    entries = DataFrameDataLoader._match_manifest_entries(data_dir, tables, table_formats)
+    entries = getattr(data_source, "file_entries", {})
+    _SourceInventory(tables, entries).validate()
 
     table_stats: dict[str, int] = {}
     for table_name, paths in tables.items():

@@ -216,6 +216,7 @@ def _duckdb_handler_factory(file_path, adapter, benchmark_instance, table_name=N
             benchmark_instance,
             null_marker=dialect.null_marker,
             has_header=dialect.has_header,
+            dialect=dialect if dialect_source.pinned or dialect_source.file_entries else None,
         )
     if base_ext == ".parquet":
         return DuckDBParquetHandler(adapter)
@@ -247,14 +248,36 @@ def _external_table_sources_from_data_source(source: Any) -> dict[str, list[Path
     return table_sources
 
 
-def _select_external_scan_paths(source_paths: list[Path], table_name: str | None) -> tuple[str, list[Path]]:
-    from benchbox.platforms.base.data_loading import DataLoadingError, validate_unique_table_paths
+def _select_external_scan_paths(
+    source_paths: list[Path], table_name: str | None, *, format_hint: str | None = None
+) -> tuple[str, list[Path]]:
+    from benchbox.platforms.base.data_loading import (
+        DataLoadingError,
+        parquet_directory_files,
+        validate_unique_table_paths,
+    )
 
     for path in source_paths:
         if not path.exists():
             raise DataLoadingError(f"Table '{table_name or path.stem}': missing external source file {path}")
 
-    fmt, paths = _classify_external_scan_paths(source_paths)
+    if format_hint == "parquet":
+        fmt = format_hint
+        paths = []
+        for path in source_paths:
+            if path.is_dir():
+                shards = sorted(parquet_directory_files(path))
+                if not shards:
+                    raise DataLoadingError(f"Table '{table_name}': no Parquet files in {path}")
+                paths.extend(shards)
+            else:
+                paths.append(path)
+    elif format_hint in {"csv", "dat", "tbl", "vortex", "delta", "iceberg"}:
+        fmt, paths = format_hint, source_paths
+    elif format_hint is None:
+        fmt, paths = _classify_external_scan_paths(source_paths)
+    else:
+        raise DataLoadingError(f"Table '{table_name}': unsupported external source format {format_hint!r}")
     if not paths:
         formatted_sources = ", ".join(str(path) for path in source_paths)
         raise RuntimeError(
@@ -354,7 +377,10 @@ def _build_duckdb_external_scan_expression(
 ) -> tuple[str, bool, bool, bool, str, list[Path]]:
     from benchbox.platforms.base.data_loading import duckdb_file_scan_arguments, escape_sql_string_literal
 
-    fmt, paths = _select_external_scan_paths(source_paths, table_name)
+    format_hint = (
+        data_source.table_formats.get(table_name.lower()) if data_source and data_source.pinned and table_name else None
+    )
+    fmt, paths = _select_external_scan_paths(source_paths, table_name, format_hint=format_hint)
     if fmt in ("delta", "iceberg"):
         ext_loaded = delta_extension_loaded if fmt == "delta" else iceberg_extension_loaded
         if not ext_loaded:
@@ -385,14 +411,13 @@ def _build_csv_scan_expression(
     table_name: str | None = None,
     benchmark: Any | None = None,
 ) -> str:
-    from benchbox.core.manifest.file_headers import partition_files_by_header
     from benchbox.platforms.base.data_loading import (
         DUCKDB_NO_NULL_CONVERSION_SENTINEL,
         NO_BENCHMARK,
         DataSource,
         duckdb_file_scan_arguments,
         escape_sql_string_literal,
-        resolve_csv_dialect,
+        group_csv_inputs,
     )
     from benchbox.utils.file_format import (
         get_column_names_with_trailing,
@@ -400,23 +425,19 @@ def _build_csv_scan_expression(
     )
 
     dialect_source = data_source or DataSource(source_type="external_scan", tables={})
-    groups = partition_files_by_header(
-        text_paths, dialect_source.table_metadata.get((table_name or text_paths[0].stem).lower())
+    name = table_name or text_paths[0].stem
+    groups = list(
+        group_csv_inputs(dialect_source, name, text_paths, benchmark if benchmark is not None else NO_BENCHMARK)
     )
     if len(groups) > 1:
         scans = [
             _build_csv_scan_expression(
-                group, column_names, data_source=data_source, table_name=table_name, benchmark=benchmark
+                group, column_names, data_source=data_source, table_name=name, benchmark=benchmark
             )
-            for group in groups
+            for _, group in groups
         ]
         return "(" + " UNION ALL ".join(f"SELECT * FROM {scan}" for scan in scans) + ")"
-    dialect = resolve_csv_dialect(
-        dialect_source,
-        table_name or text_paths[0].stem,
-        text_paths[0],
-        benchmark if benchmark is not None else NO_BENCHMARK,
-    )
+    dialect = groups[0][0]
     delimiter = dialect.delimiter
     path_expr, _ = duckdb_file_scan_arguments(text_paths)
 
@@ -429,6 +450,10 @@ def _build_csv_scan_expression(
     if null_marker is None:
         null_marker = DUCKDB_NO_NULL_CONVERSION_SENTINEL
     csv_params.append(f"nullstr='{escape_sql_string_literal(null_marker)}'")
+    if dialect.quote is not None:
+        csv_params.append(f"quote='{escape_sql_string_literal(dialect.quote)}'")
+    if dialect.encoding.lower() not in {"utf8", "utf-8"}:
+        csv_params.append(f"encoding='{escape_sql_string_literal(dialect.encoding)}'")
 
     if column_names and not dialect.has_header:
         trailing = dialect.null_marker is not None and has_trailing_delimiter(text_paths[0], delimiter, column_names)
@@ -1001,7 +1026,9 @@ class DuckDBAdapter(PlatformAdapter):
 
         source = _resolve_external_data_source(benchmark, root, adapter=self)
         tables = {
-            name: _select_external_scan_paths(paths, name)[1]
+            name: _select_external_scan_paths(
+                paths, name, format_hint=source.table_formats.get(name.lower()) if source.pinned else None
+            )[1]
             for name, paths in _external_table_sources_from_data_source(source).items()
         }
         return self._calculate_data_size(root, tables=tables) if tables else 0.0

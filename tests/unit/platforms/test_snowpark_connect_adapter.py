@@ -537,6 +537,58 @@ class TestSnowparkConnectAdapterCLI:
         assert SnowparkConnectAdapter.from_config({**base, "force": True}).force_recreate is True
         assert SnowparkConnectAdapter.from_config(dict(base)).force_recreate is False
 
+    def test_load_data_uploads_only_pinned_inputs_with_pinned_dialect(self, mock_snowpark, tmp_path):
+        import json
+        from types import SimpleNamespace
+
+        from benchbox.platforms.snowpark_connect import SnowparkConnectAdapter
+        from benchbox.utils.table_inventory import ManifestPaths, TableInventory
+
+        adapter = SnowparkConnectAdapter(account="xy12345.us-east-1", user="test_user", password="test_password")
+        current = tmp_path / "lineitem.csv"
+        current.write_text("2,new\n")
+        old = tmp_path / "old" / "lineitem.csv"
+        old.parent.mkdir()
+        old.write_text("id^label\n1^old\n")
+        old_entry = {
+            "path": "old/lineitem.csv",
+            "metadata": {"csv_delimiter": "^", "csv_has_header": True},
+        }
+        (tmp_path / "_datagen_manifest.json").write_text(
+            json.dumps(
+                {
+                    "version": 2,
+                    "benchmark": "tpch",
+                    "scale_factor": 1,
+                    "tables": {
+                        "lineitem": {
+                            "formats": {
+                                "csv": [
+                                    {
+                                        "path": current.name,
+                                        "size_bytes": current.stat().st_size,
+                                        "row_count": 1,
+                                        "metadata": {"csv_delimiter": ",", "csv_has_header": False},
+                                    }
+                                ]
+                            }
+                        }
+                    },
+                }
+            )
+        )
+        benchmark = SimpleNamespace(tables=ManifestPaths({"lineitem": TableInventory("csv", [old_entry], [old])}))
+        session = MagicMock()
+        session.sql.return_value.collect.return_value = [(1,)]
+
+        stats, _, _ = adapter.load_data(benchmark, session, tmp_path)
+
+        assert stats == {"lineitem": 1}
+        statements = [call.args[0] for call in session.sql.call_args_list]
+        uploads = [statement for statement in statements if statement.startswith("PUT ")]
+        assert len(uploads) == 1 and old.as_uri() in uploads[0]
+        assert any("FIELD_DELIMITER = '^' SKIP_HEADER = 1" in statement for statement in statements)
+
     def test_load_data_csv_truncates_before_copy_when_forced(self, mock_snowpark, tmp_path):
         from benchbox.platforms.snowpark_connect import SnowparkConnectAdapter
 

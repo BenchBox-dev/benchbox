@@ -8,7 +8,6 @@ import glob
 import gzip
 import hashlib
 import inspect
-import json
 import logging
 import os
 import re
@@ -19,15 +18,21 @@ import uuid
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from importlib import metadata as importlib_metadata
+from itertools import groupby
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Protocol
 
 from benchbox.core.loaded_tables import is_data_loading_skipped
 from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY, merge_entry_metadata, partition_files_by_header
 from benchbox.utils.clock import elapsed_seconds, mono_time
-from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, load_manifest as load_datagen_manifest
+from benchbox.utils.datagen_manifest import (
+    MANIFEST_FILENAME,
+    load_manifest as load_datagen_manifest,
+    read_source_manifest,
+)
 from benchbox.utils.duckdb_extensions import fetch_duckdb_arrow_table, finish_unfinished_result
 from benchbox.utils.file_format import (
     get_column_names_with_trailing,
@@ -118,6 +123,8 @@ class DataSource:
     tables: dict[str, Any]
     table_formats: dict[str, str] = None
     table_metadata: dict[str, dict[str, Any]] = None
+    file_entries: dict[tuple[str, Path], tuple[str, dict[str, Any]]] = field(default_factory=dict)
+    pinned: bool = False
 
     def __post_init__(self) -> None:
         if self.table_formats is None:
@@ -163,7 +170,8 @@ def resolve_csv_dialect(
     format_delimiter = "|" if is_tpc else get_delimiter_for_file(file_path)
     format_null_marker = "" if is_tpc else None
 
-    meta = data_source.table_metadata.get(name_lower)
+    selected = data_source.file_entries.get((name_lower, file_path))
+    meta = selected[1].get("metadata") if selected is not None else data_source.table_metadata.get(name_lower)
     if meta is not None:
         return CsvDialect(
             delimiter=meta.get("csv_delimiter", benchmark_delimiter or format_delimiter),
@@ -186,7 +194,7 @@ def resolve_csv_dialect(
                     benchmark_booleans if benchmark_booleans is not None else False,
                 )
             ),
-            quote=meta.get("csv_quote", None),
+            quote=(meta["csv_quote"] or "") if "csv_quote" in meta else None,
             encoding=meta.get("csv_encoding") or "utf-8",
         )
 
@@ -226,6 +234,15 @@ def resolve_csv_dialect(
     )
 
 
+def group_csv_inputs(
+    data_source: DataSource, table_name: str, paths: list[Path], benchmark: Any
+) -> Iterator[tuple[CsvDialect, list[Path]]]:
+    for dialect, group in groupby(
+        paths, key=lambda path: resolve_csv_dialect(data_source, table_name, path, benchmark)
+    ):
+        yield dialect, list(group)
+
+
 def _get_optional_str_attr(obj: Any, name: str) -> str | None:
     value = getattr(obj, name, None)
     return value if isinstance(value, str) else None
@@ -259,6 +276,23 @@ class BenchmarkTablesSource:
         return True
 
     def get_data_source(self, benchmark: Any, data_dir: Path) -> DataSource | None:
+        if isinstance(tables := getattr(benchmark, "tables", None), ManifestPaths):
+            source = DataSource(
+                source_type="benchmark_tables",
+                tables={name: inventory.paths for name, inventory in tables.inventories.items()},
+                table_formats={name.lower(): fmt.lower() for name, fmt in tables.formats.items()},
+                pinned=True,
+            )
+            for name, inventory in tables.inventories.items():
+                entries = [
+                    SimpleNamespace(path=path, metadata=entry.get("metadata") or {})
+                    for path, entry in zip(inventory.paths, inventory.entries)
+                ]
+                if merged := merge_entry_metadata(entries):
+                    source.table_metadata[name.lower()] = merged
+                for path, entry in zip(inventory.paths, inventory.entries):
+                    source.file_entries[(name.lower(), path)] = (inventory.format.lower(), entry)
+            return source
         if self.can_provide(benchmark, data_dir):
             normalized_tables = {}
             for table_name, table_path in benchmark.tables.items():
@@ -266,7 +300,8 @@ class BenchmarkTablesSource:
                     normalized_tables[table_name] = table_path
                 else:
                     normalized_tables[table_name] = [table_path]
-            return DataSource(source_type="benchmark_tables", tables=normalized_tables)
+            if normalized_tables:
+                return DataSource(source_type="benchmark_tables", tables=normalized_tables)
         return None
 
 
@@ -294,7 +329,8 @@ class BenchmarkImplTablesSource:
                     normalized_tables[table_name] = table_path
                 else:
                     normalized_tables[table_name] = [table_path]
-            return DataSource(source_type="benchmark_impl_tables", tables=normalized_tables)
+            if normalized_tables:
+                return DataSource(source_type="benchmark_impl_tables", tables=normalized_tables)
         return None
 
 
@@ -318,19 +354,14 @@ class ManifestFileSource:
         return manifest_path.exists()
 
     def get_data_source(self, benchmark: Any, data_dir: Path) -> DataSource | None:
-        try:
-            manifest_path = Path(data_dir) / "_datagen_manifest.json"
+        return self._from_payload(read_source_manifest(data_dir), data_dir)
 
-            v2_source = self._try_manifest_v2(manifest_path, benchmark, data_dir)
-            if v2_source is not None:
-                return v2_source
+    def _from_payload(self, payload: dict[str, Any], data_dir: Path) -> DataSource | None:
+        from benchbox.core.manifest.io import detect_version
 
-            return self._try_manifest_v1(manifest_path, data_dir)
-
-        except Exception as e:
-            logger.debug(f"Failed to load manifest file: {e}")
-
-        return None
+        if detect_version(payload) == 1:
+            return self._try_manifest_v1(payload, data_dir)
+        return self._try_manifest_v2(payload, data_dir)
 
     @staticmethod
     def _prefer_platform_defaults(platform_name: str, table_mode: str) -> bool:
@@ -352,42 +383,43 @@ class ManifestFileSource:
             prefer_platform_defaults=self._prefer_platform_defaults(self._platform_name, self._table_mode),
         )
 
-    def _try_manifest_v2(self, manifest_path: Path, benchmark: Any, data_dir: Path) -> DataSource | None:
+    def _try_manifest_v2(self, payload: dict[str, Any], data_dir: Path) -> DataSource | None:
         try:
-            from benchbox.core.manifest import ManifestV2, get_files_for_format, get_preferred_format, load_manifest
+            from benchbox.core.manifest import get_preferred_format
+            from benchbox.core.manifest.io import _parse_v2
 
-            manifest = load_manifest(manifest_path)
-
-            if not isinstance(manifest, ManifestV2):
-                return None
+            manifest = _parse_v2(payload)
 
             mapping = {}
             formats_mapping: dict[str, str] = {}
             table_metadata: dict[str, dict[str, Any]] = {}
+            file_entries: dict[tuple[str, Path], tuple[str, dict[str, Any]]] = {}
             preferred_format = None
 
             for table_name in manifest.tables.keys():
                 preferred_format = self._resolve_format_for_table(manifest, table_name, get_preferred_format)
 
                 table_formats_obj = manifest.tables[table_name]
-                if preferred_format:
-                    files = get_files_for_format(manifest, table_name, preferred_format)
-                    if files:
-                        mapping[table_name] = [Path(data_dir) / f for f in files]
-                        formats_mapping[table_name.lower()] = preferred_format.lower()
-                    format_entries = table_formats_obj.formats.get(preferred_format, [])
-                    merged = merge_entry_metadata(format_entries)
-                    if merged is not None:
-                        table_metadata[table_name.lower()] = merged
-                else:
-                    for _format_name, format_files in table_formats_obj.formats.items():
-                        if format_files:
-                            mapping[table_name] = [Path(data_dir) / f.path for f in format_files]
-                            formats_mapping[table_name.lower()] = _format_name.lower()
-                            merged = merge_entry_metadata(format_files)
-                            if merged is not None:
-                                table_metadata[table_name.lower()] = merged
-                            break
+                fmt = preferred_format or next(
+                    (name for name, files in table_formats_obj.formats.items() if files), None
+                )
+                if fmt is None or not (entries := table_formats_obj.formats.get(fmt)):
+                    continue
+                name = table_name.lower()
+                paths = [Path(data_dir) / entry.path for entry in entries]
+                mapping[table_name] = paths
+                formats_mapping[name] = fmt
+                if merged := merge_entry_metadata(entries):
+                    table_metadata[name] = merged
+                for path, entry in zip(paths, entries, strict=True):
+                    file_entries[(name, path)] = (
+                        fmt,
+                        {
+                            "metadata": entry.metadata,
+                            "is_directory": entry.is_directory,
+                            "size_bytes": entry.size_bytes,
+                        },
+                    )
 
             if mapping:
                 quiet_console.print(
@@ -398,21 +430,20 @@ class ManifestFileSource:
                     tables=mapping,
                     table_formats=formats_mapping,
                     table_metadata=table_metadata,
+                    file_entries=file_entries,
+                    pinned=True,
                 )
 
         except ImportError:
             pass
         except Exception as e:
-            logger.debug("_try_manifest_v2 failed with non-import error, falling back to v1: %s", e)
+            logger.debug("Failed to interpret v2 manifest: %s", e)
 
         return None
 
     @staticmethod
-    def _try_manifest_v1(manifest_path: Path, data_dir: Path) -> DataSource | None:
-        with open(manifest_path, encoding="utf-8") as f:
-            manifest_dict = json.load(f)
-
-        tables = manifest_dict.get("tables") or {}
+    def _try_manifest_v1(payload: dict[str, Any], data_dir: Path) -> DataSource | None:
+        tables = payload.get("tables") or {}
         mapping = {}
         for table, entries in tables.items():
             if entries:
@@ -449,41 +480,6 @@ class ManifestFileSource:
                 fmt = self._resolve_format_for_table(manifest, table_name, get_preferred_format)
                 if fmt:
                     result[table_name.lower()] = fmt.lower()
-            return result
-        except Exception:
-            return {}
-
-    def read_table_metadata_hints(
-        self,
-        manifest_path: Path,
-        table_names: list[str],
-        *,
-        selected_formats: Mapping[str, str] | None = None,
-    ) -> dict[str, dict[str, Any]]:
-        if not manifest_path.exists():
-            return {}
-        try:
-            from benchbox.core.manifest import ManifestV2, get_preferred_format, load_manifest
-
-            manifest = load_manifest(manifest_path)
-            if not isinstance(manifest, ManifestV2):
-                return {}
-            result: dict[str, dict[str, Any]] = {}
-            for table_name in table_names:
-                table_formats_obj = manifest.tables.get(table_name)
-                if not table_formats_obj:
-                    continue
-                selected_format = selected_formats.get(table_name) if selected_formats is not None else None
-                fmt = selected_format or self._resolve_format_for_table(manifest, table_name, get_preferred_format)
-                entries = table_formats_obj.formats.get(fmt, []) if fmt else []
-                if not entries and selected_format is None:
-                    for format_files in table_formats_obj.formats.values():
-                        if format_files:
-                            entries = format_files
-                            break
-                merged = merge_entry_metadata(entries)
-                if merged is not None:
-                    result[table_name.lower()] = merged
             return result
         except Exception:
             return {}
@@ -530,12 +526,10 @@ class DataSourceResolver:
     def _select_manifest_override_tables(
         self,
         source: DataSource,
-        benchmark: Any,
         data_dir: Path,
+        payload: dict[str, Any],
+        matching_tables: set[str],
     ) -> None:
-        if source.source_type not in {"benchmark_tables", "benchmark_impl_tables"}:
-            return
-
         platform_name = str(getattr(self._manifest_source, "_platform_name", "") or "").strip().lower()
         table_mode = str(getattr(self._manifest_source, "_table_mode", "native") or "native").strip().lower()
 
@@ -550,11 +544,11 @@ class DataSourceResolver:
 
         manifest_source = None
         for table_name, table_paths in list(source.tables.items()):
-            if not selector(self._normalize_paths(table_paths)):
+            if table_name.lower() not in matching_tables or not selector(self._normalize_paths(table_paths)):
                 continue
 
             if manifest_source is None:
-                manifest_source = self.get_manifest_data_source(benchmark, data_dir)
+                manifest_source = self._manifest_source._from_payload(payload, data_dir)
                 if manifest_source is None or not manifest_source.tables:
                     return
 
@@ -575,8 +569,15 @@ class DataSourceResolver:
             replacement_format = self._get_case_insensitive(manifest_source.table_formats, table_name)
             if replacement_format is None and platform_name == "bigquery":
                 replacement_format = self._infer_format_from_paths(set(self._normalize_paths(replacement)))
+            name = table_name.lower()
             if replacement_format:
-                source.table_formats[table_name.lower()] = str(replacement_format).lower()
+                source.table_formats[name] = str(replacement_format).lower()
+            source.table_metadata.pop(name, None)
+            if metadata := manifest_source.table_metadata.get(name):
+                source.table_metadata[name] = metadata
+            for path in replacement:
+                if entry := manifest_source.file_entries.get((name, path)):
+                    source.file_entries[(name, path)] = entry
 
     def resolve(self, benchmark: Any, data_dir: Path) -> DataSource | None:
         source = None
@@ -585,29 +586,35 @@ class DataSourceResolver:
             if source:
                 break
 
-        if source is None:
-            return None
+        if source is None or source.pinned or source.source_type == "manifest":
+            return source
 
-        manifest_path = Path(data_dir) / "_datagen_manifest.json"
-        table_names = list(source.tables.keys())
-        benchmark_tables = getattr(benchmark, "tables", None)
-        selected_formats = (
-            benchmark_tables.formats
-            if source.source_type == "benchmark_tables" and isinstance(benchmark_tables, ManifestPaths)
-            else None
-        )
-        if selected_formats is not None:
-            source.table_formats = {name.lower(): fmt.lower() for name, fmt in selected_formats.items()}
-        elif not source.table_formats:
-            source.table_formats = self._manifest_source.read_format_hints(manifest_path, benchmark, table_names)
-        if not source.table_metadata:
-            source.table_metadata = self._manifest_source.read_table_metadata_hints(
-                manifest_path, table_names, selected_formats=selected_formats
-            )
-
-        if selected_formats is None:
-            self._select_manifest_override_tables(source, benchmark, data_dir)
-
+        payload = read_source_manifest(data_dir)
+        if not payload:
+            return source
+        by_name = {name.lower(): data for name, data in (payload.get("tables") or {}).items()}
+        matching_tables = set()
+        for table, raw_paths in source.tables.items():
+            name = table.lower()
+            data = by_name.get(name)
+            if not data:
+                continue
+            paths = self._normalize_paths(raw_paths)
+            for fmt, entries in table_formats(data).items():
+                by_path = {Path(data_dir) / entry["path"]: entry for entry in entries}
+                if not paths or any(path not in by_path for path in paths):
+                    continue
+                matching_tables.add(name)
+                if isinstance(data, dict):
+                    source.table_formats[name] = fmt
+                    if metadata := merge_entry_metadata(
+                        [SimpleNamespace(path=path, metadata=by_path[path].get("metadata") or {}) for path in paths]
+                    ):
+                        source.table_metadata[name] = metadata
+                    for path in paths:
+                        source.file_entries[(name, path)] = (fmt, by_path[path])
+                break
+        self._select_manifest_override_tables(source, data_dir, payload, matching_tables)
         return source
 
 
@@ -902,12 +909,15 @@ class DuckDBNativeHandler(FileFormatHandler):
         benchmark: Any,
         null_marker: str | None = "",
         has_header: bool | None = None,
+        *,
+        dialect: CsvDialect | None = None,
     ):
         self.delimiter_char = delimiter
         self.adapter = adapter
         self.benchmark = benchmark
         self.null_marker = null_marker
         self.has_header = has_header
+        self.dialect = dialect
 
     def _header_option(self) -> str:
         return f"header={str(bool(self.has_header)).lower()}"
@@ -929,17 +939,28 @@ class DuckDBNativeHandler(FileFormatHandler):
             except Exception:
                 pass
 
+        if self.dialect is not None:
+            reserved = {"delim", "header", "nullstr", "quote", "encoding"}
+            config_parts = [part for part in config_parts if part.partition("=")[0].strip().lower() not in reserved]
+            delimiter = escape_sql_string_literal(self.dialect.delimiter)
+            config_parts.extend([self._header_option(), f"delim='{delimiter}'", self._dialect_options()])
         return ",\n                                ".join(config_parts)
 
-    def _pipe_nullstr_config(self) -> str:
+    def _dialect_options(self) -> str:
         null_marker = self.null_marker
         if null_marker is None:
             null_marker = DUCKDB_NO_NULL_CONVERSION_SENTINEL
-        return f"nullstr='{escape_sql_string_literal(null_marker)}'"
+        options = [f"nullstr='{escape_sql_string_literal(null_marker)}'"]
+        if self.dialect is not None:
+            if self.dialect.quote is not None:
+                options.append(f"quote='{escape_sql_string_literal(self.dialect.quote)}'")
+            if self.dialect.encoding.lower() not in {"utf8", "utf-8"}:
+                options.append(f"encoding='{escape_sql_string_literal(self.dialect.encoding)}'")
+        return ", ".join(options)
 
     def load_table(self, table_name: str, file_path: Path, connection: Any, benchmark: Any, logger: Any) -> int:
         validated_table = validate_sql_identifier(table_name, "table name")
-        escaped_path = escape_sql_string_literal(str(file_path))
+        scan_argument, _ = duckdb_file_scan_arguments([file_path])
 
         if self.delimiter_char == "|":
             result = connection.execute(
@@ -954,10 +975,10 @@ class DuckDBNativeHandler(FileFormatHandler):
                 select_cols = ", ".join([f'"{col}"' for col in col_names])
                 insert_sql = f"""
                     INSERT INTO {validated_table}
-                    SELECT {select_cols} FROM read_csv('{escaped_path}',
+                    SELECT {select_cols} FROM read_csv({scan_argument},
                         delim='|',
                         {self._header_option()},
-                        {self._pipe_nullstr_config()},
+                        {self._dialect_options()},
                         ignore_errors=true,
                         null_padding=true,
                         names=[{names_param}]
@@ -966,10 +987,10 @@ class DuckDBNativeHandler(FileFormatHandler):
             else:
                 insert_sql = f"""
                     INSERT INTO {validated_table}
-                    SELECT * FROM read_csv('{escaped_path}',
+                    SELECT * FROM read_csv({scan_argument},
                         delim='|',
                         {self._header_option()},
-                        {self._pipe_nullstr_config()},
+                        {self._dialect_options()},
                         ignore_errors=true,
                         auto_detect=true
                     )
@@ -978,7 +999,7 @@ class DuckDBNativeHandler(FileFormatHandler):
             csv_config = self._get_csv_config(validated_table)
             insert_sql = f"""
                 INSERT INTO {validated_table}
-                SELECT * FROM read_csv('{escaped_path}',
+                SELECT * FROM read_csv({scan_argument},
                     {csv_config}
                 )
             """
@@ -1004,8 +1025,7 @@ class DuckDBNativeHandler(FileFormatHandler):
             return self.load_table(table_name, file_paths[0], connection, benchmark, logger)
 
         validated_table = validate_sql_identifier(table_name, "table name")
-        escaped_paths = [escape_sql_string_literal(str(p)) for p in file_paths]
-        paths_array = "[" + ", ".join(f"'{p}'" for p in escaped_paths) + "]"
+        paths_array, _ = duckdb_file_scan_arguments(file_paths)
 
         if self.delimiter_char == "|":
             result = connection.execute(
@@ -1023,7 +1043,7 @@ class DuckDBNativeHandler(FileFormatHandler):
                     SELECT {select_cols} FROM read_csv({paths_array},
                         delim='|',
                         {self._header_option()},
-                        {self._pipe_nullstr_config()},
+                        {self._dialect_options()},
                         ignore_errors=true,
                         null_padding=true,
                         names=[{names_param}]
@@ -1035,7 +1055,7 @@ class DuckDBNativeHandler(FileFormatHandler):
                     SELECT * FROM read_csv({paths_array},
                         delim='|',
                         {self._header_option()},
-                        {self._pipe_nullstr_config()},
+                        {self._dialect_options()},
                         ignore_errors=true,
                         auto_detect=true
                     )
@@ -2198,7 +2218,11 @@ class DataLoader:
         files = [path for path in shard_paths if path not in format_dirs] if format_dirs else shard_paths
         validate_unique_table_paths(table_name, files)
         total = 0
-        for group in partition_files_by_header(shard_paths, data_source.table_metadata.get(table_name.lower())):
+        if data_source.pinned and data_source.table_formats.get(table_name.lower()) in {"csv", "dat", "tbl", "tsv"}:
+            groups = (paths for _, paths in group_csv_inputs(data_source, table_name, shard_paths, self.benchmark))
+        else:
+            groups = partition_files_by_header(shard_paths, data_source.table_metadata.get(table_name.lower()))
+        for group in groups:
             total += self._load_shard_group(table_name, group, data_source)
         return total
 
@@ -2427,7 +2451,12 @@ class SchemaHelpersMixin:
         tables = getattr(benchmark, "tables", None)
         table_formats = {}
         if isinstance(tables, ManifestPaths):
-            table_formats = {name.lower(): fmt.lower() for name, fmt in tables.formats.items()}
+            if not tables.inventories:
+                return 0.0
+            tables, table_formats = (
+                {name: inventory.paths for name, inventory in tables.inventories.items()},
+                tables.formats,
+            )
         elif isinstance(root, Path):
             resolver = DataSourceResolver(
                 platform_name=self.platform_name,

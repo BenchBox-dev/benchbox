@@ -941,29 +941,6 @@ class TestManifestFileSourceV2:
         assert ds.tables["DimCustomer"] == [tmp_path / "DimCustomer.csv"]
         assert ds.table_formats == {"dimcustomer": "csv"}
 
-    def test_manifest_v2_returns_none_when_selected_format_has_no_files(self, tmp_path, monkeypatch):
-        manifest_data = {
-            "version": 2,
-            "benchmark": "tpch",
-            "scale_factor": 0.01,
-            "format_preference": ["parquet"],
-            "tables": {
-                "lineitem": {
-                    "formats": {
-                        "parquet": [{"path": "lineitem.parquet", "size_bytes": 50, "row_count": 10}],
-                    }
-                }
-            },
-        }
-        (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest_data))
-        monkeypatch.setattr("benchbox.core.manifest.get_preferred_format", lambda *args, **kwargs: "parquet")
-        monkeypatch.setattr("benchbox.core.manifest.get_files_for_format", lambda *args, **kwargs: [])
-
-        src = ManifestFileSource()
-        ds = src.get_data_source(MagicMock(spec=[]), tmp_path)
-
-        assert ds is None
-
     def test_manifest_v2_returns_none_when_no_fallback_formats_have_files(self, tmp_path, monkeypatch):
         manifest_data = {
             "version": 2,
@@ -1497,6 +1474,41 @@ class TestDataSourceResolver:
         else:
             assert ds.tables == {"lineitem": [parquet_file]}
             assert ds.table_formats == {"lineitem": "parquet"}
+
+    def test_athena_external_keeps_explicit_files_not_listed_in_the_manifest(self, tmp_path):
+        external_file = tmp_path / "external.csv"
+        external_file.write_text("1,external\n")
+        manifest_data = {
+            "version": 2,
+            "benchmark": "tpch",
+            "scale_factor": 1.0,
+            "format_preference": ["parquet"],
+            "tables": {
+                "lineitem": {
+                    "formats": {
+                        "parquet": [{"path": "lineitem.parquet", "size_bytes": 4, "row_count": 1}],
+                        "csv": [
+                            {
+                                "path": "lineitem.csv",
+                                "size_bytes": 4,
+                                "row_count": 1,
+                                "metadata": {"csv_has_header": True, "csv_delimiter": "|"},
+                            }
+                        ],
+                    }
+                },
+            },
+        }
+        (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest_data))
+        benchmark = MagicMock()
+        benchmark.tables = {"lineitem": external_file}
+
+        source = DataSourceResolver(platform_name="athena", table_mode="external").resolve(benchmark, tmp_path)
+
+        assert source is not None
+        assert source.tables == {"lineitem": [external_file]}
+        assert source.table_metadata == {}
+        assert source.table_formats == {}
 
     def test_redshift_native_replaces_directory_benchmark_tables_with_manifest_selection(self, tmp_path):
 

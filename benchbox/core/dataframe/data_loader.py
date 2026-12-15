@@ -40,7 +40,13 @@ from benchbox.utils.file_format import (
     strip_compression_suffix,
 )
 from benchbox.utils.path_utils import get_benchmark_runs_dataframe_path, get_benchmark_runs_datagen_path
-from benchbox.utils.table_inventory import grouped_source_paths, source_paths, table_formats, table_inventory
+from benchbox.utils.table_inventory import (
+    ManifestPaths,
+    grouped_source_paths,
+    source_paths,
+    table_formats,
+    table_inventory,
+)
 
 if TYPE_CHECKING:
     from benchbox.core.tpch.schema import Table
@@ -90,6 +96,19 @@ class _SourceInventory:
     def format(self, table: str, path: Path) -> str:
         entry = self.entries.get((table, path))
         return entry[0] if entry else detect_data_format(path)
+
+    def validate(self) -> None:
+        for name, paths in self.paths.items():
+            source_paths(paths, check_files=False)
+            for path in paths:
+                fmt, entry = self.entries.get((name, path), ("", {}))
+                if fmt == "parquet" and entry.get("is_directory"):
+                    if not path.is_dir():
+                        raise ValueError(f"Manifest source is not a directory: {path}")
+                elif not path.is_file():
+                    raise ValueError(f"Manifest source is not a file: {path}")
+                if "size_bytes" in entry and compute_entry_size(path) != entry["size_bytes"]:
+                    raise ValueError(f"Manifest source size differs at {path}")
 
     def cache_inputs(self, cache_dir: Path) -> set[str]:
         root = cache_dir.resolve()
@@ -707,6 +726,10 @@ class DataCache:
         if format is not None and benchmark is not None and scale_factor is not None:
             cache_path = self.get_cache_path(benchmark, scale_factor, format)
             if cache_path.exists():
+                generation_cache = cache_path / ".sources"
+                if generation_cache.is_dir():
+                    removed += sum(path.is_file() for path in generation_cache.rglob("*"))
+                    shutil.rmtree(generation_cache)
                 for f in cache_path.iterdir():
                     f.unlink()
                     removed += 1
@@ -797,12 +820,15 @@ class DataFrameDataLoader:
         scale_factor: float,
         data_dir: Path | None = None,
         write_config: DataFrameWriteConfiguration | None = None,
+        *,
+        sources: _SourceInventory | None = None,
     ) -> dict[str, Path | list[Path]]:
         self.applied_write_layout = None
         raw_name = getattr(benchmark, "name", None) or getattr(benchmark, "_name", None) or "unknown"
         benchmark_name = normalize_benchmark_id(raw_name)
 
-        inventory = self._get_source_files(benchmark, data_dir)
+        inventory = sources if sources is not None else self._get_source_files(benchmark, data_dir)
+        inventory.validate()
         source_files: dict[str, Path | list[Path]] = dict(inventory.paths)
         if not source_files:
             raise ValueError("No source data files found")
@@ -852,10 +878,15 @@ class DataFrameDataLoader:
         )
         source_hash = hashlib.md5(cache_key.encode()).hexdigest()[:12]
 
-        if not self.force_regenerate and self.cache.has_cached_data(
+        cache = self.cache
+        if isinstance(getattr(benchmark, "tables", None), ManifestPaths):
+            cache = DataCache(self.cache.cache_dir)
+            cache.cache_version = f"{self.cache.cache_version}/.sources/{source_hash}"
+
+        if not self.force_regenerate and cache.has_cached_data(
             benchmark_name, scale_factor, target_format, source_hash
         ):
-            cached = self.cache.get_cached_files(benchmark_name, scale_factor, target_format)
+            cached = cache.get_cached_files(benchmark_name, scale_factor, target_format)
             if cached:
                 logger.info(f"Using cached {target_format.value} data")
                 if report_layout and not prepared and self._layout_matches(benchmark, effective_write_config, cached):
@@ -873,6 +904,7 @@ class DataFrameDataLoader:
             dialects=dialects,
             write_config=effective_write_config,
             protected_names=protected_names,
+            cache=cache,
         )
         if (
             report_layout
@@ -931,6 +963,16 @@ class DataFrameDataLoader:
 
     def _get_source_files(self, benchmark: Any, data_dir: Path | None) -> _SourceInventory:
         tables = getattr(benchmark, "tables", None)
+        if isinstance(tables, ManifestPaths):
+            inventory = _SourceInventory()
+            for table, selected in tables.inventories.items():
+                name = table.lower()
+                files = inventory.paths.setdefault(name, [])
+                for index, path in enumerate(selected.paths):
+                    entry = selected.entries[index] if selected.entries else {}
+                    files.append(path)
+                    inventory.entries[(name, path)] = (selected.format, entry)
+            return inventory
         resolved = grouped_source_paths(tables) if isinstance(tables, dict) else {}
 
         if not resolved and data_dir and data_dir.exists():
@@ -1013,7 +1055,11 @@ class DataFrameDataLoader:
                 if expected and table.lower() not in expected:
                     continue
                 selected = table_inventory(
-                    data_dir, manifest, table, supported=_SOURCE_FILE_FORMATS, require_sizes=False
+                    data_dir,
+                    manifest,
+                    table,
+                    supported=_SOURCE_FILE_FORMATS,
+                    require_sizes=False,
                 )
                 paths = selected.paths
                 normalized = table.lower()
@@ -1072,12 +1118,13 @@ class DataFrameDataLoader:
         write_config: DataFrameWriteConfiguration | None = None,
         *,
         protected_names: set[str],
+        cache: DataCache,
     ) -> dict[str, Path | list[Path]]:
         if target_format != DataFormat.PARQUET:
             logger.warning(f"Conversion to {target_format.value} not supported, using source")
             return source_files
 
-        cache_path = self.cache.get_cache_path(benchmark_name, scale_factor, target_format)
+        cache_path = cache.get_cache_path(benchmark_name, scale_factor, target_format)
         cache_path.mkdir(parents=True, exist_ok=True)
 
         if write_config and not write_config.is_default():
@@ -1124,7 +1171,7 @@ class DataFrameDataLoader:
             elif table_write_config and not table_write_config.is_default():
                 table_metadata[table_name]["write_config"] = table_write_config.to_dict()
 
-        self.cache.save_manifest(
+        cache.save_manifest(
             benchmark=benchmark_name,
             scale_factor=scale_factor,
             format=target_format,

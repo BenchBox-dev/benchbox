@@ -22,9 +22,11 @@ class TableInventory:
 
 
 class ManifestPaths(dict[str, Path | list[Path]]):
-    def __init__(self, tables: Mapping[str, TableInventory]) -> None:
+    def __init__(self, tables: Mapping[str, TableInventory], *, manifest: dict[str, Any] | None = None) -> None:
         super().__init__((name, table.value) for name, table in tables.items())
         self.formats = {name: table.format for name, table in tables.items()}
+        self.inventories = dict(tables)
+        self.manifest = manifest
 
 
 def source_paths(paths: Iterable[Path], *, check_files: bool = True) -> list[Path]:

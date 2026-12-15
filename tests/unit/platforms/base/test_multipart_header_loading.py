@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import json
 import types
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Event
 
 import duckdb
 import pyarrow.parquet as pq
@@ -11,6 +14,7 @@ from benchbox.core.manifest_utils import write_delimited_manifest
 from benchbox.platforms.base.data_loading import DataSourceResolver, resolve_csv_dialect
 from benchbox.platforms.duckdb import DuckDBAdapter
 from benchbox.platforms.sqlite import SQLiteAdapter
+from benchbox.utils.table_inventory import ManifestPaths, table_inventory
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -25,6 +29,155 @@ _SCHEMA = {
     }
 }
 _DDL = "CREATE TABLE items (id INTEGER NOT NULL, name TEXT)"
+
+
+@pytest.mark.parametrize(
+    "reader", ["duckdb_native", "duckdb_external", "motherduck", "pandas_direct", "polars_prepared"]
+)
+def test_readers_keep_paths_and_dialect_when_manifest_advances(tmp_path: Path, reader: str) -> None:
+    from benchbox.core.dataframe.data_loader import DataFrameDataLoader
+    from benchbox.core.schemas import BenchmarkConfig
+    from benchbox.platforms.dataframe.benchmark_mixin import DataFrameRunOptions
+
+    if reader.startswith("pandas"):
+        pytest.importorskip("pandas")
+        from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
+
+    def payload(generation: str, delimiter: str, header: bool, ids: tuple[int, int]) -> dict:
+        directory = tmp_path / generation
+        directory.mkdir()
+        tables = {}
+        for name, row_id in zip(("items", "labels"), ids, strict=True):
+            path = directory / f"{name}.csv"
+            prefix = f"id{delimiter}name\n" if header else ""
+            path.write_text(f"{prefix}{row_id}{delimiter}{name}\n", encoding="utf-8")
+            entry = {
+                "path": path.relative_to(tmp_path).as_posix(),
+                "size_bytes": path.stat().st_size,
+                "row_count": 1,
+                "metadata": {"csv_delimiter": delimiter, "csv_has_header": header},
+            }
+            tables[name] = {"formats": {"csv": [entry]}}
+        return {
+            "version": 2,
+            "benchmark": "synthetic",
+            "scale_factor": 1.0,
+            "format_preference": ["csv"],
+            "tables": tables,
+        }
+
+    root_manifest = tmp_path / "_datagen_manifest.json"
+    root_manifest.write_text(json.dumps(payload("old", "^", True, (11, 12))), encoding="utf-8")
+    staged_manifest = tmp_path / "_staged.json"
+    staged_manifest.write_text(json.dumps(payload("new", ",", False, (21, 22))), encoding="utf-8")
+    bound, published = Event(), Event()
+
+    def bind() -> ManifestPaths:
+        snapshot = json.loads(root_manifest.read_text(encoding="utf-8"))
+        return ManifestPaths(
+            {table: table_inventory(tmp_path, snapshot, table) for table in snapshot["tables"]},
+            manifest=snapshot,
+        )
+
+    def read() -> dict[str, list[tuple]]:
+        tables = bind()
+        schema = {"items": _SCHEMA["items"], "labels": _SCHEMA["items"]}
+        benchmark = types.SimpleNamespace(
+            name="synthetic", get_schema=lambda: schema, tables=tables, output_dir=tmp_path
+        )
+        bound.set()
+        assert published.wait(5)
+        if reader.startswith("duckdb") or reader == "motherduck":
+            from benchbox.platforms.motherduck import MotherDuckAdapter
+
+            adapter = MotherDuckAdapter(token="unused") if reader == "motherduck" else DuckDBAdapter()
+            with duckdb.connect() as conn:
+                if reader == "duckdb_external":
+                    adapter.table_mode = "external"
+                    stats, _, _ = adapter.create_external_tables(benchmark, conn, tmp_path)
+                else:
+                    conn.execute(_DDL)
+                    conn.execute(_DDL.replace("items", "labels"))
+                    stats, _, _ = adapter.load_data(benchmark, conn, tmp_path)
+                assert stats == {"items": 1, "labels": 1}
+                return {name: conn.execute(f"SELECT * FROM {name}").fetchall() for name in tables}
+
+        if reader == "polars_prepared":
+            loader = DataFrameDataLoader(platform="polars", cache_dir=tmp_path / "cache")
+            paths = loader.prepare_benchmark_data(benchmark, 1.0, tmp_path)
+            benchmark.tables = bind()
+            latest_paths = loader.prepare_benchmark_data(benchmark, 1.0, tmp_path)
+
+            def load_rows(files):
+                return {
+                    name: [(row["id"], row["name"]) for row in pq.read_table(path).to_pylist()]
+                    for name, path in files.items()
+                }
+
+            assert load_rows(latest_paths) == {"items": [(21, "items")], "labels": [(22, "labels")]}
+            return load_rows(paths)
+
+        adapter = PandasDataFrameAdapter()
+        context = adapter.create_context()
+        stats, _ = adapter._load_data_phase(
+            context,
+            BenchmarkConfig(name="synthetic", display_name="synthetic", scale_factor=1.0, queries=[]),
+            benchmark,
+            tmp_path,
+            DataFrameRunOptions(prefer_parquet=False),
+        )
+        assert stats == {"items": 1, "labels": 1}
+        return {name: list(context.get_table(name).native.itertuples(index=False, name=None)) for name in tables}
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        read_future = executor.submit(read)
+        assert bound.wait(5)
+        staged_manifest.replace(root_manifest)
+        published.set()
+        assert read_future.result(timeout=5) == {"items": [(11, "items")], "labels": [(12, "labels")]}
+
+
+def test_pandas_loads_partition_columns_from_pinned_parquet_dataset(tmp_path: Path) -> None:
+    pytest.importorskip("pandas")
+    import pyarrow as pa
+
+    from benchbox.core.schemas import BenchmarkConfig
+    from benchbox.platforms.dataframe.benchmark_mixin import DataFrameRunOptions
+    from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
+
+    dataset = tmp_path / "generation" / "items"
+    pq.write_to_dataset(pa.table({"name": ["one", "two"], "id": [1, 2]}), dataset, partition_cols=["id"])
+    pq.write_table(pa.table({"id": [3], "name": ["flat"]}), tmp_path / "items.parquet")
+    manifest = {
+        "format_preference": ["parquet"],
+        "tables": {
+            "items": {
+                "formats": {
+                    "parquet": [{"path": "generation/items", "is_directory": True}],
+                }
+            }
+        },
+    }
+    benchmark = _benchmark(tmp_path)
+    benchmark.tables = ManifestPaths(
+        {"items": table_inventory(tmp_path, manifest, "items", allow_directories=True, require_sizes=False)},
+        manifest=manifest,
+    )
+    adapter = PandasDataFrameAdapter()
+    context = adapter.create_context()
+    stats, _ = adapter._load_data_phase(
+        context,
+        BenchmarkConfig(name="synthetic", display_name="synthetic", scale_factor=1.0, queries=[]),
+        benchmark,
+        tmp_path,
+        DataFrameRunOptions(prefer_parquet=False),
+    )
+
+    assert stats == {"items": 2}
+    assert sorted(context.get_table("items").native[["id", "name"]].itertuples(index=False, name=None)) == [
+        (1, "one"),
+        (2, "two"),
+    ]
 
 
 def write_native_parts(data_dir: Path, parts: int, *, name: str = "items") -> list[Path]:

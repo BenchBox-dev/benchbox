@@ -23,7 +23,14 @@ duckdb: Any = None
 
 from .base import DriverIsolationCapability, PlatformAdapter
 from .base.config_utils import make_platform_config_builder
-from .duckdb import _build_duckdb_ctas_sort_sql, _create_duckdb_external_views
+from .duckdb import (
+    _build_duckdb_ctas_sort_sql,
+    _build_duckdb_external_scan_expression,
+    _create_duckdb_external_views,
+    _external_table_sources_from_data_source,
+    _get_benchmark_column_names,
+    _resolve_external_data_source,
+)
 
 if TYPE_CHECKING:
     from benchbox.core.tuning.interface import TuningColumn
@@ -326,18 +333,34 @@ class MotherDuckAdapter(PlatformAdapter):
         return time.perf_counter() - start_time
 
     def load_data(self, benchmark, connection, data_dir: Path) -> tuple[dict[str, int], float, dict[str, Any] | None]:
-        start_time = time.perf_counter()
+        from benchbox.platforms.base.data_loading import validate_sql_identifier
+        from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
+
+        start_time = mono_time()
         row_counts: dict[str, int] = {}
         effective_tuning = self.unified_tuning_configuration if self.tuning_enabled else None
+        data_dir = Path(data_dir)
+        source = _resolve_external_data_source(benchmark, data_dir, adapter=self)
+        tables = _external_table_sources_from_data_source(source)
+        if source is None and not (data_dir / MANIFEST_FILENAME).exists():
+            tables = {path.stem: [path] for path in data_dir.glob("*.parquet") if path.is_file()}
 
-        for table_file in data_dir.glob("*.parquet"):
-            table_name = table_file.stem
-
-            logger.info(f"Loading {table_name} from {table_file}")
-            connection.execute(f"""
-                INSERT INTO {table_name}
-                SELECT * FROM read_parquet('{table_file}')
-            """)
+        delta_loaded = vortex_loaded = iceberg_loaded = False
+        for table_name, paths in tables.items():
+            table_name = validate_sql_identifier(table_name, "table name")
+            scan, delta_loaded, vortex_loaded, iceberg_loaded, fmt, _ = _build_duckdb_external_scan_expression(
+                connection,
+                paths,
+                delta_extension_loaded=delta_loaded,
+                vortex_extension_loaded=vortex_loaded,
+                iceberg_extension_loaded=iceberg_loaded,
+                column_names=_get_benchmark_column_names(benchmark, table_name),
+                data_source=source,
+                table_name=table_name,
+                benchmark=benchmark,
+            )
+            by_name = " BY NAME" if fmt == "parquet" else ""
+            connection.execute(f"INSERT INTO {table_name}{by_name} SELECT * FROM {scan}")
 
             result = connection.execute(f"SELECT COUNT(*) FROM {table_name}").fetchone()
             row_counts[table_name] = result[0] if result else 0
@@ -346,8 +369,7 @@ class MotherDuckAdapter(PlatformAdapter):
                 self.apply_ctas_sort(table_name, effective_tuning, connection)
                 self.run_post_load_tunings(table_name, effective_tuning, connection)
 
-        load_time = time.perf_counter() - start_time
-        return row_counts, load_time, None
+        return row_counts, elapsed_seconds(start_time), None
 
     def create_external_tables(
         self, benchmark: Any, connection: Any, data_dir: Path

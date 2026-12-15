@@ -23,7 +23,7 @@ from benchbox.core.dataframe import (
     format_memory_warning,
     validate_scale_factor,
 )
-from benchbox.core.dataframe.data_loader import DataFrameDataLoader, get_tpch_column_names
+from benchbox.core.dataframe.data_loader import DataFrameDataLoader, _SourceInventory, get_tpch_column_names
 from benchbox.core.dataframe.load_validation import (
     combine_dataframe_validation,
     validate_dataframe_loaded_tables,
@@ -95,7 +95,7 @@ from benchbox.utils.run_deadline import (
     share_partial_query_results,
     stop_requested_before_query,
 )
-from benchbox.utils.table_inventory import grouped_source_paths, source_paths
+from benchbox.utils.table_inventory import ManifestPaths, grouped_source_paths
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -832,6 +832,9 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         loader: DataFrameDataLoader,
     ) -> tuple[dict[str, Path | list[Path]], dict[tuple[str, Path], tuple[str, dict[str, Any]]]]:
         data_paths: dict[str, Path | list[Path]] = {}
+        if isinstance(getattr(benchmark_instance, "tables", None), ManifestPaths):
+            inventory = loader._get_source_files(benchmark_instance, data_dir)
+            return dict(inventory.paths), inventory.entries
 
         if options.force_regenerate and benchmark_instance and hasattr(benchmark_instance, "generate_data"):
             data_paths = self._generate_benchmark_data(benchmark_instance)
@@ -978,7 +981,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         df_tuning_config = options_map.get("df_tuning_config")
         write_config = getattr(df_tuning_config, "write", None) if df_tuning_config else None
 
-        def _prepare_data_or_raise() -> dict[str, Path | list[Path]]:
+        def _prepare_data_or_raise(inventory: _SourceInventory) -> dict[str, Path | list[Path]]:
             if benchmark_instance is None:
                 raise DataLoadingError("Cannot prepare Parquet data without a benchmark instance.")
             try:
@@ -987,6 +990,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                     scale_factor=getattr(benchmark_config, "scale_factor", 1.0),
                     data_dir=data_dir,
                     write_config=write_config,
+                    sources=inventory,
                 )
             except Exception as prep_err:
                 raise DataLoadingError(
@@ -1002,23 +1006,26 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         if not data_paths:
             raise ValueError("No data source available. Either provide data_dir or generate data first.")
 
-        if options.prefer_parquet:
-            data_paths = _prepare_data_or_raise()
-
         missing_paths = self._find_missing_paths(data_paths)
-        if missing_paths and benchmark_instance and hasattr(benchmark_instance, "generate_data"):
+        if (
+            missing_paths
+            and not isinstance(getattr(benchmark_instance, "tables", None), ManifestPaths)
+            and benchmark_instance
+            and hasattr(benchmark_instance, "generate_data")
+        ):
             logger.info("Missing data files detected, regenerating benchmark data...")
             data_paths = self._generate_benchmark_data(benchmark_instance)
             source_entries = loader._match_manifest_entries(data_dir, data_paths) if data_dir else {}
-            if options.prefer_parquet:
-                data_paths = _prepare_data_or_raise()
             missing_paths = self._find_missing_paths(data_paths)
 
         if missing_paths:
             self._raise_missing_paths_error(missing_paths)
 
-        for paths in data_paths.values():
-            source_paths(paths if isinstance(paths, list) else [paths])
+        inventory = _SourceInventory(grouped_source_paths(data_paths), source_entries)
+        if options.prefer_parquet:
+            data_paths = _prepare_data_or_raise(inventory)
+        else:
+            inventory.validate()
         self.plan_local_roots = self._collect_plan_local_roots(data_paths, data_dir)
 
         column_names_map, csv_delimiter = self._resolve_column_names_and_delimiter(benchmark_config, benchmark_instance)

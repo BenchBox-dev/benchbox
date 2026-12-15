@@ -19,6 +19,17 @@ from benchbox.core.exceptions import ConfigurationError
 from benchbox.core.removed_options import reject_removed_adapter_keywords
 from benchbox.platforms.base import DriverIsolationCapability, PlatformAdapter
 from benchbox.platforms.base.cloud_spark import SparkTuningMixin
+from benchbox.platforms.base.data_loading import (
+    DataSource,
+    DataSourceResolver,
+    escape_sql_string_literal,
+    group_csv_inputs,
+    normalize_table_paths,
+    parquet_directory_files,
+    validate_sql_identifier,
+    validate_unique_table_paths,
+)
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
 from benchbox.utils.dependencies import (
     check_platform_dependencies,
     get_dependency_error_message,
@@ -224,55 +235,98 @@ class SnowparkConnectAdapter(SparkTuningMixin, PlatformAdapter):
         table_stats: dict[str, int] = {}
         per_table_timings: dict[str, Any] = {}
 
-        for table in self._resolve_table_names(benchmark):
-            table_start = mono_time()
-            table_files = list(source_path.glob(f"{table}.*")) + list(source_path.glob(f"{table}/*.parquet"))
+        source = DataSourceResolver(
+            platform_name=self.platform_name,
+            table_mode=self.table_mode,
+            platform_config=self.platform_config,
+            requested_format=self.requested_table_format,
+        ).resolve(benchmark, source_path)
+        if source is None:
+            if (source_path / MANIFEST_FILENAME).exists():
+                raise ValueError(f"No data files found in {data_dir}")
+            source = DataSource(
+                "flat_directory",
+                {
+                    name: list(source_path.glob(f"{name}.*")) + list(source_path.glob(f"{name}/*.parquet"))
+                    for name in self._resolve_table_names(benchmark)
+                },
+            )
+            ordered_tables = list(source.tables)
+        elif callable(order_tables := getattr(benchmark, "get_table_loading_order", None)):
+            ordered_tables = order_tables(list(source.tables))
+        else:
+            ordered_tables = list(source.tables)
 
+        for table in ordered_tables:
+            table_start = mono_time()
+            table_files = normalize_table_paths(source.tables[table])
             if not table_files:
                 logger.warning(f"No data files found for table {table}")
                 continue
+            table = validate_sql_identifier(table, "table name")
+            fmt = source.table_formats.get(table.lower()) if source.pinned else None
+            parquet = fmt == "parquet" if fmt else all(is_parquet_format(path) for path in table_files)
+            if parquet and any(path.is_dir() for path in table_files):
+                shards = []
+                for path in table_files:
+                    if not path.is_dir():
+                        shards.append(path)
+                        continue
+                    files = sorted(parquet_directory_files(path))
+                    if not files or any("=" in part for file in files for part in file.relative_to(path).parts[:-1]):
+                        raise ValueError(f"Snowpark cannot stage Parquet partition columns from {path}")
+                    shards.extend(files)
+                table_files = shards
+            validate_unique_table_paths(table, table_files)
+            stage = f"@~/{table}/"
+            self._stage_command_if_exists(session, f"REMOVE {stage}")
 
-            if all(is_parquet_format(file_path) for file_path in table_files):
-                for file_path in table_files:
-                    stage_name = f"@~/{table}"
-                    session.sql(f"PUT file://{file_path} {stage_name} AUTO_COMPRESS=FALSE").collect()
-
-                df = session.read.parquet(f"@~/{table}/")
+            if parquet:
+                self._upload_files(session, table_files, stage, "AUTO_COMPRESS=FALSE")
+                df = session.read.parquet(stage)
                 df.write.mode("overwrite").save_as_table(table)
-
-                count_result = session.sql(f"SELECT COUNT(*) FROM {table}").collect()
-                row_count = count_result[0][0] if count_result else 0
-                table_stats[table] = row_count
-                logger.info(f"Loaded {row_count:,} rows into {table}")
-
             else:
-                try:
-                    session.sql(f"REMOVE @~/{table}/").collect()
-                except Exception as e:
-                    if "does not exist or not authorized" not in str(e):
-                        raise
-                for file_path in table_files:
-                    stage_name = f"@~/{table}"
-                    session.sql(f"PUT file://{file_path} {stage_name} OVERWRITE = TRUE").collect()
+                self._stage_command_if_exists(session, f"TRUNCATE TABLE {table}")
+                for index, (dialect, files) in enumerate(group_csv_inputs(source, table, table_files, benchmark)):
+                    group_stage = f"{stage}{index}/"
+                    self._upload_files(session, files, group_stage, "OVERWRITE = TRUE")
+                    delimiter = escape_sql_string_literal(dialect.delimiter)
+                    quote = f"'{escape_sql_string_literal(dialect.quote)}'" if dialect.quote else "NONE"
+                    null_format = (
+                        f" NULL_IF = ('{escape_sql_string_literal(dialect.null_marker)}')"
+                        if dialect.null_marker is not None
+                        else " NULL_IF = ()"
+                    )
+                    session.sql(
+                        f"COPY INTO {table} FROM {group_stage} FILE_FORMAT = (TYPE = CSV "
+                        f"FIELD_DELIMITER = '{delimiter}' SKIP_HEADER = {int(dialect.has_header)} "
+                        f"FIELD_OPTIONALLY_ENCLOSED_BY = {quote} ENCODING = '{escape_sql_string_literal(dialect.encoding)}'"
+                        f"{null_format}) FORCE = TRUE"
+                    ).collect()
 
-                try:
-                    session.sql(f"TRUNCATE TABLE {table}").collect()
-                except Exception as e:
-                    if "does not exist or not authorized" not in str(e):
-                        raise
-
-                session.sql(
-                    f"COPY INTO {table} FROM @~/{table}/ FILE_FORMAT = (TYPE = CSV FIELD_DELIMITER = '|') FORCE = TRUE"
-                ).collect()
-
-                count_result = session.sql(f"SELECT COUNT(*) FROM {table}").collect()
-                row_count = count_result[0][0] if count_result else 0
-                table_stats[table] = row_count
-                logger.info(f"Loaded {row_count:,} rows into {table}")
+            count_result = session.sql(f"SELECT COUNT(*) FROM {table}").collect()
+            row_count = count_result[0][0] if count_result else 0
+            table_stats[table] = row_count
+            logger.info(f"Loaded {row_count:,} rows into {table}")
 
             per_table_timings[table] = {"total_ms": elapsed_seconds(table_start) * 1000}
 
         return table_stats, elapsed_seconds(start_time), per_table_timings
+
+    @staticmethod
+    def _stage_command_if_exists(session: Any, statement: str) -> None:
+        try:
+            session.sql(statement).collect()
+        except Exception as exc:
+            if "does not exist or not authorized" not in str(exc):
+                raise
+
+    @staticmethod
+    def _upload_files(session: Any, files: list[Path], stage: str, options: str) -> None:
+        for index, path in enumerate(files):
+            destination = stage if len(files) == 1 else f"{stage}{index}/"
+            uri = escape_sql_string_literal(path.absolute().as_uri())
+            session.sql(f"PUT '{uri}' {destination} {options}").collect()
 
     def execute_query(
         self,
