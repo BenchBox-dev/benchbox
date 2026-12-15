@@ -225,6 +225,8 @@ def _payload_fingerprint(batches: Iterable[pa.RecordBatch]) -> tuple[int, int]:
         for field, column in zip(batch.schema, batch.columns, strict=True):
             if pa.types.is_fixed_size_list(field.type):
                 _validate_vector(column, field.name)
+            elif pa.types.is_floating(field.type) and pc.any(pc.invert(pc.is_finite(column))).as_py():
+                raise ValueError(f"non-finite value in {field.name}")
         for offset in range(0, batch.num_rows, 1024):
             columns = batch.slice(offset, 1024).columns
             for row in zip(*(column.to_pylist() for column in columns), strict=True):
@@ -551,6 +553,16 @@ def _validate_companion(case: str, table: str, data: Path, manifest: ManifestV2,
     subset = replace(manifest, tables={table: table_files})
     if _generated_rows(data, subset, {table: names}, None)[table] != rows:
         raise ValueError(f"wrong companion row count for {table}")
+    digests = {}
+    for name, contents in manifest.tables.items():
+        if name == table:
+            path = companion
+        else:
+            ((part,),) = contents.formats.values()
+            path = _source(data, part.path)
+        with path.open("rb") as actual:
+            digests[name] = hashlib.file_digest(actual, "sha256").digest()
+        path.unlink()
     with tempfile.TemporaryDirectory(dir=data.parent) as directory:
         reference = write_native_tables(
             case,
@@ -560,14 +572,9 @@ def _validate_companion(case: str, table: str, data: Path, manifest: ManifestV2,
             seed=SEED,
             options=manifest.extra_fields.get("native_options"),
         )
-        for name, contents in manifest.tables.items():
-            if name == table:
-                path = companion
-            else:
-                ((part,),) = contents.formats.values()
-                path = _source(data, part.path)
-            with path.open("rb") as actual, reference.files[name].path.open("rb") as expected:
-                if hashlib.file_digest(actual, "sha256").digest() != hashlib.file_digest(expected, "sha256").digest():
+        for name, digest in digests.items():
+            with reference.files[name].path.open("rb") as expected:
+                if digest != hashlib.file_digest(expected, "sha256").digest():
                     raise ValueError(f"wrong native delimited payload for {name}")
 
 
@@ -596,6 +603,8 @@ def _finish_sample(
 
     table = CASES[case][1]
     data = Path(benchmark.output_dir).resolve()
+    if not data.is_relative_to(root.resolve()) or data == root.resolve():
+        raise ValueError("generated data must be inside the sample scratch directory")
     backend = "legacy" if legacy_output is not None else "native"
     version = benchbox_datagen.__version__ if backend == "native" else None
     manifest_name = "joinorder" if (case, backend) == ("joinorder_synthetic", "legacy") else case
@@ -618,6 +627,11 @@ def _finish_sample(
         _check_skew_rows(scale, counts)
         if backend == "legacy" and receipt["generator_binary_sha256"] != extras["generator_binary_sha256"]:
             raise ValueError("legacy manifest does not identify the selected dbgen")
+    secondary_payloads = {
+        name: _payload_fingerprint(_legacy_batches(case, name, data, manifest, _output_schema(case, benchmark, schema)))
+        for name, schema in schemas.items()
+        if name != table
+    }
     if legacy_output is not None:
         if extras.get("data_organization"):
             raise ValueError("legacy manifest already contains organized output")
@@ -651,13 +665,7 @@ def _finish_sample(
             {
                 **receipt,
                 "expected_payload": fingerprint,
-                "secondary_payloads": {
-                    name: _payload_fingerprint(
-                        _legacy_batches(case, name, data, manifest, _output_schema(case, benchmark, schema))
-                    )
-                    for name, schema in schemas.items()
-                    if name != table
-                },
+                "secondary_payloads": secondary_payloads,
                 "output": str(output.relative_to(root)),
                 "expected_rows": counts[table],
                 "expected_schema": base64.b64encode(expected_schema.serialize()).decode(),

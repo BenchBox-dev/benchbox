@@ -372,6 +372,14 @@ def test_skew_rejects_a_consistent_but_defective_dbgen(paired_samples: list[dict
     assert not result["comparable"] and "known-defective dbgen" in result["reason"]
 
 
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), -float("inf")])
+def test_reference_and_parquet_fingerprints_reject_nonfinite_cpu_metrics(bad):
+    batch = pa.record_batch([pa.array([0.0, None, bad], type=pa.float64())], names=["usage_user"])
+    assert harness._payload_fingerprint([batch.slice(0, 2)])[0] == 2
+    with pytest.raises(ValueError, match="non-finite value in usage_user"):
+        harness._payload_fingerprint([batch])
+
+
 @pytest.mark.parametrize("bad", [None, float("nan"), float("inf"), -float("inf")])
 def test_native_embedding_fingerprint_rejects_invalid_components(bad):
     vectors = pa.array([[1.0, 0.0], [0.25, bad]], type=pa.list_(pa.float32(), 2))
