@@ -38,6 +38,7 @@ from benchbox.utils.format_converters import (
 )
 from benchbox.utils.format_converters.base import ArrowTypeMapper, ConversionError
 from benchbox.utils.format_converters.parquet_converter import (
+    _published_checksums,
     _verify_partition_ownership,
     publish_staged_output,
 )
@@ -155,22 +156,31 @@ def _parquet_physical_options(
 
 
 def _check_destination_ownership(
-    destination: Path, root: Path, targets: list[ConvertedFileEntry], *, partitioned: bool
-) -> tuple[bool, Mapping[str, str] | None]:
-    if not destination.exists() and not destination.is_symlink():
-        return False, None
+    destination: Path, root: Path, targets: list[ConvertedFileEntry], manifest_path: Path, *, partitioned: bool
+) -> tuple[os.stat_result | None, Mapping[str, str] | None]:
+    try:
+        identity = destination.lstat()
+    except FileNotFoundError:
+        return None, None
     resolved_destination = destination.resolve()
     owned = [
         entry
         for entry in targets
         if (root / entry.path).resolve() == resolved_destination and entry.is_directory == partitioned
     ]
-    if not owned:
-        raise ValueError(f"Cannot replace unowned Parquet destination: {destination}")
-    checksums = owned[0].metadata.get("parquet_sha256")
-    if partitioned and owned[0].conversion_options.get("physical_options") and checksums is None:
+    checksums = owned[0].metadata.get("parquet_sha256") if owned else None
+    if partitioned and owned and owned[0].conversion_options.get("physical_options") and checksums is None:
         raise ValueError(f"Cannot replace unverified partitioned Parquet destination: {destination}")
-    return True, checksums
+    if not owned or partitioned:
+        published = _published_checksums(destination, identity, manifest_path)
+        if published is not None and partitioned:
+            _verify_partition_ownership(destination, destination, published, require_receipt=True)
+            checksums = published
+        elif not owned and (
+            not stat.S_ISREG(identity.st_mode) or published is None or published != {".": sha256_file(destination)}
+        ):
+            raise ValueError(f"Cannot replace unowned Parquet destination: {destination}")
+    return identity, checksums
 
 
 def _validate_conversion_sources(
@@ -264,7 +274,7 @@ class _TableConversionPlan:
     table_options: ConversionOptions
     physical_options: dict[str, Any] | None
     destination: Path | None
-    destination_exists: bool
+    destination_identity: os.stat_result | None
     require_verified_source: bool
     replacement_checksums: Mapping[str, str] | None
     position: str
@@ -318,6 +328,7 @@ class FormatConversionOrchestrator:
             target_key,
             schemas,
             base_options,
+            manifest_path=manifest_path,
             defer_source_verification=use_parquet_batch,
         )
 
@@ -351,6 +362,7 @@ class FormatConversionOrchestrator:
         schemas: dict[str, dict[str, Any]],
         base_options: ConversionOptions,
         *,
+        manifest_path: Path,
         defer_source_verification: bool = False,
     ) -> tuple[list[_TableConversionPlan], dict[str, Path], bool]:
         plans: list[_TableConversionPlan] = []
@@ -390,14 +402,14 @@ class FormatConversionOrchestrator:
 
             targets = _table_format_entries(manifest, table_name, target_key)
             destination: Path | None = None
-            destination_exists = False
+            destination_identity = None
             replacement_checksums: Mapping[str, str] | None = None
             if physical_options is not None:
                 destination = _parquet_destination(table_name, source_files[0], table_options)
-                destination_exists, replacement_checksums = _check_destination_ownership(
-                    destination, output_dir, targets, partitioned=bool(table_options.partition_cols)
+                destination_identity, replacement_checksums = _check_destination_ownership(
+                    destination, output_dir, targets, manifest_path, partitioned=bool(table_options.partition_cols)
                 )
-            require_verified = bool(targets) or destination_exists
+            require_verified = bool(targets) or destination_identity is not None
             if not defer_source_verification:
                 _validate_conversion_sources(
                     source_files,
@@ -418,7 +430,7 @@ class FormatConversionOrchestrator:
                     table_options=table_options,
                     physical_options=physical_options,
                     destination=destination,
-                    destination_exists=destination_exists,
+                    destination_identity=destination_identity,
                     require_verified_source=require_verified,
                     replacement_checksums=replacement_checksums,
                     position=f"{idx}/{total_tables}",
@@ -473,8 +485,10 @@ class FormatConversionOrchestrator:
                         staged,
                         plan.destination,
                         partitioned=bool(plan.table_options.partition_cols),
-                        allow_replace=plan.destination_exists,
+                        expected=plan.destination_identity,
                         checksums=plan.replacement_checksums,
+                        manifest=manifest_path,
+                        new_checksums=results[plan.table_name].metadata["parquet_sha256"],
                     )
                 )
             self._update_manifest_with_results(manifest, results, "parquet", output_dir, base_options)
@@ -486,24 +500,31 @@ class FormatConversionOrchestrator:
     ) -> dict[str, ConversionResult]:
         root = options.output_dir or output_dir
         root.mkdir(parents=True, exist_ok=True)
+        tables = manifest.extra_fields.get("native_table_selection") or manifest.tables
+        destinations = {name: _parquet_destination(name, output_dir / name, options) for name in tables}
+        _validate_destinations(manifest, output_dir, destinations, [])
+        ownership = {
+            name: _check_destination_ownership(
+                path, output_dir, _table_format_entries(manifest, name, "parquet"), manifest_path, partitioned=False
+            )
+            for name, path in destinations.items()
+        }
         with contextlib.ExitStack() as stack:
             stage = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix=".benchbox-native-", dir=root)))
             results = self._convert_native_parquet(manifest, output_dir, replace(options, output_dir=stage))
             self._retain_native_selection(manifest, results)
-            destinations = {name: root / result.output_files[0].name for name, result in results.items()}
-            _validate_destinations(manifest, output_dir, destinations, [])
             for name, result in results.items():
                 destination = destinations[name]
-                owned, checksums = _check_destination_ownership(
-                    destination, output_dir, _table_format_entries(manifest, name, "parquet"), partitioned=False
-                )
+                identity, checksums = ownership[name]
                 stack.enter_context(
                     publish_staged_output(
                         result.output_files[0],
                         destination,
                         partitioned=False,
-                        allow_replace=owned,
+                        expected=identity,
                         checksums=checksums,
+                        manifest=manifest_path,
+                        new_checksums=result.metadata["parquet_sha256"],
                     )
                 )
                 result.output_files = [destination]
@@ -668,13 +689,15 @@ class FormatConversionOrchestrator:
             if expected_rows is None:
                 expected_rows = self._get_source_row_count(manifest, table_name)
             if expected_rows is None:
-                validated = entry.metadata.get("validated_source_row_count")
+                validated = entry.metadata.get("measured_source_row_count")
                 if isinstance(validated, int) and not isinstance(validated, bool) and validated >= 0:
                     expected_rows = validated
             if expected_rows is None:
                 return False
         try:
-            self._validate_existing_same_format_files(table_name, "parquet", files, expected_rows)
+            if expected_rows is not None and entry.row_count != expected_rows:
+                return False
+            self._validate_existing_same_format_files(table_name, "parquet", files, entry.row_count)
         except RuntimeError:
             return False
         return True
@@ -742,6 +765,7 @@ class FormatConversionOrchestrator:
                     "compression": options.compression,
                     "partitioned": False,
                     "parquet_writer": read_parquet_writer(table_file.path),
+                    "parquet_sha256": _parquet_checksums(table_file.path, [table_file.path]),
                 },
                 converted_at=datetime.now(timezone.utc).isoformat(),
                 conversion_options={
@@ -899,10 +923,8 @@ class FormatConversionOrchestrator:
                         if file_entry.is_directory
                         else result.metadata.get("parquet_sha256") or _parquet_checksums(output_file, [output_file])
                     )
-                    if "validated_source_row_count" in result.metadata:
-                        file_entry.metadata["validated_source_row_count"] = result.metadata[
-                            "validated_source_row_count"
-                        ]
+                    if "measured_source_row_count" in result.metadata:
+                        file_entry.metadata["measured_source_row_count"] = result.metadata["measured_source_row_count"]
                 converted_files.append(file_entry)
 
             table_formats.formats[target_format] = converted_files

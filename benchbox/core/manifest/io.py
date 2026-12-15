@@ -1,5 +1,6 @@
 import json
 import os
+import stat
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -204,6 +205,8 @@ def write_manifest(manifest: ManifestV1 | ManifestV2, path: Path) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(payload)
+        if path.is_file():
+            tmp_path.chmod(stat.S_IMODE(path.stat().st_mode))
         os.replace(tmp_path, path)
     except BaseException:
         tmp_path.unlink(missing_ok=True)

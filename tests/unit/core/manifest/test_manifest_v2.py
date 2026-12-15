@@ -1,4 +1,6 @@
 import json
+import os
+import stat
 
 import pytest
 
@@ -280,6 +282,15 @@ class TestManifestIO:
         assert data["format_preference"] == ["parquet", "tbl"]
         assert "customer" in data["tables"]
         assert "formats" in data["tables"]["customer"]
+
+    @pytest.mark.skipif(os.name == "nt", reason="POSIX permission bits")
+    def test_replacement_preserves_shared_manifest_permissions(self, tmp_path):
+        path = tmp_path / "manifest.json"
+        path.write_text("{}")
+        path.chmod(0o640)
+        write_manifest(ManifestV2(benchmark="tpch", scale_factor=1, tables={}), path)
+        assert stat.S_IMODE(path.stat().st_mode) == 0o640
+        assert load_manifest(path).benchmark == "tpch"
 
     def test_write_v2_with_conversion_metadata(self, tmp_path):
         manifest = ManifestV2(

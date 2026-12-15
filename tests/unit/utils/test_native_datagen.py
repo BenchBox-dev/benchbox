@@ -461,6 +461,21 @@ def test_native_parquet_rejects_unowned_output_without_partial_publication(monke
     assert manifest_path.read_bytes() == original
 
 
+def test_native_regeneration_reclaims_only_unchanged_outputs(monkeypatch, tmp_path):
+    manifest_path = _native_tpch_dir(monkeypatch, tmp_path)
+    raw_manifest = manifest_path.read_bytes()
+    converter = FormatConversionOrchestrator()
+    converter.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas={})
+    manifest_path.write_bytes(raw_manifest)
+    assert "region" in converter.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas={})
+    manifest_path.write_bytes(raw_manifest)
+    target = tmp_path / "region.parquet"
+    target.write_bytes(b"foreign")
+    with pytest.raises(ValueError, match="unowned"):
+        converter.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas={})
+    assert target.read_bytes() == b"foreign"
+
+
 def test_native_parquet_honours_output_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     manifest_path = _native_tpch_dir(monkeypatch, tmp_path)
     target = tmp_path / "elsewhere"

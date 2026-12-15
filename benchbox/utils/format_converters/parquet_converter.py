@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import contextlib
+import ctypes
 import hashlib
 import json
+import os
 import shutil
+import sys
 import tempfile
 from collections.abc import Iterator, Mapping
 from pathlib import Path
@@ -81,14 +84,37 @@ def _verify_partition_ownership(
 
 
 def _rename_path(source: Path, target: Path) -> None:
-    source.rename(target)
-
-
-def _install_staged(staged: Path, destination: Path) -> None:
-    if staged.is_dir():
-        _rename_path(staged, destination)
+    if os.name == "nt":
+        source.rename(target)
+        return
+    library = ctypes.CDLL(None, use_errno=True)
+    if sys.platform == "darwin" and hasattr(library, "renamex_np"):
+        result = library.renamex_np(os.fsencode(source), os.fsencode(target), 0x4)
+    elif sys.platform.startswith("linux") and hasattr(library, "renameat2"):
+        result = library.renameat2(-100, os.fsencode(source), -100, os.fsencode(target), 1)
     else:
-        destination.hardlink_to(staged)
+        raise OSError("Atomic no-replace publication is unsupported on this platform")
+    if result:
+        code = ctypes.get_errno()
+        raise OSError(code, os.strerror(code), str(target))
+
+
+def _ownership_path(destination: Path, identity: os.stat_result) -> Path:
+    return destination.with_name(f".{destination.name}.{identity.st_dev}-{identity.st_ino}.benchbox-owner")
+
+
+def _published_checksums(destination: Path, identity: os.stat_result, manifest: Path) -> dict[str, str] | None:
+    receipt = _ownership_path(destination, identity)
+    if not receipt.is_file() or receipt.is_symlink():
+        return None
+    try:
+        record = json.loads(receipt.read_bytes())
+    except (OSError, ValueError):
+        return None
+    if not isinstance(record, dict) or record.get("manifest") != str(manifest.resolve()):
+        return None
+    checksums = record.get("checksums")
+    return checksums if isinstance(checksums, dict) else None
 
 
 @contextlib.contextmanager
@@ -97,14 +123,14 @@ def publish_staged_output(
     destination: Path,
     *,
     partitioned: bool,
-    allow_replace: bool,
+    expected: os.stat_result | None,
     checksums: Mapping[str, str] | None,
+    manifest: Path | None = None,
+    new_checksums: Mapping[str, str] | None = None,
 ) -> Iterator[None]:
     original = staged.stat()
     backup = None
-    if destination.exists() or destination.is_symlink():
-        if not allow_replace:
-            raise ConversionError(f"Cannot replace unowned Parquet destination: {destination}")
+    if expected is not None:
         root = Path(tempfile.mkdtemp(prefix=f".{destination.name}.backup-", dir=destination.parent))
         backup = root / "previous"
         try:
@@ -113,17 +139,29 @@ def publish_staged_output(
             root.rmdir()
             raise
     installed = False
+    receipt = None
     try:
-        if backup is not None:
+        if backup is not None and expected is not None:
+            if not os.path.samestat(expected, backup.lstat()):
+                raise ConversionError(f"Parquet destination changed during conversion: {destination}")
             if partitioned:
                 _verify_partition_ownership(backup, destination, checksums)
             elif not backup.is_file() or backup.is_symlink() or backup.stat().st_nlink > 1:
                 raise ConversionError(f"Cannot replace unowned Parquet destination: {destination}")
-        _install_staged(staged, destination)
+        if manifest is not None and new_checksums is not None:
+            record = {"manifest": str(manifest.resolve()), "checksums": new_checksums}
+            path = _ownership_path(destination, original)
+            with path.open("x", encoding="utf-8") as stream:
+                receipt = path
+                json.dump(record, stream)
+        _rename_path(staged, destination)
         installed = True
         yield
     except BaseException:
         try:
+            if receipt is not None:
+                with contextlib.suppress(OSError):
+                    receipt.unlink(missing_ok=True)
             if installed:
                 current = destination.lstat()
                 if (original.st_dev, original.st_ino) != (current.st_dev, current.st_ino):
@@ -141,12 +179,16 @@ def publish_staged_output(
             recovery = f"; previous dataset remains at {backup}" if backup is not None else ""
             raise ConversionError(f"Could not restore {destination}{recovery}") from exc
         raise
-    if backup is not None:
+    if backup is not None and expected is not None:
         shutil.rmtree(backup.parent, ignore_errors=True)
+        if manifest is not None and _published_checksums(destination, expected, manifest) is not None:
+            with contextlib.suppress(OSError):
+                _ownership_path(destination, expected).unlink()
 
 
 def _publish_partitioned(staged: Path, destination: Path, checksums: Mapping[str, str] | None) -> None:
-    with publish_staged_output(staged, destination, partitioned=True, allow_replace=True, checksums=checksums):
+    expected = destination.lstat() if destination.exists() or destination.is_symlink() else None
+    with publish_staged_output(staged, destination, partitioned=True, expected=expected, checksums=checksums):
         pass
 
 
@@ -427,8 +469,8 @@ class ParquetConverter(BaseFormatConverter):
             "partitioned": False,
             "parquet_writer": PARQUET_WRITER,
         }
-        if opts.validate_row_count:
-            metadata["validated_source_row_count"] = expected_source_rows
+        if source_line_counter is not None:
+            metadata["measured_source_row_count"] = source_line_counter[0]
         if stage_dir is not None:
             metadata["_staged_path"] = str(write_path)
             metadata["parquet_sha256"] = {".": _file_checksum(write_path)}
@@ -526,7 +568,6 @@ class ParquetConverter(BaseFormatConverter):
         source_size = self.calculate_file_size(source_files)
         output_size = sum(f.stat().st_size for f in output_files)
 
-        validated_source_rows: int | None = None
         if opts.validate_row_count:
             written_rows = sum(pq.read_metadata(f).num_rows for f in output_files)
             expected_rows = (
@@ -539,7 +580,6 @@ class ParquetConverter(BaseFormatConverter):
                 self._verify_inline_row_count(
                     expected_rows=expected_rows, written_rows=rows_read, table_name=table_name
                 )
-            validated_source_rows = expected_rows
 
         checksums = {path.relative_to(staged).as_posix(): _file_checksum(path) for path in output_files}
         receipt = (json.dumps(checksums, sort_keys=True) + "\n").encode()
@@ -558,8 +598,8 @@ class ParquetConverter(BaseFormatConverter):
             "parquet_sha256": checksums,
             "table_path": str(destination),
         }
-        if validated_source_rows is not None:
-            metadata["validated_source_row_count"] = validated_source_rows
+        if source_line_counter is not None:
+            metadata["measured_source_row_count"] = source_line_counter[0]
 
         if progress_callback:
             progress_callback(
