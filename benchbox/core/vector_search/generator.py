@@ -15,8 +15,12 @@ from benchbox.core.native_organization import NativeOrganizationMixin
 from benchbox.core.vector_search.schema import TABLES as SCHEMA_TABLES
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
-from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, NATIVE_MAX_VECTOR_DIMENSIONS, DatagenBackendError
-from benchbox.utils.datagen_manifest import get_table_files
+from benchbox.utils.datagen_backend import (
+    NATIVE_BACKEND_NAME,
+    NATIVE_MAX_VECTOR_DIMENSIONS,
+    DatagenBackendError,
+    manifest_backend_name,
+)
 from benchbox.utils.datagen_version import compute_datagen_identity_hash
 from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
@@ -57,6 +61,30 @@ def vector_count(scale_factor: float, dimensions: int) -> int:
     return max(1, int(BASE_VECTORS * DEFAULT_DIMENSIONS * scale_factor / dimensions))
 
 
+def validate_vector_dimensions(dimensions: object, backend: str | None = None) -> None:
+    limit = NATIVE_MAX_VECTOR_DIMENSIONS if manifest_backend_name(backend) == NATIVE_BACKEND_NAME else MAX_DIMENSIONS
+    if type(dimensions) is not int or not 1 <= dimensions <= limit:
+        raise ValueError(f"dimensions must be between 1 and {limit}, got {dimensions}")
+
+
+def _has_expected_rows(table: Any, expected: int) -> bool:
+    formats = table.get("formats") if isinstance(table, dict) else {"tbl": table}
+    if not isinstance(formats, dict) or not formats:
+        return False
+    for entries in formats.values():
+        if not isinstance(entries, list):
+            return False
+        total = 0
+        for entry in entries:
+            count = entry.get("row_count") if isinstance(entry, dict) else None
+            if type(count) is not int or count < 0:
+                return False
+            total += count
+        if total != expected:
+            return False
+    return True
+
+
 def _generate_unit_vectors(n: int, dim: int, rng: np.random.Generator) -> np.ndarray:
     vecs = rng.standard_normal((n, dim)).astype(np.float32)
     norms = np.linalg.norm(vecs, axis=1, keepdims=True)
@@ -89,8 +117,7 @@ class VectorSearchDataGenerator(
 
         if scale_factor <= 0:
             raise ValueError(f"scale_factor must be positive, got {scale_factor}")
-        if type(dimensions) is not int or not 1 <= dimensions <= MAX_DIMENSIONS:
-            raise ValueError(f"dimensions must be between 1 and {MAX_DIMENSIONS}, got {dimensions}")
+        validate_vector_dimensions(dimensions)
 
         self.scale_factor = scale_factor
         self.output_dir = create_path_handler(output_dir) if output_dir else Path.cwd()
@@ -120,9 +147,11 @@ class VectorSearchDataGenerator(
         configuration = {"options": options}
         if manifest.get("data_generation_configuration") != configuration:
             return False
-        if set(manifest.get("tables", {})) != set(VECTOR_SEARCH_TABLES):
+        tables = manifest.get("tables")
+        counts = self._expected_rows()
+        if not isinstance(tables, dict) or tables.keys() != counts.keys():
             return False
-        if not all(get_table_files(manifest, table) for table in VECTOR_SEARCH_TABLES):
+        if not all(_has_expected_rows(tables[table], count) for table, count in counts.items()):
             return False
         if self.uses_native_datagen and manifest.get("native_options") != options:
             return False
@@ -159,6 +188,9 @@ class VectorSearchDataGenerator(
                 "generator, so omit --datagen-backend or pass --datagen-backend legacy."
             )
 
+    def _expected_rows(self) -> dict[str, int]:
+        return {"vectors": vector_count(self.scale_factor, self.dimensions), "vector_queries": NUM_QUERY_VECTORS}
+
     def _generate_native(self, output_dir: Path, tables: list[str] | None) -> dict[str, Path]:
         return generate_native_benchmark_tables(
             self,
@@ -167,10 +199,7 @@ class VectorSearchDataGenerator(
             label="Vector Search",
             schemas=SCHEMA_TABLES,
             tables=tables,
-            expected_rows={
-                "vectors": vector_count(self.scale_factor, self.dimensions),
-                "vector_queries": NUM_QUERY_VECTORS,
-            },
+            expected_rows=self._expected_rows(),
             options={"dimensions": self.dimensions},
             entry_metadata=_CSV_METADATA,
         )

@@ -672,7 +672,6 @@ def test_vector_search_checks_recorded_width_and_query_count(width: int, queries
         ("0.4.2", 1536, 1_000_000, CheckStatus.PASS),
         ("0.4.3", None, 83_333, CheckStatus.FAIL),
         ("0.4.3", 128, 83_333, CheckStatus.FAIL),
-        ("0.4.3", 1_048_576, 122, CheckStatus.FAIL),
         ("0.4.3", 1536, 83_333, CheckStatus.PASS),
         ("0.4.3", 65_536, 1953, CheckStatus.PASS),
     ],
@@ -699,7 +698,6 @@ def test_vector_search_respects_generator_contract(version, width, count, expect
         ("legacy", False, None, 1_000_000, CheckStatus.FAIL),
         ("legacy", False, 1_048_576, 122, CheckStatus.PASS),
         ("benchbox-datagn", False, 1_048_576, 122, CheckStatus.FAIL),
-        ("native", False, 1_048_576, 122, CheckStatus.FAIL),
     ],
 )
 def test_vector_search_requires_recognized_generator_evidence(backend, historical, width, count, expected) -> None:
@@ -715,6 +713,66 @@ def test_vector_search_requires_recognized_generator_evidence(backend, historica
     payload = build_result_payload(reconstruct_benchmark_results(build_result_payload(result)))
     report = ResultIntegrityValidator().validate(payload)
     assert next(check for check in report.checks if check.name == "sf1_row_counts").status == expected
+
+
+@pytest.mark.parametrize("writer", ["benchbox-pyarrow-streaming-v2", "benchbox-pyarrow-partitioned-v2"])
+@pytest.mark.parametrize("group_size", [122_880, None])
+def test_fixed_count_vector_parquet_evidence(writer, group_size) -> None:
+    import json
+    from hashlib import sha256
+
+    from benchbox.core.results.loader import reconstruct_benchmark_results
+    from benchbox.utils.datagen_version import compute_datagen_identity_hash
+
+    result = _make_vector_search_result()
+    result.data_generator_backend = "legacy"
+    result.vector_dimensions = None
+    historical = {
+        "base_constants_hash": sha256(b"datagen-v1").hexdigest(),
+        "configuration": None,
+        "data_generation_version": 1,
+        "parquet_writer": writer,
+    }
+    if group_size is not None:
+        historical["parquet_row_group_size"] = group_size
+
+    result.data_generation_hash = sha256(
+        json.dumps(historical, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    payload = build_result_payload(reconstruct_benchmark_results(build_result_payload(result)))
+    report = ResultIntegrityValidator().validate(payload)
+    assert next(check for check in report.checks if check.name == "sf1_row_counts").status == CheckStatus.PASS
+    payload["benchmark"]["data_generation_hash"] = compute_datagen_identity_hash(
+        "vector_search", backend="legacy", parquet_writer=writer, parquet_row_group_size=group_size
+    )
+    report = ResultIntegrityValidator().validate(payload)
+    assert next(check for check in report.checks if check.name == "sf1_row_counts").status == CheckStatus.FAIL
+
+
+def test_numeric_backend_version_cannot_establish_fixed_vector_counts() -> None:
+    from benchbox.core.results.loader import reconstruct_benchmark_results
+
+    payload = build_result_payload(_make_vector_search_result())
+    payload["benchmark"].pop("dimensions")
+    payload["benchmark"].update(data_generator_backend="benchbox-datagen", data_generator_backend_version=0.4)
+    for candidate in (payload, build_result_payload(reconstruct_benchmark_results(payload))):
+        report = ResultIntegrityValidator().validate(candidate)
+        assert next(check for check in report.checks if check.name == "sf1_row_counts").status == CheckStatus.FAIL
+
+
+@pytest.mark.parametrize("scale", [0.01, 1.0])
+@pytest.mark.parametrize(
+    "backend,width", [("legacy", 0), ("legacy", 1048577), ("native", 1048576), ("benchbox-datagen", 65537)]
+)
+def test_vector_width_is_checked_at_every_scale(scale, backend, width) -> None:
+    from benchbox.core.results.loader import reconstruct_benchmark_results
+
+    payload = build_result_payload(_make_vector_search_result())
+    payload["benchmark"].update(scale_factor=scale, data_generator_backend=backend, dimensions=width)
+    report = ResultIntegrityValidator().validate(payload)
+    assert any(check.name == "vector_dimensions" and check.status == CheckStatus.FAIL for check in report.checks)
+    with pytest.raises(ValueError, match="dimensions"):
+        reconstruct_benchmark_results(payload)
 
 
 @pytest.mark.parametrize("width", ["1536", 1536.0, True, None])

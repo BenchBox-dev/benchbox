@@ -799,6 +799,14 @@ class TestVectorSearchScale:
         for table in ("vectors", "vector_queries"):
             empty = {**original["tables"], table: {"formats": {"tbl": []}}}
             assert not first.manifest_matches_datagen_identity({**original, "tables": empty})
+        split = {"formats": {"tbl": [{"row_count": 60}, {"row_count": 40}], "parquet": [{"row_count": 100}]}}
+        tables = {**original["tables"], "vector_queries": split}
+        assert first.manifest_matches_datagen_identity({**original, "tables": tables})
+        for count in [0, -1, None, True, 99]:
+            split["formats"]["parquet"][0]["row_count"] = count
+            assert not first.manifest_matches_datagen_identity({**original, "tables": tables})
+        tables = {**original["tables"], "vectors": [{"row_count": 0}]}
+        assert not first.manifest_matches_datagen_identity({**original, "tables": tables})
         other = generate(second)
         assert resolve_manifest_datagen_hash(original) != resolve_manifest_datagen_hash(other)
         for digest in (None, other["data_generation_identity_hash"]):

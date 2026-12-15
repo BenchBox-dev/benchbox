@@ -208,7 +208,13 @@ def _reported_table_rows(tables: Any) -> dict[str, int]:
     return rows
 
 
-_FIXED_COUNT_LEGACY_HASH = "6c2327e588ae42b1c2143d42b84085f7ad57db46061637a9dd2aa3b05063095e"
+_FIXED_COUNT_LEGACY_HASHES = (
+    "6c2327e588ae42b1c2143d42b84085f7ad57db46061637a9dd2aa3b05063095e",
+    "8bdfe059b0cb210e42134e22e30b197648b3ac26677edee4bdd44a8136ef0aee",
+    "cd8c4e8b4e523ddb8cb789b5cf9cbe6e204b7b05a9a748823a6e1212bfd5e255",
+    "847879cd62d2c9470d4457d75e298c30d9acb1bf5f8f6016aac4d49702fe8720",
+    "5067cf6b2251ae10fc7c0bb064e3c521babb92cf98af8aba98b9f73dbda30376",
+)
 
 
 def _matches_vector_count(rows: int, raw: dict[str, Any]) -> bool:
@@ -225,11 +231,14 @@ def _matches_vector_count(rows: int, raw: dict[str, Any]) -> bool:
     limit = NATIVE_MAX_VECTOR_DIMENSIONS if native else MAX_DIMENSIONS
     if dimensions is not None and (type(dimensions) is not int or not 1 <= dimensions <= limit):
         return False
-    if backend == "legacy" and benchmark.get("data_generation_hash") == _FIXED_COUNT_LEGACY_HASH:
+    if backend == "legacy" and benchmark.get("data_generation_hash") in _FIXED_COUNT_LEGACY_HASHES:
         return rows == BASE_VECTORS
     if native:
         try:
-            version = Version(str(benchmark.get("data_generator_backend_version")))
+            recorded = benchmark.get("data_generator_backend_version")
+            if not isinstance(recorded, str) or not recorded.strip():
+                return False
+            version = Version(recorded)
         except InvalidVersion:
             return False
         if version < Version("0.4.3"):
@@ -268,6 +277,14 @@ class ResultIntegrityValidator:
         checks: list[CheckResult] = []
 
         self._check_tpcdi_evidence(raw, checks)
+        if benchmark_id == "vector_search" and "dimensions" in raw["benchmark"]:
+            from benchbox.core.vector_search.generator import validate_vector_dimensions
+
+            benchmark = raw["benchmark"]
+            try:
+                validate_vector_dimensions(benchmark["dimensions"], benchmark.get("data_generator_backend"))
+            except ValueError as exc:
+                _fail(checks, _STRUCTURAL, "vector_dimensions", str(exc))
         schema_ok = self._check_schema(raw, checks)
         if schema_ok:
             self._check_required_keys(raw, checks)

@@ -396,9 +396,10 @@ def _datagen_fields(benchmark_section: dict[str, Any]) -> dict[str, Any]:
     dimensions = None
     if benchmark_section.get("id") == "vector_search":
         if "dimensions" in benchmark_section:
+            from benchbox.core.vector_search.generator import validate_vector_dimensions
+
             dimensions = benchmark_section["dimensions"]
-            if type(dimensions) is not int:
-                raise ValueError("vector_search dimensions must be an integer")
+            validate_vector_dimensions(dimensions, benchmark_section.get("data_generator_backend"))
         backend = benchmark_section.get("data_generator_backend")
         if backend is not None and _coerce_datagen_hash(backend) is None:
             raise ValueError("vector_search data_generator_backend must be a nonempty string")
