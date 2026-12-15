@@ -7,7 +7,7 @@
     "CLI export and public API distinguish counts from value validation; failed/skipped comparisons do not claim equality.",
     "Asymmetric swapped columns with equal counts fail positional value gate; same-order control and duplicate labels preserve row order and existing readers."
   ],
-  "context": "Implemented on fix/dataframe-count-evidence at eff2b0c43a. Focused lock-taking checks: 233 lifecycle/CLI/positional tests passed; 10 SQL/DataFrame compatibility tests passed. Ruff, scoped typecheck (four existing warnings), and comment-policy check passed. Publication blocked: make pr-preflight timed out waiting for the test lock and has no passing receipt; host admission also refuses disk below the required 50 GiB. No PR exists. Resume from the verified commit with make pr-preflight, make pr-open, and make pr-arm after host recovery. Finish only after protected merge.\n\nHost admission recovered to ADMITTED at 50.18 GiB free. Retry standard preflight for the verified local commit; still no overrides.\n\nNormal make pr-preflight retry on unchanged eff2b0c43a: 10 tests passed in the initial stage, but host admission refused the 17-file changed-file test stage (memory pressure level 2, requires 1; 49.94 GiB free, requires 50 GiB). Admission exited 76; make exited 2 and recorded a failed receipt. No push, PR, or arm. Resume with standard preflight after host recovery.",
+  "context": "Implemented on fix/dataframe-count-evidence at eff2b0c43a. Focused lock-taking checks: 233 lifecycle/CLI/positional tests passed; 10 SQL/DataFrame compatibility tests passed. Ruff, scoped typecheck (four existing warnings), and comment-policy check passed. Publication blocked: make pr-preflight timed out waiting for the test lock and has no passing receipt; host admission also refuses disk below the required 50 GiB. No PR exists. Resume from the verified commit with make pr-preflight, make pr-open, and make pr-arm after host recovery. Finish only after protected merge.\n\nHost admission recovered to ADMITTED at 50.18 GiB free. Retry standard preflight for the verified local commit; still no overrides.\n\nNormal make pr-preflight retry on unchanged eff2b0c43a: 10 tests passed in the initial stage, but host admission refused the 17-file changed-file test stage (memory pressure level 2, requires 1; 49.94 GiB free, requires 50 GiB). Admission exited 76; make exited 2 and recorded a failed receipt. No push, PR, or arm. Resume with standard preflight after host recovery.\n\nNormal make pr-preflight on eff2b0c43a acquired the shared test lock after 172.8s, then refused to start pytest: memory pressure level 2 (requires level 1). Disk passed at 50.32 GiB. Gate returned error 76 and wrote a failed receipt; no PR was opened or armed. Commit unchanged. Resume normal preflight after host admission recovers.",
   "decisions": [
     {
       "actor": "mcp:omp-release:joe@joe-mac-mini.local:abe4fc9aace123c62e7190a5",
@@ -120,6 +120,14 @@
       "generation": "e081efff7f1c4e54b66bbf5b5e480402",
       "op": "take",
       "op_id": "9dc44aeb7bfcf8aaa9856e490a08196a",
+      "session_id": "7f9565ee73b343df985d31837844fd27"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:e1cb3b9d4718f159561c1f34",
+      "at": "2026-12-15T01:32:00Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "40dc3716979d9b32da1a5969e9c3ef8d",
       "session_id": "7f9565ee73b343df985d31837844fd27"
     }
   ]
