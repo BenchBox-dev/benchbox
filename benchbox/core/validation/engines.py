@@ -8,6 +8,8 @@ from pathlib import Path
 from typing import Any
 
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, manifest_backend_name
+from benchbox.utils.datagen_manifest import compute_entry_size
+from benchbox.utils.table_inventory import parquet_manifest_errors
 
 logger = logging.getLogger(__name__)
 
@@ -214,6 +216,7 @@ class DataValidationEngine:
         tables = manifest.get("tables") or {}
         if not any(files for entry in tables.values() for files in self._file_groups(entry)):
             errors.append("Manifest lists no tables; data generation produced no usable output")
+        errors.extend(parquet_manifest_errors(manifest_path.parent, manifest))
         benchmark_type = manifest.get("benchmark", "").lower()
         expectations = self.expectations_for(benchmark_type, manifest.get("generator_backend"))
 
@@ -309,7 +312,7 @@ class DataValidationEngine:
                     errors.append(f"Data file missing: {file_entry['path']}")
                     continue
 
-                actual_size = file_path.stat().st_size
+                actual_size = compute_entry_size(file_path)
 
                 if actual_size < min_size:
                     warnings.append(

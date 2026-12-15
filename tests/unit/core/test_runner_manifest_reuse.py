@@ -18,9 +18,10 @@ from benchbox.core.runner.runner import (
 )
 from benchbox.core.schemas import BenchmarkConfig
 from benchbox.core.validation.stream_checks import QueryGeneration, decide_row_count
+from benchbox.utils.atomic_manifest import atomic_write_manifest
 from benchbox.utils.cloud_storage import CloudStagingPath
 from benchbox.utils.datagen_backend import BoundDatagenBackend
-from benchbox.utils.datagen_version import current_datagen_stamp
+from benchbox.utils.datagen_version import PARQUET_WRITER, current_datagen_stamp
 
 pytestmark = [
     pytest.mark.unit,
@@ -129,7 +130,7 @@ def test_bound_native_backend_generates_and_reuses_without_config_override(tmp_p
             manifest = _write_manifest(tmp_path, table_names=["customer", "orders"], compressed=False)
             manifest["scale_factor"] = 100.0
             manifest.update(current_datagen_stamp("tpcds", backend="benchbox-datagen", backend_version="0.1.0"))
-            (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+            atomic_write_manifest(tmp_path / "_datagen_manifest.json", json.dumps(manifest))
 
     benchmark = Benchmark()
     assert _ensure_data_generated(benchmark, benchmark_config) == (True, False)
@@ -156,13 +157,53 @@ def test_rejected_native_cache_forces_inner_generator_and_validates_new_manifest
                     tmp_path, table_names=["customer", "orders"], scale_factor=100.0, compressed=False
                 )
                 manifest.update(current_datagen_stamp("tpcds", backend="benchbox-datagen", backend_version="0.1.0"))
-                (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+                atomic_write_manifest(tmp_path / "_datagen_manifest.json", json.dumps(manifest))
 
     benchmark = Benchmark()
     assert _ensure_data_generated(benchmark, benchmark_config) == (True, False)
     manifest = json.loads((tmp_path / "_datagen_manifest.json").read_text(encoding="utf-8"))
     assert manifest["generator_backend"] == "benchbox-datagen"
     assert generator.force_regenerate is False
+
+
+@pytest.mark.parametrize("substitute", [False, True])
+def test_runner_validates_the_generation_it_published(tmp_path, benchmark_config, substitute):
+    from concurrent.futures import ThreadPoolExecutor
+    from hashlib import sha256
+
+    root = tmp_path / "_datagen_manifest.json"
+    benchmark_config.options = {"force_regenerate": True, "table_format": "parquet"}
+    original = _write_manifest(tmp_path, table_names=["orders"])
+    data = tmp_path / ".benchbox-generation-first" / "orders.parquet"
+    data.parent.mkdir()
+    data.write_bytes(b"first")
+    entry = {
+        "path": data.relative_to(tmp_path).as_posix(),
+        "row_count": 1,
+        "size_bytes": 5,
+        "metadata": {"parquet_sha256": {".": sha256(b"first").hexdigest()}},
+    }
+    original.update(parquet_writer=PARQUET_WRITER, parquet_row_group_size=122880)
+    original["tables"] = {"orders": {"formats": {"parquet": [entry]}}}
+    newer = {**original, "tables": {"other": {"formats": {"parquet": [entry]}}}}
+
+    def generate():
+        atomic_write_manifest(root, json.dumps(original))
+        with ThreadPoolExecutor(max_workers=1) as competing:
+            competing.submit(atomic_write_manifest, root, json.dumps(newer)).result(timeout=10)
+        if substitute:
+            data.write_bytes(b"wrong")
+
+    benchmark = SimpleNamespace(output_dir=tmp_path, tables=None, generate_data=generate)
+    if substitute:
+        with pytest.raises(RuntimeError, match="stale manifest"):
+            _ensure_data_generated(benchmark, benchmark_config)
+        assert benchmark.tables is None
+    else:
+        assert _ensure_data_generated(benchmark, benchmark_config) == (True, False)
+        assert benchmark.tables == {"orders": data}
+        assert benchmark.tables.manifest == original
+    assert json.loads(root.read_bytes()) == newer
 
 
 def test_native_generation_rejects_a_still_stale_manifest(tmp_path, benchmark_config):
@@ -478,6 +519,33 @@ def test_runner_keeps_selected_generation_after_atomic_manifest_replacement(
     result = SimpleNamespace(benchmark_name="tpcds", scale_factor=0.01, platform="duckdb")
     expected_identity = "selected-parquet-identity" if convert else "selected-identity"
     assert _attach_datagen_version(result, benchmark, config=benchmark_config).data_generation_hash == expected_identity
+
+
+def test_unrelated_dataset_does_not_replace_external_inputs(tmp_path, benchmark_config):
+    benchmark_config.options = {"table_mode": "external", "no_regenerate": True}
+    _write_manifest(tmp_path, table_names=["orders"], scale_factor=100)
+    selected = tmp_path / "another" / "orders.dat"
+    selected.parent.mkdir()
+    selected.write_bytes(b"1|external|\n")
+    benchmark = SimpleNamespace(output_dir=tmp_path, tables={"orders": selected}, generate_data=Mock())
+    assert _ensure_data_generated(benchmark, benchmark_config) == (False, False)
+    assert benchmark.tables == {"orders": selected}
+    benchmark.generate_data.assert_not_called()
+
+
+def test_external_populated_tables_cannot_bypass_corrupt_inventory(tmp_path, benchmark_config):
+    benchmark_config.options = {"table_mode": "external", "no_regenerate": True}
+    manifest = _write_manifest(tmp_path, table_names=["orders"])
+    parquet = tmp_path / "orders.parquet"
+    parquet.write_bytes(b"wrong")
+    entry = {"path": parquet.name, "row_count": 1, "size_bytes": 5, "checksum": "0" * 64}
+    manifest.update(parquet_writer=PARQUET_WRITER, parquet_row_group_size=122880)
+    manifest["tables"]["orders"]["formats"] = {"parquet": [entry]}
+    atomic_write_manifest(tmp_path / "_datagen_manifest.json", json.dumps(manifest))
+    benchmark = SimpleNamespace(output_dir=tmp_path, tables={"orders": parquet}, generate_data=Mock())
+    with pytest.raises(RuntimeError, match="missing or stale"):
+        _ensure_data_generated(benchmark, benchmark_config)
+    benchmark.generate_data.assert_not_called()
 
 
 def test_external_populated_tables_without_manifest_are_reused(tmp_path: Path, benchmark_config: BenchmarkConfig):

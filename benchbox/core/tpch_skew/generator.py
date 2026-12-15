@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import csv
-import json
 import logging
 import shutil
 import tempfile
@@ -32,19 +31,20 @@ from benchbox.utils.datagen_manifest import (
     MANIFEST_FILENAME,
     DataGenerationManifest,
     manifest_matches_compression,
+    read_source_manifest,
     require_manifest_files,
     resolve_compression_metadata,
 )
-from benchbox.utils.datagen_version import compute_datagen_identity_hash
-from benchbox.utils.dataset_generation import dataset_lock, new_generation
-from benchbox.utils.generation_marker import generation_in_progress, track_generation
+from benchbox.utils.datagen_version import compute_datagen_identity_hash, manifest_datagen_is_current
+from benchbox.utils.dataset_generation import dataset_lock, is_immutable_inventory, new_generation, remember_manifest
+from benchbox.utils.generation_marker import generation_in_progress
 from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
     NativeGeneration,
     NativeLibraryRequest,
-    publish_native_manifest,
     write_native_tables,
 )
+from benchbox.utils.table_inventory import table_inventory
 from benchbox.utils.verbosity import VerbosityMixin, compute_verbosity
 
 if TYPE_CHECKING:
@@ -116,31 +116,22 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
     def should_use_compression(self) -> bool:
         return self.uses_native_datagen and super().should_use_compression()
 
-    def _table_filename(self, table: str) -> str:
-        suffix = self.get_compressor().get_file_extension() if self.native_compression() else ""
-        return f"{table}.tbl{suffix}"
-
     def generate(self) -> dict[str, Path]:
-        self.output_dir.mkdir(parents=True, exist_ok=True)
+        manifest_path = self.output_dir / MANIFEST_FILENAME
+        with dataset_lock(manifest_path):
+            if not self.force_regenerate and (cached := self._reusable_dataset()) is not None:
+                manifest, files = cached
+                remember_manifest(manifest_path, manifest)
+                self.log_verbose("✅ Valid skewed TPC-H data found, skipping generation")
+                return files
+            return self._generate_native() if self.uses_native_datagen else self._generate_legacy()
 
-        if self.uses_native_datagen:
-            manifest = None if self.force_regenerate else self._reusable_manifest()
-            if manifest is not None:
-                files = self._native_table_paths_from_manifest(self.output_dir, manifest)
-                if files.keys() == _TPCH_BASE_ROW_COUNTS.keys() and all(path.exists() for path in files.values()):
-                    return files
-            with dataset_lock(self.output_dir / MANIFEST_FILENAME):
-                return self._generate_native()
-
-        if not self.force_regenerate and self._check_existing_data():
-            self.log_verbose("✅ Valid skewed TPC-H data found, skipping generation")
-            return self._collect_table_files()
-
+    def _generate_legacy(self) -> dict[str, Path]:
         self.log_verbose(f"Generating TPC-H Skew data at scale factor {self.scale_factor}")
         self.log_verbose(f"Skew factor: {self.skew_config.skew_factor}")
         self.log_verbose(f"Distribution: {self.distribution.get_description()}")
 
-        with track_generation(self.output_dir), tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory() as temp_dir:
             temp_path = Path(temp_dir)
 
             self.log_verbose("Step 1/2: Generating base TPC-H data...")
@@ -158,7 +149,7 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
             self.log_verbose(f"Base data generated: {len(base_tables)} tables")
 
             self.log_verbose("Step 2/2: Applying skew transformations...")
-            skewed_tables = self._apply_skew_to_tables(base_tables)
+            skewed_tables = self._apply_skew_to_tables(base_tables, new_generation(self.output_dir))
             self._write_manifest(skewed_tables)
 
         self.log_verbose("✅ Skewed TPC-H data generation complete")
@@ -193,24 +184,16 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
         self._write_manifest(paths, native=generation, formats=formats, layout_metadata=layout_metadata)
         return paths
 
-    def _check_existing_data(self) -> bool:
-        return self._reusable_manifest() is not None and len(self._collect_table_files()) == len(_TPCH_BASE_ROW_COUNTS)
-
-    def _reusable_manifest(self) -> dict[str, Any] | None:
-        if generation_in_progress(self.output_dir):
+    def _reusable_dataset(self) -> tuple[dict[str, Any], dict[str, Path]] | None:
+        root = Path(str(self.output_dir))
+        manifest = read_source_manifest(root)
+        if generation_in_progress(root) and not is_immutable_inventory(manifest):
             return None
-        from benchbox.utils.datagen_version import manifest_datagen_is_current
-
-        manifest_path = self.output_dir / MANIFEST_FILENAME
-        if not manifest_path.is_file():
-            return None
-        try:
-            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError) as exc:
-            logging.getLogger(__name__).debug("ignoring unreadable skew manifest: %s", exc)
+        tables = manifest.get("tables")
+        if not isinstance(tables, dict) or tables.keys() != _TPCH_BASE_ROW_COUNTS.keys():
             return None
         bound = resolve_bound_backend(self)
-        if (
+        if not (
             manifest.get("scale_factor") == self.scale_factor
             and manifest_matches_compression(manifest, resolve_compression_metadata(self))
             and manifest_datagen_is_current(
@@ -218,8 +201,21 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
             )
             and self.manifest_matches_datagen_identity(manifest)
         ):
-            return manifest
-        return None
+            return None
+
+        layout = manifest.get("data_organization")
+        files = {}
+        try:
+            for table in tables:
+                fmt = layout["format"] if layout and table in layout["tables"] else "tbl"
+                inventory = table_inventory(root, manifest, table, requested=fmt, allow_directories=True)
+                if len(inventory.paths) != 1:
+                    return None
+                files[table] = inventory.paths[0]
+        except (KeyError, OSError, TypeError, ValueError) as exc:
+            self.logger.debug("ignoring invalid skew inventory: %s", exc)
+            return None
+        return manifest, files
 
     def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
         layout = self._native_layout(manifest.get("tables", {})) if self.uses_native_datagen else None
@@ -314,25 +310,15 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
                 base_rows = _TPCH_BASE_ROW_COUNTS.get(table_name, 0)
                 manifest.add_entry(table_name, file_path, row_count=int(base_rows * self.scale_factor))
         require_manifest_files(manifest.file_counts()[1], label="TPC-H Skew", output_dir=self.output_dir)
-        if native is None:
-            manifest.write()
-        else:
-            publish_native_manifest(manifest)
+        manifest.write()
 
-    def _collect_table_files(self) -> dict[str, Path]:
-        return {
-            table: self.output_dir / self._table_filename(table)
-            for table in _TPCH_BASE_ROW_COUNTS
-            if (self.output_dir / self._table_filename(table)).exists()
-        }
-
-    def _apply_skew_to_tables(self, base_tables: dict[str, Path | list[Path]]) -> dict[str, Path]:
+    def _apply_skew_to_tables(self, base_tables: dict[str, Path | list[Path]], generation_dir: Path) -> dict[str, Path]:
         skewed_tables = {}
 
         unchanged = {"nation", "region"}
 
         for table_name, base_path_or_paths in base_tables.items():
-            output_path = self.output_dir / f"{table_name}.tbl"
+            output_path = generation_dir / f"{table_name}.tbl"
 
             base_path = self._normalize_shards(base_path_or_paths, table_name)
 

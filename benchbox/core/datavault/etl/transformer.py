@@ -9,16 +9,18 @@ from benchbox.core.datavault.etl.hash_functions import (
 )
 from benchbox.core.datavault.schema import LOADING_ORDER, TABLES_BY_NAME
 from benchbox.core.primitives.native_source import (
-    NativeTPCHSource,
     NativeTPCHSourceError,
+    TPCHSource,
     is_native_tpch_source,
     raw_source_checksums,
     raw_source_provenance,
 )
 from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.datagen_backend import resolve_bound_backend
-from benchbox.utils.datagen_manifest import read_source_manifest, select_source_provenance
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, read_source_manifest, select_source_provenance
+from benchbox.utils.dataset_generation import dataset_lock, new_generation
 from benchbox.utils.file_format import detect_compression
+from benchbox.utils.input_validation import escape_sql_string
 
 logger = logging.getLogger(__name__)
 
@@ -134,7 +136,6 @@ class DataVaultETLTransformer(CompressionMixin):
         self.scale_factor = scale_factor
         self.hash_algorithm = hash_algorithm
         self.record_source = record_source
-        self._source_provenance: dict[str, Any] = {}
 
     def _get_required_sources(self, tables: Optional[list[str]]) -> set[str]:
         if not tables:
@@ -184,6 +185,8 @@ class DataVaultETLTransformer(CompressionMixin):
         tables: Optional[list[str]] = None,
         load_timestamp: Optional[datetime] = None,
         output_format: str = "tbl",
+        *,
+        source_manifest: dict[str, Any] | None = None,
     ) -> dict[str, Path]:
         import duckdb
 
@@ -191,8 +194,10 @@ class DataVaultETLTransformer(CompressionMixin):
         tables_to_generate = tables or LOADING_ORDER
         table_counts: dict[str, int] = {}
 
-        source_manifest = read_source_manifest(tpch_dir)
-        self._source_provenance = datavault_source_provenance(source_manifest)
+        if source_manifest is None:
+            source_manifest = read_source_manifest(tpch_dir)
+        native = is_native_tpch_source(source_manifest)
+        source_provenance = datavault_source_provenance(source_manifest)
 
         logger.info("Transforming TPC-H data to Data Vault format")
         logger.info(f"  Source directory: {tpch_dir}")
@@ -200,6 +205,7 @@ class DataVaultETLTransformer(CompressionMixin):
         logger.info(f"  Tables to generate: {len(tables_to_generate)}")
 
         output_dir.mkdir(parents=True, exist_ok=True)
+        data_dir = new_generation(output_dir) if source_manifest.get("benchmark") == "tpch" else output_dir
 
         conn = duckdb.connect(":memory:")
 
@@ -216,7 +222,7 @@ class DataVaultETLTransformer(CompressionMixin):
                     conn,
                     table_name,
                     load_dts,
-                    output_dir=output_dir,
+                    output_dir=data_dir,
                     output_format=output_format,
                 )
                 output_files[table_name] = output_path
@@ -239,7 +245,8 @@ class DataVaultETLTransformer(CompressionMixin):
                 table_row_counts=table_counts,
                 output_format=output_format,
                 load_timestamp=load_dts,
-                source_paths=raw_source_provenance(source_manifest) if is_native_tpch_source(source_manifest) else None,
+                source_paths=raw_source_provenance(source_manifest) if native else None,
+                source_provenance=source_provenance,
             )
 
             logger.info(f"Data Vault transformation complete: {len(output_files)} tables")
@@ -290,14 +297,12 @@ class DataVaultETLTransformer(CompressionMixin):
         *,
         source_manifest: dict[str, Any] | None = None,
     ) -> None:
-        from benchbox.platforms.base.data_loading import escape_sql_string_literal
-
         if source_manifest is None:
             source_manifest = read_source_manifest(tpch_dir)
         native = is_native_tpch_source(source_manifest)
         if resolve_bound_backend(self).is_native and not native:
             raise NativeTPCHSourceError(f"Native TPC-H source manifest required at {tpch_dir}")
-        source = NativeTPCHSource(tpch_dir, source_manifest) if native else None
+        source = TPCHSource(tpch_dir, source_manifest) if source_manifest.get("benchmark") == "tpch" else None
         required_sources = self._get_required_sources(tables)
 
         for table_name, columns in self.TPCH_COLUMNS.items():
@@ -306,11 +311,11 @@ class DataVaultETLTransformer(CompressionMixin):
 
             if source is not None:
                 paths = source.inventory(table_name).paths
-                file_expression = "[" + ", ".join(f"'{escape_sql_string_literal(str(path))}'" for path in paths) + "]"
+                file_expression = "[" + ", ".join(f"'{escape_sql_string(path.as_posix())}'" for path in paths) + "]"
                 parallel = "false" if any(detect_compression(path) for path in paths) else "true"
             else:
                 file_pattern = self._find_tpch_file_pattern(tpch_dir, table_name)
-                file_expression = f"'{escape_sql_string_literal(file_pattern)}'"
+                file_expression = f"'{escape_sql_string(file_pattern)}'"
                 parallel = "false" if detect_compression(file_pattern) else "true"
 
             sql = f"""
@@ -366,6 +371,7 @@ class DataVaultETLTransformer(CompressionMixin):
         output_format: str,
         load_timestamp: datetime,
         source_paths: dict[str, list[str]] | None = None,
+        source_provenance: dict[str, Any] | None = None,
     ) -> None:
         from benchbox.utils.datagen_manifest import (
             DataGenerationManifest,
@@ -373,19 +379,20 @@ class DataVaultETLTransformer(CompressionMixin):
             resolve_compression_metadata,
         )
 
+        source_provenance = source_provenance or {}
         manifest = DataGenerationManifest(
             output_dir=output_dir,
             benchmark="datavault",
             scale_factor=self.scale_factor,
             compression=resolve_compression_metadata(self),
             formats=[output_format],
-            generator_backend=self._source_provenance.get("generator_backend"),
-            generator_backend_version=self._source_provenance.get("generator_backend_version"),
+            generator_backend=source_provenance.get("generator_backend"),
+            generator_backend_version=source_provenance.get("generator_backend_version"),
             extra_metadata={
                 "hash_algorithm": self.hash_algorithm,
                 "record_source": self.record_source,
                 "load_timestamp": load_timestamp.isoformat(),
-                **({"source_provenance": self._source_provenance} if self._source_provenance else {}),
+                **({"source_provenance": source_provenance} if source_provenance else {}),
                 **({"source_raw_paths": source_paths} if source_paths is not None else {}),
             },
         )
@@ -409,7 +416,8 @@ class DataVaultETLTransformer(CompressionMixin):
             )
 
         require_manifest_files(manifest.file_counts()[1], label="Data Vault", output_dir=output_dir)
-        manifest.write()
+        with dataset_lock(output_dir / MANIFEST_FILENAME):
+            manifest.write()
 
     def _get_hub_sql(self, table_name: str, load_dts: str) -> str:
         hub_configs = {

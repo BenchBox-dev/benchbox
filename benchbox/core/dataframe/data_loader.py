@@ -46,6 +46,7 @@ from benchbox.utils.table_inventory import (
     source_paths,
     table_formats,
     table_inventory,
+    verify_parquet_entry,
 )
 
 if TYPE_CHECKING:
@@ -109,6 +110,8 @@ class _SourceInventory:
                     raise ValueError(f"Manifest source is not a file: {path}")
                 if "size_bytes" in entry and compute_entry_size(path) != entry["size_bytes"]:
                     raise ValueError(f"Manifest source size differs at {path}")
+                if entry:
+                    verify_parquet_entry(path, entry, format=fmt)
 
     def cache_inputs(self, cache_dir: Path) -> set[str]:
         root = cache_dir.resolve()

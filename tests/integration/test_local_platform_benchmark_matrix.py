@@ -507,14 +507,16 @@ def _load_duckdb_from_generated_files(datagen_dir: Path):
 
     from benchbox.core.tpch.schema import TABLES
     from benchbox.platforms.base.data_loading import escape_sql_string_literal
+    from benchbox.utils.datagen_manifest import read_source_manifest
+    from benchbox.utils.table_inventory import table_inventory
 
+    manifest = read_source_manifest(datagen_dir)
     con = duckdb.connect(":memory:")
     scratch = datagen_dir.parent / "duckdb_reference_input"
     scratch.mkdir(exist_ok=True)
     for table in TABLES:
         con.execute(table.get_create_table_sql(enable_primary_keys=False, enable_foreign_keys=False))
-        chunks = sorted(datagen_dir.glob(f"{table.name}.tbl*"))
-        assert chunks, f"no generated data files for {table.name} in {datagen_dir}"
+        chunks = table_inventory(datagen_dir, manifest, table.name, requested="tbl").paths
         for index, chunk in enumerate(chunks):
             raw = chunk.read_bytes()
             if chunk.suffix == ".zst":
@@ -585,8 +587,8 @@ def test_sqlite_tpch_fixed_seed_value_parity(tmp_path: Path) -> None:
         raw.close()
     check_tables_populated(row_counts)
 
-    datagen_dir = output_dir / "datagen" / "tpch_sf001"
-    reference = _load_duckdb_from_generated_files(datagen_dir)
+    (manifest_path,) = (output_dir / "datagen").glob("tpch_sf001*/_datagen_manifest.json")
+    reference = _load_duckdb_from_generated_files(manifest_path.parent)
     adapter = SQLiteAdapter(database_path=str(db_path))
     benchmark = TPCHBenchmark(scale_factor=SQLITE_CASE_SCALE_FACTOR)
     connection = adapter.create_connection()

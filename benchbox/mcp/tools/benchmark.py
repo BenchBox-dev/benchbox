@@ -900,7 +900,14 @@ def _generated_files(root: Path, tables: Any) -> list[Path]:
     elif manifest := read_source_manifest(root):
         paths = [root / entry["path"] for name in manifest["tables"] for entry in get_table_files(manifest, name)]
     else:
-        paths = list(root.glob("*.parquet")) or list(root.glob("*.*"))
+        from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
+        from benchbox.utils.dataset_generation import is_dataset_generation_artifact
+
+        if (root / MANIFEST_FILENAME).exists():
+            return []
+        paths = list(root.glob("*.parquet")) or [
+            path for path in root.glob("*.*") if not is_dataset_generation_artifact(path, MANIFEST_FILENAME)
+        ]
     files = []
     for path in paths:
         resolved = path.resolve()

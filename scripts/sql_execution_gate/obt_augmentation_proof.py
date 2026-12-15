@@ -48,13 +48,9 @@ def old_way(benchbox: Path, scale: float, mode: str, scratch: Path) -> Path:
     build_class = load_reference(benchbox)
 
     source = scratch / "tpcds"
-    benchbox_datagen.write_tables("tpcds", scale, source, format="tbl")
-    tables = {}
-    for path in source.iterdir():
-        if path.suffix == ".tbl":
-            target = path.with_suffix(".dat")
-            path.replace(target)
-            tables[target.stem] = target
+    tables = {
+        stats.table: Path(stats.path) for stats in benchbox_datagen.write_tables("tpcds", scale, source, format="tbl")
+    }
     augmented = augmentation.augment(Dataset("tpcds", "", tables), QUERIES, scratch)
     sources = scratch / "augmented-sources"
     sources.mkdir()

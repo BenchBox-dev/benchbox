@@ -3,14 +3,14 @@ from __future__ import annotations
 import importlib
 import json
 import logging
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Union
 
 from benchbox.utils.cloud_storage import DatabricksPath, create_path_handler
-from benchbox.utils.file_format import detect_compression
+from benchbox.utils.file_format import detect_compression, detect_data_format
 from benchbox.utils.version import get_package_version
 
 if TYPE_CHECKING:
@@ -391,7 +391,10 @@ class DataGenerationManifest:
         target = self.manifest_path
 
         if isinstance(target, Path):
-            target.parent.mkdir(parents=True, exist_ok=True)
+            from benchbox.utils.atomic_manifest import atomic_write_manifest
+
+            atomic_write_manifest(target, json.dumps(manifest, indent=2) + "\n")
+            return target
 
         with target.open("w", encoding="utf-8") as fh:
             json.dump(manifest, fh, indent=2, sort_keys=False)
@@ -440,6 +443,27 @@ def read_source_generator(source_dir: PathLike) -> tuple[str | None, str | None]
     )
 
 
+def table_formats(data: Any) -> dict[str, list[dict[str, Any]]]:
+    if isinstance(data, list):
+        labels = {(entry.get("format") or detect_data_format(entry.get("path") or "")).lower() for entry in data}
+        if len(labels) > 1:
+            raise ValueError(f"Legacy manifest table lists incompatible formats: {', '.join(sorted(labels))}")
+        return {next(iter(labels)): data} if labels else {}
+    if not isinstance(data, dict):
+        return {}
+    formats = {}
+    for name, entries in (data.get("formats") or {}).items():
+        canonical = name.lower()
+        if canonical in formats:
+            raise ValueError(f"Ambiguous manifest format name {name!r}: more than one key for {canonical!r}")
+        formats[canonical] = entries
+    return formats
+
+
+def manifest_format_preference(manifest: Mapping[str, Any]) -> list[str]:
+    return [name.lower() for name in manifest.get("format_preference") or manifest.get("formats") or ()]
+
+
 def get_table_files(
     manifest: dict[str, Any],
     table_name: str,
@@ -451,19 +475,12 @@ def get_table_files(
     if table_name not in tables:
         return []
 
-    table_data = tables[table_name]
-
-    if isinstance(table_data, list):
-        return table_data
-    if not isinstance(table_data, dict):
-        return []
-
-    formats_dict = table_data.get("formats", {})
+    formats_dict = table_formats(tables[table_name])
 
     if format:
-        return formats_dict.get(format, [])
+        return formats_dict.get(format.lower(), [])
 
-    preferred_order = manifest.get("format_preference") or manifest.get("formats") or []
+    preferred_order = manifest_format_preference(manifest)
     if not skip_directory_only_formats:
         return _select_any_entries(formats_dict, preferred_order)
     return _select_file_based_entries(formats_dict, preferred_order)
@@ -473,24 +490,22 @@ def _all_directory_entries(entries: list) -> bool:
     return bool(entries) and all(isinstance(e, dict) and e.get("is_directory", False) for e in entries)
 
 
-def _select_any_entries(formats_dict: dict, preferred_order: list) -> list[dict[str, Any]]:
-    if preferred_order:
-        for fmt in preferred_order:
-            entries = formats_dict.get(fmt)
-            if entries:
-                return entries
+def _select_any_entries(formats_dict: dict, preferred_order: Iterable[str]) -> list[dict[str, Any]]:
+    for fmt in preferred_order:
+        entries = formats_dict.get(fmt)
+        if entries:
+            return entries
     for entries in formats_dict.values():
         if entries:
             return entries
     return []
 
 
-def _select_file_based_entries(formats_dict: dict, preferred_order: list) -> list[dict[str, Any]]:
-    if preferred_order:
-        for fmt in preferred_order:
-            entries = formats_dict.get(fmt)
-            if entries and not _all_directory_entries(entries):
-                return entries
+def _select_file_based_entries(formats_dict: dict, preferred_order: Iterable[str]) -> list[dict[str, Any]]:
+    for fmt in preferred_order:
+        entries = formats_dict.get(fmt)
+        if entries and not _all_directory_entries(entries):
+            return entries
     for entries in formats_dict.values():
         if entries and not _all_directory_entries(entries):
             return entries

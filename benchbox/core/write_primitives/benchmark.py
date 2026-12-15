@@ -20,7 +20,6 @@ if TYPE_CHECKING:
     )
 
 from benchbox.core.connection import DatabaseConnection
-from benchbox.core.primitives.native_source import NativeTPCHSource
 from benchbox.core.primitives_benchmark_utils import (
     build_tpch_staging_tables_sql,
     failed_platform_error,
@@ -59,7 +58,6 @@ from benchbox.sql_compat.rules.execution_filter.starrocks_write_primitives impor
 )
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.cloud_storage import normalize_output_dir
-from benchbox.utils.datagen_backend import resolve_bound_backend
 from benchbox.utils.dialect_utils import split_sql_statements
 from benchbox.utils.duckdb_extensions import (
     datasketches_skip_reason,
@@ -786,7 +784,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
     def _replace_placeholders(self, sql: str) -> str:
         if "{file_path}" in sql:
             if self.output_dir:
-                file_path = str(self.output_dir / "write_primitives_auxiliary")
+                file_path = str(self.data_generator.files_dir)
             else:
                 file_path = ""
 
@@ -1494,10 +1492,14 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
 
     def _resolve_aggregate_source_path(self, source_table: str, adapter: Any, output_dir: Path, spark: Any) -> Path:
         cache_dir = output_dir / "_aggregate_state_sources" / source_table
-        if resolve_bound_backend(self.data_generator.tpch_generator).is_native:
-            source = NativeTPCHSource.read(Path(self.data_generator.source_dir))
-            tbl_files = source.inventory(source_table).paths
-            digest = hashlib.sha256(repr(tbl_files).encode()).hexdigest()
+        if (source := self.data_generator.source_inventory()) is not None:
+            inventory = source.inventory(source_table)
+            tbl_files = inventory.paths
+            identity = [
+                (str(path.resolve()), entry.get("checksum"))
+                for path, entry in zip(tbl_files, inventory.entries, strict=True)
+            ]
+            digest = hashlib.sha256(repr(identity).encode()).hexdigest()
             cache_dir = cache_dir / digest
             if (cache_dir / "data.parquet").is_file():
                 return cache_dir
@@ -1509,11 +1511,11 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
 
         import duckdb
 
-        from benchbox.platforms.base.data_loading import escape_sql_string_literal
+        from benchbox.utils.input_validation import escape_sql_string
 
         column_specs = self._tbl_column_specs(source_table)
         column_list = ", ".join(f"'{name}': '{type_}'" for name, type_ in column_specs)
-        escaped_paths = [escape_sql_string_literal(str(path)) for path in tbl_files]
+        escaped_paths = [escape_sql_string(path.as_posix()) for path in tbl_files]
         path_list = "[" + ", ".join(f"'{path}'" for path in escaped_paths) + "]"
         target_file = cache_dir / "data.parquet"
         conn = duckdb.connect()
@@ -1521,7 +1523,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             conn.execute(
                 f"COPY (SELECT * FROM read_csv({path_list}, delim='|', "
                 f"columns={{{column_list}}}, header=false)) "
-                f"TO '{target_file}' (FORMAT PARQUET, COMPRESSION ZSTD)"
+                f"TO '{escape_sql_string(target_file.as_posix())}' (FORMAT PARQUET, COMPRESSION ZSTD)"
             )
         finally:
             conn.close()

@@ -15,6 +15,8 @@ from benchbox.core.write_primitives.catalog.loader import (
 from benchbox.core.write_primitives.dataframe_operations import (
     WriteOperationType,
 )
+from benchbox.utils.datagen_backend import BoundDatagenBackend
+from benchbox.utils.datagen_manifest import DataGenerationManifest, read_source_manifest
 
 from ._mock_manager import MockDataFrameWriteOperationsManager, make_result
 
@@ -256,6 +258,7 @@ def test_resolve_aggregate_source_path_short_circuits_on_cached_dir(
     wp_benchmark: WritePrimitivesBenchmark,
     tmp_path: Path,
 ) -> None:
+    wp_benchmark.data_generator.tpch_generator.datagen_binding = BoundDatagenBackend("legacy")
     cache_dir = tmp_path / "_aggregate_state_sources" / "lineitem"
     cache_dir.mkdir(parents=True)
     (cache_dir / "data.parquet").write_bytes(b"PAR1\x00\x00")
@@ -270,3 +273,47 @@ def test_resolve_aggregate_source_path_short_circuits_on_cached_dir(
     assert resolved == cache_dir
 
     assert (cache_dir / "data.parquet").read_bytes() == b"PAR1\x00\x00"
+
+
+@pytest.mark.parametrize("backend", ["legacy", "native"])
+def test_aggregate_source_uses_bound_manifest_after_source_switch(
+    wp_benchmark: WritePrimitivesBenchmark, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, backend: str
+) -> None:
+    import duckdb
+
+    generator = wp_benchmark.data_generator
+    generator.tpch_generator.datagen_binding = BoundDatagenBackend(backend)
+    source_root = Path(generator.source_dir)
+
+    def publish(key: int) -> dict[str, Path]:
+        generation = source_root / f".benchbox-generation-{key}"
+        generation.mkdir(parents=True)
+        orders = generation / "orders.tbl"
+        orders.write_text("1|order\n", encoding="utf-8")
+        items = generation / "lineitem.tbl"
+        items.write_text(
+            f"{key}|1|1|1|1|2|0.03|0.04|N|O|1996-01-01|1996-01-01|1996-01-01|NONE|AIR|note|\n",
+            encoding="utf-8",
+        )
+        manifest = DataGenerationManifest(
+            output_dir=source_root, benchmark="tpch", scale_factor=1.0, generator_backend=backend, stamp=False
+        )
+        manifest.add_entry("orders", orders, row_count=1)
+        manifest.add_entry("lineitem", items, row_count=1)
+        manifest.write()
+        return {"orders": orders, "lineitem": items}
+
+    monkeypatch.setattr(generator.tpch_generator, "generate", lambda: publish(1))
+    monkeypatch.setattr(generator, "_check_bulk_load_files_exist", lambda source: True)
+    wp_benchmark.generate_data()
+
+    derived = read_source_manifest(tmp_path)
+    publish(2)
+    reused = WritePrimitivesBenchmark(output_dir=tmp_path)
+    reused.data_generator.tpch_generator.datagen_binding = BoundDatagenBackend(backend)
+    reused.data_generator.bind_source_manifest(derived)
+
+    for bench in (reused, wp_benchmark):
+        cache = bench._resolve_aggregate_source_path("lineitem", SimpleNamespace(), tmp_path, SimpleNamespace())
+        with duckdb.connect() as connection:
+            assert connection.read_parquet(str(cache / "data.parquet")).project("l_orderkey").fetchall() == [(1,)]

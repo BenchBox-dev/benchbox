@@ -248,9 +248,6 @@
     "tests/unit/core/throughput/test_throughput_query_correctness.py": {
       "WA003": 1
     },
-    "tests/unit/core/tpcds/generator/test_manager.py": {
-      "WA003": 3
-    },
     "tests/unit/core/tpcds/test_q51_q53_q63_template_fidelity.py": {
       "WA003": 1
     },
@@ -297,9 +294,6 @@
       "WA003": 1
     },
     "tests/unit/generators/test_ssb_manifest.py": {
-      "WA003": 1
-    },
-    "tests/unit/generators/test_tpch_generator.py": {
       "WA003": 1
     },
     "tests/unit/platforms/base/cloud_spark/test_staging.py": {
@@ -533,9 +527,6 @@
       "WA003": 1
     },
     "tests/unit/utils/test_config_helpers.py": {
-      "WA003": 1
-    },
-    "tests/unit/utils/test_manifest_validation.py": {
       "WA003": 1
     },
     "tests/unit/utils/test_tpc_compilation.py": {

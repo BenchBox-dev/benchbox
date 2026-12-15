@@ -70,7 +70,7 @@ def test_write_manifest_records_generated_tables(tmp_gen, tmp_path):
     data_file.write_text("1|a|\n2|b|\n")
     tmp_gen._write_manifest(tmp_path, {"item": [data_file]})
 
-    manifest = json.loads((tmp_path / "_datagen_manifest.json").read_text())
+    manifest = json.loads((tmp_path / "_datagen_manifest.json").read_bytes())
     assert manifest["tables"]["item"][0]["row_count"] == 2
 
 
@@ -273,34 +273,39 @@ def test_generate_local_no_regeneration_needed(tmp_gen, tmp_path):
     tmp_gen.dsdgen_available = True
     tmp_gen.output_dir = tmp_path
 
-    fake_paths = {"customer": [tmp_path / "customer.dat"]}
-    mock_validation = MagicMock()
-
+    customer = tmp_path / "customer.dat"
+    customer.write_text("1|customer|\n")
     tmp_gen.validator = MagicMock()
-    tmp_gen.validator.should_regenerate_data.return_value = (False, mock_validation)
-    tmp_gen._gather_existing_table_files = MagicMock(return_value=fake_paths)
+    tmp_gen.validator.should_regenerate_data.return_value = (False, MagicMock())
+    tmp_gen.validator._read_manifest.return_value = None
 
     result = tmp_gen._generate_local(tmp_path)
-    assert result == fake_paths
+    assert result == {"customer": [customer]}
+    manifest = json.loads((tmp_path / "_datagen_manifest.json").read_bytes())
+    assert manifest["tables"]["customer"][0]["path"] == "customer.dat"
 
 
 def test_generate_local_with_sample_data(tmp_gen, tmp_path):
     tmp_gen.dsdgen_available = True
     tmp_gen.output_dir = tmp_path
 
-    fake_paths = {"customer": [tmp_path / "customer.dat"]}
-    mock_sample_dir = tmp_path / "sample"
-    mock_sample_dir.mkdir()
-
-    tmp_gen.validator = MagicMock()
-    tmp_gen.validator.should_regenerate_data.return_value = (True, None)
-    tmp_gen._log_regeneration_reason = MagicMock()
-    tmp_gen._prune_stale_table_artifacts = MagicMock(return_value=[])
-    tmp_gen._get_sample_data_dir = MagicMock(return_value=mock_sample_dir)
-    tmp_gen._generate_from_sample = MagicMock(return_value=fake_paths)
+    sample_dir = tmp_path / "sample"
+    sample_dir.mkdir()
+    (sample_dir / "customer.dat").write_bytes(b"1|sample customer|\n")
+    (sample_dir / "_datagen_manifest.json").write_text("{}")
+    legacy_customer = tmp_path / "customer.dat"
+    legacy_customer.write_bytes(b"legacy customer\n")
+    tmp_gen.force_regenerate = True
+    tmp_gen._get_sample_data_dir = MagicMock(return_value=sample_dir)
 
     result = tmp_gen._generate_local(tmp_path)
-    assert result == fake_paths
+    (customer,) = result["customer"]
+    manifest = json.loads((tmp_path / "_datagen_manifest.json").read_bytes())
+    (entry,) = manifest["tables"]["customer"]
+    assert tmp_path / entry["path"] == customer
+    assert entry["row_count"] == 1
+    assert customer.read_bytes() == b"1|sample customer|\n"
+    assert legacy_customer.read_bytes() == b"legacy customer\n"
 
 
 def test_generate_local_no_sample_data_raises(tmp_gen, tmp_path):
@@ -310,43 +315,11 @@ def test_generate_local_no_sample_data_raises(tmp_gen, tmp_path):
     tmp_gen.validator = MagicMock()
     tmp_gen.validator.should_regenerate_data.return_value = (True, None)
     tmp_gen._log_regeneration_reason = MagicMock()
-    tmp_gen._prune_stale_table_artifacts = MagicMock(return_value=[])
     tmp_gen._get_sample_data_dir = MagicMock(return_value=None)
-    tmp_gen._generate_from_sample = MagicMock(return_value=None)
     tmp_gen._run_dsdgen_native = MagicMock(side_effect=RuntimeError("dsdgen failed"))
 
     with pytest.raises(RuntimeError, match="dsdgen failed"):
         tmp_gen._generate_local(tmp_path)
-
-
-def test_generate_local_with_data_organization(tmp_gen, tmp_path):
-    tmp_gen.dsdgen_available = True
-    tmp_gen.output_dir = tmp_path
-
-    from types import SimpleNamespace
-
-    tmp_gen._data_organization_config = SimpleNamespace(
-        get_sort_columns_for_table=lambda _: [],
-        get_partition_columns_for_table=lambda _: [],
-        get_cluster_columns_for_table=lambda _: [],
-    )
-
-    fake_paths = {"customer": [tmp_path / "customer.dat"]}
-    tmp_gen.should_use_compression = MagicMock(return_value=False)
-    tmp_gen.validator = MagicMock()
-    tmp_gen.validator.should_regenerate_data.return_value = (True, None)
-    tmp_gen._log_regeneration_reason = MagicMock()
-    tmp_gen._prune_stale_table_artifacts = MagicMock(return_value=[])
-    tmp_gen._get_sample_data_dir = MagicMock(return_value=None)
-    tmp_gen._generate_from_sample = MagicMock(return_value=None)
-    tmp_gen._run_dsdgen_native = MagicMock()
-    tmp_gen._gather_existing_table_files = MagicMock(return_value=fake_paths)
-    tmp_gen._apply_data_organization = MagicMock(return_value=fake_paths)
-    tmp_gen._write_manifest = MagicMock()
-
-    result = tmp_gen._generate_local(tmp_path)
-    assert result == fake_paths
-    tmp_gen._apply_data_organization.assert_called_once()
 
 
 def test_compress_raw_dat_files_no_compression(tmp_gen, tmp_path):
@@ -364,46 +337,6 @@ def test_prepare_output_dir_non_writable_raises(tmp_gen, tmp_path, monkeypatch):
     monkeypatch.setattr("os.access", lambda path, mode: False if mode == os.W_OK else original_access(path, mode))
     with pytest.raises(PermissionError, match="not writable"):
         tmp_gen._prepare_output_dir(target)
-
-
-def test_generate_local_verbose_logs(tmp_gen, tmp_path):
-    tmp_gen.dsdgen_available = True
-    tmp_gen.verbose = True
-    tmp_gen.output_dir = tmp_path
-
-    fake_paths = {"customer": [tmp_path / "customer.dat"]}
-    tmp_gen.validator = MagicMock()
-    tmp_gen.validator.should_regenerate_data.return_value = (False, MagicMock(issues=[]))
-    tmp_gen.validator.print_validation_report = MagicMock()
-    tmp_gen._gather_existing_table_files = MagicMock(return_value=fake_paths)
-
-    result = tmp_gen._generate_local(tmp_path)
-    assert result == fake_paths
-
-
-def test_generate_local_after_native_dsdgen_with_compression(tmp_gen, tmp_path):
-    tmp_gen.dsdgen_available = True
-    tmp_gen.output_dir = tmp_path
-    tmp_gen._data_organization_config = None
-
-    fake_paths = {"customer": [tmp_path / "customer.dat"]}
-    tmp_gen.validator = MagicMock()
-    tmp_gen.validator.should_regenerate_data.return_value = (True, None)
-    tmp_gen._log_regeneration_reason = MagicMock()
-    tmp_gen._prune_stale_table_artifacts = MagicMock(return_value=[])
-    tmp_gen._get_sample_data_dir = MagicMock(return_value=None)
-    tmp_gen._generate_from_sample = MagicMock(return_value=None)
-    tmp_gen._run_dsdgen_native = MagicMock()
-    tmp_gen._compress_raw_dat_files = MagicMock()
-    tmp_gen._gather_existing_table_files = MagicMock(return_value=fake_paths)
-    tmp_gen._validate_file_format_consistency = MagicMock()
-    tmp_gen._write_manifest = MagicMock()
-    tmp_gen.should_use_compression = MagicMock(return_value=False)
-
-    result = tmp_gen._generate_local(tmp_path)
-    assert result == fake_paths
-    tmp_gen._compress_raw_dat_files.assert_called_once()
-    tmp_gen._write_manifest.assert_called_once()
 
 
 def test_generate_from_sample_verbose(tmp_gen, tmp_path):
@@ -494,14 +427,26 @@ def test_generate_local_tuned_with_compression_from_empty_dir(tmp_tuned_gen, tmp
     assert result["item"][0].suffix == ".parquet"
     assert result["item"][0].exists()
     assert result["customer"][0].suffix == ".zst"
-    manifest = json.loads((tmp_path / "_datagen_manifest.json").read_text())
+    manifest = json.loads((tmp_path / "_datagen_manifest.json").read_bytes())
     assert manifest["tables"]["item"][0]["path"].endswith(".parquet")
     assert manifest["tables"]["customer"][0]["path"].endswith(".zst")
 
 
 def test_generate_local_tuned_reuse_applies_sorting(tmp_tuned_gen, tmp_path, monkeypatch):
-    _write_compressed_tbl(tmp_path / "item.dat.zst", _item_tbl_rows(tmp_tuned_gen))
-    _write_compressed_tbl(tmp_path / "customer.dat.zst", ["a|b"])
+    from pyarrow.parquet import read_table
+
+    item_rows = _item_tbl_rows(tmp_tuned_gen)
+    inputs = {}
+    for table, rows in {"item": item_rows, "customer": ["a|b"]}.items():
+        shards = []
+        for name in ("first", "second"):
+            directory = tmp_path / name
+            directory.mkdir(exist_ok=True)
+            path = directory / f"{table}.dat.zst"
+            _write_compressed_tbl(path, rows)
+            shards.append(path)
+        inputs[table] = shards
+    tmp_tuned_gen._write_manifest(tmp_path, inputs, stamp=False)
     monkeypatch.setattr(
         tmp_tuned_gen.validator, "should_regenerate_data", lambda target_dir, force, **kwargs: (False, None)
     )
@@ -509,6 +454,46 @@ def test_generate_local_tuned_reuse_applies_sorting(tmp_tuned_gen, tmp_path, mon
     result = tmp_tuned_gen._generate_local()
 
     assert result["item"][0].suffix == ".parquet"
-    assert (tmp_path / "item.parquet").exists()
-    manifest = json.loads((tmp_path / "_datagen_manifest.json").read_text())
-    assert manifest["tables"]["item"][0]["path"].endswith(".parquet")
+    assert not (tmp_path / "item.parquet").exists()
+    assert not (tmp_path / "item.dat").exists()
+    manifest = json.loads((tmp_path / "_datagen_manifest.json").read_bytes())
+    (entry,) = manifest["tables"]["item"]
+    assert tmp_path / entry["path"] == result["item"][0]
+    assert entry["row_count"] == read_table(result["item"][0]).num_rows == 2 * len(item_rows)
+    assert len(result["customer"]) == 2
+    for original, retained in zip(inputs["customer"], result["customer"], strict=True):
+        assert retained != original
+        assert retained.read_bytes() == original.read_bytes()
+    assert manifest["parquet_row_group_size"] == tmp_tuned_gen._data_organization_config.row_group_size
+    assert tmp_tuned_gen.manifest_matches_datagen_identity(manifest)
+    assert tmp_tuned_gen._generate_local() == result
+
+
+def test_native_preferred_format_does_not_hide_missing_delimited_peer(tmp_gen, tmp_path, monkeypatch):
+    from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME
+
+    tmp_gen.dsdgen_available = True
+    (tmp_path / "item.parquet").write_bytes(b"retained organized file")
+    manifest = {
+        "generator_backend": NATIVE_BACKEND_NAME,
+        "format_preference": ["parquet", "tbl"],
+        "tables": {
+            "item": {
+                "formats": {
+                    "parquet": [{"path": "item.parquet", "size_bytes": 23}],
+                    "tbl": [{"path": "missing.dat", "size_bytes": 13}],
+                }
+            }
+        },
+    }
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest))
+    monkeypatch.setattr(tmp_gen.validator, "should_regenerate_data", lambda *args, **kwargs: (False, None))
+
+    def fake_dsdgen(directory):
+        (directory / "item.dat").write_bytes(b"1|new item|\n")
+
+    monkeypatch.setattr(tmp_gen, "_run_dsdgen_native", fake_dsdgen)
+
+    (result,) = tmp_gen.generate()["item"]
+    assert result.read_bytes() == b"1|new item|\n"
+    assert result.parent != tmp_path

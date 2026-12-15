@@ -137,6 +137,57 @@ def test_readers_keep_paths_and_dialect_when_manifest_advances(tmp_path: Path, r
         assert read_future.result(timeout=5) == {"items": [(11, "items")], "labels": [(12, "labels")]}
 
 
+def test_explicit_sql_shards_keep_distinct_delimiters(tmp_path: Path) -> None:
+    paths = []
+    entries = []
+    for name, delimiter, row in (("a", ",", "1,a\n"), ("b", ";", "2;d,e\n")):
+        path = tmp_path / f"{name}.csv"
+        path.write_bytes(row.encode())
+        paths.append(path)
+        entries.append(
+            {
+                "path": path.name,
+                "size_bytes": path.stat().st_size,
+                "row_count": 1,
+                "metadata": {"csv_delimiter": delimiter, "csv_has_header": False},
+            }
+        )
+    manifest = {
+        "version": 2,
+        "benchmark": "synthetic",
+        "scale_factor": 1,
+        "tables": {"items": {"formats": {"csv": entries}}},
+    }
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    benchmark = _benchmark(tmp_path)
+    benchmark.tables = {"items": paths}
+    adapter = DuckDBAdapter(database_path=":memory:")
+    with adapter.create_connection() as connection:
+        connection.execute(_DDL)
+        adapter.load_data(benchmark, connection, tmp_path)
+        assert connection.execute("SELECT * FROM items ORDER BY id").fetchall() == [(1, "a"), (2, "d,e")]
+
+
+@pytest.mark.parametrize("explicit", [False, True])
+def test_sql_source_rejects_same_size_parquet_substitution(tmp_path: Path, explicit: bool, monkeypatch) -> None:
+    from hashlib import sha256
+
+    path = tmp_path / "items.parquet"
+    path.write_bytes(b"other")
+    entry = {"path": path.name, "row_count": 1, "size_bytes": 5, "checksum": sha256(b"first").hexdigest()}
+    manifest = {
+        "version": 2,
+        "benchmark": "synthetic",
+        "scale_factor": 1.0,
+        "tables": {"items": {"formats": {"parquet": [entry]}}},
+    }
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    benchmark = types.SimpleNamespace(tables={"items": path} if explicit else {})
+    monkeypatch.chdir(tmp_path.parent)
+    with pytest.raises(ValueError, match="content differs"):
+        DataSourceResolver().resolve(benchmark, Path(tmp_path.name))
+
+
 def test_pandas_loads_partition_columns_from_pinned_parquet_dataset(tmp_path: Path) -> None:
     pytest.importorskip("pandas")
     import pyarrow as pa

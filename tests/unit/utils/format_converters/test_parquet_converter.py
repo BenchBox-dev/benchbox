@@ -1062,7 +1062,8 @@ class TestParquetStreamingAndBenchmarkCompatibility:
 
         legacy_pq_dir = tmp_path / "legacy_mixed_pq"
         legacy_pq_dir.mkdir()
-        (legacy_pq_dir / "nation.tbl").write_text("0|ALGERIA|\n", encoding="utf-8")
+        legacy_tbl = legacy_pq_dir / "nation.tbl"
+        legacy_tbl.write_text("0|ALGERIA|\n", encoding="utf-8")
         (legacy_pq_dir / "nation.parquet").write_bytes(b"PAR1")
         (legacy_pq_dir / "_datagen_manifest.json").write_text(
             json.dumps(
@@ -1076,7 +1077,9 @@ class TestParquetStreamingAndBenchmarkCompatibility:
                     "tables": {
                         "nation": {
                             "formats": {
-                                "tbl": [{"path": "nation.tbl", "size_bytes": 11, "row_count": 1}],
+                                "tbl": [
+                                    {"path": "nation.tbl", "size_bytes": legacy_tbl.stat().st_size, "row_count": 1}
+                                ],
                                 "parquet": [{"path": "nation.parquet", "size_bytes": 4, "row_count": 1}],
                             }
                         }
@@ -1511,6 +1514,17 @@ class TestParquetValueSemantics:
         )
 
         assert pq.read_table(result.output_files[0]).to_pydict() == {"id": [1, 2], "v": ["q|p", "plain"]}
+
+    def test_rejects_nonempty_field_after_trailing_delimiter_is_detected(self, tmp_path):
+        source = tmp_path / "t.tbl"
+        source.write_text("1|ok|\n2|would-be-truncated|unexpected\n", encoding="utf-8")
+
+        with pytest.raises(ConversionError, match="Unexpected nonempty trailing CSV field"):
+            self._convert(
+                tmp_path,
+                [{"name": "id", "type": "INTEGER"}, {"name": "v", "type": "VARCHAR(20)"}],
+                [source],
+            )
 
     def test_headered_row_with_an_extra_field_still_fails(self, tmp_path):
         source = tmp_path / "t.csv"

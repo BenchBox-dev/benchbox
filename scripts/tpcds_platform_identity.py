@@ -65,12 +65,21 @@ def pinned_bundle_hashes() -> dict[str, str]:
 
 def generate_tables(scale_factor: float, output_dir: Path) -> dict[str, dict[str, Any]]:
     from benchbox.core.tpcds.benchmark import TPCDSBenchmark
+    from benchbox.core.tpcds.schema import TABLES
+    from benchbox.utils.datagen_manifest import read_source_manifest
     from benchbox.utils.native_datagen import bind_datagen_backend
+    from benchbox.utils.table_inventory import table_inventory
 
     benchmark = TPCDSBenchmark(scale_factor=scale_factor, output_dir=output_dir)
     bind_datagen_backend(benchmark, "legacy", None)
     benchmark.generate_data()
-    return {path.stem: table_entry(path) for path in sorted(output_dir.glob("*.dat"))}
+    manifest = read_source_manifest(output_dir)
+
+    tables = {}
+    for name in sorted(table.name for table in TABLES):
+        (path,) = table_inventory(output_dir, manifest, name, requested="tbl").paths
+        tables[name] = table_entry(path)
+    return tables
 
 
 def query_entries(dsqgen: Any, scale_factor: float, seed: int, query_ids: Iterable[int]) -> dict[str, dict[str, Any]]:

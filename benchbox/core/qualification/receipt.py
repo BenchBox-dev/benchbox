@@ -4,7 +4,6 @@ import hashlib
 from collections import Counter
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
-from pathlib import Path
 from typing import Any
 
 from benchbox.core.results.query_status import (
@@ -15,11 +14,6 @@ from benchbox.core.results.query_status import (
     as_aware,
     qualification_status_from_entries,
 )
-
-
-def sha256_file(path: Path) -> str:
-    with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 def sha256_text(text: str) -> str:

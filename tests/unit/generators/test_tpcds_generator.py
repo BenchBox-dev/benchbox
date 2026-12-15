@@ -119,20 +119,11 @@ class TestTPCDSDataGenerator:
 
         generator = TPCDSDataGenerator(scale_factor=1.0, output_dir=temp_dir)
 
-        table_files = {}
-        for table in ["store_sales", "catalog_sales", "customer", "item"]:
-            data_file = temp_dir / f"{table}.dat"
-            data_file.write_text(f"1|sample {table} data|test\n")
-            table_files[table] = data_file
+        def fake_dsdgen(output_dir):
+            for table in ["store_sales", "catalog_sales", "customer", "item"]:
+                (output_dir / f"{table}.dat").write_text(f"1|sample {table} data|test\n")
 
-        with (
-            patch.object(generator, "_run_dsdgen_native", return_value=None),
-            patch.object(
-                generator,
-                "_get_generated_dat_files",
-                return_value=list(table_files.values()),
-            ),
-        ):
+        with patch.object(generator, "_run_dsdgen_native", side_effect=fake_dsdgen):
             result = generator.generate()
 
             assert isinstance(result, dict)
@@ -278,16 +269,17 @@ class TestGeneratorExtended:
 
         test_tables = ["customer", "item", "store_sales", "date_dim"]
 
-        def _mock_run_dsdgen_native(_: Path) -> None:
+        def _mock_run_dsdgen_native(output_dir: Path) -> None:
             for table in test_tables:
                 for chunk_id in range(1, 3):
-                    dat_file = temp_dir / f"{table}_{chunk_id}_2.dat"
+                    dat_file = output_dir / f"{table}_{chunk_id}_2.dat"
                     dat_file.write_text(f"1|sample {table} data chunk {chunk_id}|test\n")
 
         with patch.object(generator, "_run_dsdgen_native", side_effect=_mock_run_dsdgen_native):
-            generator._generate_local(temp_dir)
+            tables = generator._generate_local(temp_dir)
 
-            all_files = list(temp_dir.glob("*"))
+            (customer, _) = tables["customer"]
+            all_files = list(customer.parent.iterdir())
             dat_files = [f for f in all_files if f.suffix == ".dat"]
             zst_files = [f for f in all_files if f.name.endswith(".dat.zst")]
 
@@ -311,15 +303,18 @@ class TestGeneratorExtended:
         generator = TPCDSDataGenerator(scale_factor=1.0, output_dir=temp_dir, parallel=2, compress_data=False)
 
         test_tables = ["customer", "item", "store_sales"]
-        for table in test_tables:
-            for chunk_id in range(1, 3):
-                dat_file = temp_dir / f"{table}_{chunk_id}_2.dat"
-                dat_file.write_text(f"1|sample {table} data chunk {chunk_id}|test\n")
 
-        with patch.object(generator, "_run_parallel_file_based_dsdgen", return_value=None):
-            generator._generate_local(temp_dir)
+        def fake_dsdgen(output_dir):
+            for table in test_tables:
+                for chunk_id in range(1, 3):
+                    dat_file = output_dir / f"{table}_{chunk_id}_2.dat"
+                    dat_file.write_text(f"1|sample {table} data chunk {chunk_id}|test\n")
 
-            all_files = list(temp_dir.glob("*"))
+        with patch.object(generator, "_run_dsdgen_native", side_effect=fake_dsdgen):
+            tables = generator._generate_local(temp_dir)
+
+            (customer, _) = tables["customer"]
+            all_files = list(customer.parent.iterdir())
             dat_files = [f for f in all_files if f.suffix == ".dat"]
             zst_files = [f for f in all_files if f.name.endswith(".dat.zst")]
 

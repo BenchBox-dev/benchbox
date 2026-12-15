@@ -63,19 +63,18 @@ def test_create_distribution_variants(dist: str, tmp_path: Path):
     assert gen.distribution.get_description()
 
 
-def test_check_existing_and_collect_table_files(tmp_path: Path):
+def test_generate_reuses_a_committed_flat_legacy_dataset(tmp_path: Path):
     gen = TPCHSkewDataGenerator(scale_factor=0.01, output_dir=tmp_path, skew_config=_make_config())
-    assert gen._check_existing_data() is False
+    assert gen._reusable_dataset() is None
 
     tables = ["customer", "lineitem", "nation", "orders", "part", "partsupp", "region", "supplier"]
-    for name in tables:
-        (tmp_path / f"{name}.tbl").write_text("1|x|\n", encoding="utf-8")
+    files = {name: tmp_path / f"{name}.tbl" for name in tables}
+    for path in files.values():
+        path.write_text("1|x|\n", encoding="utf-8")
 
-    assert gen._check_existing_data() is False
-    gen._write_manifest({name: tmp_path / f"{name}.tbl" for name in tables})
-    assert gen._check_existing_data() is True
-    found = gen._collect_table_files()
-    assert set(found) == {"customer", "lineitem", "nation", "orders", "part", "partsupp", "region", "supplier"}
+    assert gen._reusable_dataset() is None
+    gen._write_manifest(files)
+    assert gen.generate() == files
 
 
 def test_check_existing_rejects_stale_manifest(tmp_path: Path):
@@ -84,20 +83,16 @@ def test_check_existing_rejects_stale_manifest(tmp_path: Path):
     from benchbox.utils.datagen_version import DATA_GENERATION_VERSION
 
     gen = TPCHSkewDataGenerator(scale_factor=0.01, output_dir=tmp_path, skew_config=_make_config())
-    for name in ["customer", "lineitem"]:
-        (tmp_path / f"{name}.tbl").write_text("1|x|\n", encoding="utf-8")
-    (tmp_path / "_datagen_manifest.json").write_text(
-        json.dumps(
-            {
-                "benchmark": "tpch_skew",
-                "scale_factor": 0.01,
-                "data_generation_version": DATA_GENERATION_VERSION - 1,
-                "base_constants_hash": "0" * 64,
-                "tables": {},
-            }
-        )
-    )
-    assert gen._check_existing_data() is False
+    tables = ["customer", "lineitem", "nation", "orders", "part", "partsupp", "region", "supplier"]
+    files = {name: tmp_path / f"{name}.tbl" for name in tables}
+    for path in files.values():
+        path.write_text("1|x|\n", encoding="utf-8")
+    gen._write_manifest(files)
+    manifest_path = tmp_path / "_datagen_manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["data_generation_version"] = DATA_GENERATION_VERSION - 1
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    assert gen._reusable_dataset() is None
 
 
 def test_written_manifest_carries_current_skew_stamp(tmp_path: Path):
@@ -124,12 +119,12 @@ def test_changed_skew_configuration_rejects_manifest_reuse(tmp_path: Path):
     for name in tables:
         (tmp_path / f"{name}.tbl").write_text("1|x|\n", encoding="utf-8")
     original._write_manifest({name: tmp_path / f"{name}.tbl" for name in tables})
-    assert original._check_existing_data() is True
+    assert original._reusable_dataset() is not None
 
     changed_config = _make_config()
     changed_config.attribute_skew.part_brand_skew = 0.9
     changed = TPCHSkewDataGenerator(scale_factor=0.01, output_dir=tmp_path, skew_config=changed_config)
-    assert changed._check_existing_data() is False
+    assert changed._reusable_dataset() is None
 
     valid, manifest, presence = _validate_manifest_if_present(
         changed,
@@ -173,21 +168,9 @@ def test_generate_skewed_values_uniform_and_non_uniform(tmp_path: Path):
     assert all(1 <= v <= 5 for v in zipf_vals)
 
 
-def test_generate_uses_existing_data_short_circuit(monkeypatch, tmp_path: Path):
-    existing = {"customer": tmp_path / "customer.tbl"}
-    existing["customer"].write_text("1|x|\n", encoding="utf-8")
-    gen = TPCHSkewDataGenerator(scale_factor=0.01, output_dir=tmp_path, skew_config=_make_config())
-
-    monkeypatch.setattr(gen, "_check_existing_data", lambda: True)
-    monkeypatch.setattr(gen, "_collect_table_files", lambda: existing)
-    out = gen.generate()
-    assert out == existing
-
-
 def test_generate_full_flow_calls_base_generator_and_apply(monkeypatch, tmp_path: Path):
-    base_tables = {"customer": tmp_path / "base_customer.tbl"}
-    base_tables["customer"].write_text("1|x|\n", encoding="utf-8")
-    expected = {"customer": tmp_path / "customer.tbl"}
+    base_tables = {"nation": tmp_path / "base_nation.tbl"}
+    base_tables["nation"].write_text("1|x|\n", encoding="utf-8")
 
     class _FakeBaseGen:
         def __init__(self, **kwargs):
@@ -198,11 +181,11 @@ def test_generate_full_flow_calls_base_generator_and_apply(monkeypatch, tmp_path
 
     gen = TPCHSkewDataGenerator(scale_factor=0.01, output_dir=tmp_path, skew_config=_make_config())
     monkeypatch.setattr("benchbox.core.tpch_skew.generator.TPCHDataGenerator", _FakeBaseGen)
-    monkeypatch.setattr(gen, "_check_existing_data", lambda: False)
-    monkeypatch.setattr(gen, "_apply_skew_to_tables", lambda _tables: expected)
 
     out = gen.generate()
-    assert out == expected
+    assert out["nation"].parent.parent == tmp_path
+    assert out["nation"].name == "nation.tbl"
+    assert out["nation"].read_bytes() == base_tables["nation"].read_bytes()
 
 
 def test_apply_skew_to_tables_dispatches_transforms(monkeypatch, tmp_path: Path):
@@ -229,7 +212,7 @@ def test_apply_skew_to_tables_dispatches_transforms(monkeypatch, tmp_path: Path)
         p.write_text("1|x|\n", encoding="utf-8")
         base_tables[table] = p
 
-    out = gen._apply_skew_to_tables(base_tables)
+    out = gen._apply_skew_to_tables(base_tables, tmp_path)
     assert set(out) == set(base_tables)
     assert set(called) == {"customer", "supplier", "part", "partsupp", "orders", "lineitem"}
     assert (gen.output_dir / "nation.tbl").exists()

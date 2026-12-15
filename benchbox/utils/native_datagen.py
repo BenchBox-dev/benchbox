@@ -23,12 +23,11 @@ from benchbox.utils.datagen_manifest import (
     MANIFEST_FILENAME,
     DataGenerationManifest,
     compute_entry_size,
-    get_table_files,
     require_manifest_files,
     resolve_compression_metadata,
 )
 from benchbox.utils.datagen_version import compute_datagen_identity_hash
-from benchbox.utils.dataset_generation import dataset_lock, new_generation
+from benchbox.utils.dataset_generation import dataset_lock, new_generation, remember_manifest
 from benchbox.utils.file_format import strip_compression_suffix
 
 DELIMITED_EXTENSIONS: dict[str, str] = {
@@ -184,14 +183,6 @@ class DatagenBackendBinding:
         return resolve_bound_backend(self).is_native
 
 
-def publish_native_manifest(manifest: DataGenerationManifest) -> None:
-    from benchbox.utils.atomic_manifest import atomic_write_manifest
-
-    path = manifest.manifest_path
-    assert isinstance(path, Path)
-    atomic_write_manifest(path, json.dumps(manifest.to_dict(), indent=2) + "\n")
-
-
 class NativeDatagenMixin(DatagenBackendBinding):
     native_options_in_identity = False
 
@@ -227,7 +218,7 @@ class NativeDatagenMixin(DatagenBackendBinding):
         }
 
     def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
-        expected_layout = self._native_layout(manifest.get("tables", {})) if self.uses_native_datagen else None
+        expected_layout = self._native_layout(manifest.get("tables", {}))
         return manifest.get("data_organization") == expected_layout
 
     def _native_layout_metadata(
@@ -272,11 +263,17 @@ class NativeDatagenMixin(DatagenBackendBinding):
 
     @staticmethod
     def _native_table_paths_from_manifest(output_dir: Path, manifest: dict[str, Any]) -> dict[str, Path]:
-        return {
-            table: output_dir / entries[0]["path"]
-            for table in manifest["tables"]
-            if (entries := get_table_files(manifest, table))
-        }
+        from benchbox.utils.table_inventory import table_inventory
+
+        paths = {}
+        try:
+            for table in manifest["tables"]:
+                inventory = table_inventory(output_dir, manifest, table, allow_directories=True)
+                (paths[table],) = inventory.paths
+        except (KeyError, ValueError, OSError):
+            return {}
+        remember_manifest(output_dir / MANIFEST_FILENAME, manifest)
+        return paths
 
     @staticmethod
     def _native_organization_dir(generation_dir: Path, output_format: str) -> Path:
@@ -303,7 +300,7 @@ class NativeDatagenMixin(DatagenBackendBinding):
             if output_format == "parquet":
                 import pyarrow.parquet as pq
 
-                from benchbox.core.qualification.receipt import sha256_file
+                from benchbox.utils.checksums import sha256_file
 
                 with pq.ParquetFile(output, page_checksum_verification=True) as reader:
                     parquet = reader.metadata
@@ -449,7 +446,7 @@ def _publish_native_benchmark_tables(
     for table, table_file in generation.files.items():
         generator._add_native_manifest_entry(manifest, table, table_file, paths[table], formats[0], entry_metadata)
     require_manifest_files(manifest.file_counts()[1], label=label, output_dir=output_dir)
-    publish_native_manifest(manifest)
+    manifest.write()
     return paths
 
 
@@ -543,7 +540,6 @@ __all__ = [
     "bind_default_datagen_backend",
     "data_organization_in_effect",
     "inherit_datagen_binding",
-    "publish_native_manifest",
     "DELIMITED_EXTENSIONS",
     "PARQUET_ROW_GROUP_ROWS",
     "PARQUET_WRITER_METADATA_KEY",

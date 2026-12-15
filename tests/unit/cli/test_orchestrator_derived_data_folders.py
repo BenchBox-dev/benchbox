@@ -8,7 +8,8 @@ import pytest
 from benchbox.cli.orchestrator import BenchmarkOrchestrator
 from benchbox.core.schemas import BenchmarkConfig
 from benchbox.core.tpch.generator import TPCHDataGenerator
-from benchbox.utils.datagen_manifest import DataGenerationManifest
+from benchbox.utils.datagen_backend import BoundDatagenBackend
+from benchbox.utils.datagen_manifest import DataGenerationManifest, get_table_files
 from benchbox.utils.output_path import normalize_output_root
 
 pytestmark = [
@@ -34,7 +35,12 @@ AUXILIARY_BEARING = ["write_primitives", "transaction_primitives"]
 
 def _config(name: str) -> BenchmarkConfig:
     return BenchmarkConfig(
-        name=name, display_name=name, scale_factor=SCALE, compress_data=False, compression_type="none"
+        name=name,
+        display_name=name,
+        scale_factor=SCALE,
+        compress_data=False,
+        compression_type="none",
+        options={"datagen_backend": "legacy"},
     )
 
 
@@ -43,7 +49,8 @@ def _write_source_dataset(source_dir: Path) -> None:
     manifest = DataGenerationManifest(output_dir=source_dir, benchmark="tpch", scale_factor=SCALE, parallel=1)
     for table, rows in EXPECTED_ROWS.items():
         path = source_dir / f"{table}.tbl"
-        path.write_text("".join(f"{i}|row|\n" for i in range(1, 4)), encoding="utf-8")
+        tail = "2|O|10.00|1996-01-02|5-LOW|Clerk#000000951|0|comment" if table == "orders" else "row"
+        path.write_text("".join(f"{i}|{tail}|\n" for i in range(1, 4)), encoding="utf-8")
         manifest.add_entry(table, path, row_count=rows)
     manifest.write()
 
@@ -111,21 +118,26 @@ class TestAuxiliaryBearingBenchmarks:
 
     def test_derived_manifest_records_the_generator_of_the_source_folder(self, orchestrator, tmp_path, name):
         generator = orchestrator._get_benchmark_instance(_config(name), None).data_generator
+        generator.tpch_generator.datagen_binding = BoundDatagenBackend("native", "0.2.0")
         source = Path(str(generator.source_dir))
         source.mkdir(parents=True)
         orders = source / "orders.tbl"
         orders.write_text("1|row|\n", encoding="utf-8")
-        DataGenerationManifest(
+        source_manifest = DataGenerationManifest(
             output_dir=source,
             benchmark="tpch",
             scale_factor=SCALE,
             parallel=1,
             generator_backend="native",
             generator_backend_version="0.2.0",
-        ).write()
+        )
+        source_manifest.add_entry("orders", orders, row_count=1)
+        source_manifest.write()
         Path(str(generator.output_dir)).mkdir(parents=True)
 
-        generator._write_manifest({"orders": orders})
+        selected = generator.source_inventory()
+        assert selected is not None
+        generator._write_manifest({"orders": orders}, selected, {"orders": selected.inventory("orders")})
 
         derived = json.loads((Path(str(generator.output_dir)) / "_datagen_manifest.json").read_text(encoding="utf-8"))
         assert (derived["generator_backend"], derived["generator_backend_version"]) == ("native", "0.2.0")
@@ -187,19 +199,21 @@ class TestReuseWithoutSecondCopy:
         _forbid_regeneration(monkeypatch)
 
         benchmark = orchestrator._get_benchmark_instance(_config("write_primitives"), None)
-        benchmark.data_generator.generate_bulk_load_files = dict
-        benchmark.data_generator.check_bulk_load_files_exist = lambda: True
         benchmark.generate_data()
 
         assert Path(str(benchmark.output_dir)) == derived
+        assert benchmark.data_generator.check_bulk_load_files_exist()
         assert _snapshot(source) == source_before
         source_manifest = json.loads((source / "_datagen_manifest.json").read_text(encoding="utf-8"))
         assert source_manifest["benchmark"] == "tpch"
         assert "orders_stage" not in source_manifest["tables"]
-        assert sorted(p.name for p in derived.glob("*_stage.tbl")) == ["lineitem_stage.tbl", "orders_stage.tbl"]
-        assert not list(derived.glob("customer.tbl*"))
         derived_manifest = json.loads((derived / "_datagen_manifest.json").read_text(encoding="utf-8"))
-        customer_entry = derived_manifest["tables"]["customer"]["formats"]["tbl"][0]
-        assert customer_entry["path"] == f"../{SOURCE_FOLDER}/customer.tbl"
-        assert (derived / customer_entry["path"]).is_file()
-        assert derived_manifest["tables"]["orders_stage"]["formats"]["tbl"][0]["path"] == "orders_stage.tbl"
+        customer_entry = get_table_files(derived_manifest, "customer", "tbl")[0]
+        assert (derived / customer_entry["path"]).resolve() == (source / "customer.tbl").resolve()
+        for table in ("lineitem", "orders"):
+            stage_entry = get_table_files(derived_manifest, f"{table}_stage", "tbl")[0]
+            stage_file = derived / stage_entry["path"]
+            assert stage_file.is_relative_to(derived)
+            assert stage_file.read_text(encoding="utf-8").splitlines() == [
+                line.removesuffix("|") for line in (source / f"{table}.tbl").read_text(encoding="utf-8").splitlines()
+            ]

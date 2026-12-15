@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import pytest
 
@@ -81,13 +82,14 @@ def test_a_table_subset_generates_only_the_requested_tables_natively(tmp_path) -
     recorded = json.loads(manifest.read_text(encoding="utf-8"))
     assert recorded["generator_backend"] == NATIVE_BACKEND_NAME
     assert set(recorded["tables"]) == {"supplier", "date"}
-    assert sorted(path.name for path in subset_dir.glob("*.tbl")) == ["date.tbl", "supplier.tbl"]
+    assert sorted(path.name for path in subset_dir.rglob("*.tbl")) == ["date.tbl", "supplier.tbl"]
     assert resolve_bound_backend(subset).is_native
 
     full = SSB(scale_factor=0.01, output_dir=full_dir)._impl
-    assert set(full.generate_data()) == {"date", "customer", "supplier", "part", "lineorder"}
+    all_tables = full.generate_data()
+    assert set(all_tables) == {"date", "customer", "supplier", "part", "lineorder"}
     for table in ("supplier", "date"):
-        assert (subset_dir / f"{table}.tbl").read_bytes() == (full_dir / f"{table}.tbl").read_bytes()
+        assert Path(generated[table]).read_bytes() == Path(all_tables[table]).read_bytes()
     assert set(json.loads((full_dir / "_datagen_manifest.json").read_text(encoding="utf-8"))["tables"]) == {
         "date",
         "customer",

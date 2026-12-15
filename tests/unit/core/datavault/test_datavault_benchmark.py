@@ -3,6 +3,7 @@ import json
 import pytest
 
 from benchbox.core.datavault.benchmark import DataVaultBenchmark
+from benchbox.utils.native_datagen import bind_datagen_backend
 
 pytestmark = [
     pytest.mark.unit,
@@ -281,6 +282,7 @@ class TestDataVaultBenchmarkExtraOps:
 
     def test_generate_data_uses_existing_manifest(self, tmp_path, monkeypatch):
         benchmark = DataVaultBenchmark(scale_factor=0.01, output_dir=tmp_path)
+        bind_datagen_backend(benchmark, "legacy", None)
 
         fake_files = {f"hub_{i}": tmp_path / f"hub_{i}.tbl" for i in range(21)}
         for path in fake_files.values():
@@ -300,6 +302,7 @@ class TestDataVaultBenchmarkExtraOps:
 
     def test_generate_data_full_path(self, tmp_path, monkeypatch):
         benchmark = DataVaultBenchmark(scale_factor=0.01, output_dir=tmp_path, force_regenerate=True)
+        bind_datagen_backend(benchmark, "legacy", None)
         mock_tpch_gen = MagicMock()
         mock_tpch_gen.generate.return_value = {"customer": tmp_path / "customer.tbl"}
 

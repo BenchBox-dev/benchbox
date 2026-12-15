@@ -6,6 +6,7 @@ import csv
 import gzip
 import hashlib
 import io
+import json
 import logging
 import os
 import tempfile
@@ -15,25 +16,30 @@ from typing import TYPE_CHECKING, Any, Union
 
 from benchbox.core.data_fetch.locking import interprocess_lock
 from benchbox.core.primitives.native_source import (
-    NativeTPCHSource,
+    NativeTPCHSourceError,
+    TPCHSource,
     is_native_tpch_source,
     raw_source_checksums,
     raw_source_provenance,
 )
 from benchbox.core.tpch.generator import TPCHDataGenerator
+from benchbox.core.tpch.schema import TABLES as TPCH_TABLES
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler, is_cloud_path
 from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.datagen_backend import resolve_bound_backend
 from benchbox.utils.datagen_manifest import (
+    MANIFEST_FILENAME,
     DataGenerationManifest,
     ManifestTableEntry,
+    get_table_files,
     read_source_generator,
     read_source_manifest,
     require_manifest_files,
     resolve_compression_metadata,
     select_source_provenance,
 )
+from benchbox.utils.dataset_generation import dataset_lock, new_generation
 from benchbox.utils.file_format import detect_compression
 from benchbox.utils.generation_marker import generation_in_progress
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
@@ -118,11 +124,56 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
 
         self.files_dir = self.output_dir / self._auxiliary_dir
         self.staging_data: dict[str, Path] = {}
+        self._pinned_source: TPCHSource | None = None
 
-    def _native_source(self) -> NativeTPCHSource | None:
-        if resolve_bound_backend(self.tpch_generator).is_native:
-            return NativeTPCHSource.read(Path(str(self.source_dir)))
-        return None
+    def source_inventory(self) -> TPCHSource | None:
+        if self._pinned_source is None:
+            root = Path(str(self.source_dir))
+            manifest = read_source_manifest(root)
+            if resolve_bound_backend(self.tpch_generator).is_native:
+                self._pin_source(TPCHSource.from_manifest(root, manifest))
+            elif manifest.get("benchmark") in {"tpch", self._benchmark_name}:
+                self._pin_source(TPCHSource(root, manifest))
+        return self._pinned_source
+
+    def _pin_source(self, source: TPCHSource) -> None:
+        self._pinned_source = source
+        identity = json.dumps(self._bulk_source_metadata(source), sort_keys=True).encode()
+        self.files_dir = self.output_dir / self._auxiliary_dir / hashlib.sha256(identity).hexdigest()
+
+    def bind_source_manifest(self, manifest: dict[str, Any]) -> None:
+        output_root = Path(str(self.output_dir))
+        if not resolve_bound_backend(self.tpch_generator).is_native:
+            if manifest.get("benchmark") == self._benchmark_name:
+                self._pin_source(TPCHSource(output_root, manifest))
+            return
+        source_root = Path(str(self.source_dir))
+        raw_paths = manifest.get("source_raw_paths")
+        provenance = manifest.get("source_provenance")
+        if not raw_paths or not provenance:
+            raise NativeTPCHSourceError(f"Missing pinned TPC-H source inventory at {output_root}")
+        copied_paths = raw_source_provenance(manifest)
+        tpch_tables = {table.name.lower() for table in TPCH_TABLES}
+        if raw_paths.keys() != (copied_paths.keys() & tpch_tables):
+            raise NativeTPCHSourceError(f"Incomplete pinned TPC-H source inventory at {output_root}")
+        checksums = raw_source_checksums(manifest)
+        for table, paths in raw_paths.items():
+            if [(output_root / path).resolve() for path in copied_paths.get(table, [])] != [
+                (source_root / path).resolve() for path in paths
+            ]:
+                raise NativeTPCHSourceError(f"Invalid pinned TPC-H paths for {table!r} at {output_root}")
+            if provenance.get("raw_checksums", {}).get(table) != checksums.get(table):
+                raise NativeTPCHSourceError(f"Invalid pinned TPC-H checksums for {table!r} at {output_root}")
+        self._pin_source(TPCHSource(output_root, manifest))
+
+    @staticmethod
+    def _bulk_source_metadata(source: TPCHSource) -> dict[str, Any]:
+        return {
+            "orders_inventory": [
+                [str((source.root / entry["path"]).resolve()), entry.get("checksum")]
+                for entry in get_table_files(source.manifest, "orders", "tbl")
+            ]
+        }
 
     @property
     def source_dir(self) -> PathLike:
@@ -171,14 +222,21 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         self.log_verbose(f"Generating {self._display_name} data at scale factor {self.scale_factor}...")
 
         self.tpch_generator.output_dir = self.source_dir
-        tpch_tables = self.tpch_generator.generate()
-        source = self._native_source()
-        inventories = (
-            {table: source.inventory(table, raw=False) for table in source.manifest["tables"]}
-            if source is not None
-            else {}
+        native = resolve_bound_backend(self.tpch_generator).is_native
+        tpch_tables, source = TPCHSource.generate(
+            Path(str(self.source_dir)), self.tpch_generator.generate, native=native
         )
+        self._pinned_source = None
+        self.files_dir = self.output_dir / self._auxiliary_dir
+        inventories: dict[str, TableInventory] = {}
         if source is not None:
+            self._pin_source(source)
+            raw_only = not native and is_native_tpch_source(source.manifest)
+            inventories = {
+                name: source.inventory(name, raw=raw_only)
+                for table in TPCH_TABLES
+                if (name := table.name.lower()) in tpch_tables
+            }
             tpch_tables = {table: inventory.value for table, inventory in inventories.items()}
         self.log_verbose(f"TPC-H base data available: {len(tpch_tables)} tables")
 
@@ -186,7 +244,8 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         self.log_verbose(f"Generated {len(staging_tables)} staging table files")
 
         bulk_files_exist = self._check_bulk_load_files_exist(source)
-        if not bulk_files_exist or self.force_regenerate:
+        regenerate_bulk = self.force_regenerate and source is None
+        if not bulk_files_exist or regenerate_bulk:
             if not bulk_files_exist:
                 self.log_verbose("Bulk load files missing - will generate after acquiring lock")
             elif self.force_regenerate:
@@ -194,7 +253,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
 
             if self._acquire_bulk_load_lock(timeout=300):
                 try:
-                    if not self._check_bulk_load_files_exist(source) or self.force_regenerate:
+                    if not self._check_bulk_load_files_exist(source) or regenerate_bulk:
                         self.log_verbose("Lock acquired - starting bulk load file generation...")
                         bulk_files = self._generate_bulk_load_files(source)
                         self.log_verbose(f"✅ Generated {len(bulk_files)} bulk load files")
@@ -216,19 +275,22 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
 
         return all_tables
 
-    def _generate_staging_table_files(self, source: NativeTPCHSource | None = None) -> dict[str, Path]:
-        source = source or self._native_source()
+    def _generate_staging_table_files(self, source: TPCHSource | None = None) -> dict[str, Path]:
+        source = source or self.source_inventory()
+        staging_dir = new_generation(Path(str(self.output_dir))) if source is not None else self.output_dir
         staging_files: dict[str, Path] = {}
         for table in ("orders", "lineitem"):
             files = self._raw_files(table, source)
             if files:
                 self.log_verbose(f"Generating {table}_stage.tbl from {table} data...")
-                staging_files[f"{table}_stage"] = self._write_staging_file(f"{table}_stage.tbl", files)
+                staging_files[f"{table}_stage"] = self._write_staging_file(
+                    f"{table}_stage.tbl", files, output_dir=staging_dir
+                )
             else:
                 self.log_verbose(f"No {table} data found, skipping {table}_stage.tbl generation")
         return staging_files
 
-    def _raw_files(self, table: str, source: NativeTPCHSource | None) -> list[Path]:
+    def _raw_files(self, table: str, source: TPCHSource | None) -> list[Path]:
         if source is not None:
             return source.inventory(table).paths
         return sorted(self.source_dir.glob(f"{table}.tbl*"))
@@ -256,8 +318,10 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             with open(file_path, "rb") as stream:
                 yield stream
 
-    def _write_staging_file(self, filename: str, files: list[Path], limit: int = 1_000_000) -> PathLike:
-        output_path = self.output_dir / filename
+    def _write_staging_file(
+        self, filename: str, files: list[Path], limit: int = 1_000_000, *, output_dir: PathLike | None = None
+    ) -> PathLike:
+        output_path = (self.output_dir if output_dir is None else output_dir) / filename
         written = 0
 
         with open(output_path, "wb") as sink:
@@ -293,7 +357,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
     def _write_manifest(
         self,
         table_paths: dict[str, Path | list[Path]],
-        source: NativeTPCHSource | None = None,
+        source: TPCHSource | None = None,
         inventories: dict[str, TableInventory] | None = None,
     ) -> None:
         if not table_paths:
@@ -341,7 +405,20 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
                 file_count += 1
 
         require_manifest_files(file_count, label=self._display_name, output_dir=self.output_dir)
-        manifest.write()
+        if is_cloud_path(self.output_dir):
+            manifest.write()
+        else:
+            root = Path(self.output_dir).resolve()
+            with dataset_lock(root / MANIFEST_FILENAME):
+                if (
+                    source is not None
+                    and source.root.resolve() == root
+                    and read_source_manifest(root) != source.manifest
+                ):
+                    raise RuntimeError(
+                        f"TPC-H source manifest changed before publishing {self._display_name} at {root}"
+                    )
+                manifest.write()
         self.log_verbose(f"Wrote manifest with {len(table_paths)} tables")
 
     def _new_staging_manifest(self, source: dict[str, Any]) -> DataGenerationManifest:
@@ -350,7 +427,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             raise RuntimeError("Native staging requires a current TPC-H source manifest")
         source_backend, source_backend_version = (
             (source.get("generator_backend"), source.get("generator_backend_version"))
-            if native
+            if source
             else read_source_generator(self.source_dir)
         )
         metadata = (
@@ -524,10 +601,10 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
                 self.log_verbose(f"Warning: Failed to release lock: {e}")
 
     def check_bulk_load_files_exist(self) -> bool:
-        return self._check_bulk_load_files_exist(self._native_source())
+        return self._check_bulk_load_files_exist(self.source_inventory())
 
-    def _check_bulk_load_files_exist(self, source: NativeTPCHSource | None) -> bool:
-        if generation_in_progress(self.output_dir) or generation_in_progress(self.source_dir):
+    def _check_bulk_load_files_exist(self, source: TPCHSource | None) -> bool:
+        if source is None and (generation_in_progress(self.output_dir) or generation_in_progress(self.source_dir)):
             return False
         expected_files = [
             "csv_small_1k.csv",
@@ -555,8 +632,6 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             return False
         if metadata_file.exists():
             try:
-                import json
-
                 with open(metadata_file, encoding="utf-8") as f:
                     metadata = json.load(f)
                 stored_sf = metadata.get("scale_factor")
@@ -565,9 +640,8 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
                         f"Bulk load files scale factor mismatch: stored={stored_sf}, current={self.scale_factor}"
                     )
                     return False
-                if source is not None and (
-                    metadata.get("source_provenance") != self._source_provenance(source.manifest)
-                    or metadata.get("source_raw_paths") != raw_source_provenance(source.manifest)
+                if source is not None and any(
+                    metadata.get(key) != value for key, value in self._bulk_source_metadata(source).items()
                 ):
                     return False
             except Exception as e:
@@ -578,9 +652,9 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         return True
 
     def generate_bulk_load_files(self) -> dict[str, Path]:
-        return self._generate_bulk_load_files(self._native_source())
+        return self._generate_bulk_load_files(self.source_inventory())
 
-    def _generate_bulk_load_files(self, source: NativeTPCHSource | None) -> dict[str, Path]:
+    def _generate_bulk_load_files(self, source: TPCHSource | None) -> dict[str, Path]:
         self.files_dir.mkdir(parents=True, exist_ok=True)
         self.log_verbose(f"Bulk load files directory: {self.files_dir}")
 
@@ -657,8 +731,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         self.log_verbose(f"Generated {len(generated_files)} total bulk load files")
         return generated_files
 
-    def _write_bulk_load_metadata(self, source: NativeTPCHSource | None = None) -> None:
-        import json
+    def _write_bulk_load_metadata(self, source: TPCHSource | None = None) -> None:
         from datetime import datetime, timezone
 
         metadata = {
@@ -668,8 +741,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         }
 
         if source is not None:
-            metadata["source_provenance"] = self._source_provenance(source.manifest)
-            metadata["source_raw_paths"] = raw_source_provenance(source.manifest)
+            metadata.update(self._bulk_source_metadata(source))
 
         metadata_file = self.files_dir / ".bulk_load_metadata.json"
         try:

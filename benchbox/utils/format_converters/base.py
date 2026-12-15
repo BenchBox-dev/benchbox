@@ -1,17 +1,18 @@
 from __future__ import annotations
 
+import csv as text_csv
 import queue
 import re
 import threading
 from abc import ABC, abstractmethod
-from collections import deque
+from collections import Counter, deque
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, Callable, Literal
+from typing import Any, Callable, Literal, TextIO, cast
 
 import numpy as np
 import pyarrow as pa
@@ -20,11 +21,10 @@ import pyarrow.csv as csv
 
 from benchbox.utils.compression import CompressionManager
 from benchbox.utils.file_format import (
-    count_delimited_fields,
+    TRAILING_DUMMY_COLUMN,
     detect_compression,
     get_column_names_with_trailing,
     get_delimiter_for_file,
-    has_trailing_delimiter,
 )
 
 DEFAULT_ROW_GROUP_SIZE = 122_880
@@ -135,6 +135,33 @@ def normalize_schema_columns(schema: dict[str, Any] | None) -> list[dict[str, An
     return normalized_list
 
 
+@dataclass(frozen=True)
+class DelimitedFileDialect:
+    delimiter: str | None = None
+    has_header: bool | None = None
+    null_marker: str | None = ""
+    quote: str | None = '"'
+
+    def __post_init__(self) -> None:
+        for name, value in (("delimiter", self.delimiter), ("quote", self.quote)):
+            if value is not None and (
+                not isinstance(value, str) or len(value) != 1 or not value.isascii() or value in "\r\n\0"
+            ):
+                raise ValueError(f"{name} must be a single ASCII CSV character, got {value!r}")
+        if self.delimiter is not None and self.delimiter == self.quote:
+            raise ValueError(f"CSV delimiter and quote cannot both be {self.delimiter!r}")
+        if self.has_header is not None and not isinstance(self.has_header, bool):
+            raise ValueError(f"CSV has_header must be a boolean, got {self.has_header!r}")
+        if self.null_marker is not None and not isinstance(self.null_marker, str):
+            raise ValueError(f"CSV null marker must be a string, got {self.null_marker!r}")
+
+    def initial_delimiter(self, path: Path) -> str:
+        delimiter = self.delimiter or get_delimiter_for_file(path)
+        if delimiter == self.quote:
+            raise ValueError(f"CSV delimiter and quote cannot both be {delimiter!r}")
+        return delimiter
+
+
 @dataclass
 class ConversionOptions:
     compression: str = "snappy"
@@ -152,6 +179,8 @@ class ConversionOptions:
     null_marker: str = ""
     expected_row_count: int | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
+    file_dialects: dict[Path, DelimitedFileDialect] = field(default_factory=dict)
+    expected_shard_rows: tuple[int, ...] = ()
 
     def __post_init__(self) -> None:
         valid_compressions = {"snappy", "gzip", "zstd", "none", None}
@@ -164,10 +193,25 @@ class ConversionOptions:
         if self.data_page_version is not None and self.data_page_version not in ("1.0", "2.0"):
             raise ValueError(f"Invalid data_page_version: {self.data_page_version!r}. Must be '1.0' or '2.0'.")
 
-        if self.delimiter is not None and len(self.delimiter) != 1:
-            raise ValueError(f"delimiter must be a single character, got {self.delimiter!r}")
-
+        DelimitedFileDialect(delimiter=self.delimiter, has_header=self.has_header, null_marker=self.null_marker)
         self.validate_row_count = bool(self.validate_row_count)
+
+    def headers_for(self, paths: list[Path], *, root: Path | None = None) -> dict[Path, bool]:
+        if not self.file_headers:
+            return {}
+        basename_counts = Counter(path.name for path in paths)
+        headers = {}
+        for path in paths:
+            key = str(path)
+            if key not in self.file_headers and root is not None and path.is_relative_to(root):
+                key = str(path.relative_to(root))
+            if key not in self.file_headers:
+                key = path.name
+            if key in self.file_headers:
+                if key == path.name and basename_counts[key] > 1:
+                    raise ValueError(f"Ambiguous CSV header override {key!r}; use full source paths")
+                headers[path] = self.file_headers[key]
+        return headers
 
 
 def _count_nonempty_lines(stream: Any) -> int:
@@ -362,78 +406,62 @@ class BaseFormatConverter(FormatConverter):
     def _build_arrow_schema(self, schema: dict[str, Any], *, strict: bool = False) -> pa.Schema:
         return ArrowTypeMapper.build_arrow_schema(schema, strict=strict)
 
-    def _peek_nonempty_lines(self, file_path: Path, count: int = 2) -> list[str]:
-        lines: list[str] = []
-        compression_type = detect_compression(file_path)
-        if compression_type:
-            compressor = CompressionManager().get_compressor(compression_type)
-            with compressor.open_for_read(file_path, mode="rt") as handle:
-                for line in handle:
-                    if line.strip():
-                        lines.append(line.rstrip("\r\n"))
-                        if len(lines) >= count:
-                            break
-            return lines
-        with file_path.open("rt", encoding="utf-8", errors="replace") as handle:
-            for line in handle:
-                if line.strip():
-                    lines.append(line.rstrip("\r\n"))
-                    if len(lines) >= count:
+    @staticmethod
+    def _peek_nonempty_lines(file_path: Path) -> list[tuple[int, str]]:
+        compression = detect_compression(file_path)
+        stream = (
+            cast(TextIO, CompressionManager().get_compressor(compression).open_for_read(file_path, mode="rt"))
+            if compression
+            else file_path.open("rt", encoding="utf-8")
+        )
+        lines = []
+        with stream:
+            for index, raw_line in enumerate(stream, start=1):
+                if line := raw_line.rstrip("\r\n"):
+                    lines.append((index, line))
+                    if len(lines) == 2:
                         break
         return lines
 
     @staticmethod
-    def _line_matches_header(line: str, delimiter: str, column_names: list[str]) -> bool:
-        tokens = [tok.strip().strip('"').lower() for tok in line.split(delimiter)]
-        if len(tokens) == len(column_names) + 1 and tokens[-1] == "":
-            tokens = tokens[:-1]
-        return tokens == [name.lower() for name in column_names]
-
     def _resolve_file_csv_settings(
-        self,
         file_path: Path,
         column_names: list[str],
-        options: ConversionOptions | None = None,
-    ) -> tuple[str, bool, bool, bool]:
-        preview = self._peek_nonempty_lines(file_path, count=2)
+        dialect: DelimitedFileDialect,
+    ) -> tuple[str, int, bool] | None:
+        preview = BaseFormatConverter._peek_nonempty_lines(file_path)
         if not preview:
-            default_delim = (
-                options.delimiter if options and options.delimiter is not None else get_delimiter_for_file(file_path)
-            )
-            return default_delim, False, False, True
+            return None
 
-        first_line = preview[0]
-        if options and options.delimiter is not None:
-            delimiter = options.delimiter
-        else:
-            delimiter = get_delimiter_for_file(file_path)
-            if delimiter == "," and len(column_names) > 1:
-                comma_parts = first_line.split(",")
-                pipe_parts = first_line.split("|")
-                if self._line_matches_header(first_line, "|", column_names) or (
-                    len(comma_parts) < len(column_names)
-                    and len(pipe_parts) in (len(column_names), len(column_names) + 1)
-                ):
-                    delimiter = "|"
+        def fields(line: str, delimiter: str) -> list[str]:
+            return next(text_csv.reader([line], delimiter=delimiter, quotechar=dialect.quote))
 
-        if options and file_path.name in options.file_headers:
-            has_header = options.file_headers[file_path.name]
-        elif options and options.has_header is not None:
-            has_header = bool(options.has_header)
-        else:
-            has_header = self._line_matches_header(first_line, delimiter, column_names)
+        def matches_header(values: list[str]) -> bool:
+            if len(values) == len(column_names) + 1 and values[-1] == "":
+                values = values[:-1]
+            return [value.strip().lower() for value in values] == [name.lower() for name in column_names]
 
-        if has_header:
-            if len(preview) < 2:
-                return delimiter, True, False, True
-            data_line = preview[1]
-            has_trailing = count_delimited_fields(data_line, delimiter) > len(column_names) and data_line.endswith(
-                delimiter
-            )
-        else:
-            has_trailing = has_trailing_delimiter(file_path, delimiter, column_names)
+        index, first_line = preview[0]
+        delimiter = dialect.initial_delimiter(file_path)
+        first_fields = fields(first_line, delimiter)
+        if dialect.delimiter is None and delimiter == "," and dialect.quote != "|" and len(column_names) > 1:
+            pipe_fields = fields(first_line, "|")
+            if matches_header(pipe_fields) or (
+                len(first_fields) < len(column_names)
+                and (
+                    len(pipe_fields) == len(column_names)
+                    or (len(pipe_fields) == len(column_names) + 1 and first_line.endswith("|"))
+                )
+            ):
+                delimiter, first_fields = "|", pipe_fields
 
-        return delimiter, has_header, has_trailing, False
+        has_header = dialect.has_header if dialect.has_header is not None else matches_header(first_fields)
+        if has_header and len(preview) < 2:
+            return None
+        data_line = preview[1][1] if has_header else first_line
+        data_fields = fields(data_line, delimiter) if has_header else first_fields
+        has_trailing = len(data_fields) == len(column_names) + 1 and data_line.endswith(delimiter)
+        return delimiter, index if has_header else 0, has_trailing
 
     def iter_record_batches(
         self,
@@ -448,9 +476,13 @@ class BaseFormatConverter(FormatConverter):
         source_line_counter: list[int] | None = None,
         readers: int = PARALLEL_FILE_READERS,
     ) -> Iterator[pa.RecordBatch]:
-        strict = bool(options.strict_schema) if options is not None else False
-        arrow_schema = self._build_arrow_schema(schema, strict=strict)
+        opts = options or ConversionOptions()
+        headers = opts.headers_for(source_files)
+        arrow_schema = self._build_arrow_schema(schema, strict=opts.strict_schema)
         total_files = len(source_files)
+        expected_shard_rows = opts.expected_shard_rows
+        if expected_shard_rows and len(expected_shard_rows) != total_files:
+            raise ConversionError("Expected one measured row count per source shard")
         progress_range = progress_end - progress_start
         stop = threading.Event()
         pending: deque[tuple[Path, queue.Queue[tuple[bool, Any]], threading.Thread, list[int] | None]] = deque()
@@ -459,11 +491,16 @@ class BaseFormatConverter(FormatConverter):
         def start_next() -> None:
             nonlocal next_index
             file_path = source_files[next_index]
+            dialect = opts.file_dialects.get(file_path)
+            if dialect is None:
+                dialect = DelimitedFileDialect(
+                    opts.delimiter, headers.get(file_path, opts.has_header), opts.null_marker
+                )
             line_count = [0] if source_line_counter is not None else None
             out: queue.Queue[tuple[bool, Any]] = queue.Queue(maxsize=_READER_QUEUE_DEPTH)
             thread = threading.Thread(
                 target=self._produce_file_batches,
-                args=(file_path, arrow_schema, options, block_size, line_count, out, stop),
+                args=(file_path, arrow_schema, dialect, block_size, line_count, out, stop),
                 name=f"benchbox-csv-reader-{file_path.name}",
                 daemon=True,
             )
@@ -481,15 +518,24 @@ class BaseFormatConverter(FormatConverter):
                     progress_callback(
                         f"Reading {file_path.name}", progress_start + (consumed / total_files) * progress_range
                     )
+                expected_rows = expected_shard_rows[consumed] if expected_shard_rows else None
+                decoded_rows = 0
                 while True:
                     has_batch, value = out.get()
                     if not has_batch:
                         break
+                    if expected_rows is not None:
+                        decoded_rows += value.num_rows
                     yield value
                 pending.popleft()
                 thread.join()
                 if value is not None:
                     raise value
+                if expected_rows is not None and decoded_rows != expected_rows:
+                    raise ConversionError(
+                        f"Row count mismatch for source shard {file_path}: "
+                        f"manifest={expected_rows} rows, decoded={decoded_rows} rows"
+                    )
                 consumed += 1
                 if source_line_counter is not None and line_count is not None:
                     source_line_counter[0] += line_count[0]
@@ -506,7 +552,7 @@ class BaseFormatConverter(FormatConverter):
         self,
         file_path: Path,
         arrow_schema: pa.Schema,
-        options: ConversionOptions | None,
+        dialect: DelimitedFileDialect,
         block_size: int,
         line_count: list[int] | None,
         out: queue.Queue[tuple[bool, Any]],
@@ -522,7 +568,7 @@ class BaseFormatConverter(FormatConverter):
             return False
 
         try:
-            for batch in self._iter_file_batches(file_path, arrow_schema, options, block_size, line_count):
+            for batch in self._iter_file_batches(file_path, arrow_schema, dialect, block_size, line_count):
                 if not put((True, batch)):
                     return
         except Exception as e:
@@ -534,35 +580,40 @@ class BaseFormatConverter(FormatConverter):
         self,
         file_path: Path,
         arrow_schema: pa.Schema,
-        options: ConversionOptions | None,
+        dialect: DelimitedFileDialect,
         block_size: int,
         line_count: list[int] | None,
     ) -> Iterator[pa.RecordBatch]:
-        column_names = [field.name for field in arrow_schema]
-        delimiter, has_header, has_trailing, is_empty = self._resolve_file_csv_settings(
-            file_path, column_names, options
-        )
-        if is_empty:
+        column_names = arrow_schema.names
+        settings = self._resolve_file_csv_settings(file_path, column_names, dialect)
+        if settings is None:
             return
+        delimiter, skip_rows, has_trailing = settings
+        csv_columns = get_column_names_with_trailing(column_names, has_trailing)
+        csv_schema = arrow_schema
+        if has_trailing:
+            if TRAILING_DUMMY_COLUMN in column_names:
+                raise ConversionError(f"Reserved CSV column {TRAILING_DUMMY_COLUMN!r} in {file_path}")
+            csv_schema = arrow_schema.append(pa.field(TRAILING_DUMMY_COLUMN, pa.string()))
 
         read_options = csv.ReadOptions(
             use_threads=False,
-            column_names=get_column_names_with_trailing(column_names, has_trailing),
+            column_names=csv_columns,
             autogenerate_column_names=False,
-            skip_rows=1 if has_header else 0,
+            skip_rows=skip_rows,
             block_size=block_size,
         )
         parse_options = csv.ParseOptions(
             delimiter=delimiter,
-            quote_char='"',
+            quote_char=dialect.quote if dialect.quote is not None else False,
             double_quote=True,
             escape_char=False,
         )
         convert_options = csv.ConvertOptions(
-            column_types=arrow_schema,
-            null_values=[options.null_marker if options is not None else ""],
+            column_types=csv_schema,
+            null_values=[] if dialect.null_marker is None else [dialect.null_marker],
             strings_can_be_null=True,
-            include_columns=column_names,
+            include_columns=csv_columns,
         )
 
         def read_batches() -> Iterator[pa.RecordBatch]:
@@ -575,6 +626,13 @@ class BaseFormatConverter(FormatConverter):
                 )
                 for batch in reader:
                     if batch.num_rows > 0:
+                        if has_trailing:
+                            trailing = batch.column(len(column_names))
+                            if (dialect.null_marker != "" and trailing.null_count) or pc.any(
+                                pc.not_equal(trailing, "")
+                            ).as_py():
+                                raise ConversionError(f"Unexpected nonempty trailing CSV field in {file_path}")
+                            batch = batch.select(column_names)
                         _check_decimal_precision(batch, arrow_schema)
                         yield (
                             pa.RecordBatch.from_arrays(batch.columns, schema=arrow_schema)
@@ -589,7 +647,7 @@ class BaseFormatConverter(FormatConverter):
         with ThreadPoolExecutor(max_workers=1, thread_name_prefix="benchbox-line-count") as counter:
             source_lines = counter.submit(_count_source_lines, file_path)
             yield from read_batches()
-            line_count[0] = max(0, source_lines.result() - (1 if has_header else 0))
+            line_count[0] = max(0, source_lines.result() - bool(skip_rows))
 
     def read_tbl_files(
         self,

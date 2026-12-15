@@ -2,6 +2,7 @@
 
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
+import filecmp
 import logging
 from collections.abc import Mapping
 from pathlib import Path
@@ -23,9 +24,11 @@ from benchbox.core.datavault.schema import (
     get_create_all_tables_sql,
     get_table_loading_order,
 )
+from benchbox.core.primitives.native_source import TPCHSource, is_native_tpch_source, raw_source_provenance
 from benchbox.utils.cloud_storage import normalize_output_dir
 from benchbox.utils.datagen_backend import resolve_backend_output_dir, resolve_bound_backend
 from benchbox.utils.datagen_manifest import read_source_manifest
+from benchbox.utils.dataset_generation import remember_manifest
 from benchbox.utils.generation_marker import generation_in_progress
 from benchbox.utils.native_datagen import bind_default_datagen_backend, inherit_datagen_binding
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
@@ -156,28 +159,48 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
             )
         return self._query_manager
 
-    def _source_layout_is_current(self, source: dict[str, Any]) -> bool:
-        from benchbox.core.tpch.schema import TABLES as TPCH_TABLES
-
-        return not generation_in_progress(
-            self.tpch_source_dir
-        ) and self.tpch_generator.manifest_matches_datagen_identity(
-            source or {"tables": dict.fromkeys(table.name.lower() for table in TPCH_TABLES)}
-        )
-
     def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
-        from benchbox.core.datavault.etl.transformer import datavault_source_provenance
-
         if not resolve_bound_backend(self).is_native:
             return True
         source = read_source_manifest(self.tpch_source_dir)
         return (
-            source.get("benchmark") == "tpch"
-            and self._source_layout_is_current(source)
-            and manifest.get("source_provenance") == datavault_source_provenance(source)
+            is_native_tpch_source(source)
+            and not generation_in_progress(self.tpch_source_dir)
+            and self.tpch_generator.manifest_matches_datagen_identity(source)
+            and self._manifest_matches_source(manifest, source)
         )
 
-    def _check_existing_manifest(self) -> Optional[dict[str, Path]]:
+    def _manifest_matches_source(self, manifest: dict[str, Any], source: dict[str, Any]) -> bool:
+        from benchbox.core.datavault.etl.transformer import datavault_source_provenance
+
+        previous = manifest.get("source_raw_paths")
+        current = raw_source_provenance(source)
+        if not previous or manifest.get("source_provenance") != datavault_source_provenance(source):
+            return False
+        if previous == current:
+            return True
+        if previous.keys() != current.keys():
+            return False
+
+        root = Path(str(self.tpch_source_dir)).resolve()
+        try:
+            for table, paths in current.items():
+                old_paths = previous[table]
+                if not paths or len(old_paths) != len(paths):
+                    return False
+                for old, new in zip(old_paths, paths, strict=True):
+                    if old == new:
+                        continue
+                    old_path, new_path = (root / old).resolve(), (root / new).resolve()
+                    if not (old_path.is_relative_to(root) and new_path.is_relative_to(root)):
+                        return False
+                    if not filecmp.cmp(old_path, new_path, shallow=False):
+                        return False
+        except OSError:
+            return False
+        return True
+
+    def _check_existing_manifest(self, source: TPCHSource | None = None) -> Optional[dict[str, Path]]:
         if generation_in_progress(self.output_dir):
             return None
         from benchbox.utils.datagen_manifest import (
@@ -217,7 +240,10 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
                 logger.debug("Manifest datagen provenance is missing or stale, regenerating")
                 return None
 
-            if not self.manifest_matches_datagen_identity(manifest):
+            if source is not None:
+                if not self._manifest_matches_source(manifest, source.manifest):
+                    return None
+            elif not self.manifest_matches_datagen_identity(manifest):
                 return None
 
             tables = manifest.get("tables", {})
@@ -238,6 +264,7 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
                 logger.debug(f"Only found {len(file_paths)} tables in manifest, expected 21")
                 return None
 
+            remember_manifest(Path(str(manifest_path)), manifest)
             return file_paths
 
         except Exception as e:
@@ -254,15 +281,15 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
 
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
-        source_refreshed = False
-        if not self.force_regenerate and resolve_bound_backend(self).is_native:
-            source = read_source_manifest(self.tpch_source_dir)
-            if not self._source_layout_is_current(source):
-                self.tpch_generator.generate()
-                source_refreshed = True
+        source = None
+        native = resolve_bound_backend(self).is_native
+        if native:
+            _, source = TPCHSource.generate(Path(str(self.tpch_source_dir)), self.tpch_generator.generate, native=True)
 
         if not self.force_regenerate:
-            existing_files = self._check_existing_manifest()
+            existing_files = (
+                self._check_existing_manifest(source) if source is not None else self._check_existing_manifest()
+            )
             if existing_files:
                 logger.info(
                     f"Valid Data Vault data found at scale factor {self.scale_factor} "
@@ -278,8 +305,10 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
 
         logger.info("Step 1/2: Generating TPC-H source data...")
         logger.info(f"  TPC-H source directory: {self.tpch_source_dir}")
-        if not source_refreshed:
-            tpch_files = self.tpch_generator.generate()
+        if not native:
+            tpch_files, source = TPCHSource.generate(
+                Path(str(self.tpch_source_dir)), self.tpch_generator.generate, native=False
+            )
             logger.info(f"Generated {len(tpch_files)} TPC-H source files")
 
         logger.info("Step 2/2: Transforming to Data Vault format...")
@@ -288,6 +317,7 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
             output_dir=self.output_dir,
             tables=tables,
             output_format=output_format,
+            source_manifest=source.manifest if source is not None else None,
         )
         logger.info(f"Generated {len(dv_files)} Data Vault tables")
 

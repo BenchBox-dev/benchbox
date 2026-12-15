@@ -16,7 +16,7 @@ import pytest
 from benchbox.core.primitives.generator_base import PrimitivesDataGeneratorBase
 from benchbox.core.primitives.native_source import NativeTPCHSourceError
 from benchbox.utils.datagen_backend import BoundDatagenBackend
-from benchbox.utils.datagen_manifest import DataGenerationManifest
+from benchbox.utils.datagen_manifest import DataGenerationManifest, read_source_manifest
 
 pytestmark = [
     pytest.mark.unit,
@@ -49,7 +49,7 @@ def _write_orders_tbl(output_dir: Path, rows: list[tuple] | None = None) -> Path
     return path
 
 
-def test_native_staging_and_bulk_pin_raw_shards(tmp_path: Path):
+def test_native_staging_and_bulk_pin_raw_shards(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     gen = _make_gen(tmp_path)
     gen.tpch_generator.datagen_binding = BoundDatagenBackend("native", "0.3.0")
     root = gen.source_dir
@@ -73,26 +73,84 @@ def test_native_staging_and_bulk_pin_raw_shards(tmp_path: Path):
     lineitem = current / "lineitem.tbl"
     lineitem.write_text("20|current|\n")
     source.add_entry("lineitem", lineitem, row_count=1)
-    source.write()
+    replacement = DataGenerationManifest(
+        output_dir=root,
+        benchmark="tpch",
+        scale_factor=gen.scale_factor,
+        generator_backend="benchbox-datagen",
+        stamp=False,
+    )
+    replacement.add_entry("orders", old / "orders.tbl", row_count=3)
+    replacement.add_entry("lineitem", lineitem, row_count=1)
 
-    staged = gen._generate_staging_table_files()
+    def generate_then_switch() -> dict[str, Path | list[Path]]:
+        manifest_path = source.write()
+        next_manifest = root / ".other_writer_manifest.json"
+        next_manifest.write_text(json.dumps(replacement.to_dict()), encoding="utf-8")
+        next_manifest.replace(manifest_path)
+        return {"orders": [current / "orders.tbl.20", current / "orders.tbl.10"], "lineitem": lineitem}
+
+    monkeypatch.setattr(gen.tpch_generator, "generate", generate_then_switch)
+    staged = gen.generate()
     assert staged["orders_stage"].read_text(encoding="utf-8").splitlines() == [
         "20|370|O|10.00|1996-01-02|5-LOW|Clerk#000000951|0|current",
         "10|370|O|10.00|1996-01-02|5-LOW|Clerk#000000951|0|current",
     ]
     assert staged["lineitem_stage"].read_text(encoding="utf-8") == "20|current\n"
 
-    bulk = gen.generate_bulk_load_files()
+    with (gen.files_dir / "csv_small_1k.csv").open(newline="") as stream:
+        assert [row[0] for row in csv.reader(stream)] == ["o_orderkey", "20", "10"]
+
+    reused = _make_gen(tmp_path)
+    reused.tpch_generator.datagen_binding = gen.tpch_generator.datagen_binding
+    reused.bind_source_manifest(read_source_manifest(tmp_path))
+    assert reused.check_bulk_load_files_exist()
+    (reused.files_dir / "csv_small_1k.csv").unlink()
+    bulk = reused.generate_bulk_load_files()
     with bulk["csv_small_uncompressed"].open(newline="") as stream:
         assert [row[0] for row in csv.reader(stream)] == ["o_orderkey", "20", "10"]
-    assert gen.check_bulk_load_files_exist()
-
-    source.add_entry("orders", old / "orders.tbl", row_count=3)
-    source.write()
-    assert not gen.check_bulk_load_files_exist()
     (current / "orders.tbl.10").unlink()
     with pytest.raises(NativeTPCHSourceError, match="orders"):
-        gen.generate_bulk_load_files()
+        reused.generate_bulk_load_files()
+
+
+def test_shared_legacy_root_does_not_replace_newer_source_manifest(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    gen = _make_gen(tmp_path)
+    gen.tpch_generator.datagen_binding = BoundDatagenBackend("legacy")
+    root = gen.source_dir
+
+    def make_source(key: int) -> tuple[DataGenerationManifest, dict[str, Path]]:
+        folder = root / f".benchbox-generation-{key}"
+        folder.mkdir()
+        source = DataGenerationManifest(
+            output_dir=root, benchmark="tpch", scale_factor=gen.scale_factor, generator_backend="legacy", stamp=False
+        )
+        tables = {}
+        for table in ("orders", "lineitem"):
+            path = folder / f"{table}.tbl"
+            path.write_text(f"{key}|row|\n", encoding="utf-8")
+            source.add_entry(table, path, row_count=1)
+            tables[table] = path
+        return source, tables
+
+    first, tables = make_source(1)
+    newer, _ = make_source(2)
+
+    def generate_then_switch() -> dict[str, Path]:
+        manifest_path = first.write()
+        competing = root / ".other_writer_manifest.json"
+        competing.write_text(json.dumps(newer.to_dict()), encoding="utf-8")
+        competing.replace(manifest_path)
+        return tables
+
+    monkeypatch.setattr(gen.tpch_generator, "generate", generate_then_switch)
+    monkeypatch.setattr(gen, "_check_bulk_load_files_exist", lambda source: True)
+    with pytest.raises(RuntimeError, match="TPC-H source manifest changed"):
+        gen.generate()
+
+    manifest = read_source_manifest(root)
+    assert manifest["benchmark"] == "tpch"
+    assert manifest["tables"]["orders"]["formats"]["tbl"][0]["path"] == ".benchbox-generation-2/orders.tbl"
 
 
 class TestGetTpchRowCount:

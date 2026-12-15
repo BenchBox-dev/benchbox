@@ -18,12 +18,13 @@ if TYPE_CHECKING:
 
 from benchbox.core.connection import DatabaseConnection
 from benchbox.core.contracts import run_categorized_query_benchmark
-from benchbox.core.primitives.native_source import NativeTPCHSource, NativeTPCHSourceError
+from benchbox.core.primitives.native_source import NativeTPCHSourceError
 from benchbox.core.read_primitives.generator import ReadPrimitivesDataGenerator
 from benchbox.core.read_primitives.queries import ReadPrimitivesQueryManager
 from benchbox.core.read_primitives.schema import TABLES, get_all_create_table_sql
 from benchbox.core.utils.tuning import extract_constraint_flags
 from benchbox.utils.datagen_backend import resolve_bound_backend
+from benchbox.utils.datagen_manifest import get_table_files
 from benchbox.utils.file_format import detect_compression, detect_data_format, get_delimiter_for_file, is_tpc_format
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 
@@ -409,8 +410,13 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
         if resolve_bound_backend(self.data_generator.tpch_generator).is_native:
             if all(detect_data_format(path) == "tbl" for path in paths):
                 return paths
-            source = self.data_generator.native_source or NativeTPCHSource.read(Path(self.output_dir))
-            if source.inventory(table_name, raw=False).paths != paths:
+            source = self.data_generator.native_source
+            if source is None:
+                raise NativeTPCHSourceError(f"No pinned TPC-H source for {table_name!r}")
+            entries = get_table_files(source.manifest, table_name, detect_data_format(paths[0]))
+            if not entries or [path.resolve() for path in paths] != [
+                (source.root / entry["path"]).resolve() for entry in entries
+            ]:
                 raise NativeTPCHSourceError(f"Selected TPC-H files for {table_name!r} do not match the source manifest")
             return source.inventory(table_name).paths
 

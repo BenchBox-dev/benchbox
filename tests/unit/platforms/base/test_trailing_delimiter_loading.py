@@ -266,7 +266,7 @@ class TestDuckDBNativeHandlerBulk:
         assert "read_csv([" in insert_sql
 
         for shard in shards:
-            assert str(shard) in insert_sql
+            assert shard.absolute().as_posix() in insert_sql
 
         for col in col_names:
             assert f'"{col}"' in insert_sql

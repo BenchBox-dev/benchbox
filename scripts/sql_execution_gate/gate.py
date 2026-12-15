@@ -9,10 +9,13 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Iterable
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
+from benchbox.utils.datagen_manifest import read_source_manifest
+from benchbox.utils.table_inventory import table_inventory
 from scripts.sql_execution_gate import augmentation
 from scripts.sql_execution_gate.engines import Dataset, QueryTimeout, available_engines
 from scripts.sql_execution_gate.obt import OBT_AUGMENTED, OBT_BENCHMARK, build_obt_dataset
@@ -150,6 +153,15 @@ def emit_queries(ref: str | None, scale: float, benchmarks: str, scratch: Path, 
             subprocess.run(["git", "worktree", "remove", "--force", str(checkout)], cwd=ROOT, check=False)
 
 
+def _committed_table_paths(directory: Path, tables: Iterable[str]) -> dict[str, Path]:
+    manifest = read_source_manifest(directory)
+    paths = {}
+    for table in tables:
+        (path,) = table_inventory(directory, manifest, table, requested="tbl").paths
+        paths[table] = path
+    return paths
+
+
 def generate_datasets(scale: float, benchmarks: list[str], scratch: Path) -> dict[str, Dataset]:
     datasets: dict[str, Dataset] = {}
     if {"tpch", "tpchavoc"} & set(benchmarks):
@@ -161,7 +173,7 @@ def generate_datasets(scale: float, benchmarks: list[str], scratch: Path) -> dic
         datasets["tpch"] = Dataset(
             "tpch",
             get_create_all_tables_sql(enable_primary_keys=False, enable_foreign_keys=False),
-            {table.name: directory / f"{table.name}.tbl" for table in TABLES},
+            _committed_table_paths(directory, (table.name for table in TABLES)),
         )
     if {"tpcds", OBT_BENCHMARK} & set(benchmarks):
         from benchbox.core.equivalence.builders.tpcds import required_tpcds_tables
@@ -173,10 +185,7 @@ def generate_datasets(scale: float, benchmarks: list[str], scratch: Path) -> dic
         datasets["tpcds"] = Dataset(
             "tpcds",
             get_create_all_tables_sql(enable_primary_keys=False, enable_foreign_keys=False),
-            {
-                name: directory / f"{name}.dat"
-                for name in required_tpcds_tables(directory, [table.name for table in TABLES])
-            },
+            _committed_table_paths(directory, required_tpcds_tables(directory, [table.name for table in TABLES])),
         )
     if OBT_BENCHMARK in benchmarks:
         datasets[OBT_BENCHMARK] = build_obt_dataset(OBT_BENCHMARK, scale, scratch)

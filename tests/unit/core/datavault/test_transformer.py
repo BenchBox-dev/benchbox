@@ -1,10 +1,13 @@
 import gzip
+import json
 from datetime import datetime
 from unittest.mock import MagicMock
 
 import pytest
 
+from benchbox.core.datavault.benchmark import DataVaultBenchmark
 from benchbox.core.datavault.etl.transformer import DataVaultETLTransformer
+from benchbox.utils.native_datagen import bind_datagen_backend
 
 pytestmark = [
     pytest.mark.unit,
@@ -172,7 +175,8 @@ class TestDataVaultTransformerCompression:
             ]
             assert conn.execute("SELECT current_setting('threads')").fetchone() == threads
 
-    def test_native_etl_reads_only_the_manifest_raw_peers(self, tmp_path):
+    @pytest.mark.parametrize("backend", ["legacy", "native"])
+    def test_etl_reads_only_the_pinned_manifest_raw_peers(self, tmp_path, backend, monkeypatch):
         import duckdb
 
         from benchbox.utils.datagen_manifest import DataGenerationManifest, read_source_manifest
@@ -182,7 +186,7 @@ class TestDataVaultTransformerCompression:
             benchmark="tpch",
             scale_factor=0.01,
             formats=["parquet", "tbl"],
-            generator_backend="benchbox-datagen",
+            generator_backend=backend,
             stamp=False,
         )
         generation = tmp_path / ".benchbox-generation-current"
@@ -196,20 +200,37 @@ class TestDataVaultTransformerCompression:
         organized = generation / "region.parquet"
         organized.write_bytes(b"not used by ETL")
         source.add_entry("region", organized, row_count=2, format="parquet")
-        source.write()
+        replacement = DataGenerationManifest(
+            output_dir=tmp_path, benchmark="tpch", scale_factor=0.01, generator_backend=backend, stamp=False
+        )
+        replacement.add_entry("region", tmp_path / "region.tbl", row_count=1)
 
-        transformer = DataVaultETLTransformer()
+        def generate_then_switch():
+            manifest_path = source.write()
+            competing = tmp_path / ".other_writer_manifest.json"
+            competing.write_text(json.dumps(replacement.to_dict()), encoding="utf-8")
+            competing.replace(manifest_path)
+            return {"region": organized}
+
         output_dir = tmp_path / "vault"
-        outputs = transformer.transform(tmp_path, output_dir, tables=["hub_region"])
+        benchmark = DataVaultBenchmark(scale_factor=0.01, output_dir=output_dir, force_regenerate=True)
+        bind_datagen_backend(benchmark, backend, None)
+        monkeypatch.setattr(benchmark, "_tpch_source_dir", tmp_path)
+        monkeypatch.setattr(benchmark.tpch_generator, "generate", generate_then_switch)
+        outputs = benchmark.generate_data(tables=["hub_region"])
         with duckdb.connect() as conn:
             rows = conn.execute(
                 "SELECT * FROM read_csv(?, delim='|', header=false)", [str(outputs["hub_region"])]
             ).fetchall()
         assert sorted(row[1] for row in rows) == [1, 2]
-        assert read_source_manifest(output_dir)["source_raw_paths"]["region"] == [
-            ".benchbox-generation-current/region.tbl.1.gz",
-            ".benchbox-generation-current/region.tbl.2.gz",
-        ]
+        manifest = read_source_manifest(output_dir)
+        if backend == "native":
+            assert manifest["source_raw_paths"]["region"] == [
+                ".benchbox-generation-current/region.tbl.1.gz",
+                ".benchbox-generation-current/region.tbl.2.gz",
+            ]
+        else:
+            assert "source_raw_paths" not in manifest
 
     def test_invalid_compressed_source_is_rejected(self, tmp_path):
         import duckdb

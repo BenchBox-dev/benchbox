@@ -134,14 +134,30 @@ jobs:
           from pathlib import Path
 
           from benchbox import TPCDS, TPCH
+          from benchbox.utils.datagen_manifest import read_source_manifest
+          from benchbox.utils.native_datagen import bind_datagen_backend
+          from benchbox.utils.table_inventory import table_inventory
 
           with tempfile.TemporaryDirectory() as tmp:
-              for cls, table in ((TPCH, "nation.tbl"), (TPCDS, "call_center.dat")):
+              for cls, table in ((TPCH, "nation"), (TPCDS, "call_center")):
                   out = Path(tmp) / cls.__name__.lower()
-                  cls(scale_factor=0.01, output_dir=out).generate_data()
-                  produced = out / table
-                  assert produced.is_file() and produced.stat().st_size > 0, f"{cls.__name__} produced no {table}"
-                  print(f"{cls.__name__}: {table} {produced.stat().st_size} bytes")
+                  benchmark = cls(scale_factor=0.01, output_dir=out, compress_data=False)
+                  bind_datagen_backend(benchmark, "legacy", None)
+                  generated = benchmark.generate_data()
+                  manifest = read_source_manifest(out)
+                  assert manifest["benchmark"] == cls.__name__.lower()
+                  assert manifest.get("generator_backend", "legacy") == "legacy"
+                  inventory = table_inventory(out, manifest, table, requested="tbl")
+                  produced = set(inventory.paths)
+                  returned = {
+                      Path(path)
+                      for result in generated
+                      for path in (result if isinstance(result, list) else [result])
+                  }
+                  assert produced <= returned, f"{cls.__name__} did not return the committed {table} files"
+                  size = sum(path.stat().st_size for path in produced)
+                  assert size > 0, f"{cls.__name__} produced no {table} data"
+                  print(f"{cls.__name__}: {table} {size} bytes")
           PY
 
       - name: Install raw binary framing test dependencies

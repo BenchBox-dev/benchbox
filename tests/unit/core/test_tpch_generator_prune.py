@@ -3,7 +3,9 @@ from unittest.mock import patch
 
 import pytest
 
+from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn
 from benchbox.core.tpch.generator import TPCHDataGenerator
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, get_table_files, load_manifest
 
 pytestmark = [
     pytest.mark.unit,
@@ -12,82 +14,90 @@ pytestmark = [
 
 
 @patch("benchbox.core.tpch.generator.TPCHDataGenerator._find_or_build_dbgen")
-def test_prune_stale_table_artifacts_removes_conflicting_variants_only(mock_find_dbgen, tmp_path: Path):
+def test_regeneration_publishes_new_files_without_touching_previous_data(mock_find_dbgen, tmp_path):
     mock_find_dbgen.return_value = Path("/tmp/dbgen")
-    generator = TPCHDataGenerator(output_dir=tmp_path)
+    generator = TPCHDataGenerator(output_dir=tmp_path, force_regenerate=True, compress_data=False)
+    legacy_path = tmp_path / "region.tbl"
+    legacy_path.write_bytes(b"legacy flat data\n")
+    payloads = iter([b"1|AFRICA|first\n", b"2|AMERICA|second\n"])
 
-    stale_files = [
-        tmp_path / "customer.tbl",
-        tmp_path / "customer.tbl.1",
-        tmp_path / "customer.tbl.zst",
-        tmp_path / "customer.tbl.1.zst",
-    ]
-    for path in stale_files:
-        path.write_text("stale", encoding="utf-8")
-    keep_file = tmp_path / "_datagen_manifest.json"
-    keep_file.write_text("{}", encoding="utf-8")
+    def generate_region(output_dir):
+        (output_dir / "region.tbl").write_bytes(next(payloads))
 
-    removed = generator._prune_stale_table_artifacts(tmp_path)
+    with patch.object(generator, "_run_dbgen_native", side_effect=generate_region):
+        first = generator.generate()["region"]
+        second = generator.generate()["region"]
 
-    assert "customer.tbl.1" in {p.name for p in removed}
-    assert "customer.tbl.1.zst" in {p.name for p in removed}
-    assert "customer.tbl.zst" in {p.name for p in removed}
-    assert (tmp_path / "customer.tbl").exists()
-    assert not (tmp_path / "customer.tbl.1").exists()
-    assert not (tmp_path / "customer.tbl.1.zst").exists()
-    assert not (tmp_path / "customer.tbl.zst").exists()
-    assert keep_file.exists()
+    manifest_path = tmp_path / MANIFEST_FILENAME
+    (entry,) = get_table_files(load_manifest(manifest_path), "region")
+    assert tmp_path / entry["path"] == second
+    assert entry["row_count"] == 1
+    assert first != second
+    assert first.read_bytes() == b"1|AFRICA|first\n"
+    assert second.read_bytes() == b"2|AMERICA|second\n"
+    assert legacy_path.read_bytes() == b"legacy flat data\n"
 
+    manifest_before_failure = manifest_path.read_bytes()
 
-@patch("benchbox.core.tpch.generator.TPCHDataGenerator._find_or_build_dbgen")
-def test_generate_local_prunes_stale_artifacts_when_regenerating(mock_find_dbgen, tmp_path: Path):
-    mock_find_dbgen.return_value = Path("/tmp/dbgen")
-    generator = TPCHDataGenerator(output_dir=tmp_path)
+    def fail_after_writing(output_dir):
+        (output_dir / "region.tbl").write_bytes(b"incomplete")
+        raise RuntimeError("dbgen interrupted")
 
-    with patch.object(generator.validator, "should_regenerate_data", return_value=(True, None)):
-        with patch.object(generator, "_prune_stale_table_artifacts", return_value=[]) as mock_prune:
-            with patch.object(generator, "_run_dbgen_native", return_value=None):
-                with patch.object(generator, "_finalize_generation", return_value={}):
-                    generator._generate_local(tmp_path)
+    with (
+        patch.object(generator, "_run_dbgen_native", side_effect=fail_after_writing),
+        pytest.raises(RuntimeError, match="dbgen interrupted"),
+    ):
+        generator.generate()
 
-    mock_prune.assert_called_once_with(tmp_path)
+    assert manifest_path.read_bytes() == manifest_before_failure
+    assert second.read_bytes() == b"2|AMERICA|second\n"
 
 
-@patch("benchbox.core.tpch.generator.TPCHDataGenerator._find_or_build_dbgen")
-def test_prune_stale_table_artifacts_removes_compressed_when_uncompressed_mode(mock_find_dbgen, tmp_path: Path):
-    mock_find_dbgen.return_value = Path("/tmp/dbgen")
-    generator = TPCHDataGenerator(output_dir=tmp_path, compress_data=False, compression_type="none")
+@pytest.mark.parametrize("compress_data", [False, True])
+@patch("benchbox.core.tpch.generator.TPCHDataGenerator._find_or_build_dbgen", return_value=Path("/tmp/dbgen"))
+def test_organized_generation_publishes_and_reuses_both_formats(mock_find_dbgen, tmp_path, compress_data):
+    from pyarrow.parquet import read_table
 
-    stale_compressed = tmp_path / "customer.tbl.zst"
-    stale_compressed.write_text("stale", encoding="utf-8")
+    generator = TPCHDataGenerator(
+        output_dir=tmp_path,
+        compress_data=compress_data,
+        compression_type="gzip" if compress_data else "none",
+        data_organization=DataOrganizationConfig(table_configs={"region": [SortColumn(name="r_regionkey")]}),
+    )
 
-    removed = generator._prune_stale_table_artifacts(tmp_path)
+    def generate_region(output_dir):
+        (output_dir / "region.tbl").write_bytes(b"2|AMERICA|comment|\n1|AFRICA|comment|\n")
 
-    assert "customer.tbl.zst" in {p.name for p in removed}
-    assert not stale_compressed.exists()
+    with (
+        patch.object(generator, "_run_dbgen_native", side_effect=generate_region),
+        patch.object(generator.validator, "should_regenerate_data", return_value=(False, None)),
+    ):
+        first = generator.generate()["region"]
+        manifest = load_manifest(tmp_path / MANIFEST_FILENAME)
+        (organized_entry,) = get_table_files(manifest, "region")
+        (raw_entry,) = get_table_files(manifest, "region", "tbl")
+        raw_path = tmp_path / raw_entry["path"]
 
+        assert first == tmp_path / organized_entry["path"]
+        assert read_table(first)["r_regionkey"].to_pylist() == [1, 2]
+        assert generator.manifest_matches_datagen_identity(manifest)
+        assert manifest["parquet_writer"] == "pyarrow-organized-v2"
+        assert manifest["parquet_row_group_size"] == generator._data_organization_config.row_group_size
+        assert raw_entry["row_count"] == organized_entry["row_count"] == 2
+        assert raw_path.name == ("region.tbl.gz" if compress_data else "region.tbl")
+        if compress_data:
+            import gzip
 
-@patch("benchbox.core.tpch.generator.TPCHDataGenerator._find_or_build_dbgen")
-def test_finalize_generation_prefers_data_organization_over_compression(mock_find_dbgen, tmp_path: Path):
-    mock_find_dbgen.return_value = Path("/tmp/dbgen")
-    generator = TPCHDataGenerator(output_dir=tmp_path, compress_data=True, compression_type="zstd")
+            assert gzip.decompress(raw_path.read_bytes()) == b"2|AMERICA|comment\n1|AFRICA|comment\n"
+        else:
+            assert raw_path.read_bytes() == b"2|AMERICA|comment\n1|AFRICA|comment\n"
+        assert generator.generate()["region"] == first
 
-    tbl = tmp_path / "lineitem.tbl"
-    tbl.write_text("1|1992-01-01|\n", encoding="utf-8")
-    organized = tmp_path / "lineitem.parquet"
-    organized.write_text("placeholder", encoding="utf-8")
-    generator._data_organization_config = object()
-
-    with patch.object(generator, "_gather_generated_table_paths", return_value=({"lineitem": tbl}, set())):
-        with patch.object(generator, "_apply_data_organization", return_value={"lineitem": organized}) as mock_apply:
-            with patch.object(generator, "_compress_table_paths") as mock_compress:
-                with patch.object(generator, "_write_manifest") as mock_manifest:
-                    result = generator._finalize_generation(tmp_path)
-
-    assert result == {"lineitem": organized}
-    mock_apply.assert_called_once_with(tmp_path, {"lineitem": tbl})
-    mock_compress.assert_not_called()
-    mock_manifest.assert_called_once_with(tmp_path, {"lineitem": organized})
+        raw_path.unlink()
+        replacement = generator.generate()["region"]
+        assert replacement != first
+        assert first.is_file()
+        assert read_table(replacement)["r_regionkey"].to_pylist() == [1, 2]
 
 
 @patch("benchbox.core.tpch.generator.TPCHDataGenerator._find_or_build_dbgen")

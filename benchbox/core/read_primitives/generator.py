@@ -5,9 +5,9 @@
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
 from pathlib import Path
-from typing import Optional, Union
+from typing import Any, Optional, Union
 
-from benchbox.core.primitives.native_source import NativeTPCHSource
+from benchbox.core.primitives.native_source import TPCHSource
 from benchbox.core.tpch.generator import TPCHDataGenerator
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
@@ -32,11 +32,15 @@ class ReadPrimitivesDataGenerator(CompressionMixin, CloudStorageGeneratorMixin):
             output_dir = get_benchmark_runs_datagen_path("tpch", scale_factor)
         self.output_dir = create_path_handler(output_dir)
         self.verbose = verbose
-        self.native_source: NativeTPCHSource | None = None
+        self.native_source: TPCHSource | None = None
 
         self.tpch_generator = TPCHDataGenerator(
             scale_factor=scale_factor, output_dir=output_dir, verbose=verbose, **kwargs
         )
+
+    def bind_source_manifest(self, manifest: dict[str, Any]) -> None:
+        if resolve_bound_backend(self.tpch_generator).is_native:
+            self.native_source = TPCHSource.from_manifest(Path(str(self.output_dir)), manifest)
 
     def generate_data(self, tables: Optional[list[str]] = None) -> dict[str, str | list[str]]:
 
@@ -54,13 +58,15 @@ class ReadPrimitivesDataGenerator(CompressionMixin, CloudStorageGeneratorMixin):
     def _generate_data_local(self, output_dir: Path, tables: Optional[list[str]] = None) -> dict[str, TablePaths]:
         self.tpch_generator.output_dir = output_dir
 
-        table_paths = self.tpch_generator.generate()
         self.native_source = None
         if resolve_bound_backend(self.tpch_generator).is_native:
-            self.native_source = NativeTPCHSource.read(output_dir)
-            selected_tables = self.native_source.manifest["tables"] if tables is None else tables
-            return {table: self.native_source.inventory(table, raw=False).value for table in selected_tables}
+            _, source = TPCHSource.generate(output_dir, self.tpch_generator.generate, native=True)
+            assert source is not None
+            self.native_source = source
+            selected_tables = source.manifest["tables"] if tables is None else tables
+            return {table: source.inventory(table, raw=False).value for table in selected_tables}
 
+        table_paths = self.tpch_generator.generate()
         if tables is not None:
             filtered_paths = {k: v for k, v in table_paths.items() if k in tables}
             return filtered_paths

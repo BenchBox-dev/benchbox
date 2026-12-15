@@ -13,11 +13,11 @@ from benchbox.core.qualification.receipt import (
     MISMATCH,
     QualificationReceipt,
     StatementResult,
-    sha256_file,
     sha256_text,
     statement_verdict,
     utc_now,
 )
+from benchbox.utils.checksums import sha256_file
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
 _INPUTS = Path(__file__).with_name("qualification_inputs.json")

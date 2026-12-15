@@ -15,6 +15,10 @@ on:
       - "benchbox/core/tpcds/benchmark/**"
       - "benchbox/core/tpcds/generator/**"
       - "benchbox/utils/tpc_compilation.py"
+      - "benchbox/utils/atomic_manifest.py"
+      - "benchbox/utils/datagen_manifest.py"
+      - "benchbox/utils/dataset_generation.py"
+      - "benchbox/utils/table_inventory.py"
       - "scripts/tpcds_platform_identity.py"
       - ".github/workflows/tpcds-platform-identity.yml"
 

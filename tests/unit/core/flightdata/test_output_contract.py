@@ -436,7 +436,7 @@ class TestCsvNullDialect:
             assert dialect.null_marker == "", f"{table} must load empty fields as NULL"
 
         handler = DuckDBNativeHandler(",", None, benchmark, null_marker="")
-        assert "nullstr=''" in handler._pipe_nullstr_config()
+        assert "nullstr=''" in handler._dialect_options()
 
         import json
 

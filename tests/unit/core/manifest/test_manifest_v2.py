@@ -5,6 +5,7 @@ import stat
 import struct
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -22,6 +23,7 @@ from benchbox.core.manifest import (
     verify_recorded_sha256,
     write_manifest,
 )
+from benchbox.utils import atomic_manifest
 
 pytestmark = [
     pytest.mark.unit,
@@ -330,7 +332,7 @@ class TestManifestIO:
         assert path.stat().st_gid == other_gid
 
     @pytest.mark.skipif(sys.platform != "linux", reason="Linux POSIX ACL xattrs")
-    def test_replacement_preserves_linux_posix_acl(self, tmp_path):
+    def test_replacement_preserves_linux_posix_acl(self, tmp_path, monkeypatch):
         path = tmp_path / "manifest.json"
         path.write_text("{}", encoding="utf-8")
         acl_name = "system.posix_acl_access"
@@ -346,22 +348,34 @@ class TestManifestIO:
         )
         try:
             os.setxattr(path, acl_name, acl)
+            default_acl = bytearray(acl)
+            struct.pack_into("<H", default_acl, 6, 5)
+            os.setxattr(tmp_path, "system.posix_acl_default", default_acl)
         except OSError as error:
             if error.errno != errno.ENOTSUP:
                 raise
             pytest.skip("Filesystem does not support POSIX ACLs")
         acl_before = os.getxattr(path, acl_name)
+        setxattr = os.setxattr
 
+        def assert_private_during_acl_install(target, name, value):
+            assert target.parent != tmp_path.resolve()
+            assert stat.S_IMODE(target.parent.stat().st_mode) == 0o700
+            assert path.read_text(encoding="utf-8") == "{}"
+            setxattr(target, name, value)
+
+        monkeypatch.setattr(os, "setxattr", assert_private_during_acl_install)
         write_manifest(ManifestV2(benchmark="tpch", scale_factor=1, tables={}), path)
 
         assert os.getxattr(path, acl_name) == acl_before
         assert load_manifest(path).benchmark == "tpch"
 
     @pytest.mark.skipif(sys.platform != "darwin", reason="macOS extended ACLs")
-    def test_replacement_preserves_macos_extended_acl(self, tmp_path):
+    def test_replacement_preserves_macos_extended_acl(self, tmp_path, monkeypatch):
         path = tmp_path / "manifest.json"
         path.write_text("{}", encoding="utf-8")
         subprocess.run(["/bin/chmod", "+a", "everyone allow read", str(path)], check=True)
+        subprocess.run(["/bin/chmod", "+a", "everyone allow search,directory_inherit", str(tmp_path)], check=True)
 
         def acl_lines():
             return subprocess.check_output(["/bin/ls", "-le", str(path)], text=True).splitlines()[1:]
@@ -369,22 +383,55 @@ class TestManifestIO:
         before = acl_lines()
         assert any("everyone allow read" in line for line in before)
 
+        open_file = os.open
+
+        def assert_private_before_open(target, flags, mode):
+            target = Path(target)
+            assert target.parent != tmp_path.resolve()
+            assert stat.S_IMODE(target.parent.stat().st_mode) & 0o077 == 0
+            directory_acl = subprocess.check_output(["/bin/ls", "-led", str(target.parent)], text=True)
+            assert not directory_acl.splitlines()[1:]
+            return open_file(target, flags, mode)
+
+        monkeypatch.setattr(os, "open", assert_private_before_open)
         write_manifest(ManifestV2(benchmark="tpch", scale_factor=1, tables={}), path)
 
         assert acl_lines() == before
         assert load_manifest(path).benchmark == "tpch"
 
     @pytest.mark.skipif(sys.platform != "win32", reason="Windows DACLs")
-    def test_replacement_preserves_windows_protected_dacl(self, tmp_path):
+    def test_replacement_preserves_windows_protected_dacl(self, tmp_path, monkeypatch):
         path = tmp_path / "manifest.json"
         path.write_text("{}", encoding="utf-8")
         subprocess.run(["icacls", str(path), "/inheritance:d", "/grant", "*S-1-1-0:(R)"], check=True)
         before = subprocess.check_output(["icacls", str(path)])
+        copy_security = atomic_manifest._copy_windows_security
 
+        def assert_private_during_dacl_install(source, target):
+            with pytest.raises(PermissionError):
+                target.read_bytes()
+            assert path.read_text(encoding="utf-8") == "{}"
+            copy_security(source, target)
+
+        monkeypatch.setattr(atomic_manifest, "_copy_windows_security", assert_private_during_dacl_install)
         write_manifest(ManifestV2(benchmark="tpch", scale_factor=1, tables={}), path)
 
         assert subprocess.check_output(["icacls", str(path)]) == before
         assert load_manifest(path).benchmark == "tpch"
+
+    def test_failed_access_preservation_keeps_manifest_and_leaves_no_staging_file(self, tmp_path, monkeypatch):
+        path = tmp_path / "manifest.json"
+        write_manifest(ManifestV2(benchmark="tpch", scale_factor=1, tables={}), path)
+
+        def reject_access(source, target, original):
+            raise PermissionError(errno.EACCES, "Cannot preserve manifest access", target)
+
+        monkeypatch.setattr(atomic_manifest, "_preserve_access", reject_access)
+        with pytest.raises(PermissionError, match="Cannot preserve manifest access"):
+            write_manifest(ManifestV2(benchmark="tpch", scale_factor=2, tables={}), path)
+
+        assert load_manifest(path).scale_factor == 1
+        assert list(tmp_path.iterdir()) == [path]
 
     def test_failed_replacement_keeps_manifest_and_leaves_no_staging_file(self, tmp_path, monkeypatch):
         path = tmp_path / "manifest.json"

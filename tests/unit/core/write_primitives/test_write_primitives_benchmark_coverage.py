@@ -310,7 +310,7 @@ class TestGetEffectiveWriteSql:
 
 
 class TestAggregateStateSourceConversion:
-    def test_native_aggregate_cache_uses_current_raw_inventory(self, wp, tmp_path):
+    def test_native_aggregate_cache_keeps_selected_raw_inventory(self, wp, tmp_path):
         import pyarrow.parquet as pq
 
         from benchbox.utils.datagen_manifest import DataGenerationManifest
@@ -338,7 +338,7 @@ class TestAggregateStateSourceConversion:
         first = write_generation(10)
         second = write_generation(20)
         assert pq.read_table(first).column("l_orderkey").to_pylist() == [10]
-        assert pq.read_table(second).column("l_orderkey").to_pylist() == [20]
+        assert pq.read_table(second).column("l_orderkey").to_pylist() == [10]
 
     def test_find_aggregate_tbl_sources_requires_actual_matches(self, tmp_path):
         stale_root = tmp_path / "stale_root"

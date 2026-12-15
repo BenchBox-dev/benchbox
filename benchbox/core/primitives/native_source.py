@@ -1,10 +1,14 @@
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, manifest_backend_name
-from benchbox.utils.datagen_manifest import get_table_files, read_source_manifest
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, get_table_files
+from benchbox.utils.dataset_generation import capture_manifests, selected_manifest
 from benchbox.utils.table_inventory import TableInventory, table_inventory
+
+_T = TypeVar("_T")
 
 
 def is_native_tpch_source(manifest: dict[str, Any]) -> bool:
@@ -35,13 +39,21 @@ class NativeTPCHSourceError(ValueError):
 
 
 @dataclass(frozen=True)
-class NativeTPCHSource:
+class TPCHSource:
     root: Path
     manifest: dict[str, Any]
 
     @classmethod
-    def read(cls, root: Path) -> "NativeTPCHSource":
-        manifest = read_source_manifest(root)
+    def generate(cls, root: Path, generate: Callable[[], _T], *, native: bool) -> tuple[_T, "TPCHSource | None"]:
+        with capture_manifests():
+            paths = generate()
+            manifest = selected_manifest(root / MANIFEST_FILENAME)
+            if native:
+                return paths, cls.from_manifest(root, manifest or {})
+            return paths, cls(root, manifest) if manifest else None
+
+    @classmethod
+    def from_manifest(cls, root: Path, manifest: dict[str, Any]) -> "TPCHSource":
         if not is_native_tpch_source(manifest):
             raise NativeTPCHSourceError(f"Native TPC-H source manifest required at {root}")
         return cls(root, manifest)

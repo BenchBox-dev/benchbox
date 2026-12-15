@@ -2,7 +2,7 @@
 
 import tempfile
 from pathlib import Path
-from unittest.mock import call, patch
+from unittest.mock import patch
 
 import pytest
 
@@ -150,28 +150,6 @@ class TestTPCDSStreamingCompression:
                             for file_path in table_paths:
                                 assert str(file_path).endswith(".zst"), f"Expected .zst file, got {file_path}"
 
-    def test_generate_local_prunes_stale_artifacts_when_regenerating(self, temp_dir, mock_dsdgen_path):
-        with patch.object(TPCDSDataGenerator, "_find_or_build_dsdgen") as mock_find:
-            mock_find.return_value = mock_dsdgen_path
-
-            generator = TPCDSDataGenerator(
-                scale_factor=1.0,
-                output_dir=temp_dir,
-                compression_type="none",
-                compress_data=False,
-                force_regenerate=True,
-            )
-
-            with patch.object(generator.validator, "should_regenerate_data", return_value=(True, None)):
-                with patch.object(generator, "_prune_stale_table_artifacts", return_value=[]) as mock_prune:
-                    with patch.object(generator, "_run_dsdgen_native", return_value=None):
-                        with patch.object(generator, "_gather_existing_table_files", return_value={}):
-                            with patch.object(generator, "_validate_file_format_consistency"):
-                                with patch.object(generator, "_write_manifest"):
-                                    generator._generate_local(temp_dir)
-
-            mock_prune.assert_called_once_with(temp_dir)
-
 
 def test_streaming_compression_integration():
     with tempfile.TemporaryDirectory() as temp_dir:
@@ -216,28 +194,22 @@ def test_generate_local_prefers_data_organization_over_compression(mock_find_dsd
         force_regenerate=True,
     )
 
-    raw_customer = tmp_path / "customer.dat"
-    raw_customer.write_text("1|name|\n", encoding="utf-8")
-    organized = tmp_path / "customer.parquet"
-    organized.write_text("placeholder", encoding="utf-8")
+    def generate_customer(output_dir):
+        (output_dir / "customer.dat").write_text("1|name|\n", encoding="utf-8")
+
+    def organize_customer(output_dir, table_paths):
+        (source,) = table_paths["customer"]
+        assert source.read_text(encoding="utf-8") == "1|name|\n"
+        organized = output_dir / "customer.parquet"
+        organized.write_bytes(b"organized")
+        return {"customer": [organized]}
 
     with (
-        patch.object(generator.validator, "should_regenerate_data", return_value=(True, None)),
-        patch.object(generator, "_prune_stale_table_artifacts", return_value=[]),
-        patch.object(generator, "_run_dsdgen_native", return_value=None),
-        patch.object(
-            generator, "_gather_existing_table_files", return_value={"customer": [raw_customer]}
-        ) as mock_gather,
-        patch.object(generator, "_apply_data_organization", return_value={"customer": [organized]}) as mock_apply,
-        patch.object(generator, "_compress_raw_dat_files") as mock_compress,
-        patch.object(generator, "_validate_file_format_consistency") as mock_validate,
-        patch.object(generator, "_write_manifest") as mock_manifest,
+        patch.object(generator, "_run_dsdgen_native", side_effect=generate_customer),
+        patch.object(generator, "_apply_data_organization", side_effect=organize_customer),
     ):
         result = generator._generate_local(tmp_path)
 
-    assert result == {"customer": [organized]}
-    assert mock_gather.call_args_list[0] == call(tmp_path, use_compression=False)
-    mock_apply.assert_called_once_with(tmp_path, {"customer": [raw_customer]})
-    mock_compress.assert_not_called()
-    mock_validate.assert_not_called()
-    mock_manifest.assert_called_once_with(tmp_path, {"customer": [organized]})
+    (organized,) = result["customer"]
+    assert organized.read_bytes() == b"organized"
+    assert not list(organized.parent.glob("*.zst"))

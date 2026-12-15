@@ -382,8 +382,9 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      repository does not depend on BenchBox.
    - Python owns `_datagen_manifest.json`. `DataGenerationManifest` records
      `generator_backend = "benchbox-datagen"` and the library version.
-     Native table generation and Parquet conversion serialize writers for a
-     dataset and publish files in new directories. Replacing the root manifest
+     Native generation, legacy TPC-H and TPC-DS generation, and Parquet
+     conversion share a writer lock for each dataset and publish files in
+     new directories. Replacing the root manifest
      commits the complete selection, including any unchanged tables. Replacing
      files one by one would let a reader see a mix of old and new tables even
      if every individual replacement were atomic.

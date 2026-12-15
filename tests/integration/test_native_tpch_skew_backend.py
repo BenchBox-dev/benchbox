@@ -11,6 +11,7 @@ from click.testing import CliRunner
 
 from benchbox import TPCHSkew
 from benchbox.cli.main import cli
+from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn, SortOrder
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
 from benchbox.core.tpch_skew.skew_config import AttributeSkewConfig, SkewConfiguration
 from benchbox.utils.compression import CompressionManager
@@ -126,6 +127,7 @@ def test_api_default_matches_release_goldens(scale: float, tmp_path: Path) -> No
     )
     parquet_manifest = _assert_output(tmp_path, scale, "parquet")
     assert benchmark.manifest_matches_datagen_identity(parquet_manifest)
+    assert benchmark.generate_data() == paths
 
 
 def test_api_does_not_reuse_incompatible_backend_data(tmp_path: Path) -> None:
@@ -248,15 +250,53 @@ def test_api_native_compression_decodes_to_the_plain_data_and_changes_the_cache_
     for table in TABLES:
         with compressor.open_for_read(compressed_paths[table], "rb") as stream:
             assert stream.read() == plain_paths[table].read_bytes()
-    assert benchmark._impl.data_generator._check_existing_data()
+    stamps = file_stamps(compressed_paths.values())
+    assert set(benchmark.generate_data()) == set(compressed_paths.values())
+    assert file_stamps(compressed_paths.values()) == stamps
     other_codec = "zstd" if codec == "gzip" else "gzip"
     other = TPCHSkew(
         scale_factor=0.01, output_dir=tmp_path / "compressed", compress_data=True, compression_type=other_codec
     )
-    assert not other._impl.data_generator._check_existing_data()
-    assert not TPCHSkew(
-        scale_factor=0.01, output_dir=tmp_path / "compressed"
-    )._impl.data_generator._check_existing_data()
+    assert set(other.generate_data()).isdisjoint(compressed_paths.values())
+    assert file_stamps(compressed_paths.values()) == stamps
+    assert (
+        TPCHSkew(scale_factor=0.01, output_dir=tmp_path / "compressed")._impl.data_generator._reusable_dataset() is None
+    )
+
+
+def test_native_cache_rejects_a_damaged_committed_file_even_with_a_flat_copy(tmp_path: Path) -> None:
+    benchmark = TPCHSkew(scale_factor=0.01, output_dir=tmp_path, datagen_backend="native")
+    benchmark.generate_data()
+    first = _delimited_paths(tmp_path)
+    nation = first["nation"]
+    (tmp_path / nation.name).write_bytes(nation.read_bytes())
+    nation.write_bytes(b"")
+
+    new_paths = benchmark.generate_data()
+    committed = _delimited_paths(tmp_path)
+    assert set(new_paths) == set(committed.values())
+    assert set(new_paths).isdisjoint(first.values())
+    assert committed["nation"].read_bytes() == (tmp_path / nation.name).read_bytes()
+
+
+def test_native_cache_reuses_mixed_organized_inventory_and_rejects_changed_parquet(tmp_path: Path) -> None:
+    benchmark = TPCHSkew(
+        scale_factor=0.01,
+        output_dir=tmp_path,
+        datagen_backend="native",
+        data_organization=DataOrganizationConfig(table_configs={"region": [SortColumn("r_regionkey", SortOrder.DESC)]}),
+    )
+    first = benchmark.generate_data()
+    assert {Path(path).suffix for path in first} == {".parquet", ".tbl"}
+    assert benchmark.generate_data() == first
+
+    (parquet,) = (Path(path) for path in first if Path(path).suffix == ".parquet")
+    original = parquet.read_bytes()
+    parquet.write_bytes(bytes([original[0] ^ 1]) + original[1:])
+    repaired = benchmark.generate_data()
+    assert set(repaired).isdisjoint(first)
+    (selected,) = (Path(path) for path in repaired if Path(path).suffix == ".parquet")
+    assert pq.read_table(selected).column("r_regionkey").to_pylist() == [4, 3, 2, 1, 0]
 
 
 def test_api_native_parquet_conversion_keeps_skew_options(tmp_path: Path) -> None:
@@ -277,10 +317,17 @@ def test_api_native_parquet_conversion_keeps_skew_options(tmp_path: Path) -> Non
 def test_api_legacy_generates_custom_skew(tmp_path: Path) -> None:
     config = SkewConfiguration(skew_factor=0.75, distribution_type="normal", seed=7)
     benchmark = TPCHSkew(scale_factor=0.01, output_dir=tmp_path, skew_config=config, datagen_backend="legacy")
-    benchmark.generate_data()
+    paths = benchmark.generate_data()
     manifest = json.loads((tmp_path / MANIFEST_FILENAME).read_text(encoding="utf-8"))
     assert manifest.get("generator_backend", "legacy") == "legacy"
     assert manifest["skew_configuration"] == config.datagen_identity()
+    assert set(paths) == set(generation_paths(tmp_path, manifest, "tbl").values())
+    stamps = file_stamps(paths)
+    assert benchmark.generate_data() == paths
+
+    changed = TPCHSkew(scale_factor=0.01, output_dir=tmp_path, skew_preset="heavy", datagen_backend="legacy")
+    assert set(changed.generate_data()).isdisjoint(paths)
+    assert file_stamps(paths) == stamps
 
 
 def test_cli_default_and_legacy_use_separate_caches(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

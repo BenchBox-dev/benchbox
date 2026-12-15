@@ -9,12 +9,15 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional, Union
 
+from benchbox.utils.atomic_manifest import atomic_write_manifest
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, manifest_backend_name
 from benchbox.utils.datagen_manifest import manifest_matches_compression
 from benchbox.utils.datagen_version import describe_datagen_staleness, manifest_datagen_is_current
+from benchbox.utils.dataset_generation import dataset_lock, is_immutable_inventory
 from benchbox.utils.file_format import detect_compression, strip_compression_suffix
 from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER, generation_in_progress
 from benchbox.utils.printing import emit
+from benchbox.utils.table_inventory import parquet_manifest_errors
 from benchbox.utils.tpcds_row_counts import TPCDS_LINEAR_TABLES, tpcds_spec_row_count, tpcds_subscale_row_count
 
 logger = logging.getLogger(__name__)
@@ -141,25 +144,28 @@ class BenchmarkDataValidator:
         expected_backend: str | None = None,
         expected_backend_version: str | None = None,
         expected_compression: dict | None = None,
+        write_scan_manifest: bool = True,
     ) -> DataValidationResult:
         data_path = Path(data_dir)
 
         if not data_path.exists():
             return self._rejected(f"Data directory does not exist: {data_path}")
 
-        if generation_in_progress(data_path):
+        manifest = self._read_manifest(data_path)
+        if generation_in_progress(data_path) and not is_immutable_inventory(manifest):
             return self._rejected(
                 f"Data generation did not finish ({GENERATION_IN_PROGRESS_MARKER} is present); regenerating"
             )
 
-        manifest = self._read_manifest(data_path)
         if (
             expected_compression is not None
             and (manifest or expected_compression["enabled"])
             and not manifest_matches_compression(manifest or {}, expected_compression)
         ):
             return self._rejected("Cached data does not match the requested compression settings")
-        if manifest and self._manifest_matches_config(manifest):
+        if manifest is not None:
+            if not self._manifest_matches_config(manifest):
+                return self._rejected("Datagen manifest does not match the requested benchmark and scale factor")
             if not manifest_datagen_is_current(
                 manifest, expected_backend=expected_backend, expected_backend_version=expected_backend_version
             ):
@@ -169,6 +175,8 @@ class BenchmarkDataValidator:
                 return self._rejected(f"Datagen manifest is stale ({reason}); regenerating benchmark data")
             return self._validate_with_manifest(data_path, manifest)
 
+        if self._manifest_path(data_path).exists():
+            return self._rejected("Could not read the committed datagen manifest")
         if manifest_backend_name(expected_backend) == NATIVE_BACKEND_NAME:
             return self._rejected("No matching native datagen manifest")
 
@@ -204,7 +212,7 @@ class BenchmarkDataValidator:
         all_valid = (
             not missing_tables and not row_count_mismatches and all(tables_validated.values())
             if tables_validated
-            else len(file_size_info) > 0
+            else bool(file_size_info) and not issues
         )
 
         result = DataValidationResult(
@@ -217,10 +225,11 @@ class BenchmarkDataValidator:
             issues=issues,
         )
 
-        try:
-            self._write_manifest_from_scan(data_path)
-        except Exception as e:
-            logger.debug(f"Skipping manifest write after scan: {e}")
+        if result.valid and write_scan_manifest:
+            try:
+                self._write_manifest_from_scan(data_path)
+            except (OSError, RuntimeError) as e:
+                logger.debug(f"Skipping manifest write after scan: {e}")
 
         return result
 
@@ -362,6 +371,7 @@ class BenchmarkDataValidator:
         expected_backend: str | None = None,
         expected_backend_version: str | None = None,
         expected_compression: dict | None = None,
+        write_scan_manifest: bool = True,
     ) -> tuple[bool, DataValidationResult]:
         if force_regenerate:
             return True, DataValidationResult(
@@ -379,6 +389,7 @@ class BenchmarkDataValidator:
             expected_backend=expected_backend,
             expected_backend_version=expected_backend_version,
             expected_compression=expected_compression,
+            write_scan_manifest=write_scan_manifest,
         )
         return not validation_result.valid, validation_result
 
@@ -476,6 +487,9 @@ class BenchmarkDataValidator:
     def _validate_with_manifest(self, data_dir: Path, manifest: dict) -> DataValidationResult:
         from benchbox.utils.datagen_manifest import get_table_files
 
+        if inventory_errors := parquet_manifest_errors(data_dir, manifest):
+            return self._rejected("; ".join(inventory_errors))
+
         tables_validated: dict[str, bool] = {}
         missing_tables: list[str] = []
         row_count_mismatches: dict[str, tuple[int, int]] = {}
@@ -521,9 +535,10 @@ class BenchmarkDataValidator:
                 issues.append("No files listed in manifest")
 
         all_valid = (
-            not missing_tables and not row_count_mismatches and all(tables_validated.values())
-            if tables_validated
-            else False
+            bool(tables_validated)
+            and not missing_tables
+            and not row_count_mismatches
+            and all(tables_validated.values())
         )
 
         return DataValidationResult(
@@ -592,5 +607,6 @@ class BenchmarkDataValidator:
             output_dir=data_dir,
         )
         mp = self._manifest_path(data_dir)
-        with open(mp, "w", encoding="utf-8") as f:
-            json.dump(manifest, f, indent=2)
+        with dataset_lock(mp):
+            if not mp.exists() and not generation_in_progress(data_dir):
+                atomic_write_manifest(mp, json.dumps(manifest, indent=2))

@@ -4,33 +4,18 @@ import json
 import logging
 import shutil
 from pathlib import Path
+from typing import Any
 
-from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, require_manifest_files
+from benchbox.utils.atomic_manifest import atomic_write_manifest
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, compute_entry_size, require_manifest_files
 from benchbox.utils.dataset_generation import is_dataset_generation_artifact
-from benchbox.utils.file_format import COMPRESSION_EXTENSIONS, detect_compression, strip_compression_suffix
-from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER
+from benchbox.utils.file_format import detect_compression, detect_data_format, strip_compression_suffix
+from benchbox.utils.native_datagen import ORGANIZED_PARQUET_WRITER
 from benchbox.utils.printing import emit
 from benchbox.utils.scale_factor import format_scale_factor
-from benchbox.utils.stale_artifact_pruning import TableArtifactPattern, prune_stale_table_artifacts
 
 
 class FileArtifactMixin:
-    def _prune_stale_table_artifacts(self, target_dir: Path) -> list[Path]:
-        return prune_stale_table_artifacts(
-            target_dir=target_dir,
-            table_names=self._known_table_names(),
-            pattern=TableArtifactPattern(
-                single_suffix=".dat",
-                raw_shard_glob_template="{table}_*.dat",
-                compressed_shard_glob_template="{table}_*.dat{ext}",
-                shard_regex_template=r"^{table}_\d+_\d+\.dat(?:\.[a-z0-9]+)?$",
-            ),
-            compression_extensions=COMPRESSION_EXTENSIONS,
-            use_compression=self.should_use_compression(),
-            expect_sharded=int(getattr(self, "parallel", 1) or 1) > 1,
-            replace_all=self.should_use_compression() and self._data_organization_config is None,
-        )
-
     def _copy_distribution_files(self, output_dir: Path) -> None:
         dsdgen_dir = Path(self.dsdgen_exe).parent
         dist_files = ["tpcds.dst", "tpcds.idx"]
@@ -48,9 +33,6 @@ class FileArtifactMixin:
                 import shutil
 
                 shutil.copy2(dist_src_alt, dest_path)
-
-    def _get_generated_dat_files(self) -> list[Path]:
-        return list(self.output_dir.glob("*.dat"))
 
     def _gather_existing_table_files(
         self,
@@ -154,7 +136,7 @@ class FileArtifactMixin:
                 valid_dat = [f for f in dat_files if self._is_valid_data_file(f)]
                 emit(f"✓ File format validation passed: {len(valid_dat)} .dat files, 0 compressed files")
 
-    def _write_manifest(self, output_dir: Path, table_paths: dict[str, list[Path]]) -> None:
+    def _manifest_header(self) -> dict[str, Any]:
         from datetime import datetime, timezone
 
         compliance_class = getattr(self, "compliance_class", None)
@@ -166,7 +148,7 @@ class FileArtifactMixin:
             else "unknown"
         )
 
-        manifest = {
+        return {
             "benchmark": "tpcds",
             "scale_factor": self.scale_factor,
             "compliance_class": compliance_str,
@@ -248,25 +230,50 @@ class FileArtifactMixin:
             },
             "tables": {},
         }
-        try:
-            from benchbox.utils.datagen_version import current_datagen_stamp
 
-            manifest.update(current_datagen_stamp("tpcds"))
-        except Exception as exc:
-            logging.getLogger(__name__).debug("datagen stamp unavailable for tpcds: %s", exc)
+    def _write_manifest(
+        self,
+        output_dir: Path,
+        table_paths: dict[str, list[Path]],
+        *,
+        stamp: bool = True,
+        layout: dict[str, Any] | None = None,
+    ) -> None:
+        manifest = self._manifest_header()
+        if layout:
+            manifest["data_organization"] = layout
+            if layout["format"] == "parquet":
+                manifest["parquet_writer"] = ORGANIZED_PARQUET_WRITER
+                manifest["parquet_row_group_size"] = layout["row_group_size"]
+        if stamp:
+            try:
+                from benchbox.utils.datagen_version import current_datagen_stamp
+
+                manifest.update(current_datagen_stamp("tpcds"))
+            except Exception as exc:
+                logging.getLogger(__name__).debug("datagen stamp unavailable for tpcds: %s", exc)
         for table, file_paths in table_paths.items():
-            entries = self._manifest_entries.get(table)
-            if entries:
-                for e in entries:
-                    manifest["tables"].setdefault(table, []).append(e)
-                continue
-
+            entries = {entry["path"]: entry for entry in self._manifest_entries.get(table, [])} if stamp else {}
             for file_path in file_paths:
-                size = file_path.stat().st_size if file_path.exists() else 0
+                relative_path = file_path.relative_to(output_dir).as_posix()
+                if relative_path in entries:
+                    manifest["tables"].setdefault(table, []).append(entries[relative_path])
+                    continue
+                size = compute_entry_size(file_path) if file_path.exists() else 0
+                is_directory = file_path.is_dir()
                 row_count = 0
                 try:
                     compression = detect_compression(file_path)
-                    if compression == "gzip":
+                    if is_directory:
+                        from pyarrow.dataset import dataset
+
+                        row_count = dataset(file_path, format="parquet").count_rows()
+                    elif detect_data_format(file_path) == "parquet":
+                        from pyarrow.parquet import ParquetFile
+
+                        with ParquetFile(file_path) as parquet:
+                            row_count = parquet.metadata.num_rows
+                    elif compression == "gzip":
                         import gzip
 
                         with gzip.open(file_path, "rb") as f:
@@ -295,9 +302,14 @@ class FileArtifactMixin:
 
                 manifest["tables"].setdefault(table, []).append(
                     {
-                        "path": file_path.name,
+                        "path": relative_path,
                         "size_bytes": size,
                         "row_count": row_count,
+                        **(
+                            {"is_directory": True, "format": self._data_organization_config.output_format}
+                            if is_directory
+                            else {}
+                        ),
                     }
                 )
 
@@ -305,10 +317,7 @@ class FileArtifactMixin:
             sum(len(entries) for entries in manifest["tables"].values()), label="TPC-DS", output_dir=output_dir
         )
 
-        out = output_dir / "_datagen_manifest.json"
-
-        with open(out, "w", encoding="utf-8") as f:
-            json.dump(manifest, f, indent=2)
+        atomic_write_manifest(output_dir / MANIFEST_FILENAME, json.dumps(manifest, indent=2))
 
     def _get_sample_data_dir(self) -> Path | None:
 
@@ -321,16 +330,8 @@ class FileArtifactMixin:
 
     def _copy_sample_dataset(self, sample_dir: Path, target_dir: Path) -> None:
 
-        for child in target_dir.iterdir():
-            if child.name == GENERATION_IN_PROGRESS_MARKER or is_dataset_generation_artifact(child, MANIFEST_FILENAME):
-                continue
-            if child.is_dir():
-                shutil.rmtree(child)
-            else:
-                child.unlink()
-
         for item in sample_dir.iterdir():
-            if is_dataset_generation_artifact(item, MANIFEST_FILENAME):
+            if item.name == MANIFEST_FILENAME or is_dataset_generation_artifact(item, MANIFEST_FILENAME):
                 continue
             destination = target_dir / item.name
             if item.is_dir():

@@ -1,15 +1,68 @@
+import json
 from pathlib import Path
 from typing import Any, Callable
 
 import pytest
 
+from benchbox.core.read_primitives.benchmark import ReadPrimitivesBenchmark
 from benchbox.core.read_primitives.generator import ReadPrimitivesDataGenerator
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin
+from benchbox.utils.datagen_backend import BoundDatagenBackend
+from benchbox.utils.datagen_manifest import DataGenerationManifest
 
 pytestmark = [
     pytest.mark.unit,
     pytest.mark.fast,
 ]
+
+
+def test_native_read_primitives_pins_raw_peer_of_selected_parquet(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    bench = ReadPrimitivesBenchmark(output_dir=tmp_path)
+    generator = bench.data_generator
+    generator.tpch_generator.datagen_binding = BoundDatagenBackend("native")
+    paths = {}
+    manifests = {}
+    for key in (1, 2):
+        folder = tmp_path / f".benchbox-generation-{key}"
+        folder.mkdir()
+        raw = folder / "region.tbl"
+        raw.write_text(f"{key}|REGION|comment|\n", encoding="utf-8")
+        organized = folder / "region.parquet"
+        pq.write_table(pa.table({"r_regionkey": [key]}), organized)
+        manifest = DataGenerationManifest(
+            output_dir=tmp_path,
+            benchmark="tpch",
+            scale_factor=1.0,
+            generator_backend="native",
+            formats=["parquet", "tbl"],
+            stamp=False,
+        )
+        manifest.add_entry("region", raw, row_count=1)
+        manifest.add_entry("region", organized, row_count=1, format="parquet")
+        paths[key] = (raw, organized)
+        manifests[key] = manifest
+
+    def generate_then_switch() -> dict[str, Path]:
+        target = manifests[1].write()
+        replacement = tmp_path / ".other_writer_manifest.json"
+        replacement.write_text(json.dumps(manifests[2].to_dict()), encoding="utf-8")
+        replacement.replace(target)
+        return {"region": paths[1][1]}
+
+    monkeypatch.setattr(generator.tpch_generator, "generate", generate_then_switch)
+    bench.tables = generator.generate_data()
+    assert bench._table_load_paths("region") == [paths[1][0]]
+
+    reused = ReadPrimitivesBenchmark(output_dir=tmp_path)
+    reused.data_generator.tpch_generator.datagen_binding = BoundDatagenBackend("native")
+    reused.tables = bench.tables
+    reused.data_generator.bind_source_manifest(manifests[1].to_dict())
+    assert reused._table_load_paths("region") == [paths[1][0]]
 
 
 @pytest.mark.unit

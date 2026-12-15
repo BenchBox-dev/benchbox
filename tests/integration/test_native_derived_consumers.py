@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 from collections.abc import Callable
@@ -25,10 +24,12 @@ from benchbox.core.tpch.benchmark import TPCHBenchmark
 from benchbox.core.tpchavoc.benchmark import TPCHavocBenchmark
 from benchbox.core.transaction_primitives.benchmark import TransactionPrimitivesBenchmark
 from benchbox.core.write_primitives.benchmark import WritePrimitivesBenchmark
+from benchbox.utils.checksums import sha256_file
 from benchbox.utils.compression import CompressionManager
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, resolve_bound_backend
-from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, read_source_manifest
 from benchbox.utils.native_datagen import bind_datagen_backend
+from benchbox.utils.table_inventory import table_inventory
 from tests.native_parity_inventory import file_stamps, generation_paths
 
 pytestmark = [
@@ -38,8 +39,6 @@ pytestmark = [
 ]
 
 SCALE = 0.01
-DATA_SUFFIXES = {".tbl", ".dat", ".csv"}
-UNCOMPARED_FILES = {"dbgen_version.dat"}
 
 
 @dataclass(frozen=True)
@@ -99,16 +98,13 @@ def manifests(directory: Path) -> dict[str, dict[str, Any]]:
     }
 
 
-def source_digests(directory: Path, *, native_tpch: bool = False) -> dict[str, str]:
-    if native_tpch:
-        manifest = json.loads((directory / MANIFEST_FILENAME).read_text(encoding="utf-8"))
-        paths = generation_paths(directory, manifest, "tbl").values()
-    else:
-        paths = directory.iterdir()
+def source_digests(directory: Path) -> dict[tuple[str, str], str]:
+    manifest = read_source_manifest(directory)
     return {
-        path.name: hashlib.sha256(path.read_bytes()).hexdigest()
-        for path in paths
-        if path.is_file() and path.suffix in DATA_SUFFIXES and path.name not in UNCOMPARED_FILES
+        (table, path.name): sha256_file(path)
+        for table in manifest["tables"]
+        if table != "dbgen_version"
+        for path in table_inventory(directory, manifest, table, requested="tbl").paths
     }
 
 
@@ -148,10 +144,10 @@ def test_default_binds_native_and_writes_data_identical_to_explicit_legacy(consu
     for manifest in legacy_manifests.values():
         assert manifest.get("generator_backend") in (None, "legacy")
 
-    native_data = source_digests(default_root / consumer.source_directory, native_tpch=not separated_source)
-    if separated_source:
-        native_data.update(source_digests(default.data_generator.source_dir, native_tpch=True))
+    native_data = source_digests(default_root / consumer.source_directory)
     legacy_data = source_digests(legacy_root / consumer.source_directory)
+    if separated_source:
+        assert {("orders_stage", "orders_stage.tbl"), ("lineitem_stage", "lineitem_stage.tbl")} <= native_data.keys()
     assert native_data
     assert native_data == legacy_data
 

@@ -9,7 +9,6 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from benchbox.core.tpch.generator import (
-    _TPCH_BASE_ROW_COUNTS,
     _TPCH_TABLE_CODES,
     TPCHDataGenerator,
 )
@@ -80,35 +79,9 @@ class TestParameterValidation:
         assert gen.parallel == 64
 
 
-class TestExpectedRowCount:
-    def test_region_is_constant(self, tmp_path: Path):
-        gen = TPCHDataGenerator(scale_factor=10.0, output_dir=tmp_path, quiet=True)
-        assert gen._expected_row_count("region") == 5
-
-    def test_nation_is_constant(self, tmp_path: Path):
-        gen = TPCHDataGenerator(scale_factor=10.0, output_dir=tmp_path, quiet=True)
-        assert gen._expected_row_count("nation") == 25
-
-    @pytest.mark.parametrize("table", ["customer", "lineitem", "orders", "part", "partsupp", "supplier"])
-    def test_scales_with_factor(self, tmp_path: Path, table: str):
-        gen = TPCHDataGenerator(scale_factor=2.0, output_dir=tmp_path, quiet=True)
-        expected = int(_TPCH_BASE_ROW_COUNTS[table] * 2.0)
-        assert gen._expected_row_count(table) == expected
-
-    def test_unknown_table_returns_zero(self, tmp_path: Path):
-        gen = TPCHDataGenerator(scale_factor=1.0, output_dir=tmp_path, quiet=True)
-        assert gen._expected_row_count("nonexistent") == 0
-
-
 class TestConstants:
     def test_table_codes_has_eight_tables(self):
         assert len(_TPCH_TABLE_CODES) == 8
-
-    def test_base_row_counts_has_eight_tables(self):
-        assert len(_TPCH_BASE_ROW_COUNTS) == 8
-
-    def test_table_codes_and_row_counts_same_keys(self):
-        assert set(_TPCH_TABLE_CODES.keys()) == set(_TPCH_BASE_ROW_COUNTS.keys())
 
 
 class TestPathResolution:

@@ -16,15 +16,9 @@ pytestmark = [
 
 @pytest.fixture
 def generator(tmp_path: Path) -> TransactionPrimitivesDataGenerator:
-    gen = TransactionPrimitivesDataGenerator.__new__(TransactionPrimitivesDataGenerator)
-    gen.files_dir = tmp_path / "aux"
-    gen.files_dir.mkdir(parents=True, exist_ok=True)
-    gen.output_dir = tmp_path
-    gen.scale_factor = 1.0
-    gen.parallel = 1
-    gen.force_regenerate = False
-    gen.log_verbose = lambda *_args, **_kwargs: None
-    gen.tpch_generator = SimpleNamespace()
+    gen = TransactionPrimitivesDataGenerator(output_dir=tmp_path, quiet=True)
+    gen.files_dir.mkdir()
+    gen.tpch_generator = SimpleNamespace(should_use_compression=lambda: False)
     return gen
 
 
@@ -182,19 +176,14 @@ def test_write_staging_file_with_compression(generator: TransactionPrimitivesDat
     assert not (generator.output_dir / "orders_stage.tbl").exists()
 
 
-def test_generate_staging_table_files_with_source_tables(
-    generator: TransactionPrimitivesDataGenerator,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_generate_staging_table_files_with_source_tables(generator: TransactionPrimitivesDataGenerator) -> None:
     (generator.output_dir / "orders.tbl").write_text("1|2|\n", encoding="utf-8")
     (generator.output_dir / "lineitem.tbl").write_text("1|2|\n", encoding="utf-8")
 
-    monkeypatch.setattr(generator, "_write_staging_file", lambda filename, _pattern: generator.output_dir / filename)
-
     result = generator._generate_staging_table_files()
 
-    assert result["orders_stage"].name == "orders_stage.tbl"
-    assert result["lineitem_stage"].name == "lineitem_stage.tbl"
+    assert result["orders_stage"].read_text(encoding="utf-8") == "1|2\n"
+    assert result["lineitem_stage"].read_text(encoding="utf-8") == "1|2\n"
 
 
 def test_write_manifest_skips_empty_staging_tables(

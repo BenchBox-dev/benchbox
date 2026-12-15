@@ -21,6 +21,7 @@ from typing import Any, NoReturn
 import yaml
 
 from benchbox.core.native_organization import pop_data_organization_config
+from benchbox.utils.atomic_manifest import atomic_write_manifest
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.data_validation import BenchmarkDataValidator
@@ -28,19 +29,25 @@ from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, manifest_backend
 from benchbox.utils.datagen_manifest import (
     MANIFEST_FILENAME,
     DataGenerationManifest,
+    compute_entry_size,
     get_table_files,
     load_manifest,
     require_manifest_files,
     resolve_compression_metadata,
 )
-from benchbox.utils.dataset_generation import dataset_lock, is_dataset_generation_artifact, new_generation
-from benchbox.utils.file_format import COMPRESSION_EXTENSIONS, detect_data_format
+from benchbox.utils.dataset_generation import (
+    dataset_lock,
+    is_dataset_generation_artifact,
+    new_generation,
+    publish_legacy_manifest,
+    remember_manifest,
+)
+from benchbox.utils.file_format import COMPRESSION_EXTENSIONS, detect_data_format, strip_compression_suffix
 from benchbox.utils.filesystem_flush import flush_filesystem
-from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER, track_generation
-from benchbox.utils.native_datagen import NativeDatagenMixin, publish_native_manifest, write_native_tables
+from benchbox.utils.native_datagen import ORGANIZED_PARQUET_WRITER, NativeDatagenMixin, write_native_tables
 from benchbox.utils.run_deadline import bind_run_deadline, current_run_deadline, run_child, stream_child
 from benchbox.utils.scale_factor import format_scale_factor
-from benchbox.utils.stale_artifact_pruning import TableArtifactPattern, prune_stale_table_artifacts
+from benchbox.utils.table_inventory import table_inventory
 from benchbox.utils.tpc_compilation import CompilationStatus, ensure_tpc_binaries
 from benchbox.utils.verbosity import VerbosityMixin, compute_verbosity
 
@@ -52,7 +59,6 @@ def _load_generator_specs() -> dict[str, Any]:
 
 _GENERATOR_SPECS = _load_generator_specs()
 _TPCH_TABLE_CODES = dict(_GENERATOR_SPECS["table_codes"])
-_TPCH_BASE_ROW_COUNTS = dict(_GENERATOR_SPECS["base_row_counts"])
 
 _NORMALIZE_CHUNK_SIZE = 1 << 20
 
@@ -510,37 +516,12 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
         work_dir_path.mkdir(parents=True, exist_ok=True)
         resolved_work_dir = work_dir_path.resolve()
 
-        self.output_dir.mkdir(parents=True, exist_ok=True)
-
         if self._streams_per_table():
             self.log_verbose("Using streaming data generation with -z flag")
             return self._run_streaming_dbgen(work_dir_path)
 
         if self.should_use_compression() and not self._check_stdout_support():
             self.logger.warning("dbgen binary does not support -z flag; falling back to file-then-compress mode")
-
-        try:
-            patterns = [
-                "customer.tbl*",
-                "lineitem.tbl*",
-                "nation.tbl*",
-                "orders.tbl*",
-                "part.tbl*",
-                "partsupp.tbl*",
-                "region.tbl*",
-                "supplier.tbl*",
-                "delete.*",
-                "*.u*",
-            ]
-            for pat in patterns:
-                for f in work_dir_path.glob(pat):
-                    try:
-                        if f.is_file():
-                            f.unlink()
-                    except Exception:
-                        pass
-        except Exception:
-            pass
 
         _stage_distributions(self.dbgen_path / "dists.dss", work_dir_path)
 
@@ -652,7 +633,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
         if not self.uses_native_datagen:
             _ = self.dbgen_exe
 
-        target_dir = output_dir if output_dir is not None else self.output_dir
+        target_dir = Path(output_dir if output_dir is not None else self.output_dir)
 
         try:
             target_dir.mkdir(parents=True, exist_ok=True)
@@ -662,10 +643,8 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
         if not os.access(target_dir, os.W_OK):
             raise PermissionError(f"Output directory {target_dir} is not writable")
 
-        if self.uses_native_datagen:
-            with dataset_lock(target_dir / MANIFEST_FILENAME):
-                return self._generate_in_dir(target_dir, output_dir)
-        return self._generate_in_dir(target_dir, output_dir)
+        with dataset_lock(target_dir / MANIFEST_FILENAME):
+            return self._generate_in_dir(target_dir, output_dir)
 
     def _generate_in_dir(self, target_dir: Path, output_dir: Path | None) -> dict[str, Path | list[Path]]:
         bound_backend = resolve_bound_backend(self)
@@ -674,13 +653,19 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             self.force_regenerate,
             expected_backend=bound_backend.name,
             expected_backend_version=bound_backend.version,
-            expected_compression=resolve_compression_metadata(self) if self._data_organization_config is None else None,
+            expected_compression=(
+                None
+                if self.uses_native_datagen and self._data_organization_config is not None
+                else resolve_compression_metadata(self)
+            ),
+            write_scan_manifest=False,
         )
 
         existing_manifest = self._load_existing_manifest(target_dir) if not should_regenerate else None
         if self.uses_native_datagen:
             if existing_manifest is not None and self.manifest_matches_datagen_identity(existing_manifest):
                 if paths := self._paths_from_manifest(target_dir, existing_manifest):
+                    remember_manifest(target_dir / MANIFEST_FILENAME, existing_manifest)
                     return paths
             return self._generate_native(target_dir)
         if (
@@ -689,6 +674,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
         ):
             if self._data_organization_config is None:
                 if paths := self._paths_from_manifest(target_dir, existing_manifest, "tbl"):
+                    remember_manifest(target_dir / MANIFEST_FILENAME, existing_manifest)
                     return paths
             should_regenerate = True
         if not should_regenerate:
@@ -697,34 +683,26 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
                 self.validator.print_validation_report(validation_result, verbose=False)
                 self.logger.info("Skipping data generation (existing data is valid)")
 
-            manifest_paths: dict[str, Path | list[Path]] = {}
-            if existing_manifest is not None:
-                self._refresh_reused_manifest(target_dir, existing_manifest)
-                manifest_paths = self._paths_from_manifest(target_dir, existing_manifest)
-                if manifest_paths:
-                    return manifest_paths
-
-            existing_paths = self._collect_existing_table_files(target_dir)
-            if existing_manifest is None or not manifest_paths:
+            if existing_manifest is None and self._data_organization_config is None:
+                existing_paths = self._collect_existing_table_files(target_dir)
                 self._write_manifest(target_dir, existing_paths, stamp=False)
-            return existing_paths
+                return existing_paths
+            if existing_manifest is not None and self.manifest_matches_datagen_identity(existing_manifest):
+                layout = existing_manifest.get("data_organization")
+                if not layout or self._paths_from_manifest(target_dir, existing_manifest, "tbl"):
+                    if manifest_paths := self._paths_from_manifest(target_dir, existing_manifest):
+                        self._refresh_reused_manifest(target_dir, existing_manifest)
+                        remember_manifest(target_dir / MANIFEST_FILENAME, existing_manifest)
+                        return manifest_paths
 
-        with track_generation(target_dir):
-            try:
-                return self._regenerate(target_dir, output_dir, validation_result)
-            except BaseException:
-                if self.should_use_compression() and self._data_organization_config is None:
-                    (target_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
-                    self._prune_stale_table_artifacts(target_dir)
-                raise
+        generation_dir = new_generation(target_dir)
+        paths = self._regenerate(generation_dir, output_dir, validation_result)
+        publish_legacy_manifest(target_dir, generation_dir)
+        return paths
 
     def _regenerate(
         self, target_dir: Path, output_dir: Path | None, validation_result: Any
     ) -> dict[str, Path | list[Path]]:
-        removed_stale = self._prune_stale_table_artifacts(target_dir)
-        if removed_stale and self.verbose_enabled:
-            self.logger.info("Removed %d stale TPC-H table artifacts before regeneration", len(removed_stale))
-
         sample_dir = self._get_sample_data_dir()
         if sample_dir is not None:
             self.log_verbose(f"⚡ Using bundled TPC-H sample dataset for scale factor {self.scale_factor}")
@@ -747,7 +725,12 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
         streaming_result = self._run_dbgen_native(target_dir)
 
         if streaming_result is not None:
-            self._write_manifest(target_dir, streaming_result)
+            if self._data_organization_config is not None:
+                streaming_result = self._finish_organized_generation(
+                    target_dir, streaming_result, set(streaming_result)
+                )
+            else:
+                self._write_manifest(target_dir, streaming_result)
             self.log_operation_complete("TPC-H data generation (streaming)")
             return streaming_result
 
@@ -822,19 +805,37 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
         tables = manifest.get("tables")
         if not isinstance(tables, dict):
             return {}
+        if table_format is not None:
+            try:
+                paths = {}
+                for table in tables:
+                    inventory = table_inventory(target_dir, manifest, table, requested=table_format)
+                    if any(detect_data_format(path) != table_format for path in inventory.paths):
+                        return {}
+                    paths[table] = inventory.value
+                return paths
+            except (KeyError, OSError, TypeError, ValueError):
+                return {}
 
+        layout = manifest.get("data_organization") or {}
+        organized_tables = layout.get("tables", {})
         table_paths: dict[str, Path | list[Path]] = {}
         for table_name in tables:
-            entries = get_table_files(manifest, table_name, table_format)
-            paths = [
-                resolved
-                for entry in entries
-                if isinstance(entry, dict)
-                for resolved in [self._resolve_manifest_path(target_dir, entry.get("path"))]
-                if resolved is not None
-            ]
-            if paths:
-                table_paths[table_name] = paths[0] if len(paths) == 1 else paths
+            selected_format = layout["format"] if table_name in organized_tables else None
+            entries = get_table_files(manifest, table_name, selected_format)
+            if not entries:
+                return {}
+            paths = []
+            for entry in entries:
+                if not isinstance(entry, dict):
+                    return {}
+                path = self._resolve_manifest_path(target_dir, entry.get("path"))
+                if path is None:
+                    return {}
+                if not (path.is_dir() if entry.get("is_directory") else path.is_file()):
+                    return {}
+                paths.append(path)
+            table_paths[table_name] = paths[0] if len(paths) == 1 else paths
         return table_paths
 
     def _refresh_reused_manifest(self, target_dir: Path, manifest: dict[str, Any]) -> None:
@@ -883,36 +884,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             return
 
         manifest["row_counts_source"] = _MEASURED_ROW_COUNTS_SOURCE
-        manifest_path = target_dir / MANIFEST_FILENAME
-        temporary_path = manifest_path.with_name(f".{manifest_path.name}.tmp")
-        temporary_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-        temporary_path.replace(manifest_path)
-
-    def _prune_stale_table_artifacts(self, target_dir: Path) -> list[Path]:
-        table_files = (
-            "customer",
-            "lineitem",
-            "nation",
-            "orders",
-            "part",
-            "partsupp",
-            "region",
-            "supplier",
-        )
-        return prune_stale_table_artifacts(
-            target_dir=target_dir,
-            table_names=table_files,
-            pattern=TableArtifactPattern(
-                single_suffix=".tbl",
-                raw_shard_glob_template="{table}.tbl.*",
-                compressed_shard_glob_template="{table}.tbl.*{ext}",
-                shard_regex_template=r"^{table}\.tbl\.\d+(?:\.[a-z0-9]+)?$",
-            ),
-            compression_extensions=COMPRESSION_EXTENSIONS,
-            use_compression=self.should_use_compression(),
-            expect_sharded=int(getattr(self, "parallel", 1) or 1) > 1,
-            replace_all=self.should_use_compression() and self._data_organization_config is None,
-        )
+        atomic_write_manifest(target_dir / MANIFEST_FILENAME, json.dumps(manifest, indent=2) + "\n")
 
     def _get_sample_data_dir(self) -> Path | None:
         if self.scale_factor >= 1:
@@ -924,16 +896,8 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
         return candidate if candidate.exists() else None
 
     def _copy_sample_dataset(self, sample_dir: Path, target_dir: Path) -> None:
-        for child in target_dir.iterdir():
-            if child.name == GENERATION_IN_PROGRESS_MARKER or is_dataset_generation_artifact(child, MANIFEST_FILENAME):
-                continue
-            if child.is_dir():
-                shutil.rmtree(child)
-            else:
-                child.unlink()
-
         for item in sample_dir.iterdir():
-            if is_dataset_generation_artifact(item, MANIFEST_FILENAME):
+            if item.name == MANIFEST_FILENAME or is_dataset_generation_artifact(item, MANIFEST_FILENAME):
                 continue
             destination = target_dir / item.name
             if item.is_dir():
@@ -948,9 +912,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
         self._normalize_table_delimiters(table_paths, precompressed_tables)
 
         if self._data_organization_config is not None:
-            table_paths = self._apply_data_organization(target_dir, table_paths)
-            self._write_manifest(target_dir, table_paths)
-            return table_paths
+            return self._finish_organized_generation(target_dir, table_paths, precompressed_tables)
 
         if self.should_use_compression():
             compressed_paths = self._compress_table_paths(target_dir, table_paths, precompressed_tables)
@@ -965,6 +927,19 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
 
         self._write_manifest(target_dir, table_paths)
         return table_paths
+
+    def _finish_organized_generation(
+        self,
+        target_dir: Path,
+        table_paths: dict[str, Path | list[Path]],
+        precompressed_tables: set[str],
+    ) -> dict[str, Path | list[Path]]:
+        preferred = self._apply_data_organization(target_dir, table_paths)
+        organized = {table: paths for table, paths in preferred.items() if paths != table_paths[table]}
+        if self.should_use_compression():
+            table_paths = self._compress_table_paths(target_dir, table_paths, precompressed_tables)
+        self._write_manifest(target_dir, table_paths, organized=organized)
+        return {**table_paths, **organized}
 
     def _normalize_table_delimiters(
         self,
@@ -1183,16 +1158,23 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             assert isinstance(path, Path)
             self._add_native_manifest_entry(manifest, table, table_file, path, formats[0])
         require_manifest_files(manifest.file_counts()[1], label="TPC-H", output_dir=target_dir)
-        publish_native_manifest(manifest)
+        manifest.write()
         self.log_operation_complete("TPC-H data generation (benchbox-datagen)")
         return paths
 
     def _write_manifest(
-        self, output_dir: Path, table_paths: dict[str, Path | list[Path]], *, stamp: bool = True
+        self,
+        output_dir: Path,
+        table_paths: dict[str, Path | list[Path]],
+        *,
+        stamp: bool = True,
+        organized: dict[str, Path | list[Path]] | None = None,
     ) -> None:
         if not table_paths:
             return
 
+        layout = self._native_layout(table_paths) if organized else None
+        formats = [layout["format"], "tbl"] if layout else ["tbl"]
         manifest = DataGenerationManifest(
             output_dir=output_dir,
             benchmark="tpch",
@@ -1200,75 +1182,46 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             compression=resolve_compression_metadata(self),
             parallel=self.parallel,
             seed=getattr(self, "seed", None),
-            extra_metadata={"row_counts_source": _MEASURED_ROW_COUNTS_SOURCE},
+            formats=formats,
+            extra_metadata={
+                "row_counts_source": _MEASURED_ROW_COUNTS_SOURCE,
+                **({"data_organization": layout} if layout else {}),
+            },
             stamp=stamp,
+            parquet_writer=ORGANIZED_PARQUET_WRITER if formats[0] == "parquet" else None,
+            parquet_row_group_size=layout.get("row_group_size") if layout else None,
         )
 
         for table, file_path_or_paths in table_paths.items():
-            expected_rows_total = self._expected_row_count(table)
-
             if isinstance(file_path_or_paths, list):
-                chunk_files = file_path_or_paths
-                if chunk_files:
-                    for chunk_file in chunk_files:
-                        manifest.add_entry(
-                            table,
-                            chunk_file,
-                            row_count=self._manifest_row_count(chunk_file, expected_rows_total // len(chunk_files)),
-                        )
-                    self.log_very_verbose(f"Added {len(chunk_files)} chunk files for {table} to manifest")
-                continue
-
-            first_file_path = file_path_or_paths
-            filename = first_file_path.name
-            is_sharded = False
-            pattern = ""
-
-            parts = filename.split(".")
-            if len(parts) >= 3 and parts[-2].isdigit():
-                is_sharded = True
-                base_parts = parts[:-2]
-                compression_ext = parts[-1]
-                pattern = f"{'.'.join(base_parts)}.*{compression_ext}"
-            elif len(parts) >= 2 and parts[-1].isdigit():
-                is_sharded = True
-                base_parts = parts[:-1]
-                pattern = f"{'.'.join(base_parts)}.*"
-
-            if is_sharded and pattern:
-                chunk_files = sorted(
-                    [
-                        f
-                        for f in output_dir.glob(pattern)
-                        if f.name.split(".")[-2 if self.should_use_compression() else -1].isdigit()
-                    ]
+                paths = file_path_or_paths
+            else:
+                path = file_path_or_paths
+                stem = strip_compression_suffix(path)
+                prefix, _, suffix = stem.name.rpartition(".")
+                if suffix.isdigit():
+                    extension = path.name[len(stem.name) :]
+                    paths = sorted(
+                        candidate
+                        for candidate in output_dir.glob(f"{prefix}.*{extension}")
+                        if strip_compression_suffix(candidate).suffix[1:].isdigit()
+                    )
+                else:
+                    paths = [path]
+            total_rows = 0
+            for path in paths:
+                rows = self._count_file_rows(path)
+                manifest.add_entry(table, path, row_count=rows)
+                total_rows += rows
+            if organized and table in organized:
+                path = organized[table]
+                assert isinstance(path, Path)
+                manifest.add_entry(
+                    table, path, row_count=total_rows, size_bytes=compute_entry_size(path), format=formats[0]
                 )
-
-                if chunk_files:
-                    for chunk_file in chunk_files:
-                        manifest.add_entry(
-                            table,
-                            chunk_file,
-                            row_count=self._manifest_row_count(chunk_file, expected_rows_total // len(chunk_files)),
-                        )
-
-                    self.log_very_verbose(f"Added {len(chunk_files)} chunk files for {table} to manifest")
-                    continue
-
-            manifest.add_entry(
-                table,
-                first_file_path,
-                row_count=self._manifest_row_count(first_file_path, expected_rows_total),
-            )
 
         require_manifest_files(manifest.file_counts()[1], label="TPC-H", output_dir=output_dir)
         manifest.write()
-
-    def _manifest_row_count(self, file_path: Path, fallback: int) -> int:
-        file_path = Path(file_path)
-        if detect_data_format(file_path) != "tbl":
-            return fallback
-        return self._count_file_rows(file_path)
 
     def _count_file_rows(self, file_path: Path) -> int:
         compression_type = self.compression_manager.detect_compression(file_path)
@@ -1279,11 +1232,3 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
         compressor = self.compression_manager.get_compressor(compression_type)
         with compressor.open_for_read(file_path, "rt") as stream:
             return sum(1 for _ in stream)
-
-    def _expected_row_count(self, table: str) -> int:
-        base = _TPCH_BASE_ROW_COUNTS.get(table.lower())
-        if base is None:
-            return 0
-        if table.lower() in {"nation", "region"}:
-            return base
-        return max(0, int(round(base * float(self.scale_factor))))

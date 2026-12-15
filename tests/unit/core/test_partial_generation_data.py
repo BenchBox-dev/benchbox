@@ -16,6 +16,7 @@ from benchbox.tsbs_devops import TSBSDevOps
 from benchbox.utils import run_deadline
 from benchbox.utils.cloud_storage import CloudStagingPath, DatabricksPath
 from benchbox.utils.data_validation import BenchmarkDataValidator
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, get_table_files, load_manifest
 from benchbox.utils.generation_marker import (
     GENERATION_IN_PROGRESS_MARKER,
     generation_in_progress,
@@ -102,31 +103,42 @@ def test_a_directory_left_by_a_killed_generator_is_regenerated(scenario, deadlin
     with active_run_deadline(deadline), pytest.raises(RunTimeoutError):
         killed.generate()
 
-    assert (data / GENERATION_IN_PROGRESS_MARKER).exists()
-    assert not (data / "_datagen_manifest.json").exists()
-    assert _line_count(data / sample) < _expected_rows(benchmark)[sample.split(".")[0]]
+    assert not (data / MANIFEST_FILENAME).exists()
+    assert not (data / sample).exists()
+    (partial_path,) = data.glob(f"*/{sample}")
+    table = Path(sample).stem
+    partial_rows = _line_count(partial_path)
+    assert partial_rows < _expected_rows(benchmark)[table]
 
     complete, stub = generator(files=files(False))
     complete.generate()
 
     assert len(stub.invocations()) == 2
-    assert _line_count(data / sample) == _expected_rows(benchmark)[sample.split(".")[0]]
+    (entry,) = get_table_files(load_manifest(data / MANIFEST_FILENAME), table)
+    assert _line_count(data / entry["path"]) == _expected_rows(benchmark)[table]
+    assert _line_count(partial_path) == partial_rows
     assert not (data / GENERATION_IN_PROGRESS_MARKER).exists()
-    assert (data / "_datagen_manifest.json").exists()
 
 
-def test_a_directory_with_a_manifest_and_the_marker_is_regenerated(scenario):
-    _, generator, files, _, data = scenario
-    first, stub = generator(files=files(False))
-    first.generate()
-    assert (data / "_datagen_manifest.json").exists()
-    (data / GENERATION_IN_PROGRESS_MARKER).touch()
+def test_a_flat_directory_with_a_manifest_and_the_marker_is_regenerated(scenario):
+    benchmark, generator, files, sample, data = scenario
+    data.mkdir()
+    for name, rows in files(True).items():
+        (data / name).write_text("1|sample|\n" * rows)
+    BenchmarkDataValidator(benchmark, 0.01)._write_manifest_from_scan(data)
+    marker = data / GENERATION_IN_PROGRESS_MARKER
+    marker.touch()
 
-    second, stub = generator(files=files(False))
-    second.generate()
+    complete, stub = generator(files=files(False))
+    complete.generate()
+    reused, stub = generator(files=files(False))
+    reused.generate()
 
-    assert len(stub.invocations()) == 2
-    assert not (data / GENERATION_IN_PROGRESS_MARKER).exists()
+    assert len(stub.invocations()) == 1
+    assert _line_count(data / sample) == files(True)[sample]
+    (entry,) = get_table_files(load_manifest(data / MANIFEST_FILENAME), Path(sample).stem)
+    assert _line_count(data / entry["path"]) == files(False)[sample]
+    assert marker.exists()
 
 
 def test_a_completed_generation_leaves_no_marker_and_is_reused(scenario):
@@ -267,28 +279,33 @@ def test_the_marker_stays_when_generation_returns_after_the_limit(tmp_path, monk
 
 def test_tsbs_devops_regenerates_files_left_beside_a_stale_marker(tmp_path):
     data = tmp_path / "data"
-    TSBSDevOps(scale_factor=0.01, output_dir=data, compress_data=False).generate_data()
-    sample = next(data.glob("*.csv"))
+    first = TSBSDevOps(scale_factor=0.01, output_dir=data, compress_data=False).generate_data()
+    sample = Path(first[0])
     before = sample.stat().st_mtime_ns
     (data / GENERATION_IN_PROGRESS_MARKER).touch()
 
-    TSBSDevOps(scale_factor=0.01, output_dir=data, compress_data=False).generate_data()
+    second = TSBSDevOps(scale_factor=0.01, output_dir=data, compress_data=False).generate_data()
 
-    assert sample.stat().st_mtime_ns != before
+    assert sample not in map(Path, second)
+    assert sample.stat().st_mtime_ns == before
     assert not (data / GENERATION_IN_PROGRESS_MARKER).exists()
 
 
 def test_primitives_bulk_load_files_are_not_reused_beside_a_stale_marker(tmp_path):
-    from benchbox.core.primitives.generator_base import PrimitivesDataGeneratorBase
+    from benchbox.core.transaction_primitives.generator import TransactionPrimitivesDataGenerator
 
-    generator = PrimitivesDataGeneratorBase.__new__(PrimitivesDataGeneratorBase)
-    generator.output_dir = tmp_path
+    generator = TransactionPrimitivesDataGenerator(output_dir=tmp_path, quiet=True)
+    bind_datagen_backend(generator, "legacy", None)
+    (tmp_path / "orders.tbl").write_text("1|2|O|10.00|1996-01-02|5-LOW|Clerk#000000951|0|comment|\n", encoding="utf-8")
+    generator.generate_bulk_load_files()
+    assert generator.check_bulk_load_files_exist()
+
     (tmp_path / GENERATION_IN_PROGRESS_MARKER).touch()
 
-    assert generator.check_bulk_load_files_exist() is False
+    assert not generator.check_bulk_load_files_exist()
 
 
-def test_the_tpcds_benchmark_regenerates_data_beside_a_stale_marker(tmp_path, monkeypatch):
+def test_the_tpcds_benchmark_reuses_committed_data_beside_a_legacy_marker(tmp_path, monkeypatch):
     stub = make_stub(tmp_path, monkeypatch, "dsdgen", files=_tpcds_files(False))
     data = tmp_path / "data"
 
@@ -299,29 +316,27 @@ def test_the_tpcds_benchmark_regenerates_data_beside_a_stale_marker(tmp_path, mo
         benchmark._impl.data_generator.dsdgen_available = True
         return benchmark
 
-    build().generate_data()
+    first = build().generate_data()
     (data / GENERATION_IN_PROGRESS_MARKER).touch()
-    build().generate_data()
+    reused = build().generate_data()
 
-    assert len(stub.invocations()) == 2
+    assert reused == first
+    assert len(stub.invocations()) == 1
     assert not (data / GENERATION_IN_PROGRESS_MARKER).exists()
 
 
-def test_tpch_skew_reuses_complete_data_but_not_beside_a_stale_marker(tmp_path, monkeypatch):
+def test_tpch_skew_reuses_complete_flat_data_but_not_beside_a_stale_marker(tmp_path):
     from benchbox.core.tpch_skew.generator import TPCHSkewDataGenerator
 
+    skew = TPCHSkewDataGenerator(scale_factor=0.01, output_dir=tmp_path)
+    files = {}
     for name in ("customer", "lineitem", "nation", "orders", "part", "partsupp", "region", "supplier"):
-        (tmp_path / f"{name}.tbl").write_text("1|row|\n", encoding="utf-8")
-    (tmp_path / "_datagen_manifest.json").write_text('{"scale_factor": 0.01}', encoding="utf-8")
-    monkeypatch.setattr("benchbox.utils.datagen_version.manifest_datagen_is_current", lambda *a, **k: True)
-    skew = TPCHSkewDataGenerator.__new__(TPCHSkewDataGenerator)
-    skew.output_dir = tmp_path
-    skew.scale_factor = 0.01
-    skew.manifest_matches_datagen_identity = lambda manifest: True
-
-    assert skew._check_existing_data() is True
+        files[name] = tmp_path / f"{name}.tbl"
+        files[name].write_text("1|row|\n", encoding="utf-8")
+    skew._write_manifest(files)
+    assert skew.generate() == files
     (tmp_path / GENERATION_IN_PROGRESS_MARKER).touch()
-    assert skew._check_existing_data() is False
+    assert skew._reusable_dataset() is None
 
 
 @pytest.mark.parametrize("wrapper", [CloudStagingPath, DatabricksPath], ids=["staging", "databricks"])

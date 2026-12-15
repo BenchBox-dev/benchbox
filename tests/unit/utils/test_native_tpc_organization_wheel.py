@@ -120,6 +120,8 @@ def test_native_staging_owns_source_manifest_at_custom_root(tmp_path, monkeypatc
 
 def test_native_datavault_refreshes_organized_source_without_rewriting_vault(tmp_path):
     from benchbox.core.datavault.benchmark import DataVaultBenchmark
+    from benchbox.utils.atomic_manifest import atomic_write_manifest
+    from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
     from benchbox.utils.datagen_version import resolve_manifest_datagen_hash
 
     wheel = pytest.importorskip("benchbox_datagen")
@@ -165,3 +167,10 @@ def test_native_datavault_refreshes_organized_source_without_rewriting_vault(tmp
     assert next_manifest["source_raw_paths"] == vault_manifest["source_raw_paths"]
     assert plain.manifest_matches_datagen_identity(next_manifest)
     assert resolve_manifest_datagen_hash(next_manifest) == resolve_manifest_datagen_hash(vault_manifest)
+
+    changed_path = source_dir / ".benchbox-generation-changed" / next_raw_path.name
+    changed_path.parent.mkdir()
+    changed_path.write_bytes(bytes([raw_input[0] ^ 1]) + raw_input[1:])
+    next_source["tables"]["region"]["formats"]["tbl"][0]["path"] = changed_path.relative_to(source_dir).as_posix()
+    atomic_write_manifest(source_dir / MANIFEST_FILENAME, json.dumps(next_source))
+    assert not plain.manifest_matches_datagen_identity(next_manifest)

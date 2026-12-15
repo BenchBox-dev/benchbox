@@ -156,7 +156,7 @@ def test_runner_does_not_reuse_tsbs_data_generated_from_another_seed(tmp_path: P
     )
     other = TSBSDevOpsBenchmark(scale_factor=0.01, output_dir=tmp_path, seed=8)
     assert not _runner_accepts_cached_data(other, "tsbs_devops")
-    assert not other.data_generator._check_existing_data()
+    assert not other.data_generator._existing_table_files()
 
 
 @pytest.mark.parametrize("benchmark_name", NATIVE_SYNTHETIC_BENCHMARKS)

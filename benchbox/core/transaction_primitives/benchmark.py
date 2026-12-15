@@ -419,7 +419,7 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
     def _replace_placeholders(self, sql: str) -> str:
         if "{file_path}" in sql:
             if self.output_dir:
-                file_path = str(self.output_dir / "transaction_primitives_auxiliary")
+                file_path = str(self.data_generator.files_dir)
             else:
                 file_path = ""
 

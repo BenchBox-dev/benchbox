@@ -244,8 +244,7 @@ class TestReadPrimitivesBenchmark:
             manifest.write()
             return parquet
 
-        selected = publish(10)
-        monkeypatch.setattr(benchmark.data_generator.tpch_generator, "generate", lambda: {"region": selected})
+        monkeypatch.setattr(benchmark.data_generator.tpch_generator, "generate", lambda: {"region": publish(10)})
         benchmark.generate_data(["region"])
         publish(20)
         (tmp_path / "region.tbl").write_text("9|STALE|not selected|\n")

@@ -30,7 +30,7 @@ from benchbox.utils.datagen_backend import (
 )
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, DataGenerationManifest, get_table_files
 from benchbox.utils.datagen_version import compute_obt_identity_hash
-from benchbox.utils.dataset_generation import dataset_lock, new_generation
+from benchbox.utils.dataset_generation import dataset_lock, new_generation, remember_manifest
 from benchbox.utils.generation_marker import generation_in_progress
 from benchbox.utils.native_datagen import (
     PARQUET_ROW_GROUP_ROWS,
@@ -38,7 +38,6 @@ from benchbox.utils.native_datagen import (
     bind_default_datagen_backend,
     data_organization_in_effect,
     inherit_datagen_binding,
-    publish_native_manifest,
     read_parquet_writer,
     write_native_obt,
 )
@@ -270,7 +269,7 @@ class TPCDSOBTBenchmark(BaseBenchmark):
                 size_bytes=file.size_bytes,
                 format=output_format,
             )
-        publish_native_manifest(manifest)
+        manifest.write()
 
     def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
         if str(manifest.get("dimension_mode", "")).lower() != self.dimension_mode.lower():
@@ -386,15 +385,23 @@ class TPCDSOBTBenchmark(BaseBenchmark):
                     "Existing OBT manifest %s does not match the current OBT model. Regenerating.", manifest_path
                 )
                 return False
+            from benchbox.utils.table_inventory import verify_parquet_entry
+
             files = self._recorded_output_files(manifest_path)
             entries = get_table_files(manifest, OBT_TABLE_NAME, output_format)
             if not files or files != [self.output_dir / entry["path"] for entry in entries]:
+                return False
+            try:
+                for path, entry in zip(files, entries, strict=True):
+                    verify_parquet_entry(path, entry, format=output_format)
+            except (OSError, ValueError):
                 return False
             try:
                 self._enforce_coverage(manifest_path)
             except OBTCoverageError as error:
                 logger.info("Existing OBT output fails the coverage check (%s). Regenerating.", error)
                 return False
+            remember_manifest(self.output_dir / MANIFEST_FILENAME, manifest)
             self.tables[OBT_TABLE_NAME] = files
             self.manifest = manifest_path
             return True

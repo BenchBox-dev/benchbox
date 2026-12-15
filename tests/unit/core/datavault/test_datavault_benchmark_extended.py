@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from benchbox.core.datavault.benchmark import DataVaultBenchmark
+from benchbox.utils.native_datagen import bind_datagen_backend
 
 pytestmark = [
     pytest.mark.unit,
@@ -288,6 +289,7 @@ class TestDataVaultBenchmarkEdgeCases:
         from unittest.mock import MagicMock, patch
 
         bm = DataVaultBenchmark(scale_factor=0.01, output_dir=tmp_path)
+        bind_datagen_backend(bm, "legacy", None)
 
         mock_tpch_files = {"lineitem": tmp_path / "lineitem.tbl"}
         mock_dv_files = {"hub_customer": tmp_path / "hub_customer.tbl"}
@@ -309,6 +311,7 @@ class TestDataVaultBenchmarkEdgeCases:
         from unittest.mock import MagicMock
 
         bm = DataVaultBenchmark(scale_factor=0.01, output_dir=tmp_path, force_regenerate=True)
+        bind_datagen_backend(bm, "legacy", None)
 
         mock_gen = MagicMock()
         mock_gen.generate.return_value = {}
@@ -408,7 +411,7 @@ class TestDataVaultManifestDialectMetadata:
         handler = DuckDBNativeHandler(
             delimiter=dialect.delimiter, adapter=None, benchmark=None, null_marker=dialect.null_marker
         )
-        assert handler._pipe_nullstr_config() == "nullstr=''"
+        assert handler._dialect_options() == "nullstr=''"
 
         duckdb = pytest.importorskip("duckdb")
         conn = duckdb.connect(":memory:")
@@ -417,7 +420,7 @@ class TestDataVaultManifestDialectMetadata:
             conn.execute(
                 "INSERT INTO sat_customer SELECT * FROM read_csv("
                 f"'{data_file}', delim='{dialect.delimiter}', header=false, "
-                f"{handler._pipe_nullstr_config()}, names=['hk', 'name', 'load_end_dts'])"
+                f"{handler._dialect_options()}, names=['hk', 'name', 'load_end_dts'])"
             )
             (is_null,) = conn.execute("SELECT load_end_dts IS NULL FROM sat_customer").fetchone()
             assert is_null is True

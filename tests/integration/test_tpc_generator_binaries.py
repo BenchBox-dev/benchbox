@@ -88,13 +88,11 @@ class TestRealDbgenGeneration:
 
         first_dir = tmp_path / "first"
         second_dir = tmp_path / "second"
-        TPCHDataGenerator(scale_factor=0.01, output_dir=first_dir, force_regenerate=True).generate()
-        TPCHDataGenerator(scale_factor=0.01, output_dir=second_dir, force_regenerate=True).generate()
+        first = TPCHDataGenerator(scale_factor=0.01, output_dir=first_dir, force_regenerate=True).generate()
+        second = TPCHDataGenerator(scale_factor=0.01, output_dir=second_dir, force_regenerate=True).generate()
 
         for table in TPCH_TABLES:
-            assert _md5(first_dir / f"{table}.tbl") == _md5(second_dir / f"{table}.tbl"), (
-                f"{table}.tbl differs between identical real-dbgen runs"
-            )
+            assert _md5(first[table]) == _md5(second[table]), f"{table}.tbl differs between identical real-dbgen runs"
 
     def test_generated_lineitem_loads_into_duckdb(self, tmp_path: Path):
 
@@ -116,7 +114,7 @@ class TestRealDbgenGeneration:
 
 class TestOrchestratedForceRegenerate:
     @staticmethod
-    def _generate(tmp_path: Path, force_regenerate: bool) -> dict[str, int]:
+    def _generate(tmp_path: Path, force_regenerate: bool) -> dict[str, Path]:
         from benchbox.cli.orchestrator import BenchmarkOrchestrator
         from benchbox.core.schemas import BenchmarkConfig
 
@@ -126,10 +124,10 @@ class TestOrchestratedForceRegenerate:
         )
         orchestrator = BenchmarkOrchestrator(base_dir=str(tmp_path))
         orchestrator.set_custom_output_dir(str(output_dir))
-        orchestrator._get_benchmark_instance(config, system_profile=None).generate_data()
-        return {path.name: path.stat().st_mtime_ns for path in output_dir.glob("*.tbl*")}
+        paths = orchestrator._get_benchmark_instance(config, system_profile=None).generate_data()
+        return {Path(path).name: Path(path) for path in paths}
 
-    def test_force_regenerate_rewrites_valid_existing_data(self, tmp_path: Path):
+    def test_force_regenerate_publishes_new_generation(self, tmp_path: Path):
         _require_binary("dbgen")
 
         first = self._generate(tmp_path, force_regenerate=False)
@@ -139,4 +137,4 @@ class TestOrchestratedForceRegenerate:
         assert first
         assert reused == first
         assert forced.keys() == first.keys()
-        assert all(forced[name] > first[name] for name in first)
+        assert all(forced[name] != first[name] and first[name].is_file() for name in first)

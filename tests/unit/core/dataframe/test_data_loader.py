@@ -28,6 +28,7 @@ from benchbox.core.dataframe.tuning.write_config import (
     DataFrameWriteConfiguration,
     SortColumn,
 )
+from benchbox.utils.table_inventory import ManifestPaths, TableInventory
 
 pytestmark = [
     pytest.mark.unit,
@@ -965,6 +966,18 @@ class TestDataFrameDataLoader:
                 loader._discover_files(tmp_path)
             else:
                 loader.prepare_benchmark_data(benchmark, 1.0, tmp_path)
+
+    def test_rejects_partition_shard_listed_twice_in_pinned_inventory(self, tmp_path: Path):
+        directory = tmp_path / "items"
+        directory.mkdir()
+        shard = directory / "part.parquet"
+        shard.write_bytes(b"sample\n")
+        inventory = TableInventory("parquet", [{"is_directory": True}, {}], [directory, shard])
+        benchmark = SimpleNamespace(name="example", tables=ManifestPaths({"items": inventory}))
+        loader = DataFrameDataLoader(cache_dir=tmp_path / "cache")
+
+        with pytest.raises(ValueError, match="duplicate source file"):
+            loader.prepare_benchmark_data(benchmark, 1.0, tmp_path)
 
     def test_discovery_checks_every_recorded_shard_size(self, tmp_path: Path):
         parts = [tmp_path / f"orders.tbl.{i}" for i in (1, 2)]

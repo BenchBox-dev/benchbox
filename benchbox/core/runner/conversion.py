@@ -6,7 +6,8 @@ import os
 import re
 import stat
 import tempfile
-from dataclasses import dataclass, replace
+from collections import ChainMap
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -23,7 +24,7 @@ from benchbox.core.manifest import (
     write_manifest,
 )
 from benchbox.core.manifest.io import _manifest_v2_to_dict
-from benchbox.core.qualification.receipt import sha256_file
+from benchbox.utils.checksums import sha256_file
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, DatagenBackendError
 from benchbox.utils.datagen_manifest import compute_entry_size
 from benchbox.utils.dataset_generation import dataset_lock, new_generation
@@ -36,7 +37,7 @@ from benchbox.utils.format_converters import (
     ParquetConverter,
     VortexConverter,
 )
-from benchbox.utils.format_converters.base import ArrowTypeMapper, ConversionError
+from benchbox.utils.format_converters.base import ArrowTypeMapper, ConversionError, DelimitedFileDialect
 from benchbox.utils.format_converters.parquet_converter import _verify_partition_ownership
 from benchbox.utils.native_datagen import (
     NATIVE_ORGANIZATION_VERSION,
@@ -144,10 +145,8 @@ def _parquet_physical_options(
         "merge_shards": options.merge_shards,
         "partition_cols": options.partition_cols,
         "data_page_version": options.data_page_version,
-        "delimiter": options.delimiter,
-        "has_header": options.has_header,
-        "null_marker": options.null_marker,
-        "file_headers": options.file_headers,
+        "source_dialects": [asdict(dialect) for dialect in options.file_dialects.values()],
+        "verified_shard_rows": list(options.expected_shard_rows),
         "strict_schema": options.strict_schema,
     }
 
@@ -221,15 +220,25 @@ def _published_layout(entry: ConvertedFileEntry) -> dict[str, Any]:
     layout = {key: entry.metadata[key] for key in ("row_group_size", "compression")}
     layout["writer"] = entry.metadata["parquet_writer"]
     if options := entry.conversion_options.get("physical_options"):
-        physical = {key: value for key, value in options.items() if key not in {"sources", "file_headers"}}
-        overrides = options.get("file_headers") or {}
-        sources = options.get("sources") or []
-        effective_headers = [overrides.get(Path(source[0]).name, options.get("has_header")) for source in sources]
-        if effective_headers and len(set(effective_headers)) > 1:
-            physical.pop("has_header", None)
-            physical["shard_headers"] = effective_headers
-        elif effective_headers:
-            physical["has_header"] = effective_headers[0]
+        physical = {
+            key: value
+            for key, value in options.items()
+            if key not in {"sources", "file_headers", "source_dialects", "verified_shard_rows"}
+        }
+        if dialects := options.get("source_dialects"):
+            if all(dialect == dialects[0] for dialect in dialects):
+                physical.update(dialects[0])
+            else:
+                physical["shard_dialects"] = dialects
+        elif "source_dialects" not in options:
+            overrides = options.get("file_headers") or {}
+            sources = options.get("sources") or []
+            effective_headers = [overrides.get(Path(source[0]).name, options.get("has_header")) for source in sources]
+            if effective_headers and len(set(effective_headers)) > 1:
+                physical.pop("has_header", None)
+                physical["shard_headers"] = effective_headers
+            elif effective_headers:
+                physical["has_header"] = effective_headers[0]
         layout["physical_options"] = physical
     return layout
 
@@ -378,7 +387,21 @@ class FormatConversionOrchestrator:
                 logger.warning(f"No schema found for table: {table_name}, skipping")
                 continue
 
-            table_options = self._resolve_conversion_options(manifest, base_options, source_entries)
+            table_options = base_options
+            if source_format in _DELIMITED_SOURCE_FORMATS:
+                table_options = self._resolve_conversion_options(
+                    manifest, base_options, output_dir, source_files, source_entries
+                )
+                if manifest.extra_fields.get("row_counts_source") == "measured":
+                    counts = tuple(entry.row_count for entry in source_entries)
+                    if any(not isinstance(count, int) or isinstance(count, bool) or count < 0 for count in counts):
+                        raise ValueError(f"Invalid measured source shard row counts for {table_name}")
+                    expected = table_options.expected_row_count
+                    table_options = replace(
+                        table_options,
+                        expected_shard_rows=counts,
+                        expected_row_count=sum(counts) if expected is None else expected,
+                    )
             physical_options = (
                 _parquet_physical_options(table_options, schema, source_entries) if target_key == "parquet" else None
             )
@@ -435,11 +458,21 @@ class FormatConversionOrchestrator:
             planned_sources = [path for plan in plans for path in plan.source_files]
             _validate_destinations(manifest, output_dir, destinations, planned_sources, source_inodes=source_inodes)
             for plan in plans:
-                options = replace(plan.table_options, output_dir=generation)
+                staged_files = snapshots[plan.table_name]
+                dialects = plan.table_options.file_dialects
+                options = replace(
+                    plan.table_options,
+                    output_dir=generation,
+                    file_dialects={
+                        staged: dialects[path]
+                        for path, staged in zip(plan.source_files, staged_files, strict=True)
+                        if path in dialects
+                    },
+                )
                 results[plan.table_name] = self._convert_table(
                     converter,
                     manifest,
-                    replace(plan, table_options=options, source_files=snapshots[plan.table_name]),
+                    replace(plan, table_options=options, source_files=staged_files),
                 )
         self._commit_parquet(manifest, manifest_path, output_dir, results, base_options)
         return results
@@ -447,10 +480,7 @@ class FormatConversionOrchestrator:
     def _publish_native_parquet(
         self, manifest: ManifestV2, manifest_path: Path, output_dir: Path, options: ConversionOptions
     ) -> dict[str, ConversionResult]:
-        generation = new_generation(options.output_dir or output_dir)
-        for name in manifest.extra_fields.get("native_table_selection") or manifest.tables:
-            _parquet_destination(name, generation, options)
-        results = self._convert_native_parquet(manifest, output_dir, replace(options, output_dir=generation))
+        results = self._convert_native_parquet(manifest, output_dir, options)
         self._retain_native_selection(manifest, results)
         self._commit_parquet(manifest, manifest_path, output_dir, results, options)
         return results
@@ -656,6 +686,12 @@ class FormatConversionOrchestrator:
                 ("unmerged shards", not options.merge_shards),
                 ("discarding the source files", not options.preserve_source),
                 ("the DuckDB writer requirement", bool(options.metadata.get("require_duckdb_writer"))),
+                (
+                    "CSV dialect overrides",
+                    options.delimiter is not None
+                    or options.has_header is not None
+                    or bool(options.file_headers or options.file_dialects or options.null_marker),
+                ),
             )
             if present
         ]
@@ -664,6 +700,14 @@ class FormatConversionOrchestrator:
                 f"--datagen-backend native writes whole-table Parquet files with {PARQUET_ROW_GROUP_ROWS}-row row "
                 f"groups and does not support {', '.join(unsupported)}; remove it or pass --datagen-backend legacy."
             )
+        for table in manifest.tables:
+            source_format, entries = self._get_source_format_and_entries(manifest, table, target_format="parquet")
+            if source_format not in _DELIMITED_SOURCE_FORMATS:
+                continue
+            paths = [output_dir / entry.path for entry in entries]
+            effective = self._resolve_conversion_options(manifest, options, output_dir, paths, entries)
+            if len(set(effective.file_dialects.values())) > 1:
+                raise DatagenBackendError(f"Native Parquet regeneration does not support mixed CSV dialects in {table}")
         recorded_version = manifest.extra_fields.get("generator_backend_version")
         installed_version = str(load_benchbox_datagen().__version__)
         if recorded_version != installed_version:
@@ -671,10 +715,13 @@ class FormatConversionOrchestrator:
                 f"the delimited data was generated by benchbox-datagen {recorded_version}, but "
                 f"{installed_version} is installed; regenerate the data with --force."
             )
+        target_root = options.output_dir or output_dir
+        for name in manifest.extra_fields.get("native_table_selection") or manifest.tables:
+            _parquet_destination(name, target_root, options)
         generation = write_native_tables(
             manifest.benchmark,
             manifest.scale_factor,
-            options.output_dir or output_dir,
+            new_generation(target_root),
             table_format="parquet",
             compression=options.compression or "none",
             options=manifest.extra_fields.get("native_options"),
@@ -719,52 +766,39 @@ class FormatConversionOrchestrator:
     def _resolve_conversion_options(
         self,
         manifest: ManifestV2,
-        options: ConversionOptions | None,
-        source_entries: list[Any] | None = None,
+        options: ConversionOptions,
+        source_root: Path,
+        source_files: list[Path],
+        source_entries: list[ConvertedFileEntry],
     ) -> ConversionOptions:
-        base_opts = options or ConversionOptions()
-        extras = manifest.extra_fields or {}
-        entry_meta: dict[str, Any] = {}
-        for entry in source_entries or ():
-            for key, value in (entry.metadata or {}).items():
-                if key.startswith("csv_"):
-                    entry_meta.setdefault(key, value)
-
-        delimiter = base_opts.delimiter
-        if delimiter is None:
-            raw_delim = entry_meta.get("csv_delimiter", extras.get("csv_delimiter"))
-            if isinstance(raw_delim, str) and len(raw_delim) == 1:
-                delimiter = raw_delim
-
-        has_header = base_opts.has_header
-        if has_header is None:
-            raw_header = entry_meta.get("csv_has_header", extras.get("csv_has_header"))
-            if isinstance(raw_header, bool):
-                has_header = raw_header
-
-        null_marker = base_opts.null_marker
-        if not null_marker:
-            raw_marker = entry_meta.get("csv_null_marker", extras.get("csv_null_marker"))
-            if isinstance(raw_marker, str):
-                null_marker = raw_marker
-
-        file_headers = dict(base_opts.file_headers)
-        if base_opts.has_header is None:
-            for entry in source_entries or ():
-                header = entry.metadata.get("csv_has_header")
-                if isinstance(header, bool) and header != has_header:
-                    file_headers.setdefault(Path(entry.path).name, header)
-
-        if (delimiter, has_header, null_marker, file_headers) == (
-            base_opts.delimiter,
-            base_opts.has_header,
-            base_opts.null_marker,
-            base_opts.file_headers,
-        ):
-            return base_opts
-        return replace(
-            base_opts, delimiter=delimiter, has_header=has_header, null_marker=null_marker, file_headers=file_headers
-        )
+        extras = manifest.extra_fields
+        headers = options.headers_for(source_files, root=source_root)
+        dialects = {}
+        for path, entry in zip(source_files, source_entries, strict=True):
+            try:
+                dialect = options.file_dialects.get(path)
+                if dialect is None:
+                    metadata = ChainMap(entry.metadata, extras)
+                    encoding = metadata.get("csv_encoding")
+                    if encoding not in (None, "", "utf-8", "UTF-8"):
+                        raise ValueError(f"unsupported encoding {encoding!r}")
+                    if metadata.get("csv_normalize_booleans"):
+                        raise ValueError("boolean normalization is not supported")
+                    quote = metadata.get("csv_quote", '"')
+                    dialect = DelimitedFileDialect(
+                        delimiter=options.delimiter if options.delimiter is not None else metadata.get("csv_delimiter"),
+                        has_header=headers.get(
+                            path,
+                            options.has_header if options.has_header is not None else metadata.get("csv_has_header"),
+                        ),
+                        null_marker=options.null_marker if options.null_marker else metadata.get("csv_null_marker", ""),
+                        quote=None if quote == "" else quote,
+                    )
+                dialect.initial_delimiter(path)
+            except ValueError as exc:
+                raise ValueError(f"Unsupported CSV dialect in {path}: {exc}") from exc
+            dialects[path] = dialect
+        return replace(options, file_headers={}, file_dialects=dialects)
 
     def _get_converter(self, format_name: str):
         converter = self._converters.get(format_name.lower())

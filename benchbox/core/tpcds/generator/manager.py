@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import threading
 from collections.abc import Iterator
 from pathlib import Path
@@ -23,11 +24,11 @@ from benchbox.utils.datagen_manifest import (
     require_manifest_files,
     resolve_compression_metadata,
 )
-from benchbox.utils.dataset_generation import dataset_lock, new_generation
-from benchbox.utils.file_format import is_tpc_format
-from benchbox.utils.generation_marker import track_generation
-from benchbox.utils.native_datagen import NativeDatagenMixin, publish_native_manifest, write_native_tables
+from benchbox.utils.dataset_generation import dataset_lock, new_generation, publish_legacy_manifest, remember_manifest
+from benchbox.utils.file_format import detect_data_format, is_tpc_format
+from benchbox.utils.native_datagen import NativeDatagenMixin, write_native_tables
 from benchbox.utils.printing import emit
+from benchbox.utils.table_inventory import table_inventory
 
 from ..compliance import TpcdsComplianceClass, validate_tpcds_scale
 from .filesystem import FileArtifactMixin
@@ -149,10 +150,8 @@ class TPCDSDataGenerator(
 
     def _generate_local(self, output_dir: Path | None = None) -> dict[str, list[Path]]:
         target_dir = self._prepare_output_dir(output_dir)
-        if self.uses_native_datagen:
-            with dataset_lock(target_dir / MANIFEST_FILENAME):
-                return self._generate_in_dir(target_dir)
-        return self._generate_in_dir(target_dir)
+        with dataset_lock(target_dir / MANIFEST_FILENAME):
+            return self._generate_in_dir(target_dir)
 
     def _generate_in_dir(self, target_dir: Path) -> dict[str, list[Path]]:
         bound_backend = resolve_bound_backend(self)
@@ -162,12 +161,14 @@ class TPCDSDataGenerator(
             expected_backend=bound_backend.name,
             expected_backend_version=bound_backend.version,
             expected_compression=resolve_compression_metadata(self) if self._data_organization_config is None else None,
+            write_scan_manifest=False,
         )
 
         manifest = self.validator._read_manifest(target_dir) if not should_regenerate else None
         if self.uses_native_datagen:
             if manifest is not None and self.manifest_matches_datagen_identity(manifest):
                 if paths := self._paths_from_manifest(target_dir, manifest):
+                    remember_manifest(target_dir / MANIFEST_FILENAME, manifest)
                     return paths
             self._log_regeneration_reason(validation_result)
             return self._generate_native(target_dir)
@@ -177,6 +178,7 @@ class TPCDSDataGenerator(
         ):
             if self._data_organization_config is None:
                 if paths := self._paths_from_manifest(target_dir, manifest, "tbl"):
+                    remember_manifest(target_dir / MANIFEST_FILENAME, manifest)
                     return paths
             should_regenerate = True
         if not should_regenerate:
@@ -184,49 +186,72 @@ class TPCDSDataGenerator(
                 emit(f"✅ Valid TPC-DS data found for scale factor {self.scale_factor}")
                 self.validator.print_validation_report(validation_result, verbose=False)
                 emit("   Skipping data generation")
+            if manifest is not None and self.manifest_matches_datagen_identity(manifest):
+                if paths := self._paths_from_manifest(target_dir, manifest):
+                    remember_manifest(target_dir / MANIFEST_FILENAME, manifest)
+                    return paths
+            if manifest is None and self._data_organization_config is None:
+                paths = self._gather_existing_table_files(target_dir)
+                if paths:
+                    self._write_manifest(target_dir, paths, stamp=False)
+                    return paths
             if self._data_organization_config is not None:
-                return self._apply_organization_to_existing(target_dir)
-            return self._gather_existing_table_files(target_dir)
+                paths = (
+                    self._paths_from_manifest(target_dir, manifest, "tbl")
+                    if manifest is not None
+                    else self._existing_organization_inputs(target_dir)
+                )
+                if paths:
+                    generation_dir = new_generation(target_dir)
+                    self._manifest_entries.clear()
+                    paths = self._organize_legacy(generation_dir, paths, retain_inputs=True)
+                    publish_legacy_manifest(target_dir, generation_dir)
+                    return paths
 
         self._log_regeneration_reason(validation_result)
-
-        with track_generation(target_dir):
-            try:
-                return self._regenerate(target_dir)
-            except BaseException:
-                if self.should_use_compression() and self._data_organization_config is None:
-                    (target_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
-                    self._prune_stale_table_artifacts(target_dir)
-                raise
+        generation_dir = new_generation(target_dir)
+        paths = self._regenerate(generation_dir)
+        publish_legacy_manifest(target_dir, generation_dir)
+        return paths
 
     @staticmethod
     def _paths_from_manifest(
         target_dir: Path, manifest: dict[str, Any], table_format: str | None = None
     ) -> dict[str, list[Path]]:
+        if table_format is not None:
+            try:
+                paths = {
+                    table: table_inventory(target_dir, manifest, table, requested=table_format).paths
+                    for table in manifest["tables"]
+                }
+            except (KeyError, OSError, TypeError, ValueError):
+                return {}
+            return (
+                paths
+                if all(detect_data_format(path) == table_format for files in paths.values() for path in files)
+                else {}
+            )
         return {
             table: [target_dir / entry["path"] for entry in entries]
             for table in manifest["tables"]
-            if (entries := get_table_files(manifest, table, table_format))
+            if (entries := get_table_files(manifest, table))
         }
 
     def _regenerate(self, target_dir: Path) -> dict[str, list[Path]]:
         self._manifest_entries.clear()
-        removed_stale = self._prune_stale_table_artifacts(target_dir)
-        if removed_stale and self.verbose:
-            emit(f"🧹 Removed {len(removed_stale)} stale TPC-DS table artifacts before regeneration")
-
         sample_dir = self._get_sample_data_dir()
         if sample_dir is not None:
             result = self._generate_from_sample(sample_dir, target_dir)
             if result is not None:
                 if self._data_organization_config is not None:
-                    return self._apply_organization_to_existing(target_dir)
+                    return self._organize_legacy(target_dir, result)
+                self._write_manifest(target_dir, result)
                 return result
 
         self._run_dsdgen_native(target_dir)
 
         if self._data_organization_config is not None:
-            return self._apply_organization_to_existing(target_dir)
+            return self._organize_legacy(target_dir, self._existing_organization_inputs(target_dir))
 
         self._compress_raw_dat_files(target_dir)
 
@@ -240,44 +265,35 @@ class TPCDSDataGenerator(
 
         return table_paths
 
-    def _tables_with_organization(self) -> set[str]:
-        config = self._data_organization_config
-        organized = set()
-        for table_name in self._known_table_names():
-            if (
-                config.get_sort_columns_for_table(table_name)
-                or config.get_partition_columns_for_table(table_name)
-                or config.get_cluster_columns_for_table(table_name)
-            ):
-                organized.add(table_name)
-        return organized
-
-    def _ensure_raw_sort_inputs(self, target_dir: Path, tables: set[str]) -> None:
-        if not tables or not self.should_use_compression():
-            return
-        raw_paths = self._gather_existing_table_files(target_dir, use_compression=False)
-        if all(raw_paths.get(table) for table in tables):
-            return
-        compressed_paths = self._gather_existing_table_files(target_dir, use_compression=True)
-        compressor = self.get_compressor()
-        for table in sorted(tables):
-            if raw_paths.get(table):
-                continue
-            for source in compressed_paths.get(table, []):
-                compressor.decompress_file(source)
-
-    def _apply_organization_to_existing(self, target_dir: Path) -> dict[str, list[Path]]:
-        organized_tables = self._tables_with_organization()
-        self._ensure_raw_sort_inputs(target_dir, organized_tables)
-        raw_table_paths = self._gather_existing_table_files(target_dir, use_compression=False)
-        table_paths = self._apply_data_organization(target_dir, raw_table_paths)
+    def _existing_organization_inputs(self, target_dir: Path) -> dict[str, list[Path]]:
+        paths = self._gather_existing_table_files(target_dir, use_compression=False)
         if self.should_use_compression():
-            compressed_paths = self._gather_existing_table_files(target_dir, use_compression=True)
-            for table, files in compressed_paths.items():
-                if table not in organized_tables:
-                    table_paths[table] = files
-        self._write_manifest(target_dir, table_paths)
-        return table_paths
+            paths.update(self._gather_existing_table_files(target_dir, use_compression=True))
+        return paths
+
+    def _organize_legacy(
+        self,
+        target_dir: Path,
+        inputs: dict[str, list[Path]],
+        *,
+        retain_inputs: bool = False,
+    ) -> dict[str, list[Path]]:
+        paths = self._apply_data_organization(target_dir, inputs)
+        if retain_inputs:
+            shard_id = 0
+            for table, sources in inputs.items():
+                if paths[table] != sources:
+                    continue
+                retained = []
+                for source in sources:
+                    destination = target_dir / "retained" / str(shard_id) / source.name
+                    destination.parent.mkdir(parents=True)
+                    shutil.copy2(source, destination)
+                    retained.append(destination)
+                    shard_id += 1
+                paths[table] = retained
+        self._write_manifest(target_dir, paths, layout=self._native_layout(paths))
+        return paths
 
     def _apply_data_organization(
         self,
@@ -355,14 +371,14 @@ class TPCDSDataGenerator(
         for table, table_file in generation.files.items():
             self._add_native_manifest_entry(manifest, table, table_file, paths[table][0], formats[0])
         require_manifest_files(manifest.file_counts()[1], label="TPC-DS", output_dir=target_dir)
-        publish_native_manifest(manifest)
+        manifest.write()
         return paths
 
     def _prepare_output_dir(self, output_dir: Path | None) -> Path:
         if not self.uses_native_datagen and not self.dsdgen_available:
             self._raise_missing_dsdgen()
 
-        target_dir = output_dir if output_dir is not None else self.output_dir
+        target_dir = Path(output_dir if output_dir is not None else self.output_dir)
         try:
             target_dir.mkdir(parents=True, exist_ok=True)
         except PermissionError as e:
@@ -405,7 +421,7 @@ class TPCDSDataGenerator(
     def _compress_raw_dat_files(self, target_dir: Path) -> None:
         if not self.should_use_compression():
             return
-        for dat_file in list(target_dir.glob("*.dat")) + list(target_dir.glob("*_*.dat")):
+        for dat_file in list(target_dir.glob("*.dat")):
             try:
                 self.compress_existing_file(dat_file, remove_original=True)
             except Exception:
@@ -423,26 +439,23 @@ class TPCDSDataGenerator(
         if invalid_tables:
             raise ValueError(f"Invalid table names: {invalid_tables}. Valid TPC-DS tables are: {sorted(known_tables)}")
 
-        target_dir = self.output_dir
-        try:
-            target_dir.mkdir(parents=True, exist_ok=True)
-        except PermissionError as e:
-            raise PermissionError(f"Cannot create output directory {target_dir}: {e}") from e
-
-        if not os.access(target_dir, os.W_OK):
-            raise PermissionError(f"Output directory {target_dir} is not writable")
-
+        target_dir = self._prepare_output_dir(None)
         if self.verbose:
             emit(f"\nGenerating {len(table_names)} TPC-DS tables at scale factor {self.scale_factor}...")
 
-        for table_name in table_names:
-            if self.verbose:
-                emit(f"  - {table_name}")
-            self._generate_table_with_streaming(target_dir, table_name)
+        with dataset_lock(target_dir / MANIFEST_FILENAME):
+            generation_dir = new_generation(target_dir)
+            self._manifest_entries.clear()
+            try:
+                for table_name in table_names:
+                    if self.verbose:
+                        emit(f"  - {table_name}")
+                    self._generate_table_with_streaming(generation_dir, table_name)
+            finally:
+                self._manifest_entries.clear()
 
-        table_paths = self._gather_existing_table_files(target_dir)
-
-        filtered_paths = {k: v for k, v in table_paths.items() if k in table_names}
+            table_paths = self._gather_existing_table_files(generation_dir)
+            filtered_paths = {k: v for k, v in table_paths.items() if k in table_names}
 
         if self.verbose:
             emit(f"\nGenerated {len(filtered_paths)} tables successfully")

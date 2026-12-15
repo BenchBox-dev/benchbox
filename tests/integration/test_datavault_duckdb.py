@@ -10,7 +10,9 @@ from benchbox.core.datavault import DataVaultBenchmark
 from benchbox.core.datavault.queries import DataVaultQueryManager
 from benchbox.core.tpch.benchmark import TPCHBenchmark
 from benchbox.core.tpch.schema import TABLES
+from benchbox.utils.datagen_manifest import read_source_manifest
 from benchbox.utils.file_format import TRAILING_DUMMY_COLUMN
+from benchbox.utils.table_inventory import table_inventory
 
 pytestmark = [
     pytest.mark.integration,
@@ -684,8 +686,12 @@ class TestDataVaultDataGeneration:
     def test_data_generation_creates_21_tables(self, datavault_with_data):
         output_dir = datavault_with_data.output_dir
 
-        tbl_files = list(output_dir.glob("*.tbl"))
-        assert len(tbl_files) >= 21, f"Expected 21 tables, found {len(tbl_files)}"
+        manifest = read_source_manifest(output_dir)
+        tables = set(datavault_with_data.get_table_loading_order())
+        assert len(tables) == 21
+        assert set(manifest["tables"]) == tables
+        for table in tables:
+            assert all(path.stat().st_size > 0 for path in table_inventory(output_dir, manifest, table).paths)
 
     def test_manifest_created(self, datavault_with_data):
         import json
@@ -707,13 +713,13 @@ class TestDataVaultDataGeneration:
         conn.execute(ddl)
 
         output_dir = datavault_with_data.output_dir
+        manifest = read_source_manifest(output_dir)
         for table_name in datavault_with_data.get_table_loading_order():
-            tbl_path = output_dir / f"{table_name}.tbl"
-            if tbl_path.exists():
-                conn.execute(f"""
-                    INSERT INTO {table_name}
-                    SELECT * FROM read_csv('{tbl_path}', delim='|', header=false)
-                """)
+            paths = table_inventory(output_dir, manifest, table_name).paths
+            conn.execute(
+                f"INSERT INTO {table_name} SELECT * FROM read_csv(?, delim='|', header=false)",
+                [[str(path) for path in paths]],
+            )
 
         query = datavault_with_data.get_query(1)
         result = conn.execute(query).fetchall()
@@ -738,8 +744,15 @@ class TestDataVaultDataGeneration:
 @pytest.mark.datavault
 @pytest.mark.reference_comparison
 class TestDataVaultTPCHEquivalence:
+    @classmethod
+    def _load_tables(cls, conn, root, tables) -> None:
+        manifest = read_source_manifest(root)
+        for table in tables:
+            files = table_inventory(root, manifest, table, requested="tbl").paths
+            cls._load_tbl_simple(conn, table, [str(file) for file in files])
+
     @staticmethod
-    def _load_tbl_simple(conn, table_name: str, file_path: str) -> None:
+    def _load_tbl_simple(conn, table_name: str, files: list[str]) -> None:
         result = conn.execute(f"SELECT name FROM pragma_table_info('{table_name}') ORDER BY cid").fetchall()
         col_names = [row[0] for row in result]
 
@@ -748,8 +761,9 @@ class TestDataVaultTPCHEquivalence:
         conn.execute(
             f"""
             INSERT INTO {table_name}
-            SELECT * EXCLUDE ({TRAILING_DUMMY_COLUMN}) FROM read_csv('{file_path}', delim='|', header=false, null_padding=true, names=[{names_param}])
-            """
+            SELECT * EXCLUDE ({TRAILING_DUMMY_COLUMN}) FROM read_csv(?, delim='|', header=false, null_padding=true, names=[{names_param}])
+            """,
+            [files],
         )
 
     @staticmethod
@@ -794,10 +808,7 @@ class TestDataVaultTPCHEquivalence:
 
         conn.execute(dv_benchmark.get_create_tables_sql(dialect="duckdb"))
 
-        for table_name in dv_benchmark.get_table_loading_order():
-            tbl_path = output_dir / f"{table_name}.tbl"
-            if tbl_path.exists():
-                self._load_tbl_simple(conn, table_name, str(tbl_path))
+        self._load_tables(conn, output_dir, dv_benchmark.get_table_loading_order())
 
         dv_query_manager = DataVaultQueryManager()
         failed_queries = []
@@ -840,16 +851,10 @@ class TestDataVaultTPCHEquivalence:
         conn = duckdb.connect(":memory:")
 
         conn.execute(tpch_benchmark.get_create_tables_sql(dialect="duckdb"))
-        for table in [t.name for t in TABLES]:
-            tbl_path = output_dir / f"{table}.tbl"
-            if tbl_path.exists():
-                self._load_tbl_simple(conn, table, str(tbl_path))
+        self._load_tables(conn, dv_benchmark.tpch_source_dir, [table.name for table in TABLES])
 
         conn.execute(dv_benchmark.get_create_tables_sql(dialect="duckdb"))
-        for table_name in dv_benchmark.get_table_loading_order():
-            tbl_path = output_dir / f"{table_name}.tbl"
-            if tbl_path.exists():
-                self._load_tbl_simple(conn, table_name, str(tbl_path))
+        self._load_tables(conn, output_dir, dv_benchmark.get_table_loading_order())
 
         count_checks = [
             ("hub_region", "region", 1.0, "Hub region = source region"),
@@ -869,9 +874,7 @@ class TestDataVaultTPCHEquivalence:
             dv_count = conn.execute(f"SELECT COUNT(*) FROM {dv_table}").fetchone()[0]
             tpch_count = conn.execute(f"SELECT COUNT(*) FROM {tpch_table}").fetchone()[0]
 
-            if tpch_count == 0:
-                continue
-
+            assert tpch_count > 0, tpch_table
             actual_ratio = dv_count / tpch_count
             tolerance = 0.01 if "lineitem" in dv_table else 0.001
             if abs(actual_ratio - expected_ratio) > tolerance:
@@ -905,17 +908,10 @@ class TestDataVaultTPCHEquivalence:
         conn = duckdb.connect(":memory:")
 
         conn.execute(tpch_benchmark.get_create_tables_sql(dialect="duckdb"))
-        tpch_data_dir = dv_benchmark.tpch_source_dir
-        for table in [t.name for t in TABLES]:
-            tbl_path = tpch_data_dir / f"{table}.tbl"
-            if tbl_path.exists():
-                self._load_tbl_simple(conn, table, str(tbl_path))
+        self._load_tables(conn, dv_benchmark.tpch_source_dir, [table.name for table in TABLES])
 
         conn.execute(dv_benchmark.get_create_tables_sql(dialect="duckdb"))
-        for table_name in dv_benchmark.get_table_loading_order():
-            tbl_path = output_dir / f"{table_name}.tbl"
-            if tbl_path.exists():
-                self._load_tbl_simple(conn, table_name, str(tbl_path))
+        self._load_tables(conn, output_dir, dv_benchmark.get_table_loading_order())
 
         dv_query_manager = DataVaultQueryManager()
 
@@ -967,17 +963,10 @@ class TestDataVaultTPCHEquivalence:
         conn = duckdb.connect(":memory:")
 
         conn.execute(tpch_benchmark.get_create_tables_sql(dialect="duckdb"))
-        tpch_data_dir = dv_benchmark.tpch_source_dir
-        for table in [t.name for t in TABLES]:
-            tbl_path = tpch_data_dir / f"{table}.tbl"
-            if tbl_path.exists():
-                self._load_tbl_simple(conn, table, str(tbl_path))
+        self._load_tables(conn, dv_benchmark.tpch_source_dir, [table.name for table in TABLES])
 
         conn.execute(dv_benchmark.get_create_tables_sql(dialect="duckdb"))
-        for table_name in dv_benchmark.get_table_loading_order():
-            tbl_path = output_dir / f"{table_name}.tbl"
-            if tbl_path.exists():
-                self._load_tbl_simple(conn, table_name, str(tbl_path))
+        self._load_tables(conn, output_dir, dv_benchmark.get_table_loading_order())
 
         dv_query_manager = DataVaultQueryManager(seed=12345, scale_factor=scale_factor)
         query_ids = [12, 18, 21]
@@ -1026,17 +1015,10 @@ class TestDataVaultTPCHEquivalence:
         conn = duckdb.connect(":memory:")
 
         conn.execute(tpch_benchmark.get_create_tables_sql(dialect="duckdb"))
-        tpch_data_dir = dv_benchmark.tpch_source_dir
-        for table in [t.name for t in TABLES]:
-            tbl_path = tpch_data_dir / f"{table}.tbl"
-            if tbl_path.exists():
-                self._load_tbl_simple(conn, table, str(tbl_path))
+        self._load_tables(conn, dv_benchmark.tpch_source_dir, [table.name for table in TABLES])
 
         conn.execute(dv_benchmark.get_create_tables_sql(dialect="duckdb"))
-        for table_name in dv_benchmark.get_table_loading_order():
-            tbl_path = output_dir / f"{table_name}.tbl"
-            if tbl_path.exists():
-                self._load_tbl_simple(conn, table_name, str(tbl_path))
+        self._load_tables(conn, output_dir, dv_benchmark.get_table_loading_order())
 
         dv_query_manager = DataVaultQueryManager(seed=12345, scale_factor=scale_factor)
 

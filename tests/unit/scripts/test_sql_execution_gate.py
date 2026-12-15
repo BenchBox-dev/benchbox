@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from benchbox.utils.datagen_manifest import DataGenerationManifest
 from scripts.sql_execution_gate import augmentation, gate
 from scripts.sql_execution_gate.engines import Dataset, DuckdbEngine, PostgresEngine, SqliteEngine
 from scripts.sql_execution_gate.rows import first_difference, is_vacuous, vacuity_detail
@@ -32,6 +33,37 @@ SQLITE_DATE_WINDOW_DATE = (
 DUCKDB_RATIO = "SELECT inv_before FROM inv WHERE inv_after / inv_before > 1.2"
 SQLITE_RATIO_TRUNCATING = "SELECT inv_before FROM inv WHERE inv_after / inv_before > 1.2"
 SQLITE_RATIO_EXACT = "SELECT inv_before FROM inv WHERE CAST(inv_after AS REAL) / inv_before > 1.2"
+
+
+@pytest.mark.parametrize("benchmark_name", ["tpch", "tpcds"])
+def test_generated_datasets_read_the_committed_inventory(benchmark_name, tmp_path, monkeypatch):
+    if benchmark_name == "tpch":
+        from benchbox.core.tpch.benchmark import TPCHBenchmark as Benchmark
+        from benchbox.core.tpch.schema import TABLES as schema
+
+        suffix = "tbl"
+    else:
+        from benchbox.core.tpcds.benchmark.runner import TPCDSBenchmark as Benchmark
+        from benchbox.core.tpcds.schema import TABLES as schema
+
+        suffix = "dat"
+
+    def generate(benchmark):
+        root = benchmark.output_dir
+        generation = root / ".benchbox-generation-selected"
+        generation.mkdir(parents=True)
+        manifest = DataGenerationManifest(output_dir=root, benchmark=benchmark_name, scale_factor=0.01)
+        for table in schema:
+            file = generation / f"{table.name}.{suffix}"
+            file.write_text("committed\n", encoding="utf-8")
+            (root / file.name).write_text("unselected\n", encoding="utf-8")
+            manifest.add_entry(table.name, file, row_count=1)
+        manifest.write()
+
+    monkeypatch.setattr(Benchmark, "generate_data", generate)
+    dataset = gate.generate_datasets(0.01, [benchmark_name], tmp_path)[benchmark_name]
+    assert set(dataset.tables) == {table.name for table in schema}
+    assert {path.read_text(encoding="utf-8") for path in dataset.tables.values()} == {"committed\n"}
 
 
 @pytest.fixture

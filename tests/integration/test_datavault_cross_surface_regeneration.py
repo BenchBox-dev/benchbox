@@ -15,6 +15,7 @@ pytest.importorskip("duckdb", reason="DuckDB not installed")
 
 from benchbox.core.equivalence.cross_surface import get_gate
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, load_manifest
+from benchbox.utils.table_inventory import table_inventory
 
 pytestmark = [
     pytest.mark.integration,
@@ -40,10 +41,9 @@ def test_enforced_gate_forces_regeneration_records_manifest_and_runs_all_cells(t
         assert len(manifest.get("tables", {})) == 21
         assert "probe manifest" in caplog.text, "every run must record which manifest its cell came from"
 
-        table_files = list(Path(data.data_dir).glob("*.tbl"))
-        assert len(table_files) == 21, f"expected 21 table files, found {len(table_files)}"
-        for path in table_files:
-            path.write_text("")
+        for table in manifest["tables"]:
+            for path in table_inventory(manifest_path.parent, manifest, table, requested="tbl").paths:
+                path.write_text("")
         before = manifest_path.read_bytes()
 
         data.connection.close()

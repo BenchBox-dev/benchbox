@@ -43,7 +43,13 @@ from benchbox.utils.file_format import (
 )
 from benchbox.utils.iceberg_layout import resolve_iceberg_metadata_file
 from benchbox.utils.printing import quiet_console
-from benchbox.utils.table_inventory import ManifestPaths, source_paths, table_formats, table_inventory
+from benchbox.utils.table_inventory import (
+    ManifestPaths,
+    source_paths,
+    table_formats,
+    table_inventory,
+    verify_parquet_entry,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -145,7 +151,8 @@ class CsvDialect:
 
 def path_header_flags(data_source: DataSource, table_name: str, paths: Sequence[Path], benchmark: Any) -> list[bool]:
     first = resolve_csv_dialect(data_source, table_name, paths[0], benchmark).has_header
-    if not (data_source.table_metadata.get(table_name.lower()) or {}).get(FILE_HEADERS_KEY):
+    metadata = data_source.table_metadata.get(table_name.lower()) or {}
+    if not data_source.file_entries and not metadata.get(FILE_HEADERS_KEY):
         return [first] * len(paths)
     return [resolve_csv_dialect(data_source, table_name, path, benchmark).has_header for path in paths]
 
@@ -360,8 +367,13 @@ class ManifestFileSource:
         from benchbox.core.manifest.io import detect_version
 
         if detect_version(payload) == 1:
-            return self._try_manifest_v1(payload, data_dir)
-        return self._try_manifest_v2(payload, data_dir)
+            source = self._try_manifest_v1(payload, data_dir)
+        else:
+            source = self._try_manifest_v2(payload, data_dir)
+        if source is not None:
+            for (_, path), (fmt, entry) in source.file_entries.items():
+                verify_parquet_entry(path, entry, format=fmt)
+        return source
 
     @staticmethod
     def _prefer_platform_defaults(platform_name: str, table_mode: str) -> bool:
@@ -412,14 +424,7 @@ class ManifestFileSource:
                 if merged := merge_entry_metadata(entries):
                     table_metadata[name] = merged
                 for path, entry in zip(paths, entries, strict=True):
-                    file_entries[(name, path)] = (
-                        fmt,
-                        {
-                            "metadata": entry.metadata,
-                            "is_directory": entry.is_directory,
-                            "size_bytes": entry.size_bytes,
-                        },
-                    )
+                    file_entries[(name, path)] = (fmt, vars(entry))
 
             if mapping:
                 quiet_console.print(
@@ -596,20 +601,24 @@ class DataSourceResolver:
             if not data:
                 continue
             paths = self._normalize_paths(raw_paths)
+            selected = {path.resolve(): path for path in paths}
             for fmt, entries in table_formats(data).items():
-                by_path = {Path(data_dir) / entry["path"]: entry for entry in entries}
-                if not paths or any(path not in by_path for path in paths):
+                matched = []
+                for entry in entries:
+                    recorded = Path(data_dir) / entry["path"]
+                    path = selected.get(recorded.resolve())
+                    if path is None:
+                        continue
+                    verify_parquet_entry(recorded, entry, format=fmt)
+                    source.file_entries[(name, path)] = (fmt, entry)
+                    matched.append(SimpleNamespace(path=path, metadata=entry.get("metadata") or {}))
+                if not matched or len(matched) != len(paths):
                     continue
                 matching_tables.add(name)
                 if isinstance(data, dict):
                     source.table_formats[name] = fmt
-                    if metadata := merge_entry_metadata(
-                        [SimpleNamespace(path=path, metadata=by_path[path].get("metadata") or {}) for path in paths]
-                    ):
+                    if metadata := merge_entry_metadata(matched):
                         source.table_metadata[name] = metadata
-                    for path in paths:
-                        source.file_entries[(name, path)] = (fmt, by_path[path])
-                break
         self._select_manifest_override_tables(source, data_dir, payload, matching_tables)
         return source
 
@@ -2214,7 +2223,11 @@ class DataLoader:
         files = [path for path in shard_paths if path not in format_dirs] if format_dirs else shard_paths
         validate_unique_table_paths(table_name, files)
         total = 0
-        if data_source.pinned and data_source.table_formats.get(table_name.lower()) in {"csv", "dat", "tbl", "tsv"}:
+        delimited = {"csv", "dat", "tbl", "tsv"}
+        name = table_name.lower()
+        if data_source.table_formats.get(name) in delimited or any(
+            data_source.file_entries.get((name, path), ("", {}))[0] in delimited for path in files
+        ):
             groups = (paths for _, paths in group_csv_inputs(data_source, table_name, shard_paths, self.benchmark))
         else:
             groups = partition_files_by_header(shard_paths, data_source.table_metadata.get(table_name.lower()))

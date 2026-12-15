@@ -453,36 +453,189 @@ def test_reuse_promotes_parquet_and_checks_digest_without_raw_entries(tmp_path):
         converter.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas)
 
 
-def test_repeated_conversion_uses_later_shard_dialect_and_header_identity(tmp_path):
+def _mixed_dialect_inventory(root, *, compressed):
+    import gzip
+
+    manifest_path, _ = _two_table_conversion(root)
+    manifest = load_manifest(manifest_path)
+    del manifest.tables["first"]
+    manifest.extra_fields.update(
+        csv_delimiter="|",
+        csv_has_header=True,
+        csv_null_marker="MISSING",
+    )
+    entries = []
+    for directory, content, metadata in (
+        ("shard-1", b"id|val\n1|MISSING\n", {}),
+        ("shard-2", b"2;b,x\n", {"csv_delimiter": ";", "csv_has_header": False}),
+    ):
+        path = root / directory / ("shard.csv.gz" if compressed else "shard.csv")
+        path.parent.mkdir()
+        path.write_bytes(gzip.compress(content) if compressed else content)
+        entries.append(
+            ConvertedFileEntry(
+                path=str(path.relative_to(root)),
+                size_bytes=path.stat().st_size,
+                row_count=1,
+                metadata=metadata,
+            )
+        )
+    manifest.tables["last"] = TableFormats(formats={"csv": entries})
+    write_manifest(manifest, manifest_path)
+    schemas = {"last": {"columns": [{"name": key, "type": "VARCHAR"} for key in ("id", "val")]}}
+    return manifest_path, schemas
+
+
+@pytest.mark.parametrize("compressed", [False, True], ids=["plain", "gzip"])
+@pytest.mark.parametrize("partitioned", [False, True], ids=["single-file", "partitioned"])
+def test_repeated_conversion_preserves_per_shard_dialect_and_identity(tmp_path, compressed, partitioned):
     import pyarrow.parquet as pq
 
     from benchbox.utils.native_datagen import NATIVE_ORGANIZATION_VERSION
 
-    manifest_path, _ = _two_table_conversion(tmp_path)
+    manifest_path, schemas = _mixed_dialect_inventory(tmp_path, compressed=compressed)
     manifest = load_manifest(manifest_path)
-    del manifest.tables["first"]
     manifest.extra_fields["data_organization"] = {
         "version": NATIVE_ORGANIZATION_VERSION,
         "format": "parquet",
         "tables": {},
     }
-    entries = []
-    for i in (1, 2):
-        path = tmp_path / f"last.tbl.{i}"
-        path.write_bytes(f"{i};\n{i + 2};\n".encode())
-        entries.append(ConvertedFileEntry(path=path.name, size_bytes=path.stat().st_size, row_count=2))
-    entries[1].metadata = {"csv_delimiter": ";"}
-    manifest.tables["last"].formats["tbl"] = entries
     write_manifest(manifest, manifest_path)
-    schemas = {"last": {"columns": [{"name": "id", "type": "VARCHAR"}]}}
     converter = FormatConversionOrchestrator()
-    identities = []
-    for header, expected in [(1, ["3", "2", "4"]), (2, ["1", "3", "4"])]:
-        options = ConversionOptions(has_header=False, file_headers={f"last.tbl.{header}": True})
-        converter.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas, options)
-        assert pq.read_table(_published(tmp_path, "last"))["id"].to_pylist() == expected
-        identities.append(load_manifest(manifest_path).extra_fields["parquet_data_generation_identity_hash"])
-    assert identities[0] != identities[1]
+    options = ConversionOptions(partition_cols=["val"] if partitioned else [])
+
+    assert converter.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas, options)
+    first = _published(tmp_path, "last")
+    first_rows = [{"id": "1", "val": None}, {"id": "2", "val": "b,x"}]
+    assert sorted(pq.read_table(first).to_pylist(), key=lambda row: row["id"]) == first_rows
+
+    manifest = load_manifest(manifest_path)
+    old_identity = manifest.extra_fields["parquet_data_generation_identity_hash"]
+    manifest.tables["last"].formats["csv"][1].metadata["csv_delimiter"] = ","
+    write_manifest(manifest, manifest_path)
+
+    assert converter.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas, options)
+    second = _published(tmp_path, "last")
+    assert sorted(pq.read_table(second).to_pylist(), key=lambda row: row["id"]) == [
+        {"id": "1", "val": None},
+        {"id": "2;b", "val": "x"},
+    ]
+    assert sorted(pq.read_table(first).to_pylist(), key=lambda row: row["id"]) == first_rows
+    assert load_manifest(manifest_path).extra_fields["parquet_data_generation_identity_hash"] != old_identity
+    assert converter.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas, options) == {}
+    assert _published(tmp_path, "last") == second
+
+
+def test_delta_conversion_preserves_same_basename_shard_dialects(tmp_path):
+    deltalake = pytest.importorskip("deltalake")
+
+    manifest_path, schemas = _mixed_dialect_inventory(tmp_path, compressed=True)
+    result = FormatConversionOrchestrator().convert_benchmark_tables(manifest_path, tmp_path, "delta", schemas)
+    rows = deltalake.DeltaTable(result["last"].output_files[0]).to_pyarrow_table().to_pylist()
+    assert sorted(rows, key=lambda row: row["id"]) == [{"id": "1", "val": None}, {"id": "2", "val": "b,x"}]
+
+
+def test_conversion_resolves_header_override_by_full_source_path(tmp_path):
+    import pyarrow.parquet as pq
+
+    manifest_path, schemas = _mixed_dialect_inventory(tmp_path, compressed=False)
+    options = ConversionOptions(has_header=False, file_headers={"shard-1/shard.csv": True})
+    converter = FormatConversionOrchestrator()
+    converter.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas, options)
+    assert pq.read_table(_published(tmp_path, "last")).to_pylist() == [
+        {"id": "1", "val": None},
+        {"id": "2", "val": "b,x"},
+    ]
+
+
+@pytest.mark.parametrize(
+    ("metadata", "headers", "message"),
+    [
+        ({"csv_delimiter": "::"}, {}, "delimiter must be a single ASCII CSV character"),
+        ({"csv_encoding": "utf-16"}, {}, "Unsupported CSV dialect"),
+        ({}, {"shard.csv": True}, "Ambiguous CSV header override"),
+    ],
+)
+def test_refuses_unsupported_dialect_before_creating_outputs(tmp_path, metadata, headers, message):
+    manifest_path, schemas = _mixed_dialect_inventory(tmp_path, compressed=False)
+    manifest = load_manifest(manifest_path)
+    manifest.tables["last"].formats["csv"][1].metadata.update(metadata)
+    write_manifest(manifest, manifest_path)
+    original = manifest_path.read_bytes()
+
+    converter = FormatConversionOrchestrator()
+    output_dir = tmp_path / "conversion"
+    with pytest.raises(ValueError, match=message):
+        converter.convert_benchmark_tables(
+            manifest_path,
+            tmp_path,
+            "parquet",
+            schemas,
+            ConversionOptions(output_dir=output_dir, file_headers=headers),
+        )
+
+    assert not output_dir.exists()
+    assert manifest_path.read_bytes() == original
+
+
+@pytest.mark.parametrize("partitioned", [False, True], ids=["single-file", "partitioned"])
+def test_measured_shard_counts_prevent_offsetting_header_errors(tmp_path, partitioned):
+    manifest_path, _ = _two_table_conversion(tmp_path)
+    manifest = load_manifest(manifest_path)
+    del manifest.tables["first"]
+    entries = []
+    for i, (payload, delimiter, header, rows) in enumerate(
+        [(b"a,b\nx,y\n", ",", False, 1), (b"r;s\nt;u\n", ";", True, 2)], start=1
+    ):
+        path = tmp_path / f"shard-{i}.csv"
+        path.write_bytes(payload)
+        entries.append(
+            ConvertedFileEntry(
+                path=path.name,
+                size_bytes=path.stat().st_size,
+                row_count=rows,
+                metadata={"csv_delimiter": delimiter, "csv_has_header": header},
+            )
+        )
+    manifest.tables["last"] = TableFormats(formats={"csv": entries})
+    write_manifest(manifest, manifest_path)
+    schema = {"last": {"columns": [{"name": key, "type": "VARCHAR"} for key in ("a", "b")]}}
+    options = ConversionOptions(partition_cols=["a"] if partitioned else [])
+    converter = FormatConversionOrchestrator()
+
+    assert (
+        converter.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schema, options)["last"].row_count == 3
+    )
+    manifest = load_manifest(manifest_path)
+    manifest.extra_fields["row_counts_source"] = "measured"
+    write_manifest(manifest, manifest_path)
+    original = manifest_path.read_bytes()
+
+    with pytest.raises(RuntimeError, match="Conversion failed for table last") as error:
+        converter.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schema, options)
+
+    assert "manifest=1 rows, decoded=2 rows" in str(error.value.__cause__)
+    assert manifest_path.read_bytes() == original
+
+
+def test_native_regeneration_refuses_mixed_shard_dialects_before_writing(tmp_path):
+    from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, DatagenBackendError
+
+    manifest_path, schemas = _mixed_dialect_inventory(tmp_path, compressed=True)
+    manifest = load_manifest(manifest_path)
+    manifest.extra_fields["generator_backend"] = NATIVE_BACKEND_NAME
+    write_manifest(manifest, manifest_path)
+    output_dir = tmp_path / "conversion"
+
+    with pytest.raises(DatagenBackendError, match="does not support mixed CSV dialects"):
+        FormatConversionOrchestrator().convert_benchmark_tables(
+            manifest_path,
+            tmp_path,
+            "parquet",
+            schemas,
+            ConversionOptions(output_dir=output_dir),
+        )
+    assert not output_dir.exists()
 
 
 def test_unknown_historical_delimiter_requires_reconversion(tmp_path):

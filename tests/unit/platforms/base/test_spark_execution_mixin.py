@@ -4,6 +4,7 @@ from unittest.mock import MagicMock, call, patch
 
 import pytest
 
+from benchbox.platforms.base.data_loading import DataSource
 from benchbox.platforms.base.spark_execution_mixin import SparkDataLoadMixin, SparkQueryExecutionMixin
 
 pytestmark = [
@@ -410,11 +411,7 @@ def test_load_data_spark_csv_compat_temp_dir_lives_under_data_dir(tmp_path: Path
     spark.read.csv.side_effect = _csv
 
     with patch("benchbox.platforms.base.data_loading.DataSourceResolver.resolve") as mock_resolve:
-        mock_resolve.return_value = SimpleNamespace(
-            source_type="benchmark_tables",
-            tables={"orders": [source_path]},
-            table_metadata={},
-        )
+        mock_resolve.return_value = DataSource(source_type="benchmark_tables", tables={"orders": [source_path]})
         stats, _, _ = adapter._load_data_spark(MagicMock(), tmp_path, spark)
 
     assert stats["orders"] == 5

@@ -81,6 +81,13 @@ from benchbox.platforms.dataframe.benchmark_mixin import (
 )
 from benchbox.utils.cloud_storage import CloudStagingPath, create_path_handler, is_cloud_path
 from benchbox.utils.datagen_backend import NATIVE_SYNTHETIC_BENCHMARKS, resolve_bound_backend
+from benchbox.utils.datagen_manifest import (
+    MANIFEST_FILENAME,
+    manifest_format_preference,
+    read_source_manifest,
+    table_formats,
+)
+from benchbox.utils.dataset_generation import capture_manifests, is_immutable_inventory, selected_manifest
 from benchbox.utils.dialect_utils import (
     SqlTranslationOutcome,
     sql_translation_context,
@@ -546,14 +553,12 @@ def _manifest_table_formats(
     supported = (
         get_supported_formats(platform, table_mode=mode, platform_config=platform_config) if use_platform else []
     )
-    preference = manifest.get("format_preference") or []
+    preference = manifest_format_preference(manifest)
     layout = manifest.get("data_organization") or {}
     organized = layout.get("tables", {})
     selected = {}
     for table, data in (manifest.get("tables") or {}).items():
-        if isinstance(data, list):
-            continue
-        available = list(data.get("formats", {}))
+        available = list(table_formats(data))
         if requested in available:
             selected[table] = requested
         elif table in organized and (not supported or layout["format"] in supported):
@@ -2302,22 +2307,46 @@ def _ensure_data_generated(
         or (manifest_presence == "present" and not manifest_valid)
         or missing_manifest_with_files
     )
-    with _temporary_force_regenerate(benchmark, should_force_regen):
-        benchmark.generate_data()
+    committed = _generate_and_capture_manifest(benchmark, should_force_regen)
     if native_backend and config.name == "tpcdi":
         from benchbox.core.tpcdi.phases import check_staging
 
         check_staging(benchmark.digen_staging_dir, scale_factor=config.scale_factor)
-    else:
+    elif committed is not None:
         _, generated, _ = _validate_manifest_if_present(
-            benchmark, config, quiet=True, platform_name=platform_name, platform_config=platform_config
+            benchmark,
+            config,
+            quiet=True,
+            platform_name=platform_name,
+            platform_config=platform_config,
+            snapshot=committed,
         )
-        if generated is not None:
-            generated.bind(benchmark)
-        elif native_backend:
-            raise RuntimeError("Native data generation produced a missing or stale manifest")
+        if generated is None:
+            raise RuntimeError("Data generation produced a missing or stale manifest")
+        generated.bind(benchmark)
+    elif native_backend:
+        raise RuntimeError("Native data generation produced a missing or stale manifest")
     emit(f"✅ Data generation completed in {time.monotonic() - _gen_start:.2f}s")
     return True, False
+
+
+def _generate_and_capture_manifest(benchmark: Any, force: bool) -> dict[str, Any] | None:
+    with capture_manifests(), _temporary_force_regenerate(benchmark, force):
+        benchmark.generate_data()
+        root = getattr(benchmark, "output_dir", None)
+        return selected_manifest(Path(str(root)) / MANIFEST_FILENAME) if root else None
+
+
+def _shares_manifest_inputs(root: Path, manifest: dict[str, Any], tables: Mapping[str, Any]) -> bool:
+    from benchbox.utils.table_inventory import grouped_source_paths
+
+    supplied = {path.resolve() for paths in grouped_source_paths(tables).values() for path in paths}
+    return any(
+        (root / entry["path"]).resolve() in supplied
+        for table in manifest.get("tables", {}).values()
+        for entries in table_formats(table).values()
+        for entry in entries
+    )
 
 
 def _populated_tables_are_valid(
@@ -2337,15 +2366,22 @@ def _populated_tables_are_valid(
     if not output_dir:
         return True, False
 
-    manifest_valid, manifest_data, _manifest_presence = _validate_manifest_if_present(
+    snapshot = None
+    if table_mode == "external":
+        root = Path(str(output_dir))
+        snapshot = read_source_manifest(root)
+        if not snapshot or not _shares_manifest_inputs(root, snapshot, tables):
+            return True, False
+    manifest_valid, manifest_data, _ = _validate_manifest_if_present(
         benchmark,
         config,
         quiet=True,
         platform_name=platform_name,
         platform_config=platform_config,
+        snapshot=snapshot,
     )
     if not manifest_valid or manifest_data is None:
-        return (True, False) if table_mode == "external" else (False, False)
+        return False, False
 
     reuse = _normalize_table_mapping(tables) == _normalize_table_mapping(manifest_data.paths)
     if reuse and bind_matching:
@@ -2397,6 +2433,10 @@ class _ManifestInventory:
         descriptor = getattr(type(benchmark), "tables", None)
         owner = benchmark._impl if isinstance(descriptor, property) and descriptor.fset is None else benchmark
         owner.tables = self.paths
+        generator = getattr(getattr(benchmark, "_impl", benchmark), "data_generator", None)
+        bind_source = getattr(generator, "bind_source_manifest", None)
+        if callable(bind_source):
+            bind_source(self.manifest)
 
     def summary(self) -> dict[str, Any]:
         return {
@@ -2428,6 +2468,8 @@ def _emit_manifest_reuse_message(benchmark: Any, summary: dict[str, Any]) -> Non
 
 
 def _collect_all_entries(table_data: Any) -> list[dict]:
+    if isinstance(table_data, list):
+        return table_data
     if not isinstance(table_data, dict):
         return []
     formats_dict = table_data.get("formats", {})
@@ -2522,25 +2564,28 @@ def _validate_manifest_if_present(
     quiet: bool = False,
     platform_name: str | None = None,
     platform_config: Mapping[str, Any] | None = None,
+    snapshot: dict[str, Any] | None = None,
 ) -> tuple[bool, _ManifestInventory | None, ManifestPresence]:
     try:
         output_dir = getattr(benchmark, "output_dir", None)
         if not output_dir:
             return False, None, "missing"
         manifest_path = output_dir.joinpath("_datagen_manifest.json")
-        manifest_found = bool(hasattr(manifest_path, "exists") and manifest_path.exists())
+        manifest_found = snapshot is not None or bool(hasattr(manifest_path, "exists") and manifest_path.exists())
         if not manifest_found:
             return False, None, "missing"
-        if generation_in_progress(output_dir):
+        if snapshot is None:
+            with manifest_path.open("r", encoding="utf-8") as f:
+                manifest = json.load(f)
+        else:
+            manifest = snapshot
+        if generation_in_progress(output_dir) and not is_immutable_inventory(manifest):
             logger.warning(
                 "Data generation did not finish (%s is present); regenerating", GENERATION_IN_PROGRESS_MARKER
             )
             if not quiet:
                 emit("\u26a0\ufe0f Cached data is from a generation that did not finish; regenerating")
             return False, None, "present"
-        with manifest_path.open("r") as f:
-            manifest = json.load(f)
-
         manifest_benchmark = str(manifest.get("benchmark", "")).lower()
         allowed_names = _resolve_manifest_allowed_names(benchmark, config)
         if manifest_benchmark not in allowed_names:

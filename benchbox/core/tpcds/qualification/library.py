@@ -14,7 +14,6 @@ from benchbox.core.qualification.execution import Executor, infer_result_type
 from benchbox.core.qualification.receipt import (
     QualificationReceipt,
     StatementResult,
-    sha256_file,
     sha256_text,
     statement_verdict,
     utc_now,
@@ -35,6 +34,7 @@ from benchbox.core.tpcds.qualification.classification import (
     printed_verdict,
     rows_digest,
 )
+from benchbox.utils.checksums import sha256_file
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.dialect_utils import translate_sql_query, translate_sql_type
 

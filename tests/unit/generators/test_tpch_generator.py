@@ -488,7 +488,7 @@ class TestTPCHDataGeneratorFileOperations(unittest.TestCase):
         for table in expected_tables:
             target_file = self.temp_dir / f"{table}.tbl"
             self.assertTrue(target_file.exists())
-            self.assertIn(f"{table} test data", target_file.read_text())
+            self.assertIn(f"{table} test data", target_file.read_text(encoding="utf-8"))
 
     @mock.patch("benchbox.core.tpch.generator.TPCHDataGenerator._find_or_build_dbgen")
     def test_data_file_generation(self, mock_find_dbgen):
@@ -652,17 +652,14 @@ class TestTPCHDataGeneratorParallelProcessing(unittest.TestCase):
         generator = TPCHDataGenerator(output_dir=self.output_dir, parallel=3, compression_type="none")
 
         self.output_dir.mkdir(parents=True, exist_ok=True)
-        chunk_files = {}
-        for table in ["customer", "lineitem", "orders"]:
-            chunk_files[table] = []
-            for chunk_id in range(1, 4):
-                chunk_file = self.output_dir / f"{table}.tbl.{chunk_id}"
-                chunk_file.write_text(f"{table} data chunk {chunk_id}\n")
-                chunk_files[table].append(chunk_file)
 
-        with mock.patch.object(generator, "_run_dbgen_native", return_value=None):
-            with mock.patch.object(generator, "should_use_compression", return_value=False):
-                result = generator._generate_local(self.output_dir)
+        def fake_dbgen(output_dir):
+            for table in ["customer", "lineitem", "orders"]:
+                for chunk_id in range(1, 4):
+                    (output_dir / f"{table}.tbl.{chunk_id}").write_text(f"{table}|chunk {chunk_id}|\n")
+
+        with mock.patch.object(generator, "_run_dbgen_native", side_effect=fake_dbgen):
+            result = generator._generate_local(self.output_dir)
 
         for table in ["customer", "lineitem", "orders"]:
             self.assertIn(table, result)
@@ -671,13 +668,8 @@ class TestTPCHDataGeneratorParallelProcessing(unittest.TestCase):
             assert isinstance(returned_files, list)
             self.assertEqual(len(returned_files), 3)
             self.assertEqual(returned_files[0].name, f"{table}.tbl.1")
-            for f in returned_files:
-                self.assertTrue(f.exists())
-
-        for table in ["customer", "lineitem", "orders"]:
-            for chunk_id in range(1, 4):
-                chunk_file = self.output_dir / f"{table}.tbl.{chunk_id}"
-                self.assertTrue(chunk_file.exists(), f"Chunk file {chunk_file} should still exist")
+            for chunk_id, path in enumerate(returned_files, 1):
+                self.assertEqual(path.read_text(encoding="utf-8"), f"{table}|chunk {chunk_id}\n")
 
     @mock.patch("benchbox.core.tpch.generator.TPCHDataGenerator._find_or_build_dbgen")
     def test_parallel_chunk_compression_handling(self, mock_find_dbgen):
@@ -691,34 +683,24 @@ class TestTPCHDataGeneratorParallelProcessing(unittest.TestCase):
         self.output_dir.mkdir(parents=True, exist_ok=True)
         all_tables = ["customer", "lineitem", "nation", "orders", "part", "partsupp", "region", "supplier"]
 
-        def _mock_run_dbgen_native(_: Path):
+        def _mock_run_dbgen_native(output_dir: Path):
             for table in all_tables:
                 for chunk_id in range(1, 3):
-                    chunk_file = self.output_dir / f"{table}.tbl.{chunk_id}"
-                    chunk_file.write_text(f"{table} data chunk {chunk_id}\n")
-            return None
+                    chunk_file = output_dir / f"{table}.tbl.{chunk_id}"
+                    chunk_file.write_text(f"{table}|data chunk {chunk_id}|\n")
 
         with mock.patch.object(generator, "_run_dbgen_native", side_effect=_mock_run_dbgen_native):
-            with mock.patch.object(generator.validator, "should_regenerate_data") as mock_validate:
-                mock_validate.return_value = (True, None)
+            result = generator._generate_local(self.output_dir)
 
-                with mock.patch.object(generator, "compress_existing_file") as mock_compress:
-                    mock_compress.side_effect = lambda f, remove_original=False: Path(str(f) + ".gz")
+        import gzip
 
-                    with mock.patch.object(generator, "_write_manifest"):
-                        result = generator._generate_local(self.output_dir)
-
-                        expected_calls = 16
-                        self.assertEqual(mock_compress.call_count, expected_calls)
-
-                        for table in all_tables:
-                            self.assertIn(table, result)
-                            returned_files = result[table]
-                            self.assertIsInstance(returned_files, list)
-                            assert isinstance(returned_files, list)
-                            self.assertEqual(len(returned_files), 2)
-                            for f in returned_files:
-                                self.assertTrue(f.name.endswith(".gz"))
+        for table in all_tables:
+            returned_files = result[table]
+            assert isinstance(returned_files, list)
+            self.assertEqual(len(returned_files), 2)
+            for chunk_id, path in enumerate(returned_files, 1):
+                self.assertEqual(path.name, f"{table}.tbl.{chunk_id}.gz")
+                self.assertEqual(gzip.decompress(path.read_bytes()), f"{table}|data chunk {chunk_id}\n".encode())
 
     @mock.patch("benchbox.core.tpch.generator.TPCHDataGenerator._find_or_build_dbgen")
     def test_existing_chunk_files_discovery(self, mock_find_dbgen):
@@ -973,28 +955,13 @@ class TestTPCHDataGeneratorIntegration(unittest.TestCase):
 
         generator = TPCHDataGenerator(scale_factor=0.01, output_dir=self.output_dir, verbose=False)
 
-        with mock.patch("subprocess.run") as mock_run:
-            mock_run.return_value = mock.Mock(returncode=0)
+        def fake_dbgen(output_dir):
+            (output_dir / "nation.tbl").write_bytes(b"1|ARGENTINA|1|comment|\n")
 
-            with mock.patch.object(generator, "_move_data_files") as mock_move:
-                mock_tbl_files = {
-                    table: self.output_dir / f"{table}.tbl"
-                    for table in [
-                        "customer",
-                        "lineitem",
-                        "nation",
-                        "orders",
-                        "part",
-                        "partsupp",
-                        "region",
-                        "supplier",
-                    ]
-                }
-                mock_move.return_value = mock_tbl_files
+        with mock.patch.object(generator, "_run_dbgen_native", side_effect=fake_dbgen):
+            result = generator.generate()
 
-                result = generator.generate()
-
-                assert isinstance(result, dict)
+        self.assertEqual(result["nation"].read_bytes(), b"1|ARGENTINA|1|comment\n")
 
     @mock.patch("benchbox.core.tpch.generator.TPCHDataGenerator._find_or_build_dbgen")
     def test_output_directory_creation(self, mock_find_dbgen):
@@ -1004,10 +971,13 @@ class TestTPCHDataGeneratorIntegration(unittest.TestCase):
         nested_output = self.temp_dir / "nested" / "output"
         generator = TPCHDataGenerator(output_dir=nested_output)
 
-        with mock.patch("subprocess.run"), mock.patch.object(generator, "_move_data_files", return_value={}):
-            generator.generate()
+        def fake_dbgen(output_dir):
+            (output_dir / "nation.tbl").write_bytes(b"1|ARGENTINA|1|comment|\n")
 
-            self.assertTrue(nested_output.exists())
+        with mock.patch.object(generator, "_run_dbgen_native", side_effect=fake_dbgen):
+            result = generator.generate()
+
+        self.assertTrue(result["nation"].is_relative_to(nested_output))
 
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]

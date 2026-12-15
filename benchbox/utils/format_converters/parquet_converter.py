@@ -15,7 +15,7 @@ import pyarrow as pa
 import pyarrow.dataset as ds
 import pyarrow.parquet as pq
 
-from benchbox.core.qualification.receipt import sha256_file
+from benchbox.utils.checksums import sha256_file
 from benchbox.utils.datagen_version import PARQUET_WRITER, PARTITIONED_PARQUET_WRITER
 from benchbox.utils.format_converters.base import (
     BaseFormatConverter,
