@@ -139,6 +139,28 @@ def test_many_groups_do_not_bypass_the_key_memory_limit(tmp_path: Path, monkeypa
         SortedParquetWriter(config).write_sorted_from_parquet("t", _source(tmp_path), tmp_path / "out")
 
 
+def test_fixed_width_dictionary_must_fit_even_for_single_row_groups(tmp_path, monkeypatch):
+    source = tmp_path / "dictionary.parquet"
+    rows = 1024
+    table = pa.table(
+        {"id": [0] * rows, "payload": pa.array([i.to_bytes(64, "little") for i in range(rows)], type=pa.binary(64))}
+    )
+    pq.write_table(table, source, use_dictionary=True, compression=None)
+    monkeypatch.setenv("BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES", "48000")
+    writer = SortedParquetWriter(DataOrganizationConfig(sort_columns=[SortColumn("id")], row_group_size=1))
+    with pytest.raises(RuntimeError, match="safety limit"):
+        writer.write_sorted_from_parquet("t", source, tmp_path / "out")
+
+
+def test_scalar_sort_preserves_struct_payload(tmp_path):
+    source = tmp_path / "nested.parquet"
+    table = pa.table({"id": [2, 1, 3], "payload": [{"label": "two", "count": 2}, None, {"label": "three", "count": 3}]})
+    pq.write_table(table, source)
+    writer = SortedParquetWriter(DataOrganizationConfig(sort_columns=[SortColumn("id")], row_group_size=1))
+    output = writer.write_sorted_from_parquet("t", source, tmp_path / "out")
+    assert pq.read_table(output).equals(table.sort_by("id"))
+
+
 def test_real_default_writes_122880_row_groups(tmp_path: Path) -> None:
     rows = 245_761
     source = tmp_path / "source.parquet"

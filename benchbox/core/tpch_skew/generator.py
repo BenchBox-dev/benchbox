@@ -299,7 +299,12 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
         for table_name, file_path in table_paths.items():
             if native is not None:
                 self._add_native_manifest_entry(
-                    manifest, table_name, native.files[table_name], file_path, (formats or ["tbl"])[0]
+                    manifest,
+                    table_name,
+                    native.files[table_name],
+                    file_path,
+                    (formats or ["tbl"])[0],
+                    verify_content=bool(layout_metadata),
                 )
             else:
                 base_rows = _TPCH_BASE_ROW_COUNTS.get(table_name, 0)

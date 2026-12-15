@@ -92,12 +92,14 @@ class SortedParquetWriter:
         partition_columns = self.config.get_partition_columns_for_table(table_name)
         cluster_columns = self.config.get_cluster_columns_for_table(table_name)
         clustering_method = self.config.get_clustering_method_for_table(table_name)
+        decoder_bytes = self._decoder_workspace(parquet)
+        self._check_in_memory_limit(decoder_bytes)
         widths = self._parquet_column_widths(source, parquet)
         if self.config.output_format != "parquet":
             rows = parquet.metadata.num_rows
             self._check_reorder_limit(
                 rows,
-                rows * sum(widths.values()),
+                rows * sum(widths.values()) + decoder_bytes,
                 bool(sort_columns or partition_columns),
                 bool(cluster_columns),
             )
@@ -121,6 +123,7 @@ class SortedParquetWriter:
             cluster_columns,
             clustering_method,
             widths,
+            decoder_bytes,
         )
         self._log_written(output_path, rows)
         return output_path
@@ -171,6 +174,7 @@ class SortedParquetWriter:
         cluster_columns: list[str],
         clustering_method: str,
         widths: dict[str, int],
+        decoder_bytes: int,
     ) -> int:
         schema = self._target_schema(table_name, parquet.schema_arrow)
         rows = parquet.metadata.num_rows
@@ -183,12 +187,14 @@ class SortedParquetWriter:
         batch_rows = min(
             _SOURCE_BATCH_ROWS,
             max(1, _SOURCE_BATCH_BYTES // working_row_bytes),
-            max(1, (self._memory_limit() - retained) // indexed_row_bytes),
+            max(1, (self._memory_limit() - retained - decoder_bytes) // indexed_row_bytes),
         )
         group_rows = self.config.row_group_size
         if rows and self.config.caps_parquet_row_group_bytes:
             group_rows = min(group_rows, max(1, PARQUET_ROW_GROUP_BYTES // row_bytes))
-        self._check_in_memory_limit(retained + indexed_row_bytes * min(rows, max(group_rows, batch_rows)))
+        scatter_bytes = decoder_bytes + indexed_row_bytes * min(rows, batch_rows)
+        group_bytes = indexed_row_bytes * min(rows, group_rows)
+        self._check_in_memory_limit(retained + max(scatter_bytes, group_bytes))
         destinations = self._destination_positions(
             parquet, sort_columns, partition_columns, cluster_columns, clustering_method, widths
         )
@@ -267,7 +273,12 @@ class SortedParquetWriter:
             projected_copies = 3 if sort_columns or partition_columns else 2
             workspace_per_row = 48
         workspace_bytes = rows * workspace_per_row
-        self._check_in_memory_limit(projected_copies * key_bytes + workspace_bytes)
+        self._check_in_memory_limit(
+            max(
+                projected_copies * key_bytes + workspace_bytes,
+                key_bytes + self._decoder_workspace(parquet, set(key_names)),
+            )
+        )
         keys = parquet.read(columns=[name for name in key_names if name in present])
         self._check_in_memory_limit(projected_copies * keys.nbytes + workspace_bytes)
         if not cluster_columns:
@@ -282,6 +293,45 @@ class SortedParquetWriter:
         destinations[order] = np.arange(rows, dtype=destinations.dtype)
         return destinations
 
+    @staticmethod
+    def _decoder_workspace(parquet: pq.ParquetFile, columns: set[str] | None = None) -> int:
+        peak = 0
+        for index in range(parquet.num_row_groups):
+            group = parquet.metadata.row_group(index)
+            size = 0
+            for i in range(group.num_columns):
+                chunk = group.column(i)
+                if columns is None or chunk.path_in_schema.split(".", 1)[0] in columns:
+                    size += chunk.total_compressed_size + chunk.total_uncompressed_size
+            peak = max(peak, size)
+        return peak
+
+    @classmethod
+    def _struct_width(cls, parquet: pq.ParquetFile, name: str, dtype: pa.DataType) -> int:
+        width = 1
+        for child in dtype:
+            path = f"{name}.{child.name}"
+            kind = child.type
+            if pa.types.is_struct(kind):
+                width += cls._struct_width(parquet, path, kind)
+            elif (
+                pa.types.is_string(kind)
+                or pa.types.is_binary(kind)
+                or pa.types.is_large_string(kind)
+                or pa.types.is_large_binary(kind)
+            ):
+                maximum = 0
+                for index in range(parquet.num_row_groups):
+                    group = parquet.metadata.row_group(index)
+                    leaf = next(
+                        group.column(i) for i in range(group.num_columns) if group.column(i).path_in_schema == path
+                    )
+                    maximum = max(maximum, leaf.total_uncompressed_size)
+                width += 9 + maximum
+            else:
+                width += cls._fixed_parquet_width(kind)
+        return width
+
     @classmethod
     def _parquet_column_widths(cls, source: Path, parquet: pq.ParquetFile) -> dict[str, int]:
         widths = {}
@@ -295,6 +345,8 @@ class SortedParquetWriter:
                 variable[field.name] = 5
             elif pa.types.is_large_string(dtype) or pa.types.is_large_binary(dtype):
                 variable[field.name] = 9
+            elif pa.types.is_struct(dtype):
+                widths[field.name] = cls._struct_width(parquet, field.name, dtype)
             elif pa.types.is_fixed_size_list(dtype):
                 value_width = cls._fixed_parquet_width(dtype.value_type) - 1
                 widths[field.name] = 1 + dtype.list_size * value_width + (dtype.list_size + 7) // 8
