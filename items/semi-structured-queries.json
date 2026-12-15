@@ -1,0 +1,24 @@
+{
+  "acceptance": [
+    "Execute through translated SQL; typed results match independent answers, including nonempty aggregates, UTC, stable ties and nulls. Wrong values with correct counts must fail. No read-time JSON conversion masquerading as stored VARIANT.",
+    "Verify SS09/10 share selectivity and SS19/20 match values without forcing a particular plan. Capture plans outside timings; distinguish projection from predicate pruning.",
+    "Target DuckDB 2.x native and direct external, compare supported 1.5 capabilities without raising global floors. Explicitly skip unsupported per-operation contracts."
+  ],
+  "context": "BenchBox core; ordinary single-session feature branch, not a registered batch. Implement in dependency order under semi-structured. Before closing, require merged develop PR, focused evidence and no unresolved review or owner gates. No release, cloud spend or site changes.",
+  "description": "SS01–07 counts by kind, distinct users, hourly activity, first event, span, sparse nested text, filtered residual aggregation. SS08–14 hot projection, paired selective promoted/residual filters, siblings, deep path, arrays and dimension join. SS15–20 mixed types, missing/null states, document reconstruction, dynamic keys, mixed DISTINCT and equivalent pre-projection.",
+  "links": [
+    "benchbox/platforms/base/execution.py",
+    "benchbox/core/plan_capture_phase.py",
+    "https://github.com/duckdb/duckdb/issues/30016"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "at": "2026-12-15T01:27:42Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "8b2c1204c671414c8fd4ac08d54137e3",
+      "session_id": "78cce849c691498198f60948e2b58e7e"
+    }
+  ]
+}

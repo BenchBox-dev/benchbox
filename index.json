@@ -59125,6 +59125,16 @@
       "status": "open",
       "title": "Write and verify controlled Parquet representations and file identities"
     },
+    "semi-structured-queries": {
+      "claim": null,
+      "needs": [
+        "semi-structured",
+        "semi-structured-layouts"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Implement and validate SS01–SS20 and optimizer diagnostics"
+    },
     "serenedb-adapter-core": {
       "claim": null,
       "needs": [
