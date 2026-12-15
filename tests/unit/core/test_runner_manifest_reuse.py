@@ -2,12 +2,20 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 
 from benchbox.core.expected_results.row_count_references import load_row_count_reference
-from benchbox.core.runner.runner import _ensure_data_generated, _pre_run_data_stamp
+from benchbox.core.runner.runner import (
+    _attach_datagen_version,
+    _ensure_data_generated,
+    _pre_run_data_stamp,
+    _read_datagen_stats_from_manifest,
+    _run_format_conversion,
+    _run_manifest_validation,
+)
 from benchbox.core.schemas import BenchmarkConfig
 from benchbox.core.validation.stream_checks import QueryGeneration, decide_row_count
 from benchbox.utils.cloud_storage import CloudStagingPath
@@ -371,7 +379,7 @@ def test_populated_missing_tables_trigger_regeneration(tmp_path: Path, benchmark
     dummy.generate_data.assert_called_once()
 
 
-def test_populated_tables_must_match_manifest_before_reuse(tmp_path: Path, benchmark_config: BenchmarkConfig):
+def test_committed_inventory_replaces_stale_populated_paths(tmp_path: Path, benchmark_config: BenchmarkConfig):
     _write_manifest(tmp_path, table_names=["customer"])
     stale_path = tmp_path / "orders.dat"
     stale_path.write_text("stale\n")
@@ -384,10 +392,92 @@ def test_populated_tables_must_match_manifest_before_reuse(tmp_path: Path, bench
 
     dummy = DummyBenchmark()
 
-    result = _ensure_data_generated(dummy, benchmark_config)
+    assert _ensure_data_generated(dummy, benchmark_config) == (False, True)
+    assert dummy.tables == {"customer": tmp_path / "customer.dat"}
+    dummy.generate_data.assert_not_called()
 
-    assert result == (True, False)
-    dummy.generate_data.assert_called_once()
+
+@pytest.mark.parametrize("convert", [False, True], ids=["reuse", "convert"])
+def test_runner_keeps_selected_generation_after_atomic_manifest_replacement(
+    tmp_path: Path, benchmark_config: BenchmarkConfig, monkeypatch: pytest.MonkeyPatch, convert: bool
+):
+    from benchbox.core.runner import runner
+
+    manifest_path = tmp_path / "_datagen_manifest.json"
+    payload = _write_manifest(tmp_path, table_names=["customer", "orders"])
+    benchmark = SimpleNamespace(
+        output_dir=tmp_path,
+        tables={"customer": tmp_path / "customer.dat", "orders": tmp_path / "orders.dat"},
+        generate_data=Mock(),
+        get_schema=lambda: {"customer": {"name": "customer", "columns": []}},
+    )
+    (tmp_path / "customer").mkdir()
+
+    def generation(name, fmt, rows, size, identity):
+        directory = tmp_path / f".benchbox-generation-{name}"
+        directory.mkdir()
+        tables = {}
+        for table in ("customer", "orders"):
+            source = directory / f"{table}.{fmt}"
+            source.write_bytes(b"x" * size)
+            tables[table] = {
+                "formats": {fmt: [{"path": str(source.relative_to(tmp_path)), "size_bytes": size, "row_count": rows}]}
+            }
+        return {
+            **payload,
+            "tables": tables,
+            "formats": [fmt],
+            "format_preference": [fmt],
+            "data_generation_identity_hash": identity,
+        }
+
+    def publish(manifest):
+        replacement = manifest_path.with_suffix(".next")
+        replacement.write_text(json.dumps(manifest))
+        replacement.replace(manifest_path)
+
+    selected_format = "parquet" if convert else "dat"
+    selected = generation("selected", selected_format, 3, 7, "selected-identity")
+    newer = generation("newer", selected_format, 5, 11, "newer-identity")
+    del newer["tables"]["orders"]
+    if convert:
+        selected.update(
+            parquet_writer="test-writer",
+            parquet_row_group_size=100,
+            parquet_data_generation_identity_hash="selected-parquet-identity",
+        )
+
+        class Converter:
+            committed_manifest = selected
+
+            def convert_benchmark_tables(self, **kwargs):
+                publish(newer)
+                return {}
+
+        benchmark_config.options["table_format"] = selected_format
+        monkeypatch.setattr(runner, "FormatConversionOrchestrator", Converter)
+        _run_format_conversion(benchmark, benchmark_config)
+    else:
+        publish(selected)
+        benchmark.ensure_auxiliary_data_files = lambda: publish(newer)
+        assert _ensure_data_generated(benchmark, benchmark_config) == (False, True)
+        benchmark.generate_data.assert_not_called()
+
+    directory = tmp_path / ".benchbox-generation-selected"
+    assert benchmark.tables == {
+        "customer": directory / f"customer.{selected_format}",
+        "orders": directory / f"orders.{selected_format}",
+    }
+    assert _read_datagen_stats_from_manifest(benchmark) == {
+        "tables_generated": 2,
+        "total_rows": 6,
+        "total_size_bytes": 14,
+    }
+    assert _run_manifest_validation(benchmark, benchmark_config).details["table_count"] == 2
+    assert _pre_run_data_stamp(benchmark, True, selected_format) == "selected-identity"
+    result = SimpleNamespace(benchmark_name="tpcds", scale_factor=0.01, platform="duckdb")
+    expected_identity = "selected-parquet-identity" if convert else "selected-identity"
+    assert _attach_datagen_version(result, benchmark, config=benchmark_config).data_generation_hash == expected_identity
 
 
 def test_external_populated_tables_without_manifest_are_reused(tmp_path: Path, benchmark_config: BenchmarkConfig):

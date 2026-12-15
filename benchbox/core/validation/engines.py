@@ -181,32 +181,35 @@ class DataValidationEngine:
             },
         )
 
-    def validate_generated_data(self, manifest_path: Path) -> ValidationResult:
+    def validate_generated_data(
+        self, manifest_path: Path, *, manifest: dict[str, Any] | None = None
+    ) -> ValidationResult:
         errors = []
         warnings = []
 
-        if not manifest_path.exists():
-            return ValidationResult(
-                is_valid=False,
-                errors=[f"Manifest file not found: {manifest_path}"],
-                warnings=warnings,
-            )
+        if manifest is None:
+            if not manifest_path.exists():
+                return ValidationResult(
+                    is_valid=False,
+                    errors=[f"Manifest file not found: {manifest_path}"],
+                    warnings=warnings,
+                )
 
-        try:
-            with open(manifest_path, encoding="utf-8") as f:
-                manifest = json.load(f)
-        except json.JSONDecodeError as e:
-            return ValidationResult(
-                is_valid=False,
-                errors=[f"Failed to parse manifest JSON: {e}"],
-                warnings=warnings,
-            )
-        except Exception as e:
-            return ValidationResult(
-                is_valid=False,
-                errors=[f"Failed to read manifest file: {e}"],
-                warnings=warnings,
-            )
+            try:
+                with open(manifest_path, encoding="utf-8") as f:
+                    manifest = json.load(f)
+            except json.JSONDecodeError as e:
+                return ValidationResult(
+                    is_valid=False,
+                    errors=[f"Failed to parse manifest JSON: {e}"],
+                    warnings=warnings,
+                )
+            except Exception as e:
+                return ValidationResult(
+                    is_valid=False,
+                    errors=[f"Failed to read manifest file: {e}"],
+                    warnings=warnings,
+                )
 
         tables = manifest.get("tables") or {}
         if not any(files for entry in tables.values() for files in self._file_groups(entry)):

@@ -320,7 +320,7 @@ class TestCoffeeShopBenchmark:
         valid, manifest, presence = _validate_manifest_if_present(benchmark, config)
         assert presence == "present"
         assert valid is True
-        assert manifest["benchmark"] == "coffeeshop"
+        assert manifest.manifest["benchmark"] == "coffeeshop"
 
 
 class TestCoffeeShopErrors:

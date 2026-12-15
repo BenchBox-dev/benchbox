@@ -16,7 +16,6 @@ from benchbox.core.runner.runner import (
     _flatten_manifest_v2_entries,
     _read_datagen_stats_from_manifest,
     _resolve_manifest_allowed_names,
-    _resolve_manifest_entry_paths,
     _resolve_output_dir_handler,
     _run_format_conversion,
     _run_manifest_validation,
@@ -335,7 +334,7 @@ class TestLoadOnlyModeHelper:
             close_connection=Mock(),
             create_schema=Mock(return_value=0.25),
             load_data=Mock(return_value=({"customer": 2}, 0.5, {"customer": {"total_ms": 300}})),
-            _calculate_data_size=Mock(return_value=1.5),
+            _benchmark_data_size=Mock(return_value=1.5),
         )
 
         result, postload = _execute_load_only_mode(
@@ -426,14 +425,17 @@ class TestSchemaAndFormatHelpers:
                 "table_format_partition_cols": ["region"],
             },
         )
-        with patch(
-            "benchbox.core.runner.runner.FormatConversionOrchestrator.convert_benchmark_tables",
-            return_value={"customer": {"format": "vortex"}},
-        ) as mock_convert:
+        (tmp_path / "customer.vortex").write_bytes(b"vortex")
+        with patch("benchbox.core.runner.runner.FormatConversionOrchestrator") as factory:
+            orchestrator = factory.return_value
+            orchestrator.committed_manifest = {
+                "tables": {"customer": {"formats": {"vortex": [{"path": "customer.vortex", "size_bytes": 6}]}}}
+            }
+            orchestrator.convert_benchmark_tables.return_value = {"customer": {"format": "vortex"}}
             result = _run_format_conversion(benchmark, success_config)
 
         assert result == {"customer": {"format": "vortex"}}
-        kwargs = mock_convert.call_args.kwargs
+        kwargs = orchestrator.convert_benchmark_tables.call_args.kwargs
         assert kwargs["manifest_path"] == manifest_path
         assert kwargs["target_format"] == "vortex"
         assert kwargs["options"].metadata["require_duckdb_writer"] is True
@@ -478,18 +480,13 @@ class TestSchemaAndFormatHelpers:
 
 
 class TestManifestPathHelpers:
-    def test_resolve_manifest_entry_paths_warns_on_unflagged_directory(self, tmp_path: Path, caplog):
+    def test_manifest_rejects_unflagged_directory(self, tmp_path: Path):
+        from benchbox.utils.table_inventory import table_inventory
+
         (tmp_path / "table-dir").mkdir()
-
-        with caplog.at_level("WARNING"):
-            paths = _resolve_manifest_entry_paths(
-                tmp_path,
-                "lineitem",
-                [{"path": "table-dir"}, {"path": "customer.tbl", "is_directory": False}, {"path": None}],
-            )
-
-        assert paths == [tmp_path / "table-dir", tmp_path / "customer.tbl"]
-        assert "is a directory but not marked as is_directory" in caplog.text
+        manifest = {"tables": {"lineitem": [{"path": "table-dir", "size_bytes": 0}]}}
+        with pytest.raises(ValueError, match="not a file"):
+            table_inventory(tmp_path, manifest, "lineitem", allow_directories=True)
 
     def test_emit_manifest_reuse_message_formats_pluralization(self):
         with patch("benchbox.core.runner.runner.emit") as mock_emit:

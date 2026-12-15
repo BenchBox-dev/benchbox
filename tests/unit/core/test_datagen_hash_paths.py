@@ -135,6 +135,8 @@ def test_attach_datagen_version_matches_canonical_benchmark_id(
         stub_bytes = b"PAR1canonical"
         stub_sha = hashlib.sha256(stub_bytes).hexdigest()
         manifest["manifest_hash"] = benchmark._data_manifest.manifest_hash
+        manifest["parquet_writer"] = "canonical-imdb-2013"
+        manifest["parquet_row_group_size"] = 1
         manifest["tables"] = {}
         for table in benchmark._data_manifest.tables:
             (tmp_path / table.file).write_bytes(stub_bytes)
