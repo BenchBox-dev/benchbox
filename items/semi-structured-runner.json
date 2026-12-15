@@ -14,6 +14,15 @@
       "session": "78cce849c691498198f60948e2b58e7e",
       "source": "2026-12-14 BenchBox VARIANT planning, owner choice dialogs",
       "text": "Experimental semi_structured with separate opt-in profiles"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-15T01:28:02Z",
+      "session": "78cce849c691498198f60948e2b58e7e",
+      "source": "2026-12-14 BenchBox VARIANT planning, owner choice dialogs",
+      "text": "Local execution plus offline integrations; no cloud spend"
     }
   ],
   "description": "Register SQL-only benchmark with existing registry, public Python interface, CLI, explicit phases, query subsets, dry run, export and reuse rules. Preserve TPC and other catalog scores. Separate native import, checkpoint, registration, cache warm-up and timing.",
@@ -37,6 +46,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "b6cc2a0f0d074bbab3f1d238a4878465",
+      "session_id": "78cce849c691498198f60948e2b58e7e"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "at": "2026-12-15T01:28:02Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "72d2162849ac4101b3a36bf32d32daeb",
       "session_id": "78cce849c691498198f60948e2b58e7e"
     }
   ]
