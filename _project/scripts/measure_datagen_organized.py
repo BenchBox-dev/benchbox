@@ -356,7 +356,7 @@ def _generated_rows(
         width = len(names)
         for entry in files:
             path = _source(data, entry.path)
-            if (path.suffix.lower() == ".parquet") != (source_format == "parquet"):
+            if path.name.lower().endswith(".parquet") != (source_format == "parquet"):
                 raise ValueError(f"unexpected Parquet output: {entry.path}")
             info = path.stat()
             identity = (info.st_dev, info.st_ino)
@@ -732,7 +732,7 @@ def _sorted_batches(parquet: pq.ParquetFile, sort: list[tuple[str, str]]) -> Ite
 
 
 def _parquet_paths(root: Path) -> Iterator[Path]:
-    return (path for path in root.rglob("*") if path.suffix.lower() == ".parquet")
+    return (path for path in root.rglob("*") if path.name.lower().endswith(".parquet"))
 
 
 def _require_single_parquet(root: Path, path: Path) -> None:

@@ -50,6 +50,7 @@ _WRITER_STAMP = {PARQUET_WRITER_METADATA_KEY: ORGANIZED_PARQUET_WRITER.encode()}
         ("codec", "unexpected Parquet compression"),
         ("layout", "unexpected Parquet row-group layout"),
         ("extra", "unexpected Parquet output"),
+        ("hidden", "unexpected Parquet output"),
         ("writer", "missing organized writer stamp"),
     ],
 )
@@ -70,6 +71,8 @@ def test_rejects_invalid_parquet(tmp_path: Path, defect: str, reason: str) -> No
         )
         if defect == "extra":
             (tmp_path / "extra.PARQUET").touch()
+        if defect == "hidden":
+            (tmp_path / ".parquet").touch()
     with pytest.raises((ValueError, OSError), match=reason):
         harness._validate(tmp_path, path.name, 4 if defect == "rows" else 3, _SCHEMA, _SORT, 2, (0, 0))
 
@@ -80,7 +83,8 @@ def test_failed_sample_diagnostics_ignore_dangling_and_aliased_outputs(tmp_path:
     valid.write_bytes(b"PAR1")
     (tmp_path / "missing.parquet").symlink_to(tmp_path / "deleted")
     (tmp_path / "alias.parquet").symlink_to(valid)
-    assert harness._observed_bytes(tmp_path) == 4
+    (tmp_path / ".parquet").write_bytes(b"abc")
+    assert harness._observed_bytes(tmp_path) == 7
 
 
 def test_rejects_empty_group_after_full_group(tmp_path: Path) -> None:
