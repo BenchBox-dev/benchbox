@@ -153,7 +153,16 @@ def test_stream_sessions_keep_user_spill_settings(
 
 
 @requires_chdb
-def test_stream_memory_budget_is_configurable(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    ("options", "expected_gib"),
+    [
+        ({"max_memory_usage": "1GB"}, 1),
+        ({"max_memory_usage": "5GB"}, 3),
+        ({"max_memory_usage": "0"}, 3),
+        ({"max_memory_usage": "1GB", "stream_max_memory_usage": "2GB"}, 2),
+    ],
+)
+def test_stream_memory_budget_is_configurable(monkeypatch: pytest.MonkeyPatch, options, expected_gib) -> None:
     class FakeClient:
         def __init__(self, db_path=None) -> None:
             self.statements: list[str] = []
@@ -165,12 +174,14 @@ def test_stream_memory_budget_is_configurable(monkeypatch: pytest.MonkeyPatch) -
             pass
 
     monkeypatch.setattr("benchbox.platforms.clickhouse_local.ClickHouseLocalClient", FakeClient)
-    adapter = ClickHouseLocalAdapter(stream_max_memory_usage="2GB")
+    adapter = ClickHouseLocalAdapter(**options)
     monkeypatch.setattr(adapter, "configure_for_benchmark", lambda stream, kind: None)
 
     stream = adapter.new_stream_connection(SimpleNamespace(db_path="/tmp/r.chdb"))
 
-    assert f"SET max_memory_usage = {2 * 1024**3}" in stream.statements
+    limit = expected_gib * 1024**3
+    assert f"SET max_memory_usage = {limit}" in stream.statements
+    assert f"SET max_bytes_before_external_sort = {limit // 2}" in stream.statements
 
 
 def test_new_stream_connection_closes_the_session_when_a_setting_fails(

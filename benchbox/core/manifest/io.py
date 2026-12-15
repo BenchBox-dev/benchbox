@@ -12,6 +12,7 @@ from benchbox.core.manifest.models import (
     PlanMetadata,
     TableFormats,
 )
+from benchbox.utils.datagen_manifest import recorded_sha256
 from benchbox.utils.file_format import is_csv_format, is_parquet_format, is_tpc_format
 
 
@@ -59,7 +60,8 @@ def _parse_v1(data: dict) -> ManifestV1:
     tables = {}
     for table_name, files in data.get("tables", {}).items():
         tables[table_name] = [
-            FileEntry(path=f["path"], size_bytes=f["size_bytes"], row_count=f["row_count"]) for f in files
+            FileEntry(path=f["path"], size_bytes=f["size_bytes"], row_count=f["row_count"], sha256=recorded_sha256(f))
+            for f in files
         ]
 
     extra_fields = {k: v for k, v in data.items() if k not in _KNOWN_V1_TOP_LEVEL_KEYS}
@@ -109,6 +111,7 @@ def _parse_v2(data: dict) -> ManifestV2:
                     is_directory=bool(f.get("is_directory", False)),
                     conversion_options=f.get("conversion_options", {}),
                     metadata=f.get("metadata", {}),
+                    sha256=recorded_sha256(f),
                 )
                 for f in files
             ]
@@ -146,6 +149,7 @@ def upgrade_v1_to_v2(v1: ManifestV1) -> ManifestV2:
                 path=f.path,
                 size_bytes=f.size_bytes,
                 row_count=f.row_count,
+                sha256=f.sha256,
             )
             for f in files
         ]
@@ -196,7 +200,11 @@ def write_manifest(manifest: ManifestV1 | ManifestV2, path: Path) -> None:
 def _manifest_v1_to_dict(manifest: ManifestV1) -> dict:
     tables = {}
     for table_name, files in manifest.tables.items():
-        tables[table_name] = [{"path": f.path, "size_bytes": f.size_bytes, "row_count": f.row_count} for f in files]
+        tables[table_name] = [
+            {"path": f.path, "size_bytes": f.size_bytes, "row_count": f.row_count}
+            | ({"sha256": f.sha256} if f.sha256 else {})
+            for f in files
+        ]
 
     result = {
         "benchmark": manifest.benchmark,

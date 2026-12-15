@@ -11,6 +11,7 @@ from benchbox.core.tuning.applied_ledger import (
     PHASE_DDL,
     PHASE_POST_LOAD,
     PHASE_SESSION,
+    SESSION_CONFIG_MECHANISM,
     STATEMENT_FAILED,
     AppliedStatement,
     AppliedTuningLedger,
@@ -227,6 +228,20 @@ class TestSessionAndMaintenance:
         verdicts = [e.verdict for e in receipt.entries]
         assert TRANSIENT in verdicts
         assert receipt.summary["gate_relevant_total"] == 1
+
+    @pytest.mark.parametrize("mechanism", [HARNESS_DEFAULT, SESSION_CONFIG_MECHANISM])
+    def test_only_requested_setting_failure_blocks_verified_index(self, mechanism):
+        ledger = _index_ledger()
+        ledger.record("SET max_threads", PHASE_SESSION, status=STATEMENT_FAILED, mechanism=mechanism, error="readonly")
+
+        receipt = corroborate(ledger, _index_state())
+
+        if mechanism == HARNESS_DEFAULT:
+            assert receipt.corroborated
+            assert [entry.verdict for entry in receipt.entries] == [CORROBORATED]
+        else:
+            assert not receipt.corroborated
+            assert [entry.verdict for entry in receipt.entries] == [CORROBORATED, UNVERIFIABLE]
 
     def test_failed_session_statement_is_transient_and_non_blocking(self):
         ledger = _index_ledger()
