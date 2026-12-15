@@ -4,7 +4,7 @@
     "A test with a printed fake secret pins it.",
     "docs/agent/cloud-builder.md says which log output may be shared."
   ],
-  "context": "Redact logs as written or retain private originals and publish summaries?\n\n2026-12-14: Recorded owner decision supersedes manual launch or unresolved choice language. All remaining proof and safety gates stand.",
+  "context": "Redact logs as written or retain private originals and publish summaries?\n\n2026-12-14: Recorded owner decision supersedes manual launch or unresolved choice language. All remaining proof and safety gates stand.\n\n2026-12-14: Shared hardening pushed to fix/cloud-gateway-live-status at 846183a041 including a78d288097. Six verification tests including both streams, failed log creation and exit 17, Ruff, shell syntax, comment gate and hooks passed.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
@@ -73,6 +73,14 @@
       "generation": "54eb165a36f24b4eb8f0626cc2537a8c",
       "op": "take",
       "op_id": "147bbf242e551f688b6e6a6df2a45fc0",
+      "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "at": "2026-12-15T00:09:41Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "62d77fc40c8ea17b4bcd68d23e1bd4d6",
       "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
     }
   ]
