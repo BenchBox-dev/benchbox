@@ -5,7 +5,7 @@
     "Rehearsal on the PR head: staged TPC-H DuckDB SF 1 official pair has 44 power entries, 22 keyed to run 2; polars-df SF 0.01 and 0.1 pairs; all pass check_plans. Committed develop TPC-DS, DataFusion, SSB and Trino companions still verify.",
     "Preflight receipt for the exact tree (local or cloud handoff), self-review with no Critical or Required finding open, hosted review approves the head, PR merged. #5031 closed with a pointer to the new PR. PR body states the trust boundary."
   ],
-  "context": "Reset 2026-12-15 to the minimal fix after an independent review. Hosted #5031 at 05a603722e (strike 2 of 3, never armed). Local 14-commit head 55fba8fc3b is source only. Rehearsal inputs: ~/Developer/benchmark_runs/companion-5031-yeywkukm.",
+  "context": "Reset 2026-12-15 to the minimal fix. #5031 at 05a603722e, strike 2 of 3, never armed. Local head 55fba8fc3b is source only.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
@@ -463,6 +463,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "8b6eac23ae974ed4b2f8c47131bd3d65",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-15T14:43:16Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "7d5ba2f6f1bd4406a4f3a64b921145e7",
       "session_id": "1fe9413577f94f89a488f1453341b3cf"
     }
   ]
