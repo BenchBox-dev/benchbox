@@ -3,6 +3,17 @@
     "A result whose final power iteration holds a duplicate or extra query ID gets no power score; a test shows the 23-row TPC-H case and an integer-typed ID.",
     "Scores of every committed bundle are unchanged (corpus score regression test)."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-15T14:43:00Z",
+      "session": "1fe9413577f94f89a488f1453341b3cf",
+      "source": "Owner choice dialog in the agent session, 2026-12-15",
+      "text": "Side fixes (answer 'track_only'): track the corpus_score duplicate-ID fix, the Polars top-k text change and MCP run-variant selection as separate medium items; implement none now."
+    }
+  ],
   "description": "benchbox/core/results/corpus_score.py compares the count of distinct final query IDs with POWER_QUERY_COUNTS using <, then takes durations from every final row, so a duplicated successful row enters Power@Size. Present on develop. Not reachable through seed intake (byte match with the CI artifact); it matters for other inputs to scoring. Source material: commits f446ca0b22 and 55fba8fc3b on the local branch fix/seed-plan-companion-intake.",
   "sessions": [
     {
@@ -11,6 +22,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "ebd9ad14452d4bbb913006d43e05b14d",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-15T14:43:00Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "3800412becc4477cb99d2b8690123962",
       "session_id": "1fe9413577f94f89a488f1453341b3cf"
     }
   ]
