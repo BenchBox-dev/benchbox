@@ -32410,9 +32410,9 @@
     },
     "clickhouse-strict-settings-integrity-20261212": {
       "claim": {
-        "expires_at": "2026-12-15T23:37:42Z",
+        "expires_at": "2026-12-16T16:03:17Z",
         "generation": "9d87d6adabed4191ad18d7021eb3a205",
-        "renewals": 0,
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77"
       },
       "needs": [],
