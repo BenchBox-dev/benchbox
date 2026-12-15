@@ -188,7 +188,7 @@ def test_native_default_loads_and_answers_every_query_on_duckdb(benchmark_name: 
     if benchmark_name == "vector_search":
         if skipped:
             assert {row["query_id"] for row in skipped} == {"Q5"}
-            assert all("VSS" in row["error"] or "HNSW" in row["error"] for row in skipped)
+            assert all("VSS" in row["error_message"] or "HNSW" in row["error_message"] for row in skipped)
             assert result.vector_search is None
         else:
             assert result.vector_search["measurements"] == 1
