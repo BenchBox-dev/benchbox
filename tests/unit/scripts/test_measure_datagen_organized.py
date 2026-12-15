@@ -550,6 +550,7 @@ def test_unapproved_scratch_retains_diagnostics_but_cannot_pass_absolute_gate(
     for row in paired_samples:
         row["cpu_scope"] = {"available_cpus": 4, "affinity": [0, 1, 2, 3], "cpu_capacity": 4}
     monkeypatch.delenv(harness.MEMORY_CAP_ENV, raising=False)
+    monkeypatch.delenv("ARROW_DEFAULT_MEMORY_POOL", raising=False)
     samples = {(sample["backend"], sample["repetition"]): sample for sample in paired_samples}
 
     def sample(
@@ -670,6 +671,41 @@ def test_worker_removes_both_rayon_overrides_but_preserves_memory_cap(monkeypatc
     assert env["BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES"] == "42"
 
 
+@pytest.mark.parametrize(("elapsed", "on_time"), [(0.99, True), (1.01, False)])
+def test_worker_completion_time_decides_deadline_even_after_late_poll(tmp_path, monkeypatch, elapsed, on_time):
+    monkeypatch.setattr(harness, "mono_time", lambda: 10.0)
+    reader, writer = harness.socket.socketpair(type=harness.socket.SOCK_DGRAM)
+    with reader, writer:
+        writer.send(str(10 + elapsed).encode())
+        worker = SimpleNamespace(status=lambda: psutil.STATUS_ZOMBIE)
+        _, failure = harness._observe(tmp_path, 1, worker, reader)
+    assert (failure is None) == on_time
+
+
+def test_absolute_wall_budget_balances_pair_order(paired_samples):
+    for sample in paired_samples:
+        first = sample["repetition"] % 2
+        sample["wall_s"] = (16 if first else 10) if sample["backend"] == "native" else 20
+    result = harness._compare(paired_samples, 3, (12, 10))
+    assert result["native_beats_legacy"]
+    assert result["summaries"]["native"]["median_wall_s"] == 13
+    assert not result["native_meets_budget"]
+
+
+def test_skew_rejects_modified_distributions(paired_samples, tmp_path, monkeypatch):
+    monkeypatch.setattr(harness, "REPO", tmp_path)
+    binary = tmp_path / "benchbox" / "_binaries" / "tpc-h" / f"{sys.platform}-{harness.platform.machine()}" / "dbgen"
+    binary.parent.mkdir(parents=True)
+    binary.write_bytes(b"binary")
+    binary.with_name("dists.dss").write_bytes(b"approved")
+    for sample in paired_samples:
+        if sample["backend"] == "legacy":
+            sample.update(harness._dbgen_inputs(binary))
+    assert harness._compare(paired_samples, 3, (5, 5), require_dbgen=True)["comparable"]
+    paired_samples[0]["distributions_sha256"] = "f" * 64
+    assert not harness._compare(paired_samples, 3, (5, 5), require_dbgen=True)["comparable"]
+
+
 def test_late_exit_does_not_bypass_deadline(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(harness, "elapsed_seconds", lambda start: 1.1)
     worker = SimpleNamespace(status=lambda: psutil.STATUS_ZOMBIE)
@@ -702,7 +738,7 @@ def test_process_tree_peak_excludes_worker_setup_and_validation(tmp_path: Path) 
 def test_sample_reports_output_loop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     observe_worker = harness._observe
 
-    def observe(root, timeout, parent):
+    def observe(root, timeout, parent, completion):
         output = root / "loop.parquet"
         output.symlink_to(output)
         receipt = {
@@ -712,7 +748,7 @@ def test_sample_reports_output_loop(tmp_path: Path, monkeypatch: pytest.MonkeyPa
             "expected_payload": [1, 2],
         }
         (root / "receipt.json").write_text(json.dumps(receipt), encoding="utf-8")
-        return observe_worker(root, timeout, parent)
+        return observe_worker(root, timeout, parent, completion)
 
     launch = harness._managed_worker
     monkeypatch.setattr(harness, "_managed_worker", lambda cmd, **kw: launch([sys.executable, "-c", "pass"], **kw))

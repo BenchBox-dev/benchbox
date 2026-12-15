@@ -12,8 +12,10 @@ import json
 import math
 import os
 import platform
+import select
 import shutil
 import signal
+import socket
 import stat
 import statistics
 import subprocess
@@ -397,6 +399,14 @@ def _generate_seeded_native(case: str, benchmark: Any) -> None:
         module.generate_native_benchmark_tables = generate
 
 
+def _dbgen_inputs(binary: Path) -> dict[str, str]:
+    inputs = {}
+    for name, path in (("generator_binary_sha256", binary), ("distributions_sha256", binary.with_name("dists.dss"))):
+        with path.open("rb") as file:
+            inputs[name] = hashlib.file_digest(file, "sha256").hexdigest()
+    return inputs
+
+
 def _measure(case: str, scale: float, root: Path, backend: str, group_rows: int) -> None:
     import benchbox_datagen
 
@@ -410,6 +420,7 @@ def _measure(case: str, scale: float, root: Path, backend: str, group_rows: int)
     )
     options: dict[str, Any] = {"data_organization": layout} if backend == "native" else {}
     durability: AbstractContextManager[None] = nullcontext()
+    binary = None
     if case == "tpch_skew":
         from benchbox.core.tpch.generator import TPCHDataGenerator, buffered_dbgen_writes
         from benchbox.core.tpch_skew.skew_config import SkewPreset, get_preset_config
@@ -434,6 +445,8 @@ def _measure(case: str, scale: float, root: Path, backend: str, group_rows: int)
         columns = [{**col, "type": "VARCHAR"} if col["name"] == "order_time" else col for col in schema["columns"]]
         schemas[table] = {**schema, "columns": columns}
     receipt: dict[str, Any] = {"cpu_scope": _cpu_scope()}
+    if binary is not None:
+        receipt.update(_dbgen_inputs(binary))
     manifest = None
     legacy_output = None
     baseline_rss = _worker_peak_rss()
@@ -495,6 +508,8 @@ def _measure(case: str, scale: float, root: Path, backend: str, group_rows: int)
         worker_setup_peak_rss_mib=baseline_rss / MIB,
         worker_peak_rss_mib=worker_peak / MIB,
     )
+    if binary is not None and not _dbgen_inputs(binary).items() <= receipt.items():
+        raise ValueError("legacy dbgen inputs changed during generation")
     _finish_sample(case, scale, root, benchmark, schemas, layout, manifest or _manifest(data), legacy_output, receipt)
 
 
@@ -521,13 +536,19 @@ def _validate_companion(case: str, table: str, data: Path, manifest: ManifestV2,
             case,
             manifest.scale_factor,
             Path(directory),
-            tables=[table],
+            tables=list(manifest.tables),
             seed=SEED,
             options=manifest.extra_fields.get("native_options"),
         )
-        with companion.open("rb") as actual, reference.files[table].path.open("rb") as expected:
-            if hashlib.file_digest(actual, "sha256").digest() != hashlib.file_digest(expected, "sha256").digest():
-                raise ValueError(f"wrong companion payload for {table}")
+        for name, contents in manifest.tables.items():
+            if name == table:
+                path = companion
+            else:
+                ((part,),) = contents.formats.values()
+                path = _source(data, part.path)
+            with path.open("rb") as actual, reference.files[name].path.open("rb") as expected:
+                if hashlib.file_digest(actual, "sha256").digest() != hashlib.file_digest(expected, "sha256").digest():
+                    raise ValueError(f"wrong native delimited payload for {name}")
 
 
 def _requested_options(case: str, benchmark: Any) -> dict[str, Any]:
@@ -575,8 +596,8 @@ def _finish_sample(
         raise ValueError(f"SSB rows differ from the specification: {counts}")
     if case == "tpch_skew":
         _check_skew_rows(scale, counts)
-        if backend == "legacy":
-            receipt["generator_binary_sha256"] = extras["generator_binary_sha256"]
+        if backend == "legacy" and receipt["generator_binary_sha256"] != extras["generator_binary_sha256"]:
+            raise ValueError("legacy manifest does not identify the selected dbgen")
     if legacy_output is not None:
         if extras.get("data_organization"):
             raise ValueError("legacy manifest already contains organized output")
@@ -717,7 +738,9 @@ def _tree_rss(root: psutil.Process) -> int:
     return rss
 
 
-def _observe(workdir: Path, timeout: float, root: psutil.Process) -> tuple[int, str | None]:
+def _observe(
+    workdir: Path, timeout: float, root: psutil.Process, completion: socket.socket | None = None
+) -> tuple[int, str | None]:
     start = mono_time()
     started, ended = workdir / WORK_START, workdir / WORK_END
     peak = 0
@@ -728,11 +751,19 @@ def _observe(workdir: Path, timeout: float, root: psutil.Process) -> tuple[int, 
                 peak = max(peak, rss)
         finished = root.status() == psutil.STATUS_ZOMBIE
         remaining = timeout - elapsed_seconds(start)
+        if completion is not None:
+            wait = 0 if finished else max(0, min(RSS_INTERVAL_S, remaining))
+            if select.select([completion], [], [], wait)[0]:
+                completed = float(completion.recv(64))
+                if elapsed_seconds(start, completed) <= timeout:
+                    return peak, None
+                return peak, f"timed out after {timeout:g} s"
         if remaining <= 0:
             return peak, f"timed out after {timeout:g} s"
         if finished:
             return peak, None
-        time.sleep(min(RSS_INTERVAL_S, remaining))
+        if completion is None:
+            time.sleep(min(RSS_INTERVAL_S, remaining))
 
 
 def _observed_bytes(root: Path) -> int:
@@ -786,7 +817,10 @@ def _sample(
         root = Path(directory)
         log_path = root / "worker.log"
         start = mono_time()
+        reader, writer = socket.socketpair(type=socket.SOCK_DGRAM)
         with (
+            reader,
+            writer,
             log_path.open("w") as log,
             _managed_worker(
                 [
@@ -799,7 +833,9 @@ def _sample(
                     str(root),
                     backend,
                     str(group_rows),
+                    str(writer.fileno()),
                 ],
+                pass_fds=(writer.fileno(),),
                 cwd=REPO,
                 stdout=log,
                 stderr=subprocess.STDOUT,
@@ -819,7 +855,12 @@ def _sample(
                 },
             ) as process,
         ):
-            peak, failure = _observe(root, timeout, psutil.Process(process.pid))
+            peak, failure = _observe(root, timeout, psutil.Process(process.pid), reader)
+            if failure is None:
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    failure = "worker did not shut down after completion"
         if failure is None and process.returncode:
             failure = f"exit {process.returncode}"
         sample.update(
@@ -894,6 +935,11 @@ def _compare(
             return {"comparable": False, "reason": "missing or inconsistent legacy dbgen digest"}
         if reason := _generator_binary_staleness({"generator_binary_sha256": digest}, "tpch_skew"):
             return {"comparable": False, "reason": reason}
+        inputs = _dbgen_inputs(
+            REPO / "benchbox" / "_binaries" / "tpc-h" / f"{sys.platform}-{platform.machine()}" / "dbgen"
+        )
+        if any(not inputs.items() <= s.items() for s in samples if s["backend"] == "legacy"):
+            return {"comparable": False, "reason": "legacy dbgen or dists.dss differs from the packaged pair"}
     for field in ("rows", "schema", "row_groups", "table_rows", "cpu_scope"):
         if any(s[field] != samples[0][field] for s in samples):
             return {"comparable": False, "reason": f"mismatched {field}"}
@@ -928,7 +974,9 @@ def _compare(
         group = [sample for sample in samples if sample["backend"] == backend]
         tree = [sample["sampled_tree_peak_rss_mib"] for sample in group]
         summaries[backend] = {
-            "median_wall_s": statistics.median(sample["wall_s"] for sample in group),
+            "median_wall_s": statistics.mean(
+                statistics.median(s["wall_s"] for s in group if s["repetition"] % 2 == parity) for parity in (0, 1)
+            ),
             "max_sampled_tree_rss_mib": max(tree) if all(value is not None for value in tree) else None,
             "max_worker_rss_mib": max(sample["worker_peak_rss_mib"] for sample in group),
         }
@@ -1006,8 +1054,15 @@ def _require_qualified_checkout(head: str) -> None:
     if sys.platform == "linux":
         run = int(os.environ["GITHUB_RUN_ID"])
         attempt = int(os.environ["GITHUB_RUN_ATTEMPT"])
-        endpoint = f"repos/BenchBox-dev/benchbox/actions/runs/{run}/attempts/{attempt}/jobs?per_page=100"
-        jobs = json.loads(subprocess.check_output(["gh", "api", endpoint]))["jobs"]
+        endpoint = f"repos/BenchBox-dev/benchbox/actions/runs/{run}/attempts/{attempt}"
+        metadata = json.loads(subprocess.check_output(["gh", "api", endpoint]))
+        if (
+            metadata.get("event") != "workflow_dispatch"
+            or metadata.get("head_sha") != head
+            or metadata.get("path") != ".github/workflows/organized-datagen-budgets.yml"
+        ):
+            raise ValueError("budget qualification requires an approved organized datagen workflow dispatch")
+        jobs = json.loads(subprocess.check_output(["gh", "api", f"{endpoint}/jobs?per_page=100"]))["jobs"]
         if not _standard_runner(jobs, os.environ["RUNNER_NAME"], head):
             raise ValueError("budget qualification requires the standard ubuntu-latest runner for this commit")
 
@@ -1210,6 +1265,7 @@ def _run_measurement(
             "seed": SEED,
             "thread_policy": "Backend defaults with inherited CPU affinity recorded per sample.",
             "durability": "Buffered writes in both arms; neither arm requests host-wide writeback.",
+            "wall_statistic": "Equal-weight mean of the medians for each pair order.",
             "qualification_reason": qualification_reason,
             "cleared_thread_env": THREAD_ENV,
             "compression": "none",
@@ -1297,8 +1353,10 @@ def _terminate(signum: int, frame: Any) -> None:
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["_worker"]:
-        _, _, case, scale, root, backend, group_rows = sys.argv
-        _measure(case, float(scale), Path(root), backend, int(group_rows))
+        _, _, case, scale, root, backend, group_rows, fd = sys.argv
+        with socket.socket(fileno=int(fd)) as completion:
+            _measure(case, float(scale), Path(root), backend, int(group_rows))
+            completion.send(str(mono_time()).encode())
     else:
         for name in ("SIGTERM", "SIGHUP"):
             if (sig := getattr(signal, name, None)) is not None and signal.getsignal(sig) != signal.SIG_IGN:
