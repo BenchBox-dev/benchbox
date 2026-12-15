@@ -8,7 +8,8 @@
   "acceptance_met": [
     "Trace a pre-submission rejection through both phase runners into an exported bundle and compare with a submitted error and a timeout. Identify the governing timing schema and consumers.",
     "If the field is engine time, preserve explicit zero for rejected requests in both paths; retain fallback when the adapter supplies no duration. If wall time is intentional, document the distinction with evidence. Do not infer rejection from error strings or zero alone.",
-    "Verify both phase rows, summary inclusion, error identity and fallback with focused tests and a non-ClickHouse control. Preserve successful intervals and scoring. Require compatibility review before a public schema change and normal merge checks for any fix."
+    "Verify both phase rows, summary inclusion, error identity and fallback with focused tests and a non-ClickHouse control. Preserve successful intervals and scoring. Require compatibility review before a public schema change and normal merge checks for any fix.",
+    "Publish the verified timing fix through normal preflight, review and CI, then record the merged PR and commit."
   ],
   "context": "Local branch fix/tpc-failed-query-timing at 2fee382f53. Schema 2.12 queries[].ms records request/receipt, not the phase window or server-only platform_timing. TPC-H and TPC-DS power/throughput now preserve explicit failed durations and use elapsed time when missing. 203 focused tests passed including timeout, non-ClickHouse control, failure identity, fallback and summary timing, plus Ruff, changelog and comment checks. A combined smoke using the real adapter at c68029dc29 with a failing transport and deterministic clock exported 0 ms for rejected Q1 (never dispatched), 375 ms for Q2/Q3 in power and both throughput streams. Preflight Error 76: disk stayed below 50 GiB after closing #4995/#4998/#4999/#5001 worktrees and a 15-minute admission wait (42.40 GiB at expiry). Claude CLI logged out. Once admitted, run make pr-preflight, make pr-open, resolve review, arm and monitor through merge before #5043.",
   "description": "TPC-DS power_test.py:331-360 and throughput_test.py:326-336 substitute wall time for failed platform results. ClickHouse workload rejection before submission returns zero engine seconds. Decide whether the durable field means phase elapsed or engine time before changing either runner. This is shared runner policy, not a ClickHouse setting or successful timing change.",
@@ -69,6 +70,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "61b38d507a411974e8f89178536e98bd",
+      "session_id": "886955ddb2814e3b8736a9d2e38813e8"
+    },
+    {
+      "actor": "chreview-20261212",
+      "at": "2026-12-15T16:02:39Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d7f2aef35823ec66262eb77cbe6e062e",
       "session_id": "886955ddb2814e3b8736a9d2e38813e8"
     }
   ]
