@@ -1,9 +1,10 @@
 {
   "acceptance": [
-    "Use trusted matrix to require capture even when flag and file both vanish; preserve explicitly uncaptured cells including TPC-DI. Malformed pairs fail early with cell diagnostics; check official run identity, power-only scope, zero errors and complete coverage.",
-    "Check actual final UTF-8 bytes after fallback and publication serialization. Test 2000000 accepted and 2000001 refused, missing, empty, truncated, stale, wrong-run, nonpower and missing evidence in first/second samples. No private data or partial publication.",
-    "Focused workflow, measurement, verifier and export regressions pass. Record reviewed merge and measurement command."
+    "The measurement report evaluates final bytes, scope, coverage and errors for each of the three capture-on samples, and fails if any one misses. Tests cover 2,000,000 bytes accepted and 2,000,001 refused, and a missing, truncated or wrong-run file in the first and the last sample, using a full 44-entry fixture.",
+    "The diff is confined to the measurement script, the measurement job of seed-corpus.yml and their tests. Workflow tests show generate-seed-corpus and create-pr are unchanged.",
+    "Preflight receipt for the exact tree, hosted review approves the head, PR merged. Record the merge SHA."
   ],
+  "context": "Reset 2026-12-15. Earlier audit note that create-pr can open a PR after a failed staging was wrong: upload is gated on steps.stage.outputs.eligible, so a failed cell uploads nothing.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
@@ -24,7 +25,7 @@
       "text": "Host admission (owner wrote: 'cloud handoffs for preflight runs are unblocked'): when local preflight is refused, use make cloud-handoff for the preflight run. Never force admission or bypass the heavy lock."
     }
   ],
-  "description": "Measurement used only on-3 and pre-PR validation missed bad attachments. Reuse existing intake functions on anonymized staged pairs before opening PR and for each capture-on sample. Keep exact-head trusted verification independent. No new framework or altered timing windows.",
+  "description": "The measurement on develop judges only one capture-on sample. Port only that change from the unpushed feat/seed-staged-plan-readiness branch (2109747478) onto fresh origin/develop as its own PR. Guardrails: do not carry the 11 stacked commits or any extra pre-PR plan verification (intake on the data PR is that check); leave the generate and create-pr jobs unchanged; no change to timing windows. Fixtures must be a full 22-query, two-run TPC-H pair, not one query from one run.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
@@ -48,6 +49,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "4b41c3dbf5f74803948b70099128b664",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-15T14:41:52Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "270a5b85a492437aa4339e472c520526",
       "session_id": "1fe9413577f94f89a488f1453341b3cf"
     }
   ]

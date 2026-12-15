@@ -59052,7 +59052,7 @@
       ],
       "priority": "high",
       "status": "open",
-      "title": "Check staged plan evidence before seed PR creation and in every measurement pair"
+      "title": "Check every capture-on sample in the plan-capture measurement"
     },
     "seed-staging-strips-tuning-statements-20261016": {
       "claim": null,
