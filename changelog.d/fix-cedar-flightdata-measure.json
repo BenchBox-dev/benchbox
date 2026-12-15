@@ -1,0 +1,4 @@
+{
+  "schema": 1,
+  "internal": "The stage 2 release gate again runs FlightData at SF1 on CedarDB with the pinned BTS archive cache. FlightData cell logs distinguish archive retrieval from CSV transformation."
+}

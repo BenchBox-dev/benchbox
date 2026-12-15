@@ -296,9 +296,6 @@
     "tests/unit/generators/test_scale_factor_harmonization.py": {
       "WA003": 1
     },
-    "tests/unit/generators/test_scale_factor_harmonization_resource_heavy.py": {
-      "WA003": 2
-    },
     "tests/unit/generators/test_ssb_manifest.py": {
       "WA003": 1
     },

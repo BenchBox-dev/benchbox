@@ -98,7 +98,7 @@ def test_zero_query_generation_returns_failed_result_not_completed():
     bench = _make_empty_stream_benchmark()
 
     class _EmptyStreamManager:
-        def generate_streams(self):
+        def generate_streams(self, *, render_sql=True):
             return {0: []}
 
     def _empty_streams(*args, **kwargs):

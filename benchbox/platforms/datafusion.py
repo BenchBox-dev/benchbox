@@ -198,6 +198,9 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
     _process_working_dir_lock_depth: dict[str, int] = {}
     _process_working_dir_lock_guard = threading.Lock()
 
+    def effective_config_values(self) -> dict[str, bool]:
+        return {PLAIN_STRING_TYPES_SETTING: False}
+
     @property
     def platform_name(self) -> str:
         return "DataFusion"

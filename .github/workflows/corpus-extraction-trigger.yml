@@ -10,6 +10,7 @@ permissions:
   issues: write
   pull-requests: read
   actions: read
+  checks: read
 
 concurrency:
   group: corpus-extraction-trigger
@@ -57,7 +58,7 @@ jobs:
           set -euo pipefail
           out="${RUNNER_TEMP}/corpus-extraction-trigger"
           if [[ "$(jq -r .any_held "${out}/signals.json")" != "true" ]]; then
-            echo "No signal holds; no issue opened or updated."
+            echo "No signal was confirmed to hold; no issue opened or updated."
             exit 0
           fi
           { cat "${out}/summary.md"; echo; echo "Run: ${RUN_URL}"; } > "${out}/issue-body.md"

@@ -265,7 +265,7 @@ def _resolve_tpcds_dataframe_queries(
         query_range=(1, 99),
         base_seed=42 + stream_id,
     )
-    stream_queries = stream_manager.generate_streams().get(0, [])
+    stream_queries = stream_manager.generate_streams(render_sql=False).get(0, [])
     return resolve_tpcds_stream_queries(stream_queries, allow_variant_fallback)
 
 
