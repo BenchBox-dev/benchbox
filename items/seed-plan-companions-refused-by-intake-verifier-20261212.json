@@ -114,6 +114,15 @@
       "session": "1fe9413577f94f89a488f1453341b3cf",
       "source": "Owner choice dialog in the agent session, 2026-12-15",
       "text": "Supersedes decision 6 (answer 'test_then_publish_labelled'): compare plan fingerprints before and after refresh, drop the pre-RF2 checkpoint either way, publish post-run EXPLAIN estimates and say so in the spec; list any differing queries in PR and spec. No stop."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "id": 13,
+      "kind": "decision",
+      "recorded_at": "2026-12-15T14:43:20Z",
+      "session": "1fe9413577f94f89a488f1453341b3cf",
+      "source": "Owner choice dialog in the agent session, 2026-12-15",
+      "text": "Owner wrote: 'cloud handoffs for preflight runs are unblocked'. Use make cloud-handoff when local preflight is refused; never force admission."
     }
   ],
   "description": "Seed PR #5027 failed intake on three plans companions: TPC-H DuckDB SF 1 official runs the power stream twice but the key Q<n>#0:power carries no run; two polars-df companions record varied fingerprints without bodies. Scope: only what makes a benchmark=tpch dispatch pass intake. Guardrails: fresh branch from origin/develop, never the local 14-commit head. No pre-RF2 checkpoint, interrupt or drain code, SQL-hash receipts, replay labels, companion markers or MCP/CLI changes. Timed power path untouched (core/tpch/power_test.py, platforms/base/platform_power.py, core/errors.py). A finding that needs a hand-edited file gets the trust-boundary decision, not code. Stop for the owner if the diff passes 1,500 changed lines or a second DO NOT SHIP names a defect reachable from the CI producer.",
@@ -471,6 +480,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "7d5ba2f6f1bd4406a4f3a64b921145e7",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-15T14:43:20Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "838ca46c5d3244589afbfbe1b0ee8b74",
       "session_id": "1fe9413577f94f89a488f1453341b3cf"
     }
   ]
