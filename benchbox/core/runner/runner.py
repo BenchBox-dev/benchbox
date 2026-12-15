@@ -594,6 +594,9 @@ def _attach_datagen_version(
     dataset_identity_established: bool = True,
 ) -> BenchmarkResults:
     try:
+        if getattr(result, "benchmark_id", None) == "vector_search":
+            implementation = getattr(benchmark, "_impl", benchmark)
+            result.vector_dimensions = getattr(implementation, "dimensions", None)
         if not dataset_identity_established:
             return result
         if getattr(result, "data_generation_version", None) is not None:

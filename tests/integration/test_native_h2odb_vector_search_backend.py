@@ -188,8 +188,16 @@ def test_native_default_loads_and_answers_every_query_on_duckdb(benchmark_name: 
     assert result.total_queries > 0
     assert result.successful_queries == result.total_queries
     assert result.data_generation_hash == compute_datagen_identity_hash(
-        benchmark_name, backend=NATIVE_BACKEND_NAME, backend_version=DATAGEN_RELEASE, scale_factor=0.01
+        benchmark_name,
+        {"options": {"dimensions": 128}} if benchmark_name == "vector_search" else None,
+        backend=NATIVE_BACKEND_NAME,
+        backend_version=DATAGEN_RELEASE,
+        scale_factor=0.01,
     )
+    if benchmark_name == "vector_search":
+        from benchbox.core.results.schema import build_result_payload
+
+        assert build_result_payload(result)["benchmark"]["dimensions"] == 128
 
 
 def test_api_does_not_reuse_incompatible_backend_data(tmp_path: Path) -> None:

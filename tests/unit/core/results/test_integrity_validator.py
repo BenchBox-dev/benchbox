@@ -520,6 +520,7 @@ def _make_vector_search_result() -> BenchmarkResults:
         platform="duckdb",
         scale_factor=1.0,
         execution_id="vector-001",
+        vector_dimensions=128,
         timestamp=datetime(2026, 1, 1),
         duration_seconds=5.0,
         total_queries=6,
@@ -655,11 +656,35 @@ def test_vector_search_sf1_checks_possible_vector_counts(vectors: int | None, st
     [(128, 100, CheckStatus.PASS), (1536, 100, CheckStatus.FAIL), (128, 99, CheckStatus.FAIL)],
 )
 def test_vector_search_checks_recorded_width_and_query_count(width: int, queries: int, status: CheckStatus) -> None:
-    payload = build_result_payload(_make_vector_search_result())
-    payload["benchmark"]["dimensions"] = width
-    payload["tables"] = {"vectors": 1_000_000, "vector_queries": queries}
+    result = _make_vector_search_result()
+    result.vector_dimensions = width
+    result.table_statistics["vector_queries"] = queries
+    payload = build_result_payload(result)
+    assert payload["benchmark"]["dimensions"] == width
     report = ResultIntegrityValidator().validate(payload)
     assert next(check for check in report.checks if check.name == "sf1_row_counts").status == status
+
+
+@pytest.mark.parametrize(
+    ("version", "width", "count", "expected"),
+    [
+        ("0.4.2", 1536, 83_333, CheckStatus.FAIL),
+        ("0.4.2", 1536, 1_000_000, CheckStatus.PASS),
+        ("0.4.3", None, 83_333, CheckStatus.FAIL),
+        ("0.4.3", 128, 83_333, CheckStatus.FAIL),
+        ("0.4.3", 1_048_576, 122, CheckStatus.FAIL),
+        ("0.4.3", 1536, 83_333, CheckStatus.PASS),
+        ("0.4.3", 65_536, 1953, CheckStatus.PASS),
+    ],
+)
+def test_vector_search_respects_generator_contract(version, width, count, expected) -> None:
+    result = _make_vector_search_result()
+    result.data_generator_backend = "benchbox-datagen"
+    result.data_generator_backend_version = version
+    result.vector_dimensions = width
+    result.table_statistics["vectors"] = count
+    report = ResultIntegrityValidator().validate(build_result_payload(result))
+    assert next(check for check in report.checks if check.name == "sf1_row_counts").status == expected
 
 
 @pytest.mark.parametrize("omit", [True, False])

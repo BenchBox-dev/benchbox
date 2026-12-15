@@ -855,10 +855,10 @@ every supported platform:
     is unchanged; row counts for every other dimension differ from earlier
     releases, so the generator data version is bumped and older caches with
     non-default dimensions regenerate. Owner decision 2026-12-12:
-    `native` keeps its 65,536-dimension limit, and widths above it use the
-    `legacy` generator by default and when `native` is requested explicitly
-    (an actionable error), until a library release bounds Parquet row groups
-    by bytes. Released-wheel 0.4.3 measurements at SF 1, N=3: at 131,072
+    `native` keeps its 65,536-dimension limit until a library release bounds
+    Parquet row groups by bytes. Widths from 65,537 to 1,048,576 default to
+    `legacy`; an explicit `native` request fails. Larger widths are invalid.
+    Released-wheel 0.4.3 measurements at SF 1, N=3: at 131,072
     dimensions delimited 6.1-6.5 s on macOS arm64 and 9.4-9.5 s on hosted
     Linux, Parquet peak RSS 669 MiB and 559 MiB, and 4,968 MiB at SF 10 on
     Linux, so that width does not meet the 5 s, 6 s and 512 MiB rows. At 1,536

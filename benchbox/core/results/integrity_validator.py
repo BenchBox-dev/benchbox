@@ -10,7 +10,9 @@ from enum import Enum
 from pathlib import Path
 from typing import Any
 
-from benchbox.utils.datagen_backend import backend_omits_dbgen_version
+from packaging.version import InvalidVersion, Version
+
+from benchbox.utils.datagen_backend import NATIVE_MAX_VECTOR_DIMENSIONS, backend_omits_dbgen_version
 
 from . import corpus_rule
 from .benchmark_specs import get_spec
@@ -201,14 +203,30 @@ def _reported_table_rows(tables: Any) -> dict[str, int]:
     return rows
 
 
-def _matches_vector_count(rows: int, dimensions: int | None) -> bool:
-    from benchbox.core.vector_search.generator import MAX_DIMENSIONS, vector_count
+def _matches_vector_count(rows: int, raw: dict[str, Any]) -> bool:
+    from benchbox.core.vector_search.generator import BASE_VECTORS, MAX_DIMENSIONS, vector_count
 
     if type(rows) is not int or rows < 1:
         return False
+    benchmark = raw.get("benchmark", {})
+    dimensions = benchmark.get("dimensions")
+    backend = benchmark.get("data_generator_backend")
+    native = backend_omits_dbgen_version(backend)
+    limit = NATIVE_MAX_VECTOR_DIMENSIONS if native else MAX_DIMENSIONS
+    if dimensions is not None and (type(dimensions) is not int or not 1 <= dimensions <= limit):
+        return False
+    if native:
+        try:
+            version = Version(str(benchmark.get("data_generator_backend_version")))
+        except InvalidVersion:
+            return False
+        if version < Version("0.4.3"):
+            return rows == BASE_VECTORS
     if dimensions is None:
-        dimensions = min(MAX_DIMENSIONS, vector_count(1.0, 1) // rows)
-    return type(dimensions) is int and 1 <= dimensions <= MAX_DIMENSIONS and vector_count(1.0, dimensions) == rows
+        if backend is not None or "result_schema_version" in raw:
+            return False
+        dimensions = min(limit, vector_count(1.0, 1) // rows)
+    return vector_count(1.0, dimensions) == rows
 
 
 class ResultIntegrityValidator:
@@ -625,7 +643,7 @@ class ResultIntegrityValidator:
                 continue
             if vector_search:
                 if table_name == "vectors":
-                    if not _matches_vector_count(actual, dimensions):
+                    if not _matches_vector_count(actual, raw):
                         mismatches[table_name] = {"dimensions": dimensions, "actual": actual}
                 elif actual != expected_rows:
                     mismatches[table_name] = {"expected": expected_rows, "actual": actual}

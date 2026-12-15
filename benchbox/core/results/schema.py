@@ -669,6 +669,8 @@ def _build_benchmark_section(result: BenchmarkResults, compliance_class: str | N
     }
     if compliance_class is not None:
         section["compliance_class"] = compliance_class
+    if getattr(result, "vector_dimensions", None) is not None:
+        section["dimensions"] = result.vector_dimensions
     if getattr(result, "data_generation_version", None) is not None:
         section["data_generation_version"] = result.data_generation_version
     if getattr(result, "data_generation_hash", None) is not None:

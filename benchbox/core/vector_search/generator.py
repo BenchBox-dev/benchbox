@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import csv
 from pathlib import Path
-from typing import Union
+from typing import Any, Union
 
 import numpy as np
 
@@ -16,6 +16,7 @@ from benchbox.core.vector_search.schema import TABLES as SCHEMA_TABLES
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.datagen_backend import NATIVE_MAX_VECTOR_DIMENSIONS, DatagenBackendError
+from benchbox.utils.datagen_version import compute_datagen_identity_hash
 from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
     generate_native_benchmark_tables,
@@ -44,7 +45,7 @@ VECTOR_SEARCH_TABLES = ("vectors", "vector_queries")
 
 
 def vector_count(scale_factor: float, dimensions: int) -> int:
-    return max(1, int(BASE_VECTORS * DEFAULT_DIMENSIONS / dimensions * scale_factor))
+    return max(1, int(BASE_VECTORS * DEFAULT_DIMENSIONS * scale_factor / dimensions))
 
 
 def _generate_unit_vectors(n: int, dim: int, rng: np.random.Generator) -> np.ndarray:
@@ -63,6 +64,7 @@ class VectorSearchDataGenerator(
     NativeOrganizationMixin, NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin
 ):
     native_library_nullability = True
+    native_options_in_identity = True
 
     def __init__(
         self,
@@ -78,7 +80,7 @@ class VectorSearchDataGenerator(
 
         if scale_factor <= 0:
             raise ValueError(f"scale_factor must be positive, got {scale_factor}")
-        if not 1 <= dimensions <= MAX_DIMENSIONS:
+        if type(dimensions) is not int or not 1 <= dimensions <= MAX_DIMENSIONS:
             raise ValueError(f"dimensions must be between 1 and {MAX_DIMENSIONS}, got {dimensions}")
 
         self.scale_factor = scale_factor
@@ -103,6 +105,14 @@ class VectorSearchDataGenerator(
         if not self.uses_native_datagen:
             self._write_manifest(table_paths)
         return {t: str(p) for t, p in table_paths.items()}
+
+    def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
+        options = {"dimensions": self.dimensions}
+        if manifest.get("data_generation_configuration") != {"options": options}:
+            return False
+        if self.uses_native_datagen and manifest.get("native_options") != options:
+            return False
+        return super().manifest_matches_datagen_identity(manifest)
 
     def require_native_compatible_options(self) -> None:
         if self.dimensions > NATIVE_MAX_VECTOR_DIMENSIONS:
@@ -206,4 +216,17 @@ class VectorSearchDataGenerator(
         return file_path
 
     def _write_manifest(self, table_paths: dict[str, Path]) -> None:
-        write_delimited_manifest(self, "vector_search", table_paths, self._manifest_row_counts, has_header=True)
+        configuration = {"options": {"dimensions": self.dimensions}}
+        write_delimited_manifest(
+            self,
+            "vector_search",
+            table_paths,
+            self._manifest_row_counts,
+            has_header=True,
+            extra_metadata={
+                "data_generation_configuration": configuration,
+                "data_generation_identity_hash": compute_datagen_identity_hash(
+                    "vector_search", configuration, backend="legacy", scale_factor=self.scale_factor
+                ),
+            },
+        )

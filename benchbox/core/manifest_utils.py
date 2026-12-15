@@ -14,6 +14,7 @@ def write_generator_manifest(
     row_counts: dict[str, int | Sequence[int]],
     metadata: dict[str, Any] | None = None,
     *,
+    extra_metadata: dict[str, Any] | None = None,
     header_on_first_part_only: bool = False,
 ) -> None:
     if not table_paths:
@@ -26,6 +27,7 @@ def write_generator_manifest(
         compression=resolve_compression_metadata(generator),
         parallel=1,
         seed=None,
+        extra_metadata=extra_metadata,
     )
 
     for table, path in table_paths.items():
@@ -58,6 +60,7 @@ def write_delimited_manifest(
     null_marker: str | None = None,
     normalize_booleans: bool = False,
     quote: str | None = None,
+    extra_metadata: dict[str, Any] | None = None,
 ) -> None:
     write_generator_manifest(
         generator,
@@ -72,4 +75,5 @@ def write_delimited_manifest(
             "csv_quote": quote,
         },
         header_on_first_part_only=header_on_first_part_only,
+        extra_metadata=extra_metadata,
     )

@@ -766,6 +766,34 @@ class TestVectorSearchScale:
         assert vector_count(1.0, dimensions) == vectors
         assert vector_count(1e-12, dimensions) == 1
 
+    def test_exact_scale_boundary(self):
+        from benchbox.core.vector_search.generator import vector_count
+
+        assert vector_count(110 / 8192, 110) == 15_625
+
+    @pytest.mark.parametrize("backend", ["legacy", "native"])
+    def test_vector_width_changes_cache_and_result_identity(self, tmp_path, backend):
+        import json
+
+        from benchbox.core.vector_search.benchmark import VectorSearchBenchmark
+        from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
+        from benchbox.utils.datagen_version import resolve_manifest_datagen_hash
+
+        def generator(width):
+            return VectorSearchBenchmark(
+                scale_factor=0.000001, dimensions=width, output_dir=tmp_path, datagen_backend=backend
+            ).data_generator
+
+        def generate(instance):
+            instance.generate_data()
+            return json.loads((tmp_path / MANIFEST_FILENAME).read_text(encoding="utf-8"))
+
+        first, second = generator(127), generator(128)
+        original = generate(first)
+        assert first.manifest_matches_datagen_identity(original)
+        assert not second.manifest_matches_datagen_identity(original)
+        assert resolve_manifest_datagen_hash(original) != resolve_manifest_datagen_hash(generate(second))
+
     @pytest.mark.parametrize("dimensions", [64, 128, 768, 1_536, 65_537])
     def test_native_and_legacy_report_the_same_row_counts(self, dimensions):
         benchbox_datagen = pytest.importorskip("benchbox_datagen")
