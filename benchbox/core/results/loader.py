@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from collections import defaultdict, deque
 from datetime import datetime
 from pathlib import Path
@@ -50,6 +51,8 @@ from benchbox.core.results.schema_policy import (
     supports_tpcdi_block,
     tpcdi_version_problem,
     two_run_field_problem,
+    unique_result_fields,
+    validate_vector_generation_fields,
 )
 from benchbox.core.results.status import normalize_validation_status
 from benchbox.core.results.timing_fields import bundle_timing_field_paths, net_estimate_problems, run_timing_problems
@@ -86,7 +89,7 @@ def find_latest_result(
     for filepath in result_files:
         try:
             with open(filepath, encoding="utf-8") as f:
-                data = json.load(f)
+                data = json.load(f, object_pairs_hook=unique_result_fields)
 
             if not is_loader_supported_result_schema(data):
                 continue
@@ -107,7 +110,7 @@ def find_latest_result(
 
             candidates.append((filepath, timestamp_dt))
 
-        except (json.JSONDecodeError, OSError):
+        except (ValueError, OSError):
             continue
 
     if not candidates:
@@ -125,8 +128,8 @@ def load_result_file(filepath: Path | str) -> tuple[BenchmarkResults, dict[str, 
 
     try:
         with open(filepath_obj, encoding="utf-8") as f:
-            data = json.load(f)
-    except json.JSONDecodeError as e:
+            data = json.load(f, object_pairs_hook=unique_result_fields)
+    except ValueError as e:
         raise ResultLoadError(f"Invalid JSON in result file: {e}") from e
     except OSError as e:
         raise ResultLoadError(f"Failed to read result file: {e}") from e
@@ -400,19 +403,16 @@ def _coerce_datagen_hash(value: object) -> str | None:
 
 def _datagen_fields(benchmark_section: dict[str, Any]) -> dict[str, Any]:
     dimensions = layout = None
-    if normalize_benchmark_id(benchmark_section.get("id")) == "vector_search":
+    benchmark_id = benchmark_section.get("id")
+    if not benchmark_id:
+        benchmark_id = re.sub(r"[ _-]+", "_", str(benchmark_section.get("name", "")))
+    if normalize_benchmark_id(benchmark_id) == "vector_search":
         from benchbox.core.vector_search.generator import validate_vector_dimensions, vector_width_limit
 
         scale = benchmark_section.get("scale_factor")
         if type(scale) not in (int, float) or not 0 < scale < float("inf"):
             raise ValueError("Invalid or missing vector_search scale_factor")
-        if type(benchmark_section.get("data_generation_version", 1)) is not int:
-            raise ValueError("Invalid vector_search data_generation_version")
-        for key in ("data_generator_backend", "data_generator_backend_version", "data_generation_hash"):
-            if key in benchmark_section:
-                value = benchmark_section[key]
-                if not isinstance(value, str) or not value or value.strip() != value:
-                    raise ValueError(f"Invalid vector_search {key}")
+        validate_vector_generation_fields(benchmark_section)
         backend = benchmark_section.get("data_generator_backend")
         if "dimensions" in benchmark_section:
             dimensions = benchmark_section["dimensions"]

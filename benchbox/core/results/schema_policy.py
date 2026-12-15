@@ -31,6 +31,26 @@ LEGACY_NORMALIZED_SCHEMA_VERSION = "1.x"
 _NUMERIC_SCHEMA_VERSION_RE = re.compile(r"^\d+\.\d+(?:\.\d+)?$")
 
 
+def unique_result_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    fields = {}
+    for key, value in pairs:
+        if key in fields:
+            raise ValueError(f"Duplicate result field: {key}")
+        fields[key] = value
+    return fields
+
+
+def validate_vector_generation_fields(benchmark: Mapping[str, Any]) -> None:
+    generation = benchmark.get("data_generation_version", 1)
+    if type(generation) is not int or generation != 1:
+        raise ValueError("Invalid vector_search data_generation_version")
+    for key in ("data_generator_backend", "data_generator_backend_version", "data_generation_hash"):
+        if key in benchmark:
+            value = benchmark[key]
+            if not isinstance(value, str) or not value or value.strip() != value:
+                raise ValueError(f"Invalid vector_search {key}")
+
+
 @dataclass(frozen=True)
 class SchemaVersionDecision:
     policy_name: str

@@ -743,7 +743,15 @@ def test_vector_search_requires_recognized_generator_evidence(backend, historica
     assert next(check for check in report.checks if check.name == "sf1_row_counts").status == expected
 
 
-@pytest.mark.parametrize("writer", ["benchbox-pyarrow-streaming-v2", "benchbox-pyarrow-partitioned-v2"])
+@pytest.mark.parametrize(
+    "writer",
+    [
+        "benchbox-pyarrow-streaming-v2",
+        "benchbox-pyarrow-partitioned-v2",
+        "benchbox-pyarrow-streaming",
+        "benchbox-pyarrow-partitioned",
+    ],
+)
 @pytest.mark.parametrize("group_size", [122_880, None, 4096])
 def test_fixed_count_vector_parquet_evidence(writer, group_size) -> None:
     import json
@@ -893,11 +901,15 @@ def test_malformed_backend_version_cannot_establish_vector_counts(version) -> No
         reconstruct_benchmark_results(payload)
 
 
-def test_vector_reconstruction_never_supplies_missing_scale():
+@pytest.mark.parametrize("name", [None, "vector_search", "Vector Search", "vector-search"])
+def test_vector_reconstruction_never_supplies_missing_scale(name):
     from benchbox.core.results.loader import reconstruct_benchmark_results
 
     payload = build_result_payload(_make_vector_search_result())
     del payload["benchmark"]["scale_factor"]
+    if name is not None:
+        del payload["benchmark"]["id"]
+        payload["benchmark"]["name"] = name
     with pytest.raises(ValueError, match="scale_factor"):
         reconstruct_benchmark_results(payload)
 
@@ -926,6 +938,40 @@ def test_duplicate_vector_counts_fail_independently_of_order(as_list, reverse):
     payload["tables"] = [{"name": name, **info} for name, info in entries] if as_list else dict(entries)
     report = ResultIntegrityValidator().validate(payload)
     assert next(c for c in report.checks if c.name == "sf1_row_counts").status == CheckStatus.FAIL
+
+
+def test_duplicate_json_counts_cannot_be_lost_during_validation_or_reload(tmp_path):
+    from benchbox.core.results.loader import ResultLoadError, load_result_file
+
+    payload = build_result_payload(_make_vector_search_result())
+    path = tmp_path / "duplicated.json"
+    path.write_text(json.dumps(payload).replace('"tables": {', '"tables": {"vectors": {"rows": 1},', 1))
+    assert validate_file(path).overall_status == CheckStatus.FAIL
+    assert validate_directory(tmp_path)[0].overall_status == CheckStatus.FAIL
+    with pytest.raises(ResultLoadError, match="Duplicate result field: vectors"):
+        load_result_file(path)
+
+
+def test_vector_counts_preserve_identifier_spaces_and_allow_timing_only_auxiliary_tables():
+    payload = build_result_payload(_make_vector_search_result())
+    payload["tables"]["extra"] = {"load_ms": 1}
+    validator = ResultIntegrityValidator()
+    for status in (CheckStatus.PASS, CheckStatus.FAIL):
+        report = validator.validate(payload)
+        assert next(c for c in report.checks if c.name == "sf1_row_counts").status == status
+        if status == CheckStatus.PASS:
+            payload["tables"][" vectors "] = payload["tables"].pop("vectors")
+
+
+def test_backend_whitespace_is_not_normalized_into_valid_vector_evidence():
+    from benchbox.core.results.loader import reconstruct_benchmark_results
+
+    payload = build_result_payload(_make_vector_search_result())
+    payload["benchmark"]["data_generator_backend"] = " legacy "
+    report = ResultIntegrityValidator().validate(payload)
+    assert next(c for c in report.checks if c.name == "sf1_row_counts").status == CheckStatus.FAIL
+    with pytest.raises(ValueError, match="data_generator_backend"):
+        reconstruct_benchmark_results(payload)
 
 
 def test_historical_native_parquet_count_does_not_certify_width():

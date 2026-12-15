@@ -22,6 +22,7 @@ from benchbox.utils.datagen_backend import (
 from . import corpus_rule
 from .benchmark_specs import get_spec
 from .schema import SchemaV2ValidationError, SchemaV2Validator
+from .schema_policy import unique_result_fields, validate_vector_generation_fields
 from .tpcdi_audit import is_tpcdi_id
 
 
@@ -197,18 +198,21 @@ def _expected_row_counts(raw: dict[str, Any], spec: Any | None, scale_factor: fl
     return spec.sf1_row_counts
 
 
-def _reported_table_rows(tables: Any) -> dict[str, int]:
+def _reported_table_rows(tables: Any) -> dict[str, int | None]:
     if isinstance(tables, list):
         entries = ((item["name"], item) for item in tables if isinstance(item, dict) and "name" in item)
     elif isinstance(tables, dict):
         entries = tables.items()
     else:
         return {}
-    rows: dict[str, int] = {}
+    rows: dict[str, int | None] = {}
     for name, info in entries:
-        key = str(name).strip().lower()
+        key = str(name).lower()
         if key in rows:
             raise ValueError(f"Duplicate table name: {key}")
+        if isinstance(info, dict) and "rows" not in info:
+            rows[key] = None
+            continue
         count = info.get("rows") if isinstance(info, dict) else info
         if type(count) is not int or count < 0:
             raise ValueError(f"Invalid row count for {key}")
@@ -241,7 +245,12 @@ def _fixed_count_identity(benchmark: dict[str, Any], *, native: bool = False) ->
             return True
     if not isinstance(digest, str) or (layout is not None and not isinstance(layout, dict)):
         return False
-    writers = ("benchbox-pyarrow-streaming-v2", "benchbox-pyarrow-partitioned-v2")
+    writers = (
+        "benchbox-pyarrow-streaming-v2",
+        "benchbox-pyarrow-partitioned-v2",
+        "benchbox-pyarrow-streaming",
+        "benchbox-pyarrow-partitioned",
+    )
     if native:
         writers += ("benchbox-datagen-0",)
     sizes = (122_880, None)
@@ -302,9 +311,7 @@ def _matches_vector_identity(benchmark: dict[str, Any], backend: str | None) -> 
 def _vector_contract(benchmark: dict[str, Any]) -> str:
     from benchbox.core.vector_search.generator import validate_vector_dimensions, vector_width_limit
 
-    generation = benchmark.get("data_generation_version", 1)
-    if type(generation) is not int or generation != 1:
-        raise ValueError("Contradictory vector data_generation_version")
+    validate_vector_generation_fields(benchmark)
     backend = manifest_backend_name(benchmark.get("data_generator_backend"))
     if "dimensions" in benchmark:
         validate_vector_dimensions(benchmark["dimensions"], backend)
@@ -312,7 +319,7 @@ def _vector_contract(benchmark: dict[str, Any]) -> str:
         vector_width_limit(backend)
     if backend == NATIVE_BACKEND_NAME:
         version = benchmark.get("data_generator_backend_version")
-        if not isinstance(version, str) or version != version.strip():
+        if version is None:
             raise ValueError("Invalid native generator version")
         if Version(version) < Version("0.4.3"):
             if "dimensions" not in benchmark and _fixed_count_identity(benchmark, native=True):
@@ -917,7 +924,7 @@ def _is_corpus_inventory(raw: Any) -> bool:
 
 def _load_json(path: Path) -> Any:
     with open(path, encoding="utf-8") as f:
-        return json.load(f)
+        return json.load(f, object_pairs_hook=unique_result_fields)
 
 
 def _validate_loaded(validator: ResultIntegrityValidator, raw: Any, path: Path) -> IntegrityReport:
@@ -930,7 +937,7 @@ def validate_file(path: Path | str) -> IntegrityReport:
     path = Path(path)
     try:
         raw = _load_json(path)
-    except (json.JSONDecodeError, OSError):
+    except (ValueError, OSError):
         return _unreadable_report(path)
     return _validate_loaded(ResultIntegrityValidator(), raw, path)
 
@@ -947,7 +954,7 @@ def validate_directory(
             continue
         try:
             raw = _load_json(filepath)
-        except (json.JSONDecodeError, OSError):
+        except (ValueError, OSError):
             reports.append(_unreadable_report(filepath))
             continue
         if not _is_corpus_inventory(raw):
