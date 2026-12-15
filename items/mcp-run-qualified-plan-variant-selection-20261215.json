@@ -1,0 +1,16 @@
+{
+  "acceptance": [
+    "Against a two-run TPC-H companion, the MCP plan tool returns the plan for a named run and lists both runs when none is named; tests cover a legacy single-run file."
+  ],
+  "description": "After power plans carry a run in their key, the MCP analytics plan tools should let a caller pick the run and should not silently show only one. Source: commit 406673e6e1 and later MCP changes on the local branch fix/seed-plan-companion-intake. Needs the published key format.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-15T14:42:20Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "8e7ec68e6b364b6d9f4b0f07191ad678",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    }
+  ]
+}
