@@ -5,6 +5,17 @@
     "Compare stable and evolving shards; test an unseen later field, file reordering and high/low selectivity. Preserve other workloads."
   ],
   "context": "BenchBox core; ordinary single-session feature branch, not a registered batch. Implement in dependency order under semi-structured. Before closing, require merged develop PR, focused evidence and no unresolved review or owner gates. No release, cloud spend or site changes.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-15T01:27:33Z",
+      "session": "78cce849c691498198f60948e2b58e7e",
+      "source": "2026-12-14 BenchBox VARIANT planning, owner choice dialogs",
+      "text": "Experimental semi_structured with separate opt-in profiles"
+    }
+  ],
   "description": "Extend manifest conventions. Write JSON text, common typed STRUCT/LIST, unshredded, envelope, deep and mixed VARIANT with explicit promotion choices. Preserve residuals, row order and schema changes. Allow clustered and shuffled inputs, codec and row group controls.",
   "links": [
     "benchbox/core/data_fetch/manifest.py",
@@ -18,6 +29,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "59f500c80f7b40c2abac88ad147f1ab6",
+      "session_id": "78cce849c691498198f60948e2b58e7e"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "at": "2026-12-15T01:27:33Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "553b452704a0457d864e483aa12d1094",
       "session_id": "78cce849c691498198f60948e2b58e7e"
     }
   ]
