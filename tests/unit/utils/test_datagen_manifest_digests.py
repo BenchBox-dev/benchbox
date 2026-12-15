@@ -76,6 +76,16 @@ def test_entries_owned_by_a_sibling_dataset_are_left_to_its_manifest(tmp_path: P
         verify_file_digests(manifest, derived, ["orders"])
 
 
+def test_partitioned_directory_entries_are_marked_and_skipped(tmp_path: Path) -> None:
+    (tmp_path / "store_sales" / "ss_sold_date_sk=1").mkdir(parents=True)
+    (tmp_path / "store_sales" / "ss_sold_date_sk=1" / "part-0.dat").write_bytes(b"x")
+    (tmp_path / "item.dat").write_bytes(b"y")
+    manifest = {"tables": {"store_sales": [{"path": "store_sales"}], "item": [{"path": "item.dat"}]}}
+    stamp_file_digests(manifest, tmp_path)
+    assert manifest["tables"]["store_sales"] == [{"path": "store_sales", "is_directory": True}]
+    verify_file_digests(manifest, tmp_path)
+
+
 def test_verification_refuses_symlinked_files(tmp_path: Path) -> None:
     (tmp_path / "real.tbl").write_bytes(b"x")
     (tmp_path / "t.tbl").symlink_to(tmp_path / "real.tbl")
