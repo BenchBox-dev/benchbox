@@ -87,6 +87,11 @@ def test_native_staging_owns_source_manifest_at_custom_root(tmp_path, monkeypatc
     assert keys == sorted((int(row.split(b"|", 1)[0]) for row in raw.splitlines()), reverse=True)
     config = BenchmarkConfig(name=benchmark_name, display_name=benchmark_name, scale_factor=0.01)
     assert _validate_manifest_if_present(benchmark, config)[0]
+    for table in ("orders_stage", "lineitem_stage"):
+        original = paths[table].read_bytes()
+        paths[table].write_bytes(bytes([original[0] ^ 1]) + original[1:])
+        assert not _validate_manifest_if_present(benchmark, config)[0]
+        paths[table].write_bytes(original)
 
     next_benchmark, _ = create(None)
     assert not _validate_manifest_if_present(next_benchmark, config)[0]

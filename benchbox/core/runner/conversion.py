@@ -631,6 +631,11 @@ class FormatConversionOrchestrator:
         if layout and any(not entry.sha256 for entry in entries):
             raise RuntimeError(f"Missing content digest for organized table {table_name}")
         _verify_source_digests(files, entries)
+        if target == "iceberg":
+            from benchbox.utils.iceberg_layout import validate_local_snapshot
+
+            for path in files:
+                validate_local_snapshot(path)
         if options.validate_row_count:
             expected = options.expected_row_count
             if expected is None:

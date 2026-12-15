@@ -161,6 +161,22 @@ def test_scalar_sort_preserves_struct_payload(tmp_path):
     assert pq.read_table(output).equals(table.sort_by("id"))
 
 
+def test_nested_text_and_lists_use_element_width_not_column_size(tmp_path, monkeypatch):
+    source = tmp_path / "payload.parquet"
+    rows = 1000
+    table = pa.table(
+        {
+            "id": range(rows, 0, -1),
+            "payload": [{"names": [str(i), "x"], "ids": [i], "text": f"item {i}"} for i in range(rows)],
+        }
+    )
+    pq.write_table(table, source, use_dictionary=False)
+    monkeypatch.setenv("BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES", "1000000")
+    writer = SortedParquetWriter(DataOrganizationConfig(sort_columns=[SortColumn("id")]))
+    output = writer.write_sorted_from_parquet("t", source, tmp_path / "out")
+    assert pq.read_table(output).equals(table.sort_by("id"))
+
+
 def test_real_default_writes_122880_row_groups(tmp_path: Path) -> None:
     rows = 245_761
     source = tmp_path / "source.parquet"

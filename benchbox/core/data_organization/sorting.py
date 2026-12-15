@@ -307,30 +307,53 @@ class SortedParquetWriter:
         return peak
 
     @classmethod
-    def _struct_width(cls, parquet: pq.ParquetFile, name: str, dtype: pa.DataType) -> int:
-        width = 1
-        for child in dtype:
-            path = f"{name}.{child.name}"
-            kind = child.type
-            if pa.types.is_struct(kind):
-                width += cls._struct_width(parquet, path, kind)
-            elif (
-                pa.types.is_string(kind)
-                or pa.types.is_binary(kind)
-                or pa.types.is_large_string(kind)
-                or pa.types.is_large_binary(kind)
-            ):
-                maximum = 0
-                for index in range(parquet.num_row_groups):
-                    group = parquet.metadata.row_group(index)
-                    leaf = next(
-                        group.column(i) for i in range(group.num_columns) if group.column(i).path_in_schema == path
-                    )
-                    maximum = max(maximum, leaf.total_uncompressed_size)
-                width += 9 + maximum
-            else:
-                width += cls._fixed_parquet_width(kind)
-        return width
+    def _nested_width(cls, values: pa.Array) -> int:
+        dtype = values.type
+        if pa.types.is_struct(dtype):
+            return 1 + sum(cls._nested_width(values.field(i)) for i in range(dtype.num_fields))
+        if pa.types.is_list(dtype) or pa.types.is_large_list(dtype) or pa.types.is_fixed_size_list(dtype):
+            length = (
+                dtype.list_size if pa.types.is_fixed_size_list(dtype) else pc.max(pc.list_value_length(values)).as_py()
+            )
+            return 9 + (length or 0) * cls._nested_width(values.values)
+        if pa.types.is_dictionary(dtype):
+            return cls._nested_width(values.dictionary)
+        if (
+            pa.types.is_string(dtype)
+            or pa.types.is_binary(dtype)
+            or pa.types.is_large_string(dtype)
+            or pa.types.is_large_binary(dtype)
+        ):
+            return 9 + (pc.max(pc.binary_length(values)).as_py() or 0)
+        return cls._fixed_parquet_width(dtype)
+
+    @classmethod
+    def _measure_nested_width(cls, source: Path, parquet: pq.ParquetFile, name: str) -> int:
+        leaves = [
+            parquet.schema.column(i)
+            for i in range(len(parquet.schema))
+            if parquet.schema.column(i).path.startswith(f"{name}.")
+        ]
+        dictionaries = [leaf.path for leaf in leaves if leaf.physical_type == "BYTE_ARRAY"]
+        maximum = 0
+        with ParquetFile(source, read_dictionary=dictionaries) as reader:
+            for index in range(parquet.num_row_groups):
+                group = parquet.metadata.row_group(index)
+                required = 0
+                for i in range(group.num_columns):
+                    column = group.column(i)
+                    if not column.path_in_schema.startswith(f"{name}."):
+                        continue
+                    leaf = parquet.schema.column(i)
+                    per_value = 24 + max(leaf.length, 16) + 10 * leaf.max_definition_level
+                    required += column.total_compressed_size + 2 * column.total_uncompressed_size
+                    required += per_value * column.num_values
+                    if "DELTA_BYTE_ARRAY" in column.encodings:
+                        required += column.num_values * column.total_uncompressed_size
+                cls._check_in_memory_limit(required)
+                for batch in reader.iter_batches(row_groups=[index], columns=[name]):
+                    maximum = max(maximum, cls._nested_width(batch.column(0)))
+        return maximum
 
     @classmethod
     def _parquet_column_widths(cls, source: Path, parquet: pq.ParquetFile) -> dict[str, int]:
@@ -345,8 +368,17 @@ class SortedParquetWriter:
                 variable[field.name] = 5
             elif pa.types.is_large_string(dtype) or pa.types.is_large_binary(dtype):
                 variable[field.name] = 9
-            elif pa.types.is_struct(dtype):
-                widths[field.name] = cls._struct_width(parquet, field.name, dtype)
+            elif pa.types.is_struct(dtype) or (
+                (pa.types.is_fixed_size_list(dtype) or pa.types.is_list(dtype) or pa.types.is_large_list(dtype))
+                and (
+                    pa.types.is_nested(dtype.value_type)
+                    or pa.types.is_binary(dtype.value_type)
+                    or pa.types.is_string(dtype.value_type)
+                    or pa.types.is_large_binary(dtype.value_type)
+                    or pa.types.is_large_string(dtype.value_type)
+                )
+            ):
+                widths[field.name] = cls._measure_nested_width(source, parquet, field.name)
             elif pa.types.is_fixed_size_list(dtype):
                 value_width = cls._fixed_parquet_width(dtype.value_type) - 1
                 widths[field.name] = 1 + dtype.list_size * value_width + (dtype.list_size + 7) // 8

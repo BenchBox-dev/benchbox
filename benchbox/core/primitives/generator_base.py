@@ -463,17 +463,24 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
     def _add_manifest_entry(
         self, manifest: DataGenerationManifest, table_name: str, file_path: PathLike, row_count: int
     ) -> None:
-        if is_cloud_path(self.output_dir) or self.source_dir == self.output_dir:
+        if is_cloud_path(self.output_dir):
             manifest.add_entry(table_name, file_path, row_count=row_count)
             return
-        resolved = Path(file_path).resolve()
-        if resolved.is_relative_to(Path(self.output_dir).resolve()):
-            manifest.add_entry(table_name, file_path, row_count=row_count)
+        path = Path(file_path)
+        digest = organized_artifact_sha256(path)
+        resolved = path.resolve()
+        root = Path(self.output_dir).resolve()
+        if resolved.is_relative_to(root):
+            manifest.add_entry(table_name, file_path, row_count=row_count, sha256=digest)
             return
-        relative = Path(os.path.relpath(resolved, Path(self.output_dir).resolve())).as_posix()
+        relative = Path(os.path.relpath(resolved, root)).as_posix()
         manifest.extend(
             table_name,
-            [ManifestTableEntry(path=relative, size_bytes=resolved.stat().st_size, row_count=row_count, format="tbl")],
+            [
+                ManifestTableEntry(
+                    path=relative, size_bytes=resolved.stat().st_size, row_count=row_count, format="tbl", sha256=digest
+                )
+            ],
         )
 
     def _get_tpch_row_count(self, table_name: str) -> int:

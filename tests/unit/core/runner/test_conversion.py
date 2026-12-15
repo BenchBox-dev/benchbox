@@ -333,7 +333,11 @@ def test_published_lake_directory_is_bound_to_its_contents(target, benchmark_id,
 
     manifest = _build_manifest_with_tbl()
     manifest.benchmark = benchmark_id
-    manifest.extra_fields["data_organization"] = {"format": target, "tables": {"customer": {}}}
+    manifest.extra_fields["data_organization"] = {
+        "version": conv_module.NATIVE_ORGANIZATION_VERSION,
+        "format": target,
+        "tables": {"customer": {}},
+    }
     directory = tmp_path / "customer"
     if target == "iceberg":
         import pyarrow as pa
@@ -357,6 +361,12 @@ def test_published_lake_directory_is_bound_to_its_contents(target, benchmark_id,
         copied = tmp_path / "copy"
         shutil.copytree(directory, copied / "customer")
         assert "outside table directory" in validate_tpc_artifacts(copied, published)
+        write_manifest(manifest, copied / path.name)
+        for count in (False, True):
+            with pytest.raises(ValueError, match="outside table directory"):
+                FormatConversionOrchestrator().convert_benchmark_tables(
+                    copied / path.name, copied, "iceberg", {}, ConversionOptions(validate_row_count=count)
+                )
     member.write_bytes(b"xyz")
     assert "digest mismatch" in validate_tpc_artifacts(tmp_path, published)
 
