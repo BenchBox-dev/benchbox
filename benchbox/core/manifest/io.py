@@ -199,18 +199,14 @@ def write_manifest(manifest: ManifestV1 | ManifestV2, path: Path) -> None:
         data = _manifest_v2_to_dict(manifest)
 
     payload = json.dumps(data, indent=2)
+    path = path.resolve()
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
-    tmp_path = Path(tmp_name)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(payload)
+    with tempfile.TemporaryDirectory(prefix=f".{path.name}.", dir=path.parent) as staging:
+        tmp_path = Path(staging) / path.name
+        tmp_path.write_text(payload, encoding="utf-8")
         if path.is_file():
             tmp_path.chmod(stat.S_IMODE(path.stat().st_mode))
         os.replace(tmp_path, path)
-    except BaseException:
-        tmp_path.unlink(missing_ok=True)
-        raise
 
 
 def _file_entry_to_dict(entry: FileEntry | ConvertedFileEntry) -> dict[str, Any]:

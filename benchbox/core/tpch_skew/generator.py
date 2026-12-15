@@ -29,7 +29,6 @@ from benchbox.utils.datagen_backend import (
     resolve_bound_backend,
 )
 from benchbox.utils.datagen_manifest import (
-    MANIFEST_FILENAME,
     DataGenerationManifest,
     manifest_matches_compression,
     require_manifest_files,
@@ -41,6 +40,7 @@ from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
     NativeGeneration,
     NativeLibraryRequest,
+    invalidate_native_manifest,
     write_native_tables,
 )
 from benchbox.utils.verbosity import VerbosityMixin, compute_verbosity
@@ -158,7 +158,7 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
         return skewed_tables
 
     def _generate_native(self) -> dict[str, Path]:
-        (self.output_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
+        invalidate_native_manifest(self.output_dir)
         generation = write_native_tables(
             "tpch_skew",
             self.scale_factor,

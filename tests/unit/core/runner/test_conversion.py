@@ -859,23 +859,21 @@ def test_concurrent_output_creation_does_not_clobber_foreign_data(monkeypatch, t
 
 
 def test_replacing_preflighted_file_during_staging_preserves_new_owner(monkeypatch, tmp_path):
-    import benchbox.utils.format_converters.parquet_converter as writer
-
     manifest_path, schemas = _two_table_conversion(tmp_path)
     converter = FormatConversionOrchestrator()
     converter.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas)
     target = tmp_path / "first.parquet"
     before = manifest_path.read_bytes()
-    move = writer._rename_path
+    move = Path.rename
 
     def replace_before_backup(source, destination):
         if source == target:
             replacement = tmp_path / "replacement"
             replacement.write_bytes(b"another writer")
             replacement.replace(target)
-        move(source, destination)
+        return move(source, destination)
 
-    monkeypatch.setattr(writer, "_rename_path", replace_before_backup)
+    monkeypatch.setattr(Path, "rename", replace_before_backup)
     with pytest.raises(ConversionError, match="changed during conversion"):
         converter.convert_benchmark_tables(
             manifest_path, tmp_path, "parquet", schemas, ConversionOptions(compression="gzip")
@@ -893,6 +891,95 @@ def test_round_trip_between_managed_layouts(tmp_path, start_partitioned):
         results = converter.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas, options)
         assert set(results) == schemas.keys()
         assert load_manifest(manifest_path).tables["first"].formats["parquet"][0].is_directory == partitioned
+        assert not (tmp_path / ("first.parquet" if partitioned else "first")).exists()
+
+
+@pytest.mark.parametrize("partitioned", [False, True])
+def test_retry_interrupted_first_publish_without_source_hash(tmp_path, partitioned):
+    manifest, schemas = _partitionable_tables(tmp_path)
+    raw = manifest.read_bytes()
+    options = ConversionOptions(partition_cols=["id"] if partitioned else [])
+    convert = FormatConversionOrchestrator().convert_benchmark_tables
+    convert(manifest, tmp_path, "parquet", schemas, options)
+    manifest.write_bytes(raw)
+    assert convert(manifest, tmp_path, "parquet", schemas, options).keys() == schemas.keys()
+    assert convert(manifest, tmp_path, "parquet", schemas, options) == {}
+
+
+def test_reuse_rejects_aliases_without_raw_shards(tmp_path):
+    manifest, schemas = _two_table_conversion(tmp_path)
+    convert = FormatConversionOrchestrator().convert_benchmark_tables
+    convert(manifest, tmp_path, "parquet", schemas)
+    for path in tmp_path.glob("*.tbl"):
+        path.unlink()
+    last = tmp_path / "last.parquet"
+    last.unlink()
+    last.hardlink_to(tmp_path / "first.parquet")
+    with pytest.raises(ValueError, match="aliases another file"):
+        convert(manifest, tmp_path, "parquet", schemas)
+
+
+def test_manifest_lock_spans_load_and_commit_through_symlink(tmp_path, monkeypatch):
+    from benchbox.utils.host_lock import try_lock, unlock
+
+    manifest, schemas = _two_table_conversion(tmp_path)
+    alias = tmp_path / "alias.json"
+    alias.symlink_to(manifest)
+    lock = tmp_path / f".{manifest.name}.conversion.lock"
+    observed = []
+
+    def check_lock(operation):
+        def wrapped(*args):
+            with lock.open("a+b") as other:
+                acquired = try_lock(other.fileno())
+                if acquired:
+                    unlock(other.fileno())
+                observed.append(acquired)
+            return operation(*args)
+
+        return wrapped
+
+    monkeypatch.setattr(conv_module, "load_manifest", check_lock(load_manifest))
+    monkeypatch.setattr(conv_module, "write_manifest", check_lock(write_manifest))
+    FormatConversionOrchestrator().convert_benchmark_tables(alias, tmp_path, "parquet", schemas)
+    assert observed == [False, False]
+    assert alias.is_symlink()
+    assert load_manifest(manifest).format_preference[0] == "parquet"
+
+
+@pytest.mark.parametrize("partitioned", [False, True])
+def test_rollback_preserves_competing_install(tmp_path, monkeypatch, partitioned):
+    manifest, schemas = _partitionable_tables(tmp_path)
+    target = tmp_path / ("last" if partitioned else "last.parquet")
+    options = ConversionOptions(partition_cols=["id"] if partitioned else [])
+    rename = Path.rename
+
+    def replace_during_rollback(source, destination):
+        if source == target:
+            rename(target, tmp_path / "displaced")
+            target.write_bytes(b"other writer")
+        return rename(source, destination)
+
+    def fail_commit(*args):
+        raise OSError("failed commit")
+
+    monkeypatch.setattr(Path, "rename", replace_during_rollback)
+    monkeypatch.setattr(conv_module, "write_manifest", fail_commit)
+    with pytest.raises(ConversionError, match="Could not restore"):
+        FormatConversionOrchestrator().convert_benchmark_tables(manifest, tmp_path, "parquet", schemas, options)
+    assert target.read_bytes() == b"other writer"
+
+
+def test_file_publication_without_renameat2(tmp_path, monkeypatch):
+    from benchbox.utils.format_converters import parquet_converter as writer
+
+    manifest, schemas = _two_table_conversion(tmp_path)
+    monkeypatch.setattr(writer.ctypes, "CDLL", lambda *args, **kwargs: object())
+    convert = FormatConversionOrchestrator().convert_benchmark_tables
+    convert(manifest, tmp_path, "parquet", schemas)
+    assert (
+        convert(manifest, tmp_path, "parquet", schemas, ConversionOptions(compression="gzip")).keys() == schemas.keys()
+    )
 
 
 def test_retry_partition_install_interrupted_before_manifest_commit(tmp_path):

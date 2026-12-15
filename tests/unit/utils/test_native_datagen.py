@@ -17,6 +17,7 @@ from benchbox.core.tpch.generator import TPCHDataGenerator
 from benchbox.utils.datagen_backend import BoundDatagenBackend, DatagenBackendError
 from benchbox.utils.datagen_version import current_datagen_stamp, describe_datagen_staleness
 from benchbox.utils.format_converters import ConversionOptions
+from benchbox.utils.format_converters.base import ConversionError
 from benchbox.utils.native_datagen import (
     bind_datagen_backend,
     load_benchbox_datagen,
@@ -459,6 +460,39 @@ def test_native_parquet_rejects_unowned_output_without_partial_publication(monke
     assert target.read_bytes() == b"unrelated"
     assert not (tmp_path / "nation.parquet").exists()
     assert manifest_path.read_bytes() == original
+
+
+def test_native_upgrade_keeps_ownership_before_manifest_invalidation(monkeypatch, tmp_path):
+    from benchbox.utils.native_datagen import invalidate_native_manifest
+
+    manifest = _native_tpch_dir(monkeypatch, tmp_path)
+    raw = manifest.read_bytes()
+    convert = FormatConversionOrchestrator().convert_benchmark_tables
+    convert(manifest, tmp_path, "parquet", {})
+    for receipt in tmp_path.glob(".*.benchbox-owner"):
+        receipt.unlink()
+    invalidate_native_manifest(tmp_path)
+    manifest.write_bytes(raw)
+    assert "region" in convert(manifest, tmp_path, "parquet", {})
+
+
+def test_native_regeneration_refuses_in_place_change_after_preflight(monkeypatch, tmp_path):
+    manifest = _native_tpch_dir(monkeypatch, tmp_path)
+    raw = manifest.read_bytes()
+    converter = FormatConversionOrchestrator()
+    converter.convert_benchmark_tables(manifest, tmp_path, "parquet", {})
+    manifest.write_bytes(raw)
+    target = tmp_path / "region.parquet"
+    stage = converter._convert_native_parquet
+
+    def edit_after_preflight(*args):
+        target.write_bytes(b"another writer")
+        return stage(*args)
+
+    monkeypatch.setattr(converter, "_convert_native_parquet", edit_after_preflight)
+    with pytest.raises(ConversionError, match="changed during conversion"):
+        converter.convert_benchmark_tables(manifest, tmp_path, "parquet", {})
+    assert target.read_bytes() == b"another writer"
 
 
 def test_native_regeneration_reclaims_only_unchanged_outputs(monkeypatch, tmp_path):

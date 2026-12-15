@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import contextlib
 import ctypes
-import hashlib
 import json
 import os
 import shutil
@@ -26,13 +25,9 @@ from benchbox.utils.format_converters.base import (
     normalize_schema_columns,
 )
 from benchbox.utils.native_datagen import PARQUET_WRITER_METADATA_KEY
+from benchbox.utils.parquet_ownership import file_checksum, ownership_path, published_checksums, record_ownership
 
 _PARTITION_RECEIPT = "_benchbox_parquet_checksums.json"
-
-
-def _file_checksum(path: Path) -> str:
-    with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 def _verify_partition_ownership(
@@ -79,13 +74,18 @@ def _verify_partition_ownership(
     parents = {parent for name in files for parent in Path(name).parents if parent != Path(".")}
     if files.keys() != checksums.keys() or directories != parents:
         raise ConversionError(error)
-    if any(_file_checksum(path) != checksums[name] for name, path in files.items()):
+    if any(file_checksum(path) != checksums[name] for name, path in files.items()):
         raise ConversionError(error)
 
 
 def _rename_path(source: Path, target: Path) -> None:
     if os.name == "nt":
         source.rename(target)
+        return
+    if source.is_file() and not source.is_symlink():
+        os.link(source, target)
+        with contextlib.suppress(OSError):
+            source.unlink()
         return
     library = ctypes.CDLL(None, use_errno=True)
     if sys.platform == "darwin" and hasattr(library, "renamex_np"):
@@ -99,27 +99,30 @@ def _rename_path(source: Path, target: Path) -> None:
         raise OSError(code, os.strerror(code), str(target))
 
 
-def _ownership_path(destination: Path, identity: os.stat_result) -> Path:
-    return destination.with_name(f".{destination.name}.{identity.st_dev}-{identity.st_ino}.benchbox-owner")
-
-
-def _published_checksums(destination: Path, identity: os.stat_result, manifest: Path) -> dict[str, str] | None:
-    receipt = _ownership_path(destination, identity)
-    if not receipt.is_file() or receipt.is_symlink():
-        return None
+def _withdraw_installed(destination: Path, original: os.stat_result) -> None:
+    recovery = Path(tempfile.mkdtemp(prefix=f".{destination.name}.recovery-", dir=destination.parent))
+    candidate = recovery / "installed"
     try:
-        record = json.loads(receipt.read_bytes())
-    except (OSError, ValueError):
-        return None
-    if not isinstance(record, dict) or record.get("manifest") != str(manifest.resolve()):
-        return None
-    checksums = record.get("checksums")
-    return checksums if isinstance(checksums, dict) else None
+        destination.rename(candidate)
+        if not os.path.samestat(candidate.lstat(), original):
+            _rename_path(candidate, destination)
+            raise FileExistsError(destination)
+        if candidate.is_dir():
+            shutil.rmtree(candidate)
+        else:
+            candidate.unlink()
+    except OSError as exc:
+        if candidate.exists() or candidate.is_symlink():
+            raise OSError(f"Rollback candidate retained at {candidate}: {exc}") from exc
+        raise
+    finally:
+        with contextlib.suppress(OSError):
+            recovery.rmdir()
 
 
 @contextlib.contextmanager
 def publish_staged_output(
-    staged: Path,
+    staged: Path | None,
     destination: Path,
     *,
     partitioned: bool,
@@ -128,13 +131,13 @@ def publish_staged_output(
     manifest: Path | None = None,
     new_checksums: Mapping[str, str] | None = None,
 ) -> Iterator[None]:
-    original = staged.stat()
+    original = staged.stat() if staged is not None else None
     backup = None
     if expected is not None:
         root = Path(tempfile.mkdtemp(prefix=f".{destination.name}.backup-", dir=destination.parent))
         backup = root / "previous"
         try:
-            _rename_path(destination, backup)
+            destination.rename(backup)
         except BaseException:
             root.rmdir()
             raise
@@ -148,28 +151,21 @@ def publish_staged_output(
                 _verify_partition_ownership(backup, destination, checksums)
             elif not backup.is_file() or backup.is_symlink() or backup.stat().st_nlink > 1:
                 raise ConversionError(f"Cannot replace unowned Parquet destination: {destination}")
-        if manifest is not None and new_checksums is not None:
-            record = {"manifest": str(manifest.resolve()), "checksums": new_checksums}
-            path = _ownership_path(destination, original)
-            with path.open("x", encoding="utf-8") as stream:
-                receipt = path
-                json.dump(record, stream)
-        _rename_path(staged, destination)
-        installed = True
+            elif checksums is not None and checksums != {".": file_checksum(backup)}:
+                raise ConversionError(f"Parquet destination changed during conversion: {destination}")
+        if staged is not None and original is not None:
+            if manifest is not None and new_checksums is not None:
+                receipt = record_ownership(destination, original, manifest, new_checksums)
+            _rename_path(staged, destination)
+            installed = True
         yield
     except BaseException:
         try:
             if receipt is not None:
                 with contextlib.suppress(OSError):
                     receipt.unlink(missing_ok=True)
-            if installed:
-                current = destination.lstat()
-                if (original.st_dev, original.st_ino) != (current.st_dev, current.st_ino):
-                    raise FileExistsError(destination)
-                if partitioned:
-                    _rename_path(destination, staged)
-                else:
-                    destination.unlink()
+            if installed and original is not None:
+                _withdraw_installed(destination, original)
             if backup is not None:
                 if destination.exists() or destination.is_symlink():
                     raise FileExistsError(destination)
@@ -177,13 +173,13 @@ def publish_staged_output(
                 backup.parent.rmdir()
         except OSError as exc:
             recovery = f"; previous dataset remains at {backup}" if backup is not None else ""
-            raise ConversionError(f"Could not restore {destination}{recovery}") from exc
+            raise ConversionError(f"Could not restore {destination}: {exc}{recovery}") from exc
         raise
     if backup is not None and expected is not None:
         shutil.rmtree(backup.parent, ignore_errors=True)
-        if manifest is not None and _published_checksums(destination, expected, manifest) is not None:
+        if manifest is not None and published_checksums(destination, expected, manifest) is not None:
             with contextlib.suppress(OSError):
-                _ownership_path(destination, expected).unlink()
+                ownership_path(destination, expected).unlink()
 
 
 def _publish_partitioned(staged: Path, destination: Path, checksums: Mapping[str, str] | None) -> None:
@@ -473,7 +469,7 @@ class ParquetConverter(BaseFormatConverter):
             metadata["measured_source_row_count"] = source_line_counter[0]
         if stage_dir is not None:
             metadata["_staged_path"] = str(write_path)
-            metadata["parquet_sha256"] = {".": _file_checksum(write_path)}
+            metadata["parquet_sha256"] = {".": file_checksum(write_path)}
 
         if progress_callback:
             progress_callback(f"Conversion complete: {rows_read:,} rows", 1.0)
@@ -581,7 +577,7 @@ class ParquetConverter(BaseFormatConverter):
                     expected_rows=expected_rows, written_rows=rows_read, table_name=table_name
                 )
 
-        checksums = {path.relative_to(staged).as_posix(): _file_checksum(path) for path in output_files}
+        checksums = {path.relative_to(staged).as_posix(): file_checksum(path) for path in output_files}
         receipt = (json.dumps(checksums, sort_keys=True) + "\n").encode()
         (staged / _PARTITION_RECEIPT).write_bytes(receipt)
         output_size += len(receipt)

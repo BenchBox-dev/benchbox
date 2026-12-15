@@ -21,7 +21,7 @@ from benchbox.utils.datagen_manifest import (
 )
 from benchbox.utils.file_format import is_tpc_format
 from benchbox.utils.generation_marker import track_generation
-from benchbox.utils.native_datagen import NativeDatagenMixin, write_native_tables
+from benchbox.utils.native_datagen import NativeDatagenMixin, invalidate_native_manifest, write_native_tables
 from benchbox.utils.printing import emit
 
 from ..compliance import TpcdsComplianceClass, validate_tpcds_scale
@@ -305,7 +305,7 @@ class TPCDSDataGenerator(
         return schema_registry
 
     def _generate_native(self, target_dir: Path) -> dict[str, list[Path]]:
-        (target_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
+        invalidate_native_manifest(target_dir)
         generation = write_native_tables("tpcds", self.scale_factor, target_dir, compression=self.native_compression())
         self.datagen_binding = BoundDatagenBackend(resolve_bound_backend(self).name or "native", generation.version)
         formats, layout_metadata = self._native_layout_metadata("tpcds", self.scale_factor, generation)

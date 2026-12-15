@@ -38,10 +38,10 @@ from benchbox.utils.format_converters import (
 )
 from benchbox.utils.format_converters.base import ArrowTypeMapper, ConversionError
 from benchbox.utils.format_converters.parquet_converter import (
-    _published_checksums,
     _verify_partition_ownership,
     publish_staged_output,
 )
+from benchbox.utils.host_lock import lock_exclusive, unlock
 from benchbox.utils.native_datagen import (
     NATIVE_ORGANIZATION_VERSION,
     PARQUET_ROW_GROUP_ROWS,
@@ -49,6 +49,7 @@ from benchbox.utils.native_datagen import (
     read_parquet_writer,
     write_native_tables,
 )
+from benchbox.utils.parquet_ownership import published_checksums
 from benchbox.utils.table_inventory import source_paths
 
 logger = logging.getLogger(__name__)
@@ -172,14 +173,16 @@ def _check_destination_ownership(
     if partitioned and owned and owned[0].conversion_options.get("physical_options") and checksums is None:
         raise ValueError(f"Cannot replace unverified partitioned Parquet destination: {destination}")
     if not owned or partitioned:
-        published = _published_checksums(destination, identity, manifest_path)
+        published = published_checksums(destination, identity, manifest_path)
         if published is not None and partitioned:
             _verify_partition_ownership(destination, destination, published, require_receipt=True)
             checksums = published
-        elif not owned and (
-            not stat.S_ISREG(identity.st_mode) or published is None or published != {".": sha256_file(destination)}
-        ):
-            raise ValueError(f"Cannot replace unowned Parquet destination: {destination}")
+        elif not owned:
+            if not stat.S_ISREG(identity.st_mode) or published is None or published != {".": sha256_file(destination)}:
+                raise ValueError(f"Cannot replace unowned Parquet destination: {destination}")
+            checksums = published
+    else:
+        checksums = None
     return identity, checksums
 
 
@@ -302,6 +305,24 @@ class FormatConversionOrchestrator:
         schemas: dict[str, dict[str, Any]],
         options: ConversionOptions | None = None,
     ) -> dict[str, ConversionResult]:
+        manifest_path = manifest_path.resolve()
+        lock_path = manifest_path.with_name(f".{manifest_path.name}.conversion.lock")
+        mode = "rb" if os.name != "nt" and lock_path.exists() else "a+b"
+        with lock_path.open(mode) as lock:
+            lock_exclusive(lock.fileno())
+            try:
+                return self._convert_locked(manifest_path, output_dir, target_format, schemas, options)
+            finally:
+                unlock(lock.fileno())
+
+    def _convert_locked(
+        self,
+        manifest_path: Path,
+        output_dir: Path,
+        target_format: str,
+        schemas: dict[str, dict[str, Any]],
+        options: ConversionOptions | None,
+    ) -> dict[str, ConversionResult]:
         manifest = load_manifest(manifest_path)
         if not isinstance(manifest, ManifestV2):
             manifest = upgrade_v1_to_v2(manifest)
@@ -397,6 +418,7 @@ class FormatConversionOrchestrator:
             if physical_options is not None and self._reuse_parquet(
                 manifest, table_name, output_dir, source_files[0], table_options, physical_options
             ):
+                destinations[table_name] = _parquet_destination(table_name, source_files[0], table_options)
                 reused = True
                 continue
 
@@ -409,7 +431,7 @@ class FormatConversionOrchestrator:
                 destination_identity, replacement_checksums = _check_destination_ownership(
                     destination, output_dir, targets, manifest_path, partitioned=bool(table_options.partition_cols)
                 )
-            require_verified = bool(targets) or destination_identity is not None
+            require_verified = bool(targets)
             if not defer_source_verification:
                 _validate_conversion_sources(
                     source_files,
@@ -491,9 +513,40 @@ class FormatConversionOrchestrator:
                         new_checksums=results[plan.table_name].metadata["parquet_sha256"],
                     )
                 )
+                self._retire_previous_layout(stack, manifest, manifest_path, output_dir, plan)
             self._update_manifest_with_results(manifest, results, "parquet", output_dir, base_options)
             write_manifest(manifest, manifest_path)
         return results
+
+    @staticmethod
+    def _retire_previous_layout(
+        stack: contextlib.ExitStack,
+        manifest: ManifestV2,
+        manifest_path: Path,
+        output_dir: Path,
+        plan: _TableConversionPlan,
+    ) -> None:
+        assert plan.destination is not None
+        for entry in _table_format_entries(manifest, plan.table_name, "parquet"):
+            if entry.is_directory == bool(plan.table_options.partition_cols):
+                continue
+            previous = output_dir / entry.path
+            expected_name = plan.table_name if entry.is_directory else f"{plan.table_name}.parquet"
+            if previous.name != expected_name or previous.parent.resolve() != plan.destination.parent.resolve():
+                continue
+            checksums = entry.metadata.get("parquet_sha256")
+            if checksums is None or not previous.exists():
+                continue
+            stack.enter_context(
+                publish_staged_output(
+                    None,
+                    previous,
+                    partitioned=entry.is_directory,
+                    expected=previous.lstat(),
+                    checksums=checksums,
+                    manifest=manifest_path,
+                )
+            )
 
     def _publish_native_parquet(
         self, manifest: ManifestV2, manifest_path: Path, output_dir: Path, options: ConversionOptions

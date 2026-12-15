@@ -292,6 +292,19 @@ class TestManifestIO:
         assert stat.S_IMODE(path.stat().st_mode) == 0o640
         assert load_manifest(path).benchmark == "tpch"
 
+    @pytest.mark.skipif(os.name == "nt", reason="POSIX permission bits")
+    def test_new_manifest_uses_directory_defaults_and_updates_through_links(self, tmp_path):
+        path = tmp_path / "manifest.json"
+        peer = tmp_path / "peer"
+        peer.touch()
+        write_manifest(ManifestV2(benchmark="tpch", scale_factor=1, tables={}), path)
+        assert stat.S_IMODE(path.stat().st_mode) == stat.S_IMODE(peer.stat().st_mode)
+        link = tmp_path / "alias.json"
+        link.symlink_to(path)
+        write_manifest(ManifestV2(benchmark="tpch", scale_factor=2, tables={}), link)
+        assert link.is_symlink()
+        assert load_manifest(path).scale_factor == 2
+
     def test_write_v2_with_conversion_metadata(self, tmp_path):
         manifest = ManifestV2(
             version=2,

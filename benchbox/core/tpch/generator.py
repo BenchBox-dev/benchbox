@@ -36,7 +36,7 @@ from benchbox.utils.datagen_manifest import (
 from benchbox.utils.file_format import COMPRESSION_EXTENSIONS, detect_data_format
 from benchbox.utils.filesystem_flush import flush_filesystem
 from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER, track_generation
-from benchbox.utils.native_datagen import NativeDatagenMixin, write_native_tables
+from benchbox.utils.native_datagen import NativeDatagenMixin, invalidate_native_manifest, write_native_tables
 from benchbox.utils.run_deadline import bind_run_deadline, current_run_deadline, run_child, stream_child
 from benchbox.utils.scale_factor import format_scale_factor
 from benchbox.utils.stale_artifact_pruning import TableArtifactPattern, prune_stale_table_artifacts
@@ -1139,7 +1139,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             "TPC-H data generation (benchbox-datagen)",
             details=f"scale_factor={self.scale_factor}",
         )
-        (target_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
+        invalidate_native_manifest(target_dir)
         generation = write_native_tables("tpch", self.scale_factor, target_dir, compression=self.native_compression())
         formats, layout_metadata = self._native_layout_metadata("tpch", self.scale_factor, generation)
         paths: dict[str, Path | list[Path]] = {table: file.path for table, file in generation.files.items()}

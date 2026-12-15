@@ -27,11 +27,13 @@ from benchbox.utils.datagen_manifest import (
     DataGenerationManifest,
     compute_entry_size,
     get_table_files,
+    read_source_manifest,
     require_manifest_files,
     resolve_compression_metadata,
 )
 from benchbox.utils.datagen_version import compute_datagen_identity_hash
 from benchbox.utils.file_format import COMPRESSION_EXTENSIONS, strip_compression_suffix
+from benchbox.utils.parquet_ownership import file_checksum, ownership_path, record_ownership
 
 if TYPE_CHECKING:
     pass
@@ -194,6 +196,35 @@ class DatagenBackendBinding:
     @property
     def uses_native_datagen(self) -> bool:
         return resolve_bound_backend(self).is_native
+
+
+def invalidate_native_manifest(directory: Path) -> None:
+    manifest_path = directory / MANIFEST_FILENAME
+    manifest = read_source_manifest(directory)
+    if manifest.get("generator_backend") == NATIVE_BACKEND_NAME and not manifest.get("data_organization"):
+        for table in manifest.get("tables", {}):
+            entries = get_table_files(manifest, table, "parquet")
+            if len(entries) != 1 or entries[0].get("path") != f"{table}.parquet" or Path(table).name != table:
+                continue
+            path = directory / entries[0]["path"]
+            if not path.is_file() or path.is_symlink():
+                continue
+            identity = path.stat()
+            if ownership_path(path, identity).exists() or identity.st_size != entries[0].get("size_bytes"):
+                continue
+            metadata = entries[0].get("metadata") or {}
+            writer = metadata.get("parquet_writer")
+            if not writer or writer != manifest.get("parquet_writer"):
+                continue
+            try:
+                if read_parquet_writer(path) != writer:
+                    continue
+            except (OSError, ValueError, DatagenBackendError):
+                continue
+            checksums = {".": file_checksum(path)}
+            if metadata.get("parquet_sha256", checksums) == checksums:
+                record_ownership(path, identity, manifest_path, checksums)
+    manifest_path.unlink(missing_ok=True)
 
 
 class NativeDatagenMixin(DatagenBackendBinding):
@@ -365,7 +396,7 @@ def generate_native_benchmark_tables(
     if selected is not None and len(selected) == len(schemas):
         selected = None
     required_rows = {table: rows for table, rows in expected_rows.items() if selected is None or table in selected}
-    (output_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
+    invalidate_native_manifest(output_dir)
     generation = write_native_tables(
         benchmark,
         generator.scale_factor,
@@ -528,6 +559,7 @@ __all__ = [
     "bind_default_datagen_backend",
     "data_organization_in_effect",
     "inherit_datagen_binding",
+    "invalidate_native_manifest",
     "DELIMITED_EXTENSIONS",
     "PARQUET_ROW_GROUP_ROWS",
     "PARQUET_WRITER_METADATA_KEY",
