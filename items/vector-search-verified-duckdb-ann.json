@@ -5,7 +5,11 @@
     "Prove a planted partial overlap yields non-perfect recall with latency and QPS in a normal export, test unavailable or malformed results, and run a bounded DuckDB CLI load-to-answer proof. Do not advertise measured ANN where unavailable.",
     "Verify baseline and updated site docs in BenchBox-dev/benchbox-site docs/benchmarks/vector-search.md and docs/benchmarks/support-status.md; next for unreleased behavior. Respect no live cloud or release, changelog, targeted tests, review and required merged PRs."
   ],
-  "context": "Review at e62e18749f: Q5 duplicates Q1, only tests create an index, the structural validator is not a neighbor oracle. Track cross-repository changes here under site policy. Related: vector-search-constant-size-scale-adoption, vector-search-refuse-platforms-without-vector-functions-20261126, dry-run-registry-and-required-previews.",
+  "acceptance_met": [
+    "Test changing 128 to 768 in one output root, unchanged-width reuse, old unstamped manifests, distinct generation hashes and cache rejection on both backends. Validate known exact and filtered IDs and scores via real load.",
+    "Keep Q1–Q6. Require proof of an indexed DuckDB Q5 with independently computed exact neighbors, no scan substitution, missing VSS and unsupported engines explicitly skipped. No persistent experimental HNSW setting, silent installation or setup inside query timing."
+  ],
+  "context": "Review at e62e18749f: Q5 duplicates Q1, only tests create an index, the structural validator is not a neighbor oracle. Track cross-repository changes here under site policy. Related: vector-search-constant-size-scale-adoption, vector-search-refuse-platforms-without-vector-functions-20261126, dry-run-registry-and-required-previews.\n\nCore feat/verified-vector-search 2eb60fbd15. 1,238 focused tests passed with signed DuckDB VSS, including two-width reuse on both backends, known IDs/scores through actual CSV load, absent-extension and full-scan negatives, 0.7 planted recall and result-schema gating. DuckDB 2.0.1 lifecycle on a persistent database exported HNSW_INDEX_SCAN, recall@10 0.8, p50 2.63 ms, serial QPS 380 on a single measurement; this proves the path, not comparative performance. Ruff, type check (two existing warnings), comment policy, changelog, compatibility inventory and result schema checks passed. Optional result metrics require schema 2.13 per ADR. No cloud spends or release actions. Pending: heavy-run bounded CLI, publication, site next.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a9912ec56ec51155c5663a5b",
@@ -80,6 +84,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "f192c9df7037408da9a8d04b05a5597e",
+      "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a9912ec56ec51155c5663a5b",
+      "at": "2026-12-15T00:31:18Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4916f9ec91c84436ab8474e5df9363ad",
       "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
     }
   ]
