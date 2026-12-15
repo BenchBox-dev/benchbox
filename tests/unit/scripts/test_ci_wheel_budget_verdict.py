@@ -131,3 +131,10 @@ def test_harness_pass_with_an_unmet_cell_fails(tmp_path, capsys):
     code, out = run(tmp_path, [row(41.3)], legacy_doc(125.4), capsys, code="0")
     assert code == 1
     assert "disagrees" in out
+
+
+def test_cell_the_harness_marked_unmet_fails_when_budgets_look_met(tmp_path, capsys):
+    unmet = row(20.0) | {"met": False}
+    code, out = run(tmp_path, [unmet], None, capsys, code="1")
+    assert code == 1
+    assert "disagrees" in out

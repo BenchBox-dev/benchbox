@@ -65,7 +65,10 @@ def judge_cell(benchmark: str, row: dict[str, Any], legacy: dict[str, Any] | Non
     budget_wall = float(row["budget_wall_s"])
     memory_met = max(row["runs_peak_rss_mib"]) <= float(row["budget_peak_rss_mib"])
     legacy_wall = legacy_median(legacy, benchmark, float(row["scale"]))
-    verdict = verdict_for(memory_met, native <= budget_wall, native, legacy_wall)
+    wall_met = native <= budget_wall
+    verdict = verdict_for(memory_met, wall_met, native, legacy_wall)
+    if memory_met and wall_met and not row["met"]:
+        verdict = FAIL_HARNESS_DISAGREES
     return Cell(benchmark, float(row["scale"]), row["format"], budget_wall, native, legacy_wall, memory_met, verdict)
 
 
