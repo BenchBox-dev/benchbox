@@ -24,6 +24,15 @@
       "session": "7bd148c6f63d470f8d0acf5e4a90a69a",
       "source": "Owner choice dialog, 2026-12-14, goal=ann",
       "text": "Deliver verified ANN on DuckDB as well. This requires an index-backed query plan, independent exact reference, recall and throughput in exported results, plus handling missing extensions."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a9912ec56ec51155c5663a5b",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-15T00:21:55Z",
+      "session": "7bd148c6f63d470f8d0acf5e4a90a69a",
+      "source": "Owner choice dialog: free",
+      "text": "Owner elected to free disk space and retry normal admission. No bypass, override or user-data deletion."
     }
   ],
   "description": "Deliver the retrieval quality and performance comparison promised for Vector Search. Keep exact and filtered SQL, verify Q5 uses DuckDB HNSW or explicitly skip it, and preserve existing query IDs. Confirm recent scale work before editing: preserve the owner-approved size-based formula where adopted and do not take over its active claim. Fix width-dependent reuse for native and legacy with existing identity hooks. Use an independent exact reference outside timing, reject invalid candidates, and export measured quality with timings. Do not install extensions automatically, enable experimental persistent indexes, use live cloud, alter release pins, publish a release or backport. Correct unreleased documentation on benchbox-site next after core delivery. Scope split: unsupported SQL engines in existing compatibility item; release documentation correction in site tracker.",
@@ -63,6 +72,14 @@
       "generation": "94f175de9c7242adba6f2ec655c6accd",
       "op": "take",
       "op_id": "d87e281fe6704d83b3d29ecafb546f52",
+      "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a9912ec56ec51155c5663a5b",
+      "at": "2026-12-15T00:21:55Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "f192c9df7037408da9a8d04b05a5597e",
       "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
     }
   ]
