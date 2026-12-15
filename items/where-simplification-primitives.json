@@ -4,7 +4,7 @@
     "Run lazy Polars and eager pandas equivalents against SQL for default probes. Match exact values and fixture row identities including NULLs, endpoints, negative controls and nonempty matches. Verify translated challenge survives or is explicitly identified as rewritten/unsupported. No per-platform SQL.",
     "Require reproducible bounded live local checks of all pairs on DuckDB, SQLite, isolated PostgreSQL, chDB, DataFusion, Polars and pandas before closure. No external spend/shared data, record versions and outcomes. No bypassing heavy admission. Catalog, default selection, historical common-ID comparisons and caller tests green; changelog and merged PR required."
   ],
-  "context": "BenchBox core only. Entry gate: predecessors merged and done. Wrong results block; missing optimizer rules are observations. Preserve existing workloads except the approved default expansion.\n\nReview gate: run core and extended defaults separately from opt-in timing comparisons; baseline scans use untuned lineitem with individual bounds in range. Verify missing NULL and inclusive/exclusive boundary controls, matching row IDs not just equal counts. No default complexity.",
+  "context": "BenchBox core only. Entry gate: predecessors merged and done. Wrong results block; missing optimizer rules are observations. Preserve existing workloads except the approved default expansion.\n\nReview gate: run core and extended defaults separately from opt-in timing comparisons; baseline scans use untuned lineitem with individual bounds in range. Verify missing NULL and inclusive/exclusive boundary controls, matching row IDs not just equal counts. No default complexity.\n\nLive fixture observation: chDB 4.5.0 selected 425/500 rows for NOT IN (10,20,NULL) vs standard 0. ClickHouse documents NULL in set semantics. Exclude this SQL pair using catalog skip_on; still exercise the raw mismatch in local live validation. Coverage must report unsupported, not credit an optimization.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ba9affec080f2660e1db8971",
@@ -52,6 +52,14 @@
       "generation": "79455a406166412ebbf1db452ee99a10",
       "op": "take",
       "op_id": "151d5fc4d32a4843829580213a57396b",
+      "session_id": "ff48be6c79654a96a4ff441a3e4f7f01"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ba9affec080f2660e1db8971",
+      "at": "2026-12-15T14:34:05Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c2dfd3e51665407f907c380475389041",
       "session_id": "ff48be6c79654a96a4ff441a3e4f7f01"
     }
   ]
