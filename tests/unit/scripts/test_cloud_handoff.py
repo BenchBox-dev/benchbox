@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -33,6 +35,171 @@ def _load():
 
 
 handoff = _load()
+THREAD = "12345678-1234-1234-1234-123456789abc"
+
+
+@pytest.mark.parametrize(
+    ("claude", "codex", "chosen"),
+    [
+        (20, 20, "claude"),
+        (20, 20.01, "codex"),
+        (19.99, 20, "codex"),
+        (60, 30, "claude"),
+        (None, None, "claude"),
+        (None, 19, "claude"),
+        (None, 75, "codex"),
+        (55, None, "claude"),
+    ],
+)
+def test_auto_prefers_the_largest_eligible_reserve(claude, codex, chosen) -> None:
+    assert handoff.cloud_usage.select_provider(claude, codex) == chosen
+
+
+@pytest.mark.parametrize("codex", [None, 0, 19.99])
+def test_auto_refuses_to_spend_below_reserve(codex) -> None:
+    with pytest.raises(ValueError, match="capacity"):
+        handoff.cloud_usage.select_provider(19.99, codex)
+
+
+def test_quota_uses_the_tightest_live_window_and_no_extra_credits(tmp_path, monkeypatch) -> None:
+    usage = handoff.cloud_usage
+    primary = {"usedPercent": 40, "resetsAt": 101}
+    secondary = {"usedPercent": 90, "resetsAt": 150}
+    data = {
+        "ordinaryUsageAllowed": True,
+        "rateLimits": {"limitId": "codex", "primary": primary, "secondary": secondary},
+    }
+    assert usage.codex_capacity(data, 100) == 10
+    assert usage.codex_capacity(data, 101) is None
+    assert usage.codex_capacity(dict(data, ordinaryUsageAllowed=False), 100) is None
+    path = tmp_path / "usage.json"
+    monkeypatch.setenv("BENCHBOX_CLAUDE_USAGE_FILE", str(path))
+    path.write_text('{"five_hour":{"used_percentage":90,"resets_at":9999999999}}', encoding="utf-8")
+    assert usage.claude_remaining() == 10
+    path.write_text('{"five_hour":{"used_percentage":5,"resets_at":9999999999}}', encoding="utf-8")
+    assert usage.claude_remaining() is None
+    windows = {k: {"used_percentage": v, "resets_at": 9999999999} for k, v in (("five_hour", 5), ("seven_day", 67))}
+    path.write_text(json.dumps(windows), encoding="utf-8")
+    assert usage.claude_remaining() == 33
+    os.utime(path, (1, 1))
+    assert usage.claude_remaining() is None
+
+
+@pytest.mark.parametrize("tail", ["not-json", '{"type":"error"}', '{"type":"turn.completed"}', ""])
+def test_codex_rejects_missing_or_invalid_results_even_on_exit_zero(tmp_path, tail) -> None:
+    args = [sys.executable, "-c", "import sys; print(sys.argv[1])"]
+    with pytest.raises(ValueError):
+        handoff.cloud_codex.run(args, tail, tmp_path, pytest.fail)
+
+
+def test_codex_stream_requires_a_matching_thread_and_completed_answer(tmp_path) -> None:
+    events = [
+        {"type": "thread.started", "thread_id": THREAD},
+        {"type": "item.completed", "item": {"phase": "commentary", "text": "working"}},
+        {"type": "item.completed", "item": {"phase": "final_answer", "text": "failure: review"}},
+        {"type": "turn.completed"},
+    ]
+    args = [sys.executable, "-c", "import sys; print(sys.argv[1])"]
+    seen = []
+    stream = "\n".join(map(json.dumps, events))
+    assert handoff.cloud_codex.run(args, stream, tmp_path, seen.append) == "failure: review"
+    assert seen == [THREAD]
+    with pytest.raises(ValueError):
+        handoff.cloud_codex.run(args, stream + "\n" + stream, tmp_path, seen.append)
+    with pytest.raises(TimeoutError):
+        handoff.cloud_codex.run([sys.executable, "-c", "import time; time.sleep(10)"], "", tmp_path, seen.append, 0.1)
+
+
+def test_codex_pilot_correlates_reports_and_resumes_without_republishing(tmp_path, monkeypatch, capsys) -> None:
+    repo, sha = _published_repo(tmp_path)
+    monkeypatch.chdir(repo)
+    monkeypatch.setattr(handoff, "repository_slug", lambda url: "acme/widgets")
+    monkeypatch.setattr(handoff.cloud_codex, "check_cli", lambda: None)
+    monkeypatch.delenv("BENCHBOX_CLOUD_PILOT", raising=False)
+    assert handoff.main(["start", "--provider", "codex"]) == 2
+    assert handoff.read_report(sha) is None
+    monkeypatch.setenv("BENCHBOX_CLOUD_PILOT", "1")
+    monkeypatch.setenv("BENCHBOX_CODEX_ENV", "selected")
+
+    def interrupted(args, prompt, cwd, started):
+        assert args == ["codex", "exec", "--cloud", "--json", "--env", "selected"]
+        assert "make pr-open" in prompt and "git commit-tree" not in prompt
+        started(THREAD)
+        raise TimeoutError
+
+    monkeypatch.setattr(handoff.cloud_codex, "run", interrupted)
+    assert handoff.main(["start", "--provider", "codex"]) == 2
+    pending = handoff.read_report(sha)
+    assert pending and THREAD in pending[1]
+    assert handoff.main(["start", "--provider", "codex"]) == 2
+    assert handoff.read_report(sha) == pending
+    assert handoff.main(["resume", "--sha", "a" * 40]) == 2
+    original = handoff._run
+    monkeypatch.setattr(handoff, "_run", lambda cmd, **kw: "[]" if cmd[0] == "gh" else original(cmd, **kw))
+
+    def recover(args, prompt, cwd, started):
+        assert args == ["codex", "exec", "resume", "--cloud", "--json", THREAD]
+        assert "Read only" in prompt
+        started(THREAD)
+        return f"{pending[0]} {sha} error: environment\nnote: token=private-value"
+
+    monkeypatch.setattr(handoff.cloud_codex, "run", recover)
+    assert handoff.main(["resume", "--sha", sha]) == 1
+    assert handoff.wait(sha, 1, 0) == 1
+    assert "private-value" not in "".join(capsys.readouterr())
+    assert handoff.read_report(sha) is None
+
+
+def test_codex_success_is_bound_to_the_attempt_and_remote_head(tmp_path, monkeypatch) -> None:
+    repo, sha = _published_repo(tmp_path)
+    monkeypatch.chdir(repo)
+    monkeypatch.setattr(handoff, "pr_text", lambda number: ("fix: issue", "Clean body.", sha, "fix/example"))
+
+    def publish(args, prompt, cwd, started):
+        started(THREAD)
+        attempt = re.search(r"First line: ([a-f0-9]{40})", prompt)[1]
+        return f"{attempt} {sha} success: PR #42 opened"
+
+    monkeypatch.setattr(handoff.cloud_codex, "run", publish)
+    assert handoff._codex_dispatch([], "publish", "fix/example", sha) == 0
+    _git(repo, "commit", "--quiet", "--allow-empty", "-m", "new")
+    _git(repo, "push", "--quiet", "origin", "HEAD:refs/heads/fix/example")
+    with pytest.raises(handoff.HandoffError, match="stale"):
+        handoff.wait(sha, 1, 0)
+    assert handoff.read_report(sha) is not None
+
+
+def test_competing_attempt_cannot_replace_an_existing_reservation(tmp_path, monkeypatch) -> None:
+    repo, sha = _published_repo(tmp_path)
+    monkeypatch.chdir(repo)
+    first = handoff._reserve_report(sha, "pending: first")
+    second = handoff._reserve_report(SHA, "pending: independent")
+    with pytest.raises(handoff.HandoffError):
+        handoff._reserve_report(sha, "pending: competing")
+    assert handoff.read_report(sha) == (first, "pending: first")
+    assert handoff.read_report(SHA) == (second, "pending: independent")
+
+
+def test_wrong_attempt_cannot_claim_an_existing_pr(tmp_path, monkeypatch) -> None:
+    repo, sha = _published_repo(tmp_path)
+    monkeypatch.chdir(repo)
+    monkeypatch.setattr(handoff.cloud_codex, "run", lambda *args: f"{SHA} {sha} success: PR #42 opened")
+    with pytest.raises(handoff.HandoffError, match="unverified"):
+        handoff._codex_dispatch([], "publish", "fix/example", sha)
+    assert handoff.read_report(sha)[1].startswith("pending:")
+
+
+def test_provider_pins_do_not_consult_usage_or_fall_back(tmp_path, monkeypatch, capsys) -> None:
+    repo = _repo(tmp_path)
+    monkeypatch.chdir(repo)
+    monkeypatch.setattr(handoff.cloud_usage, "automatic_provider", pytest.fail)
+    assert handoff.main(["start", "--dry-run", "--provider", "claude"]) == 0
+    explicit = capsys.readouterr().out
+    assert handoff.main(["start", "--dry-run"]) == 0
+    assert capsys.readouterr().out == explicit
+    assert handoff.main(["start", "--dry-run", "--provider", "codex", "--effort", "max"]) == 2
+    with pytest.raises(SystemExit):
+        handoff.main(["start", "--provider", "unknown"])
 
 
 def test_session_id_is_read_from_cli_output_with_terminal_codes() -> None:
@@ -362,7 +529,7 @@ def test_push_branch_refuses_when_the_remote_moved_after_it_was_read(tmp_path: P
 
 
 def test_start_stops_before_any_session_when_the_push_fails(tmp_path: Path, monkeypatch, capsys) -> None:
-    repo = _repo(tmp_path)
+    repo = _with_bare_origin(tmp_path)
     monkeypatch.chdir(repo)
     monkeypatch.setattr(handoff, "repository_slug", lambda url: "acme/widgets")
 

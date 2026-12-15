@@ -258,6 +258,35 @@ preflight starts, so it pays off only when the lock wait is longer. The
 session fixes nothing: on a failure, fix the branch locally and hand it off
 again.
 
+### Provider selection for the Codex pilot
+
+Claude remains the default. `PROVIDER=claude` and `PROVIDER=codex` pin a
+provider; neither retries on the other. Preview with `DRY_RUN=1`. Live Codex
+and `PROVIDER=auto` require `BENCHBOX_CLOUD_PILOT=1` and prior approval of
+repository write access and gateway isolation. A successful fetch or an
+account permission level does not prove push access. Never put a GitHub
+write token in a readable variable. Use `BENCHBOX_CODEX_ENV` to select the
+published environment, or the verified project default. Use a Codex CLI
+supporting `exec --cloud --json` and `exec resume --cloud`.
+
+Auto compares the minimum remaining percentage across each provider's
+subscription windows. It reserves 20%, prefers more headroom, and breaks
+ties in favor of Claude. Codex reports included usage through its local
+app server. For Claude, have the signed-in account's status line save only
+its `rate_limits` object to a private file outside the checkout and set
+`BENCHBOX_CLAUDE_USAGE_FILE` to its path. Snapshots older than five minutes
+or past reset are unknown. Known eligible capacity wins; if neither qualifies,
+only Claude with unknown usage and no known limit may run. Otherwise stop.
+Disable paid overflow in the provider accounts before running the pilot.
+
+Codex start streams events until completion. Keep it running in the
+background. Its local caller records the result on the report branch;
+use the same `ACTION=wait SHA=...` as for Claude. On a lost stream, check
+the PR and pending report, then use `ACTION=resume SHA=...` in the same
+checkout for read-only recovery. If no matching thread or proof survives,
+stop and reconcile the original attempt. Never start a second publication
+to recover a missing report.
+
 ## Builder procedure
 
 1. **First-minute checks.** Before any other work, confirm that the session

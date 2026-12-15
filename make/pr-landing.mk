@@ -15,11 +15,15 @@ cloud-verify:
 	@sh scripts/cloud_verify.sh "$(or $(LEVEL),tests)"
 
 .PHONY: cloud-handoff
+cloud-handoff: export HANDOFF_PROVIDER := $(or $(value PROVIDER),claude)
+cloud-handoff: export HANDOFF_MODEL := $(value MODEL)
+cloud-handoff: export HANDOFF_EFFORT := $(value EFFORT)
 cloud-handoff:
 	@case "$(or $(ACTION),start)" in \
-		start) uv run -- python scripts/cloud_handoff.py start $(if $(DRY_RUN),--dry-run) $(if $(MODEL),--model "$(MODEL)") $(if $(EFFORT),--effort "$(EFFORT)") ;; \
+		start) uv run -- python scripts/cloud_handoff.py start $(if $(DRY_RUN),--dry-run) --provider "$$HANDOFF_PROVIDER" --model "$$HANDOFF_MODEL" $${HANDOFF_EFFORT:+--effort "$$HANDOFF_EFFORT"} ;; \
+		resume) uv run -- python scripts/cloud_handoff.py resume --sha "$(SHA)" ;; \
 		wait) uv run -- python scripts/cloud_handoff.py wait --sha "$(SHA)" $(if $(TIMEOUT),--timeout-minutes "$(TIMEOUT)") ;; \
-		*) echo "cloud-handoff: ACTION must be start or wait" >&2; exit 2 ;; \
+		*) echo "cloud-handoff: ACTION must be start, resume or wait" >&2; exit 2 ;; \
 	esac
 
 PR_LANDING_DRY_RUN_SKIP = dry_run=; word_index=0; set -f; \
