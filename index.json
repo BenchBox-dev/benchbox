@@ -40533,7 +40533,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Use the shared benchmark loader and reject incomplete required dry-run previews"
     },
     "dryrun-dataframe-mode-option-checks-20261017": {
