@@ -5,6 +5,17 @@
     "Exercise valid Apache shredded cases or equivalent independently derived values; do not commit binaries or personal data."
   ],
   "context": "BenchBox core; ordinary single-session feature branch, not a registered batch. Implement in dependency order under semi-structured. Before closing, require merged develop PR, focused evidence and no unresolved review or owner gates. No release, cloud spend or site changes.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-15T01:27:18Z",
+      "session": "78cce849c691498198f60948e2b58e7e",
+      "source": "2026-12-14 BenchBox VARIANT planning, owner choice dialogs",
+      "text": "Experimental semi_structured with separate opt-in profiles"
+    }
+  ],
   "description": "Generate a seeded bounded-memory event stream for smoke (10K), standard (1M), and scalable runs. Vary skew, cardinality, correlated attributes, document size, sparsity, nesting, drift, arrays and evolution. Preserve stable IDs, timestamps and UTC. Compute expected answers independently of target SQL.",
   "links": [
     "benchbox/core/vector_search/generator.py",
@@ -17,6 +28,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "5289cd88d3114a7cbbaccd888d38d797",
+      "session_id": "78cce849c691498198f60948e2b58e7e"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "at": "2026-12-15T01:27:18Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "175210818f2147d6ad89038bf5aba40e",
       "session_id": "78cce849c691498198f60948e2b58e7e"
     }
   ]
