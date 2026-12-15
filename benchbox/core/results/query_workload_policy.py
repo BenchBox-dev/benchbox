@@ -143,11 +143,11 @@ def bundle_query_workload_tag(bundle: Mapping[str, Any]) -> str | None:
     phases = bundle.get("phases")
     if isinstance(phases, Mapping):
         power = phases.get("power_test")
-        if seed is not None and isinstance(power, Mapping) and power.get("status") == "COMPLETED":
+        if seed is not None and isinstance(power, Mapping) and str(power.get("status")).upper() == "COMPLETED":
             parts.append(f"seed-{seed}")
         for name in ("throughput_test", "throughput_test_2"):
             block = phases.get(name)
-            if isinstance(block, Mapping) and block.get("status") == "COMPLETED":
+            if isinstance(block, Mapping) and str(block.get("status")).upper() == "COMPLETED":
                 streams = block.get("stream_results")
                 if isinstance(streams, list):
                     parts.append(f"{name}-{len(streams)}")

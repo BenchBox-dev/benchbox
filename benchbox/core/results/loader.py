@@ -268,7 +268,7 @@ def reconstruct_benchmark_results(
         execution_metadata = execution_metadata or {}
         if "iterations" in run_section:
             execution_metadata["requested_iterations"] = run_section["iterations"]
-        execution_context = {key: config_section[key] for key in ("seed", "phases") if key in config_section}
+        execution_context = {key: config_section[key] for key in ("seed", "phases", "streams") if key in config_section}
     recorded_phases = _recorded_phase_status(data.get("phases", {}))
     if recorded_phases:
         execution_metadata = {**(execution_metadata or {}), "phase_status": recorded_phases}

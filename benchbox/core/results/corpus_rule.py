@@ -1476,6 +1476,8 @@ def _measured_iterations(data: Mapping[str, Any]) -> frozenset[int]:
     for query in queries:
         if not isinstance(query, Mapping) or (query.get("run_type") or "measurement") != "measurement":
             continue
+        if not _QUERY_STATUS.is_scored_query_phase(query.get("test_type")):
+            continue
         iteration = query.get("iter", query.get("iteration", 1))
         duration = query.get("ms", query.get("execution_time_ms"))
         status = query.get("status")

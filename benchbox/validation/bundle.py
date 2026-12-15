@@ -2801,6 +2801,8 @@ def _declared_obt_streams(data: dict[str, Any], vr: ValidationResult) -> set[tup
     mode = data["benchmark"].get("test_type")
     config = data.get("config")
     requested = config.get("phases") if isinstance(config, Mapping) else None
+    if mode == "maintenance" or (isinstance(requested, list) and "maintenance" in requested):
+        vr.error("TPC-DS OBT does not support requested maintenance")
     expected = {phase for phase in ("power", "throughput") if isinstance(requested, list) and phase in requested}
     if mode in ("standard", "power"):
         expected.add("power")
@@ -2831,7 +2833,8 @@ def _declared_obt_streams(data: dict[str, Any], vr: ValidationResult) -> set[tup
         ids = _validated_throughput_stream_ids(block.get("stream_results"), vr, first_id, name)
         if ids is None:
             continue
-        for count in (block.get("num_streams"), _configured_streams(data)):
+        requested_count = config.get("streams") if isinstance(config, Mapping) else None
+        for count in (block.get("num_streams"), _configured_streams(data), requested_count):
             if count is not None and _coerce_stream_id(count) != len(ids):
                 vr.error(f"phases.{name} declares {count} streams but records {len(ids)}")
         declared.update(("throughput", run, stream_id) for stream_id in ids)
@@ -2870,10 +2873,9 @@ def _validate_obt_row_evidence(
         vr.error(f"queries[{index}] TPC-DS OBT draw {draw} does not match executed workload {workload}")
         return
     expected = entry.row_counts[statement]
+    counts = (query.get("rows"), evidence.get("expected"), evidence.get("actual"))
     if (
-        query.get("rows") != expected
-        or evidence.get("expected") != expected
-        or evidence.get("actual") != expected
+        any(type(count) is not int or count != expected for count in counts)
         or evidence.get("bound") != f"exactly {expected}"
     ):
         vr.error(f"queries[{index}] TPC-DS OBT statement {statement!r} must return {expected} rows for draw {draw}")
@@ -2903,10 +2905,12 @@ def _validate_obt_workloads(data: dict[str, Any], vr: ValidationResult) -> None:
         if not isinstance(query, dict):
             continue
         phase = query.get("test_type") or "power"
-        if (
-            not _query_status.is_scored_query_phase(phase)
-            or str(query.get("run_type") or "measurement").strip().lower() != "measurement"
-        ):
+        if not _query_status.is_scored_query_phase(phase):
+            continue
+        run_type = query.get("run_type") or "measurement"
+        if run_type != "measurement":
+            if run_type != "warmup":
+                vr.error(f"queries[{index}] has invalid TPC-DS OBT run_type")
             continue
         run = _coerce_stream_id(query.get("run", 1))
         iteration = _coerce_stream_id(query.get("iter", query.get("iteration", 1)))

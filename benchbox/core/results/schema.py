@@ -1171,7 +1171,7 @@ def _shorten_benchmark_name(name: str) -> str:
     return name
 
 
-_CONFIG_CTX_OR_RUN = ["seed", "phases", "query_subset"]
+_CONFIG_CTX_OR_RUN = ["seed", "phases", "query_subset", "streams"]
 _CONFIG_RUN_ONLY = [
     "execution_engine",
     "platform_options",

@@ -250,6 +250,18 @@ def _workload_metadata(result: Any) -> dict[str, Any]:
     return {"query_revisions": effective_revisions} if effective_revisions else {}
 
 
+def _storage_evidence(
+    result: BenchmarkResults, facts: corpus_rule.Facts, payload: Mapping[str, Any]
+) -> tuple[str, str | None]:
+    if result.benchmark_id != "tpcds_obt":
+        return facts_to_json(facts), None
+    from benchbox.validation.bundle import obt_eligibility_errors
+
+    if facts.benchmark != "tpcds_obt" or obt_eligibility_errors(payload):
+        return facts_to_json(replace(facts, validation_failed=True)), None
+    return facts_to_json(facts), bundle_query_workload_tag(payload) or ""
+
+
 class ResultDatabase:
     def __init__(self, db_path: Path | str | None = None):
         self.db_path = Path(db_path) if db_path else DEFAULT_DB_PATH
@@ -434,8 +446,6 @@ class ResultDatabase:
             "power_sequence": results_power_sequence(result),
         }
         metadata.update(_workload_metadata(result))
-        if result.benchmark_id == "tpcds_obt":
-            metadata["obt_workload"] = bundle_query_workload_tag(payload)
         metadata["comparison_version"] = comparison_identity(payload, "").comparison_version.version
         has_explicit_platform_meta = any(
             getattr(result, name, None) is not None
@@ -478,7 +488,11 @@ class ResultDatabase:
                 raise ValueError(
                     f"Facts for execution_id '{result.execution_id}' describe a different benchmark or scale factor"
                 )
-            facts_text = facts_to_json(facts if facts is not None else facts_for_result(result))
+            facts_text, workload = _storage_evidence(
+                result, facts if facts is not None else facts_for_result(result), payload
+            )
+            if workload is not None:
+                metadata["obt_workload"] = workload
 
             cursor.execute(
                 """
@@ -777,7 +791,10 @@ class ResultDatabase:
                     lanes = (corpus_rule.LANE_POWER_ONLY,)
                 elif config.metric == "throughput_at_size" and corpus_rule.LANE_THROUGHPUT in lanes:
                     lanes = (corpus_rule.LANE_THROUGHPUT,)
-                workload_tag = stored_query_workload_tag(benchmark, metadata)
+                benchmark_id = _stored_benchmark(benchmark, facts)
+                workload_tag = stored_query_workload_tag(benchmark_id, metadata)
+                if benchmark_id == "tpcds_obt" and workload_tag is None:
+                    continue
                 if workload_tag:
                     lanes = tuple(f"{lane}/{workload_tag}" for lane in lanes)
                 groups.extend((row["id"], lane, variant_id, version) for lane in lanes)
@@ -1145,25 +1162,28 @@ class ResultDatabase:
             corpus_score.combined_score(payload),
         )
         version = comparison_identity(payload, "").comparison_version.version
-        facts_text = facts_to_json(facts)
+        facts_text, workload = _storage_evidence(result, facts, payload)
         with self._connection() as conn:
             cursor = conn.execute(
                 "UPDATE results SET facts_json = ?, power_at_size = ?, "
                 "throughput_at_size = ?, qph_at_size = ?, "
-                "metadata_json = json_set(COALESCE(metadata_json, '{}'), '$.comparison_version', ?) "
+                "metadata_json = json_set(COALESCE(metadata_json, '{}'), '$.comparison_version', ?, '$.obt_workload', ?) "
                 "WHERE execution_id = ? AND benchmark = ? AND ABS(scale_factor - ?) < 1e-9 "
                 "AND (facts_json IS NOT ? OR power_at_size IS NOT ? OR throughput_at_size IS NOT ? "
-                "OR qph_at_size IS NOT ? OR json_extract(metadata_json, '$.comparison_version') IS NOT ?)",
+                "OR qph_at_size IS NOT ? OR json_extract(metadata_json, '$.comparison_version') IS NOT ? "
+                "OR json_extract(metadata_json, '$.obt_workload') IS NOT ?)",
                 (
                     facts_text,
                     *scores,
                     version,
+                    workload,
                     result.execution_id,
                     result.benchmark_name,
                     result.scale_factor,
                     facts_text,
                     *scores,
                     version,
+                    workload,
                 ),
             )
             conn.commit()

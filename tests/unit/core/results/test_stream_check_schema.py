@@ -247,6 +247,16 @@ def test_obt_stream_receipt_survives_export_and_is_required_at_admission(tmp_pat
 
     receipt = payload["validation"]["stream_checks"]["references"][0]
     assert receipt["data_stamp"] == payload["benchmark"]["data_generation_hash"]
+    from benchbox.core.results.database import ResultDatabase
+
+    db = ResultDatabase(tmp_path / "ranking.db")
+    unsigned = copy.deepcopy(payload)
+    del unsigned["validation"]["stream_checks"]
+    db.store_result(result, data=unsigned)
+    assert not db.calculate_rankings(result.benchmark_name, 1.0)
+    assert db.import_results_from_directory(tmp_path, pattern=path.name)[0] == 1
+    assert db.get_result(result.execution_id).metadata["obt_workload"] == "seed-1001"
+    assert db.calculate_rankings(result.benchmark_name, 1.0)
     republished = build_result_payload(reconstruct_benchmark_results(payload))
     assert republished["run"]["iterations"] == 1
     assert republished["config"]["seed"] == stream.seed

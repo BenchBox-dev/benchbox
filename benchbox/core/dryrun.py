@@ -572,6 +572,15 @@ class DryRunExecutor:
         benchmark_config: BenchmarkConfig | None = None,
         platform_adapter=None,
     ) -> dict[str, str]:
+        if benchmark_config is not None and normalize_benchmark_id(benchmark_config.name) == "tpcds_obt":
+            from benchbox.core.validation.stream_checks import QueryGeneration, query_generation_context
+
+            seed = (benchmark_config.options or {}).get("seed")
+            with query_generation_context(QueryGeneration(seed=seed)):
+                return self._render_standard_queries(benchmark, benchmark_config, platform_adapter)
+        return self._render_standard_queries(benchmark, benchmark_config, platform_adapter)
+
+    def _render_standard_queries(self, benchmark, benchmark_config, platform_adapter) -> dict[str, str]:
         if platform_adapter is not None and hasattr(platform_adapter, "_get_dialect_queries"):
             benchmark_name = normalize_benchmark_id(benchmark_config.name) if benchmark_config else ""
             try:

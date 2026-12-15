@@ -1792,8 +1792,13 @@ class ResultCaptureMixin:
                 if execution_type in ("power", "combined") and not run_config.get("_effective_execution_type")
                 else 1
             )
-            if requested := (run_config.get("options") or {}).get("requested_phases"):
+            requested = (run_config.get("options") or {}).get("requested_phases") or ()
+            if requested:
                 execution_metadata["run_config"]["phases"] = list(requested)
+            if execution_type in ("throughput", "combined") or "throughput" in requested:
+                from benchbox.core.throughput.entrypoints import requested_stream_count
+
+                execution_metadata["run_config"]["streams"] = requested_stream_count(run_config)
         if benchmark_id == "tpch":
             from benchbox.core.tpch.benchmark import describe_query_parameters
 

@@ -428,6 +428,36 @@ def _obt_exact_bundle(*workloads: tuple[str, int, int, int | None]) -> dict:
 
 
 class TestOBTExactSubmission:
+    def test_requested_phases_and_stream_count_must_match_evidence(self):
+        from benchbox.core.results.query_workload_policy import bundle_query_workload_tag
+        from benchbox.validation.bundle import obt_eligibility_errors
+
+        data = _obt_exact_bundle(("power", 1, 0, 1001), ("throughput", 1, 1, 1001), ("throughput", 1, 2, 1002))
+        data["phases"]["power_test"]["status"] = "completed"
+        data["phases"]["throughput_test"]["status"] = "completed"
+        assert not obt_eligibility_errors(data)
+        assert bundle_query_workload_tag(data) == "seed-1001+throughput_test-2"
+        data["config"].update(phases=["maintenance"], streams=3)
+        data["run"]["streams"] = 2
+        errors = obt_eligibility_errors(data)
+        assert any("requested maintenance" in error for error in errors)
+        assert any("declares 3 streams but records 2" in error for error in errors)
+
+    def test_obt_counts_and_scoring_filters_are_strict(self):
+        from benchbox.core.results.corpus_rule import facts_from_result
+        from benchbox.validation.bundle import obt_eligibility_errors
+
+        data = _obt_exact_bundle(("power", 1, 0, None))
+        row = next(query for query in data["queries"] if query["rows"] == 1)
+        row["run_type"] = "MEASUREMENT"
+        assert any("run_type" in error for error in obt_eligibility_errors(data))
+        row["run_type"] = "measurement"
+        row["rows"] = True
+        row["row_count_validation"].update(expected=True, actual=True)
+        assert any("must return 1 rows" in error for error in obt_eligibility_errors(data))
+        data["queries"].append({**row, "test_type": "maintenance", "iter": 2})
+        assert facts_from_result(data).measured_iterations == 1
+
     @pytest.mark.parametrize(
         "workloads",
         [
