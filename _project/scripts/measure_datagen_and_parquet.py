@@ -17,6 +17,8 @@ import tempfile
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import date, time
+from itertools import islice
 from pathlib import Path
 from typing import Any
 
@@ -294,17 +296,26 @@ _DSDGEN_SF001_FACT_ROWS = {
 
 
 def _record_counts(bench: str, sf: float, root: Path, manifest: dict[str, Any]) -> dict[str, int]:
+    import pyarrow as pa
+
     from benchbox.core.runner.runner import get_table_schemas_from_benchmark
-    from benchbox.utils.format_converters.base import normalize_schema_columns
+    from benchbox.utils.format_converters.base import ArrowTypeMapper, normalize_schema_columns
 
     instance = _make_benchmark(bench, sf, root)
     schemas = get_table_schemas_from_benchmark(instance)
     counts = {}
     for table in manifest["tables"]:
-        names = [column["name"] for column in normalize_schema_columns(schemas[table])]
+        fields = []
+        for column in normalize_schema_columns(schemas[table]):
+            sql_type = column["type"]
+            kind = (
+                pa.time32("s") if sql_type == "TIME" else ArrowTypeMapper.map_sql_type_to_arrow(sql_type, strict=True)
+            )
+            fields.append(pa.field(column["name"], kind, nullable=column.get("nullable", True)))
+        schema = pa.schema(fields)
         counts[table] = sum(
             _count_records(
-                root / entry["path"], bench, table, names, manifest | (entry.get("metadata") or {}), instance
+                root / entry["path"], bench, table, schema, manifest | (entry.get("metadata") or {}), instance
             )
             for entry in get_table_files(manifest, table)
         )
@@ -319,7 +330,42 @@ def _verify_vector(text: str, dimensions: int) -> None:
         raise ValueError("vector must contain only finite numbers")
 
 
-def _count_records(path: Path, bench: str, table: str, names: list[str], metadata: dict, instance: Any) -> int:
+def _verify_dbgen_version(record: list[str]) -> None:
+    version, day, clock, arguments = record
+    if not all(field.strip() for field in record):
+        raise ValueError("tpcds.dbgen_version: incomplete record")
+    if (
+        not re.fullmatch(r"\d+\.\d+\.\d+", version)
+        or date.fromisoformat(day).isoformat() != day
+        or time.fromisoformat(clock).isoformat() != clock
+        or not arguments.lstrip().startswith("-")
+    ):
+        raise ValueError("invalid dbgen_version record")
+
+
+def _verify_columns(table: str, schema: Any, records: list[list[str]], null: str | None) -> None:
+    import pyarrow as pa
+    import pyarrow.compute as pc
+
+    for field, values in zip(schema, zip(*records, strict=True), strict=True):
+        column = pa.array([None if v == null else v for v in values], type=pa.string())
+        if column.null_count and not field.nullable:
+            raise ValueError(f"missing required value in {table}.{field.name}")
+        if pa.types.is_time(field.type):
+            for value in values:
+                if value != null and time.fromisoformat(value).isoformat() != value:
+                    raise ValueError(f"invalid time in {table}.{field.name}")
+        elif not pa.types.is_string(field.type):
+            try:
+                typed = pc.cast(column, field.type)
+            except pa.ArrowInvalid as exc:
+                raise ValueError(f"invalid value in {table}.{field.name}: {exc}") from exc
+            if pa.types.is_floating(field.type) and pc.any(pc.invert(pc.is_finite(typed))).as_py():
+                raise ValueError(f"non-finite value in {table}.{field.name}")
+
+
+def _count_records(path: Path, bench: str, table: str, schema: Any, metadata: dict, instance: Any) -> int:
+    names = schema.names
     delimiter, header = _LEGACY_FIXED_DIALECTS.get(bench, ("|", False))
     delimiter = metadata.get("csv_delimiter", delimiter)
     quote = metadata.get("csv_quote", '"' if path.suffix == ".csv" else None)
@@ -333,16 +379,18 @@ def _count_records(path: Path, bench: str, table: str, names: list[str], metadat
         records = csv.reader(file, delimiter=delimiter, quotechar=quote, strict=True)
         if metadata.get("csv_has_header", header) and next(records, None) != names:
             raise ValueError(f"{bench}.{table}: invalid header")
-        for record in records:
-            if len(record) == len(names) + 1 and not record[-1] and path.suffix in {".dat", ".tbl"}:
-                record.pop()
-            if len(record) != len(names):
-                raise ValueError(f"{bench}.{table}: incomplete record {rows + 1}")
-            if bench == "vector_search":
-                _verify_vector(record[1], instance.dimensions)
-            if table == "dbgen_version" and not all(field.strip() for field in record):
-                raise ValueError(f"{bench}.{table}: incomplete record {rows + 1}")
-            rows += 1
+        while batch := list(islice(records, 1024)):
+            for index, record in enumerate(batch, rows + 1):
+                if len(record) == len(names) + 1 and not record[-1] and path.suffix in {".dat", ".tbl"}:
+                    record.pop()
+                if len(record) != len(names):
+                    raise ValueError(f"{bench}.{table}: incomplete record {index}")
+                if bench == "vector_search":
+                    _verify_vector(record[1], instance.dimensions)
+                if table == "dbgen_version":
+                    _verify_dbgen_version(record)
+            _verify_columns(table, schema, batch, metadata.get("csv_null_marker", ""))
+            rows += len(batch)
     return rows
 
 

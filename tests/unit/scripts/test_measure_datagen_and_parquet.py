@@ -184,6 +184,35 @@ def test_final_record_truncated_mid_row(tmp_path: Path, bench: str, table: str, 
         measure._check_generated_rows(bench, 0.01, tmp_path, {"tables": {table: [entry]}})
 
 
+@pytest.mark.parametrize("key", ["not-an-integer", ""])
+def test_correct_nation_count_cannot_hide_invalid_keys(tmp_path: Path, key: str) -> None:
+    path = tmp_path / "nation.tbl"
+    keys = [str(index) for index in range(24)] + [key]
+    path.write_text("".join(f"{value}|ALGERIA|0|comment|\n" for value in keys), encoding="utf-8")
+    entry = {"path": path.name, "size_bytes": path.stat().st_size, "row_count": 25}
+    with pytest.raises(ValueError, match="nation.n_nationkey"):
+        measure._check_tpc_rows("tpch", 1, tmp_path, {"tables": {"nation": [entry]}})
+
+
+def test_typed_records_distinguish_empty_referrers_from_nulls_and_validate_order_time() -> None:
+    import pyarrow as pa
+
+    schema = pa.schema([pa.field("Referer", pa.string(), nullable=False), pa.field("order_time", pa.time32("s"))])
+    measure._verify_columns("orders", schema, [["", "20:47:40"]], "__NULL__")
+    with pytest.raises(ValueError, match="orders.Referer"):
+        measure._verify_columns("orders", schema, [["__NULL__", "20:47:40"]], "__NULL__")
+    with pytest.raises(ValueError):
+        measure._verify_columns("orders", schema, [["", "25:47:40"]], "__NULL__")
+
+
+@pytest.mark.parametrize("index,value", [(0, "abc"), (1, "2026-02-30"), (2, "00:70:00"), (3, "invalid")])
+def test_nonblank_version_fields_must_be_well_formed(index: int, value: str) -> None:
+    record = ["4.0.0", "2026-12-14", "20:47:40", "-table dbgen_version -scale 1 -filter Y"]
+    record[index] = value
+    with pytest.raises(ValueError):
+        measure._verify_dbgen_version(record)
+
+
 @pytest.mark.parametrize("element", ["null", '"1"', "true", "false", "NaN", "1e999"])
 def test_valid_width_does_not_certify_non_numeric_vectors(element: str) -> None:
     with pytest.raises(ValueError, match="finite numbers"):
