@@ -481,7 +481,7 @@ def test_time_columns_follow_the_platform_rule(dialect, time_type):
 
 def test_tpcdi_rules_register_type_maps_and_identifier_rewrites_in_their_ddl_phases():
     importlib.import_module("benchbox.sql_compat.rules.schema_emit.tpcdi_ddl")
-    importlib.import_module("benchbox.sql_compat.rules.ddl_optimize.clickhouse_local_tpcdi_ddl_rewrites")
+    importlib.import_module("benchbox.sql_compat.rules.ddl_optimize.clickhouse_ddl_rewrites")
     from benchbox.sql_compat.context import Phase
     from benchbox.sql_compat.registry import REGISTRY
 

@@ -389,7 +389,7 @@ def build_result_payload(result: BenchmarkResults, *, sanitize_platform_secrets:
         table_errors = _extract_table_errors(result.execution_phases)
         errors_list.extend(table_errors)
 
-    version = result._tpcdi_source_schema_version or SCHEMA_VERSION
+    version = getattr(result, "_tpcdi_source_schema_version", None) or SCHEMA_VERSION
     payload: dict[str, Any] = {
         "result_schema_version": version,
         "version": version,

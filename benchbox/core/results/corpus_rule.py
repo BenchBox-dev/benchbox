@@ -546,7 +546,7 @@ def _tpcdi_audit_receipt_problems(
         or any(type(_mapping(step).get("occurrences")) is not int for step in substitutions)
     ):
         problems.append("The audit substitutions do not match the shipped TPC-DI audit SQL pre-steps.")
-    if platform != "duckdb" or _SCHEMA_POLICY.supports_tpcdi_executed_audit(version):
+    if not _predates_audit_receipt(inventory, platform, version):
         digests = _mapping(inventory.get("executed_sql_sha256_by_platform"))
         expected_digest = next((digest for key, digest in digests.items() if _platform_key(key) == platform), None)
         if not isinstance(expected_digest, str):
@@ -1037,6 +1037,12 @@ def _platform_key(name: Any) -> str:
     return re.sub(r"[^a-z0-9]", "", name.lower()) if isinstance(name, str) else ""
 
 
+def _predates_audit_receipt(inventory: Mapping[str, Any], platform: str, version: Any) -> bool:
+    modifications = _mapping(inventory.get("approved_modifications"))
+    unmodified = any(_platform_key(key) == platform and value == [] for key, value in modifications.items())
+    return unmodified and not _SCHEMA_POLICY.supports_tpcdi_executed_audit(version)
+
+
 def _tpcdi_provenance_problems(
     block: Mapping[str, Any], rule: Mapping[str, Any], platform: Any, version: Any
 ) -> list[str]:
@@ -1050,9 +1056,8 @@ def _tpcdi_provenance_problems(
     strategies = _mapping(etl.get("strategies"))
     departures = etl.get("departures_kept")
     digest = etl.get("sql_sha256")
-    legacy_duckdb = (
-        (recorded or named) == "duckdb"
-        and version in ("2.10", "2.11", "2.12")
+    legacy = (
+        _predates_audit_receipt(_mapping(rule.get("tpcdi_audit")), recorded or named, version)
         and digest == "7ddf0e04e38138a70a391be38cbb585b10374f837d56ba7481b30153e18f71d9"
     )
     if not isinstance(digest, str) or re.fullmatch("[0-9a-f]{64}", digest) is None:
@@ -1061,7 +1066,7 @@ def _tpcdi_provenance_problems(
         profile
         and agreed
         and all(etl.get(key) == profile[key] for key in ("base", "canonical_dialect"))
-        and (digest == profile["sql_sha256"] or legacy_duckdb)
+        and (digest == profile["sql_sha256"] or legacy)
         and expected
         and all(strategies.get(key) == value for key, value in expected.items())
         and isinstance(departures, list)
