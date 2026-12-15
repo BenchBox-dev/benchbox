@@ -9,7 +9,7 @@
     "Test outer set result ordinal, nested sort, ambiguous/hidden names, collation, stars and LIMIT tie cases. Unsupported order is unverifiable with reason.",
     "Check existing validator and cross-surface callers; report any newly exposed divergences without suppressing them."
   ],
-  "context": "Branch fix/cross-surface-order-binding, local commit df6c5143120493e71293655386fca1f8660ae55a. Lock-taking checks: 181 unit tests and 3 caller controls passed. Ruff, type check, comment policy, and changelog passed. No PR or baseline changes. Resume with make pr-preflight after host admission clears; then make pr-open, make pr-arm and close only after protected merge.\n\nHost admission recovered to ADMITTED at 50.18 GiB free. Retry standard preflight for the verified local commit; still no overrides.\n\nRetried standard make pr-preflight on df6c514312 after make agent-write-preflight passed. Heavy-work admission refused after acquiring the lock: memory pressure level 2 (requires 1) and 49.92 GiB free on boot and output volumes (requires 50 GiB). Targeted pytest did not start; failed receipt, gate error 76. No push or PR. Retry standard preflight when both admission conditions recover; no overrides or cloud handoff.",
+  "context": "Branch fix/cross-surface-order-binding, local commit df6c5143120493e71293655386fca1f8660ae55a. Lock-taking checks: 181 unit tests and 3 caller controls passed. Ruff, type check, comment policy, and changelog passed. No PR or baseline changes. Resume with make pr-preflight after host admission clears; then make pr-open, make pr-arm and close only after protected merge.\n\nHost admission recovered to ADMITTED at 50.18 GiB free. Retry standard preflight for the verified local commit; still no overrides.\n\nRetried standard make pr-preflight on df6c514312 after make agent-write-preflight passed. Heavy-work admission refused after acquiring the lock: memory pressure level 2 (requires 1) and 49.92 GiB free on boot and output volumes (requires 50 GiB). Targeted pytest did not start; failed receipt, gate error 76. No push or PR. Retry standard preflight when both admission conditions recover; no overrides or cloud handoff.\n\nNormal make pr-preflight on df6c514312: write preflight passed; marker check passed (10 tests); changed-file tests did not start. Host admission refused at 48.90 GiB free on boot and output volumes (50 GiB floor), with memory pressure level 1. Failed receipt; make reported Error 76. No branch push, PR, override, or cloud handoff. Retry standard publication only after disk admission is restored.",
   "decisions": [
     {
       "actor": "mcp:omp-release:joe@joe-mac-mini.local:abe4fc9aace123c62e7190a5",
@@ -106,6 +106,14 @@
       "generation": "44a828de67ac4fc3b1c3083774d00c84",
       "op": "take",
       "op_id": "8f728707c91c8805decee2c7f9974346",
+      "session_id": "153c9612e2fd4e75b6fddba3be60696d"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:85384733f6798082b775ba07",
+      "at": "2026-12-15T01:29:05Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "fc9db28965f5be5dd2c47c3915f1743a",
       "session_id": "153c9612e2fd4e75b6fddba3be60696d"
     }
   ]
