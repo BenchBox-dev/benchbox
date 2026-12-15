@@ -59113,6 +59113,16 @@
       "status": "open",
       "title": "Validate and document the complete local and offline benchmark contract"
     },
+    "semi-structured-bluesky": {
+      "claim": null,
+      "needs": [
+        "semi-structured",
+        "semi-structured-runner"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Evaluate and add the deferred optional JSONBench Bluesky dataset"
+    },
     "semi-structured-engines": {
       "claim": null,
       "needs": [
