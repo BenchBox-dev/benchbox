@@ -14,6 +14,15 @@
       "session": "b8bd67b68c4a4b838f3d9330e38cfc13",
       "source": "Owner choice dialog, BenchBox Codex parity, 2026-12-14",
       "text": "Proceed with independent hardening and offline provider work; require live proof before enabling Codex."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-15T00:28:40Z",
+      "session": "b8bd67b68c4a4b838f3d9330e38cfc13",
+      "source": "Owner choice dialog, BenchBox Codex parity, 2026-12-14",
+      "text": "I have freed host capacity; check admission again and use local preflight."
     }
   ],
   "description": "Extend scripts/cloud_handoff.py, its prompt and make cloud-handoff. Preserve Claude behavior, ordinary clone and trust handling. No new service or second publication path. Keep default Claude until live acceptance. Guardrails: BenchBox core only; follow docs/agent/cloud-builder.md and repository worktree, lock, identity, review and merge rules. No batch dispatch, bypasses, raw output, credential values, private endpoints, new spend, undocumented APIs or silent retries. Local closer owns tracker and merge. Block on missing authority or unverifiable evidence; record sanitized outcomes, exact heads, checks and merge for code.",
@@ -49,6 +58,14 @@
       "generation": "574168def3e84a5e9abd27b502e6a90f",
       "op": "take",
       "op_id": "7852f8b4c97d8f57ce2a6a3ac33498a6",
+      "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "at": "2026-12-15T00:28:40Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "cf802e91ee5d9187208fb72d09c3dbf2",
       "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
     }
   ]
