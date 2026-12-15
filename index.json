@@ -59098,7 +59098,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Deliver the experimental SemiStructured benchmark for verified VARIANT comparisons"
     },
     "semi-structured-acceptance": {
