@@ -107,6 +107,39 @@ class TestDuckDBAdapter:
         assert any("CREATE VIEW lineitem AS SELECT * FROM read_parquet(" in sql for sql in executed_sql)
         assert adapter.external_format == "parquet"
 
+    @pytest.mark.parametrize("marker", ["_delta_log", "metadata", "metadata.ducklake"])
+    @pytest.mark.parametrize("root_first", [True, False])
+    def test_external_table_root_cannot_be_scanned_as_parquet_shards(self, tmp_path, marker, root_first):
+        root = tmp_path / "orders"
+        root.mkdir()
+        if marker == "metadata.ducklake":
+            (root / marker).touch()
+        else:
+            (root / marker).mkdir()
+        (root / "obsolete.parquet").touch()
+        other = tmp_path / "other.parquet"
+        other.touch()
+        benchmark = Mock(tables={"orders": [root, other] if root_first else [other, root]})
+        benchmark.get_table_loading_order.return_value = ["orders"]
+        connection = Mock()
+
+        with pytest.raises(ValueError, match="orders.*single table root"):
+            DuckDBAdapter().create_external_tables(benchmark, connection, tmp_path)
+        connection.execute.assert_not_called()
+
+    def test_external_table_missing_shard_does_not_replace_existing_view(self, tmp_path):
+        import duckdb
+
+        part = tmp_path / "part.parquet"
+        benchmark = Mock(tables={"orders": [part, tmp_path / "missing.parquet"]})
+        benchmark.get_table_loading_order.return_value = ["orders"]
+        with duckdb.connect() as connection:
+            connection.execute("COPY (SELECT 1 AS id) TO ? (FORMAT PARQUET)", [str(part)])
+            connection.execute("CREATE VIEW orders AS SELECT 99 AS id")
+            with pytest.raises(FileNotFoundError, match="orders.*missing.parquet"):
+                DuckDBAdapter().create_external_tables(benchmark, connection, tmp_path)
+            assert connection.execute("SELECT * FROM orders").fetchall() == [(99,)]
+
     def test_create_external_tables_uses_delta_scan_for_delta_sources(self, tmp_path):
         with patch("benchbox.platforms.duckdb.duckdb"):
             adapter = DuckDBAdapter()
