@@ -53004,6 +53004,13 @@
       "status": "done",
       "title": "Ignore a BENCHBOX_AGENT_PRIMARY_CLONE override that is not a worktree of the repository"
     },
+    "primary-clone-skill-sync-warning-guard-mismatch-20261215": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "The stale-skills warning tells the owner to run make skill-sync in the primary clone, but the write guard refuses it"
+    },
     "primary-clone-unignored-tool-output-paths-20261117": {
       "claim": null,
       "needs": [],
