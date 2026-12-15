@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Same seed/profile reproduces logical digest across chunk sizes and storage layouts; changed seed or profile invalidates reuse. Exercise boundary settings and reject invalid scales.",
+    "Fixtures distinguish absent, SQL NULL, explicit null, strings vs numbers, exact decimal, Unicode, case and punctuation, nested empty collections and typed binary/date/time. Prove expected nonempty outputs and deterministic ties.",
+    "Exercise valid Apache shredded cases or equivalent independently derived values; do not commit binaries or personal data."
+  ],
+  "context": "BenchBox core; ordinary single-session feature branch, not a registered batch. Implement in dependency order under semi-structured. Before closing, require merged develop PR, focused evidence and no unresolved review or owner gates. No release, cloud spend or site changes.",
+  "description": "Generate a seeded bounded-memory event stream for smoke (10K), standard (1M), and scalable runs. Vary skew, cardinality, correlated attributes, document size, sparsity, nesting, drift, arrays and evolution. Preserve stable IDs, timestamps and UTC. Compute expected answers independently of target SQL.",
+  "links": [
+    "benchbox/core/vector_search/generator.py",
+    "https://github.com/apache/parquet-testing/tree/master/shredded_variant"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "at": "2026-12-15T01:27:14Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "5289cd88d3114a7cbbaccd888d38d797",
+      "session_id": "78cce849c691498198f60948e2b58e7e"
+    }
+  ]
+}

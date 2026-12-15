@@ -59106,6 +59106,15 @@
       "status": "open",
       "title": "Deliver the experimental SemiStructured benchmark for verified VARIANT comparisons"
     },
+    "semi-structured-events": {
+      "claim": null,
+      "needs": [
+        "semi-structured"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Generate reproducible heterogeneous events and independent expected answers"
+    },
     "serenedb-adapter-core": {
       "claim": null,
       "needs": [
