@@ -69,14 +69,14 @@ def test_rejects_invalid_parquet(tmp_path: Path, defect: str, reason: str) -> No
             row_group_size=3 if defect == "layout" else 2,
         )
         if defect == "extra":
-            (tmp_path / "extra.parquet").touch()
+            (tmp_path / "extra.PARQUET").touch()
     with pytest.raises((ValueError, OSError), match=reason):
         harness._validate(tmp_path, path.name, 4 if defect == "rows" else 3, _SCHEMA, _SORT, 2, (0, 0))
 
 
 @pytest.mark.skipif(os.name != "posix", reason="requires symlinks")
 def test_failed_sample_diagnostics_ignore_dangling_and_aliased_outputs(tmp_path: Path) -> None:
-    valid = tmp_path / "table.parquet"
+    valid = tmp_path / "table.Parquet"
     valid.write_bytes(b"PAR1")
     (tmp_path / "missing.parquet").symlink_to(tmp_path / "deleted")
     (tmp_path / "alias.parquet").symlink_to(valid)
@@ -140,6 +140,7 @@ def paired_samples() -> list[dict[str, Any]]:
             "schema": "key: int64",
             "row_groups": [2],
             "cpu_scope": {"available_cpus": 10, "affinity": None},
+            "pyarrow": pa.__version__,
             "reported_parallel": None if backend == "native" else 1,
             "payload": (2, 1 if backend == "native" else 2),
             "secondary_payloads": {"other": (6, 4)},
@@ -266,7 +267,18 @@ def test_matching_legacy_is_not_an_improvement(paired_samples: list[dict[str, An
 
 @pytest.mark.parametrize(
     "defect",
-    ["failed", "duplicate", "zero_bytes", "wrong_rows", "wrong_secondary", "missing", "wrong_cpu", "wrong_parallel"],
+    [
+        "failed",
+        "duplicate",
+        "zero_bytes",
+        "wrong_rows",
+        "wrong_secondary",
+        "missing",
+        "wrong_cpu",
+        "wrong_parallel",
+        "wrong_arrow",
+        "no_arrow",
+    ],
 )
 def test_invalid_pairs_never_report_comparative_or_absolute_success(
     defect: str, paired_samples: list[dict[str, Any]]
@@ -284,6 +296,8 @@ def test_invalid_pairs_never_report_comparative_or_absolute_success(
                 "wrong_secondary": {"table_rows": {"table": 2, "other": 5}},
                 "wrong_cpu": {"cpu_scope": {"available_cpus": 4, "affinity": None}},
                 "wrong_parallel": {"reported_parallel": 2},
+                "wrong_arrow": {"pyarrow": "different"},
+                "no_arrow": {"pyarrow": None},
             }[defect]
         )
     result = harness._compare(samples, 3, (5, 5))
@@ -612,6 +626,7 @@ def test_coffeeshop_pair_requires_temporal_output(tmp_path: Path, paired_samples
     legacy, native = samples
     assert "failed" not in legacy, legacy.get("failed")
     assert "order_time: time32[ms]" in legacy["schema"]
+    assert legacy["pyarrow"] == pa.__version__
     assert legacy["rows"] > 0
     if "failed" in native:
         assert "unexpected Parquet schema" in native["failed"] and "order_time: string" in native["failed"]

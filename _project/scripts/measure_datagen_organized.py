@@ -477,7 +477,7 @@ def _measure(case: str, scale: float, root: Path, backend: str, group_rows: int)
 
     benchmark = None if case == "tsbs_devops" else make_benchmark()
     schemas = None if benchmark is None else get_table_schemas_from_benchmark(benchmark)
-    receipt: dict[str, Any] = {"cpu_scope": _cpu_scope()}
+    receipt: dict[str, Any] = {"cpu_scope": _cpu_scope(), "pyarrow": pa.__version__}
     if binary is not None:
         receipt.update(_dbgen_inputs(binary))
     manifest = None
@@ -731,8 +731,12 @@ def _sorted_batches(parquet: pq.ParquetFile, sort: list[tuple[str, str]]) -> Ite
         yield batch
 
 
+def _parquet_paths(root: Path) -> Iterator[Path]:
+    return (path for path in root.rglob("*") if path.suffix.lower() == ".parquet")
+
+
 def _require_single_parquet(root: Path, path: Path) -> None:
-    if set(root.rglob("*.parquet")) != {path}:
+    if set(_parquet_paths(root)) != {path}:
         raise ValueError("unexpected Parquet output")
 
 
@@ -836,7 +840,7 @@ def _observe(
 
 def _observed_bytes(root: Path) -> int:
     total = 0
-    for path in root.rglob("*.parquet"):
+    for path in _parquet_paths(root):
         try:
             info = path.lstat()
         except OSError:
@@ -1009,7 +1013,9 @@ def _compare(
         )
         if any(not inputs.items() <= s.items() for s in samples if s["backend"] == "legacy"):
             return {"comparable": False, "reason": "legacy dbgen or dists.dss differs from the packaged pair"}
-    for field in ("rows", "schema", "row_groups", "table_rows", "cpu_scope"):
+    if not all(s.get("pyarrow") for s in samples):
+        return {"comparable": False, "reason": "missing worker PyArrow version"}
+    for field in ("rows", "schema", "row_groups", "table_rows", "cpu_scope", "pyarrow"):
         if any(s[field] != samples[0][field] for s in samples):
             return {"comparable": False, "reason": f"mismatched {field}"}
     affinity = samples[0]["cpu_scope"]["affinity"]
@@ -1334,7 +1340,7 @@ def _run_measurement(
             "cpus": host_cpus,
             "storage": {"workdir": str(workdir), **storage},
             "python": platform.python_version(),
-            "pyarrow": pa.__version__,
+            "parent_pyarrow": pa.__version__,
             "git_head": head,
             "git_dirty": _checkout_dirty(),
             "github": {
