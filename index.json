@@ -48585,10 +48585,15 @@
       "title": "Adopt byte-capped Parquet and qualify wide vectors"
     },
     "native-wheel-budget-pin": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-16T01:46:18Z",
+        "generation": "da9c6096fe69456e87fb8d567147fb06",
+        "renewals": 0,
+        "worker": "native-wheel-measure-5036"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Measure the pinned released wheel in normal budget CI"
     },
     "natural-language-to-sql-testing-framework": {
