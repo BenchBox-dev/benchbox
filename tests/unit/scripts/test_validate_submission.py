@@ -393,7 +393,9 @@ def _obt_exact_bundle(*workloads: tuple[str, int, int, int | None]) -> dict:
     power_seeds = [seed for phase, _, _, seed in workloads if phase == "power" and seed is not None]
     if power_seeds:
         data["config"]["seed"] = power_seeds[0]
-    data["run"].update(timing_method=1, net_estimate_status="timing_method")
+    data["run"].update(
+        timing_method=1, net_estimate_status="timing_method", iterations=max(row[1] for row in workloads)
+    )
     data["tables"] = {"tpcds_sales_returns_obt": {"rows": 8_000_000}}
     queries = []
     for phase, iteration, stream, seed in workloads:
@@ -538,6 +540,47 @@ class TestOBTExactSubmission:
         data["phases"]["throughput_test"]["stream_results"].pop()
         assert any("Undeclared" in error for error in bundle_module.obt_eligibility_errors(data))
 
+    @pytest.mark.parametrize("block", [None, {"status": "FAILED"}, {"status": "NOT_RUN"}])
+    @pytest.mark.parametrize("declaration", ["combined", "phases"])
+    def test_requested_throughput_requires_a_completed_block(self, block, declaration):
+        data = _obt_exact_bundle(("power", 1, 0, None))
+        if declaration == "combined":
+            data["benchmark"]["test_type"] = "combined"
+        else:
+            data["config"]["phases"] = ["power", "throughput"]
+        if block:
+            data["phases"]["throughput_test"] = block
+        assert any("phases.throughput_test" in error for error in bundle_module.obt_eligibility_errors(data))
+
+    @pytest.mark.parametrize("count", [None, 3])
+    def test_prefix_does_not_prove_complete_iterations(self, count):
+        data = _obt_exact_bundle(("power", 1, 1, None), ("power", 2, 2, None))
+        if count is None:
+            data["run"].pop("iterations")
+        else:
+            data["run"]["iterations"] = count
+        assert any("iterations" in error for error in bundle_module.obt_eligibility_errors(data))
+
+    @pytest.mark.parametrize("check", [[], {}])
+    def test_malformed_check_is_an_eligibility_error(self, check):
+        data = _obt_exact_bundle(("power", 1, 0, None))
+        data["queries"][0]["row_count_validation"]["check"] = check
+        assert any("requires exact" in error for error in bundle_module.obt_eligibility_errors(data))
+
+    def test_aliases_cannot_split_statement_timings(self):
+        data = _obt_exact_bundle(("power", 1, 1, None), ("power", 2, 2, None))
+        next(row for row in data["queries"] if row["id"] == "14a")["id"] = "Q14a"
+        assert any("unexpected TPC-DS OBT" in error for error in bundle_module.obt_eligibility_errors(data))
+
+    def test_seeded_draw_is_a_distinct_ranking_cohort(self):
+        from benchbox.core.results.query_workload_policy import bundle_query_workload_tag
+
+        corpus = _load_validate_corpus()
+        runs = [_obt_exact_bundle(("power", 1, 0, seed)) for seed in (None, 1001, 1002)]
+        assert all(not bundle_module.obt_eligibility_errors(data) for data in runs)
+        assert len({bundle_query_workload_tag(data) for data in runs}) == 3
+        assert len({corpus.lane_cohort_key(data, corpus.CORPUS_RULE.LANE_POWER_ONLY) for data in runs}) == 3
+
     def test_rejects_whole_missing_power_iteration(self):
         data = _obt_exact_bundle(("power", 1, 1, None), ("power", 3, 3, None))
         data["run"]["iterations"] = 3
@@ -637,11 +680,14 @@ class TestOBTExactSubmission:
                 },
             ]
         }
+        payload["summary"] = {"queries": {"total": 2}}
         assert validate_corpus._display_timings(payload) == [("1", 10.0, 1)]
+        assert validate_corpus._logical_query_count(payload, validate_corpus._display_timings(payload)) == 1
 
         doc = models.BundleDocument.model_validate(payload)
         display = transformer._build_display_timings(transformer._query_timings(doc))
         assert [(item.query_id, item.display_ms, item.sample_count) for item in display] == [("1", 10.0, 1)]
+        assert transformer._logical_query_count(doc, display) == 1
 
         final = medians._final_measured(payload)
         assert list(final.keys()) == [("power", 1)]
@@ -2757,7 +2803,8 @@ class TestSubmissionDeterministicGates:
         assert not vr.ok
         assert any("12_v4" in error for error in vr.errors)
 
-    def test_tpchavoc_success_without_timing_does_not_cover_variant(self):
+    @pytest.mark.parametrize("invalid", [{"ms": None}, {"test_type": "maintenance"}])
+    def test_tpchavoc_requires_a_timed_scored_variant(self, invalid):
         from benchbox.validation.bundle import TPCHAVOC_CANONICAL_VARIANTS
 
         data = _minimal_bundle()
@@ -2766,7 +2813,7 @@ class TestSubmissionDeterministicGates:
             {"id": query_id, "ms": 100, "status": "SUCCESS", "rows": 100}
             for query_id in sorted(TPCHAVOC_CANONICAL_VARIANTS)
         ]
-        data["queries"][0]["ms"] = None
+        data["queries"][0].update(invalid)
         data["summary"]["queries"] = {"total": 220, "passed": 220, "failed": 0}
         vr = ValidationResult("test")
         _validate_bundle(data, vr)

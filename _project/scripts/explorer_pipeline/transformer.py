@@ -1710,7 +1710,12 @@ def _logical_query_count(bundle: BundleDocument, display_timings: list[QueryDisp
     if dataframe_skip_total is not None:
         return dataframe_skip_total
 
-    raw_query_count = _summary_query_count(bundle)
+    maintenance = sum(
+        1
+        for query in bundle.queries
+        if not is_scored_query_phase(query.test_type) and query.run_type in (None, "measurement")
+    )
+    raw_query_count = max(0, _summary_query_count(bundle) - maintenance)
     observed_query_count = len({timing.query_id for timing in display_timings if timing.query_id})
     if observed_query_count <= 0:
         return raw_query_count
@@ -1743,6 +1748,8 @@ def _bundle_timing_eligibility(
 def _dataframe_skip_logical_query_count(bundle: BundleDocument) -> int | None:
     best_total: int | None = None
     for query in bundle.queries:
+        if not is_scored_query_phase(query.test_type):
+            continue
         summary = query.dataframe_skip_summary
         if not isinstance(summary, dict):
             continue

@@ -31,7 +31,8 @@ class TestGenericPowerTest:
 
         return MagicMock()
 
-    def test_obt_power_executes_and_validates_the_same_seeded_sql(self, mock_adapter, mock_connection):
+    @pytest.mark.parametrize("dispatch", ["power", "standard", "fallback"])
+    def test_obt_power_executes_and_validates_the_same_seeded_sql(self, mock_adapter, mock_connection, dispatch):
         from benchbox.core.tpcds_obt.benchmark import TPCDSOBTBenchmark
         from benchbox.core.validation.stream_checks import current_query_generation
 
@@ -39,13 +40,21 @@ class TestGenericPowerTest:
         expected = benchmark.get_query("1", seed=1001, dialect="duckdb")
         assert expected != benchmark.get_query("1", dialect="duckdb")
 
-        def measure(benchmark, connection, config, queries):
+        def measure(benchmark, connection, config, queries=None):
             assert current_query_generation().seed == 1001
+            if queries is None:
+                queries = mock_adapter._get_dialect_queries(
+                    benchmark, benchmark_slug="tpcds_obt", connection=connection
+                )
             return [{"query_id": "1", "status": "SUCCESS", "sql": queries["1"]}]
 
         mock_adapter._execute_all_queries.side_effect = measure
         config = {"benchmark_name": "tpcds_obt", "seed": 1001, "iterations": 1, "warm_up_iterations": 0}
-        rows = mock_adapter._execute_power_test(benchmark, mock_connection, config)
+        if dispatch == "fallback":
+            rows = mock_adapter._execute_power_fallback(benchmark, mock_connection, config)
+        else:
+            config["test_execution_type"] = dispatch
+            rows = mock_adapter._dispatch_queries_by_type(benchmark, mock_connection, config)
         assert rows[0]["sql"] == expected
         assert current_query_generation() is None
 

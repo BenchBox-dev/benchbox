@@ -132,7 +132,13 @@ def query_workload_cohort_tag(benchmark_id: str | None, revisions: Mapping[str, 
 def bundle_query_workload_tag(bundle: Mapping[str, Any]) -> str | None:
     benchmark_id = _benchmark_id_from_bundle(bundle)
     revisions, _ = effective_query_revisions(bundle)
-    return query_workload_cohort_tag(benchmark_id, revisions)
+    tag = query_workload_cohort_tag(benchmark_id, revisions)
+    if benchmark_id == "tpcds_obt":
+        config = bundle.get("config")
+        seed = config.get("seed") if isinstance(config, Mapping) else None
+        if seed is not None and bundle["benchmark"].get("test_type") != "throughput":
+            return f"{tag}+seed-{seed}" if tag else f"seed-{seed}"
+    return tag
 
 
 def stored_query_workload_tag(benchmark_id: str | None, metadata: Mapping[str, Any]) -> str | None:

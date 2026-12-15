@@ -471,8 +471,12 @@ def _summary_query_total(payload: dict) -> int:
 
 def _logical_query_count(payload: dict, display: list[tuple[str, float | None, int]]) -> int:
     best = None
+    maintenance = 0
     rows = payload.get("queries")
     for row in rows if isinstance(rows, list) else []:
+        if not CORPUS_RULE._QUERY_STATUS.is_scored_query_phase(_mapping(row).get("test_type")):
+            maintenance += row.get("run_type") in (None, "measurement")
+            continue
         skip = _mapping(_mapping(row).get("dataframe_skip_summary"))
         executed = _int_or_none(skip.get("executed_total"))
         skipped = _int_or_none(skip.get("skipped_total"))
@@ -483,7 +487,7 @@ def _logical_query_count(payload: dict, display: list[tuple[str, float | None, i
             best = total
     if best is not None:
         return best
-    raw = _summary_query_total(payload)
+    raw = max(0, _summary_query_total(payload) - maintenance)
     observed = len({query_id for query_id, _, _ in display if query_id})
     if observed <= 0:
         return raw
@@ -754,7 +758,16 @@ def _cohort_key(payload: dict) -> CohortKey:
             scale_factor = str(float(scale_factor))
     except Exception as exc:
         raise CorpusReadError(f"ERROR missing cohort fields: {exc}") from exc
-    return (benchmark_id, f"{scale_factor}{cohort_phase_suffix(payload)}")
+    return (benchmark_id, f"{scale_factor}{_obt_draw_suffix(payload)}{cohort_phase_suffix(payload)}")
+
+
+def _obt_draw_suffix(payload: dict) -> str:
+    if CORPUS_RULE.normalize_benchmark_id(_mapping(payload.get("benchmark")).get("id")) != "tpcds_obt":
+        return ""
+    from benchbox.core.results.query_workload_policy import bundle_query_workload_tag
+
+    tag = bundle_query_workload_tag(payload)
+    return f"#{tag}" if tag else ""
 
 
 _VARIANT_PLATFORM_SUFFIX_RE = re.compile(r"[-_]trust[-_](?:ci|community|local|unknown)", re.IGNORECASE)
@@ -841,7 +854,7 @@ def _declares_execution_class(payload: dict, bundle: pathlib.Path) -> bool:
 
 def lane_cohort_key(payload: dict, lane: str) -> CohortKey:
     benchmark_id, scale = _cohort_key(payload)
-    scale = scale.split("#", 1)[0]
+    scale = scale.split("#", 1)[0] + _obt_draw_suffix(payload)
     if lane == CORPUS_RULE.LANE_COMBINED:
         return (benchmark_id, f"{scale}#{COMBINED_PHASE}")
     if lane == CORPUS_RULE.LANE_THROUGHPUT:

@@ -912,13 +912,19 @@ class TestDriversMixin:
         elif test_execution_type == "combined":
             return self._ensure_query_results_run_type(self._execute_combined_test(benchmark, connection, run_config))
         else:
-            return self._ensure_query_results_run_type(
-                self._label_power_rows(self._execute_all_queries(benchmark, connection, run_config))
-            )
+            return self._ensure_query_results_run_type(self._execute_power_fallback(benchmark, connection, run_config))
 
     def _execute_power_fallback(self, benchmark, connection: Any, run_config: dict) -> list[dict[str, Any]]:
         self._plan_capture_phase = "power"
-        return self._label_power_rows(self._execute_all_queries(benchmark, connection, run_config))
+        with self._power_generation_context(benchmark, run_config):
+            return self._label_power_rows(self._execute_all_queries(benchmark, connection, run_config))
+
+    def _power_generation_context(self, benchmark, run_config: dict):
+        if normalize_benchmark_id(self._resolve_benchmark_slug(benchmark, run_config)) != "tpcds_obt":
+            return contextlib.nullcontext()
+        from benchbox.core.validation.stream_checks import QueryGeneration, query_generation_context
+
+        return query_generation_context(QueryGeneration(seed=run_config.get("seed")))
 
     @staticmethod
     def _label_power_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -962,12 +968,8 @@ class TestDriversMixin:
         harness = resolve_power_harness(benchmark_id)
         if harness is not None:
             return getattr(self, harness.adapter_method)(benchmark, connection, run_config)
-        if benchmark_id == "tpcds_obt":
-            from benchbox.core.validation.stream_checks import QueryGeneration, query_generation_context
-
-            with query_generation_context(QueryGeneration(seed=run_config.get("seed"))):
-                return self._execute_generic_power_test(benchmark, connection, run_config)
-        return self._execute_generic_power_test(benchmark, connection, run_config)
+        with self._power_generation_context(benchmark, run_config):
+            return self._execute_generic_power_test(benchmark, connection, run_config)
 
     def _execute_throughput_test(self, benchmark, connection: Any, run_config: dict) -> list[dict[str, Any]]:
         console = quiet_console

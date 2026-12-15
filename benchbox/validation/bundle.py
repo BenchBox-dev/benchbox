@@ -1959,6 +1959,7 @@ def _validate_query_coverage(
             _normalize_coverage_query_id(q.get("id"))
             for q in queries
             if isinstance(q, dict)
+            and _query_status.is_scored_query_phase(q.get("test_type"))
             and isinstance(q.get("status"), str)
             and q["status"].upper() in {"SUCCESS", "PASS"}
             and str(q.get("run_type") or "measurement").strip().lower() == "measurement"
@@ -2695,7 +2696,7 @@ def _recomputed_stream_check_counts(queries: Any) -> dict[str, int]:
     for row in queries if isinstance(queries, list) else ():
         evidence = row.get("row_count_validation") if isinstance(row, dict) else None
         check = evidence.get("check") if isinstance(evidence, dict) else None
-        if check in ROW_COUNT_VALIDATION_CHECKS:
+        if isinstance(check, str) and check in ROW_COUNT_VALIDATION_CHECKS:
             counts[check] = counts.get(check, 0) + 1
     return counts
 
@@ -2793,8 +2794,27 @@ def _validate_obt_reference_receipt(data: dict[str, Any], reference: RowCountRef
 
 def _declared_obt_streams(data: dict[str, Any], vr: ValidationResult) -> set[tuple[str, int, int]]:
     declared: set[tuple[str, int, int]] = set()
-    if data["benchmark"].get("test_type") == "power":
-        declared.add(("power", 1, 0))
+    phases = data.get("phases")
+    if not isinstance(phases, dict):
+        vr.error("TPC-DS OBT requires completed execution phases")
+        return declared
+    mode = data["benchmark"].get("test_type")
+    config = data.get("config")
+    requested = config.get("phases") if isinstance(config, Mapping) else None
+    expected = {phase for phase in ("power", "throughput") if isinstance(requested, list) and phase in requested}
+    if mode in ("standard", "power"):
+        expected.add("power")
+    elif mode == "throughput":
+        expected.add("throughput")
+    elif mode == "combined":
+        expected.update(("power", "throughput"))
+    for phase in ("power", "throughput"):
+        name = f"{phase}_test"
+        if phase in expected or name in phases or f"{name}_2" in phases:
+            if _completed_throughput_block(data, name) is None:
+                vr.error(f"TPC-DS OBT requires completed phases.{name}")
+        if f"{name}_2" in phases and _completed_throughput_block(data, f"{name}_2") is None:
+            vr.error(f"TPC-DS OBT requires completed phases.{name}_2")
     first_id = 1
     for run, suffix in ((1, ""), (2, "_2")):
         if _completed_throughput_block(data, f"power_test{suffix}") is not None:
@@ -2899,8 +2919,8 @@ def _validate_obt_workloads(data: dict[str, Any], vr: ValidationResult) -> None:
             continue
         workload = (phase, run, iteration, 0 if phase == "power" else stream)
         observed = workloads.setdefault(workload, set())
-        statement = _normalize_coverage_query_id(query.get("id"))
-        if statement is None or statement not in _TPCDS_OBT_STATEMENT_IDS:
+        statement = query.get("id")
+        if not isinstance(statement, str) or statement not in _TPCDS_OBT_STATEMENT_IDS:
             vr.error(f"queries[{index}] has unexpected TPC-DS OBT statement {query.get('id')!r}")
             continue
         if str(query.get("status")).upper() not in _PASS_TIMING_STATUSES:
@@ -2928,14 +2948,14 @@ def _validate_obt_coverage(
         vr.error(f"Undeclared TPC-DS OBT workload {key}")
     run_info = data.get("run")
     count = run_info.get("iterations") if isinstance(run_info, Mapping) else None
+    if type(count) is not int or count < 1:
+        vr.error("TPC-DS OBT requires the requested measurement count in run.iterations")
     for key in sorted(declared):
         observed_iterations = iterations.get(key)
         if not observed_iterations:
             phase, run, stream = key
             workloads[(phase, run, 1, stream)] = set()
-        elif max(observed_iterations) != len(observed_iterations) or (
-            count is not None and _coerce_stream_id(count) != len(observed_iterations)
-        ):
+        elif max(observed_iterations) != len(observed_iterations) or count != len(observed_iterations):
             vr.error(f"Incomplete TPC-DS OBT iterations for {key}: {sorted(observed_iterations)}")
     if not workloads:
         vr.error("TPC-DS OBT requires a scored workload")

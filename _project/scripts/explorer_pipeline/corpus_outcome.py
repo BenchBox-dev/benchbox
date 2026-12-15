@@ -33,9 +33,9 @@ def lane_phase(lane: str, data: Mapping[str, Any]) -> str:
     return LANE_PHASES[corpus_rule.LANE_THROUGHPUT if only_throughput else corpus_rule.LANE_POWER_ONLY]
 
 
-def derive_outcome(
+def eligibility_facts(
     data: Mapping[str, Any], bundle_path: Path, *, validation_status: str | None, failed_query_count: int
-) -> corpus_rule.Outcome:
+) -> corpus_rule.Facts:
     facts = corpus_rule.facts_from_result(
         data,
         known_defects=corpus_rule.sidecar_known_defects(bundle_path),
@@ -45,7 +45,16 @@ def derive_outcome(
     if (facts.public_validation_refused and not corpus_rule.retained_obt_no_reference(data)) or obt_eligibility_errors(
         data, allow_retained=True
     ):
-        facts = replace(facts, validation_failed=True)
+        return replace(facts, validation_failed=True)
+    return facts
+
+
+def derive_outcome(
+    data: Mapping[str, Any], bundle_path: Path, *, validation_status: str | None, failed_query_count: int
+) -> corpus_rule.Outcome:
+    facts = eligibility_facts(
+        data, bundle_path, validation_status=validation_status, failed_query_count=failed_query_count
+    )
     outcome = corpus_rule.derive_outcome(facts)
     if outcome.class_name == corpus_rule.CLASS_UNDETERMINED:
         raise UndeterminedOutcomeError(

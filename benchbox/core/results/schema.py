@@ -649,7 +649,12 @@ def _build_run_section(
         "total_duration_ms": round(result.duration_seconds * 1000),
         "query_time_ms": round(sum(query_times_ms)),
     }
-    run["iterations"] = max(iterations_set) if iterations_set else 1
+    if result.benchmark_id == "tpcds_obt":
+        metadata = result.execution_metadata or {}
+        if "requested_iterations" in metadata:
+            run["iterations"] = metadata["requested_iterations"]
+    else:
+        run["iterations"] = max(iterations_set) if iterations_set else 1
     run["streams"] = len(streams_set) if streams_set else 1
     if result.query_subset:
         run["query_subset"] = result.query_subset
