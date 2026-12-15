@@ -663,7 +663,7 @@ class BenchmarkDataValidator:
                 except (OSError, EOFError, UnicodeError, ValueError) as exc:
                     table_ok = False
                     issues.append(f"Unable to count rows for {table_name}: {exc}")
-            if expectation and self._row_count_mismatches(expectation, actual_rows):
+            if expectation and self._row_count_mismatches(expectation, actual_rows, complete=table_ok):
                 row_count_mismatches[table_name] = (expectation.expected_rows, actual_rows)
                 table_ok = False
                 issues.append(

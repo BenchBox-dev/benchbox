@@ -346,6 +346,7 @@ class FileArtifactMixin:
                         "path": file_path.name,
                         "size_bytes": size,
                         "row_count": row_count,
+                        "sha256": organized_artifact_sha256(file_path),
                         **count_metadata,
                     }
                 )

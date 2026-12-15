@@ -74,33 +74,33 @@ class TestWriteStagingFile:
     def test_strips_trailing_delimiter(self, tmp_path: Path):
         gen = _make_gen(tmp_path)
         (tmp_path / "orders.tbl").write_bytes(b"1|hello|world|\n2|foo|bar|\n")
-        path = gen._write_staging_file("orders_stage.tbl", "orders.tbl*")
+        path = gen._write_staging_file("orders_stage.tbl", gen._staging_sources("orders.tbl*"))
         assert path.read_bytes() == b"1|hello|world\n2|foo|bar\n"
 
     def test_keeps_all_columns_without_trailing_delimiter(self, tmp_path: Path):
         gen = _make_gen(tmp_path)
         (tmp_path / "orders.tbl").write_bytes(b"1|hello\n2|world\n")
-        path = gen._write_staging_file("orders_stage.tbl", "orders.tbl*")
+        path = gen._write_staging_file("orders_stage.tbl", gen._staging_sources("orders.tbl*"))
         assert path.read_bytes() == b"1|hello\n2|world\n"
 
     def test_preserves_empty_fields_and_text(self, tmp_path: Path):
         gen = _make_gen(tmp_path)
         (tmp_path / "orders.tbl").write_bytes(b"1||007|0.10|\n")
-        path = gen._write_staging_file("orders_stage.tbl", "orders.tbl*")
+        path = gen._write_staging_file("orders_stage.tbl", gen._staging_sources("orders.tbl*"))
         assert path.read_bytes() == b"1||007|0.10\n"
 
     def test_limit_spans_shards(self, tmp_path: Path):
         gen = _make_gen(tmp_path)
         (tmp_path / "orders.tbl.1").write_bytes(b"1|a|\n2|b|\n")
         (tmp_path / "orders.tbl.2").write_bytes(b"3|c|\n4|d|\n")
-        path = gen._write_staging_file("orders_stage.tbl", "orders.tbl*", limit=3)
+        path = gen._write_staging_file("orders_stage.tbl", gen._staging_sources("orders.tbl*"), limit=3)
         assert path.read_bytes() == b"1|a\n2|b\n3|c\n"
 
     def test_reads_gzip_source(self, tmp_path: Path):
         gen = _make_gen(tmp_path)
         with gzip.open(tmp_path / "orders.tbl.gz", "wb") as f:
             f.write(b"1|a|\n2|b|\n")
-        path = gen._write_staging_file("orders_stage.tbl", "orders.tbl*")
+        path = gen._write_staging_file("orders_stage.tbl", gen._staging_sources("orders.tbl*"))
         assert path.read_bytes() == b"1|a\n2|b\n"
 
     def test_reads_zstd_source(self, tmp_path: Path):
@@ -108,13 +108,13 @@ class TestWriteStagingFile:
 
         gen = _make_gen(tmp_path)
         (tmp_path / "orders.tbl.zst").write_bytes(zstandard.ZstdCompressor().compress(b"1|a|\n2|b|\n"))
-        path = gen._write_staging_file("orders_stage.tbl", "orders.tbl*")
+        path = gen._write_staging_file("orders_stage.tbl", gen._staging_sources("orders.tbl*"))
         assert path.read_bytes() == b"1|a\n2|b\n"
 
     def test_empty_source(self, tmp_path: Path):
         gen = _make_gen(tmp_path)
         (tmp_path / "orders.tbl").write_bytes(b"")
-        path = gen._write_staging_file("orders_stage.tbl", "orders.tbl*")
+        path = gen._write_staging_file("orders_stage.tbl", gen._staging_sources("orders.tbl*"))
         assert path.read_bytes() == b""
 
     def test_zstd_source_stopped_at_the_limit_is_only_read_from_the_calling_thread_while_open(self, tmp_path: Path):
@@ -159,7 +159,7 @@ class TestWriteStagingFile:
                     state["closed"] = True
 
         with patch.object(gen, "_open_tbl_binary", audited_open):
-            path = gen._write_staging_file("lineitem_stage.tbl", "lineitem.tbl*", limit=1_000)
+            path = gen._write_staging_file("lineitem_stage.tbl", gen._staging_sources("lineitem.tbl*"), limit=1_000)
         time.sleep(0.2)
 
         lines = path.read_bytes().splitlines()
@@ -173,14 +173,14 @@ class TestWriteStagingFile:
     def test_normalises_crlf_line_endings(self, tmp_path: Path):
         gen = _make_gen(tmp_path)
         (tmp_path / "orders.tbl").write_bytes(b"1|a|\r\n2|b|\r\n")
-        path = gen._write_staging_file("orders_stage.tbl", "orders.tbl*")
+        path = gen._write_staging_file("orders_stage.tbl", gen._staging_sources("orders.tbl*"))
         assert path.read_bytes() == b"1|a\n2|b\n"
 
     def test_skips_a_shard_with_an_empty_first_line(self, tmp_path: Path):
         gen = _make_gen(tmp_path)
         (tmp_path / "orders.tbl.1").write_bytes(b"\n1|a|\n")
         (tmp_path / "orders.tbl.2").write_bytes(b"3|c|\n")
-        path = gen._write_staging_file("orders_stage.tbl", "orders.tbl*")
+        path = gen._write_staging_file("orders_stage.tbl", gen._staging_sources("orders.tbl*"))
         assert path.read_bytes() == b"3|c\n"
 
 
@@ -211,7 +211,7 @@ class TestReadTblFiles:
     def test_reads_single_file(self, tmp_path: Path):
         gen = _make_gen(tmp_path)
         _write_orders_tbl(tmp_path)
-        rows = gen._read_tbl_files("orders.tbl*")
+        rows = gen._read_tbl_files(gen._staging_sources("orders.tbl*"))
         assert len(rows) == 3
 
     def test_reads_multiple_shards(self, tmp_path: Path):
@@ -219,7 +219,7 @@ class TestReadTblFiles:
         for i in range(1, 4):
             shard = tmp_path / f"orders.tbl.{i}"
             shard.write_text(f"{i}|data|F|100.0|1996-01-01|1-URGENT|Clerk|0|comment\n")
-        rows = gen._read_tbl_files("orders.tbl*")
+        rows = gen._read_tbl_files(gen._staging_sources("orders.tbl*"))
         assert len(rows) == 3
 
     def test_reads_gzip_compressed(self, tmp_path: Path):
@@ -227,7 +227,7 @@ class TestReadTblFiles:
         path = tmp_path / "orders.tbl.gz"
         with gzip.open(path, "wt") as f:
             f.write("1|data|F|100.0|1996-01-01|1-URGENT|Clerk|0|comment\n")
-        rows = gen._read_tbl_files("orders.tbl*")
+        rows = gen._read_tbl_files(gen._staging_sources("orders.tbl*"))
         assert len(rows) == 1
 
 

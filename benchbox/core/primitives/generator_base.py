@@ -18,11 +18,13 @@ from benchbox.core.tpch.generator import TPCHDataGenerator
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler, is_cloud_path
 from benchbox.utils.compression_mixin import CompressionMixin
+from benchbox.utils.data_validation import organized_artifact_sha256
 from benchbox.utils.datagen_backend import resolve_bound_backend
 from benchbox.utils.datagen_manifest import (
     DataGenerationManifest,
     ManifestTableEntry,
     get_table_files,
+    manifest_artifact_path,
     primitive_source_sibling,
     read_source_manifest,
     require_manifest_files,
@@ -199,8 +201,18 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         source = read_source_manifest(root)
         table = pattern.partition(".")[0]
         if not source:
-            return sorted(root.glob(pattern))
-        return [root / entry["path"] for entry in get_table_files(source, table, "tbl")]
+            if root != self.output_dir or (root / "_datagen_manifest.json").exists():
+                raise ValueError("Missing or unreadable TPC-H source manifest")
+            return [manifest_artifact_path(root, path.name) for path in sorted(root.glob(pattern))]
+        paths = []
+        for entry in get_table_files(source, table, "tbl"):
+            path = manifest_artifact_path(root, entry["path"])
+            if path.parent != root or not path.match(pattern) or not path.is_file():
+                raise ValueError(f"Invalid {table} staging source: {path}")
+            if not entry.get("sha256") or organized_artifact_sha256(path) != entry["sha256"]:
+                raise ValueError(f"Unverified {table} staging source: {path}")
+            paths.append(path)
+        return paths
 
     def _generate_staging_table_files(self) -> dict[str, Path]:
         staging_files: dict[str, Path] = {}
@@ -208,7 +220,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         orders_files = self._staging_sources("orders.tbl*")
         if orders_files:
             self.log_verbose("Generating orders_stage.tbl from orders data...")
-            orders_stage_path = self._write_staging_file("orders_stage.tbl", "orders.tbl*")
+            orders_stage_path = self._write_staging_file("orders_stage.tbl", orders_files)
             staging_files["orders_stage"] = orders_stage_path
         else:
             self.log_verbose("No orders data found, skipping orders_stage.tbl generation")
@@ -216,7 +228,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         lineitem_files = self._staging_sources("lineitem.tbl*")
         if lineitem_files:
             self.log_verbose("Generating lineitem_stage.tbl from lineitem data...")
-            lineitem_stage_path = self._write_staging_file("lineitem_stage.tbl", "lineitem.tbl*")
+            lineitem_stage_path = self._write_staging_file("lineitem_stage.tbl", lineitem_files)
             staging_files["lineitem_stage"] = lineitem_stage_path
         else:
             self.log_verbose("No lineitem data found, skipping lineitem_stage.tbl generation")
@@ -246,12 +258,12 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             with open(file_path, "rb") as stream:
                 yield stream
 
-    def _write_staging_file(self, filename: str, file_pattern: str, limit: int = 1_000_000) -> PathLike:
+    def _write_staging_file(self, filename: str, files: list[Path], limit: int = 1_000_000) -> PathLike:
         output_path = self.output_dir / filename
         written = 0
 
         with open(output_path, "wb") as sink:
-            for file_path in self._staging_sources(file_pattern):
+            for file_path in files:
                 if written >= limit:
                     break
                 with self._open_tbl_binary(file_path) as stream:
@@ -608,7 +620,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             return generated_files
 
         self.log_verbose(f"Reading source data from {len(orders_files)} file(s)")
-        rows = self._read_tbl_files("orders.tbl*", limit=1_000_000)
+        rows = self._read_tbl_files(orders_files, limit=1_000_000)
 
         size_configs = [
             ("small", 1_000),
@@ -703,8 +715,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
                 rows.append(tuple(row))
         return rows
 
-    def _read_tbl_files(self, file_pattern: str, limit: int = 1_000_000) -> list[tuple]:
-        files = self._staging_sources(file_pattern)
+    def _read_tbl_files(self, files: list[Path], limit: int = 1_000_000) -> list[tuple]:
         rows = []
 
         for file_path in files:

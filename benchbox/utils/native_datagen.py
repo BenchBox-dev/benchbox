@@ -500,7 +500,9 @@ def generate_native_benchmark_tables(
         generator_backend_version=generation.version,
     )
     for table, table_file in generation.files.items():
-        generator._add_native_manifest_entry(manifest, table, table_file, paths[table], formats[0], entry_metadata)
+        generator._add_native_manifest_entry(
+            manifest, table, table_file, paths[table], formats[0], entry_metadata, verify_content=bool(layout_metadata)
+        )
     require_manifest_files(manifest.file_counts()[1], label=label, output_dir=output_dir)
     manifest.write()
     return paths

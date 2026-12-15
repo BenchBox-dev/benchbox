@@ -525,6 +525,21 @@ def _collect_reused_table_stats(adapter: Any, benchmark: Any, connection: Any) -
     return table_stats
 
 
+def _loaded_table_format(tables: Mapping[str, Any]) -> str | None:
+    from benchbox.platforms.base.data_loading import normalize_table_paths
+    from benchbox.utils.file_format import get_data_extension
+
+    formats = set()
+    for value in tables.values():
+        for path in normalize_table_paths(value):
+            extension = get_data_extension(path)
+            if extension == ".parquet":
+                return "parquet"
+            if extension:
+                formats.add(extension.lstrip("."))
+    return next(iter(formats)) if len(formats) == 1 else None
+
+
 def _resolve_effective_table_format(
     manifest: Mapping[str, Any],
     manifest_path: Any,
@@ -592,6 +607,7 @@ def _attach_datagen_version(
     config: Any = None,
     platform_config: Mapping[str, Any] | None = None,
     dataset_identity_established: bool = True,
+    load_source: Any = None,
 ) -> BenchmarkResults:
     try:
         if not dataset_identity_established:
@@ -612,7 +628,12 @@ def _attach_datagen_version(
             manifest = _json.load(handle)
         config_options = (getattr(config, "options", None) or {}) if config is not None else {}
         bound_backend = resolve_bound_backend(benchmark, config_options)
-        effective_table_format = _resolve_effective_table_format(
+        loaded_tables = getattr(load_source, "tables", None)
+        if not isinstance(loaded_tables, Mapping) and manifest.get("data_organization"):
+            loaded_tables = getattr(benchmark, "tables", None)
+        effective_table_format = (
+            _loaded_table_format(loaded_tables) if isinstance(loaded_tables, Mapping) else None
+        ) or _resolve_effective_table_format(
             manifest,
             manifest_path,
             config_options,
@@ -1135,15 +1156,15 @@ def _run_format_conversion(
             schemas=schemas,
             options=options,
         )
-        if table_format.lower() == "parquet":
-            converted = _load_manifest_data(output_dir, None)
-            if converted and converted.get("data_organization"):
-                tables = converted["tables"]
-                if not all(table.get("formats", {}).get("parquet") for table in tables.values()):
-                    raise RuntimeError("Incomplete organized Parquet conversion")
-                summary = _populate_tables_from_manifest(benchmark, converted, table_format="parquet")
-                if not summary or summary["table_count"] != len(tables):
-                    raise RuntimeError("Unable to select the converted Parquet tables")
+        converted = _load_manifest_data(output_dir, None)
+        if converted and converted.get("data_organization"):
+            target = table_format.lower()
+            tables = converted["tables"]
+            if not all(table.get("formats", {}).get(target) for table in tables.values()):
+                raise RuntimeError(f"Incomplete organized {target} conversion")
+            summary = _populate_tables_from_manifest(benchmark, converted, table_format=target)
+            if not summary or summary["table_count"] != len(tables):
+                raise RuntimeError(f"Unable to select the converted {target} tables")
         logger.info(f"✓ Format conversion complete: {len(results)} tables converted")
         return results
     except Exception as e:
@@ -1547,6 +1568,7 @@ def _build_setup_only_result(
         config=benchmark_config,
         platform_config=platform_config,
         dataset_identity_established=dataset_identity_established,
+        load_source=getattr(adapter, "_resolved_load_source", None),
     )
 
 
@@ -1944,6 +1966,7 @@ def run_benchmark_lifecycle(
             config=benchmark_config,
             platform_config=platform_config,
             dataset_identity_established=identity_established(),
+            load_source=getattr(adapter, "_resolved_load_source", None),
         )
 
     if adapter is None or (not phases.execute and not phases.load):
@@ -2050,6 +2073,7 @@ def run_benchmark_lifecycle(
         config=benchmark_config,
         platform_config=platform_config,
         dataset_identity_established=identity_established(),
+        load_source=getattr(adapter, "_resolved_load_source", None),
     )
 
 

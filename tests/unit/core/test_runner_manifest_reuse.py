@@ -530,6 +530,43 @@ def test_primitive_manifest_can_reference_only_its_matching_tpch_source(tmp_path
         _validate_manifest_entry({**entry, "path": "../tpch_sf001__native/redirect.tbl"}, root, "orders", name)
 
 
+def test_mixed_primitive_load_uses_actual_paths_not_platform_preferences(tmp_path):
+    from types import SimpleNamespace
+
+    from benchbox.core.runner.runner import _attach_datagen_version
+    from benchbox.platforms.base.data_loading import DataSource
+
+    manifest = {
+        **current_datagen_stamp("tpch", backend="legacy"),
+        "version": 2,
+        "benchmark": "tpch",
+        "scale_factor": 1.0,
+        "format_preference": ["tbl", "parquet"],
+        "parquet_writer": "benchbox-pyarrow-streaming-v2",
+        "parquet_row_group_size": 122880,
+        "data_organization": {"format": "parquet", "tables": {"lineitem": {}}},
+        "data_generation_identity_hash": "a" * 64,
+        "parquet_data_generation_identity_hash": "b" * 64,
+        "tables": {
+            "lineitem": {
+                "formats": {
+                    fmt: [{"path": f"lineitem.{fmt}", "size_bytes": 1, "row_count": 1}] for fmt in ("tbl", "parquet")
+                }
+            }
+        },
+    }
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest))
+    benchmark = SimpleNamespace(output_dir=tmp_path, tables={"lineitem": tmp_path / "lineitem.tbl"})
+    source = DataSource(
+        "benchmark_tables", {"lineitem": tmp_path / "lineitem.parquet", "orders": tmp_path / "orders.tbl"}
+    )
+    result = SimpleNamespace(platform="duckdb", benchmark_id="tpch", scale_factor=1.0)
+    config = SimpleNamespace(options={"datagen_backend": "legacy"}, name="tpch", scale_factor=1.0)
+    assert (
+        _attach_datagen_version(result, benchmark, config=config, load_source=source).data_generation_hash == "b" * 64
+    )
+
+
 def test_selected_redshift_alternate_requires_its_own_digest(tmp_path: Path):
     from benchbox.core.runner.runner import _validate_organized_load_sources
     from benchbox.utils.data_validation import organized_artifact_sha256

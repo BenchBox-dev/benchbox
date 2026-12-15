@@ -45,7 +45,7 @@ def _write_source_dataset(source_dir: Path) -> None:
     for table, rows in EXPECTED_ROWS.items():
         path = source_dir / f"{table}.tbl"
         path.write_text("".join(f"{i}|row|\n" for i in range(1, 4)), encoding="utf-8")
-        digest = hashlib.sha256(path.read_bytes()).hexdigest() if table == "lineitem" else None
+        digest = hashlib.sha256(path.read_bytes()).hexdigest() if table in {"lineitem", "orders"} else None
         manifest.add_entry(table, path, row_count=rows, sha256=digest)
     manifest.write()
 

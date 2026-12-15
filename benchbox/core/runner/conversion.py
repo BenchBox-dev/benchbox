@@ -158,7 +158,7 @@ class FormatConversionOrchestrator:
                 logger.warning(f"No schema found for table: {table_name}, skipping")
                 continue
 
-            if layout and target_key == "parquet" and not all(entry.sha256 for entry in source_entries):
+            if layout and not all(entry.sha256 for entry in source_entries):
                 raise RuntimeError(f"Missing source content digest for {table_name}")
             if layout or _is_sketch_parquet_conversion(manifest, table_name, target_key):
                 _verify_source_digests(source_files, source_entries)
@@ -465,16 +465,9 @@ class FormatConversionOrchestrator:
                     relative_path = output_file.name
 
                 is_directory = output_file.is_dir()
-                record_digest = (
-                    not is_directory
-                    and target_format == "parquet"
-                    and (
-                        bool(manifest.extra_fields.get("data_organization"))
-                        or (
-                            _is_sketch_parquet_conversion(manifest, table_name, target_format)
-                            and self._has_verified_source(manifest, table_name)
-                        )
-                    )
+                record_digest = bool(manifest.extra_fields.get("data_organization")) or (
+                    _is_sketch_parquet_conversion(manifest, table_name, target_format)
+                    and self._has_verified_source(manifest, table_name)
                 )
                 file_entry = ConvertedFileEntry(
                     path=str(relative_path),

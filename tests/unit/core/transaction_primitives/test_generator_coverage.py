@@ -158,7 +158,7 @@ def test_write_staging_file_without_compression(generator: TransactionPrimitives
     generator.tpch_generator = SimpleNamespace(should_use_compression=lambda: False)
     (generator.output_dir / "orders.tbl").write_text("1|2|\n3|4|\n", encoding="utf-8")
 
-    output = generator._write_staging_file("orders_stage.tbl", "orders.tbl*")
+    output = generator._write_staging_file("orders_stage.tbl", generator._staging_sources("orders.tbl*"))
 
     assert Path(output).exists()
     assert Path(output).read_text(encoding="utf-8").splitlines() == ["1|2", "3|4"]
@@ -175,7 +175,7 @@ def test_write_staging_file_with_compression(generator: TransactionPrimitivesDat
 
     generator.tpch_generator = SimpleNamespace(should_use_compression=lambda: True, get_compressor=lambda: Compressor())
 
-    output = generator._write_staging_file("orders_stage.tbl", "orders.tbl*")
+    output = generator._write_staging_file("orders_stage.tbl", generator._staging_sources("orders.tbl*"))
 
     assert output == compressed_path
     assert compressed_path.exists()
@@ -298,6 +298,36 @@ def test_generate_records_staging_table_alongside_base_table(tmp_path: Path, mon
     assert get_table_files(manifest, "orders")[0]["path"] == "orders.tbl"
     stage = tmp_path / get_table_files(manifest, "orders_stage")[0]["path"]
     assert stage.read_text(encoding="utf-8") == orders.read_text(encoding="utf-8").replace("|\n", "\n")
+
+
+@pytest.mark.parametrize("damage", ["absolute", "traversal", "symlink", "modified", "missing_digest"])
+def test_bulk_load_rejects_unverified_split_source(generator, tmp_path, damage):
+    import hashlib
+
+    generator.output_dir = tmp_path / "transaction_primitives_sf1"
+    generator.output_dir.mkdir()
+    root = generator.source_dir
+    root.mkdir()
+    outside = tmp_path / "orders.tbl"
+    outside.write_bytes(b"1|2|\n")
+    path = root / "orders.tbl"
+    path.write_bytes(outside.read_bytes())
+    entry = {"path": path.name, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+    if damage == "absolute":
+        entry["path"] = str(outside)
+    elif damage == "traversal":
+        entry["path"] = "../orders.tbl"
+    elif damage == "symlink":
+        path.unlink()
+        path.symlink_to(outside)
+    elif damage == "modified":
+        path.write_bytes(b"1|3|\n")
+    else:
+        del entry["sha256"]
+    (root / "_datagen_manifest.json").write_text(json.dumps({"benchmark": "tpch", "tables": {"orders": [entry]}}))
+    with pytest.raises(ValueError, match="manifest artifact|staging source"):
+        generator.generate_bulk_load_files()
+    assert not list(generator.files_dir.iterdir())
 
 
 def test_generate_bulk_load_files_returns_empty_without_orders(

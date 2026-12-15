@@ -10,7 +10,12 @@ from typing import Any
 from benchbox.core.native_organization import generate_native_organized_parquet, pop_data_organization_config
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
-from benchbox.utils.data_validation import BenchmarkDataValidator, DataValidationResult, _invalid_manifest_shards
+from benchbox.utils.data_validation import (
+    BenchmarkDataValidator,
+    DataValidationResult,
+    _invalid_manifest_shards,
+    organized_artifact_sha256,
+)
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, BoundDatagenBackend, resolve_bound_backend
 from benchbox.utils.datagen_manifest import (
     MANIFEST_FILENAME,
@@ -211,7 +216,11 @@ class TPCDSDataGenerator(
             directory = root / table
             if directory.is_symlink() or not directory.is_dir() or directory in paths[table]:
                 continue
-            if not any(entry.get("path") == table for entry in get_table_files(prior, table)):
+            if not any(
+                str(entry.get("path", "")).rstrip("/") == table
+                for fmt in ("delta", "iceberg")
+                for entry in get_table_files(prior, table, fmt)
+            ):
                 continue
             if not (directory / "_delta_log").is_dir() and not any((directory / "metadata").glob("*.metadata.json")):
                 continue
@@ -249,6 +258,13 @@ class TPCDSDataGenerator(
                 path.parent != target_dir or not is_tpc_format(path) or not path.is_file() for path in paths
             ):
                 return False
+            if self._data_organization_config is not None:
+                for entry, path in zip(get_table_files(manifest, table), paths, strict=True):
+                    try:
+                        if not entry.get("sha256") or organized_artifact_sha256(path) != entry["sha256"]:
+                            return False
+                    except (OSError, ValueError):
+                        return False
             if table not in validation_result.tables_validated:
                 valid, *_ = self.validator._validate_manifest_entries(
                     get_table_files(manifest, table), table, target_dir, reject_empty=True

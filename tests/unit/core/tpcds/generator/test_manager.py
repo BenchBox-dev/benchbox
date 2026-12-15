@@ -564,6 +564,31 @@ def test_legacy_lake_cutover_preserves_old_data_outside_table_paths(subset_gen, 
     assert get_table_files(manifest, "customer", "tbl")[0]["sha256"]
 
 
+@pytest.mark.parametrize("damage", ["missing_digest", "changed_bytes"])
+def test_layout_migration_regenerates_unverified_inputs(subset_gen, tmp_path, monkeypatch, damage):
+    import pyarrow.parquet as pq
+
+    paths = _write_subset(subset_gen, tmp_path)
+    subset_gen._write_manifest(tmp_path, paths)
+    if damage == "changed_bytes":
+        item = paths["item"][0]
+        item.write_bytes(item.read_bytes().replace(b"1|", b"2|", 1))
+    else:
+        manifest = load_manifest(tmp_path / MANIFEST_FILENAME)
+        del get_table_files(manifest, "item")[0]["sha256"]
+        (tmp_path / MANIFEST_FILENAME).write_text(json.dumps(manifest))
+
+    def regenerate(root):
+        _write_subset(subset_gen, root)
+        (root / "customer.dat").write_text("new|customer\n", encoding="utf-8")
+
+    monkeypatch.setattr(subset_gen, "_run_dsdgen_native", regenerate)
+    subset_gen._data_organization_config = _item_layout(3)
+    result = subset_gen._generate_local()
+    assert result["customer"][0].read_text(encoding="utf-8") == "new|customer\n"
+    assert pq.read_table(result["item"][0])["i_item_sk"].to_pylist() == [1, 1, 1]
+
+
 def test_generate_local_organizes_only_validated_delimited_subset(subset_gen, tmp_path, monkeypatch):
     import pyarrow.parquet as pq
 
@@ -611,14 +636,22 @@ def test_generate_local_reuses_scan_validated_shards(subset_gen, tmp_path, monke
         subset_gen._data_organization_config = DataOrganizationConfig(
             table_configs={"store_sales": [SortColumn(name="ss_item_sk")]}, row_group_size=1
         )
-    monkeypatch.setattr(subset_gen, "_run_dsdgen_native", lambda _: pytest.fail("validated shards were not reused"))
+
+    def generate(root):
+        if not organize:
+            pytest.fail("validated shards were not reused")
+        (root / "store_sales.dat").write_text("\n".join(rows) + "\n", encoding="utf-8")
+        shutil.copy2(customer, root)
+        shutil.copy2(version, root)
+
+    monkeypatch.setattr(subset_gen, "_run_dsdgen_native", generate)
 
     result = subset_gen._generate_local()
 
     assert set(result) == {"store_sales", "customer", "dbgen_version"}
     assert result["customer"] == [customer]
     assert result["dbgen_version"] == [version]
-    assert "Skipping data generation" in capsys.readouterr().out
+    assert ("Skipping data generation" in capsys.readouterr().out) is not organize
     if organize:
         assert pq.read_metadata(result["store_sales"][0]).num_rows == 3
     else:

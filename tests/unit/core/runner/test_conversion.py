@@ -310,6 +310,28 @@ def test_convert_benchmark_tables_skips_already_parquet_only_tables(monkeypatch,
         )
 
 
+@pytest.mark.parametrize("target", ["delta", "iceberg"])
+def test_published_lake_directory_is_bound_to_its_contents(target, tmp_path):
+    from benchbox.core.manifest import write_manifest
+    from benchbox.utils.data_validation import validate_tpc_artifacts
+    from benchbox.utils.datagen_manifest import load_manifest
+
+    manifest = _build_manifest_with_tbl()
+    manifest.extra_fields["data_organization"] = {"format": target, "tables": {"customer": {}}}
+    directory = tmp_path / "customer"
+    directory.mkdir()
+    member = directory / "part.parquet"
+    member.write_bytes(b"abc")
+    conversion = _FakeConverter(directory).convert([], "customer", {}, ConversionOptions())
+    FormatConversionOrchestrator()._update_manifest_with_results(manifest, {"customer": conversion}, target, tmp_path)
+    path = tmp_path / "_datagen_manifest.json"
+    write_manifest(manifest, path)
+    published = load_manifest(path)
+    assert validate_tpc_artifacts(tmp_path, published) is None
+    member.write_bytes(b"xyz")
+    assert "digest mismatch" in validate_tpc_artifacts(tmp_path, published)
+
+
 def test_mixed_legacy_tpcds_conversion_preserves_organized_cache_integrity(tmp_path):
     import hashlib
     import json

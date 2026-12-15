@@ -877,6 +877,9 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
                         return False
                 except (OSError, RuntimeError, ValueError):
                     return False
+            if manifest.get("generator_version") == "scan-v1":
+                for current, verified in zip(selected, entries, strict=True):
+                    current["sha256"] = verified["sha256"]
         return True
 
     def _refresh_reused_manifest(self, target_dir: Path, manifest: dict[str, Any]) -> None:
