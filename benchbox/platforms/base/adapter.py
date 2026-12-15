@@ -922,7 +922,6 @@ class PlatformAdapter(
 
     def _calculate_benchmark_data_size(self, benchmark: Any) -> float:
         return self._calculate_data_size(benchmark.output_dir, benchmark) if hasattr(benchmark, "output_dir") else 0.0
-        self.connection = None
 
     def _collect_client_link_metadata(self, connection: Any, run_config: Mapping[str, Any]) -> None:
         try:

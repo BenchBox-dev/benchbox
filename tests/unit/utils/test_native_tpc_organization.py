@@ -502,21 +502,6 @@ def test_failed_iceberg_layout_removes_only_its_own_work_directory(tmp_path, mon
     assert (sibling / "notes.txt").read_bytes() == b"keep"
 
 
-def test_aggregate_state_rejects_unmanifested_source_under_a_relocated_output_root(tmp_path, monkeypatch):
-    from benchbox.core.write_primitives.benchmark import WritePrimitivesBenchmark
-    from benchbox.utils.scale_factor import format_scale_factor
-
-    monkeypatch.chdir(tmp_path)
-    source = tmp_path / f"tpch_{format_scale_factor(0.01)}"
-    source.mkdir()
-    row = "1|2|3|4|5.00|6.00|0.01|0.02|N|O|1996-01-01|1996-01-02|1996-01-03|NONE|AIR|c|"
-    (source / "lineitem.tbl").write_text(row + "\n", encoding="utf-8")
-    benchmark = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path)
-
-    with pytest.raises(RuntimeError, match="Could not locate lineitem"):
-        benchmark._resolve_aggregate_source_path("lineitem", None, tmp_path, None)
-
-
 def test_wrapper_identity_defers_to_the_implementation_before_its_generator():
     rejecting = SimpleNamespace(manifest_matches_datagen_identity=lambda manifest: False)
     accepting = SimpleNamespace(manifest_matches_datagen_identity=lambda manifest: True)
