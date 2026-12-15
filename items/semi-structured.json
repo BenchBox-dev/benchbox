@@ -4,7 +4,7 @@
     "Exercise real local SQL including DuckDB, Spark and in-process DataFusion where available; record exact engine paths, absent prerequisites and offline-only targets without certification. Never claim speedups from smoke tests.",
     "Check user docs, changelog, CLI dry run and export round trip; complete required review, preflight, CI and merged PR before closing."
   ],
-  "context": "BenchBox core; single feature branch feat/semi-structured in /Users/joe/Developer/worktrees/BenchBox.wt-feat-semi-structured (not a registered batch). Commits 0f66716876..001cb9cb82 (6). 2026-12-15 state: review fixes and live-run fixes committed (DuckDB 2 result handling, Spark JDK selection, evidence under benchmark.semi_structured, portable SS03, layout-switch reuse); fast tests pass (402 focused). Live checks (tests/integration/test_semi_structured.py with BENCHBOX_RUN_VARIANT_EXTERNAL=1, README CLI smoke) run only under make heavy-run; last attempts refused on memory pressure; earlier admitted run found the three defects now fixed. Document-platform path awaits fork PR BenchBox-dev/benchbox-sqlglot#246 (native_documents, fork 30.40.0.5; fork tracker item native-document-access-20261215), its delivery and BenchBox adoption, then rework documents.py onto the rewrite plus translate_ddl layouts and delete sql_compat/semistructured_documents.py and its _fork_rewrite hook. Open owner question on semi-structured-engines (SS01-SS03 vs SS01-SS20). Publish via make pr-preflight (or make cloud-handoff) then pr-open/pr-arm; no cloud spend.",
+  "context": "BenchBox core; feature branch feat/semi-structured in /Users/joe/Developer/worktrees/BenchBox.wt-feat-semi-structured (not a registered batch). Commits 0f66716876..1d7acd5a69 (7). 2026-12-15 live qualification PASSED under make heavy-run: tests/integration/test_semi_structured.py 8/8 (DuckDB native+external identical files with fixed mix, subset no score, Spark 4.2 and in-process DataFusion 56 on unshredded/deep/mixed) and README CLI smoke 20/20 validated, fixed mix 1.08 s, plans captured. Fixes from live runs: DuckDB 2 result handling, Spark JDK selection and env restore, evidence under benchmark.semi_structured, named query IDs without Q prefix. Document-platform path awaits fork PR BenchBox-dev/benchbox-sqlglot#246 (native_documents, fork 30.40.0.5; fork item native-document-access-20261215; all engine CI incl. Doris 4.1.3 green, hosted review queued), delivery and BenchBox adoption; then rework documents.py onto the rewrite plus translate_ddl layouts and delete sql_compat/semistructured_documents.py and its _fork_rewrite hook. Open owner question on semi-structured-engines (SS01-SS03 vs SS01-SS20). Publish via make pr-preflight then pr-open/pr-arm; no cloud spend.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
@@ -282,6 +282,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "1b753c58be3f49f2ad62d9dd80e7bd61",
+      "session_id": "78cce849c691498198f60948e2b58e7e"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "at": "2026-12-15T16:22:59Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c578b79c651b46d9bc5b0ede70ea4d02",
       "session_id": "78cce849c691498198f60948e2b58e7e"
     }
   ]
