@@ -275,6 +275,29 @@ def test_obt_stream_receipt_survives_export_and_is_required_at_admission(tmp_pat
     assert not db.calculate_rankings(result.benchmark_name, 1.0)
     assert db.get_queries(stored.id)[0].execution_time_ms == 125
     assert db.get_result(result.execution_id).geometric_mean_ms is None
+    stale = tmp_path / "stale.json"
+    stale.write_text(json.dumps(payload), encoding="utf-8")
+    assert db.import_results_from_directory(tmp_path, pattern=stale.name)[:2] == (0, 1)
+    assert not db.calculate_rankings(result.benchmark_name, 1.0)
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    assert db.import_results_from_directory(tmp_path, pattern=path.name)[0] == 1
+    assert db.calculate_rankings(result.benchmark_name, 1.0)
+    failed = copy.deepcopy(payload)
+    failed["queries"][0]["status"] = "FAILED"
+    del failed["queries"][0]["ms"]
+    failed["summary"]["validation"] = "failed"
+    path.write_text(json.dumps(failed), encoding="utf-8")
+    assert db.import_results_from_directory(tmp_path, pattern=path.name)[0] == 1
+    assert not db.calculate_rankings(result.benchmark_name, 1.0)
+    assert db.get_result(result.execution_id).geometric_mean_ms is None
+
+    from benchbox.core.results.comparison_modes import bundle_mode_differences, results_mode_differences
+
+    other = copy.deepcopy(payload)
+    other["config"]["seed"] = 1002
+    assert any("OBT workload" in diff for diff in bundle_mode_differences(payload, other))
+    reconstructed = [reconstruct_benchmark_results(candidate) for candidate in (payload, other)]
+    assert any("OBT workload" in diff for diff in results_mode_differences(reconstructed))
     payload["phases"]["power_test"]["status"] = "completed"
     republished = build_result_payload(reconstruct_benchmark_results(payload))
     assert republished["phases"]["power_test"]["status"] == "COMPLETED"
@@ -287,6 +310,10 @@ def test_obt_stream_receipt_survives_export_and_is_required_at_admission(tmp_pat
     def admission_errors(mutated_payload: dict) -> list[str]:
         path.write_text(json.dumps(mutated_payload), encoding="utf-8")
         return validate_bundles([path])[0].errors
+
+    requested = copy.deepcopy(payload)
+    requested.setdefault("execution", {})["phases"] = ["throughput"]
+    assert any("completed phases.throughput_test" in error for error in admission_errors(requested))
 
     for missing_part in ("14a", "14b", "23a", "23b", "24a", "24b"):
         broken = copy.deepcopy(payload)

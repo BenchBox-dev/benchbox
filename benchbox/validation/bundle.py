@@ -2795,13 +2795,20 @@ def _validate_obt_reference_receipt(data: dict[str, Any], reference: RowCountRef
 def _validate_obt_phases(data: dict[str, Any], phases: dict[str, Any], vr: ValidationResult) -> None:
     mode = data["benchmark"].get("test_type")
     config = data.get("config")
-    requested = config.get("phases") if isinstance(config, Mapping) else None
-    if mode == "maintenance" or (isinstance(requested, list) and "maintenance" in requested):
+    requested = set()
+    for section in (config, data.get("execution")):
+        if isinstance(section, Mapping) and "phases" in section:
+            names = section["phases"]
+            if not isinstance(names, list) or not all(isinstance(name, str) for name in names):
+                vr.error("TPC-DS OBT requires a list of requested phases")
+                continue
+            requested.update(name.strip().lower() for name in names)
+    if mode == "maintenance" or "maintenance" in requested:
         vr.error("TPC-DS OBT does not support requested maintenance")
     for name in ("maintenance_test", "maintenance_test_2"):
         if name in phases and phases[name] != {"status": "NOT_RUN"}:
             vr.error(f"TPC-DS OBT does not support phases.{name}")
-    expected = {phase for phase in ("power", "throughput") if isinstance(requested, list) and phase in requested}
+    expected = requested & {"power", "throughput"}
     if mode in ("standard", "power"):
         expected.add("power")
     elif mode == "throughput":

@@ -229,10 +229,15 @@ def _execution_receipt(
         if normalize_validation_status(status) == "passed" and (facts.validation_failed or facts.tpcdi_problems):
             status = "NOT_VALIDATED"
     if data.get("benchmark", {}).get("id") == "tpcds_obt":
+        from benchbox.core.results.comparison_modes import _bundle_obt_workload
+
+        metadata = {**(metadata or {}), "obt_workload": _bundle_obt_workload(data)}
         run = data.get("run", {})
         if "iterations" in run:
             metadata = {**(metadata or {}), "requested_iterations": run["iterations"]}
         context = {key: config[key] for key in ("seed", "phases", "streams") if key in config}
+        if isinstance(execution.get("phases"), list):
+            context["phases"] = list(dict.fromkeys([*context.get("phases", []), *execution["phases"]]))
     for key, kind in (("execution_engine", str), ("query_generator", dict)):
         value = config.get(key)
         if isinstance(value, kind) and value:

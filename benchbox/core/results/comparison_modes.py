@@ -115,12 +115,32 @@ def results_config_capture(results: Any) -> str:
     return CONFIG_CAPTURE_CURRENT
 
 
+def _bundle_obt_workload(bundle: Mapping[str, Any]) -> str | None:
+    if _mapping(bundle.get("benchmark")).get("id") != "tpcds_obt":
+        return None
+    from benchbox.core.results.query_workload_policy import bundle_query_workload_tag
+
+    return bundle_query_workload_tag(bundle) or "unseeded historical workload"
+
+
+def _results_obt_workload(result: Any) -> str | None:
+    if getattr(result, "benchmark_id", None) != "tpcds_obt":
+        return None
+    metadata = _mapping(getattr(result, "execution_metadata", None))
+    if "obt_workload" in metadata:
+        return metadata["obt_workload"]
+    from benchbox.core.results.schema import build_result_payload
+
+    return _bundle_obt_workload(build_result_payload(result))
+
+
 RUN_MODE_FIELDS: tuple[ModeField, ...] = (
     ModeField("fetch mode", bundle_fetch_mode, results_fetch_mode),
     ModeField("timing method", bundle_timing_method, results_timing_method),
     ModeField("maintenance method", bundle_maintenance_method, results_maintenance_method),
     ModeField("run configuration capture", bundle_config_capture, results_config_capture),
     ModeField("power sequence", bundle_power_sequence, results_power_sequence),
+    ModeField("TPC-DS OBT workload", _bundle_obt_workload, _results_obt_workload),
 )
 
 

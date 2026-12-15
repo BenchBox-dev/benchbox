@@ -298,7 +298,7 @@ def _store_obt_queries(cursor: sqlite3.Cursor, result_id: int, payload: Mapping[
                 row.get("iter", 1),
             )
             for order, row in enumerate(payload.get("queries", []), 1)
-            if row.get("run_type") == "measurement"
+            if row.get("run_type") == "measurement" and row.get("ms") is not None
         ),
     )
 
@@ -335,6 +335,9 @@ def _refresh_obt_result(
     ):
         return False
     previous = json.loads(existing["metadata_json"] or "{}")
+    source = previous.get("obt_import_source")
+    if source and source != metadata["obt_import_source"] and "obt_workload" in metadata:
+        return False
     return previous.get("obt_bundle_sha256") != metadata["obt_bundle_sha256"] or existing["facts_json"] != facts_text
 
 
@@ -538,7 +541,7 @@ class ResultDatabase:
         self, result: BenchmarkResults, facts: corpus_rule.Facts | None = None, *, data: Mapping[str, Any] | None = None
     ) -> int:
         payload = data if data is not None else build_result_payload(result)
-        return self._write_result(result, facts, payload, refresh=False)
+        return self._write_result(result, facts, payload)
 
     def _write_result(
         self,
@@ -546,7 +549,7 @@ class ResultDatabase:
         facts: corpus_rule.Facts | None,
         payload: Mapping[str, Any],
         *,
-        refresh: bool,
+        import_path: Path | None = None,
         existing_only: bool = False,
     ) -> int:
         if facts is not None and not facts_describe_result(facts, result):
@@ -563,6 +566,8 @@ class ResultDatabase:
         )
         if workload is not None:
             metadata["obt_workload"] = workload
+        if import_path is not None:
+            metadata["obt_import_source"] = hashlib.sha256(str(import_path.resolve()).encode()).hexdigest()
         with self._connection() as conn:
             cursor = conn.cursor()
             cursor.execute("BEGIN IMMEDIATE")
@@ -570,7 +575,7 @@ class ResultDatabase:
             if existing_only and existing is None:
                 return 0
             if existing is not None:
-                if not refresh:
+                if import_path is None:
                     raise ValueError(f"Result with execution_id '{result.execution_id}' already exists")
                 if not _refresh_obt_result(existing, result, metadata, facts_text):
                     return 0
@@ -859,6 +864,7 @@ class ResultDatabase:
         with self._connection() as conn:
             cursor = conn.cursor()
 
+            cursor.execute("BEGIN")
             metric_col, order = _RANKING_METRIC_CONFIG.get(config.metric, _RANKING_METRIC_CONFIG["geometric_mean"])
 
             validation_filter = ""
@@ -1070,24 +1076,27 @@ class ResultDatabase:
             """,
                 (platform, benchmark, scale_factor),
             )
-            parsed = [
-                (row["timestamp"], row["geometric_mean_ms"], json.loads(row["metadata_json"] or "{}"))
-                for row in cursor.fetchall()
-                if not is_tpcdi_id(_stored_benchmark(benchmark, facts_from_json(row["facts_json"])))
-            ]
+            parsed = []
+            for row in cursor:
+                canonical = _stored_benchmark(benchmark, facts_from_json(row["facts_json"]))
+                metadata = json.loads(row["metadata_json"] or "{}")
+                if is_tpcdi_id(canonical) or (canonical == "tpcds_obt" and "obt_workload" not in metadata):
+                    continue
+                revision = stored_query_revisions_key(canonical, metadata)
+                parsed.append((row["timestamp"], row["geometric_mean_ms"], metadata, revision))
         newest_mode = stored_fetch_mode(parsed[0][2]) if parsed else None
         if newest_mode == MIXED_FETCH_MODE:
             return []
         newest_method = stored_timing_method(parsed[0][2]) if parsed else None
         newest_sequence = power_sequence(parsed[0][2].get("power_sequence")) if parsed else None
-        newest_revisions = stored_query_revisions_key(benchmark, parsed[0][2]) if parsed else None
+        newest_revisions = parsed[0][3] if parsed else None
         return [
             (timestamp, value, _stored_variant(platform, metadata))
-            for timestamp, value, metadata in parsed
+            for timestamp, value, metadata, revision in parsed
             if stored_fetch_mode(metadata) == newest_mode
             and stored_timing_method(metadata) == newest_method
             and power_sequence(metadata.get("power_sequence")) == newest_sequence
-            and stored_query_revisions_key(benchmark, metadata) == newest_revisions
+            and revision == newest_revisions
         ]
 
     def _distinct_variants(self, platform: str, benchmark: str, scale_factor: float) -> list[ExecutionVariant]:
@@ -1302,7 +1311,7 @@ class ResultDatabase:
                 no_timing = outcome.held_reason == corpus_rule.HELD_NO_TIMED_PHASE
                 unofficial = not include_unofficial and outcome.maintainer_admission and not outcome.public_admission
                 if (no_timing or unofficial) and result.benchmark_id == "tpcds_obt":
-                    self._write_result(result, facts, data, refresh=True, existing_only=True)
+                    self._write_result(result, facts, data, import_path=file_path, existing_only=True)
                 if no_timing:
                     logger.warning("Skipped %s: no timed phase ran, so it is not a result", file_path.name)
                     skipped += 1
@@ -1311,7 +1320,7 @@ class ResultDatabase:
                     excluded += 1
                     continue
                 if result.benchmark_id == "tpcds_obt":
-                    if not self._write_result(result, facts, data, refresh=True):
+                    if not self._write_result(result, facts, data, import_path=file_path):
                         skipped += 1
                         continue
                 else:

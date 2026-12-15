@@ -815,6 +815,13 @@ class TestApplyTpchFamilySeed:
         assert result == {"1": "SELECT 'qgen -d'", "2": "SELECT 'qgen -d'"}
         assert benchmark.seen == []
 
+    @pytest.mark.parametrize("mode", ["throughput", "maintenance", "combined"])
+    def test_obt_sql_preview_rejects_unsupported_modes(self, mode):
+        config = self._config(name="tpcds_obt")
+        config.test_execution_type = mode
+        with pytest.raises(DryRunQueryExtractionError, match="request power"):
+            self.executor._extract_queries(_SeedAwareStubBenchmark(), config)
+
     def test_obt_preview_uses_requested_power_draw(self):
         from benchbox.core.validation.stream_checks import current_query_generation
 
