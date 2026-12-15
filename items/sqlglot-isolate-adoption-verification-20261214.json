@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Good delivery retains two translation comparisons total; publish and arm run no candidate code. Read-only job has no App secrets.",
+    "Reject modified report, PR body, bundle, base/head, provenance and actual wheel digest. Missing binding cannot publish. Dry run has no writes.",
+    "Run delivery and workflow tests plus actionlint; review job permissions and exact artifact handoff."
+  ],
+  "description": "scripts/sqlglot_delivery.py and sqlglot-delivery.yml: publish executes the candidate while holding App permissions. Move independent validation to a fresh read-only job. Keep producer and marker checks; transfer bindings separately via trusted job outputs. Refuse mismatch before any write.\nGuardrails: Use a dedicated worktree, preserve unrelated edits and published contracts. Stop on unapproved output changes, holds or unresolved blocking reviews. No stand-ins, gate bypasses, cloud spend, waiver or silent rebaseline. Verify focused regressions and caller controls; finish only after protected merge and record evidence. Core: make worktree-create, lock-taking tests, pr-open, pr-arm, review and squash to develop. No fork reconstruction.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-release:joe@joe-mac-mini.local:abe4fc9aace123c62e7190a5",
+      "at": "2026-12-15T00:16:04Z",
+      "client": "omp-release",
+      "op": "create",
+      "op_id": "bbbef92a10794207a6092f6eae1a266f",
+      "session_id": "66f46e699aa649388322458f44fc1e1f"
+    }
+  ]
+}
