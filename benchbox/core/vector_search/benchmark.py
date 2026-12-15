@@ -74,6 +74,10 @@ class VectorSearchBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, Dat
             selection = resolve_datagen_backend("vector_search", datagen_backend, scale_factor=scale_factor)
             bind_datagen_backend(self, selection.backend, selection.backend_version)
 
+    @staticmethod
+    def get_platform_skip_queries(platform_name: str) -> list[str]:
+        return [] if platform_name.strip().lower() in {"duckdb", "ducklake"} else ["Q5"]
+
     def create_enhanced_benchmark_result(self, *args: Any, **kwargs: Any) -> BenchmarkResults:
         result = super().create_enhanced_benchmark_result(*args, **kwargs)
         result.vector_search, self.ann_metrics = self.ann_metrics, None

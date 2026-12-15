@@ -53,6 +53,9 @@ class VectorSearch(BaseBenchmark):
     def get_all_queries(self, dialect: Optional[str] = None, platform_version: str | None = None) -> dict[str, str]:
         return self.get_queries(dialect=dialect, platform_version=platform_version)
 
+    def get_platform_skip_queries(self, platform_name: str) -> list[str]:
+        return self._impl.get_platform_skip_queries(platform_name)
+
     def validate_query_result(self, query_id: Union[int, str], rows: Sequence[Sequence[object]]) -> None:
         self._impl.validate_query_result(query_id, rows)
 
