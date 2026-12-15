@@ -33,6 +33,15 @@
       "session": "cd40a78bf71940c1b904f4261ede50a0",
       "source": "Owner choice dialog 2026-12-15",
       "text": "owner_rule_only: organized output passes on the owner rule alone (at most 2x the plain-output wall and memory budgets, and faster than legacy on equivalent work). Per-order wins, lower-than-legacy memory and similar harness predicates are reported as diagnostics only."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "id": 4,
+      "kind": "decision",
+      "recorded_at": "2026-12-15T22:25:26Z",
+      "session": "cd40a78bf71940c1b904f4261ede50a0",
+      "source": "Owner choice dialog 2026-12-15",
+      "text": "tonight_freeze: use the overnight window of 2026-12-15 for quiet-Mac runs. The agent pauses other heavy Mac work; runs start only once swap < 50% and load5 < 3."
     }
   ],
   "description": "Owner 2026-12-12: absolute_when_unavailable: matched legacy generation + conversion + organization on same runner where available. Only documented inability to deliver equivalent output permits absolute 2x budgets alone. Kills, timeouts and missing evidence are not proof. align_rows: default 122,880 rows with applicable byte cap; retain explicit overrides, invalidate incompatible caches, revalidate affected published cells. Supersede invalid #5028 comparison, not the owner thresholds. Keep native default. No certification until measurements pass.\nGuardrails: Use a preflighted BenchBox worktree. Merge to develop only with required CI and current hosted review; keep parity, budgets and historical evidence intact. Heavy work only under the lock; no cloud spend.",
@@ -99,6 +108,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "4df19300506542a3be986a482583f719",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-15T22:25:26Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "92e8c35ed8654579aae0756714289c56",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
