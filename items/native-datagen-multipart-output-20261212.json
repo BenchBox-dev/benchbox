@@ -61,6 +61,15 @@
       "session": "dffc10ebf7f64d98a713cd0bd9ab2b64",
       "source": "Owner selected generation after hosted #5044 strike 1 on 490bb0858e",
       "text": "Publish immutable generation directories through one atomic manifest change. Readers pin the manifest; existing flat datasets stay readable. New files need not live at old fixed paths. Retain old generations until safe retirement."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4e456652c853d42a4aaa8b1b",
+      "id": 7,
+      "kind": "decision",
+      "recorded_at": "2026-12-15T04:05:22Z",
+      "session": "dffc10ebf7f64d98a713cd0bd9ab2b64",
+      "source": "Owner chose helpers=yes",
+      "text": "Remove the six new generation redesign helper worktrees only after confirming clean and integrated. Retain branches and all primary delivery worktrees."
     }
   ],
   "description": "BenchBox calls benchbox-datagen write_tables without parts, so every table is one file (TPC-H SF10 lineitem 7.7 GB) and the recorded parallel setting is unused. The legacy generators wrote 10 parallel parts. Owner decision 2026-12-12: pass the parallel setting as parts for delimited output.",
@@ -213,6 +222,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "6cca66d746124f5cb54af82a4c3aaee0",
+      "session_id": "dffc10ebf7f64d98a713cd0bd9ab2b64"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4e456652c853d42a4aaa8b1b",
+      "at": "2026-12-15T04:05:22Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "2e3a3538f4584e23b99a67f1d6f1c8e0",
       "session_id": "dffc10ebf7f64d98a713cd0bd9ab2b64"
     }
   ]
