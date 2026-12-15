@@ -24,6 +24,15 @@ PathLike = Union[str, Path, "CloudPath"]
 MANIFEST_FILENAME = "_datagen_manifest.json"
 
 
+def manifest_artifact_path(root: Path, relative: str) -> Path:
+    path = root / relative
+    resolved_root = root.resolve()
+    resolved = path.resolve()
+    if Path(relative).is_absolute() or resolved == resolved_root or not resolved.is_relative_to(resolved_root):
+        raise ValueError(f"Invalid manifest artifact path: {relative}")
+    return path
+
+
 def compute_entry_size(path: Path) -> int:
     if path.is_dir():
         return sum(f.stat().st_size for f in path.rglob("*") if f.is_file())

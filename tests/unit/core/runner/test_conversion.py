@@ -392,6 +392,10 @@ def test_mixed_legacy_tpcds_conversion_preserves_organized_cache_integrity(tmp_p
     valid, _, presence = _validate_manifest_if_present(benchmark, config)
     assert (valid, presence) == (True, "present")
 
+    pq.write_table(pa.table({"id": [2]}), organized)
+    with pytest.raises(RuntimeError, match="content digest"):
+        FormatConversionOrchestrator().convert_benchmark_tables(manifest_path, tmp_path, "parquet", {})
+
     organized.write_bytes(original[:-4] + b"bad!")
     result = validator.validate_data_directory(tmp_path)
     assert not result.valid

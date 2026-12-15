@@ -1010,7 +1010,7 @@ def _execute_load_only_mode(
         data_size_mb = 0.0
         if hasattr(benchmark, "output_dir") and hasattr(adapter, "_calculate_data_size"):
             try:
-                data_size_mb = adapter._calculate_data_size(benchmark.output_dir)
+                data_size_mb = adapter._calculate_data_size(benchmark.output_dir, benchmark)
             except Exception:
                 data_size_mb = 0.0
 
@@ -1889,6 +1889,7 @@ def run_benchmark_lifecycle(
     should_run_load_only = test_type == "load_only" or (phases.load and not phases.execute and adapter is not None)
 
     if should_run_load_only:
+        _resolve_lifecycle_table_format(adapter, options, table_mode)
         enter_run_phase("load")
         try:
             with sql_translation_context(strict=strict_translation) as translation_outcomes:
@@ -2425,13 +2426,13 @@ def _emit_manifest_reuse_message(benchmark: Any, summary: dict[str, Any]) -> Non
 def _validate_manifest_entry(entry: dict, output_dir: Any, table_name: str) -> bool:
     from pathlib import Path
 
-    from benchbox.utils.datagen_manifest import compute_entry_size
+    from benchbox.utils.datagen_manifest import compute_entry_size, manifest_artifact_path
 
     rel = entry.get("path")
     size = int(entry.get("size_bytes", -1))
     if rel is None or size < 0:
         return False
-    fp = output_dir.joinpath(rel)
+    fp = manifest_artifact_path(output_dir, rel) if isinstance(output_dir, Path) else output_dir.joinpath(rel)
     if not hasattr(fp, "exists") or not fp.exists():
         return False
     if isinstance(fp, Path):
@@ -2539,6 +2540,46 @@ def _manifest_matches_effective_configuration(
     return manifest_matches_compression(manifest, expected_compression)
 
 
+def _validate_organized_load_sources(
+    root: Path,
+    manifest: dict,
+    options: Mapping[str, Any],
+    platform_name: str,
+    platform_config: Mapping[str, Any] | None,
+) -> bool:
+    from benchbox.platforms.base.data_loading import DataSourceResolver, normalize_table_paths
+    from benchbox.utils.data_validation import organized_artifact_sha256
+    from benchbox.utils.datagen_manifest import get_table_files, manifest_artifact_path
+
+    probe = SimpleNamespace(output_dir=root, tables=None)
+    if not _populate_tables_from_manifest(probe, manifest):
+        return False
+    resolver = DataSourceResolver(
+        platform_name=platform_name,
+        table_mode=options.get("table_mode"),
+        platform_config=dict(platform_config) if platform_config else None,
+        requested_format=options.get("table_format"),
+    )
+    source = resolver.resolve(probe, root)
+    if not source:
+        return False
+    for table in manifest["data_organization"]["tables"]:
+        preferred = {root / entry["path"] for entry in get_table_files(manifest, table)}
+        selected = normalize_table_paths(source.tables[table])
+        if not selected:
+            return False
+        if set(selected) == preferred:
+            continue
+        entries = {root / entry["path"]: entry for entry in _collect_all_entries(manifest["tables"][table])}
+        for path in selected:
+            entry = entries.get(path)
+            if not entry or not entry.get("sha256") or not _validate_manifest_entry(entry, root, table):
+                return False
+            if organized_artifact_sha256(manifest_artifact_path(root, entry["path"])) != entry["sha256"]:
+                return False
+    return True
+
+
 def _validate_manifest_if_present(
     benchmark: Any,
     config: BenchmarkConfig,
@@ -2626,7 +2667,15 @@ def _validate_manifest_if_present(
                 if not _validate_manifest_entry(entry, output_dir, table_name):
                     return False, None, "present"
 
-        if _check_table_directory_collisions(output_dir, tables):
+        if _check_table_directory_collisions(output_dir, tables) or (
+            platform_name
+            and isinstance(output_dir, Path)
+            and manifest_benchmark in ("tpch", "tpcds")
+            and manifest.get("data_organization")
+            and not _validate_organized_load_sources(
+                output_dir, manifest, config_options, platform_name, platform_config
+            )
+        ):
             return False, None, "present"
 
         return True, manifest, "present"

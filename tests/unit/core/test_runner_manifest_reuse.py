@@ -495,6 +495,31 @@ def _write_directory_manifest(tmp_path: Path, *, table_name: str = "lineitem") -
     return manifest
 
 
+def test_selected_redshift_alternate_requires_its_own_digest(tmp_path: Path):
+    from benchbox.core.runner.runner import _validate_organized_load_sources
+    from benchbox.utils.data_validation import organized_artifact_sha256
+
+    manifest = _write_directory_manifest(tmp_path)
+    manifest.update(
+        version=2,
+        benchmark="tpch",
+        format_preference=["delta", "tbl"],
+        data_organization={"format": "delta", "tables": {"lineitem": {}}},
+    )
+    source = tmp_path / "lineitem.tbl"
+    source.write_bytes(b"1|\n")
+    entry = {"path": source.name, "size_bytes": 3, "row_count": 1, "sha256": organized_artifact_sha256(source)}
+    manifest["tables"]["lineitem"]["formats"]["tbl"] = [entry]
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest))
+
+    assert _validate_organized_load_sources(tmp_path, manifest, {}, "redshift", None)
+    source.write_bytes(b"2|\n")
+    assert not _validate_organized_load_sources(tmp_path, manifest, {}, "redshift", None)
+    assert _validate_organized_load_sources(tmp_path, manifest, {}, "duckdb", None)
+    source.unlink()
+    assert not _validate_organized_load_sources(tmp_path, manifest, {}, "redshift", None)
+
+
 def test_directory_entry_validates_successfully(
     tmp_path: Path, benchmark_config: BenchmarkConfig, capsys: pytest.CaptureFixture[str]
 ):

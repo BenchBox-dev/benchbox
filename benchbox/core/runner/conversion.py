@@ -20,6 +20,7 @@ from benchbox.core.manifest import (
 from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY, merge_entry_metadata
 from benchbox.utils.data_validation import organized_artifact_sha256
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, DatagenBackendError
+from benchbox.utils.datagen_manifest import manifest_artifact_path
 from benchbox.utils.format_converters import (
     ConversionOptions,
     ConversionResult,
@@ -131,7 +132,7 @@ class FormatConversionOrchestrator:
             source_format, source_entries = self._get_source_format_and_entries(
                 manifest, table_name, target_format=target_key
             )
-            source_files = [output_dir / f.path for f in source_entries]
+            source_files = [manifest_artifact_path(output_dir, f.path) for f in source_entries]
 
             if not source_files:
                 logger.warning(f"No source files found for table: {table_name}")
@@ -139,6 +140,9 @@ class FormatConversionOrchestrator:
 
             if source_format == target_key:
                 if not base_options.partition_cols and all(f.exists() for f in source_files):
+                    if layout and table_name in layout["tables"] and any(not entry.sha256 for entry in source_entries):
+                        raise RuntimeError(f"Missing content digest for organized table {table_name}")
+                    _verify_source_digests(source_files, source_entries)
                     if base_options.validate_row_count:
                         expected_rows = base_options.expected_row_count
                         if expected_rows is None:
@@ -240,7 +244,7 @@ class FormatConversionOrchestrator:
     ) -> bool:
         existing = manifest.tables[table_name].formats.get("parquet", [])
         output_root = options.output_dir or output_dir
-        paths = [output_dir / entry.path for entry in existing]
+        paths = [manifest_artifact_path(output_dir, entry.path) for entry in existing]
         if not existing or not all(
             entry.conversion_options.get("physical_options") == physical_options
             and path.parent == output_root
@@ -248,6 +252,7 @@ class FormatConversionOrchestrator:
             for entry, path in zip(existing, paths, strict=True)
         ):
             return False
+        _verify_source_digests(paths, existing)
         if options.validate_row_count:
             expected_rows = options.expected_row_count
             if expected_rows is None:

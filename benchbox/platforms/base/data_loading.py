@@ -1654,12 +1654,11 @@ class ClickHouseNativeHandler(FileFormatHandler):
             return super().load_table_bulk(table_name, file_paths, connection, benchmark, logger)
 
         names = [p.name for p in file_paths]
-        common_prefix = os.path.commonprefix(names)
-        if not common_prefix:
+        if not all(re.fullmatch(r"[\w.-]+", name) for name in names):
             return super().load_table_bulk(table_name, file_paths, connection, benchmark, logger)
 
         parent = file_paths[0].parent
-        glob_pattern = str(parent / (common_prefix + "*"))
+        glob_pattern = str(parent / ("{" + ",".join(names) + "}"))
 
         validated_table = validate_sql_identifier(table_name, "table name")
         escaped_glob = escape_sql_string_literal(glob_pattern)

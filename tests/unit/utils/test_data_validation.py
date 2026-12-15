@@ -365,16 +365,16 @@ class TestRowCountValidation:
             ([{"row_count": 0}], None, [0], 1, 0),
             ([{"row_count": 0}], "measured", [0], 0, 0),
             ([{"row_count": 0}], "estimated", [1], 1, None),
-            ([{"row_count": 0, "metadata": {"row_counts_source": "unknown"}}], None, [None], 1, None),
-            ([{}], None, [None], 1, None),
-            ([{"row_count": None}], None, [None], 1, None),
+            ([{"row_count": 0, "metadata": {"row_counts_source": "unknown"}}], None, [None], 1, 0),
+            ([{}], None, [None], 1, 0),
+            ([{"row_count": None}], None, [None], 1, 0),
             ([{"row_count": 0}, {}], None, [0, 0], 1, 0),
             ([{"row_count": 0}, {}], None, [0, 1], 1, None),
             ([{"row_count": 106}, {}], None, [106, None], 100, 106),
             ([{}, {"row_count": 106}], None, [None, 106], 100, 106),
             ([{"row_count": 105}, {}], None, [105, 1], 100, 106),
             ([{"row_count": 100}, {}], None, [100, None], 100, None),
-            ([{"row_count": 90}, {}], None, [90, None], 100, None),
+            ([{"row_count": 90}, {}], None, [90, None], 100, 90),
             ([{"row_count": 90}, {}], None, [90, 0], 100, 90),
         ],
     )
@@ -481,6 +481,22 @@ def test_organized_digest_rejects_same_size_replacement(tmp_path, backend, bench
     assert validate_tpc_artifacts(tmp_path, manifest) is None
     path.write_bytes(b"modified")
     assert "digest mismatch" in validate_tpc_artifacts(tmp_path, manifest)
+
+
+@pytest.mark.parametrize("link", [False, True])
+def test_unmeasured_rows_cannot_come_from_outside_the_dataset(tmp_path, link):
+    root = tmp_path / "data"
+    root.mkdir()
+    outside = tmp_path / "customer.dat"
+    outside.write_bytes(b"1|\n")
+    if link:
+        (root / outside.name).symlink_to(outside)
+    entry = {"path": outside.name if link else "../customer.dat", "size_bytes": outside.stat().st_size}
+    validator = BenchmarkDataValidator("tpcds")
+    validator.table_expectations = {"customer": TableExpectation("customer", 1, ["customer.dat"])}
+    result = validator._validate_with_manifest(root, {"tables": {"customer": [entry]}})
+    assert not result.valid
+    assert any("Invalid manifest path" in issue for issue in result.issues)
 
 
 def test_organized_digest_rejects_external_paths_and_special_files(tmp_path):

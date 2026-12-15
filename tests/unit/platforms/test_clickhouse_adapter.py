@@ -794,7 +794,8 @@ class TestClickHouseNativeHandlerBulk:
         connection.execute.side_effect = [[[before]], None, [[after]]]
         return connection
 
-    def test_bulk_load_same_dir_uses_glob_sql(self, tmp_path):
+    def test_bulk_load_same_dir_selects_only_requested_shards(self, tmp_path):
+        (tmp_path / "lineitem.tbl.5").touch()
         shards = [tmp_path / f"lineitem.tbl.{i}" for i in range(1, 5)]
         for s in shards:
             s.touch()
@@ -808,7 +809,8 @@ class TestClickHouseNativeHandlerBulk:
         assert connection.execute.call_count == 3
         insert_sql = connection.execute.call_args_list[1][0][0]
         assert "INSERT INTO lineitem" in insert_sql
-        assert "lineitem.tbl.*" in insert_sql
+        assert "{lineitem.tbl.1,lineitem.tbl.2,lineitem.tbl.3,lineitem.tbl.4}" in insert_sql
+        assert "lineitem.tbl.5" not in insert_sql
         assert "file(" in insert_sql
         assert "format_csv_delimiter" in insert_sql
 
@@ -876,7 +878,7 @@ class TestClickHouseNativeHandlerBulk:
 
         assert result == 6000
         insert_sql = connection.execute.call_args_list[1][0][0]
-        assert "lineitem.parquet.*" in insert_sql
+        assert "{lineitem.parquet.1.zst,lineitem.parquet.2.zst}" in insert_sql
         assert "'Parquet'" in insert_sql
         assert "format_csv_delimiter" not in insert_sql
 

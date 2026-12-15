@@ -1324,7 +1324,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
                         table,
                         path,
                         row_count=self._count_file_rows(path),
-                        sha256=self._sketch_digest(table, path),
+                        sha256=organized_artifact_sha256(path),
                     )
                 continue
 

@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Optional, Union
 
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, manifest_backend_name
-from benchbox.utils.datagen_manifest import get_table_files, manifest_matches_compression
+from benchbox.utils.datagen_manifest import get_table_files, manifest_artifact_path, manifest_matches_compression
 from benchbox.utils.datagen_version import describe_datagen_staleness, manifest_datagen_is_current
 from benchbox.utils.file_format import detect_compression, get_data_extension, strip_compression_suffix
 from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER, generation_in_progress
@@ -83,9 +83,10 @@ def validate_tpc_artifacts(data_dir: Path, manifest: dict) -> str | None:
             if not expected:
                 return f"Missing content digest for organized artifact {rel}"
             try:
-                path = data_dir / rel
-                if Path(rel).is_absolute() or not path.resolve(strict=True).is_relative_to(data_dir.resolve()):
-                    return f"Invalid organized artifact path: {rel}"
+                path = manifest_artifact_path(data_dir, rel)
+            except (OSError, RuntimeError, ValueError):
+                return f"Invalid organized artifact path: {rel}"
+            try:
                 if path.is_dir() != bool(entry.get("is_directory")):
                     return f"Invalid organized artifact type: {rel}"
                 if organized_artifact_sha256(path) != expected:
@@ -590,7 +591,12 @@ class BenchmarkDataValidator:
                 ok = False
                 issues.append(f"Invalid manifest entry for {table_name}")
                 continue
-            fp = data_dir / rel
+            try:
+                fp = manifest_artifact_path(data_dir, rel)
+            except (OSError, RuntimeError, ValueError):
+                ok = False
+                issues.append(f"Invalid manifest path for {table_name}: {rel}")
+                continue
             if (not fp.exists()) or compute_entry_size(fp) != size or (reject_empty and size == 0):
                 ok = False
                 issue_msg = f"Missing/empty file {rel}" if reject_empty else f"File missing or size mismatch: {rel}"
@@ -630,14 +636,12 @@ class BenchmarkDataValidator:
             )
             issues.extend(entry_issues)
             file_size_info.update(entry_sizes)
-            complete = not unmeasured
             if (
                 table_ok
                 and expectation
                 and unmeasured
                 and not self._row_count_mismatches(expectation, actual_rows, complete=False)
             ):
-                complete = True
                 try:
                     for path in unmeasured:
                         raw = strip_compression_suffix(path)
@@ -649,12 +653,10 @@ class BenchmarkDataValidator:
                             )
                         ):
                             actual_rows += self._count_file_rows(path)
-                        else:
-                            complete = False
                 except (OSError, EOFError, UnicodeError, ValueError) as exc:
                     table_ok = False
                     issues.append(f"Unable to count rows for {table_name}: {exc}")
-            if table_ok and expectation and self._row_count_mismatches(expectation, actual_rows, complete=complete):
+            if table_ok and expectation and self._row_count_mismatches(expectation, actual_rows):
                 row_count_mismatches[table_name] = (expectation.expected_rows, actual_rows)
                 table_ok = False
                 issues.append(
