@@ -5,6 +5,17 @@
     "Review all member rubrics, preflight, merge and record evidence per item. Do not close on partial implementation or silently retire a gate."
   ],
   "context": "BenchBox core; ordinary single-session feature branch, not a registered batch. Implement in dependency order under semi-structured. Before closing, require merged develop PR, focused evidence and no unresolved review or owner gates. No release, cloud spend or site changes.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-15T01:29:14Z",
+      "session": "78cce849c691498198f60948e2b58e7e",
+      "source": "2026-12-14 BenchBox VARIANT planning, owner choice dialogs",
+      "text": "Full proposal now"
+    }
+  ],
   "description": "Integrate and review all current paths in one feature PR. Include user-facing docs, changelog, packaged assets, controls, version floors and reproducible commands; review compatibility and release boundaries.",
   "links": [
     "docs/agent/heavy-work.md",
@@ -17,6 +28,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "f29efaa6df7f440ebfcc109ed6bb3cd7",
+      "session_id": "78cce849c691498198f60948e2b58e7e"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "at": "2026-12-15T01:29:14Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "cf9d6d2a086540219b13942b560a87dc",
       "session_id": "78cce849c691498198f60948e2b58e7e"
     }
   ]
