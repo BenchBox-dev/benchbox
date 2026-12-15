@@ -1,0 +1,111 @@
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+
+import pytest
+
+from benchbox.core.manifest.io import load_manifest, upgrade_v1_to_v2, write_manifest
+from benchbox.utils.datagen_manifest import (
+    DataGenerationManifest,
+    recorded_sha256,
+    stamp_file_digests,
+    verify_file_digests,
+)
+
+pytestmark = [pytest.mark.unit, pytest.mark.fast]
+
+
+def _sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _written(tmp_path: Path) -> dict:
+    (tmp_path / "orders.tbl.gz").write_bytes(b"compressed bytes")
+    (tmp_path / "nation.tbl").write_bytes(b"0|ALGERIA|\n")
+    manifest = DataGenerationManifest(output_dir=tmp_path, benchmark="tpch", scale_factor=0.01, stamp=False)
+    manifest.add_entry("orders", tmp_path / "orders.tbl.gz", row_count=1)
+    manifest.add_entry("nation", tmp_path / "nation.tbl", row_count=1)
+    return json.loads(manifest.write().read_text(encoding="utf-8"))
+
+
+def test_write_records_digest_of_on_disk_bytes(tmp_path: Path) -> None:
+    data = _written(tmp_path)
+    (orders,) = data["tables"]["orders"]["formats"]["tbl"]
+    assert orders["sha256"] == _sha(b"compressed bytes")
+    verify_file_digests(data, tmp_path)
+
+
+def test_verification_detects_changed_files_in_selected_tables(tmp_path: Path) -> None:
+    data = _written(tmp_path)
+    (tmp_path / "orders.tbl.gz").write_bytes(b"compressed bytez")
+    verify_file_digests(data, tmp_path, ["nation"])
+    with pytest.raises(ValueError, match="changed since generation"):
+        verify_file_digests(data, tmp_path, ["orders"])
+
+
+def test_verification_refuses_unrecorded_missing_and_escaping_files(tmp_path: Path) -> None:
+    data = _written(tmp_path)
+    (tmp_path / "nation.tbl").unlink()
+    with pytest.raises(ValueError, match="regular file"):
+        verify_file_digests(data, tmp_path, ["nation"])
+    with pytest.raises(ValueError, match="no entries"):
+        verify_file_digests(data, tmp_path, ["region"])
+    escaping = {"tables": {"t": [{"path": "../outside.tbl", "sha256": _sha(b"")}]}}
+    (tmp_path.parent / "outside.tbl").write_bytes(b"")
+    with pytest.raises(ValueError, match="regular file"):
+        verify_file_digests(escaping, tmp_path)
+    with pytest.raises(ValueError, match="no SHA-256"):
+        verify_file_digests({"tables": {"t": [{"path": "orders.tbl.gz"}]}}, tmp_path)
+
+
+def test_verification_refuses_symlinked_files(tmp_path: Path) -> None:
+    (tmp_path / "real.tbl").write_bytes(b"x")
+    (tmp_path / "t.tbl").symlink_to(tmp_path / "real.tbl")
+    with pytest.raises(ValueError, match="regular file"):
+        verify_file_digests({"tables": {"t": [{"path": "t.tbl", "sha256": _sha(b"x")}]}}, tmp_path)
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        {"sha256": "A" * 64},
+        {"sha256": "a" * 63},
+        {"sha256": 1},
+    ],
+)
+def test_malformed_recorded_digests_are_refused(entry: dict) -> None:
+    with pytest.raises(ValueError):
+        recorded_sha256({"path": "t.tbl", **entry})
+
+
+def test_producer_checksums_are_neither_restamped_nor_read_as_file_digests(tmp_path: Path) -> None:
+    (tmp_path / "t.tbl").write_bytes(b"x")
+    entry = {"path": "t.tbl", "checksum": _sha(b"x")}
+    manifest = {"tables": {"t": [entry]}}
+    stamp_file_digests(manifest, tmp_path)
+    assert entry == {"path": "t.tbl", "checksum": _sha(b"x")}
+    with pytest.raises(ValueError, match="no SHA-256"):
+        verify_file_digests(manifest, tmp_path)
+
+
+def test_manifest_io_preserves_digests_through_upgrade_and_rewrite(tmp_path: Path) -> None:
+    digest = _sha(b"x")
+    source = tmp_path / "v1.json"
+    source.write_text(
+        json.dumps(
+            {
+                "benchmark": "tpch",
+                "scale_factor": 1,
+                "tables": {"t": [{"path": "t.tbl", "size_bytes": 1, "row_count": 1, "sha256": digest}]},
+            }
+        ),
+        encoding="utf-8",
+    )
+    upgraded = upgrade_v1_to_v2(load_manifest(source))
+    target = tmp_path / "v2.json"
+    write_manifest(upgraded, target)
+    (entry,) = json.loads(target.read_text(encoding="utf-8"))["tables"]["t"]["formats"]["tbl"]
+    assert entry["sha256"] == digest
+    assert load_manifest(target).tables["t"].formats["tbl"][0].sha256 == digest
