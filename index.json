@@ -48554,15 +48554,10 @@
       "title": "Certify equivalent organized generation on both hosts"
     },
     "native-organized-equivalent-comparator": {
-      "claim": {
-        "expires_at": "2026-12-16T22:36:16Z",
-        "generation": "c6ecaac98a09421089188c5d5fe8a6d7",
-        "renewals": 1,
-        "worker": "native-query-inventory-5023"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Require equivalent organized Parquet before comparing generation times"
     },
     "native-parity-measure-runner-cost-20261207": {

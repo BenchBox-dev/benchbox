@@ -4,6 +4,7 @@
     "Reject empty, missing, wrong-schema/count, unsorted, stale, wrong-backend or unexpected output and killed, partial or mismatched runs. Prove with negative cases and real small native+legacy case. Never call incomparable runs faster.",
     "Capture every sample, elapsed, peak RSS including workers with documented accounting, bytes, version/digest, host/load, effective layout and failure reason. Correct #5028 claims before merge."
   ],
+  "closing_note": "PR #5028 merged to develop as 16e115f23 on 2026-12-15 (hosted SHIP 6357461788). Remaining harness corrections (production default row groups, all eleven benchmarks, owner-rule-only verdict, legacy must produce Parquet) moved to organized-harness-default-and-coverage under owner decision owner_rule_only.",
   "context": "Harness delivered by PR #5028 (merged 16e115f23, 2026-12-15) after 117 review threads; history in that PR. Remaining corrections moved to organized-harness-default-and-coverage.",
   "decisions": [
     {
@@ -260,6 +261,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "3723b2001bdd4ea4b39900739e2732fb",
+      "session_id": "44384c34c32f44ff868677f71dfe43ac"
+    },
+    {
+      "actor": "native-query-inventory-5023",
+      "at": "2026-12-15T22:36:34Z",
+      "client": "omp-coding-agent",
+      "generation": "c6ecaac98a09421089188c5d5fe8a6d7",
+      "op": "finish",
+      "op_id": "00fffa8bdf9f4fb3be53f4f780c33b0f",
       "session_id": "44384c34c32f44ff868677f71dfe43ac"
     }
   ]
