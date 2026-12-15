@@ -59145,6 +59145,17 @@
       "status": "open",
       "title": "Implement and validate SS01–SS20 and optimizer diagnostics"
     },
+    "semi-structured-report": {
+      "claim": null,
+      "needs": [
+        "semi-structured",
+        "semi-structured-runner",
+        "semi-structured-writes"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Report comparable per-query ratios and a complete 20-query mix"
+    },
     "semi-structured-runner": {
       "claim": null,
       "needs": [

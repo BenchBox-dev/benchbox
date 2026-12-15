@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Use medians of measured repetitions only. Sum one median per SS01–SS20 exactly once; reject incomplete, unsupported, failed, unvalidated or mismatched runs, including copied duplicate IDs. No partial score.",
+    "Test ratio directions, zero denominator, nonpositive savings, nonnegative ceiling break-even per query and mix, export/reload and incompatible comparisons. Keep different storage paths explicit, no cross-mode leaderboard.",
+    "Document available controls, smoke/standard/shredding/storage/evolution/research profiles and reproducible examples. Report independent load/registration overhead and no fabricated telemetry."
+  ],
+  "context": "BenchBox core; ordinary single-session feature branch, not a registered batch. Implement in dependency order under semi-structured. Before closing, require merged develop PR, focused evidence and no unresolved review or owner gates. No release, cloud spend or site changes.",
+  "description": "Extend result reporting for shredding, flexibility, native storage, reconstruction, optimizer sensitivity, type drift, storage efficiency and ingest break-even. Match logical identity, semantic contracts, timing and requested experimental axis; identical physical hashes for same-file reads.",
+  "links": [
+    "benchbox/core/results/schema.py",
+    "benchbox/core/analysis/comparison.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "at": "2026-12-15T01:28:34Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "d61dc0b2f5154705ba12909e6d27fb2d",
+      "session_id": "78cce849c691498198f60948e2b58e7e"
+    }
+  ]
+}
