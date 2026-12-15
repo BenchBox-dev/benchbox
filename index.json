@@ -59135,6 +59135,16 @@
       "status": "open",
       "title": "Implement and validate SS01–SS20 and optimizer diagnostics"
     },
+    "semi-structured-runner": {
+      "claim": null,
+      "needs": [
+        "semi-structured",
+        "semi-structured-queries"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Expose experimental semi_structured through standard SQL lifecycle"
+    },
     "serenedb-adapter-core": {
       "claim": null,
       "needs": [
