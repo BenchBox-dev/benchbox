@@ -4,7 +4,7 @@
     {
       "category": "added",
       "breaking": false,
-      "text": "Compare Parquet VARIANT layouts, JSON text and nested columns with the experimental semi_structured benchmark. It checks query answers, records the actual storage layout and reports a fixed mix only for complete runs. The Spark 4 and DataFusion VARIANT readers run all 20 queries; DataFusion cannot read the mixed layout."
+      "text": "Compare Parquet VARIANT layouts, JSON text and nested columns with the experimental semi_structured benchmark. It checks query answers, records the actual storage layout and reports a fixed mix only for complete runs. The Spark 4 and DataFusion VARIANT readers run all 20 queries; DataFusion cannot read the mixed layout. The design follows Ramona C. Truta's study \"Measuring Parquet Variant Across DataFusion and DuckDB\"."
     },
     {
       "category": "fixed",

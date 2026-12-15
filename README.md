@@ -147,6 +147,14 @@ resource guidance, and selection help.
 
 ### Semi-structured data (experimental)
 
+This benchmark follows Ramona C. Truta's study
+[Measuring Parquet Variant Across DataFusion and DuckDB](https://ramonactruta.substack.com/p/measuring-parquet-variant-across),
+measured with her [sqlbenchdag](https://github.com/rctruta/sql-benchmarks-dagster)
+harness (Apache-2.0). Its shredding layouts, codec and row-group sweeps, write
+measurements, external-versus-native DuckDB comparison and same-bytes,
+same-answers fairness controls come from that work. The events and queries are
+BenchBox's own; their envelope keys mirror the Bluesky events she measured.
+
 Use DuckDB 2.x for the controlled Parquet writer. This smoke run generates
 10,000 synthetic events and scans their files directly. Use a fresh database
 for each run, not a database from a previous layout.
@@ -209,6 +217,9 @@ by input size, not device I/O. Memory samples are not peak usage.
 compatible JDK. For `workload.read_external("datafusion", threads=2)`, build
 the optional in-process reader from this checkout with Rust 1.95 or later:
 `uv pip install ./bindings/datafusion_variant`. Stock DataFusion is unchanged.
+The reader is built on
+[datafusion-variant](https://github.com/datafusion-contrib/datafusion-variant)
+(Apache-2.0).
 Both readers run SS01–SS20 on the original files through one canonical
 `variant_get` query set and check every answer against the independent oracle.
 Tested with PySpark 4.2.0 and DataFusion 56.0.0 (`datafusion-variant` 56.0.0):
