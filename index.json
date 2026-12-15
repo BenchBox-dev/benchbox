@@ -66211,7 +66211,8 @@
     "tpcdi-native-organization": {
       "claim": null,
       "needs": [
-        "native-option-explicit-errors"
+        "native-option-explicit-errors",
+        "native-organized-bounded-defaults"
       ],
       "priority": "medium",
       "status": "open",

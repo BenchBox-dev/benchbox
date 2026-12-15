@@ -1,10 +1,10 @@
 {
   "acceptance": [
     "Native TPC-DI with each supported organization option produces output that passes the unmodified TPC-DI audit at the test scales.",
-    "Peak memory within the organized-output rule (2x plain budgets) on one measured cell per option, recorded in the PR.",
+    "Each supported option: at most 2x the plain wall and memory budgets and faster than legacy on equivalent work, or legacy organized TPC-DI documented as unavailable; one measured cell per option recorded in the PR.",
     "The explicit error added by native-option-explicit-errors for this case is removed with a test."
   ],
-  "context": "Guardrails: DIGen output stays byte-identical; no change to unorganized TPC-DI bytes.",
+  "context": "Guardrails: unorganized native TPC-DI bytes unchanged; reuse the bounded BenchBox organization path; no new layout engine.",
   "description": "TPC-DI with data organization (sort, partition, cluster) has no native path and is excluded in datagen_backend.py. Owner decision explicit_error_then_port requires porting it before legacy retirement. Reuse the existing bounded BenchBox organization post-processing used for other benchmarks; do not build a new layout engine.",
   "sessions": [
     {
@@ -13,6 +13,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "30a889eff02a40d4926ce4e97d88edb6",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-15T22:35:00Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "942920c18c1c4242ad706aa812f2d56f",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
