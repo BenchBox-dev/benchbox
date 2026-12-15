@@ -402,14 +402,16 @@ def _coerce_datagen_hash(value: object) -> str | None:
 
 
 def _table_statistics(tables: Any, benchmark_id: str | None) -> dict[str, Any]:
-    if isinstance(tables, list):
-        entries = [(item["name"], item) for item in tables if isinstance(item, dict) and "name" in item]
-    elif isinstance(tables, dict):
-        entries = list(tables.items())
-    else:
-        entries = []
-    if benchmark_id == "vector_search" and len({str(name).lower() for name, _ in entries}) != len(entries):
-        raise ValueError("Duplicate table name in vector_search result")
+    if tables is None:
+        return {}
+    if not isinstance(tables, dict | list):
+        raise ValueError("Unsupported tables encoding")
+    if isinstance(tables, list) and not all(isinstance(item, dict) and "name" in item for item in tables):
+        raise ValueError("Unsupported tables encoding")
+    from benchbox.core.results.integrity_validator import reported_table_rows
+
+    reported_table_rows(tables, vector_search=benchmark_id == "vector_search")
+    entries = [(item["name"], item) for item in tables] if isinstance(tables, list) else list(tables.items())
     statistics: dict[str, Any] = {}
     for name, info in entries:
         if isinstance(info, dict):

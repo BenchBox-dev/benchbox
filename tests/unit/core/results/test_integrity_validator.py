@@ -1180,3 +1180,70 @@ def test_vector_reconstruction_accepts_every_table_encoding_integrity_accepts(en
     assert next(c for c in report.checks if c.name == "sf1_row_counts").status == CheckStatus.PASS
     result = reconstruct_benchmark_results(payload)
     assert {name: stats["rows"] for name, stats in result.table_statistics.items()} == rows
+
+
+def _sf1_verdict(payload):
+    report = ResultIntegrityValidator().validate(payload)
+    check = next((c for c in report.checks if c.name == "sf1_row_counts"), None)
+    return check.status if check else report.overall_status
+
+
+@pytest.mark.parametrize("damage", ["duplicate", "bad_count", "unknown_encoding", "nameless"])
+def test_tpch_reload_never_turns_a_failing_table_encoding_into_a_pass(damage):
+    from benchbox.core.results.loader import reconstruct_benchmark_results
+
+    payload = _make_valid_tpch_result()
+    nation = next(table for table in payload["tables"] if table["name"] == "nation")
+    if damage == "duplicate":
+        payload["tables"].append({"name": "NATION", "rows": 1})
+    elif damage == "bad_count":
+        nation["rows"] = "25"
+    elif damage == "unknown_encoding":
+        payload["tables"] = "nation"
+    else:
+        payload["tables"].append({"rows": 1})
+    raw_status = _sf1_verdict(payload)
+    try:
+        rebuilt = build_result_payload(reconstruct_benchmark_results(payload))
+    except ValueError:
+        return
+    assert _sf1_verdict(rebuilt) == raw_status
+
+
+def test_tpch_list_encoded_tables_round_trip_with_the_same_verdict():
+    from benchbox.core.results.loader import reconstruct_benchmark_results
+
+    payload = _make_valid_tpch_result()
+    rebuilt = build_result_payload(reconstruct_benchmark_results(payload))
+    assert _sf1_verdict(rebuilt) == _sf1_verdict(payload) == CheckStatus.PASS
+
+
+_SECTION_SHAPES = {
+    **dict.fromkeys(
+        ("run", "benchmark", "platform", "config", "summary", "phases", "execution", "environment", "export"),
+        [None, [], "x", 1],
+    ),
+    "queries": [None, {}, "x", 1],
+    "tables": ["x", 1],
+}
+
+
+@pytest.mark.parametrize(("section", "bad"), [(k, b) for k, v in _SECTION_SHAPES.items() for b in v])
+def test_directory_scan_survives_any_malformed_section(tmp_path, section, bad):
+    inventory = {"schema_version": "1", "bundles": []}
+    (tmp_path / "a_bad.json").write_text(json.dumps({**inventory, section: bad}))
+    (tmp_path / "b_valid.json").write_text(json.dumps(_make_valid_tpch_result()))
+    reports = {Path(r.file).stem: r.overall_status for r in validate_directory(tmp_path)}
+    assert reports["b_valid"] == CheckStatus.PASS
+    assert reports.get("a_bad", CheckStatus.FAIL) == CheckStatus.FAIL
+
+
+@pytest.mark.parametrize("nested", [("summary", "queries"), ("summary", "timing"), ("run", "id")])
+def test_directory_scan_survives_malformed_nested_values(tmp_path, nested):
+    data = _make_valid_tpch_result()
+    data[nested[0]][nested[1]] = None
+    (tmp_path / "a_bad.json").write_text(json.dumps(data))
+    (tmp_path / "b_valid.json").write_text(json.dumps(_make_valid_tpch_result()))
+    reports = {Path(r.file).stem: r.overall_status for r in validate_directory(tmp_path)}
+    assert reports["b_valid"] == CheckStatus.PASS
+    assert "a_bad" in reports

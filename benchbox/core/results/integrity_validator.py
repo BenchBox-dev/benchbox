@@ -98,6 +98,8 @@ _REQUIRED_KEYS = frozenset(
     }
 )
 
+_OBJECT_SECTIONS = ("run", "benchmark", "platform", "config", "summary", "phases", "execution", "environment", "export")
+
 _NO_LOAD_BENCHMARKS = frozenset({"metadata_primitives"})
 
 RESULT_COMPANION_SUFFIXES = (".plans.json", ".tuning.json", ".applied.json", ".override.json", ".manifest.json")
@@ -198,7 +200,7 @@ def _expected_row_counts(raw: dict[str, Any], spec: Any | None, scale_factor: fl
     return spec.sf1_row_counts
 
 
-def _reported_table_rows(tables: Any, *, vector_search: bool) -> dict[str, int | None]:
+def reported_table_rows(tables: Any, *, vector_search: bool) -> dict[str, int | None]:
     if isinstance(tables, list):
         entries = ((item["name"], item) for item in tables if isinstance(item, dict) and "name" in item)
     elif isinstance(tables, dict):
@@ -384,7 +386,7 @@ class ResultIntegrityValidator:
             )
 
     def validate(self, raw: dict[str, Any], filepath: str = "") -> IntegrityReport:
-        if any(not isinstance(raw.get(key, {}), dict) for key in ("benchmark", "platform", "run", "summary")):
+        if _malformed_sections(raw):
             return _unreadable_report(Path(filepath))
         benchmark_id = raw.get("benchmark", {}).get("id", "unknown")
         if corpus_rule.is_vector_search_section(raw.get("benchmark", {})):
@@ -783,7 +785,7 @@ class ResultIntegrityValidator:
             return
 
         try:
-            table_rows = _reported_table_rows(tables, vector_search=vector_search)
+            table_rows = reported_table_rows(tables, vector_search=vector_search)
         except ValueError as exc:
             _fail(checks, _BELIEVABILITY, "sf1_row_counts", str(exc))
             return
@@ -932,6 +934,14 @@ class ResultIntegrityValidator:
         _info(checks, _BELIEVABILITY, "host_load", "; ".join(parts))
 
 
+def _malformed_sections(raw: dict[str, Any]) -> bool:
+    return (
+        any(not isinstance(raw.get(key, {}), dict) for key in _OBJECT_SECTIONS)
+        or not isinstance(raw.get("queries", []), list)
+        or not isinstance(raw.get("tables", {}), dict | list | None)
+    )
+
+
 def _is_corpus_inventory(raw: Any) -> bool:
     return (
         isinstance(raw, dict)
@@ -949,7 +959,10 @@ def _load_json(path: Path) -> Any:
 def _validate_loaded(validator: ResultIntegrityValidator, raw: Any, path: Path) -> IntegrityReport:
     if not isinstance(raw, dict):
         return _unreadable_report(path)
-    return validator.validate(raw, filepath=str(path))
+    try:
+        return validator.validate(raw, filepath=str(path))
+    except (TypeError, AttributeError, KeyError):
+        return _unreadable_report(path)
 
 
 def validate_file(path: Path | str) -> IntegrityReport:
