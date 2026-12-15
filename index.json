@@ -32674,7 +32674,9 @@
         "renewals": 0,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02"
       },
-      "needs": [],
+      "needs": [
+        "cloud-verify-raw-logs-unredacted-20261208"
+      ],
       "priority": "medium",
       "status": "active",
       "title": "cloud_gateway.sh status prints the bootstrap marker without probing, so a dead proxy reads as reachable"
