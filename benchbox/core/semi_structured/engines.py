@@ -1,0 +1,131 @@
+from __future__ import annotations
+
+from collections.abc import Callable, Iterator, MutableMapping
+from contextlib import contextmanager
+from importlib import import_module
+from pathlib import Path
+from types import ModuleType
+
+from benchbox.sql_compat.semi_structured import translate_variant_query
+from benchbox.utils.clock import elapsed_seconds, mono_time
+
+from .queries import common_queries
+
+
+def _load_datafusion() -> ModuleType:
+    try:
+        binding = import_module("benchbox_datafusion_variant")
+    except ModuleNotFoundError as exc:
+        if exc.name != "benchbox_datafusion_variant":
+            raise
+        raise RuntimeError("Install the optional binding from bindings/datafusion_variant") from exc
+    if getattr(binding, "DATAFUSION_VERSION", None) != "56.0.0":
+        raise RuntimeError("Rebuild the optional binding with DataFusion 56.0.0")
+    return binding
+
+
+def _require_spark4(version: str) -> str:
+    if version.split(".", 1)[0] != "4":
+        raise RuntimeError(f"Spark 4 is required for shredded Parquet Variant; found {version}")
+    return version
+
+
+def _load_spark() -> ModuleType:
+    try:
+        spark = import_module("pyspark")
+    except ModuleNotFoundError as exc:
+        if exc.name != "pyspark":
+            raise
+        raise RuntimeError("Install the optional PySpark 4 package and configure Java") from exc
+    _require_spark4(spark.__version__)
+    return spark
+
+
+def engine_version(engine: str) -> str:
+    if engine == "datafusion":
+        return str(_load_datafusion().DATAFUSION_VERSION)
+    if engine == "spark":
+        return str(_load_spark().__version__)
+    raise ValueError(f"Unsupported external engine: {engine}")
+
+
+@contextmanager
+def _spark_reader(paths: list[Path], threads: int) -> Iterator[Callable[[str], list[tuple]]]:
+    spark = _load_spark()
+    from pyspark.sql import SparkSession
+    from pyspark.sql.types import VariantType
+
+    config = spark.SparkConf().setMaster(f"local[{threads}]").setAppName("BenchBox Variant reader")
+    config.set("spark.ui.enabled", "false")
+    context = spark.SparkContext(conf=config)
+    session = None
+    try:
+        session = SparkSession(context)
+        runtime_version = _require_spark4(session.version)
+        if runtime_version != spark.__version__:
+            raise RuntimeError(f"PySpark {spark.__version__} does not match the Spark runtime {runtime_version}")
+        session.conf.set("spark.sql.variant.allowReadingShredded", "true")
+        session.conf.set("spark.sql.shuffle.partitions", str(threads))
+        session.conf.set("spark.sql.session.timeZone", "UTC")
+        for index, path in enumerate(paths):
+            frame = session.read.parquet(str(path))
+            if "data" not in frame.schema.names or not isinstance(frame.schema["data"].dataType, VariantType):
+                raise ValueError(f"{path}: data must be a Parquet Variant column")
+            frame.createOrReplaceTempView(f"event_file_{index}")
+
+        def execute(sql: str) -> list[tuple]:
+            return [tuple(row) for row in session.sql(sql).collect()]
+
+        yield execute
+    finally:
+        if session is None:
+            context.stop()
+        else:
+            session.stop()
+
+
+def _execute(
+    query: Callable[[str], list[tuple]], sql: dict[str, str], timings: MutableMapping[str, float] | None
+) -> dict[str, list[tuple]]:
+    results = {}
+    for query_id, statement in sql.items():
+        if timings is None:
+            results[query_id] = query(statement)
+        else:
+            start = mono_time()
+            results[query_id] = query(statement)
+            timings[query_id] = elapsed_seconds(start)
+    return results
+
+
+def read_external(
+    engine: str,
+    files: list[Path],
+    query_ids: list[str],
+    threads: int,
+    *,
+    timings: MutableMapping[str, float] | None = None,
+) -> dict[str, list[tuple]]:
+    if engine not in {"datafusion", "spark"}:
+        raise ValueError(f"Unsupported external engine: {engine}")
+    requested = set(query_ids)
+    if len(requested) != len(query_ids):
+        raise ValueError("Duplicate external query IDs")
+    common = common_queries()
+    unsupported = sorted(requested - common.keys())
+    if unsupported:
+        raise ValueError(f"Unsupported external queries: {', '.join(unsupported)}")
+    if threads < 1 or not files:
+        raise ValueError("A positive thread count and at least one Parquet file are required")
+    paths = [path.resolve(strict=True) for path in files]
+    for path in paths:
+        if not path.is_file():
+            raise ValueError(f"Expected a Parquet file, not {path}")
+    if not query_ids:
+        return {}
+    sql = {key: translate_variant_query(engine, common[key], len(paths)) for key in query_ids}
+    if engine == "datafusion":
+        session = _load_datafusion().Session([path.as_uri() for path in paths], threads)
+        return _execute(session.query, sql, timings)
+    with _spark_reader(paths, threads) as query:
+        return _execute(query, sql, timings)
