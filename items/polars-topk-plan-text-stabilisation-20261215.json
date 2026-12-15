@@ -1,0 +1,16 @@
+{
+  "acceptance": [
+    "Two fresh polars-df TPC-H runs at SF 0.01 are compared; either the varying text and a test are shown and the change merges, or the item is dropped with the evidence."
+  ],
+  "description": "Commit 8ee9463709 on #5031 also changed Polars top-k plan text. Carry it only if a fresh pair of runs shows the text varies for the same plan. Source: local branch fix/seed-plan-companion-intake.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-15T14:42:16Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "a15b079f6d8b4ff590085ab0029fa08c",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    }
+  ]
+}

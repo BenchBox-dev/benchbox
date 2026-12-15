@@ -51887,6 +51887,13 @@
       "status": "done",
       "title": "Polars Platform Adapter"
     },
+    "polars-topk-plan-text-stabilisation-20261215": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Decide whether Polars top-k plan text needs stabilising"
+    },
     "polars-tpcds-findings-wording-swap-and-watchdog-20261210": {
       "claim": null,
       "needs": [],
