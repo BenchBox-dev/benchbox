@@ -678,13 +678,33 @@ def test_vector_search_checks_recorded_width_and_query_count(width: int, queries
     ],
 )
 def test_vector_search_respects_generator_contract(version, width, count, expected) -> None:
+    from benchbox.core.results.loader import reconstruct_benchmark_results
+
     result = _make_vector_search_result()
     result.data_generator_backend = "benchbox-datagen"
     result.data_generator_backend_version = version
     result.vector_dimensions = width
     result.table_statistics["vectors"] = count
-    report = ResultIntegrityValidator().validate(build_result_payload(result))
+    payload = build_result_payload(reconstruct_benchmark_results(build_result_payload(result)))
+    assert payload["benchmark"].get("dimensions") == width
+    report = ResultIntegrityValidator().validate(payload)
     assert next(check for check in report.checks if check.name == "sf1_row_counts").status == expected
+
+
+def test_reused_database_cannot_publish_requested_vector_width() -> None:
+    from types import SimpleNamespace
+
+    from benchbox.core.runner.runner import _attach_datagen_version
+
+    result = _make_vector_search_result()
+    result.vector_dimensions = None
+    _attach_datagen_version(result, SimpleNamespace(dimensions=65536), dataset_identity_established=False)
+    payload = build_result_payload(result)
+    assert "dimensions" not in payload["benchmark"]
+    payload["version"] = payload.pop("result_schema_version", "2.7")
+    payload["tables"]["vectors"] = {"rows": 1953}
+    report = ResultIntegrityValidator().validate(payload)
+    assert next(check for check in report.checks if check.name == "sf1_row_counts").status == CheckStatus.FAIL
 
 
 @pytest.mark.parametrize("omit", [True, False])

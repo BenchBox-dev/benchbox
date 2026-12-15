@@ -774,10 +774,14 @@ class TestVectorSearchScale:
     @pytest.mark.parametrize("backend", ["legacy", "native"])
     def test_vector_width_changes_cache_and_result_identity(self, tmp_path, backend):
         import json
+        import os
 
         from benchbox.core.vector_search.benchmark import VectorSearchBenchmark
         from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
         from benchbox.utils.datagen_version import resolve_manifest_datagen_hash
+
+        if backend == "native" and os.environ.get("BENCHBOX_REQUIRE_NATIVE_DATAGEN") != "1":
+            pytest.importorskip("benchbox_datagen")
 
         def generator(width):
             return VectorSearchBenchmark(
@@ -792,7 +796,14 @@ class TestVectorSearchScale:
         original = generate(first)
         assert first.manifest_matches_datagen_identity(original)
         assert not second.manifest_matches_datagen_identity(original)
-        assert resolve_manifest_datagen_hash(original) != resolve_manifest_datagen_hash(generate(second))
+        other = generate(second)
+        assert resolve_manifest_datagen_hash(original) != resolve_manifest_datagen_hash(other)
+        for digest in (None, other["data_generation_identity_hash"]):
+            assert not first.manifest_matches_datagen_identity({**original, "data_generation_identity_hash": digest})
+        if backend == "legacy":
+            first.generate_data(tables=["vector_queries"])
+            partial = json.loads((tmp_path / MANIFEST_FILENAME).read_text(encoding="utf-8"))
+            assert not first.manifest_matches_datagen_identity(partial)
 
     @pytest.mark.parametrize("dimensions", [64, 128, 768, 1_536, 65_537])
     def test_native_and_legacy_report_the_same_row_counts(self, dimensions):

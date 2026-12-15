@@ -394,6 +394,9 @@ def _coerce_datagen_hash(value: object) -> str | None:
 
 def _datagen_fields(benchmark_section: dict[str, Any]) -> dict[str, Any]:
     return {
+        "vector_dimensions": _coerce_datagen_version(benchmark_section.get("dimensions"))
+        if benchmark_section.get("id") == "vector_search"
+        else None,
         "data_generation_version": _coerce_datagen_version(benchmark_section.get("data_generation_version")),
         "data_generation_hash": _coerce_datagen_hash(benchmark_section.get("data_generation_hash")),
         "data_generation_seed": _coerce_datagen_version(benchmark_section.get("data_generation_seed")),

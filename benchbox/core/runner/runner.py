@@ -594,9 +594,6 @@ def _attach_datagen_version(
     dataset_identity_established: bool = True,
 ) -> BenchmarkResults:
     try:
-        if getattr(result, "benchmark_id", None) == "vector_search":
-            implementation = getattr(benchmark, "_impl", benchmark)
-            result.vector_dimensions = getattr(implementation, "dimensions", None)
         if not dataset_identity_established:
             return result
         if getattr(result, "data_generation_version", None) is not None:
@@ -638,6 +635,8 @@ def _attach_datagen_version(
             manifest,
             table_format=effective_table_format,
         )
+        if getattr(result, "benchmark_id", None) == "vector_search":
+            result.vector_dimensions = manifest["data_generation_configuration"]["options"]["dimensions"]
         result.data_generator_backend = str(manifest.get("generator_backend") or "legacy")
         generator_version = manifest.get("generator_backend_version")
         result.data_generator_backend_version = str(generator_version) if generator_version is not None else None

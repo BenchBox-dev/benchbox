@@ -15,7 +15,7 @@ from benchbox.core.native_organization import NativeOrganizationMixin
 from benchbox.core.vector_search.schema import TABLES as SCHEMA_TABLES
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
-from benchbox.utils.datagen_backend import NATIVE_MAX_VECTOR_DIMENSIONS, DatagenBackendError
+from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, NATIVE_MAX_VECTOR_DIMENSIONS, DatagenBackendError
 from benchbox.utils.datagen_version import compute_datagen_identity_hash
 from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
@@ -116,11 +116,37 @@ class VectorSearchDataGenerator(
 
     def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
         options = {"dimensions": self.dimensions}
-        if manifest.get("data_generation_configuration") != {"options": options}:
+        configuration = {"options": options}
+        if manifest.get("data_generation_configuration") != configuration:
+            return False
+        if set(manifest.get("tables", {})) != set(VECTOR_SEARCH_TABLES):
             return False
         if self.uses_native_datagen and manifest.get("native_options") != options:
             return False
-        return super().manifest_matches_datagen_identity(manifest)
+        if not super().manifest_matches_datagen_identity(manifest):
+            return False
+        if layout := manifest.get("data_organization"):
+            configuration["data_organization"] = layout
+        backend = NATIVE_BACKEND_NAME if self.uses_native_datagen else "legacy"
+        version = manifest.get("generator_backend_version")
+        expected = compute_datagen_identity_hash(
+            "vector_search", configuration, backend=backend, backend_version=version, scale_factor=self.scale_factor
+        )
+        if manifest.get("data_generation_identity_hash") != expected:
+            return False
+        if manifest.get("parquet_writer") or "parquet_data_generation_identity_hash" in manifest:
+            if layouts := manifest.get("parquet_table_layouts"):
+                configuration["parquet_table_layouts"] = layouts
+            return manifest.get("parquet_data_generation_identity_hash") == compute_datagen_identity_hash(
+                "vector_search",
+                configuration,
+                backend=backend,
+                backend_version=version,
+                scale_factor=self.scale_factor,
+                parquet_writer=manifest.get("parquet_writer"),
+                parquet_row_group_size=manifest.get("parquet_row_group_size"),
+            )
+        return True
 
     def require_native_compatible_options(self) -> None:
         if self.dimensions > NATIVE_MAX_VECTOR_DIMENSIONS:

@@ -223,7 +223,7 @@ def _matches_vector_count(rows: int, raw: dict[str, Any]) -> bool:
         if version < Version("0.4.3"):
             return rows == BASE_VECTORS
     if dimensions is None:
-        if backend is not None or "result_schema_version" in raw:
+        if backend is not None or "result_schema_version" in raw or "version" in raw:
             return False
         dimensions = min(limit, vector_count(1.0, 1) // rows)
     return dimensions > 0 and vector_count(1.0, dimensions) == rows
