@@ -307,16 +307,18 @@
     },
     {
       "benchmark": "tpcds_obt",
-      "cross_surface_applicable": true,
+      "cross_surface_applicable": false,
       "cross_surface_enforced": null,
       "dual_surface": true,
-      "guarded": false,
-      "independence": "\u2014",
-      "independence_rationale": "\u2014",
-      "oracles": [],
-      "primary_oracle": "NONE",
-      "scale": "\u2014",
-      "strength": "\u2014",
+      "guarded": true,
+      "independence": "semi-independent",
+      "independence_rationale": "External TPC answer sets provide row-count authority only; result values are not checked.",
+      "oracles": [
+        "expected-results"
+      ],
+      "primary_oracle": "expected-results",
+      "scale": "SF=1",
+      "strength": "cardinality-only",
       "surface_provenance": "\u2014",
       "surface_provenance_rationale": "\u2014",
       "surfaces": [
