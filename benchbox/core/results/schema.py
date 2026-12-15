@@ -179,6 +179,7 @@ def _validate_vector_search(metrics: Any) -> None:
     ]
     if (
         metrics["query_id"] != "Q5"
+        or type(metrics["probe_id"]) is not int
         or metrics["probe_id"] != 1
         or metrics["operator"] != "HNSW_INDEX_SCAN"
         or type(metrics["measurements"]) is not int
