@@ -30,6 +30,15 @@
       "session": "b8bd67b68c4a4b838f3d9330e38cfc13",
       "source": "Owner choice dialog, BenchBox Codex parity, 2026-12-14",
       "text": "I have freed host capacity; check admission again and use local preflight."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-15T00:47:43Z",
+      "session": "b8bd67b68c4a4b838f3d9330e38cfc13",
+      "source": "Owner choice dialog, BenchBox Codex parity, 2026-12-14",
+      "text": "Authorize one bounded uv cache prune without force or CI mode, then retry local gates if admitted."
     }
   ],
   "description": "On 2026-11-25 `make pr-preflight` in the deprecated-spellings worktree waited on the host lock (10 live waiters, holder `make batch-advance`), was terminated by the make target time limit after about 65 minutes ('make: *** [pr-preflight] Terminated: 15'), and still wrote receipt /Users/joe/.cache/benchbox/preflight/260961ee31eb382089bf35b48272c1c714cbc57e.json with status 'passed' and exit_status 0. The receipt lists 6 steps (changelog-check, ruff, lint-imports, ty, lint-markers, tree-wide lint-markers); the changed-file tests and the Linux container run never ran. `make pr-open` accepts a passed receipt for the tree, so a killed preflight lets a PR open without its tests.",
@@ -172,6 +181,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "7ca5696100b65924b05da37c57ece84f",
+      "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "at": "2026-12-15T00:47:43Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "3ce546c56ae21ae85c1ca43283c86c65",
       "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
     }
   ]
