@@ -3,6 +3,10 @@
     "CLI export and public API distinguish counts from value validation; failed/skipped comparisons do not claim equality.",
     "Asymmetric swapped columns with equal counts fail positional value gate; same-order control and duplicate labels preserve row order and existing readers."
   ],
+  "acceptance_met": [
+    "CLI export and public API distinguish counts from value validation; failed/skipped comparisons do not claim equality.",
+    "Asymmetric swapped columns with equal counts fail positional value gate; same-order control and duplicate labels preserve row order and existing readers."
+  ],
   "decisions": [
     {
       "actor": "mcp:omp-release:joe@joe-mac-mini.local:abe4fc9aace123c62e7190a5",
@@ -39,6 +43,14 @@
       "generation": "dba9b5c787484ff2acd407a3548019f9",
       "op": "take",
       "op_id": "76dc35c13aef53aa4bd847a2cede346c",
+      "session_id": "8fb1cd52040e4793b49aeeeee1a77f72"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:08f2e860df700ee04822fb9c",
+      "at": "2026-12-15T00:30:50Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "aaab33c2732dad350a65ba6b13c3985e",
       "session_id": "8fb1cd52040e4793b49aeeeee1a77f72"
     }
   ]
