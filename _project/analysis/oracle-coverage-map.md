@@ -1,6 +1,6 @@
 <!-- PROVENANCE
 generated: 2026-12-15
-content-revision: sha256:0f444823651bd165
+content-revision: sha256:f0330c03845b95ff
 This header is drift-IGNORED by `--check` (see _strip_provenance). content-revision
 is a hash of the generated body (markdown + json), NOT a git SHA: a PR-branch SHA is
 orphaned by squash-merge, so to verify this artifact, regenerate it with
@@ -38,7 +38,7 @@ does this). Do not rely on this header for diffs.
 | ssb | sql+dataframe | cross-surface | value-level | SF=0.1 | self-referential | Both compared surfaces are benchbox's own implementations; see Surface provenance for how far apart they were authored. | shared-spec | Both DataFrame backends are generated from compact SSB query metadata; the independent signal is SQL text versus the shared generated DataFrame spec. | enforced (CI-blocking) | expected-results, cross-surface |
 | tpcdi | — | NONE | — | — | — | — | — | — | — | single-surface → needs fallback oracle (w2) |
 | tpcds | sql+dataframe | expected-results | cardinality-only | SF=1, 0.01, 0.1, 10 | semi-independent | External TPC answer sets provide SF=1 row-count authority; subscale row counts are verified against cross-engine (DuckDB/DataFusion) reference counts. | separate-handwritten | TPC-DS expression and pandas DataFrame implementations are separately handwritten for each query. | enforced (CI-blocking) | expected-results, cross-surface |
-| tpcds_obt | sql+dataframe | expected-results | cardinality-only | SF=1 | semi-independent | External TPC answer sets provide row-count authority only; result values are not checked. | — | — | — | expected-results |
+| tpcds_obt | sql+dataframe | expected-results | cardinality-only | SF=1, 0.01, 0.1 | semi-independent | Row counts are cross-engine (DuckDB/DataFusion) agreement on benchbox native data, not an external TPC answer set; only the SQL surface is covered and the DataFrame surface is unguarded. | — | — | — | expected-results; DataFrame surface UNGUARDED → dispatch to cross-surface gate (w1) |
 | tpch | sql+dataframe | expected-results | value+cardinality (SF=1 only; values UNGUARDED above SF=1) | SF=1 | self-referential | Reference is a frozen benchbox snapshot, not an external authority. | separate-handwritten | TPC-H expression and pandas DataFrame implementations are separately handwritten for each query. | enforced (CI-blocking) | expected-results, cross-surface |
 | tpch_skew | sql+dataframe | cross-surface | value-level | SF=0.01 | self-referential | Both compared surfaces are benchbox's own implementations; see Surface provenance for how far apart they were authored. | separate-handwritten | TPC-H Skew expression and pandas DataFrame implementations are separately handwritten for each query. | enforced (CI-blocking) | cross-surface |
 | tpchavoc | sql+dataframe | variant-equivalence | value-level | SF=0.1 | self-referential | Reference is another benchbox surface of the same benchmark family, not an external authority. | — | — | — | variant-equivalence, cross-surface-variant |

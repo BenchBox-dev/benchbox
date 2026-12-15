@@ -100,6 +100,7 @@ def classify_oracles(
 
 
 _PRIMARY_ORACLE_OVERRIDES = {"ssb": ORACLE_CROSS_SURFACE}
+_SQL_ONLY_ORACLE_BENCHMARKS = frozenset({"tpcds_obt"})
 
 
 def primary_oracle(oracles: list[str], benchmark_id: str = "") -> str:
@@ -138,12 +139,11 @@ def oracle_strength_and_scale(primary: str, benchmark_id: str) -> tuple[str, str
             if _expected_results_has_value_digests(benchmark_id)
             else STRENGTH_CARDINALITY
         )
-        if benchmark_id == "tpcds":
-            from benchbox.core.expected_results.row_count_references import reference_scales
+        from benchbox.core.expected_results.row_count_references import reference_scales
 
-            subscales = [f"{scale:g}" for scale in reference_scales("tpcds") if scale != 1.0]
-            if subscales:
-                return strength, f"SF=1, {', '.join(subscales)}"
+        subscales = [f"{scale:g}" for scale in reference_scales(benchmark_id) if scale != 1.0]
+        if subscales and strength == STRENGTH_CARDINALITY:
+            return strength, f"SF=1, {', '.join(subscales)}"
         return strength, "SF=1"
     if primary in (ORACLE_VARIANT_EQUIVALENCE, ORACLE_CROSS_SURFACE_VARIANT, ORACLE_CROSS_SURFACE):
         return STRENGTH_VALUE, _bounded_value_gate_scale(benchmark_id)
@@ -179,6 +179,12 @@ def oracle_independence_and_rationale(primary: str, strength: str, benchmark_id:
             "Reference is a frozen benchbox snapshot, not an external authority.",
         )
     if independence == INDEPENDENCE_SEMI:
+        if benchmark_id == "tpcds_obt":
+            return (
+                independence,
+                "Row counts are cross-engine (DuckDB/DataFusion) agreement on benchbox native data, not an "
+                "external TPC answer set; only the SQL surface is covered and the DataFrame surface is unguarded.",
+            )
         if benchmark_id == "tpcds":
             return (
                 independence,
@@ -280,6 +286,19 @@ def _strength_cell(row: dict[str, Any]) -> str:
     return row["strength"]
 
 
+def _oracle_note(r: dict[str, Any]) -> str:
+    if not r["guarded"]:
+        if r["cross_surface_applicable"]:
+            return "dual-surface → dispatch to cross-surface gate (w1)"
+        return "single-surface → needs fallback oracle (w2)"
+    note = ", ".join(r["oracles"])
+    if r.get("cross_surface_enforced") is False:
+        note += " (registered, NOT CI-enforced)"
+    if r["benchmark"] in _SQL_ONLY_ORACLE_BENCHMARKS:
+        note += "; DataFrame surface UNGUARDED → dispatch to cross-surface gate (w1)"
+    return note
+
+
 def render_markdown(rows: list[dict[str, Any]]) -> str:
     guarded = [r for r in rows if r["guarded"]]
     unguarded = [r for r in rows if not r["guarded"]]
@@ -374,14 +393,7 @@ def render_markdown(rows: list[dict[str, Any]]) -> str:
     for r in rows:
         surfaces = "+".join(r["surfaces"]) or "—"
         oracle = r["primary_oracle"]
-        if r["guarded"]:
-            note = ", ".join(r["oracles"])
-            if r.get("cross_surface_enforced") is False:
-                note += " (registered, NOT CI-enforced)"
-        elif r["cross_surface_applicable"]:
-            note = "dual-surface → dispatch to cross-surface gate (w1)"
-        else:
-            note = "single-surface → needs fallback oracle (w2)"
+        note = _oracle_note(r)
         enforced = _enforcement_label(r)
         lines.append(
             f"| {r['benchmark']} | {surfaces} | {oracle} | {_strength_cell(r)} | {r['scale']} | "

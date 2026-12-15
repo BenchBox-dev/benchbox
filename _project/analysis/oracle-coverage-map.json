@@ -312,12 +312,12 @@
       "dual_surface": true,
       "guarded": true,
       "independence": "semi-independent",
-      "independence_rationale": "External TPC answer sets provide row-count authority only; result values are not checked.",
+      "independence_rationale": "Row counts are cross-engine (DuckDB/DataFusion) agreement on benchbox native data, not an external TPC answer set; only the SQL surface is covered and the DataFrame surface is unguarded.",
       "oracles": [
         "expected-results"
       ],
       "primary_oracle": "expected-results",
-      "scale": "SF=1",
+      "scale": "SF=1, 0.01, 0.1",
       "strength": "cardinality-only",
       "surface_provenance": "\u2014",
       "surface_provenance_rationale": "\u2014",
