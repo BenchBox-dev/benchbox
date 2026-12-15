@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Check translation, typed extraction and loading contracts per platform, including unsupported versions, runtime probes and honest skips. Test serialized metadata distinguishing native, external, JSON and table-format paths.",
+    "Check local engines where available. Verify managed paths offline only; never contact live cloud resources, claim qualification or substitute JSON text for native types.",
+    "Reject missing logical fields, unsupported semantics and unverified layout assumptions; never count skipped operations in complete scores."
+  ],
+  "context": "BenchBox core; ordinary single-session feature branch, not a registered batch. Implement in dependency order under semi-structured. Before closing, require merged develop PR, focused evidence and no unresolved review or owner gates. No release, cloud spend or site changes.",
+  "description": "Provide actual offline-verifiable integration paths for Snowflake, Databricks, Doris, ClickHouse JSON/Dynamic, PostgreSQL JSONB, BigQuery JSON and Redshift SUPER, plus Iceberg and Delta VARIANT where supported. Distinguish logical comparators from Parquet VARIANT and ClickHouse union Variant.",
+  "links": [
+    "benchbox/platforms/base/format_capabilities.py",
+    "benchbox/sql_compat/README.md"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "at": "2026-12-15T01:28:46Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "267fb45e28b045fb8b729dca0bd1b4ea",
+      "session_id": "78cce849c691498198f60948e2b58e7e"
+    }
+  ]
+}
