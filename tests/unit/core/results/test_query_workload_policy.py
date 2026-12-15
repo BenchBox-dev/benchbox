@@ -160,6 +160,25 @@ def test_compare_results_separates_pre_and_post_q43_while_keeping_other_queries_
         assert "Separated Queries" in rendered or "SEPARATED QUERIES" in rendered
 
 
+@pytest.mark.parametrize("status,ms", [("FAILED", 20), ("SKIPPED", None), ("SUCCESS", None)])
+def test_unusable_baseline_is_reported_without_a_false_regression(tmp_path, status, ms):
+    baseline, current = tmp_path / "baseline.json", tmp_path / "current.json"
+    for path, state, time in ((baseline, status, ms), (current, "SUCCESS", 10)):
+        bundle = make_v2_result_dict(queries=[{"id": "1", "ms": time, "rows": 1, "status": state}])
+        path.write_text(json.dumps(bundle))
+    result = ResultExporter(output_dir=tmp_path, anonymize=False).compare_results(baseline, current)
+    assert result["query_comparisons"] == []
+    assert result["performance_changes"] == {}
+    assert result["summary"]["separated_queries"] == 1
+    (excluded,) = result["incomparable_queries"]
+    assert excluded["query_id"] == "1"
+    assert excluded["baseline_status"] == status
+    assert excluded["current_time_ms"] == 10
+    assert not _check_regression(result, 0.1)
+    meta = SimpleNamespace(benchmark_name="TPC-H", platform="DuckDB", scale_factor=0.01)
+    assert excluded["reason"] in _format_text_comparison(result, meta, meta, show_all=False)
+
+
 @pytest.mark.parametrize("reverse", [False, True])
 def test_catalog_expansion_does_not_change_shared_query_totals(tmp_path: Path, reverse: bool):
     paths = [tmp_path / "old.json", tmp_path / "new.json"]

@@ -4,13 +4,14 @@ import operator
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, NamedTuple
 
-from benchbox._vendor.sqlglot import exp, parse_one
 from benchbox.core.dataframe.query import DataFrameQuery, QueryCategory
 from benchbox.core.read_primitives.simplification import PROBES, Probe
+from benchbox.utils.dialect_utils import sql_expressions
 
 if TYPE_CHECKING:
     from benchbox.core.dataframe.context import DataFrameContext
 
+exp = sql_expressions()
 _ANCHOR_COLUMN = "l_orderkey"
 _COMPARISONS: dict[type[exp.Expression], Callable[[Any, Any], Any]] = {
     exp.EQ: operator.eq,
@@ -32,7 +33,7 @@ def _literal(node: exp.Expression) -> Any:
     if isinstance(node, exp.Literal) and not node.is_string:
         text = str(node.this)
         return int(text) if text.lstrip("-").isdigit() else float(text)
-    raise NotImplementedError(f"Unsupported simplification literal: {node.sql()}")
+    raise NotImplementedError(f"Unsupported simplification literal: {node.key}")
 
 
 def _expr_value(ctx: DataFrameContext, node: exp.Expression) -> Any:
@@ -73,7 +74,7 @@ def _expr_condition(ctx: DataFrameContext, node: exp.Expression) -> Any:
         return condition
     if isinstance(node, exp.Is) and isinstance(node.expression, exp.Null):
         return _expr_value(ctx, node.this).is_null()
-    raise NotImplementedError(f"Unsupported simplification predicate: {node.sql()}")
+    raise NotImplementedError(f"Unsupported simplification predicate: {node.key}")
 
 
 class _Operand(NamedTuple):
@@ -161,11 +162,11 @@ def _pandas_condition(rows: _Rows, node: exp.Expression) -> _Truth:
     if isinstance(node, exp.Is) and isinstance(node.expression, exp.Null):
         valid = rows.series(_pandas_value(rows, node.this).valid)
         return _Truth(~valid, valid)
-    raise NotImplementedError(f"Unsupported simplification predicate: {node.sql()}")
+    raise NotImplementedError(f"Unsupported simplification predicate: {node.key}")
 
 
 def _make_impls(probe: Probe) -> tuple[Callable[[DataFrameContext], Any], Callable[[DataFrameContext], Any]]:
-    tree = parse_one(probe.predicate)
+    tree = exp.condition(probe.predicate)
 
     def expression_impl(ctx: DataFrameContext) -> Any:
         return ctx.get_table("lineitem").filter(_expr_condition(ctx, tree)).select(ctx.count().alias("matched_rows"))

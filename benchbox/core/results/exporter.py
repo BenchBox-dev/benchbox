@@ -848,15 +848,23 @@ class ResultExporter:
             if failed_entry is not None:
                 failed_queries.append(failed_entry)
                 continue
-            if transition is not None or ResultExporter._normalized_status(current_query) == "SKIPPED":
+            if transition is not None:
                 continue
 
             baseline_time = baseline_query.get("execution_time_ms")
-            if baseline_time is None or ResultExporter._normalized_status(baseline_query) == "SKIPPED":
-                continue
-            if ResultExporter._is_failed_query_status(baseline_query.get("status")):
-                continue
             current_time = current_query["execution_time_ms"]
+            status = ResultExporter._normalized_status(baseline_query)
+            if baseline_time is None or status == "SKIPPED" or ResultExporter._is_failed_query_status(status):
+                incomparable_queries.append(
+                    {
+                        "query_id": query_id,
+                        "baseline_status": status,
+                        "baseline_time_ms": baseline_time,
+                        "current_time_ms": current_time,
+                        "reason": f"Baseline status: {status}; no comparable timing",
+                    }
+                )
+                continue
             change = ((current_time - baseline_time) / baseline_time * 100) if baseline_time else 0
             query_comparisons.append(
                 {
@@ -1106,7 +1114,7 @@ class ResultExporter:
 
         incomparable_queries = comparison.get("incomparable_queries", [])
         incomparable_html = (
-            "<h2>Workload Transitions (Separated Queries)</h2>"
+            "<h2>Separated Queries</h2>"
             "<table><tr><th>Query</th><th>Baseline Revision</th><th>Baseline (ms)</th>"
             "<th>Current Revision</th><th>Current (ms)</th><th>Reason</th></tr>"
             + "".join(
