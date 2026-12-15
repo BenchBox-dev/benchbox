@@ -6,7 +6,7 @@
     "BenchBox help text, ADR and changelog fragment updated; benchbox-site PR merged updating vector-search.md and sf1-calibrated-sizes.md.",
     "Merged PRs with required CI green and hosted review SHIP."
   ],
-  "context": "#5021 local fix e32af734 requires a vectors table and SF1 122–128000000 rows where width is unavailable. Rebase after #5036 before preflight and verify correct 0.4.3 wheel. Prior 0.1.0 run does not qualify. Do not lift native width gate until released-wheel proof.\n\nPR #5021 1e5bc29d8d rejects infeasible SF1 counts, handles absent and reported dimensions, enforces 100 queries and isolates TPC-DI. Static checks passed; disk admission prevented pytest, local check queued and exact-head CI requested.\n\n8e39b0c6e4 pushed: result width, versioned counts, cache and converted identities, integer boundary, validation and tests. Ruff and commit hooks passed. D12 wheel counterpart datagen #69 at 607fa35364; require released fix and parity before clearing. Widths 1, 2, 7 both formats and 128 delimited need Linux timing disposition.\n\nc307241c04 rejects the 128,000,001-vector overflow found in CI, records accepted narrow timing misses. Local vector, integrity, runner reuse and released-wheel tests passed: 254, four skips for absent local results. Native boundary still depends on #69 and release.\n\nDatagen #69 merged at 4cdb0a8d051459e51336955b1fb2eb76d19b8d10; SHIP and nine required checks green. Include this correction in the next released pin; verify 110/8192 × width 110 = 15,625.\n\n366e034fc7 resolves hosted arity cap via existing generator manifest writer. Ruff, format, complexity delta and comment policy passed. Artifact 16834564581 on c307241c04: released TBL TPC-H SF10 39.826s vs 30, TPC-DS SF1 3.108s vs 3 and SF10 43.469s vs 30. Not a vector certification or waiver.",
+  "context": "#5021 local fix e32af734 requires a vectors table and SF1 122–128000000 rows where width is unavailable. Rebase after #5036 before preflight and verify correct 0.4.3 wheel. Prior 0.1.0 run does not qualify. Do not lift native width gate until released-wheel proof.\n\nPR #5021 1e5bc29d8d rejects infeasible SF1 counts, handles absent and reported dimensions, enforces 100 queries and isolates TPC-DI. Static checks passed; disk admission prevented pytest, local check queued and exact-head CI requested.\n\n8e39b0c6e4 pushed: result width, versioned counts, cache and converted identities, integer boundary, validation and tests. Ruff and commit hooks passed. D12 wheel counterpart datagen #69 at 607fa35364; require released fix and parity before clearing. Widths 1, 2, 7 both formats and 128 delimited need Linux timing disposition.\n\nc307241c04 rejects the 128,000,001-vector overflow found in CI, records accepted narrow timing misses. Local vector, integrity, runner reuse and released-wheel tests passed: 254, four skips for absent local results. Native boundary still depends on #69 and release.\n\nDatagen #69 merged at 4cdb0a8d051459e51336955b1fb2eb76d19b8d10; SHIP and nine required checks green. Include this correction in the next released pin; verify 110/8192 × width 110 = 15,625.\n\n366e034fc7 resolves hosted arity cap via existing generator manifest writer. Ruff, format, complexity delta and comment policy passed. Artifact 16834564581 on c307241c04: released TBL TPC-H SF10 39.826s vs 30, TPC-DS SF1 3.108s vs 3 and SF10 43.469s vs 30. Not a vector certification or waiver.\n\n#5021 b8ff4d412f: require verified width, complete tables, hashes and both schema aliases; republish dimensions. 218 focused passed, four skipped. Ruff, comment and complexity gates passed. D12 code accepted in review; matching Rust correction merged in datagen #69, release pin not yet available.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -116,6 +116,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "533108554f4c41f88f005efe183e96c3",
+      "session_id": "1e74270b764043ceb3e2439d4fcd691b"
+    },
+    {
+      "actor": "native-wheel-budget-pin-5021",
+      "at": "2026-12-15T02:38:29Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "017cf4164e194c74b6c1801822164a24",
       "session_id": "1e74270b764043ceb3e2439d4fcd691b"
     }
   ]
