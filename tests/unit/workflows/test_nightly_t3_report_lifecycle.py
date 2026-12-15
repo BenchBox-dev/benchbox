@@ -1084,7 +1084,7 @@ def test_unrelated_green_matrix_leg_cannot_erase_an_undelivered_failure():
 def test_failed_delivery_on_an_older_run_rerun_survives_a_green_watermark():
     current = reporter.Validation(123, 1, "a" * 40, "schedule")
     history = [
-        {"id": 123},
+        {"id": 123, "created_at": "2026-12-02T00:00:00Z"},
         {"id": 122, "status": "completed", "created_at": "2026-12-01T01:00:00Z", "run_attempt": 1},
         {
             "id": 121,
@@ -1139,12 +1139,37 @@ def test_repeated_failure_on_human_trunk_issue_records_the_new_source_without_me
     assert not _mutations(recovery)
 
 
-def test_empty_cancelled_run_does_not_hide_an_earlier_failure():
+def test_unmapped_failure_gets_a_separate_manual_incident():
+    _, calls = _run_report(
+        {"windows": "success"},
+        label="incident:nightly-v2-unmapped",
+        previous_jobs=[{"name": "retired job", "conclusion": "failure", "id": 19}],
+    )
+    (notice,) = _mutations(calls)
+    assert notice[:2] == ["issue", "create"] and "/runs/122/attempts/1" in _body(notice)
+
+
+@pytest.mark.parametrize("conclusion", ["cancelled", "startup_failure"])
+def test_jobless_run_does_not_hide_an_earlier_failure_or_scan_expired_history(conclusion):
     current = reporter.Validation(123, 1, "a" * 40, "schedule")
     history = [
-        {"id": 123},
-        {"id": 122, "status": "completed", "run_attempt": 1, "conclusion": "cancelled"},
-        {"id": 121, "status": "completed", "head_sha": "a" * 40, "event": "schedule", "run_attempt": 1},
+        {"id": 123, "created_at": "2026-12-03T00:00:00Z"},
+        {
+            "id": 122,
+            "created_at": "2026-12-02T00:00:00Z",
+            "status": "completed",
+            "run_attempt": 1,
+            "conclusion": conclusion,
+        },
+        {
+            "id": 121,
+            "created_at": "2026-12-01T00:00:00Z",
+            "status": "completed",
+            "head_sha": "a" * 40,
+            "event": "schedule",
+            "run_attempt": 1,
+        },
+        {"id": 120, "created_at": "2026-10-01T00:00:00Z", "status": "completed", "run_attempt": 1},
     ]
     jobs = [{"name": "windows", "conclusion": "failure", "id": 11}]
     pending = []

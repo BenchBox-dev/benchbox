@@ -293,8 +293,9 @@ no other labels. The job reads each domain's result and decides as follows:
    notifications and closes. Rerunning validation cannot close incidents. Trunk UAT
    and TPC-DS qualification require manual closure until producer evidence
    can be independently verified. A passing job alone cannot close either incident.
-   The reporter reads Actions jobs for each attempt since the last successful
-   delivery. It restores missed failures before considering recovery, including
+   The reporter looks back up to 31 days for a successful shared delivery.
+   Earlier job names that no longer match a domain get a separate incident
+   for manual review. It restores missed failures before considering recovery, including
    failures from before a validation rerun. If it cannot read that history,
    it reports known failures but leaves issues open and fails the report.
 4. A domain whose job result is `cancelled` after starting execution (such as a

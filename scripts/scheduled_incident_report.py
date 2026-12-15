@@ -308,6 +308,9 @@ def _unreported_attempts(workflow: str, run: Job, last: int, pending: list[Valid
             or (workflow == "trunk-uat" and not any(job.get("conclusion") in {"failure", "timed_out"} for job in jobs))
         ):
             continue
+        if not jobs and run.get("conclusion") == "startup_failure":
+            print(f"::warning::Run {run['id']} failed before any jobs started")
+            continue
         if not jobs:
             raise RuntimeError("Missing validation evidence")
         report = _report_job(workflow, jobs)
@@ -333,20 +336,23 @@ def _failed_attempts(current: Validation, workflow: str, pending: list[Validatio
     )
     seen = False
     cutoff = ""
+    anchor = ""
     for run in _history(workflow):
         same = run["id"] == current.run_id
         if same:
             seen = True
+            anchor = run["created_at"]
             if _unreported_attempts(workflow, run, current.attempt - 1, pending):
                 cutoff = run["created_at"]
             continue
-        if not seen or run["status"] != "completed":
+        if not seen:
             continue
-        if cutoff:
-            if _outside_rerun_window(run, cutoff):
-                break
-            if run["run_attempt"] == 1 or run["run_started_at"] < cutoff:
-                continue
+        if _outside_rerun_window(run, cutoff or anchor):
+            break
+        if run["status"] != "completed":
+            continue
+        if cutoff and (run["run_attempt"] == 1 or run["run_started_at"] < cutoff):
+            continue
         if _unreported_attempts(workflow, run, run["run_attempt"], pending) and not cutoff:
             cutoff = run["created_at"]
     if not seen:
@@ -725,6 +731,24 @@ def _needs_reconciliation(workflow: str, validation: Validation, prior: dict[str
     )
 
 
+def _report_unmapped(workflow: str, validation: Validation, errors: list[str]) -> None:
+    label = f"incident:{workflow}-unmapped"
+    try:
+        _report(
+            label,
+            f"Unmapped failure in {workflow}",
+            "unmapped",
+            "failure",
+            [f"run-{validation.run_id}-{validation.attempt}"],
+            ["Historical job no longer matches the workflow inventory; inspect the linked attempt."],
+            {},
+            workflow,
+            validation,
+        )
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, RuntimeError):
+        errors.append(label)
+
+
 def _deliver_current(
     workflow: str, current: Validation, needs: dict[str, Job], report_only: bool, errors: list[str]
 ) -> None:
@@ -768,7 +792,7 @@ def main(workflow: str) -> None:
     for validation in reversed(pending):
         prior = _prior_results(workflow, needs, validation)
         if _needs_reconciliation(workflow, validation, prior):
-            errors.append(f"unmatched failure {validation.url}")
+            _report_unmapped(workflow, validation, errors)
         _deliver(workflow, validation, prior, False, errors)
     _deliver_current(workflow, current, needs, report_only, errors)
     if errors:
