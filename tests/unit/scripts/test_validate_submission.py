@@ -418,18 +418,50 @@ def _obt_exact_bundle(*workloads: tuple[str, int, int, int | None]) -> dict:
             )
     data["queries"] = queries
     data["validation"] = {"stream_checks": stream_checks_record("tpcds_obt", 1.0, queries)}
+    data["phases"]["power_test"]["duration_ms"] = 20_000
     data["summary"]["queries"].update(total=len(queries), passed=len(queries))
     streams = {stream for phase, _, stream, _ in workloads if phase == "throughput"}
     if streams:
         data["config"]["streams"] = len(streams)
         data["phases"]["throughput_test"] = {
             "status": "COMPLETED",
+            "duration_ms": 25_000,
             "stream_results": [{"stream_id": stream, "success": True} for stream in sorted(streams)],
         }
     return data
 
 
 class TestOBTExactSubmission:
+    def test_stale_generator_cannot_certify_a_matching_receipt(self, monkeypatch):
+        from benchbox.core.tpcds import c_tools
+
+        data = _obt_exact_bundle(("power", 1, 0, None))
+        monkeypatch.setattr(c_tools, "SUBSCALE_TEMPLATE_OVERRIDES", {})
+        assert any("current query generation" in error for error in bundle_module.obt_eligibility_errors(data))
+
+    @pytest.mark.parametrize("phase", ["power_test", "throughput_test"])
+    def test_missing_phase_duration_cannot_certify_completed_work(self, phase):
+        data = _obt_exact_bundle(("power", 1, 0, None), ("throughput", 1, 1, 1001))
+        del data["phases"][phase]["duration_ms"]
+        assert any(f"{phase}.duration_ms" in error for error in bundle_module.obt_eligibility_errors(data))
+
+    def test_power_score_excludes_slow_concurrent_streams(self):
+        from _project.scripts.explorer_pipeline.transformer import (
+            _build_display_timings,
+            _parse_bundle,
+            _ranking_timings,
+        )
+        from benchbox.core.results.database import _obt_geomean_ms
+
+        data = _obt_exact_bundle(("power", 1, 0, None), ("throughput", 1, 1, 1001))
+        for row in data["queries"]:
+            row["ms"] = 100 if row["test_type"] == "power" else 900
+        assert not bundle_module.obt_eligibility_errors(data)
+        assert _obt_geomean_ms(data) == pytest.approx(100)
+        timings = _build_display_timings(_ranking_timings(_parse_bundle(data), data))
+        assert len(timings) == 93
+        assert all(timing.display_ms == 100 and timing.sample_count == 1 for timing in timings)
+
     def test_warmup_row_error_invalidates_publication_and_ranking(self):
         data = _obt_exact_bundle(("power", 1, 0, None))
         row = data["queries"][0]

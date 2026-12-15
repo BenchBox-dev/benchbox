@@ -280,8 +280,9 @@ def _obt_geomean_ms(payload: Mapping[str, Any]) -> float:
     from statistics import geometric_mean, median
 
     measured: dict[str, list[float]] = {}
+    phase = "power" if corpus_rule.PHASE_POWER in (corpus_rule.phases_ran(payload) or ()) else "throughput"
     for row in payload["queries"]:
-        if row.get("run_type") == "measurement":
+        if row.get("run_type") == "measurement" and row["test_type"] == phase:
             measured.setdefault(row["id"], []).append(float(row["ms"]))
     return geometric_mean(median(times) for times in measured.values())
 
@@ -405,6 +406,9 @@ class ResultDatabase:
                             cursor.execute("ALTER TABLE queries ADD COLUMN phase TEXT")
                         if "run_number" not in columns:
                             cursor.execute("ALTER TABLE queries ADD COLUMN run_number INTEGER")
+                cursor.execute(
+                    "CREATE INDEX IF NOT EXISTS results_obt_source ON results(json_extract(metadata_json, '$.obt_import_source'))"
+                )
                 cursor.execute("DELETE FROM schema_version")
                 cursor.execute(
                     "INSERT INTO schema_version (version) VALUES (?)",
@@ -567,6 +571,29 @@ class ResultDatabase:
         payload = data if data is not None else build_result_payload(result)
         return self._write_result(result, facts, payload)
 
+    def _prepare_result_import(
+        self,
+        conn: sqlite3.Connection,
+        result: BenchmarkResults,
+        metadata: dict[str, Any],
+        facts_text: str,
+        import_path: Path | None,
+        existing_only: bool,
+    ) -> tuple[bool, sqlite3.Row | None]:
+        if import_path is not None:
+            source = hashlib.sha256(str(import_path.resolve()).encode()).hexdigest()
+            replacement = result if result.benchmark_id == "tpcds_obt" else None
+            self._withdraw_obt_source(conn, source, replacement)
+            if replacement is not None:
+                metadata["obt_import_source"] = source
+        existing = conn.execute("SELECT * FROM results WHERE execution_id = ?", (result.execution_id,)).fetchone()
+        if existing is None:
+            return not existing_only, None
+        if import_path is None or result.benchmark_id != "tpcds_obt":
+            conn.commit()
+            raise ValueError(f"Result with execution_id '{result.execution_id}' already exists")
+        return _refresh_obt_result(existing, result, metadata, facts_text), existing
+
     def _write_result(
         self,
         result: BenchmarkResults,
@@ -594,19 +621,15 @@ class ResultDatabase:
         elif result.benchmark_id == "tpcds_obt":
             status = "FAILED"
             scores = (None, None, None)
-        if import_path is not None:
-            metadata["obt_import_source"] = hashlib.sha256(str(import_path.resolve()).encode()).hexdigest()
         with self._connection() as conn:
             cursor = conn.cursor()
             cursor.execute("BEGIN IMMEDIATE")
-            existing = cursor.execute("SELECT * FROM results WHERE execution_id = ?", (result.execution_id,)).fetchone()
-            if existing_only and existing is None:
+            write, existing = self._prepare_result_import(
+                conn, result, metadata, facts_text, import_path, existing_only
+            )
+            if not write:
+                conn.commit()
                 return 0
-            if existing is not None:
-                if import_path is None:
-                    raise ValueError(f"Result with execution_id '{result.execution_id}' already exists")
-                if not _refresh_obt_result(existing, result, metadata, facts_text):
-                    return 0
             cursor.execute(
                 """
                 INSERT INTO results (
@@ -1322,19 +1345,29 @@ class ResultDatabase:
             if outcome_from_stored_facts(row["facts_json"]).class_name == corpus_rule.CLASS_UNDETERMINED
         )
 
-    def _withdraw_obt_source(self, path: Path) -> None:
-        source = hashlib.sha256(str(path.resolve()).encode()).hexdigest()
+    @staticmethod
+    def _withdraw_obt_source(
+        conn: sqlite3.Connection, source: str, replacement: BenchmarkResults | None = None
+    ) -> None:
+        identity = (
+            (replacement.execution_id, replacement.benchmark_name, replacement.scale_factor, replacement.platform)
+            if replacement
+            else (None,) * 4
+        )
+        cursor = conn.execute(
+            "UPDATE results SET validation_status = 'FAILED', geometric_mean_ms = NULL, power_at_size = NULL, "
+            "throughput_at_size = NULL, qph_at_size = NULL, "
+            "facts_json = json_set(facts_json, '$.validation_failed', json('true')), "
+            "metadata_json = json_remove(metadata_json, '$.obt_workload', '$.obt_bundle_sha256') "
+            "WHERE json_extract(metadata_json, '$.obt_import_source') = ? "
+            "AND (execution_id, benchmark, scale_factor, platform) IS NOT (?, ?, ?, ?) RETURNING id",
+            (source, *identity),
+        )
+        conn.executemany("DELETE FROM queries WHERE result_id = ?", cursor.fetchall())
+
+    def _withdraw_invalid_import(self, path: Path) -> None:
         with self._connection() as conn:
-            cursor = conn.execute(
-                "UPDATE results SET validation_status = 'FAILED', geometric_mean_ms = NULL, power_at_size = NULL, "
-                "throughput_at_size = NULL, qph_at_size = NULL, "
-                "facts_json = json_set(facts_json, '$.validation_failed', json('true')), "
-                "metadata_json = json_remove(metadata_json, '$.obt_workload', '$.obt_bundle_sha256') "
-                "WHERE json_extract(metadata_json, '$.obt_import_source') = ? RETURNING id",
-                (source,),
-            )
-            ids = cursor.fetchall()
-            conn.executemany("DELETE FROM queries WHERE result_id = ?", ids)
+            self._withdraw_obt_source(conn, hashlib.sha256(str(path.resolve()).encode()).hexdigest())
             conn.commit()
 
     def import_results_from_directory(
@@ -1353,7 +1386,7 @@ class ResultDatabase:
             try:
                 result, data = load_result_file(file_path)
             except (ResultLoadError, ValueError, OSError, AttributeError, TypeError) as exc:
-                self._withdraw_obt_source(file_path)
+                self._withdraw_invalid_import(file_path)
                 logger.warning("Failed to load %s: %s", file_path, exc)
                 skipped += 1
                 continue
@@ -1362,8 +1395,11 @@ class ResultDatabase:
                 outcome = corpus_rule.derive_outcome(facts)
                 no_timing = outcome.held_reason == corpus_rule.HELD_NO_TIMED_PHASE
                 unofficial = not include_unofficial and outcome.maintainer_admission and not outcome.public_admission
-                if (no_timing or unofficial) and result.benchmark_id == "tpcds_obt":
-                    self._write_result(result, facts, data, import_path=file_path, existing_only=True)
+                if no_timing or unofficial:
+                    if result.benchmark_id == "tpcds_obt":
+                        self._write_result(result, facts, data, import_path=file_path, existing_only=True)
+                    else:
+                        self._withdraw_invalid_import(file_path)
                 if no_timing:
                     logger.warning("Skipped %s: no timed phase ran, so it is not a result", file_path.name)
                     skipped += 1
@@ -1371,12 +1407,9 @@ class ResultDatabase:
                 if unofficial:
                     excluded += 1
                     continue
-                if result.benchmark_id == "tpcds_obt":
-                    if not self._write_result(result, facts, data, import_path=file_path):
-                        skipped += 1
-                        continue
-                else:
-                    self.store_result(result, facts, data=data)
+                if not self._write_result(result, facts, data, import_path=file_path):
+                    skipped += 1
+                    continue
                 imported += 1
             except ValueError as e:
                 if "already exists" in str(e):

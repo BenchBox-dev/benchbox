@@ -278,6 +278,13 @@ def test_obt_stream_receipt_survives_export_and_is_required_at_admission(tmp_pat
     path.write_text(json.dumps(payload), encoding="utf-8")
     assert db.import_results_from_directory(tmp_path, pattern=path.name)[0] == 1
     assert db.calculate_rankings(result.benchmark_name, 1.0)
+    replacement = copy.deepcopy(payload)
+    replacement["run"]["id"] = "replacement-run"
+    path.write_text(json.dumps(replacement), encoding="utf-8")
+    assert db.import_results_from_directory(tmp_path, pattern=path.name)[0] == 1
+    assert db.get_result(result.execution_id).validation_status == "FAILED"
+    assert not db.get_queries(stored.id)
+    assert db.get_result("replacement-run").validation_status == "PASSED"
     withdrawn = copy.deepcopy(payload)
     withdrawn["summary"]["validation"] = "no_reference"
     withdrawn["queries"][0]["ms"] = 125

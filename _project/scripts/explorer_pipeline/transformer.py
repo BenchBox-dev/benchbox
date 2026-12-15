@@ -1591,9 +1591,11 @@ def _platform_percentile_stats(display_timings: list[QueryDisplayTiming]) -> Per
     )
 
 
-def _query_timings(bundle: BundleDocument) -> list[QueryTiming]:
+def _query_timings(bundle: BundleDocument, *, phase: str | None = None) -> list[QueryTiming]:
     timings: list[QueryTiming] = []
     for q in bundle.queries:
+        if phase and q.test_type != phase:
+            continue
         if not is_scored_query_phase(q.test_type):
             continue
         if q.run_type is not None and q.run_type not in _ALLOWED_EXECUTION_RUN_TYPES:
@@ -1615,6 +1617,14 @@ def _query_timings(bundle: BundleDocument) -> list[QueryTiming]:
             )
         )
     return timings
+
+
+def _ranking_timings(bundle: BundleDocument, data: dict[str, Any]) -> list[QueryTiming]:
+    if bundle.benchmark.id == "tpcds_obt" and not (
+        corpus_rule.retained_legacy_obt(data) or corpus_rule.retained_obt_no_reference(data)
+    ):
+        return _query_timings(bundle, phase=corpus_outcome.lane_phase(corpus_rule.LANE_OWN, data))
+    return _query_timings(bundle)
 
 
 def _query_display_ms(query_timings: list[QueryTiming]) -> tuple[float | None, int]:
@@ -1890,7 +1900,7 @@ class BundleTransformer:
         query_count = _summary_query_count(bundle)
         failed_query_count = bundle_failed_query_count(bundle_data)
 
-        timings = _query_timings(bundle)
+        timings = _ranking_timings(bundle, bundle_data)
         display_timings = _build_display_timings(timings)
         timing_contract = _bundle_timing_eligibility(bundle_data, bundle, display_timings)
         normalized_cost = _normalized_cost(bundle)
@@ -2062,7 +2072,7 @@ class BundleTransformer:
         has_tuning = _has_requested_tuning(bundle) or bundle_path.with_name(f"{stem}.tuning.json").exists()
         override = _override_display(bundle_path)
 
-        timings = _query_timings(bundle)
+        timings = _ranking_timings(bundle, bundle_data)
         display_timings = _build_display_timings(timings)
         query_count = _summary_query_count(bundle)
         timing_contract = _bundle_timing_eligibility(bundle_data, bundle, display_timings)

@@ -2768,6 +2768,12 @@ def _validate_obt_query_generator(data: Mapping[str, Any], reference: RowCountRe
 
 
 def _validate_obt_reference_receipt(data: dict[str, Any], reference: RowCountReference, vr: ValidationResult) -> None:
+    from benchbox.core.expected_results.row_count_references import require_current_generation
+
+    try:
+        require_current_generation(reference, "TPC-DS OBT")
+    except ValueError as exc:
+        vr.error(str(exc))
     validation = data.get("validation")
     checks = validation.get("stream_checks") if isinstance(validation, dict) else None
     receipts = checks.get("references") if isinstance(checks, dict) else None
@@ -2829,6 +2835,8 @@ def _validate_obt_phases(data: dict[str, Any], phases: dict[str, Any], vr: Valid
 
 
 def _declared_obt_streams(data: dict[str, Any], vr: ValidationResult) -> set[tuple[str, int, int]]:
+    from benchbox.core.results.corpus_score import _positive_ms
+
     declared: set[tuple[str, int, int]] = set()
     phases = data.get("phases")
     if not isinstance(phases, dict):
@@ -2838,12 +2846,17 @@ def _declared_obt_streams(data: dict[str, Any], vr: ValidationResult) -> set[tup
     config = data.get("config")
     first_id = 1
     for run, suffix in ((1, ""), (2, "_2")):
-        if _completed_throughput_block(data, f"power_test{suffix}") is not None:
+        power = _completed_throughput_block(data, f"power_test{suffix}")
+        if power is not None:
+            if _positive_ms(power) is None:
+                vr.error(f"TPC-DS OBT requires positive phases.power_test{suffix}.duration_ms")
             declared.add(("power", run, 0))
         name = f"throughput_test{suffix}"
         block = _completed_throughput_block(data, name)
         if block is None:
             continue
+        if _positive_ms(block) is None:
+            vr.error(f"TPC-DS OBT requires positive phases.{name}.duration_ms")
         if not _combined_throughput_block_clean(block, _configured_streams(data)):
             vr.error(f"TPC-DS OBT requires successful streams without errors or outstanding work in phases.{name}")
         ids = _validated_throughput_stream_ids(block.get("stream_results"), vr, first_id, name)
