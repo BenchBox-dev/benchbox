@@ -5,6 +5,17 @@
     "Warm both forms and counterbalance repetitions. Report medians, paired ratios when meaningful, absolute deltas, planning when available, spread, scale, scan control and settings/cache caveats. Exercise opt-in CLI and persisted results with all seven local surfaces, two bounded scales and negative controls. Require focused tests, changelog, review and merge."
   ],
   "context": "BenchBox core only. Entry gate: predecessors merged and done. Wrong results block; missing optimizer rules are observations. Preserve existing workloads except the approved default expansion.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ba9affec080f2660e1db8971",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-15T14:19:03Z",
+      "session": "ff48be6c79654a96a4ff441a3e4f7f01",
+      "source": "Owner choice dialogs, BenchBox WHERE simplification conversation, 2026-12-15",
+      "text": "“they should be included in read primitives by default. the pair wise comparison can be opt-in”\n“22 fixed plus extended families, Q6/Q19, DataFrames and complexity”\n“Require live local execution across all five SQL engines and local DataFrames”\n“extend bundles as needed. pair wise comparison processs can be added as an isolated feature”\n“Default fixed and extended queries; only complexity opt-in; compare common IDs”\n“Use embedded chDB for ClickHouse and isolated local PostgreSQL, plus DuckDB, SQLite, DataFusion, Polars and pandas; retain live gate”"
+    }
+  ],
   "description": "Extend existing result capture, query_plans parsers and loader only as necessary. Add isolated opt-in comparison over Read Primitives pairs. Separate evidence extraction, pairing and presentation into reviewable units.",
   "links": [
     "https://theconsensus.dev/p/2026/12/13/databases-dont-simplify-where-filters.html"
@@ -16,6 +27,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "3c2378d9eefe44439d60279364beea59",
+      "session_id": "ff48be6c79654a96a4ff441a3e4f7f01"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ba9affec080f2660e1db8971",
+      "at": "2026-12-15T14:19:03Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "534908b925b34b1c8f575860ce8b8c95",
       "session_id": "ff48be6c79654a96a4ff441a3e4f7f01"
     }
   ]
