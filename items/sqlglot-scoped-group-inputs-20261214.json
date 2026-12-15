@@ -3,6 +3,7 @@
     "Check pinned API and evidence against fork wheel, preserve temporal fields and unrelated dialects. If already correct document proof and avoid churn.",
     "Validate scoped inputs, aliases, real shadowing, derived sources, unknowns and ordinals through public API. Compare DuckDB versus Trino/Presto results or mark native evidence outstanding."
   ],
+  "blocked_reason": "Await adopted wheel from benchbox-sqlglot group-alias-source-scope-20261214",
   "decisions": [
     {
       "actor": "mcp:omp-release:joe@joe-mac-mini.local:abe4fc9aace123c62e7190a5",
@@ -30,6 +31,14 @@
       "client": "omp-release",
       "op": "decide",
       "op_id": "95095690c1084b1d9faab03dc1fee77b",
+      "session_id": "66f46e699aa649388322458f44fc1e1f"
+    },
+    {
+      "actor": "mcp:omp-release:joe@joe-mac-mini.local:abe4fc9aace123c62e7190a5",
+      "at": "2026-12-15T00:17:24Z",
+      "client": "omp-release",
+      "op": "update",
+      "op_id": "7d547a98d73c47c8ae8b0d044ae001d6",
       "session_id": "66f46e699aa649388322458f44fc1e1f"
     }
   ]
