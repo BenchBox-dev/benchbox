@@ -140,6 +140,8 @@ def test_ann_evidence_requires_2_13_and_valid_recall() -> None:
     assert _validator().is_valid(data)
     data["benchmark"]["vector_search"]["recall_at_10"] = 1.1
     assert not _validator().is_valid(data)
+    with pytest.raises(SchemaV2ValidationError, match="invalid HNSW evidence"):
+        SchemaV2Validator().validate(data)
     data["benchmark"]["vector_search"]["recall_at_10"] = 0.7
     data["result_schema_version"] = data["version"] = "2.12"
     assert not _validator().is_valid(data)

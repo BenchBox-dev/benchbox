@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import statistics
 from collections.abc import Mapping
 from dataclasses import asdict, is_dataclass
@@ -166,6 +167,30 @@ def _required_block(payload: Mapping[str, Any], name: str, required: tuple[str, 
     return block
 
 
+def _validate_vector_search(metrics: Any) -> None:
+    keys = {"query_id", "probe_id", "operator", "measurements", "recall_at_10", "queries_per_second", "latency_ms"}
+    if not isinstance(metrics, Mapping) or set(metrics) != keys:
+        raise SchemaV2ValidationError(f"benchmark.vector_search must have exactly {sorted(keys)}")
+    latency = metrics["latency_ms"]
+    numbers = [
+        metrics["recall_at_10"],
+        metrics["queries_per_second"],
+        *(latency.values() if isinstance(latency, Mapping) else [None]),
+    ]
+    if (
+        metrics["query_id"] != "Q5"
+        or metrics["operator"] != "HNSW_INDEX_SCAN"
+        or type(metrics["measurements"]) is not int
+        or metrics["measurements"] < 1
+        or not isinstance(latency, Mapping)
+        or set(latency) != {"p50", "p95", "p99"}
+        or any(isinstance(n, bool) or not isinstance(n, (int, float)) or not math.isfinite(n) or n < 0 for n in numbers)
+        or metrics["recall_at_10"] > 1
+        or metrics["queries_per_second"] <= 0
+    ):
+        raise SchemaV2ValidationError("benchmark.vector_search holds invalid HNSW evidence")
+
+
 class SchemaV2Validator:
     REQUIRED_KEYS = REQUIRED_TOP_KEYS
     OPTIONAL_KEYS = (
@@ -205,8 +230,10 @@ class SchemaV2Validator:
 
         run = _required_block(payload, "run", self.RUN_REQUIRED)
         benchmark = _required_block(payload, "benchmark", self.BENCHMARK_REQUIRED)
-        if "vector_search" in benchmark and not supports_vector_search_metrics(version):
-            raise SchemaV2ValidationError("benchmark.vector_search requires schema version 2.13 or later")
+        if "vector_search" in benchmark:
+            if not supports_vector_search_metrics(version):
+                raise SchemaV2ValidationError("benchmark.vector_search requires schema version 2.13 or later")
+            _validate_vector_search(benchmark["vector_search"])
         _required_block(payload, "platform", self.PLATFORM_REQUIRED)
         _required_block(payload, "summary", self.SUMMARY_REQUIRED)
 
