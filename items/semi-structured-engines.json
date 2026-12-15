@@ -1,0 +1,24 @@
+{
+  "acceptance": [
+    "Prove typed projection and aggregate results on unshredded, shredded and mixed files via live local paths with no Arrow rewrite or unexpected casts. Check both direct and unsupported cases. Record versions and per-query qualifications.",
+    "Reject missing extension, incompatible versions and mismatched file identities before measurement. Verify stock contexts remain usable and default package imports without optional dependencies.",
+    "If a new binding is needed, check isolated build and Python execution against a real VARIANT fixture. Do not publish wheels."
+  ],
+  "context": "BenchBox core; ordinary single-session feature branch, not a registered batch. Implement in dependency order under semi-structured. Before closing, require merged develop PR, focused evidence and no unresolved review or owner gates. No release, cloud spend or site changes.",
+  "description": "Use real Spark 4 SQL and the registered DataFusion Variant extension in Python. Preserve stock DataFusion and distinguish execution identity. Prefer an existing binding; otherwise build isolated optional binding with pinned compatible crate versions. No dfv subprocess or default Rust requirement.",
+  "links": [
+    "benchbox/platforms/datafusion.py",
+    "benchbox/platforms/spark.py",
+    "https://github.com/datafusion-contrib/datafusion-variant"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "at": "2026-12-15T01:28:06Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "9b2ee84a2e39498f836cf18f6e4c3cf2",
+      "session_id": "78cce849c691498198f60948e2b58e7e"
+    }
+  ]
+}

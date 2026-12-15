@@ -59106,6 +59106,16 @@
       "status": "open",
       "title": "Deliver the experimental SemiStructured benchmark for verified VARIANT comparisons"
     },
+    "semi-structured-engines": {
+      "claim": null,
+      "needs": [
+        "semi-structured",
+        "semi-structured-runner"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Qualify Spark and an optional in-process DataFusion VARIANT reader"
+    },
     "semi-structured-events": {
       "claim": null,
       "needs": [
