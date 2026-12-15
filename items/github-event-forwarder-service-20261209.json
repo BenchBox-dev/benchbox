@@ -6,6 +6,7 @@
     "Setup, start, stop and failure modes are documented in docs/agent.",
     "Merged PR on develop with required CI green and hosted review SHIP."
   ],
+  "context": " 2026-12-15: removed from the datagen migration critical path (adversarial review F56); stays as an independent item.",
   "description": "## Problem\nGitHub can push PR, check-suite and workflow-run events, but this workstation has no endpoint, so every agent polls. One forwarder shared by all agents would make waits cost no API requests.\n\n## Change\n1. Owner decision first (Gate 1): install the cli/gh-webhook extension (`gh webhook forward`, outbound websocket, no public URL; needs repo admin; preview; one forwarder per repo) or choose another transport.\n2. Run one supervised forwarder for BenchBox-dev/BenchBox and BenchBox-dev/benchbox-datagen with events pull_request, check_suite, check_run, workflow_run, delivered to a local listener that appends normalised events to a local event log (for example ~/.benchbox/gh-events.jsonl, rotated).\n3. A `make gh-events-status` command reports whether the forwarder is live and the last event time.\n\n## Decision gates\n- Gate 1 (owner, blocking dialog): extension install and repo scope. No install before the answer is recorded here.\n- If the extension cannot run reliably (disconnects not recovered within 5 minutes), stop and report with the measured reconnect behaviour.\n\n## Guardrails\n- Linked worktree only (make worktree-create, make agent-write-preflight); the primary clone is read-only.\n- No change to what pr-arm checks before arming: events and caches only replace how it waits and reads, never a gate decision on stale data.\n- No secrets in Git or logs; webhook secrets and tokens come from the environment or the keychain.\n- No comments or docstrings in first-party code; identity Joe Harris <joeharris76@gmail.com>; no attribution; durable text carries no item ids or process words.\n- Never register a permanent repository webhook or expose a public URL without owner approval.",
   "sessions": [
     {
@@ -15,6 +16,14 @@
       "op": "create",
       "op_id": "455b0428e50d40bf889c5459aaa9dc74",
       "session_id": "bd5556d797f14f48a27abd9f0d537a7b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-15T22:28:14Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3ce1be0876c44340bc8bd4823d2dbf69",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
 }
