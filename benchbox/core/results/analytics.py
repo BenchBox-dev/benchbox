@@ -218,11 +218,11 @@ def _load_trend_data_point(
     metric_value = calculate_named_metric(timings, metric_lower)
     timestamp_str = _resolve_timestamp_str(data.get("run", {}).get("timestamp"), file_path)
 
-    from benchbox.core.results.query_workload_policy import stored_query_revisions_key
+    from benchbox.core.results.query_workload_policy import bundle_query_workload_tag, stored_query_revisions_key
 
     workload_revision = stored_query_revisions_key(
         run_benchmark,
-        {"query_revisions": benchmark_block.get("query_revisions")},
+        {"query_revisions": benchmark_block.get("query_revisions"), "obt_workload": bundle_query_workload_tag(data)},
     )
 
     return {

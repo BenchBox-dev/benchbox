@@ -53,9 +53,9 @@ jobs:
         run: |
           set -euo pipefail
           reference="benchbox/core/expected_results/reference_row_counts/tpcds_obt_row_counts_sf${SCALE}.json"
-          jq -S 'del(.provenance.generated_on)' "$reference" > "$RUNNER_TEMP/shipped.json"
+          jq -S 'del(.provenance.generated_on, .integrity.sample.generated_on)' "$reference" > "$RUNNER_TEMP/shipped.json"
           make row-count-references-regen BENCHMARK=tpcds_obt SCALE="$SCALE" WORK_DIR="$RUNNER_TEMP/obt"
-          jq -S 'del(.provenance.generated_on)' "$reference" > "$RUNNER_TEMP/regenerated.json"
+          jq -S 'del(.provenance.generated_on, .integrity.sample.generated_on)' "$reference" > "$RUNNER_TEMP/regenerated.json"
           diff -u "$RUNNER_TEMP/shipped.json" "$RUNNER_TEMP/regenerated.json"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:

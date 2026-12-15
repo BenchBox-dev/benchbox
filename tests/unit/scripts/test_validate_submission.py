@@ -572,6 +572,21 @@ class TestOBTExactSubmission:
         next(row for row in data["queries"] if row["id"] == "14a")["id"] = "Q14a"
         assert any("unexpected TPC-DS OBT" in error for error in bundle_module.obt_eligibility_errors(data))
 
+    @pytest.mark.parametrize("field", ["errors", "outstanding_work"])
+    def test_completed_streams_cannot_hide_throughput_failures(self, field):
+        data = _obt_exact_bundle(("power", 1, 0, None), ("throughput", 1, 1, 1001))
+        data["phases"]["throughput_test"][field] = ["failed"]
+        assert any("outstanding work" in error for error in bundle_module.obt_eligibility_errors(data))
+
+    def test_power_cohorts_separate_mixed_stream_counts(self):
+        from benchbox.core.results.query_workload_policy import bundle_query_workload_tag
+
+        power = ("power", 1, 0, None)
+        first = ("throughput", 1, 1, 1001)
+        second = ("throughput", 1, 2, 1002)
+        runs = [_obt_exact_bundle(power), _obt_exact_bundle(power, first), _obt_exact_bundle(power, first, second)]
+        assert len({bundle_query_workload_tag(data) for data in runs}) == 3
+
     def test_seeded_draw_is_a_distinct_ranking_cohort(self):
         from benchbox.core.results.query_workload_policy import bundle_query_workload_tag
 

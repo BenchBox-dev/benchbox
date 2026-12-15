@@ -109,6 +109,8 @@ def query_revisions_key(revisions: Mapping[str, str] | None) -> str:
 
 def stored_query_revisions_key(benchmark_id: str | None, metadata: Mapping[str, Any]) -> str:
     normalized = _normalize_benchmark_id(benchmark_id)
+    if normalized == "tpcds_obt":
+        return stored_query_workload_tag(normalized, metadata) or ""
     revisions, _ = _effective_revisions_for(
         normalized,
         metadata.get("query_revisions") if isinstance(metadata, Mapping) else None,
@@ -133,16 +135,29 @@ def bundle_query_workload_tag(bundle: Mapping[str, Any]) -> str | None:
     benchmark_id = _benchmark_id_from_bundle(bundle)
     revisions, _ = effective_query_revisions(bundle)
     tag = query_workload_cohort_tag(benchmark_id, revisions)
-    if benchmark_id == "tpcds_obt":
-        config = bundle.get("config")
-        seed = config.get("seed") if isinstance(config, Mapping) else None
-        if seed is not None and bundle["benchmark"].get("test_type") != "throughput":
-            return f"{tag}+seed-{seed}" if tag else f"seed-{seed}"
-    return tag
+    if benchmark_id != "tpcds_obt":
+        return tag
+    config = bundle.get("config")
+    seed = config.get("seed") if isinstance(config, Mapping) else None
+    parts = [tag] if tag else []
+    phases = bundle.get("phases")
+    if isinstance(phases, Mapping):
+        power = phases.get("power_test")
+        if seed is not None and isinstance(power, Mapping) and power.get("status") == "COMPLETED":
+            parts.append(f"seed-{seed}")
+        for name in ("throughput_test", "throughput_test_2"):
+            block = phases.get(name)
+            if isinstance(block, Mapping) and block.get("status") == "COMPLETED":
+                streams = block.get("stream_results")
+                if isinstance(streams, list):
+                    parts.append(f"{name}-{len(streams)}")
+    return "+".join(parts) or None
 
 
 def stored_query_workload_tag(benchmark_id: str | None, metadata: Mapping[str, Any]) -> str | None:
     normalized = _normalize_benchmark_id(benchmark_id)
+    if normalized == "tpcds_obt":
+        return metadata.get("obt_workload")
     revisions, _ = _effective_revisions_for(
         normalized,
         metadata.get("query_revisions") if isinstance(metadata, Mapping) else None,

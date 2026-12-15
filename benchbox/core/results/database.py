@@ -33,6 +33,7 @@ from benchbox.core.results.models import BenchmarkResults
 from benchbox.core.results.platform_options import sanitize_platform_options
 from benchbox.core.results.power_stream_policy import power_sequence, results_power_sequence
 from benchbox.core.results.query_workload_policy import (
+    bundle_query_workload_tag,
     effective_results_query_revisions,
     stored_query_revisions_key,
     stored_query_workload_tag,
@@ -433,6 +434,8 @@ class ResultDatabase:
             "power_sequence": results_power_sequence(result),
         }
         metadata.update(_workload_metadata(result))
+        if result.benchmark_id == "tpcds_obt":
+            metadata["obt_workload"] = bundle_query_workload_tag(payload)
         metadata["comparison_version"] = comparison_identity(payload, "").comparison_version.version
         has_explicit_platform_meta = any(
             getattr(result, name, None) is not None

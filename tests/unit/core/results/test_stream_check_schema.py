@@ -10,7 +10,8 @@ from benchbox.core.expected_results.row_count_references import QUERY_IDS
 from benchbox.core.results.builder import BenchmarkInfoInput, ResultBuilder
 from benchbox.core.results.bundle_json_schema import DEFAULT_OUTPUT
 from benchbox.core.results.exporter import ResultExporter
-from benchbox.core.results.models import ExecutionPhases, SetupPhase, ValidationPhase
+from benchbox.core.results.loader import reconstruct_benchmark_results
+from benchbox.core.results.models import ExecutionPhases, PowerTestPhase, SetupPhase, ValidationPhase
 from benchbox.core.results.platform_info import PlatformInfoInput
 from benchbox.core.results.query_execution import QueryExecutionContractError, normalize_row_count_validation
 from benchbox.core.results.query_normalizer import normalize_query_result
@@ -194,7 +195,8 @@ def test_the_bundle_validator_accepts_the_object_and_rejects_a_malformed_one() -
 def test_obt_stream_receipt_survives_export_and_is_required_at_admission(tmp_path) -> None:
     reference = checks_module.reference_for("tpcds_obt", 1.0)
     assert reference is not None
-    stream = next(iter(reference.streams.values()))
+    stream = reference.exact_stream(1001, None)
+    assert stream is not None
     builder = ResultBuilder(
         benchmark=BenchmarkInfoInput(name="tpcds_obt", scale_factor=1.0),
         platform=PlatformInfoInput(name="DuckDB", platform_version="1.3.2", execution_mode="sql"),
@@ -203,7 +205,19 @@ def test_obt_stream_receipt_survives_export_and_is_required_at_admission(tmp_pat
     validation = ValidationPhase(
         duration_ms=5, row_count_validation="PASSED", schema_validation="PASSED", data_integrity_checks="PASSED"
     )
-    builder.set_execution_phases(ExecutionPhases(setup=SetupPhase(validation=validation)))
+    builder.add_execution_metadata("requested_iterations", 1)
+    builder.add_execution_metadata("run_config", {"seed": stream.seed, "phases": ["power"]})
+    power = PowerTestPhase(
+        start_time="",
+        end_time="",
+        duration_ms=23_250,
+        query_executions=[],
+        geometric_mean_time=0.25,
+        power_at_size=0.0,
+        query_count=len(stream.row_counts),
+        success=True,
+    )
+    builder.set_execution_phases(ExecutionPhases(setup=SetupPhase(validation=validation), power_test=power))
     builder.set_total_duration(30.0)
     native_version = reference.provenance["generator"]["query_generation"]["native_generator_version"]
     builder.set_query_generator_source(
@@ -233,6 +247,12 @@ def test_obt_stream_receipt_survives_export_and_is_required_at_admission(tmp_pat
 
     receipt = payload["validation"]["stream_checks"]["references"][0]
     assert receipt["data_stamp"] == payload["benchmark"]["data_generation_hash"]
+    republished = build_result_payload(reconstruct_benchmark_results(payload))
+    assert republished["run"]["iterations"] == 1
+    assert republished["config"]["seed"] == stream.seed
+    assert republished["config"]["phases"] == ["power"]
+    path.write_text(json.dumps(republished), encoding="utf-8")
+    assert not (errors := validate_bundles([path])[0].errors), errors
 
     def admission_errors(mutated_payload: dict) -> list[str]:
         path.write_text(json.dumps(mutated_payload), encoding="utf-8")

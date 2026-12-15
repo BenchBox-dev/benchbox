@@ -2810,11 +2810,14 @@ def _declared_obt_streams(data: dict[str, Any], vr: ValidationResult) -> set[tup
         expected.update(("power", "throughput"))
     for phase in ("power", "throughput"):
         name = f"{phase}_test"
-        if phase in expected or name in phases or f"{name}_2" in phases:
+        second = f"{name}_2"
+        if second in phases and phases[second] != {"status": "NOT_RUN"}:
+            expected.add(phase)
+            if _completed_throughput_block(data, second) is None:
+                vr.error(f"TPC-DS OBT requires completed phases.{second}")
+        if phase in expected or (name in phases and phases[name] != {"status": "NOT_RUN"}):
             if _completed_throughput_block(data, name) is None:
                 vr.error(f"TPC-DS OBT requires completed phases.{name}")
-        if f"{name}_2" in phases and _completed_throughput_block(data, f"{name}_2") is None:
-            vr.error(f"TPC-DS OBT requires completed phases.{name}_2")
     first_id = 1
     for run, suffix in ((1, ""), (2, "_2")):
         if _completed_throughput_block(data, f"power_test{suffix}") is not None:
@@ -2823,6 +2826,8 @@ def _declared_obt_streams(data: dict[str, Any], vr: ValidationResult) -> set[tup
         block = _completed_throughput_block(data, name)
         if block is None:
             continue
+        if not _combined_throughput_block_clean(block, _configured_streams(data)):
+            vr.error(f"TPC-DS OBT requires successful streams without errors or outstanding work in phases.{name}")
         ids = _validated_throughput_stream_ids(block.get("stream_results"), vr, first_id, name)
         if ids is None:
             continue

@@ -264,6 +264,11 @@ def reconstruct_benchmark_results(
     execution_metadata, execution_context, validation_status, tpcdi_source_facts = _execution_receipt(
         data, execution_section, config_section
     )
+    if benchmark_section.get("id") == "tpcds_obt":
+        execution_metadata = execution_metadata or {}
+        if "iterations" in run_section:
+            execution_metadata["requested_iterations"] = run_section["iterations"]
+        execution_context = {key: config_section[key] for key in ("seed", "phases") if key in config_section}
     recorded_phases = _recorded_phase_status(data.get("phases", {}))
     if recorded_phases:
         execution_metadata = {**(execution_metadata or {}), "phase_status": recorded_phases}
@@ -308,7 +313,7 @@ def reconstruct_benchmark_results(
         qphds_unavailable=tpc["qphds_unavailable"],
         qphds_terms=tpc["qphds_terms"],
         geometric_mean_execution_time=tpc["geometric_mean_execution_time"],
-        test_execution_type=benchmark_section.get("mode", "standard"),
+        test_execution_type=benchmark_section.get("test_type", benchmark_section.get("mode", "standard")),
         validation_status=validation_status,
         validation_details=_extract_validation_details(execution_section, data.get("validation")),
         execution_context=execution_context,
