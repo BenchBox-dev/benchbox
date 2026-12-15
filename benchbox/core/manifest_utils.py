@@ -60,7 +60,6 @@ def write_delimited_manifest(
     null_marker: str | None = None,
     normalize_booleans: bool = False,
     quote: str | None = None,
-    extra_metadata: dict[str, Any] | None = None,
 ) -> None:
     write_generator_manifest(
         generator,
@@ -75,5 +74,4 @@ def write_delimited_manifest(
             "csv_quote": quote,
         },
         header_on_first_part_only=header_on_first_part_only,
-        extra_metadata=extra_metadata,
     )

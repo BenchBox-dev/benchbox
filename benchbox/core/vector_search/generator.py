@@ -10,7 +10,7 @@ from typing import Any, Union
 
 import numpy as np
 
-from benchbox.core.manifest_utils import write_delimited_manifest
+from benchbox.core.manifest_utils import write_generator_manifest
 from benchbox.core.native_organization import NativeOrganizationMixin
 from benchbox.core.vector_search.schema import TABLES as SCHEMA_TABLES
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
@@ -40,6 +40,14 @@ MAX_DIMENSIONS = 1_048_576
 NUM_CATEGORIES = 10
 
 _SEED = 42
+
+_CSV_METADATA = {
+    "csv_delimiter": "|",
+    "csv_has_header": True,
+    "csv_null_marker": None,
+    "csv_normalize_booleans": False,
+    "csv_quote": None,
+}
 
 VECTOR_SEARCH_TABLES = ("vectors", "vector_queries")
 
@@ -135,13 +143,7 @@ class VectorSearchDataGenerator(
                 "vector_queries": NUM_QUERY_VECTORS,
             },
             options={"dimensions": self.dimensions},
-            entry_metadata={
-                "csv_delimiter": "|",
-                "csv_has_header": True,
-                "csv_null_marker": None,
-                "csv_normalize_booleans": False,
-                "csv_quote": None,
-            },
+            entry_metadata=_CSV_METADATA,
         )
 
     def _generate_local(
@@ -217,12 +219,12 @@ class VectorSearchDataGenerator(
 
     def _write_manifest(self, table_paths: dict[str, Path]) -> None:
         configuration = {"options": {"dimensions": self.dimensions}}
-        write_delimited_manifest(
+        write_generator_manifest(
             self,
             "vector_search",
             table_paths,
             self._manifest_row_counts,
-            has_header=True,
+            metadata=_CSV_METADATA,
             extra_metadata={
                 "data_generation_configuration": configuration,
                 "data_generation_identity_hash": compute_datagen_identity_hash(
