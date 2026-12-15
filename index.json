@@ -61575,7 +61575,9 @@
     },
     "sqlglot-delivery-leaves-stale-adoption-pr-open-20261211": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "sqlglot-isolate-adoption-verification-20261214"
+      ],
       "priority": "medium",
       "status": "open",
       "title": "SQLGlot delivery leaves an adoption PR open after develop already pins that version or a newer one"
