@@ -1115,6 +1115,30 @@ class DuckDBAdapter(PlatformAdapter):
         if self.show_query_plans and not self.capture_plans:
             connection.execute("SET enable_profiling = 'query_tree'")
 
+    @staticmethod
+    def _score_vector_probe(result: dict[str, Any], probe: Any, rows: Any) -> None:
+        if probe is not None and result["status"] == "SUCCESS":
+            result["ann_recall"] = probe.score(rows)
+
+    def _resolve_vector_probe(self, query_id: str, query: str) -> Any:
+        probe = self._vector_probe if query_id == "Q5" else None
+        if callable(probe):
+            try:
+                probe = self._vector_probe = probe()
+            except QuerySkippedError as exc:
+                probe = self._vector_probe = exc
+        if isinstance(probe, QuerySkippedError):
+            return {
+                "query_id": query_id,
+                "status": "SKIPPED",
+                "execution_time_seconds": 0.0,
+                "rows_returned": 0,
+                "error": str(probe),
+            }
+        if probe is not None and probe.sql != query:
+            raise ValueError("Q5 SQL differs from the verified HNSW plan")
+        return probe
+
     def execute_query(
         self,
         connection: Any,
@@ -1144,22 +1168,9 @@ class DuckDBAdapter(PlatformAdapter):
                 "dry_run": True,
             }
 
-        probe = self._vector_probe if query_id == "Q5" else None
-        if callable(probe):
-            try:
-                probe = self._vector_probe = probe()
-            except QuerySkippedError as exc:
-                probe = self._vector_probe = exc
-        if isinstance(probe, QuerySkippedError):
-            return {
-                "query_id": query_id,
-                "status": "SKIPPED",
-                "execution_time_seconds": 0.0,
-                "rows_returned": 0,
-                "error": str(probe),
-            }
-        if probe is not None and probe.sql != query:
-            raise ValueError("Q5 SQL differs from the verified HNSW plan")
+        probe = self._resolve_vector_probe(query_id, query)
+        if isinstance(probe, dict):
+            return probe
 
         ledger = RequestLedger()
         start_time = mono_time()
@@ -1180,9 +1191,7 @@ class DuckDBAdapter(PlatformAdapter):
             ledger.add_request()
             result = connection.execute(query)
             fetched = fetch_result(
-                self.fetch_mode,
-                fetch_rows=result.fetchall,
-                fetch_arrow=_arrow_fetcher(result, via_relation),
+                self.fetch_mode, fetch_rows=result.fetchall, fetch_arrow=_arrow_fetcher(result, via_relation)
             )
 
             execution_time = elapsed_seconds(start_time)
@@ -1224,8 +1233,7 @@ class DuckDBAdapter(PlatformAdapter):
             )
 
             self._merge_plan_capture_into_result(result, connection, query, query_id)
-            if probe is not None and result["status"] == "SUCCESS":
-                result["ann_recall"] = probe.score(fetched.rows)
+            self._score_vector_probe(result, probe, fetched.rows)
 
             return result
 
@@ -1233,10 +1241,7 @@ class DuckDBAdapter(PlatformAdapter):
             raise
         except Exception as e:
             execution_time = elapsed_seconds(start_time)
-            logger.error(
-                f"Query {query_id} failed after {execution_time:.3f}s: {e}",
-                exc_info=True,
-            )
+            logger.error(f"Query {query_id} failed after {execution_time:.3f}s: {e}", exc_info=True)
 
             return {
                 "query_id": query_id,

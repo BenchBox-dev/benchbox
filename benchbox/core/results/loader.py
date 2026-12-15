@@ -216,6 +216,13 @@ def _tpcdi_fields(benchmark_section: dict[str, Any], summary_section: dict[str, 
     return {"tpcdi": tpcdi if isinstance(tpcdi, dict) else None, "tpcdi_metrics": tpcdi_metrics or None}
 
 
+def _benchmark_block_fields(benchmark_section: dict[str, Any], summary_section: dict[str, Any]) -> dict[str, Any]:
+    return {
+        **_tpcdi_fields(benchmark_section, summary_section),
+        "vector_search": benchmark_section.get("vector_search"),
+    }
+
+
 def _execution_receipt(
     data: dict[str, Any], execution: dict[str, Any], config: dict[str, Any]
 ) -> tuple[dict[str, Any] | None, dict[str, Any] | None, Any, Facts | None]:
@@ -288,7 +295,6 @@ def reconstruct_benchmark_results(
 
     result = BenchmarkResults(
         benchmark_name=benchmark_section.get("name", "Unknown"),
-        vector_search=benchmark_section.get("vector_search"),
         platform=platform_section.get("name", "Unknown"),
         scale_factor=benchmark_section.get("scale_factor", 1.0),
         execution_id=run_section.get("id", ""),
@@ -353,7 +359,7 @@ def reconstruct_benchmark_results(
             benchmark_id=benchmark_section.get("id") or benchmark_section.get("name"),
         ),
         flightdata_source_provenance=benchmark_section.get("source_provenance"),
-        **_tpcdi_fields(benchmark_section, summary_section),
+        **_benchmark_block_fields(benchmark_section, summary_section),
         manifest_hash=benchmark_section.get("manifest_hash"),
         data_archive_hash=benchmark_section.get("data_archive_hash"),
         funding=provenance_section.get("funding"),

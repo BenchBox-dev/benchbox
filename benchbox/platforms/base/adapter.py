@@ -630,7 +630,6 @@ class PlatformAdapter(
             refuse_unsupported_run("vector_search", platform=self.canonical_platform_type)
 
     def run_enhanced_benchmark(self, benchmark, **run_config) -> EnhancedBenchmarkResults:
-        self._check_benchmark_support(benchmark)
         start_time = mono_time()
         execution_id = str(uuid.uuid4())[:8]
         self._reset_run_scoped_state()
@@ -1193,6 +1192,7 @@ class PlatformAdapter(
         return connection
 
     def run_benchmark(self, benchmark, **run_config) -> EnhancedBenchmarkResults:
+        self._check_benchmark_support(benchmark)
         with own_run_deadline(run_config.pop(RUN_TIMEOUT_OPTION_KEY, None)) as deadline:
             if deadline is not None:
                 warning = adapter_cleanup_warning(self)

@@ -364,6 +364,11 @@ def _unsupported_gate(supported: Any, then: dict[str, Any]) -> list[dict[str, An
     return [{"if": _version_in(versions), "then": then}] if versions else []
 
 
+def _vector_search_version_gates() -> list[dict[str, Any]]:
+    forbidden = {"properties": {"benchmark": _forbid_keys(("vector_search",))}}
+    return _unsupported_gate(supports_vector_search_metrics, forbidden)
+
+
 def _tpcdi_version_gates() -> list[dict[str, Any]]:
     digen_only = {"properties": {"source": {"properties": {"provider": {"const": "digen"}}}}}
     return [
@@ -457,10 +462,7 @@ def _version_gates() -> list[dict[str, Any]]:
         },
     )
     gates += _unsupported_gate(supports_run_timeout_marker, {"properties": {"execution": _forbid_keys(("timeout",))}})
-    gates += _tpcdi_version_gates()
-    gates += _unsupported_gate(
-        supports_vector_search_metrics, {"properties": {"benchmark": _forbid_keys(("vector_search",))}}
-    )
+    gates += _tpcdi_version_gates() + _vector_search_version_gates()
     if with_timing:
         networked_request_fields = {
             "if": {
