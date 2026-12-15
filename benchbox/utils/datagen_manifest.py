@@ -492,8 +492,13 @@ def _digests(root: Path, entries: list[dict[str, Any]]) -> list[str]:
 
 
 def stamp_file_digests(manifest: dict[str, Any], root: Path) -> None:
+    base = root.resolve()
     pending = [
-        entry for entry in _file_entries(manifest, None) if recorded_sha256(entry) is None and "checksum" not in entry
+        entry
+        for entry in _file_entries(manifest, None)
+        if recorded_sha256(entry) is None
+        and "checksum" not in entry
+        and _is_subpath((root / str(entry.get("path", ""))).resolve(), base)
     ]
     for entry, digest in zip(pending, _digests(root, pending), strict=True):
         entry["sha256"] = digest

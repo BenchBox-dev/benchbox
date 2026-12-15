@@ -60,6 +60,22 @@ def test_verification_refuses_unrecorded_missing_and_escaping_files(tmp_path: Pa
         verify_file_digests({"tables": {"t": [{"path": "orders.tbl.gz"}]}}, tmp_path)
 
 
+def test_entries_owned_by_a_sibling_dataset_are_left_to_its_manifest(tmp_path: Path) -> None:
+    source = tmp_path / "tpch_sf001"
+    derived = tmp_path / "write_primitives_sf001"
+    source.mkdir()
+    derived.mkdir()
+    (source / "orders.tbl").write_bytes(b"x")
+    (derived / "staging.tbl").write_bytes(b"y")
+    reused = {"path": "../tpch_sf001/orders.tbl"}
+    manifest = {"tables": {"orders": [reused], "staging": [{"path": "staging.tbl"}]}}
+    stamp_file_digests(manifest, derived)
+    assert "sha256" not in reused
+    assert manifest["tables"]["staging"][0]["sha256"] == _sha(b"y")
+    with pytest.raises(ValueError, match="no SHA-256"):
+        verify_file_digests(manifest, derived, ["orders"])
+
+
 def test_verification_refuses_symlinked_files(tmp_path: Path) -> None:
     (tmp_path / "real.tbl").write_bytes(b"x")
     (tmp_path / "t.tbl").symlink_to(tmp_path / "real.tbl")
