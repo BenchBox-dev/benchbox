@@ -23,6 +23,15 @@
       "session": "b8bd67b68c4a4b838f3d9330e38cfc13",
       "source": "Owner choice dialog, BenchBox Codex parity, 2026-12-14",
       "text": "I have freed host capacity; check admission again and use local preflight."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-15T00:47:50Z",
+      "session": "b8bd67b68c4a4b838f3d9330e38cfc13",
+      "source": "Owner choice dialog, BenchBox Codex parity, 2026-12-14",
+      "text": "Authorize one bounded uv cache prune without force or CI mode, then retry local gates if admitted."
     }
   ],
   "description": "## Problem\n`scripts/cloud_verify.sh` writes raw test logs to `${CLOUD_VERIFY_LOG_DIR:-/tmp/benchbox-cloud-verify}`. A test that prints its environment would put session secrets (gateway token, Tailscale key, TypeSafe key) into those files, and builders are asked to report from them.\n\nRedact known credential values and patterns before any log or failure tail reaches disk or console. No private raw originals. Preserve failed IDs and exit status. Test fake short, multiline and ordinary secrets, redactor failure and successful and failing lanes. Fail closed if filtering fails. Guardrails: BenchBox core only; follow docs/agent/cloud-builder.md and repository worktree, lock, identity, review and merge rules. No batch dispatch, bypasses, raw output, credential values, private endpoints, new spend, undocumented APIs or silent retries. Local closer owns tracker and merge. Block on missing authority or unverifiable evidence; record sanitized outcomes, exact heads, checks and merge for code.",
@@ -132,6 +141,14 @@
       "generation": "2983d09500e84e00968df17c04664773",
       "op": "take",
       "op_id": "79de87f2568667e2316ff13c5fde1b50",
+      "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "at": "2026-12-15T00:47:50Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "03e40ffeb8e3950eb01a881db5fee4e2",
       "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
     }
   ]
