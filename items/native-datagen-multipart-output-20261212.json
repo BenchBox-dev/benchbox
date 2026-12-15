@@ -6,7 +6,7 @@
     "Loaders on every platform read multi-part native data; tests cover it",
     "Check ordered concatenation against single-file golden at 1 and multiple parts, compression, subsets, tiny tables, stale caches, missing or duplicate parts and loaders. No stat overwritten by table name. Use a preflighted BenchBox worktree. Merge to develop only with required CI and current hosted review; keep parity, budgets and historical evidence intact. Heavy work only under the lock; no cloud spend."
   ],
-  "context": "Existing PR #5022, do not duplicate. Independently deliver multipart support; native-parquet-table-selection and this work join before DataFrame integration.\n\nSuperseding #5022 with the approved split. #5044 head 3c8e3440ef stages native output too, preserves failed-restore backups and validates independent partition checksums. Focused tests: 354 passed. Local preflight stopped at host lock. Cloud push succeeded but cloud session needs claude auth login. Hosted review run 49422398894. Reader and generation remain local, with audit fixes in progress.",
+  "context": "Existing PR #5022, do not duplicate. Independently deliver multipart support; native-parquet-table-selection and this work join before DataFrame integration.\n\nSuperseding #5022 with the approved split. #5044 head 3c8e3440ef stages native output too, preserves failed-restore backups and validates independent partition checksums. Focused tests: 354 passed. Local preflight stopped at host lock. Cloud push succeeded but cloud session needs claude auth login. Hosted review run 49422398894. Reader and generation remain local, with audit fixes in progress.\n\nLocal-only per owner. Hosted review 3c8e3440ef on #5044 confirmed D1, D3, D7, D11, D12, D14-D17 fixed. Still blocking D13 and D18-D24; CI failed TSBS changed-overrides parity. Local da4c9214d3 addresses these with independent output ownership receipts, exclusive installs, inode checks, row measurement provenance, inventory validation and permission preservation. Source focused 364 passed. Rebased local reader 39a367b469, generation b8483bcc16, decimal 8bb7fdee5f. Combined unit selection 1985 passed, one cuDF unavailable, two deselected. No later push. Keep the split and rebase each before publication.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -147,6 +147,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "e74cedb78f8843728821644f3851fbe4",
+      "session_id": "dffc10ebf7f64d98a713cd0bd9ab2b64"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4e456652c853d42a4aaa8b1b",
+      "at": "2026-12-15T00:04:52Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "1c1c586133a14b82a832fd2ffb37f439",
       "session_id": "dffc10ebf7f64d98a713cd0bd9ab2b64"
     }
   ]
