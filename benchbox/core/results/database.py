@@ -54,7 +54,7 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_DB_PATH = Path.home() / ".benchbox" / "results.db"
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 _RANKING_METRIC_CONFIG = {
     "geometric_mean": ("geometric_mean_ms", "ASC"),
     "power_at_size": ("power_at_size", "DESC"),
@@ -159,6 +159,8 @@ class StoredQuery:
     rows_returned: int | None
     cost: float | None
     iteration: int | None
+    phase: str | None = None
+    run_number: int | None = None
 
     @classmethod
     def from_row(cls, row: sqlite3.Row) -> StoredQuery:
@@ -173,6 +175,8 @@ class StoredQuery:
             rows_returned=row["rows_returned"],
             cost=row["cost"],
             iteration=row["iteration"],
+            phase=row["phase"],
+            run_number=row["run_number"],
         )
 
 
@@ -285,17 +289,19 @@ def _obt_geomean_ms(payload: Mapping[str, Any]) -> float:
 def _store_obt_queries(cursor: sqlite3.Cursor, result_id: int, payload: Mapping[str, Any]) -> None:
     cursor.executemany(
         "INSERT INTO queries (result_id, query_id, stream_id, execution_order, execution_time_ms, "
-        "status, rows_returned, iteration) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        "status, rows_returned, iteration, phase, run_number) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             (
                 result_id,
                 row["id"],
-                row.get("stream", 0),
+                row.get("stream", row.get("stream_id", 0)),
                 order,
                 row["ms"],
                 row["status"],
                 row.get("rows"),
-                row.get("iter", 1),
+                row.get("iter", row.get("iteration", 1)),
+                row.get("test_type") or "power",
+                row.get("run", 1),
             )
             for order, row in enumerate(payload.get("queries", []), 1)
             if row.get("run_type") == "measurement" and row.get("ms") is not None
@@ -336,7 +342,9 @@ def _refresh_obt_result(
         return False
     previous = json.loads(existing["metadata_json"] or "{}")
     source = previous.get("obt_import_source")
-    if source and source != metadata["obt_import_source"] and "obt_workload" in metadata:
+    if not source:
+        return True
+    if source != metadata["obt_import_source"]:
         return False
     return previous.get("obt_bundle_sha256") != metadata["obt_bundle_sha256"] or existing["facts_json"] != facts_text
 
@@ -383,6 +391,12 @@ class ResultDatabase:
                         self._migrate_to_v3(cursor)
                     if current_version < 4:
                         self._migrate_to_v4(cursor)
+                    if current_version < 5:
+                        columns = {column["name"] for column in cursor.execute("PRAGMA table_info(queries)")}
+                        if "phase" not in columns:
+                            cursor.execute("ALTER TABLE queries ADD COLUMN phase TEXT")
+                        if "run_number" not in columns:
+                            cursor.execute("ALTER TABLE queries ADD COLUMN run_number INTEGER")
                 cursor.execute("DELETE FROM schema_version")
                 cursor.execute(
                     "INSERT INTO schema_version (version) VALUES (?)",
@@ -433,6 +447,8 @@ class ResultDatabase:
                 rows_returned INTEGER,
                 cost REAL,
                 iteration INTEGER,
+                phase TEXT,
+                run_number INTEGER,
                 FOREIGN KEY (result_id) REFERENCES results(id) ON DELETE CASCADE
             )
         """

@@ -2793,9 +2793,16 @@ def _validate_obt_reference_receipt(data: dict[str, Any], reference: RowCountRef
 
 
 def _validate_obt_phases(data: dict[str, Any], phases: dict[str, Any], vr: ValidationResult) -> None:
-    mode = data["benchmark"].get("test_type")
     config = data.get("config")
     requested = set()
+    for field in ("test_type", "mode"):
+        mode = str(data["benchmark"].get(field, "")).strip().lower()
+        if mode == "combined":
+            requested.update(("power", "throughput"))
+        elif mode == "standard":
+            requested.add("power")
+        elif mode in ("power", "throughput", "maintenance"):
+            requested.add(mode)
     for section in (config, data.get("execution")):
         if isinstance(section, Mapping) and "phases" in section:
             names = section["phases"]
@@ -2803,18 +2810,12 @@ def _validate_obt_phases(data: dict[str, Any], phases: dict[str, Any], vr: Valid
                 vr.error("TPC-DS OBT requires a list of requested phases")
                 continue
             requested.update(name.strip().lower() for name in names)
-    if mode == "maintenance" or "maintenance" in requested:
+    if "maintenance" in requested:
         vr.error("TPC-DS OBT does not support requested maintenance")
     for name in ("maintenance_test", "maintenance_test_2"):
         if name in phases and phases[name] != {"status": "NOT_RUN"}:
             vr.error(f"TPC-DS OBT does not support phases.{name}")
     expected = requested & {"power", "throughput"}
-    if mode in ("standard", "power"):
-        expected.add("power")
-    elif mode == "throughput":
-        expected.add("throughput")
-    elif mode == "combined":
-        expected.update(("power", "throughput"))
     for phase in ("power", "throughput"):
         name = f"{phase}_test"
         second = f"{name}_2"

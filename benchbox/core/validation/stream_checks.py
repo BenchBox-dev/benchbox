@@ -355,6 +355,18 @@ def decide_row_count(
         raise ValueError(f"stream checks cover TPC-H and TPC-DS, not {benchmark_type!r}")
     scale = float(scale_factor or 1.0)
     statement = normalize_statement_id(benchmark, query_id)
+    if benchmark == "tpcds_obt" and statement not in QUERY_IDS[benchmark]:
+        from benchbox.core.tpcds_obt.dataframe_queries import REGISTRY
+
+        if statement in REGISTRY:
+            return ValidationResult(
+                is_valid=True,
+                query_id=statement,
+                expected_row_count=None,
+                actual_row_count=actual_row_count,
+                validation_mode=ValidationMode.SKIP,
+                warning_message="The TPC-DS OBT SQL reference does not cover DataFrame queries.",
+            )
     reference = reference_for(benchmark, scale)
     multi_part_parent = benchmark == "tpcds" and statement in tpcds_known_query_ids()
     if reference is not None and statement not in QUERY_IDS[benchmark] and not multi_part_parent:

@@ -99,6 +99,14 @@ def test_registry_serves_stream_zero_and_labels_the_kind() -> None:
     assert expected.reference_label.startswith("agreement with duckdb")
 
 
+def test_sql_reference_neither_certifies_nor_invalidates_obt_dataframe_queries() -> None:
+    validator = QueryValidator()
+    result = validator.validate_query_result("tpcds_obt", "obt_row_count", 1, scale_factor=1.0)
+    assert result.is_valid and result.expected_row_count is None
+    assert "DataFrame" in result.warning_message
+    assert not validator.validate_query_result("tpcds_obt", "obt_unknown", 1, scale_factor=1.0).is_valid
+
+
 @pytest.mark.parametrize("scale", [0.01, 0.1, 1.0])
 def test_obt_counts_are_bound_to_their_own_layout_and_parameters(scale: float) -> None:
     from benchbox.core.validation.stream_checks import run_data_stamp_context, run_query_backend_context

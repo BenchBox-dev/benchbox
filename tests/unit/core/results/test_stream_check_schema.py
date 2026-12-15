@@ -265,6 +265,7 @@ def test_obt_stream_receipt_survives_export_and_is_required_at_admission(tmp_pat
     assert stored.id == previous.id
     assert stored.validation_status == "PASSED"
     assert [row.execution_time_ms for row in db.get_queries(stored.id)] == [250] * len(stream.row_counts)
+    assert {(q.phase, q.run_number, q.iteration) for q in db.get_queries(stored.id)} == {("power", 1, 1)}
     assert db.import_results_from_directory(tmp_path, pattern=path.name)[:2] == (0, 1)
     assert db.calculate_rankings(result.benchmark_name, 1.0)
     withdrawn = copy.deepcopy(payload)
@@ -279,6 +280,10 @@ def test_obt_stream_receipt_survives_export_and_is_required_at_admission(tmp_pat
     stale.write_text(json.dumps(payload), encoding="utf-8")
     assert db.import_results_from_directory(tmp_path, pattern=stale.name)[:2] == (0, 1)
     assert not db.calculate_rankings(result.benchmark_name, 1.0)
+    withdrawn["queries"][0]["ms"] = 111
+    stale.write_text(json.dumps(withdrawn), encoding="utf-8")
+    assert db.import_results_from_directory(tmp_path, pattern=stale.name) == (0, 0, 1)
+    assert db.get_queries(stored.id)[0].execution_time_ms == 125
     path.write_text(json.dumps(payload), encoding="utf-8")
     assert db.import_results_from_directory(tmp_path, pattern=path.name)[0] == 1
     assert db.calculate_rankings(result.benchmark_name, 1.0)
@@ -311,6 +316,9 @@ def test_obt_stream_receipt_survives_export_and_is_required_at_admission(tmp_pat
         path.write_text(json.dumps(mutated_payload), encoding="utf-8")
         return validate_bundles([path])[0].errors
 
+    requested = copy.deepcopy(payload)
+    requested["benchmark"]["mode"] = "combined"
+    assert any("completed phases.throughput_test" in error for error in admission_errors(requested))
     requested = copy.deepcopy(payload)
     requested.setdefault("execution", {})["phases"] = ["throughput"]
     assert any("completed phases.throughput_test" in error for error in admission_errors(requested))
