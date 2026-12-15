@@ -1,7 +1,7 @@
 {
   "acceptance": [
-    "Record source, run, event, all paired timings, final bytes, scope, counts, capture errors and verifier result per on-sample. Median added wall <=10%, every file <=2000000 bytes, complete power coverage and no failures.",
-    "On miss fix only demonstrated causes within limits, remeasure affected path and retain all results. If still outside stop publication and escalate with all samples. No proceeding on partial success."
+    "Record source SHA, run id, event, all paired timings, final bytes, scope, counts, capture errors and verifier result for each capture-on sample. Gate: median added wall <=10%, every file <=2,000,000 bytes, complete power coverage, zero failures.",
+    "On any miss: no seed dispatch, no rerun to get a pass. Report every sample to the owner and wait. A pass is recorded with the run URL before the publish item starts."
   ],
   "context": "2026-12-15: runs from develop after the fix and the three-sample check have merged: gh workflow run seed-corpus.yml --ref develop -f plan_capture_measurement=true. A gate miss stops the seed dispatch and goes to the owner with the full report; do not rerun to get a pass.",
   "decisions": [
@@ -56,6 +56,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "a34d239bc4c347dca459a79ffac8ce6d",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-15T14:43:48Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "1f14c705935e455c9afef7942f88357c",
       "session_id": "1fe9413577f94f89a488f1453341b3cf"
     }
   ]
