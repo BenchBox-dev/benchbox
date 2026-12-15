@@ -25,6 +25,15 @@
       "session": "cd40a78bf71940c1b904f4261ede50a0",
       "source": "Owner question on #5021 narrow-width SF1/SF10 hosted Linux misses 2026-12-15",
       "text": "Keep native through 65536; accept the documented narrow-width timing misses at 1, 2, 7 and 128 for this release as uncertified, without changing budgets"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-15T22:26:09Z",
+      "session": "cd40a78bf71940c1b904f4261ede50a0",
+      "source": "Owner choice dialog 2026-12-15",
+      "text": "vector_size_equal_per_width: the 2026-12-11 bytes_constant intent stands. Narrow widths are too large (0.4.3 SF1 delimited 4.96 GB at width 1, 3.49 GB at 2, vs 1.34 GB at 128). Scale the vector count by modeled row size including id and category, so every width (delimited and Parquet) lands near the default width size. Default width 128 output stays byte-identical. Ships in the next library release with #63, #65 and #69."
     }
   ],
   "description": "## Problem\nVector Search scale is a vector count (1,000,000 per SF at any dimension count), so output grows with dimensions and breaks the BenchBox convention that SF 1 is about 1 GB. The owner decided (2026-12-11, \"bytes_constant\", recorded on datagen-bb-legacy-only-options-native) that SF means about 1 GB at any dimension count: vectors = 1,000,000 x 128 / dimensions x SF. The library change ships as benchbox-datagen 0.4.3 (library tracker item vector-search-constant-size-scale).\n\n## Outcome\nBenchBox generates and documents size-based Vector Search scaling; widths above 65,536 stay legacy pending the byte-cap follow-up; users can see how scale, dimensions and vector counts relate.\n\n## Change\n- Pin benchbox-datagen 0.4.3 following the 0.4.1 pin pattern (#4982): verified sets, TPC-DI re-verification, uv.lock hashes equal PyPI.\n- Apply the same formula in the legacy Vector Search generator (benchbox/core/vector_search/generator.py BASE_VECTORS) so both backends agree, and bump the Vector Search manifest generator version so old caches regenerate.\n- Interim #5021: retain 65,536 gate and actionable explicit refusal; wider adoption moves to native-vector-byte-cap-adoption.\n- Documentation:\n  - BenchBox: --benchmark-option dimensions help text, the datagen ADR (docs/internal/adr/adr-benchbox-datagen.md) scale section, and a changelog.d fragment stating that non-default dimensions now produce fewer or more vectors per SF.\n  - benchbox.dev (BenchBox-dev/benchbox-site, by PR): docs/benchmarks/vector-search.md scale-factor table and examples (vectors per SF at 64, 128, 768 and 1,536 dimensions, the formula, and the change from earlier releases); docs/benchmarks/sf1-calibrated-sizes.md note that Vector Search holds about 1 GB per SF at any dimension count.\n\n## Decision gates\n- If a published result used non-default dimensions, stop and ask the owner about re-baselining (none known on 2026-12-11).\n\n## Guardrails\n- Linked worktree after make agent-write-preflight; heavy work through make heavy-run; never edit gates or budgets.\n- Commits as the configured human identity; no agent attribution in commits, PR text or comments.",
@@ -196,6 +205,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "4a976ba8c6b04616911404c8fa834fcc",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-15T22:26:09Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "aa59cccdaccb4f80bad439a240cc265e",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
