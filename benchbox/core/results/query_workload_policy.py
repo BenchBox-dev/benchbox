@@ -7,10 +7,17 @@ CLICKBENCH_BENCHMARK_ID = "clickbench"
 CLICKBENCH_Q43_QUERY_ID = "Q43"
 CLICKBENCH_Q43_REVISION_UNPAGINATED = "unpaginated"
 CLICKBENCH_Q43_REVISION_LIMIT_OFFSET = "limit-10-offset-1000"
+VECTOR_SEARCH_BENCHMARK_ID = "vector_search"
+VECTOR_SEARCH_Q5_QUERY_ID = "Q5"
+VECTOR_SEARCH_Q5_REVISION_EXACT_SCAN = "exact-scan"
+VECTOR_SEARCH_Q5_REVISION_HNSW = "duckdb-hnsw"
 
 CURRENT_QUERY_REVISIONS: dict[str, dict[str, str]] = {
     CLICKBENCH_BENCHMARK_ID: {
         CLICKBENCH_Q43_QUERY_ID: CLICKBENCH_Q43_REVISION_LIMIT_OFFSET,
+    },
+    VECTOR_SEARCH_BENCHMARK_ID: {
+        VECTOR_SEARCH_Q5_QUERY_ID: VECTOR_SEARCH_Q5_REVISION_HNSW,
     },
 }
 
@@ -18,12 +25,19 @@ LEGACY_QUERY_REVISIONS: dict[str, dict[str, str]] = {
     CLICKBENCH_BENCHMARK_ID: {
         CLICKBENCH_Q43_QUERY_ID: CLICKBENCH_Q43_REVISION_UNPAGINATED,
     },
+    VECTOR_SEARCH_BENCHMARK_ID: {
+        VECTOR_SEARCH_Q5_QUERY_ID: VECTOR_SEARCH_Q5_REVISION_EXACT_SCAN,
+    },
 }
 
 _TRANSITION_NOTES: dict[tuple[str, str], str] = {
     (CLICKBENCH_BENCHMARK_ID, CLICKBENCH_Q43_QUERY_ID): (
         "ClickBench Q43 added LIMIT 10 OFFSET 1000 to match upstream; "
         "pre-change and post-change Q43 timings are separated and excluded from direct deltas."
+    ),
+    (VECTOR_SEARCH_BENCHMARK_ID, VECTOR_SEARCH_Q5_QUERY_ID): (
+        "Vector Search Q5 changed from an exact scan repeating Q1 to a verified DuckDB HNSW search; "
+        "pre-change and post-change Q5 timings are separated and excluded from direct deltas."
     ),
 }
 

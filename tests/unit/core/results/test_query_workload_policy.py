@@ -20,6 +20,9 @@ from benchbox.core.results.query_workload_policy import (
     CLICKBENCH_Q43_QUERY_ID,
     CLICKBENCH_Q43_REVISION_LIMIT_OFFSET,
     CLICKBENCH_Q43_REVISION_UNPAGINATED,
+    VECTOR_SEARCH_Q5_QUERY_ID,
+    VECTOR_SEARCH_Q5_REVISION_EXACT_SCAN,
+    VECTOR_SEARCH_Q5_REVISION_HNSW,
     current_query_revisions,
     effective_query_revisions,
 )
@@ -73,6 +76,22 @@ def test_clickbench_results_carry_query_revisions_through_payload_and_loader():
     payload = build_result_payload(result)
     assert payload["benchmark"]["query_revisions"] == expected
     assert reconstruct_benchmark_results(payload).query_revisions == expected
+
+
+def test_vector_search_separates_exact_and_hnsw_q5_results():
+    result = _attach_query_revisions(
+        make_benchmark_results(benchmark_id="vector_search", benchmark_name="Vector Search")
+    )
+    expected = {VECTOR_SEARCH_Q5_QUERY_ID: VECTOR_SEARCH_Q5_REVISION_HNSW}
+    assert result.query_revisions == expected
+    payload = build_result_payload(result)
+    assert reconstruct_benchmark_results(payload).query_revisions == expected
+
+    del payload["benchmark"]["query_revisions"]
+    assert effective_query_revisions(payload) == (
+        {VECTOR_SEARCH_Q5_QUERY_ID: VECTOR_SEARCH_Q5_REVISION_EXACT_SCAN},
+        True,
+    )
 
 
 def test_non_clickbench_results_do_not_stamp_query_revisions():
