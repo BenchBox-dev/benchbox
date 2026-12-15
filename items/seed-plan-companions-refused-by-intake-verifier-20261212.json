@@ -72,6 +72,15 @@
       "session": "1fe9413577f94f89a488f1453341b3cf",
       "source": "Owner choice merged in disk cleanup dialog 2026-12-15 UTC",
       "text": "Also remove only ignored .venv directories from inactive clean merged seed/corpus worktrees #4810 #4812 #4827 #4831 #4869 #4900 #4912 #4938 #4940 #4946 #4960 #4961 #5042."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "id": 8,
+      "kind": "decision",
+      "recorded_at": "2026-12-15T02:26:41Z",
+      "session": "1fe9413577f94f89a488f1453341b3cf",
+      "source": "Owner choice producer, 2026-12-15 UTC",
+      "text": "The trusted runner is the authority for what actually ran. Fix consistency and completeness locally; document the trust boundary. Keep publication blocked without review clearance. Do not implement an independent attestation service."
     }
   ],
   "description": "Seed PR #5027 failed intake on three plans companions. (1) TPC-H DuckDB SF1 official: power stream 0 executes twice (run 1 and run 2) but the plans key Q<n>#0:power carries no run, so one entry maps to two primary executions. (2) polars-df: plans companion records fingerprint_varied/fingerprint_variants whose earlier fingerprints have no bodies; the verifier refuses them.",
@@ -341,6 +350,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "0b0b4217687533e5275f3c87280b2011",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-15T02:26:41Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "9a418b616640b680db6dfd25b02c3406",
       "session_id": "1fe9413577f94f89a488f1453341b3cf"
     }
   ]
