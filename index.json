@@ -49132,7 +49132,9 @@
     },
     "obt-evidence-ranking-followup": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "tpcds-obt-row-count-reference-20261210"
+      ],
       "priority": "low",
       "status": "open",
       "title": "Split OBT ranking withdrawal and database mutation out of the row-count reference PR"
