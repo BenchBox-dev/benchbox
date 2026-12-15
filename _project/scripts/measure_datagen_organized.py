@@ -212,10 +212,19 @@ def _coffeeshop_parquet(source: Path, output: Path, schema: pa.Schema, group_row
             writer.write_batch(batch.cast(schema), row_group_size=group_rows)
 
 
+def _validate_vector(array: pa.FixedSizeListArray, name: str) -> None:
+    values = array.flatten()
+    if array.null_count or values.null_count or pc.any(pc.invert(pc.is_finite(values))).as_py():
+        raise ValueError(f"invalid vector values in {name}")
+
+
 def _payload_fingerprint(batches: Iterable[pa.RecordBatch]) -> tuple[int, int]:
     rows = total = 0
     encode = json.JSONEncoder(ensure_ascii=False, separators=(",", ":"), default=str).encode
     for batch in batches:
+        for field, column in zip(batch.schema, batch.columns, strict=True):
+            if pa.types.is_fixed_size_list(field.type):
+                _validate_vector(column, field.name)
         for offset in range(0, batch.num_rows, 1024):
             columns = batch.slice(offset, 1024).columns
             for row in zip(*(column.to_pylist() for column in columns), strict=True):
@@ -248,12 +257,7 @@ def _legacy_batches(
                 for field, values in zip(schema, zip(*rows, strict=True), strict=True):
                     if case == "vector_search" and pa.types.is_fixed_size_list(field.type):
                         array = pa.array([json.loads(text) for text in values], type=field.type)
-                        if (
-                            array.null_count
-                            or array.values.null_count
-                            or not pc.all(pc.is_finite(array.values)).as_py()
-                        ):
-                            raise ValueError(f"invalid vector values in {table}.{field.name}")
+                        _validate_vector(array, f"{table}.{field.name}")
                     elif pa.types.is_time(field.type):
                         array = pa.array(
                             [None if v == null else wall_time.fromisoformat(v) for v in values], type=field.type

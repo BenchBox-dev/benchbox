@@ -372,6 +372,15 @@ def test_skew_rejects_a_consistent_but_defective_dbgen(paired_samples: list[dict
     assert not result["comparable"] and "known-defective dbgen" in result["reason"]
 
 
+@pytest.mark.parametrize("bad", [None, float("nan"), float("inf"), -float("inf")])
+def test_native_embedding_fingerprint_rejects_invalid_components(bad):
+    vectors = pa.array([[1.0, 0.0], [0.25, bad]], type=pa.list_(pa.float32(), 2))
+    batch = pa.record_batch([vectors], names=["embedding"])
+    assert harness._payload_fingerprint([batch.slice(0, 1)])[0] == 1
+    with pytest.raises(ValueError, match="invalid vector values in embedding"):
+        harness._payload_fingerprint([batch.slice(1)])
+
+
 @pytest.mark.parametrize("invalid", ["[0.25]", "null", "[0.25,null]", "[0.25,NaN]"])
 def test_secondary_vector_requires_the_requested_dimensions(tmp_path: Path, invalid: str) -> None:
     from benchbox.core.vector_search.schema import TABLES
@@ -586,7 +595,7 @@ def test_unapproved_scratch_retains_diagnostics_but_cannot_pass_absolute_gate(
 
 
 @pytest.mark.skipif(os.name != "posix", reason="organized comparison requires POSIX")
-def test_coffeeshop_pair_requires_temporal_output(tmp_path: Path) -> None:
+def test_coffeeshop_pair_requires_temporal_output(tmp_path: Path, paired_samples: list[dict[str, Any]]) -> None:
     samples = [
         harness._sample("coffeeshop", 0.01, tmp_path, backend, 90, PARQUET_ROW_GROUP_ROWS, 0)
         for backend in ("legacy", "native")
@@ -597,7 +606,14 @@ def test_coffeeshop_pair_requires_temporal_output(tmp_path: Path) -> None:
     assert legacy["rows"] > 0
     if "failed" in native:
         assert "unexpected Parquet schema" in native["failed"] and "order_time: string" in native["failed"]
-        assert not harness._compare(samples * 3, 3, (12, 1024))["comparable"]
+        for sample in paired_samples:
+            sample["schema"] = legacy["schema"]
+        assert harness._compare(paired_samples, 3, (12, 1024))["comparable"]
+        paired_samples[1]["failed"] = native["failed"]
+        assert harness._compare(paired_samples, 3, (12, 1024)) == {
+            "comparable": False,
+            "reason": "missing or failed samples",
+        }
     else:
         assert legacy["schema"] == native["schema"]
         assert legacy["table_rows"] == native["table_rows"]

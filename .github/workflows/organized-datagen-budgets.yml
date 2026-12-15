@@ -18,7 +18,7 @@ on:
           - amplab
           - tsbs_devops
       scale:
-        description: Scale factor
+        description: Scale factor (Join Order synthetic is limited to 1 on this runner)
         type: choice
         required: true
         options: ['1', '10']
@@ -32,6 +32,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
+      - name: Check legacy generator memory requirements
+        if: inputs.benchmark == 'joinorder_synthetic' && inputs.scale == '10'
+        run: |
+          echo "::error::Legacy Join Order synthetic SF 10 exceeds the hosted runner's memory. Select SF 1."
+          exit 1
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
@@ -65,7 +70,7 @@ jobs:
             --case "$BENCHMARK" --scales "$SCALE" --runs 3 --timeout 2100 --legacy-timeout 4500 \
             > "$RUNNER_TEMP/comparison.json"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        if: always()
+        if: always() && !(inputs.benchmark == 'joinorder_synthetic' && inputs.scale == '10')
         with:
           name: organized-datagen-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/comparison.json
