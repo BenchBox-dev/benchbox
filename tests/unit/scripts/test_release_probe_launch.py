@@ -251,6 +251,7 @@ def test_the_launcher_no_longer_polls_or_waits():
         ".github/workflows/release-v2.yml",
         ".github/workflows/release-v2-probe.yml",
         ".github/workflows/trunk-uat.yml",
+        ".github/workflows/uat-bts-cache.yml",
         ".github/workflows/trunk.yml",
         ".github/actions/release-uat-env/action.yml",
         "scripts/release_artifact_consumer.py",

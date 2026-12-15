@@ -99,15 +99,15 @@ class TPCDSStreamManager:
     def add_stream(self, config: QueryStreamConfig) -> None:
         self.stream_configs.append(config)
 
-    def generate_streams(self) -> dict[int, list[StreamQuery]]:
+    def generate_streams(self, *, render_sql: bool = True) -> dict[int, list[StreamQuery]]:
         self.streams = {}
 
         for config in self.stream_configs:
-            self.streams[config.stream_id] = self._generate_single_stream(config)
+            self.streams[config.stream_id] = self._generate_single_stream(config, render_sql=render_sql)
 
         return self.streams
 
-    def _generate_single_stream(self, config: QueryStreamConfig) -> list[StreamQuery]:
+    def _generate_single_stream(self, config: QueryStreamConfig, *, render_sql: bool = True) -> list[StreamQuery]:
         if config.seed is not None:
             self.permutation_generator.seed = config.seed
 
@@ -127,6 +127,9 @@ class TPCDSStreamManager:
                     query_id=query_id,
                     variant=variant,
                 )
+                stream_queries.append(stream_query)
+                if not render_sql:
+                    continue
 
                 try:
                     if variant:
@@ -151,8 +154,6 @@ class TPCDSStreamManager:
                     raise RuntimeError(
                         f"TPC-DS query {query_id}{variant or ''} generation failed in stream {config.stream_id}: {e}"
                     ) from e
-
-                stream_queries.append(stream_query)
 
         return stream_queries
 

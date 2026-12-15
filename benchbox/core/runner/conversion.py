@@ -98,6 +98,12 @@ class FormatConversionOrchestrator:
         ):
             native_options = options or ConversionOptions()
             native_results = self._convert_native_parquet(manifest, output_dir, native_options)
+            selection = manifest.extra_fields.get("native_table_selection")
+            if selection is not None:
+                if native_results.keys() != set(selection):
+                    raise DatagenBackendError("Native Parquet output does not match the requested table selection.")
+                for stale_table in manifest.tables.keys() - native_results.keys():
+                    del manifest.tables[stale_table]
             self._update_manifest_with_results(manifest, native_results, target_key, output_dir, native_options)
             write_manifest(manifest, manifest_path)
             return native_results
@@ -275,6 +281,7 @@ class FormatConversionOrchestrator:
             compression=options.compression or "none",
             options=manifest.extra_fields.get("native_options"),
             seed=manifest.extra_fields.get("native_seed"),
+            tables=manifest.extra_fields.get("native_table_selection"),
         )
         results: dict[str, ConversionResult] = {}
         for table_name, table_file in generation.files.items():
