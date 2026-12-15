@@ -10,7 +10,14 @@ from types import ModuleType
 from benchbox.sql_compat.semi_structured import translate_variant_query
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
-from .queries import common_queries
+from .queries import external_queries
+
+_MULTI_FILE_GAPS = {
+    "datafusion": (
+        "the binding cannot combine Variant columns from several files: UNION ALL of files with different "
+        "physical shredding fails (Binary versus BinaryView Variant storage)"
+    ),
+}
 
 
 def _load_datafusion() -> ModuleType:
@@ -40,6 +47,13 @@ def _load_spark() -> ModuleType:
         raise RuntimeError("Install the optional PySpark 4 package and configure Java") from exc
     _require_spark4(spark.__version__)
     return spark
+
+
+def query_gaps(engine: str, file_count: int) -> dict[str, str]:
+    if engine not in {"datafusion", "spark"}:
+        raise ValueError(f"Unsupported external engine: {engine}")
+    reason = _MULTI_FILE_GAPS.get(engine) if file_count > 1 else None
+    return {} if reason is None else dict.fromkeys(external_queries(), reason)
 
 
 def engine_version(engine: str) -> str:
@@ -122,10 +136,13 @@ def read_external(
     requested = set(query_ids)
     if len(requested) != len(query_ids):
         raise ValueError("Duplicate external query IDs")
-    common = common_queries()
-    unsupported = sorted(requested - common.keys())
-    if unsupported:
-        raise ValueError(f"Unsupported external queries: {', '.join(unsupported)}")
+    canonical = external_queries()
+    unknown = sorted(requested - canonical.keys())
+    if unknown:
+        raise ValueError(f"Unsupported external queries: {', '.join(unknown)}")
+    gaps = query_gaps(engine, len(files))
+    if blocked := sorted(requested & gaps.keys()):
+        raise ValueError(f"{engine} cannot run {', '.join(blocked)}: {gaps[blocked[0]]}")
     if threads < 1 or not files:
         raise ValueError("A positive thread count and at least one Parquet file are required")
     paths = [path.resolve(strict=True) for path in files]
@@ -134,7 +151,7 @@ def read_external(
             raise ValueError(f"Expected a Parquet file, not {path}")
     if not query_ids:
         return {}
-    sql = {key: translate_variant_query(engine, common[key], len(paths)) for key in query_ids}
+    sql = {key: translate_variant_query(engine, canonical[key], len(paths)) for key in query_ids}
     if engine == "datafusion":
         session = _load_datafusion().Session([path.as_uri() for path in paths], threads)
         return _execute(session.query, sql, timings)

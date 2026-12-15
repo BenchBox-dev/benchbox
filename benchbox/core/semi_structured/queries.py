@@ -40,6 +40,47 @@ def common_queries(kind: str = "kind", user: str = "user_id", time: str = "time_
     }
 
 
+def external_queries() -> dict[str, str]:
+    def get(path: str, sql_type: str, function: str = "variant_get") -> str:
+        return f"{function}(data, '$.{path}', '{sql_type}')"
+
+    kind, user, time = get("kind", "STRING"), get("user_id", "BIGINT"), get("time_us", "BIGINT")
+    region, bucket = get("region", "STRING"), get("bucket", "BIGINT")
+    cid, mirror = get("payload.cid", "STRING"), get("payload.mirror", "BIGINT")
+    text, code = get("payload.text", "STRING"), get("payload.nested.code", "BIGINT")
+    amount = get("payload.amount", "BIGINT", "try_variant_get")
+    coupon = get("payload.coupon", "VARIANT")
+    coupon_text = get("payload.coupon", "STRING", "try_variant_get")
+    region_values = ", ".join(f"('{key}', '{label}')" for key, label in _REGIONS.items())
+    return {
+        **common_queries(kind, user, time),
+        "SS04": f"SELECT {user}, MIN({time}) FROM events GROUP BY 1 ORDER BY 2, 1 LIMIT 3",
+        "SS05": f"SELECT {user}, MAX({time}) - MIN({time}) AS span FROM events GROUP BY 1 ORDER BY span DESC, 1 LIMIT 3",
+        "SS06": f"SELECT COUNT({text}), COALESCE(SUM(LENGTH({text})), 0) FROM events",
+        "SS07": f"SELECT COUNT(*), MAX({cid}) FROM events WHERE {bucket} = 0",
+        "SS08": f"WITH hot AS (SELECT event_id, {kind} AS kind, {user} AS user_id, {time} AS time_us, "
+        f"{region} AS region, {bucket} AS bucket FROM events) SELECT * FROM hot ORDER BY event_id LIMIT 3",
+        "SS09": f"SELECT COUNT(*), COUNT(DISTINCT {user}) FROM events WHERE {bucket} = 0",
+        "SS10": f"SELECT COUNT(*), COUNT(DISTINCT {user}) FROM events WHERE {mirror} = 0",
+        "SS11": f"SELECT COUNT({cid}), COALESCE(SUM({mirror}), 0) FROM events",
+        "SS12": f"SELECT COUNT({code}), COALESCE(SUM({code}), 0) FROM events",
+        "SS13": "SELECT COUNT(*), COALESCE(SUM(variant_get(x.value, '$.qty', 'BIGINT')), 0) FROM events "
+        f"CROSS JOIN LATERAL variant_explode({get('payload.items', 'VARIANT')}) AS x",
+        "SS14": f"SELECT d.label, COUNT(*) FROM events JOIN (VALUES {region_values}) AS d(code, label) "
+        f"ON {region} = d.code GROUP BY 1 ORDER BY 1",
+        "SS15": f"SELECT COUNT({amount}), COUNT(*) - COUNT({amount}), COALESCE(SUM({amount}), 0) FROM events",
+        "SS16": f"SELECT CASE WHEN is_variant_null({coupon}) THEN 'null' WHEN {coupon_text} IS NULL THEN 'missing' "
+        "ELSE 'value' END, COUNT(*) FROM events GROUP BY 1 ORDER BY 1",
+        "SS17": "WITH docs AS (SELECT event_id, to_json(variant_get(data, '$', 'VARIANT')) AS document FROM events) "
+        "SELECT event_id, document FROM docs ORDER BY event_id LIMIT 3",
+        "SS18": "SELECT a.key, COUNT(*), SUM(variant_get(a.value, '$', 'BIGINT')) FROM events "
+        f"CROSS JOIN LATERAL variant_explode({get('attributes', 'VARIANT')}) AS a GROUP BY 1 ORDER BY 1",
+        "SS19": f"SELECT COUNT(*), COUNT(DISTINCT {user}) FROM events",
+        "SS20": f"WITH users AS (SELECT {user} AS user_id FROM events) "
+        "SELECT COUNT(*), COUNT(DISTINCT user_id) FROM users",
+    }
+
+
 def queries(layout: str, profile: str = "events", *, platform_version: str | None = None) -> dict[str, str]:
     if layout not in _NATIVE_LAYOUTS | {"json", "struct"}:
         raise ValueError(f"Unknown semi-structured layout: {layout}")

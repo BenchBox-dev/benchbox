@@ -203,17 +203,22 @@ class SemiStructuredBenchmark(BaseBenchmark):
         return run_writes(self._directory, self.spec, self.codec, self.row_group_size)
 
     def read_external(
-        self, engine: str, query_ids: Sequence[str] = ("SS01", "SS02", "SS03"), *, threads: int = 1
+        self, engine: str, query_ids: Sequence[str] | None = None, *, threads: int = 1
     ) -> BenchmarkResults:
-        from benchbox.core.semi_structured.engines import engine_version, read_external
+        from benchbox.core.semi_structured.engines import engine_version, query_gaps, read_external
+        from benchbox.core.semi_structured.queries import external_queries
 
         if self.layout in {"json", "struct"}:
             raise ValueError("This reader requires a physical Parquet VARIANT")
-        if not query_ids:
+        if query_ids is not None and not query_ids:
             raise ValueError("Select at least one external query")
         files = self.verified_files()
+        gaps = query_gaps(engine, len(files))
+        query_ids = list(query_ids) if query_ids is not None else [key for key in external_queries() if key not in gaps]
+        if not query_ids:
+            raise ValueError(f"{engine} cannot run any query on this layout: {next(iter(gaps.values()))}")
         timings: dict[str, float] = {}
-        rows = read_external(engine, files, list(query_ids), threads, timings=timings)
+        rows = read_external(engine, files, query_ids, threads, timings=timings)
         version = engine_version(engine)
         results = []
         for query_id in query_ids:
@@ -234,7 +239,7 @@ class SemiStructuredBenchmark(BaseBenchmark):
             engine_version=version,
             cache_policy="new-session",
             column_type="VARIANT",
-            unsupported_queries=[f"SS{i:02d}" for i in range(4, 21)],
+            unsupported_queries=sorted(gaps),
         )
         return self.create_enhanced_benchmark_result(
             platform=engine,

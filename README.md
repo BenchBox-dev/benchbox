@@ -209,8 +209,17 @@ by input size, not device I/O. Memory samples are not peak usage.
 compatible JDK. For `workload.read_external("datafusion", threads=2)`, build
 the optional in-process reader from this checkout with Rust 1.95 or later:
 `uv pip install ./bindings/datafusion_variant`. Stock DataFusion is unchanged.
-Both readers check SS01–SS03 on the original files. A missing engine or
-unsupported type is an error, not a fallback to JSON or a different engine.
+Both readers run SS01–SS20 on the original files through one canonical
+`variant_get` query set and check every answer against the independent oracle.
+Tested with PySpark 4.2.0 and DataFusion 56.0.0 (`datafusion-variant` 56.0.0):
+Spark validates all 20 queries on the unshredded, envelope, deep and mixed
+layouts; DataFusion validates all 20 on the single-file unshredded, envelope and
+deep layouts. The recorded DataFusion gap is the mixed layout: the binding
+cannot combine Variant columns from files with different physical shredding, so
+`read_external("datafusion")` refuses every query on it and lists them in
+`unsupported_queries`. An engine that validates all 20 gets a fixed-mix score.
+A missing engine or unsupported query is an error, not a fallback to JSON or a
+different engine.
 
 For offline checks, `compile_document_sql` in
 `benchbox.core.semi_structured.documents` generates SQL for Snowflake,
