@@ -70498,6 +70498,15 @@
       "status": "done",
       "title": "WebKit @smoke is deterministically red - diagnose, then fix or demote to nightly (never perma-red in the PR lane)"
     },
+    "where-simplification-pairs": {
+      "claim": null,
+      "needs": [
+        "where-simplification-primitives"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Compare equivalent WHERE predicates with independent plan, work and timing evidence"
+    },
     "where-simplification-primitives": {
       "claim": null,
       "needs": [],

@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "Check actual scalar values, not returned row count; handle absent, unsupported, wrong, pre-rewritten and incomplete pairs. Old bundles remain readable; round-trip additive evidence and compare common IDs only. No composite score or optimizer-specific pass threshold.",
+    "Expose case/family/reference, correctness, residual predicates, static elimination, runtime avoidance, partial/retained/unknown and measured work separately. Test DuckDB scan filters and rows scanned, PostgreSQL filter/index/loops/removed rows/buffers and missing or truncated evidence. Never infer a rewrite from time, output rows or absent standalone filter. Analyze only after measurement.",
+    "Warm both forms and counterbalance repetitions. Report medians, paired ratios when meaningful, absolute deltas, planning when available, spread, scale, scan control and settings/cache caveats. Exercise opt-in CLI and persisted results with all seven local surfaces, two bounded scales and negative controls. Require focused tests, changelog, review and merge."
+  ],
+  "context": "BenchBox core only. Entry gate: predecessors merged and done. Wrong results block; missing optimizer rules are observations. Preserve existing workloads except the approved default expansion.",
+  "description": "Extend existing result capture, query_plans parsers and loader only as necessary. Add isolated opt-in comparison over Read Primitives pairs. Separate evidence extraction, pairing and presentation into reviewable units.",
+  "links": [
+    "https://theconsensus.dev/p/2026/12/13/databases-dont-simplify-where-filters.html"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ba9affec080f2660e1db8971",
+      "at": "2026-12-15T14:18:59Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "3c2378d9eefe44439d60279364beea59",
+      "session_id": "ff48be6c79654a96a4ff441a3e4f7f01"
+    }
+  ]
+}
