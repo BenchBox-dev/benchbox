@@ -3760,8 +3760,12 @@ def _make_query(row: list[str]) -> DataFrameQuery:
 
 
 def _load_queries() -> list[DataFrameQuery]:
+    from benchbox.core.read_primitives.simplification_frames import simplification_queries
+
     metadata = Path(__file__).with_name("dataframe_query_metadata.csv").read_text(encoding="utf-8")
-    return [_make_query(row) for row in reader(metadata.splitlines(), delimiter="|")]
+    queries = [_make_query(row) for row in reader(metadata.splitlines(), delimiter="|")]
+    queries.extend(simplification_queries())
+    return queries
 
 
 REGISTRY.set_loader(_load_queries)
