@@ -68,6 +68,15 @@
       "session": "78cce849c691498198f60948e2b58e7e",
       "source": "2026-12-14 BenchBox VARIANT planning, owner choice dialogs",
       "text": "Allow an isolated optional in-process binding in core if required"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "id": 8,
+      "kind": "decision",
+      "recorded_at": "2026-12-15T01:27:06Z",
+      "session": "78cce849c691498198f60948e2b58e7e",
+      "source": "2026-12-14 BenchBox VARIANT planning, owner choice dialogs",
+      "text": "All non-TPC profiles; exclude speculative TPC derivatives"
     }
   ],
   "description": "Own one reviewed feature PR: compare identical logical events across JSON text, Parquet VARIANT, native documents and typed columns. Use the existing BenchBox SQL runner, lifecycle, result export and CLI/Python surfaces. Preserve existing scores and APIs. Implement members in needs order before merging; finish umbrella then members after merge. Only Bluesky deferred.",
@@ -139,6 +148,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "092d2a5ed3a3475a9c6d91a49525837d",
+      "session_id": "78cce849c691498198f60948e2b58e7e"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "at": "2026-12-15T01:27:06Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "e0a25f18ac634133b89b99b6ad66569e",
       "session_id": "78cce849c691498198f60948e2b58e7e"
     }
   ]
