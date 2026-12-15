@@ -223,8 +223,12 @@ def _reported_table_rows(tables: Any) -> dict[str, int | None]:
 def _fixed_count_identity(benchmark: dict[str, Any], *, native: bool = False) -> bool:
     from hashlib import sha256
 
+    from benchbox.utils.datagen_version import BENCHBOX_PARQUET_WRITERS
+
     digest = benchmark.get("data_generation_hash")
     layout = benchmark.get("vector_layout")
+    if not native and "data_generator_backend_version" in benchmark:
+        return False
     base = sha256(b"datagen-v1")
     if native:
         base.update(b"benchmark-datagen-v2")
@@ -243,25 +247,25 @@ def _fixed_count_identity(benchmark: dict[str, Any], *, native: bool = False) ->
         )
         if digest == plain:
             return True
-    if not isinstance(digest, str) or (layout is not None and not isinstance(layout, dict)):
+    if not isinstance(digest, str):
         return False
-    writers = (
-        "benchbox-pyarrow-streaming-v2",
-        "benchbox-pyarrow-partitioned-v2",
-        "benchbox-pyarrow-streaming",
-        "benchbox-pyarrow-partitioned",
-    )
+    writers = BENCHBOX_PARQUET_WRITERS
     if native:
-        writers += ("benchbox-datagen-0",)
-    sizes = (122_880, None)
+        writers = writers | {"benchbox-datagen-0"}
+    sizes: tuple[int | None, ...] = (122_880, None)
     if layout is not None:
-        writer = layout.get("parquet_writer")
-        size = layout.get("parquet_row_group_size")
-        if writer not in writers or (size is not None and (type(size) is not int or size < 1)):
+        if not layout or layout.keys() - {"parquet_writer", "parquet_row_group_size"}:
             return False
-        if layout.keys() - {"parquet_writer", "parquet_row_group_size"}:
-            return False
-        writers, sizes = (writer,), (size,)
+        if "parquet_writer" in layout:
+            writer = layout["parquet_writer"]
+            if not isinstance(writer, str) or writer not in writers:
+                return False
+            writers = frozenset({writer})
+        if "parquet_row_group_size" in layout:
+            size = layout["parquet_row_group_size"]
+            if type(size) is not int or size < 1:
+                return False
+            sizes = (size,)
     for writer in writers:
         for size in sizes:
             parquet = {
@@ -919,7 +923,12 @@ class ResultIntegrityValidator:
 
 
 def _is_corpus_inventory(raw: Any) -> bool:
-    return isinstance(raw, dict) and "schema_version" in raw and isinstance(raw.get("bundles"), list)
+    return (
+        isinstance(raw, dict)
+        and "schema_version" in raw
+        and isinstance(raw.get("bundles"), list)
+        and not raw.keys() & {"result_schema_version", "version", "benchmark", "platform", "queries", "run"}
+    )
 
 
 def _load_json(path: Path) -> Any:

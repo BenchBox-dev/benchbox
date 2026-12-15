@@ -459,6 +459,23 @@ class TestIntegrityValidatorSyntheticData:
         assert len(reports) == 3
         assert all(r.passed() for r in reports)
 
+    def test_directory_reports_conflicting_results_and_continues(self, tmp_path):
+        data = _make_valid_tpch_result()
+        inventory = {"schema_version": "1", "bundles": []}
+        files = {
+            "inventory": inventory,
+            "both": {**data, **inventory},
+            "conflict": {**data, "version": "2.7", "result_schema_version": "2.12"},
+            "valid": data,
+        }
+        for name, payload in files.items():
+            (tmp_path / f"{name}.json").write_text(json.dumps(payload))
+        assert {Path(r.file).stem: r.overall_status for r in validate_directory(tmp_path)} == {
+            "both": CheckStatus.FAIL,
+            "conflict": CheckStatus.FAIL,
+            "valid": CheckStatus.PASS,
+        }
+
     def test_validate_directory_bad_json(self, tmp_path: Path) -> None:
         (tmp_path / "bad.json").write_text("not json")
         reports = validate_directory(tmp_path)
@@ -750,6 +767,9 @@ def test_vector_search_requires_recognized_generator_evidence(backend, historica
         "benchbox-pyarrow-partitioned-v2",
         "benchbox-pyarrow-streaming",
         "benchbox-pyarrow-partitioned",
+        "benchbox-duckdb-streaming",
+        "benchbox-streaming",
+        "benchbox-legacy",
     ],
 )
 @pytest.mark.parametrize("group_size", [122_880, None, 4096])
@@ -773,6 +793,8 @@ def test_fixed_count_vector_parquet_evidence(writer, group_size) -> None:
         historical["parquet_row_group_size"] = group_size
     if group_size == 4096:
         result.vector_layout = {"parquet_writer": writer, "parquet_row_group_size": group_size}
+    elif group_size == 122_880:
+        result.vector_layout = {"parquet_writer": writer}
 
     result.data_generation_hash = sha256(
         json.dumps(historical, sort_keys=True, separators=(",", ":")).encode()
@@ -901,7 +923,7 @@ def test_malformed_backend_version_cannot_establish_vector_counts(version) -> No
         reconstruct_benchmark_results(payload)
 
 
-@pytest.mark.parametrize("name", [None, "vector_search", "Vector Search", "vector-search"])
+@pytest.mark.parametrize("name", [None, "vector_search", "Vector Search", "vector-search", "Vector Search Benchmark"])
 def test_vector_reconstruction_never_supplies_missing_scale(name):
     from benchbox.core.results.loader import reconstruct_benchmark_results
 
@@ -954,7 +976,11 @@ def test_duplicate_json_counts_cannot_be_lost_during_validation_or_reload(tmp_pa
 
 def test_vector_counts_preserve_identifier_spaces_and_allow_timing_only_auxiliary_tables():
     payload = build_result_payload(_make_vector_search_result())
+    from benchbox.core.results.loader import reconstruct_benchmark_results
+
     payload["tables"]["extra"] = {"load_ms": 1}
+    payload = build_result_payload(reconstruct_benchmark_results(payload))
+    assert payload["tables"]["extra"] == {"load_ms": 1}
     validator = ResultIntegrityValidator()
     for status in (CheckStatus.PASS, CheckStatus.FAIL):
         report = validator.validate(payload)
@@ -972,6 +998,17 @@ def test_backend_whitespace_is_not_normalized_into_valid_vector_evidence():
     assert next(c for c in report.checks if c.name == "sf1_row_counts").status == CheckStatus.FAIL
     with pytest.raises(ValueError, match="data_generator_backend"):
         reconstruct_benchmark_results(payload)
+
+
+@pytest.mark.parametrize("additional", [{"data_generator_backend_version": "0.4.3"}, {"vector_layout": None}])
+def test_historical_legacy_identity_rejects_contradictory_metadata(additional):
+    from hashlib import sha256
+
+    payload = build_result_payload(_make_vector_search_result())
+    payload["benchmark"].pop("dimensions")
+    payload["benchmark"].update(data_generation_hash=sha256(b"datagen-v1").hexdigest(), **additional)
+    report = ResultIntegrityValidator().validate(payload)
+    assert next(c for c in report.checks if c.name == "sf1_row_counts").status == CheckStatus.FAIL
 
 
 def test_historical_native_parquet_count_does_not_certify_width():

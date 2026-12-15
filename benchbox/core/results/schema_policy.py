@@ -41,6 +41,8 @@ def unique_result_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 
 
 def validate_vector_generation_fields(benchmark: Mapping[str, Any]) -> None:
+    if "vector_layout" in benchmark and not isinstance(benchmark["vector_layout"], dict):
+        raise ValueError("vector_layout must be an object")
     generation = benchmark.get("data_generation_version", 1)
     if type(generation) is not int or generation != 1:
         raise ValueError("Invalid vector_search data_generation_version")

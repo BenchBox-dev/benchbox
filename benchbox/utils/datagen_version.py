@@ -66,7 +66,7 @@ VERIFIED_QUERY_GENERATOR_VERSIONS: frozenset[str] = frozenset({"0.1.0", "0.3.0",
 PARQUET_WRITER = "benchbox-pyarrow-streaming-v2"
 PARTITIONED_PARQUET_WRITER = "benchbox-pyarrow-partitioned-v2"
 _CURRENT_PARQUET_WRITERS = frozenset({PARQUET_WRITER, PARTITIONED_PARQUET_WRITER})
-_BENCHBOX_PARQUET_WRITERS = _CURRENT_PARQUET_WRITERS | frozenset(
+BENCHBOX_PARQUET_WRITERS = _CURRENT_PARQUET_WRITERS | frozenset(
     {
         "benchbox-legacy",
         "benchbox-streaming",
@@ -180,7 +180,7 @@ def is_benchbox_parquet_writer(parquet_writer: str | None) -> bool:
     if parquet_writer is None:
         return True
     parts = [part.strip().lower() for part in str(parquet_writer).split("+") if part.strip()]
-    return bool(parts) and all(part in _BENCHBOX_PARQUET_WRITERS for part in parts)
+    return bool(parts) and all(part in BENCHBOX_PARQUET_WRITERS for part in parts)
 
 
 def is_byte_identical_backend_output(

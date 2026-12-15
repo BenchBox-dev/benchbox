@@ -134,7 +134,10 @@ def load_result_file(filepath: Path | str) -> tuple[BenchmarkResults, dict[str, 
     except OSError as e:
         raise ResultLoadError(f"Failed to read result file: {e}") from e
 
-    version_decision = LOADER_SCHEMA_POLICY.evaluate(result_schema_version_value(data))
+    try:
+        version_decision = LOADER_SCHEMA_POLICY.evaluate(result_schema_version_value(data))
+    except ValueError as exc:
+        raise ResultLoadError(str(exc)) from exc
     if not version_decision.accepted:
         raise UnsupportedSchemaError(version_decision.error_message())
 
@@ -285,7 +288,7 @@ def reconstruct_benchmark_results(
 
     queries_counts = summary_section.get("queries", {})
     table_statistics = {
-        name: {"rows": stats.get("rows"), "load_time_ms": stats.get("load_ms")}
+        name: {**({"rows": stats["rows"]} if "rows" in stats else {}), "load_time_ms": stats.get("load_ms")}
         for name, stats in data.get("tables", {}).items()
     }
 
@@ -405,7 +408,9 @@ def _datagen_fields(benchmark_section: dict[str, Any]) -> dict[str, Any]:
     dimensions = layout = None
     benchmark_id = benchmark_section.get("id")
     if not benchmark_id:
-        benchmark_id = re.sub(r"[ _-]+", "_", str(benchmark_section.get("name", "")))
+        benchmark_id = re.sub(r"[ _-]+", "_", str(benchmark_section.get("name", "")).strip().lower()).removesuffix(
+            "_benchmark"
+        )
     if normalize_benchmark_id(benchmark_id) == "vector_search":
         from benchbox.core.vector_search.generator import validate_vector_dimensions, vector_width_limit
 
@@ -420,8 +425,6 @@ def _datagen_fields(benchmark_section: dict[str, Any]) -> dict[str, Any]:
         else:
             vector_width_limit(backend)
         layout = benchmark_section.get("vector_layout")
-        if "vector_layout" in benchmark_section and not isinstance(layout, dict):
-            raise ValueError("vector_layout must be an object")
     return {
         "vector_dimensions": dimensions,
         "vector_layout": layout,
