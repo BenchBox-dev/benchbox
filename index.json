@@ -61583,10 +61583,15 @@
       "title": "Make core SQLGlot delivery event-driven and verify App readiness"
     },
     "sqlglot-delivery-leaves-stale-adoption-pr-open-20261211": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-16T01:09:27Z",
+        "generation": "f9a686b87ffd4f2fad454737ec0c0645",
+        "renewals": 0,
+        "worker": "mcp:omp-release:joe@joe-mac-mini.local:abe4fc9aace123c62e7190a5"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "SQLGlot delivery leaves an adoption PR open after develop already pins that version or a newer one"
     },
     "sqlglot-delivery-readiness-windows-flake-20261120": {

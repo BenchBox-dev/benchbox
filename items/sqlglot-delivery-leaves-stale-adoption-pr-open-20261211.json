@@ -76,6 +76,15 @@
       "op": "decide",
       "op_id": "354ac48087dc44d39ce1c9408b9d194a",
       "session_id": "66f46e699aa649388322458f44fc1e1f"
+    },
+    {
+      "actor": "mcp:omp-release:joe@joe-mac-mini.local:abe4fc9aace123c62e7190a5",
+      "at": "2026-12-15T01:09:27Z",
+      "client": "omp-release",
+      "generation": "f9a686b87ffd4f2fad454737ec0c0645",
+      "op": "take",
+      "op_id": "f34d0108a61b4d14bb719a9fbe732354",
+      "session_id": "66f46e699aa649388322458f44fc1e1f"
     }
   ]
 }
