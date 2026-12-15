@@ -781,7 +781,7 @@ def test_jobs_api_failure_warns_and_preserves_definite_failures():
 def test_assignment_lookup_failure_does_not_lose_incident():
     output, calls = _run_report({"matrix": "failure"}, label="t3:matrix", assignment_error=True)
     assert "::warning::" in output
-    assert calls[-1][:2] == ["issue", "create"] and "--assignee" not in calls[-1]
+    assert any(call[:2] == ["issue", "create"] and "--assignee" not in call for call in calls)
     output, calls = _run_report(
         {"matrix": "failure"}, label="t3:matrix", assignment_error=True, closed=[_closed_days_ago(3, 1)]
     )
@@ -1138,6 +1138,27 @@ def test_repeated_failure_on_human_trunk_issue_records_the_new_source_without_me
         **options,
     )
     assert not _mutations(recovery)
+
+
+def test_current_failure_precedes_history_and_delivered_attempt_needs_no_logs():
+    _, calls = _run_report(
+        {"windows": "failure"},
+        label="t3:windows",
+        run_jobs=[{"name": "windows", "id": 11, "conclusion": "failure"}],
+        previous_jobs=[{"name": "windows", "id": 10, "conclusion": "failure"}],
+    )
+    created = next(i for i, call in enumerate(calls) if call[:2] == ["issue", "create"])
+    history = next(i for i, call in enumerate(calls) if call[0] == "api" and "/actions/workflows/" in call[1])
+    assert created < history
+    _, replay = _run_report(
+        {"windows": "skipped"},
+        label="t3:windows",
+        open_issue=42,
+        recorded_comment=_body(calls[created]).replace("/runs/123/", "/runs/122/"),
+        previous_jobs=[{"name": "windows", "id": 10, "conclusion": "failure"}],
+    )
+    assert not _mutations(replay)
+    assert not any(call[-1].endswith("/logs") for call in replay)
 
 
 def test_unmapped_failure_gets_a_separate_manual_incident():

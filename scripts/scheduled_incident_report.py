@@ -750,22 +750,33 @@ def _report_unmapped(workflow: str, validation: Validation, errors: list[str]) -
         errors.append(label)
 
 
-def _deliver_current(
-    workflow: str, current: Validation, needs: dict[str, Job], report_only: bool, errors: list[str]
-) -> None:
+def _deliver_current(workflow: str, current: Validation, needs: dict[str, Job], errors: list[str]) -> None:
     if current.attempt > 1:
         try:
             jobs = _attempt_jobs(current.run_id, current.attempt)
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired, RuntimeError) as exc:
             raise SystemExit("Could not identify validation attempt") from exc
-        if _delivery_retry(workflow, jobs):
-            if report_only and not errors:
-                _deliver(workflow, current, needs, True, errors, recovery_only=True)
-        else:
+        if not _delivery_retry(workflow, jobs):
             rerun = Validation(current.run_id, current.attempt, current.sha, current.event, current.source, jobs)
             _deliver(workflow, rerun, _prior_results(workflow, needs, rerun), False, errors)
     else:
-        _deliver(workflow, current, needs, not errors, errors)
+        _deliver(workflow, current, needs, False, errors)
+
+
+def _undelivered(workflow: str, validation: Validation, prior: dict[str, Job]) -> dict[str, Job]:
+    results = {key: job["result"] for key, job in prior.items()}
+    candidates = {key for key, result in results.items() if result in {"failure", "cancelled"}}
+    candidates.update(_unexpected_skips(workflow, validation, results, prior))
+    for label, _, prefix, _, failed, outcomes in _domains(workflow, prior, results, candidates, set()):
+        if not failed:
+            continue
+        target = _issue(label, "open") or _issue(label, "closed")
+        if target and not _pending_reopen(target):
+            entries, _, _ = _failure_record(target, prefix)
+            if any(f"- Run: {validation.url}" in entry.splitlines() for entry in entries):
+                for key in outcomes:
+                    prior.pop(key, None)
+    return prior
 
 
 def main(workflow: str) -> None:
@@ -783,6 +794,7 @@ def main(workflow: str) -> None:
     )
     needs = json.loads(os.environ["NEEDS_JSON"])
     errors = []
+    _deliver_current(workflow, current, needs, errors)
     pending: list[Validation] = []
     try:
         report_only = _failed_attempts(current, workflow, pending)
@@ -794,8 +806,15 @@ def main(workflow: str) -> None:
         prior = _prior_results(workflow, needs, validation)
         if _needs_reconciliation(workflow, validation, prior):
             _report_unmapped(workflow, validation, errors)
-        _deliver(workflow, validation, prior, False, errors)
-    _deliver_current(workflow, current, needs, report_only, errors)
+        try:
+            outstanding = _undelivered(workflow, validation, prior)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, RuntimeError):
+            errors.append(f"delivery history {validation.url}")
+            continue
+        if outstanding:
+            _deliver(workflow, validation, outstanding, False, errors)
+    if report_only and not errors:
+        _deliver(workflow, current, needs, True, errors, recovery_only=True)
     if errors:
         raise SystemExit(f"Incident delivery failed for {errors}")
 
@@ -871,7 +890,13 @@ def _deliver(
     if workflow == "trunk-uat" and _idle_plan(needs):
         return
     results = {key: value["result"] for key, value in needs.items()}
-    causes, failed_keys, timeouts, unknown = _delivery_results(workflow, validation, needs, results, delivery_errors)
+    if recovery_only:
+        causes, timeouts, unknown = {}, set(), set()
+        failed_keys = {key for key, state in results.items() if state == "failure"}
+    else:
+        causes, failed_keys, timeouts, unknown = _delivery_results(
+            workflow, validation, needs, results, delivery_errors
+        )
     for label, title, prefix, result, failed, outcomes in _domains(workflow, needs, results, failed_keys, timeouts):
         if (validation.jobs is not None and not failed) or (recovery_only and result != "success"):
             continue
