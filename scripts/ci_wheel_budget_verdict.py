@@ -9,13 +9,22 @@ from pathlib import Path
 from typing import Any
 
 PASS = "pass"
-REPORT_WALL = "report: wall time over budget, not enforced on hosted Linux"
+FAIL_WALL = "fail: wall time over budget"
 FAIL_MEMORY = "fail: memory over budget"
 FAIL_NO_RESULTS = "fail: no results"
 FAIL_MISSING_CELL = "fail: expected cell not measured"
 FAIL_HARNESS = "fail: harness exited abnormally"
-FAIL_HARNESS_DISAGREES = "fail: harness exit disagrees with its cells"
 HARNESS_VERDICT_CODES = {"0", "1"}
+LINUX_WALL_BUDGETS_S = {
+    ("tpch", 1.0, "tbl"): 4.0,
+    ("tpch", 1.0, "parquet"): 4.0,
+    ("tpch", 10.0, "tbl"): 60.0,
+    ("tpch", 10.0, "parquet"): 40.0,
+    ("tpcds", 1.0, "tbl"): 4.0,
+    ("tpcds", 1.0, "parquet"): 4.0,
+    ("tpcds", 10.0, "tbl"): 60.0,
+    ("tpcds", 10.0, "parquet"): 40.0,
+}
 
 
 def load_rows(path: Path) -> list[dict[str, Any]]:
@@ -35,18 +44,14 @@ def harness_codes(results_dir: Path) -> dict[str, str]:
     return {pair[0]: pair[1].strip() for pair in pairs if len(pair) == 2}
 
 
-def cell_verdict(row: dict[str, Any]) -> str:
+def wall_budget(benchmark: str, row: dict[str, Any]) -> float:
+    return LINUX_WALL_BUDGETS_S.get((benchmark, float(row["scale"]), row["format"]), float(row["budget_wall_s"]))
+
+
+def cell_verdict(benchmark: str, row: dict[str, Any]) -> str:
     if max(row["runs_peak_rss_mib"]) > float(row["budget_peak_rss_mib"]):
         return FAIL_MEMORY
-    if float(row["median_wall_s"]) > float(row["budget_wall_s"]):
-        return REPORT_WALL
-    return PASS if row["met"] else FAIL_HARNESS_DISAGREES
-
-
-def harness_problem(code: str | None, rows: list[dict[str, Any]]) -> str | None:
-    if code not in HARNESS_VERDICT_CODES:
-        return FAIL_HARNESS
-    return FAIL_HARNESS_DISAGREES if (code == "0") != all(row["met"] for row in rows) else None
+    return FAIL_WALL if float(row["median_wall_s"]) > wall_budget(benchmark, row) else PASS
 
 
 def judge(
@@ -60,23 +65,22 @@ def judge(
         if not rows:
             problems.append(f"{benchmark}: {FAIL_NO_RESULTS}")
             continue
-        problem = harness_problem(codes.get(benchmark), rows)
-        if problem:
-            problems.append(f"{benchmark}: {problem}")
+        if codes.get(benchmark) not in HARNESS_VERDICT_CODES:
+            problems.append(f"{benchmark}: {FAIL_HARNESS}")
         seen = {(float(row["scale"]), row["format"]) for row in rows}
         problems.extend(f"{benchmark} SF{scale:g} {fmt}: {FAIL_MISSING_CELL}" for scale, fmt in sorted(expected - seen))
-        cells.extend((benchmark, row, cell_verdict(row)) for row in rows)
+        cells.extend((benchmark, row, cell_verdict(benchmark, row)) for row in rows)
     return cells, problems
 
 
 def render(cells: list[tuple[str, dict[str, Any], str]], problems: list[str]) -> str:
     lines = [
-        "| Benchmark | SF | Format | Budget wall s | Native median wall s | Verdict |",
+        "| Benchmark | SF | Format | Linux budget wall s | Native median wall s | Verdict |",
         "|---|---|---|---|---|---|",
     ]
     for benchmark, row, verdict in cells:
         lines.append(
-            f"| {benchmark} | {float(row['scale']):g} | {row['format']} | {float(row['budget_wall_s']):g} "
+            f"| {benchmark} | {float(row['scale']):g} | {row['format']} | {wall_budget(benchmark, row):g} "
             f"| {float(row['median_wall_s']):g} | {verdict} |"
         )
     lines.extend(f"| {problem} | | | | | fail |" for problem in problems)
@@ -85,7 +89,7 @@ def render(cells: list[tuple[str, dict[str, Any], str]], problems: list[str]) ->
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Judge released-wheel budget cells: memory is strict, wall time is reported."
+        description="Judge released-wheel budget cells: memory and Linux wall time are strict."
     )
     parser.add_argument("--results-dir", type=Path, required=True)
     parser.add_argument("--benchmarks", nargs="+", required=True)

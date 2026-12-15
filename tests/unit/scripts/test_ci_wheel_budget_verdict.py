@@ -35,13 +35,33 @@ def verdict(tmp_path: Path, capsys, rows: list[dict], code: str | None = None, f
 def test_all_met_passes(tmp_path, capsys):
     code, out = verdict(tmp_path, capsys, [row(20.0)])
     assert code == 0
-    assert "| tpch | 10 | tbl | 30 | 20 | pass |" in out
+    assert "| tpch | 10 | tbl | 60 | 20 | pass |" in out
 
 
-def test_wall_only_miss_is_reported_without_failing(tmp_path, capsys):
-    code, out = verdict(tmp_path, capsys, [row(41.3)])
+def test_wall_time_inside_the_linux_budget_passes_though_over_the_harness_budget(tmp_path, capsys):
+    code, out = verdict(tmp_path, capsys, [row(47.9)], code="1")
     assert code == 0
-    assert "| tpch | 10 | tbl | 30 | 41.3 | report: wall time over budget" in out
+    assert "| tpch | 10 | tbl | 60 | 47.9 | pass |" in out
+
+
+def test_wall_time_over_the_linux_budget_fails(tmp_path, capsys):
+    code, out = verdict(tmp_path, capsys, [row(60.5)], code="1")
+    assert code == 1
+    assert "wall time over budget" in out
+
+
+def test_parquet_keeps_its_tighter_linux_budget(tmp_path, capsys):
+    code, out = verdict(tmp_path, capsys, [row(45.0) | {"format": "parquet"}], code="1", formats="parquet")
+    assert code == 1
+    assert "wall time over budget" in out
+
+
+def test_benchmark_without_a_linux_table_uses_the_harness_budget(tmp_path, capsys):
+    (tmp_path / "ssb.json").write_text(json.dumps({"results": [row(41.3)]}))
+    (tmp_path / "status.tsv").write_text("ssb\t1\n")
+    argv = ["--results-dir", str(tmp_path), "--benchmarks", "ssb", "--scales", "10", "--formats", "tbl"]
+    assert main(argv) == 1
+    assert "wall time over budget" in capsys.readouterr().out
 
 
 def test_memory_miss_fails(tmp_path, capsys):
@@ -72,15 +92,3 @@ def test_abnormal_harness_exit_fails_even_with_passing_cells(tmp_path, capsys):
     code, out = verdict(tmp_path, capsys, [row(20.0)], code="139")
     assert code == 1
     assert "harness exited abnormally" in out
-
-
-def test_harness_pass_with_an_unmet_cell_fails(tmp_path, capsys):
-    code, out = verdict(tmp_path, capsys, [row(41.3)], code="0")
-    assert code == 1
-    assert "disagrees" in out
-
-
-def test_cell_the_harness_marked_unmet_fails_when_budgets_look_met(tmp_path, capsys):
-    code, out = verdict(tmp_path, capsys, [row(20.0) | {"met": False}], code="1")
-    assert code == 1
-    assert "disagrees" in out

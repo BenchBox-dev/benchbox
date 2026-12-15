@@ -366,7 +366,7 @@ with maintainer and release-manager escalation as described in
 | `ruleset_drift_check.py` | product-safety | Ruleset drift (KEEP trap) |
 | `check_dependency_bounds.py` | product-safety | Dependency bounds |
 | `ci_failures.py` | tooling | Read-only excerpt of the failing lines of failed CI jobs for a PR head or a run |
-| `ci_wheel_budget_verdict.py` | tooling | Judges released-wheel budget cells: memory misses and missing results fail, hosted-Linux wall-time misses are reported in the step summary without failing |
+| `ci_wheel_budget_verdict.py` | tooling | Judges released-wheel budget cells strictly: memory against the harness budget and wall time against the hosted Linux table; missing results or cells and abnormal harness exits fail |
 | `corpus_compliance_snapshot.py` | product-safety | Fails when a code change alters the compliance class or ranking exclusion of a committed result bundle |
 | `generate_corpus_rule_data.py` | product-safety | Fails when the corpus-rule projection differs from the benchmark registry and TPC specification |
 | `changelog_fragments.py` | tooling | Changelog fragment validation, rendering, required-entry decision and Unreleased guard |
