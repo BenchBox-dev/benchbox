@@ -5,6 +5,17 @@
     "No reachable platform is sent a function its documentation lacks."
   ],
   "context": "Filed 2026-11-26 from the sqlglot-rewrites-into-fork close-out.\n\nOwner decision 2026-11-26. G1: on every reachable platform without COSINE_SIMILARITY, skip with a documented reason (QuerySkippedError). Write no variants unless someone asks for one later. G0 still runs first.\n\nScope confirmed by owner: refuse unsupported routes instead of adding unverified cloud variants. Check Snowflake direct COPY to VECTOR (requires ARRAY staging), BigQuery repeated fields and distance functions, DataFusion and all reachable fallback dialects. Verify StarRocks Q2 at 3.1, 3.1.1 and 3.2; keep documented supported queries. Use compatibility registry and offline CLI/query tests only. No live cloud. Related: vector-search-verified-duckdb-ann.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a9912ec56ec51155c5663a5b",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-15T00:02:43Z",
+      "session": "7bd148c6f63d470f8d0acf5e4a90a69a",
+      "source": "Owner choice dialog, 2026-12-14, delivery=implement",
+      "text": "Also track and implement the accepted benchmark and site changes in their respective repositories. Use explicit unsupported-platform errors where verified loading or execution is unavailable, without live cloud spend."
+    }
+  ],
   "description": "## Problem\nVectorSearchQueryManager.get_query (benchbox/core/vector_search/queries.py) returns a variant, raises QuerySkippedError for a SKIP_QUERY rule, or else translates the DuckDB query with translate_sql_query. Since fork 30.35.0.4, DuckDB ARRAY_COSINE_SIMILARITY parses to a CosineSimilarity node, so the fallback now emits COSINE_SIMILARITY(a, b) instead of ARRAY_COSINE_SIMILARITY(a, b). The PR #4537 review found that BigQuery, SQLite, MySQL, Redshift, DataFusion and QuestDB have neither function, so those queries fail at execution instead of being skipped with a recorded reason. Trino has COSINE_SIMILARITY. This is not a regression: the old name did not exist on those engines either.\n\n## Change\nFor each platform that reaches the translation fallback, decide from vendor documentation (cite the page) or an engine run: add a variant where the engine has an equivalent (for example BigQuery COSINE_DISTANCE or ML.DISTANCE), or a SKIP_QUERY rule with the reason in benchbox/sql_compat/rules/query_source/vector_search_variants.py.\n\n## Decision gates\n- G0: first confirm which platforms the CLI and platform manifest actually allow to run vector_search. If the fallback is unreachable for a platform, leave it out; if it is unreachable for all six, drop this item with that evidence.\n- G1: where an engine has an equivalent function, the owner chooses a variant (needs a result-equivalence check) or a skip.\n\n## Verification rubric\nPass only if: every reachable platform is either served by a variant with a cited function reference and an equivalence test, or raises QuerySkippedError with a reason in a test; no reachable platform receives a function its documentation lacks.\n\n## Guardrails\n- Variants and skips go through the sql_compat registry; no text replacement in benchbox/core.\n- No live-cloud runs without owner approval; documentation evidence is enough for skips.\n- Write work: linked worktree, pinned human identity, no agent attribution, changelog fragment, make pr-preflight, make pr-open, make pr-arm.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/pull/4537",
@@ -33,6 +44,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "a10525992b214094b9615f5087386092",
+      "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a9912ec56ec51155c5663a5b",
+      "at": "2026-12-15T00:02:43Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "514d132f637b4a03b9d2357681c5841a",
       "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
     }
   ]
