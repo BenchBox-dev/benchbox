@@ -14,6 +14,15 @@
       "session": "78cce849c691498198f60948e2b58e7e",
       "source": "2026-12-14 BenchBox VARIANT planning, owner choice dialogs",
       "text": "Also report a complete fixed-mix summary"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-15T01:27:50Z",
+      "session": "78cce849c691498198f60948e2b58e7e",
+      "source": "2026-12-14 BenchBox VARIANT planning, owner choice dialogs",
+      "text": "One execution each of SS01–SS20; no partial score"
     }
   ],
   "description": "SS01–07 counts by kind, distinct users, hourly activity, first event, span, sparse nested text, filtered residual aggregation. SS08–14 hot projection, paired selective promoted/residual filters, siblings, deep path, arrays and dimension join. SS15–20 mixed types, missing/null states, document reconstruction, dynamic keys, mixed DISTINCT and equivalent pre-projection.",
@@ -37,6 +46,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "0e9fc7fa956b42c4a93ad2098bbb7e79",
+      "session_id": "78cce849c691498198f60948e2b58e7e"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "at": "2026-12-15T01:27:50Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "30d88ff7a642458cbb62dad9f51e6b44",
       "session_id": "78cce849c691498198f60948e2b58e7e"
     }
   ]
