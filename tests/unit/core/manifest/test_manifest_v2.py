@@ -1,6 +1,10 @@
+import errno
 import json
 import os
 import stat
+import struct
+import subprocess
+import sys
 
 import pytest
 
@@ -288,8 +292,11 @@ class TestManifestIO:
         path = tmp_path / "manifest.json"
         path.write_text("{}")
         path.chmod(0o640)
+        before = path.stat()
         write_manifest(ManifestV2(benchmark="tpch", scale_factor=1, tables={}), path)
-        assert stat.S_IMODE(path.stat().st_mode) == 0o640
+        after = path.stat()
+        assert (after.st_uid, after.st_gid) == (before.st_uid, before.st_gid)
+        assert stat.S_IMODE(after.st_mode) == 0o640
         assert load_manifest(path).benchmark == "tpch"
 
     @pytest.mark.skipif(os.name == "nt", reason="POSIX permission bits")
@@ -304,6 +311,95 @@ class TestManifestIO:
         write_manifest(ManifestV2(benchmark="tpch", scale_factor=2, tables={}), link)
         assert link.is_symlink()
         assert load_manifest(path).scale_factor == 2
+
+    @pytest.mark.skipif(os.name == "nt", reason="POSIX group ownership")
+    def test_replacement_preserves_nondefault_group(self, tmp_path):
+        path = tmp_path / "manifest.json"
+        path.write_text("{}", encoding="utf-8")
+        default_gid = path.stat().st_gid
+        if os.getuid() == 0:
+            other_gid = default_gid + 1
+        else:
+            other_gid = next((gid for gid in os.getgroups() if gid != default_gid), None)
+            if other_gid is None:
+                pytest.skip("No supplementary group available")
+        os.chown(path, -1, other_gid)
+
+        write_manifest(ManifestV2(benchmark="tpch", scale_factor=1, tables={}), path)
+
+        assert path.stat().st_gid == other_gid
+
+    @pytest.mark.skipif(sys.platform != "linux", reason="Linux POSIX ACL xattrs")
+    def test_replacement_preserves_linux_posix_acl(self, tmp_path):
+        path = tmp_path / "manifest.json"
+        path.write_text("{}", encoding="utf-8")
+        acl_name = "system.posix_acl_access"
+        acl = struct.pack("<I", 2) + b"".join(
+            struct.pack("<HHI", tag, perms, qualifier)
+            for tag, perms, qualifier in [
+                (0x01, 6, 0xFFFFFFFF),
+                (0x02, 4, os.getuid() + 1),
+                (0x04, 0, 0xFFFFFFFF),
+                (0x10, 4, 0xFFFFFFFF),
+                (0x20, 0, 0xFFFFFFFF),
+            ]
+        )
+        try:
+            os.setxattr(path, acl_name, acl)
+        except OSError as error:
+            if error.errno != errno.ENOTSUP:
+                raise
+            pytest.skip("Filesystem does not support POSIX ACLs")
+        acl_before = os.getxattr(path, acl_name)
+
+        write_manifest(ManifestV2(benchmark="tpch", scale_factor=1, tables={}), path)
+
+        assert os.getxattr(path, acl_name) == acl_before
+        assert load_manifest(path).benchmark == "tpch"
+
+    @pytest.mark.skipif(sys.platform != "darwin", reason="macOS extended ACLs")
+    def test_replacement_preserves_macos_extended_acl(self, tmp_path):
+        path = tmp_path / "manifest.json"
+        path.write_text("{}", encoding="utf-8")
+        subprocess.run(["/bin/chmod", "+a", "everyone allow read", str(path)], check=True)
+
+        def acl_lines():
+            return subprocess.check_output(["/bin/ls", "-le", str(path)], text=True).splitlines()[1:]
+
+        before = acl_lines()
+        assert any("everyone allow read" in line for line in before)
+
+        write_manifest(ManifestV2(benchmark="tpch", scale_factor=1, tables={}), path)
+
+        assert acl_lines() == before
+        assert load_manifest(path).benchmark == "tpch"
+
+    @pytest.mark.skipif(sys.platform != "win32", reason="Windows DACLs")
+    def test_replacement_preserves_windows_protected_dacl(self, tmp_path):
+        path = tmp_path / "manifest.json"
+        path.write_text("{}", encoding="utf-8")
+        subprocess.run(["icacls", str(path), "/inheritance:d", "/grant", "*S-1-1-0:(R)"], check=True)
+        before = subprocess.check_output(["icacls", str(path)])
+
+        write_manifest(ManifestV2(benchmark="tpch", scale_factor=1, tables={}), path)
+
+        assert subprocess.check_output(["icacls", str(path)]) == before
+        assert load_manifest(path).benchmark == "tpch"
+
+    def test_failed_replacement_keeps_manifest_and_leaves_no_staging_file(self, tmp_path, monkeypatch):
+        path = tmp_path / "manifest.json"
+        original = ManifestV2(benchmark="tpch", scale_factor=1, tables={})
+        write_manifest(original, path)
+
+        def reject_replace(source, target):
+            raise PermissionError(errno.EACCES, "Cannot replace manifest", target)
+
+        monkeypatch.setattr(os, "replace", reject_replace)
+        with pytest.raises(PermissionError):
+            write_manifest(ManifestV2(benchmark="tpch", scale_factor=2, tables={}), path)
+
+        assert load_manifest(path).scale_factor == 1
+        assert list(tmp_path.iterdir()) == [path]
 
     def test_write_v2_with_conversion_metadata(self, tmp_path):
         manifest = ManifestV2(

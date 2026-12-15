@@ -1,7 +1,4 @@
 import json
-import os
-import stat
-import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +12,7 @@ from benchbox.core.manifest.models import (
     PlanMetadata,
     TableFormats,
 )
+from benchbox.utils.atomic_manifest import atomic_write_manifest
 from benchbox.utils.file_format import is_csv_format, is_parquet_format, is_tpc_format
 
 
@@ -198,15 +196,7 @@ def write_manifest(manifest: ManifestV1 | ManifestV2, path: Path) -> None:
     else:
         data = _manifest_v2_to_dict(manifest)
 
-    payload = json.dumps(data, indent=2)
-    path = path.resolve()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix=f".{path.name}.", dir=path.parent) as staging:
-        tmp_path = Path(staging) / path.name
-        tmp_path.write_text(payload, encoding="utf-8")
-        if path.is_file():
-            tmp_path.chmod(stat.S_IMODE(path.stat().st_mode))
-        os.replace(tmp_path, path)
+    atomic_write_manifest(path, json.dumps(data, indent=2))
 
 
 def _file_entry_to_dict(entry: FileEntry | ConvertedFileEntry) -> dict[str, Any]:
