@@ -8,7 +8,7 @@
     "Round trip 44 TPC-H power executions across two runs; loader, MCP, writer and verifier agree. Reject duplicate, ambiguous, missing, swapped and run-2 non-power evidence; preserve unambiguous legacy forms.",
     "Compare fresh Polars Q8,Q17,Q10 and all seven varying queries at both scales. Canonicalize only demonstrated volatile generated IDs, preserving identity relationships and literals. Distinct real measured plans retain bodies and iteration; identical iterations stay compact. Reject unsupported history and verify fingerprints, including adversarial cases."
   ],
-  "context": "PR #5031. Earlier evidence and handoff decisions in tracker history through 281782d375f8d9ebcc0f06e236cfb07c09b32d16. Keys Q1#0:power and Q1#0:power:2, distinct bodies :iN plus numeric iteration. #5031 remains strike 2/3 at 05a603722. No arm or push without clearance. Preserve #5027; no seed dispatch. Fresh DuckDB and Polars proof needed. \nAGY audit 2026-12-15 UTC: historical preflight for 7e4d3a4889 matched; staged branch 2109747478 not ready. Do not start readiness before #5031. Upgrade Q1-only fixture, fail batch on staging_failed but not ordinary ineligible, require independent samples and compare unrounded overhead. No seed dispatch. 8580698975 checked sibling plans, replay labeling and both whole runs. dea247f631 added same-session pre-RF2/TPC-DS pre-close EXPLAIN estimates per owner. 8d92c6c089 fingerprints timed DuckDB SQL, disallows ANALYZE at those checkpoints, propagates strict failures and checks compacted iteration selection across readers. 823 focused passed; 5 slow deselected. Ruff/format, typecheck (4 warnings), comment policy passed. Older retained SF1 pairs predate checkpoint binding and are NOT final evidence. Both approved sets of ignored inactive environments removed; disk pressure persists.\n\nbd5ba214e5 enforces producer iterations; 3a6f9f6edd requires successful measurements and fences mixed replays. 14 historic all-scope inventories accepted, skipped/deleted final execution refused. 3a6f9f6edd preflight refused (41.77 GiB <50), local DO NOT SHIP. f446ca0b22 addresses extra official scoring statements, SQL source omission, receipt loss (decision 9), Databricks and late EXPLAIN worker timeouts. Final focused 1247 passed / 5 slow deselected, Ruff/format, comment policy, typecheck (6 warnings) passed. Heavy status still refused at 41.91 GiB. No clearance on this head; no push, arm or dispatch. Next: fresh staged pairs, slow integration, preflight and review once admitted. Triage by user impact: distinguish benchmark integrity and regressions from intentional dual-file forgery outside decision 8.",
+  "context": "Preserve #5027 and #5031 (strike 2/3 hosted 05a603722); neither armed. No push without clearance, no seed dispatch or starting readiness. Prior history through 281782d375f8d9ebcc0f06e236cfb07c09b32d16. AGY companion preflight valid ONLY for 7e4d3a4889. AGY staged 2109747478 needs full 44 not Q1, distinct samples, unrounded thresholds, fatal staging_failed before create-pr. Audit fixes on fix/seed-plan-companion-intake through f446ca0b22: Q1#0:power, :2, :iN; estimate source, session/SQL binding, exact inventory, digest markers, worker timeout fencing. 1247 focused passed, 5 slow deselected; Ruff, format, comments and types passed (6 warnings). Earlier smoke not current. Both approved cleanups done. f446ca0b22 preflight refused 76 at 41.43 GiB, needs 50 GiB. Local DO NOT SHIP. Triage actual reachable integer extra queries, missing SQL mode/labels, stripped throughput replay in comparison before further changes. Ordinary non-seed submission parity separate; wrong SQL from trusted runner outside decision 8. Fresh staged DuckDB and Polars, slow integration, preflight and review still required.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
@@ -383,6 +383,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "974be7eb7887950b3264bbb0517d3cb3",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-15T03:12:35Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "eba0e1129f3bcbfb6da0d1123d7f8a93",
       "session_id": "1fe9413577f94f89a488f1453341b3cf"
     }
   ]
