@@ -1,0 +1,24 @@
+{
+  "acceptance": [
+    "Test changing 128 to 768 in one output root, unchanged-width reuse, old unstamped manifests, distinct generation hashes and cache rejection on both backends. Validate known exact and filtered IDs and scores via real load.",
+    "Keep Q1–Q6. Require proof of an indexed DuckDB Q5 with independently computed exact neighbors, no scan substitution, missing VSS and unsupported engines explicitly skipped. No persistent experimental HNSW setting, silent installation or setup inside query timing.",
+    "Prove a planted partial overlap yields non-perfect recall with latency and QPS in a normal export, test unavailable or malformed results, and run a bounded DuckDB CLI load-to-answer proof. Do not advertise measured ANN where unavailable.",
+    "Verify baseline and updated site docs in BenchBox-dev/benchbox-site docs/benchmarks/vector-search.md and docs/benchmarks/support-status.md; next for unreleased behavior. Respect no live cloud or release, changelog, targeted tests, review and required merged PRs."
+  ],
+  "context": "Review at e62e18749f: Q5 duplicates Q1, only tests create an index, the structural validator is not a neighbor oracle. Track cross-repository changes here under site policy. Related: vector-search-constant-size-scale-adoption, vector-search-refuse-platforms-without-vector-functions-20261126, dry-run-registry-and-required-previews.",
+  "description": "Deliver the retrieval quality and performance comparison promised for Vector Search. Keep exact and filtered SQL, verify Q5 uses DuckDB HNSW or explicitly skip it, and preserve existing query IDs. Confirm recent scale work before editing: preserve the owner-approved size-based formula where adopted and do not take over its active claim. Fix width-dependent reuse for native and legacy with existing identity hooks. Use an independent exact reference outside timing, reject invalid candidates, and export measured quality with timings. Do not install extensions automatically, enable experimental persistent indexes, use live cloud, alter release pins, publish a release or backport. Correct unreleased documentation on benchbox-site next after core delivery. Scope split: unsupported SQL engines in existing compatibility item; release documentation correction in site tracker.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox-site/blob/next/docs/benchmarks/vector-search.md",
+    "https://github.com/BenchBox-dev/benchbox-site/blob/next/docs/benchmarks/support-status.md"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a9912ec56ec51155c5663a5b",
+      "at": "2026-12-15T00:02:05Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "4fd1c4c7aaac48e0b6962ff6fe832956",
+      "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
+    }
+  ]
+}
