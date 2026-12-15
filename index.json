@@ -59130,7 +59130,7 @@
         "semi-structured-runner"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Qualify Spark and an optional in-process DataFusion VARIANT reader"
     },
     "semi-structured-events": {
