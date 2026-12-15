@@ -6,7 +6,8 @@
   ],
   "acceptance_met": [
     "Document 26.8 matched settings evidence (#5001, runs 48910175065 and 48910171502); 25.8 comparison is separate, no cross-version claim.",
-    "Confirm #5001 merged, no optimizer pin, correct rows and whole cell under 1200 seconds."
+    "Confirm #5001 merged, no optimizer pin, correct rows and whole cell under 1200 seconds.",
+    "Scheduled trunk UAT on a source including #5001 passes ClickHouse server Data Vault SF1 at default join settings and max_threads unset."
   ],
   "context": "Fixed by PR #4987 (merge ae37c0867c). Cause: ClickHouse 26.8 join reordering (query_plan_optimize_join_order_limit=10) picks a much worse order for the 14-way Data Vault Q5 join. Measured locally on mocker at 6 GB: Q5 took 105-180 s on 26.8 against about 8.5 s on 25.8; load (about 16 s) is unchanged. Q5 now runs with query_plan_optimize_join_order_limit=0 beside grace_hash: Q5 takes 6.4-6.9 s and the whole cell 92 s (it was about 927 s), with the same 5 rows. Close once a scheduled trunk UAT run passes the cell.\n\n\nCorrection 2026-12-11: PR #4987 is not an accepted fix. It pinned query_plan_optimize_join_order_limit=0 for speed only, which hides a real ClickHouse 26.8 regression and breaks the vendor-defaults policy the owner set on 2026-12-11. It is being reverted by clickhouse-remove-speed-and-stale-overrides-20261211. This item now closes when a scheduled trunk UAT run on a commit that includes that removal passes clickhouse-server datavault SF1 at vendor defaults. Owner-approved fallback if the cell no longer fits in 1200 s at defaults: a measured release-gate runtime envelope for that single cell in tests/uat/compatibility.py (SF0.01 and SF0.1 stay gated), with a restoration item and the upstream report clickhouse-upstream-q5-join-order-report-20261211. Never raise the timeout.\n\n\n2026-12-12 status: at vendor defaults on ClickHouse 26.8.46.6 (12g, GitHub runner) the clickhouse-server datavault SF1 UAT cell passes in 468.6 s of 1200 s (run 48820880087 on the removal branch), so the runtime-envelope fallback is not needed. Per-query cause measured on 26.8: Q5 takes 88.0 s at query_plan_optimize_join_order_limit=10 (default) versus 5.3 s at 0. The 25.8 half of criterion 0 is not measured; it is tracked by clickhouse-q5-join-order-25-8-baseline-20261212. Closing this item needs either that measurement or an owner decision that the 26.8 evidence suffices, plus #5001 merged (criterion 1) and a scheduled trunk UAT run on a commit containing it (criterion 2; scheduled runs Mon and Thu 17:00 UTC test the last green trunk commit).\n\n2026-12-12: with max_threads unset (run 48910171502 on the #5001 head) the cell passes in 505.4 s of 1200 s; Q5 at defaults is 50.8 s median.\n\nOwner decision 2026-12-12 supersedes prior comparison gate. Scheduled confirmation still required. Do not close on the dispatch alone.\n\nFor this item only (not a new release dependency), require the controlled comparison and a scheduled Trunk UAT pass on a selected source containing the corrections. Verify selected SHA ancestry, status, rows, elapsed <1200s and unchanged limits. A dispatch may count toward the separate release streak, never instead of this scheduled cell. Do not prune on a speed delta.\n\nCorrection per owner decision 2: 25.8 is independent; no dependency or version claim. Verify 26.8 plus scheduled selected source as above.\n\nDispatch 48976112295 on 2fc1c0282ae10b23226de0373f42804634e52b84, stage2-clickhouse-server run/cells.jsonl: Data Vault SF1 passed in 443.81 s without retry. Does NOT replace the scheduled cell requirement.\n\nIntegrated run 48976112295 completed green including the 443.8091s ClickHouse Data Vault SF1 result. Manual stability evidence only; the scheduled confirmation is still required.\n\nScheduled trunk UAT 49546711296 (event schedule, attempt 1, source f3ce2dc26d62, verdict green, 2026-12-15): every shard, gate and record succeeded. ClickHouse server Data Vault SF1 passed in 523.5 s on attempt 1 (SF0.01 27.3 s, SF0.1 39.7 s) at the default join settings from #5001.",
   "decisions": [
@@ -136,6 +137,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "6bb267cbc6657efd88a3ba2a27423f10",
+      "session_id": "8f9dca626e1c4431b921de6d2d62b246"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
+      "at": "2026-12-15T18:23:37Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ec8f29a190732fc7601d2c503611fbf1",
       "session_id": "8f9dca626e1c4431b921de6d2d62b246"
     }
   ]
