@@ -760,12 +760,6 @@ class ClickHouseServerSeam(ServerSeam, ClickHouseSeam):
     def wrap(self, connection: Any) -> Any:
         return connection if isinstance(connection, TaggedClient) else TaggedClient(connection)
 
-    def notes(self, handle: ArmHandle) -> list[str]:
-        notes = []
-        if handle.spec.session == "tuned" and self.benchmark_id.lower() == "tpch":
-            notes.append("the tuned session runs Q21 with the shipped per-query join_algorithm = 'hash' setting")
-        return notes
-
     def load_layout(self, arm: ArmSpec, source: ArmHandle) -> ArmHandle:
         if arm.layout not in LAYOUTS:
             raise ValueError(f"unknown layout {arm.layout!r}; known: {sorted(LAYOUTS)}")

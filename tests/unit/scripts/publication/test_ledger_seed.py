@@ -239,9 +239,9 @@ def test_cli_regenerates_committed_seed_content(tmp_path: Path) -> None:
 
 
 @skip_no_ref
-def test_cli_expect_source_rejects_moved_ref(tmp_path: Path) -> None:
+def test_cli_expect_source_rejects_moved_ref(tmp_path: Path, moved_ref: str) -> None:
     out = tmp_path / "seed.json"
-    result = _run_cli("--accepted-ref", "HEAD", "--expect-source", RECORDED_SOURCE, "--output", str(out))
+    result = _run_cli("--accepted-ref", moved_ref, "--expect-source", RECORDED_SOURCE, "--output", str(out))
     assert result.returncode != 0
     assert "moved" in result.stderr
     assert not out.exists()

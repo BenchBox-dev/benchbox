@@ -21,6 +21,7 @@ PROBED_PATHS = (
     ".github/workflows/release-v2.yml",
     ".github/workflows/release-v2-probe.yml",
     ".github/workflows/trunk-uat.yml",
+    ".github/workflows/uat-bts-cache.yml",
     ".github/workflows/trunk.yml",
     ".github/actions/release-uat-env/*",
     "scripts/release_*.py",

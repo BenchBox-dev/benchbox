@@ -830,6 +830,16 @@ The rubric never changes a timeout, memory limit, validator setting or floor.
 difference; run it against `origin/develop` before opening a PR that touches
 UAT.
 
+Harness statement settings are a fourth lever. A setting in
+`benchbox/platforms/clickhouse/statement_settings.py` that lets a UAT cell
+pass changes what the cell measures just as a timeout or memory change does, so
+it needs the same evidence: a measured capacity failure at vendor defaults
+within the documented budget (8 GiB engine memory, 1200 s cell), recorded with
+the engine version, the error code and the run id. Speed is never a reason; a
+slower query that fits the cell stays at defaults and the slowdown belongs in
+the results. See
+[ClickHouse vendor defaults](../../_project/decisions/clickhouse-vendor-defaults-2026-12-11.md).
+
 ### Failure signatures
 
 `tests/uat/failure_signature.py` classifies a failed cell.

@@ -108,7 +108,7 @@ class TestDataFusionAdapter:
             mock_config.with_repartition_windows.return_value = mock_config
             mock_config.with_information_schema.return_value = mock_config
             mock_config.with_batch_size.return_value = mock_config
-            mock_config.set.side_effect = Exception("Config not supported")
+            mock_config.set.return_value = mock_config
 
             mock_ctx = Mock()
 
@@ -135,6 +135,9 @@ class TestDataFusionAdapter:
                         mock_config.with_parquet_pruning.assert_called_once_with(True)
                         mock_config.with_repartition_joins.assert_called_once_with(True)
                         mock_config.with_batch_size.assert_called_once_with(16384)
+                        mock_config.set.assert_called_once_with(
+                            "datafusion.sql_parser.map_string_types_to_utf8view", "false"
+                        )
 
     def test_create_connection_honors_optimization_flags(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -146,7 +149,7 @@ class TestDataFusionAdapter:
             mock_config.with_repartition_windows.return_value = mock_config
             mock_config.with_information_schema.return_value = mock_config
             mock_config.with_batch_size.return_value = mock_config
-            mock_config.set.side_effect = Exception("Config not supported")
+            mock_config.set.return_value = mock_config
 
             mock_runtime_builder = Mock()
             mock_runtime_builder.build.return_value = Mock()

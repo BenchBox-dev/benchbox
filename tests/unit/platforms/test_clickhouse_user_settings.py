@@ -144,6 +144,30 @@ def test_query_settings_are_appended_and_recorded_as_executed_tuning(benchmark_t
     assert adapter._applied_tuning_ledger.tuning_statements == recorded
 
 
+@pytest.fixture()
+def tpch_q21_requirement(monkeypatch):
+    from benchbox.platforms.clickhouse import statement_settings
+
+    requirement = statement_settings.StatementSettingRequirement(
+        benchmark=frozenset({"tpch"}),
+        query_ids=frozenset({"21"}),
+        deployment_mode="server",
+        settings={"join_algorithm": "hash"},
+        reason="test requirement",
+    )
+    monkeypatch.setattr(statement_settings, "HARNESS_STATEMENT_SETTINGS", (requirement,))
+
+
+def test_harness_runs_tpch_q21_at_vendor_defaults():
+    adapter = _adapter("server", _config())
+
+    statement = _run_query(adapter, "tpch", "21")
+
+    assert "join_algorithm" not in statement
+    assert _query_entries(adapter) == []
+
+
+@pytest.mark.usefixtures("tpch_q21_requirement")
 def test_user_query_settings_replace_the_harness_requirement():
     adapter = _adapter("server", _config(clickhouse_query_settings={"tpch": {"21": {"join_algorithm": "grace_hash"}}}))
 
@@ -154,6 +178,7 @@ def test_user_query_settings_replace_the_harness_requirement():
     assert [entry.status for entry in _query_entries(adapter)] == [EXECUTED]
 
 
+@pytest.mark.usefixtures("tpch_q21_requirement")
 def test_harness_requirement_stays_recorded_as_harness_without_user_settings():
     adapter = _adapter("server", _config())
 

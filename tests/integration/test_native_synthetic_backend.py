@@ -21,6 +21,7 @@ from benchbox.core.joinorder_synthetic.benchmark import JoinOrderSyntheticBenchm
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
 from benchbox.core.runner.runner import LifecyclePhases, _validate_manifest_if_present, run_benchmark_lifecycle
 from benchbox.core.schemas import BenchmarkConfig, DatabaseConfig
+from benchbox.core.ssb.benchmark import SSBBenchmark
 from benchbox.core.tsbs_devops.benchmark import TSBSDevOpsBenchmark
 from benchbox.core.vector_search.benchmark import VectorSearchBenchmark
 from benchbox.utils.datagen_backend import (
@@ -205,6 +206,41 @@ def test_partial_table_selection_generates_only_those_tables_natively(
     assert _runner_accepts_cached_data(full, benchmark_name)
     for table in tables:
         assert _digest(Path(generated[table])) == _digest(Path(full_paths[table]))
+
+
+@pytest.mark.parametrize(
+    ("cls", "table", "options"),
+    [(SSBBenchmark, "lineorder", {}), (VectorSearchBenchmark, "vector_queries", {"dimensions": 64})],
+)
+def test_parquet_conversion_preserves_table_selection(cls, table: str, options: dict[str, int], tmp_path: Path) -> None:
+    subset = cls(scale_factor=0.01, output_dir=tmp_path, **options)
+    subset.data_generator.generate_data([table])
+    converter = FormatConversionOrchestrator()
+    results = converter.convert_benchmark_tables(tmp_path / MANIFEST_FILENAME, tmp_path, "parquet", subset.get_schema())
+    assert set(results) == {table}
+    assert set(_manifest(tmp_path)["tables"]) == {table}
+    assert list(tmp_path.glob("*.parquet")) == [tmp_path / f"{table}.parquet"]
+
+    full_dir = tmp_path / "full"
+    full = cls(scale_factor=0.01, output_dir=full_dir, **options)
+    full.data_generator.generate_data()
+    all_results = converter.convert_benchmark_tables(
+        full_dir / MANIFEST_FILENAME, full_dir, "parquet", full.get_schema()
+    )
+    assert set(all_results) == set(full.get_schema())
+    assert _digest(tmp_path / f"{table}.parquet") == _digest(full_dir / f"{table}.parquet")
+
+    stale = _manifest(tmp_path)
+    other = next(name for name in all_results if name != table)
+    parquet = _manifest(full_dir)["tables"][other]["formats"]["parquet"]
+    parquet[0]["path"] = f"full/{other}.parquet"
+    stale["tables"][other] = {"formats": {"parquet": parquet}}
+    manifest_path = tmp_path / MANIFEST_FILENAME
+    manifest_path.write_text(json.dumps(stale), encoding="utf-8")
+    converted = converter.convert_benchmark_tables(manifest_path, tmp_path, "parquet", subset.get_schema())
+    assert set(converted) == {table}
+    assert set(_manifest(tmp_path)["tables"]) == {table}
+    assert (full_dir / f"{other}.parquet").is_file()
 
 
 def test_top_level_apis_accept_the_backend_choice(tmp_path: Path) -> None:

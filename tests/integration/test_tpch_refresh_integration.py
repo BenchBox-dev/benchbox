@@ -15,6 +15,7 @@ from tests.integration._tpch_refresh_utils import (
     _check_rf1_bad_row_is_atomic,
     _check_rf1_rf2_with_expected_counts,
     _load_sf001_base,
+    _load_sf001_base_read_csv,
 )
 
 pytestmark = [pytest.mark.integration, pytest.mark.slow, pytest.mark.tpch]
@@ -22,6 +23,32 @@ pytestmark = [pytest.mark.integration, pytest.mark.slow, pytest.mark.tpch]
 DBGEN_PATH_BUFFER_SIZE = 128
 LONGEST_UPDATE_FILE_NAME = "lineitem.tbl.u5"
 DBGEN_OVERFLOWING_DIR_LENGTH = DBGEN_PATH_BUFFER_SIZE - len(LONGEST_UPDATE_FILE_NAME)
+
+
+def test_refresh_reads_returned_files_instead_of_stale_flat_tables(monkeypatch: pytest.MonkeyPatch) -> None:
+    import duckdb
+
+    generate = TPCHDataGenerator.generate
+
+    def relocated(generator):
+        files = generate(generator)
+        root = Path(generator.output_dir)
+        generation = root / "reader's generation"
+        generation.mkdir()
+        for name in ("orders", "lineitem"):
+            path = files[name]
+            if isinstance(path, list):
+                (path,) = path
+            files[name] = path.rename(generation / path.name)
+            (root / f"{name}.tbl").write_bytes(b"")
+        return files
+
+    monkeypatch.setattr(TPCHDataGenerator, "generate", relocated)
+    with duckdb.connect() as connection:
+        counts = _load_sf001_base_read_csv(connection)
+        assert connection.execute("SELECT count(*) FROM orders").fetchone() == (15000,)
+        assert sum(counts.values()) > 15000
+        assert connection.execute("SELECT count(DISTINCT l_orderkey) FROM lineitem").fetchone() == (15000,)
 
 
 def test_sqlite_sf001_applies_rf1_and_rf2_with_expected_counts_and_deleted_keys(tmp_path: Path) -> None:

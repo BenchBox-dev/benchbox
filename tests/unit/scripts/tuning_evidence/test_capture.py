@@ -50,3 +50,15 @@ def test_sweep_records_pass_and_fail_per_candidate() -> None:
     assert results["hash"]["ok"] is True and results["hash"]["rows"] == 100
     assert results["grace"]["ok"] is False and "241" in results["grace"]["error"]
     assert results["hash"]["peak_memory_bytes"] == 1024
+
+
+def test_join_order_plans_are_explained_at_each_limit_and_keep_failures() -> None:
+    client = FakeClient()
+    plans = capture.explain_join_order_plans(client, "db", "SELECT 1 FROM t SETTINGS a = 1", (10, 0))
+    assert list(plans) == [10, 0]
+    explained = [statement for statement in client.statements if statement.startswith("EXPLAIN PLAN")]
+    assert [("join_order_limit = 10" in s, "join_order_limit = 0" in s) for s in explained] == [
+        (True, False),
+        (False, True),
+    ]
+    assert all("SETTINGS a = 1" not in statement for statement in explained)

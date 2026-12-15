@@ -18,6 +18,8 @@ def test_piped_measurement_steps_fail_when_the_harness_fails() -> None:
     assert piped
     for step in piped:
         assert step.get("shell", default_shell) == "bash", step["name"]
+        swallowed = [line for line in step["run"].splitlines() if "| tee" in line and line.rstrip().endswith("|| true")]
+        assert swallowed == [], step["name"]
 
 
 def test_measurement_workflow_exposes_all_clickhouse_sf1_cells() -> None:

@@ -7,9 +7,6 @@ from typing import Any
 from benchbox.core.tuning.applied_ledger import EXECUTED, HARNESS_DEFAULT, PHASE_SESSION, SESSION_CONFIG_MECHANISM
 from benchbox.core.tuning.interface import clickhouse_benchmark_key, clickhouse_query_key
 
-GRACE_HASH_JOIN: Mapping[str, str | int] = {"join_algorithm": "grace_hash", "grace_hash_join_initial_buckets": 8}
-SOURCE_JOIN_ORDER: Mapping[str, str | int] = {"query_plan_optimize_join_order_limit": 0}
-
 
 @dataclass(frozen=True)
 class StatementSettingRequirement:
@@ -20,39 +17,7 @@ class StatementSettingRequirement:
     reason: str
 
 
-HARNESS_STATEMENT_SETTINGS: tuple[StatementSettingRequirement, ...] = (
-    StatementSettingRequirement(
-        benchmark=frozenset({"tpchavoc"}),
-        query_ids=frozenset({"5_v8"}),
-        deployment_mode="local",
-        settings=GRACE_HASH_JOIN,
-        reason="5_v8 exceeds the 8 GiB clickhouse-local query memory limit (Code 241) without a spilling join",
-    ),
-    StatementSettingRequirement(
-        benchmark=frozenset({"tpch"}),
-        query_ids=frozenset({"21"}),
-        deployment_mode="server",
-        settings={"join_algorithm": "hash"},
-        reason="Q21 exceeds the 5.25 GiB server memory rung (Code 241) with the default parallel hash join",
-    ),
-    StatementSettingRequirement(
-        benchmark=frozenset({"datavault", "data_vault"}),
-        query_ids=frozenset({"5"}),
-        deployment_mode="server",
-        settings={**GRACE_HASH_JOIN, **SOURCE_JOIN_ORDER},
-        reason=(
-            "Data Vault Q5 needs a spilling join at the server memory rung, and ClickHouse 26.8 join reordering "
-            "turns its 14-way join from about 7 s into 105 s at SF1"
-        ),
-    ),
-    StatementSettingRequirement(
-        benchmark=frozenset({"datavault", "data_vault"}),
-        query_ids=frozenset({"21"}),
-        deployment_mode="server",
-        settings=GRACE_HASH_JOIN,
-        reason="Data Vault Q21 needs a spilling join at the server memory rung",
-    ),
-)
+HARNESS_STATEMENT_SETTINGS: tuple[StatementSettingRequirement, ...] = ()
 
 
 def required_statement_settings(

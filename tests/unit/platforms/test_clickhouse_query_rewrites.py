@@ -80,12 +80,17 @@ class TestSettings:
             "join_algorithm = 'grace_hash', grace_hash_join_initial_buckets = 8"
         )
 
-    def test_server_datavault_q5_pins_join_order_and_q21_does_not(self):
-        q5 = required_statement_settings("datavault", "5", "server")
-        q21 = required_statement_settings("datavault", "21", "server")
-
-        assert q5 == {**q21, "query_plan_optimize_join_order_limit": 0}
-        assert q21["join_algorithm"] == "grace_hash"
+    @pytest.mark.parametrize(
+        ("deployment_mode", "benchmark_type", "query_id"),
+        [
+            ("server", "datavault", "5"),
+            ("server", "datavault", "21"),
+            ("server", "tpch", "21"),
+            ("local", "tpchavoc", "5_v8"),
+        ],
+    )
+    def test_formerly_pinned_queries_run_at_vendor_defaults(self, deployment_mode, benchmark_type, query_id):
+        assert required_statement_settings(benchmark_type, query_id, deployment_mode) == {}
 
     def test_existing_session_setting_is_replaced(self):
         result = rewrite_query_for_clickhouse("SELECT 1 FROM t SETTINGS joined_subquery_requires_alias = 1")

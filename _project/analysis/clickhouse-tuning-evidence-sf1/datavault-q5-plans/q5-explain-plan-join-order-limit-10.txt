@@ -1,0 +1,208 @@
+Output: n_name, sum(l_extendedprice * (1 − l_discount))
+
+Sorting (Sorting for ORDER BY)
+│  Sort description: sum(l_extendedprice * (1 − l_discount)) DESC
+└──Aggregating
+   │  Keys: n_name
+   │  Aggregates: sum(l_extendedprice * (1 − l_discount))
+   │  Skip merging: 0
+   └──Join (JOIN FillRightFirst)
+      │  R0 ⋈ lsn[10000] ⋈ hs[10000] ⋈ ll[6001215] ⋈ so[227027] ⋈ sl[6001215] ⋈ loc[1500000] ⋈ lcn[150000] ⋈ hc[150000] ⋈ ho[1500000]
+      │  Type: inner | Strictness: all | Algorithm: SpillingHashJoin(ConcurrentHashJoin)
+      │  Join conditions: hk_order = hk_order
+      │  Output:
+      │    Left:  n_name, l_extendedprice, l_discount
+      │    Right: Empty
+      ├──Join (JOIN FillRightFirst)
+      │  │  R0 ⋈ lsn[10000] ⋈ hs[10000] ⋈ ll[6001215] ⋈ so[227027] ⋈ sl[6001215] ⋈ loc[1500000] ⋈ lcn[150000] ⋈ hc[150000]
+      │  │  Type: inner | Strictness: all | Algorithm: SpillingHashJoin(ConcurrentHashJoin)
+      │  │  Join conditions: hk_customer = hk_customer AND hk_customer = hk_customer
+      │  │  Output:
+      │  │    Left:  n_name, hk_order, l_extendedprice, l_discount
+      │  │    Right: Empty
+      │  ├──Join (JOIN FillRightFirst)
+      │  │  │  R0 ⋈ lsn[10000] ⋈ hs[10000] ⋈ ll[6001215] ⋈ so[227027] ⋈ sl[6001215] ⋈ loc[1500000] ⋈ lcn[150000]
+      │  │  │  Type: inner | Strictness: all | Algorithm: SpillingHashJoin(ConcurrentHashJoin)
+      │  │  │  Join conditions: hk_nation = hk_nation
+      │  │  │  Output:
+      │  │  │    Left:  n_name, hk_customer, hk_order, l_extendedprice, l_discount
+      │  │  │    Right: hk_customer
+      │  │  ├──Join (JOIN FillRightFirst)
+      │  │  │  │  R0 ⋈ lsn[10000] ⋈ hs[10000] ⋈ ll[6001215] ⋈ so[227027] ⋈ sl[6001215] ⋈ loc[1500000]
+      │  │  │  │  Type: inner | Strictness: all | Algorithm: SpillingHashJoin(ConcurrentHashJoin)
+      │  │  │  │  Join conditions: hk_order = hk_order
+      │  │  │  │  Output:
+      │  │  │  │    Left:  hk_nation, n_name, l_extendedprice, l_discount
+      │  │  │  │    Right: hk_order, hk_customer
+      │  │  │  ├──Join (JOIN FillRightFirst)
+      │  │  │  │  │  R0 ⋈ lsn[10000] ⋈ hs[10000] ⋈ ll[6001215] ⋈ so[227027] ⋈ sl[6001215]
+      │  │  │  │  │  Type: inner | Strictness: all | Algorithm: SpillingHashJoin(ConcurrentHashJoin)
+      │  │  │  │  │  Join conditions: hk_lineitem_link = hk_lineitem_link
+      │  │  │  │  │  Output:
+      │  │  │  │  │    Left:  hk_nation, n_name, hk_order
+      │  │  │  │  │    Right: l_extendedprice, l_discount
+      │  │  │  │  ├──Join (JOIN FillRightFirst)
+      │  │  │  │  │  │  R0 ⋈ lsn[10000] ⋈ hs[10000] ⋈ ll[6001215] ⋈ so[227027]
+      │  │  │  │  │  │  Type: inner | Strictness: all | Algorithm: SpillingHashJoin(ConcurrentHashJoin)
+      │  │  │  │  │  │  Join conditions: hk_order = hk_order
+      │  │  │  │  │  │  Output:
+      │  │  │  │  │  │    Left:  hk_order, hk_nation, n_name, hk_lineitem_link
+      │  │  │  │  │  │    Right: Empty
+      │  │  │  │  │  ├──Join (JOIN FillRightFirst)
+      │  │  │  │  │  │  │  R0 ⋈ lsn[10000] ⋈ hs[10000] ⋈ ll[6001215]
+      │  │  │  │  │  │  │  Type: inner | Strictness: all | Algorithm: SpillingHashJoin(ConcurrentHashJoin)
+      │  │  │  │  │  │  │  Join conditions: hk_supplier = hk_supplier
+      │  │  │  │  │  │  │  Output:
+      │  │  │  │  │  │  │    Left:  hk_nation, n_name
+      │  │  │  │  │  │  │    Right: hk_order, hk_lineitem_link
+      │  │  │  │  │  │  ├──Join (JOIN FillRightFirst)
+      │  │  │  │  │  │  │  │  R0 ⋈ lsn[10000] ⋈ hs[10000]
+      │  │  │  │  │  │  │  │  Type: inner | Strictness: all | Algorithm: SpillingHashJoin(HashJoin)
+      │  │  │  │  │  │  │  │  Join conditions: hk_supplier = hk_supplier
+      │  │  │  │  │  │  │  │  Output:
+      │  │  │  │  │  │  │  │    Left:  hk_nation, n_name
+      │  │  │  │  │  │  │  │    Right: hk_supplier
+      │  │  │  │  │  │  │  ├──Join (JOIN FillRightFirst)
+      │  │  │  │  │  │  │  │  │  R0 ⋈ lsn[10000]
+      │  │  │  │  │  │  │  │  │  Type: inner | Strictness: all | Algorithm: SpillingHashJoin(HashJoin)
+      │  │  │  │  │  │  │  │  │  Join conditions: hk_nation = hk_nation
+      │  │  │  │  │  │  │  │  │  Output:
+      │  │  │  │  │  │  │  │  │    Left:  hk_nation, n_name
+      │  │  │  │  │  │  │  │  │    Right: hk_supplier
+      │  │  │  │  │  │  │  │  ├──Join (JOIN FillRightFirst)
+      │  │  │  │  │  │  │  │  │  │  sn[25] ⋈ (hn[25] ⋈ (lnr[25] ⋈ (hr[5] ⋈ sr[1])))
+      │  │  │  │  │  │  │  │  │  │  Type: inner | Strictness: all | Algorithm: SpillingHashJoin(HashJoin)
+      │  │  │  │  │  │  │  │  │  │  Result rows: 5
+      │  │  │  │  │  │  │  │  │  │  Join conditions: hk_nation = hk_nation
+      │  │  │  │  │  │  │  │  │  │  Output:
+      │  │  │  │  │  │  │  │  │  │    Left:  n_name
+      │  │  │  │  │  │  │  │  │  │    Right: hk_nation
+      │  │  │  │  │  │  │  │  │  ├──ReadFromMergeTree (te_20261211150339_n.sat_nation)
+      │  │  │  │  │  │  │  │  │  │     Read type: Default
+      │  │  │  │  │  │  │  │  │  │     Parts: 1 | Granules: 1
+      │  │  │  │  │  │  │  │  │  │     Output: hk_nation, n_name
+      │  │  │  │  │  │  │  │  │  │     Prewhere filter
+      │  │  │  │  │  │  │  │  │  │     Prewhere filter column:  load_end_dts.null
+      │  │  │  │  │  │  │  │  │  │     Runtime filters: RF4(hk_nation, hk_nation from te_20261211150339_n.link_customer_nation) AND RF10(hk_nation, hk_nation from te_20261211150339_n.link_supplier_nation)
+      │  │  │  │  │  │  │  │  │  └──Join (JOIN FillRightFirst)
+      │  │  │  │  │  │  │  │  │     │  hn[25] ⋈ (lnr[25] ⋈ (hr[5] ⋈ sr[1]))
+      │  │  │  │  │  │  │  │  │     │  Type: inner | Strictness: all | Algorithm: SpillingHashJoin(HashJoin)
+      │  │  │  │  │  │  │  │  │     │  Result rows: 5
+      │  │  │  │  │  │  │  │  │     │  Join conditions: hk_nation = hk_nation
+      │  │  │  │  │  │  │  │  │     │  Output:
+      │  │  │  │  │  │  │  │  │     │    Left:  hk_nation
+      │  │  │  │  │  │  │  │  │     │    Right: Empty
+      │  │  │  │  │  │  │  │  │     ├──Filter
+      │  │  │  │  │  │  │  │  │     │  │  Filter column: RF10(hk_nation, hk_nation from te_20261211150339_n.link_supplier_nation) AND RF4(hk_nation, hk_nation from te_20261211150339_n.link_customer_nation)
+      │  │  │  │  │  │  │  │  │     │  └──ReadFromMergeTree (te_20261211150339_n.hub_nation)
+      │  │  │  │  │  │  │  │  │     │        Read type: Default
+      │  │  │  │  │  │  │  │  │     │        Parts: 1 | Granules: 1
+      │  │  │  │  │  │  │  │  │     │        Output: hk_nation
+      │  │  │  │  │  │  │  │  │     └──Join (JOIN FillRightFirst)
+      │  │  │  │  │  │  │  │  │        │  lnr[25] ⋈ (hr[5] ⋈ sr[1])
+      │  │  │  │  │  │  │  │  │        │  Type: inner | Strictness: all | Algorithm: SpillingHashJoin(HashJoin)
+      │  │  │  │  │  │  │  │  │        │  Result rows: 5
+      │  │  │  │  │  │  │  │  │        │  Join conditions: hk_region = hk_region
+      │  │  │  │  │  │  │  │  │        │  Output:
+      │  │  │  │  │  │  │  │  │        │    Left:  hk_nation
+      │  │  │  │  │  │  │  │  │        │    Right: Empty
+      │  │  │  │  │  │  │  │  │        ├──ReadFromMergeTree (te_20261211150339_n.link_nation_region)
+      │  │  │  │  │  │  │  │  │        │     Read type: Default
+      │  │  │  │  │  │  │  │  │        │     Parts: 1 | Granules: 1
+      │  │  │  │  │  │  │  │  │        │     Output: hk_nation, hk_region
+      │  │  │  │  │  │  │  │  │        │     Runtime filters: RF4(hk_nation, hk_nation from te_20261211150339_n.link_customer_nation) AND RF10(hk_nation, hk_nation from te_20261211150339_n.link_supplier_nation)
+      │  │  │  │  │  │  │  │  │        └──Join (JOIN FillRightFirst)
+      │  │  │  │  │  │  │  │  │           │  hr[5] ⋈ sr[1]
+      │  │  │  │  │  │  │  │  │           │  Type: inner | Strictness: all | Algorithm: SpillingHashJoin(HashJoin)
+      │  │  │  │  │  │  │  │  │           │  Result rows: 1
+      │  │  │  │  │  │  │  │  │           │  Join conditions: hk_region = hk_region
+      │  │  │  │  │  │  │  │  │           │  Output:
+      │  │  │  │  │  │  │  │  │           │    Left:  hk_region
+      │  │  │  │  │  │  │  │  │           │    Right: Empty
+      │  │  │  │  │  │  │  │  │           ├──ReadFromMergeTree (te_20261211150339_n.hub_region)
+      │  │  │  │  │  │  │  │  │           │     Read type: Default
+      │  │  │  │  │  │  │  │  │           │     Parts: 1 | Granules: 1
+      │  │  │  │  │  │  │  │  │           │     Output: hk_region
+      │  │  │  │  │  │  │  │  │           └──ReadFromMergeTree (te_20261211150339_n.sat_region)
+      │  │  │  │  │  │  │  │  │                 Read type: Default
+      │  │  │  │  │  │  │  │  │                 Parts: 1 | Granules: 1
+      │  │  │  │  │  │  │  │  │                 Output: hk_region
+      │  │  │  │  │  │  │  │  │                 Prewhere filter
+      │  │  │  │  │  │  │  │  │                 Prewhere filter column:  load_end_dts.null AND r_name = 'ASIA'
+      │  │  │  │  │  │  │  │  └──BuildRuntimeFilter (Build runtime join filter on hk_nation)
+      │  │  │  │  │  │  │  │     │  Filter id: RF10
+      │  │  │  │  │  │  │  │     │  Source table: te_20261211150339_n.link_supplier_nation
+      │  │  │  │  │  │  │  │     └──ReadFromMergeTree (te_20261211150339_n.link_supplier_nation)
+      │  │  │  │  │  │  │  │           Read type: Default
+      │  │  │  │  │  │  │  │           Parts: 1 | Granules: 1
+      │  │  │  │  │  │  │  │           Output: hk_nation, hk_supplier
+      │  │  │  │  │  │  │  │           Runtime filters: RF4(hk_nation, hk_nation from te_20261211150339_n.link_customer_nation) AND RF8(hk_supplier, hk_supplier from te_20261211150339_n.link_lineitem) AND RF9(hk_supplier, hk_supplier from te_20261211150339_n.hub_supplier)
+      │  │  │  │  │  │  │  └──BuildRuntimeFilter (Build runtime join filter on hk_supplier)
+      │  │  │  │  │  │  │     │  Filter id: RF9
+      │  │  │  │  │  │  │     │  Source table: te_20261211150339_n.hub_supplier
+      │  │  │  │  │  │  │     └──Filter
+      │  │  │  │  │  │  │        │  Filter column: RF8(hk_supplier, hk_supplier from te_20261211150339_n.link_lineitem)
+      │  │  │  │  │  │  │        └──ReadFromMergeTree (te_20261211150339_n.hub_supplier)
+      │  │  │  │  │  │  │              Read type: Default
+      │  │  │  │  │  │  │              Parts: 1 | Granules: 1
+      │  │  │  │  │  │  │              Output: hk_supplier
+      │  │  │  │  │  │  └──BuildRuntimeFilter (Build runtime join filter on hk_supplier)
+      │  │  │  │  │  │     │  Filter id: RF8
+      │  │  │  │  │  │     │  Source table: te_20261211150339_n.link_lineitem
+      │  │  │  │  │  │     └──ReadFromMergeTree (te_20261211150339_n.link_lineitem)
+      │  │  │  │  │  │           Read type: Default
+      │  │  │  │  │  │           Parts: 1 | Granules: 733
+      │  │  │  │  │  │           Output: hk_order, hk_lineitem_link, hk_supplier
+      │  │  │  │  │  │           Runtime filters: RF6(hk_lineitem_link, hk_lineitem_link from te_20261211150339_n.sat_lineitem) AND RF1(hk_order, hk_order from te_20261211150339_n.hub_order) AND RF5(hk_order, hk_order from te_20261211150339_n.link_order_customer) AND RF7(hk_order, hk_order from te_20261211150339_n.sat_order)
+      │  │  │  │  │  └──BuildRuntimeFilter (Build runtime join filter on hk_order)
+      │  │  │  │  │     │  Filter id: RF7
+      │  │  │  │  │     │  Source table: te_20261211150339_n.sat_order
+      │  │  │  │  │     └──ReadFromMergeTree (te_20261211150339_n.sat_order)
+      │  │  │  │  │           Read type: Default
+      │  │  │  │  │           Parts: 2 | Granules: 184
+      │  │  │  │  │           Output: hk_order
+      │  │  │  │  │           Prewhere filter
+      │  │  │  │  │           Prewhere filter column:  load_end_dts.null AND o_orderdate < 9131 AND o_orderdate >= 8766
+      │  │  │  │  │           Runtime filters: RF1(hk_order, hk_order from te_20261211150339_n.hub_order) AND RF5(hk_order, hk_order from te_20261211150339_n.link_order_customer)
+      │  │  │  │  └──BuildRuntimeFilter (Build runtime join filter on hk_lineitem_link)
+      │  │  │  │     │  Filter id: RF6
+      │  │  │  │     │  Source table: te_20261211150339_n.sat_lineitem
+      │  │  │  │     └──ReadFromMergeTree (te_20261211150339_n.sat_lineitem)
+      │  │  │  │           Read type: Default
+      │  │  │  │           Parts: 1 | Granules: 735
+      │  │  │  │           Output: l_extendedprice, l_discount, hk_lineitem_link
+      │  │  │  │           Prewhere filter
+      │  │  │  │           Prewhere filter column:  load_end_dts.null
+      │  │  │  └──BuildRuntimeFilter (Build runtime join filter on hk_order)
+      │  │  │     │  Filter id: RF5
+      │  │  │     │  Source table: te_20261211150339_n.link_order_customer
+      │  │  │     └──ReadFromMergeTree (te_20261211150339_n.link_order_customer)
+      │  │  │           Read type: Default
+      │  │  │           Parts: 2 | Granules: 184
+      │  │  │           Output: hk_customer, hk_order
+      │  │  │           Runtime filters: RF1(hk_order, hk_order from te_20261211150339_n.hub_order) AND RF3(hk_customer, hk_customer from te_20261211150339_n.hub_customer)
+      │  │  └──BuildRuntimeFilter (Build runtime join filter on hk_nation)
+      │  │     │  Filter id: RF4
+      │  │     │  Source table: te_20261211150339_n.link_customer_nation
+      │  │     └──ReadFromMergeTree (te_20261211150339_n.link_customer_nation)
+      │  │           Read type: Default
+      │  │           Parts: 1 | Granules: 19
+      │  │           Output: hk_customer, hk_nation
+      │  │           Runtime filters: RF2(hk_customer, hk_customer from te_20261211150339_n.hub_customer)
+      │  └──BuildRuntimeFilter (Build runtime join filter on hk_customer)
+      │     │  Filter id: RF3
+      │     │  Source table: te_20261211150339_n.hub_customer
+      │     └──BuildRuntimeFilter (Build runtime join filter on hk_customer)
+      │        │  Filter id: RF2
+      │        │  Source table: te_20261211150339_n.hub_customer
+      │        └──ReadFromMergeTree (te_20261211150339_n.hub_customer)
+      │              Read type: Default
+      │              Parts: 1 | Granules: 18
+      │              Output: hk_customer
+      └──BuildRuntimeFilter (Build runtime join filter on hk_order)
+         │  Filter id: RF1
+         │  Source table: te_20261211150339_n.hub_order
+         └──ReadFromMergeTree (te_20261211150339_n.hub_order)
+               Read type: Default
+               Parts: 2 | Granules: 184
+               Output: hk_order

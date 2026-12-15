@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "The bundled SQLGlot runtime moves from 30.40.0.2 to 30.40.0.3 (fork commit `2642701e2546`): the opt-in `cast_union_null_columns` rewrite now applies to UNION chains whose branches project `count(*)`."
+    }
+  ]
+}

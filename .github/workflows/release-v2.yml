@@ -460,9 +460,19 @@ jobs:
           retention-days: 30
           if-no-files-found: warn
 
+  bts-cache:
+    name: BTS archive cache
+    needs: [admit, uat-reuse]
+    if: ${{ !cancelled() && needs.admit.result == 'success' && needs.uat-reuse.outputs.reuse != 'true' && (github.event_name == 'push' || inputs.probe == 'none') }}
+    uses: ./.github/workflows/uat-bts-cache.yml
+    with:
+      run-scoped-key: true
+      tag: ${{ inputs.tag || github.ref_name }}
+      head-sha: ${{ needs.admit.outputs.head_sha }}
+
   uat-stage2:
     name: UAT stage 2 ${{ matrix.shard }}
-    needs: [admit, uat-reuse, cancel-trunk-uat]
+    needs: [admit, uat-reuse, cancel-trunk-uat, bts-cache]
     if: ${{ !cancelled() && needs.admit.result == 'success' && needs.uat-reuse.outputs.reuse != 'true' && (github.event_name == 'push' || inputs.probe == 'none') }}
     runs-on: ubuntu-latest
     timeout-minutes: 360
@@ -484,11 +494,28 @@ jobs:
         with:
           ref: ${{ needs.admit.outputs.head_sha }}
 
+      - name: Restore the verified CedarDB archives
+        if: matrix.shard == 'cedardb'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/bts-zips
+          key: ${{ needs.bts-cache.outputs.key }}
+          fail-on-cache-miss: true
+
       - name: Prepare the admitted distribution
         uses: ./.github/actions/release-uat-env
         with:
           tag: ${{ inputs.tag || github.ref_name }}
           head-sha: ${{ needs.admit.outputs.head_sha }}
+
+      - name: Verify the CedarDB FlightData archive cache
+        if: matrix.shard == 'cedardb'
+        env:
+          BENCHBOX_BTS_ZIP_CACHE_DIR: ${{ runner.temp }}/bts-zips
+        run: |
+          set -euo pipefail
+          .venv/bin/python -c 'import sys; from benchbox.core.flightdata.prefetch import prefetch_pinned_zips; sys.exit("\n".join(prefetch_pinned_zips(rounds=0)) or 0)'
+          echo "BENCHBOX_BTS_ZIP_CACHE_DIR=$BENCHBOX_BTS_ZIP_CACHE_DIR" >> "$GITHUB_ENV"
 
       - name: Run the stage 2 shard against the admitted distribution
         timeout-minutes: 345
@@ -497,7 +524,6 @@ jobs:
           UAT_CONFIG: tests/uat/configs/release-gate-02-docker-nonoltp.yaml
           SHARD_PLATFORMS: ${{ matrix.platforms }}
           CLICKHOUSE_MEMORY_LIMIT: 12g
-          LAKESAIL_MEMORY_LIMIT: 12g
         run: |
           set -euo pipefail
           .venv/bin/python -c "import benchbox, pathlib; path = pathlib.Path(benchbox.__file__).resolve(); assert 'site-packages' in path.parts, path"
@@ -1134,6 +1160,7 @@ jobs:
       - admit
       - uat-reuse
       - cancel-trunk-uat
+      - bts-cache
       - install-matrix
       - uat-stage1
       - uat-stage2

@@ -3,6 +3,8 @@ from __future__ import annotations
 import hashlib
 import io
 import urllib.error
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -74,6 +76,21 @@ def test_a_corrupt_cache_entry_is_discarded_and_refetched(cache, monkeypatch):
     assert (cache / f"{DIGEST}.zip").read_bytes() == DATA
 
 
+@pytest.mark.parametrize("absent", [False, True], ids=["closed", "absent"])
+def test_unavailable_timing_stream_preserves_fetched_bytes_and_checksum_errors(cache, monkeypatch, absent):
+    closed = io.StringIO()
+    closed.close()
+    stream = Mock(wraps=closed)
+    monkeypatch.setattr(dl, "sys", SimpleNamespace(__stderr__=None if absent else stream, stderr=None))
+    monkeypatch.setenv("BENCHBOX_BTS_TIMING", "1")
+    _network(monkeypatch, [b"republished", DATA])
+    source = dl.FlightDataDownloader(scale_factor=0.1, output_dir=cache)
+    with pytest.raises(dl.ChecksumMismatchError):
+        source._fetch_bts_zip(URL)
+    assert source._fetch_bts_zip(URL) == DATA
+    assert stream.write.call_count == (0 if absent else 2)
+
+
 def test_a_republished_archive_is_refused_and_never_cached(cache, monkeypatch):
     _network(monkeypatch, [b"republished"])
 
@@ -96,6 +113,18 @@ def test_the_downloader_without_a_cache_directory_still_fetches(tmp_path, monkey
 
     assert dl.FlightDataDownloader(scale_factor=0.1, output_dir=tmp_path)._fetch_bts_zip(URL) == DATA
     assert len(calls) == 1
+
+
+@pytest.mark.parametrize("contents", [None, b"corrupt", DATA])
+def test_zero_prefetch_rounds_check_archive_integrity_without_fetching(cache, monkeypatch, contents):
+    monkeypatch.setattr(dl, "PINNED_SOURCE_SHA256", {URL: DIGEST})
+    calls = _network(monkeypatch, [DATA])
+    if contents is not None:
+        cache.mkdir()
+        (cache / f"{DIGEST}.zip").write_bytes(contents)
+
+    assert prefetch.prefetch_pinned_zips(rounds=0) == ([] if contents == DATA else [URL])
+    assert not calls
 
 
 def test_prefetch_fills_only_the_missing_archives_and_retries_a_down_server(cache, monkeypatch):
