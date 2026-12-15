@@ -47560,9 +47560,9 @@
     },
     "measurement-uat-cells-fail-on-cell-failure-20261212": {
       "claim": {
-        "expires_at": "2026-12-15T23:37:49Z",
+        "expires_at": "2026-12-16T16:03:22Z",
         "generation": "ba1fffcd69f9424ca89e683b3781627e",
-        "renewals": 0,
+        "renewals": 1,
         "worker": "chmeasure-20261212"
       },
       "needs": [
