@@ -99,6 +99,16 @@
       "text": "Off the Polars study path. Deliver as one small PR from develop that passes the configured part count to write_native_tables and lists every part in the manifest. Immutable generations, pinned readers and digest consumers are deferred."
     }
   ],
+  "deferrals": [
+    {
+      "created_at": "2026-12-15T21:51:01Z",
+      "from_item": "native-datagen-multipart-output-20261212",
+      "id": 1,
+      "reason": "Owner moved this off the Polars study path on 2026-12-15. Write a threat model first; if concurrent writers are in scope, prefer a dataset-directory lock plus digest verification.",
+      "resolution": "open",
+      "summary": "Immutable dataset generations, manifest-pinned readers and raw-digest verification (#5053 API) for concurrent-writer safety"
+    }
+  ],
   "description": "BenchBox calls benchbox-datagen write_tables without parts, so every table is one file (TPC-H SF10 lineitem 7.7 GB) and the recorded parallel setting is unused. The legacy generators wrote 10 parallel parts. Owner decision 2026-12-12: pass the parallel setting as parts for delimited output.",
   "sessions": [
     {
@@ -353,6 +363,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "693652eb4eb9498ca97ba69022611287",
+      "session_id": "dffc10ebf7f64d98a713cd0bd9ab2b64"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4e456652c853d42a4aaa8b1b",
+      "at": "2026-12-15T21:51:01Z",
+      "client": "omp-coding-agent",
+      "op": "defer",
+      "op_id": "f1dd0eedb9dd451e968874d549f494dc",
       "session_id": "dffc10ebf7f64d98a713cd0bd9ab2b64"
     }
   ]
