@@ -54,6 +54,7 @@
   ],
   "description": "The CLI accepts registered benchmarks that dry-run rejects (8 of 23 including vector_search); failures can look successful. Deliver one atomic BenchBox core correction: first share real benchmark construction, then enforce required preview failures across core, CLI and MCP, then remove the examples fallback and verify end to end. Reuse benchmark_loader and orchestrator conventions; no additional lists, registries or fallback SQL.",
   "links": [
+    "https://github.com/BenchBox-dev/benchbox/pull/5051",
     "benchbox/core/dryrun.py",
     "benchbox/core/benchmark_loader.py",
     "benchbox/cli/orchestrator.py",
@@ -165,6 +166,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "a81cf9be5548416b83bec867f656397c",
+      "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a9912ec56ec51155c5663a5b",
+      "at": "2026-12-15T21:46:00Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c1857f4ee8664964bcab11ff77c477d9",
       "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
     }
   ]
