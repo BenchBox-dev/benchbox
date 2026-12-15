@@ -746,6 +746,8 @@ class DryRunDisplay:
 
     def _display_resource_estimates(self, estimates: dict[str, Any]):
         self.console.print("\n[bold]Resource Estimates[/bold]")
+        if note := estimates.get("note"):
+            self.console.print(f"[yellow]{note}[/yellow]")
 
         table = Table(show_header=True, header_style="bold blue")
         table.add_column("Resource", style="cyan")

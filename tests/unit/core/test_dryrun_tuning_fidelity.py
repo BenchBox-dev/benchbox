@@ -45,6 +45,23 @@ def test_missing_schema_refuses_preview(tmp_path: Path, monkeypatch, mode):
         )
 
 
+def test_postgres_vector_preview_uses_pgvector_for_schema_and_queries(tmp_path: Path):
+    config = BenchmarkConfig(
+        name="vector_search",
+        display_name="Vector Search",
+        scale_factor=0.01,
+        options={"benchmark_options": {"dimensions": 64}},
+    )
+    result = DryRunExecutor(tmp_path).execute_dry_run(
+        config, SystemProfiler().get_system_profile(), DatabaseConfig(type="postgresql", name="dry")
+    )
+
+    assert result.schema_sql and result.schema_sql.count("VECTOR(64)") == 2
+    assert "<=>" in result.queries["Q1"]
+    assert "<->" in result.queries["Q2"]
+    assert "vector width" in result.estimated_resources["note"]
+
+
 def test_data_only_dry_run_has_no_tuning_preview(tmp_path: Path):
     result = DryRunExecutor(output_dir=tmp_path).execute_dry_run(
         _benchmark_config(_template("snowflake")), SystemProfiler().get_system_profile(), None

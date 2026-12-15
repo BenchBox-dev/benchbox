@@ -170,7 +170,7 @@ class DryRunExecutor:
             if execution_mode == "dataframe":
                 schema = result.dataframe_schema = self._generate_dataframe_schema(benchmark, benchmark_config)
             else:
-                schema = result.schema_sql = self._generate_schema_sql(benchmark, benchmark_config)
+                schema = result.schema_sql = self._generate_schema_sql(benchmark, benchmark_config, platform_adapter)
         except Exception as exc:
             raise DryRunError(f"Cannot generate {execution_mode} schema for {benchmark_config.name}: {exc}") from exc
         if not schema or not schema.strip():
@@ -651,7 +651,7 @@ class DryRunExecutor:
         except Exception as e:
             raise DryRunQueryExtractionError(f"Failed to extract DataFrame queries: {e}") from e
 
-    def _generate_schema_sql(self, benchmark, config: BenchmarkConfig) -> Optional[str]:
+    def _generate_schema_sql(self, benchmark, config: BenchmarkConfig, adapter: Any = None) -> Optional[str]:
         table_mode = config.options.get("table_mode", "native")
         if table_mode == "external":
             return self._generate_external_schema_sql(benchmark, config)
@@ -661,13 +661,19 @@ class DryRunExecutor:
 
         import inspect
 
-        if "enable_primary_keys" not in inspect.signature(benchmark.get_create_tables_sql).parameters:
-            return benchmark.get_create_tables_sql()
-        unified_config = config.options.get("unified_tuning_configuration")
-        return benchmark.get_create_tables_sql(
-            enable_primary_keys=unified_config.primary_keys.enabled if unified_config else False,
-            enable_foreign_keys=unified_config.foreign_keys.enabled if unified_config else False,
-        )
+        parameters = inspect.signature(benchmark.get_create_tables_sql).parameters
+        kwargs: dict[str, Any] = {}
+        if "dialect" in parameters and hasattr(adapter, "get_target_dialect"):
+            kwargs["dialect"] = adapter.get_target_dialect()
+        tuning = config.options.get("unified_tuning_configuration")
+        if hasattr(adapter, "get_effective_tuning_configuration"):
+            tuning = adapter.get_effective_tuning_configuration()
+        if "tuning_config" in parameters:
+            kwargs["tuning_config"] = tuning
+        elif "enable_primary_keys" in parameters:
+            kwargs["enable_primary_keys"] = tuning.primary_keys.enabled if tuning else False
+            kwargs["enable_foreign_keys"] = tuning.foreign_keys.enabled if tuning else False
+        return benchmark.get_create_tables_sql(**kwargs)
 
     def _generate_external_schema_sql(self, benchmark, config: BenchmarkConfig) -> Optional[str]:
         table_format = config.options.get("table_format") or getattr(config, "table_format", None)
@@ -944,6 +950,10 @@ class DryRunExecutor:
                 "cpu_cores_available": getattr(system_profile, "cpu_cores_logical", 1),
                 "memory_gb_available": getattr(system_profile, "memory_gb", 4),
             }
+            if benchmark_name == "vector_search":
+                estimates["note"] = (
+                    "Generic scale estimates exclude vector width and index costs. Do not use for capacity planning."
+                )
             return estimates
         except Exception as e:
             return {"error": str(e)}

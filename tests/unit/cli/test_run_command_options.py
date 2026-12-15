@@ -356,6 +356,7 @@ class TestDryRunValidation:
         )
 
         assert result.exit_code == 0, result.output
+        assert "vector width" in result.output
         (summary,) = tmp_path.glob("vector_search_duckdb_*.json")
         preview = json.loads(summary.read_text(encoding="utf-8"))
         assert preview["warnings"] == []
