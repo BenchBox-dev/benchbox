@@ -23,6 +23,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcdi]
 
 @pytest.mark.parametrize("layout", ["sorting", "partitioning", "clustering", "distribution", "reference", "columnar"])
 def test_requested_layout_is_refused_before_sql_or_ledger_writes(tmp_path, layout):
+    pytest.importorskip("chdb")
     config = UnifiedTuningConfiguration()
     value = True if layout in {"reference", "columnar"} else [TuningColumn(name="SK_DateID", type="INT", order=1)]
     config.table_tunings["DimDate"] = TableTuning(table_name="DimDate", **{layout: value})
@@ -83,6 +84,7 @@ def test_settings_only_run_creates_the_measured_schema_once(tmp_path, monkeypatc
 
 
 def test_tpcdi_create_table_uses_registered_identifier_rewrite():
+    pytest.importorskip("chdb")
     context = CompatibilityContext("clickhouse-local", None, "tpcdi", None, Phase.DDL_OPTIMIZE, "sql", "clickhouse")
     adapter = ClickHouseLocalAdapter()
     hooks = adapter.tpcdi_hooks()
