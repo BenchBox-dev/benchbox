@@ -40580,9 +40580,9 @@
     },
     "duckdb-5v1-uat-only-20261212": {
       "claim": {
-        "expires_at": "2026-12-15T23:18:55Z",
+        "expires_at": "2026-12-16T12:59:51Z",
         "generation": "e78000a383cb401bacd4fecd1a7d396b",
-        "renewals": 0,
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97"
       },
       "needs": [],
