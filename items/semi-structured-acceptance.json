@@ -50,6 +50,15 @@
       "session": "78cce849c691498198f60948e2b58e7e",
       "source": "2026-12-14 BenchBox owner choice dialog on local disk pressure; no bypass or shared-data cleanup authorized.",
       "text": "I’ll free at least 10 GiB now. Continue when the normal gate admits work."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "id": 6,
+      "kind": "decision",
+      "recorded_at": "2026-12-15T02:17:51Z",
+      "session": "78cce849c691498198f60948e2b58e7e",
+      "source": "Owner choice dialog after the ten-minute host admission window expired.",
+      "text": "Leave other workloads alone. Allow one longer normal admission window of up to 30 minutes for local qualification. No bypass, limit changes or cloud execution."
     }
   ],
   "description": "Integrate and review all current paths in one feature PR. Include user-facing docs, changelog, packaged assets, controls, version floors and reproducible commands; review compatibility and release boundaries.",
@@ -104,6 +113,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "b323708f86684433988bff796a060960",
+      "session_id": "78cce849c691498198f60948e2b58e7e"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "at": "2026-12-15T02:17:51Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "ff6a6b57996e473bbd18ca7b22f1c0f5",
       "session_id": "78cce849c691498198f60948e2b58e7e"
     }
   ]
