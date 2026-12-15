@@ -696,7 +696,7 @@ def _compute_source_hash(source_dir: Path, tables: dict[str, Path | list[Path]])
             except ValueError:
                 return None
             digest = recorded.get(relative)
-            if digest is None:
+            if digest is None or not file_path.is_file():
                 return None
             entries.append((table_name, relative, file_path, digest))
     with ThreadPoolExecutor(max_workers=min(8, len(entries) or 1)) as pool:

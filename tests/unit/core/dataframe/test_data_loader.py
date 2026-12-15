@@ -1116,6 +1116,13 @@ class TestSourceHash:
         _write_source_manifest(tmp_path, {"a": [source]}, digests=False)
         assert _compute_source_hash(tmp_path, {"a": [source]}) is None
 
+    def test_source_hash_none_when_recorded_file_is_missing(self, tmp_path):
+        source = tmp_path / "a.tbl"
+        source.write_text("data")
+        _write_source_manifest(tmp_path, {"a": [source]})
+        source.unlink()
+        assert _compute_source_hash(tmp_path, {"a": [source]}) is None
+
 
 class TestPreparedCacheSourceDigests:
     @staticmethod
