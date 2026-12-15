@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "CLI export and public API distinguish counts from value validation; failed/skipped comparisons do not claim equality.",
+    "Asymmetric swapped columns with equal counts fail positional value gate; same-order control and duplicate labels preserve row order and existing readers."
+  ],
+  "description": "SQLComparisonResult in benchmark_suite.py and compare_dataframes export imply value equality. Preserve results_match and explicitly label row-count evidence. Do not materialize benchmark values or realign by label.\nGuardrails: Use a dedicated worktree, preserve unrelated edits and published contracts. Stop on unapproved output changes, holds or unresolved blocking reviews. No stand-ins, gate bypasses, cloud spend, waiver or silent rebaseline. Verify focused regressions and caller controls; finish only after protected merge and record evidence. Core: make worktree-create, lock-taking tests, pr-open, pr-arm, review and squash to develop. No fork reconstruction.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-release:joe@joe-mac-mini.local:abe4fc9aace123c62e7190a5",
+      "at": "2026-12-15T00:16:27Z",
+      "client": "omp-release",
+      "op": "create",
+      "op_id": "5b84a6a460bf42e7a3b381546e2c4977",
+      "session_id": "66f46e699aa649388322458f44fc1e1f"
+    }
+  ]
+}
