@@ -59115,6 +59115,16 @@
       "status": "open",
       "title": "Generate reproducible heterogeneous events and independent expected answers"
     },
+    "semi-structured-layouts": {
+      "claim": null,
+      "needs": [
+        "semi-structured",
+        "semi-structured-events"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Write and verify controlled Parquet representations and file identities"
+    },
     "serenedb-adapter-core": {
       "claim": null,
       "needs": [
