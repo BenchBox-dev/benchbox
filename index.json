@@ -59099,6 +59099,13 @@
       "status": "open",
       "title": "Seek formal legal review of IMDb / Dataverse terms"
     },
+    "semi-structured": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Deliver the experimental SemiStructured benchmark for verified VARIANT comparisons"
+    },
     "serenedb-adapter-core": {
       "claim": null,
       "needs": [
