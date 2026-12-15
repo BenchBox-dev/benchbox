@@ -698,6 +698,22 @@ class TestDryRunErrorHandling:
         assert result.queries == {}
         assert result.query_preview["query_count"] == 0
 
+    @pytest.mark.parametrize(("phase", "fails"), [("standard", True), ("load_only", False)])
+    def test_platform_preview_requires_queries_for_query_phases(self, phase, fails):
+        from benchbox.core.schemas import DatabaseConfig
+
+        config = BenchmarkConfig(name="tpch", display_name="TPC-H", scale_factor=0.01, test_execution_type=phase)
+        from benchbox.core.system import SystemProfiler
+
+        profile = SystemProfiler().get_system_profile()
+        database = DatabaseConfig(type="duckdb", name="dry")
+        with patch.object(self.executor, "_extract_queries", return_value={}):
+            if fails:
+                with pytest.raises(click.ClickException, match="No queries extracted for tpch"):
+                    self.executor.execute_dry_run(config, profile, database)
+            else:
+                assert self.executor.execute_dry_run(config, profile, database).queries == {}
+
     def test_dryrun_exception_in_query_list(self):
         config = BenchmarkConfig(name="tpch", display_name="TPC-H", scale_factor=0.01)
         benchmark = Mock()

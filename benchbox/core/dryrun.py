@@ -166,6 +166,11 @@ class DryRunExecutor:
         result.queries = self._extract_queries(
             benchmark, benchmark_config, platform_adapter, execution_mode, platform_type
         )
+        test_execution_type = benchmark_config.test_execution_type
+        if database_config is not None and test_execution_type not in ("load_only", "data_only") and not result.queries:
+            raise DryRunQueryExtractionError(
+                f"No queries extracted for {benchmark_config.name} ({test_execution_type}) on {platform_type}"
+            )
         try:
             if execution_mode == "dataframe":
                 schema = result.dataframe_schema = self._generate_dataframe_schema(benchmark, benchmark_config)
@@ -177,7 +182,6 @@ class DryRunExecutor:
             raise DryRunError(f"No {execution_mode} schema available for {benchmark_config.name}")
 
         query_count = len(result.queries)
-        test_execution_type = benchmark_config.test_execution_type
         result.query_preview = {
             "query_count": query_count,
             "queries": list(result.queries),
