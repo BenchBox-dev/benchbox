@@ -2,6 +2,17 @@
   "acceptance": [
     "Against a two-run TPC-H companion, the MCP plan tool returns the plan for a named run and lists both runs when none is named; tests cover a legacy single-run file."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-15T14:43:07Z",
+      "session": "1fe9413577f94f89a488f1453341b3cf",
+      "source": "Owner choice dialog in the agent session, 2026-12-15",
+      "text": "Side fixes (answer 'track_only'): track the corpus_score duplicate-ID fix, the Polars top-k text change and MCP run-variant selection as separate medium items; implement none now."
+    }
+  ],
   "description": "After power plans carry a run in their key, the MCP analytics plan tools should let a caller pick the run and should not silently show only one. Source: commit 406673e6e1 and later MCP changes on the local branch fix/seed-plan-companion-intake. Needs the published key format.",
   "sessions": [
     {
@@ -10,6 +21,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "8e7ec68e6b364b6d9f4b0f07191ad678",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-15T14:43:07Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "f39fb1e248154105ac5f190867128207",
       "session_id": "1fe9413577f94f89a488f1453341b3cf"
     }
   ]
