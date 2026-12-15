@@ -59155,6 +59155,16 @@
       "status": "open",
       "title": "Expose experimental semi_structured through standard SQL lifecycle"
     },
+    "semi-structured-writes": {
+      "claim": null,
+      "needs": [
+        "semi-structured",
+        "semi-structured-runner"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Measure VARIANT ingestion, re-shredding, evolution and mutation"
+    },
     "serenedb-adapter-core": {
       "claim": null,
       "needs": [
