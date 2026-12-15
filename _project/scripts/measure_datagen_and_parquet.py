@@ -223,7 +223,7 @@ def _run_legacy_reference_worker(bench: str, sf: float, data_dir: Path, pq_dir: 
     errors: list[str] = []
     for table_name in manifest["tables"]:
         try:
-            entries = get_table_files(manifest, table_name)
+            entries = _generation_inputs(manifest, table_name)
             if not entries:
                 raise ValueError("missing reference inputs")
             _legacy_convert_table(
@@ -356,7 +356,7 @@ def _record_counts(bench: str, sf: float, root: Path, manifest: dict[str, Any]) 
                     instance,
                     writer,
                 )
-                for entry in get_table_files(manifest, table)
+                for entry in _generation_inputs(manifest, table)
             )
     return counts
 
@@ -521,18 +521,28 @@ def _check_tpc_rows(bench: str, sf: float, root: Path, manifest: dict[str, Any])
             raise ValueError(f"{bench}.{name} SF {sf}: expected {expected} rows, found {rows}")
 
 
+def _generation_inputs(manifest: dict[str, Any], table: str) -> list[dict[str, Any]]:
+    source = manifest["tables"][table]
+    if isinstance(source, dict):
+        formats = source.get("formats", {})
+        if len(formats) != 1 or next(iter(formats)).lower() not in {"tbl", "dat", "csv"}:
+            raise ValueError(f"Expected a single delimited source format for {table}")
+    return get_table_files(manifest, table)
+
+
 def _table_sizes(data_dir: Path, manifest: dict[str, Any], expected: set[str]) -> dict[Path, int]:
     if not expected or set(manifest["tables"]) != expected:
         raise ValueError("Generated tables differ from the requested benchmark")
     files: dict[Path, int] = {}
     root = data_dir.resolve()
     for table in sorted(expected):
-        entries = get_table_files(manifest, table)
+        entries = _generation_inputs(manifest, table)
         if not entries:
             raise ValueError(f"Missing files for {table}")
         for entry in entries:
-            path = (root / entry["path"]).resolve(strict=True)
-            if not path.is_relative_to(root) or path in files or not path.is_file():
+            source = root / entry["path"]
+            path = source.resolve(strict=True)
+            if source != path or not path.is_relative_to(root) or path in files or not path.is_file():
                 raise ValueError(f"Invalid table file for {table}: {path}")
             size = path.stat().st_size
             if not size or size != entry["size_bytes"]:

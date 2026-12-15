@@ -474,6 +474,19 @@ def test_later_conversion_mismatch_invalidates_the_median(
         measure._require_success(report["results"], args)
 
 
+def test_measurement_rejects_ambiguous_source_formats(tmp_path: Path) -> None:
+    formats = {}
+    for suffix in ("csv", "tbl"):
+        path = tmp_path / f"customer.{suffix}"
+        path.write_bytes(b"1|\n")
+        formats[suffix] = [{"path": path.name, "size_bytes": 3}]
+    manifest = {"format_preference": ["csv", "tbl"], "tables": {"customer": {"formats": formats}}}
+    with pytest.raises(ValueError, match="single delimited source"):
+        measure._table_sizes(tmp_path, manifest, {"customer"})
+    del formats["csv"]
+    assert measure._table_sizes(tmp_path, manifest, {"customer"}) == {tmp_path.resolve() / "customer.tbl": 3}
+
+
 def test_sidecars_do_not_count_as_generated_tables(tmp_path: Path) -> None:
     (tmp_path / "tpcds.idx").write_bytes(b"distribution")
     source = tmp_path / "customer.dat"
