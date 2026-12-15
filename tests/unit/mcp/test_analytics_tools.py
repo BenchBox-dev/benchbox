@@ -167,3 +167,23 @@ class TestAnalyticsHelperFunctions:
         assert _classify_regression_severity(75) == "high"
         assert _classify_regression_severity(30) == "medium"
         assert _classify_regression_severity(15) == "low"
+
+
+def test_plan_variant_selection_separates_first_and_second_run():
+    from benchbox.mcp.tools.analytics import _find_variant_execution, _select_plan_variant, _split_variant_key
+
+    bucket = {"0:power": {"plan": "first"}, "0:power:2": {"plan": "second"}}
+    rows = [
+        {"id": "Q1", "stream": 0, "test_type": "power", "run_type": "measurement", "ms": 1.0},
+        {"id": "Q1", "stream": 0, "test_type": "power", "run_type": "measurement", "ms": 2.0, "run": 2},
+    ]
+    data = {"queries": rows}
+
+    entry, matches = _select_plan_variant(bucket, "0", "power", data, "1")
+    assert entry == {"plan": "first"}
+    assert _find_variant_execution(data, "1", *_split_variant_key(matches[0]))["ms"] == 1.0
+    entry, matches = _select_plan_variant(bucket, "0", "power:2", data, "1")
+    assert entry == {"plan": "second"}
+    assert _find_variant_execution(data, "1", *_split_variant_key(matches[0]))["ms"] == 2.0
+    entry, matches = _select_plan_variant(bucket, "0", None, data, "1")
+    assert entry is None and sorted(matches) == sorted(bucket)
