@@ -5,7 +5,7 @@
     "Lift gate only for verified widths meeting owner rows. Update ADR, CLI, changelog and coordinate site vector-search-scale-docs."
   ],
   "blocked_reason": "Waits for library release-0-4-4 and #5021 pinning 0.4.4.",
-  "context": "Actions 48926156631 artifact 16599505792 (0.4.3 installed) has 21 missed rows including low widths. Test widths 1,2,7,128 at SF1/10 as well as wide boundaries: Linux wall misses need matching legacy evidence or fixes, never rely on #5021 run 48979530545 (actually installed 0.1.0). SF1 d1 delimited 4,961,778,248 bytes at 18.532 s: formula holds component count not actual output bytes. Keep the existing SF1 1536-only exception.\n\n 2026-12-15: unblocks on library release-0-4-4. Run focused released-wheel checks only for affected widths (65,536 to 1,048,576, both formats, SF1 and SF10), not the full matrix.",
+  "context": "Actions 48926156631 artifact 16599505792 (0.4.3 installed) has 21 missed rows including low widths.1.0). SF1 d1 delimited 4,961,778,248 bytes at 18.532 s: formula holds component count not actual output bytes. Keep the existing SF1 1536-only exception.\n\n 2026-12-15: unblocks on library release-0-4-4. Run focused released-wheel checks only for affected widths (65,536 to 1,048,576, both formats, SF1 and SF10), not the full matrix.",
   "description": "Requires merged #5021 and released benchbox-datagen parquet-row-groups-bounded-by-bytes, not a development build. Keep native through 65,536 and explicit error beyond until evidence.  default 122,880 rows with applicable byte cap; retain explicit overrides, invalidate incompatible caches, revalidate affected published cells.\nGuardrails: Use a preflighted BenchBox worktree. Merge to develop only with required CI and current hosted review; keep parity, budgets and historical evidence intact. Heavy work only under the lock; no cloud spend.",
   "sessions": [
     {
@@ -46,6 +46,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "ecc4c811536743ff8e3b4d4e9fcbcfb2",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-15T22:34:22Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "08d76f157ba1404eb2a3c9dddbacfffd",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
