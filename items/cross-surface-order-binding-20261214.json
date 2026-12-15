@@ -4,6 +4,17 @@
     "Test outer set result ordinal, nested sort, ambiguous/hidden names, collation, stars and LIMIT tie cases. Unsupported order is unverifiable with reason.",
     "Check existing validator and cross-surface callers; report any newly exposed divergences without suppressing them."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-release:joe@joe-mac-mini.local:abe4fc9aace123c62e7190a5",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-15T00:16:23Z",
+      "session": "66f46e699aa649388322458f44fc1e1f",
+      "source": "Owner choice dialog, SQLGlot delivery workstream, 2026-12-14",
+      "text": "Include R4, R5 and R6 with compatible reporting and no silent rebaselines"
+    }
+  ],
   "description": "benchbox/core/equivalence/cross_surface.py: fast binding ignores qualification and duplicate labels. Restrict it to proven slots, reuse derived resolution, and preserve top-N tie boundaries. Never certify unsupported order as unordered.\nGuardrails: Use a dedicated worktree, preserve unrelated edits and published contracts. Stop on unapproved output changes, holds or unresolved blocking reviews. No stand-ins, gate bypasses, cloud spend, waiver or silent rebaseline. Verify focused regressions and caller controls; finish only after protected merge and record evidence. Core: make worktree-create, lock-taking tests, pr-open, pr-arm, review and squash to develop. No fork reconstruction.",
   "sessions": [
     {
@@ -12,6 +23,14 @@
       "client": "omp-release",
       "op": "create",
       "op_id": "f8ed5b70117546d585e4312b8e8228d5",
+      "session_id": "66f46e699aa649388322458f44fc1e1f"
+    },
+    {
+      "actor": "mcp:omp-release:joe@joe-mac-mini.local:abe4fc9aace123c62e7190a5",
+      "at": "2026-12-15T00:16:24Z",
+      "client": "omp-release",
+      "op": "decide",
+      "op_id": "33aff7c57fea43f3bde65e6fadf267d7",
       "session_id": "66f46e699aa649388322458f44fc1e1f"
     }
   ]
