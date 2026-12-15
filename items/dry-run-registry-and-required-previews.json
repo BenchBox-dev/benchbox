@@ -41,6 +41,15 @@
       "session": "7bd148c6f63d470f8d0acf5e4a90a69a",
       "source": "Owner choice dialog: free",
       "text": "Owner elected to free disk space and retry normal admission. No bypass, override or user-data deletion."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a9912ec56ec51155c5663a5b",
+      "id": 4,
+      "kind": "decision",
+      "recorded_at": "2026-12-15T02:18:19Z",
+      "session": "7bd148c6f63d470f8d0acf5e4a90a69a",
+      "source": "Closeout choice dialog: local",
+      "text": "Owner reports additional space freed and requests resuming the normal local gated workflow. No bypass."
     }
   ],
   "description": "The CLI accepts registered benchmarks that dry-run rejects (8 of 23 including vector_search); failures can look successful. Deliver one atomic BenchBox core correction: first share real benchmark construction, then enforce required preview failures across core, CLI and MCP, then remove the examples fallback and verify end to end. Reuse benchmark_loader and orchestrator conventions; no additional lists, registries or fallback SQL.",
@@ -140,6 +149,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "f18535ae4c84413099df52d41709deae",
+      "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a9912ec56ec51155c5663a5b",
+      "at": "2026-12-15T02:18:19Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "df273dad0521490c87b42d7d7c3b29ac",
       "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
     }
   ]
