@@ -51,6 +51,7 @@ from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
 from benchbox.utils.datagen_version import _generator_binary_staleness
 from benchbox.utils.format_converters import ConversionOptions
 from benchbox.utils.format_converters.base import ArrowTypeMapper, normalize_schema_columns
+from benchbox.utils.format_converters.parquet_converter import _row_groups
 from benchbox.utils.host_lock import OWNER_ENV, LockOwnershipError, _inherits_lock, default_lock_path
 from benchbox.utils.native_datagen import (
     DATA_ORGANIZATION_ENV,
@@ -194,25 +195,27 @@ def _vector_batches(source: Path, schema: pa.Schema) -> Iterator[pa.RecordBatch]
             yield pa.RecordBatch.from_arrays(columns, schema=schema)
 
 
-def _vector_parquet(source: Path, output: Path, schema: pa.Schema, group_rows: int) -> None:
+def _write_typed_groups(batches: Iterator[pa.RecordBatch], output: Path, schema: pa.Schema, group_rows: int) -> None:
     with pq.ParquetWriter(output, schema, compression="none") as writer:
-        for batch in _vector_batches(source, schema):
-            writer.write_batch(batch, row_group_size=group_rows)
+        for group in _row_groups(batches, schema, group_rows):
+            writer.write_table(group, row_group_size=group_rows)
+            del group
+            pa.default_memory_pool().release_unused()
+
+
+def _vector_parquet(source: Path, output: Path, schema: pa.Schema, group_rows: int) -> None:
+    _write_typed_groups(_vector_batches(source, schema), output, schema, group_rows)
 
 
 def _coffeeshop_parquet(source: Path, output: Path, schema: pa.Schema, group_rows: int) -> None:
     index = schema.get_field_index("order_time")
     input_schema = schema.set(index, schema.field(index).with_type(pa.time32("s")))
-    with (
-        csv.open_csv(
-            source,
-            read_options=csv.ReadOptions(column_names=schema.names, use_threads=False),
-            convert_options=csv.ConvertOptions(column_types=input_schema),
-        ) as reader,
-        pq.ParquetWriter(output, schema, compression="none") as writer,
-    ):
-        for batch in reader:
-            writer.write_batch(batch.cast(schema), row_group_size=group_rows)
+    with csv.open_csv(
+        source,
+        read_options=csv.ReadOptions(column_names=schema.names, use_threads=False),
+        convert_options=csv.ConvertOptions(column_types=input_schema),
+    ) as reader:
+        _write_typed_groups((batch.cast(schema) for batch in reader), output, schema, group_rows)
 
 
 def _validate_vector(array: pa.FixedSizeListArray, name: str) -> None:
@@ -1112,7 +1115,10 @@ def _checkout_head() -> str:
 
 
 def _checkout_dirty() -> bool:
-    if subprocess.check_output(["git", "status", "--porcelain"], cwd=REPO):
+    if subprocess.check_output(["git", "-c", "core.fsmonitor=false", "status", "--porcelain"], cwd=REPO):
+        return True
+    tracked = subprocess.check_output(["git", "ls-files", "-v", "-z"], cwd=REPO)
+    if any(entry and not entry.startswith(b"H ") for entry in tracked.split(b"\0")):
         return True
     paths = subprocess.check_output(
         ["git", "ls-files", "-z", "--others", "--", "benchbox", "_project", "scripts", ":(top,glob)*"],

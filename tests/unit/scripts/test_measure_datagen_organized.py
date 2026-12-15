@@ -134,6 +134,23 @@ def test_vector_conversion_writes_fixed_size_float32_embeddings(tmp_path: Path) 
     assert table["embedding"].to_pylist() == [[0.25, -0.5], [0.75, 1.0]]
 
 
+@pytest.mark.parametrize("case", ["vector", "coffeeshop"])
+def test_typed_conversion_packs_across_parser_blocks(tmp_path: Path, case: str) -> None:
+    source = tmp_path / "input.csv"
+    output = tmp_path / "output.parquet"
+    rows = 80_000
+    if case == "vector":
+        source.write_bytes(b"id|embedding\n" + b"1|[0.25,-0.5]\n" * rows)
+        schema = pa.schema([("id", pa.int64()), ("embedding", pa.list_(pa.float32(), 2))])
+        harness._vector_parquet(source, output, schema, 50_000)
+    else:
+        source.write_bytes(b"12345,12:34:56\n" * rows)
+        schema = pa.schema([("id", pa.int64()), ("order_time", pa.time32("ms"))])
+        harness._coffeeshop_parquet(source, output, schema, 50_000)
+    metadata = pq.read_metadata(output)
+    assert [metadata.row_group(i).num_rows for i in range(metadata.num_row_groups)] == [50_000, 30_000]
+
+
 @pytest.fixture
 def paired_samples() -> list[dict[str, Any]]:
     return [
@@ -676,6 +693,35 @@ def test_nondefault_arrow_allocator_cannot_qualify(
         harness.main()
     assert exc.value.code == 2
     assert "unset ARROW_DEFAULT_MEMORY_POOL" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("flag", ["--assume-unchanged", "--skip-worktree"])
+def test_unreported_generator_changes_prevent_qualification(tmp_path: Path, monkeypatch, flag: str) -> None:
+    monkeypatch.setattr(harness, "REPO", tmp_path)
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    source = tmp_path / "generator.py"
+    source.write_text("seed = 1\n", encoding="utf-8")
+    subprocess.run(["git", "add", source.name], cwd=tmp_path, check=True)
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.org",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-qm",
+            "Record generator",
+        ],
+        cwd=tmp_path,
+        check=True,
+    )
+    assert not harness._checkout_dirty()
+    subprocess.run(["git", "update-index", flag, source.name], cwd=tmp_path, check=True)
+    source.write_text("seed = 2\n", encoding="utf-8")
+    assert harness._checkout_dirty()
 
 
 @pytest.mark.parametrize("extension", ["benchbox/core/generator.abi3.so", "sitecustomize.abi3.so"])
