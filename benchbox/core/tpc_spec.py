@@ -173,7 +173,7 @@ def with_official_power_options(benchmark: str | None, options: Mapping[str, Any
 def require_obt_sql_power(mode: str, options: Mapping[str, Any] | None) -> None:
     requested = (options or {}).get("requested_phases") or ()
     unsupported = {"throughput", "maintenance"}.intersection(requested)
-    if mode in {"throughput", "maintenance"} or (mode == "combined" and not requested):
+    if mode in {"throughput", "maintenance", "combined"}:
         unsupported.add(mode)
     if unsupported:
         raise ValueError(

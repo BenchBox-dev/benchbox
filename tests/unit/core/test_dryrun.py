@@ -822,6 +822,13 @@ class TestApplyTpchFamilySeed:
         with pytest.raises(DryRunQueryExtractionError, match="request power"):
             self.executor._extract_queries(_SeedAwareStubBenchmark(), config)
 
+    def test_obt_sql_preview_rejects_combined_with_explicit_power(self):
+        config = self._config(name="tpcds_obt")
+        config.test_execution_type = "combined"
+        config.options = {**(config.options or {}), "requested_phases": ["power"]}
+        with pytest.raises(DryRunQueryExtractionError, match="request power"):
+            self.executor._extract_queries(_SeedAwareStubBenchmark(), config)
+
     def test_obt_preview_uses_requested_power_draw(self):
         from benchbox.core.validation.stream_checks import current_query_generation
 

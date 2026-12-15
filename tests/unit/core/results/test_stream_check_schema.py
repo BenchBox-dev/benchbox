@@ -192,7 +192,7 @@ def test_the_bundle_validator_accepts_the_object_and_rejects_a_malformed_one() -
     assert early.errors
 
 
-def test_obt_stream_receipt_survives_export_and_is_required_at_admission(tmp_path) -> None:
+def _exported_obt_bundle(tmp_path):
     reference = checks_module.reference_for("tpcds_obt", 1.0)
     assert reference is not None
     stream = reference.exact_stream(1001, None)
@@ -242,6 +242,11 @@ def test_obt_stream_receipt_survives_export_and_is_required_at_admission(tmp_pat
 
     path = ResultExporter(output_dir=tmp_path).export_result(result)["json"]
     payload = json.loads(path.read_text(encoding="utf-8"))
+    return path, payload, result, stream
+
+
+def test_obt_stream_receipt_survives_export_and_is_required_at_admission(tmp_path) -> None:
+    path, payload, result, stream = _exported_obt_bundle(tmp_path)
     Draft202012Validator(json.loads(DEFAULT_OUTPUT.read_text(encoding="utf-8"))).validate(payload)
     assert not (errors := validate_bundles([path])[0].errors), errors
 
@@ -260,7 +265,10 @@ def test_obt_stream_receipt_survives_export_and_is_required_at_admission(tmp_pat
     assert not db.calculate_rankings(result.benchmark_name, 1.0)
     assert db.import_results_from_directory(tmp_path, pattern=path.name)[0] == 1
     stored = db.get_result(result.execution_id)
-    assert stored.metadata["obt_workload"] == "seed-1001"
+    workload = stored.metadata["obt_workload"]
+    assert "seed-1001" in workload.split("+")
+    assert f"qgen-{payload['validation']['stream_checks']['references'][0]['query_generation_hash'][:12]}" in workload
+    assert f"layout-{payload['benchmark']['data_generation_hash'][:12]}" in workload
     assert stored.geometric_mean_ms == pytest.approx(250)
     assert stored.id == previous.id
     assert stored.validation_status == "PASSED"
@@ -376,3 +384,75 @@ def test_obt_stream_receipt_survives_export_and_is_required_at_admission(tmp_pat
     wrong_totals = copy.deepcopy(payload)
     wrong_totals["validation"]["stream_checks"]["checks"]["exact"] = 92
     assert any("does not match bundle query rows" in error for error in admission_errors(wrong_totals))
+
+
+def test_obt_malformed_reimport_withdraws_the_ranked_result(tmp_path) -> None:
+    from benchbox.core.results.database import ResultDatabase
+
+    path, payload, result, _ = _exported_obt_bundle(tmp_path)
+    db = ResultDatabase(tmp_path / "ranking.db")
+    assert db.import_results_from_directory(tmp_path, pattern=path.name)[0] == 1
+    assert db.calculate_rankings(result.benchmark_name, 1.0)
+    malformed = copy.deepcopy(payload)
+    del malformed["queries"][0]["status"]
+    path.write_text(json.dumps(malformed), encoding="utf-8")
+    db.import_results_from_directory(tmp_path, pattern=path.name)
+    assert not db.calculate_rankings(result.benchmark_name, 1.0)
+    assert db.get_result(result.execution_id).validation_status == "FAILED"
+
+
+def test_obt_retargeted_import_path_withdraws_the_previous_run(tmp_path) -> None:
+    from benchbox.core.results.database import ResultDatabase
+
+    path, payload, result, _ = _exported_obt_bundle(tmp_path)
+    link = tmp_path / "latest.json"
+    link.symlink_to(path)
+    db = ResultDatabase(tmp_path / "ranking.db")
+    assert db.import_results_from_directory(tmp_path, pattern=link.name)[0] == 1
+    second = copy.deepcopy(payload)
+    second["run"]["id"] = "second-run"
+    target = tmp_path / "run-b.json.txt"
+    target.write_text(json.dumps(second), encoding="utf-8")
+    link.unlink()
+    link.symlink_to(target)
+    db.import_results_from_directory(tmp_path, pattern=link.name)
+    assert db.get_result(result.execution_id).validation_status == "FAILED"
+    invalid = tmp_path / "invalid.json.txt"
+    invalid.write_text("{", encoding="utf-8")
+    link.unlink()
+    link.symlink_to(invalid)
+    db.import_results_from_directory(tmp_path, pattern=link.name)
+    assert db.get_result("second-run").validation_status == "FAILED"
+
+
+def test_obt_rejects_phase_shorter_than_its_measurements(tmp_path) -> None:
+    path, payload, _, _ = _exported_obt_bundle(tmp_path)
+    payload["phases"]["power_test"]["duration_ms"] = 1
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    assert any("shorter than" in error for error in validate_bundles([path])[0].errors)
+
+
+def test_obt_workload_key_follows_the_query_generation_and_layout(tmp_path) -> None:
+    from benchbox.core.results.query_workload_policy import bundle_query_workload_tag
+
+    _, payload, _, _ = _exported_obt_bundle(tmp_path)
+    regenerated = copy.deepcopy(payload)
+    regenerated["validation"]["stream_checks"]["references"][0]["query_generation_hash"] = "1" * 64
+    relaid = copy.deepcopy(payload)
+    relaid["benchmark"]["data_generation_hash"] = "2" * 64
+    tags = {bundle_query_workload_tag(candidate) for candidate in (payload, regenerated, relaid)}
+    assert len(tags) == 3
+
+
+def test_obt_publish_dry_run_applies_the_evidence_check(tmp_path) -> None:
+    from click.testing import CliRunner
+
+    from benchbox.cli.commands.publish import publish
+
+    path, payload, _, _ = _exported_obt_bundle(tmp_path)
+    del payload["validation"]["stream_checks"]
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    result = CliRunner().invoke(publish, ["run", str(path), "--dry-run", "--target", str(tmp_path / "out")])
+    assert result.exit_code != 0
+    assert "would publish" not in result.output
+    assert "stream" in result.output.lower()

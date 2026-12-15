@@ -7,6 +7,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 import re
 import sqlite3
 from collections.abc import Iterator, Mapping
@@ -276,6 +277,10 @@ def _ranking_lanes(
     return tuple(f"{lane}/{workload_tag}" for lane in lanes) if workload_tag else lanes
 
 
+def _import_source_key(path: Path) -> str:
+    return hashlib.sha256(os.path.abspath(path).encode()).hexdigest()
+
+
 def _obt_geomean_ms(payload: Mapping[str, Any]) -> float:
     from statistics import geometric_mean, median
 
@@ -298,7 +303,7 @@ def _store_obt_queries(cursor: sqlite3.Cursor, result_id: int, payload: Mapping[
                 row.get("stream", row.get("stream_id", 0)),
                 order,
                 row["ms"],
-                row["status"],
+                row.get("status", "FAILED"),
                 row.get("rows"),
                 row.get("iter", row.get("iteration", 1)),
                 row.get("test_type") or "power",
@@ -581,7 +586,7 @@ class ResultDatabase:
         existing_only: bool,
     ) -> tuple[bool, sqlite3.Row | None]:
         if import_path is not None:
-            source = hashlib.sha256(str(import_path.resolve()).encode()).hexdigest()
+            source = _import_source_key(import_path)
             replacement = result if result.benchmark_id == "tpcds_obt" else None
             self._withdraw_obt_source(conn, source, replacement)
             if replacement is not None:
@@ -1367,7 +1372,7 @@ class ResultDatabase:
 
     def _withdraw_invalid_import(self, path: Path) -> None:
         with self._connection() as conn:
-            self._withdraw_obt_source(conn, hashlib.sha256(str(path.resolve()).encode()).hexdigest())
+            self._withdraw_obt_source(conn, _import_source_key(path))
             conn.commit()
 
     def import_results_from_directory(

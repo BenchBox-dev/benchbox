@@ -852,6 +852,23 @@ def _declares_execution_class(payload: dict, bundle: pathlib.Path) -> bool:
     return isinstance(sidecar, dict) and "execution_class" in sidecar
 
 
+def _own_cohort_key(payload: dict) -> CohortKey:
+    benchmark_id, scale = _cohort_key(payload)
+    if CORPUS_RULE.normalize_benchmark_id(benchmark_id) != "tpcds_obt" or (
+        CORPUS_RULE.retained_legacy_obt(payload) or CORPUS_RULE.retained_obt_no_reference(payload)
+    ):
+        return benchmark_id, scale
+    ran = CORPUS_RULE.phases_ran(payload) or frozenset()
+    if CORPUS_RULE.PHASE_THROUGHPUT not in ran or CORPUS_RULE.PHASE_POWER in ran:
+        return benchmark_id, scale.split("#", 1)[0] + _obt_draw_suffix(payload)
+    streams = _stream_count(payload)
+    return (
+        benchmark_id,
+        f"{scale.split('#', 1)[0]}{_obt_draw_suffix(payload)}#{THROUGHPUT_PHASE}"
+        + ("" if streams is None else f"#{streams}streams"),
+    )
+
+
 def lane_cohort_key(payload: dict, lane: str) -> CohortKey:
     benchmark_id, scale = _cohort_key(payload)
     scale = scale.split("#", 1)[0] + _obt_draw_suffix(payload)
@@ -861,7 +878,7 @@ def lane_cohort_key(payload: dict, lane: str) -> CohortKey:
         streams = _stream_count(payload)
         return (benchmark_id, f"{scale}#{THROUGHPUT_PHASE}" + ("" if streams is None else f"#{streams}streams"))
     if lane == CORPUS_RULE.LANE_OWN:
-        return _cohort_key(payload)
+        return _own_cohort_key(payload)
     return (benchmark_id, scale)
 
 

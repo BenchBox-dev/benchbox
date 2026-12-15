@@ -2047,3 +2047,17 @@ def test_the_depth_gate_counts_the_rankings_the_rule_assigns() -> None:
 
     assert len(cohorts[("tpch", "1.0")]) >= 4
     assert ("tpch", "1.0") not in validator.shallow_cohorts(cohorts)
+
+
+def test_obt_own_lane_cohort_follows_the_scored_phase_not_the_declared_mode() -> None:
+    from benchbox.core.results import corpus_rule
+    from tests.unit.scripts.test_validate_submission import _obt_exact_bundle
+
+    validator = _load_validator()
+    workloads = (("power", 1, 0, None), ("throughput", 1, 1, 1001), ("throughput", 1, 2, 1002))
+    keys = set()
+    for declared in ("power", "combined"):
+        payload = _obt_exact_bundle(*workloads)
+        payload["benchmark"]["test_type"] = declared
+        keys.add(validator.lane_cohort_key(payload, corpus_rule.LANE_OWN))
+    assert len(keys) == 1

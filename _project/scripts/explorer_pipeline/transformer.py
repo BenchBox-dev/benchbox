@@ -1619,12 +1619,16 @@ def _query_timings(bundle: BundleDocument, *, phase: str | None = None) -> list[
     return timings
 
 
-def _ranking_timings(bundle: BundleDocument, data: dict[str, Any]) -> list[QueryTiming]:
+def _verified_obt_phase(bundle: BundleDocument, data: dict[str, Any]) -> str | None:
     if bundle.benchmark.id == "tpcds_obt" and not (
         corpus_rule.retained_legacy_obt(data) or corpus_rule.retained_obt_no_reference(data)
     ):
-        return _query_timings(bundle, phase=corpus_outcome.lane_phase(corpus_rule.LANE_OWN, data))
-    return _query_timings(bundle)
+        return corpus_outcome.lane_phase(corpus_rule.LANE_OWN, data)
+    return None
+
+
+def _ranking_timings(bundle: BundleDocument, data: dict[str, Any]) -> list[QueryTiming]:
+    return _query_timings(bundle, phase=_verified_obt_phase(bundle, data))
 
 
 def _query_display_ms(query_timings: list[QueryTiming]) -> tuple[float | None, int]:
@@ -1715,7 +1719,9 @@ def _summary_query_count(bundle: BundleDocument) -> int:
         return 0
 
 
-def _logical_query_count(bundle: BundleDocument, display_timings: list[QueryDisplayTiming]) -> int:
+def _logical_query_count(
+    bundle: BundleDocument, display_timings: list[QueryDisplayTiming], phase: str | None = None
+) -> int:
     dataframe_skip_total = _dataframe_skip_logical_query_count(bundle)
     if dataframe_skip_total is not None:
         return dataframe_skip_total
@@ -1725,7 +1731,12 @@ def _logical_query_count(bundle: BundleDocument, display_timings: list[QueryDisp
         for query in bundle.queries
         if not is_scored_query_phase(query.test_type) and query.run_type in (None, "measurement")
     )
-    raw_query_count = max(0, _summary_query_count(bundle) - maintenance)
+    if phase is None:
+        raw_query_count = max(0, _summary_query_count(bundle) - maintenance)
+    else:
+        raw_query_count = sum(
+            1 for query in bundle.queries if query.test_type == phase and query.run_type in (None, "measurement")
+        )
     observed_query_count = len({timing.query_id for timing in display_timings if timing.query_id})
     if observed_query_count <= 0:
         return raw_query_count
@@ -1748,7 +1759,8 @@ def _bundle_timing_eligibility(
 ) -> TimingEligibility:
     coverage = corpus_score.tpcds_full_spec_timing_coverage(data)
     if coverage is None:
-        return timing_eligibility(display_timings, _logical_query_count(bundle, display_timings))
+        phase = _verified_obt_phase(bundle, data)
+        return timing_eligibility(display_timings, _logical_query_count(bundle, display_timings, phase))
     return timing_eligibility(
         [QueryDisplayTiming(query_id=qid, display_ms=ms, sample_count=count) for qid, ms, count in coverage],
         corpus_score.POWER_QUERY_COUNTS["tpcds"],

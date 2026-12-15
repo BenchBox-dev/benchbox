@@ -456,11 +456,32 @@ class TestOBTExactSubmission:
         data = _obt_exact_bundle(("power", 1, 0, None), ("throughput", 1, 1, 1001))
         for row in data["queries"]:
             row["ms"] = 100 if row["test_type"] == "power" else 900
+        data["phases"]["throughput_test"]["duration_ms"] = 100_000
         assert not bundle_module.obt_eligibility_errors(data)
         assert _obt_geomean_ms(data) == pytest.approx(100)
         timings = _build_display_timings(_ranking_timings(_parse_bundle(data), data))
         assert len(timings) == 93
         assert all(timing.display_ms == 100 and timing.sample_count == 1 for timing in timings)
+
+    def test_mixed_workload_coverage_counts_only_the_verified_phase(self):
+        from _project.scripts.explorer_pipeline.transformer import (
+            _build_display_timings,
+            _bundle_timing_eligibility,
+            _parse_bundle,
+            _ranking_timings,
+        )
+
+        data = _obt_exact_bundle(("power", 1, 0, None), ("throughput", 1, 1, 1001), ("throughput", 1, 2, 1002))
+        bundle = _parse_bundle(data)
+        timings = _build_display_timings(_ranking_timings(bundle, data))
+        contract = _bundle_timing_eligibility(data, bundle, timings)
+        assert contract.missing_query_count == 0
+        assert contract.comparison_exclusion_reason is None
+
+    def test_phase_shorter_than_its_longest_stream_is_rejected(self):
+        data = _obt_exact_bundle(("power", 1, 0, None), ("throughput", 1, 1, 1001))
+        data["phases"]["throughput_test"]["duration_ms"] = 1
+        assert any("shorter than" in error for error in bundle_module.obt_eligibility_errors(data))
 
     def test_warmup_row_error_invalidates_publication_and_ranking(self):
         data = _obt_exact_bundle(("power", 1, 0, None))
@@ -479,7 +500,8 @@ class TestOBTExactSubmission:
         data["phases"]["power_test"]["status"] = "completed"
         data["phases"]["throughput_test"]["status"] = "completed"
         assert not obt_eligibility_errors(data)
-        assert bundle_query_workload_tag(data) == "seed-1001+throughput_test-2"
+        tag = bundle_query_workload_tag(data)
+        assert tag.split("+")[-2:] == ["seed-1001", "throughput_test-2"]
         del data["config"]["streams"]
         assert any("config.streams" in error for error in obt_eligibility_errors(data))
         data["phases"]["validation"]["status"] = "FAILED"

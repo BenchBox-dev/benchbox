@@ -2932,6 +2932,7 @@ def _validate_obt_workloads(data: dict[str, Any], vr: ValidationResult) -> None:
     expected_power_seed = config.get("seed") if isinstance(config, Mapping) else None
     declared = _declared_obt_streams(data, vr)
     workloads: dict[tuple[str, int, int, int], set[str]] = {}
+    elapsed: dict[tuple[str, int, int, int], float] = {}
     for index, query in enumerate(data["queries"]):
         if not isinstance(query, dict):
             vr.error(f"queries[{index}] must be a TPC-DS OBT query record")
@@ -2968,7 +2969,9 @@ def _validate_obt_workloads(data: dict[str, Any], vr: ValidationResult) -> None:
         if query.get("status") not in ("PASS", "SUCCESS", "pass", "success"):
             vr.error(f"queries[{index}] requires a passing TPC-DS OBT measurement")
             continue
-        if not _has_positive_timing(query):
+        if _has_positive_timing(query):
+            elapsed[workload] = elapsed.get(workload, 0.0) + float(query["ms"])
+        else:
             vr.error(f"queries[{index}] has nonpositive or nonfinite duration for TPC-DS OBT statement {statement!r}")
         if statement in observed:
             vr.error(f"queries[{index}] duplicates TPC-DS OBT statement {statement!r} in workload {workload}")
@@ -2976,6 +2979,26 @@ def _validate_obt_workloads(data: dict[str, Any], vr: ValidationResult) -> None:
         _validate_obt_row_evidence(index, query, statement, workload, reference, expected_power_seed, vr)
 
     _validate_obt_coverage(data, declared, workloads, vr)
+    _validate_obt_round_elapsed(data, elapsed, vr)
+
+
+def _validate_obt_round_elapsed(
+    data: dict[str, Any], elapsed: dict[tuple[str, int, int, int], float], vr: ValidationResult
+) -> None:
+    from benchbox.core.results.corpus_score import _positive_ms
+
+    longest: dict[tuple[str, int], float] = {}
+    for (phase, run, _iteration, _stream), total in elapsed.items():
+        longest[(phase, run)] = max(longest.get((phase, run), 0.0), total)
+    for (phase, run), total in sorted(longest.items()):
+        name = f"{phase}_test" + ("_2" if run == 2 else "")
+        block = _completed_throughput_block(data, name)
+        duration = _positive_ms(block) if block is not None else None
+        if duration is not None and duration < total:
+            vr.error(
+                f"TPC-DS OBT phases.{name}.duration_ms {duration:g} is shorter than "
+                f"its longest sequential stream of measurements ({total:g} ms)"
+            )
 
 
 def _validate_obt_coverage(

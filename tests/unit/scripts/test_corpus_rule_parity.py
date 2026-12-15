@@ -14,6 +14,7 @@ import pytest
 
 from benchbox.core.publishing.admission import publish_admission
 from benchbox.core.results import corpus_rule
+from benchbox.core.results.database import RankingConfig
 from benchbox.core.results.loader import load_result_file
 from benchbox.core.results.submit_classification import SubmitTerminalState, classify_result_path
 from benchbox.validation.bundle import ValidationResult, _validate_execution_consistency, validate_bundles
@@ -381,7 +382,12 @@ def test_retained_obt_no_reference_results_keep_their_ranked_lanes(tmp_path) -> 
             assert db.import_results_from_directory(path.parent, path.name, include_unofficial=True)[0] == 1
             restored = db.get_result(data["run"]["id"])
             assert restored.metadata["obt_workload"] == ""
-            assert db.calculate_rankings(restored.benchmark, restored.scale_factor, include_unofficial=True)
+            assert db.calculate_rankings(
+                restored.benchmark,
+                restored.scale_factor,
+                RankingConfig(lookback_days=36500),
+                include_unofficial=True,
+            )
         scales.add(identity["scale_factor"])
         assert validator.bundle_lanes(data, path) == expected_lanes, name
         outcome = corpus_outcome.derive_outcome(data, path, validation_status="no_reference", failed_query_count=0)
