@@ -1,0 +1,77 @@
+name: Organized datagen budgets
+
+on:
+  workflow_dispatch:
+    inputs:
+      benchmark:
+        description: Benchmark to compare on one runner
+        type: choice
+        required: true
+        options:
+          - ssb
+          - tpch_skew
+          - h2odb
+          - vector_search
+          - coffeeshop
+          - clickbench
+          - joinorder_synthetic
+          - amplab
+          - tsbs_devops
+      scale:
+        description: Scale factor (Join Order synthetic is limited to 1 on this runner)
+        type: choice
+        required: true
+        options: ['1', '10']
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Check legacy generator memory requirements
+        if: inputs.benchmark == 'joinorder_synthetic' && inputs.scale == '10'
+        run: |
+          echo "::error::Legacy Join Order synthetic SF 10 exceeds the hosted runner's memory. Select SF 1."
+          exit 1
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+      - name: Install locked dependencies and fetch the matching wheel
+        run: |
+          set -euo pipefail
+          uv sync --locked --group dev
+          url=$(uv run --no-sync -- python - <<'PY'
+          import tomllib
+          from pathlib import Path
+          packages = tomllib.loads(Path('uv.lock').read_text())['package']
+          pin, = (p for p in packages if p['name'] == 'benchbox-datagen')
+          url, = (w['url'] for w in pin['wheels'] if 'manylinux' in w['url'] and w['url'].endswith('_x86_64.whl'))
+          print(url)
+          PY
+          )
+          curl --fail --silent --show-error --proto '=https' "$url" -o "$RUNNER_TEMP/${url##*/}"
+      - name: Compare native and legacy output on the same host
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BENCHMARK: ${{ inputs.benchmark }}
+          SCALE: ${{ inputs.scale }}
+        run: |
+          set -euo pipefail
+          uv run --no-sync -- python -m _project.scripts.measure_datagen_organized \
+            --released-wheel "$RUNNER_TEMP"/benchbox_datagen-*.whl --workdir "$RUNNER_TEMP/organized" \
+            --case "$BENCHMARK" --scales "$SCALE" --runs 3 --timeout 2100 --legacy-timeout 4500 \
+            > "$RUNNER_TEMP/comparison.json"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always() && !(inputs.benchmark == 'joinorder_synthetic' && inputs.scale == '10')
+        with:
+          name: organized-datagen-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/comparison.json
+          if-no-files-found: error
