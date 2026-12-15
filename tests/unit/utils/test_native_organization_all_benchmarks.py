@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import time
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -208,11 +209,19 @@ def _manifest(directory: Path) -> dict[str, Any]:
     return json.loads((directory / MANIFEST_FILENAME).read_text(encoding="utf-8"))
 
 
+def _expected_types(case: Case, table: pa.Table) -> pa.Table:
+    if case.benchmark != "coffeeshop":
+        return table
+    index = table.schema.get_field_index("order_time")
+    values = [time.fromisoformat(text) for text in table.column(index).to_pylist()]
+    return table.set_column(index, "order_time", pa.array(values, type=pa.time32("ms")))
+
+
 def _expected(case: Case, directory: Path) -> pa.Table:
     generation = write_native_tables(
         case.benchmark, case.scale, directory, table_format="parquet", **case.library_arguments
     )
-    table = pq.read_table(generation.files[case.table].path)
+    table = _expected_types(case, pq.read_table(generation.files[case.table].path))
     return table.sort_by(
         [(name, "descending" if order is SortOrder.DESC else "ascending") for name, order in case.sort]
     )
@@ -270,7 +279,7 @@ def test_bounded_organization_is_byte_identical_to_sorting_the_whole_table(
         if registries[0]
         else {}
     )
-    source = pq.read_table(reference.files[case.table].path)
+    source = _expected_types(case, pq.read_table(reference.files[case.table].path))
     schema = pa.schema([pa.field(f.name, f.type, nullable=declared.get(f.name, f.nullable)) for f in source.schema])
     sort = [SortColumn(name, order) for name, order in case.sort]
     expected = writer._reorder_table(source.cast(schema), sort, [], [], "z_order")
@@ -330,6 +339,10 @@ def test_manifest_records_the_layout_and_the_run_reuses_it_only_for_the_same_lay
     config = BenchmarkConfig(name=case.benchmark, display_name=case.benchmark, scale_factor=case.scale)
     assert _validate_manifest_if_present(benchmark, config)[0]
     assert _manifest_identity_matches(benchmark, manifest)
+    if case.benchmark == "coffeeshop":
+        old_layout = dict(recorded)
+        del old_layout["order_time_type"]
+        assert not _manifest_identity_matches(benchmark, {**manifest, "data_organization": old_layout})
 
     other = _bound(case.create(tmp_path, _layout(case, descending=False)))
     assert not _manifest_identity_matches(other, manifest)

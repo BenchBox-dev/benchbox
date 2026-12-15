@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import date, time, timedelta
 from itertools import cycle
 from pathlib import Path
-from typing import TypeVar
+from typing import Any, TypeVar
 
 from benchbox.core.coffeeshop.schema import TABLES as SCHEMA_TABLES
 from benchbox.core.native_organization import NativeOrganizationMixin
@@ -165,6 +165,12 @@ class CoffeeShopDataGenerator(
             "dim_products": self._product_count(),
             "order_lines": periods * sum(lines_per_period) + sum(lines_per_period[:remainder]),
         }
+
+    def _native_layout(self, tables: Iterable[str]) -> dict[str, Any] | None:
+        layout = super()._native_layout(tables)
+        if layout and layout["format"] == "parquet" and "order_lines" in layout["tables"]:
+            layout["order_time_type"] = "time32[ms]"
+        return layout
 
     def _generate_native(self, output_dir: Path, tables: list[str] | None) -> dict[str, Path]:
         return generate_native_benchmark_tables(

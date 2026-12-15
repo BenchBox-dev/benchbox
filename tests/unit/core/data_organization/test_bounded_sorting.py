@@ -42,6 +42,32 @@ def _expected(writer: SortedParquetWriter, source: Path, table: str, directory: 
     return writer._write_parquet_table(table, arrow, directory).read_bytes()
 
 
+def test_organized_time_supports_hour_extraction_across_groups(tmp_path):
+    import duckdb
+
+    source = tmp_path / "source.parquet"
+    pq.write_table(pa.table({"order_time": ["23:59:59", None, "00:00:00", "11:42:01"]}), source)
+    writer = SortedParquetWriter(
+        DataOrganizationConfig(sort_columns=[SortColumn("order_time")], row_group_size=2),
+        schema_registry={"order_lines": {"columns": [{"name": "order_time", "type": "TIME"}]}},
+    )
+    output = writer.write_sorted_from_parquet("order_lines", source, tmp_path / "out")
+    assert pq.read_schema(output).field("order_time").type == pa.time32("ms")
+    with duckdb.connect() as conn:
+        assert conn.execute("SELECT EXTRACT(HOUR FROM order_time) FROM read_parquet(?)", [str(output)]).fetchall() == [
+            (0,),
+            (11,),
+            (23,),
+            (None,),
+        ]
+    original = output.read_bytes()
+    for clock in ("24:00:00", "12:00:60", "12:34:56+01:00", "7:01:02"):
+        pq.write_table(pa.table({"order_time": [clock]}), source)
+        with pytest.raises(ValueError, match="Invalid TIME"):
+            writer.write_sorted_from_parquet("order_lines", source, tmp_path / "out")
+        assert output.read_bytes() == original
+
+
 def test_explicit_default_row_count_is_preserved_through_serialization(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(sorting, "PARQUET_ROW_GROUP_BYTES", 20)
     source = _source(tmp_path, rows=10)

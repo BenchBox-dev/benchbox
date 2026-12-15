@@ -212,23 +212,41 @@ class SortedParquetWriter:
                         schema,
                     )
                 else:
-                    writer.write_table(parquet.schema_arrow.empty_table().cast(schema))
+                    writer.write_table(schema.empty_table())
             staged.replace(output_path)
         return rows
 
     def _target_schema(self, table_name: str, source: pa.Schema) -> pa.Schema:
         declared = (
-            {
-                column["name"]: column.get("nullable", True)
-                for column in normalize_schema_columns(self.schema_registry[table_name])
-            }
+            {column["name"]: column for column in normalize_schema_columns(self.schema_registry[table_name])}
             if table_name in self.schema_registry
             else {}
         )
-        return pa.schema(
-            [pa.field(field.name, field.type, nullable=declared.get(field.name, field.nullable)) for field in source],
-            metadata={PARQUET_WRITER_METADATA_KEY: ORGANIZED_PARQUET_WRITER.encode()},
-        )
+        fields = []
+        for field in source:
+            column = declared.get(field.name)
+            if column is not None:
+                field = field.with_nullable(column.get("nullable", True))
+                if (
+                    self.config.output_format == "parquet"
+                    and column["type"].upper() == "TIME"
+                    and pa.types.is_string(field.type)
+                ):
+                    field = field.with_type(pa.time32("ms"))
+            fields.append(pa.field(field.name, field.type, nullable=field.nullable))
+        return pa.schema(fields, metadata={PARQUET_WRITER_METADATA_KEY: ORGANIZED_PARQUET_WRITER.encode()})
+
+    @staticmethod
+    def _cast_group(table: pa.Table, schema: pa.Schema) -> pa.Table:
+        for index, field in enumerate(schema):
+            if pa.types.is_time(field.type) and pa.types.is_string(table.schema.field(index).type):
+                values = table.column(index)
+                valid = pc.match_substring_regex(values, r"^([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$")
+                if pc.any(pc.invert(valid)).as_py():
+                    raise ValueError(f"Invalid TIME in {field.name}: expected HH:MM:SS")
+                times = pc.strptime(values, format="%H:%M:%S", unit="ms").cast(field.type)
+                table = table.set_column(index, field, times)
+        return table.cast(schema)
 
     def _destination_positions(
         self,
@@ -408,7 +426,7 @@ class SortedParquetWriter:
                 del batch, buckets, order, sorted_batch
         for start, path in paths.items():
             if groups_per_shard == 1:
-                writer.write_table(self._read_group(path).cast(output_schema), row_group_size=group_rows)
+                writer.write_table(self._cast_group(self._read_group(path), output_schema), row_group_size=group_rows)
             else:
                 with pa.OSFile(str(path), "rb") as source, pa.ipc.open_stream(source) as stream:
                     self._write_scattered_groups(
