@@ -61472,15 +61472,10 @@
       "title": "Adopt benchbox-sqlglot 30.39.0.1 before the v30.39.0 freshness grace ends (2026-12-11 17:13 UTC)"
     },
     "sqlglot-adopt-30-40-0-x-20261211": {
-      "claim": {
-        "expires_at": "2026-12-16T00:28:15Z",
-        "generation": "39e8cec58439457f8e34b192500fef6e",
-        "renewals": 0,
-        "worker": "mcp:omp-release:joe@joe-mac-mini.local:abe4fc9aace123c62e7190a5"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Adopt a benchbox-sqlglot 30.40.0.x wheel before the v30.40.0 freshness grace ends (2026-12-13 00:59 UTC)"
     },
     "sqlglot-adopt-wheel-local-questdb-prerequisite-20261203": {
