@@ -251,6 +251,8 @@ def _external_table_sources_from_data_source(source: Any) -> dict[str, list[Path
                 raise FileNotFoundError(f"DuckDB external table {table_name!r} is missing source {path}")
             if len(paths) > 1 and is_table_format_dir(path):
                 raise ValueError(f"DuckDB external table {table_name!r} requires a single table root: {path}")
+            if (path / "metadata.ducklake").exists():
+                raise ValueError(f"DuckDB external table {table_name!r} cannot scan DuckLake table {path}")
         table_sources[table_name] = paths
 
     return table_sources

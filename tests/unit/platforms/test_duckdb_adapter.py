@@ -127,6 +127,19 @@ class TestDuckDBAdapter:
             DuckDBAdapter().create_external_tables(benchmark, connection, tmp_path)
         connection.execute.assert_not_called()
 
+    def test_external_table_rejects_ducklake_root_instead_of_reading_its_files(self, tmp_path):
+        root = tmp_path / "orders"
+        root.mkdir()
+        (root / "metadata.ducklake").touch()
+        (root / "obsolete.parquet").touch()
+        benchmark = Mock(tables={"orders": [root]})
+        benchmark.get_table_loading_order.return_value = ["orders"]
+        connection = Mock()
+
+        with pytest.raises(ValueError, match="orders.*DuckLake"):
+            DuckDBAdapter().create_external_tables(benchmark, connection, tmp_path)
+        connection.execute.assert_not_called()
+
     def test_external_table_missing_shard_does_not_replace_existing_view(self, tmp_path):
         import duckdb
 
