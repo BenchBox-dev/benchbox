@@ -76,14 +76,41 @@ def test_entries_owned_by_a_sibling_dataset_are_left_to_its_manifest(tmp_path: P
         verify_file_digests(manifest, derived, ["orders"])
 
 
-def test_partitioned_directory_entries_are_marked_and_skipped(tmp_path: Path) -> None:
-    (tmp_path / "store_sales" / "ss_sold_date_sk=1").mkdir(parents=True)
-    (tmp_path / "store_sales" / "ss_sold_date_sk=1" / "part-0.dat").write_bytes(b"x")
+def test_partitioned_directory_contents_are_digested_and_verified(tmp_path: Path) -> None:
+    partition = tmp_path / "store_sales" / "ss_sold_date_sk=1"
+    partition.mkdir(parents=True)
+    (partition / "part-0.dat").write_bytes(b"x")
     (tmp_path / "item.dat").write_bytes(b"y")
     manifest = {"tables": {"store_sales": [{"path": "store_sales"}], "item": [{"path": "item.dat"}]}}
     stamp_file_digests(manifest, tmp_path)
-    assert manifest["tables"]["store_sales"] == [{"path": "store_sales", "is_directory": True}]
+    (entry,) = manifest["tables"]["store_sales"]
+    assert entry["is_directory"] is True
+    assert entry["sha256"] == _sha(f"ss_sold_date_sk=1/part-0.dat\0{_sha(b'x')}\n".encode())
     verify_file_digests(manifest, tmp_path)
+    for damage in (
+        lambda: (partition / "part-0.dat").write_bytes(b"z"),
+        lambda: (partition / "part-1.dat").write_bytes(b"x"),
+    ):
+        damage()
+        with pytest.raises(ValueError, match="changed since generation"):
+            verify_file_digests(manifest, tmp_path, ["store_sales"])
+    (partition / "part-1.dat").unlink()
+    (partition / "part-0.dat").write_bytes(b"x")
+    verify_file_digests(manifest, tmp_path, ["store_sales"])
+
+
+def test_unstamped_or_mistyped_directory_entries_fail_verification(tmp_path: Path) -> None:
+    (tmp_path / "t").mkdir()
+    (tmp_path / "t" / "a.parquet").write_bytes(b"x")
+    (tmp_path / "f.tbl").write_bytes(b"y")
+    with pytest.raises(ValueError, match="no SHA-256"):
+        verify_file_digests({"tables": {"t": [{"path": "t", "is_directory": True}]}}, tmp_path)
+    with pytest.raises(ValueError, match="not a directory"):
+        verify_file_digests(
+            {"tables": {"f": [{"path": "f.tbl", "is_directory": True, "sha256": _sha(b"y")}]}}, tmp_path
+        )
+    with pytest.raises(ValueError, match="No manifest entries"):
+        verify_file_digests({"tables": {"t": {"formats": {"parquet": []}}}}, tmp_path)
 
 
 def test_verification_refuses_symlinked_files(tmp_path: Path) -> None:

@@ -474,21 +474,35 @@ def _file_entries(manifest: dict[str, Any], tables: Iterable[str] | None) -> Ite
             for entry in entries:
                 if not isinstance(entry, dict):
                     raise ValueError(f"Malformed manifest entry for table {name}")
-                if not entry.get("is_directory"):
-                    yield entry
+                yield entry
 
 
-def _entry_file(root: Path, entry: dict[str, Any]) -> Path:
+def _entry_path(root: Path, entry: dict[str, Any]) -> Path:
     path = root / str(entry.get("path", ""))
-    if not _is_subpath(path.resolve(), root.resolve()) or path.is_symlink() or not path.is_file():
-        raise ValueError(f"Manifest entry is not a regular file under {root}: {entry.get('path')}")
+    kind_ok = path.is_dir() if entry.get("is_directory") else path.is_file()
+    if not _is_subpath(path.resolve(), root.resolve()) or path.is_symlink() or not kind_ok:
+        kind = "directory" if entry.get("is_directory") else "regular file"
+        raise ValueError(f"Manifest entry is not a {kind} under {root}: {entry.get('path')}")
     return path
 
 
+def _tree_files(directory: Path) -> list[Path]:
+    members = sorted(directory.rglob("*"))
+    if not members or any(member.is_symlink() for member in members):
+        raise ValueError(f"Directory entry is empty or contains symlinks: {directory}")
+    return [member for member in members if member.is_file()]
+
+
 def _digests(root: Path, entries: list[dict[str, Any]]) -> list[str]:
-    paths = [_entry_file(root, entry) for entry in entries]
-    with ThreadPoolExecutor(max_workers=min(_DIGEST_WORKERS, len(paths) or 1)) as pool:
-        return list(pool.map(file_sha256, paths))
+    paths = [_entry_path(root, entry) for entry in entries]
+    trees = {path: _tree_files(path) for path in paths if path.is_dir()}
+    files = [path for path in paths if path not in trees] + [file for tree in trees.values() for file in tree]
+    with ThreadPoolExecutor(max_workers=min(_DIGEST_WORKERS, len(files) or 1)) as pool:
+        digests = dict(zip(files, pool.map(file_sha256, files), strict=True))
+    for directory, members in trees.items():
+        listing = "".join(f"{member.relative_to(directory).as_posix()}\0{digests[member]}\n" for member in members)
+        digests[directory] = hashlib.sha256(listing.encode("utf-8")).hexdigest()
+    return [digests[path] for path in paths]
 
 
 def stamp_file_digests(manifest: dict[str, Any], root: Path) -> None:
@@ -500,8 +514,7 @@ def stamp_file_digests(manifest: dict[str, Any], root: Path) -> None:
             continue
         if path.is_dir() and not path.is_symlink():
             entry["is_directory"] = True
-        else:
-            pending.append(entry)
+        pending.append(entry)
     for entry, digest in zip(pending, _digests(root, pending), strict=True):
         entry["sha256"] = digest
 
@@ -516,6 +529,8 @@ def write_generated_manifest(manifest: dict[str, Any], output_dir: Path) -> Path
 
 def verify_file_digests(manifest: dict[str, Any], root: Path, tables: Iterable[str] | None = None) -> None:
     entries = list(_file_entries(manifest, tables))
+    if not entries:
+        raise ValueError("No manifest entries to verify")
     expected = [recorded_sha256(entry) for entry in entries]
     missing = [entry.get("path") for entry, digest in zip(entries, expected, strict=True) if digest is None]
     if missing:
