@@ -892,7 +892,6 @@ def _execute_load_only_mode(
     table_mode: str = "native",
     gather_statistics: bool = False,
 ) -> tuple[BenchmarkResults, ValidationResult | None]:
-
     connection = None
     table_stats: dict[str, int] = {}
     load_time = 0.0
