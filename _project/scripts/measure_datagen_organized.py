@@ -1202,6 +1202,16 @@ def main() -> int:
         return _run_measurement(parser, args, explicit_rows, Path(wheel_root))
 
 
+def _qualification_reason(
+    storage: Mapping[str, Any], runner_storage: Mapping[str, Any], host_cpus: int | None
+) -> str | None:
+    if not _approved_scratch(storage, sys.platform, runner_storage):
+        return "workdir is not on the approved local scratch filesystem"
+    if sys.platform == "linux" and host_cpus != STANDARD_LINUX_VCPUS:
+        return "host CPU count does not match the standard ubuntu-latest runner"
+    return None
+
+
 def _run_measurement(
     parser: argparse.ArgumentParser, args: argparse.Namespace, explicit_rows: bool, wheel_root: Path
 ) -> int:
@@ -1238,12 +1248,8 @@ def _run_measurement(
         if wheel is not None and sys.platform == "linux" and runner_temp
         else {}
     )
-    qualification_reason = None
-    if wheel is not None and not _approved_scratch(storage, sys.platform, runner_storage):
-        qualification_reason = "workdir is not on the approved local scratch filesystem"
     host_cpus = _host_cpu_count()
-    if wheel is not None and sys.platform == "linux" and host_cpus != STANDARD_LINUX_VCPUS:
-        qualification_reason = "host CPU count does not match the standard ubuntu-latest runner"
+    qualification_reason = _qualification_reason(storage, runner_storage, host_cpus) if wheel is not None else None
     report: dict[str, Any] = {
         "host": {
             "hostname": platform.node(),
