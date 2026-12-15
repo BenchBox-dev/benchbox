@@ -12,6 +12,11 @@ NON_POWER_PHASES = frozenset({"throughput", "maintenance"})
 REQUIRED_EMPTY_PLAN_FIELDS = frozenset({"optimization_hints"})
 
 
+def plan_variant_segment(stream_id: Any, test_type: Any, run: Any = None) -> str:
+    segment = f"{stream_id}:{test_type or ''}"
+    return f"{segment}:2" if run == 2 else segment
+
+
 def plan_capture_in_scope(scope: str | None, phase: str | None) -> bool:
     return scope != PLAN_CAPTURE_SCOPE_POWER or phase == "power"
 
