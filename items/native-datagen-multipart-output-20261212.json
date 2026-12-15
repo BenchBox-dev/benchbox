@@ -52,6 +52,15 @@
       "session": "dffc10ebf7f64d98a713cd0bd9ab2b64",
       "source": "Owner selection cleanup=yes, publish=push",
       "text": "Remove only the five clean helper worktrees created for the audit, retaining branches. Push committed fixes directly to the existing #5044 branch for normal CI and hosted review; cloud handoff remains paused."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4e456652c853d42a4aaa8b1b",
+      "id": 6,
+      "kind": "decision",
+      "recorded_at": "2026-12-15T02:31:03Z",
+      "session": "dffc10ebf7f64d98a713cd0bd9ab2b64",
+      "source": "Owner selected generation after hosted #5044 strike 1 on 490bb0858e",
+      "text": "Publish immutable generation directories through one atomic manifest change. Readers pin the manifest; existing flat datasets stay readable. New files need not live at old fixed paths. Retain old generations until safe retirement."
     }
   ],
   "description": "BenchBox calls benchbox-datagen write_tables without parts, so every table is one file (TPC-H SF10 lineitem 7.7 GB) and the recorded parallel setting is unused. The legacy generators wrote 10 parallel parts. Owner decision 2026-12-12: pass the parallel setting as parts for delimited output.",
@@ -188,6 +197,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "44c78ba515ed4b738e7b088afc9d4331",
+      "session_id": "dffc10ebf7f64d98a713cd0bd9ab2b64"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4e456652c853d42a4aaa8b1b",
+      "at": "2026-12-15T02:31:03Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "337dd7cd05cb4122a6952250fce49821",
       "session_id": "dffc10ebf7f64d98a713cd0bd9ab2b64"
     }
   ]
