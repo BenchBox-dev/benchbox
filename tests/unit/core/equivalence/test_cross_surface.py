@@ -326,6 +326,31 @@ def test_matching_surfaces_yield_no_divergences():
     assert divergences == []
 
 
+@pytest.mark.parametrize("labels", [("a", "b"), ("a", "a")])
+def test_equal_counts_do_not_pass_the_positional_value_gate(labels):
+    duckdb = pytest.importorskip("duckdb")
+    left, right = labels
+    sql = f"SELECT a AS {left}, b AS {right} FROM (VALUES (1, 10), (2, 20)) AS t(a, b) ORDER BY 1"
+    with duckdb.connect() as connection:
+        cursor = connection.execute(sql)
+        assert tuple(column[0] for column in cursor.description) == labels
+        reference = cursor.fetchall()
+        swapped = [(second, first) for first, second in reference]
+        _, reference_sql, dataframe_query, contexts = _make_inputs(
+            reference, {"expression": swapped, "pandas": reference}, sql=sql
+        )
+        divergences = find_cross_surface_divergences(
+            connection,
+            query_ids=["Q1"],
+            reference_sql=reference_sql,
+            dataframe_query=dataframe_query,
+            contexts=contexts,
+            validator=ResultValidator(),
+        )
+
+    assert [divergence.key for divergence in divergences] == ["Q1_expression"]
+
+
 def test_divergent_backend_is_reported_with_backend_cell():
     ref = [(1, 2.0)]
     connection, reference_sql, dataframe_query, contexts = _make_inputs(

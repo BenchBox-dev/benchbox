@@ -203,6 +203,7 @@ def _print_text_summary(results, summary) -> None:
 
 def _print_sql_vs_df_summary(summary) -> None:
     console.print("\n[bold]SQL vs DataFrame RESULTS[/bold]")
+    console.print("Results are compared by row count only; values and schemas are not validated.")
     console.print(f"SQL Platform: {summary.sql_platform} | DataFrame Platform: {summary.df_platform}")
     console.print(
         f"DataFrame faster: [green]{summary.df_faster_count}[/green] queries ({summary.df_wins_percentage:.1f}%)"
@@ -215,4 +216,4 @@ def _print_sql_vs_df_summary(summary) -> None:
                 f"{result.query_id}: sql={result.sql_time_ms:.2f}ms df={result.df_time_ms:.2f}ms speedup={result.speedup:.2f}x"
             )
         else:
-            console.print(f"{result.query_id}: [red]ERROR[/red]")
+            console.print(f"{result.query_id}: [red]{result.status}[/red]")

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib
+import json
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -212,6 +213,53 @@ def test_run_sql_vs_dataframe_markdown(monkeypatch: pytest.MonkeyPatch, tmp_path
     )
     assert result.exit_code == 0
     assert (tmp_path / "sql_vs_dataframe.md").exists()
+
+
+@pytest.mark.parametrize("fmt", ["json", "markdown", "text"])
+def test_sql_comparison_reports_count_only_evidence(monkeypatch, tmp_path, fmt):
+    from benchbox.core.dataframe.benchmark_suite import SQLVsDataFrameBenchmark
+
+    def run_df(self, query_id, df_platform, data_path):
+        if query_id == "Q6":
+            raise RuntimeError("query failed")
+        return 1.0, 0
+
+    monkeypatch.setattr(SQLVsDataFrameBenchmark, "_run_sql_query", lambda *args: (2.0, 0))
+    monkeypatch.setattr(SQLVsDataFrameBenchmark, "_run_df_query", run_df)
+    result = CliRunner().invoke(
+        cdf.compare_dataframes,
+        [
+            "-p",
+            "polars-df",
+            "--vs-sql",
+            "duckdb",
+            "-q",
+            "Q1,Q6",
+            "--data-dir",
+            str(tmp_path),
+            "--format",
+            fmt,
+            "-o",
+            str(tmp_path),
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    if fmt == "json":
+        matched, failed = json.loads((tmp_path / "sql_vs_dataframe.json").read_text(encoding="utf-8"))["query_results"]
+        assert (matched["status"], matched["results_match"], matched["comparison_basis"]) == (
+            "SUCCESS",
+            True,
+            "row_count",
+        )
+        assert (failed["status"], failed["results_match"], failed["comparison_basis"]) == ("ERROR", False, None)
+    elif fmt == "markdown":
+        report = (tmp_path / "sql_vs_dataframe.md").read_text(encoding="utf-8")
+        assert "row count only; values and schemas are not validated" in report
+        assert "| Q6 | ERROR |" in report
+    else:
+        assert "row count only; values and schemas are not validated" in result.output
+        assert "Q6: ERROR" in result.output
 
 
 def test_helper_printers() -> None:

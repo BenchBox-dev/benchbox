@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "SQL versus DataFrame reports now label the comparison as row count only. SQLComparisonResult and the JSON export expose comparison_basis as row_count for successful comparisons and null when no comparison was made. The legacy results_match boolean still reports whether row counts matched; it does not validate values or schemas. Failed and skipped comparisons report false."
+    }
+  ]
+}

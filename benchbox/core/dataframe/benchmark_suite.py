@@ -681,8 +681,14 @@ class SQLComparisonResult:
     error_message: str | None = None
 
     def __post_init__(self):
+        if self.status != "SUCCESS":
+            self.results_match = False
         if self.sql_time_ms > 0 and self.df_time_ms > 0:
             self.speedup = self.sql_time_ms / self.df_time_ms
+
+    @property
+    def comparison_basis(self) -> str | None:
+        return "row_count" if self.status == "SUCCESS" else None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -694,7 +700,8 @@ class SQLComparisonResult:
             "speedup": self.speedup,
             "sql_rows": self.sql_rows,
             "df_rows": self.df_rows,
-            "results_match": self.results_match,
+            "results_match": self.comparison_basis is not None and self.results_match,
+            "comparison_basis": self.comparison_basis,
             "status": self.status,
             "error_message": self.error_message,
         }
@@ -773,8 +780,6 @@ class SQLVsDataFrameBenchmark:
 
             df_time, df_rows = self._run_df_query(query_id, df_platform, data_path)
 
-            results_match = sql_rows == df_rows
-
             return SQLComparisonResult(
                 query_id=query_id,
                 sql_platform=sql_platform,
@@ -783,7 +788,7 @@ class SQLVsDataFrameBenchmark:
                 df_time_ms=df_time,
                 sql_rows=sql_rows,
                 df_rows=df_rows,
-                results_match=results_match,
+                results_match=sql_rows == df_rows,
                 status="SUCCESS",
             )
 
@@ -920,10 +925,7 @@ class SQLVsDataFrameBenchmark:
             elapsed_ms = (time.perf_counter() - start) * 1000
             times.append(elapsed_ms)
             if i == 0:
-                try:
-                    row_count = len(result)
-                except Exception:
-                    row_count = 0
+                row_count = len(result)
             del result
 
         return statistics.mean(times), row_count
@@ -986,6 +988,8 @@ class SQLVsDataFrameBenchmark:
 
         lines.append("## Query-by-Query Results")
         lines.append("")
+        lines.append("Results are compared by row count only; values and schemas are not validated.")
+        lines.append("")
         lines.append("| Query | SQL (ms) | DataFrame (ms) | Speedup | Winner |")
         lines.append("|-------|----------|----------------|---------|--------|")
 
@@ -997,7 +1001,7 @@ class SQLVsDataFrameBenchmark:
                     f"{result.df_time_ms:.2f} | {result.speedup:.2f}x | {winner} |"
                 )
             else:
-                lines.append(f"| {result.query_id} | ERROR | ERROR | N/A | - |")
+                lines.append(f"| {result.query_id} | {result.status} | {result.status} | N/A | - |")
 
         lines.append("")
 
