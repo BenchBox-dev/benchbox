@@ -25,13 +25,21 @@ def legacy_doc(wall: float | None, status: str = "ok", scale: str = "sf10") -> d
     return {"results": {scale: {"tpch": {"generate": {"status": status, "median_wall_s": wall}}}}}
 
 
-def run(tmp_path: Path, rows: list[dict], legacy: dict | None, capsys: pytest.CaptureFixture[str]) -> tuple[int, str]:
+def run(
+    tmp_path: Path,
+    rows: list[dict],
+    legacy: dict | None,
+    capsys: pytest.CaptureFixture[str],
+    code: str = "0",
+) -> tuple[int, str]:
     (tmp_path / "tpch.json").write_text(json.dumps({"results": rows}))
+    (tmp_path / "status.tsv").write_text(f"tpch\t{code}\n")
     legacy_path = tmp_path / "legacy.json"
     if legacy is not None:
         legacy_path.write_text(json.dumps(legacy))
-    code = main(["--results-dir", str(tmp_path), "--legacy", str(legacy_path), "--benchmarks", "tpch"])
-    return code, capsys.readouterr().out
+    argv = ["--results-dir", str(tmp_path), "--legacy", str(legacy_path), "--benchmarks", "tpch"]
+    result = main([*argv, "--scales", "10", "--formats", "tbl"])
+    return result, capsys.readouterr().out
 
 
 def test_all_met_passes(tmp_path, capsys):
@@ -70,6 +78,20 @@ def test_wall_only_miss_without_usable_legacy_fails(tmp_path, capsys, legacy):
 
 
 def test_missing_native_results_fail(tmp_path, capsys):
-    code = main(["--results-dir", str(tmp_path), "--legacy", str(tmp_path / "legacy.json"), "--benchmarks", "tpch"])
-    assert code == 1
+    argv = ["--results-dir", str(tmp_path), "--legacy", str(tmp_path / "legacy.json"), "--benchmarks", "tpch"]
+    assert main([*argv, "--scales", "10", "--formats", "tbl"]) == 1
     assert "no results" in capsys.readouterr().out
+
+
+def test_unmeasured_expected_cell_fails(tmp_path, capsys):
+    (tmp_path / "tpch.json").write_text(json.dumps({"results": [row(20.0)]}))
+    (tmp_path / "status.tsv").write_text("tpch\t0\n")
+    argv = ["--results-dir", str(tmp_path), "--legacy", str(tmp_path / "legacy.json"), "--benchmarks", "tpch"]
+    assert main([*argv, "--scales", "1", "10", "--formats", "tbl"]) == 1
+    assert "expected cell not measured" in capsys.readouterr().out
+
+
+def test_abnormal_harness_exit_fails_even_with_passing_cells(tmp_path, capsys):
+    code, out = run(tmp_path, [row(20.0)], None, capsys, code="139")
+    assert code == 1
+    assert "harness exited abnormally" in out

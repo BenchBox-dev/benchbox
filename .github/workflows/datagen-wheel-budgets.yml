@@ -113,7 +113,6 @@ jobs:
           PYTHONDONTWRITEBYTECODE: "1"
         run: |
           mkdir -p "$RUNNER_TEMP/scratch"
-          status=0
           for b in $BENCHMARKS; do
             rc=0
             "$RUNNER_TEMP/venv/bin/python" harness/tools/bench_budgets.py --benchmark "$b" \
@@ -131,8 +130,9 @@ jobs:
           path: legacy
       - name: Judge the budgets
         run: |
+          read -ra benchmarks <<< "$BENCHMARKS"
           python3 repo/scripts/ci_wheel_budget_verdict.py --results-dir out --legacy legacy/legacy.json \
-            --benchmarks $BENCHMARKS | tee -a "$GITHUB_STEP_SUMMARY" out/verdict.md
+            --benchmarks "${benchmarks[@]}" --scales 1 10 --formats tbl parquet | tee -a "$GITHUB_STEP_SUMMARY" out/verdict.md
       - name: Upload raw results
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f

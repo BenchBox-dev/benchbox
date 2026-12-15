@@ -16,6 +16,9 @@ FAIL_NO_LEGACY = "fail: wall time over budget, no legacy median"
 FAIL_SLOWER = "fail: wall time over budget, not faster than legacy"
 PASS_FASTER = "pass: wall time over budget, faster than legacy"
 FAIL_NO_RESULTS = "fail: no results"
+FAIL_MISSING_CELL = "fail: expected cell not measured"
+FAIL_HARNESS = "fail: harness exited abnormally"
+HARNESS_VERDICT_CODES = {"0", "1"}
 
 
 @dataclass(frozen=True)
@@ -71,24 +74,42 @@ def load_json(path: Path) -> dict[str, Any] | None:
     return data if isinstance(data, dict) else None
 
 
-def judge(results_dir: Path, benchmarks: list[str], legacy: dict[str, Any] | None) -> tuple[list[Cell], list[str]]:
+def harness_codes(results_dir: Path) -> dict[str, str]:
+    path = results_dir / "status.tsv"
+    if not path.is_file():
+        return {}
+    pairs = (line.split("\t") for line in path.read_text(encoding="utf-8").splitlines() if line)
+    return {pair[0]: pair[1].strip() for pair in pairs if len(pair) == 2}
+
+
+def judge(
+    results_dir: Path,
+    benchmarks: list[str],
+    legacy: dict[str, Any] | None,
+    expected: set[tuple[float, str]],
+) -> tuple[list[Cell], list[str]]:
     cells: list[Cell] = []
-    missing: list[str] = []
+    problems: list[str] = []
+    codes = harness_codes(results_dir)
     for benchmark in benchmarks:
         data = load_json(results_dir / f"{benchmark}.json")
         rows = data.get("results") if data else None
         if not rows:
-            missing.append(benchmark)
+            problems.append(f"{benchmark}: {FAIL_NO_RESULTS}")
             continue
+        if codes.get(benchmark) not in HARNESS_VERDICT_CODES:
+            problems.append(f"{benchmark}: {FAIL_HARNESS}")
+        seen = {(float(row["scale"]), row["format"]) for row in rows}
+        problems.extend(f"{benchmark} SF{scale:g} {fmt}: {FAIL_MISSING_CELL}" for scale, fmt in sorted(expected - seen))
         cells.extend(judge_cell(benchmark, row, legacy) for row in rows)
-    return cells, missing
+    return cells, problems
 
 
 def fmt_legacy(value: float | None) -> str:
     return "missing" if value is None else f"{value:g}"
 
 
-def render(cells: list[Cell], missing: list[str]) -> str:
+def render(cells: list[Cell], problems: list[str]) -> str:
     lines = [
         "| Benchmark | SF | Format | Budget wall s | Native median wall s | Legacy median wall s | Verdict |",
         "|---|---|---|---|---|---|---|",
@@ -98,7 +119,7 @@ def render(cells: list[Cell], missing: list[str]) -> str:
             f"| {c.benchmark} | {c.scale:g} | {c.fmt} | {c.budget_wall_s:g} | {c.native_wall_s:g} "
             f"| {fmt_legacy(c.legacy_wall_s)} | {c.verdict} |"
         )
-    lines.extend(f"| {name} | | | | | | {FAIL_NO_RESULTS} |" for name in missing)
+    lines.extend(f"| {problem} | | | | | | fail |" for problem in problems)
     return "\n".join(lines) + "\n"
 
 
@@ -109,10 +130,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--results-dir", type=Path, required=True)
     parser.add_argument("--legacy", type=Path, required=True)
     parser.add_argument("--benchmarks", nargs="+", required=True)
+    parser.add_argument("--scales", nargs="+", type=float, required=True)
+    parser.add_argument("--formats", nargs="+", required=True)
     args = parser.parse_args(argv)
-    cells, missing = judge(args.results_dir, args.benchmarks, load_json(args.legacy))
-    sys.stdout.write(render(cells, missing))
-    return 0 if not missing and all(c.passed for c in cells) else 1
+    expected = {(scale, fmt) for scale in args.scales for fmt in args.formats}
+    cells, problems = judge(args.results_dir, args.benchmarks, load_json(args.legacy), expected)
+    sys.stdout.write(render(cells, problems))
+    return 0 if not problems and all(c.passed for c in cells) else 1
 
 
 if __name__ == "__main__":
