@@ -23,6 +23,15 @@
       "session": "78cce849c691498198f60948e2b58e7e",
       "source": "2026-12-14 BenchBox VARIANT planning, owner choice dialogs",
       "text": "Local execution plus offline integrations; no cloud spend"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-15T01:29:22Z",
+      "session": "78cce849c691498198f60948e2b58e7e",
+      "source": "2026-12-14 BenchBox VARIANT planning, owner choice dialogs",
+      "text": "All non-TPC profiles; exclude speculative TPC derivatives"
     }
   ],
   "description": "Integrate and review all current paths in one feature PR. Include user-facing docs, changelog, packaged assets, controls, version floors and reproducible commands; review compatibility and release boundaries.",
@@ -53,6 +62,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "0a296f0e2ec94233b6a15e7fec92ab07",
+      "session_id": "78cce849c691498198f60948e2b58e7e"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "at": "2026-12-15T01:29:22Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "4b1c6aa139f14420b0b6fddba6c2ca9b",
       "session_id": "78cce849c691498198f60948e2b58e7e"
     }
   ]
