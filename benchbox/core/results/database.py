@@ -541,7 +541,13 @@ class ResultDatabase:
         return self._write_result(result, facts, payload, refresh=False)
 
     def _write_result(
-        self, result: BenchmarkResults, facts: corpus_rule.Facts | None, payload: Mapping[str, Any], *, refresh: bool
+        self,
+        result: BenchmarkResults,
+        facts: corpus_rule.Facts | None,
+        payload: Mapping[str, Any],
+        *,
+        refresh: bool,
+        existing_only: bool = False,
     ) -> int:
         if facts is not None and not facts_describe_result(facts, result):
             raise ValueError(
@@ -561,6 +567,8 @@ class ResultDatabase:
             cursor = conn.cursor()
             cursor.execute("BEGIN IMMEDIATE")
             existing = cursor.execute("SELECT * FROM results WHERE execution_id = ?", (result.execution_id,)).fetchone()
+            if existing_only and existing is None:
+                return 0
             if existing is not None:
                 if not refresh:
                     raise ValueError(f"Result with execution_id '{result.execution_id}' already exists")
@@ -1291,11 +1299,15 @@ class ResultDatabase:
                 result, data = load_result_file(file_path)
                 facts = corpus_rule.facts_from_result(data, known_defects=corpus_rule.sidecar_known_defects(file_path))
                 outcome = corpus_rule.derive_outcome(facts)
-                if outcome.held_reason == corpus_rule.HELD_NO_TIMED_PHASE:
+                no_timing = outcome.held_reason == corpus_rule.HELD_NO_TIMED_PHASE
+                unofficial = not include_unofficial and outcome.maintainer_admission and not outcome.public_admission
+                if (no_timing or unofficial) and result.benchmark_id == "tpcds_obt":
+                    self._write_result(result, facts, data, refresh=True, existing_only=True)
+                if no_timing:
                     logger.warning("Skipped %s: no timed phase ran, so it is not a result", file_path.name)
                     skipped += 1
                     continue
-                if not include_unofficial and outcome.maintainer_admission and not outcome.public_admission:
+                if unofficial:
                     excluded += 1
                     continue
                 if result.benchmark_id == "tpcds_obt":

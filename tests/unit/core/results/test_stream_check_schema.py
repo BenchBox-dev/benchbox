@@ -267,6 +267,14 @@ def test_obt_stream_receipt_survives_export_and_is_required_at_admission(tmp_pat
     assert [row.execution_time_ms for row in db.get_queries(stored.id)] == [250] * len(stream.row_counts)
     assert db.import_results_from_directory(tmp_path, pattern=path.name)[:2] == (0, 1)
     assert db.calculate_rankings(result.benchmark_name, 1.0)
+    withdrawn = copy.deepcopy(payload)
+    withdrawn["summary"]["validation"] = "no_reference"
+    withdrawn["queries"][0]["ms"] = 125
+    path.write_text(json.dumps(withdrawn), encoding="utf-8")
+    db.import_results_from_directory(tmp_path, pattern=path.name)
+    assert not db.calculate_rankings(result.benchmark_name, 1.0)
+    assert db.get_queries(stored.id)[0].execution_time_ms == 125
+    assert db.get_result(result.execution_id).geometric_mean_ms is None
     payload["phases"]["power_test"]["status"] = "completed"
     republished = build_result_payload(reconstruct_benchmark_results(payload))
     assert republished["phases"]["power_test"]["status"] == "COMPLETED"

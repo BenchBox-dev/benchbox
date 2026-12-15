@@ -430,6 +430,15 @@ def _obt_exact_bundle(*workloads: tuple[str, int, int, int | None]) -> dict:
 
 
 class TestOBTExactSubmission:
+    def test_warmup_row_error_invalidates_publication_and_ranking(self):
+        data = _obt_exact_bundle(("power", 1, 0, None))
+        row = data["queries"][0]
+        evidence = {**row["row_count_validation"], "status": "ERROR"}
+        data["queries"].append({**row, "run_type": "warmup", "row_count_validation": evidence})
+        for retained in (False, True):
+            errors = bundle_module.obt_eligibility_errors(data, allow_retained=retained)
+            assert any("contradicts the recorded row-count evidence" in error for error in errors)
+
     def test_requested_phases_and_stream_count_must_match_evidence(self):
         from benchbox.core.results.query_workload_policy import bundle_query_workload_tag
         from benchbox.validation.bundle import obt_eligibility_errors

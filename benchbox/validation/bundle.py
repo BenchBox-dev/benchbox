@@ -3001,6 +3001,7 @@ def obt_eligibility_errors(data: Mapping[str, Any], *, allow_retained: bool = Fa
         return []
     vr = ValidationResult("tpcds_obt")
     _validate_validation_phase_consistency(payload, vr)
+    _validate_execution_consistency(payload, vr)
     if not _bundle_passed_validation(payload):
         vr.error("TPC-DS OBT requires passed validation")
     _validate_obt_workloads(payload, vr)

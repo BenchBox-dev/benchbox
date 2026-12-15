@@ -980,6 +980,8 @@ class TestDriversMixin:
         harness = resolve_throughput_harness(benchmark_id)
         if harness is not None:
             return getattr(self, harness.adapter_method)(benchmark, connection, run_config)
+        if benchmark_id == "tpcds_obt":
+            raise ValueError("TPC-DS OBT does not support SQL throughput tests; request power instead")
         console.print(f"[yellow]⚠️ Throughput test not supported for benchmark: {benchmark_name}[/yellow]")
         console.print("[yellow]  Falling back to standard query execution[/yellow]")
         run_config["_effective_execution_type"] = "power"
@@ -996,6 +998,8 @@ class TestDriversMixin:
         harness = resolve_maintenance_harness(benchmark_id)
         if harness is not None:
             return getattr(self, harness.adapter_method)(benchmark, connection, run_config)
+        if benchmark_id == "tpcds_obt":
+            raise ValueError("TPC-DS OBT does not support SQL maintenance tests; request power instead")
         console.print(f"[yellow]⚠️ Maintenance test not supported for benchmark: {benchmark_name}[/yellow]")
         console.print("[yellow]  Falling back to standard query execution[/yellow]")
         run_config["_effective_execution_type"] = "power"
@@ -1015,6 +1019,8 @@ class TestDriversMixin:
 
         combined = resolve_combined_harness(benchmark_id)
         if combined is None:
+            if benchmark_id == "tpcds_obt":
+                raise ValueError("TPC-DS OBT does not support SQL combined tests; request power instead")
             console.print(f"[yellow]⚠️ Combined test not supported for benchmark: {benchmark_name}[/yellow]")
             console.print("[yellow]  Falling back to standard query execution[/yellow]")
             run_config["_effective_execution_type"] = "power"
