@@ -48534,10 +48534,11 @@
     "native-organized-certified-evidence": {
       "claim": null,
       "needs": [
-        "native-organized-equivalent-comparator",
-        "native-wheel-budget-pin",
         "native-organized-bounded-defaults",
-        "native-vector-byte-cap-adoption"
+        "native-organized-equivalent-comparator",
+        "native-vector-byte-cap-adoption",
+        "native-wheel-budget-pin",
+        "organized-harness-default-and-coverage"
       ],
       "priority": "high",
       "status": "open",
