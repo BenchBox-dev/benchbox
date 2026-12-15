@@ -8,7 +8,7 @@
     "Round trip 44 TPC-H power executions across two runs; loader, MCP, writer and verifier agree. Reject duplicate, ambiguous, missing, swapped and run-2 non-power evidence; preserve unambiguous legacy forms.",
     "Compare fresh Polars Q8,Q17,Q10 and all seven varying queries at both scales. Canonicalize only demonstrated volatile generated IDs, preserving identity relationships and literals. Distinct real measured plans retain bodies and iteration; identical iterations stay compact. Reject unsupported history and verify fingerprints, including adversarial cases."
   ],
-  "context": "Preserve #5027 and #5031 (strike 2/3 hosted 05a603722); neither armed. No push without clearance, no seed dispatch or starting readiness. Prior history through 281782d375f8d9ebcc0f06e236cfb07c09b32d16. AGY companion preflight valid ONLY for 7e4d3a4889. AGY staged 2109747478 needs full 44 not Q1, distinct samples, unrounded thresholds, fatal staging_failed before create-pr. Audit fixes on fix/seed-plan-companion-intake through f446ca0b22: Q1#0:power, :2, :iN; estimate source, session/SQL binding, exact inventory, digest markers, worker timeout fencing. 1247 focused passed, 5 slow deselected; Ruff, format, comments and types passed (6 warnings). Earlier smoke not current. Both approved cleanups done. f446ca0b22 preflight refused 76 at 41.43 GiB, needs 50 GiB. Local DO NOT SHIP. Triage actual reachable integer extra queries, missing SQL mode/labels, stripped throughput replay in comparison before further changes. Ordinary non-seed submission parity separate; wrong SQL from trusted runner outside decision 8. Fresh staged DuckDB and Polars, slow integration, preflight and review still required.",
+  "context": "Preserve #5027 and #5031 (strike 2/3 hosted 05a603722); unarmed. No push without clearance. No seed dispatch or starting readiness. Prior history through 281782d375f8d9ebcc0f06e236cfb07c09b32d16. AGY preflight only 7e4d3a4889. Staged 2109747478 needs 44 not Q1, distinct samples, raw thresholds, fatal staging_failed. Local fix/seed-plan-companion-intake 55fba8fc3b rejects extra integer IDs and missing-mode unlabeled SQL. 397 passed, 3 slow deselected, Ruff/format/comment/type passed (2 warnings); both retained Polars pairs pass. Preflight 76: 40.76 GiB<50, pressure 2. Prior and current DO NOT SHIP summaries have no keyed findings or hosted threads. Challenged SQL oracle, nonseed submission parity, stripped replay as seed blocker in remediation-contract-evidence.md:35-49. New review flags duplicate uncaptured CedarDB measurement, defaults drift, group deletion, stripped replay labels, earlier-iteration comparison, daemon RF2 cleanup (errors.py:35). No clearance. Prioritize RF2 data integrity over wider scope. Fresh staged proof and slow checks still required.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
@@ -391,6 +391,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "eba0e1129f3bcbfb6da0d1123d7f8a93",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-15T04:18:41Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "9f1889c78343f7978ad1bc882e6dc9aa",
       "session_id": "1fe9413577f94f89a488f1453341b3cf"
     }
   ]
