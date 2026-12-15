@@ -4,6 +4,7 @@
     "Known eligible capacity wins. If none, only unknown Claude without known rate limit may run, else stop before dispatch. Explicit pins never switch; unsupported options fail clearly. No retry under a different provider after an uncertain launch.",
     "Test pinned, auto and unavailable CLI paths, no paid spillover; record supported data source, freshness rule and observable unknown behavior for each. Activation waits for parity acceptance."
   ],
+  "context": "2026-12-14: Shared feature branch feat/cloud-handoff-providers pushed at fedaca4b2d8dca1a7762e554e401bace4f0fbbdd. 86 focused tests passed, including exit-zero errors, duplicates, timeout, resume, stale heads, concurrency, reserve boundaries, incomplete and stale usage. Ruff, ty, comment policy and hooks passed. Actual make dry runs pinned Claude and Codex, auto selected Codex on live CLI quota. Default remains Claude; no live pilot publication authorized until access proof. Local preflight requested; not merged.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
@@ -65,6 +66,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "ccd9e0298ba1c8c60ea82c08acbd0bab",
+      "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "at": "2026-12-15T00:31:05Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6e7288ae8e2fe884166485beb0afbfcf",
       "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
     }
   ]
