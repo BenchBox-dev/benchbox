@@ -629,11 +629,11 @@ def test_gateway_status_rechecks_the_recorded_listener(tmp_path: Path, failure: 
             assert "gateway=reachable" in live.stdout
             listener.settimeout(2)
             listener.accept()[0].close()
+            pid_file = repo / ".git" / "benchbox-cloud-gateway" / "tailscaled.pid"
+            pid = pid_file.read_bytes()
             if failure == "proxy":
                 listener.close()
             else:
-                pid_file = repo / ".git" / "benchbox-cloud-gateway" / "tailscaled.pid"
-                pid = pid_file.read_bytes()
                 pid_file.write_bytes(b"99999999")
             try:
                 stale = _run(GATEWAY, "status", cwd=repo, env=env)
