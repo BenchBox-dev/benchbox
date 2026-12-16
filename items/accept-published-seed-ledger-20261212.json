@@ -3,7 +3,7 @@
     "Check ledger gates and bijection, accepted paths and unchanged digests for new seed; preserve withdrawals and concurrent work. No mirror or stale flat entries.",
     "Record reviewed merge and resulting accepted source SHA. If already accepted, prove exact equivalence rather than opening an empty PR."
   ],
-  "description": "Follow SEED_CORPUS_SPEC on fresh develop. Re-cut once and review only the resulting ledger change. Not a substitute for the earlier receipt replay.",
+  "description": "After the seed data PR merges, follow results-data/SEED_CORPUS_SPEC.md: on a branch from fresh develop run make ledger-seed-recut once, which moves the new TPC-H bundles from legacy_overlay to accepted, and open a PR with only the resulting ledger change. Not a substitute for the earlier receipt replay.\n\nDecision gate: if the recut changes any entry other than the new seed bundles (withdrawals, other bundles' digests or states), stop and ask the owner before opening the PR.\n\nVerification rubric: make ledger-seed-gates passes; the diff touches only publication/ledger-seed.json; every new bundle path is accepted with an unchanged digest; withdrawals and concurrent entries are preserved; no mirror or stale flat entries. CI and hosted review pass on the exact head; merged.\n\nGuardrails: never hand-edit the ledger; regenerate it only with make ledger-seed-recut. If develop already holds the accepted state, prove exact equivalence instead of opening an empty PR. No stand-in review without the owner naming the PR.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
@@ -11,6 +11,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "e93735846e0648d99fce2e93981b9e62",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-16T13:35:21Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "bed01fc77e5646d3b40d1d27141616c4",
       "session_id": "1fe9413577f94f89a488f1453341b3cf"
     }
   ]
