@@ -66479,6 +66479,13 @@
       "status": "done",
       "title": "Deliver TPC-DI publication evidence safeguards"
     },
+    "tpcdi-qualification-plan-20261216": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "TPC-DI platform qualification plan after #5032: owner decisions, definition of supported and sequence (notes; not a work item)"
+    },
     "tpcdi-queries-aq9-vq6-return-no-rows-20261120": {
       "claim": null,
       "needs": [],
