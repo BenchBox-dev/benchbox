@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Power@Size is no longer reported when the final power iteration repeats a query, includes a query outside the benchmark's set, or lists the same query under both integer and string IDs."
+    }
+  ]
+}
