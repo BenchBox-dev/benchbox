@@ -31835,7 +31835,8 @@
     "cleanup-seed-plan-worktrees-20261215": {
       "claim": null,
       "needs": [
-        "verify-live-tpch-sf1-power-plan-viewer-20261215"
+        "verify-live-tpch-sf1-power-plan-viewer-20261215",
+        "ci-remove-pr-framing-job-20261216"
       ],
       "priority": "medium",
       "status": "open",

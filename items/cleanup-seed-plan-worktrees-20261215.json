@@ -1,9 +1,9 @@
 {
   "acceptance": [
-    "git worktree list shows no worktree for the fix, measurement-check and rehearsal branches; the three source branches still resolve.",
-    "Scratch run directories created by this work under ~/Developer/benchmark_runs are removed or listed with a reason to keep."
+    "git worktree list shows none of the four listed worktrees; the three kept branches still resolve.",
+    "The three scratch run directories are removed or listed here with a reason to keep; no datagen or databases directory from this work remains under a private or /tmp root."
   ],
-  "description": "Remove only worktrees this workstream created, with the repository's worktree removal command, after checking each is clean and its PR merged or closed. Keep the local branches fix/seed-plan-companion-intake, fix/preserve-5031-companion-7e4d3a4889 and feat/seed-staged-plan-readiness: three follow-up items use them as source. Delete /tmp scratch and any datagen or databases directories this work created under private roots. No global prune or gc.",
+  "description": "Remove only worktrees this workstream created, with the repository's worktree removal command, after checking each is clean and its PR merged or closed: BenchBox.wt-fix-seed-power-plan-run-keys (#5060), BenchBox.wt-feat-measure-every-plan-capture-sample (#5072), BenchBox.wt-chore-seed-corpus-20261216-3118-arm (#5078), BenchBox.wt-ci-remove-pr-framing-job (framing PR). Keep the local branches fix/seed-plan-companion-intake, fix/preserve-5031-companion-7e4d3a4889 and feat/seed-staged-plan-readiness: follow-up items use them as source. Remove scratch under ~/Developer/benchmark_runs: seed-plan-min-gi_c9fs_, measure-49769999407, companion-5031-yeywkukm (or record why one is kept). Delete /tmp scratch (seed-plan-min-rehearsal.py, 5078-*.log and similar) and any datagen or databases directories this work created under private roots.\n\nGuardrails: never remove a dirty worktree or one whose PR is open; never delete the three kept branches; no global git worktree prune, gc or mocker prune; nothing outside the listed paths.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
@@ -11,6 +11,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "4bf9c4026e884ebf868d9aa398c58cbb",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-16T13:35:17Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "542e4b7737294150b1db023a0216042f",
       "session_id": "1fe9413577f94f89a488f1453341b3cf"
     }
   ]
