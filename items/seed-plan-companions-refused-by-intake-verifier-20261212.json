@@ -125,7 +125,7 @@
       "text": "Owner wrote: 'cloud handoffs for preflight runs are unblocked'. Use make cloud-handoff when local preflight is refused; never force admission."
     }
   ],
-  "description": "Seed PR #5027 failed intake on three plans companions: TPC-H DuckDB SF 1 official runs the power stream twice but the key Q<n>#0:power carries no run; two polars-df companions record varied fingerprints without bodies. Scope: only what makes a benchmark=tpch dispatch pass intake. Guardrails: fresh branch from origin/develop, never the local 14-commit head. No pre-RF2 checkpoint, interrupt or drain code, SQL-hash receipts, replay labels, companion markers or MCP/CLI changes. Timed power path untouched (core/tpch/power_test.py, platforms/base/platform_power.py, core/errors.py). A finding that needs a hand-edited file gets the trust-boundary decision, not code. Stop for the owner if the diff passes 1,500 changed lines or a second DO NOT SHIP names a defect reachable from the CI producer.",
+  "description": "Seed PR #5027 failed intake on three plans companions: the second TPC-H power run reused first-run keys, and Polars plan text embedded random identifiers. Fix only what a benchmark=tpch dispatch needs; timed power path untouched; trust boundary per recorded decision.",
   "sessions": [
     {
       "actor": "SeedPlanCompanions",
@@ -505,6 +505,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "46e29baeba064852a4319aa83b579ad5",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-16T04:39:07Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "274cb685cdf447fd9371ceda6b938fea",
       "session_id": "1fe9413577f94f89a488f1453341b3cf"
     }
   ]
