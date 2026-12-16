@@ -12,6 +12,7 @@
     "Examples use only core results and never repopulate intentionally empty selections or hide fatal failures; no duplicate classes or query fallback. Update affected tests and docs.",
     "Run the original DuckDB vector_search SQL preview at 0.1, zstd:3, force all in a fresh directory. Verify saved Q1–Q6, schema, no execution warning, and options/phase behavior. Exercise negative cases, registry and caller tests, lint, typing, comment policy and review."
   ],
+  "closing_note": "Fixed by PR #5051, squash-merged to develop as 810fb7be3fc0e7d4e8058973facc68c0e443e242. DryRunExecutor now loads benchmarks through the shared registry loader, so every registered benchmark (including vector_search, ai_primitives, datavault, flightdata, joinorder_synthetic, nyctaxi, tpch_skew and transaction_primitives) can be previewed. Previews are strict: benchmark, driver, adapter, query-extraction, translation or schema failures fail the preview and save no files; an empty query set still previews. Checks: hosted review SHIP with no open findings; full CI passed on a29710236; cloud pr-preflight passed. Include before 0.5.2 final.",
   "context": "Gates: record both owner choices before claiming. Strict failures supersede prior best-effort offline platform previews. Never connect to live services, generate data or execute workload SQL. Honor explicit phases, lazy imports, dependency and support gates, and sanitized diagnostics. Keep optional tuning and estimates best effort. Use a linked worktree and lock-taking verification; no bypass, tag change, backport or package publish. Land one reviewed PR to develop before closing.\n\nImplemented on fix/dry-run-registry-parity. Focused pytest across CLI, registry, platform, examples and MCP passed (1,085). Real DuckDB vector_search SQL preview at 0.1, zstd:3, force all saved Q1–Q6, both tables, requested power phase, zero warnings. Self-review: no unresolved critical or required defects. Ruff, comment policy, changelog and source type checks passed (existing run.py warnings). Publication gates pending.\n\nIndependent review added two preview acceptance checks: PostgreSQL schema must use the requested vector width and dialect with the same tuning as execution, and unmodeled resource estimates must not be presented as sizing evidence.\n\nBranch fix/dry-run-registry-parity at 7a4831b979 in BenchBox.wt-fix-dry-run-registry-parity: 1,086 focused tests pass including target PostgreSQL VECTOR(64) and DuckDB preview. Checked lint/types/comment policy/changelog and original command. First preflight stopped on memory admission; retry in progress. Reclaim for pr-open, pr-arm and merge once admitted; include before 0.5.2 final.\n\nLatest preflight on 7a4831b979 received the lock, then failed admission (Error 76) with 45.87 GiB free on both boot and output volumes, below 50 GiB. No bypass or user cleanup authorized. Cloud runner auth unavailable. After owner frees disk, run make heavy-status and make pr-preflight in BenchBox.wt-fix-dry-run-registry-parity, then pr-open/arm/status and close on merge. Include before 0.5.2 final, no backport.\n\nLocal retry after further owner cleanup: lock acquired, preflight declined after seven samples (45.07 GiB free, memory pressure 2, Error 76). No passing receipt. Resume with make heavy-status, then make pr-preflight once admitted. Preserve the existing committed branch.",
   "decisions": [
     {
@@ -182,6 +183,15 @@
       "generation": "37dd5d2cd0d14cc598bc9154db4060bd",
       "op": "take",
       "op_id": "5cbad7d977cf7ab5f68dbd3b02d965eb",
+      "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a9912ec56ec51155c5663a5b",
+      "at": "2026-12-16T06:34:18Z",
+      "client": "omp-coding-agent",
+      "generation": "37dd5d2cd0d14cc598bc9154db4060bd",
+      "op": "finish",
+      "op_id": "d026eed8b2e59408c28f7d14f92b5b45",
       "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
     }
   ]
