@@ -17,6 +17,15 @@
       "session": "b8bd67b68c4a4b838f3d9330e38cfc13",
       "source": "Owner choice dialog, BenchBox Codex parity, 2026-12-14",
       "text": "Authorize cloud review using tag:review-ci only after verifying gateway TCP 4000 only, no SSH or other targets; owner controls policy and ephemeral keys."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-16T13:25:31Z",
+      "session": "b8bd67b68c4a4b838f3d9330e38cfc13",
+      "source": "Owner choice dialog, BenchBox Codex parity, 2026-12-16",
+      "text": "Policy or key readiness not yet confirmed. Require evidence before credentialed pilot probes; ordinary approved Claude handoffs may continue."
     }
   ],
   "description": "On 2026-11-19 the owner removed `tag:oracle-cloud` from the tailnet policy (tagOwners, grant, test) while retiring oracle infrastructure names. That tag was in use by the cloud builder TS_AUTHKEY and its grant was the only path from cloud sessions to the review gateway on tcp:4000, so cloud sessions cannot reach the gateway and the existing key likely no longer authenticates. Current BenchBox docs (docs/agent/cloud-builder.md:26,86-88; docs/internal/review-gateway-host.md:49,406-423) already describe the cloud auth key as tagged `tag:review-ci`, the same tag the hosted review runner uses; no live doc names `tag:oracle-cloud`. The original plan was a separate `tag:review-cloud` (tagOwners, a grant to the gateway host on tcp:4000 only, and a tests block accepting :4000 and denying :22) with a newly minted reusable, ephemeral, pre-approved key. The tag choice, the tailnet policy edit and the key are owner console actions.",
@@ -75,6 +84,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "18dcc95e1e62d8f60d33f3f9428482b2",
+      "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "at": "2026-12-16T13:25:31Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "c1aeb0a01a4e233771aedea0441ae2ba",
       "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
     }
   ]
