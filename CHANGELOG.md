@@ -54,7 +54,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Row-count checks.** Measured TPC-H and TPC-DS queries are checked against references, including new SF10 ones. SSB is checked too.
 - **SQL translation.** Trino, Presto, Athena, CedarDB, Doris, DataFusion and QuestDB queries translate correctly in more cases. TPC-DS Q18 and Q72 and TPC-Havoc 7_v1 to 9_v1 are fixed on ClickHouse and others.
-- **Data loading.** Multipart CSV headers, decimals, empty strings and Parquet conversion now load correctly.
+- **Data loading.** Multipart CSV headers, decimals, empty strings and Parquet conversion now load correctly. DuckDB external tables no longer read incomplete data when a source is missing, and DataFrame runs reuse prepared Parquet only when source digests match.
 - **DataFrame answers.** DataFusion, PySpark and pandas queries that returned wrong results now match SQL. NYC Taxi works on Polars 2.
 - **Snowflake.** Runs no longer send an invalid statement, and bundles record the real warehouse size. Connector 5.x gateway settings work.
 - **Hangs and exit codes.** TPC-H seed 0 fails fast, and official `clickhouse-local` runs no longer fail after passing.
