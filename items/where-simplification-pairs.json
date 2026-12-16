@@ -4,7 +4,11 @@
     "Expose case/family/reference, correctness, residual predicates, static elimination, runtime avoidance, partial/retained/unknown and measured work separately. Test DuckDB scan filters and rows scanned, PostgreSQL filter/index/loops/removed rows/buffers and missing or truncated evidence. Never infer a rewrite from time, output rows or absent standalone filter. Analyze only after measurement.",
     "Warm both forms and counterbalance repetitions. Report medians, paired ratios when meaningful, absolute deltas, planning when available, spread, scale, scan control and settings/cache caveats. Exercise opt-in CLI and persisted results with all seven local surfaces, two bounded scales and negative controls. Require focused tests, changelog, review and merge. Use --benchmark-option paired=true with help, completion and an ordinary-run hint. No parallel engine setup, separate report format or results subcommand. Respect capture/analyze opt-in, query subsets and normal timings."
   ],
-  "context": "BenchBox core only. Entry gate: predecessors merged and done. Wrong results block; missing optimizer rules are observations. Preserve existing workloads except the approved default expansion.\n\n164 passed including actual CLI runs and JSON replay at 500 and 2,000 rows for DuckDB, SQLite, isolated PostgreSQL, chDB, DataFusion, Polars, pandas. DuckDB native profiler reports post-filter rows_scanned; captured row groups/bytes too. SQL guards, types, Ruff, duplicates and comment policy green. Self-review: retain standalone v1 evidence file, not a run-bundle schema change; no scoring for missing plans.\n\nPR #5062 opened after cloud preflight; CLI digest and explicit unit marker fixed. Local review fixed both PostgreSQL advisories, 66 live and unit passes on 3cbf8fb638. CI lint consumer lock and import audit fixed; make audit-deps, uv-lock-revision-check, audit-raw-check, typecheck and both PostgreSQL scales green. Monitoring current head abc31bc9815a670fe067cb1a5a1f353a3c670324",
+  "acceptance_met": [
+    "Check actual scalar values, not returned row count; handle absent, unsupported, wrong, pre-rewritten and incomplete pairs. Old bundles remain readable; round-trip additive evidence and compare common IDs only. No composite score or optimizer-specific pass threshold.",
+    "Expose case/family/reference, correctness, residual predicates, static elimination, runtime avoidance, partial/retained/unknown and measured work separately. Test DuckDB scan filters and rows scanned, PostgreSQL filter/index/loops/removed rows/buffers and missing or truncated evidence. Never infer a rewrite from time, output rows or absent standalone filter. Analyze only after measurement."
+  ],
+  "context": "BenchBox core only. Entry gate: predecessors merged and done. Wrong results block; missing optimizer rules are observations. Preserve existing workloads except the approved default expansion.\n\n164 passed including actual CLI runs and JSON replay at 500 and 2,000 rows for DuckDB, SQLite, isolated PostgreSQL, chDB, DataFusion, Polars, pandas. DuckDB native profiler reports post-filter rows_scanned; captured row groups/bytes too. SQL guards, types, Ruff, duplicates and comment policy green. Self-review: retain standalone v1 evidence file, not a run-bundle schema change; no scoring for missing plans.\n\nPR #5062 opened after cloud preflight; CLI digest and explicit unit marker fixed. Local review fixed both PostgreSQL advisories, 66 live and unit passes on 3cbf8fb638. CI lint consumer lock and import audit fixed; make audit-deps, uv-lock-revision-check, audit-raw-check, typecheck and both PostgreSQL scales green. Monitoring current head abc31bc9815a670fe067cb1a5a1f353a3c670324\n\nRevised #5062 f85667ee20: removed standalone command. Normal run --benchmark-option paired=true, help, completion, optional plan flags, regular bundles. 436 focused checks and all 14 live CLI cases passed (7 local platforms at 0.01/0.02). Default DuckDB one-query run kept total 1 and omitted diagnostics. ClickHouse SETTINGS handled by dialect-aware AST comparison. Awaiting current-head review/merge.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ba9affec080f2660e1db8971",
@@ -85,6 +89,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "07edaa0870eb4a85bd95f9f2fc509a6c",
+      "session_id": "ff48be6c79654a96a4ff441a3e4f7f01"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ba9affec080f2660e1db8971",
+      "at": "2026-12-16T00:38:01Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d771244395c145a9a304d4bacc9941e8",
       "session_id": "ff48be6c79654a96a4ff441a3e4f7f01"
     }
   ]
