@@ -335,10 +335,15 @@ def _codex_dispatch(args: list[str], prompt: str, branch: str, sha: str, previou
         problem = opened_pr_problem(result, sha, branch)
         if problem:
             raise HandoffError(problem)
-    _reserve_report(sha, f"{result}\n\nCodex: {branch} {sha}", current)
-    for line in details.splitlines():
-        if line.startswith("note: ") or re.match(r"^\S+ (Critical|High|Medium|Low|Info) ", line):
-            print(_redacted(line, NOTE_LIMIT))
+    findings = [
+        _redacted(line, NOTE_LIMIT)
+        for line in details.splitlines()
+        if line.startswith("note: ") or re.match(r"^\S+ (Critical|High|Medium|Low|Info) ", line)
+    ]
+    report = "\n".join([result, "", *findings, f"Codex: {branch} {sha}"])
+    _reserve_report(sha, report, current)
+    for finding in findings:
+        print(finding)
     print(f"cloud-handoff: wait with: make cloud-handoff ACTION=wait SHA={sha}")
     return final_exit(parse_report(result)[0]) or 0
 

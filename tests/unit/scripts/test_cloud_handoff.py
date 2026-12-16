@@ -76,6 +76,8 @@ def test_quota_uses_the_tightest_live_window_and_no_extra_credits(tmp_path, monk
     monkeypatch.setenv("BENCHBOX_CLAUDE_USAGE_FILE", str(path))
     path.write_text('{"five_hour":{"used_percentage":90,"resets_at":9999999999}}', encoding="utf-8")
     assert usage.claude_remaining() == 10
+    os.utime(path, (1, 1))
+    assert usage.claude_remaining() == 10
     path.write_text('{"five_hour":{"used_percentage":5,"resets_at":9999999999}}', encoding="utf-8")
     assert usage.claude_remaining() is None
     windows = {k: {"used_percentage": v, "resets_at": 9999999999} for k, v in (("five_hour", 5), ("seven_day", 67))}
@@ -141,12 +143,19 @@ def test_codex_pilot_correlates_reports_and_resumes_without_republishing(tmp_pat
         assert args == ["codex", "exec", "resume", "--cloud", "--json", THREAD]
         assert "Read only" in prompt
         started(THREAD)
-        return f"{pending[0]} {sha} error: environment\nnote: token=private-value"
+        return (
+            f"{pending[0]} {sha} error: environment\nnote: token=private-value\n"
+            "c1-D1 High example.py:12 Invalid input\nunfiltered output"
+        )
 
     monkeypatch.setattr(handoff.cloud_codex, "run", recover)
     assert handoff.main(["resume", "--sha", sha]) == 1
-    assert handoff.wait(sha, 1, 0) == 1
     assert "private-value" not in "".join(capsys.readouterr())
+    assert handoff.wait(sha, 1, 0) == 1
+    output = "".join(capsys.readouterr())
+    assert "c1-D1 High example.py:12 Invalid input" in output
+    assert "note: <redacted>" in output
+    assert "private-value" not in output and "unfiltered output" not in output
     assert handoff.read_report(sha) is None
 
 

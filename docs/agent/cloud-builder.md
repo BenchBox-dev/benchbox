@@ -274,8 +274,10 @@ subscription windows. It reserves 20%, prefers more headroom, and breaks
 ties in favor of Claude. Codex reports included usage through its local
 app server. For Claude, have the signed-in account's status line save only
 its `rate_limits` object to a private file outside the checkout and set
-`BENCHBOX_CLAUDE_USAGE_FILE` to its path. Snapshots older than five minutes
-or past reset are unknown. Known eligible capacity wins; if neither qualifies,
+`BENCHBOX_CLAUDE_USAGE_FILE` to its path. Reset times are Unix seconds.
+A snapshot older than five minutes cannot establish available capacity.
+A window already below reserve still blocks Claude until it resets or a
+fresh reading replaces it. Known eligible capacity wins; if neither qualifies,
 only Claude with unknown usage and no known limit may run. Otherwise stop.
 Disable paid overflow in the provider accounts before running the pilot.
 
