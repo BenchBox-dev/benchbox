@@ -16,7 +16,7 @@ from pytest import MonkeyPatch
 from benchbox.core.results import corpus_rule, subscale_policy
 from benchbox.core.results.models import SetupPhase, ValidationPhase
 from benchbox.core.results.schema import build_result_payload
-from benchbox.core.tpcdi import benchmark as benchmark_module, phases
+from benchbox.core.tpcdi import benchmark as benchmark_module, phases, result_block
 from benchbox.core.tpcdi.appendix import load_appendix_sql, stored_sha256
 from benchbox.core.tpcdi.audit import FINAL_BATCH, AuditOutcome, AuditResult, audit_inventory
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
@@ -30,7 +30,6 @@ from benchbox.core.tpcdi.reference_counts import (
     REFERENCE_SOURCES,
 )
 from benchbox.core.tpcdi.sources import downsample
-from benchbox.core.tpcdi.tools import TOOLS_ARCHIVE_SHA256, TOOLS_DIGEN_VERSION, TOOLS_PDGF_VERSION
 from benchbox.core.tpcdi.validity import evaluate_validity
 from benchbox.core.tpcdi.visibility import VisibilityExecution, evaluate_visibility
 from benchbox.platforms.duckdb_tpcdi import DuckDBTPCDIHooks
@@ -99,9 +98,9 @@ def digen_manifest(scale_factor: float = 3) -> dict[str, Any]:
         "source": {
             "provider": "digen",
             "data_generation_version": 1,
-            "digen_version": TOOLS_DIGEN_VERSION,
-            "pdgf_version": TOOLS_PDGF_VERSION,
-            "tools_sha256": TOOLS_ARCHIVE_SHA256,
+            "digen_version": "1.1.0",
+            "pdgf_version": "PDGF v2.5_#1343_b4177",
+            "tools_sha256": "d9c10de5dafa781ddd4df72453f50af2f0c9c7ccfa0cbae99ed0be70a2ede22b",
             "java_major": 8,
             "licence_notice_shown": True,
             "licence_notice": "Read /Users/example/tools/licence.txt before using DIGen.",
@@ -109,6 +108,33 @@ def digen_manifest(scale_factor: float = 3) -> dict[str, Any]:
         },
         "tables": {"digen_report": {"formats": {"txt": [{"checksum": report}]}}},
     }
+
+
+_live_source_evidence = result_block._source_evidence
+_live_source_generator = benchmark_module.source_generator
+
+
+def _stored_digen_source_evidence(manifest: Any, staging_unchanged: bool) -> dict[str, Any]:
+    source = manifest["source"]
+    if source["provider"] != "digen":
+        return _live_source_evidence(manifest, staging_unchanged)
+    (report,) = manifest["tables"]["digen_report"]["formats"]["txt"]
+    return {
+        "provider": source["provider"],
+        "digen_version": source["digen_version"],
+        "pdgf_version": source["pdgf_version"],
+        "tools_sha256": source["tools_sha256"],
+        "report_sha256": report["checksum"],
+        "java_major": source["java_major"],
+        "licence_notice_shown": source["licence_notice_shown"],
+        "staging_unchanged": staging_unchanged,
+    }
+
+
+def _stored_digen_source_generator(source: Any) -> tuple[str, str | None]:
+    if source.get("provider") == "digen":
+        return "legacy", None
+    return _live_source_generator(source)
 
 
 EXPERIMENTAL_STATUS = "experimental"
@@ -269,6 +295,8 @@ def build_complete_payload(
     )
     with (
         mock.patch.object(phases, "verify_staging", lambda _path: manifest),
+        mock.patch.object(result_block, "_source_evidence", _stored_digen_source_evidence),
+        mock.patch.object(benchmark_module, "source_generator", _stored_digen_source_generator),
         mock.patch.object(benchmark_module, "prepare_xml_reader", lambda *_args, **_kwargs: None),
         mock.patch.object(benchmark_module, "run_initialization", lambda *_args, **_kwargs: initialization),
         tempfile.TemporaryDirectory() as output,

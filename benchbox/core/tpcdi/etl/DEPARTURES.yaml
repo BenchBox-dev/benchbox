@@ -24,7 +24,7 @@ departures:
     kind: changed
     clause: "2.4.4, 2.4.5"
     project_behaviour: "The project reads split files (CustomerMgmt_1.xml, FINWIRE_1.txt) through brace globs and expects the generator to have split them."
-    benchbox_behaviour: "The files are read exactly as DIGen wrote them: CustomerMgmt.xml whole, FINWIRE files through one character-class glob. No staging file is split, rewritten or repaired."
+    benchbox_behaviour: "The files are read exactly as the generator wrote them: CustomerMgmt.xml whole, FINWIRE files through one character-class glob. No staging file is split, rewritten or repaired."
     files:
       - benchbox/core/tpcdi/etl/ingest/customer_mgmt.sql
       - benchbox/core/tpcdi/etl/ingest/finwire.sql

@@ -18,7 +18,7 @@ _spec = importlib.util.spec_from_file_location("check_tpcdi_copy_guard", SCRIPT)
 guard = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(guard)
 
-TOOLS_DIR = guard.TOOLS_DIR
+FORMER_TOOLS_DIR = "benchbox/_binaries/tpc-di/tools/"
 ETL_DIR = guard.ETL_DIR
 ETL_PROVENANCE = guard.ETL_PROVENANCE
 
@@ -89,42 +89,35 @@ def test_script_fails_on_a_recorded_hash(tmp_path):
     assert "benchbox/core/tpcdi/copied.txt" in result.stderr
 
 
-def test_guard_allows_a_recorded_hash_in_the_tools_directory_only_when_official(tmp_path):
-    content = b"official tool bytes\n"
-    name = write(tmp_path, TOOLS_DIR + "DIGen.jar", content)
+def test_guard_flags_a_recorded_hash_wherever_it_appears(tmp_path):
+    content = b"generator bytes\n"
+    name = write(tmp_path, FORMER_TOOLS_DIR + "DIGen.jar", content)
     digests = guard.file_digests(tmp_path, [name], 1000)
-    forbidden = {digest(content)}
-    assert guard.recorded_hash_violations(digests, forbidden, set(forbidden)) == []
-    assert guard.recorded_hash_violations(digests, forbidden, set()) == [name]
+    assert guard.recorded_hash_violations(digests, {digest(content)}) == [name]
+    assert guard.recorded_hash_violations(digests, set()) == []
 
 
-def test_script_fails_on_a_recorded_hash_in_the_tools_directory_without_an_official_match(tmp_path):
-    content = b"generator code copied into the tools directory\n"
-    make_tree(tmp_path, [{"sha256": digest(content), "bytes": len(content)}], ["0" * 64])
-    write(tmp_path, TOOLS_DIR + "tpcdi_gen/audit.py", content)
+@pytest.mark.parametrize("official", [True, False])
+def test_script_fails_on_a_recorded_hash_in_the_former_tools_directory(tmp_path, official):
+    content = b"generator code copied into the former tools directory\n"
+    make_tree(tmp_path, [{"sha256": digest(content), "bytes": len(content)}], [digest(content)] if official else [])
+    write(tmp_path, FORMER_TOOLS_DIR + "tpcdi_gen/audit.py", content)
     result = run_script(tmp_path)
     assert result.returncode == 1
-    assert TOOLS_DIR + "tpcdi_gen/audit.py" in result.stderr
-
-
-def test_script_passes_a_recorded_official_hash_in_the_tools_directory(tmp_path):
-    content = b"official tool bytes\n"
-    make_tree(tmp_path, [{"sha256": digest(content), "bytes": len(content)}], [digest(content)])
-    write(tmp_path, TOOLS_DIR + "DIGen.jar", content)
-    assert run_script(tmp_path).returncode == 0
+    assert FORMER_TOOLS_DIR + "tpcdi_gen/audit.py" in result.stderr
 
 
 def test_script_fails_on_an_official_archive_file_outside_the_tpc_directories(tmp_path):
     content = b"bytes of a file of the official archive\n"
     make_tree(tmp_path, [{"sha256": "1" * 64, "bytes": 1000}], [digest(content)])
     write(tmp_path, "benchbox/core/tpcdi/renamed.bin", content)
-    write(tmp_path, TOOLS_DIR + "renamed.bin", content)
+    write(tmp_path, "benchbox/_binaries/tpc-di/renamed.bin", content)
     write(tmp_path, "_sources/tpc-di/renamed.bin", content)
     result = run_script(tmp_path)
     assert result.returncode == 1
     assert "benchbox/core/tpcdi/renamed.bin" in result.stderr
     assert "_sources/tpc-di/renamed.bin" not in result.stderr
-    assert TOOLS_DIR + "renamed.bin" not in result.stderr
+    assert "benchbox/_binaries/tpc-di/renamed.bin" not in result.stderr
 
 
 def test_script_fails_on_a_planted_tool_file(tmp_path):
@@ -175,23 +168,26 @@ def test_gitlink_entries_lists_only_mode_160000(tmp_path):
         "vendor/Constants.properties",
     ],
 )
-def test_guard_fails_on_a_forbidden_file_name_outside_the_tools_directory(name):
+def test_guard_fails_on_a_forbidden_file_name(name):
     assert guard.misplaced_tool_violations([name]) == [name]
 
 
 @pytest.mark.parametrize(
     "name",
     [
-        TOOLS_DIR + "pdgf.jar",
-        TOOLS_DIR + "DIGen.jar",
-        TOOLS_DIR + "city.dict",
-        TOOLS_DIR + "TPC-DI_Tools_v1.1.0.zip",
-        TOOLS_DIR + "tpc-di.jar",
-        "benchbox/core/tpcdi/schema.py",
-        "benchbox/_binaries/tpc-h/dists.dss",
+        FORMER_TOOLS_DIR + "pdgf.jar",
+        FORMER_TOOLS_DIR + "DIGen.jar",
+        FORMER_TOOLS_DIR + "city.dict",
+        FORMER_TOOLS_DIR + "TPC-DI_Tools_v1.1.0.zip",
+        FORMER_TOOLS_DIR + "tpc-di.jar",
     ],
 )
-def test_guard_allows_tool_files_in_the_tools_directory_and_other_files(name):
+def test_guard_no_longer_exempts_the_former_tools_directory(name):
+    assert guard.misplaced_tool_violations([name]) == [name]
+
+
+@pytest.mark.parametrize("name", ["benchbox/core/tpcdi/schema.py", "benchbox/_binaries/tpc-h/dists.dss"])
+def test_guard_allows_ordinary_files(name):
     assert guard.misplaced_tool_violations([name]) == []
 
 
@@ -229,17 +225,16 @@ def test_script_ignores_planted_python_modules_and_conftests(tmp_path):
     assert run_script(tmp_path).returncode == 1
 
 
-def test_head_manifest_cannot_approve_a_copied_file_the_trusted_manifest_does_not(tmp_path):
-    content = b"generator code copied into the tools directory\n"
-    entry = {"sha256": digest(content), "bytes": len(content)}
-    make_tree(tmp_path, [entry], [digest(content)])
-    write(tmp_path, TOOLS_DIR + "tpcdi_gen/audit.py", content)
+def test_head_manifest_cannot_drop_an_official_hash_the_trusted_manifest_has(tmp_path):
+    content = b"bytes of a file of the official archive\n"
+    make_tree(tmp_path, [{"sha256": "1" * 64, "bytes": 1000}], [])
+    write(tmp_path, "benchbox/core/tpcdi/renamed.bin", content)
     assert run_script(tmp_path).returncode == 0
     trusted = tmp_path.parent / (tmp_path.name + "-trusted-approved.json")
-    trusted.write_text(json.dumps({"files": [{"sha256": "0" * 64, "label": "x"}]}), encoding="utf-8")
+    trusted.write_text(json.dumps({"files": [{"sha256": digest(content), "label": "x"}]}), encoding="utf-8")
     result = run_script(tmp_path, "--approved-hashes", str(trusted))
     assert result.returncode == 1
-    assert TOOLS_DIR + "tpcdi_gen/audit.py" in result.stderr
+    assert "benchbox/core/tpcdi/renamed.bin" in result.stderr
 
 
 def test_head_forbidden_list_cannot_drop_an_entry_the_trusted_list_has(tmp_path):

@@ -208,9 +208,9 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      Users need no Java and no TPC download.
      `get_default_datagen_backend` returns `native` for `tpcdi`, and the
      staging manifest names `benchbox-datagen`, the library version and a
-     manifest digest, with no Java, PDGF or tools-archive fields. The shipped
-     DIGen under a user-installed Java 8 runs only with an explicit
-     `--datagen-backend legacy` until DIGen is removed (decision 7). The port
+     manifest digest, with no Java, PDGF or tools-archive fields. DIGen was
+     removed after BenchBox 0.6.0rc1 (decision 7): TPC-DI refuses
+     `--datagen-backend legacy` and names that release. The port
      does not change the TPC-DI appendix SQL, which stays the query source.
      The [TPC-DI provenance record](../../../_project/decisions/tpcdi-databricks-base-provenance-2026-11-21.md)
      records separate owner decisions about shipping the unchanged tools,
@@ -576,8 +576,8 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      or for TPC-DS below SF 0.01 only if bounded probes on both generators find
      no working case. Losing a supported runtime or a verified working scale
      blocks retirement;
-   - DIGen and Java discovery for TPC-DI (the explicit `legacy` backend), once
-     the follow-up DIGen removal lands;
+   - DIGen and Java discovery for TPC-DI (removed after BenchBox 0.6.0rc1;
+     the explicit `legacy` backend is refused for TPC-DI);
    - the legacy Python generators for SSB, the eight synthetic benchmarks,
      nyctaxi and flightdata, including the skew path's `dbgen` base, after
      their native replacements preserve supported options, pass validation,
@@ -591,7 +591,7 @@ non-quiesced development host; cutover enforcement requires 3-run medians
    These stay, because native query generation and TPC-DI read them: the
    TPC-H and TPC-DS query templates (`benchbox/_binaries/tpc-h/templates`,
    `benchbox/_binaries/tpc-ds/templates`), `dists.dss`, `tpcds.idx`, the TPC-DI
-   appendix SQL, and the TPC and PDGF licence texts with their SHA-256
+   appendix SQL, and the TPC licence texts with their SHA-256
    manifest entries. The template lookup moves out of `tpc_compilation.py`
    (`get_tpc_templates_dir`, imported by `benchbox/core/tpch/native_qgen.py`,
    `benchbox/core/tpch/queries.py`, `benchbox/core/tpcds/c_tools.py` and

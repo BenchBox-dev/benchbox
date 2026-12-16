@@ -24,15 +24,18 @@ from benchbox.core.tpcdi.audit import audit_inventory
 from benchbox.core.tpcdi.platform_profile import admitted_platforms, profile_for, tpcdi_profiles
 from benchbox.core.tpcdi.reference_counts import DOWNSAMPLE_REFERENCES, NATIVE_SOURCE_DATA_SHA256, REFERENCE_SOURCES
 from benchbox.core.tpcdi.result_block import _etl_evidence
-from benchbox.core.tpcdi.sources.digen import NATIVE_DOWNSAMPLED_PROVIDER, NATIVE_PROVIDER, PROVIDER as DIGEN_PROVIDER
 from benchbox.core.tpcdi.sources.downsample import DOWNSAMPLER_VERSION, SOURCE_SCALE, TARGET_SCALES
 from benchbox.core.tpcdi.sources.recount import CLAUSES, DATA_SET
-from benchbox.core.tpcdi.tools import TOOLS_ARCHIVE_SHA256, TOOLS_DIGEN_VERSION, TOOLS_PDGF_VERSION
+from benchbox.core.tpcdi.sources.staging import NATIVE_DOWNSAMPLED_PROVIDER, NATIVE_PROVIDER
 from benchbox.core.tpcdi.visibility import ALLOWED_LATENESS_SECONDS, VISIBILITY_INTERVAL_SECONDS
 
 DATA_PATH = CHECKOUT_ROOT / "benchbox" / "core" / "results" / "corpus_rule_data.json"
 REGENERATE_COMMAND = "uv run -- python scripts/generate_corpus_rule_data.py --write"
 SCHEMA_VERSION = 1
+HISTORICAL_TPCDI_PROVIDER = "digen"
+HISTORICAL_TPCDI_TOOLS_SHA256 = "d9c10de5dafa781ddd4df72453f50af2f0c9c7ccfa0cbae99ed0be70a2ede22b"
+HISTORICAL_TPCDI_TOOLS_DIGEN_VERSION = "1.1.0"
+HISTORICAL_TPCDI_TOOLS_PDGF_VERSION = "PDGF v2.5_#1343_b4177"
 TPC_BENCHMARKS = ("tpch", "tpcds")
 TPC_DERIVED_BENCHMARKS = {"datavault": "tpch", "tpch_skew": "tpch", "tpchavoc": "tpch", "tpcds_obt": "tpcds"}
 
@@ -112,7 +115,7 @@ def build_data() -> dict[str, Any]:
         },
         "tpcdi_etl": _shipped_etl_evidence(),
         "tpcdi_source": {
-            "providers": [DIGEN_PROVIDER, NATIVE_PROVIDER, NATIVE_DOWNSAMPLED_PROVIDER],
+            "providers": [HISTORICAL_TPCDI_PROVIDER, NATIVE_PROVIDER, NATIVE_DOWNSAMPLED_PROVIDER],
             "downsample": {
                 "provider": NATIVE_DOWNSAMPLED_PROVIDER,
                 "source_provider": NATIVE_PROVIDER,
@@ -130,10 +133,10 @@ def build_data() -> dict[str, Any]:
                 for provider, references in sorted(REFERENCE_SOURCES.items())
             },
             "tools": {
-                "provider": DIGEN_PROVIDER,
-                "digen_version": TOOLS_DIGEN_VERSION,
-                "pdgf_version": TOOLS_PDGF_VERSION,
-                "sha256": TOOLS_ARCHIVE_SHA256,
+                "provider": HISTORICAL_TPCDI_PROVIDER,
+                "digen_version": HISTORICAL_TPCDI_TOOLS_DIGEN_VERSION,
+                "pdgf_version": HISTORICAL_TPCDI_TOOLS_PDGF_VERSION,
+                "sha256": HISTORICAL_TPCDI_TOOLS_SHA256,
             },
         },
         "tpcdi_visibility": {

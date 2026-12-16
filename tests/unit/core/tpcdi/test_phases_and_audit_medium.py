@@ -108,11 +108,11 @@ def test_tpcdi_evidence_and_metric_round_trip(measured_benchmark, tmp_path):
     assert block["label"] == (
         "Derived from TPC-DI. Not an audited TPC result; not comparable to TPC Benchmark Results."
     )
-    assert block["source"]["provider"] == "digen"
-    assert block["source"]["report_sha256"] == REFERENCE_SOURCES["digen"][3]["report_sha256"]
+    assert block["source"]["provider"] == "benchbox-datagen"
+    assert block["source"]["report_sha256"] == REFERENCE_SOURCES["benchbox-datagen"][3]["report_sha256"]
     assert block["etl"]["base"] == "databricks-tpc-di@8e0f944"
     assert not find_public_path_leaks(block)
-    assert payload["benchmark"]["data_generation_hash"] == "a" * 64
+    assert payload["benchmark"]["data_generation_hash"] == "b" * 64
     assert block["audit"]["tests"] == [
         {"test": "DimTrade row count", "batch": 1, "result": "OK", "description": "", "evaluable": True}
     ]
