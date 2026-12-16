@@ -61806,9 +61806,9 @@
     },
     "sqlglot-delivery-leaves-stale-adoption-pr-open-20261211": {
       "claim": {
-        "expires_at": "2026-12-16T01:09:27Z",
+        "expires_at": "2026-12-17T00:51:02Z",
         "generation": "f9a686b87ffd4f2fad454737ec0c0645",
-        "renewals": 0,
+        "renewals": 1,
         "worker": "mcp:omp-release:joe@joe-mac-mini.local:abe4fc9aace123c62e7190a5"
       },
       "needs": [],
