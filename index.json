@@ -59260,6 +59260,15 @@
       "status": "blocked",
       "title": "Evaluate and add the deferred optional JSONBench Bluesky dataset"
     },
+    "semi-structured-docs": {
+      "claim": null,
+      "needs": [
+        "semi-structured-acceptance"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Document semi_structured usage: example script, walkthroughs and site pages"
+    },
     "semi-structured-engines": {
       "claim": null,
       "needs": [
