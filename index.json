@@ -62596,7 +62596,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "blocked",
+      "status": "open",
       "title": "Use source-scoped columns for Presto-family GROUP BY aliases"
     },
     "sqlglot-soft-fork-adoption": {
