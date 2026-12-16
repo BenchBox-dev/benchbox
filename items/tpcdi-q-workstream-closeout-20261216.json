@@ -5,7 +5,7 @@
     "README and support docs list exactly the supported engines.",
     "Measured per-platform effort versus the plan estimate is recorded, and tpcdi-qualification-plan-20261216 is finished."
   ],
-  "description": "## Problem\nThe TPC-DI platform workstream needs one owner that checks the plan's completion criteria and closes the plan item.\n\n## Change\nWhen every platform item is done or blocked under decision 8:\n- Verify each done platform meets the definition of supported in tpcdi-qualification-plan-20261216: its cross-engine cell is green, it has SF3 evidence, it passed the modification proof, its PR merged and its results are published.\n- Confirm README, the support documentation and changelog fragments list exactly the supported engines.\n- List blocked platforms with evidence and next options.\n- Report measured per-platform engineering and calendar time against the plan estimate.\n- Finish tpcdi-qualification-plan-20261216.\nThe site's TPC-DI pages stay with tpcdi-33-site-pages-20261120 and tpcdi-site-release-pin-contract-20261121 (core release pin, an owner act). Cloud items tpcdi-28..30 stay out of scope until live-cloud spend is approved.\n\n## Decision gates\n- A platform done without published results, or a supported engine without a green cross-engine cell, reopens that platform's work, not this item's scope.\n\n## Guardrails\n- CLAUDE.md applies in full (worktree, identity, heavy-run, comment policy, close-out at a merged PR). Item-specific:\n- No per-platform SQL text; no edits to the shipped TPC-DI appendix SQL or source data; translator gaps are named fork rewrites.\n- No TPC-DI-only platform settings beyond harness_settings() entries, each proven by a failing probe.\n- No result-schema change; if one is unavoidable, land it alone on develop first.\n- Engine-backed tests go in the medium tier. Heavy runs only through make heavy-run; delete datagen/ and databases/ you create.\n- No stand-in reviews, live cloud, release or publication outside the normal path. A failed gate is reported, never re-scoped.",
+  "description": "## Problem\nThe TPC-DI platform workstream needs one owner that checks the plan's completion criteria and closes the plan item.\n\n## Change\nWhen every platform item is done or blocked under decision 8:\n- Verify each done platform meets the definition of supported in tpcdi-qualification-plan-20261216: its cross-engine cell is green, it has SF3 evidence, it passed the modification proof, its PR merged and its results are published.\n- Confirm README, the support documentation and changelog fragments list exactly the supported engines.\n- List blocked platforms with evidence and next options.\n- Report measured per-platform engineering and calendar time against the plan estimate.\n- Finish tpcdi-qualification-plan-20261216.\nThe site's TPC-DI pages stay with tpcdi-33-site-pages-20261120 and tpcdi-site-release-pin-contract-20261121 (core release pin, an owner act). Cloud items tpcdi-28..30 stay out of scope until live-cloud spend is approved.\n\n## Decision gates\n- When a platform is blocked under decision 8, the workstream owner removes it from this item's needs and records the reason and evidence link here in the same update; a blocked platform never holds the closeout.\n- A platform done without published results, or a supported engine without a green cross-engine cell, reopens that platform's work, not this item's scope.\n\n## Guardrails\n- CLAUDE.md applies in full (worktree, identity, heavy-run, comment policy, close-out at a merged PR). Item-specific:\n- No per-platform SQL text; no edits to the shipped TPC-DI appendix SQL or source data; translator gaps are named fork rewrites.\n- No TPC-DI-only platform settings beyond harness_settings() entries, each proven by a failing probe.\n- No result-schema change; if one is unavoidable, land it alone on develop first.\n- Engine-backed tests go in the medium tier. Heavy runs only through make heavy-run; delete datagen/ and databases/ you create.\n- No stand-in reviews, live cloud, release or publication outside the normal path. A failed gate is reported, never re-scoped.",
   "links": [
     "tpcdi-qualification-plan-20261216"
   ],
@@ -16,6 +16,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "2aff6ec2660b4c0aba36b7f65f2f2fdf",
+      "session_id": "c80b0542c84343bc9364bdae7392a791"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "at": "2026-12-16T14:34:17Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b8ec6579603e46378a362e741037fde3",
       "session_id": "c80b0542c84343bc9364bdae7392a791"
     }
   ]
