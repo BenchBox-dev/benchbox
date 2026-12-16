@@ -81,6 +81,15 @@
       "session": "c80b0542c84343bc9364bdae7392a791",
       "source": "Owner, choice dialog 2026-12-16, decision 9 of 9, answer \"golden-triggered-receipt\"",
       "text": "Container engines: when a PR changes an admitted container engine's rendered TPC-DI SQL (golden-corpus diff) or its engine image, a CI check requires a fresh local SF0.01 cross-check receipt for that engine produced by one make target under heavy-run and keyed to the new SQL digest. Pip-installable engines run in CI at SF0.01."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "id": 10,
+      "kind": "decision",
+      "recorded_at": "2026-12-16T14:45:18Z",
+      "session": "c80b0542c84343bc9364bdae7392a791",
+      "source": "Owner, choice dialog 2026-12-16 (DIGen removal), answers \"remove-now-organized-error\" and \"first\"",
+      "text": "Remove legacy DIGen as early as possible: after the quiet-host macOS throughput run (library tpcdi-sf100-throughput) and native-option-explicit-errors, retire DIGen without waiting for the organized TPC-DI port. Organized TPC-DI (sort/partition/cluster) fails with an explicit error naming plain generation as the alternative and is ported later as ordinary work. Supersedes explicit_error_then_port (2026-12-15) for retirement order only. Priority: DIGen removal gets the heavy-work lock and review ahead of TPC-DI platform preparation; preparation runs alongside where it does not compete."
     }
   ],
   "description": "Current plan for TPC-DI after #5032 (96a00b2218). Notes item; not a work item. Full plan and definition of supported: docs/internal/tpcdi-platform-qualification.md (lands with tpcdi-q-digest-history-20261216). Older plan items are history only.\n\nOrder: (0) DIGen removal first: datagen-lib-tpcdi-sf100-throughput -> datagen-lib-tpcdi-digen-port, native-option-explicit-errors -> datagen-bb-tpcdi-digen-phaseout. (1) Preparation in parallel: tpcdi-q-digest-history, tpcdi-q-modification-proof, tpcdi-q-ci-cross-engine, tpcdi-q-container-crosscheck, tpcdi-q-fork-gap-survey -> sqlglot-fork-tpcdi-batch2-rewrites, tpcdi-release-canary-release-gate (all -20261216). (2) Publication: tpcdi-platform-publication-after-first-20261201. (3) Platforms: PostgreSQL+CedarDB, Doris+StarRocks, Trino+Presto, LakeSail, Polars, pandas. (4) tpcdi-q-workstream-closeout-20261216.",
@@ -183,6 +192,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "64e521f024aa4edc9c9f0a5fb2212217",
+      "session_id": "c80b0542c84343bc9364bdae7392a791"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "at": "2026-12-16T14:45:18Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "99da858bfab54c8da32af7a57f7a099d",
       "session_id": "c80b0542c84343bc9364bdae7392a791"
     }
   ]
