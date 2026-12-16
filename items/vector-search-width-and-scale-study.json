@@ -6,7 +6,7 @@
     "Supply small runnable defaults, explicit larger-run estimates and opt-in bounds, a worked comparison with actual provenance, output schema and interpretation. Exercise the recipe from clean paths and verify comparisons refuse mismatched data, probes or timing scopes. Coordinate site cookbook links.",
     "Guardrails: Do not equate SF with an invariant row count or extrapolate a universal crossover. Do not invent unavailable setup metrics. Keep preliminary single-probe observations separate from multi-probe conclusions."
   ],
-  "context": "Use a preflighted worktree. Keep heavy runs bounded and lock-admitted. No live cloud spending, release, gate changes or CI bypass. Record commands, versions, observed results and limitations. Require focused tests, current review, CI and merged changes; coordinate user-facing docs with benchbox-site next.",
+  "context": "Use a preflighted worktree. Keep heavy runs bounded and lock-admitted. No live cloud spending, release, gate changes or CI bypass. Record commands, versions, observed results and limitations. Require focused tests, current review, CI and merged changes; coordinate user-facing docs with benchbox-site next.\n\nPartial evidence from #5091: sweeps executed with benchbox-datagen 0.4.2 at SF0.01 (128,384,768,1536 all 10,000 vectors), and width 64 at SF0.01/0.02/0.05 (10k/20k/50k). Current guide illustrates unknown build cost and no crossover. This is NOT evidence for #5021. Recheck after the sizing dependency lands, including the changed counts, cost and manifest identity.",
   "description": "Show how width and corpus scale affect resource use and when indexed retrieval offsets its setup cost. Provide two reproducible runnable studies using the same conventions as the quickstart.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5054",
@@ -19,6 +19,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "df575d5447ab4fba8991d8a519ac4645",
+      "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a9912ec56ec51155c5663a5b",
+      "at": "2026-12-16T14:44:54Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c85bdc4254c04fa19aed91b8fd8778f6",
       "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
     }
   ]
