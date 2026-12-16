@@ -48567,7 +48567,7 @@
     "native-option-explicit-errors": {
       "claim": null,
       "needs": [],
-      "priority": "high",
+      "priority": "critical",
       "status": "open",
       "title": "Replace silent legacy fallback for unsupported native options with a clear error"
     },
