@@ -14,7 +14,7 @@ APPROVED_HASHES = "quality/comment-policy-approved-external-hashes.json"
 TPC_DIRS = ("benchbox/_binaries/tpc-di/", "_sources/tpc-di/")
 ETL_DIR = "benchbox/core/tpcdi/etl/"
 ETL_PROVENANCE = "benchbox/core/tpcdi/etl/PROVENANCE.json"
-FORBIDDEN_GROUPS = ("generator_and_tools", "audit_snapshots", "digen_output")
+FORBIDDEN_GROUPS = ("generator_and_tools", "audit_snapshots", "digen_output", "official_tools_archive")
 FORBIDDEN_NAMES = frozenset(
     {
         "pdgf.jar",
@@ -57,7 +57,7 @@ def gitlink_entries(root: Path) -> list[str]:
 
 def load_forbidden(path: Path) -> tuple[set[str], int]:
     hash_list = json.loads(path.read_text(encoding="utf-8"))
-    entries = [entry for group in FORBIDDEN_GROUPS for entry in hash_list["forbidden_by_content"][group]]
+    entries = [entry for group in FORBIDDEN_GROUPS for entry in hash_list["forbidden_by_content"].get(group, [])]
     if not entries:
         raise ValueError("the forbidden hash list is empty")
     return {entry["sha256"] for entry in entries}, max(entry["bytes"] for entry in entries)

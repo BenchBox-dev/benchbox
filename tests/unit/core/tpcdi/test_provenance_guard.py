@@ -75,6 +75,22 @@ def test_hash_list_is_not_empty():
     assert max_bytes > 0
 
 
+OFFICIAL_ARCHIVE_HASHES = {
+    "TPC-DI_Tools_v1.1.0.zip": "d9c10de5dafa781ddd4df72453f50af2f0c9c7ccfa0cbae99ed0be70a2ede22b",
+    "Tools/DIGen.jar": "39ac04392f0e26dfe939a8836cc5e704fd26bb5acab7fe63ea6ea3c31fb3c2f4",
+    "Tools/PDGF/dicts/city.dict": "bedccf3bdf965f35c46cf0c0409666aa3c9e5e383d063c9e1c32c869e820f117",
+}
+
+
+@pytest.mark.parametrize("member", sorted(OFFICIAL_ARCHIVE_HASHES))
+def test_official_tools_archive_files_are_flagged_outside_the_tpc_directories(member):
+    forbidden, _ = guard.load_forbidden(REPO_ROOT / guard.HASH_LIST)
+    sha = OFFICIAL_ARCHIVE_HASHES[member]
+    assert sha in forbidden
+    digests = {"vendor/redistributed.bin": sha, "benchbox/_binaries/tpc-di/redistributed.bin": sha}
+    assert guard.recorded_hash_violations(digests, forbidden) == list(digests)
+
+
 def test_empty_hash_list_is_refused(tmp_path):
     make_tree(tmp_path, [], [])
     assert run_script(tmp_path).returncode == 2
