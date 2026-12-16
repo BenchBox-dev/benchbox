@@ -24,6 +24,15 @@
       "session": "78cce849c691498198f60948e2b58e7e",
       "source": "owner, ask dialog on the semi_structured documentation follow-up",
       "text": "Walkthroughs (layout comparison, cross-engine comparison, troubleshooting) live on the site benchmark page; the core README section stays as it is and links to that page."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-16T14:32:15Z",
+      "session": "78cce849c691498198f60948e2b58e7e",
+      "source": "owner, ask dialog on the semi_structured documentation follow-up",
+      "text": "Examples: two DuckDB scripts in the existing example pattern, a smoke run and an envelope-versus-unshredded layout comparison ending in build_comparison_report; Spark and DataFusion stay documented steps, not scripts."
     }
   ],
   "description": "The README section describes the semi_structured benchmark, but it has no runnable example, no entries in examples/INDEX.md or MAPPING.md, no step-by-step walkthroughs and no benchbox-site benchmark or Python API page, which comparable benchmarks (nyctaxi, tsbs_devops) have.",
@@ -50,6 +59,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "43d30efb26c04f72a005d45d05307e09",
+      "session_id": "78cce849c691498198f60948e2b58e7e"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "at": "2026-12-16T14:32:15Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "baadd84029e74aaf80a6ff52a810739a",
       "session_id": "78cce849c691498198f60948e2b58e7e"
     }
   ]
