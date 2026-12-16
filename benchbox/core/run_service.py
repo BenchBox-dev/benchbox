@@ -33,11 +33,24 @@ def refuse_unsupported_run(
     phases: str | Iterable[str] | None = None,
     iterations: int | None = None,
     official: bool = False,
+    mode: str | None = None,
 ) -> None:
-    if normalize_tpc_benchmark_id(benchmark_id) != "tpcdi":
+    key = normalize_tpc_benchmark_id(benchmark_id)
+    if key == "vectorsearch" and platform:
+        from benchbox.core.platform_manifest import get_all_platform_aliases
+        from benchbox.core.platform_registry import PlatformRegistry
+
+        selector = platform.strip().lower().partition(":")[0]
+        canonical = get_all_platform_aliases().get(selector, selector)
+        reason = PlatformRegistry.get_benchmark_block_reason(canonical, "vector_search")
+        if reason:
+            raise RunRefusedError(f"vector_search is unavailable on {canonical}: {reason}")
+    if key != "tpcdi":
         return
     from benchbox.core.tpcdi.run_gate import tpcdi_refusal
 
+    if mode == "dataframe":
+        raise RunRefusedError("TPC-DI supports SQL mode only.")
     message = tpcdi_refusal(platform=platform, phases=phases, iterations=iterations, official=official)
     if message is not None:
         raise RunRefusedError(message)
@@ -396,7 +409,12 @@ def execute_run(
     monitor: Any = None,
     execution_context: ExecutionContext | None = None,
 ) -> BenchmarkResults:
-    refuse_unsupported_run(config.name, platform=getattr(database_config, "type", None), phases=phases_to_run)
+    refuse_unsupported_run(
+        config.name,
+        platform=getattr(database_config, "type", None),
+        phases=phases_to_run,
+        mode=getattr(database_config, "execution_mode", None),
+    )
     run = partial(
         _execute_run,
         config=config,

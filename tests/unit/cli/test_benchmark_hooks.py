@@ -113,6 +113,7 @@ def _register_real_benchmark_specs():
     import benchbox.core.joinorder.benchmark
     import benchbox.core.joinorder_synthetic.benchmark
     import benchbox.core.nyctaxi.benchmark
+    import benchbox.core.read_primitives.benchmark
     import benchbox.core.tpcds_obt.benchmark
     import benchbox.core.tpch_skew.benchmark
     import benchbox.core.tsbs_devops.benchmark
@@ -499,6 +500,11 @@ class TestBenchmarkOptionShellCompletion:
     def test_unknown_or_missing_benchmark_completes_nothing(self):
         assert self._completer().shell_complete(self._ctx("tpcds"), None, "") == []
         assert self._completer().shell_complete(self._ctx(None), None, "") == []
+
+    def test_paired_completion(self):
+        ctx = self._ctx("read_primitives")
+        assert [i.value for i in self._completer().shell_complete(ctx, None, "pai")] == ["paired="]
+        assert [i.value for i in self._completer().shell_complete(ctx, None, "paired=t")] == ["true"]
 
     def test_tpch_refresh_options_complete(self):
         items = self._completer().shell_complete(self._ctx("tpch"), None, "tpch_refresh_")

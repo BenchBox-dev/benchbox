@@ -43,6 +43,7 @@ from benchbox.core.results.schema_policy import (
     supports_row_count_validation,
     supports_stream_checks,
     supports_tpcdi_block,
+    supports_vector_search_metrics,
     tpcdi_version_problem,
     two_run_field_problem,
 )
@@ -174,6 +175,8 @@ def _validate_versioned_query_extensions(data: dict[str, Any]) -> None:
     run_problems.extend(net_estimate_problems(data))
     if run_problems:
         raise ValueError(f"run.{run_problems[0]}")
+    if "vector_search" in _mapping_or_empty(data.get("benchmark")) and not supports_vector_search_metrics(version):
+        raise ValueError("benchmark.vector_search requires schema version 2.13 or later")
     if "tpcdi" in _mapping_or_empty(data.get("benchmark")) and not supports_tpcdi_block(version):
         raise ValueError("benchmark.tpcdi requires schema version 2.10 or later")
     source_problem = tpcdi_version_problem(data.get("benchmark"), version)
@@ -212,6 +215,13 @@ def _tpcdi_fields(benchmark_section: dict[str, Any], summary_section: dict[str, 
     metrics = _mapping_or_empty(summary_section.get("tpc_metrics"))
     tpcdi_metrics = {key: metrics[key] for key in TPCDI_METRIC_KEYS if key in metrics}
     return {"tpcdi": tpcdi if isinstance(tpcdi, dict) else None, "tpcdi_metrics": tpcdi_metrics or None}
+
+
+def _benchmark_block_fields(benchmark_section: dict[str, Any], summary_section: dict[str, Any]) -> dict[str, Any]:
+    return {
+        **_tpcdi_fields(benchmark_section, summary_section),
+        "vector_search": benchmark_section.get("vector_search"),
+    }
 
 
 def _execution_receipt(
@@ -265,8 +275,7 @@ def reconstruct_benchmark_results(
     execution_metadata, execution_context, validation_status, tpcdi_source_facts = _execution_receipt(
         data, execution_section, config_section
     )
-    recorded_phases = _recorded_phase_status(data.get("phases", {}))
-    if recorded_phases:
+    if recorded_phases := _recorded_phase_status(data.get("phases", {})):
         execution_metadata = {**(execution_metadata or {}), "phase_status": recorded_phases}
     tuning = _extract_tuning_info(platform_section, tuning_data)
     environment_section = data.get("environment", {})
@@ -312,6 +321,7 @@ def reconstruct_benchmark_results(
         test_execution_type=benchmark_section.get("mode", "standard"),
         validation_status=validation_status,
         validation_details=_extract_validation_details(execution_section, data.get("validation")),
+        _tpcdi_source_schema_version=str(result_schema_version_value(data)) if tpcdi_source_facts is not None else None,
         execution_context=execution_context,
         execution_metadata=execution_metadata,
         execution_environment=execution_environment,
@@ -350,7 +360,7 @@ def reconstruct_benchmark_results(
             benchmark_id=benchmark_section.get("id") or benchmark_section.get("name"),
         ),
         flightdata_source_provenance=benchmark_section.get("source_provenance"),
-        **_tpcdi_fields(benchmark_section, summary_section),
+        **_benchmark_block_fields(benchmark_section, summary_section),
         manifest_hash=benchmark_section.get("manifest_hash"),
         data_archive_hash=benchmark_section.get("data_archive_hash"),
         funding=provenance_section.get("funding"),
@@ -412,6 +422,9 @@ def _extract_execution_metadata(execution_section: dict[str, Any]) -> dict[str, 
     comparability = execution_section.get("variant_comparability")
     if isinstance(comparability, dict):
         metadata["variant_comparability"] = comparability
+    paired = execution_section.get("paired_diagnostics")
+    if isinstance(paired, dict) and paired:
+        metadata["paired_diagnostics"] = paired
     return metadata or None
 
 

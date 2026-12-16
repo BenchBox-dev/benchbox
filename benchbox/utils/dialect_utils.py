@@ -11,7 +11,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import asdict, dataclass
 from functools import cache
-from typing import Any, Callable
+from typing import Any, Callable, Literal
 
 _SELECT_TRANSFORMS_MARKER = "_benchbox_select_transforms"
 
@@ -495,6 +495,44 @@ def translate_sql_type(type_sql: str, target_dialect: str, source_dialect: str) 
 STATEMENT_SEPARATOR = ";\n"
 
 
+def _translation_strict_mode(strict: bool | Literal["raise_unsupported"] | None) -> bool:
+    if strict is None:
+        return current_sql_translation_strict_mode()
+    if isinstance(strict, bool):
+        return strict
+    if strict == "raise_unsupported":
+        return True
+    raise ValueError(f"Unknown SQL translation strictness: {strict!r}")
+
+
+def _adapt_expression_for_target(expression, tgt: str, date_columns: Iterable[str] | None):
+    if tgt == "questdb":
+        from benchbox.utils.questdb_subqueries import rewrite_subqueries
+
+        expression = rewrite_subqueries(expression.copy())
+
+    if tgt in QUALIFY_ELIMINATING_DIALECTS:
+        expression = apply_rewrite("hoist_qualify_outer_clauses", expression, tgt)
+    if tgt == "doris":
+        _keep_full_outer_join("doris")
+        for doris_rewrite, doris_args in (
+            ("alias_derived_tables", {}),
+            ("date_column_integer_arithmetic", {"suffix": "_date"}),
+            ("rollup_empty_input_row", {}),
+        ):
+            expression = apply_rewrite(doris_rewrite, expression, tgt, **doris_args)
+    if tgt == "singlestore":
+        _keep_full_outer_join("singlestore")
+    expression = _restore_rollup_row(expression, tgt)
+    if tgt == "sqlite":
+        expression = apply_rewrite("fold_between_literal_arithmetic", expression, tgt)
+        if date_columns:
+            expression = apply_rewrite("mark_date_columns", expression, tgt, date_columns=date_columns)
+    if tgt == "starrocks":
+        expression = _prepare_starrocks_expression(expression)
+    return expression
+
+
 def _apply_presto_family_rewrites(expression, src: str, tgt: str, schema_columns: SchemaColumns | None):
     if tgt not in PRESTO_FAMILY_DIALECTS:
         return expression
@@ -517,7 +555,7 @@ def translate_sql_query(
     target_dialect: str,
     source_dialect: str = "netezza",
     identify: bool = True,
-    strict: bool | None = None,
+    strict: bool | Literal["raise_unsupported"] | None = None,
     scope: str | None = None,
     date_columns: Iterable[str] | None = None,
     rewrites: Sequence[tuple[str, dict]] | None = None,
@@ -528,7 +566,7 @@ def translate_sql_query(
     logger = logging.getLogger(__name__)
     src = resolve_sql_dialect(source_dialect)
     tgt = resolve_sql_dialect(target_dialect)
-    strict_mode = current_sql_translation_strict_mode() if strict is None else strict
+    strict_mode = _translation_strict_mode(strict)
     fingerprint = _fingerprint_sql(query) if translation_collection_active() else None
     sqlite_version = sqlite_engine_version() if tgt == "sqlite" else None
 
@@ -554,6 +592,11 @@ def translate_sql_query(
         logger.warning("SQLGlot not available, returning original query")
         return query
 
+    generation_options: dict[str, Any] = {}
+    if strict == "raise_unsupported":
+        from benchbox._vendor.sqlglot.errors import ErrorLevel
+
+        generation_options["unsupported_level"] = ErrorLevel.RAISE
     try:
         should_identify = identify and (tgt not in NO_IDENTIFY_DIALECTS)
         translated_statements: list[str] = []
@@ -563,31 +606,11 @@ def translate_sql_query(
             for rewrite_name, rewrite_args in rewrites or ():
                 rewrite_args = dict(rewrite_args)
                 expression = apply_rewrite(rewrite_name, expression, rewrite_args.pop("dialect", src), **rewrite_args)
-            if tgt == "questdb":
-                from benchbox.utils.questdb_subqueries import rewrite_subqueries
-
-                expression = rewrite_subqueries(expression.copy())
-            if tgt in QUALIFY_ELIMINATING_DIALECTS:
-                expression = apply_rewrite("hoist_qualify_outer_clauses", expression, tgt)
-            if tgt == "doris":
-                _keep_full_outer_join("doris")
-                for doris_rewrite, doris_args in (
-                    ("alias_derived_tables", {}),
-                    ("date_column_integer_arithmetic", {"suffix": "_date"}),
-                    ("rollup_empty_input_row", {}),
-                ):
-                    expression = apply_rewrite(doris_rewrite, expression, tgt, **doris_args)
-            if tgt == "singlestore":
-                _keep_full_outer_join("singlestore")
-            expression = _restore_rollup_row(expression, tgt)
-            if tgt == "sqlite":
-                expression = apply_rewrite("fold_between_literal_arithmetic", expression, tgt)
-                if date_columns:
-                    expression = apply_rewrite("mark_date_columns", expression, tgt, date_columns=date_columns)
+            expression = _adapt_expression_for_target(expression, tgt, date_columns)
             expression = _apply_presto_family_rewrites(expression, src, tgt, schema_columns)
-            if tgt == "starrocks":
-                expression = _prepare_starrocks_expression(expression)
-            statement_sql = _generate_sql(expression, tgt, sqlite_version, identify=should_identify, pretty=pretty)
+            statement_sql = _generate_sql(
+                expression, tgt, sqlite_version, identify=should_identify, pretty=pretty, **generation_options
+            )
             if tgt == "starrocks":
                 statement_sql = _starrocks_order_by_projection_aliases(statement_sql, should_identify, pretty)
             translated_statements.append(statement_sql)
@@ -725,11 +748,11 @@ def _fork_rewrite(name: str) -> Callable[..., object]:
     raise ValueError(f"Unknown fork rewrite: {name!r}")
 
 
-def _rewrite_tree(name: str, expression, resolved: str, **args):
+def _rewrite_tree(rewrite_name: str, expression, resolved: str, **args):
     import inspect
 
-    function = _fork_rewrite(name)
-    if name == "add_query_settings" and resolved == "clickhouse" and expression.args.get("settings"):
+    function = _fork_rewrite(rewrite_name)
+    if rewrite_name == "add_query_settings" and resolved == "clickhouse" and expression.args.get("settings"):
         from benchbox._vendor.sqlglot import exp
 
         if isinstance(expression, exp.SetOperation):
@@ -744,10 +767,10 @@ def _rewrite_tree(name: str, expression, resolved: str, **args):
     return function(expression, **args)
 
 
-def apply_rewrite(name: str, sql_or_expression, dialect: str, **args):
+def apply_rewrite(rewrite_name: str, sql_or_expression, dialect: str, **args):
     if isinstance(sql_or_expression, str):
-        return apply_rewrites(sql_or_expression, dialect, [(name, args)], keep_unchanged=False)
-    return _rewrite_tree(name, sql_or_expression, resolve_sql_dialect(dialect), **args)
+        return apply_rewrites(sql_or_expression, dialect, [(rewrite_name, args)], keep_unchanged=False)
+    return _rewrite_tree(rewrite_name, sql_or_expression, resolve_sql_dialect(dialect), **args)
 
 
 def _record_rewrite_outcome(
@@ -823,10 +846,52 @@ def apply_rewrites_or_original(
         return sql
 
 
+def same_query_structure(original: str, submitted: str, dialect: str) -> bool:
+    from benchbox._vendor.sqlglot import exp, parse_one
+    from benchbox._vendor.sqlglot.errors import SqlglotError
+
+    resolved = resolve_sql_dialect(dialect)
+    try:
+        tree = parse_one(submitted, read=resolved)
+        expected = parse_one(original, read=resolved)
+    except SqlglotError:
+        return False
+    tree.set("settings", None)
+    for identifier in tree.find_all(exp.Identifier):
+        identifier.set("quoted", False)
+    return bool(tree == expected)
+
+
+def predicate_conjuncts(predicate: str, dialect: str) -> list[str] | None:
+    from benchbox._vendor.sqlglot import exp, parse_one
+    from benchbox._vendor.sqlglot.errors import SqlglotError
+
+    resolved = resolve_sql_dialect(dialect)
+    try:
+        pending = [parse_one(predicate, read=resolved)]
+        result = []
+        while pending:
+            expression = pending.pop()
+            inner = expression.unnest()
+            if isinstance(inner, exp.And):
+                pending.extend((inner.right, inner.left))
+            else:
+                result.append(expression.sql(dialect=resolved))
+        return result
+    except SqlglotError:
+        return None
+
+
 def sql_expressions():
     from benchbox._vendor.sqlglot import exp
 
     return exp
+
+
+def parse_sql_statements(sql: str, dialect: str) -> list[Any]:
+    from benchbox._vendor import sqlglot
+
+    return [statement for statement in sqlglot.parse(sql, read=resolve_sql_dialect(dialect)) if statement is not None]
 
 
 def rewrite_sql_tree(
@@ -947,9 +1012,9 @@ def placeholder_names(sql: str, dialect: str) -> list[str]:
 
     resolved = resolve_sql_dialect(dialect)
     exp = sqlglot.exp
-    if resolved == "duckdb":
+    if resolved in {"duckdb", "clickhouse", "postgres"}:
         bind_type = exp.Placeholder
-    elif resolved == "bigquery":
+    elif resolved in {"bigquery", "datafusion"}:
         bind_type = exp.Parameter
     else:
         raise ValueError(f"Named SQL parameter discovery is not supported for {resolved}")

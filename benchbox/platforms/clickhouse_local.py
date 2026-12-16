@@ -5,14 +5,18 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from benchbox.core.deployment import DEPLOYMENT_SELECTOR_OPTION
+from benchbox.core.loaded_tables import is_data_loading_skipped
 from benchbox.platforms.clickhouse import ClickHouseAdapter
 from benchbox.platforms.clickhouse.client import ClickHouseLocalClient
 from benchbox.platforms.clickhouse.statement_settings import record_harness_settings
+
+if TYPE_CHECKING:
+    from benchbox.core.results.models import BenchmarkResults
 
 _IN_MEMORY_REQUIRES_PATH_MESSAGE = (
     "ClickHouse Local streams and refresh sessions need a persistent database path: every stream opens its own "
@@ -27,6 +31,15 @@ _STREAM_SESSION_SETTINGS = {
     "mutations_sync": 2,
     "lightweight_deletes_sync": 2,
 }
+
+
+def _is_tpcdi(benchmark: Any) -> bool:
+    if not is_data_loading_skipped(benchmark):
+        return False
+
+    from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
+
+    return isinstance(benchmark, TPCDIBenchmark)
 
 
 def _refresh_column_type(sql_type: str, nullable: bool) -> str:
@@ -65,6 +78,37 @@ class ClickHouseLocalAdapter(ClickHouseAdapter):
         config = dict(config)
         config[DEPLOYMENT_SELECTOR_OPTION] = "local"
         return super().from_config(config)
+
+    def run_enhanced_benchmark(self, benchmark: Any, **run_config: Any) -> BenchmarkResults:
+        if _is_tpcdi(benchmark):
+            self._validate_tpcdi_layout()
+        return super().run_enhanced_benchmark(benchmark, **run_config)
+
+    def _benchmark_schema_loader(self, benchmark: Any) -> Callable[[Any], dict[str, int]] | None:
+        if _is_tpcdi(benchmark):
+            return lambda connection: benchmark.run_skipped_data_load(self, connection)
+        return super()._benchmark_schema_loader(benchmark)
+
+    def _validate_tpcdi_layout(self) -> None:
+        from benchbox.core.run_service import RunRefusedError
+
+        config = self.user_tuning_configuration()
+        if config is not None:
+            tables = sorted(name for name, tuning in config.table_tunings.items() if tuning.has_any_tuning())
+            if tables:
+                raise RunRefusedError(
+                    f"TPC-DI uses a fixed ClickHouse Local table layout; remove table tuning for {', '.join(tables)}."
+                )
+
+    def tpcdi_hooks(self) -> Any:
+        from benchbox.platforms.clickhouse_local_tpcdi import ClickHouseLocalTPCDIHooks
+
+        self._validate_tpcdi_layout()
+        return ClickHouseLocalTPCDIHooks(self)
+
+    def get_table_row_count(self, connection: Any, table: str) -> int:
+        exists = connection.execute(f"EXISTS TABLE {table}").fetchone()
+        return super().get_table_row_count(connection, table if exists and int(exists[0]) else table.lower())
 
     def ensure_stream_sessions_supported(self, connection: Any = None) -> None:
         database_path = getattr(connection, "db_path", None) if connection is not None else self.get_database_path()

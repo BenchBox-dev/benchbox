@@ -1,9 +1,11 @@
 import logging
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, cast
 
 import yaml
 
+from benchbox.core.tpcdi.platform_profile import TPCDIPlatformProfile, profile_for
 from benchbox.sql_compat.rules.schema_emit.tpcdi_ddl import FLAG_BOOLEAN_PLATFORMS, TIME_AS_STRING_TYPES
 from benchbox.utils.dialect_utils import translate_ddl
 
@@ -32,17 +34,22 @@ STAGING_TABLE_ORDER = list(STAGING_TABLES)
 TABLE_ORDER = CORE_TABLE_ORDER + STAGING_TABLE_ORDER
 
 
-def _flag_type_map(platform: str) -> dict[str, str]:
+def _flag_type_map(platform: str, profile: TPCDIPlatformProfile | None = None) -> dict[str, str]:
+    if profile is not None:
+        return dict(profile.flag_type_map)
     return {} if platform in FLAG_BOOLEAN_PLATFORMS else {_FLAG_TYPE: _FLAG_INTEGER_TYPE}
 
 
-def _time_type_map(platform: str) -> dict[str, str]:
+def _time_type_map(platform: str, profile: TPCDIPlatformProfile | None = None) -> dict[str, str]:
+    if profile is not None:
+        return dict(profile.type_map)
     return {_TIME_TYPE: TIME_AS_STRING_TYPES[platform]} if platform in TIME_AS_STRING_TYPES else {}
 
 
 def type_map_for_dialect(dialect: str) -> dict[str, str]:
     platform = dialect.lower()
-    return _flag_type_map(platform) | _time_type_map(platform)
+    profile = profile_for(platform)
+    return _flag_type_map(platform, profile) | _time_type_map(platform, profile)
 
 
 def _create_table_sql(table_name: str, type_map: dict[str, str]) -> str:
@@ -73,22 +80,35 @@ def get_all_create_table_sql(dialect: str = "standard") -> str:
     return "\n\n".join(get_create_table_sql(table_name, dialect) for table_name in TABLE_ORDER)
 
 
-def _translate_create_table(table_name: str, dialect: str) -> str:
+def _translate_create_table(table_name: str, dialect: str, profile: TPCDIPlatformProfile | None = None) -> str:
     platform = dialect.lower()
+    profile = profile or profile_for(platform)
     portable = translate_ddl(
         _create_table_sql(table_name, {}),
         "postgres",
         "postgres",
         identify=False,
-        type_map=_flag_type_map(platform),
+        type_map=_flag_type_map(platform, profile),
     )[0]
     return translate_ddl(
         portable,
         dialect,
         "postgres",
         identify=False,
-        type_map=_time_type_map(platform),
+        type_map=_time_type_map(platform, profile),
+        **(dict(profile.ddl_options) if profile else {}),
     )[0]
+
+
+def _execute_ddl(connection: Any, statement: str, execute: Callable[[str], Any] | None) -> None:
+    if execute is not None:
+        execute(statement)
+    elif hasattr(connection, "execute"):
+        connection.execute(statement)
+    elif hasattr(connection, "exec_driver_sql"):
+        connection.exec_driver_sql(statement)
+    else:
+        connection.query(statement)
 
 
 class TPCDISchemaManager:
@@ -96,18 +116,20 @@ class TPCDISchemaManager:
         self.tables = TABLES
         self.table_order = TABLE_ORDER.copy()
 
-    def create_schema(self, connection: Any, dialect: str = "duckdb") -> None:
+    def create_schema(
+        self,
+        connection: Any,
+        dialect: str = "duckdb",
+        *,
+        profile: TPCDIPlatformProfile | None = None,
+        execute: Callable[[str], Any] | None = None,
+    ) -> None:
         logger.info(f"Creating TPC-DI schema for {dialect} dialect")
-        ddl_statements = self.get_create_table_ddl(dialect)
+        ddl_statements = self.get_create_table_ddl(dialect, profile)
 
         for statement in ddl_statements:
             try:
-                if hasattr(connection, "execute"):
-                    connection.execute(statement)
-                elif hasattr(connection, "exec_driver_sql"):
-                    connection.exec_driver_sql(statement)
-                else:
-                    connection.query(statement)
+                _execute_ddl(connection, statement, execute)
             except Exception as e:
                 logger.error(f"Failed to execute DDL: {statement}")
                 logger.error(f"Error: {e}")
@@ -115,12 +137,12 @@ class TPCDISchemaManager:
 
         logger.info(f"Successfully created {len(ddl_statements)} tables")
 
-    def get_create_table_ddl(self, dialect: str = "standard") -> list[str]:
+    def get_create_table_ddl(self, dialect: str = "standard", profile: TPCDIPlatformProfile | None = None) -> list[str]:
         statements = []
 
         for table_name in self.table_order:
             if dialect != "standard":
-                statements.append(_translate_create_table(table_name, dialect))
+                statements.append(_translate_create_table(table_name, dialect, profile))
             else:
                 statements.append(get_create_table_sql(table_name, dialect))
 
@@ -135,18 +157,15 @@ class TPCDISchemaManager:
         schema = self.get_table_schema(table_name)
         return [col["name"] for col in schema["columns"]]
 
-    def drop_schema(self, connection: Any, if_exists: bool = True) -> None:
+    def drop_schema(
+        self, connection: Any, if_exists: bool = True, *, execute: Callable[[str], Any] | None = None
+    ) -> None:
         for table_name in reversed(self.table_order):
             if_exists_clause = "IF EXISTS " if if_exists else ""
             drop_sql = f"DROP TABLE {if_exists_clause}{table_name}"
 
             try:
-                if hasattr(connection, "execute"):
-                    connection.execute(drop_sql)
-                elif hasattr(connection, "exec_driver_sql"):
-                    connection.exec_driver_sql(drop_sql)
-                else:
-                    connection.query(drop_sql)
+                _execute_ddl(connection, drop_sql, execute)
             except Exception as e:
                 if not if_exists:
                     logger.error(f"Failed to drop table {table_name}: {e}")

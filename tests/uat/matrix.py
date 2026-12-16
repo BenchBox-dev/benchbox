@@ -342,7 +342,7 @@ def benchbox_run_argv(
         "--phases",
         TPCDI_PHASES if benchmark == "tpcdi" else phases,
     ]
-    if benchmark == "tpcdi":
+    if benchmark == "tpcdi" and platform == "duckdb":
         argv += TPCDI_CLI_FLAGS
     if timeout_s is not None:
         argv += ["--timeout", str(timeout_s)]

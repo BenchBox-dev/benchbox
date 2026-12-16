@@ -40,7 +40,9 @@ from benchbox.core.results.schema_policy import (
     supports_stream_checks,
     supports_tpcdi_block,
     supports_tpcdi_etl_platform,
+    supports_tpcdi_executed_audit,
     supports_two_run_tpch,
+    supports_vector_search_metrics,
 )
 from benchbox.core.results.timing_fields import (
     CLIENT_LINK_TIMING_FIELDS,
@@ -328,6 +330,7 @@ def _execution_schema() -> dict[str, Any]:
         {
             "config_capture": {"type": "integer", "minimum": 1},
             "timeout": timeout,
+            "paired_diagnostics": {"type": "object", "minProperties": 1},
             "seed_source": {"enum": [SEED_SOURCE_LOAD_END_TIME]},
         },
     )
@@ -363,9 +366,23 @@ def _unsupported_gate(supported: Any, then: dict[str, Any]) -> list[dict[str, An
     return [{"if": _version_in(versions), "then": then}] if versions else []
 
 
+def _vector_search_version_gates() -> list[dict[str, Any]]:
+    forbidden = {"properties": {"benchmark": _forbid_keys(("vector_search",))}}
+    return _unsupported_gate(supports_vector_search_metrics, forbidden)
+
+
 def _tpcdi_version_gates() -> list[dict[str, Any]]:
     digen_only = {"properties": {"source": {"properties": {"provider": {"const": "digen"}}}}}
+    audit_receipt = ("executed_sql_sha256",)
+
+    def audit_gate(rule: dict[str, Any]) -> dict[str, Any]:
+        return {"properties": {"benchmark": {"properties": {"tpcdi": {"properties": {"audit": rule}}}}}}
+
     return [
+        *_unsupported_gate(supports_tpcdi_executed_audit, audit_gate(_forbid_keys(audit_receipt))),
+        *_unsupported_gate(
+            lambda version: not supports_tpcdi_executed_audit(version), audit_gate({"required": list(audit_receipt)})
+        ),
         *_unsupported_gate(supports_tpcdi_block, {"properties": {"benchmark": _forbid_keys(("tpcdi",))}}),
         *_unsupported_gate(
             supports_native_tpcdi_source, {"properties": {"benchmark": {"properties": {"tpcdi": digen_only}}}}
@@ -456,7 +473,7 @@ def _version_gates() -> list[dict[str, Any]]:
         },
     )
     gates += _unsupported_gate(supports_run_timeout_marker, {"properties": {"execution": _forbid_keys(("timeout",))}})
-    gates += _tpcdi_version_gates()
+    gates += _tpcdi_version_gates() + _vector_search_version_gates()
     if with_timing:
         networked_request_fields = {
             "if": {
@@ -588,35 +605,34 @@ def _array_of(schema: dict[str, Any]) -> dict[str, Any]:
 
 def _tpcdi_audit_schema() -> dict[str, Any]:
     text, strings = _NON_EMPTY_STRING, _array_of(_NON_EMPTY_STRING)
-    return _closed_record(
-        {
-            "engine": text,
-            "sql_sha256": _SHA256_HEX,
-            "substitutions": _array_of(
-                _closed_record({"token": text, "replacement": {"type": "string"}, "occurrences": _NON_NEGATIVE_INT})
-            ),
-            "approved_modifications": strings,
-            "status": {"enum": ["OK", "FAILED", "NOT_VALIDATED"]},
-            "tests_total": _NON_NEGATIVE_INT,
-            "tests_ok": _NON_NEGATIVE_INT,
-            "failed": strings,
-            "excluded": strings,
-            "dvalues_not_stored": _array_of(
-                _closed_record({"data_set": text, "batch": _NULLABLE_INT, "attribute": text, "dvalue": text})
-            ),
-            "tests": _array_of(
-                _closed_record(
-                    {
-                        "test": text,
-                        "batch": _NULLABLE_INT,
-                        "result": text,
-                        "description": {"type": "string"},
-                        "evaluable": _BOOLEAN,
-                    }
-                )
-            ),
-        }
-    )
+    fields = {
+        "engine": text,
+        "sql_sha256": _SHA256_HEX,
+        "substitutions": _array_of(
+            _closed_record({"token": text, "replacement": {"type": "string"}, "occurrences": _NON_NEGATIVE_INT})
+        ),
+        "approved_modifications": strings,
+        "status": {"enum": ["OK", "FAILED", "NOT_VALIDATED"]},
+        "tests_total": _NON_NEGATIVE_INT,
+        "tests_ok": _NON_NEGATIVE_INT,
+        "failed": strings,
+        "excluded": strings,
+        "dvalues_not_stored": _array_of(
+            _closed_record({"data_set": text, "batch": _NULLABLE_INT, "attribute": text, "dvalue": text})
+        ),
+        "tests": _array_of(
+            _closed_record(
+                {
+                    "test": text,
+                    "batch": _NULLABLE_INT,
+                    "result": text,
+                    "description": {"type": "string"},
+                    "evaluable": _BOOLEAN,
+                }
+            )
+        ),
+    }
+    return _object(tuple(fields), {**fields, "executed_sql_sha256": _SHA256_HEX}, closed=True)
 
 
 def _tpcdi_visibility_schema() -> dict[str, Any]:
@@ -762,7 +778,20 @@ def build_result_bundle_schema() -> dict[str, Any]:
         "description": "Legacy spelling of result_schema_version; must match it when both are present.",
     }
     properties["run"] = _run_schema(validator)
-    properties["benchmark"] = _object(validator.BENCHMARK_REQUIRED, {"tpcdi": _tpcdi_schema()})
+    vector_search = _closed_record(
+        {
+            "query_id": {"const": "Q5"},
+            "probe_id": {"const": 1},
+            "operator": {"const": "HNSW_INDEX_SCAN"},
+            "measurements": {"type": "integer", "minimum": 1},
+            "recall_at_10": {"type": "number", "minimum": 0, "maximum": 1},
+            "queries_per_second": {"type": "number", "exclusiveMinimum": 0},
+            "latency_ms": _closed_record({k: {"type": "number", "minimum": 0} for k in ("p50", "p95", "p99")}),
+        }
+    )
+    properties["benchmark"] = _object(
+        validator.BENCHMARK_REQUIRED, {"tpcdi": _tpcdi_schema(), "vector_search": vector_search}
+    )
     properties["platform"] = _object(validator.PLATFORM_REQUIRED, {})
     properties["summary"] = _object(
         validator.SUMMARY_REQUIRED,

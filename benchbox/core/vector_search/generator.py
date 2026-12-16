@@ -16,6 +16,7 @@ from benchbox.core.vector_search.schema import TABLES as SCHEMA_TABLES
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.datagen_backend import NATIVE_MAX_VECTOR_DIMENSIONS, DatagenBackendError
+from benchbox.utils.datagen_version import compute_datagen_identity_hash
 from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
     generate_native_benchmark_tables,
@@ -55,6 +56,7 @@ class VectorSearchDataGenerator(
     NativeOrganizationMixin, NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin
 ):
     native_library_nullability = True
+    native_options_in_identity = True
 
     def __init__(
         self,
@@ -96,6 +98,18 @@ class VectorSearchDataGenerator(
             self._write_manifest(table_paths)
         return {t: str(p) for t, p in table_paths.items()}
 
+    @property
+    def native_options(self) -> dict[str, int]:
+        return {"dimensions": self.dimensions}
+
+    def manifest_matches_datagen_identity(self, manifest: dict) -> bool:
+        configuration = manifest.get("data_generation_configuration")
+        return (
+            isinstance(configuration, dict)
+            and configuration.get("options") == self.native_options
+            and super().manifest_matches_datagen_identity(manifest)
+        )
+
     def require_native_compatible_options(self) -> None:
         if self.dimensions > NATIVE_MAX_VECTOR_DIMENSIONS:
             raise DatagenBackendError(
@@ -115,7 +129,7 @@ class VectorSearchDataGenerator(
                 "vectors": max(1, int(BASE_VECTORS * self.scale_factor)),
                 "vector_queries": NUM_QUERY_VECTORS,
             },
-            options={"dimensions": self.dimensions},
+            options=self.native_options,
             entry_metadata={
                 "csv_delimiter": "|",
                 "csv_has_header": True,
@@ -197,4 +211,11 @@ class VectorSearchDataGenerator(
         return file_path
 
     def _write_manifest(self, table_paths: dict[str, Path]) -> None:
+        configuration = {"options": self.native_options}
+        self.extra_manifest_metadata = {
+            "data_generation_configuration": configuration,
+            "data_generation_identity_hash": compute_datagen_identity_hash(
+                "vector_search", configuration, backend="legacy", scale_factor=self.scale_factor
+            ),
+        }
         write_delimited_manifest(self, "vector_search", table_paths, self._manifest_row_counts, has_header=True)
