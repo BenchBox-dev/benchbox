@@ -1,14 +1,10 @@
 {
   "acceptance": [
     "Resolve Q6/Q19 from one existing TPC-H source across scored SQL, frames and diagnostic pairs. Respect defaults, seed/stream and overrides; derive redundant bounds and share Q19 branches. All 10 variants each, independent revenue oracle, alternate seeds, NULLs, empty/endpoint cases. Keep identifiers, isolate seeded comparison drift, record effective inputs; no TPC baseline changes.",
-    "Q6 redundant dashboard date/quantity bounds and Q19 factored join/shipping conditions match canonical values on generated data and boundaries. Preserve prior variant selection and panel comparability.",
-    "Only on explicit request generate deterministic 2/4/8/16/32 redundant predicates, nested logic, widening disjunctions, repeated factors and multi-pass compositions with references. Bound generation and execution, reject bad sizes. Keep separate from default totals. Include controlled nullable, constraints/index and native vs external file comparisons where supported; distinguish pruning from logical elimination.",
+    "Q6 redundant dashboard date/quantity bounds and Q19 factored join/shipping conditions match canonical values on generated data and boundaries. Preserve prior variant selection and panel comparability. Check after harmonization.",
+    "Only on explicit request generate deterministic 2/4/8/16/32 redundant predicates, nested logic, widening disjunctions, repeated factors and multi-pass compositions with references. Bound generation and execution, reject bad sizes. Keep separate from default totals. Include controlled nullable, constraints/index and native vs external file comparisons where supported; distinguish pruning from logical elimination. Confirm post-correction results.",
     "Expose structured residual matches/totals/extras without changing prose or old bundle readability. Remove unused row argument. Capture DuckDB/Postgres plans at both scales, compare indexed/unindexed work, nullable and native/Parquet evidence without mandating optimization. Missing evidence unknown. Keep all family selectors; no new CLI or scoring.",
     "Prove live local five-engine SQL equivalence and local DataFrame progression, scaled and negative cases, grouping and evidence report. Record unsupported physical capabilities rather than awarding credit. No live cloud, shared mutations or lock bypass. Focused tests, changelog, review and merged PR before close. Release #5080 only per recorded owner decision after review of exact correction and tests."
-  ],
-  "acceptance_met": [
-    "Q6 redundant dashboard date/quantity bounds and Q19 factored join/shipping conditions match canonical values on generated data and boundaries. Preserve prior variant selection and panel comparability.",
-    "Only on explicit request generate deterministic 2/4/8/16/32 redundant predicates, nested logic, widening disjunctions, repeated factors and multi-pass compositions with references. Bound generation and execution, reject bad sizes. Keep separate from default totals. Include controlled nullable, constraints/index and native vs external file comparisons where supported; distinguish pruning from logical elimination."
   ],
   "context": "BenchBox core only. Entry gate: predecessors merged and done. Wrong results block; missing optimizer rules are observations. Preserve existing workloads except the approved default expansion.\n\nLive gate: 39 passed with mandatory local engines (DuckDB, SQLite, isolated PostgreSQL, chDB, DataFusion, Polars, pandas). Widths 2/4/8/16/32 across 5 families at SF 0.01 and 0.02, 30 diagnostic cases vs 5 scored anchors per run. DataFusion recursion limit 50 rejected left-deep nesting at 16/32; balanced alternating AND/OR tree kept all terms and passed without changing engine configuration. Q6/Q19 generated SF 0.01 plus boundaries; frame joins explicit, shipping condition only repeated in frames. Read-only layout, unsupported recorded; controlled index/nullability/Parquet tests. 454 focused tests passed.\n\nImplementation at a88f61cc4 is published in #5080; pr-arm watcher active. Owner requested starting documentation concurrently assuming this head. Reclaim after guide preparation to confirm merged head and finish.\n\nPrior evidence at a88f61cc4 is historical only. #5080 held, draft and disarmed. Reverify against revised rubric before release.",
   "decisions": [
@@ -126,6 +122,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "a4663c7f7235420bb46645e25c25dd4f",
+      "session_id": "ff48be6c79654a96a4ff441a3e4f7f01"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ba9affec080f2660e1db8971",
+      "at": "2026-12-16T19:13:39Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "8fcbcbd1af1d4807bc4de6309ba762e3",
       "session_id": "ff48be6c79654a96a4ff441a3e4f7f01"
     }
   ]
