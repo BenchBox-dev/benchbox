@@ -1,8 +1,10 @@
 {
   "acceptance": [
+    "Decision gate: before editing, reproduce each path on current develop (missing file, --last with no results, unloadable or unsupported-schema bundle, run --publish refused, --phases generate/load with --publish, and the interactive prompt choosing Data Generation Only or Load Only after --publish) and record which still exit 0. Fix only reproduced paths; record the rest as already fixed with the commit.",
     "publish_run exits non-zero when no source bundle resolves or when loading fails; publish_bundle refuses unloadable bundles cleanly.",
-    "Direct and interactive benchbox run --publish exit non-zero when publication returns no reference, and reject --publish on data_only/load_only runs.",
-    "Targeted CLI unit tests cover all refusal and exit-code paths."
+    "Direct and interactive benchbox run --publish exit non-zero when publication returns no reference, and reject --publish on data_only/load_only runs, including when the interactive phase prompt selects them.",
+    "Verification rubric: targeted CLI unit tests (CliRunner with a configured ConfigManager obj) assert exit codes and messages for every reproduced path, and an all-success publish still exits 0.",
+    "Guardrails: exported local result files are kept on refusal; maintainer-label and billable opt-in checks are unchanged; no change to other commands' exit codes; a changelog.d fragment describes the user-visible exit change."
   ],
   "context": "Noticed while narrowing fix/uat-duckdb-5v1-scope (duckdb-5v1-uat-only-20261212); filed as a separate follow-up per owner scope boundary.",
   "description": "benchbox publish run (benchbox/cli/commands/publish.py) exits 0 when _resolve_source returns None and swallows ResultLoadError, UnsupportedSchemaError, and FileNotFoundError in publish_run and publish_bundle. Direct and interactive benchbox run --publish (benchbox/cli/commands/run.py, benchbox/cli/run_interactive.py) exit 0 when publish_bundle refuses, and data_only/load_only runs accept --publish without a measurement phase.",
@@ -14,6 +16,14 @@
       "op": "create",
       "op_id": "2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e",
       "session_id": "c87f85cbb54645a9b4ab5c947abe0238"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
+      "at": "2026-12-16T13:16:00Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6b85941fd5fc149b0c72c058a4113ba5",
+      "session_id": "8f9dca626e1c4431b921de6d2d62b246"
     }
   ]
 }
