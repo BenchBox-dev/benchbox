@@ -4,7 +4,6 @@
     "Prove a stale head success cannot clear a changed merge comparison without revalidation. Use a protected merge candidate gate or equally enforced comparison. No rule changes or queue activation by agent. Record owner dependency and remain unactivated until proof exists.",
     "Focused positive and negative tests, hosted control, documented rollout and reviewed producer merge; do not conflate base receipt with merge authority."
   ],
-  "blocked_reason": "DO NOT SHIP",
   "context": "Proposed an exact-comparison receipt for results-data so a scoped seed verdict could bind to the tested merge comparison. Local work, never pushed: feat/results-data-exact-receipt e91f4b86bf (178 focused tests) and fix/seed-intake-comparison-proof ecbd2b1df0 (224 focused tests; make pr-open refused DO NOT SHIP because a head success outlives base moves). Theseus #174's checker required pull_request_target and REST head equal to base, which BenchBox CI (pull_request, 38 jobs) never produces. Canonical #5013 receipt archive 16584178683 reverified: all five file digests match Git.",
   "decisions": [
     {
@@ -53,6 +52,7 @@
     }
   ],
   "description": "Theseus #174 exposed that a named green check cannot prove omitted files or bind a later merge. Coordinate the contract with joeharris76/theseus retry-attested-oversize-review-20261212; build on trusted base guard and intake proof. Roll out evidence before enabling scoped recovery. No credentials or candidate code in trusted step.",
+  "drop_reason": "Owner choice dialog 2026-12-16: the 2026-12-12 immutable-enforcement rule covers only same-head retry recovery, not metadata-only seed review. The need is met by BenchBox scheduling in seed-pr-draft-until-results-data-20261216; Theseus #174 is closed unmerged. The two local branches named in context are obsolete.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
@@ -241,6 +241,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "2efeb6a5150342a68cb4ebee7900f129",
+      "session_id": "973a795addbf4a4381f2f0bcf41c9292"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:82a9008b31e2a47899eaab5d",
+      "at": "2026-12-16T14:06:50Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "5bf3da923769491ba80242db1439c6da",
       "session_id": "973a795addbf4a4381f2f0bcf41c9292"
     }
   ]
