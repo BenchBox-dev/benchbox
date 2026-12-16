@@ -10,6 +10,7 @@ This index helps you discover examples organized by your goal, experience level,
 |--------------|------------|------|------------|
 | **Run my first benchmark** | [`getting_started/local/duckdb_tpch_power.py`](getting_started/local/duckdb_tpch_power.py) | 2 min | ⭐ Easy |
 | **Preview queries without running** | [`getting_started/cloud/bigquery_tpch_dry_run.py`](getting_started/cloud/bigquery_tpch_dry_run.py) | 1 min | ⭐ Easy |
+| **Check vector retrieval speed and recall** | [DuckDB Vector Search experiments](use_cases/vector_search.md) | Varies | Intermediate |
 | **Test specific queries only** | [`getting_started/intermediate/duckdb_tpch_query_subset.py`](getting_started/intermediate/duckdb_tpch_query_subset.py) | 3 min | ⭐⭐ Medium |
 | **Benchmark a cloud database** | [`getting_started/cloud/databricks_tpch_power.py`](getting_started/cloud/databricks_tpch_power.py) | 5 min | ⭐⭐ Medium |
 | **Use Jupyter notebooks** | [`notebooks/databricks_benchmarking.ipynb`](notebooks/databricks_benchmarking.ipynb) | 10 min | ⭐⭐ Medium |

@@ -1,0 +1,157 @@
+# Which DuckDB vector search should I use?
+
+Use the scripts from the same checkout as BenchBox. These examples target the
+verified HNSW workload on `develop`, not 0.5.1, where Q5 repeated Q1. Run the
+commands from the repository root in Bash with `uv` installed. No server,
+credentials or downloaded embedding corpus is needed.
+
+## 1. Can I run the workload locally?
+
+Start with 64 dimensions and scale 0.01. Keep the files in a new directory so
+no existing database can affect the result. The preview writes SQL and schema,
+not timings. Look for Q1 through Q6; the temporary Q5 table exists only during
+execution.
+
+```bash
+work=$(mktemp -d)
+echo "$work"
+vector_run() {
+  local dir="$work/$1"
+  BENCHBOX_OUTPUT_DIR="$dir" BENCHBOX_RESULTS_DIR="$dir/results" \
+    uv run -- benchbox run --platform duckdb --benchmark vector_search \
+    --mode sql --phases generate,load,power --scale "$2" \
+    --benchmark-option dimensions="$3" --compression zstd:3 \
+    --iterations 3 --seed 42 "${@:4}"
+}
+vector_run preview 0.01 64 --dry-run "$work/preview/sql"
+vector_run small 0.01 64
+```
+
+Keep this shell for the later commands. The CLI prints the path to the main
+JSON file. Each new run label isolates its data, database and result files.
+Use a fresh label when changing an input. The seed controls query generation;
+these queries use fixed probes, not a fresh random probe per iteration.
+
+## 2. Which neighbors did the index miss?
+
+For indexed search, install VSS **once**, if allowed, in the same DuckDB
+version and user account. This optional step downloads an extension:
+
+```bash
+uv run -- python -c 'import duckdb; duckdb.connect().execute("INSTALL vss")'
+```
+
+If you installed VSS after the first run, use `vector_run indexed 0.01 64`
+for a new result. Otherwise the first run suffices. Without VSS or a verified
+index scan, Q5 is skipped. That means *unknown* recall, not zero.
+
+```bash
+uv run -- python examples/use_cases/vector_search.py --dimensions 64
+```
+
+This separate, untimed inspection creates and removes its own temporary data.
+It prints exact IDs and checks the categories, then lists the IDs shared by
+Q5 and the independently computed exact top ten. Eight shared IDs means
+recall@10 of 0.8, regardless of order. A rebuilt index may return different
+neighbors. Use the CLI bundle, not the inspection script, for timings.
+Allow memory for a temporary copy of the embeddings and the HNSW index.
+
+## 3. Does metadata filtering change retrieval?
+
+Imagine retrieving passages for a RAG application. Q1 ranks all rows. Q3
+ranks only `category_01` with the same probe and top ten. The script checks
+that returned IDs belong to the allowed set and reports its size. Compare
+Q1 and Q3 latency to see whether scanning fewer candidates offsets filtering.
+Q6 admits three categories but also changes to probe 2 and top 20. Do not
+attribute its timing difference solely to filter selectivity. Neither query
+tests authorization, real document relevance or generated answer quality.
+
+## 4. What does a wider embedding cost?
+
+```bash
+for width in 128 384 768 1536; do
+  vector_run "width-$width" 0.01 "$width" || break
+done
+```
+
+Read `tables.vectors.rows` and `benchmark.data_generation_hash` from each
+bundle. At 10,000 rows the float components alone range from about 5 to 61 MB
+(rows × width × 4 bytes), before storage, copies and index overhead. Record
+actual disk use with `du -sh "$work"/width-*`. Compare Q1 timings at equal
+row counts on the same machine. If your generator changes row counts with
+width, this is a fixed-scale study, **not** an isolated width effect. Do not
+pool different corpus identities as repeat measurements.
+
+## 5. When does building an index pay off?
+
+```bash
+for sf in 0.01 0.02 0.05; do
+  vector_run "scale-$sf" "$sf" 64 || break
+done
+```
+
+For each corpus check the recall target first, then compare Q1 and Q5. Q5
+latency excludes copying, indexing and the exact reference. The bundle does
+not isolate build cost. If you independently measure incremental setup `B`
+ms, divide it by the positive mean saving per lookup in ms and round up.
+For example, a hypothetical 200 ms build and 0.5 ms saving break even after
+400 lookups. With no saving there is no crossover. Without a measured build
+cost or verified Q5 there is no measured break-even point. Do not subtract
+query times from total run time: that includes unrelated work.
+
+## 6. How do I read a result?
+
+Pass the main JSON path printed by the CLI, not a plan or tuning sidecar:
+
+```bash
+uv run -- python examples/use_cases/vector_results.py "$work"/small/results/vector_search_*.json
+```
+
+If there are multiple files, supply one main file explicitly. The script uses
+the BenchBox result loader and validator and reports successful measurements,
+not warmups. Q2 measures L2 instead of cosine on unit vectors. Q4 changes the
+result size from 10 to 100. Neither is the recall reference.
+
+A development run with DuckDB 2.0.1, benchbox-datagen 0.4.2, 10,000 vectors,
+64 dimensions and three measurements per query produced these values:
+
+| Query | p50 (ms) | What to compare |
+| --- | ---: | --- |
+| Q1 | 0.700458 | Exact cosine top ten |
+| Q2 | 0.625500 | Different distance operator |
+| Q3 | 0.522958 | One category |
+| Q4 | 0.715583 | Larger result |
+| Q5 | 0.671875 | Verified HNSW, recall@10 0.80 |
+| Q6 | 0.712750 | Different probe, filter and limit |
+
+Q1/Q5 was about 1.04. That small difference does not establish a speedup.
+The 1,495 queries/s reported for Q5 is a serial rate for one repeated probe,
+not concurrent capacity. Three samples cannot establish tail latency. The
+run predates revision stamping; the script deliberately withholds the ANN
+comparison for unstamped files. Use freshly generated bundles for comparisons.
+
+## 7. Did a DuckDB upgrade cause a regression?
+
+Repeat the small run in isolated environments with the same BenchBox revision
+and corresponding VSS builds. Save each main JSON path as `baseline` and
+`candidate`. Verify `platform.engine_version` differs as intended. Match the
+hardware, threads, data hash, scale, width, phases, tuning, sample counts and
+query revisions first. Missing provenance means the comparison is inconclusive.
+
+```bash
+uv run -- python examples/use_cases/vector_results.py "$baseline"
+uv run -- python examples/use_cases/vector_results.py "$candidate"
+uv run -- benchbox compare "$baseline" "$candidate" --fail-on-regression 10%
+```
+
+The timing gate can flag a slowdown above 10% or lost query coverage. Exit 3
+means regression, 4 means incomparable, and 1 indicates an error. Exit 0 does
+not certify recall or p99. Inspect which queries were comparable: historical
+exact Q5 and current indexed Q5 must not be compared. Check Q1 independently.
+
+Set a separate quality tolerance before running. For example, with a maximum
+absolute recall loss of 0.05, 0.80 to 0.75 is at the limit; 0.80 to 0.70
+fails even if latency improves. A skipped Q5 is missing evidence. Repeat
+suspected regressions with more measurements and inspect plan and environment
+changes before drawing conclusions. Save the bundles you need, then remove
+only the temporary directory printed in step 1.
