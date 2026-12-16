@@ -1,9 +1,25 @@
 {
+  "acceptance": [
+    "Decision gate: establish the pinned ty baseline by module and diagnostic. Reconcile the #5054 locations with current symbols; record vanished diagnostics as such. Route genuine runtime faults separately with evidence and keep release-critical gates independent.",
+    "For each bounded slice, reproduce with the repository typecheck entrypoint, fix the contract at its source, verify affected callers and record before/after counts by code. Exercise missing/optional values if behavior changes. No broad ignores, weakened configuration, unchecked casts, public API breaks or unrelated rewrites.",
+    "Close after merged reviewed slices and a fresh repository-wide report with no unaccounted diagnostics. Link any explicitly owner-approved exclusions and their follow-up owners."
+  ],
+  "context": "Observed during #5054: diagnostics around benchbox/core/results/schema.py:2023, loader.py:208 and possibly-unresolved names in benchbox/cli/commands/run.py. These are historical locations, not confirmed current defects. Recheck against develop before changing anything.",
   "description": "Promoted from deferral #118 of close-pre-beta-release-blockers.\nDeferred: Burn down the full repository-wide `ty` backlog outside release-critical entrypoints\nReason deferred: Useful follow-up work, but larger than a Beta-release blocker once the critical gate is ratcheted.",
   "legacy": {
     "item_meta": {
       "created_at": "2026-07-19T12:33:56Z",
       "worktree": "main"
     }
-  }
+  },
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a9912ec56ec51155c5663a5b",
+      "at": "2026-12-16T12:39:27Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "87620fcfa5694e27b752f4ce33947ee9",
+      "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
+    }
+  ]
 }
