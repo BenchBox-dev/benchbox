@@ -23,6 +23,15 @@
       "session": "66f46e699aa649388322458f44fc1e1f",
       "source": "Owner choice dialog, SQLGlot delivery workstream, 2026-12-15",
       "text": "Trust the reviewed producer-verified wheel for its informational SQL report. Keep independent read-only recomputation and a data-only writer. Document the hostile-wheel limitation and submit it for adjudication; no bypass."
+    },
+    {
+      "actor": "mcp:omp-release:joe@joe-mac-mini.local:abe4fc9aace123c62e7190a5",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-16T13:05:56Z",
+      "session": "66f46e699aa649388322458f44fc1e1f",
+      "source": "Owner choice dialog, SQLGlot delivery workstream, 2026-12-16",
+      "text": "Simplify tests first: test metadata and decisions directly, retain real Git lifecycle controls and use the medium tier only for remaining expensive integration cases. No duration baseline change."
     }
   ],
   "description": "scripts/sqlglot_delivery.py and sqlglot-delivery.yml: publish executes the candidate while holding App permissions. Move independent validation to a fresh read-only job. Keep producer and marker checks; transfer bindings separately via trusted job outputs. Refuse mismatch before any write.\nGuardrails: Use a dedicated worktree, preserve unrelated edits and published contracts. Stop on unapproved output changes, holds or unresolved blocking reviews. No stand-ins, gate bypasses, cloud spend, waiver or silent rebaseline. Verify focused regressions and caller controls; finish only after protected merge and record evidence. Core: make worktree-create, lock-taking tests, pr-open, pr-arm, review and squash to develop. No fork reconstruction.",
@@ -149,6 +158,14 @@
       "client": "omp-release",
       "op": "update",
       "op_id": "a45df8af63ac4cfca87136925d6d3992",
+      "session_id": "66f46e699aa649388322458f44fc1e1f"
+    },
+    {
+      "actor": "mcp:omp-release:joe@joe-mac-mini.local:abe4fc9aace123c62e7190a5",
+      "at": "2026-12-16T13:05:56Z",
+      "client": "omp-release",
+      "op": "decide",
+      "op_id": "84ef8544d23a420ea416749a901cc6e8",
       "session_id": "66f46e699aa649388322458f44fc1e1f"
     }
   ]
