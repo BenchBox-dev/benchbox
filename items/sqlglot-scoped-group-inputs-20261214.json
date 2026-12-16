@@ -3,6 +3,7 @@
     "Check pinned API and evidence against fork wheel, preserve temporal fields and unrelated dialects. If already correct document proof and avoid churn.",
     "Validate scoped inputs, aliases, real shadowing, derived sources, unknowns and ordinals through public API. Compare DuckDB versus Trino/Presto results or mark native evidence outstanding."
   ],
+  "closing_note": "BenchBox #5089 squash-merged 93780b6d5647ed75265f209cc27ce74f46c2b3a9 after exact-head SHIP and protected auto-merge. Adopted .7 via #5075. 18 public API and schema checks and 9670 preflight tests passed, 6 connector skips. Fork #244 supplied native Trino evidence; Presto/Athena checked as translations only. No baseline change.",
   "context": "Fork PR #244 at 397d230881 introduces source_columns={table: iterable_of_names}, fully qualified where used. Do not enable before normal verified wheel adoption. Check hosted Trino named test not just generic success.\n\nReproduced with adopted 30.40.0.4 via translation_schema_columns and translate_sql_query (DuckDB source, strict, identify=False). SELECT a+1 AS k, COUNT(*) FROM t GROUP BY k gives GROUP BY a + 1 on t(a), but GROUP BY k on both t(a),u(k) and t(a,k), for Trino, Presto and Athena. schema_utils.py flattens names before dialect_utils.py passes input_columns. Preserve date/timestamp sets; enable source_columns only after #244 reaches develop.\n\nFork #244 merged 2657c20b1fb5c20fc94ade47a2a8fd33822f225e (.7) after SHIP and 21 checks; native Trino job 153103894792 passed the collision test. Wait for verified delivery and adoption before changing caller.\n\nVerified .7 delivery 49718344855 at 2026-12-16 06:12:24 UTC, confirmed by 49719943032: sha256 4aec4cb7e6c66988f33f2ac9d6dad9e29100447ea21d82280f6403c0fc388676. develop still pins .5. Await App adoption.\n\nApp opened #5075 (ccce3f8834) at 06:37:05 UTC for .7, citing 49718344855/1. Git blob SHA-256 matches the producer and pin; base and proposal baseline excluding identity have identical sorted JSON SHA-256 08fe1e3af056433decacdfca6bf45b647f6904f383e73bd81fb8f7f538958305. Await merge to develop.\n\n#5075 merged b53c0b05e93b5dbadd1c6e16d2b861b95abd34f6. Verified live develop now pins .7 with matching SHA and fork commit; caller implementation authorized.\n\n#5089 head a3ae1f2258 uses .7 source_columns per table. 18 focused public API and schema tests passed including alias, derived input, shadowing, unknowns and ordinals; preflight passed 9670 with six optional connector skips. Native Trino evidence in #244; no new native Presto/Athena run. Await protected merge.",
   "decisions": [
     {
@@ -133,6 +134,15 @@
       "generation": "7c0b8422163345c28470b261e37a1c39",
       "op": "take",
       "op_id": "813dc85422d54744b08b76d2082e545a",
+      "session_id": "66f46e699aa649388322458f44fc1e1f"
+    },
+    {
+      "actor": "mcp:omp-release:joe@joe-mac-mini.local:abe4fc9aace123c62e7190a5",
+      "at": "2026-12-16T16:30:03Z",
+      "client": "omp-release",
+      "generation": "7c0b8422163345c28470b261e37a1c39",
+      "op": "finish",
+      "op_id": "b78d8d8d8e29406ca9653fda15b8806e",
       "session_id": "66f46e699aa649388322458f44fc1e1f"
     }
   ]

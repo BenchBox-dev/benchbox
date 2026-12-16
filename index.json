@@ -62705,15 +62705,10 @@
       "title": "Move the remaining local SQL translator logic (runtime generator patches, post-passes, QuestDB rewriter, cleanup regexes) into the SQLGlot fork"
     },
     "sqlglot-scoped-group-inputs-20261214": {
-      "claim": {
-        "expires_at": "2026-12-17T16:29:59Z",
-        "generation": "7c0b8422163345c28470b261e37a1c39",
-        "renewals": 0,
-        "worker": "mcp:omp-release:joe@joe-mac-mini.local:abe4fc9aace123c62e7190a5"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Use source-scoped columns for Presto-family GROUP BY aliases"
     },
     "sqlglot-soft-fork-adoption": {
