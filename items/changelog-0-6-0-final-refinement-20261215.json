@@ -1,8 +1,9 @@
 {
   "acceptance": [
     "Every user-facing change merged since 12 December (including any after rc1) is reviewed against the section; each is covered, merged into an existing bullet, or excluded with a stated reason.",
-    "The refined section passes curation_problems for 0.6.0 (45 bullets, 1500 words, 60 words per bullet), matches the changelog guidelines and prior-section headings, and every fact is checked against the merged code or PR.",
-    "The owner approves the refined text through a choice dialog before make release-prep VERSION=0.6.0 uses it."
+    "The refined section passes curation_problems for 0.6.0 (45 bullets, 1500 words, 60 words per bullet), matches the changelog guidelines and prior-section headings, and every fact (versions, flags, limits) is checked against the merged code or PR.",
+    "The owner approves the refined text through a choice dialog before make release-prep VERSION=0.6.0 uses it.",
+    "Guardrails: never edit or delete changelog.d fragments to change what the section says; no claims without a merged PR behind them; internal CI and UAT changes stay out of user-facing bullets."
   ],
   "context": "Fragments merged during rc1 prep and compiled without new bullets (review in the refinement pass): DuckDB external tables no longer read incomplete data when a source is missing or Delta/Iceberg is mixed with other paths; DataFrame prepared Parquet cache reuses tables only when source digests match; scheduled incident delivery; Polars/plan companion keys; version-matrix adjacent comparison; SQLGlot 30.40.0.5 (section updated).",
   "decisions": [
@@ -16,7 +17,7 @@
       "text": "Use the updated section with the post-approval items for rc1, and refine the changelog further after rc1 before the real release."
     }
   ],
-  "description": "The 0.6.0rc1 section used the 12 December approved text plus five post-approval updates (ClickHouse unapplied settings stop the run, WHERE simplification default in Read Primitives, data file digests, SQLGlot 30.40.0.4, DuckDB spill warning). Owner asked for a further refinement pass after rc1 and before v0.6.0. Source text: CHANGELOG.md [0.6.0rc1] on develop; release-prep for 0.6.0 will need SECTION_FILE.",
+  "description": "The 0.6.0rc1 section uses the 12 December approved text plus owner-approved updates: ClickHouse unapplied settings stop the run, WHERE simplification on by default in Read Primitives, data file digests, DuckDB spill warning, DuckDB external tables and DataFrame cache fixes, SQLGlot 30.40.0.5. Working copy: benchbox-0.6.0rc1-section.md in the release session's local folder; source of truth is CHANGELOG.md [0.6.0rc1] on develop. Owner asked for a refinement pass after rc1 and before v0.6.0. Known open points: WHERE simplification sits under Added although its fragment is a Changed entry with comparison impact; fragments compiled during rc1 prep without new bullets are listed in this item's context; fragments still pending on develop (vector search verification, cross-surface ordering, SQL vs DataFrame counts, dry-run registry, datagen wheel CI note) and anything merged after rc1 need review. make release-prep VERSION=0.6.0 will need SECTION_FILE.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
@@ -40,6 +41,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "d55b58d5d46899e8bb7b86828f9a0cf6",
+      "session_id": "8f9dca626e1c4431b921de6d2d62b246"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
+      "at": "2026-12-16T13:14:43Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "532d31c968459005885d7f6aa3cf32a1",
       "session_id": "8f9dca626e1c4431b921de6d2d62b246"
     }
   ]
