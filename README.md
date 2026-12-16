@@ -148,8 +148,15 @@ resource guidance, and selection help.
 
 TPC-DI measures data integration. A run loads a warehouse from source files,
 applies two incremental updates, and then checks the warehouse with the
-specification's audit. BenchBox's TPC-DI ETL is based on Shannon Barrow's
-databricks-tpc-di (MIT).
+specification's audit.
+
+BenchBox's TPC-DI ETL is based on Shannon Barrow's
+[databricks-tpc-di](https://github.com/shannon-barrow/databricks-tpc-di) (MIT).
+Mimoune Djouallah's DuckDB implementation,
+[djouallah/tpcdi](https://github.com/djouallah/tpcdi) (MIT), was the reference
+for adapting that SQL to DuckDB, and BenchBox compares its DuckDB results with
+it. The audit SQL from the specification's appendices is the copy shared by
+[abroniewski/TPC-DI-MS-SQL-Benchmark](https://github.com/abroniewski/TPC-DI-MS-SQL-Benchmark).
 
 Every TPC-DI result carries this label: "Derived from TPC-DI. Not an audited TPC
 result; not comparable to TPC Benchmark Results."
