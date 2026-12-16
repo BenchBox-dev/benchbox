@@ -6,6 +6,7 @@
     "docs/internal/plans/tpcdi-platform-qualification.md is committed and linked from tpcdi-qualification-plan-20261216.",
     "Merged PR on develop with required CI and hosted review SHIP."
   ],
+  "context": "2026-12-16: implementation on branch feat/tpcdi-accepted-digest-history (6712eef7f8); preflight handed to the cloud runner because the host refused admission on memory pressure. Claim released while the PR is in review; re-taken to finish after merge.",
   "description": "## Problem\nThe corpus rule accepts a TPC-DI bundle only when its executed-audit receipt (executed_sql_sha256_by_platform), its ETL sql_sha256 and its approved-modification sequence equal what the current code renders (scripts/generate_corpus_rule_data.py; benchbox/core/results/corpus_rule.py). Any fork bump, shared-ETL fix or profile change therefore invalidates every earlier honest bundle. It has happened once already: a hard-coded legacy ETL digest literal keeps the published DuckDB SF5 bundles valid. Published DataFusion or ClickHouse Local bundles would fail at the next SQLGlot adoption.\n\n## Change\n- Store each of the three values as an append-only list of accepted entries per platform in corpus_rule_data.json. The generator adds the current render and never removes an entry; the corpus rule checks membership.\n- Seed the histories with every value a shipped or published bundle carries, including the legacy ETL digest, and delete the literal and its special case.\n- Withdrawing an accepted value is an explicit hand edit with a reason in the PR, never a side effect of regeneration.\n- Commit the plan document docs/internal/plans/tpcdi-platform-qualification.md (definition of supported, sequence, estimate; no session narrative).\n\n## Decision gates\n- If any currently valid published bundle would change outcome, stop and report.\n- If the history needs a schema change, stop: land it alone on develop first.\n\nPlan and owner decisions: tpcdi-qualification-plan-20261216.\n## Guardrails\n- CLAUDE.md applies in full (worktree, identity, heavy-run, comment policy, close-out at a merged PR). Item-specific:\n- No per-platform SQL text; no edits to the shipped TPC-DI appendix SQL or source data; translator gaps are named fork rewrites.\n- No TPC-DI-only platform settings beyond harness_settings() entries, each proven by a failing probe.\n- No result-schema change; if one is unavoidable, land it alone on develop first.\n- Engine-backed tests go in the medium tier. Heavy runs only through make heavy-run; delete datagen/ and databases/ you create.\n- No stand-in reviews, live cloud, release or publication outside the normal path. A failed gate is reported, never re-scoped.",
   "links": [
     "tpcdi-qualification-plan-20261216"
@@ -35,6 +36,14 @@
       "generation": "d8683b494075492c9a6278d6909b69fb",
       "op": "release",
       "op_id": "01c5b24a2250431d9f23246bb2836b24",
+      "session_id": "c80b0542c84343bc9364bdae7392a791"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "at": "2026-12-16T14:54:40Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b2b1322d28b94009b85693d3717616d8",
       "session_id": "c80b0542c84343bc9364bdae7392a791"
     }
   ]
