@@ -44,6 +44,23 @@ def test_wall_time_inside_the_linux_budget_passes_though_over_the_harness_budget
     assert "| tpch | 10 | tbl | 60 | 47.9 | pass |" in out
 
 
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"median_wall_s": float("nan")},
+        {"median_wall_s": 0.0},
+        {"median_wall_s": -1.0},
+        {"runs_peak_rss_mib": [100.0, float("nan"), 120.0]},
+        {"runs_peak_rss_mib": [float("inf")]},
+        {"runs_peak_rss_mib": []},
+    ],
+)
+def test_non_finite_or_non_positive_measurements_fail(tmp_path, capsys, bad):
+    code, out = verdict(tmp_path, capsys, [row(20.0) | bad], code="0")
+    assert code == 1
+    assert "measurement not a positive finite number" in out
+
+
 def test_wall_time_over_the_linux_budget_fails(tmp_path, capsys):
     code, out = verdict(tmp_path, capsys, [row(60.5)], code="1")
     assert code == 1

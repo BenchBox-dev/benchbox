@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 from typing import Any
@@ -14,6 +15,7 @@ FAIL_MEMORY = "fail: memory over budget"
 FAIL_NO_RESULTS = "fail: no results"
 FAIL_MISSING_CELL = "fail: expected cell not measured"
 FAIL_HARNESS = "fail: harness exited abnormally"
+FAIL_INVALID = "fail: measurement not a positive finite number"
 HARNESS_VERDICT_CODES = {"0", "1"}
 LINUX_WALL_BUDGETS_S = {
     ("tpch", 1.0, "tbl"): 4.0,
@@ -48,10 +50,17 @@ def wall_budget(benchmark: str, row: dict[str, Any]) -> float:
     return LINUX_WALL_BUDGETS_S.get((benchmark, float(row["scale"]), row["format"]), float(row["budget_wall_s"]))
 
 
+def measured(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value > 0
+
+
 def cell_verdict(benchmark: str, row: dict[str, Any]) -> str:
-    if max(row["runs_peak_rss_mib"]) > float(row["budget_peak_rss_mib"]):
+    rss = row["runs_peak_rss_mib"]
+    if not rss or not all(map(measured, [*rss, row["median_wall_s"]])):
+        return FAIL_INVALID
+    if not max(rss) <= float(row["budget_peak_rss_mib"]):
         return FAIL_MEMORY
-    return FAIL_WALL if float(row["median_wall_s"]) > wall_budget(benchmark, row) else PASS
+    return PASS if float(row["median_wall_s"]) <= wall_budget(benchmark, row) else FAIL_WALL
 
 
 def judge(
