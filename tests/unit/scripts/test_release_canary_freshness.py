@@ -271,6 +271,9 @@ def test_the_check_command_refuses_a_stale_canary_with_a_named_error(history, tm
     assert code == 1
     assert "::error::Release canary check failed, stale:" in output.err
     assert "release refused" in summary
+    assert "actions/runs/1" in output.err
+    assert "gh workflow run release-canary.yml --repo owner/repo --ref develop" in output.err
+    assert "gh workflow run release-canary.yml --repo owner/repo --ref develop" in summary
 
 
 def test_the_check_command_fails_closed_when_github_cannot_be_read(history, tmp_path, monkeypatch, capsys):
