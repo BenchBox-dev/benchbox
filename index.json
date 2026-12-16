@@ -66027,7 +66027,8 @@
       "claim": null,
       "needs": [
         "tpcdi-q-digest-history-20261216",
-        "tpcdi-q-ci-cross-engine-20261216"
+        "tpcdi-q-ci-cross-engine-20261216",
+        "tpcdi-q-reference-warehouses-20261216"
       ],
       "priority": "medium",
       "status": "open",
