@@ -66483,7 +66483,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "TPC-DI platform qualification plan after #5032: owner decisions, definition of supported and sequence (notes; not a work item)"
     },
     "tpcdi-queries-aq9-vq6-return-no-rows-20261120": {
