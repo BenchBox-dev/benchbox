@@ -203,7 +203,7 @@ payback. Do not interpret the smoke run as a speed ranking.
 ```python
 from benchbox import SemiStructured
 
-workload = SemiStructured(layout="mixed", profile="write", seed=42)
+workload = SemiStructured(layout="mixed", events={"profile": "write", "seed": 42})
 files = workload.generate_data()
 write_metrics = workload.run_writes()
 ```

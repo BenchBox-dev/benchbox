@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from contextlib import suppress
 from dataclasses import asdict
 from pathlib import Path
@@ -38,19 +38,11 @@ class SemiStructuredBenchmark(BaseBenchmark):
         scale_factor: float = 0.01,
         output_dir: str | Path | None = None,
         *,
-        seed: int = 42,
-        profile: str = "events",
         layout: str = "envelope",
         codec: str = "zstd",
         row_group_size: int = 65536,
         clustered: bool = False,
-        sparsity: float = 0.1,
-        drift: float = 0.01,
-        depth: int = 4,
-        vocabulary: int = 100,
-        kinds: int = 10,
-        evolution: bool = False,
-        selectivity: float = 0.01,
+        events: Mapping[str, Any] | None = None,
         force_regenerate: bool = False,
         **kwargs: Any,
     ) -> None:
@@ -58,18 +50,7 @@ class SemiStructuredBenchmark(BaseBenchmark):
         super().__init__(scale_factor, output_dir, **kwargs)
         if layout not in LAYOUTS or codec not in CODECS or row_group_size < 2048:
             raise ValueError("Invalid Parquet layout, codec or row group size (minimum 2048)")
-        self.spec = EventSpec(
-            rows=round(1_000_000 * scale_factor),
-            seed=seed,
-            profile=profile,
-            sparsity=sparsity,
-            drift=drift,
-            depth=depth,
-            vocabulary=vocabulary,
-            kinds=kinds,
-            evolution=evolution,
-            selectivity=selectivity,
-        )
+        self.spec = EventSpec(rows=round(1_000_000 * scale_factor), **(events or {}))
         self.layout = layout
         self.codec = codec
         self.row_group_size = row_group_size
@@ -331,18 +312,18 @@ class SemiStructuredBenchmark(BaseBenchmark):
 
 BenchmarkHookRegistry.register_option_specs(
     "semi_structured",
-    BenchmarkOptionSpec("seed", parse_int, 42, "Event generator seed"),
+    BenchmarkOptionSpec("seed", parse_int, 42, "Event generator seed", parameter="events"),
     BenchmarkOptionSpec("layout", default="envelope", choices=LAYOUTS, help="Parquet representation"),
-    BenchmarkOptionSpec("profile", default="events", help="Event domain and additional query"),
+    BenchmarkOptionSpec("profile", default="events", help="Event domain and additional query", parameter="events"),
     BenchmarkOptionSpec("codec", default="zstd", choices=CODECS, help="Parquet compression"),
     BenchmarkOptionSpec("row_group_size", parse_int, 65536, "Requested rows per Parquet group"),
     BenchmarkOptionSpec("clustered", parse_bool, False, "Sort files by predicate bucket"),
-    BenchmarkOptionSpec("sparsity", float, 0.1, "Fraction of events containing text"),
-    BenchmarkOptionSpec("drift", float, 0.01, "Fraction of nonnumeric amounts"),
-    BenchmarkOptionSpec("depth", parse_int, 4, "Nested object depth"),
-    BenchmarkOptionSpec("vocabulary", parse_int, 100, "Dynamic attribute key count"),
-    BenchmarkOptionSpec("kinds", parse_int, 10, "Event type count"),
-    BenchmarkOptionSpec("evolution", parse_bool, False, "Introduce new fields in the second half"),
-    BenchmarkOptionSpec("selectivity", float, 0.01, "Fraction matching the paired filters"),
+    BenchmarkOptionSpec("sparsity", float, 0.1, "Fraction of events containing text", parameter="events"),
+    BenchmarkOptionSpec("drift", float, 0.01, "Fraction of nonnumeric amounts", parameter="events"),
+    BenchmarkOptionSpec("depth", parse_int, 4, "Nested object depth", parameter="events"),
+    BenchmarkOptionSpec("vocabulary", parse_int, 100, "Dynamic attribute key count", parameter="events"),
+    BenchmarkOptionSpec("kinds", parse_int, 10, "Event type count", parameter="events"),
+    BenchmarkOptionSpec("evolution", parse_bool, False, "Introduce new fields in the second half", parameter="events"),
+    BenchmarkOptionSpec("selectivity", float, 0.01, "Fraction matching the paired filters", parameter="events"),
     benchmark_class=SemiStructuredBenchmark,
 )

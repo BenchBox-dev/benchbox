@@ -261,6 +261,36 @@ class TestRegistrationTimeConstructorValidation:
         assert "ok_param" in BenchmarkHookRegistry.list_option_specs("test_bench")
         assert "test_bench" in BenchmarkHookRegistry._validated_benchmarks
 
+    def test_routed_spec_is_validated_against_its_parameter(self):
+        class FakeBench:
+            def __init__(self, events=None, **kwargs):
+                self.events = events
+
+        with pytest.raises(BenchmarkOptionError, match="does not match any constructor parameter"):
+            BenchmarkHookRegistry.register_option_specs(
+                "test_bench",
+                BenchmarkOptionSpec(name="sparsity", parameter="missing"),
+                benchmark_class=FakeBench,
+            )
+        BenchmarkHookRegistry.register_option_specs(
+            "test_bench",
+            BenchmarkOptionSpec(name="sparsity", parser=float, parameter="events"),
+            benchmark_class=FakeBench,
+        )
+        assert "test_bench" in BenchmarkHookRegistry._validated_benchmarks
+
+    def test_constructor_arguments_group_routed_options(self):
+        BenchmarkHookRegistry.register_option_specs(
+            "test_bench",
+            BenchmarkOptionSpec(name="sparsity", parameter="events"),
+            BenchmarkOptionSpec(name="seed", parameter="events"),
+            BenchmarkOptionSpec(name="layout"),
+        )
+        arguments = BenchmarkHookRegistry.constructor_arguments(
+            "test_bench", {"sparsity": 0.2, "layout": "deep", "seed": 7, "parallel": 4}
+        )
+        assert arguments == {"events": {"sparsity": 0.2, "seed": 7}, "layout": "deep", "parallel": 4}
+
     def test_alias_is_not_validated_against_constructor(self):
         class FakeBench:
             def __init__(self, ok_param=None):
@@ -330,8 +360,8 @@ class TestRegistrationTimeConstructorValidation:
                     inspect.Parameter.KEYWORD_ONLY,
                 )
             }
-            for spec_name in specs:
-                assert spec_name in explicit, f"{benchmark}.{spec_name}"
+            for spec_name, spec in specs.items():
+                assert (spec.parameter or spec_name) in explicit, f"{benchmark}.{spec_name}"
 
     def test_all_resolvable_benchmarks_validated_at_registration(self):
         from benchbox.core.benchmark_loader import get_core_benchmark_class

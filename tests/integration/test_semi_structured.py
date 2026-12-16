@@ -47,7 +47,7 @@ def _run(
         "scale_factor": 0.01,
         "thread_limit": threads,
     }
-    benchmark = SemiStructured(layout=layout, output_dir=data, evolution=layout == "mixed")
+    benchmark = SemiStructured(layout=layout, output_dir=data, events={"evolution": layout == "mixed"})
     result = run_benchmark_lifecycle(
         BenchmarkConfig(
             name="semi_structured",
@@ -111,7 +111,7 @@ _EXTERNAL = pytest.mark.skipif(
 def test_external_reader_runs_every_supported_query(tmp_path: Path, engine: str, layout: str) -> None:
     pytest.importorskip("duckdb", minversion="2.0.0")
     pytest.importorskip("benchbox_datafusion_variant" if engine == "datafusion" else "pyspark")
-    workload = SemiStructured(output_dir=tmp_path / "source", layout=layout, evolution=layout == "mixed")
+    workload = SemiStructured(output_dir=tmp_path / "source", layout=layout, events={"evolution": layout == "mixed"})
     workload.generate_data()
     gaps = query_gaps(engine, len(workload.verified_files()))
     if len(gaps) == len(external_queries()):

@@ -109,7 +109,9 @@ def test_reuse_and_value_validation_fail_closed(tmp_path: Path) -> None:
     files = benchmark.generate_data()
     manifest = json.loads((tmp_path / "_datagen_manifest.json").read_text(encoding="utf-8"))
     assert benchmark.manifest_matches_datagen_identity(manifest)
-    assert not SemiStructured(output_dir=tmp_path, layout="mixed", seed=43).manifest_matches_datagen_identity(manifest)
+    assert not SemiStructured(
+        output_dir=tmp_path, layout="mixed", events={"seed": 43}
+    ).manifest_matches_datagen_identity(manifest)
     assert not SemiStructured(output_dir=tmp_path, layout="deep").manifest_matches_datagen_identity(manifest)
     with pytest.raises(ValueError, match="oracle"):
         benchmark.validate_query_result("SS19", [(10000, -1)])
