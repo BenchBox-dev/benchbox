@@ -70286,6 +70286,15 @@
       "status": "open",
       "title": "Adopt size-based Vector Search scaling and document it"
     },
+    "vector-search-hnsw-tradeoff-sweep": {
+      "claim": null,
+      "needs": [
+        "vector-search-multi-probe-evidence"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Measure HNSW recall–latency trade-offs and index resource costs"
+    },
     "vector-search-multi-probe-evidence": {
       "claim": null,
       "needs": [
