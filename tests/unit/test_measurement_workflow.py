@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import sys
 from pathlib import Path
 
 import pytest
@@ -92,12 +93,12 @@ def test_cells_are_judged_by_record_verdicts_that_always_run() -> None:
     assert ran.group(1) == judged_cells.group(1)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="runs the Linux workflow step through bash with stub executables")
 @pytest.mark.parametrize("external_result", [False, True])
 def test_uat_workflow_retains_invocation_results_under_replayable_paths(tmp_path: Path, external_result: bool) -> None:
     import json
     import os
     import subprocess
-    import sys
 
     workflow = yaml.safe_load(WORKFLOW_PATH.read_text(encoding="utf-8"))
     step = next(
