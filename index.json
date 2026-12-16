@@ -53632,7 +53632,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Five published Polars DataFrame plan companions fail the current plans verifier"
     },
     "published-pseudonym-oracle-and-field-set": {
