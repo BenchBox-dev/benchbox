@@ -53595,17 +53595,12 @@
       "title": "Publish TPC-DS OBT SF 0.01 and SF 0.1 results to the corpus and Explorer"
     },
     "publish-verified-power-seed-20261212": {
-      "claim": {
-        "expires_at": "2026-12-17T10:21:13Z",
-        "generation": "c5ee975cbe844f9abeaf2724f00c77e2",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6"
-      },
+      "claim": null,
       "needs": [
         "measure-corrected-sf1-plans-20261212"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "open",
       "title": "Publish the TPC-H SF 1 power-plan seed from one TPC-H-only dispatch"
     },
     "published-corpus-lacks-vendor-publication-fields-20261117": {
