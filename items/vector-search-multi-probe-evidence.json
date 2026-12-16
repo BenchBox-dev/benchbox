@@ -1,0 +1,25 @@
+{
+  "acceptance": [
+    "Decision gate: Specify sampling, weighting, tie handling, minimum tail sample policy and workload identity before changing results. Keep historical single-probe mode distinguishable. Require owner approval for default, compatibility or certification changes.",
+    "Exercise one probe, a seeded subset, all 100, repeated passes and invalid counts. Same seed reproduces IDs and order; a changed order is recorded. Export distinct probes, attempts, successes, missing coverage, seed, cache protocol and repetitions separately.",
+    "For each probe compute exact top 10 independently outside candidate timing and verify actual index use. Use planted differing overlaps and latencies to independently recalculate per-probe recall, aggregate recall, p50/p95/p99 and serial QPS. Verify no cross-probe reference reuse, warmup, failure or skip contamination. Disclose partial coverage and insufficient tails; never imply skipped samples succeeded.",
+    "Compare repeated-probe and shuffled-probe runs on an identical bounded corpus; distinguish first pass from warmed repeats without claiming cold caches. Prove export, reload, validation and comparison reject mismatched modes or probe cohorts; keep old bundles readable.",
+    "Guardrails: No global cache flush, setup in query latency, automatic VSS install, full-scan substitution, fabricated measurements or semantic relevance claims."
+  ],
+  "context": "Use a preflighted worktree. Keep heavy runs bounded and lock-admitted. No live cloud spending, release, gate changes or CI bypass. Record commands, versions, observed results and limitations. Require focused tests, current review, CI and merged changes; coordinate user-facing docs with benchbox-site next.",
+  "description": "Q1–Q5 reuse probe 1; Q6 uses probe 2. Repetition describes one hot lookup, not a distribution. Offer a reproducible multi-probe mode using the 100 generated queries, with a comparable exact reference for each indexed search.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5054",
+    "https://github.com/BenchBox-dev/benchbox-site/pull/374"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a9912ec56ec51155c5663a5b",
+      "at": "2026-12-16T13:08:37Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "47d92eb4cb014160a1df29d17ee2601d",
+      "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
+    }
+  ]
+}

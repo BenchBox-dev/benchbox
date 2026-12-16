@@ -70286,6 +70286,15 @@
       "status": "open",
       "title": "Adopt size-based Vector Search scaling and document it"
     },
+    "vector-search-multi-probe-evidence": {
+      "claim": null,
+      "needs": [
+        "vector-search-verified-duckdb-ann"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Measure Vector Search recall and latency across independent probes"
+    },
     "vector-search-refuse-platforms-without-vector-functions-20261126": {
       "claim": null,
       "needs": [],
