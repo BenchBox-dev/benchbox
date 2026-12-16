@@ -329,6 +329,7 @@ def _execution_schema() -> dict[str, Any]:
         {
             "config_capture": {"type": "integer", "minimum": 1},
             "timeout": timeout,
+            "paired_diagnostics": {"type": "object", "minProperties": 1},
             "seed_source": {"enum": [SEED_SOURCE_LOAD_END_TIME]},
         },
     )

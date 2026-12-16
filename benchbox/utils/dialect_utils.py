@@ -814,6 +814,42 @@ def apply_rewrites_or_original(
         return sql
 
 
+def same_query_structure(original: str, submitted: str, dialect: str) -> bool:
+    from benchbox._vendor.sqlglot import exp, parse_one
+    from benchbox._vendor.sqlglot.errors import SqlglotError
+
+    resolved = resolve_sql_dialect(dialect)
+    try:
+        tree = parse_one(submitted, read=resolved)
+        expected = parse_one(original, read=resolved)
+    except SqlglotError:
+        return False
+    tree.set("settings", None)
+    for identifier in tree.find_all(exp.Identifier):
+        identifier.set("quoted", False)
+    return bool(tree == expected)
+
+
+def predicate_conjuncts(predicate: str, dialect: str) -> list[str] | None:
+    from benchbox._vendor.sqlglot import exp, parse_one
+    from benchbox._vendor.sqlglot.errors import SqlglotError
+
+    resolved = resolve_sql_dialect(dialect)
+    try:
+        pending = [parse_one(predicate, read=resolved)]
+        result = []
+        while pending:
+            expression = pending.pop()
+            inner = expression.unnest()
+            if isinstance(inner, exp.And):
+                pending.extend((inner.right, inner.left))
+            else:
+                result.append(expression.sql(dialect=resolved))
+        return result
+    except SqlglotError:
+        return None
+
+
 def sql_expressions():
     from benchbox._vendor.sqlglot import exp
 

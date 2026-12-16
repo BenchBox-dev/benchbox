@@ -1236,6 +1236,10 @@
           },
           "additionalProperties": false
         },
+        "paired_diagnostics": {
+          "type": "object",
+          "minProperties": 1
+        },
         "seed_source": {
           "enum": [
             "load_end_time"

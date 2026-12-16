@@ -623,6 +623,43 @@ class PlatformAdapter(
             scope=self.plan_capture_scope,
         )
 
+    def _prepare_pairing(self, benchmark: Any, run_config: dict[str, Any]) -> bool:
+        if (
+            getattr(benchmark, "paired", False) is not True
+            and getattr(getattr(benchmark, "_impl", None), "paired", False) is not True
+        ):
+            return False
+        from benchbox.platforms.paired_sql import validate_paired_request
+
+        validate_paired_request(self, benchmark, run_config)
+        return True
+
+    def _post_measurement_queries(
+        self, benchmark: Any, connection: Any, run_config: dict[str, Any], paired: bool
+    ) -> tuple[float, dict[str, Any] | None]:
+        probe_elapsed_s = self._collect_post_measurement_metadata(connection, run_config)
+        queries = self._get_dialect_queries(
+            benchmark,
+            benchmark_slug=run_config.get("benchmark_name", ""),
+            connection=None if self._post_measurement_contained else connection,
+        )
+        self._extract_query_definitions(benchmark, queries, "standard")
+        if not paired:
+            return probe_elapsed_s, None
+        from benchbox.core.errors import PlanCaptureError
+        from benchbox.core.exceptions import RunTimeoutError
+        from benchbox.platforms.paired_sql import run_paired_diagnostics
+
+        paired_start = mono_time()
+        try:
+            report = run_paired_diagnostics(self, benchmark, connection, queries, run_config)
+        except (PlanCaptureError, RunTimeoutError):
+            raise
+        except Exception as exc:
+            self.logger.exception("Paired diagnostics failed after measurement")
+            report = {"version": 1, "status": "failed", "error_type": type(exc).__name__}
+        return probe_elapsed_s + elapsed_seconds(paired_start), report
+
     def _check_benchmark_support(self, benchmark: Any) -> None:
         if get_benchmark_id_for_class_name(type(benchmark).__name__) == "vector_search":
             from benchbox.core.run_service import refuse_unsupported_run
@@ -637,6 +674,7 @@ class PlatformAdapter(
         resource_start_snapshot = self._collect_resource_utilization()
 
         try:
+            paired = self._prepare_pairing(benchmark, run_config)
             data_generation_phase = self._create_enhanced_data_generation_phase(benchmark)
 
             quiet_console.print(f"Connecting to {self.platform_name}...")
@@ -757,16 +795,8 @@ class PlatformAdapter(
                 query_results = self._execute_queries_by_type(benchmark, connection, run_config)
             finally:
                 self.close_engine_observation_window()
-            probe_elapsed_s = self._collect_post_measurement_metadata(connection, run_config)
-
-            queries = self._get_dialect_queries(
-                benchmark,
-                benchmark_slug=run_config.get("benchmark_name", ""),
-                connection=None if self._post_measurement_contained else connection,
-            )
-            stream_id = "standard"
-            self._extract_query_definitions(benchmark, queries, stream_id)
-            query_executions = self._create_standard_execution_phase(query_results, stream_id)
+            probe_elapsed_s, paired_report = self._post_measurement_queries(benchmark, connection, run_config, paired)
+            query_executions = self._create_standard_execution_phase(query_results, "standard")
 
             total_duration = exclude_probe_wall_time(elapsed_seconds(start_time), probe_elapsed_s)
 
@@ -793,6 +823,8 @@ class PlatformAdapter(
                 None if self._post_measurement_contained else connection
             )
             execution_metadata, system_profile, anonymous_machine_id = self._build_execution_metadata(run_config)
+            if paired_report is not None:
+                execution_metadata["paired_diagnostics"] = paired_report
             query_generator = resolve_query_generator_provenance(benchmark)
             if query_generator is not None:
                 execution_metadata["run_config"][QUERY_GENERATOR_KEY] = query_generator
