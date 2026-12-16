@@ -37837,6 +37837,13 @@
       "status": "done",
       "title": "Remove Google from benchbox-datagen reviewer chain and move to GPT-6.2"
     },
+    "datagen-same-backend-cache-equivalence": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Reuse cached native data across library releases already verified to produce identical output"
+    },
     "datagen-ssb-synthetic-reference-rebaseline": {
       "claim": null,
       "needs": [

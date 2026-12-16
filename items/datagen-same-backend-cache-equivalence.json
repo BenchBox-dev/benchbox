@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "Verified-equivalent native data from an older release is reused; unverified is regenerated (tests).",
+    "Recorded producer version unchanged on reuse."
+  ],
+  "description": "Adversarial review F6: datagen_version.py:342-359 waives a cross-backend mismatch for byte-identical outputs but refuses native-to-native reuse across releases, forcing needless regeneration. Use the existing equivalence predicates to allow same-backend reuse only where both releases are verified for the same benchmark, scale, format and layout; keep the producing version recorded and unknown releases conservative. Do not relax the native Parquet conversion guard (conversion.py:269-283).",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-16T21:45:56Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "27b0ffef660e4e2882fce29ad584c04f",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    }
+  ]
+}
