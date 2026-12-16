@@ -2,6 +2,7 @@
   "acceptance": [
     "Two fresh same-seed polars-df TPC-H SF 0.01 runs on develop show 0 differing plan fingerprints, or the differing text is recorded and a fix item is created."
   ],
+  "closing_note": "Two fresh same-seed polars-df TPC-H SF 0.01 runs (benchbox run --platform polars-df --scale 0.01 --phases generate,load,power --capture-plans --seed 1215095926) on develop 542023334d (plus a CI-only change) produced 22 plan fingerprints each, none null, 0 differing, including the top-k queries Q2, Q3, Q10, Q18 and Q21. The stabilisation merged in #5060 (8eb9d76585) holds. Run under make heavy-run; scratch output removed.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
@@ -46,6 +47,15 @@
       "generation": "3c1c46b60c7e44ca88c635bff5fabcb8",
       "op": "take",
       "op_id": "22d8015fa44a41efbcef458d2f55a9cd",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-16T14:52:13Z",
+      "client": "omp-coding-agent",
+      "generation": "3c1c46b60c7e44ca88c635bff5fabcb8",
+      "op": "finish",
+      "op_id": "5964b4b1efa74b33a86508e026cb2ca6",
       "session_id": "1fe9413577f94f89a488f1453341b3cf"
     }
   ]
