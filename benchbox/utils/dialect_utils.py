@@ -9,7 +9,7 @@ from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from functools import cache
 from typing import Any, Callable
 
@@ -169,7 +169,7 @@ BACKSLASH_GROUP_REFERENCE_DIALECTS = frozenset({"clickhouse", "duckdb", "postgre
 class SchemaColumns:
     dates: frozenset[str] = frozenset()
     timestamps: frozenset[str] = frozenset()
-    names: frozenset[str] = frozenset()
+    tables: Mapping[str, frozenset[str]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -502,7 +502,7 @@ def _apply_presto_family_rewrites(expression, src: str, tgt: str, schema_columns
         expression = apply_rewrite("backslash_group_references_to_dollar", expression, tgt)
     if schema_columns is None:
         return expression
-    expression = apply_rewrite("expand_group_by_aliases", expression, tgt, input_columns=schema_columns.names)
+    expression = apply_rewrite("expand_group_by_aliases", expression, tgt, source_columns=schema_columns.tables)
     return apply_rewrite(
         "mark_date_columns",
         expression,
