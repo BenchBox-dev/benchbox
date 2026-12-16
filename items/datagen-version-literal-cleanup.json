@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "A pin bump changes no test file other than goldens whose output changed and test_datagen_pin_verified.py inputs.",
+    "Installed-library-equals-pin verified in one place."
+  ],
+  "description": "Adversarial review F8: integration tests hard-code the current release (test_native_h2odb_vector_search_backend.py:30,109; test_native_synthetic_backend.py:44,77; test_native_tpch_skew_backend.py:27,90; test_native_datagen.py:536-537), so every pin bump edits them. Compare manifests with the installed library and check the installed library against the project pin once (extend test_datagen_pin_verified.py). Keep frozen golden digests.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-16T21:46:04Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "dd459f081a6345bcb113c79b85ab57ae",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    }
+  ]
+}

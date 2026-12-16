@@ -37891,6 +37891,13 @@
       "status": "blocked",
       "title": "Verify library receipt: upstream-contributions-followup"
     },
+    "datagen-version-literal-cleanup": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Remove hard-coded current datagen version literals from tests"
+    },
     "datagen-workspace-cleanup": {
       "claim": null,
       "needs": [
