@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Cross-surface validation now checks qualified sort keys and set-result positions against the outer query, and reports when it cannot verify the requested order."
+    }
+  ]
+}
