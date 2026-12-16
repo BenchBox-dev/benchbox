@@ -4,6 +4,7 @@ import copy
 import glob
 import json
 import os
+import sys
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -1248,3 +1249,46 @@ def test_directory_scan_survives_malformed_nested_values(tmp_path, nested):
     reports = {Path(r.file).stem: r.overall_status for r in validate_directory(tmp_path)}
     assert reports["b_valid"] == CheckStatus.PASS
     assert "a_bad" in reports
+
+
+def _base_era_payload(width: int, vectors: int) -> dict[str, Any]:
+    from hashlib import sha256
+
+    from benchbox.utils.datagen_version import compute_base_constants_hash
+
+    payload = build_result_payload(_make_vector_search_result())
+    identity = {
+        "base_constants_hash": compute_base_constants_hash("vector_search", "legacy"),
+        "configuration": {"options": {"dimensions": width}},
+        "data_generation_version": 1,
+    }
+    benchmark = payload["benchmark"]
+    benchmark.pop("dimensions", None)
+    benchmark.pop("vector_layout", None)
+    benchmark["data_generation_hash"] = sha256(
+        json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    payload["tables"]["vectors"]["rows"] = vectors
+    return payload
+
+
+@pytest.mark.parametrize(
+    ("width", "vectors", "count_status"),
+    [(1536, 1_000_000, CheckStatus.PASS), (128, 1_000_000, CheckStatus.PASS), (1536, 81_270, CheckStatus.FAIL)],
+)
+def test_earlier_width_hashed_identity_is_unverified_but_keeps_the_fixed_count(width, vectors, count_status):
+    report = ResultIntegrityValidator().validate(_base_era_payload(width, vectors))
+    checks = {check.name: check.status for check in report.checks}
+    assert checks["vector_dimensions"] == CheckStatus.WARN
+    assert checks["sf1_row_counts"] == count_status
+
+
+def test_missing_datagen_library_leaves_vector_counts_unverified_and_the_scan_continues(tmp_path, monkeypatch):
+    monkeypatch.setitem(sys.modules, "benchbox_datagen", None)
+    (tmp_path / "a_vector.json").write_text(json.dumps(build_result_payload(_make_vector_search_result())))
+    (tmp_path / "b_tpch.json").write_text(json.dumps(_make_valid_tpch_result()))
+    reports = {Path(r.file).stem: r for r in validate_directory(tmp_path)}
+    count = next(c for c in reports["a_vector"].checks if c.name == "sf1_row_counts")
+    assert count.status == CheckStatus.WARN
+    assert "benchbox-datagen" in count.message
+    assert reports["b_tpch"].overall_status == CheckStatus.PASS

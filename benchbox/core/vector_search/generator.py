@@ -50,8 +50,12 @@ VECTOR_SEARCH_TABLES = ("vectors", "vector_queries")
 
 
 def vector_count(scale_factor: float, dimensions: int) -> int:
-    from benchbox_datagen import vector_search_vectors
-
+    try:
+        from benchbox_datagen import vector_search_vectors
+    except ImportError as exc:
+        raise DatagenBackendError(
+            "Vector Search sizing requires benchbox-datagen 0.4.4; no wheel is available for this platform"
+        ) from exc
     return vector_search_vectors(scale_factor, dimensions)
 
 

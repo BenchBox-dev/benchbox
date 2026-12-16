@@ -15,6 +15,7 @@ from packaging.version import Version
 
 from benchbox.utils.datagen_backend import (
     NATIVE_BACKEND_NAME,
+    DatagenBackendError,
     backend_omits_dbgen_version,
     manifest_backend_name,
 )
@@ -316,6 +317,23 @@ def _matches_vector_identity(benchmark: dict[str, Any], backend: str | None) -> 
     )
 
 
+def _base_era_identity(benchmark: dict[str, Any]) -> bool:
+    from hashlib import sha256
+
+    from benchbox.utils.datagen_backend import NATIVE_MAX_VECTOR_DIMENSIONS
+    from benchbox.utils.datagen_version import DATA_GENERATION_VERSION, compute_base_constants_hash
+
+    digest = benchmark.get("data_generation_hash")
+    if "vector_layout" in benchmark or "data_generator_backend_version" in benchmark or not isinstance(digest, str):
+        return False
+    prefix = f'{{"base_constants_hash":"{compute_base_constants_hash("vector_search", "legacy")}","configuration":'
+    suffix = f',"data_generation_version":{DATA_GENERATION_VERSION}}}'
+    return any(
+        sha256(f'{prefix}{{"options":{{"dimensions":{width}}}}}{suffix}'.encode()).hexdigest() == digest
+        for width in range(1, NATIVE_MAX_VECTOR_DIMENSIONS + 1)
+    )
+
+
 VERIFIED_NATIVE_VECTOR_VERSIONS = frozenset({"0.4.4"})
 
 
@@ -342,6 +360,8 @@ def _vector_contract(benchmark: dict[str, Any]) -> str:
         return "fixed"
     if _matches_vector_identity(benchmark, backend):
         return "scaled"
+    if backend == "legacy" and "dimensions" not in benchmark and _base_era_identity(benchmark):
+        return "base_era"
     raise ValueError("Missing or contradictory vector generation identity")
 
 
@@ -357,6 +377,8 @@ def _some_width_yields(rows: int, scale: float) -> bool:
             else:
                 low = middle + 1
         return vector_count(scale, low) == rows
+    except DatagenBackendError:
+        raise
     except (ValueError, OverflowError):
         return False
 
@@ -374,9 +396,11 @@ def _matches_vector_count(rows: int, raw: dict[str, Any], scale: float) -> bool:
     except ValueError:
         return False
     try:
-        if contract == "fixed":
+        if contract in ("fixed", "base_era"):
             return rows == max(1, int(BASE_VECTORS * scale))
         return rows == vector_count(scale, benchmark["dimensions"])
+    except DatagenBackendError:
+        raise
     except (OverflowError, ValueError):
         return False
 
@@ -463,9 +487,17 @@ class ResultIntegrityValidator:
     @staticmethod
     def _check_vector_provenance(benchmark: dict[str, Any], checks: list[CheckResult]) -> None:
         try:
-            _vector_contract(benchmark)
+            contract = _vector_contract(benchmark)
         except ValueError as exc:
             _fail(checks, _STRUCTURAL, "vector_dimensions", str(exc))
+            return
+        if contract == "base_era":
+            _warn(
+                checks,
+                _STRUCTURAL,
+                "vector_dimensions",
+                "Vector width was not recorded; the identity matches an earlier generator format and is unverified",
+            )
 
     def _check_schema(self, raw: dict[str, Any], checks: list[CheckResult]) -> bool:
         try:
@@ -816,7 +848,12 @@ class ResultIntegrityValidator:
                 continue
             if vector_search:
                 if table_name == "vectors":
-                    if not _matches_vector_count(actual, raw, scale_factor):
+                    try:
+                        matches = _matches_vector_count(actual, raw, scale_factor)
+                    except DatagenBackendError as exc:
+                        _warn(checks, _BELIEVABILITY, "sf1_row_counts", f"Vector count unverified: {exc}")
+                        return
+                    if not matches:
                         mismatches[table_name] = {"dimensions": dimensions, "actual": actual}
                 elif actual != expected_rows:
                     mismatches[table_name] = {"expected": expected_rows, "actual": actual}

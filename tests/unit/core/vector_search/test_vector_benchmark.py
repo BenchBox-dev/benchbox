@@ -755,6 +755,16 @@ class TestVectorSearchScale:
         assert vector_count(1.0, dimensions) == vectors
         assert vector_count(1e-12, dimensions) == 1
 
+    def test_missing_datagen_library_is_an_explicit_error(self, monkeypatch):
+        import sys
+
+        from benchbox.core.vector_search.generator import vector_count
+        from benchbox.utils.datagen_backend import DatagenBackendError
+
+        monkeypatch.setitem(sys.modules, "benchbox_datagen", None)
+        with pytest.raises(DatagenBackendError, match="requires benchbox-datagen 0.4.4"):
+            vector_count(1.0, 128)
+
     @pytest.mark.parametrize("dimensions", [64, 110, 128, 768, 1_536, 65_537])
     def test_native_and_legacy_report_the_same_row_counts(self, dimensions):
         benchbox_datagen = pytest.importorskip("benchbox_datagen")
