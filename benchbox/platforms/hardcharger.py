@@ -355,11 +355,18 @@ class HardchargerAdapter(PlatformAdapter):
         if not self._existing_db_decided:
             self._existing_db_decided = True
             self.handle_existing_database(**connection_config)
+            if self.force_recreate:
+                self._drop_benchmark_tables()
         connection = self._connect(schema=self.schema)
         self.log_operation_complete(
             operation="Hardcharger connection", details=f"Hardcharger {self.server_info['hardcharger_version']}"
         )
         return connection
+
+    def _drop_benchmark_tables(self) -> None:
+        with closing(thing=self._connect(schema=self.schema)) as connection:
+            for table in reversed(self._get_expected_tables(getattr(self, "benchmark", None)) or []):
+                self._rows(connection=connection, sql=f"DROP TABLE IF EXISTS {_quoted(name=table.lower())}")
 
     def new_stream_connection(self, connection: Any, *, benchmark_type: str | None = None) -> Any:
         del connection, benchmark_type
@@ -410,9 +417,6 @@ class HardchargerAdapter(PlatformAdapter):
         start = mono_time()
         self._get_constraint_configuration()
         tables = self._get_expected_tables(benchmark) or []
-        if self.force_recreate:
-            for table in reversed(tables):
-                self._rows(connection=connection, sql=f"DROP TABLE IF EXISTS {_quoted(name=table.lower())}")
         held = self._loaded_rows(connection=connection, tables=tables)
         if held:
             raise RuntimeError(

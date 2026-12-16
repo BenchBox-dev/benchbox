@@ -199,3 +199,23 @@ def test_unmatched_tables_are_never_overwritten() -> None:
     ):
         adapter.create_schema(benchmark=Mock(), connection=Mock())
     statements.assert_not_called()
+
+
+@pytest.mark.parametrize(argnames=("force", "drops"), argvalues=[(True, 1), (False, 0)])
+def test_rebuild_drops_tables_only_at_the_first_connection(force: bool, drops: int) -> None:
+    adapter = HardchargerAdapter(dry_run=True, schema="bench", force_recreate=force)
+    with (
+        patch.object(target=adapter, attribute="_connect"),
+        patch.object(target=adapter, attribute="_server_identity", return_value={"hardcharger_version": "2.15.1"}),
+        patch.object(target=adapter, attribute="_get_expected_tables", return_value=["A"]),
+        patch.object(target=adapter, attribute="handle_existing_database"),
+        patch.object(target=adapter, attribute="_loaded_rows", return_value={}),
+        patch.object(target=adapter, attribute="_rows", return_value=[(1,)]) as statements,
+        patch(target="benchbox.platforms.hardcharger.translate_schema_with_tpcds_fk_strip", return_value="SELECT 1"),
+    ):
+        adapter.create_connection()
+        assert [call.kwargs["sql"] for call in statements.call_args_list].count('DROP TABLE IF EXISTS "a"') == drops
+        statements.reset_mock()
+        adapter.create_connection()
+        adapter.create_schema(benchmark=Mock(), connection=Mock())
+        assert not any("DROP" in call.kwargs["sql"] for call in statements.call_args_list)
