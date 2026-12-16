@@ -20,7 +20,7 @@ jobs:
     permissions:
       actions: write
       contents: read
-      pull-requests: read
+      pull-requests: write
     env:
       GH_TOKEN: ${{ github.token }}
     steps:

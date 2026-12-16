@@ -135,9 +135,7 @@ skill-sync:
 		echo "skill-sync wrapper not found or not executable at $(SKILL_SYNC); refusing to report success without syncing (override with SKILL_SYNC=path/to/skill-sync)" >&2; \
 		exit 1; \
 	fi; \
-	$(MAKE) -s agent-write-preflight && \
-	"$(SKILL_SYNC)" apply && \
-	cp .claude/skills/skill-sync.config.yaml .agents/skills/skill-sync.config.yaml
+	MAKE="$(MAKE)" sh scripts/skill_sync_apply.sh "$(SKILL_SYNC)"
 
 .PHONY: skill-sync-check
 skill-sync-check:

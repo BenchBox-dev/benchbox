@@ -11,6 +11,7 @@ from pathlib import Path
 from benchbox.core.expected_results.query_generation import current_query_generation_hash
 from benchbox.core.expected_results.row_count_references import QUERY_IDS
 from benchbox.core.expected_results.structural_bounds import (
+    STRUCTURAL_BENCHMARKS,
     STRUCTURAL_BOUNDS_PATH,
     StructuralBound,
     derive_structural_bound,
@@ -26,6 +27,8 @@ def _bound_for(benchmark: str, query_id: str, scale_factor: float, instance) -> 
     for seed in SEEDS:
         if benchmark == "tpch":
             sql = instance.get_query(int(query_id), seed=seed, scale_factor=scale_factor, dialect="duckdb")
+        elif benchmark == "tpcds_obt":
+            sql = instance.get_query(query_id, seed=seed, scale_factor=scale_factor, dialect="duckdb")
         else:
             match = _QUERY_ID.fullmatch(query_id)
             kwargs = {"variant": match.group(2)} if match.group(2) else {}
@@ -44,6 +47,7 @@ def _bound_for(benchmark: str, query_id: str, scale_factor: float, instance) -> 
 
 def build_table(scale_factor: float = 1.0) -> dict:
     from benchbox.core.tpcds.benchmark.runner import TPCDSBenchmark
+    from benchbox.core.tpcds_obt.benchmark import TPCDSOBTBenchmark
     from benchbox.core.tpch.benchmark import TPCHBenchmark
 
     table: dict = {"schema_version": 1}
@@ -51,6 +55,7 @@ def build_table(scale_factor: float = 1.0) -> dict:
         instances = {
             "tpch": TPCHBenchmark(scale_factor=scale_factor, output_dir=work_dir),
             "tpcds": TPCDSBenchmark(scale_factor=scale_factor, output_dir=work_dir),
+            "tpcds_obt": TPCDSOBTBenchmark(scale_factor=scale_factor, output_dir=work_dir),
         }
         for benchmark, instance in instances.items():
             limits: dict[str, int] = {}
@@ -62,7 +67,7 @@ def build_table(scale_factor: float = 1.0) -> dict:
                 elif bound.limit is not None:
                     limits[query_id] = bound.limit
             table[benchmark] = {"limit": limits, "one_row": one_row}
-    table["query_generation"] = {name: current_query_generation_hash(name) for name in ("tpch", "tpcds")}
+    table["query_generation"] = {name: current_query_generation_hash(name) for name in STRUCTURAL_BENCHMARKS}
     validate_structural_table(table)
     return table
 

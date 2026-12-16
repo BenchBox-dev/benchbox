@@ -128,7 +128,12 @@ def _causes(job: Job, deadline: float, run_id: int) -> set[str]:
         if budget <= 0:
             raise subprocess.TimeoutExpired("gh", 0)
         summaries = _summaries(
-            _gh("api", f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/jobs/{job['id']}/logs", timeout=budget),
+            _gh(
+                "api",
+                "--allow-escape-sequences",
+                f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/jobs/{job['id']}/logs",
+                timeout=budget,
+            ),
             run_id,
         )
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired):

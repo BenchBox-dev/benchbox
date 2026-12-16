@@ -48,10 +48,18 @@ def _jobs(conclusion: str = "success", head: str = HEAD) -> list[dict[str, Any]]
     ]
 
 
-def _pull(head: str = HEAD, state: str = "open", base: str = "develop", head_repo: int = REPO_ID) -> dict[str, Any]:
+def _pull(
+    head: str = HEAD,
+    state: str = "open",
+    base: str = "develop",
+    head_repo: int = REPO_ID,
+    draft: bool = False,
+    ref: str = "chore/seed-corpus-20261216-3118",
+) -> dict[str, Any]:
     return {
         "state": state,
-        "head": {"sha": head, "repo": {"id": head_repo}},
+        "draft": draft,
+        "head": {"sha": head, "repo": {"id": head_repo}, "ref": ref},
         "base": {"ref": base, "repo": {"id": REPO_ID}},
     }
 
@@ -135,7 +143,7 @@ def test_no_dispatch_when_the_pull_request_adds_no_attested_data() -> None:
     assert not _decide(files=_files(("modified", BUNDLE), ("added", "scripts/new_tool.py")))
 
 
-def test_main_dispatches_review_for_the_attested_head(tmp_path: Path) -> None:
+def _main_calls(tmp_path: Path, pull: dict[str, Any], conclusion: str = "success") -> list[list[str]]:
     event = tmp_path / "event.json"
     event.write_text(json.dumps({"repository": {"id": REPO_ID}, "workflow_run": _run()}))
     policy = tmp_path / "review.yml"
@@ -146,41 +154,42 @@ def test_main_dispatches_review_for_the_attested_head(tmp_path: Path) -> None:
 
     def fetch(path: str, paginate: bool = False) -> Any:
         if path.endswith("/jobs"):
-            return [{"jobs": _jobs()}]
+            return [{"jobs": _jobs(conclusion)}]
         if path.endswith("/files"):
             return [DATA]
-        return _pull()
-
-    code = handoff.main(
-        ["--event", str(event), "--repository", REPO, "--policy", str(policy)], fetch=fetch, dispatch=calls.append
-    )
-
-    assert code == 0
-    assert calls and calls[0][:5] == ["gh", "workflow", "run", "review-verdict.yml", "--repo"]
-    assert "pr=7" in calls[0] and f"head={HEAD}" in calls[0]
-
-
-def test_main_skips_a_failed_job(tmp_path: Path) -> None:
-    event = tmp_path / "event.json"
-    event.write_text(json.dumps({"repository": {"id": REPO_ID}, "workflow_run": _run()}))
-    policy = tmp_path / "review.yml"
-    policy.write_text(
-        yaml.safe_dump({"evidence": {"validated_additions": [{"attested_by": "results-data", "added": GLOBS}]}})
-    )
-    calls: list[list[str]] = []
-
-    def fetch(path: str, paginate: bool = False) -> Any:
-        if path.endswith("/jobs"):
-            return [{"jobs": _jobs("failure")}]
-        if path.endswith("/files"):
-            return [DATA]
-        return _pull()
+        return pull
 
     handoff.main(
         ["--event", str(event), "--repository", REPO, "--policy", str(policy)], fetch=fetch, dispatch=calls.append
     )
+    return calls
 
-    assert calls == []
+
+def test_a_draft_seed_pull_request_is_marked_ready_before_the_review_is_requested(tmp_path: Path) -> None:
+    calls = _main_calls(tmp_path, _pull(draft=True))
+
+    assert calls[0] == ["gh", "pr", "ready", "7", "--repo", REPO]
+    assert calls[1][:4] == ["gh", "workflow", "run", "review-verdict.yml"]
+    assert len(calls) == 2
+
+
+def test_a_draft_seed_pull_request_stays_a_draft_when_results_data_failed(tmp_path: Path) -> None:
+    assert _main_calls(tmp_path, _pull(draft=True), conclusion="failure") == []
+
+
+def test_a_draft_the_seed_workflow_did_not_open_is_left_alone(tmp_path: Path) -> None:
+    assert _main_calls(tmp_path, _pull(draft=True, ref="feature/hand-made-bundles")) == []
+
+
+def test_main_dispatches_review_for_the_attested_head(tmp_path: Path) -> None:
+    calls = _main_calls(tmp_path, _pull())
+
+    assert len(calls) == 1 and calls[0][:5] == ["gh", "workflow", "run", "review-verdict.yml", "--repo"]
+    assert "pr=7" in calls[0] and f"head={HEAD}" in calls[0]
+
+
+def test_main_skips_a_failed_job(tmp_path: Path) -> None:
+    assert _main_calls(tmp_path, _pull(), conclusion="failure") == []
 
 
 def test_workflow_triggers_on_ci_completion_and_runs_only_trusted_code() -> None:
@@ -194,3 +203,4 @@ def test_workflow_triggers_on_ci_completion_and_runs_only_trusted_code() -> None
     assert checkout["with"]["ref"] == "${{ github.event.repository.default_branch }}"
     assert checkout["with"]["persist-credentials"] is False
     assert "secrets." not in WORKFLOW.read_text(encoding="utf-8")
+    assert job["permissions"] == {"actions": "write", "contents": "read", "pull-requests": "write"}

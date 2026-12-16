@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "The MCP get_query_plan tool now lists a query's available run variants (for example 0:power and 0:power:2) when it returns the first-run plan and a later run also has a plan, so callers can request the second run."
+    }
+  ]
+}

@@ -40,9 +40,14 @@ def test_the_table_lists_the_measured_statement_counts() -> None:
     assert tpcds_one_row == {"13", "16", "23a", "32", "38", "48", "87", "92", "94", "95", "96", "97"}
 
 
-@pytest.mark.parametrize("benchmark_id", ["tpch", "tpcds"])
+def test_obt_q1_has_a_top_level_limit() -> None:
+    assert structural_bound("tpcds_obt", "1") == StructuralBound(limit=100)
+
+
+@pytest.mark.parametrize("benchmark_id", ["tpch", "tpcds", "tpcds_obt"])
 def test_the_table_is_bound_to_the_current_query_generation(benchmark_id: str) -> None:
-    assert structural_bounds_identity(benchmark_id) == current_query_generation_hash(benchmark_id)
+    identity = structural_bounds_identity(benchmark_id)
+    assert identity and identity == current_query_generation_hash(benchmark_id)
 
 
 def test_derivation_reads_limits_and_aggregate_only_selects() -> None:
