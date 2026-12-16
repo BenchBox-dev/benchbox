@@ -9,6 +9,15 @@
       "session": "c80b0542c84343bc9364bdae7392a791",
       "source": "Owner, choice dialog 2026-12-16, decision 1 of 9, answer \"all\"",
       "text": "Approve shared preparation A1 (append-only accepted digest histories), A2 (no-op modification check and broken-warehouse matrix), A3 (CI SF0.01 cross-engine cells), A4 (fork-gap survey plus write-semantics probes, one consolidated fork release), A6 (automatic retry of quota-failed hosted reviews; no stand-ins)."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-16T14:28:06Z",
+      "session": "c80b0542c84343bc9364bdae7392a791",
+      "source": "Owner, choice dialog 2026-12-16, decision 2 of 9, answer \"all-platforms\"",
+      "text": "After the preparation lands, lift the 2026-12-16 pause and deliver every remaining platform in sequence: SQL engines first (PostgreSQL included), then Polars and pandas DataFrame modes. Live cloud items stay out."
     }
   ],
   "description": "## Purpose\nCurrent plan for qualifying the remaining TPC-DI platforms after DataFusion and ClickHouse Local merged in #5032 (96a00b2218). Notes item; not a work item. Supersedes the sequencing in tpcdi-correction-plan-20261120 and tpcdi-plan-databricks-base-20261121 (history only; their text is not binding where this item differs).\n\n## Definition of supported (SQL engine)\n1. A green SF0.01 cross-engine cell: CI for pip-installable engines; a CI-enforced local receipt for container engines whenever their rendered SQL or image changes.\n2. One SF3 evidence record on the reviewed head: SUT audit 258/258, lossless export equality with the retained DuckDB SF3 export, visibility evidence; keyed by executed-audit receipt digest, ETL digest, engine version and fork wheel SHA. Rerun only when a key changes.\n3. Every declared audit modification changes its rendering (no-op check), agrees with the original on the SF0.01 broken-warehouse matrix, and on DuckDB SF3/SF5 (pre-approved when equal).\n4. Merged with required CI and hosted review SHIP; published per platform.\nDataFrame modes use the unmodified audit on the DuckDB export (duckdb-export role) and the same export-equality rule.\n\n## Sequence\nPreparation (parallel): tpcdi-q-digest-history-20261216, tpcdi-q-modification-proof-20261216, tpcdi-q-ci-cross-engine-20261216, tpcdi-q-container-crosscheck-20261216, tpcdi-q-fork-gap-survey-20261216 -> tpcdi-q-fork-release-20261216, tpcdi-release-canary-release-gate-20261216; review-quota retry in the benchbox-sqlglot tracker. Publication of DataFusion and ClickHouse Local after the digest history: tpcdi-platform-publication-after-first-20261201.\nPlatforms (ordinary PRs, no registered batch): PostgreSQL+CedarDB (tpcdi-21, tpcdi-24), Doris+StarRocks (22, 23), Trino+Presto (25, 26), LakeSail (27), Polars (31), pandas. Closeout: tpcdi-q-workstream-closeout-20261216.\n\n## Estimate (2026-12-16)\nPreparation 3-5 d; SQL engines about 3-4 weeks; DataFrame 2-4 weeks after half-day feasibility spikes. Basis: ClickHouse Local about 10.7 h engineering, PostgreSQL under 1 d to warehouse equality, #5032 non-outage PR stage about 39 h for two platforms, review-quota delay priced at 1-2 d per PR.\n\n## Full proposal\ndocs/internal/plans/tpcdi-platform-qualification.md (lands with tpcdi-q-digest-history-20261216).",
@@ -39,6 +48,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "fa9f1c07372d4592bd2a9fbc54de7a18",
+      "session_id": "c80b0542c84343bc9364bdae7392a791"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "at": "2026-12-16T14:28:06Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "fae36f63253a4dfb9163ed2d90d7a618",
       "session_id": "c80b0542c84343bc9364bdae7392a791"
     }
   ]
