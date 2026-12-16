@@ -66025,7 +66025,12 @@
       "needs": [
         "tpcdi-18-metric-bundle-and-reopen-duckdb-20261120",
         "tpcdi-14-milestone-report-owner-stop-20261120",
-        "tpcdi-first-publication-20261121"
+        "tpcdi-first-publication-20261121",
+        "tpcdi-q-digest-history-20261216",
+        "tpcdi-q-modification-proof-20261216",
+        "tpcdi-q-ci-cross-engine-20261216",
+        "tpcdi-q-reference-warehouses-20261216",
+        "sqlglot-fork-tpcdi-batch2-rewrites-20261216"
       ],
       "priority": "medium",
       "status": "blocked",
