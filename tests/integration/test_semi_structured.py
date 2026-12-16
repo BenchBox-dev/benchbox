@@ -9,6 +9,10 @@ from typing import Any
 import pytest
 
 from benchbox import SemiStructured
+from benchbox.core.constants import (
+    GENERIC_POWER_DEFAULT_MEASUREMENT_ITERATIONS,
+    GENERIC_POWER_DEFAULT_WARMUP_ITERATIONS,
+)
 from benchbox.core.platform_registry import PlatformRegistry
 from benchbox.core.results.schema import SchemaV2Validator, build_result_payload
 from benchbox.core.runner.runner import run_benchmark_lifecycle
@@ -30,6 +34,8 @@ def _run(
     subset: list[str] | None = None,
     layout: str = "mixed",
     threads: int | None = None,
+    iterations: int = 1,
+    warmups: int = 0,
 ) -> dict[str, Any]:
     db_path = str(root / f"{mode}.duckdb")
     data = root / "source"
@@ -49,7 +55,7 @@ def _run(
             queries=subset or [],
             concurrency=1,
             test_execution_type="power",
-            options={"power_iterations": 1, "power_warmup_iterations": 0, "table_mode": mode},
+            options={"power_iterations": iterations, "power_warmup_iterations": warmups, "table_mode": mode},
         ),
         DatabaseConfig(type="duckdb", name=f"duckdb_ss_{mode}", options={"database_path": db_path}),
         None,
@@ -120,10 +126,19 @@ def test_external_reader_runs_every_supported_query(tmp_path: Path, engine: str,
     assert evidence["unsupported_queries"] == sorted(gaps)
     assert (evidence["fixed_mix_seconds"] is not None) == (len(supported) == 20)
     assert payload["platform"]["version"] == engine_version(engine)
-    assert [item["status"] for item in payload["queries"]] == ["SUCCESS"] * len(supported)
+    rounds = GENERIC_POWER_DEFAULT_WARMUP_ITERATIONS + GENERIC_POWER_DEFAULT_MEASUREMENT_ITERATIONS
+    assert [item["status"] for item in payload["queries"]] == ["SUCCESS"] * len(supported) * rounds
     assert all(item["ms"] > 0 for item in payload["queries"])
     assert payload["run"]["timing_method"] == 2
-    duckdb = _run(tmp_path, "external", subset=supported, layout=layout, threads=1)
+    duckdb = _run(
+        tmp_path,
+        "external",
+        subset=supported,
+        layout=layout,
+        threads=1,
+        iterations=GENERIC_POWER_DEFAULT_MEASUREMENT_ITERATIONS,
+        warmups=GENERIC_POWER_DEFAULT_WARMUP_ITERATIONS,
+    )
     assert build_comparison_report(duckdb, payload)["changed_axis"] == "platform"
 
 
@@ -146,7 +161,7 @@ def test_external_reader_matches_oracle_and_preserves_parquet(tmp_path: Path, en
     assert all(validate(key, actual[key], receipt["answers"][key]) for key in query_ids)
     assert [hashlib.sha256(path.read_bytes()).hexdigest() for path in files] == receipt["sha256"]
     assert set(timings) == set(query_ids)
-    assert all(seconds >= 0 for seconds in timings.values())
+    assert all(len(samples) == 1 and samples[0] >= 0 for samples in timings.values())
     if gaps:
         blocked = sorted(gaps)[0]
         with pytest.raises(ValueError, match=f"{engine} cannot run {blocked}"):

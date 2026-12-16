@@ -115,19 +115,20 @@ def _execute(
     count: str,
     expected_rows: int,
     sql: dict[str, str],
-    timings: MutableMapping[str, float] | None,
+    rounds: int,
+    timings: MutableMapping[str, list[float]] | None,
 ) -> dict[str, list[tuple]]:
     rows = query(count)[0][0]
     if rows != expected_rows:
         raise ValueError(f"Read {rows} events; expected {expected_rows}")
     results = {}
-    for query_id, statement in sql.items():
-        if timings is None:
-            results[query_id] = query(statement)
-        else:
+    for _ in range(rounds):
+        for query_id, statement in sql.items():
             start = mono_time()
             results[query_id] = query(statement)
-            timings[query_id] = elapsed_seconds(start)
+            seconds = elapsed_seconds(start)
+            if timings is not None:
+                timings.setdefault(query_id, []).append(seconds)
     return results
 
 
@@ -138,7 +139,8 @@ def read_external(
     threads: int,
     *,
     expected_rows: int,
-    timings: MutableMapping[str, float] | None = None,
+    rounds: int = 1,
+    timings: MutableMapping[str, list[float]] | None = None,
 ) -> dict[str, list[tuple]]:
     if engine not in {"datafusion", "spark"}:
         raise ValueError(f"Unsupported external engine: {engine}")
@@ -152,8 +154,8 @@ def read_external(
     gaps = query_gaps(engine, len(files))
     if blocked := sorted(requested & gaps.keys()):
         raise ValueError(f"{engine} cannot run {', '.join(blocked)}: {gaps[blocked[0]]}")
-    if threads < 1 or not files:
-        raise ValueError("A positive thread count and at least one Parquet file are required")
+    if threads < 1 or rounds < 1 or not files:
+        raise ValueError("A positive thread count and round count and at least one Parquet file are required")
     paths = [path.resolve(strict=True) for path in files]
     for path in paths:
         if not path.is_file():
@@ -164,6 +166,6 @@ def read_external(
     count = translate_variant_query(engine, "SELECT count(*) FROM events", len(paths))
     if engine == "datafusion":
         session = _load_datafusion().Session([path.as_uri() for path in paths], threads)
-        return _execute(session.query, count, expected_rows, sql, timings)
+        return _execute(session.query, count, expected_rows, sql, rounds, timings)
     with _spark_reader(paths, threads) as query:
-        return _execute(query, count, expected_rows, sql, timings)
+        return _execute(query, count, expected_rows, sql, rounds, timings)

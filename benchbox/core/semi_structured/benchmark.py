@@ -11,6 +11,10 @@ from typing import TYPE_CHECKING, Any
 
 from benchbox.base import BaseBenchmark
 from benchbox.core.benchmark_registry import validate_scale_factor
+from benchbox.core.constants import (
+    GENERIC_POWER_DEFAULT_MEASUREMENT_ITERATIONS,
+    GENERIC_POWER_DEFAULT_WARMUP_ITERATIONS,
+)
 from benchbox.core.hooks.benchmark_hooks import BenchmarkHookRegistry, BenchmarkOptionSpec, parse_bool, parse_int
 from benchbox.core.semi_structured.events import EventSpec
 from benchbox.utils.datagen_manifest import DataGenerationManifest, get_table_files
@@ -203,7 +207,13 @@ class SemiStructuredBenchmark(BaseBenchmark):
         return run_writes(self._directory, self.spec, self.codec, self.row_group_size)
 
     def read_external(
-        self, engine: str, query_ids: Sequence[str] | None = None, *, threads: int = 1
+        self,
+        engine: str,
+        query_ids: Sequence[str] | None = None,
+        *,
+        threads: int = 1,
+        iterations: int = GENERIC_POWER_DEFAULT_MEASUREMENT_ITERATIONS,
+        warmup_iterations: int = GENERIC_POWER_DEFAULT_WARMUP_ITERATIONS,
     ) -> BenchmarkResults:
         from benchbox.core.results.platform_timing import rows_result_bytes
         from benchbox.core.results.result_digest import compute_result_digest, result_digest_enabled
@@ -215,34 +225,51 @@ class SemiStructuredBenchmark(BaseBenchmark):
             raise ValueError("This reader requires a physical Parquet VARIANT")
         if query_ids is not None and not query_ids:
             raise ValueError("Select at least one external query")
+        if iterations < 1 or warmup_iterations < 0:
+            raise ValueError("Use at least one measured iteration and no negative warm-up count")
         files = self.verified_files()
         gaps = query_gaps(engine, len(files))
         query_ids = list(query_ids) if query_ids is not None else [key for key in external_queries() if key not in gaps]
         if not query_ids:
             raise ValueError(f"{engine} cannot run any query on this layout: {next(iter(gaps.values()))}")
-        timings: dict[str, float] = {}
-        rows = read_external(engine, files, query_ids, threads, expected_rows=self.spec.rows, timings=timings)
+        timings: dict[str, list[float]] = {}
+        rows = read_external(
+            engine,
+            files,
+            query_ids,
+            threads,
+            expected_rows=self.spec.rows,
+            rounds=warmup_iterations + iterations,
+            timings=timings,
+        )
         version = engine_version(engine)
-        digests = result_digest_enabled()
-        results = []
+        evidence = {}
         for query_id in query_ids:
             self.validate_query_result(query_id, rows[query_id])
-            measurement = {
-                "query_id": query_id,
-                "status": "SUCCESS",
-                "execution_time_seconds": timings[query_id],
+            evidence[query_id] = {
                 "rows_returned": len(rows[query_id]),
-                "fetch_mode": "rows",
-                "iteration": 1,
-                "stream_id": 1,
-                "test_type": "power",
-                "run_type": "measurement",
-                "request_count": 1,
                 "result_bytes": rows_result_bytes(rows[query_id]),
             }
-            if digests:
-                measurement["result_digest"] = compute_result_digest(rows[query_id])
-            results.append(measurement)
+            if result_digest_enabled():
+                evidence[query_id]["result_digest"] = compute_result_digest(rows[query_id])
+        results = []
+        for index in range(warmup_iterations + iterations):
+            iteration = max(index - warmup_iterations + 1, 0)
+            results.extend(
+                {
+                    "query_id": query_id,
+                    "status": "SUCCESS",
+                    "execution_time_seconds": timings[query_id][index],
+                    "fetch_mode": "rows",
+                    "iteration": iteration,
+                    "stream_id": iteration,
+                    "test_type": "power",
+                    "run_type": "measurement" if iteration else "warmup",
+                    "request_count": 1,
+                    **evidence[query_id],
+                }
+                for query_id in query_ids
+            )
         self.run_evidence = self.storage_evidence("external", threads)
         self.run_evidence.update(
             engine_version=version,
