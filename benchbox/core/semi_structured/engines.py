@@ -111,8 +111,15 @@ def _spark_reader(paths: list[Path], threads: int) -> Iterator[Callable[[str], l
 
 
 def _execute(
-    query: Callable[[str], list[tuple]], sql: dict[str, str], timings: MutableMapping[str, float] | None
+    query: Callable[[str], list[tuple]],
+    count: str,
+    expected_rows: int,
+    sql: dict[str, str],
+    timings: MutableMapping[str, float] | None,
 ) -> dict[str, list[tuple]]:
+    rows = query(count)[0][0]
+    if rows != expected_rows:
+        raise ValueError(f"Read {rows} events; expected {expected_rows}")
     results = {}
     for query_id, statement in sql.items():
         if timings is None:
@@ -130,6 +137,7 @@ def read_external(
     query_ids: list[str],
     threads: int,
     *,
+    expected_rows: int,
     timings: MutableMapping[str, float] | None = None,
 ) -> dict[str, list[tuple]]:
     if engine not in {"datafusion", "spark"}:
@@ -153,8 +161,9 @@ def read_external(
     if not query_ids:
         return {}
     sql = {key: translate_variant_query(engine, canonical[key], len(paths)) for key in query_ids}
+    count = translate_variant_query(engine, "SELECT count(*) FROM events", len(paths))
     if engine == "datafusion":
         session = _load_datafusion().Session([path.as_uri() for path in paths], threads)
-        return _execute(session.query, sql, timings)
+        return _execute(session.query, count, expected_rows, sql, timings)
     with _spark_reader(paths, threads) as query:
-        return _execute(query, sql, timings)
+        return _execute(query, count, expected_rows, sql, timings)

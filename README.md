@@ -227,8 +227,12 @@ Spark validates all 20 queries on the unshredded, envelope, deep and mixed
 layouts; DataFusion validates all 20 on the single-file unshredded, envelope and
 deep layouts. The recorded DataFusion gap is the mixed layout: the binding
 cannot combine Variant columns from files with different physical shredding, so
-`read_external("datafusion")` refuses every query on it and lists them in
-`unsupported_queries`. An engine that validates all 20 gets a fixed-mix score.
+`read_external("datafusion")` raises a `ValueError` naming the gap on that
+layout. Runs that skip only some queries list them in `unsupported_queries`.
+An engine that validates all 20 gets a fixed-mix score. Like DuckDB's external
+setup, each reader counts the events once before timing queries and times each
+query through fetching its rows, so a DuckDB `--table-mode external` run on the
+same files with the same thread count compares with it on the platform axis.
 A missing engine or unsupported query is an error, not a fallback to JSON or a
 different engine.
 

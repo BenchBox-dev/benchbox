@@ -23,11 +23,24 @@ from benchbox.core.semi_structured.report import build_comparison_report
 pytestmark = [pytest.mark.integration, pytest.mark.slow]
 
 
-def _run(root: Path, mode: str, *, subset: list[str] | None = None) -> dict[str, Any]:
+def _run(
+    root: Path,
+    mode: str,
+    *,
+    subset: list[str] | None = None,
+    layout: str = "mixed",
+    threads: int | None = None,
+) -> dict[str, Any]:
     db_path = str(root / f"{mode}.duckdb")
     data = root / "source"
-    config = {"platform": "duckdb", "database_path": db_path, "benchmark": "semi_structured", "scale_factor": 0.01}
-    benchmark = SemiStructured(layout="mixed", output_dir=data, evolution=True)
+    config = {
+        "platform": "duckdb",
+        "database_path": db_path,
+        "benchmark": "semi_structured",
+        "scale_factor": 0.01,
+        "thread_limit": threads,
+    }
+    benchmark = SemiStructured(layout=layout, output_dir=data, evolution=layout == "mixed")
     result = run_benchmark_lifecycle(
         BenchmarkConfig(
             name="semi_structured",
@@ -54,7 +67,8 @@ def _run(root: Path, mode: str, *, subset: list[str] | None = None) -> dict[str,
     assert evidence["column_type"] == "VARIANT"
     assert evidence["table_mode"] == mode
     assert evidence["row_count"] == 10000
-    assert evidence["promoted_paths"][0] == [] and "payload.text" in evidence["promoted_paths"][1]
+    if layout == "mixed":
+        assert evidence["promoted_paths"][0] == [] and "payload.text" in evidence["promoted_paths"][1]
     assert set(evidence["validated_queries"]) == set(subset or benchmark.get_queries())
     return payload
 
@@ -90,7 +104,7 @@ _EXTERNAL = pytest.mark.skipif(
 def test_external_reader_runs_every_supported_query(tmp_path: Path, engine: str, layout: str) -> None:
     pytest.importorskip("duckdb", minversion="2.0.0")
     pytest.importorskip("benchbox_datafusion_variant" if engine == "datafusion" else "pyspark")
-    workload = SemiStructured(output_dir=tmp_path, layout=layout, evolution=layout == "mixed")
+    workload = SemiStructured(output_dir=tmp_path / "source", layout=layout, evolution=layout == "mixed")
     workload.generate_data()
     gaps = query_gaps(engine, len(workload.verified_files()))
     if len(gaps) == len(external_queries()):
@@ -108,6 +122,9 @@ def test_external_reader_runs_every_supported_query(tmp_path: Path, engine: str,
     assert payload["platform"]["version"] == engine_version(engine)
     assert [item["status"] for item in payload["queries"]] == ["SUCCESS"] * len(supported)
     assert all(item["ms"] > 0 for item in payload["queries"])
+    assert payload["run"]["timing_method"] == 2
+    duckdb = _run(tmp_path, "external", subset=supported, layout=layout, threads=1)
+    assert build_comparison_report(duckdb, payload)["changed_axis"] == "platform"
 
 
 @_EXTERNAL
@@ -122,7 +139,9 @@ def test_external_reader_matches_oracle_and_preserves_parquet(tmp_path: Path, en
     query_ids = [key for key in external_queries() if key not in gaps]
     assert query_ids
     timings: dict[str, float] = {}
-    actual = read_external(engine, files, query_ids, 1, timings=timings)
+    with pytest.raises(ValueError, match="Read 100 events; expected 101"):
+        read_external(engine, files, query_ids[:1], 1, expected_rows=101)
+    actual = read_external(engine, files, query_ids, 1, expected_rows=100, timings=timings)
     assert set(actual) == set(query_ids)
     assert all(validate(key, actual[key], receipt["answers"][key]) for key in query_ids)
     assert [hashlib.sha256(path.read_bytes()).hexdigest() for path in files] == receipt["sha256"]
@@ -131,4 +150,4 @@ def test_external_reader_matches_oracle_and_preserves_parquet(tmp_path: Path, en
     if gaps:
         blocked = sorted(gaps)[0]
         with pytest.raises(ValueError, match=f"{engine} cannot run {blocked}"):
-            read_external(engine, files, [blocked], 1)
+            read_external(engine, files, [blocked], 1, expected_rows=100)

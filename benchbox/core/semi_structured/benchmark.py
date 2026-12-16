@@ -205,6 +205,9 @@ class SemiStructuredBenchmark(BaseBenchmark):
     def read_external(
         self, engine: str, query_ids: Sequence[str] | None = None, *, threads: int = 1
     ) -> BenchmarkResults:
+        from benchbox.core.results.platform_timing import rows_result_bytes
+        from benchbox.core.results.result_digest import compute_result_digest, result_digest_enabled
+        from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, effective_timing_method
         from benchbox.core.semi_structured.engines import engine_version, query_gaps, read_external
         from benchbox.core.semi_structured.queries import external_queries
 
@@ -218,30 +221,36 @@ class SemiStructuredBenchmark(BaseBenchmark):
         if not query_ids:
             raise ValueError(f"{engine} cannot run any query on this layout: {next(iter(gaps.values()))}")
         timings: dict[str, float] = {}
-        rows = read_external(engine, files, query_ids, threads, timings=timings)
+        rows = read_external(engine, files, query_ids, threads, expected_rows=self.spec.rows, timings=timings)
         version = engine_version(engine)
+        digests = result_digest_enabled()
         results = []
         for query_id in query_ids:
             self.validate_query_result(query_id, rows[query_id])
-            results.append(
-                {
-                    "query_id": query_id,
-                    "status": "SUCCESS",
-                    "execution_time_seconds": timings[query_id],
-                    "rows_returned": len(rows[query_id]),
-                    "fetch_mode": "rows",
-                    "iteration": 1,
-                    "run_type": "measurement",
-                }
-            )
+            measurement = {
+                "query_id": query_id,
+                "status": "SUCCESS",
+                "execution_time_seconds": timings[query_id],
+                "rows_returned": len(rows[query_id]),
+                "fetch_mode": "rows",
+                "iteration": 1,
+                "stream_id": 1,
+                "test_type": "power",
+                "run_type": "measurement",
+                "request_count": 1,
+                "result_bytes": rows_result_bytes(rows[query_id]),
+            }
+            if digests:
+                measurement["result_digest"] = compute_result_digest(rows[query_id])
+            results.append(measurement)
         self.run_evidence = self.storage_evidence("external", threads)
         self.run_evidence.update(
             engine_version=version,
-            cache_policy="new-session",
+            cache_policy="post-load-count",
             column_type="VARIANT",
             unsupported_queries=sorted(gaps),
         )
-        return self.create_enhanced_benchmark_result(
+        result = self.create_enhanced_benchmark_result(
             platform=engine,
             query_results=results,
             execution_metadata={"benchmark_id": "semi_structured"},
@@ -250,6 +259,8 @@ class SemiStructuredBenchmark(BaseBenchmark):
             table_statistics={"events": self.spec.rows},
             validation_status="PASSED",
         )
+        result.timing_method = effective_timing_method(TIMING_METHOD_QUERY_ONLY, result.query_results)
+        return result
 
     def run_documents(
         self,

@@ -18,7 +18,7 @@ def test_external_reader_rejects_invalid_queries_before_opening_files(
     engine: str, query_ids: list[str], message: str
 ) -> None:
     with pytest.raises(ValueError, match=message):
-        read_external(engine, [Path("missing.parquet")], query_ids, 1)
+        read_external(engine, [Path("missing.parquet")], query_ids, 1, expected_rows=1)
 
 
 def test_missing_or_unqualified_datafusion_binding_is_not_a_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -60,6 +60,6 @@ def test_datafusion_refuses_multiple_files_before_opening_them(tmp_path: Path) -
     gaps = query_gaps("datafusion", 2)
     assert set(gaps) == set(external_queries()) and query_gaps("datafusion", 1) == {} == query_gaps("spark", 2)
     with pytest.raises(ValueError, match=r"datafusion cannot run SS01, SS02.*UNION ALL"):
-        read_external("datafusion", files, ["SS01", "SS02"], 1)
+        read_external("datafusion", files, ["SS01", "SS02"], 1, expected_rows=1)
     with pytest.raises(ValueError, match="Unsupported external engine"):
         query_gaps("duckdb", 1)
