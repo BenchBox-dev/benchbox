@@ -39,6 +39,7 @@ NOT_CARRIED = {
     "tests/unit/scripts/test_trunk_red_disarm.py": "tests trunk_red_disarm.py, which the line keeps; passes unchanged against the carried trunk_revert.py on a v0.5.1 tree",
     "tests/unit/workflows/test_sqlglot_delivery_workflow.py": "tests a workflow the line keeps",
     "tests/unit/scripts/test_sqlglot_delivery.py": "tests the sqlglot delivery script, which the line keeps",
+    "tests/unit/scripts/test_sqlglot_delivery_medium.py": "tests Git publication by the line's own SQLGlot delivery script",
     "tests/unit/test_agent_write_preflight.py": "reads the line's own agent documents",
     "tests/integration/worktree/test_worktree_lifecycle_metadata.py": "tests the worktree lifecycle script through the line's Makefile; passes unchanged on a v0.5.1 tree",
     "tests/unit/scripts/test_worktree_session_ownership.py": "tests worktree ownership; passes unchanged against the carried script on a v0.5.1 tree",
