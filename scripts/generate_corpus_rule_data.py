@@ -6,6 +6,7 @@ import argparse
 import json
 import sys
 from dataclasses import asdict
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -44,6 +45,11 @@ def _accepted(history: Any, platform: str, current: Any) -> list[Any]:
     earlier = history.get(platform) if isinstance(history, dict) else None
     accepted = list(earlier) if isinstance(earlier, list) else []
     return accepted if current in accepted else [*accepted, current]
+
+
+@cache
+def _audit_statements(platform: str) -> tuple[Any, ...]:
+    return tuple(load_appendix_sql("audit", platform).statements())
 
 
 def _previous(path: Path) -> dict[str, Any]:
@@ -130,7 +136,7 @@ def build_data(previous_path: Path = DATA_PATH) -> dict[str, Any]:
                 platform: _accepted(
                     previous_audit.get("executed_sql_sha256_by_platform"),
                     platform,
-                    receipt_sha256(load_appendix_sql("audit", platform).statements(), profile_for(platform)),
+                    receipt_sha256(_audit_statements(platform), profile_for(platform)),
                 )
                 for platform in admitted_platforms()
             },
