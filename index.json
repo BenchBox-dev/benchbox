@@ -53628,6 +53628,13 @@
       "status": "done",
       "title": "The published-results retention decision was made before the pseudonyms were known to be reversible"
     },
+    "published-polars-df-plan-companions-fail-verifier-20261216": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Five published Polars DataFrame plan companions fail the current plans verifier"
+    },
     "published-pseudonym-oracle-and-field-set": {
       "claim": null,
       "needs": [],
