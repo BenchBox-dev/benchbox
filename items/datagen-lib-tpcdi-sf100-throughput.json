@@ -2,6 +2,9 @@
   "acceptance": [
     "Read library tpcdi-sf100-throughput at completion and record its verified checks, release or PR and implications for BenchBox. Do not close on an unverified cross-store assertion."
   ],
+  "acceptance_met": [
+    "Read library tpcdi-sf100-throughput at completion and record its verified checks, release or PR and implications for BenchBox. Do not close on an unverified cross-store assertion."
+  ],
   "context": "Owner move_open_keep_receipts. Original decisions and evidence retained in this item history at a29cd92dd5d187aea7033727376fc21d8970243b. Confirm matching released version, evidence and any applicable BenchBox adoption before closing.",
   "decisions": [
     {
@@ -116,6 +119,14 @@
       "generation": "12e1f14007924272808156717440459c",
       "op": "take",
       "op_id": "6a703cf80a4f44d3b5b7e37ecdd1a2bd",
+      "session_id": "c80b0542c84343bc9364bdae7392a791"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "at": "2026-12-16T15:15:15Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "a040938fd5964a5d91aa9df91497a949",
       "session_id": "c80b0542c84343bc9364bdae7392a791"
     }
   ]
