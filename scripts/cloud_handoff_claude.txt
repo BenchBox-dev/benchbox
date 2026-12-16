@@ -1,0 +1,5 @@
+Completion signal. The local session waits for a report on the branch cloud-handoff/$sha. GitHub commit statuses cannot be written from this environment, so publish each report as a commit with an empty tree, replacing the previous one:
+
+    git push --quiet --no-verify --force origin "$$(git commit-tree "$$(git hash-object -t tree --stdin </dev/null)" -F /tmp/cloud-handoff-report.txt):refs/heads/cloud-handoff/$sha"
+
+The first line of /tmp/cloud-handoff-report.txt is `<state>: <one-line description>` with no host, token, or path in it. Publish `pending: preflight running` when step 3 starts. Before you stop for any reason, publish exactly one final report whose first line is `success: PR #<number> opened` after step 5 opens the pull request; `failure: <reason>` when preflight fails, make pr-open refuses, or its review reports findings; or `error: <blocker>` when the environment stops you (checkout, push access, gateway, key, bootstrap). After a blank line, the final report holds the full final report described at the end, under the same secret rules. That push is the only push you make besides make pr-open. If it fails, report the exact error.

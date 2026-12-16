@@ -131,6 +131,8 @@ def test_codex_pilot_correlates_reports_and_resumes_without_republishing(tmp_pat
     def interrupted(args, prompt, cwd, started):
         assert args == ["codex", "exec", "--cloud", "--json", "--env", "selected"]
         assert "make pr-open" in prompt and "git commit-tree" not in prompt
+        assert "publish `failure:" not in prompt and "report you published" not in prompt
+        assert "return the publication failure status" in prompt and "failure: publication" in prompt
         started(THREAD)
         raise TimeoutError
 

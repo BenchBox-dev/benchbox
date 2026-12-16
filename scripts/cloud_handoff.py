@@ -100,8 +100,20 @@ def check_publishable(branch: str, porcelain: str) -> None:
         )
 
 
-def render_prompt(repo: str, branch: str, sha: str) -> str:
-    return Template(PROMPT.read_text(encoding="utf-8")).substitute(repo=repo, branch=branch, sha=sha)
+def render_prompt(repo: str, branch: str, sha: str, *, codex: bool = False) -> str:
+    if codex:
+        completion = (
+            "Verify origin matches the target before fetching. Stop on any mismatch. "
+            "Do not push a report branch. Return the report to the caller instead."
+        )
+        body_failure = "return the publication failure status and explain the body mismatch in a note"
+    else:
+        signal = PROMPT.with_name("cloud_handoff_claude.txt").read_text(encoding="utf-8")
+        completion = Template(signal.rstrip()).substitute(sha=sha)
+        body_failure = "publish `failure: PR body does not match the written body file`"
+    return Template(PROMPT.read_text(encoding="utf-8")).substitute(
+        repo=repo, branch=branch, sha=sha, completion=completion, body_failure=body_failure
+    )
 
 
 def session_id(output: str) -> str | None:
@@ -287,17 +299,6 @@ def _reserve_report(sha: str, message: str, previous: str = "") -> str:
     return commit
 
 
-def _codex_prompt(prompt: str) -> str:
-    before, _, rest = prompt.partition("Completion signal.")
-    _, steps, after = rest.partition("Steps. Record")
-    if not steps:
-        raise HandoffError("missing handoff steps")
-    return (
-        before + "Verify origin matches the target before fetching. Stop on any mismatch. "
-        "Do not push a report branch. Return the report to the caller instead.\n\n" + steps + after
-    )
-
-
 def _codex_dispatch(args: list[str], prompt: str, branch: str, sha: str, previous: str = "", thread: str = "") -> int:
     marker = f"pending: codex {branch} {sha}"
     attempt = previous or _reserve_report(sha, f"{marker}\nAttempt: {secrets.token_hex(16)}")
@@ -376,7 +377,6 @@ def start(dry_run: bool, model: str = "", effort: str = "", provider: str = "cla
     check_publishable(branch, _run(["git", "status", "--porcelain"]))
     repo = repository_slug(_run(["git", "remote", "get-url", "origin"]))
     sha = _run(["git", "rev-parse", "HEAD"])
-    prompt = render_prompt(repo, branch, sha)
     if provider not in ("auto", "claude", "codex"):
         raise HandoffError("unknown provider")
     if provider != "claude" and not dry_run and os.environ.get("BENCHBOX_CLOUD_PILOT") != "1":
@@ -384,9 +384,9 @@ def start(dry_run: bool, model: str = "", effort: str = "", provider: str = "cla
     if provider == "auto":
         provider = asyncio.run(cloud_usage.automatic_provider())
         print(f"cloud-handoff: selected {provider} by subscription capacity")
+    prompt = render_prompt(repo, branch, sha, codex=provider == "codex")
     args = []
     if provider == "codex":
-        prompt = _codex_prompt(prompt)
         args = cloud_codex.command(model, effort)
         if not dry_run:
             cloud_codex.check_cli()
