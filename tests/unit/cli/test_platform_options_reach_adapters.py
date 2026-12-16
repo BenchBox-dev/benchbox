@@ -151,12 +151,17 @@ def _drivers_resolved(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
-def _dry_run(tmp_path: Path, platform: str, *options: str, extra_args: tuple[str, ...] = ()) -> dict[str, Any]:
+def _invoke_preview(tmp_path: Path, platform: str, *options: str, extra_args: tuple[str, ...] = ()):
     preview_dir = Path(tempfile.mkdtemp(prefix="preview-", dir=tmp_path))
     args = ["--platform", platform, "--benchmark", "tpch", "--scale", "0.01", "--non-interactive", *extra_args]
     for option in options:
         args.extend(["--platform-option", option])
     result = CliRunner().invoke(run, [*args, "--dry-run", str(preview_dir)], obj={"config": ConfigManager()})
+    return result, preview_dir
+
+
+def _dry_run(tmp_path: Path, platform: str, *options: str) -> dict[str, Any]:
+    result, preview_dir = _invoke_preview(tmp_path, platform, *options)
     assert result.exit_code == 0, result.output
     return json.loads(next(preview_dir.glob("tpch_*.json")).read_text(encoding="utf-8"))
 
@@ -178,7 +183,9 @@ def _constructor_kwargs(
         raise AdapterReached
 
     monkeypatch.setattr(adapter_class, "__init__", spy)
-    _dry_run(tmp_path, platform, *options, extra_args=extra_args)
+    result, preview_dir = _invoke_preview(tmp_path, platform, *options, extra_args=extra_args)
+    assert result.exit_code == 1 and "AdapterReached" in result.output, result.output
+    assert not list(preview_dir.iterdir())
     assert len(seen) == 1, f"{platform} adapter was not constructed"
     return seen[0]
 

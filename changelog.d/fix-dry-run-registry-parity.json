@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Dry runs now preview registered benchmarks including Vector Search. If the benchmark, requested driver or adapter, queries or schema cannot be prepared, the command exits with an error instead of saving a misleading preview. Use --phases generate for a platform-free preview."
+    }
+  ]
+}

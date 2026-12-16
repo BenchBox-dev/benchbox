@@ -103,7 +103,10 @@ def test_advertised_connection_options_are_accepted_by_the_cli(
         ],
     )
 
-    assert result.exit_code == 0, result.output
+    assert "Unknown platform option" not in result.output, result.output
+    assert result.exit_code == 0 or "Cannot configure" in result.output or "Cannot initialize" in result.output, (
+        result.output
+    )
 
 
 def test_platforms_setup_platform_delegates_to_the_credential_wizard() -> None:

@@ -8,6 +8,7 @@ import logging
 from typing import Any
 
 from benchbox.core.hooks.platform_hooks import PlatformHookRegistry
+from benchbox.core.platform_manifest import get_all_platform_aliases
 from benchbox.core.platform_registry import PlatformRegistry
 from benchbox.core.schemas import DatabaseConfig, SystemProfile
 
@@ -29,6 +30,16 @@ DATABASE_ONLY_PLATFORM_OPTIONS: frozenset[str] = frozenset({"force_recreate"})
 OPTION_CONFIG_KEYS: dict[str, dict[str, str]] = {"duckdb": {"threads": "thread_limit"}}
 
 _DATABASE_CONFIG_FIELDS: frozenset[str] = frozenset(DatabaseConfig.model_fields)
+
+
+def dataframe_adapter_options(database_config: DatabaseConfig) -> dict[str, Any]:
+    platform = database_config.type.lower()
+    registered = PlatformHookRegistry.list_option_specs(get_all_platform_aliases().get(platform, platform))
+    return {
+        key: value
+        for key, value in database_config.options.items()
+        if key in registered and key not in DATABASE_ONLY_PLATFORM_OPTIONS
+    }
 
 
 def lift_explicit_options(platform: str, options: dict[str, Any], platform_config: dict[str, Any]) -> None:

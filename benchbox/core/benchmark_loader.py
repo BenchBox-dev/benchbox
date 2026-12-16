@@ -16,6 +16,7 @@ from benchbox.core.benchmark_registry import (
     list_loader_benchmark_ids,
     validate_scale_factor,
 )
+from benchbox.core.hooks.benchmark_hooks import BenchmarkHookRegistry
 from benchbox.core.schemas import BenchmarkConfig, SystemProfile
 from benchbox.utils.dependencies import BenchmarkDependencyError, find_missing_module
 
@@ -89,6 +90,8 @@ def get_benchmark_instance(
     options_to_forward = (
         dict(benchmark_options) if benchmark_options is not None else dict(opts.get("benchmark_options", {}))
     )
+    if opts.get("seed") is not None and "seed" in BenchmarkHookRegistry.list_option_specs(config.name):
+        options_to_forward.setdefault("seed", opts["seed"])
     optional_kwargs.update(options_to_forward)
 
     if extra_kwargs:
@@ -97,7 +100,13 @@ def get_benchmark_instance(
     optional_kwargs.update(compliance_mode_kwargs(config))
 
     instantiate = instantiate_fn or instantiate_benchmark_class
-    return instantiate(benchmark_class, benchmark_kwargs, optional_kwargs)
+    benchmark = instantiate(benchmark_class, benchmark_kwargs, optional_kwargs)
+    if opts.get("datagen_backend") is not None:
+        from benchbox.utils.native_datagen import bind_datagen_backend
+
+        version = opts.get("datagen_backend_version")
+        bind_datagen_backend(benchmark, str(opts["datagen_backend"]), str(version) if version is not None else None)
+    return benchmark
 
 
 def instantiate_benchmark_class(
