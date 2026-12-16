@@ -36540,15 +36540,10 @@
       "title": "DataFrame runs capture no client_host at all"
     },
     "dataframe-count-evidence-20261214": {
-      "claim": {
-        "expires_at": "2026-12-17T07:35:25Z",
-        "generation": "f06b584f8d0f4712bf91a7661a2dffb4",
-        "renewals": 0,
-        "worker": "mcp:omp-release:joe@joe-mac-mini.local:abe4fc9aace123c62e7190a5"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Identify count-only SQL versus DataFrame comparisons"
     },
     "dataframe-csv-coercion-single-shared-step": {

@@ -7,6 +7,7 @@
     "CLI export and public API distinguish counts from value validation; failed/skipped comparisons do not claim equality.",
     "Asymmetric swapped columns with equal counts fail positional value gate; same-order control and duplicate labels preserve row order and existing readers."
   ],
+  "closing_note": "BenchBox #5071 squash-merged at e4697112ce74a4ed030bcd6cab5f6b6f6800e4bd after hosted SHIP and protected auto-merge. The CLI, Markdown and JSON distinguish row counts from value evidence. Mismatches retain both timings and counts but cannot win or affect speedup summaries. 233 focused tests, 10 performance-marked compatibility tests, Ruff and 599 changed-file tests passed.",
   "context": "Implemented on fix/dataframe-count-evidence at eff2b0c43a. Focused lock-taking checks: 233 lifecycle/CLI/positional tests passed; 10 SQL/DataFrame compatibility tests passed. Ruff, scoped typecheck (four existing warnings), and comment-policy check passed. Publication blocked: make pr-preflight timed out waiting for the test lock and has no passing receipt; host admission also refuses disk below the required 50 GiB. No PR exists. Resume from the verified commit with make pr-preflight, make pr-open, and make pr-arm after host recovery. Finish only after protected merge.\n\nHost admission recovered to ADMITTED at 50.18 GiB free. Retry standard preflight for the verified local commit; still no overrides.\n\nNormal make pr-preflight retry on unchanged eff2b0c43a: 10 tests passed in the initial stage, but host admission refused the 17-file changed-file test stage (memory pressure level 2, requires 1; 49.94 GiB free, requires 50 GiB). Admission exited 76; make exited 2 and recorded a failed receipt. No push, PR, or arm. Resume with standard preflight after host recovery.\n\nNormal make pr-preflight on eff2b0c43a acquired the shared test lock after 172.8s, then refused to start pytest: memory pressure level 2 (requires level 1). Disk passed at 50.32 GiB. Gate returned error 76 and wrote a failed receipt; no PR was opened or armed. Commit unchanged. Resume normal preflight after host admission recovers.\n\nRetry of standard make pr-preflight at eff2b0c43a (tree c2c779c5): acquired the test lock after 50s, then host admission REFUSED (memory pressure level 2, admits 1; disk 123 GiB ok). Failed receipt recorded; no PR. No overrides used. Resume with make pr-preflight when memory pressure is normal.\n\n#5071 published fd4b4cd038. Per owner decision, raw timings and counts remain, mismatches no longer receive wins or affect speedup summaries. Ruff and formatting passed; 233 focused plus 10 compatibility tests passed, normal preflight passed. Hosted gates pending.\n\nHosted SHIP and verify-fast-duration passed at fd4b4cd038. make pr-arm enabled squash auto-merge for #5071; awaiting actual merge.",
   "decisions": [
     {
@@ -205,6 +206,15 @@
       "generation": "f06b584f8d0f4712bf91a7661a2dffb4",
       "op": "take",
       "op_id": "d70b67121ba242ab88d500f510173c89",
+      "session_id": "66f46e699aa649388322458f44fc1e1f"
+    },
+    {
+      "actor": "mcp:omp-release:joe@joe-mac-mini.local:abe4fc9aace123c62e7190a5",
+      "at": "2026-12-16T07:35:29Z",
+      "client": "omp-release",
+      "generation": "f06b584f8d0f4712bf91a7661a2dffb4",
+      "op": "finish",
+      "op_id": "1e59a5ae3d674475b02d2ae75f07cb59",
       "session_id": "66f46e699aa649388322458f44fc1e1f"
     }
   ]
