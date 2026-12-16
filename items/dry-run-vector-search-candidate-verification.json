@@ -1,0 +1,24 @@
+{
+  "acceptance": [
+    "Decision gate: read the current release plan and candidate SHA. Verify ancestry of 810fb7be3f and d34433e1e4, or equivalent changes and changelog in the candidate. Record the disposition of the 0.5.2 flag. If a separate release line needs intervention, stop for the owner; never infer permission to backport, tag, upload or deploy.",
+    "In an isolated install of the candidate distribution record version, artifact digest and source. Run benchbox run --platform duckdb --benchmark vector_search --scale 0.1 --compression zstd:3 --mode sql --force all --dry-run <fresh-directory>. Require exit 0, Q1–Q6 and DuckDB schema, correct options and no execution. Bad adapter/schema must fail with no partial files; intentional empty selections remain valid.",
+    "Under the heavy-work lock, check a bounded scale 0.01 DuckDB SQL run with dimensions 64. With preinstalled VSS require verified HNSW_INDEX_SCAN, independent recall, positive latency/QPS, schema 2.13 or compatible successor and Q5 revision. Without VSS verify explicit skip and no false evidence; do not count that as indexed proof. No automatic installs, persistent experimental indexes, cloud use or gate bypass.",
+    "Record results and any missing proof on the qualification item; verify next docs match candidate behavior separately from released main. No scaling or wider native claims based on #5054 alone. Close on recorded candidate evidence, not release publication."
+  ],
+  "description": "The 0.5.1 and 0.5.2rc3 preview failed before construction. The owner flagged #5051 for inclusion before 0.5.2 final, not a release or backport. Develop now declares 0.6.0rc1. Feed exact candidate evidence to release-060rc1-qualification-20261212; a develop merge is not proof of a shipped fix.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5051",
+    "https://github.com/BenchBox-dev/BenchBox/pull/5054",
+    "https://github.com/BenchBox-dev/benchbox-site/pull/374"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a9912ec56ec51155c5663a5b",
+      "at": "2026-12-16T12:38:09Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "7fdd71e4e1cf4a34ba33ea3d2dde6d5f",
+      "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
+    }
+  ]
+}

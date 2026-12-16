@@ -40565,6 +40565,17 @@
       "status": "done",
       "title": "Use the shared benchmark loader and reject incomplete required dry-run previews"
     },
+    "dry-run-vector-search-candidate-verification": {
+      "claim": null,
+      "needs": [
+        "dry-run-registry-and-required-previews",
+        "vector-search-verified-duckdb-ann",
+        "vector-search-refuse-platforms-without-vector-functions-20261126"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Verify strict Vector Search previews and ANN evidence in the next release candidate"
+    },
     "dryrun-dataframe-mode-option-checks-20261017": {
       "claim": null,
       "needs": [],
