@@ -7,6 +7,7 @@
 from typing import Any, Optional
 
 from benchbox.core.tpch.queries import TPCHQueries
+from benchbox.core.tpchavoc.revenue import seeded_revenue
 from benchbox.core.tpchavoc.variants import (
     Q1_VARIANTS,
     Q2_VARIANTS,
@@ -80,7 +81,7 @@ class TPCHavocQueryManager(TPCHQueries):
             raise ValueError(f"Invalid variant ID: {variant_id}. Must be between 1 and 10.")
 
         variant_generator = self.variant_generators[query_id][variant_id]
-        base_query = self.get_query(query_id)
+        base_query = "" if query_id in (6, 19) else self.get_query(query_id)
         merged = {**(self._variant_scale_params(query_id, scale_factor) or {}), **(params or {})}
         return variant_generator.generate(base_query, merged or None)
 
@@ -114,20 +115,7 @@ class TPCHavocQueryManager(TPCHQueries):
     def get_parameterized_query_variant(
         self, query_id: int, variant_id: int, params: Optional[dict[str, Any]] = None, *, scale_factor: float = 1.0
     ) -> str:
-        if query_id not in self.variant_generators:
-            raise ValueError(f"Query variants not implemented for query {query_id}")
-
-        if variant_id not in self.variant_generators[query_id]:
-            raise ValueError(f"Invalid variant ID: {variant_id}. Must be between 1 and 10.")
-
-        if params is None:
-            params = self._generate_random_params(query_id)
-
-        merged = {**(self._variant_scale_params(query_id, scale_factor) or {}), **(params or {})}
-
-        variant_generator = self.variant_generators[query_id][variant_id]
-        base_query = self.get_query(query_id)
-        return variant_generator.generate(base_query, merged or None)
+        return self.get_query_variant(query_id, variant_id, params, scale_factor=scale_factor)
 
     def get_all_variants_info(self, query_id: int) -> dict[int, dict[str, str | int]]:
         if query_id not in self.variant_generators:
@@ -149,8 +137,12 @@ class TPCHavocQueryManager(TPCHQueries):
             for variant_id in self.variant_generators[query_id]:
                 query_key = f"{query_id}_v{variant_id}"
                 try:
-                    all_queries[query_key] = self.get_query_variant(query_id, variant_id, scale_factor=scale_factor)
+                    all_queries[query_key] = self.get_query(
+                        query_key, seed=kwargs.get("seed"), scale_factor=scale_factor
+                    )
                 except Exception:
+                    if query_id in (6, 19):
+                        raise
                     continue
 
         return all_queries
@@ -171,15 +163,11 @@ class TPCHavocQueryManager(TPCHQueries):
 
                 base_query_id = int(parts[0])
                 variant_id = int(parts[1])
-
-                params = kwargs.get("params") or self._generate_random_params(base_query_id, seed, scale_factor)
-                return self.get_query_variant(base_query_id, variant_id, params, scale_factor=scale_factor)
             except (ValueError, IndexError) as e:
                 raise ValueError(f"Invalid variant query ID format: {query_id}") from e
+            params = kwargs.get("params")
+            if base_query_id in (6, 19) and seed is not None:
+                params = {**seeded_revenue(self, base_query_id, seed, scale_factor), **(params or {})}
+            return self.get_query_variant(base_query_id, variant_id, params, scale_factor=scale_factor)
 
         return super().get_query(query_id, seed=seed, scale_factor=scale_factor)
-
-    def _generate_random_params(
-        self, query_id: int, seed: Optional[int] = None, scale_factor: float = 1.0
-    ) -> Optional[dict[str, Any]]:
-        return None

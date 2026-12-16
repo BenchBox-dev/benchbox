@@ -98,9 +98,9 @@ def havoc():
 @pytest.mark.parametrize("populated", [True, False])
 def test_challenges_match_references_at_boundaries(havoc, dialect, make, populated):
     connection = make(populated)
-    by_id = {probe.query_id: probe for probe in havoc.query_pairs}
+    by_id = {probe.query_id: probe for probe in havoc.query_pairs()}
     checked = 0
-    for challenge in (p for p in havoc.query_pairs if p.reference_id):
+    for challenge in (p for p in havoc.query_pairs() if p.reference_id):
         reference = by_id[challenge.reference_id]
         expected = _scalar(connection, havoc.translate_pair_query(reference, dialect))
         actual = _scalar(connection, havoc.translate_pair_query(challenge, dialect))
@@ -121,11 +121,11 @@ def test_challenges_select_all_sql_and_dataframe_variants(havoc):
 
 def test_diagnostic_ids_stay_out_of_the_ordinary_catalog(havoc):
     catalog = set(havoc.query_manager.get_all_queries())
-    assert not catalog & {p.query_id for p in havoc.query_pairs}
+    assert not catalog & {p.query_id for p in havoc.query_pairs()}
 
 
 def test_challenge_filters_differ_from_references(havoc):
-    q6 = {p.query_id: p.sql for p in havoc.query_pairs}
+    q6 = {p.query_id: p.sql for p in havoc.query_pairs()}
     assert q6["havoc_q6_dashboard_bounds"].count("l_shipdate") > q6["havoc_q6_canonical"].count("l_shipdate")
     assert q6["havoc_q19_repeated_join"].count("p_partkey = l_partkey") == 3
     assert q6["havoc_q19_factored"].count("p_partkey = l_partkey") == 1

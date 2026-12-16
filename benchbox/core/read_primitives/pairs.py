@@ -30,6 +30,8 @@ PAIRED_OPTION = BenchmarkOptionSpec(
 
 def select_pairs(benchmark: Any, subset: Sequence[str] | None) -> tuple[Probe, ...]:
     probes = benchmark.query_pairs
+    if callable(probes):
+        probes = probes()
     selected = None if subset is None else {str(query_id).casefold() for query_id in subset}
     challenges = tuple(
         p

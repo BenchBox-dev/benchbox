@@ -2,6 +2,11 @@
   "schema": 1,
   "entries": [
     {
+      "category": "fixed",
+      "breaking": false,
+      "text": "TPC-Havoc Q6 and Q19 now use the same seeded inputs in SQL and DataFrames, including paired comparisons. Earlier numbered SQL variants used fixed inputs even with a seed. Re-run seeded SQL baselines before comparing results."
+    },
+    {
       "category": "added",
       "breaking": false,
       "text": "Compare redundant Q6 dashboard filters and repeated Q19 conditions with benchbox run --platform duckdb --benchmark tpchavoc --queries 6_v1,19_v1 --benchmark-option paired=true. DataFrames use Q6v1,Q19v1 and compare shipping filters after the join. For read_primitives, add --benchmark-option pair_widths=2,4,8,16,32 to paired=true to vary filter complexity without changing scored totals. Results separate table layout from plan evidence: indexes and Parquet alone do not prove simplification."

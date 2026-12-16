@@ -22,7 +22,7 @@ from benchbox.core.tpchavoc.dialect_compat import (
     translate_list_aggregate_variant,
 )
 from benchbox.core.tpchavoc.queries import TPCHavocQueryManager
-from benchbox.core.tpchavoc.simplification import PAIR_CONTROL, PROBES
+from benchbox.core.tpchavoc.simplification import PAIR_CONTROL, revenue_probes
 from benchbox.core.tpchavoc.validation import ResultValidator, ValidationReport
 from benchbox.sql_compat.rules.execution_filter.clickhouse_tpchavoc import CLICKHOUSE_TPCHAVOC_SKIPS
 from benchbox.sql_compat.rules.execution_filter.cloud_tpchavoc import CLOUD_TPCHAVOC_SKIPS
@@ -44,7 +44,7 @@ from benchbox.sql_compat.rules.execution_filter.starrocks_tpchavoc import STARRO
 class TPCHavocBenchmark(TPCHBenchmark):
     DATA_SOURCE_BENCHMARK = "tpch"
     DATAGEN_BENCHMARK_KEY = "tpchavoc"
-    query_pairs = PROBES
+    query_pairs = staticmethod(revenue_probes)
     pair_control = PAIR_CONTROL
 
     def __init__(

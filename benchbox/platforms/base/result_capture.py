@@ -1782,7 +1782,14 @@ class ResultCaptureMixin:
             execution_metadata["run_config"]["seed_source"] = run_config["seed_source"]
         from benchbox.core.results.builder import normalize_benchmark_id
 
-        if normalize_benchmark_id(str(run_config.get("benchmark_name") or "")) == "tpch":
+        benchmark_id = normalize_benchmark_id(str(run_config.get("benchmark_name") or ""))
+        if benchmark_id == "tpchavoc":
+            from benchbox.core.tpch.benchmark import describe_query_parameters
+
+            execution_metadata["run_config"]["query_parameters"] = (
+                f"Q6/Q19: {describe_query_parameters(run_config.get('seed'))}"
+            )
+        elif benchmark_id == "tpch":
             from benchbox.core.tpch.benchmark import describe_query_parameters
 
             seed = run_config.get("seed")

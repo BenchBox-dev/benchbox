@@ -6,6 +6,7 @@ import threading
 import uuid
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
@@ -790,12 +791,28 @@ class PlatformAdapter(
             for line in self.effective_session_config_report():
                 quiet_console.print(line)
             self._last_throughput_test_result = None
-            self.open_engine_observation_window()
-            try:
-                query_results = self._execute_queries_by_type(benchmark, connection, run_config)
-            finally:
-                self.close_engine_observation_window()
-            probe_elapsed_s, paired_report = self._post_measurement_queries(benchmark, connection, run_config, paired)
+            havoc = normalize_benchmark_id(str(run_config.get("benchmark_name") or "")) == "tpchavoc"
+            if havoc:
+                from benchbox.core.tpchavoc.revenue import revenue_scope
+
+                scope = revenue_scope(
+                    benchmark, run_config.get("seed"), benchmark.scale_factor, run_config.get("stream_id") or 0
+                )
+            else:
+                scope = nullcontext()
+            with scope:
+                self.open_engine_observation_window()
+                try:
+                    query_results = self._execute_queries_by_type(benchmark, connection, run_config)
+                finally:
+                    self.close_engine_observation_window()
+                probe_elapsed_s, paired_report = self._post_measurement_queries(
+                    benchmark, connection, run_config, paired
+                )
+                if havoc and paired_report is not None:
+                    from benchbox.core.tpchavoc.revenue import revenue_inputs
+
+                    paired_report["parameters"] = revenue_inputs()
             query_executions = self._create_standard_execution_phase(query_results, "standard")
 
             total_duration = exclude_probe_wall_time(elapsed_seconds(start_time), probe_elapsed_s)
