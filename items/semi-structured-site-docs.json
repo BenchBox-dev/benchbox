@@ -18,6 +18,15 @@
       "session": "78cce849c691498198f60948e2b58e7e",
       "source": "owner, ask dialog on the semi_structured documentation follow-up",
       "text": "Walkthroughs (layout comparison, cross-engine comparison, troubleshooting) live on the site benchmark page; the core README section stays as it is and links to that page."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-16T15:12:10Z",
+      "session": "78cce849c691498198f60948e2b58e7e",
+      "source": "owner, ask dialog on the semi_structured documentation follow-up",
+      "text": "Examples: two DuckDB scripts in the existing example pattern, a smoke run and an envelope-versus-unshredded layout comparison ending in build_comparison_report; Spark and DataFusion stay documented steps, not scripts."
     }
   ],
   "description": "PR BenchBox-dev/benchbox#5073 adds the experimental semi_structured benchmark (Parquet VARIANT, JSON and nested layouts; SS01-SS21; Spark 4 and DataFusion readers; document-platform SQL). The site has no benchmark page or Python API page for it. Its usage walkthroughs live here; the core README keeps its section and links to this page. The pages live in BenchBox-dev/benchbox-site; this item is tracked in core because the change spans both repositories.",
@@ -43,6 +52,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "5b6dd43cb8b94bd5aeaa915a8117fce4",
+      "session_id": "78cce849c691498198f60948e2b58e7e"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "at": "2026-12-16T15:12:10Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "cc544d76b51d442b80a8bbce7ee9997b",
       "session_id": "78cce849c691498198f60948e2b58e7e"
     }
   ]
