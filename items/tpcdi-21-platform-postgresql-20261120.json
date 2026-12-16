@@ -7,7 +7,7 @@
     "README support line and changelog fragment updated; merged PR on develop with required CI and hosted review SHIP.",
     "Platform results published through the normal path and its seed cells re-enabled."
   ],
-  "context": "Full original instructions, decisions and history are in the pinned GitHub item linked below, under description and context. 2026-12-12 owner choice: abort-single-pr for DataFusion and ClickHouse Local only; PostgreSQL deferred. See tpcdi-platform-config-overrides-20261211 for settings, evidence and exceptions. No batch 2 before a new request.",
+  "context": "History: tpcdi-correction-plan-20261120 and earlier revisions of this item. Superseded text is not binding; the description, the plan item tpcdi-qualification-plan-20261216 and its recorded owner decisions govern. Reference warehouses: docs/internal/tpcdi-platform-qualification.md (Reference warehouses).",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
@@ -221,6 +221,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "7638fd32cf58434b868bb7fe8f3e97c0",
+      "session_id": "c80b0542c84343bc9364bdae7392a791"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "at": "2026-12-16T14:49:56Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f3ed7a091767474d901d3afe6af89f0e",
       "session_id": "c80b0542c84343bc9364bdae7392a791"
     }
   ]
