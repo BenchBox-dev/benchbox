@@ -4,7 +4,7 @@
     "Verify sort, partition, cluster, nulls/ties, schema, row equivalence, unchanged bytes where promised and correct layout identity/cache misses. Avoid duplicate generation when delimited output is not contractually required.",
     "Exercise TPC-H/DS SF10 and SSB, CoffeeShop and H2ODB with actual defaults. Profile remaining misses before introducing library sort or changing gates. Record layout changes and affected cells for rebaseline."
   ],
-  "context": "#5037 reached three DO NOT SHIP decisions and will not merge; close it once its successors cover its scope. Successors: #5053 merged 917b9c3660 (file and directory digests); #5063 (DataFrame cache keyed on source digests, narrow). Remaining: production default row-group policy with explicit sizes preserved, bounded sort and scatter, actual layout identity and cache invalidation (one PR each). Generations, pinned readers and digest consumers are paused by the owner. History: PR #5037 and its review threads.",
+  "context": "#5037 reached three DO NOT SHIP decisions and will not merge; close it once its successors cover its scope. Successors: #5053 merged 917b9c3660 (file and directory digests); #5063 (DataFrame cache keyed on source digests, narrow). Remaining: production default row-group policy with explicit sizes preserved, bounded sort and scatter, actual layout identity and cache invalidation (one PR each). Generations, pinned readers and digest consumers are paused by the owner. History: PR #5037 and its review threads.\n\n2026-12-16 state, verified from the claim record: the claim by native-organized-bounded-5023 expired 2026-12-15T23:36:03Z and is not live; generations, pinned readers and digest consumers remain paused by the owner, and the remaining PRs (row-group default policy, bounded sort and scatter, layout identity and cache invalidation) were not started. The tracker sync did not take it over. A session that continues it should confirm that holder cannot resume, then use takeover with expected_holder native-organized-bounded-5023, and take only the steps the owner pause allows. It no longer gates DIGen removal; it gates only the later organized TPC-DI port (tpcdi-native-organization).",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -262,6 +262,14 @@
       "op": "update",
       "op_id": "1c7a7d75e25748aeb7b21c71f4e71164",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "at": "2026-12-16T15:06:59Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3467d6f20c2a4ccb8002c6f1f6ebcc26",
+      "session_id": "c80b0542c84343bc9364bdae7392a791"
     }
   ]
 }
