@@ -112,6 +112,8 @@ def test_havoc_revenue_pairs(engine, tmp_path, monkeypatch):
     assert bundle["summary"]["queries"]["passed"] == 2
     report = reconstruct_benchmark_results(bundle).execution_metadata["paired_diagnostics"]
     assert {c["family"] for c in report["cases"]} == {"dashboard_bounds", "repeated_join"}
+    revisions = bundle["benchmark"].get("query_revisions", {})
+    assert set(revisions) == (set() if engine.endswith("-df") else {"6_v1", "19_v1"})
     from benchbox.core.tpch.dataframe_queries import seeded_parameter_overrides
     from benchbox.core.tpchavoc.revenue import revenue_inputs
 

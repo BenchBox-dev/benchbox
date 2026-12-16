@@ -94,14 +94,24 @@ def test_vector_search_separates_exact_and_hnsw_q5_results():
     )
 
 
+@pytest.mark.parametrize("mode,keys", [("dataframe", ("Q6v1", "Q19v1")), ("sql", ("5_v1",)), ("sql", ())])
+def test_unchanged_havoc_runs_keep_the_historical_cohort(mode, keys):
+    result = make_benchmark_results(
+        benchmark_id="tpchavoc", execution_metadata={"mode": mode}, query_results=[{"query_id": key} for key in keys]
+    )
+    assert _attach_query_revisions(result).query_revisions is None
+
+
 def test_havoc_comparison_excludes_only_changed_sql_variants(tmp_path):
-    result = _attach_query_revisions(make_benchmark_results(benchmark_id="tpchavoc", benchmark_name="TPC-Havoc"))
+    keys = ("6_v10", "19_v1", "5_v1")
+    result = make_benchmark_results(benchmark_id="tpchavoc", query_results=[{"query_id": key} for key in keys])
+    assert set(_attach_query_revisions(result).query_revisions) == {"6_v10", "19_v1"}
     bundle = make_v2_result_dict(
         benchmark_id="tpchavoc",
         benchmark_name="TPC-Havoc",
         queries=[
             {"id": key, "ms": 10.0, "rows": 1, "status": "SUCCESS", "run_type": "measurement", "iter": 1, "stream": 0}
-            for key in ("6_v10", "19_v1", "5_v1")
+            for key in keys
         ],
     )
     bundle["benchmark"].update(GEN)
