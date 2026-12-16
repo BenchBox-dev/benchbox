@@ -65834,7 +65834,12 @@
       "title": "TPC-DI step 27: reopen TPC-DI for DuckDB (run gate, registry, label)"
     },
     "tpcdi-19-platform-datafusion-20261120": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-17T13:39:46Z",
+        "generation": "a05c5500f9cd4233b6a872ea11695f56",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203"
+      },
       "needs": [
         "sqlglot-fork-tpcdi-datafusion-exact-arithmetic-and-predicates",
         "sqlglot-fork-tpcdi-shared-and-datafusion-rewrites-20261205",
@@ -65842,7 +65847,7 @@
         "tpcdi-explorer-ranking-tests-isolate-evidence-20261211"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "TPC-DI step 33: DataFusion: ETL, visibility and full audit"
     },
     "tpcdi-19-platform-datafusion-20261120-deferral-1": {
