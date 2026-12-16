@@ -97,6 +97,17 @@
       "op": "take",
       "op_id": "27f4f918ad304d5e9ba165dd11c3df6b",
       "session_id": "d2003279e05e4c9eb6e400ed1ef284be"
+    },
+    {
+      "actor": "mcp:omp-release:joe@joe-mac-mini.local:abe4fc9aace123c62e7190a5",
+      "at": "2026-12-16T13:47:12Z",
+      "client": "omp-release",
+      "displaced": "mcp:omp-coding-agent:joe@joe-mac-mini.local:150e2e3196bd788a56f75c3e",
+      "generation": "a327c97b1cc141838fdcd691c5bf0879",
+      "op": "takeover",
+      "op_id": "9e5e80a66bc944b4ba02f56f2fb8b4fe",
+      "reason": "Worker omp-task-18 exited at the 2400-second limit and holding jobs were cancelled. Continuing its committed work on the same checkout.",
+      "session_id": "66f46e699aa649388322458f44fc1e1f"
     }
   ]
 }

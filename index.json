@@ -62663,10 +62663,10 @@
     },
     "sqlglot-scoped-group-inputs-20261214": {
       "claim": {
-        "expires_at": "2026-12-17T13:06:34Z",
-        "generation": "2ba26ca4872141ca8e560cd77ffa8995",
+        "expires_at": "2026-12-17T13:47:12Z",
+        "generation": "a327c97b1cc141838fdcd691c5bf0879",
         "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:150e2e3196bd788a56f75c3e"
+        "worker": "mcp:omp-release:joe@joe-mac-mini.local:abe4fc9aace123c62e7190a5"
       },
       "needs": [],
       "priority": "high",
