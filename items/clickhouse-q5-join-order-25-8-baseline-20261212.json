@@ -4,6 +4,7 @@
     "Record ratio and classify >=2x as regression signal, not proof of optimizer cause. Record limitations on timeout item. Commit validated evidence via reviewed core PR.",
     "Supply local draft only for #140281; no public comment or edit."
   ],
+  "context": "2026-12-16: first dispatch of measurement.yml clickhouse-q5-versions (run 49781812728, develop 946a5f576a) failed before judging: capture sessions disconnect, and clickhouse_driver reconnects into the text after USE, which included backticks (Code 81, database does not exist). Fix d954ca8e84 on fix/clickhouse-capture-database sends USE with a validated plain identifier. After it merges, redispatch with seed 42, rounds 9.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
@@ -77,6 +78,14 @@
       "generation": "67f4c127d90646be9c69ca817245179f",
       "op": "take",
       "op_id": "aef6e757e18427ad05f49dca0d842de3",
+      "session_id": "9c36365d9fa546f2a91bfb66030fe451"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
+      "at": "2026-12-16T11:51:36Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "8b176bcc8a8d0c13cbf35f14bcd8acc8",
       "session_id": "9c36365d9fa546f2a91bfb66030fe451"
     }
   ]
