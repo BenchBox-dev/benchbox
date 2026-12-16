@@ -5,7 +5,7 @@
     "Site: add navigable worked guide and link from Read Primitives and TPC-Havoc. Verify counts (56 including 10 references; 213 SQL/208 DataFrame), options, query IDs, constraints and score boundary. Include NULL semantics, engine limits, upgrade/shared-ID replay, layout, complexity and DataFrame scenarios with commands and annotated evidence linked to merged core example.",
     "Check site lint, docs contracts, link inventory, rendered page and navigation against correct inputs. Resolve review and CI; merge into next, record both PRs and checks. Do not claim release publication."
   ],
-  "context": "Start after workload merge. Reuse benchbox run, benchmark options, ordinary bundles and existing examples conventions; no new interface, benchmark cases, score changes, cloud, generated data in git or machine-specific paths. If the CLI contradicts the guide resolve the cause or stop on a real contract decision; never invent results. Core PR to develop first. Site docs PR to next only, not a release, deployment or hand edit of generated material or release pin. Use certified inputs. Keep release docs unchanged. Respect each repository’s CI, review and merge controls.",
+  "context": "Prepare docs and verify examples now against #5080 head a88f61cc4 while hosted checks run. Reconcile with merged workload before final closeout. Reuse benchbox run, benchmark options, ordinary bundles and existing examples conventions; no new interface, benchmark cases, score changes, cloud, generated data in git or machine-specific paths. If the CLI contradicts the guide resolve the cause or stop on a real contract decision; never invent results. Prepare the site guide in parallel; link the merged core example before final site merge. Site docs PR to next only, not a release, deployment or hand edit of generated material or release pin. Use certified inputs. Keep release docs unchanged. Respect each repository’s CI, review and merge controls.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ba9affec080f2660e1db8971",
@@ -57,6 +57,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "1d967940b512402da76be32ca196a04a",
+      "session_id": "ff48be6c79654a96a4ff441a3e4f7f01"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ba9affec080f2660e1db8971",
+      "at": "2026-12-16T13:43:56Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d0b87d9019db4555b8f0540536700319",
       "session_id": "ff48be6c79654a96a4ff441a3e4f7f01"
     }
   ]
