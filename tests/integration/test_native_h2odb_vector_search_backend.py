@@ -242,8 +242,15 @@ def test_api_does_not_reuse_incompatible_backend_data(tmp_path: Path) -> None:
     assert native_manifest["row_counts_source"] == "measured"
 
 
-def test_vector_search_dimensions_beyond_the_native_limit_stay_on_legacy(tmp_path: Path) -> None:
-    wide = VectorSearch(scale_factor=0.00001, output_dir=tmp_path / "default", dimensions=65_537)
+def test_vector_search_dimensions_beyond_the_native_limit_need_explicit_legacy(tmp_path: Path) -> None:
+    for backend in (None, "native"):
+        with pytest.raises(DatagenBackendError, match="at most 65536 vector dimensions.*--datagen-backend legacy"):
+            VectorSearch(
+                scale_factor=0.00001, output_dir=tmp_path / "native", dimensions=65_537, datagen_backend=backend
+            )
+    wide = VectorSearch(
+        scale_factor=0.00001, output_dir=tmp_path / "legacy", dimensions=65_537, datagen_backend="legacy"
+    )
     wide.generate_data()
     manifest = json.loads((tmp_path / "legacy" / MANIFEST_FILENAME).read_text(encoding="utf-8"))
     assert manifest.get("generator_backend", "legacy") == "legacy"
