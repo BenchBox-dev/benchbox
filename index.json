@@ -70284,6 +70284,15 @@
       "status": "open",
       "title": "Add clustered vectors and controlled metadata selectivity to Vector Search"
     },
+    "vector-search-concurrent-read-throughput": {
+      "claim": null,
+      "needs": [
+        "vector-search-multi-probe-evidence"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Measure concurrent Vector Search reads separately from serial QPS"
+    },
     "vector-search-constant-size-scale-adoption": {
       "claim": null,
       "needs": [
