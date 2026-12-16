@@ -6,6 +6,17 @@
     "Every documented command and snippet is executed once against the merged code before publication; run data is deleted afterwards."
   ],
   "context": "Guardrails: no live cloud spend; the document-platform section must keep saying SQL generation alone does not establish runtime support; no explanatory comments in the example script.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-16T13:24:06Z",
+      "session": "78cce849c691498198f60948e2b58e7e",
+      "source": "owner, ask dialog after the documentation gap review",
+      "text": "Merge PR #5073 without further documentation; deliver this item in follow-up PRs (BenchBox examples and README, then benchbox-site pages)."
+    }
+  ],
   "description": "The README section describes the semi_structured benchmark, but it has no runnable example, no entries in examples/INDEX.md or MAPPING.md, no step-by-step walkthroughs and no benchbox-site benchmark or Python API page, which comparable benchmarks (nyctaxi, tsbs_devops) have.",
   "sessions": [
     {
@@ -14,6 +25,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "0c8a4cfa7dc2486fa57ba84b6d0b0050",
+      "session_id": "78cce849c691498198f60948e2b58e7e"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "at": "2026-12-16T13:24:06Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "37d9d414e6e747fc9dbe0213d0774840",
       "session_id": "78cce849c691498198f60948e2b58e7e"
     }
   ]
