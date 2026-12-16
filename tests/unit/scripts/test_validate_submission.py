@@ -706,6 +706,24 @@ class TestOBTExactSubmission:
         _validate_bundle(data, vr)
         assert any("contradicts the recorded row-count evidence" in error for error in vr.errors)
 
+    def test_unshipped_seed_stays_no_reference_and_cannot_claim_a_pass(self):
+        data = _obt_exact_bundle(("power", 1, 0, None))
+        data["config"]["seed"] = 7
+        assert any("shipped row-count reference" in error for error in bundle_module.obt_eligibility_errors(data))
+        data["summary"]["validation"] = "no_reference"
+        assert bundle_module.obt_eligibility_errors(data) == []
+
+    def test_no_reference_bundle_still_checks_second_round_streams(self):
+        data = _obt_exact_bundle(("power", 1, 0, None), ("throughput", 1, 1, 1001))
+        data["summary"]["validation"] = "no_reference"
+        data["benchmark"]["scale_factor"] = 10
+        first = data["phases"]["throughput_test"]
+        data["phases"]["throughput_test_2"] = {**first, "stream_results": first["stream_results"] * 2}
+        data["phases"]["maintenance_test_2"] = {"status": "NOT_RUN"}
+        vr = ValidationResult("obt")
+        bundle_module._validate_second_round_phases(data, vr)
+        assert any("throughput_test_2 ran 2 streams" in error for error in vr.errors)
+
     def test_unverifiable_pass_claim_is_invalid(self):
         data = _obt_exact_bundle(("power", 1, 0, None))
         data["benchmark"]["scale_factor"] = 10

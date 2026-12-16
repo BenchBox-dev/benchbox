@@ -2845,13 +2845,16 @@ def _validate_obt_reference_receipt(data: dict[str, Any], reference: RowCountRef
     expected_receipt = {
         "benchmark": reference.benchmark,
         "scale_factor": reference.scale_factor,
-        "file": f"{reference.benchmark}_row_counts_sf{reference.scale_factor:g}.json",
         "sha256": reference.receipt_sha256,
         "data_stamp": reference.data_stamp,
         "query_generation_hash": reference.query_generation_hash,
         "sample_draws": reference.integrity.draws if reference.integrity is not None else None,
     }
-    if receipts != [expected_receipt]:
+    recorded = [
+        {key: value for key, value in receipt.items() if key != "file"} if isinstance(receipt, dict) else receipt
+        for receipt in receipts or []
+    ]
+    if not isinstance(receipts, list) or recorded != [expected_receipt]:
         vr.error("TPC-DS OBT stream-check receipt must match the shipped row-count reference")
     recorded_checks = checks.get("checks") if isinstance(checks, dict) else None
     recomputed = _recomputed_stream_check_counts(data.get("queries"))
@@ -2998,10 +3001,13 @@ def _obt_exact_reference(data: Mapping[str, Any]) -> RowCountReference | None:
         if isinstance(receipts, list)
         else set()
     )
+    config = data.get("config")
+    seed = config.get("seed") if isinstance(config, Mapping) else None
     if (
         not isinstance(benchmark, Mapping)
         or benchmark.get("data_generation_hash") != reference.data_stamp
         or reference.query_generation_hash not in generations
+        or reference.exact_stream(seed, None) is None
     ):
         return None
     return reference
@@ -3463,7 +3469,7 @@ def _validate_second_round_phases(data: dict[str, Any], vr: ValidationResult) ->
     phases = data.get("phases")
     if not isinstance(phases, dict):
         return
-    if _bundle_benchmark_id(data) == "tpcds_obt":
+    if _bundle_benchmark_id(data) == "tpcds_obt" and not _is_dataframe_obt(data) and _obt_exact_reference(data):
         return
     if _bundle_benchmark_id(data) == "tpch":
         _validate_tpch_second_run(data, phases, vr)

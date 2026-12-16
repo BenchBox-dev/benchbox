@@ -9,7 +9,7 @@ from benchbox.core.dataframe.query_validation import validate_dataframe_query_re
 from benchbox.core.expected_results import row_count_references as references
 from benchbox.core.expected_results.registry import LoadOutcome, get_registry
 from benchbox.core.validation.query_validation import QueryValidator
-from benchbox.core.validation.stream_checks import QueryGeneration, query_generation_context
+from benchbox.core.validation.stream_checks import REFERENCE_CHECK_KINDS, QueryGeneration, query_generation_context
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -133,6 +133,9 @@ def test_obt_counts_are_bound_to_their_own_layout_and_parameters() -> None:
                 failed = validator.validate_query_result("tpcds_obt", query_id, count + 1, scale_factor=scale)
                 assert passed.is_valid and passed.check == "exact" and passed.expected_row_count == count
                 assert not failed.is_valid
+            with query_generation_context(QueryGeneration(seed=7)):
+                unshipped = validator.validate_query_result("tpcds_obt", query_id, count, scale_factor=scale)
+                assert unshipped.check not in REFERENCE_CHECK_KINDS
     with (
         run_data_stamp_context("0" * 64),
         run_query_backend_context(BoundDatagenBackend("native", native_version)),

@@ -13,6 +13,7 @@ from benchbox.core.expected_results.row_count_references import (
     INTEGRITY_BENCHMARKS,
     QUERY_IDS,
     RowCountReference,
+    StreamReference,
     has_reference,
     load_row_count_reference,
 )
@@ -537,6 +538,22 @@ def _empty_rollup_skip(
     )
 
 
+def _unshipped_draw_skip(
+    statement: str, actual: int, generation: QueryGeneration, bound: StructuralBound
+) -> ValidationResult:
+    text = f"OBT query {statement!r} has no shipped exact draw for seed {generation.seed}."
+    return _skip(statement, actual, generation, bound, PARAMETER_SENSITIVE_REASON, text)
+
+
+def _exact_entry(
+    reference: RowCountReference, generation: QueryGeneration, refreshed: bool, data_independent_only: bool
+) -> StreamReference | None:
+    default_parameters = generation.seed is None and generation.streams_index is None
+    if refreshed or (data_independent_only and not default_parameters):
+        return None
+    return reference.exact_stream(generation.seed, generation.streams_index)
+
+
 def _decide_against_reference(
     benchmark: str,
     statement: str,
@@ -548,12 +565,9 @@ def _decide_against_reference(
     refreshed_skip: Callable[[], ValidationResult] | None = None,
     data_independent_only: bool = False,
 ) -> ValidationResult | None:
-    default_parameters = generation.seed is None and generation.streams_index is None
-    entry = (
-        None
-        if refreshed_skip is not None or (data_independent_only and not default_parameters)
-        else reference.exact_stream(generation.seed, generation.streams_index)
-    )
+    entry = _exact_entry(reference, generation, refreshed_skip is not None, data_independent_only)
+    if entry is None and benchmark == "tpcds_obt":
+        return _unshipped_draw_skip(statement, actual, generation, bound)
     if entry is not None:
         expected = entry.row_counts[statement]
         if actual != expected:

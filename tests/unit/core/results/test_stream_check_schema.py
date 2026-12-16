@@ -309,6 +309,21 @@ def test_obt_stream_receipt_survives_export_and_is_required_at_admission(tmp_pat
     assert any("does not match bundle query rows" in error for error in admission_errors(wrong_totals))
 
 
+def test_obt_receipt_validates_after_public_anonymization(tmp_path) -> None:
+    from benchbox.core.results.anonymization import AnonymizationConfig
+
+    path, payload, result, _ = _exported_obt_bundle(tmp_path)
+    exported = ResultExporter(
+        output_dir=tmp_path / "public",
+        anonymize=True,
+        anonymization_config=AnonymizationConfig(machine_id_salt="unit-test-salt"),
+    ).export_result(result, ["json"])
+    anonymized = json.loads(exported["json"].read_text(encoding="utf-8"))
+    receipt = anonymized["validation"]["stream_checks"]["references"][0]
+    assert receipt["file"] != payload["validation"]["stream_checks"]["references"][0]["file"]
+    assert not obt_eligibility_errors(anonymized)
+
+
 def test_obt_rejects_phase_shorter_than_its_measurements(tmp_path) -> None:
     path, payload, _, _ = _exported_obt_bundle(tmp_path)
     payload["phases"]["power_test"]["duration_ms"] = 1
