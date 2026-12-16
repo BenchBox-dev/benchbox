@@ -4,7 +4,7 @@
     "Validate scoped inputs, aliases, real shadowing, derived sources, unknowns and ordinals through public API. Compare DuckDB versus Trino/Presto results or mark native evidence outstanding."
   ],
   "blocked_reason": "Await adopted wheel from benchbox-sqlglot group-alias-source-scope-20261214",
-  "context": "Fork PR #244 at 397d230881 introduces source_columns={table: iterable_of_names}, fully qualified where used. Do not enable before normal verified wheel adoption. Check hosted Trino named test not just generic success.\n\nReproduced with adopted 30.40.0.4 via translation_schema_columns and translate_sql_query (DuckDB source, strict, identify=False). SELECT a+1 AS k, COUNT(*) FROM t GROUP BY k gives GROUP BY a + 1 on t(a), but GROUP BY k on both t(a),u(k) and t(a,k), for Trino, Presto and Athena. schema_utils.py flattens names before dialect_utils.py passes input_columns. Preserve date/timestamp sets; enable source_columns only after #244 reaches develop.\n\nFork #244 merged 2657c20b1fb5c20fc94ade47a2a8fd33822f225e (.7) after SHIP and 21 checks; native Trino job 153103894792 passed the collision test. Wait for verified delivery and adoption before changing caller.\n\nVerified .7 delivery 49718344855 at 2026-12-16 06:12:24 UTC, confirmed by 49719943032: sha256 4aec4cb7e6c66988f33f2ac9d6dad9e29100447ea21d82280f6403c0fc388676. develop still pins .5. Await App adoption.",
+  "context": "Fork PR #244 at 397d230881 introduces source_columns={table: iterable_of_names}, fully qualified where used. Do not enable before normal verified wheel adoption. Check hosted Trino named test not just generic success.\n\nReproduced with adopted 30.40.0.4 via translation_schema_columns and translate_sql_query (DuckDB source, strict, identify=False). SELECT a+1 AS k, COUNT(*) FROM t GROUP BY k gives GROUP BY a + 1 on t(a), but GROUP BY k on both t(a),u(k) and t(a,k), for Trino, Presto and Athena. schema_utils.py flattens names before dialect_utils.py passes input_columns. Preserve date/timestamp sets; enable source_columns only after #244 reaches develop.\n\nFork #244 merged 2657c20b1fb5c20fc94ade47a2a8fd33822f225e (.7) after SHIP and 21 checks; native Trino job 153103894792 passed the collision test. Wait for verified delivery and adoption before changing caller.\n\nVerified .7 delivery 49718344855 at 2026-12-16 06:12:24 UTC, confirmed by 49719943032: sha256 4aec4cb7e6c66988f33f2ac9d6dad9e29100447ea21d82280f6403c0fc388676. develop still pins .5. Await App adoption.\n\nApp opened #5075 (ccce3f8834) at 06:37:05 UTC for .7, citing 49718344855/1. Git blob SHA-256 matches the producer and pin; base and proposal baseline excluding identity have identical sorted JSON SHA-256 08fe1e3af056433decacdfca6bf45b647f6904f383e73bd81fb8f7f538958305. Await merge to develop.",
   "decisions": [
     {
       "actor": "mcp:omp-release:joe@joe-mac-mini.local:abe4fc9aace123c62e7190a5",
@@ -72,6 +72,14 @@
       "client": "omp-release",
       "op": "update",
       "op_id": "4d3e8b03af4d4a508ac3db93cd8febbe",
+      "session_id": "66f46e699aa649388322458f44fc1e1f"
+    },
+    {
+      "actor": "mcp:omp-release:joe@joe-mac-mini.local:abe4fc9aace123c62e7190a5",
+      "at": "2026-12-16T06:51:35Z",
+      "client": "omp-release",
+      "op": "update",
+      "op_id": "6adb7329da664a5bb34aec1383bd9469",
       "session_id": "66f46e699aa649388322458f44fc1e1f"
     }
   ]
