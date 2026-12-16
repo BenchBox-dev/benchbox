@@ -33000,7 +33000,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "cloud_verify.sh keeps raw test logs under /tmp without redaction"
     },
     "code-review-checklist-additions-for-spec-docs": {

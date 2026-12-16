@@ -4,6 +4,7 @@
     "A test with a printed fake secret pins it.",
     "docs/agent/cloud-builder.md says which log output may be shared."
   ],
+  "blocked_reason": "Awaiting updated Claude report and hosted acceptance on PR #5085.",
   "context": "Redact logs as written or retain private originals and publish summaries?\n\n2026-12-14: Recorded owner decision supersedes manual launch or unresolved choice language. All remaining proof and safety gates stand.\n\n2026-12-14: Shared hardening pushed to fix/cloud-gateway-live-status at 846183a041 including a78d288097. Six verification tests including both streams, failed log creation and exit 17, Ruff, shell syntax, comment gate and hooks passed.\n\nFinal pushed hardening branch fix/cloud-gateway-live-status at 9094d954ac. All 51 builder tests and ty passed. Local preflight refused at 43.27 GiB. 2026-12-14: One authorized 300s uv cache prune timed out waiting on active users (124). Admission still refused at 43.90 GiB; no forced cleanup or bypass. Restore >50 GiB free before next local preflight.\n\n2026-12-16: Claude Max signed in, disk recovered, local memory pressure still elevated. Use existing pushed head; require matching SHA, verified report and PR, hosted review, CI and merge before finish.\n\n2026-12-16: Claude handoff session_01XSrqkEsWh3X6RCHXSLwiaw, source 9094d954ac. Local closer monitors ACTION=wait. Do not redispatch or take over.\n\n2026-12-16: Claude verified Linux preflight and opened PR #5085 on 9094d954ac, no Critical or High local findings. Review advisory findings before closure.\n\n#5085 D1: short env values can corrupt failing identifiers. Keep short standalone and credential values secret while preserving ordinary substrings. Verify direct output, multiline, flags, stream IDs and status.\n\n2026-12-16: PR #5085 D1 fixed in 5d768a300ae1bd906ed3c049c4e35759de79a07a with short token and ordinary identifier regressions, both step statuses; 51 passed, Ruff, ty, comment check passed. Evidence in review thread.\n\nUpdated 5d768a300a passed cloud preflight c0f6e856a468088e0c0d71104bd93429831537d2. Claude could not read GraphQL review edits, fallback pr-open returned 0. Replied with evidence and resolved addressed obsolete D1 thread. Hosted review required.\n\nHosted review still detects false positives such as false from TOKENIZERS_PARALLELISM. Match credential variable names, not controls containing similar text. Redact real short secrets as standalone values; retain ordinary flags and test IDs.\n\n#5085 at ae677cb48b62b8600513bef0f02c48e0873930a8 splits credential names from settings. 51 tests, Ruff, ty and comment gate passed. Second D1 addressed, including literal false and numeric parameters, replied and resolved.",
   "decisions": [
     {
@@ -325,6 +326,14 @@
       "generation": "19284dd9b227431d9528560f4d7f98dd",
       "op": "release",
       "op_id": "2bf55f0b21e50926d6943a823f8d40b8",
+      "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "at": "2026-12-16T16:58:12Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c497e753fa2e8854526bebfcbb38a825",
       "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
     }
   ]
