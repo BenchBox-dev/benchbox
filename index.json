@@ -65985,7 +65985,8 @@
         "tpcdi-q-digest-history-20261216",
         "tpcdi-q-modification-proof-20261216",
         "sqlglot-fork-tpcdi-batch2-rewrites-20261216",
-        "tpcdi-q-ci-cross-engine-20261216"
+        "tpcdi-q-ci-cross-engine-20261216",
+        "tpcdi-q-reference-warehouses-20261216"
       ],
       "priority": "medium",
       "status": "open",
