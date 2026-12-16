@@ -11,6 +11,7 @@
     "A primary-clone run that would change the tracked .claude/skills mirror is still refused, and a test covers it.",
     "Tests cover the warning text and the guard behavior; make skill-sync-check still passes where .agents/skills is absent."
   ],
+  "closing_note": "BenchBox PR #5086 squash-merged to develop as ede164bcf8e53ad5f8251e73744ac13685cf971e. Owner chose option 2 (primary mode). make skill-sync now runs scripts/skill_sync_apply.sh. In the primary clone without an override it runs skill-sync-check, refuses if the tracked .claude/skills mirror would change, and otherwise applies a temporary config whose only target is .agents/skills (every target line is dropped, then that one target is added), so only the gitignored copy is written. Linked worktrees, ephemeral clones and BENCHBOX_ALLOW_MAIN_CLONE_WRITE=1 keep the preflight and the full apply. The stale-skills warning text is unchanged and now correct. Tests in tests/unit/scripts/test_skill_sync_apply.py cover: a stale primary copy refreshed with exit 0 and empty git status (plain, ./.claude/skills/ and commented .agents target spellings); refusal with no writes when the tracked mirror drifts; and the preflight plus full apply in a linked worktree and with the override. Checks: focused tests (7 new, 66 in the preflight files), ruff, comment-policy-check 0 violations, duplicate delta +0, pr-preflight passed in the cloud builder, full hosted CI success (run 49858319950), review-verdict SHIP with D1 fixed and no open findings, review-gate Pass. skill-sync-check behavior where .agents/skills is absent is unchanged; that recipe was not modified.",
   "context": "Observed 2026-12-11 on primary clone HEAD 1446fd9a47: `make skill-sync` failed in agent-write-preflight with \"Refusing BenchBox write preflight in the primary clone\". skill-sync.conf at that HEAD pinned the same catalog revisions as origin/develop (3332f092, d4f0afb0); the .agents/skills receipt still carried 25e1e476 and 3b684e08.",
   "decisions": [
     {
@@ -60,6 +61,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "c4ffc464d4493849a758d968a9262f93",
+      "session_id": "bc47e8c4297b4cb889cd15fb4ff60932"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:aff1837636b3224bd52b3950",
+      "at": "2026-12-16T20:01:03Z",
+      "client": "omp-coding-agent",
+      "generation": "13141f58cf34497f850f2b73733d33b8",
+      "op": "finish",
+      "op_id": "1ba8d21f40df33945e5ef57d269f0746",
       "session_id": "bc47e8c4297b4cb889cd15fb4ff60932"
     }
   ]
