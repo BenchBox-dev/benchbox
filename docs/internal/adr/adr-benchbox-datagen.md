@@ -855,18 +855,21 @@ every supported platform:
     requested tables are generated, their bytes equal a full run's, and the
     manifest lists only them. CoffeeShop `order_lines` no longer pulls in the
     two dimension tables as the legacy generator did.
-  - **Vector Search scale (library 0.4.3).** Owner decision 2026-12-11: a
-    Vector Search scale factor targets a fixed number of vector components
-    rather than a fixed number of vectors. The `vectors` table has
-    `max(1, floor(1,000,000 * 128 / dimensions * SF))` rows on both backends and
+  - **Vector Search scale (library 0.4.4).** Owner decision 2026-12-11: a
+    Vector Search scale factor targets a fixed output size rather than a fixed
+    number of vectors. Library 0.4.4 sizes the `vectors` table by the modeled
+    row size and exposes the count as `benchbox_datagen.vector_search_vectors`;
+    BenchBox calls it for both backends so the two cannot disagree, and
     `vector_queries` keeps its 100 rows. Output at the default 128 dimensions
     is unchanged; row counts for every other dimension differ from earlier
-    releases, so the generator data version is bumped and older caches with
-    non-default dimensions regenerate. Owner decision 2026-12-12:
+    releases (at SF 1: 34,599,983 vectors at width 1, 81,270 at 1,536 and 105
+    at 1,048,576), so the generator data version is bumped and older caches
+    with non-default dimensions regenerate. Owner decision 2026-12-12:
     `native` keeps its 65,536-dimension limit until a library release bounds
     Parquet row groups by bytes. Widths from 65,537 to 1,048,576 default to
     `legacy`; an explicit `native` request fails. Larger widths are invalid.
-    Released-wheel 0.4.3 measurements at SF 1, N=3: at 131,072
+    The following released-wheel 0.4.3 measurements predate the row-size
+    model and used the earlier component-count scaling. At SF 1, N=3: at 131,072
     dimensions delimited 6.1-6.5 s on macOS arm64 and 9.4-9.5 s on hosted
     Linux, Parquet peak RSS 669 MiB and 559 MiB, and 4,968 MiB at SF 10 on
     Linux, so that width does not meet the 5 s, 6 s and 512 MiB rows. At 1,536

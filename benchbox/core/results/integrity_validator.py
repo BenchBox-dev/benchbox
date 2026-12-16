@@ -316,7 +316,7 @@ def _matches_vector_identity(benchmark: dict[str, Any], backend: str | None) -> 
     )
 
 
-VERIFIED_NATIVE_VECTOR_VERSIONS = frozenset({"0.4.3"})
+VERIFIED_NATIVE_VECTOR_VERSIONS = frozenset({"0.4.4"})
 
 
 def _vector_contract(benchmark: dict[str, Any]) -> str:
@@ -332,7 +332,7 @@ def _vector_contract(benchmark: dict[str, Any]) -> str:
         version = benchmark.get("data_generator_backend_version")
         if version is None:
             raise ValueError("Invalid native generator version")
-        if Version(version) < Version("0.4.3"):
+        if Version(version) < Version("0.4.4"):
             if "dimensions" not in benchmark and _fixed_count_identity(benchmark, native=True):
                 return "fixed"
             raise ValueError("Unverified historical native vector identity")
@@ -345,15 +345,30 @@ def _vector_contract(benchmark: dict[str, Any]) -> str:
     raise ValueError("Missing or contradictory vector generation identity")
 
 
+def _some_width_yields(rows: int, scale: float) -> bool:
+    from benchbox.core.vector_search.generator import MAX_DIMENSIONS, vector_count
+
+    try:
+        low, high = 1, MAX_DIMENSIONS
+        while low < high:
+            middle = (low + high) // 2
+            if vector_count(scale, middle) <= rows:
+                high = middle
+            else:
+                low = middle + 1
+        return vector_count(scale, low) == rows
+    except (ValueError, OverflowError):
+        return False
+
+
 def _matches_vector_count(rows: int, raw: dict[str, Any], scale: float) -> bool:
-    from benchbox.core.vector_search.generator import BASE_VECTORS, MAX_DIMENSIONS, vector_count
+    from benchbox.core.vector_search.generator import BASE_VECTORS, vector_count
 
     if type(rows) is not int or rows < 1:
         return False
     benchmark = raw.get("benchmark", {})
     if not {"result_schema_version", "version"}.intersection(raw) and set(benchmark) == {"id"}:
-        width = min(MAX_DIMENSIONS, vector_count(scale, 1) // rows)
-        return width > 0 and vector_count(scale, width) == rows
+        return _some_width_yields(rows, scale)
     try:
         contract = _vector_contract(benchmark)
     except ValueError:
@@ -362,7 +377,7 @@ def _matches_vector_count(rows: int, raw: dict[str, Any], scale: float) -> bool:
         if contract == "fixed":
             return rows == max(1, int(BASE_VECTORS * scale))
         return rows == vector_count(scale, benchmark["dimensions"])
-    except OverflowError:
+    except (OverflowError, ValueError):
         return False
 
 

@@ -668,13 +668,13 @@ def test_native_tpcds_sf1_run_still_fails_when_another_table_is_missing() -> Non
     [
         (None, CheckStatus.FAIL),
         (1, CheckStatus.FAIL),
-        (121, CheckStatus.FAIL),
-        (122, CheckStatus.INFO),
-        (83_333, CheckStatus.INFO),
-        (64_000_000, CheckStatus.INFO),
-        (96_000_000, CheckStatus.FAIL),
-        (128_000_000, CheckStatus.INFO),
-        (128_000_001, CheckStatus.FAIL),
+        (104, CheckStatus.FAIL),
+        (105, CheckStatus.INFO),
+        (81_270, CheckStatus.INFO),
+        (1_000_000, CheckStatus.INFO),
+        (1_000_001, CheckStatus.FAIL),
+        (34_599_983, CheckStatus.INFO),
+        (34_599_984, CheckStatus.FAIL),
     ],
 )
 def test_vector_search_sf1_checks_possible_vector_counts(vectors: int | None, status: CheckStatus) -> None:
@@ -705,13 +705,14 @@ def test_vector_search_checks_recorded_width_and_query_count(width: int, queries
 @pytest.mark.parametrize(
     ("version", "width", "count", "expected"),
     [
-        ("0.4.2", 1536, 83_333, CheckStatus.FAIL),
+        ("0.4.2", 1536, 81_270, CheckStatus.FAIL),
         ("0.4.2", 1536, 1_000_000, CheckStatus.FAIL),
         ("0.4.2", None, 1_000_000, CheckStatus.PASS),
-        ("0.4.3", None, 83_333, CheckStatus.FAIL),
-        ("0.4.3", 128, 83_333, CheckStatus.FAIL),
-        ("0.4.3", 1536, 83_333, CheckStatus.PASS),
-        ("0.4.3", 65_536, 1953, CheckStatus.PASS),
+        ("0.4.3", 1536, 81_270, CheckStatus.FAIL),
+        ("0.4.4", None, 81_270, CheckStatus.FAIL),
+        ("0.4.4", 128, 81_270, CheckStatus.FAIL),
+        ("0.4.4", 1536, 81_270, CheckStatus.PASS),
+        ("0.4.4", 65_536, 1_767, CheckStatus.PASS),
     ],
 )
 def test_vector_search_respects_generator_contract(version, width, count, expected) -> None:
@@ -855,8 +856,8 @@ def test_same_cardinality_cannot_mask_a_different_vector_width(parquet) -> None:
     result = _make_vector_search_result()
     result.vector_dimensions = 65_535
     result.data_generator_backend = "benchbox-datagen"
-    result.data_generator_backend_version = "0.4.3"
-    result.table_statistics["vectors"] = 1953
+    result.data_generator_backend_version = "0.4.4"
+    result.table_statistics["vectors"] = 1767
     configuration = {"options": {"dimensions": result.vector_dimensions}}
     physical = {}
     if parquet:
@@ -917,14 +918,14 @@ def test_old_native_version_cannot_override_current_identity():
         data_generator_backend_version="0.4.2",
         dimensions=1536,
         data_generation_hash=compute_datagen_identity_hash(
-            "vector_search", {"options": {"dimensions": 128}}, backend=backend, backend_version="0.4.3"
+            "vector_search", {"options": {"dimensions": 128}}, backend=backend, backend_version="0.4.4"
         ),
     )
     report = ResultIntegrityValidator().validate(payload)
     assert next(c for c in report.checks if c.name == "sf1_row_counts").status == CheckStatus.FAIL
 
 
-@pytest.mark.parametrize("version", [0.4, " 0.4.3 ", ""])
+@pytest.mark.parametrize("version", [0.4, " 0.4.4 ", ""])
 def test_malformed_backend_version_cannot_establish_vector_counts(version) -> None:
     from benchbox.core.results.loader import reconstruct_benchmark_results
 
@@ -1047,7 +1048,7 @@ def test_backend_whitespace_is_not_normalized_into_valid_vector_evidence():
         reconstruct_benchmark_results(payload)
 
 
-@pytest.mark.parametrize("additional", [{"data_generator_backend_version": "0.4.3"}, {"vector_layout": None}])
+@pytest.mark.parametrize("additional", [{"data_generator_backend_version": "0.4.4"}, {"vector_layout": None}])
 def test_historical_legacy_identity_rejects_contradictory_metadata(additional):
     from hashlib import sha256
 
@@ -1122,7 +1123,7 @@ def test_reused_database_cannot_publish_requested_vector_width() -> None:
     payload = build_result_payload(result)
     assert "dimensions" not in payload["benchmark"]
     payload["version"] = payload.pop("result_schema_version", "2.7")
-    payload["tables"]["vectors"] = {"rows": 1953}
+    payload["tables"]["vectors"] = {"rows": 1767}
     report = ResultIntegrityValidator().validate(payload)
     assert next(check for check in report.checks if check.name == "sf1_row_counts").status == CheckStatus.FAIL
 

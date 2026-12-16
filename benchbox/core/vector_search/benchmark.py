@@ -280,8 +280,8 @@ BenchmarkHookRegistry.register_option_specs(
         parser=parse_int,
         default=DEFAULT_DIMENSIONS,
         help=(
-            "Embedding vector dimensions (1 to 1048576). Scale keeps the vector component count roughly constant "
-            "across widths: vectors = max(1, floor(1000000 * 128 / dimensions * SF)). Total bytes vary with width."
+            "Embedding vector dimensions (1 to 1048576). Scale sets the data volume, so wider vectors mean "
+            "fewer rows; row counts come from the benchbox-datagen sizing model."
         ),
     ),
     benchmark_class=VectorSearchBenchmark,

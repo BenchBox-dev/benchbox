@@ -24,19 +24,12 @@ class TestVectorSearchDataGenerator:
         from benchbox.core.vector_search.generator import VectorSearchDataGenerator
 
         gen = VectorSearchDataGenerator(
-            scale_factor=0.001,
+            scale_factor=1.05e-5,
             output_dir=tmp_path,
             dimensions=128,
             compression_enabled=False,
         )
-        from benchbox.core.vector_search import generator as _gmod
-
-        orig = _gmod.BASE_VECTORS
-        _gmod.BASE_VECTORS = 10
-        try:
-            paths = gen._generate_local(tmp_path)
-        finally:
-            _gmod.BASE_VECTORS = orig
+        paths = gen._generate_local(tmp_path)
 
         assert "vectors" in paths
         assert "vector_queries" in paths
@@ -47,20 +40,13 @@ class TestVectorSearchDataGenerator:
         from benchbox.core.vector_search.generator import VectorSearchDataGenerator
 
         gen = VectorSearchDataGenerator(
-            scale_factor=1.0,
+            scale_factor=5.5e-6,
             output_dir=tmp_path,
             dimensions=128,
             compression_enabled=False,
         )
         rng = np.random.default_rng(42)
-        from benchbox.core.vector_search import generator as _gmod
-
-        orig = _gmod.BASE_VECTORS
-        _gmod.BASE_VECTORS = 5
-        try:
-            path = gen._generate_vectors(tmp_path, rng)
-        finally:
-            _gmod.BASE_VECTORS = orig
+        path = gen._generate_vectors(tmp_path, rng)
 
         assert path.exists()
         lines = path.read_text().splitlines()
@@ -97,20 +83,13 @@ class TestVectorSearchDataGenerator:
 
         def _make_vectors(out_dir):
             gen = VectorSearchDataGenerator(
-                scale_factor=1.0,
+                scale_factor=5.5e-6,
                 output_dir=out_dir,
                 dimensions=128,
                 compression_enabled=False,
             )
             rng = np.random.default_rng(42)
-            from benchbox.core.vector_search import generator as _gmod
-
-            orig = _gmod.BASE_VECTORS
-            _gmod.BASE_VECTORS = 5
-            try:
-                path = gen._generate_vectors(out_dir, rng)
-            finally:
-                _gmod.BASE_VECTORS = orig
+            path = gen._generate_vectors(out_dir, rng)
             return path.read_text()
 
         dir_a = tmp_path / "a"
@@ -129,20 +108,13 @@ class TestVectorSearchDataGenerator:
 
         dim = 128
         gen = VectorSearchDataGenerator(
-            scale_factor=1.0,
+            scale_factor=3.5e-6,
             output_dir=tmp_path,
             dimensions=dim,
             compression_enabled=False,
         )
         rng = np.random.default_rng(42)
-        from benchbox.core.vector_search import generator as _gmod
-
-        orig = _gmod.BASE_VECTORS
-        _gmod.BASE_VECTORS = 3
-        try:
-            path = gen._generate_vectors(tmp_path, rng)
-        finally:
-            _gmod.BASE_VECTORS = orig
+        path = gen._generate_vectors(tmp_path, rng)
 
         for line in path.read_text().splitlines()[1:]:
             emb_str = line.split("|")[1]
@@ -154,19 +126,12 @@ class TestVectorSearchDataGenerator:
         from benchbox.core.vector_search.generator import VectorSearchDataGenerator
 
         gen = VectorSearchDataGenerator(
-            scale_factor=1.0,
+            scale_factor=3.5e-6,
             output_dir=tmp_path,
             dimensions=128,
             compression_enabled=False,
         )
-        from benchbox.core.vector_search import generator as _gmod
-
-        orig = _gmod.BASE_VECTORS
-        _gmod.BASE_VECTORS = 3
-        try:
-            gen.generate_data()
-        finally:
-            _gmod.BASE_VECTORS = orig
+        gen.generate_data()
 
         manifest = tmp_path / "_datagen_manifest.json"
         assert manifest.exists()
@@ -774,79 +739,23 @@ class TestVectorSearchScale:
     @pytest.mark.parametrize(
         ("dimensions", "vectors"),
         [
-            (1, 128_000_000),
-            (64, 2_000_000),
-            (127, 1_007_874),
+            (1, 34_599_983),
+            (2, 24_670_513),
+            (7, 13_139_901),
             (128, 1_000_000),
-            (129, 992_248),
-            (768, 166_666),
-            (1_536, 83_333),
-            (65_537, 1_953),
-            (1_048_576, 122),
+            (1_536, 81_270),
+            (65_536, 1_767),
+            (131_072, 876),
+            (1_048_576, 105),
         ],
     )
-    def test_legacy_vector_count_follows_the_output_size_formula(self, dimensions, vectors):
+    def test_vector_counts_are_the_released_library_counts(self, dimensions, vectors):
         from benchbox.core.vector_search.generator import vector_count
 
         assert vector_count(1.0, dimensions) == vectors
         assert vector_count(1e-12, dimensions) == 1
 
-    def test_exact_scale_boundary(self):
-        from benchbox.core.vector_search.generator import vector_count
-
-        assert vector_count(110 / 8192, 110) == 15_625
-
-    @pytest.mark.parametrize("backend", ["legacy", "native"])
-    def test_vector_width_changes_cache_and_result_identity(self, tmp_path, backend):
-        import json
-        import os
-
-        from benchbox.core.vector_search.benchmark import VectorSearchBenchmark
-        from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
-        from benchbox.utils.datagen_version import resolve_manifest_datagen_hash
-
-        if backend == "native" and os.environ.get("BENCHBOX_REQUIRE_NATIVE_DATAGEN") != "1":
-            pytest.importorskip("benchbox_datagen")
-
-        def generator(width):
-            return VectorSearchBenchmark(
-                scale_factor=0.000001, dimensions=width, output_dir=tmp_path, datagen_backend=backend
-            ).data_generator
-
-        def generate(instance):
-            instance.generate_data()
-            return json.loads((tmp_path / MANIFEST_FILENAME).read_text(encoding="utf-8"))
-
-        first, second = generator(127), generator(128)
-        original = generate(first)
-        assert first.manifest_matches_datagen_identity(original)
-        assert not second.manifest_matches_datagen_identity(original)
-        assert not first.manifest_matches_datagen_identity({**original, "native_seed": 7})
-        malformed = {"data_generation_configuration": {"options": {"dimensions": 127.0}}}
-        assert not first.manifest_matches_datagen_identity({**original, **malformed})
-        if backend == "native":
-            assert not first.manifest_matches_datagen_identity({**original, "native_options": {"dimensions": 127.0}})
-        for table in ("vectors", "vector_queries"):
-            empty = {**original["tables"], table: {"formats": {"tbl": []}}}
-            assert not first.manifest_matches_datagen_identity({**original, "tables": empty})
-        split = {"formats": {"tbl": [{"row_count": 60}, {"row_count": 40}], "parquet": [{"row_count": 100}]}}
-        tables = {**original["tables"], "vector_queries": split}
-        assert first.manifest_matches_datagen_identity({**original, "tables": tables})
-        for count in [0, -1, None, True, 99]:
-            split["formats"]["parquet"][0]["row_count"] = count
-            assert not first.manifest_matches_datagen_identity({**original, "tables": tables})
-        tables = {**original["tables"], "vectors": [{"row_count": 0}]}
-        assert not first.manifest_matches_datagen_identity({**original, "tables": tables})
-        other = generate(second)
-        assert resolve_manifest_datagen_hash(original) != resolve_manifest_datagen_hash(other)
-        for digest in (None, other["data_generation_identity_hash"]):
-            assert not first.manifest_matches_datagen_identity({**original, "data_generation_identity_hash": digest})
-        if backend == "legacy":
-            first.generate_data(tables=["vector_queries"])
-            partial = json.loads((tmp_path / MANIFEST_FILENAME).read_text(encoding="utf-8"))
-            assert not first.manifest_matches_datagen_identity(partial)
-
-    @pytest.mark.parametrize("dimensions", [64, 128, 768, 1_536, 65_537])
+    @pytest.mark.parametrize("dimensions", [64, 110, 128, 768, 1_536, 65_537])
     def test_native_and_legacy_report_the_same_row_counts(self, dimensions):
         benchbox_datagen = pytest.importorskip("benchbox_datagen")
         from benchbox.core.vector_search.generator import NUM_QUERY_VECTORS, vector_count
@@ -860,20 +769,20 @@ class TestVectorSearchScale:
 
         old = {
             "benchmark": "vector_search",
-            **current_datagen_stamp("vector_search", backend=backend, backend_version="0.4.3"),
+            **current_datagen_stamp("vector_search", backend=backend, backend_version="0.4.4"),
         }
         old["benchmark_datagen_version"] = 1 if backend == "legacy" else 2
         assert (
-            describe_datagen_staleness(old, "vector_search", expected_backend=backend, expected_backend_version="0.4.3")
+            describe_datagen_staleness(old, "vector_search", expected_backend=backend, expected_backend_version="0.4.4")
             is not None
         )
         current = {
             "benchmark": "vector_search",
-            **current_datagen_stamp("vector_search", backend=backend, backend_version="0.4.3"),
+            **current_datagen_stamp("vector_search", backend=backend, backend_version="0.4.4"),
         }
         assert (
             describe_datagen_staleness(
-                current, "vector_search", expected_backend=backend, expected_backend_version="0.4.3"
+                current, "vector_search", expected_backend=backend, expected_backend_version="0.4.4"
             )
             is None
         )

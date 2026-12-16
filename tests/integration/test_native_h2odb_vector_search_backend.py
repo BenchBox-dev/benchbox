@@ -15,7 +15,6 @@ from benchbox.cli.main import cli
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
 from benchbox.core.runner.runner import LifecyclePhases, run_benchmark_lifecycle
 from benchbox.core.schemas import BenchmarkConfig, DatabaseConfig
-from benchbox.core.vector_search.generator import vector_count
 from benchbox.utils.compression import CompressionManager
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, DatagenBackendError, resolve_datagen_backend
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
@@ -28,7 +27,7 @@ else:
 
 pytestmark = [pytest.mark.integration, pytest.mark.slow, pytest.mark.data_generation]
 
-DATAGEN_RELEASE = "0.4.3"
+DATAGEN_RELEASE = "0.4.4"
 H2ODB_ROWS = {0.01: 100_000, 0.1: 1_000_000, 1.0: 10_000_000, 10.0: 100_000_000}
 VECTOR_SCALES = (0.01, 0.1, 1.0, 10.0)
 EXTENSIONS = {
@@ -55,21 +54,21 @@ GOLDENS: dict[tuple[str, float], dict[str, dict[str, str]]] = {
     },
     ("vector_search_16", 0.01): {
         "tbl": {
-            "vectors": "d5c2b30105a306b14ee8152999cc7ba18ba6f30294f1a85bbd32d6460964486b",
+            "vectors": "3bee8702b7a9b7db76be2b6aeaedc241c77d37178bd8100e745f09d0d8b6db32",
             "vector_queries": "2e69cae7296ac80e066a86f4d2259e6c92daadf2178ca0b6389874b0d0e62172",
         },
         "parquet": {
-            "vectors": "449726c1f589ab4d40941fe3c7bda7f2de99929d5eff7e64ec06015014469afe",
+            "vectors": "342c39ad9de8e57d4c68c093c0b88699b21faa4264d8a4862b8e7595b62339e8",
             "vector_queries": "8c099d6ee38093d9819083176b57622ecb7a6394f133ec401da142d16b3e45df",
         },
     },
     ("vector_search_16", 0.1): {
         "tbl": {
-            "vectors": "4d0cc70ccf57a66edcc2161ca352d0d5129fcc233b6d2faec71a543a26af73e3",
+            "vectors": "3e42bd1fb24876375802d08bd243ac963dbae032e619d8575c3a80d97362cf88",
             "vector_queries": "2e69cae7296ac80e066a86f4d2259e6c92daadf2178ca0b6389874b0d0e62172",
         },
         "parquet": {
-            "vectors": "3baf535e70fd9fbb969ee3b94cf6c438f2e9594e0e45819c832af67b64695b98",
+            "vectors": "6c3cc675264ca416ba1d208124f0719b87178dde556265fd064025c39cc94972",
             "vector_queries": "8c099d6ee38093d9819083176b57622ecb7a6394f133ec401da142d16b3e45df",
         },
     },
@@ -99,7 +98,7 @@ GOLDENS: dict[tuple[str, float], dict[str, dict[str, str]]] = {
 def _expected_rows(benchmark: str, scale: float, dimensions: int = 128) -> dict[str, int]:
     if benchmark == "h2odb":
         return {"trips": H2ODB_ROWS[scale]}
-    return {"vectors": vector_count(scale, dimensions), "vector_queries": 100}
+    return {"vectors": benchbox_datagen.vector_search_vectors(scale, dimensions), "vector_queries": 100}
 
 
 def _assert_output(
@@ -133,7 +132,7 @@ def test_released_h2odb_counts(scale: float) -> None:
 
 @pytest.mark.parametrize("scale", VECTOR_SCALES)
 @pytest.mark.parametrize("dimensions", [16, 128, 1536, 131_072])
-def test_released_vector_counts_follow_the_output_size_formula(scale: float, dimensions: int) -> None:
+def test_released_vector_counts_agree_between_row_counts_and_sizing_function(scale: float, dimensions: int) -> None:
     counts = benchbox_datagen.row_counts("vector_search", scale, options={"dimensions": dimensions})
     assert dict(counts) == _expected_rows("vector_search", scale, dimensions)
 
