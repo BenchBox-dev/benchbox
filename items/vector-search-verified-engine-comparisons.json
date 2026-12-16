@@ -1,0 +1,25 @@
+{
+  "acceptance": [
+    "Decision gate: Inventory PostgreSQL/pgvector, ClickHouse, StarRocks, Doris and other existing routes. Select engines by supported versions, local reproducibility, load path and inspectable index plans. Record the capability matrix and obtain approval for external services or a reduced platform target before proceeding.",
+    "For each selected engine record package/extension versions and execute schema creation, real data loading, exact cosine and L2, filtered and large-k queries on identical IDs and embeddings. Check rankings, ties, direction and numeric tolerances against an independent oracle, including unsupported versions and malformed loads.",
+    "For at least one additional indexed engine prove actual ANN operator use with matching metric, k, probes and filter semantics. Compare multi-probe recall, latency and rate against the same exact truth as DuckDB. Require explicit skipped/refused results for absent extension, full scan, unsupported filter or wrong operator.",
+    "Publish reproducible commands, matched resource and timing boundaries, result identity, plan evidence and a versioned capability matrix. Validate export/reload and exclude incompatible query revisions or partial workloads from direct rankings. Record any remaining unsupported routes separately.",
+    "Guardrails: No dialect-only certification, silent scan or local fallback, handwritten query translation bypass, cloud spend or universal speed claims. Preserve existing refusals until evidence supports each change."
+  ],
+  "context": "Use a preflighted worktree. Keep heavy runs bounded and lock-admitted. No live cloud spending, release, gate changes or CI bypass. Record commands, versions, observed results and limitations. Require focused tests, current review, CI and merged changes; coordinate user-facing docs with benchbox-site next.",
+  "description": "Dialect rendering is not end-to-end capability evidence. Extend the DuckDB reference with at least two independently verified additional engines and a defensible cross-engine ANN comparison.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5054",
+    "https://github.com/BenchBox-dev/benchbox-site/pull/374"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a9912ec56ec51155c5663a5b",
+      "at": "2026-12-16T13:09:42Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "e5aa84d9ae2147f18c5ed2b45f7427f1",
+      "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
+    }
+  ]
+}

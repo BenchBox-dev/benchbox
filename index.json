@@ -70354,6 +70354,15 @@
       "status": "done",
       "title": "Verify indexed DuckDB vector search and report recall alongside latency and throughput"
     },
+    "vector-search-verified-engine-comparisons": {
+      "claim": null,
+      "needs": [
+        "vector-search-multi-probe-evidence"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Verify additional SQL engines for exact, filtered and indexed vector comparisons"
+    },
     "velox-gluten-ansi-mode-fallback-20261023": {
       "claim": null,
       "needs": [],
