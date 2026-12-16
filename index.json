@@ -55524,6 +55524,13 @@
       "status": "blocked",
       "title": "Prepare a version-matched 0.6.0rc1 candidate after corrections"
     },
+    "release-060rc1-notes-tpcdi-schema-20261216": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Correct the 0.6.0rc1 release notes: result schema version and TPC-DI wording must match the candidate"
+    },
     "release-060rc1-qualification-20261212": {
       "claim": null,
       "needs": [
