@@ -44,11 +44,7 @@ def _options(engine, stack):
     return []
 
 
-@pytest.mark.parametrize(
-    "engine", ["duckdb", "sqlite", "postgresql", "clickhouse:local", "datafusion", "polars-df", "pandas-df"]
-)
-@pytest.mark.parametrize("scale", ["0.01", "0.02"])
-def test_local_where_pairs(engine, scale, tmp_path, monkeypatch):
+def _run_cli(engine, scale, tmp_path, monkeypatch):
     monkeypatch.setenv("BENCHBOX_OUTPUT_DIR", str(tmp_path))
     monkeypatch.setenv("BENCHBOX_RESULTS_DIR", str(tmp_path / "results"))
     monkeypatch.setenv("HOME", str(tmp_path))
@@ -86,14 +82,38 @@ def test_local_where_pairs(engine, scale, tmp_path, monkeypatch):
                 *flags,
             ],
         )
-        assert result.exit_code == 0, result.output
-        assert "Paired diagnostics" in result.output, result.output
     bundles = [
         json.loads(p.read_text(encoding="utf-8"))
         for p in (tmp_path / "results").glob("*.json")
         if not p.name.startswith("_")
     ]
     (bundle,) = [item for item in bundles if "execution" in item]
+    return result, bundle
+
+
+def test_failed_sql_diagnostics_keep_the_measured_bundle(tmp_path, monkeypatch):
+    from benchbox.platforms.paired_sql import _AdapterSource
+
+    def fail_explain(self, probe):
+        raise RuntimeError("late EXPLAIN failure")
+
+    monkeypatch.setattr(_AdapterSource, "plans", fail_explain)
+    result, bundle = _run_cli("duckdb", "0.01", tmp_path, monkeypatch)
+    assert result.exit_code != 0
+    assert "Benchmark saved, but paired diagnostics failed" in result.output
+    assert bundle["summary"]["queries"]["passed"] == 2
+    report = reconstruct_benchmark_results(bundle).execution_metadata["paired_diagnostics"]
+    assert report == {"version": 1, "status": "failed", "error_type": "RuntimeError"}
+
+
+@pytest.mark.parametrize(
+    "engine", ["duckdb", "sqlite", "postgresql", "clickhouse:local", "datafusion", "polars-df", "pandas-df"]
+)
+@pytest.mark.parametrize("scale", ["0.01", "0.02"])
+def test_local_where_pairs(engine, scale, tmp_path, monkeypatch):
+    result, bundle = _run_cli(engine, scale, tmp_path, monkeypatch)
+    assert result.exit_code == 0, result.output
+    assert "Paired diagnostics" in result.output, result.output
     assert bundle["summary"]["queries"]["total"] == 2
     assert bundle["benchmark"]["scale_factor"] == float(scale)
     report = reconstruct_benchmark_results(bundle).execution_metadata["paired_diagnostics"]
@@ -107,7 +127,7 @@ def test_local_where_pairs(engine, scale, tmp_path, monkeypatch):
     assert cases[_EMPTY]["challenge"]["samples"][0]["value"] == 0
     assert "median_ratio" in positive
     plan = positive["challenge"]["plan"]
-    if "--analyze-plans" in flags:
+    if engine in {"duckdb", "postgresql"} and scale == "0.01":
         assert plan["residual_predicates"]
         assert plan["runtime_avoidance"] == "executed"
         assert plan["work"]["rows_scanned"] > 0

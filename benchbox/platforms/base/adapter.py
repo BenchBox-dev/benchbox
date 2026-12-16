@@ -646,10 +646,18 @@ class PlatformAdapter(
         self._extract_query_definitions(benchmark, queries, "standard")
         if not paired:
             return probe_elapsed_s, None
+        from benchbox.core.errors import PlanCaptureError
+        from benchbox.core.exceptions import RunTimeoutError
         from benchbox.platforms.paired_sql import run_paired_diagnostics
 
         paired_start = mono_time()
-        report = run_paired_diagnostics(self, benchmark, connection, queries, run_config)
+        try:
+            report = run_paired_diagnostics(self, benchmark, connection, queries, run_config)
+        except (PlanCaptureError, RunTimeoutError):
+            raise
+        except Exception as exc:
+            self.logger.exception("Paired diagnostics failed after measurement")
+            report = {"version": 1, "status": "failed", "error_type": type(exc).__name__}
         return probe_elapsed_s + elapsed_seconds(paired_start), report
 
     def _check_benchmark_support(self, benchmark: Any) -> None:
