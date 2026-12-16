@@ -101,17 +101,19 @@ def _spark_reader(paths: list[Path], threads: int) -> Iterator[Callable[[str], l
 
         yield execute
     finally:
-        if session is not None:
-            session.stop()
-        elif context is not None:
-            context.stop()
-        if signal.getsignal(signal.SIGINT) is not interrupt_handler:
-            signal.signal(signal.SIGINT, interrupt_handler)
-        for key in set(os.environ) | set(environment):
-            if key not in environment:
-                del os.environ[key]
-            elif os.environ.get(key) != environment[key]:
-                os.environ[key] = environment[key]
+        try:
+            if session is not None:
+                session.stop()
+            elif context is not None:
+                context.stop()
+        finally:
+            if signal.getsignal(signal.SIGINT) is not interrupt_handler:
+                signal.signal(signal.SIGINT, interrupt_handler)
+            for key in set(os.environ) | set(environment):
+                if key not in environment:
+                    del os.environ[key]
+                elif os.environ.get(key) != environment[key]:
+                    os.environ[key] = environment[key]
 
 
 def _execute(
