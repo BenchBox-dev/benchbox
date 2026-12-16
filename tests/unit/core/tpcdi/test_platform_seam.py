@@ -113,6 +113,8 @@ def test_a_profile_must_name_all_four_strategies():
             platform="partial",
             dialect="duckdb",
             admitted=False,
+            engine_package="duckdb",
+            qualified_version="1",
             strategies={"ingest": "a", "apply": "b", "boolean": "c"},
         )
 
@@ -416,3 +418,15 @@ def test_an_unknown_apply_strategy_is_refused():
 
     with pytest.raises(ValueError, match="invented"):
         apply.run(Counting(), "", [], runtime, {})
+
+
+def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_on():
+    import tomllib
+    from pathlib import Path
+
+    lock = tomllib.loads((Path(__file__).parents[4] / "uv.lock").read_text(encoding="utf-8"))
+    locked = {package["name"]: package["version"] for package in lock["package"]}
+    qualified = {key: tpcdi_profiles()[key].qualified_version for key in admitted_platforms()}
+
+    assert qualified == {"clickhouse-local": "4.5.0", "datafusion": "55.0.0", "duckdb": locked["duckdb"]}
+    assert all(tpcdi_profiles()[key].engine_package for key in admitted_platforms())
