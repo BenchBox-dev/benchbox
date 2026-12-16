@@ -4,6 +4,17 @@
     "Cover interrupted transfer, concurrency, replay, stale or wrong head, outage, real PR updates, secrets and rollback. Define tests and remaining manual steps.",
     "Deliver recommendation to owner for review, record disposition of design delivery only. No approval inferred and no direct publication task closed."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-16T13:26:07Z",
+      "session": "b8bd67b68c4a4b838f3d9330e38cfc13",
+      "source": "Owner choice dialog, BenchBox Codex parity, 2026-12-16",
+      "text": "If direct access fails, authorize a separate trusted local publication design for review; do not implement or count it as direct parity."
+    }
+  ],
   "description": "Design only. Trigger: cloud-codex-access-probe-20261214 observed HTTP 403 and no proven safe credential injection. Compare supported direct publishing with a trusted BenchBox closer that re-verifies untrusted output before publishing. No external repository scope, new service, live credential, code, PR or activation. Implementation or a change to parity criteria needs separate explicit approval. Do not count this as direct parity.",
   "sessions": [
     {
@@ -12,6 +23,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "18c06849b0a4b9cd920074aaead902e7",
+      "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "at": "2026-12-16T13:26:07Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "db4139cec09b588b0bc024dc06b06dd1",
       "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
     }
   ]
