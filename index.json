@@ -53615,7 +53615,8 @@
     "publish-verified-power-seed-20261212": {
       "claim": null,
       "needs": [
-        "measure-corrected-sf1-plans-20261212"
+        "measure-corrected-sf1-plans-20261212",
+        "seed-pr-draft-until-results-data-20261216"
       ],
       "priority": "high",
       "status": "open",
