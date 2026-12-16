@@ -70357,6 +70357,16 @@
       "status": "done",
       "title": "Vector search translates queries to COSINE_SIMILARITY on platforms that have no such function instead of skipping them with a reason"
     },
+    "vector-search-result-analysis-and-regressions": {
+      "claim": null,
+      "needs": [
+        "vector-search-duckdb-quickstart-examples",
+        "vector-search-ann-failure-and-comparison-coverage"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Teach Python result analysis and version regression checks for Vector Search"
+    },
     "vector-search-verified-duckdb-ann": {
       "claim": null,
       "needs": [],
