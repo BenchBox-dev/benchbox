@@ -32997,10 +32997,15 @@
       "title": "Extend the measurement harness to Databricks and Snowflake: settle hooks, clustering state and cost readers"
     },
     "cloud-verify-raw-logs-unredacted-20261208": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-17T16:56:17Z",
+        "generation": "19284dd9b227431d9528560f4d7f98dd",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "cloud_verify.sh keeps raw test logs under /tmp without redaction"
     },
     "code-review-checklist-additions-for-spec-docs": {
