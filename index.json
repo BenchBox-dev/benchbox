@@ -31626,6 +31626,13 @@
       "status": "done",
       "title": "One repeatable report of CI queue time, time-to-green and runner-minutes per workflow"
     },
+    "ci-vector-preview-queue-and-duration-evidence": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Separate queue delay, placeholder refresh and duration verdicts on #5051 and #5054"
+    },
     "ci-verify-fast-duration-report-only-20261025": {
       "claim": null,
       "needs": [
