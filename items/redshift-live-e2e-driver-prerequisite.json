@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "Decision gate: identify the adapter’s actual optional import and the project’s live-test policy. Reuse the existing prerequisite mechanism. If a dedicated CI lane requires that driver, fail its setup explicitly rather than turning a required lane green by skipping.",
+    "Run isolated cases with no credentials, credentials configured but no driver, and both prerequisites available. First two: precise prerequisite diagnosis before any network or CLI execution. Third: execution is reached, nonzero exit or missing results still fails and a valid result passes.",
+    "Verify preview tests still fail on real adapter/configuration errors. Record commands and outcomes in the PR; use isolated environment controls, no secrets, network or cloud spend. Do not catch arbitrary import/runtime errors, skip the whole module or change production behavior. Close after required review, CI and merge."
+  ],
+  "description": "TestRedshiftE2E.test_full_execution_with_credentials in tests/e2e/test_cloud_platforms.py failed in a dev-only installation with credentials present but the Redshift driver absent. The live case checks credentials alone; the preview cases have separate missing-driver handling. Distinguish unavailable prerequisites from a real execution failure without weakening strict previews.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5051"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a9912ec56ec51155c5663a5b",
+      "at": "2026-12-16T12:38:02Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "251a895c31354d0c8ad222d6b8231c15",
+      "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
+    }
+  ]
+}

@@ -55192,6 +55192,13 @@
       "status": "done",
       "title": "Re-derive corpus to omit residual empty client_host objects after machine_id drop"
     },
+    "redshift-live-e2e-driver-prerequisite": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Gate the Redshift live execution test on the driver as well as credentials"
+    },
     "redshift-maximum-approximate-coverage": {
       "claim": null,
       "needs": [],
