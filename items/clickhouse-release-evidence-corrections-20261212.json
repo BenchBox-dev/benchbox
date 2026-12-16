@@ -4,6 +4,7 @@
     "Refresh curated 0.6.0 facts from candidate schema_policy.py and _vendor/sqlglot.json, warn thread changes affect all server/local queries. Run release section validator, deliver the exact file and SHA to release owner; recheck at admission.",
     "Local correction draft cites pinned source/image and separates measured timings from unknowns. Add paired results only if validated. No cross-version regression claim without matched receipts."
   ],
+  "closing_note": "Merged https://github.com/BenchBox-dev/BenchBox/pull/5065 as 74e15f919d006313fdbf18b66527d9cc79035287. Evidence notes give the v0.5.1/#4987/#5001 override history by deployment and variant, no longer claim 5_v8 still needs grace_hash, cite the mirrored 26.8 image by digest, record the predicate setting the harness forced, mark the sweep default join-order limit as unrecorded, scope the measurement-cell UAT runs, and label separate-client sweeps. The 0.6.0rc1 changelog (#5067) already compiled the fragments with curated text matching the corrections (no 5_v7 speed claim; legacy file described as optional overrides), so the fragment edits were dropped. Release section delivered earlier (SHA-256 aa64c525...); upstream clarification remains a local draft, not posted.",
   "context": "Release owner confirmed authoritative section refreshed at 2fc1c0282a (schema 2.12, SQLGlot 30.40.0.3), SHA256 ac8b48da795e942817a89659edd19d5b5b8e34a441b35401f20830d50246339f, curation_problems=[] for rc1. Recheck versions at actual admission. Local-only upstream clarification cites 48808640736 and exact image digest; no public post authorized.\n\nVerified v0.5.1: Local TPC-Havoc 5_v7/5_v8 and Server Data Vault Q5/Q21 used grace_hash with eight buckets; Server TPC-H Q21 used hash. #4396 removed 5_v7, #4987 added join-order limit 0 for Q5, #5001 removed remaining overrides. Local 979a48df5b reflects this sequence. Still narrow changelog fragments by deployment, remove four-thread speed comparison, label two older tpch-q21 sweeps as separate clients and correct 26.8 historical GHCR image, forced predicate, unknown sweep default, and UAT scope. Revised section /Users/joe/.omp/agent/sessions/-Developer-tractable/2026-12-11T15-59-46-165Z_01a265d4-f9f5-74ae-9782-b1dcd83f8500/local/benchbox-0.6.0-section-clickhouse.md (SHA-256 aa64c525f518c4e89b7d8de6dbd8f9da8cba8a1c240e2a30fba208da874efcdc) passed both validators and was delivered to release-060rc1-candidate-20261212. Recheck at admission. Local-only draft /Users/joe/.omp/agent/sessions/-Developer-tractable/2026-12-11T15-59-46-165Z_01a265d4-f9f5-74ae-9782-b1dcd83f8500/local/clickhouse-140281-clarification.md. No verified pair yet.",
   "description": "The legacy YAML is a source example, not a v0.5.1 replay. Correct the README, contradictory 5_v7 fragment and evidence labels. Distinguish timed benchmark from fresh sweep client. Keep external issue #140281 correction LOCAL ONLY. No public issue edit, release or tag.",
   "sessions": [
@@ -38,6 +39,15 @@
       "generation": "3dfe435e32b3428c9780eadd3c0d5769",
       "op": "take",
       "op_id": "4f0aec18f56a0c15e39f278a285c3f91",
+      "session_id": "9c36365d9fa546f2a91bfb66030fe451"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
+      "at": "2026-12-16T09:44:08Z",
+      "client": "omp-coding-agent",
+      "generation": "3dfe435e32b3428c9780eadd3c0d5769",
+      "op": "finish",
+      "op_id": "fbf3f264d203d48f1dd3db93bf4cb69a",
       "session_id": "9c36365d9fa546f2a91bfb66030fe451"
     }
   ]

@@ -32334,17 +32334,12 @@
       "title": "Record ClickHouse effective settings and unrecorded harness settings in results"
     },
     "clickhouse-release-evidence-corrections-20261212": {
-      "claim": {
-        "expires_at": "2026-12-16T23:08:29Z",
-        "generation": "3dfe435e32b3428c9780eadd3c0d5769",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77"
-      },
+      "claim": null,
       "needs": [
         "clickhouse-strict-settings-integrity-20261212"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Correct ClickHouse history, release facts and upstream reproduction notes"
     },
     "clickhouse-remove-speed-and-stale-overrides-20261211": {
