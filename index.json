@@ -66164,7 +66164,8 @@
     "tpcdi-dataframe-pandas-20261121": {
       "claim": null,
       "needs": [
-        "tpcdi-31-dataframe-mode-20261120"
+        "tpcdi-31-dataframe-mode-20261120",
+        "tpcdi-q-reference-warehouses-20261216"
       ],
       "priority": "medium",
       "status": "open",
