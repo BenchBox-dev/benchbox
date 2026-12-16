@@ -30030,7 +30030,7 @@
         "results-data-exact-comparison-receipt-20261212"
       ],
       "priority": "high",
-      "status": "blocked",
+      "status": "dropped",
       "title": "Bind seed review evidence to the trusted CI workflow and current PR"
     },
     "blind-spot-command-protocol-alignment-20260724": {
