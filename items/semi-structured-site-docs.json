@@ -36,6 +36,15 @@
       "session": "78cce849c691498198f60948e2b58e7e",
       "source": "owner, ask dialog after finding the docs-contract sequencing rule in scripts/check_docs_contract_changes.py",
       "text": "Open the full benchbox-site PR (benchmark page with walkthroughs, Python API page, contract facts) into next before BenchBox-dev/benchbox#5073 merges; merge it once a certified develop bundle includes semi_structured."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "id": 4,
+      "kind": "decision",
+      "recorded_at": "2026-12-16T16:56:23Z",
+      "session": "78cce849c691498198f60948e2b58e7e",
+      "source": "owner, ask dialog after finding that core PR #5032 merged without a site change",
+      "text": "Add only the TPC-DI contract facts from core PR #5032 (support-status row, status counts, TPC-DI page status note) to the semi_structured site PR, naming #5032 as their source."
     }
   ],
   "description": "PR BenchBox-dev/benchbox#5073 adds the experimental semi_structured benchmark (Parquet VARIANT, JSON and nested layouts; SS01-SS21; Spark 4 and DataFusion readers; document-platform SQL). The site has no benchmark page or Python API page for it. Its usage walkthroughs live here; the core README keeps its section and links to this page. The pages live in BenchBox-dev/benchbox-site; this item is tracked in core because the change spans both repositories.",
@@ -77,6 +86,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "dcf9ba57b8334a3487a179bb361cb525",
+      "session_id": "78cce849c691498198f60948e2b58e7e"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "at": "2026-12-16T16:56:23Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "e052e223870241e18384c16271d1bdd6",
       "session_id": "78cce849c691498198f60948e2b58e7e"
     }
   ]
