@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from decimal import Decimal
+from math import isclose, isfinite
 from statistics import median
 from typing import Any, Protocol
 
+from benchbox.core.hooks.benchmark_hooks import BenchmarkOptionSpec, parse_bool
 from benchbox.core.query_catalog_base import QuerySkippedError
 from benchbox.core.read_primitives.pair_plans import compare_plans, plan_evidence
 from benchbox.core.read_primitives.simplification import Probe
@@ -11,11 +14,29 @@ from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.dialect_utils import same_query_structure
 from benchbox.utils.run_deadline import current_run_deadline
 
+Scalar = int | float | Decimal | None
+
+PAIRED_OPTION = BenchmarkOptionSpec(
+    name="paired",
+    parser=parse_bool,
+    default=False,
+    choices=(True, False),
+    help=(
+        "Use paired=true to compare equivalent queries after timing. Each iteration adds a "
+        "reference/challenge/challenge/reference round. Select cases with --queries."
+    ),
+)
+
 
 def select_pairs(benchmark: Any, subset: Sequence[str] | None) -> tuple[Probe, ...]:
     probes = benchmark.query_pairs
     selected = None if subset is None else {str(query_id).casefold() for query_id in subset}
-    challenges = tuple(p for p in probes if p.reference_id and (selected is None or p.query_id.casefold() in selected))
+    challenges = tuple(
+        p
+        for p in probes
+        if p.reference_id
+        and (selected is None or any(key.casefold() in selected for key in (p.selection_ids or (p.query_id,))))
+    )
     if not challenges:
         raise ValueError("Paired diagnostics require at least one challenge in --queries")
     required = {p.reference_id for p in challenges}
@@ -31,7 +52,7 @@ def _check_deadline() -> None:
 class PairSource(Protocol):
     settings: dict[str, Any]
 
-    def prepare(self, probe: Probe) -> tuple[Callable[[], int], str]: ...
+    def prepare(self, probe: Probe) -> tuple[Callable[[], Scalar], str]: ...
 
     def plans(self, probe: Probe) -> tuple[object, object]: ...
 
@@ -44,7 +65,7 @@ def _plan(source: PairSource, engine: str, probe: Probe) -> dict[str, Any]:
     return plan_evidence(engine, static, analyzed)
 
 
-def _measure(execute: Callable[[], int]) -> dict[str, Any]:
+def _measure(execute: Callable[[], Scalar]) -> dict[str, Any]:
     _check_deadline()
     start = mono_time()
     value = execute()
@@ -61,6 +82,18 @@ def _preserved(probe: Probe, submitted: str, engine: str) -> bool:
     return submitted in (probe.sql, probe.predicate) or same_query_structure(probe.sql, submitted, engine)
 
 
+def _same_value(expected: Scalar, actual: Scalar) -> bool:
+    if expected is None or actual is None:
+        return expected is actual
+    if isinstance(expected, float) or isinstance(actual, float):
+        return isfinite(expected) and isfinite(actual) and isclose(expected, actual, rel_tol=1e-10, abs_tol=1e-10)
+    return expected == actual
+
+
+def _bundle_value(value: Scalar) -> int | float | str | None:
+    return str(value) if isinstance(value, Decimal) else value
+
+
 def _sample_pair(source: PairSource, reference: Probe, challenge: Probe, rounds: int, engine: str) -> dict[str, Any]:
     left, ref_text = source.prepare(reference)
     right, case_text = source.prepare(challenge)
@@ -72,7 +105,11 @@ def _sample_pair(source: PairSource, reference: Probe, challenge: Probe, rounds:
         trial.append(_measure(right))
         trial.append(_measure(right))
         baseline.append(_measure(left))
-    correct = warm[0] == warm[1] and all(s["value"] == warm[0] for group in (baseline, trial) for s in group)
+    correct = _same_value(warm[0], warm[1])
+    for group in (baseline, trial):
+        for sample in group:
+            correct = correct and _same_value(warm[0], sample["value"])
+            sample["value"] = _bundle_value(sample["value"])
     rewritten = (
         ref_text == case_text
         or not _preserved(reference, ref_text, engine)
@@ -81,7 +118,7 @@ def _sample_pair(source: PairSource, reference: Probe, challenge: Probe, rounds:
     result = {
         "correctness": "match" if correct else "mismatch",
         "submission": "rewritten_or_reformatted" if rewritten else "preserved",
-        "warm_values": warm,
+        "warm_values": [_bundle_value(value) for value in warm],
         "reference": {"submitted": ref_text, "samples": baseline, **_summary(baseline)},
         "challenge": {"submitted": case_text, "samples": trial, **_summary(trial)},
     }
@@ -121,6 +158,8 @@ def run_pairs(
             "reference_id": probe.reference_id,
             "plan_comparison": "unknown",
         }
+        if probe.width is not None:
+            case["width"] = probe.width
         cases.append(case)
         reference = by_id.get(probe.reference_id or "")
         if reference is None:

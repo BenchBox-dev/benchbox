@@ -116,6 +116,7 @@ def _register_real_benchmark_specs():
     import benchbox.core.read_primitives.benchmark
     import benchbox.core.tpcds_obt.benchmark
     import benchbox.core.tpch_skew.benchmark
+    import benchbox.core.tpchavoc.benchmark
     import benchbox.core.tsbs_devops.benchmark
     import benchbox.core.vector_search.benchmark
 
@@ -473,7 +474,8 @@ class TestBenchmarkOptionShellCompletion:
 
     def test_paired_completion(self):
         ctx = self._ctx("read_primitives")
-        assert [i.value for i in self._completer().shell_complete(ctx, None, "pai")] == ["paired="]
+        assert {i.value for i in self._completer().shell_complete(ctx, None, "pai")} == {"paired=", "pair_widths="}
+        assert [i.value for i in self._completer().shell_complete(self._ctx("tpchavoc"), None, "pai")] == ["paired="]
         assert [i.value for i in self._completer().shell_complete(ctx, None, "paired=t")] == ["true"]
 
     def test_tpch_refresh_options_complete(self):

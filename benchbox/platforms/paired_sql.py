@@ -6,8 +6,9 @@ from typing import Any
 
 from benchbox.core.constants import GENERIC_POWER_DEFAULT_MEASUREMENT_ITERATIONS
 from benchbox.core.query_catalog_base import QuerySkippedError
-from benchbox.core.read_primitives.pairs import run_pairs, select_pairs
+from benchbox.core.read_primitives.pairs import Scalar, run_pairs, select_pairs
 from benchbox.core.read_primitives.simplification import Probe
+from benchbox.platforms.paired_layout import observe_layout
 from benchbox.utils.run_deadline import run_stop_requested
 
 _ADAPTERS = {
@@ -88,7 +89,8 @@ class _AdapterSource:
         self.impl = getattr(owner, "_impl", owner)
         self.dialect_queries = dialect_queries
         self.benchmark_type = run_config.get("benchmark_name") or None
-        self.catalog = frozenset(str(key) for key in self.impl.query_manager.get_all_queries())
+        self.translate_pair = getattr(self.impl, "translate_pair_query", None)
+        self.catalog = () if self.translate_pair else self.impl.query_manager.get_all_queries().keys()
         skipped = (
             owner.get_platform_skip_queries(adapter.platform_name)
             if hasattr(owner, "get_platform_skip_queries")
@@ -107,6 +109,8 @@ class _AdapterSource:
         self.cursors.clear()
 
     def _translated(self, probe: Probe) -> str:
+        if self.translate_pair:
+            return self.translate_pair(probe, self.dialect)
         if probe.query_id not in self.catalog:
             return self.impl.translate_query_text(probe.sql, self.dialect)
         if probe.query_id.strip().lower() in self.platform_skipped:
@@ -148,7 +152,7 @@ class _AdapterSource:
             return rewrite_query_for_clickhouse(sql, {**harness, **user})
         return sql
 
-    def prepare(self, probe: Probe) -> tuple[Callable[[], int], str]:
+    def prepare(self, probe: Probe) -> tuple[Callable[[], Scalar], str]:
         text = self._submitted(probe)
         return getattr(self, f"_run_{self.engine}")(text, probe), text
 
@@ -157,41 +161,41 @@ class _AdapterSource:
         self.cursors.append(cursor)
         return cursor
 
-    def _run_duckdb(self, text: str, probe: Probe) -> Callable[[], int]:
+    def _run_duckdb(self, text: str, probe: Probe) -> Callable[[], Scalar]:
         connection = self.connection
-        return lambda: int(connection.execute(text).fetchone()[0])
+        return lambda: connection.execute(text).fetchone()[0]
 
-    def _run_sqlite(self, text: str, probe: Probe) -> Callable[[], int]:
+    def _run_sqlite(self, text: str, probe: Probe) -> Callable[[], Scalar]:
         cursor = self._cursor()
 
-        def execute() -> int:
+        def execute() -> Scalar:
             cursor.execute(text)
-            return int(cursor.fetchone()[0])
+            return cursor.fetchone()[0]
 
         return execute
 
     _run_postgres = _run_sqlite
 
-    def _run_datafusion(self, text: str, probe: Probe) -> Callable[[], int]:
+    def _run_datafusion(self, text: str, probe: Probe) -> Callable[[], Scalar]:
         connection = self.connection
 
-        def execute() -> int:
+        def execute() -> Scalar:
             batches = connection.sql(text).collect()
-            return int(batches[0].column(0)[0].as_py())
+            return batches[0].column(0)[0].as_py()
 
         return execute
 
-    def _run_clickhouse(self, text: str, probe: Probe) -> Callable[[], int]:
+    def _run_clickhouse(self, text: str, probe: Probe) -> Callable[[], Scalar]:
         from benchbox.platforms.clickhouse.statements import prepare_clickhouse_statements
 
         statements = prepare_clickhouse_statements(text) or [text]
         connection = self.connection
 
-        def execute() -> int:
+        def execute() -> Scalar:
             result = None
             for statement in statements:
                 result = connection.execute(statement)
-            return int(result[0][0])
+            return result[0][0]
 
         return execute
 
@@ -229,6 +233,7 @@ class _AdapterSource:
             "platform": self.adapter.platform_name,
             "dialect": self.dialect,
             "session": "normal benchmark connection; run tuning and session settings apply",
+            "layout": observe_layout(self.engine, self.connection),
             "cache": _CACHE_CAVEATS[self.engine],
             "capture_plans": self.capture_plans,
             "analyze_plans": self.analyze_plans,

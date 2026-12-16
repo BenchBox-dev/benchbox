@@ -17,7 +17,8 @@ class PairedDiagnosticsError(RuntimeError):
 
 
 class FramePairSource:
-    def __init__(self, adapter: Any, ctx: Any, engine: str) -> None:
+    def __init__(self, adapter: Any, ctx: Any, engine: str, benchmark: Any = None) -> None:
+        self.frame_impl = getattr(benchmark, "pair_frame_impl", None)
         self.adapter = adapter
         self.ctx = ctx
         self.engine = engine
@@ -33,7 +34,7 @@ class FramePairSource:
         if engine == "polars":
             self.settings["threads"] = module.thread_pool_size()
 
-    def _scalar(self, impl: Callable[[Any], Any]) -> int:
+    def _scalar(self, impl: Callable[[Any], Any]) -> pairs_module.Scalar:
         result = impl(self.ctx)
         result = getattr(result, "native", result)
         if hasattr(result, "collect"):
@@ -41,14 +42,18 @@ class FramePairSource:
         row = self.adapter._get_first_row(result)
         if row is None:
             raise PairedDiagnosticsError("paired probe returned no rows")
-        return int(row[0])
+        value = row[0]
+        return value.item() if hasattr(value, "item") else value
 
-    def prepare(self, probe: Probe) -> tuple[Callable[[], int], str]:
+    def prepare(self, probe: Probe) -> tuple[Callable[[], pairs_module.Scalar], str]:
         try:
-            expression_impl, pandas_impl = _make_impls(probe)
+            if self.frame_impl and probe.statement:
+                impl = self.frame_impl(probe, self.adapter.family)
+            else:
+                expression_impl, pandas_impl = _make_impls(probe)
+                impl = expression_impl if self.adapter.family == "expression" else pandas_impl
         except NotImplementedError as exc:
             raise QuerySkippedError(str(exc)) from exc
-        impl = expression_impl if self.adapter.family == "expression" else pandas_impl
         return lambda: self._scalar(impl), probe.predicate
 
     def plans(self, probe: Probe) -> tuple[object, object]:
@@ -71,7 +76,7 @@ def run_paired_diagnostics(
         raise PairedDiagnosticsError("paired=true was requested but the benchmark instance does not enable paired mode")
     probes = tuple(pairs_module.select_pairs(benchmark_instance, None if subset is None else sorted(subset)))
     return pairs_module.run_pairs(
-        FramePairSource(adapter, ctx, engine),
+        FramePairSource(adapter, ctx, engine, benchmark_instance),
         engine,
         None,
         rounds,

@@ -8,9 +8,13 @@ from __future__ import annotations
 
 import contextlib
 import re
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Union
 
+from benchbox.core.hooks.benchmark_hooks import BenchmarkHookRegistry
+from benchbox.core.read_primitives.pairs import PAIRED_OPTION
+from benchbox.core.read_primitives.simplification import Probe
 from benchbox.core.tpch.benchmark import TPCHBenchmark
 from benchbox.core.tpchavoc.dialect_compat import (
     LIST_AGGREGATE_VARIANT_IDS,
@@ -18,6 +22,7 @@ from benchbox.core.tpchavoc.dialect_compat import (
     translate_list_aggregate_variant,
 )
 from benchbox.core.tpchavoc.queries import TPCHavocQueryManager
+from benchbox.core.tpchavoc.simplification import PAIR_CONTROL, PROBES
 from benchbox.core.tpchavoc.validation import ResultValidator, ValidationReport
 from benchbox.sql_compat.rules.execution_filter.clickhouse_tpchavoc import CLICKHOUSE_TPCHAVOC_SKIPS
 from benchbox.sql_compat.rules.execution_filter.cloud_tpchavoc import CLOUD_TPCHAVOC_SKIPS
@@ -39,6 +44,8 @@ from benchbox.sql_compat.rules.execution_filter.starrocks_tpchavoc import STARRO
 class TPCHavocBenchmark(TPCHBenchmark):
     DATA_SOURCE_BENCHMARK = "tpch"
     DATAGEN_BENCHMARK_KEY = "tpchavoc"
+    query_pairs = PROBES
+    pair_control = PAIR_CONTROL
 
     def __init__(
         self,
@@ -47,8 +54,10 @@ class TPCHavocBenchmark(TPCHBenchmark):
         verbose: int | bool = 0,
         parallel: int = 1,
         validation_tolerance: float = 1e-10,
+        paired: bool = False,
         **kwargs: Any,
     ) -> None:
+        self.paired = paired
         super().__init__(
             scale_factor=scale_factor,
             output_dir=output_dir,
@@ -122,6 +131,14 @@ class TPCHavocBenchmark(TPCHBenchmark):
             return rewritten
         translated = self.translate_query_text(query, (base_dialect or "netezza").lower(), target)
         return rewrite_dialect_variant(str(query_id), translated, target)
+
+    def translate_pair_query(self, probe: Probe, dialect: str) -> str:
+        return self.translate_query_text(probe.sql, "netezza", dialect.lower())
+
+    def pair_frame_impl(self, probe: Probe, family: str) -> Callable[[Any], Any]:
+        from benchbox.core.tpchavoc.paired_frames import frame_impl
+
+        return frame_impl(probe, family)
 
     def get_query_variant(self, query_id: int, variant_id: int, params: dict[str, Any] | None = None) -> str:
         return self.query_manager.get_query_variant(query_id, variant_id, params, scale_factor=self.scale_factor)
@@ -303,3 +320,6 @@ class TPCHavocBenchmark(TPCHBenchmark):
             return False
 
         return True
+
+
+BenchmarkHookRegistry.register_option_specs("tpchavoc", PAIRED_OPTION, benchmark_class=TPCHavocBenchmark)

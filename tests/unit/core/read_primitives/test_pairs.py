@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from decimal import Decimal
 from types import SimpleNamespace
 
 import click
@@ -38,6 +39,29 @@ class Source:
     def plans(self, probe):
         self.events.append("explain:" + probe.query_id)
         return None, None
+
+
+@pytest.mark.parametrize(
+    "left,right,expected",
+    [
+        (None, None, "match"),
+        (None, 0, "mismatch"),
+        (0.1 + 0.2, 0.3, "match"),
+        (Decimal("100000000000.01"), Decimal("100000000000.02"), "mismatch"),
+        (2**60, 2**60 + 1, "mismatch"),
+    ],
+)
+def test_revenue_comparison_preserves_fractions_and_nulls(left, right, expected):
+    class Revenue(Source):
+        def prepare(self, probe):
+            return lambda: right if probe == _CASE else left, probe.sql
+
+    report = run_pairs(Revenue("normal"), "duckdb", 2, 1, [_REF, _CASE], control=_REF)
+    case = report["cases"][0]
+    assert case["correctness"] == expected
+    assert case["challenge"]["samples"][0]["value"] == (str(right) if isinstance(right, Decimal) else right)
+    if expected == "mismatch":
+        assert "median_ratio" not in case
 
 
 @pytest.mark.parametrize("mode,status", [("wrong", "mismatch"), ("rewritten", "match"), ("unsupported", "unsupported")])
