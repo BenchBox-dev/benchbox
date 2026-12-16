@@ -4,7 +4,7 @@
     "Contract tests preserve pending/success/failure/error, timeout 3, failure 1, report cleanup, head/branch/attribution verification, safe findings and model/effort handling. No passing result from exit code alone.",
     "No cloud dependency on local tracker or unrelated provider installation. Existing CLI callers and Claude tests pass."
   ],
-  "context": "One feature branch feat/cloud-handoff-providers will deliver the shared wrapper, pilot-only Codex adapter and usage selector together. Implement the linked adapter and quota rubrics in this branch; their standalone acceptance checks follow the merge and must pass before any live rollout.\n\n2026-12-14: Shared feature branch feat/cloud-handoff-providers pushed at fedaca4b2d8dca1a7762e554e401bace4f0fbbdd. 86 focused tests passed, including exit-zero errors, duplicates, timeout, resume, stale heads, concurrency, reserve boundaries, incomplete and stale usage. Ruff, ty, comment policy and hooks passed. Actual make dry runs pinned Claude and Codex, auto selected Codex on live CLI quota. Default remains Claude; no live pilot publication authorized until access proof. Local preflight requested; not merged.\n\nLocal preflight refused at 43.51 GiB after static checks. Resume on feat/cloud-handoff-providers.\n\n2026-12-14: One authorized 300s uv cache prune timed out waiting on active users (124). Admission still refused at 43.90 GiB; no forced cleanup or bypass. Restore >50 GiB free before next local preflight.\n\n2026-12-16: Claude Max signed in, disk recovered, local memory pressure still elevated. Use existing pushed head; require matching SHA, verified report and PR, hosted review, CI and merge before finish.",
+  "context": "One feature branch feat/cloud-handoff-providers will deliver the shared wrapper, pilot-only Codex adapter and usage selector together. Implement the linked adapter and quota rubrics in this branch; their standalone acceptance checks follow the merge and must pass before any live rollout.\n\n2026-12-14: Shared feature branch feat/cloud-handoff-providers pushed at fedaca4b2d8dca1a7762e554e401bace4f0fbbdd. 86 focused tests passed, including exit-zero errors, duplicates, timeout, resume, stale heads, concurrency, reserve boundaries, incomplete and stale usage. Ruff, ty, comment policy and hooks passed. Actual make dry runs pinned Claude and Codex, auto selected Codex on live CLI quota. Default remains Claude; no live pilot publication authorized until access proof. Local preflight requested; not merged.\n\nLocal preflight refused at 43.51 GiB after static checks. Resume on feat/cloud-handoff-providers.\n\n2026-12-14: One authorized 300s uv cache prune timed out waiting on active users (124). Admission still refused at 43.90 GiB; no forced cleanup or bypass. Restore >50 GiB free before next local preflight.\n\n2026-12-16: Claude Max signed in, disk recovered, local memory pressure still elevated. Use existing pushed head; require matching SHA, verified report and PR, hosted review, CI and merge before finish.\n\n2026-12-16: Claude handoff session_01XSrqkC7FMfRh4u9VpnVpEx, source fedaca4b2d. Local closer monitors ACTION=wait. Do not redispatch or take over.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
@@ -158,6 +158,14 @@
       "generation": "157692c285e4476793b4a46d80d0ccc7",
       "op": "take",
       "op_id": "1d836aef9ee45701602874ce8dc2c4de",
+      "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "at": "2026-12-16T13:30:26Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "70e99be1fdf9097f5447f0d37dd43905",
       "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
     }
   ]
