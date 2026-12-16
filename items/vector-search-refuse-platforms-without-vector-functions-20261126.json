@@ -9,7 +9,6 @@
     "Each reachable platform has a variant with an equivalence test or a SKIP_QUERY rule with a reason and a test.",
     "No reachable platform is sent a function its documentation lacks."
   ],
-  "blocked_reason": "Host admission refused (Error 76); free at least 50 GiB with headroom and normal memory pressure before the bounded run and make pr-preflight. No bypass. Resume committed work described in context.",
   "context": "Filed 2026-11-26 from the sqlglot-rewrites-into-fork close-out.\n\nOwner decision 2026-11-26. G1: on every reachable platform without COSINE_SIMILARITY, skip with a documented reason (QuerySkippedError). Write no variants unless someone asks for one later. G0 still runs first.\n\nScope confirmed by owner: refuse unsupported routes instead of adding unverified cloud variants. Check Snowflake direct COPY to VECTOR (requires ARRAY staging), BigQuery repeated fields and distance functions, DataFusion and all reachable fallback dialects. Verify StarRocks Q2 at 3.1, 3.1.1 and 3.2; keep documented supported queries. Use compatibility registry and offline CLI/query tests only. No live cloud. Related: vector-search-verified-duckdb-ann.\n\nG0: Registered BigQuery, SQLite, Redshift and DataFusion SQL reach unverified fallback SQL, Snowflake directs COPY into VECTOR, QuestDB already has a benchmark gate. MySQL is dialect-only. Refuse these paths before execution, retain Snowflake SQL rendering and SingleStore. StarRocks upstream 3.3.15 lacks l2_distance; 3.4.0 registers it. Keep unknown-version previews and forward known versions. Deliver alongside vector-search-verified-duckdb-ann on feat/verified-vector-search.\n\nG1: refuse unsupported routes, do not add unverified translations. Verified all six dialects via registry skips, six registered platform refusals including Snowflake, CLI aliases and dry runs, direct adapter run/load, retained Snowflake and SingleStore SQL and StarRocks Q2 across patch versions. Sources: https://docs.snowflake.com/en/sql-reference/data-types-vector#loading-and-unloading-vector-data ; https://cloud.google.com/bigquery/docs/loading-data-cloud-storage-csv#limitations ; https://raw.githubusercontent.com/StarRocks/starrocks/3.4.0/gensrc/script/functions.py . Keep open pending merged integration.",
   "decisions": [
     {
@@ -82,6 +81,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "c1495776ac79431fa10e72adfc929a52",
+      "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a9912ec56ec51155c5663a5b",
+      "at": "2026-12-16T08:00:13Z",
+      "client": "omp-coding-agent",
+      "generation": "a7866d2fbc16410c94c6ce83f33785b6",
+      "op": "take",
+      "op_id": "72558123b0dfc00c72ce35987f75195b",
       "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
     }
   ]
