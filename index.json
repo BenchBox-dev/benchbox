@@ -65880,9 +65880,11 @@
     "tpcdi-21-platform-postgresql-20261120": {
       "claim": null,
       "needs": [
-        "tpcdi-32-core-docs-and-adr-20261120",
-        "sqlglot-fork-tpcdi-clickhouse-and-postgres-rewrites-20261205",
-        "tpcdi-19-platform-datafusion-20261120"
+        "tpcdi-19-platform-datafusion-20261120",
+        "tpcdi-q-digest-history-20261216",
+        "tpcdi-q-modification-proof-20261216",
+        "sqlglot-fork-tpcdi-batch2-rewrites-20261216",
+        "tpcdi-q-container-crosscheck-20261216"
       ],
       "priority": "medium",
       "status": "open",
