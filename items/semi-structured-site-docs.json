@@ -1,0 +1,30 @@
+{
+  "acceptance": [
+    "docs/benchmarks/semi-structured.md covers overview, experimental status, events, layouts, storage and research options, SS01-SS21, the fixed-mix scoring rules and the recorded gaps (DataFusion mixed layout, synthetic events only), and credits Ramona C. Truta's study, her sqlbenchdag harness and datafusion-variant.",
+    "The page has three walkthroughs: a layout comparison ending in build_comparison_report with guidance on reading matched ratios; DuckDB versus Spark and DataFusion naming the matched settings (threads, iterations, same files) and the result fields to compare; troubleshooting for DuckDB 1.5 versus 2.x, the Spark JDK, the Rust reader build and the mixed-layout ValueError.",
+    "docs/reference/python-api/benchmarks/semi-structured.md follows the existing Python API page format: SemiStructured parameters including the events mapping, generate_data, run_writes, read_external, run_documents and build_comparison_report.",
+    "Contract facts that change with the new benchmark are updated from the bundle's doc-contracts.json, not by hand: the benchmark API snapshot marker in reference/public-contracts.md, the benchmark counts in design/architecture.md, development/result-integrity-validation.md and reference/cli/utilities.md, the SemiStructured heading that satisfies api-symbols, and a semi_structured row in benchmarks/sf1-calibrated-sizes.md matching the core baseline size.",
+    "Both pages are listed in docs/nav.yml; npm run lint:docs, npm run docs:check against the certified develop bundle and the site build pass.",
+    "Every command and snippet on both pages was executed once against the BenchBox-dev/benchbox#5073 head (or develop after it merges); generated run data was deleted.",
+    "The pull request into next is opened before BenchBox-dev/benchbox#5073 merges, and merged after a certified develop bundle lists semi_structured and docs:check passes against it."
+  ],
+  "context": "Decision gate: write and open the PR while BenchBox-dev/benchbox#5073 is in CI and review; do not merge until npm run bundle:fetch returns a certified develop bundle listing semi_structured. If docs:check then reports a contract fact the pages do not cover, fix the pages; never edit docs-contracts to pass. Guardrails: unreleased documentation goes to next, never main; no performance numbers from smoke runs; the document-platform section states that SQL generation alone does not establish runtime support; no live cloud spend. Related core item: semi-structured-docs.",
+  "description": "PR BenchBox-dev/benchbox#5073 adds the experimental semi_structured benchmark (Parquet VARIANT, JSON and nested layouts; SS01-SS21; Spark 4 and DataFusion readers; document-platform SQL). The site has no benchmark page or Python API page for it. Its usage walkthroughs live here; the core README keeps its section and links to this page. The pages live in BenchBox-dev/benchbox-site; this item is tracked in core because the change spans both repositories.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox-site/blob/next/docs/benchmarks/semi-structured.md",
+    "https://github.com/BenchBox-dev/benchbox-site/blob/next/docs/reference/python-api/benchmarks/semi-structured.md",
+    "https://github.com/BenchBox-dev/benchbox-site/blob/next/docs/nav.yml",
+    "https://github.com/BenchBox-dev/benchbox-site/blob/next/docs/reference/public-contracts.md",
+    "https://github.com/BenchBox-dev/benchbox-site/blob/next/docs/benchmarks/sf1-calibrated-sizes.md"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "at": "2026-12-16T15:11:59Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "8813740e99004d508ff3d36e4f84e8bd",
+      "session_id": "78cce849c691498198f60948e2b58e7e"
+    }
+  ]
+}
