@@ -58853,6 +58853,13 @@
       "status": "done",
       "title": "Harden SCD2 validation naming and document row_hash fingerprint limits"
     },
+    "scheduled-evidence-producer-verification-20261216": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Verify trunk UAT and TPC-DS qualification producer evidence before skips and recovery"
+    },
     "scheduled-run-confirmation-20261026": {
       "claim": null,
       "needs": [],
