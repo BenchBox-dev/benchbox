@@ -93,10 +93,10 @@ def test_sum_paths_counts_parquet_for_parquet_native_benchmarks(tmp_path):
     assert count == 1
 
 
-def test_only_joinorder_counts_parquet():
+def test_only_parquet_native_benchmarks_count_parquet():
     mod = _load_script()
     flagged = [bid for bid, _, _, extra in mod.GENERATORS + mod.BENCHMARK_LEVEL if extra.get("count_parquet")]
-    assert flagged == ["joinorder"]
+    assert flagged == ["joinorder", "semi_structured"]
 
 
 def test_measure_many_parallel_resolves_alias_without_regenerating(monkeypatch):

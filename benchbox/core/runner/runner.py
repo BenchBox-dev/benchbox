@@ -1780,11 +1780,10 @@ def _refuse_unsupported_run(benchmark_config: BenchmarkConfig, database_config: 
     refuse_unsupported_run(benchmark_config.name, platform=platform)
     if benchmark_config.name != "semi_structured" or benchmark_config.test_execution_type == "data_only":
         return
-    if platform and str(platform).lower() != "duckdb":
-        raise ValueError(
-            "The Semi-Structured SQL lifecycle requires DuckDB. Use read_external or run_documents "
-            "for capability-qualified readers."
-        )
+    from benchbox.core.semi_structured.run_gate import semi_structured_refusal
+
+    if reason := semi_structured_refusal(platform=platform):
+        raise ValueError(reason)
     table_format = (benchmark_config.options or {}).get("table_format")
     if table_format and str(table_format).lower() != "parquet":
         raise ValueError("Semi-Structured requires the original Parquet files")

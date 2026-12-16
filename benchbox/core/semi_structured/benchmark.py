@@ -28,6 +28,9 @@ CODECS = ("zstd", "snappy", "uncompressed")
 
 
 class SemiStructuredBenchmark(BaseBenchmark):
+    _source_dialect = "duckdb"
+    _native_source_passthrough = True
+
     _name = "Semi-Structured"
 
     def __init__(
