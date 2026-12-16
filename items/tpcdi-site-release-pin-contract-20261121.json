@@ -4,6 +4,7 @@
     "The site build passes on the new pin.",
     "The support-status row and contract name the TPC-DI engines supported at the pinned release, not a platform list from an older plan."
   ],
+  "blocked_reason": "Waits for the owner's core release pin: the site pins a core release only by the owner's act, and the pin must contain the rebuilt TPC-DI (native datagen, no Java).",
   "context": "Step of the TPC-DI plan based on shannon-barrow/databricks-tpc-di. The full plan (inventory of the project, the 34 departures from the specification with file and line, target architecture, step list) is the description of tpcdi-plan-databricks-base-20261121; every owner decision is quoted on tpcdi-correction-plan-20261120. Read both before starting. Item ids keep the number they were created with; the step number in the title is the order. File paths and line numbers in the plan were read on 2026-11-21 and must be re-read before editing.\n\nBlocked 2026-11-21: waits for the first core release that contains the quarantine and query-removal steps (owner's act).\n\n2026-11-22: benchbox-site `next` CI is red now (run on 7e90968) at step \"Check the site documentation against the docs inputs' contracts\" with exactly the TPC-DI violations this item anticipates: the benchmark API snapshot marker in reference/public-contracts.md, and benchmarks/support-status.md saying beta and 38 queries while the contracts give document_only and 0. On `next`, CI checks against the newest certified core bundle (DOCS_INPUTS in .github/workflows/ci.yml), which already carries the TPC-DI change, so the `next`-side update no longer waits for a release pin. It blocks every pull request into `next`, including #242 (site-next-run-timeout-docs-merge-20261122). Status unchanged: the release and pin are still the owner's act for `main`.\n\nThe next-side fix is tracked separately in tpcdi-site-next-contract-red-20261122; this item keeps only the main release-pin step.\n\n2026-12-05: owner decision 2 ('r2-settles') supersedes the guardrail that the appendix SQL comes only from an official archive the owner supplies: the shipped shared copy is the source. Owner 2026-12-02 supersedes DIGen/Java as a user requirement once the native switch merges.",
   "deferrals": [
     {
@@ -95,6 +96,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "b83b491d62d142f193801cc903ad2269",
+      "session_id": "c80b0542c84343bc9364bdae7392a791"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "at": "2026-12-16T15:05:14Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "bfc7afff8c00496db8d27d58451eb6be",
       "session_id": "c80b0542c84343bc9364bdae7392a791"
     }
   ]
