@@ -66520,10 +66520,15 @@
       "title": "Require a fresh local SF0.01 cross-check receipt when an admitted container engine's TPC-DI SQL or image changes"
     },
     "tpcdi-q-digest-history-20261216": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-17T14:34:37Z",
+        "generation": "d8683b494075492c9a6278d6909b69fb",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Keep accepted TPC-DI SQL digests as append-only history so published results survive later SQL changes"
     },
     "tpcdi-q-fork-gap-survey-20261216": {
