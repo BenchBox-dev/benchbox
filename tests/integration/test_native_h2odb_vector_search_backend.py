@@ -243,11 +243,13 @@ def test_api_does_not_reuse_incompatible_backend_data(tmp_path: Path) -> None:
 
 
 def test_vector_search_dimensions_beyond_the_native_limit_need_explicit_legacy(tmp_path: Path) -> None:
-    for backend in (None, "native"):
-        with pytest.raises(DatagenBackendError, match="at most 65536 vector dimensions.*--datagen-backend legacy"):
-            VectorSearch(
-                scale_factor=0.00001, output_dir=tmp_path / "native", dimensions=65_537, datagen_backend=backend
-            )
+    refusal = "at most 65536 vector dimensions.*--datagen-backend legacy"
+    default = VectorSearch(scale_factor=0.00001, output_dir=tmp_path / "default", dimensions=65_537)
+    with pytest.raises(DatagenBackendError, match=refusal):
+        default.generate_data()
+    assert not (tmp_path / "default" / MANIFEST_FILENAME).exists()
+    with pytest.raises(DatagenBackendError, match=refusal):
+        VectorSearch(scale_factor=0.00001, output_dir=tmp_path / "native", dimensions=65_537, datagen_backend="native")
     wide = VectorSearch(
         scale_factor=0.00001, output_dir=tmp_path / "legacy", dimensions=65_537, datagen_backend="legacy"
     )

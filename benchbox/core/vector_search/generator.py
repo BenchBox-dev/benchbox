@@ -15,7 +15,7 @@ from benchbox.core.native_organization import NativeOrganizationMixin
 from benchbox.core.vector_search.schema import TABLES as SCHEMA_TABLES
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
-from benchbox.utils.datagen_backend import require_native_benchmark_options
+from benchbox.utils.datagen_backend import require_native_benchmark_options, resolve_bound_backend
 from benchbox.utils.datagen_version import compute_datagen_identity_hash
 from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
@@ -89,6 +89,8 @@ class VectorSearchDataGenerator(
         self._manifest_row_counts: dict[str, int] = {}
 
     def generate_data(self, tables: list[str] | None = None) -> dict[str, str]:
+        if resolve_bound_backend(self).name is None:
+            self.require_native_compatible_options()
         table_paths = self._handle_cloud_or_local_generation(
             self.output_dir,
             lambda output_dir: self._generate_local(output_dir, tables),
