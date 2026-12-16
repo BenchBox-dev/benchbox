@@ -70230,6 +70230,15 @@
       "status": "done",
       "title": "Pin (or fix) the three verified separator/dtype collisions in calculate_checksum's raw str-join digest"
     },
+    "vector-search-ann-failure-and-comparison-coverage": {
+      "claim": null,
+      "needs": [
+        "vector-search-verified-duckdb-ann"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Prove failed Q5 samples cannot alter ANN metrics or cross-revision comparisons"
+    },
     "vector-search-benchmark-support": {
       "claim": null,
       "needs": [],
