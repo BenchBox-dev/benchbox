@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "Decision gate: confirm on current develop that the behaviour still reproduces with a unit test before changing code.",
+    "When both headers are present and either is malformed, result_schema_version_value raises the same ValueError used for mismatched values; files with only one supported header keep the documented fallback, including schema_version.",
+    "Verification rubric: tests for valid+valid equal, valid+valid different, valid+malformed (both orders), single header and schema_version-only; loader and submit classification callers report the file as a load error, not a crash.",
+    "Guardrails: no change to which schema versions are supported; no rewriting of stored bundles."
+  ],
+  "description": "Found in review of the DuckDB release branch (finding c1-D7, out of the narrowed scope chosen by the owner on 2026-12-13). benchbox/core/results/schema_policy.py result_schema_version_value compares result_schema_version and version only when both parse; a valid result_schema_version with a malformed version (for example an object) is accepted silently, so callers that catch ValueError never see the conflict.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
+      "at": "2026-12-16T13:16:08Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "7c6e10ebbdccb06365841da5c3a2024a",
+      "session_id": "8f9dca626e1c4431b921de6d2d62b246"
+    }
+  ]
+}

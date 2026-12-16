@@ -58950,6 +58950,13 @@
       "status": "done",
       "title": "Schema Evolution & Backward Compatibility Management"
     },
+    "schema-version-malformed-alias-20261216": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Reject a malformed version alias beside a valid result_schema_version"
+    },
     "scoped-preflight-cancel-no-pattern-kill-20261126": {
       "claim": null,
       "needs": [],
