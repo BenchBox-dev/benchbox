@@ -1973,7 +1973,7 @@ def _complete_havoc_power_rounds(rows: list[Any], size: int) -> bool:
             return False
         if row.get("is_warmup", iteration == 0) is not (iteration == 0):
             return False
-        if row.get("status") not in ("SUCCESS", "PASS") or not _tpchavoc_variant_has_usable_timing(row):
+        if row.get("status") not in ("SUCCESS", "PASS") or not _has_positive_timing(row):
             return False
         seen.add(variant)
     return True
