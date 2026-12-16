@@ -13,6 +13,16 @@
       "recorded_at": "2026-12-16T13:35:03Z",
       "session": "1fe9413577f94f89a488f1453341b3cf",
       "text": "For each of the five refused Polars DataFrame companions: replace with a fresh CI seed bundle, withdraw through the ledger, or keep as labelled legacy?"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "answers": 1,
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-16T13:46:03Z",
+      "session": "1fe9413577f94f89a488f1453341b3cf",
+      "source": "Owner choice dialog in the agent session, 2026-12-16",
+      "text": "Replace all five with fresh CI seed bundles in a later seed; no withdrawal, no legacy label."
     }
   ],
   "description": "## Problem\nOn develop (542023334d), check_plans in scripts/verify_seed_intake.py accepts 20 of 25 committed *.plans.json files and refuses 5, all polars-df TPC-H:\n- tpch/polars-df/sf0.01/tpch_sf001_polars_df_20261202_041731_10152ebd.plans.json and ..._20261206_070858_07e6939d.plans.json\n- tpch/polars-df/sf0.1/tpch_sf01_polars_df_20261202_041503_b96766cf.plans.json and ..._20261206_064554_b12c174d.plans.json\n  (all four: 'Q10#0:power' contains earlier fingerprints without their plan bodies)\n- results-data/bundles/tpch_sf01_polars_df_20261111_154204_3d7d3e84.plans.json (flat legacy path; entry '1' has a mismatching fingerprint for the public text)\nThey predate the stable Polars plan text and run-qualified keys (#5060). Readers may see fingerprint history without plan bodies, or a fingerprint that does not match the shown text.\n\n## Decision gate\nOwner chooses per file: replace with a fresh CI seed bundle, withdraw the companion through the ledger, or keep it as labelled legacy. Ask through the choice dialog and record the answer here before any change.\n\n## Verification rubric\nRe-run check_plans over every committed companion: 0 refusals, or each remaining refusal matches a recorded owner decision to keep it. Ledger gates (make ledger-seed-gates) pass, and the live viewer for each changed result shows a plan or a clear absence.\n\n## Guardrails\nNever hand-edit a published bundle or companion; replacements come only from a CI seed run that passes intake. Never relax check_plans to accept these files. Withdrawals go through the ledger, preserving history.",
@@ -39,6 +49,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "90e68e1b239a47b7993de815d7a91ec0",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-16T13:46:03Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "5eed1c01991647febeb584d3e98a66a9",
       "session_id": "1fe9413577f94f89a488f1453341b3cf"
     }
   ]
