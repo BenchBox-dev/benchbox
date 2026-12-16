@@ -13,6 +13,14 @@ from benchbox.core.tpcdi.platform_profile import tpcdi_profiles
 COMPARE = Path(__file__).with_name("compare_warehouses.py")
 
 
+def qualified_requirements() -> list[str]:
+    return sorted(
+        f"{profile.engine_package}=={profile.qualified_version}"
+        for profile in tpcdi_profiles().values()
+        if profile.admitted
+    )
+
+
 def report_versions() -> None:
     for platform, profile in tpcdi_profiles().items():
         if not profile.admitted:
@@ -58,6 +66,9 @@ def compare_exports(reference: Path, others: list[Path]) -> int:
 
 
 def main(argv: list[str]) -> int:
+    if argv == ["--requirements"]:
+        print("\n".join(qualified_requirements()))
+        return 0
     if len(argv) < 2:
         print("usage: compare_cross_engine.py REFERENCE_EXPORT OTHER_EXPORT...", file=sys.stderr)
         return 2
