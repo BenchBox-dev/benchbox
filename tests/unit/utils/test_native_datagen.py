@@ -32,19 +32,43 @@ TPCH_ROWS = {"nation": 25, "region": 5}
 TPCDS_ROWS = {"item": 18_000, "store": 12}
 
 
+def _fake_suffix(compression: object) -> str:
+    codec = compression["codec"] if isinstance(compression, dict) else compression
+    return {"gzip": ".gz", "zstd": ".zst"}.get(codec, "")
+
+
 def _fake_library(
-    monkeypatch: pytest.MonkeyPatch, rows: dict[str, int], calls: list[dict[str, object]] | None = None
+    monkeypatch: pytest.MonkeyPatch,
+    rows: dict[str, int],
+    calls: list[dict[str, object]] | None = None,
+    split: frozenset[str] = frozenset(),
 ) -> ModuleType:
     module = ModuleType("benchbox_datagen")
     module.__version__ = "0.1.0"
 
-    def write_tables(benchmark, scale_factor, output_dir, format="parquet", compression=None, threads=None, parts=1):
+    def write_tables(
+        benchmark, scale_factor, output_dir, format="parquet", compression=None, threads=None, parts=1, tables=None
+    ):
         if calls is not None:
             calls.append({"benchmark": benchmark, "format": format, "compression": compression, "threads": threads})
         stats = []
         for table, count in rows.items():
-            codec = compression["codec"] if isinstance(compression, dict) else compression
-            suffix = {"gzip": ".gz", "zstd": ".zst"}.get(codec, "") if format != "parquet" else ""
+            if tables is not None and table not in tables:
+                continue
+            if format != "parquet" and parts > 1 and table in split:
+                bounds = [count * index // parts for index in range(parts + 1)]
+                for part in range(parts):
+                    path = Path(output_dir) / f"{table}.{format}.{part + 1}{_fake_suffix(compression)}"
+                    path.write_text(
+                        "".join(f"{index}|row\n" for index in range(bounds[part], bounds[part + 1])), encoding="utf-8"
+                    )
+                    stats.append(
+                        SimpleNamespace(
+                            table=table, path=str(path), rows=bounds[part + 1] - bounds[part], bytes=path.stat().st_size
+                        )
+                    )
+                continue
+            suffix = _fake_suffix(compression) if format != "parquet" else ""
             path = Path(output_dir) / f"{table}.{format}{suffix}"
             if format == "parquet":
                 schema = pa.schema(
@@ -643,3 +667,164 @@ def test_derived_defaults_keep_native_with_organization(monkeypatch: pytest.Monk
     )
     for name, benchmark in _derived_benchmarks(tmp_path).items():
         assert resolve_bound_backend(benchmark).is_native, name
+
+
+PART_ROWS = {
+    name: expectation.expected_rows
+    for name, expectation in TPCHDataGenerator(scale_factor=0.01).validator.table_expectations.items()
+}
+SPLIT = frozenset(PART_ROWS) - {"nation", "region"}
+
+
+def _tpch_parts(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    parts: int,
+    calls: list[dict[str, object]] | None = None,
+    **options: object,
+) -> tuple[TPCHDataGenerator, dict[str, object]]:
+    _fake_library(monkeypatch, PART_ROWS, calls, SPLIT)
+    generator = TPCHDataGenerator(scale_factor=0.01, output_dir=tmp_path, parallel=parts, **options)
+    generator.datagen_binding = BoundDatagenBackend("native", "0.1.0")
+    return generator, generator.generate()
+
+
+def _golden(rows: int) -> bytes:
+    return "".join(f"{index}|row\n" for index in range(rows)).encode()
+
+
+@pytest.mark.parametrize("parts", [1, 3])
+def test_native_delimited_parts_concatenate_to_the_single_file_golden(
+    parts: int, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _, tables = _tpch_parts(monkeypatch, tmp_path, parts)
+
+    lineitem = tables["lineitem"]
+    files = lineitem if isinstance(lineitem, list) else [lineitem]
+    assert [path.name for path in files] == (
+        ["lineitem.tbl"] if parts == 1 else [f"lineitem.tbl.{part}" for part in range(1, parts + 1)]
+    )
+    assert b"".join(path.read_bytes() for path in files) == _golden(PART_ROWS["lineitem"])
+    assert tables["nation"] == tmp_path / "nation.tbl"
+
+
+def test_native_manifest_lists_every_part_with_its_own_rows_and_bytes(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _tpch_parts(monkeypatch, tmp_path, 3)
+
+    manifest = json.loads((tmp_path / "_datagen_manifest.json").read_text(encoding="utf-8"))
+    entries = manifest["tables"]["lineitem"]["formats"]["tbl"]
+    assert [entry["path"] for entry in entries] == [f"lineitem.tbl.{part}" for part in (1, 2, 3)]
+    assert sum(entry["row_count"] for entry in entries) == PART_ROWS["lineitem"]
+    assert [entry["size_bytes"] for entry in entries] == [
+        (tmp_path / entry["path"]).stat().st_size for entry in entries
+    ]
+    assert len(manifest["tables"]["nation"]["formats"]["tbl"]) == 1
+    assert manifest["native_parts"] == 3
+    assert manifest["parallel"] == 3
+
+
+def test_native_parts_keep_compression_suffix_after_the_part_number(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _, tables = _tpch_parts(monkeypatch, tmp_path, 2, compress_data=True, compression_type="zstd")
+
+    assert [path.name for path in tables["lineitem"]] == ["lineitem.tbl.1.zst", "lineitem.tbl.2.zst"]
+    assert tables["nation"].name == "nation.tbl.zst"
+
+
+def test_native_table_subset_splits_only_the_requested_tables(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    _fake_library(monkeypatch, {"lineitem": 10, "orders": 5}, None, frozenset({"lineitem", "orders"}))
+
+    generation = write_native_tables("tpch", 0.01, tmp_path, tables=["lineitem"], parts=2)
+
+    assert list(generation.files) == ["lineitem"]
+    assert generation.files["lineitem"].rows == 10
+    assert generation.files["lineitem"].size_bytes == sum(p.stat().st_size for p in tmp_path.iterdir())
+
+
+def test_tpcds_parts_use_the_dat_extension(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    _fake_library(monkeypatch, {"item": 10}, None, frozenset({"item"}))
+
+    generation = write_native_tables("tpcds", 1.0, tmp_path, parts=2)
+
+    assert [part.path.name for part in generation.files["item"].parts] == ["item.dat.1", "item.dat.2"]
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["item.dat.1", "item.dat.2"]
+
+
+def test_changing_the_part_count_regenerates_instead_of_reusing_the_old_layout(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _tpch_parts(monkeypatch, tmp_path, 1)
+    assert (tmp_path / "lineitem.tbl").exists()
+
+    _tpch_parts(monkeypatch, tmp_path, 3)
+    assert not (tmp_path / "lineitem.tbl").exists()
+    assert sorted(p.name for p in tmp_path.glob("lineitem*")) == [f"lineitem.tbl.{part}" for part in (1, 2, 3)]
+
+    _tpch_parts(monkeypatch, tmp_path, 2)
+    assert sorted(p.name for p in tmp_path.glob("lineitem*")) == ["lineitem.tbl.1", "lineitem.tbl.2"]
+
+    _tpch_parts(monkeypatch, tmp_path, 1)
+    assert sorted(p.name for p in tmp_path.glob("lineitem*")) == ["lineitem.tbl"]
+    assert "native_parts" not in json.loads((tmp_path / "_datagen_manifest.json").read_text(encoding="utf-8"))
+
+
+def test_matching_part_count_reuses_existing_data(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    calls: list[dict[str, object]] = []
+    generator, first = _tpch_parts(monkeypatch, tmp_path, 3, calls)
+
+    again = generator.generate()
+
+    assert len(calls) == 1
+    assert again["lineitem"] == first["lineitem"]
+
+
+@pytest.mark.parametrize("shards", [[1, 3], [1, 1, 2]])
+def test_missing_or_duplicate_library_parts_are_refused(
+    shards: list[int], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    module = _fake_library(monkeypatch, {})
+
+    def write_tables(benchmark, scale_factor, output_dir, **_):
+        stats = []
+        for shard in shards:
+            path = Path(output_dir) / f"lineitem.tbl.{shard}"
+            path.write_text("1|row\n", encoding="utf-8")
+            stats.append(SimpleNamespace(table="lineitem", path=str(path), rows=1, bytes=6))
+        return stats
+
+    module.write_tables = write_tables
+
+    with pytest.raises(DatagenBackendError, match="lineitem"):
+        write_native_tables("tpch", 0.01, tmp_path, parts=3)
+
+
+def test_data_organization_keeps_a_single_delimited_source(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    generator = TPCHDataGenerator(scale_factor=0.01, output_dir=tmp_path, parallel=4)
+    generator._data_organization_config = object()
+
+    assert generator.native_parts() == 1
+
+
+def test_a_missing_part_of_cached_native_data_forces_regeneration(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    calls: list[dict[str, object]] = []
+    generator, _ = _tpch_parts(monkeypatch, tmp_path, 3, calls)
+    (tmp_path / "lineitem.tbl.2").unlink()
+
+    tables = generator.generate()
+
+    assert len(calls) == 2
+    assert all(path.exists() for path in tables["lineitem"])
+
+
+def test_manifest_part_entries_resolve_to_every_part_for_loaders(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    generator, tables = _tpch_parts(monkeypatch, tmp_path, 3)
+    manifest = json.loads((tmp_path / "_datagen_manifest.json").read_text(encoding="utf-8"))
+
+    assert generator._paths_from_manifest(tmp_path, manifest) == tables
