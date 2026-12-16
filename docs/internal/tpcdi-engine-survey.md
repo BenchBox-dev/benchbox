@@ -211,7 +211,7 @@ DataFusion profile already closes.
 | `CAST('' AS BIGINT)` raises where Spark returns NULL | `dim_customer` (historical and incremental) | Silent | New: `try_cast_empty_to_null` |
 | `CREATE TEMPORARY VIEW` followed by `DROP TABLE` of the same name | 7 files | Silent | New: `drop_temporary_view` |
 | `boolean = integer` | validation, audit | Silent | Covered: `flag_comparisons_to_boolean` |
-| Parsing `'00:00:00'` as a timestamp (the `TIME` column stored as string) | `ingest/dim_time` | Silent | no registered rewrite; not investigated further |
+| Parsing `'00:00:00'` as a timestamp (the `TIME` column stored as string) | `ingest/dim_time` | Silent | New: a named rewrite or loader type change, scoped in the LakeSail delivery |
 
 ## Write probes and strategies
 
