@@ -36974,8 +36974,7 @@
         "native-option-explicit-errors",
         "native-organized-certified-evidence",
         "native-parquet-table-selection",
-        "native-vector-byte-cap-adoption",
-        "tpcdi-native-organization"
+        "native-vector-byte-cap-adoption"
       ],
       "priority": "medium",
       "status": "open",
