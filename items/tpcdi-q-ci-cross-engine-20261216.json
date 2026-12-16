@@ -1,12 +1,13 @@
 {
   "acceptance": [
     "CI runs the DataFusion and ClickHouse Local SF0.01 pipeline plus export comparison on PRs touching TPC-DI paths, and the step is green on develop.",
+    "The DuckDB SF0.01 step writes a warehouse export, and the wheel venv has the datafusion and chdb extras, so the comparison runs against that export (visible in the CI log of a green run).",
     "A deliberately different export makes the comparison step fail (negative control recorded from a CI run or a test of the step's invocation).",
     "Each admitted engine profile records its qualified engine version, and results record qualified and installed versions (test).",
     "Measured added CI time is recorded here.",
     "Merged PR on develop with required CI and hosted review SHIP."
   ],
-  "description": "## Problem\nCI runs TPC-DI end to end only on DuckDB (.github/workflows/ci.yml, the SF0.01 wheel step). Nothing re-verifies DataFusion or ClickHouse Local after admission, and their dependency ranges are open (datafusion>=54.0.0, chdb>=4.5.0), so an engine update or shared-SQL change can break them silently.\n\n## Change\n- After the DuckDB SF0.01 step, run benchbox run --benchmark tpcdi --scale 0.01 --phases generate,load,power on datafusion and clickhouse-local with the warehouse export enabled, then scripts/tpcdi/compare_warehouses.py against the DuckDB export. Same path filter as the DuckDB step plus the engine adapters and their TPC-DI profiles.\n- Record each admitted engine's qualified version (the version its SF3 evidence used) in its TPC-DI profile, and have the result record both qualified and installed versions. No range narrowing; that is repository dependency policy.\n- Pip-installable engines admitted later join the same step.\n\n## Decision gates\n- If the step adds more than 10 minutes to the CI critical path, stop and report measured time with options.\n- If either engine's SF0.01 export differs from DuckDB's, that is a defect: stop and record it on tpcdi-platform-publication-after-first-20261201.\n\nPlan and owner decisions: tpcdi-qualification-plan-20261216.\n## Guardrails\n- CLAUDE.md applies in full (worktree, identity, heavy-run, comment policy, close-out at a merged PR). Item-specific:\n- No per-platform SQL text; no edits to the shipped TPC-DI appendix SQL or source data; translator gaps are named fork rewrites.\n- No TPC-DI-only platform settings beyond harness_settings() entries, each proven by a failing probe.\n- No result-schema change; if one is unavoidable, land it alone on develop first.\n- Engine-backed tests go in the medium tier. Heavy runs only through make heavy-run; delete datagen/ and databases/ you create.\n- No stand-in reviews, live cloud, release or publication outside the normal path. A failed gate is reported, never re-scoped.",
+  "description": "## Problem\nCI runs TPC-DI end to end only on DuckDB (.github/workflows/ci.yml, the SF0.01 wheel step). Nothing re-verifies DataFusion or ClickHouse Local after admission, and their dependency ranges are open (datafusion>=54.0.0, chdb>=4.5.0), so an engine update or shared-SQL change can break them silently.\n\n## Change\n- The DuckDB SF0.01 wheel step currently installs only duckdb and writes no warehouse export, so the comparison would have nothing to compare. Enable the warehouse export (BENCHBOX_TPCDI_WAREHOUSE_EXPORT) on that step and install the datafusion and chdb extras in the wheel venv.\n- After the DuckDB SF0.01 step, run benchbox run --benchmark tpcdi --scale 0.01 --phases generate,load,power on datafusion and clickhouse-local with the warehouse export enabled, then scripts/tpcdi/compare_warehouses.py against the DuckDB export. Same path filter as the DuckDB step plus the engine adapters and their TPC-DI profiles.\n- Record each admitted engine's qualified version (the version its SF3 evidence used) in its TPC-DI profile, and have the result record both qualified and installed versions. No range narrowing; that is repository dependency policy.\n- Pip-installable engines admitted later join the same step.\n\n## Decision gates\n- If the step adds more than 10 minutes to the CI critical path, stop and report measured time with options.\n- If either engine's SF0.01 export differs from DuckDB's, that is a defect: stop and record it on tpcdi-platform-publication-after-first-20261201.\n\nPlan and owner decisions: tpcdi-qualification-plan-20261216.\n## Guardrails\n- CLAUDE.md applies in full (worktree, identity, heavy-run, comment policy, close-out at a merged PR). Item-specific:\n- No per-platform SQL text; no edits to the shipped TPC-DI appendix SQL or source data; translator gaps are named fork rewrites.\n- No TPC-DI-only platform settings beyond harness_settings() entries, each proven by a failing probe.\n- No result-schema change; if one is unavoidable, land it alone on develop first.\n- Engine-backed tests go in the medium tier. Heavy runs only through make heavy-run; delete datagen/ and databases/ you create.\n- No stand-in reviews, live cloud, release or publication outside the normal path. A failed gate is reported, never re-scoped.",
   "links": [
     "tpcdi-qualification-plan-20261216"
   ],
@@ -17,6 +18,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "461f2db17f6049afac63dd113bf4ed86",
+      "session_id": "c80b0542c84343bc9364bdae7392a791"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "at": "2026-12-16T15:03:49Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b7e5d7587486470eb2e3daa1e272b308",
       "session_id": "c80b0542c84343bc9364bdae7392a791"
     }
   ]
