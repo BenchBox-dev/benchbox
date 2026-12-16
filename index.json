@@ -66397,10 +66397,15 @@
       "title": "Repair TPC-DI qualification evidence and requalify both SQL adapters before merging #5032"
     },
     "tpcdi-platform-config-overrides-20261211": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-17T13:42:01Z",
+        "generation": "a8fc0f7c29f64dd187a3c1330f09c386",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Remove or justify TPC-DI-only platform config overrides"
     },
     "tpcdi-platform-forecast-gate-20261208": {
