@@ -59146,6 +59146,13 @@
       "status": "dropped",
       "title": "Decide whether a dispatched seed-corpus run may produce seed bundles that review leaves unread"
     },
+    "seed-handoff-ready-needs-contents-write-20261216": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Give the seed intake handoff contents: write so it can mark seed PRs ready"
+    },
     "seed-intake-review-skips-verified-bundles-20261206": {
       "claim": null,
       "needs": [

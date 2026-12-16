@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "The handoff job grants actions: write, contents: write, pull-requests: write and nothing else; the test asserts it",
+    "Targeted tests and actionlint pass; make pr-preflight passes",
+    "The PR merges through review-gate (hosted SHIP on the exact head) and make pr-arm",
+    "After merge, rerunning #5100's CI run makes the handoff mark #5100 ready and dispatch review-verdict (handoff run log shows both)"
+  ],
+  "context": "Owner decisions, choice dialog 2026-12-16: grant contents: write to the existing job (not a split job); recover #5100 by rerunning its CI run on the same head, no re-dispatch.\nDecision gate: any further privilege, a secret or PAT in the handoff, or a change to review-verdict.yml/review-gate/.github/review.yml stops for the owner. Never mark #5100 ready with a user token: that starts CI and the PR-open review together and recreates the oversize race.\nGuardrails: no bypass, no push to develop, explicit staging, commit as Joe Harris <joeharris76@gmail.com>, no agent trailers.",
+  "description": "The handoff's gh pr ready failed on #5100 (run 49888109341): 'Resource not accessible by integration (markPullRequestReadyForReview)'. GitHub requires contents: write as well as pull-requests: write for the workflow token to mark a PR ready (cli/cli#8910). Change: seed-intake-handoff.yml job permissions contents: read -> write; update the permissions assertion in tests/unit/scripts/test_seed_review_handoff.py.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:82a9008b31e2a47899eaab5d",
+      "at": "2026-12-16T20:40:40Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "0118b63e7ed6459388104ffb654d1b10",
+      "session_id": "973a795addbf4a4381f2f0bcf41c9292"
+    }
+  ]
+}
