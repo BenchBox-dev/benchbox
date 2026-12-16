@@ -684,7 +684,7 @@ non-quiesced development host; cutover enforcement requires 3-run medians
 | Streaming `ParquetConverter` (all 11 benchmarks, incl. the 4 currently failing) | <= 6 s (successful baselines) / <= 10 s (repaired 4) | <= 60 s / <= 100 s | <= 512 MiB | <= 1,024 MiB | SF 1 successful baselines 1.45–5.56 s at 695–2,184 MiB RSS; streaming 122,880-row RGs bounds RAM O(1). |
 | `tpch` (`benchbox-datagen` delimited / Parquet) | macOS arm64 <= 3 s / <= 4 s; Linux x86_64 (4-CPU hosted) <= 5 s / <= 5 s | macOS arm64 <= 30 s / <= 40 s; Linux x86_64 (4-CPU hosted) <= 60 s / <= 40 s | <= 1,536 MiB | <= 2,048 MiB | Upstream `tpcgen-cli` SF 1 measured 1.34 s / 2.52 s (932 / 616 MiB on 10 CPUs); Parquet budget assumes no CSV round trip. |
 | `tpcds` (`benchbox-datagen` delimited / Parquet) | macOS arm64 <= 3 s / <= 4 s; Linux x86_64 (4-CPU hosted) <= 5 s / <= 5 s | macOS arm64 <= 30 s / <= 40 s; Linux x86_64 (4-CPU hosted) <= 60 s / <= 40 s | <= 1,024 MiB | <= 2,048 MiB | Upstream `tpcgen-cli` SF 1 measured 0.91 s / 1.05 s (156 / 586 MiB on 10 CPUs). Linux delimited budgets are 1.25x the worst accepted hosted runs (TPC-DS SF 1 3.12 s; TPC-H and TPC-DS SF 10 46.8 s and 48.0 s; runs 49545661371 and 49617115481); Parquet held at 2.9 s / 25.8 s observed. |
-| `ssb`, `h2odb`, `tsbs_devops`, `clickbench`, `vector_search`, `coffeeshop` (delimited / Parquet) | <= 5 s / <= 6 s | <= 50 s / <= 60 s | <= 512 MiB | <= 1,024 MiB | Vectorized Python `h2odb` prototype measured 6.20 s / 389 MiB (SF 1); a compiled generator should beat it. |
+| `ssb`, `h2odb`, `tsbs_devops`, `clickbench`, `vector_search`, `coffeeshop` (delimited / Parquet) | <= 5 s / <= 6 s; `vector_search` on Linux x86_64 (4-CPU hosted) <= 10 s / <= 8 s | <= 50 s / <= 60 s; `vector_search` on Linux x86_64 (4-CPU hosted) <= 95 s / <= 80 s | <= 512 MiB | <= 1,024 MiB | Vectorized Python `h2odb` prototype measured 6.20 s / 389 MiB (SF 1); a compiled generator should beat it. Linux `vector_search` budgets are about 1.25x the worst accepted hosted run (run 49896986180, 0.4.4: SF 1 7.53 s / 6.07 s, SF 10 73.9 s / 61.8 s). |
 | `tpch_skew` (delimited / Parquet) | <= 8 s / <= 10 s | <= 80 s / <= 100 s | <= 1,536 MiB | <= 2,048 MiB | Legacy SF 1: 43.56 s / 451 MiB. Approved TPC-H memory budget (`tpch` peak RSS envelope) while retaining the <= 8 s / <= 10 s (SF 1) and <= 80 s / <= 100 s (SF 10) wall limits. |
 | `amplab`, `joinorder_synthetic` (delimited / Parquet) | <= 8 s / <= 10 s | <= 80 s / <= 100 s | <= 512 MiB | <= 1,024 MiB | Legacy SF 1: 15.84 s / 1,423 MiB and 17.48 s / 3,133 MiB; FK-graph passes need wall-time headroom while staying within streaming RAM limits. |
 | `tpcds_obt` (`benchbox-datagen` Parquet / delimited) | <= 30 s (macOS arm64), <= 75 s (Linux x86_64) | <= 300 s (macOS arm64), <= 750 s (Linux x86_64) | <= 1,536 MiB | <= 1,536 MiB | Cells-per-second model from the `tpcds` row; bounded row-group writer. Approved rows of the library design note; a miss is reported, never adjusted. |
@@ -821,6 +821,14 @@ every supported platform:
     margin at 4 s. The owner raised the Linux SF 1 wall budget to <= 5 s for
     TPC-H and TPC-DS, delimited and Parquet. SF 10 and memory budgets are
     unchanged.
+  - **Owner decision (2026-12-16), Vector Search on Linux.** The released
+    0.4.4 wheel on hosted `ubuntu-latest` (run 49896986180) met every Vector
+    Search memory budget but missed the macOS-derived wall budgets: width 128
+    took 7.53 s (SF 1) and 73.9 s (SF 10) delimited, as 0.4.3 did on the same
+    byte-identical output (7.9 s and 78.9 s). The owner set hosted Linux
+    Vector Search budgets at about 1.25x the worst accepted run: SF 1 <= 10 s
+    delimited and <= 8 s Parquet, SF 10 <= 95 s and <= 80 s, strict. macOS and
+    memory budgets are unchanged.
   - **Synthetic cutover evidence (2026-12-10).** Same-runner runs on
     GitHub-hosted `ubuntu-latest` x86_64 with 4 CPUs and the 0.4.0 wheel,
     N=3 medians, delimited output, native against the legacy generator
