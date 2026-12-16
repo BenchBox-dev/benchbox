@@ -70950,7 +70950,9 @@
     },
     "where-simplification-examples-guide": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "where-simplification-workloads"
+      ],
       "priority": "high",
       "status": "open",
       "title": "Teach WHERE simplification with replayable core examples and a linked site guide"
