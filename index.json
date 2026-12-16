@@ -55473,7 +55473,7 @@
         "datafusion-neutral-string-defaults-review-20261212"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Prepare a version-matched 0.6.0rc1 candidate after corrections"
     },
     "release-060rc1-qualification-20261212": {
