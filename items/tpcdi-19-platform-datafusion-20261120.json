@@ -5,6 +5,12 @@
     "Audit substitutions, approved modifications and platform choices are recorded in the result.",
     "Original and modified audit agree at SF3 and SF5 on the approved reference for any substitution changing semantics. An appropriate known-bad warehouse/control also fails both versions for the intended reason; record SQL hashes, modifications and results. Unexplained disagreement stops the member."
   ],
+  "acceptance_met": [
+    "DataFusion passes the full TPC-DI audit at scale 3 and is on the allowed list.",
+    "Its tables equal DuckDB's row for row on the same source data.",
+    "Audit substitutions, approved modifications and platform choices are recorded in the result.",
+    "Original and modified audit agree at SF3 and SF5 on the approved reference for any substitution changing semantics. An appropriate known-bad warehouse/control also fails both versions for the intended reason; record SQL hashes, modifications and results. Unexplained disagreement stops the member."
+  ],
   "context": "Full original instructions, decisions and history are in the pinned GitHub item linked below, under description and context. 2026-12-12 owner choice: abort-single-pr for DataFusion and ClickHouse Local only; PostgreSQL deferred. See tpcdi-platform-config-overrides-20261211 for settings, evidence and exceptions. No batch 2 before a new request.",
   "deferrals": [
     {
@@ -298,6 +304,14 @@
       "generation": "a05c5500f9cd4233b6a872ea11695f56",
       "op": "take",
       "op_id": "d0a1a8e3f05c440d9a71ac6d7a8e5de8",
+      "session_id": "c80b0542c84343bc9364bdae7392a791"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "at": "2026-12-16T13:41:26Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ed4c6c34c7194b87830741aa216ba822",
       "session_id": "c80b0542c84343bc9364bdae7392a791"
     }
   ]
