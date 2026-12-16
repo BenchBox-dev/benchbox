@@ -5,6 +5,7 @@
   "acceptance_met": [
     "The owner answer is recorded here as decision 2 (decision 7 of 2026-12-16, release gate instead of required check) and the gate item names the implementing PR; no required-check change is made."
   ],
+  "closing_note": "Answered by owner decision 7 (2026-12-16): enforce the release-canary TPC-DI audit as a release gate instead of a required PR check, because the canary never runs on pull requests. Implemented by tpcdi-release-canary-release-gate-20261216.",
   "context": "2026-12-09: created by tracker sync; blocked until the audit item's CI evidence exists. Not an agent action.\n\n2026-12-09 owner decision (canary_required): \"require-after-ci-proof\" - Yes, after the PR merges and CI has shown once that broken staging fails the job (the owner changes the required-check setting).\n\n2026-12-09 owner decision (broken_staging_proof): \"negative-controls\" - Accept the passing negative-control tests as the proof; close the item and unblock the required-check action. Evidence: release canary run 48413172200 on develop 45496a6acc, success, 16/16 audit tests run with no skip.\n\n2026-12-16: answered by decision 7; superseded the 2026-12-09 require-after-ci-proof plan. Finish pending a free claim slot (take only to finish).",
   "decisions": [
     {
@@ -107,6 +108,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "031bdb1964c64e8994ff35ac88e30662",
+      "session_id": "c80b0542c84343bc9364bdae7392a791"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "at": "2026-12-16T15:15:02Z",
+      "client": "omp-coding-agent",
+      "generation": "8cb86839e397489c85bbfd215ff9144a",
+      "op": "finish",
+      "op_id": "a33bd35c3fa94bc093ac9f5bfa652130",
       "session_id": "c80b0542c84343bc9364bdae7392a791"
     }
   ]
