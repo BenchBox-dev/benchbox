@@ -66497,6 +66497,13 @@
       "status": "open",
       "title": "Keep accepted TPC-DI SQL digests as append-only history so published results survive later SQL changes"
     },
+    "tpcdi-q-fork-gap-survey-20261216": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Survey TPC-DI translation gaps and write semantics for every remaining SQL engine before platform work"
+    },
     "tpcdi-q-modification-proof-20261216": {
       "claim": null,
       "needs": [],
