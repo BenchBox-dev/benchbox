@@ -172,6 +172,7 @@ def test_a_canary_that_tested_a_non_ancestor_commit_does_not_count(history):
     verdict = history.evaluate()
     assert not verdict.ok and verdict.reason.startswith("non-ancestor:")
     assert history.side[:10] in verdict.rows[0]
+    assert "/actions/runs/1)" in verdict.rows[0]
 
 
 def test_the_newest_run_on_an_ancestor_decides_after_skipping_runs_on_other_lines(history):
