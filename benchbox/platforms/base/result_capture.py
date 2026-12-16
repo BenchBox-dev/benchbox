@@ -1783,13 +1783,7 @@ class ResultCaptureMixin:
         from benchbox.core.results.builder import normalize_benchmark_id
 
         benchmark_id = normalize_benchmark_id(str(run_config.get("benchmark_name") or ""))
-        if benchmark_id == "tpchavoc":
-            from benchbox.core.tpch.benchmark import describe_query_parameters
-
-            execution_metadata["run_config"]["query_parameters"] = (
-                f"Q6/Q19: {describe_query_parameters(run_config.get('seed'))}"
-            )
-        elif benchmark_id == "tpch":
+        if benchmark_id == "tpch":
             from benchbox.core.tpch.benchmark import describe_query_parameters
 
             seed = run_config.get("seed")
@@ -1800,6 +1794,12 @@ class ResultCaptureMixin:
                 None if seed is None else int(seed),
                 execution_type=execution_type,
                 requested_phases=set((run_config.get("options") or {}).get("requested_phases") or []),
+            )
+        elif benchmark_id == "tpchavoc":
+            from benchbox.core.tpch.benchmark import describe_query_parameters
+
+            execution_metadata["run_config"]["query_parameters"] = (
+                f"Q6/Q19: {describe_query_parameters(run_config.get('seed'))}"
             )
         tuning_profile_metadata = self._build_tuning_profile_metadata(run_config)
         if tuning_profile_metadata:
