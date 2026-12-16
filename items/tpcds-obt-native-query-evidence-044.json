@@ -4,6 +4,7 @@
     "Use the supported generator and independent evidence process at the pinned version. Stop for an owner decision if results, data hashes or supported inputs change. Never hand-edit hashes, accept stale provenance, relax checks, or substitute unverified evidence. Use normal heavy admission; no live-cloud spend.",
     "Verify the row count reference guard, stream receipts, submission validation and structural bounds generation tests; require green Windows and short-checks on the corrected merge tree. Record commands, evidence and the merged develop PR. Notify dependent WHERE delivery before closing."
   ],
+  "context": " 2026-12-16: repair in progress on fix/obt-references-datagen-044. Structural bounds regenerated on 0.4.4 (only the tpcds_obt query identity changed). Hosted regeneration run 49912255005 (SF 0.01, 0.1, 1) plus local SF 0.01/0.1 under heavy-run.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ba9affec080f2660e1db8971",
@@ -44,6 +45,14 @@
       "generation": "f5234499e54642ef96048df1030146ff",
       "op": "take",
       "op_id": "05b8847a32634b228b1a00441b37412e",
+      "session_id": "44384c34c32f44ff868677f71dfe43ac"
+    },
+    {
+      "actor": "native-query-inventory-5023",
+      "at": "2026-12-16T21:46:18Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5d4ee57ace544b28b164a89afed62d83",
       "session_id": "44384c34c32f44ff868677f71dfe43ac"
     }
   ]
