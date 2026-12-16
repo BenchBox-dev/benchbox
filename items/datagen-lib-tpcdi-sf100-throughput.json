@@ -5,6 +5,7 @@
   "acceptance_met": [
     "Read library tpcdi-sf100-throughput at completion and record its verified checks, release or PR and implications for BenchBox. Do not close on an unverified cross-store assertion."
   ],
+  "closing_note": "Library item tpcdi-sf100-throughput (benchbox-datagen tracker) is done: hosted Linux rows on the released 0.3.0 wheel pass (run 48983526157; SF3/10/100 native 3.02/7.97/122.95 s vs DIGen 11.01/18.49/146.82 s; max RSS 176/451/4501 MiB); the macOS row was accepted from existing evidence by owner decision 2026-12-16 (\"accept-existing\"). No BenchBox adoption needed beyond the pinned released wheel.",
   "context": "Owner move_open_keep_receipts. Original decisions and evidence retained in this item history at a29cd92dd5d187aea7033727376fc21d8970243b. Confirm matching released version, evidence and any applicable BenchBox adoption before closing.",
   "decisions": [
     {
@@ -127,6 +128,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "a040938fd5964a5d91aa9df91497a949",
+      "session_id": "c80b0542c84343bc9364bdae7392a791"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "at": "2026-12-16T15:15:19Z",
+      "client": "omp-coding-agent",
+      "generation": "12e1f14007924272808156717440459c",
+      "op": "finish",
+      "op_id": "d7f33acffba949b0bb1eb52dfa8a9646",
       "session_id": "c80b0542c84343bc9364bdae7392a791"
     }
   ]
