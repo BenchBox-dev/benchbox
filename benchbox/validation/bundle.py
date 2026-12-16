@@ -2912,6 +2912,36 @@ def _validate_obt_row_evidence(
         vr.error(f"queries[{index}] TPC-DS OBT statement {statement!r} must return {expected} rows for draw {draw}")
 
 
+def _is_dataframe_obt(data: Mapping[str, Any]) -> bool:
+    config = data.get("config")
+    return isinstance(config, Mapping) and str(config.get("mode") or "").strip().lower() == "dataframe"
+
+
+def _obt_exact_reference(data: Mapping[str, Any]) -> RowCountReference | None:
+    from benchbox.core.validation.stream_checks import reference_for
+
+    scale = _bundle_scale_factor(dict(data))
+    reference = reference_for("tpcds_obt", scale) if scale is not None else None
+    if reference is None:
+        return None
+    benchmark = data.get("benchmark")
+    validation = data.get("validation")
+    checks = validation.get("stream_checks") if isinstance(validation, Mapping) else None
+    receipts = checks.get("references") if isinstance(checks, Mapping) else None
+    generations = (
+        {r.get("query_generation_hash") for r in receipts if isinstance(r, Mapping)}
+        if isinstance(receipts, list)
+        else set()
+    )
+    if (
+        not isinstance(benchmark, Mapping)
+        or benchmark.get("data_generation_hash") != reference.data_stamp
+        or reference.query_generation_hash not in generations
+    ):
+        return None
+    return reference
+
+
 def _validate_obt_workloads(data: dict[str, Any], vr: ValidationResult) -> None:
     if _bundle_benchmark_id(data) != "tpcds_obt":
         return
@@ -2919,12 +2949,16 @@ def _validate_obt_workloads(data: dict[str, Any], vr: ValidationResult) -> None:
         vr.error("TPC-DS OBT requires scored query rows")
         return
 
-    from benchbox.core.validation.stream_checks import reference_for
-
-    scale = _bundle_scale_factor(data)
-    reference = reference_for("tpcds_obt", scale) if scale is not None else None
+    if _is_dataframe_obt(data):
+        return
+    reference = _obt_exact_reference(data)
     if reference is None:
-        vr.error(f"No shipped TPC-DS OBT row-count reference for scale {scale}")
+        summary = data.get("summary")
+        if isinstance(summary, dict) and _normalize_status(summary.get("validation")) == PUBLIC_CLEAN_VALIDATION_STATUS:
+            vr.error(
+                "TPC-DS OBT passed validation must match the shipped row-count reference "
+                "(data stamp, query generation and layout)"
+            )
         return
     _validate_obt_reference_receipt(data, reference, vr)
 
@@ -3044,6 +3078,9 @@ def obt_eligibility_errors(data: Mapping[str, Any], *, allow_retained: bool = Fa
     ):
         return []
     vr = ValidationResult("tpcds_obt")
+    if _is_dataframe_obt(payload) or _obt_exact_reference(payload) is None:
+        _validate_obt_workloads(payload, vr)
+        return vr.errors
     _validate_validation_phase_consistency(payload, vr)
     _validate_execution_consistency(payload, vr)
     if not _bundle_passed_validation(payload):

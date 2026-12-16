@@ -520,7 +520,7 @@ class TestOBTExactSubmission:
         data["validation"]["stream_checks"]["references"][0]["data_stamp"] = forged
         vr = ValidationResult("obt")
         _validate_bundle(data, vr, allow_partial_validation=allow_partial_validation)
-        assert any("must match the shipped reference layout" in error for error in vr.errors)
+        assert any("must match the shipped row-count reference" in error for error in vr.errors)
 
     def test_unshipped_draw_is_not_exact_evidence(self):
         data = _obt_exact_bundle(("power", 1, 1, None))
@@ -668,10 +668,31 @@ class TestOBTExactSubmission:
 
     def test_eligibility_requires_query_rows_and_a_shipped_reference(self):
         data = _obt_exact_bundle(("power", 1, 0, None))
-        data["benchmark"]["scale_factor"] = 2
-        assert any("No shipped" in error for error in bundle_module.obt_eligibility_errors(data))
         del data["queries"]
         assert any("scored query rows" in error for error in bundle_module.obt_eligibility_errors(data))
+
+    @pytest.mark.parametrize("variant", ["unshipped_scale", "other_stamp", "other_generation", "dataframe"])
+    def test_bundles_without_exact_evidence_stay_unranked_not_invalid(self, variant):
+        data = _obt_exact_bundle(("power", 1, 0, None))
+        data["summary"]["validation"] = "no_reference"
+        if variant == "unshipped_scale":
+            data["benchmark"]["scale_factor"] = 10
+        elif variant == "other_stamp":
+            data["benchmark"]["data_generation_hash"] = "a" * 64
+        elif variant == "other_generation":
+            data["validation"]["stream_checks"]["references"][0]["query_generation_hash"] = "b" * 64
+        else:
+            data["config"]["mode"] = "dataframe"
+            data["queries"][0]["id"] = "not_an_obt_statement"
+        assert bundle_module.obt_eligibility_errors(data) == []
+        vr = ValidationResult("obt")
+        bundle_module._validate_obt_workloads(data, vr)
+        assert vr.errors == []
+
+    def test_unverifiable_pass_claim_is_invalid(self):
+        data = _obt_exact_bundle(("power", 1, 0, None))
+        data["benchmark"]["scale_factor"] = 10
+        assert any("shipped row-count reference" in error for error in bundle_module.obt_eligibility_errors(data))
 
     def test_rejects_declared_throughput_stream_with_no_rows(self):
         data = _obt_exact_bundle(("power", 1, 0, None), ("throughput", 1, 1, 1001))

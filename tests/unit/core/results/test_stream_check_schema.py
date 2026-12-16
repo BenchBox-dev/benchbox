@@ -293,10 +293,10 @@ def test_obt_stream_receipt_survives_export_and_is_required_at_admission(tmp_pat
 
     broken = copy.deepcopy(payload)
     broken["validation"]["stream_checks"]["references"][0]["data_stamp"] = "0" * 64
-    assert any("receipt must match the shipped row-count reference" in error for error in admission_errors(broken))
+    assert any("must match the shipped row-count reference" in error for error in admission_errors(broken))
 
     broken["validation"]["stream_checks"]["references"].clear()
-    assert any("receipt must match the shipped row-count reference" in error for error in admission_errors(broken))
+    assert any("must match the shipped row-count reference" in error for error in admission_errors(broken))
 
     wrong_gen = copy.deepcopy(payload)
     wrong_gen["config"]["query_generator"]["version"] = "0.4.0"
@@ -327,4 +327,4 @@ def test_obt_publish_dry_run_applies_the_evidence_check(tmp_path) -> None:
     )
     assert result.exit_code != 0
     assert "would publish" not in result.output
-    assert "stream" in result.output.lower()
+    assert "shipped row-count reference" in " ".join(result.output.split())
