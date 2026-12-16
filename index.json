@@ -51968,7 +51968,7 @@
       "needs": [],
       "priority": "medium",
       "status": "open",
-      "title": "Decide whether Polars top-k plan text needs stabilising"
+      "title": "Confirm Polars top-k plan text is stable across runs after #5060"
     },
     "polars-tpcds-findings-wording-swap-and-watchdog-20261210": {
       "claim": null,
