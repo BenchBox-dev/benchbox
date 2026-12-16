@@ -13,6 +13,15 @@
       "session": "1fe9413577f94f89a488f1453341b3cf",
       "source": "Owner choice dialog in the agent session, 2026-12-15",
       "text": "Side fixes (answer 'track_only'): track the corpus_score duplicate-ID fix, the Polars top-k text change and MCP run-variant selection as separate medium items; implement none now."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-16T15:11:20Z",
+      "session": "1fe9413577f94f89a488f1453341b3cf",
+      "source": "Owner choice dialog in the agent session, 2026-12-16",
+      "text": "Fix _median_queries (_project/scripts/explorer_pipeline/medians.py) to take the median per query ID first, so identity medians whose runs end on different stream numbers get correct scores; then land the duplicate/extra power-row check and regenerate the compliance snapshot. Corrected published median values may change; the PR lists every changed value before and after."
     }
   ],
   "description": "benchbox/core/results/corpus_score.py compares the count of distinct final query IDs with POWER_QUERY_COUNTS using <, then takes durations from every final row, so a duplicated successful row enters Power@Size. Present on develop. Not reachable through seed intake (byte match with the CI artifact); it matters for other inputs to scoring. Source material: commits f446ca0b22 and 55fba8fc3b on the local branch fix/seed-plan-companion-intake.",
@@ -39,6 +48,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "f4a3fdff29254cb69e24e49dd8220781",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-16T15:11:20Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "a945e33e8dcd413a84c92b6abfc35c05",
       "session_id": "1fe9413577f94f89a488f1453341b3cf"
     }
   ]
