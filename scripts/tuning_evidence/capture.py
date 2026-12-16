@@ -305,7 +305,7 @@ def render(report: Mapping[str, Any]) -> str:
         )
     lines += [
         "",
-        "## Setting sweep on the notuning arm",
+        "## Setting sweep (fresh client against notuning database)",
         "",
         "| Candidate | Settings | Result | Rows | Peak memory (GiB) | Seconds | Error |",
         "|---|---|---|---|---|---|---|",

@@ -40,7 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Official-mode runs follow the TPC sequence.** They qualify first, then run power and throughput. TPC-H reports the lower of two QphH@Size runs.
 - **Rankings use recorded evidence.** Full TPC-H and TPC-DS runs rank on QphH@Size and QphDS@SF. Results Explorer separates comparison groups and labels results with fewer than three iterations.
 - **ClickBench and Read Primitives scales.** ClickBench 0.1 and 10 and Read Primitives 1 and 10 are standard. ClickBench Q43 now matches upstream pagination and returns no rows at these scales.
-- **Engine updates.** ClickHouse Server 26.8 LTS, Trino 484 and StarRocks 4.1.8 replace older versions. The bundled SQLGlot is now 30.40.0.4.
+- **Engine updates.** ClickHouse Server 26.8 LTS, Trino 484 and StarRocks 4.1.8 replace older versions. The bundled SQLGlot is now 30.40.0.5.
 - **ClickHouse concurrency.** Server and Local leave `max_threads` to the engine by default. This can affect every query. Rebuild baselines or set explicit limits with `--platform-option` for `max_threads`, `max_memory_usage` and `max_execution_time`.
 - **ClickHouse join planning.** The engine chooses how to join tables on TPC-H Q21, Data Vault Q5 and Q21 and TPC-Havoc 5_v8. `examples/tunings/clickhouse/legacy_join_settings.yaml` shows optional overrides, not an exact 0.5.x configuration.
 - **DataFusion strings.** All benchmarks use `datafusion.sql_parser.map_string_types_to_utf8view=false`. SQL string types use plain Utf8, which can change memory use and timing. Tables registered from Parquet keep their view types.
@@ -54,7 +54,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Row-count checks.** Measured TPC-H and TPC-DS queries are checked against references, including new SF10 ones. SSB is checked too.
 - **SQL translation.** Trino, Presto, Athena, CedarDB, Doris, DataFusion and QuestDB queries translate correctly in more cases. TPC-DS Q18 and Q72 and TPC-Havoc 7_v1 to 9_v1 are fixed on ClickHouse and others.
-- **Data loading.** Multipart CSV headers, decimals, empty strings and Parquet conversion now load correctly.
+- **Data loading.** Multipart CSV headers, decimals, empty strings and Parquet conversion now load correctly. DuckDB external tables no longer read incomplete data when a source is missing, and DataFrame runs reuse prepared Parquet only when source digests match.
 - **DataFrame answers.** DataFusion, PySpark and pandas queries that returned wrong results now match SQL. NYC Taxi works on Polars 2.
 - **Snowflake.** Runs no longer send an invalid statement, and bundles record the real warehouse size. Connector 5.x gateway settings work.
 - **Hangs and exit codes.** TPC-H seed 0 fails fast, and official `clickhouse-local` runs no longer fail after passing.
