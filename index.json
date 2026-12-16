@@ -70275,6 +70275,15 @@
       "status": "done",
       "title": "Vector Search Benchmark Support"
     },
+    "vector-search-clustered-filter-selectivity": {
+      "claim": null,
+      "needs": [
+        "vector-search-constant-size-scale-adoption"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Add clustered vectors and controlled metadata selectivity to Vector Search"
+    },
     "vector-search-constant-size-scale-adoption": {
       "claim": null,
       "needs": [

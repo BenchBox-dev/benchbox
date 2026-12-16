@@ -1,0 +1,25 @@
+{
+  "acceptance": [
+    "Decision gate: Specify distributions, cluster separation, category correlation, target selectivity tolerances and generator ownership before changing data. Require agreement before changing default bytes or adding a library dependency.",
+    "Generate reproducible baseline, clustered and skewed corpora. Check finite unit norms, counts, cluster and category frequencies, measured distances and repeatability across supported backends. Verify changed distributions invalidate reuse while historical default data remains compatible.",
+    "Compare unfiltered, single-category and multi-category searches over matched probe, k and corpus at sparse, intermediate and broad selectivity. Export requested and observed eligible counts/fractions. Verify IDs and rankings with an independent filtered oracle including empty, fewer-than-k, tie and invalid-filter cases.",
+    "Run bounded end-to-end SQL examples and check result identity and comparisons separate distributions and filter regimes. Label unsupported filtered ANN explicitly; do not time post-filtering as equivalent to pre-filtering.",
+    "Guardrails: No artificial speedup thresholds, altered historical baselines, silent generator fallback or claims that synthetic recall measures RAG quality."
+  ],
+  "context": "Use a preflighted worktree. Keep heavy runs bounded and lock-admitted. No live cloud spending, release, gate changes or CI bypass. Record commands, versions, observed results and limitations. Require focused tests, current review, CI and merged changes; coordinate user-facing docs with benchbox-site next.",
+  "description": "Uniform vectors and fixed category predicates cannot isolate how geometry, skew and filtering affect exact retrieval. Add opt-in seeded clustered and skewed distributions alongside the existing baseline.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5054",
+    "https://github.com/BenchBox-dev/benchbox-site/pull/374"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a9912ec56ec51155c5663a5b",
+      "at": "2026-12-16T13:08:46Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "cd85d9b1ed784f00b2fe32152d064194",
+      "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
+    }
+  ]
+}
