@@ -47532,17 +47532,12 @@
       "title": "Measure actual uncompressed sizes at SF=1 for all benchmarks"
     },
     "measure-corrected-sf1-plans-20261212": {
-      "claim": {
-        "expires_at": "2026-12-17T10:00:22Z",
-        "generation": "3c2a0e85fdb6416db5f25e689d77dd1e",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6"
-      },
+      "claim": null,
       "needs": [
         "seed-staged-plan-readiness-20261212"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Remeasure all corrected DuckDB SF 1 power plan samples"
     },
     "measure-first-ci-failure-after-preflight-receipt-20261205": {
