@@ -70267,10 +70267,10 @@
     },
     "vector-search-constant-size-scale-adoption": {
       "claim": {
-        "expires_at": "2026-12-15T23:41:12Z",
-        "generation": "0a7d3a238fc646b4ba93411fa3263e0f",
+        "expires_at": "2026-12-17T12:41:44Z",
+        "generation": "c3555ed3ab194c1db518244d6a066027",
         "renewals": 0,
-        "worker": "native-wheel-budget-pin-5021"
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a9912ec56ec51155c5663a5b"
       },
       "needs": [
         "native-wheel-budget-pin",
