@@ -48,7 +48,7 @@ empty (vendor defaults apart from the session budget: `max_memory_usage` 8GB,
 | Item | Value |
 |---|---|
 | Host | GitHub-hosted ubuntu-latest, 4 vCPU (AMD EPYC 7763), 16 GB RAM |
-| Server | ClickHouse 26.8.46.6, pinned image `ghcr.io/benchbox-dev/clickhouse:26.8@sha256:e49863ded96abdc0545bcd0320c1b99c979c18f27915eb6519a5546760d24cb9` (the project mirror of `clickhouse/clickhouse-server` 26.8.46.6), container memory limit 12g (`memory.max` 12884901888), 0 OOM kills |
+| Server | ClickHouse 26.8.46.6, pinned image `ghcr.io/benchbox-dev/clickhouse@sha256:e49863ded96abdc0545bcd0320c1b99c979c18f27915eb6519a5546760d24cb9` (the project mirror of `clickhouse/clickhouse-server` 26.8.46.6, pulled with tag `26.8` and this digest by `CLICKHOUSE_IMAGE` in `measurement.yml`), container memory limit 12g (`memory.max` 12884901888), 0 OOM kills |
 | Session overrides | `enable_optimize_predicate_expression=1`, set by the harness on every session |
 | Embedded | chDB 4.5.0 (ClickHouse 26.11.1) |
 | Server run | measurement.yml cell `clickhouse-defaults`, run 48808640736, commit 7ec4963a62f2943321e7735898d3c088f4bfa415 |
