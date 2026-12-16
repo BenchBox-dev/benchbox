@@ -1427,14 +1427,34 @@ def test_an_open_pull_request_for_a_suppressed_pair_is_closed_by_reconcile_and_d
     assert world.api.pull(suppressed)["state"] == "closed"
 
 
-def test_a_suppressed_pull_request_is_closed_even_when_nothing_newer_is_publishable(world: World) -> None:
+@pytest.mark.parametrize("protection", ["none", "armed", "green", "held", "late-hold", "moved"])
+def test_rollback_closes_even_armed_or_green_proposals_but_respects_holds_and_head_changes(
+    world: World, protection: str
+) -> None:
     old = world.deliver(NEWER, 2)
     world.prepare()
     world.publish()
     suppressed = world.api.pulls[0]["number"]
     world.use_config(suppressed=[{"version": NEWER, "sha256": old["sha256"], "reason": "reverted"}])
-    assert [action["number"] for action in reconcile(world)] == [suppressed]
-    assert world.api.pull(suppressed)["state"] == "closed"
+    pull = world.api.pull(suppressed)
+    world.api.mutations.clear()
+    if protection == "armed":
+        pull["auto_merge"] = {"merge_method": "squash"}
+    elif protection == "green":
+        world.api.checks[pull["head"]["sha"]] = [{"status": "completed", "conclusion": "success"}]
+    elif protection == "held":
+        pull["labels"] = [{"name": delivery.HOLD_LABEL}]
+    elif protection == "late-hold":
+        world.api.on_read[suppressed] = [lambda live: live["labels"].append({"name": delivery.HOLD_LABEL})]
+    elif protection == "moved":
+        world.api.on_read[suppressed] = [lambda live: world.api.forge_push(suppressed)]
+
+    actions = reconcile(world)
+    if protection in {"held", "late-hold", "moved"}:
+        assert not actions and not world.api.mutations and pull["state"] == "open"
+    else:
+        assert [(action["do"], action["number"]) for action in actions] == [("close-suppressed", suppressed)]
+        assert pull["state"] == "closed"
 
 
 def test_a_rollback_between_the_scan_and_the_close_keeps_the_pull_request_open(

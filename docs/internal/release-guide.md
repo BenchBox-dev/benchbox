@@ -1295,6 +1295,8 @@ state `current` in about a minute.
   before any artifact is downloaded, so it stays skipped after its artifact
   expires or its record stops verifying, and the next best delivery is
   considered. The skipped pairs are listed in `skippedSuppressed`.
+  Reconcile closes an App proposal for that exact pair even if checks passed
+  or auto-merge is armed. A maintainer hold still prevents closure.
 - **Producer exceptions.** A version delivered with two hashes, or a pinned
   version delivered with a different hash, fails the run with `Producer
   exception` and names the fork. The producer owns the fix in

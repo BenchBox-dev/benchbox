@@ -1323,7 +1323,12 @@ def close_superseded(
 ) -> bool:
     number = action["number"]
     fresh, problem = live_check(api, config, repo, login, number)
-    if problem or fresh["head"]["sha"] != action["head"] or not can_close(api, repo, fresh) or not still_due():
+    if problem or fresh["head"]["sha"] != action["head"]:
+        return False
+    if action["do"] == "close-suppressed":
+        if HOLD_LABEL in labels_of(fresh):
+            return False
+    elif not can_close(api, repo, fresh) or not still_due():
         return False
     api.request("POST", f"repos/{repo}/issues/{number}/comments", body={"body": message})
     api.request("PATCH", f"repos/{repo}/pulls/{number}", body={"state": "closed"})
@@ -1348,24 +1353,26 @@ def reconcile(
     auth = authorization(token)
     actions: list[dict[str, Any]] = []
     for item in owned:
-        if not can_close(api, repo, item.pull):
-            continue
         digest = str(item.marker["sha256"])
-        if config.suppression(item.version, digest):
+        suppressed = config.suppression(item.version, digest)
+        if suppressed:
+            if HOLD_LABEL in labels_of(item.pull):
+                continue
             message = "This version and wheel hash are suppressed in `.github/sqlglot-delivery.json` after a rollback."
-            still_due: Callable[[], bool] = lambda: True
         else:
+            if not can_close(api, repo, item.pull):
+                continue
             pin = live_pin(clone, "origin", config.base, auth)
             if not covers_delivery(pin, item.version, digest):
                 continue
             commit = git(clone, "log", "-1", "--format=%H", f"origin/{config.base}", "--", PIN)
             message = f"Superseded by {commit}, which pins benchbox-sqlglot {pin['version']} on {config.base}."
 
-            def still_due(version: str = item.version, digest: str = digest) -> bool:
-                return covers_delivery(live_pin(clone, "origin", config.base, auth), version, digest)
+        def still_due(version: str = item.version, digest: str = digest) -> bool:
+            return covers_delivery(live_pin(clone, "origin", config.base, auth), version, digest)
 
         action = {
-            "do": "close-pull-request",
+            "do": "close-suppressed" if suppressed else "close-pull-request",
             "number": item.number,
             "head": item.pull["head"]["sha"],
             "reason": message,
