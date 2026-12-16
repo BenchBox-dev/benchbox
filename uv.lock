@@ -2541,11 +2541,11 @@ wheels = [
 
 [[package]]
 name = "hardcharger"
-version = "2.15.0"
+version = "2.15.1"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/54/c1/e003e9b3314808d86800490fb062b01dc55b879fe25fd82b5a441d0e0bad/hardcharger-2.15.0.tar.gz", hash = "sha256:a28217d0b3903108ead57187b60601003b3379451a41c375c4ea19f3e26c52d4", size = 53818, upload-time = "2026-12-11T03:50:04.162Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/bc/41/9122b0013c8e5db3a73a790e7ad8dbaf3f468ad93c6591bb190798a550d1/hardcharger-2.15.1.tar.gz", hash = "sha256:ecfa19bb3d413dcb438ae700c091e3e8fe825e48571c4738dc804868965e5906", size = 53866, upload-time = "2026-12-15T21:24:20.817Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/47/c2/8480ac220eb8d51b2b29aa867e1fdf21e6d50c5d74aaf6f14fe32f538bde/hardcharger-2.15.0-py3-none-any.whl", hash = "sha256:29dc3b956766c2914737760513eb5df5b64e73dd9afb3f14a5639ef9505d5fb2", size = 25366, upload-time = "2026-12-11T03:50:02.897Z" },
+    { url = "https://files.pythonhosted.org/packages/15/54/fcb4e72b90a369a3c8b92934ead3829b1011c8d310983ad711b62e11ca8b/hardcharger-2.15.1-py3-none-any.whl", hash = "sha256:991e590974018673ed3c9941e2c7b10aa3e4e5a95c6774ed8110b4c7df8a53d8", size = 25364, upload-time = "2026-12-15T21:24:19.438Z" },
 ]
 
 [[package]]
