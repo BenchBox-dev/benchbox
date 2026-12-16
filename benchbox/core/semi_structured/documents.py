@@ -9,10 +9,10 @@ from itertools import chain
 from pathlib import Path
 from typing import Any, Protocol
 
-from benchbox._vendor.sqlglot import exp
 from benchbox.core.semi_structured.engines import require_spark_variant
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.dialect_utils import translate_ddl, translate_sql_query
+from benchbox.utils.input_validation import escape_sql_string
 
 _DEFAULT_TABLE = "semi_structured_events"
 _DIALECTS = {
@@ -181,8 +181,8 @@ def _batches(lines: Iterator[str]) -> Iterator[tuple[int, list[str]]]:
         event_id = event.get("event_id") if isinstance(event, dict) else None
         if type(event_id) is not int or not 0 <= event_id < 2**63:
             raise ValueError(f"Invalid event_id at staged NDJSON line {line_no}")
-        document = exp.Literal.string(json.dumps(event, separators=(",", ":"), ensure_ascii=False, allow_nan=False))
-        row = f"SELECT {event_id} AS event_id, {document.sql('duckdb')} AS doc"
+        document = escape_sql_string(json.dumps(event, separators=(",", ":"), ensure_ascii=False, allow_nan=False))
+        row = f"SELECT {event_id} AS event_id, '{document}' AS doc"
         if batch and (len(batch) == 64 or size + len(row) > 400_000):
             yield len(batch), batch
             batch = []

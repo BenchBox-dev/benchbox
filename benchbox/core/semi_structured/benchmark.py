@@ -149,7 +149,7 @@ class SemiStructuredBenchmark(BaseBenchmark):
         from benchbox.core.semi_structured.queries import queries
 
         if dialect and dialect.lower() != "duckdb":
-            raise ValueError("Use a qualified external reader or document adapter for this dialect")
+            return {}
         return queries(self.layout, self.spec.profile, platform_version=platform_version or self._receipt.get("writer"))
 
     def get_query(
