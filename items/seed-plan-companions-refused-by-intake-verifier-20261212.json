@@ -5,6 +5,7 @@
     "Rehearsal on the PR head: staged TPC-H DuckDB SF 1 official pair has 44 power entries, 22 keyed to run 2; polars-df SF 0.01 and 0.1 pairs; all pass check_plans. Committed develop TPC-DS, DataFusion, SSB and Trino companions still verify.",
     "Preflight receipt for the exact tree (local or cloud handoff), self-review with no Critical or Required finding open, hosted review approves the head, PR merged. #5031 closed with a pointer to the new PR. PR body states the trust boundary."
   ],
+  "closing_note": "Merged #5060 (8eb9d76585): run-qualified second-run power keys in builder, loader, intake verifier and MCP tool; stable Polars cache/top-k IDs; spec says official DuckDB cells capture post-run EXPLAIN estimates. #5031 closed. Rehearsal ~/Developer/benchmark_runs/seed-plan-min-gi_c9fs_: DuckDB SF1 44 entries, 154,755 B; polars 22 each; all pass check_plans. Same-seed unrefreshed vs run 1/2: 0 of 22 fingerprints differ. Local+hosted review SHIP on c976aa1953.",
   "context": "Reset 2026-12-15 to the minimal fix; see closing note.",
   "decisions": [
     {
@@ -513,6 +514,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "274cb685cdf447fd9371ceda6b938fea",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-16T04:39:10Z",
+      "client": "omp-coding-agent",
+      "generation": "f7202ccebec74b8a814bafc7f714fe47",
+      "op": "finish",
+      "op_id": "5eaf95912f4443e5887f9f9c10ae9d72",
       "session_id": "1fe9413577f94f89a488f1453341b3cf"
     }
   ]

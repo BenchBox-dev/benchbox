@@ -59091,15 +59091,10 @@
       "title": "Decide how an owner-submitted seed bundle proves its provenance to the seed-addition guard"
     },
     "seed-plan-companions-refused-by-intake-verifier-20261212": {
-      "claim": {
-        "expires_at": "2026-12-17T04:38:36Z",
-        "generation": "f7202ccebec74b8a814bafc7f714fe47",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Make a TPC-H seed dispatch pass plan intake with the smallest fix"
     },
     "seed-review-rerun-on-results-data-success-20261210": {
