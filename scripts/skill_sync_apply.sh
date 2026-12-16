@@ -29,7 +29,7 @@ EOF
   exit 1
 fi
 
-if ! grep -Eq '^[[:space:]]*target[[:space:]]*=[[:space:]]*(\./)?\.agents/skills/?[[:space:]]*$' skill-sync.conf; then
+if ! sed 's/#.*//' skill-sync.conf | grep -Eq '^[[:space:]]*target[[:space:]]*=[[:space:]]*(\./)?\.agents/skills/?[[:space:]]*$'; then
   echo "Refusing make skill-sync in the primary clone: skill-sync.conf names no .agents/skills target." >&2
   exit 1
 fi

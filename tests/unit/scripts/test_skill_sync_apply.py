@@ -73,14 +73,14 @@ def _fake_make(tmp_path: Path, log: Path) -> Path:
     return fake
 
 
-def _primary(tmp_path: Path, claude_target: str = ".claude/skills") -> Path:
+def _primary(tmp_path: Path, claude_target: str = ".claude/skills", agents_target: str = ".agents/skills") -> Path:
     if shutil.which("rsync") is None:
         pytest.skip("skill-sync needs rsync")
     catalog, old, new = _catalog(tmp_path)
     repo = tmp_path / "BenchBox"
     _init(repo)
     (repo / ".gitignore").write_text(".agents/\n", encoding="utf-8")
-    (repo / "skill-sync.conf").write_text(_conf(catalog, new, claude_target, ".agents/skills"), encoding="utf-8")
+    (repo / "skill-sync.conf").write_text(_conf(catalog, new, claude_target, agents_target), encoding="utf-8")
     _skill_sync(repo, "apply")
     (repo / ".claude" / "skills" / "skill-sync.config.yaml").write_text("code: {}\n", encoding="utf-8")
     _commit_all(repo, "pinned mirror")
@@ -124,9 +124,19 @@ def _agents_skill(repo: Path) -> str:
     return (repo / ".agents" / "skills" / "todo" / "SKILL.md").read_text(encoding="utf-8")
 
 
-@pytest.mark.parametrize("claude_target", [".claude/skills", "./.claude/skills/"])
-def test_primary_clone_refreshes_only_the_ignored_agents_copy(tmp_path: Path, claude_target: str) -> None:
-    repo = _primary(tmp_path, claude_target)
+@pytest.mark.parametrize(
+    ("claude_target", "agents_target"),
+    [
+        (".claude/skills", ".agents/skills"),
+        ("./.claude/skills/", ".agents/skills"),
+        (".claude/skills", ".agents/skills # copy for other harnesses"),
+    ],
+    ids=["plain", "dotted-claude-target", "commented-agents-target"],
+)
+def test_primary_clone_refreshes_only_the_ignored_agents_copy(
+    tmp_path: Path, claude_target: str, agents_target: str
+) -> None:
+    repo = _primary(tmp_path, claude_target, agents_target)
     log = tmp_path / "make.log"
     assert _agents_skill(repo) == "old\n"
 
