@@ -6,6 +6,17 @@
     "Check site lint, docs contracts, link inventory, rendered page and navigation against correct inputs. Resolve review and CI; merge into next, record both PRs and checks. Do not claim release publication."
   ],
   "context": "Start after workload merge. Reuse benchbox run, benchmark options, ordinary bundles and existing examples conventions; no new interface, benchmark cases, score changes, cloud, generated data in git or machine-specific paths. If the CLI contradicts the guide resolve the cause or stop on a real contract decision; never invent results. Core PR to develop first. Site docs PR to next only, not a release, deployment or hand edit of generated material or release pin. Use certified inputs. Keep release docs unchanged. Respect each repository’s CI, review and merge controls.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ba9affec080f2660e1db8971",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-16T13:24:37Z",
+      "session": "ff48be6c79654a96a4ff441a3e4f7f01",
+      "source": "Owner choice dialog, 2026-12-16, evidence=diagnostic",
+      "text": "Worked local examples: DuckDB plan and bundle excerpts, a second SQL engine and a DataFrame comparison, plus replay instructions for upgrades, complexity and Havoc. Show observed results, not speed rankings. Use SQLite and Polars for the comparisons."
+    }
+  ],
   "description": "Readers cannot reproduce paired observations or tell equivalent results from optimizer evidence. Deliver the same runnable scenarios in core examples and benchbox-site next, in that order. This cross-repository task belongs in core under site tracker policy.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5080",
@@ -21,6 +32,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "de279639782f47359a8766bd30614d5e",
+      "session_id": "ff48be6c79654a96a4ff441a3e4f7f01"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ba9affec080f2660e1db8971",
+      "at": "2026-12-16T13:24:37Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "abee78a8a86341cba233293868e98843",
       "session_id": "ff48be6c79654a96a4ff441a3e4f7f01"
     }
   ]
