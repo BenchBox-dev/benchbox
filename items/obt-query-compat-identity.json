@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "A library release that does not change OBT output leaves references applicable once its version is added to the verified set; an unknown release stays ineligible (tests).",
+    "Producer version still recorded in references and bundles; receipt integrity checks unchanged.",
+    "SF 0.1 handled explicitly: verified with evidence or left version-bound, documented."
+  ],
+  "description": "Adversarial review F2/F3: query_generation.py:65-87 hashes the installed library version into the OBT query identity, and stream_checks.py:320-334, bundle.py:2822-2866 and row_count_references.py:349-385 require release equality, so every library release invalidates correct OBT references. Replace release equality with one verified OBT query compatibility identity (catalog, distribution index, templates, subscale overrides, plus a declared verified-release set); keep the real producing version as provenance. SF 0.1 is outside the verified cross-version OBT scales (datagen_version.py:44-51); add it only after identical output is proven.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-16T21:45:41Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "b7b050e4acfe475dbc276c346f12727e",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    }
+  ]
+}

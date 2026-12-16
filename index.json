@@ -49180,6 +49180,15 @@
       "status": "open",
       "title": "Split OBT ranking withdrawal and database mutation out of the row-count reference PR"
     },
+    "obt-query-compat-identity": {
+      "claim": null,
+      "needs": [
+        "tpcds-obt-native-query-evidence-044"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Key OBT reference applicability on a verified query compatibility identity, not the library release"
+    },
     "obt-sql-gate-nightly-timeouts-20261108": {
       "claim": null,
       "needs": [],
