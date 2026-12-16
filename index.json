@@ -32773,6 +32773,13 @@
       "status": "done",
       "title": "Find why make pr-open in a cloud handoff refused to update #4999 when GraphQL was unavailable"
     },
+    "cloud-handoff-preflight-tool-timeout-20261216": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Stop cloud handoff sessions from killing and rerunning make pr-preflight at tool time limits"
+    },
     "cloud-handoff-progress-heartbeat-20261208": {
       "claim": null,
       "needs": [],
