@@ -27,7 +27,11 @@ from benchbox.core.results.execution_variant import (
 )
 from benchbox.core.results.fetch_mode import summarize_fetch_modes
 from benchbox.core.results.metrics import percentile_ms
-from benchbox.core.results.plans_companion import NON_POWER_PHASES, PLAN_CAPTURE_SCOPE_POWER
+from benchbox.core.results.plans_companion import (
+    NON_POWER_PHASES,
+    PLAN_CAPTURE_SCOPE_POWER,
+    plan_variant_segment,
+)
 from benchbox.core.results.platform_options import sanitize_platform_options
 from benchbox.core.results.platform_timing import resolve_net_estimate_status, summarize_run_platform_timing
 from benchbox.core.results.provenance import VENDOR_PROVENANCE_FIELDS
@@ -1625,7 +1629,7 @@ def build_plans_payload(result: BenchmarkResults) -> dict[str, Any] | None:
         for qr in rows:
             test_type = qr.get("test_type")
             if test_type:
-                key = f"{query_id}#{qr.get('stream_id', 0)}:{test_type}"
+                key = f"{query_id}#{plan_variant_segment(qr.get('stream_id', 0), test_type, qr.get('run'))}"
             elif not multi_stream:
                 key = query_id
             elif stream_id_disambiguates:

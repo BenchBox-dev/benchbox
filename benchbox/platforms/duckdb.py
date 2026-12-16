@@ -236,15 +236,24 @@ def _resolve_external_data_source(benchmark: Any, data_dir: Path, adapter: Any =
 
 
 def _external_table_sources_from_data_source(source: Any) -> dict[str, list[Path]]:
+    from benchbox.platforms.base.data_loading import is_table_format_dir, normalize_table_paths
+
     if source is None:
         return {}
 
     table_sources: dict[str, list[Path]] = {}
     for table_name, raw_paths in source.tables.items():
-        candidates = raw_paths if isinstance(raw_paths, list) else [raw_paths]
-        normalized_paths = [Path(path) for path in candidates if Path(path).exists()]
-        if normalized_paths:
-            table_sources[table_name] = normalized_paths
+        paths = normalize_table_paths(raw_paths)
+        if not paths:
+            raise ValueError(f"DuckDB external table {table_name!r} has no source paths")
+        for path in paths:
+            if not path.exists():
+                raise FileNotFoundError(f"DuckDB external table {table_name!r} is missing source {path}")
+            if len(paths) > 1 and is_table_format_dir(path):
+                raise ValueError(f"DuckDB external table {table_name!r} requires a single table root: {path}")
+            if (path / "metadata.ducklake").exists():
+                raise ValueError(f"DuckDB external table {table_name!r} cannot scan DuckLake table {path}")
+        table_sources[table_name] = paths
 
     return table_sources
 
