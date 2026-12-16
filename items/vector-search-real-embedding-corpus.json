@@ -1,0 +1,25 @@
+{
+  "acceptance": [
+    "Decision gate: Before acquiring or redistributing data compare candidate sources for license, provenance, privacy, stable version, checksums, size and offline availability. Get owner approval for the dataset and delivery model. If none qualifies, record evidence and block adoption rather than silently substituting synthetic data.",
+    "For an approved source document corpus and query split, dimensions, model provenance, metric and normalization. Verify immutable checksums and no probe leakage. Reject corrupted, incompatible, missing and nonfinite input with precise diagnostics. Test offline with an owned small fixture.",
+    "On a bounded approved subset compare exact neighbors to independent ground truth and indexed recall over distinct probes. Preserve dataset version, preprocessing, cohort and metric through cache, result export, reload and comparison. Show that incompatible versions cannot be pooled.",
+    "Provide reproducible local instructions and license notices. Distinguish neighbor agreement from relevance labels and end-to-end RAG quality. Close only with verified adoption or a recorded owner disposition and named successor for remaining scope.",
+    "Guardrails: No unsolicited downloads, proprietary data, cloud embedding calls, credentials, raw text in results or changes to default synthetic runs."
+  ],
+  "context": "Use a preflighted worktree. Keep heavy runs bounded and lock-admitted. No live cloud spending, release, gate changes or CI bypass. Record commands, versions, observed results and limitations. Require focused tests, current review, CI and merged changes; coordinate user-facing docs with benchbox-site next.",
+  "description": "Synthetic vectors cannot reproduce every real embedding distribution. Evaluate a small reproducible corpus of precomputed embeddings and held-out queries for retrieval performance, separate from human relevance evaluation.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5054",
+    "https://github.com/BenchBox-dev/benchbox-site/pull/374"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a9912ec56ec51155c5663a5b",
+      "at": "2026-12-16T13:08:50Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "aa7ec5921d0542eba0596273d3a627ef",
+      "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
+    }
+  ]
+}
