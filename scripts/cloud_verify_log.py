@@ -22,7 +22,12 @@ def main() -> int:
     host = urlsplit(os.environ.get("REVIEW_GATEWAY_URL", "")).hostname
     if host:
         values.add(host)
-    secrets = [re.escape(os.fsencode(value)) for value in sorted(values, key=len, reverse=True)]
+    secrets = []
+    for value in sorted(values, key=len, reverse=True):
+        literal = re.escape(os.fsencode(value))
+        if len(value) <= 4:
+            literal = rb"(?<!\w)" + literal + rb"(?!\w)"
+        secrets.append(literal)
     pattern = re.compile(b"|".join(secrets)) if secrets else None
     with (
         open(sys.argv[1], "wb") as log,
@@ -30,9 +35,10 @@ def main() -> int:
     ):
         assert run.stdout is not None
         for line in run.stdout:
+            line = CREDENTIAL.sub(b"<redacted>", line)
             if pattern:
                 line = pattern.sub(b"<redacted>", line)
-            log.write(CREDENTIAL.sub(b"<redacted>", line))
+            log.write(line)
         status = run.wait()
     return status if status >= 0 else 128 - status
 

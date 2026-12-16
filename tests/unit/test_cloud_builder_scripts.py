@@ -276,7 +276,8 @@ def test_verify_filters_both_streams_without_losing_step_results(tmp_path: Path,
     (bin_dir / "make").write_text(
         '#!/bin/sh\nprintf "%s\\n" "$TS_AUTHKEY" "$REVIEW_CLOUD_GATEWAY_TOKEN" "$TYPESAFE_API_KEY"\n'
         'echo "Authorization: Bearer fake-bearer-value" >&2\n'
-        'echo "tests/test_demo.py::test_failure" >&2\n'
+        'echo "[$SHORT_SECRET] token=$SHORT_SECRET" >&2\n'
+        'echo "tests/test_demo.py::test_failure1" >&2\n'
         f"exit {status}\n",
         encoding="utf-8",
     )
@@ -285,13 +286,17 @@ def test_verify_filters_both_streams_without_losing_step_results(tmp_path: Path,
         CLOUD_VERIFY_LOG_DIR=str(log_dir),
         BASE_REF=None,
         TS_AUTHKEY="z!",
+        SHORT_SECRET="fail",
+        TOKENIZERS_PARALLELISM="1",
         REVIEW_CLOUD_GATEWAY_TOKEN="first-part\nsecond-part",
         TYPESAFE_API_KEY="fake.api+key",
     )
     result = _run(VERIFY, "static", cwd=repo, env=env)
     assert result.returncode == int(status != 0)
     assert f"typecheck\t{status}\t" in result.stdout
-    assert "tests/test_demo.py::test_failure" in (log_dir / "typecheck.log").read_text(encoding="utf-8")
+    filtered = (log_dir / "typecheck.log").read_text(encoding="utf-8")
+    assert "tests/test_demo.py::test_failure1" in filtered
+    assert "[<redacted>] <redacted>" in filtered
     output = result.stdout + result.stderr + "".join(p.read_text(encoding="utf-8") for p in log_dir.iterdir())
     for value in ("z!", "first-part", "second-part", "fake.api+key", "fake-bearer-value"):
         assert value not in output
