@@ -1,10 +1,11 @@
 {
   "acceptance": [
     "Native TPC-DI with each supported organization option produces output that passes the unmodified TPC-DI audit at the test scales.",
-    "Each supported option: at most 2x the plain wall and memory budgets and faster than legacy on equivalent work, or legacy organized TPC-DI documented as unavailable; one measured cell per option recorded in the PR.",
-    "The explicit error added by native-option-explicit-errors for this case is removed with a test."
+    "Each supported option stays within 2x the plain wall and memory budgets; one measured cell per option is recorded in the PR (legacy organized TPC-DI is documented as unavailable after DIGen removal).",
+    "The explicit error added by native-option-explicit-errors for organized TPC-DI is removed with a test, and unorganized native TPC-DI bytes are unchanged (digest test).",
+    "Merged PR on develop with required CI and hosted review SHIP."
   ],
-  "context": "Guardrails: unorganized native TPC-DI bytes unchanged; reuse the bounded BenchBox organization path; no new layout engine.",
+  "context": "Guardrails: unorganized native TPC-DI bytes unchanged; reuse the bounded BenchBox organization path. Earlier text said the port was required before legacy retirement (explicit_error_then_port, 2026-12-15); superseded for retirement by the 2026-12-16 decision.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
@@ -25,7 +26,7 @@
       "text": "Remove legacy DIGen as early as possible: after the quiet-host macOS throughput run (library tpcdi-sf100-throughput) and native-option-explicit-errors, retire DIGen without waiting for the organized TPC-DI port. Organized TPC-DI (sort/partition/cluster) fails with an explicit error naming plain generation as the alternative and is ported later as ordinary work. Supersedes explicit_error_then_port (2026-12-15) for retirement order only. Priority: DIGen removal gets the heavy-work lock and review ahead of TPC-DI platform preparation; preparation runs alongside where it does not compete."
     }
   ],
-  "description": "TPC-DI with data organization (sort, partition, cluster) has no native path and is excluded in datagen_backend.py. Owner decision explicit_error_then_port requires porting it before legacy retirement. Reuse the existing bounded BenchBox organization post-processing used for other benchmarks; do not build a new layout engine.",
+  "description": "## Problem\nTPC-DI with data organization (sort, partition, cluster) has no native path and is excluded in benchbox/utils/datagen_backend.py. Owner decision 2026-12-16 (recorded on tpcdi-qualification-plan-20261216) removes DIGen without waiting for this port: until this item lands, native-option-explicit-errors makes organized TPC-DI fail with an explicit error naming plain generation as the alternative, under default, native and --official selection.\n\n## Change\nOrdinary work after DIGen removal; it no longer blocks datagen-bb-tpcdi-digen-phaseout or the legacy retirement. Port organized TPC-DI to the native path by reusing the existing bounded BenchBox organization post-processing used for other benchmarks (no new layout engine), then remove the explicit error.\n\n## Decision gates\n- Starts only after native-option-explicit-errors and native-organized-bounded-defaults are done (it reuses the bounded path).\n- Organization must not change unorganized native TPC-DI bytes; any difference stops and is reported.\n- After DIGen is removed no legacy organized generation exists to compare with, so the 'faster than legacy' clause is met by the documented unavailability of legacy organized TPC-DI; the 2x budgets still apply.\n\n## Guardrails\nCLAUDE.md applies (worktree, identity, heavy-run, comment policy). No new layout engine; a failed gate is reported, never re-scoped.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -57,6 +58,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "4c627e06b0bc452c80fd2f2f698dc478",
+      "session_id": "c80b0542c84343bc9364bdae7392a791"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "at": "2026-12-16T15:06:55Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6fab0ac067c54ab0a4b616534574533c",
       "session_id": "c80b0542c84343bc9364bdae7392a791"
     }
   ]
