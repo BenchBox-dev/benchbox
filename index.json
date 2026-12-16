@@ -31454,6 +31454,15 @@
       "status": "done",
       "title": "Publish a tested guide and example workflow for performance regression checks in CI"
     },
+    "ci-remove-pr-framing-job-20261216": {
+      "claim": null,
+      "needs": [
+        "publish-verified-power-seed-20261212"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Stop running the TPC-H binary framing check on pull requests"
+    },
     "ci-retry-artifact-collision-breaks-canary-gate": {
       "claim": null,
       "needs": [],
