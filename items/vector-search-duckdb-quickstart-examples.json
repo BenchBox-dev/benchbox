@@ -7,7 +7,7 @@
     "Provide copyable commands, prerequisites, expected output structure and a worked interpretation for all three scenarios. Verify from a fresh directory with and without VSS; record actual version, seed and artifacts, link from the examples index and coordinate benchbox-site vector-search-scenario-cookbook.",
     "Guardrails: Use public interfaces, isolated paths and bounded inputs. No hidden downloads, destructive force against user data, fixed timing assertions or implication that single-probe p99 characterizes production."
   ],
-  "context": "Use a preflighted worktree. Keep heavy runs bounded and lock-admitted. No live cloud spending, release, gate changes or CI bypass. Record commands, versions, observed results and limitations. Require focused tests, current review, CI and merged changes; coordinate user-facing docs with benchbox-site next.",
+  "context": "Use a preflighted worktree. Keep heavy runs bounded and lock-admitted. No live cloud spending, release, gate changes or CI bypass. Record commands, versions, observed results and limitations. Require focused tests, current review, CI and merged changes; coordinate user-facing docs with benchbox-site next.\n\nCore #5091 b11044cdfd: CLI preview wrote Q1–Q6 and schema. SF0.01, dimensions 64: DuckDB 2.0.1 without VSS skipped Q5; installed VSS on DuckDB 1.5.5 verified HNSW and exported recall 0.90 in three measurements. Independent inspection confirmed Q3/Q6 membership and HNSW overlap. Three edge tests, Ruff, typecheck, comment policy and cloud preflight passed. Site cookbook #380. Await required checks and merge.",
   "description": "Users need a small local recipe to decide what each query measures and how to interpret a real result. Add discoverable runnable examples under examples/ using existing BenchBox conventions, not only documentation snippets.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5054",
@@ -29,6 +29,14 @@
       "generation": "8e571a5a6cb644428f25b4768c3f948d",
       "op": "take",
       "op_id": "3d266a3daf744469b15ee803c90489ee",
+      "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a9912ec56ec51155c5663a5b",
+      "at": "2026-12-16T14:44:50Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b00158922d47459a82caf5160e9925e0",
       "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
     }
   ]
