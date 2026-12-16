@@ -4,7 +4,7 @@
     "Tests cover reachable, stale-marker and no-marker cases.",
     "docs/agent/cloud-builder.md no longer asks builders to check the port by hand."
   ],
-  "context": "2026-12-14: fix/cloud-gateway-live-status a78d288097, status tests passed for live proxy, dead daemon, stopped listener and no marker, shell syntax and comment checks passed. Shared builder hardening PR with cloud-verify-raw-logs-unredacted-20261208; do not duplicate.\n\n2026-12-14: Final hardening branch head 9094d954ac after making fixture cleanup unambiguous to ty. All 51 builder tests and ty passed. Local preflight blocked at 43.27 GiB free.",
+  "context": "2026-12-14: fix/cloud-gateway-live-status a78d288097, status tests passed for live proxy, dead daemon, stopped listener and no marker, shell syntax and comment checks passed. Shared builder hardening PR with cloud-verify-raw-logs-unredacted-20261208; do not duplicate.\n\n2026-12-14: Final hardening branch head 9094d954ac after making fixture cleanup unambiguous to ty. All 51 builder tests and ty passed. Local preflight blocked at 43.27 GiB free.\n\n2026-12-16: Claude Max signed in, disk recovered, local memory pressure still elevated. Use existing pushed head; require matching SHA, verified report and PR, hosted review, CI and merge before finish.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
@@ -108,6 +108,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "004faad23fcc1635332b1c7d51611610",
+      "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "at": "2026-12-16T13:25:19Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "1c9aae1767723d43c55aa185b5d03ae5",
       "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
     }
   ]
