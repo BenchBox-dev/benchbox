@@ -9,7 +9,7 @@
     "Test outer set result ordinal, nested sort, ambiguous/hidden names, collation, stars and LIMIT tie cases. Unsupported order is unverifiable with reason.",
     "Check existing validator and cross-surface callers; report any newly exposed divergences without suppressing them."
   ],
-  "context": "Branch fix/cross-surface-order-binding, local commit df6c5143120493e71293655386fca1f8660ae55a. Lock-taking checks: 181 unit tests and 3 caller controls passed. Ruff, type check, comment policy, and changelog passed. No PR or baseline changes. Resume with make pr-preflight after host admission clears; then make pr-open, make pr-arm and close only after protected merge.\n\nHost admission recovered to ADMITTED at 50.18 GiB free. Retry standard preflight for the verified local commit; still no overrides.\n\nRetried standard make pr-preflight on df6c514312 after make agent-write-preflight passed. Heavy-work admission refused after acquiring the lock: memory pressure level 2 (requires 1) and 49.92 GiB free on boot and output volumes (requires 50 GiB). Targeted pytest did not start; failed receipt, gate error 76. No push or PR. Retry standard preflight when both admission conditions recover; no overrides or cloud handoff.\n\nNormal make pr-preflight on df6c514312: write preflight passed; marker check passed (10 tests); changed-file tests did not start. Host admission refused at 48.90 GiB free on boot and output volumes (50 GiB floor), with memory pressure level 1. Failed receipt; make reported Error 76. No branch push, PR, override, or cloud handoff. Retry standard publication only after disk admission is restored.\n\n#5069 published at b5a7080b61. The follow-up binds source columns projected under aliases without accepting ambiguous joins. Ruff and 125 cross-surface tests passed; hosted gates pending.",
+  "context": "Branch fix/cross-surface-order-binding, local commit df6c5143120493e71293655386fca1f8660ae55a. Lock-taking checks: 181 unit tests and 3 caller controls passed. Ruff, type check, comment policy, and changelog passed. No PR or baseline changes. Resume with make pr-preflight after host admission clears; then make pr-open, make pr-arm and close only after protected merge.\n\nHost admission recovered to ADMITTED at 50.18 GiB free. Retry standard preflight for the verified local commit; still no overrides.\n\nRetried standard make pr-preflight on df6c514312 after make agent-write-preflight passed. Heavy-work admission refused after acquiring the lock: memory pressure level 2 (requires 1) and 49.92 GiB free on boot and output volumes (requires 50 GiB). Targeted pytest did not start; failed receipt, gate error 76. No push or PR. Retry standard preflight when both admission conditions recover; no overrides or cloud handoff.\n\nNormal make pr-preflight on df6c514312: write preflight passed; marker check passed (10 tests); changed-file tests did not start. Host admission refused at 48.90 GiB free on boot and output volumes (50 GiB floor), with memory pressure level 1. Failed receipt; make reported Error 76. No branch push, PR, override, or cloud handoff. Retry standard publication only after disk admission is restored.\n\n#5069 published at b5a7080b61. The follow-up binds source columns projected under aliases without accepting ambiguous joins. Ruff and 125 cross-surface tests passed; hosted gates pending.\n\n#5069 head 41efb1b6c5 shrinks the parse-only bypass allowance to the remaining 8 imports and 4 calls. 157 focused and 520 preflight tests passed. Await fresh CI and SHIP.",
   "decisions": [
     {
       "actor": "mcp:omp-release:joe@joe-mac-mini.local:abe4fc9aace123c62e7190a5",
@@ -160,6 +160,14 @@
       "generation": "207caf51bbe741b796d7fa993c7c58c4",
       "op": "release",
       "op_id": "86de9a207ef34f6b891ad6ac189c692c",
+      "session_id": "66f46e699aa649388322458f44fc1e1f"
+    },
+    {
+      "actor": "mcp:omp-release:joe@joe-mac-mini.local:abe4fc9aace123c62e7190a5",
+      "at": "2026-12-16T03:49:04Z",
+      "client": "omp-release",
+      "op": "update",
+      "op_id": "8d119f4ac58f4ee181d4704322fc3328",
       "session_id": "66f46e699aa649388322458f44fc1e1f"
     }
   ]
