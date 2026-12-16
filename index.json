@@ -66435,7 +66435,12 @@
       "title": "Publish passing TPC-DI platform results and re-enable their seed cells after the first DuckDB publication"
     },
     "tpcdi-platforms-1-closeout-20261211": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-17T13:42:30Z",
+        "generation": "1747f3eef4c84d1c8d1fd25617113c8c",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203"
+      },
       "needs": [
         "tpcdi-19-platform-datafusion-20261120",
         "tpcdi-20-platform-clickhouse-local-20261120",
@@ -66443,7 +66448,7 @@
         "tpcdi-platform-admission-review-20261212"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Close out DataFusion and ClickHouse Local in one TPC-DI PR"
     },
     "tpcdi-provenance-record-and-copy-guard-20261121": {
