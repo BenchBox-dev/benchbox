@@ -27,6 +27,15 @@
       "session": "ff48be6c79654a96a4ff441a3e4f7f01",
       "source": "Owner choice dialog: run — Accepted, as long as --benchmark-option already exists",
       "text": "Use the existing run workflow: --benchmark-option paired=true (flag confirmed in benchbox/cli/commands/run.py:1967). Remove results where-pairs and its separate engine setup, input path and report schema before merge. Benchmark-declared relationships; reuse normal platform, data, iterations, capture/analyze flags and result bundles. Include discoverable hint in ordinary eligible runs, option help and completion. No separate comparison command."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ba9affec080f2660e1db8971",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-16T19:13:11Z",
+      "session": "ff48be6c79654a96a4ff441a3e4f7f01",
+      "source": "Owner choice dialogs on #5080 hold, binding, reach=both and release=release5080",
+      "text": "Keep #5080 held until corrected. Harmonize both scored and paired SQL and DataFrame Q6/Q19. Preserve unseeded defaults and identify historical seeded SQL differences. Release #5080 only after corrections, focused checks, live parity and review pass; then normal CI and merge."
     }
   ],
   "description": "Extend benchbox/core/tpchavoc variants and equivalence checks without changing canonical TPC or existing IDs. Reuse paired diagnostics; split Havoc and complexity generation into independent units.",
@@ -99,6 +108,14 @@
       "generation": "79e48ad689e647dea07c6b264f4f4c57",
       "op": "take",
       "op_id": "21857a0a63124837bafe07f365f25538",
+      "session_id": "ff48be6c79654a96a4ff441a3e4f7f01"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ba9affec080f2660e1db8971",
+      "at": "2026-12-16T19:13:11Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "5976c180f4d741ddae109eb927f61353",
       "session_id": "ff48be6c79654a96a4ff441a3e4f7f01"
     }
   ]
