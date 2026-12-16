@@ -1783,6 +1783,22 @@ class ResultCaptureMixin:
         from benchbox.core.results.builder import normalize_benchmark_id
 
         benchmark_id = normalize_benchmark_id(str(run_config.get("benchmark_name") or ""))
+        if benchmark_id == "tpcds_obt":
+            from benchbox.core.constants import GENERIC_POWER_DEFAULT_MEASUREMENT_ITERATIONS
+
+            execution_type = run_config.get("test_execution_type", "standard")
+            execution_metadata["requested_iterations"] = (
+                run_config.get("iterations", GENERIC_POWER_DEFAULT_MEASUREMENT_ITERATIONS)
+                if execution_type in ("power", "combined") and not run_config.get("_effective_execution_type")
+                else 1
+            )
+            requested = (run_config.get("options") or {}).get("requested_phases") or ()
+            if requested:
+                execution_metadata["run_config"]["phases"] = list(requested)
+            if execution_type in ("throughput", "combined") or "throughput" in requested:
+                from benchbox.core.throughput.entrypoints import requested_stream_count
+
+                execution_metadata["run_config"]["streams"] = requested_stream_count(run_config)
         if benchmark_id == "tpch":
             from benchbox.core.tpch.benchmark import describe_query_parameters
 
