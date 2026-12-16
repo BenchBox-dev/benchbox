@@ -66409,14 +66409,19 @@
       "title": "Remove or justify TPC-DI-only platform config overrides"
     },
     "tpcdi-platform-forecast-gate-20261208": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-17T13:47:37Z",
+        "generation": "5582ef494807460591133d75548a85b2",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203"
+      },
       "needs": [
         "tpcdi-19-platform-datafusion-20261120",
         "tpcdi-20-platform-clickhouse-local-20261120",
         "tpcdi-platforms-1-closeout-20261211"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Forecast the remaining TPC-DI platforms from batch 1"
     },
     "tpcdi-platform-publication-after-first-20261201": {
