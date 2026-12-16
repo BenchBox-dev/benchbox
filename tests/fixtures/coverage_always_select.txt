@@ -125,6 +125,7 @@ tests/unit/scripts/test_host_lock.py
 tests/unit/scripts/test_host_lock_preflight_scope.py
 tests/unit/scripts/test_inert_paths.py
 tests/unit/scripts/test_make_timing.py
+tests/unit/scripts/test_measure_datagen_organized.py
 tests/unit/scripts/test_new_platform_scaffold.py
 tests/unit/scripts/test_pr_arm.py
 tests/unit/scripts/test_pr_landing.py

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "Read Primitives now includes WHERE simplification queries by default in SQL and DataFrame runs. They exercise redundant bounds, contradictions, Boolean logic, sets, NULLs, conditional filters and transitive reasoning. ClickHouse skips the NOT IN probe with a NULL list member because its NULL semantics differ. Compare earlier runs over shared query IDs rather than total elapsed time."
+    }
+  ]
+}

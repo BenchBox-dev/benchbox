@@ -175,11 +175,14 @@ def test_release_uat_environment_installs_the_admitted_wheel_and_records_its_dig
     assert "benchbox.checkout" in run
 
 
-def test_release_uat_stages_start_together_and_each_shards_one_stage_config():
+def test_release_uat_stages_wait_for_their_inputs_and_each_shards_one_stage_config():
     jobs = _jobs()
     for number, name in enumerate(UAT_STAGE_JOBS, start=1):
         job = jobs[name]
-        assert set(job["needs"]) == {"admit", "uat-reuse", "cancel-trunk-uat"}
+        prerequisites = {"admit", "uat-reuse", "cancel-trunk-uat"}
+        if name == "uat-stage2":
+            prerequisites.add("bts-cache")
+        assert set(job["needs"]) == prerequisites
         run = _step_commands(job)
         assert f"release-gate-0{number}-" in "\n".join(
             str(step.get("env", {}).get("UAT_CONFIG", "")) for step in job["steps"]
@@ -355,7 +358,12 @@ def test_release_uat_jobs_use_the_local_environment_action_from_the_admitted_che
         steps = _jobs()[name]["steps"]
         names = [s.get("uses", "") for s in steps]
         assert "actions/checkout" in names[0]
-        assert names[1] == "./.github/actions/release-uat-env"
+        if name == "uat-stage2":
+            assert steps[1]["name"] == "Restore the verified CedarDB archives"
+            assert names[1].startswith("actions/cache/restore@")
+            assert names[2] == "./.github/actions/release-uat-env"
+        else:
+            assert names[1] == "./.github/actions/release-uat-env"
 
 
 def test_release_uat_jobs_always_restore_the_checkout_package():
@@ -376,7 +384,7 @@ def test_workflow_attests_the_staged_distributions():
 
 def test_only_admission_checks_out_the_mutable_tag_ref():
     for name, job in _jobs().items():
-        for step in job["steps"]:
+        for step in job.get("steps", []):
             if "actions/checkout" not in step.get("uses", ""):
                 continue
             ref = step.get("with", {}).get("ref")
@@ -492,23 +500,19 @@ def test_stage_two_clickhouse_memory_leaves_runner_headroom():
 
 
 @pytest.mark.parametrize("workflow_name", ["release-v2.yml", "trunk-uat.yml"])
-def test_stage_two_lakesail_memory_covers_the_shared_server_and_leaves_runner_headroom(workflow_name):
+@pytest.mark.parametrize(
+    ("stage", "engine", "service", "gib"),
+    [("uat-stage2", "lakesail", "lakesail-connect", 6), ("uat-stage3", "doris", "doris", 10)],
+)
+def test_joinorder_shards_use_the_measured_memory_limit(workflow_name, stage, engine, service, gib):
     from tests.uat import docker_assets
 
-    jobs = yaml.safe_load((WORKFLOWS / workflow_name).read_text(encoding="utf-8"))["jobs"]
-    step = next(s for s in jobs["uat-stage2"]["steps"] if "UAT_CONFIG" in s.get("env", {}))
-    limit = docker_assets.parse_memory_bytes(step["env"]["LAKESAIL_MEMORY_LIMIT"]) / 1024**3
-    assert 8 < limit <= RUNNER_MEMORY_GIB - 4
-
-
-@pytest.mark.parametrize("workflow_name", ["release-v2.yml", "trunk-uat.yml"])
-def test_stage_three_doris_memory_lifts_the_backend_limit_and_leaves_runner_headroom(workflow_name):
-    from tests.uat import docker_assets
-
-    jobs = yaml.safe_load((WORKFLOWS / workflow_name).read_text(encoding="utf-8"))["jobs"]
-    step = next(s for s in jobs["uat-stage3"]["steps"] if "UAT_CONFIG" in s.get("env", {}))
-    limit = docker_assets.parse_memory_bytes(step["env"]["DORIS_MEMORY_LIMIT"]) / 1024**3
-    assert 8 <= limit <= RUNNER_MEMORY_GIB - 4
+    workflow = yaml.safe_load((WORKFLOWS / workflow_name).read_text(encoding="utf-8"))
+    job = workflow["jobs"][stage]
+    step = next(s for s in job["steps"] if "UAT_CONFIG" in s.get("env", {}))
+    env = workflow.get("env", {}) | job.get("env", {}) | step["env"]
+    limits = docker_assets.compose_declared_memory_limits(docker_assets.docker_platform_spec(engine), env=env)
+    assert docker_assets.parse_memory_bytes(limits[service]) == gib * 1024**3
 
 
 def test_every_uat_job_frees_runner_disk_through_the_shared_environment_action():

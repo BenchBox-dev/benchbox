@@ -183,11 +183,8 @@ def test_questdb_mirror_is_a_reported_domain_with_package_write() -> None:
     assert "mirror-questdb" in _jobs()["report"]["needs"]
 
 
-def test_every_ported_domain_is_in_the_report_loop_and_runbook_table() -> None:
-    report = _jobs()["report"]["steps"][0]["run"]
-    loop = re.search(r"for job in ([^;]+); do", report)
-    assert loop
-    looped = set(loop.group(1).split())
+def test_every_ported_domain_is_reported_and_in_the_runbook_table() -> None:
+    reported = _jobs()["report"]["needs"]
     runbook = RUNBOOK.read_text(encoding="utf-8")
     for job in (
         "security",
@@ -199,7 +196,7 @@ def test_every_ported_domain_is_in_the_report_loop_and_runbook_table() -> None:
         "mirror-questdb",
         "mirror-postgres17",
     ):
-        assert job in looped
+        assert job in reported
         assert f"| `t3:{job}` | `{job}` |" in runbook
 
 

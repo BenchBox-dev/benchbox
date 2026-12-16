@@ -12,6 +12,7 @@ from benchbox.core.results.query_status import documented_exclusions_cover_failu
 from benchbox.core.results.submit_classification import (
     SubmitTerminalState,
     classify_result_path,
+    classify_result_with_payload,
 )
 from tests.uat.artifact_hygiene import (
     assert_no_local_growth,
@@ -52,6 +53,7 @@ class CellResult:
     first_attempt_status: str | None = None
     first_attempt_log_path: Path | None = None
     first_attempt_elapsed_s: float | None = None
+    release_coverage: str | None = None
 
 
 def last_nonempty_output_line(log_text: str) -> str | None:
@@ -266,6 +268,57 @@ def _write_exit_markers(log_fh, timeout_result: TimeoutResult, timeout_s: int, m
     return False
 
 
+_HAVOC_SELECTION = (
+    "219 variants, one warmup and three measurements each. "
+    "Skipping 5_v1: DuckDB 2.0.1 exhausted about 83 GiB of temporary storage at SF1 (duckdb/duckdb#30056)."
+)
+
+
+def _select_havoc_release_queries(argv: list[str]) -> None:
+    from benchbox.validation.bundle import DUCKDB_HAVOC_RELEASE_ITERATIONS, DUCKDB_HAVOC_RELEASE_VARIANTS
+
+    variants = sorted(DUCKDB_HAVOC_RELEASE_VARIANTS, key=lambda q: tuple(map(int, q.split("_v"))))
+    argv.extend(["--queries", ",".join(variants), "--iterations", str(DUCKDB_HAVOC_RELEASE_ITERATIONS)])
+
+
+def _cell_submission_state(
+    result_path: Path | None, scale: float, havoc_release: bool, log_path: Path
+) -> tuple[SubmitTerminalState, str | None]:
+    if not havoc_release:
+        return classify_for_submit(result_path), None
+    from benchbox.validation.bundle import complete_duckdb_havoc_release
+
+    state, raw = classify_result_with_payload(result_path)
+    if raw is None or submit_state_is_cell_failure(state):
+        outcome = f"Coverage failed: {state.value}."
+    elif not complete_duckdb_havoc_release(raw, scale=scale):
+        state = SubmitTerminalState.schema_violation
+        outcome = f"Coverage failed for SF{scale:g}."
+    else:
+        if state is SubmitTerminalState.submittable:
+            state = SubmitTerminalState.unofficial
+        outcome = "Coverage passed: 657 measurements."
+    with log_path.open("a", encoding="utf-8") as log:
+        log.write(f"\n# {outcome}\n")
+    return state, f"{_HAVOC_SELECTION} {outcome}"
+
+
+def _cell_exit(
+    timeout_result: TimeoutResult, submit_state: SubmitTerminalState, result_path: Path | None, havoc_release: bool
+) -> tuple[str, int]:
+    status = _classify(timeout_result)
+    if status == "passed" and submit_state_is_cell_failure(submit_state):
+        return "failed", timeout_result.exit_code or 1
+    if (
+        status == "failed"
+        and not havoc_release
+        and submit_state is SubmitTerminalState.query_failure
+        and _failures_are_documented_exclusions(result_path)
+    ):
+        return "passed", 0
+    return status, timeout_result.exit_code
+
+
 def run_cell(
     platform: str,
     benchmark: str,
@@ -278,6 +331,7 @@ def run_cell(
     log_dir: Path | str | None = None,
     benchmark_runs_dir: Path | str | None = None,
     extra_args=(),
+    release_gate_runtime_envelopes: bool = False,
     local_managed_platform: bool = False,
     official: bool = False,
     streams: int | None = None,
@@ -315,10 +369,15 @@ def run_cell(
             timeout_s=timeout_s,
         )
 
+    havoc_release = release_gate_runtime_envelopes and platform == "duckdb" and benchmark == "tpchavoc"
     with log_path.open("w", encoding="utf-8") as log_fh:
+        if havoc_release:
+            _select_havoc_release_queries(argv)
+            log_fh.write(f"# {_HAVOC_SELECTION}\n")
         log_fh.write(f"# {' '.join(argv)}\n")
         env = os.environ.copy()
         env["BENCHBOX_OUTPUT_DIR"] = str(runs_dir)
+        env["BENCHBOX_BTS_TIMING"] = "1"
         log_fh.write(f"# BENCHBOX_OUTPUT_DIR={runs_dir}\n")
         log_fh.flush()
         stderr_start_size = log_path.stat().st_size
@@ -364,19 +423,8 @@ def run_cell(
         runs_dir=runs_dir,
         result_path=result_path,
     )
-    status = _classify(timeout_result)
-    submit_state = classify_for_submit(result_path) if result_path is not None else SubmitTerminalState.missing_manifest
-    exit_code = timeout_result.exit_code
-    if status == "passed" and submit_state_is_cell_failure(submit_state):
-        status = "failed"
-        exit_code = exit_code or 1
-    elif (
-        status == "failed"
-        and submit_state is SubmitTerminalState.query_failure
-        and _failures_are_documented_exclusions(result_path)
-    ):
-        status = "passed"
-        exit_code = 0
+    submit_state, release_coverage = _cell_submission_state(result_path, scale, havoc_release, log_path)
+    status, exit_code = _cell_exit(timeout_result, submit_state, result_path, havoc_release)
     throughput_check: str | None = None
     if official and streams is not None:
         if result_path is not None and result_path.exists():
@@ -418,6 +466,7 @@ def run_cell(
         result_path=result_path,
         submit_terminal_state=submit_state.value,
         throughput_check=throughput_check,
+        release_coverage=release_coverage,
         load_failure_path=load_failure_path,
     )
 

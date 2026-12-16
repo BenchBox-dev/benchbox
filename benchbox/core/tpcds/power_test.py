@@ -14,7 +14,7 @@ from typing import Any, Callable, Optional
 from benchbox.core.connection import DatabaseConnection
 from benchbox.core.plan_capture_phase import (
     propagate_query_execution_metadata,
-    propagate_row_count_validation,
+    raise_for_failed_query,
 )
 from benchbox.core.result_receipt import cursor_result_count
 from benchbox.core.results.fetch_mode import ConversionClock
@@ -230,27 +230,9 @@ class TPCDSPowerTest:
                 self.logger.info(f"Using custom query sequence: {self._query_sequence}")
             return self._query_sequence
 
-        query_manager = self._resolve_query_manager()
-        if query_manager is None:
-            if self.config.verbose:
-                self.logger.warning("No query_manager found, using sequential execution")
-            return [(q, None) for q in available_query_ids]
-
-        from benchbox.core.tpcds.streams import create_standard_streams
-
-        stream_id = getattr(self.config, "stream_id", 0)
-        stream_manager = create_standard_streams(
-            query_manager=query_manager,
-            num_streams=1,
-            query_ids=available_query_ids or None,
-            query_range=(1, 99),
-            base_seed=self.config.seed + stream_id,
-        )
-        streams = stream_manager.generate_streams()
-        stream_queries = streams.get(0, [])
-        queries = [(sq.query_id, sq.variant) for sq in stream_queries]
+        queries = self._build_query_sequence(available_query_ids)
         if self.config.verbose:
-            self.logger.info(f"Using TPC-DS stream {stream_id} with {len(queries)} queries")
+            self.logger.info(f"Using TPC-DS stream {self.config.stream_id} with {len(queries)} queries")
             self.logger.info(f"Query order (first 10): {queries[:10]}")
         return queries
 
@@ -290,7 +272,6 @@ class TPCDSPowerTest:
             "query_id": query_display_id,
             "position": position + 1,
             "stream_id": self.config.stream_id,
-            "execution_time_seconds": 0.0,
             "success": False,
             "error": None,
             "result_count": 0,
@@ -323,12 +304,7 @@ class TPCDSPowerTest:
 
                 if hasattr(cursor, "platform_result"):
                     result_dict = cursor.platform_result
-                    propagate_row_count_validation(result_dict, query_result)
-                    if result_dict.get("status") == "FAILED":
-                        error_msg = result_dict.get(
-                            "error", result_dict.get("row_count_validation_error", "Query validation failed")
-                        )
-                        raise RuntimeError(error_msg)
+                    raise_for_failed_query(result_dict, query_result, "Query validation failed")
                     propagate_query_execution_metadata(result_dict, query_result)
 
                 result_count = cursor_result_count(cursor)
@@ -355,9 +331,9 @@ class TPCDSPowerTest:
             execution_time = elapsed_seconds(query_start) if query_start is not None else 0.0
             if query_start is not None:
                 query_result["end_monotonic"] = query_start + execution_time
+            query_result.setdefault("execution_time_seconds", execution_time)
             query_result.update(
                 {
-                    "execution_time_seconds": execution_time,
                     "success": False,
                     "timed_out": failed_query_status() == TIMED_OUT_QUERY_STATUS,
                     "error": str(e),
@@ -399,12 +375,10 @@ class TPCDSPowerTest:
             return [(q, None) if not isinstance(q, tuple) else q for q in self._query_sequence]
         from benchbox.core.tpcds.streams import create_standard_streams
 
-        query_manager = None
-        if hasattr(self.benchmark, "query_manager"):
-            query_manager = self.benchmark.query_manager
-        elif hasattr(self.benchmark, "_impl") and hasattr(self.benchmark._impl, "query_manager"):
-            query_manager = self.benchmark._impl.query_manager
+        query_manager = self._resolve_query_manager()
         if query_manager is None:
+            if self.config.verbose:
+                self.logger.warning("No query_manager found, using sequential execution")
             return [(q, None) for q in available_query_ids]
         stream_id = getattr(self.config, "stream_id", 0)
         stream_manager = create_standard_streams(
@@ -414,10 +388,8 @@ class TPCDSPowerTest:
             query_range=(1, 99),
             base_seed=self.config.seed + stream_id,
         )
-        streams = stream_manager.generate_streams()
-        stream_queries = streams.get(0, [])
-        sequence: list[tuple] = [(sq.query_id, sq.variant) for sq in stream_queries]
-        return sequence
+        stream_queries = stream_manager.generate_streams(render_sql=False).get(0, [])
+        return [(sq.query_id, sq.variant) for sq in stream_queries]
 
     def _generate_query(self, query_id: Any, variant: Any, stream_param_seed: int) -> str:
         get_query_kwargs: dict[str, Any] = {

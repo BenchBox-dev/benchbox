@@ -188,6 +188,7 @@ def test_generate_full_flow_calls_base_generator_and_apply(monkeypatch, tmp_path
     base_tables = {"customer": tmp_path / "base_customer.tbl"}
     base_tables["customer"].write_text("1|x|\n", encoding="utf-8")
     expected = {"customer": tmp_path / "customer.tbl"}
+    expected["customer"].write_text("1|y|\n", encoding="utf-8")
 
     class _FakeBaseGen:
         def __init__(self, **kwargs):

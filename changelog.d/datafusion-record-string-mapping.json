@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "DataFusion results record `datafusion.sql_parser.map_string_types_to_utf8view=false` in the platform configuration so you can check the SQL string mapping when comparing runs.",
+      "platforms": ["datafusion"]
+    }
+  ]
+}

@@ -146,6 +146,7 @@ with maintainer and release-manager escalation as described in
 | `comment-policy-nightly.yml` | tooling | Nightly and on-demand whole-tree comment-policy scan of develop; the backstop for files a pull request leaves unchanged |
 | `corpus-extraction-trigger.yml` | tooling | Monthly and on-demand computation of the three corpus extraction trigger signals from the GitHub API and the develop tree, written to the job summary and a retained artifact; opens or updates one issue when a signal holds and never changes repository content |
 | `datagen-wheel-budgets.yml` | tooling | Measures the released `benchbox-datagen` wheel (installed by hash) with the library's tagged budget harness, the legacy generators for the same benchmarks, the legacy TPC-H Parquet converter and, for the `nyctaxi`, `flightdata`, `tpch_skew` preset, `vector_search` dimension and `tsbs_devops` option groups, the wheel through `measure_datagen_wheel_options.py` against the owner-approved rows, on `ubuntu-latest` x86_64 at SF 1 and SF 10 with three runs per cell; runs on manual dispatch and on pull requests that change the workflow; uploads raw results; read-only token, no secrets; evidence for the ADR performance gate, not a required check |
+| `organized-datagen-budgets.yml` | tooling | Compares the native organized-layout writer with the legacy generators and converters for one benchmark and scale on a single `ubuntu-latest` runner with three paired runs; runs on manual dispatch only; uploads raw results; read-only token, no secrets; evidence for the organized-layout performance budgets, not a required check |
 | `cross-surface-baseline-autodetect.yml` | tooling | Baseline maintenance support |
 | `docker-integration.yml` | product-safety | Container integration coverage (PostgreSQL 17 and 18, ClickHouse, Trino, Presto, SingleStore, CedarDB, Firebolt) with scheduled incident reporting (`incident:docker-integration-red`) |
 | `extension-smoke.yml` | product-safety | Extension smoke coverage |
@@ -177,6 +178,7 @@ with maintainer and release-manager escalation as described in
 | `trunk.yml` | product-safety | Develop-push fast lane, uninstrumented four-shard medium tier, correctness gate, required-local-cases, whole-tree comment-policy scan and verified release artifact; every develop push has its own run, which a later push never cancels or replaces |
 | `trunk-uat.yml` | product-safety | Twice-weekly (Mon/Thu 17:00 UTC) and dispatched release-gate UAT matrix: the release-v2 shard jobs run against the trunk dist of the newest releasable develop commit; scheduled runs skip when no guarded path changed since the last green executed run, defer while a release-v2 run other than a probe is in progress (a real release's full-UAT fallback cancels an in-progress run), fail when zero cells executed, and report scheduled failures through `incident:trunk-uat-red`; 90-day shard evidence, gate summary and per-cell history bound to the source commit and dist digest |
 | `bts-cache-seed.yml` | tooling | Manually dispatched: fills and saves the pinned BTS archive cache that trunk UAT flightdata cells read, so an outage of transtats.bts.gov at run time does not fail them; never scheduled |
+| `uat-bts-cache.yml` | tooling | Trunk and direct-release UAT fill missing pinned BTS archives in the caller's cache scope before the CedarDB shard starts. Only a complete set is saved under the exact key; a failed fetch saves partial progress separately. |
 | `trunk-red-disarm.yml` | product-safety | Completed develop Trunk run disables auto-merge on armed PRs the arm gate would refuse |
 | `upload-answers.yml` | product-safety | Answer file publication |
 | `dev-loop-dashboard.yml` | tooling | Weekly Markdown report of the dev-loop v2 targets against the recorded baseline, the trunk UAT run history and per-cell infrastructure-failure rate; read-only actions, contents and pull-requests access, one runner, report uploaded as an artifact |
@@ -258,6 +260,7 @@ with maintainer and release-manager escalation as described in
 | `test_dev_loop_pr_metrics.py` | pure-process |
 | `test_ci_unit_result.py` | tooling |
 | `test_ci_units.py` | tooling |
+| `test_ci_wheel_budget_verdict.py` | tooling |
 | `test_duckdb_datasketches_smoke.py` | product-safety |
 | `test_duckdb_version_matrix.py` | product-safety |
 | `test_explorer_build_contract.py` | product-safety |
@@ -364,6 +367,7 @@ with maintainer and release-manager escalation as described in
 | `ruleset_drift_check.py` | product-safety | Ruleset drift (KEEP trap) |
 | `check_dependency_bounds.py` | product-safety | Dependency bounds |
 | `ci_failures.py` | tooling | Read-only excerpt of the failing lines of failed CI jobs for a PR head or a run |
+| `ci_wheel_budget_verdict.py` | tooling | Judges released-wheel budget cells strictly: memory against the harness budget and wall time against the hosted Linux table; missing results or cells and abnormal harness exits fail |
 | `corpus_compliance_snapshot.py` | product-safety | Fails when a code change alters the compliance class or ranking exclusion of a committed result bundle |
 | `generate_corpus_rule_data.py` | product-safety | Fails when the corpus-rule projection differs from the benchmark registry and TPC specification |
 | `changelog_fragments.py` | tooling | Changelog fragment validation, rendering, required-entry decision and Unreleased guard |

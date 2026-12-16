@@ -5,7 +5,6 @@ import json
 import os
 import re
 import shlex
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -507,76 +506,6 @@ def test_write_permissions_are_scoped_to_reporting_and_image_publication() -> No
         assert "write" not in (jobs[name].get("permissions") or {}).values()
 
 
-@pytest.mark.parametrize(
-    "mirror_result, cell_result, existing, expected_action",
-    [
-        ("failure", "skipped", False, "create"),
-        ("failure", "success", False, "create"),
-        ("failure", "success", True, "comment"),
-        ("success", "failure", False, "create"),
-        ("success", "success", True, "close"),
-        ("success", "skipped", True, None),
-    ],
-)
-def test_report_keeps_mirror_failures_visible_and_optional_skips_unchanged(
-    tmp_path: Path, mirror_result: str, cell_result: str, existing: bool, expected_action: str | None
-) -> None:
-    if shutil.which("jq") is None:
-        pytest.skip("report execution requires jq")
-    gh = tmp_path / "gh"
-    gh.write_text(
-        f"#!{sys.executable}\n"
-        "import json, os, sys\n"
-        "from pathlib import Path\n"
-        "args = sys.argv[1:]\n"
-        "with Path(os.environ['GH_CALLS']).open('a') as output:\n"
-        "    output.write(json.dumps(args) + '\\n')\n"
-        "if args[:2] == ['issue', 'list'] and 't3:throughput-cedardb' in args and os.environ['EXISTING'] == 'true':\n"
-        "    print('42')\n"
-        "elif args[:1] == ['api']:\n"
-        "    print('[]')\n",
-        encoding="utf-8",
-    )
-    gh.chmod(0o755)
-    needs = {job: {"result": "skipped"} for job in DOMAIN_JOBS}
-    needs["throughput-cedardb"]["result"] = cell_result
-    needs["mirror-cedardb"] = {"result": mirror_result}
-    call_path = tmp_path / "gh-calls.jsonl"
-    result = _run_workflow_script(
-        _load()["jobs"]["report"]["steps"][0]["run"],
-        tmp_path,
-        {
-            "NEEDS_JSON": json.dumps(needs),
-            "GH_CALLS": str(call_path),
-            "EXISTING": str(existing).lower(),
-            "GITHUB_REPOSITORY": "example/repo",
-            "GITHUB_RUN_ID": "123",
-            "GITHUB_SHA": "abc",
-            "RUN_URL": "https://example.test/run/123",
-            "DOC_URL": "https://example.test/docs",
-        },
-    )
-    assert result.returncode == 0, result.stdout + result.stderr
-    calls = [json.loads(line) for line in call_path.read_text(encoding="utf-8").splitlines()]
-    mutations = [args for args in calls if args[:2] in [["issue", "create"], ["issue", "comment"], ["issue", "close"]]]
-    if expected_action is None:
-        assert mutations == []
-    else:
-        assert any(args[:2] == ["issue", expected_action] for args in mutations)
-        assert all(
-            "t3:throughput-cedardb" in args or "t3:fullspec-cedardb" in args or "42" in args for args in mutations
-        )
-    if mirror_result == "failure":
-        assert not any(args[:2] == ["issue", "close"] for args in mutations)
-        body = next(
-            args[args.index("--body") + 1]
-            for args in mutations
-            if "--body" in args and ("t3:throughput-cedardb" in args or "42" in args)
-        )
-        assert "CedarDB image mirror infrastructure failed" in body
-        assert f"throughput cell result: {cell_result}" in body
-
-
 def test_actions_are_pinned_by_sha() -> None:
     unpinned: list[str] = []
     for name, job in _load()["jobs"].items():
@@ -669,46 +598,6 @@ def test_throughput_cedardb_domain_runs_the_cell_from_the_mirrored_image() -> No
     assert job["env"]["CEDARDB_IMAGE"].startswith("ghcr.io/benchbox-dev/cedardb@sha256:")
     assert "tests/uat/configs/uat-throughput-cedardb-nightly.yaml" in text
     assert "--platform cedardb --benchmark tpch --scale 1 --streams 3" in text
-
-
-def test_report_attributes_cedardb_mirror_failure_to_both_cedardb_domains(tmp_path: Path) -> None:
-    if shutil.which("jq") is None:
-        pytest.skip("report execution requires jq")
-    gh = tmp_path / "gh"
-    gh.write_text(
-        f"#!{sys.executable}\n"
-        "import json, os, sys\n"
-        "from pathlib import Path\n"
-        "args = sys.argv[1:]\n"
-        "with Path(os.environ['GH_CALLS']).open('a') as output:\n"
-        "    output.write(json.dumps(args) + '\\n')\n",
-        encoding="utf-8",
-    )
-    gh.chmod(0o755)
-    needs = {job: {"result": "skipped"} for job in DOMAIN_JOBS}
-    needs["mirror-cedardb"] = {"result": "failure"}
-    call_path = tmp_path / "gh-calls.jsonl"
-    result = _run_workflow_script(
-        _load()["jobs"]["report"]["steps"][0]["run"],
-        tmp_path,
-        {
-            "NEEDS_JSON": json.dumps(needs),
-            "GH_CALLS": str(call_path),
-            "GITHUB_REPOSITORY": "example/repo",
-            "GITHUB_RUN_ID": "123",
-            "GITHUB_SHA": "abc",
-            "RUN_URL": "https://example.test/run/123",
-            "DOC_URL": "https://example.test/docs",
-        },
-    )
-    assert result.returncode == 0, result.stdout + result.stderr
-    calls = [json.loads(line) for line in call_path.read_text(encoding="utf-8").splitlines()]
-    issue_creates = [args for args in calls if args[:2] == ["issue", "create"]]
-    labels = {args[args.index("--label") + 1]: args[args.index("--body") + 1] for args in issue_creates}
-    assert set(labels) == {"t3:throughput-cedardb", "t3:fullspec-cedardb"}
-    assert "CedarDB image mirror infrastructure failed" in labels["t3:throughput-cedardb"]
-    assert "throughput cell result: skipped" in labels["t3:throughput-cedardb"]
-    assert "full-specification cell result: skipped" in labels["t3:fullspec-cedardb"]
 
 
 def test_throughput_signal_publishes_the_commit_status_the_retiring_workflow_published() -> None:

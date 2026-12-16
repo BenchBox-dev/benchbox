@@ -3,9 +3,7 @@
 > **This is a template.** Copy to
 > `docs/internal/adr/YYYY-MM-DD-results-data-extraction.md` and fill
 > in when an extraction trigger fires (see
-> [`_project/analysis/results-data-extraction-trigger.md`][trigger]).
-
-[trigger]: https://github.com/BenchBox-dev/BenchBox/blob/develop/_project/analysis/results-data-extraction-trigger.md
+> [the corpus archive ADR](adr-develop-corpus-archive.md#extraction-trigger)).
 
 ## Status
 
@@ -21,10 +19,17 @@ _YYYY-MM-DD_
 
 _Which trigger fired? Quote the specific value(s):_
 
-- `results-data/` size: _XXX_ MB (Q1 threshold 250 MB)
-- PR volume to `published-results`, last 3 mo: _XX/XX/XX_ per month
-  (Q2 threshold ≥ 20/mo for 3 mo)
-- Qualitative reports: _link or quote_
+- Monthly signal report and exact `develop` commit: _links_
+- `results-data/` regular file bytes: _XXX_ (strictly over 250,000,000 bytes)
+- Fork PRs to `develop` touching `results-data/`: _XX/XX/XX_ in the last three
+  complete months (at least five in each month)
+- Code CI in weeks with at least three data merges versus weeks with none:
+  _monthly sample and missing counts, median seconds, and ratios_ (at least
+  five usable timings in each group and a ratio of at least 1.25 in each of
+  the last two complete months). Report unavailable evidence and possible
+  confounders; the comparison does not establish causation.
+- Evidence that data verification would require weakening general code review,
+  if applicable: _link and explain_
 
 ### What lives in `results-data/` today
 
