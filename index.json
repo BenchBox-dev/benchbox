@@ -40559,10 +40559,15 @@
       "title": "Sync published-results validator with develop's per-file hash contract (release-blocker)"
     },
     "dry-run-registry-and-required-previews": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-17T06:34:14Z",
+        "generation": "37dd5d2cd0d14cc598bc9154db4060bd",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a9912ec56ec51155c5663a5b"
+      },
       "needs": [],
       "priority": "high",
-      "status": "blocked",
+      "status": "active",
       "title": "Use the shared benchmark loader and reject incomplete required dry-run previews"
     },
     "dryrun-dataframe-mode-option-checks-20261017": {
