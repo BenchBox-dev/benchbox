@@ -5,6 +5,17 @@
     "The explicit error added by native-option-explicit-errors for this case is removed with a test."
   ],
   "context": "Guardrails: unorganized native TPC-DI bytes unchanged; reuse the bounded BenchBox organization path; no new layout engine.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-16T14:44:41Z",
+      "session": "c80b0542c84343bc9364bdae7392a791",
+      "source": "Owner, choice dialog 2026-12-16 (DIGen removal), answers \"remove-now-organized-error\" and \"first\"",
+      "text": "Remove legacy DIGen as early as possible: after the quiet-host macOS throughput run (library tpcdi-sf100-throughput) and native-option-explicit-errors, retire DIGen without waiting for the organized TPC-DI port. Organized TPC-DI (sort/partition/cluster) fails with an explicit error naming plain generation as the alternative and is ported later as ordinary work. Supersedes explicit_error_then_port (2026-12-15) for retirement order only. Priority: DIGen removal gets the heavy-work lock and review ahead of TPC-DI platform preparation; preparation runs alongside where it does not compete."
+    }
+  ],
   "description": "TPC-DI with data organization (sort, partition, cluster) has no native path and is excluded in datagen_backend.py. Owner decision explicit_error_then_port requires porting it before legacy retirement. Reuse the existing bounded BenchBox organization post-processing used for other benchmarks; do not build a new layout engine.",
   "sessions": [
     {
@@ -22,6 +33,14 @@
       "op": "update",
       "op_id": "942920c18c1c4242ad706aa812f2d56f",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "at": "2026-12-16T14:44:41Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "2d7eb053baa144bd9ccdcd540936fbd8",
+      "session_id": "c80b0542c84343bc9364bdae7392a791"
     }
   ]
 }
