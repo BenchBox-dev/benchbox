@@ -16,6 +16,15 @@
       "session": "8f9dca626e1c4431b921de6d2d62b246",
       "source": "Owner choice dialog 2026-12-12, release review remediation",
       "text": "Allow rc1 prep after corrections, before streak completion. Require two consecutive executed greens before tagging, at least one scheduled, with the last covering the candidate. Earlier dispatch counts as stability evidence only if it passes. Approve factual corrections and rc1 prep, tag and TestPyPI verification. Prepare final-version handoff; I retain vendor terms review, final tag and PyPI approval."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-16T12:59:02Z",
+      "session": "8f9dca626e1c4431b921de6d2d62b246",
+      "source": "Owner choice dialog Dec 16, fragment race",
+      "text": "Pause release candidate landing until the owner gives the green light (they control the develop merge pause). Pending fragments keep landing before compile PRs merge (#5067, #5074)."
     }
   ],
   "description": "After core corrections, before streak completion. Use approved section and reconcile all fragments, schema, SQLGlot and datagen pins, offline fallback, compression, DuckDB timing, DataFusion, ClickHouse exceptions, coverage and standard vs downsampled TPC-DI scales. Factual changes only. No general freeze. Preserve release history and no bypasses.",
@@ -83,6 +92,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "a4da8cde2fdadbb19d52a5118072dcb7",
+      "session_id": "8f9dca626e1c4431b921de6d2d62b246"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
+      "at": "2026-12-16T12:59:02Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "38321b62aaf6e8e15e2176faca992ec6",
       "session_id": "8f9dca626e1c4431b921de6d2d62b246"
     }
   ]
