@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import hashlib
 import importlib
 import json
 import logging
-from collections.abc import Iterable
+import re
+from collections.abc import Iterable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -22,6 +25,9 @@ _CLOUD_PATH_TYPE: type[Any] | None = None
 PathLike = Union[str, Path, "CloudPath"]
 
 MANIFEST_FILENAME = "_datagen_manifest.json"
+
+_SHA256_RE = re.compile(r"[0-9a-f]{64}")
+_DIGEST_WORKERS = 8
 
 
 def compute_entry_size(path: Path) -> int:
@@ -392,6 +398,7 @@ class DataGenerationManifest:
 
         if isinstance(target, Path):
             target.parent.mkdir(parents=True, exist_ok=True)
+            stamp_file_digests(manifest, target.parent)
 
         with target.open("w", encoding="utf-8") as fh:
             json.dump(manifest, fh, indent=2, sort_keys=False)
@@ -438,6 +445,103 @@ def read_source_generator(source_dir: PathLike) -> tuple[str | None, str | None]
         str(backend).strip().lower() if isinstance(backend, str) and backend.strip() else None,
         str(version).strip() if isinstance(version, str) and version.strip() else None,
     )
+
+
+def file_sha256(path: Path) -> str:
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def recorded_sha256(entry: dict[str, Any]) -> str | None:
+    value = entry.get("sha256")
+    if value is not None and (not isinstance(value, str) or not _SHA256_RE.fullmatch(value)):
+        raise ValueError(f"Invalid SHA-256 digest recorded for {entry.get('path')}")
+    return value
+
+
+def _file_entries(manifest: dict[str, Any], tables: Iterable[str] | None) -> Iterator[dict[str, Any]]:
+    selected = manifest.get("tables", {})
+    names = list(selected) if tables is None else list(tables)
+    for name in names:
+        table = selected.get(name)
+        if isinstance(table, list):
+            groups: Iterable[Any] = [table]
+        elif isinstance(table, dict) and isinstance(table.get("formats"), dict):
+            groups = table["formats"].values()
+        else:
+            raise ValueError(f"Manifest has no entries for table {name}")
+        for entries in groups:
+            for entry in entries:
+                if not isinstance(entry, dict):
+                    raise ValueError(f"Malformed manifest entry for table {name}")
+                yield entry
+
+
+def _entry_path(root: Path, entry: dict[str, Any]) -> Path:
+    path = root / str(entry.get("path", ""))
+    kind_ok = path.is_dir() if entry.get("is_directory") else path.is_file()
+    if not _is_subpath(path.resolve(), root.resolve()) or path.is_symlink() or not kind_ok:
+        kind = "directory" if entry.get("is_directory") else "regular file"
+        raise ValueError(f"Manifest entry is not a {kind} under {root}: {entry.get('path')}")
+    return path
+
+
+def _tree_files(directory: Path) -> list[Path]:
+    members = sorted(directory.rglob("*"))
+    if not members or any(member.is_symlink() for member in members):
+        raise ValueError(f"Directory entry is empty or contains symlinks: {directory}")
+    return [member for member in members if member.is_file()]
+
+
+def _digests(root: Path, entries: list[dict[str, Any]]) -> list[str]:
+    paths = [_entry_path(root, entry) for entry in entries]
+    trees = {path: _tree_files(path) for path in paths if path.is_dir()}
+    files = [path for path in paths if path not in trees] + [file for tree in trees.values() for file in tree]
+    with ThreadPoolExecutor(max_workers=min(_DIGEST_WORKERS, len(files) or 1)) as pool:
+        digests = dict(zip(files, pool.map(file_sha256, files), strict=True))
+    for directory, members in trees.items():
+        listing = "".join(f"{member.relative_to(directory).as_posix()}\0{digests[member]}\n" for member in members)
+        digests[directory] = hashlib.sha256(listing.encode("utf-8")).hexdigest()
+    return [digests[path] for path in paths]
+
+
+def stamp_file_digests(manifest: dict[str, Any], root: Path) -> None:
+    base = root.resolve()
+    pending = []
+    for entry in _file_entries(manifest, None):
+        path = root / str(entry.get("path", ""))
+        if recorded_sha256(entry) is not None or "checksum" in entry or not _is_subpath(path.resolve(), base):
+            continue
+        if path.is_dir() and not path.is_symlink():
+            entry["is_directory"] = True
+        pending.append(entry)
+    for entry, digest in zip(pending, _digests(root, pending), strict=True):
+        entry["sha256"] = digest
+
+
+def write_generated_manifest(manifest: dict[str, Any], output_dir: Path) -> Path:
+    stamp_file_digests(manifest, output_dir)
+    target = output_dir / MANIFEST_FILENAME
+    with target.open("w", encoding="utf-8") as fh:
+        json.dump(manifest, fh, indent=2)
+    return target
+
+
+def verify_file_digests(manifest: dict[str, Any], root: Path, tables: Iterable[str] | None = None) -> None:
+    entries = list(_file_entries(manifest, tables))
+    if not entries:
+        raise ValueError("No manifest entries to verify")
+    expected = [recorded_sha256(entry) for entry in entries]
+    missing = [entry.get("path") for entry, digest in zip(entries, expected, strict=True) if digest is None]
+    if missing:
+        raise ValueError(f"Manifest entries have no SHA-256 digest: {missing}")
+    changed = [
+        entry.get("path")
+        for entry, recorded, actual in zip(entries, expected, _digests(root, entries), strict=True)
+        if recorded != actual
+    ]
+    if changed:
+        raise ValueError(f"Files changed since generation: {changed}")
 
 
 def get_table_files(

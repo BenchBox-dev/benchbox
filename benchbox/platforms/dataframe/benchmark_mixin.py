@@ -107,6 +107,11 @@ logger = logging.getLogger(__name__)
 console = quiet_console
 
 
+def _measurement_iterations(options: dict[str, Any]) -> int:
+    raw = options.get("power_iterations")
+    return GENERIC_POWER_DEFAULT_MEASUREMENT_ITERATIONS if raw is None else int(raw)
+
+
 def _record_power_stop(builder: Any) -> None:
     deadline = current_run_deadline()
     if deadline is not None and deadline.timeout is not None:
@@ -247,6 +252,11 @@ def _describe_query_parameters(benchmark_config: Any) -> str | None:
     return describe_query_parameters(run_seed(benchmark_config), selected_query_numbers(benchmark_config))
 
 
+def _measurement_iterations(options: dict[str, Any]) -> int:
+    requested = options.get("power_iterations")
+    return GENERIC_POWER_DEFAULT_MEASUREMENT_ITERATIONS if requested is None else int(requested)
+
+
 def _run_config_input(benchmark_config: Any, options_map: dict[str, Any], execution_engine: Any) -> RunConfigInput:
     return RunConfigInput(
         compression_type=options_map.get("compression_type"),
@@ -260,6 +270,12 @@ def _run_config_input(benchmark_config: Any, options_map: dict[str, Any], execut
         query_parameters=_describe_query_parameters(benchmark_config),
         execution_engine=execution_engine,
     )
+
+
+def _record_run_config(builder: ResultBuilder, benchmark_config: Any, options: dict[str, Any], engine: Any) -> None:
+    builder.set_run_config(_run_config_input(benchmark_config, options, engine))
+    if normalize_benchmark_id(benchmark_config.name) == "tpcds_obt":
+        builder.add_execution_metadata("requested_iterations", _measurement_iterations(options))
 
 
 def _apply_official_load_end_seed(
@@ -559,7 +575,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
 
         options_map = getattr(benchmark_config, "options", {}) or {}
         self.normalize_plan_literals = bool(options_map.get("normalize_plan_literals", False))
-        builder.set_run_config(_run_config_input(benchmark_config, options_map, self.requested_execution_engine))
+        _record_run_config(builder, benchmark_config, options_map, self.requested_execution_engine)
 
         client_link = _client_link_block_for_dataframe(benchmark_config, options_map)
         if client_link is not None:
@@ -697,12 +713,6 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                     capture_errors=capture_errors,
                 )
 
-            self._attach_applied_tuning_ledger(builder)
-            self._stamp_host_load(builder, host_load_start)
-            builder.mark_completed()
-            self._finalize_engine_observation(platform_info)
-            return builder.build()
-
         except (PlanCaptureError, RunTimeoutError):
             raise
         except Exception as e:
@@ -712,11 +722,61 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                 {"error": str(e), "error_type": type(e).__name__},
             )
             builder.add_execution_metadata("error", str(e))
-            self._attach_applied_tuning_ledger(builder)
-            self._stamp_host_load(builder, host_load_start)
-            builder.mark_completed()
-            self._finalize_engine_observation(platform_info)
+            self._finish_measurement(builder, host_load_start, platform_info)
             return builder.build()
+
+        self._finish_measurement(builder, host_load_start, platform_info)
+        return self._build_with_diagnostics(builder, ctx, benchmark_config, benchmark, phases)
+
+    def _build_with_diagnostics(
+        self, builder: Any, ctx: Any, config: BenchmarkConfig, benchmark: Any, phases: DataFramePhases
+    ) -> BenchmarkResults:
+        try:
+            self._record_paired_diagnostics(builder, ctx, config, benchmark, execute=phases.execute)
+        except (PlanCaptureError, RunTimeoutError):
+            raise
+        except Exception as exc:
+            logger.exception("Paired diagnostics failed after measurement")
+            builder.add_execution_metadata(
+                "paired_diagnostics", {"version": 1, "status": "failed", "error_type": type(exc).__name__}
+            )
+        return builder.build()
+
+    def _finish_measurement(self, builder: Any, host_load_start: dict[str, Any], platform_info: dict[str, Any]) -> None:
+        self._attach_applied_tuning_ledger(builder)
+        self._stamp_host_load(builder, host_load_start)
+        builder.mark_completed()
+        self._finalize_engine_observation(platform_info)
+
+    def _record_paired_diagnostics(
+        self,
+        builder: Any,
+        ctx: Any,
+        benchmark_config: BenchmarkConfig,
+        benchmark_instance: Any | None,
+        *,
+        execute: bool,
+    ) -> None:
+        if not execute:
+            return
+        options = getattr(benchmark_config, "options", {}) or {}
+        if (
+            getattr(benchmark_instance, "paired", False) is not True
+            and (options.get("benchmark_options") or {}).get("paired") is not True
+        ):
+            return
+        from benchbox.platforms.dataframe.paired import run_paired_diagnostics
+
+        if run_stop_requested():
+            return
+        diagnostics = run_paired_diagnostics(
+            self,
+            ctx,
+            benchmark_instance,
+            _measurement_iterations(options),
+            self._build_query_filter(benchmark_config),
+        )
+        builder.add_execution_metadata("paired_diagnostics", diagnostics)
 
     @staticmethod
     def _stamp_host_load(builder: Any, start_snapshot: dict[str, Any]) -> None:
@@ -1179,15 +1239,10 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
     ) -> list[dict[str, Any]]:
         config_options = getattr(benchmark_config, "options", {}) or {}
         warmup_iterations_raw = config_options.get("power_warmup_iterations")
-        measurement_iterations_raw = config_options.get("power_iterations")
         warmup_iterations = (
             GENERIC_POWER_DEFAULT_WARMUP_ITERATIONS if warmup_iterations_raw is None else int(warmup_iterations_raw)
         )
-        measurement_iterations = (
-            GENERIC_POWER_DEFAULT_MEASUREMENT_ITERATIONS
-            if measurement_iterations_raw is None
-            else int(measurement_iterations_raw)
-        )
+        measurement_iterations = _measurement_iterations(config_options)
 
         query_filter = self._build_query_filter(benchmark_config)
 

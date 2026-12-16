@@ -8,6 +8,7 @@ import json
 import shutil
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import Any
 
 import click
 from rich.markup import escape
@@ -144,12 +145,7 @@ def publish_run(ctx, result_file, target, label, last, benchmark, platform, dry_
         pass
 
     if dry_run:
-        console.print(f"[bold]Dry run - would publish:[/bold] {source_path}")
-        console.print(f"  Target:  {target}")
-        console.print(f"  Label:   {label}")
-        companion_count = _count_companions(source_path)
-        if companion_count:
-            console.print(f"  + {companion_count} companion file(s)")
+        _preview_publish(source_path, target, label)
         return
 
     publish_source, scratch = _redacted_publish_source(source_path)
@@ -372,11 +368,39 @@ def _report_path_leaks(path: Path, leaks: list[str]) -> None:
     console.print(f"[red]Publish refused:[/red] {escape(path.name)} contains a local path in field(s): {fields}")
 
 
+def _preview_publish(source_path: Path, target: str, label: str) -> None:
+    try:
+        payload = json.loads(source_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        payload = None
+    if _obt_evidence_refused(payload):
+        raise SystemExit(1)
+    console.print(f"[bold]Dry run - would publish:[/bold] {source_path}")
+    console.print(f"  Target:  {target}")
+    console.print(f"  Label:   {label}")
+    companion_count = _count_companions(source_path)
+    if companion_count:
+        console.print(f"  + {companion_count} companion file(s)")
+
+
+def _obt_evidence_refused(payload: Any) -> bool:
+    if not isinstance(payload, dict):
+        return False
+    from benchbox.validation.bundle import obt_eligibility_errors
+
+    errors = obt_eligibility_errors(payload)
+    if errors:
+        console.print(f"[red]Publish refused:[/red] {escape(errors[0])}")
+    return bool(errors)
+
+
 def _redacted_publish_source(source_bundle: Path) -> tuple[Path | None, TemporaryDirectory[str] | None]:
     source = Path(source_bundle)
     try:
         payload = json.loads(source.read_text(encoding="utf-8"))
     except (OSError, ValueError):
+        return None, None
+    if _obt_evidence_refused(payload):
         return None, None
     source_status = _source_bundle_is_clean_and_complete(source, payload)
     if source_status is None:

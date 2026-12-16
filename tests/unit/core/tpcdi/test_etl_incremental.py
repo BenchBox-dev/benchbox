@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from benchbox.core.tpcdi import phases
-from benchbox.core.tpcdi.etl import incremental, staging
+from benchbox.core.tpcdi.etl import incremental, render, staging
 from benchbox.core.tpcdi.etl.historical import HISTORICAL_STEPS, TransformStep, load_historical
 from benchbox.core.tpcdi.etl.incremental import INCREMENTAL_INGEST_STEPS, INCREMENTAL_STEPS, load_incremental
 from benchbox.core.tpcdi.etl.staging import STEPS_BY_NAME
@@ -330,8 +330,8 @@ def test_each_statement_binds_only_the_parameters_it_names():
     connection = duckdb.connect()
     connection.execute("CREATE TABLE seen (batch_id INTEGER, other INTEGER)")
     sql = "INSERT INTO seen (batch_id) VALUES ($batch_id);\nINSERT INTO seen (other) VALUES (7)"
-    for statement in staging.render_sql(sql):
-        bound = staging.statement_parameters(statement, "duckdb", {"batch_id": 2, "unused": 9})
+    for statement in render.render_sql(sql):
+        bound = render.statement_parameters(statement, "duckdb", {"batch_id": 2, "unused": 9})
         if "$batch_id" in statement:
             assert bound == {"batch_id": 2}
             connection.execute(statement, bound)
@@ -347,7 +347,7 @@ def test_each_statement_binds_only_the_parameters_it_names():
 
 def test_a_missing_parameter_is_refused():
     with pytest.raises(KeyError):
-        staging.statement_parameters("SELECT $batch_id", "duckdb", {})
+        render.statement_parameters("SELECT $batch_id", "duckdb", {})
 
 
 def test_an_atomic_step_rolls_back_a_partial_expire(tmp_path):

@@ -178,7 +178,8 @@ def _constructor_kwargs(
     for option in options:
         args.extend(["--platform-option", option])
     result = CliRunner().invoke(run, [*args, "--dry-run", str(preview_dir)], obj={"config": ConfigManager()})
-    assert result.exit_code == 0, result.output
+    assert result.exit_code == 1 and "AdapterReached" in result.output, result.output
+    assert "ci-secret" not in result.output
     assert len(seen) == 1
     return seen[0]
 

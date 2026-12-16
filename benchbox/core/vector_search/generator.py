@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import csv
 from pathlib import Path
-from typing import Union
+from typing import Any, Union
 
 import numpy as np
 
@@ -15,7 +15,13 @@ from benchbox.core.native_organization import NativeOrganizationMixin
 from benchbox.core.vector_search.schema import TABLES as SCHEMA_TABLES
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
-from benchbox.utils.datagen_backend import NATIVE_MAX_VECTOR_DIMENSIONS, DatagenBackendError
+from benchbox.utils.datagen_backend import (
+    NATIVE_BACKEND_NAME,
+    NATIVE_MAX_VECTOR_DIMENSIONS,
+    DatagenBackendError,
+    manifest_backend_name,
+)
+from benchbox.utils.datagen_version import compute_datagen_identity_hash
 from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
     generate_native_benchmark_tables,
@@ -32,11 +38,56 @@ NUM_QUERY_VECTORS = 100
 
 BASE_VECTORS = 1_000_000
 
+DEFAULT_DIMENSIONS = 128
+
+MAX_DIMENSIONS = 1_048_576
+
 NUM_CATEGORIES = 10
 
-_SEED = 42
+VECTOR_SEED = 42
 
 VECTOR_SEARCH_TABLES = ("vectors", "vector_queries")
+
+
+def vector_count(scale_factor: float, dimensions: int) -> int:
+    try:
+        from benchbox_datagen import vector_search_vectors
+    except ImportError as exc:
+        raise DatagenBackendError(
+            "Vector Search sizing requires benchbox-datagen 0.4.4; no wheel is available for this platform"
+        ) from exc
+    return vector_search_vectors(scale_factor, dimensions)
+
+
+def vector_width_limit(backend: str | None) -> int:
+    name = manifest_backend_name(backend)
+    if name not in (None, "legacy", NATIVE_BACKEND_NAME):
+        raise ValueError(f"Unknown vector_search data_generator_backend: {backend!r}")
+    return NATIVE_MAX_VECTOR_DIMENSIONS if name == NATIVE_BACKEND_NAME else MAX_DIMENSIONS
+
+
+def validate_vector_dimensions(dimensions: object, backend: str | None = None) -> None:
+    limit = vector_width_limit(backend)
+    if type(dimensions) is not int or not 1 <= dimensions <= limit:
+        raise ValueError(f"dimensions must be between 1 and {limit}, got {dimensions}")
+
+
+def _has_expected_rows(table: Any, expected: int) -> bool:
+    formats = table.get("formats") if isinstance(table, dict) else {"tbl": table}
+    if not isinstance(formats, dict) or not formats:
+        return False
+    for entries in formats.values():
+        if not isinstance(entries, list):
+            return False
+        total = 0
+        for entry in entries:
+            count = entry.get("row_count") if isinstance(entry, dict) else None
+            if type(count) is not int or count < 0:
+                return False
+            total += count
+        if total != expected:
+            return False
+    return True
 
 
 def _generate_unit_vectors(n: int, dim: int, rng: np.random.Generator) -> np.ndarray:
@@ -55,6 +106,7 @@ class VectorSearchDataGenerator(
     NativeOrganizationMixin, NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin
 ):
     native_library_nullability = True
+    native_options_in_identity = True
 
     def __init__(
         self,
@@ -70,8 +122,7 @@ class VectorSearchDataGenerator(
 
         if scale_factor <= 0:
             raise ValueError(f"scale_factor must be positive, got {scale_factor}")
-        if dimensions < 1:
-            raise ValueError(f"dimensions must be >= 1, got {dimensions}")
+        validate_vector_dimensions(dimensions)
 
         self.scale_factor = scale_factor
         self.output_dir = create_path_handler(output_dir) if output_dir else Path.cwd()
@@ -96,12 +147,62 @@ class VectorSearchDataGenerator(
             self._write_manifest(table_paths)
         return {t: str(p) for t, p in table_paths.items()}
 
+    @property
+    def native_options(self) -> dict[str, int]:
+        return {"dimensions": self.dimensions}
+
+    def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
+        if "native_seed" in manifest:
+            return False
+        options = self.native_options
+        configuration = {"options": options}
+        recorded = manifest.get("data_generation_configuration")
+        if recorded != configuration or type(recorded["options"]["dimensions"]) is not int:
+            return False
+        tables = manifest.get("tables")
+        counts = self._expected_rows()
+        if not isinstance(tables, dict) or tables.keys() != counts.keys():
+            return False
+        if not all(_has_expected_rows(tables[table], count) for table, count in counts.items()):
+            return False
+        native_options = manifest.get("native_options")
+        if self.uses_native_datagen and (native_options != options or type(native_options["dimensions"]) is not int):
+            return False
+        if not super().manifest_matches_datagen_identity(manifest):
+            return False
+        if layout := manifest.get("data_organization"):
+            configuration["data_organization"] = layout
+        backend = NATIVE_BACKEND_NAME if self.uses_native_datagen else "legacy"
+        version = manifest.get("generator_backend_version")
+        expected = compute_datagen_identity_hash(
+            "vector_search", configuration, backend=backend, backend_version=version, scale_factor=self.scale_factor
+        )
+        if manifest.get("data_generation_identity_hash") != expected:
+            return False
+        if manifest.get("parquet_writer") or "parquet_data_generation_identity_hash" in manifest:
+            if layouts := manifest.get("parquet_table_layouts"):
+                configuration["parquet_table_layouts"] = layouts
+            return manifest.get("parquet_data_generation_identity_hash") == compute_datagen_identity_hash(
+                "vector_search",
+                configuration,
+                backend=backend,
+                backend_version=version,
+                scale_factor=self.scale_factor,
+                parquet_writer=manifest.get("parquet_writer"),
+                parquet_row_group_size=manifest.get("parquet_row_group_size"),
+            )
+        return True
+
     def require_native_compatible_options(self) -> None:
         if self.dimensions > NATIVE_MAX_VECTOR_DIMENSIONS:
             raise DatagenBackendError(
                 f"--datagen-backend native supports at most {NATIVE_MAX_VECTOR_DIMENSIONS} vector dimensions "
-                f"(got {self.dimensions}); use fewer dimensions or pass --datagen-backend legacy."
+                f"(got {self.dimensions}); widths above {NATIVE_MAX_VECTOR_DIMENSIONS} currently use the legacy "
+                "generator, so omit --datagen-backend or pass --datagen-backend legacy."
             )
+
+    def _expected_rows(self) -> dict[str, int]:
+        return {"vectors": vector_count(self.scale_factor, self.dimensions), "vector_queries": NUM_QUERY_VECTORS}
 
     def _generate_native(self, output_dir: Path, tables: list[str] | None) -> dict[str, Path]:
         return generate_native_benchmark_tables(
@@ -111,11 +212,8 @@ class VectorSearchDataGenerator(
             label="Vector Search",
             schemas=SCHEMA_TABLES,
             tables=tables,
-            expected_rows={
-                "vectors": max(1, int(BASE_VECTORS * self.scale_factor)),
-                "vector_queries": NUM_QUERY_VECTORS,
-            },
-            options={"dimensions": self.dimensions},
+            expected_rows=self._expected_rows(),
+            options=self.native_options,
             entry_metadata={
                 "csv_delimiter": "|",
                 "csv_has_header": True,
@@ -141,14 +239,14 @@ class VectorSearchDataGenerator(
         self.output_dir = output_dir
         try:
             output_dir.mkdir(parents=True, exist_ok=True)
-            rng = np.random.default_rng(_SEED)
+            rng = np.random.default_rng(VECTOR_SEED)
             file_paths: dict[str, Path] = {}
             self._manifest_row_counts = {}
 
             if "vectors" in tables:
                 file_paths["vectors"] = self._generate_vectors(output_dir, rng)
             if "vector_queries" in tables:
-                query_rng = np.random.default_rng(_SEED + 1)
+                query_rng = np.random.default_rng(VECTOR_SEED + 1)
                 file_paths["vector_queries"] = self._generate_query_vectors(output_dir, query_rng)
 
             return {t: str(p) for t, p in file_paths.items()}
@@ -156,7 +254,7 @@ class VectorSearchDataGenerator(
             self.output_dir = original_dir
 
     def _generate_vectors(self, output_dir: Path, rng: np.random.Generator) -> Path:
-        num_vectors = max(1, int(BASE_VECTORS * self.scale_factor))
+        num_vectors = vector_count(self.scale_factor, self.dimensions)
         filename = self.get_compressed_filename("vectors.csv")
         file_path = output_dir / filename
 
@@ -197,4 +295,11 @@ class VectorSearchDataGenerator(
         return file_path
 
     def _write_manifest(self, table_paths: dict[str, Path]) -> None:
+        configuration = {"options": self.native_options}
+        self.extra_manifest_metadata = {
+            "data_generation_configuration": configuration,
+            "data_generation_identity_hash": compute_datagen_identity_hash(
+                "vector_search", configuration, backend="legacy", scale_factor=self.scale_factor
+            ),
+        }
         write_delimited_manifest(self, "vector_search", table_paths, self._manifest_row_counts, has_header=True)

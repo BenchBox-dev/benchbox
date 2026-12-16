@@ -6,6 +6,7 @@ import re
 import uuid
 import warnings
 from collections.abc import Sequence
+from contextlib import ExitStack
 from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -15,7 +16,9 @@ from benchbox.utils.runtime_env import DriverResolution, DriverRuntimeStrategy, 
 
 duckdb: Any = None
 
+from benchbox.core.benchmark_registry import get_benchmark_id_for_class_name
 from benchbox.core.errors import PlanCaptureError
+from benchbox.core.query_catalog_base import QuerySkippedError
 from benchbox.core.results.fetch_mode import FETCH_MODE_ARROW, FETCH_MODE_ROWS
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestLedger, outside_query_timer
 from benchbox.utils.cloud_storage import get_cloud_path_info, is_cloud_path
@@ -24,7 +27,7 @@ from benchbox.utils.duckdb_extensions import (
     finish_unfinished_result,
 )
 from benchbox.utils.duckdb_lambda import duckdb_query_text
-from benchbox.utils.printing import emit, quiet_console
+from benchbox.utils.printing import diagnostic, emit
 
 from .base import DriverIsolationCapability, PlatformAdapter
 from .base.arrow_result import ArrowRows, fetch_result
@@ -236,15 +239,24 @@ def _resolve_external_data_source(benchmark: Any, data_dir: Path, adapter: Any =
 
 
 def _external_table_sources_from_data_source(source: Any) -> dict[str, list[Path]]:
+    from benchbox.platforms.base.data_loading import is_table_format_dir, normalize_table_paths
+
     if source is None:
         return {}
 
     table_sources: dict[str, list[Path]] = {}
     for table_name, raw_paths in source.tables.items():
-        candidates = raw_paths if isinstance(raw_paths, list) else [raw_paths]
-        normalized_paths = [Path(path) for path in candidates if Path(path).exists()]
-        if normalized_paths:
-            table_sources[table_name] = normalized_paths
+        paths = normalize_table_paths(raw_paths)
+        if not paths:
+            raise ValueError(f"DuckDB external table {table_name!r} has no source paths")
+        for path in paths:
+            if not path.exists():
+                raise FileNotFoundError(f"DuckDB external table {table_name!r} is missing source {path}")
+            if len(paths) > 1 and is_table_format_dir(path):
+                raise ValueError(f"DuckDB external table {table_name!r} requires a single table root: {path}")
+            if (path / "metadata.ducklake").exists():
+                raise ValueError(f"DuckDB external table {table_name!r} cannot scan DuckLake table {path}")
+        table_sources[table_name] = paths
 
     return table_sources
 
@@ -785,6 +797,7 @@ class DuckDBAdapter(PlatformAdapter):
         return platform_info
 
     def __init__(self, **config):
+        self._vector_probe: Any = None
         super().__init__(**config)
         self._duckdb_module = self._initialize_duckdb_runtime(config)
         self.database_path = config.get("database_path", ":memory:")
@@ -800,6 +813,7 @@ class DuckDBAdapter(PlatformAdapter):
                     "max_temp_directory_size must use a DuckDB size (e.g., '4GB' or '90% of available disk space')"
                 )
         self.max_temp_directory_size = raw_temp
+        self._warned_tpchavoc_spill = False
         raw_temp_directory = config.get("temp_directory")
         self.temp_directory = str(raw_temp_directory) if raw_temp_directory else None
         raw_threads = config.get("thread_limit")
@@ -1111,6 +1125,45 @@ class DuckDBAdapter(PlatformAdapter):
         if self.show_query_plans and not self.capture_plans:
             connection.execute("SET enable_profiling = 'query_tree'")
 
+    @staticmethod
+    def _score_vector_probe(result: dict[str, Any], probe: Any, rows: Any) -> None:
+        if probe is not None and result["status"] == "SUCCESS":
+            result["ann_recall"] = probe.score(rows)
+
+    def _resolve_vector_probe(self, query_id: str, query: str) -> Any:
+        probe = self._vector_probe if query_id == "Q5" else None
+        if callable(probe):
+            try:
+                probe = self._vector_probe = probe()
+            except QuerySkippedError as exc:
+                probe = self._vector_probe = exc
+        if isinstance(probe, QuerySkippedError):
+            return {
+                "query_id": query_id,
+                "status": "SKIPPED",
+                "execution_time_seconds": 0.0,
+                "rows_returned": 0,
+                "error": str(probe),
+            }
+        if probe is not None and probe.sql != query:
+            raise ValueError("Q5 SQL differs from the verified HNSW plan")
+        return probe
+
+    def _warn_tpchavoc_spill(self, query_id: str, benchmark_type: str | None) -> None:
+        if (
+            query_id != "5_v1"
+            or benchmark_type != "tpchavoc"
+            or self.platform_name != "DuckDB"
+            or self._warned_tpchavoc_spill
+        ):
+            return
+        self._warned_tpchavoc_spill = True
+        diagnostic(
+            "Warning: TPC-Havoc 5_v1 exhausted about 83 GiB of temporary storage on DuckDB 2.0.1 at SF1. "
+            "Limit spill space with --platform-option max_temp_directory_size=4GB (example). "
+            "See duckdb/duckdb#30056."
+        )
+
     def execute_query(
         self,
         connection: Any,
@@ -1128,17 +1181,13 @@ class DuckDBAdapter(PlatformAdapter):
 
         if self.dry_run_mode:
             self.capture_sql(query, "query", None)
-            self.log_very_verbose(f"Captured query {query_id} for dry-run")
+            return self._build_dry_run_result(query_id)
 
-            return {
-                "query_id": query_id,
-                "status": "DRY_RUN",
-                "execution_time_seconds": 0.0,
-                "rows_returned": 0,
-                "first_row": None,
-                "error": None,
-                "dry_run": True,
-            }
+        self._warn_tpchavoc_spill(query_id, benchmark_type)
+
+        probe = self._resolve_vector_probe(query_id, query)
+        if isinstance(probe, dict):
+            return probe
 
         ledger = RequestLedger()
         start_time = mono_time()
@@ -1159,9 +1208,7 @@ class DuckDBAdapter(PlatformAdapter):
             ledger.add_request()
             result = connection.execute(query)
             fetched = fetch_result(
-                self.fetch_mode,
-                fetch_rows=result.fetchall,
-                fetch_arrow=_arrow_fetcher(result, via_relation),
+                self.fetch_mode, fetch_rows=result.fetchall, fetch_arrow=_arrow_fetcher(result, via_relation)
             )
 
             execution_time = elapsed_seconds(start_time)
@@ -1203,6 +1250,7 @@ class DuckDBAdapter(PlatformAdapter):
             )
 
             self._merge_plan_capture_into_result(result, connection, query, query_id)
+            self._score_vector_probe(result, probe, fetched.rows)
 
             return result
 
@@ -1210,10 +1258,7 @@ class DuckDBAdapter(PlatformAdapter):
             raise
         except Exception as e:
             execution_time = elapsed_seconds(start_time)
-            logger.error(
-                f"Query {query_id} failed after {execution_time:.3f}s: {e}",
-                exc_info=True,
-            )
+            logger.error(f"Query {query_id} failed after {execution_time:.3f}s: {e}", exc_info=True)
 
             return {
                 "query_id": query_id,
@@ -1286,24 +1331,37 @@ class DuckDBAdapter(PlatformAdapter):
     def get_target_dialect(self) -> str:
         return "duckdb"
 
-    def materialize_schema_only_tables(self, benchmark, connection: Any) -> dict[str, int]:
-        if not callable(getattr(type(benchmark), "run_skipped_data_load", None)):
-            return {}
-        return benchmark.run_skipped_data_load(self, connection)
+    def tpcdi_hooks(self) -> Any:
+        if type(self) is not DuckDBAdapter:
+            return None
+        from benchbox.platforms.duckdb_tpcdi import DuckDBTPCDIHooks
 
-    def _execute_tpcdi_power_test(self, benchmark, connection: Any, run_config: dict) -> list[dict[str, Any]]:
-        from benchbox.core.tpcdi.platform_power import execute_tpcdi_power_test
-
-        return execute_tpcdi_power_test(self, benchmark, connection, run_config, console=quiet_console)
+        return DuckDBTPCDIHooks(self)
 
     def _execute_queries_by_type(self, benchmark, connection: Any, run_config: dict) -> list[dict[str, Any]]:
-        results = super()._execute_queries_by_type(benchmark, connection, run_config)
-        if not callable(getattr(type(benchmark), "complete_power_test", None)):
-            return results
-        timing = benchmark.complete_power_test(self, connection)
-        if timing is not None:
-            self._last_power_workload_timing = timing
-        return results
+        if not self.is_dry_run and get_benchmark_id_for_class_name(type(benchmark).__name__) == "vector_search":
+            from benchbox.core.vector_search.ann import ann_metrics, prepare_ann
+
+            impl = getattr(benchmark, "_impl", benchmark)
+            impl.ann_metrics = None
+            subset = run_config.get("query_subset")
+            if not subset or "Q5" in subset:
+                with ExitStack() as stack:
+                    self._vector_probe = lambda: stack.enter_context(
+                        prepare_ann(connection, benchmark.get_query("Q5"), benchmark.get_query("Q1"))
+                    )
+                    try:
+                        results = super()._execute_queries_by_type(benchmark, connection, run_config)
+                    finally:
+                        self._vector_probe = None
+                samples = []
+                for row in results:
+                    recall = row.pop("ann_recall", None)
+                    if recall is not None and row.get("run_type") != "warmup" and row["status"] == "SUCCESS":
+                        samples.append((row["execution_time_seconds"], recall))
+                impl.ann_metrics = ann_metrics(samples)
+                return results
+        return super()._execute_queries_by_type(benchmark, connection, run_config)
 
     def enforced_primary_key_tables(self, connection: Any, tables: Sequence[str]) -> list[str]:
         wanted = {table.lower() for table in tables}

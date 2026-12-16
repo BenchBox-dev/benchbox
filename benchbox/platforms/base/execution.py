@@ -334,6 +334,11 @@ class TestDriversMixin:
             console=quiet_console,
         )
 
+    def _execute_tpcdi_power_test(self, benchmark, connection: Any, run_config: dict) -> list[dict[str, Any]]:
+        from benchbox.core.tpcdi.platform_power import execute_tpcdi_power_test
+
+        return execute_tpcdi_power_test(self, benchmark, connection, run_config, console=quiet_console)
+
     def _execute_tpcds_throughput_test(self, benchmark, connection: Any, run_config: dict) -> list[dict[str, Any]]:
         from benchbox.core.expected_results.tpcds_results import parse_validation_mode, set_config_validation_mode
         from benchbox.core.tpcds.throughput_test import TPCDSThroughputTest, TPCDSThroughputTestConfig
@@ -827,6 +832,15 @@ class TestDriversMixin:
             ]
 
     def _execute_queries_by_type(self, benchmark, connection: Any, run_config: dict) -> list[dict[str, Any]]:
+        results = self._execute_benchmark_phases(benchmark, connection, run_config)
+        if not callable(getattr(type(benchmark), "complete_power_test", None)):
+            return results
+        timing = benchmark.complete_power_test(self, connection)
+        if timing is not None:
+            self._last_power_workload_timing = timing
+        return results
+
+    def _execute_benchmark_phases(self, benchmark, connection: Any, run_config: dict) -> list[dict[str, Any]]:
         phase_eligible = (
             bool(getattr(self, "capture_plans", False))
             and getattr(self, "plan_capture_phase_eligible", False)
@@ -897,6 +911,10 @@ class TestDriversMixin:
 
     def _dispatch_queries_by_type(self, benchmark, connection: Any, run_config: dict) -> list[dict[str, Any]]:
         test_execution_type = run_config.get("test_execution_type", "standard")
+        if normalize_benchmark_id(self._resolve_benchmark_slug(benchmark, run_config)) == "tpcds_obt":
+            from benchbox.core.tpc_spec import require_obt_sql_power
+
+            require_obt_sql_power(test_execution_type, run_config.get("options"))
         self._plan_capture_phase = "power" if test_execution_type == "standard" else test_execution_type
 
         if test_execution_type == "power":
@@ -912,13 +930,19 @@ class TestDriversMixin:
         elif test_execution_type == "combined":
             return self._ensure_query_results_run_type(self._execute_combined_test(benchmark, connection, run_config))
         else:
-            return self._ensure_query_results_run_type(
-                self._label_power_rows(self._execute_all_queries(benchmark, connection, run_config))
-            )
+            return self._ensure_query_results_run_type(self._execute_power_fallback(benchmark, connection, run_config))
 
     def _execute_power_fallback(self, benchmark, connection: Any, run_config: dict) -> list[dict[str, Any]]:
         self._plan_capture_phase = "power"
-        return self._label_power_rows(self._execute_all_queries(benchmark, connection, run_config))
+        with self._power_generation_context(benchmark, run_config):
+            return self._label_power_rows(self._execute_all_queries(benchmark, connection, run_config))
+
+    def _power_generation_context(self, benchmark, run_config: dict):
+        if normalize_benchmark_id(self._resolve_benchmark_slug(benchmark, run_config)) != "tpcds_obt":
+            return contextlib.nullcontext()
+        from benchbox.core.validation.stream_checks import QueryGeneration, query_generation_context
+
+        return query_generation_context(QueryGeneration(seed=run_config.get("seed")))
 
     @staticmethod
     def _label_power_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -962,24 +986,29 @@ class TestDriversMixin:
         harness = resolve_power_harness(benchmark_id)
         if harness is not None:
             return getattr(self, harness.adapter_method)(benchmark, connection, run_config)
-        return self._execute_generic_power_test(benchmark, connection, run_config)
+        with self._power_generation_context(benchmark, run_config):
+            return self._execute_generic_power_test(benchmark, connection, run_config)
+
+    def _unsupported_sql_mode(
+        self, benchmark: Any, connection: Any, run_config: dict, benchmark_name: str, mode: str
+    ) -> list[dict[str, Any]]:
+        if normalize_benchmark_id(benchmark_name) == "tpcds_obt":
+            raise ValueError(f"TPC-DS OBT does not support SQL {mode} tests; request power instead")
+        quiet_console.print(f"[yellow]⚠️ {mode.title()} test not supported for benchmark: {benchmark_name}[/yellow]")
+        quiet_console.print("[yellow]  Falling back to standard query execution[/yellow]")
+        run_config["_effective_execution_type"] = "power"
+        return self._execute_power_fallback(benchmark, connection, run_config)
 
     def _execute_throughput_test(self, benchmark, connection: Any, run_config: dict) -> list[dict[str, Any]]:
-        console = quiet_console
-
         benchmark_name = self._resolve_benchmark_slug(benchmark, run_config)
         benchmark_id = normalize_benchmark_id(benchmark_name)
 
         harness = resolve_throughput_harness(benchmark_id)
         if harness is not None:
             return getattr(self, harness.adapter_method)(benchmark, connection, run_config)
-        console.print(f"[yellow]⚠️ Throughput test not supported for benchmark: {benchmark_name}[/yellow]")
-        console.print("[yellow]  Falling back to standard query execution[/yellow]")
-        run_config["_effective_execution_type"] = "power"
-        return self._execute_power_fallback(benchmark, connection, run_config)
+        return self._unsupported_sql_mode(benchmark, connection, run_config, benchmark_name, "throughput")
 
     def _execute_maintenance_test(self, benchmark, connection: Any, run_config: dict) -> list[dict[str, Any]]:
-        console = quiet_console
         if _greybeam_routed(self):
             raise_greybeam_maintenance_unsupported()
 
@@ -989,10 +1018,7 @@ class TestDriversMixin:
         harness = resolve_maintenance_harness(benchmark_id)
         if harness is not None:
             return getattr(self, harness.adapter_method)(benchmark, connection, run_config)
-        console.print(f"[yellow]⚠️ Maintenance test not supported for benchmark: {benchmark_name}[/yellow]")
-        console.print("[yellow]  Falling back to standard query execution[/yellow]")
-        run_config["_effective_execution_type"] = "power"
-        return self._execute_power_fallback(benchmark, connection, run_config)
+        return self._unsupported_sql_mode(benchmark, connection, run_config, benchmark_name, "maintenance")
 
     def _execute_combined_test(self, benchmark, connection: Any, run_config: dict) -> list[dict[str, Any]]:
         console = quiet_console
@@ -1008,10 +1034,7 @@ class TestDriversMixin:
 
         combined = resolve_combined_harness(benchmark_id)
         if combined is None:
-            console.print(f"[yellow]⚠️ Combined test not supported for benchmark: {benchmark_name}[/yellow]")
-            console.print("[yellow]  Falling back to standard query execution[/yellow]")
-            run_config["_effective_execution_type"] = "power"
-            return self._execute_power_fallback(benchmark, connection, run_config)
+            return self._unsupported_sql_mode(benchmark, connection, run_config, benchmark_name, "combined")
 
         console.print(f"[blue]Running combined {combined.label} test[/blue]")
 

@@ -6,14 +6,25 @@ import json
 import pytest
 from jsonschema import Draft202012Validator
 
+from benchbox.core.expected_results.row_count_references import QUERY_IDS
 from benchbox.core.results.builder import BenchmarkInfoInput, ResultBuilder
 from benchbox.core.results.bundle_json_schema import DEFAULT_OUTPUT
+from benchbox.core.results.exporter import ResultExporter
+from benchbox.core.results.loader import reconstruct_benchmark_results
+from benchbox.core.results.models import ExecutionPhases, PowerTestPhase, SetupPhase, ValidationPhase
 from benchbox.core.results.platform_info import PlatformInfoInput
 from benchbox.core.results.query_execution import QueryExecutionContractError, normalize_row_count_validation
 from benchbox.core.results.query_normalizer import normalize_query_result
 from benchbox.core.results.schema import SchemaV2ValidationError, SchemaV2Validator, build_result_payload
+from benchbox.core.results.schema_policy import CURRENT_SCHEMA_VERSION
 from benchbox.core.validation import stream_checks as checks_module
-from benchbox.validation.bundle import ValidationResult, _validate_row_count_validation, _validate_stream_checks_section
+from benchbox.validation.bundle import (
+    ValidationResult,
+    _validate_row_count_validation,
+    _validate_stream_checks_section,
+    obt_eligibility_errors,
+    validate_bundles,
+)
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -75,7 +86,7 @@ def _clear_references():
 def test_the_writer_records_the_validation_object_and_the_row_evidence_fields() -> None:
     payload = _payload()
 
-    assert payload["version"] == payload["result_schema_version"] == "2.12"
+    assert payload["version"] == payload["result_schema_version"] == CURRENT_SCHEMA_VERSION
     stream_checks = payload["validation"]["stream_checks"]
     assert stream_checks["checks"] == {"exact": 1, "never_empty": 1, "structural": 1}
     reference = stream_checks["references"][0]
@@ -181,3 +192,156 @@ def test_the_bundle_validator_accepts_the_object_and_rejects_a_malformed_one() -
     early = ValidationResult("test")
     _validate_stream_checks_section(payload, "2.6", early)
     assert early.errors
+
+
+def _exported_obt_bundle(tmp_path):
+    reference = checks_module.reference_for("tpcds_obt", 1.0)
+    assert reference is not None
+    stream = reference.exact_stream(1001, None)
+    assert stream is not None
+    builder = ResultBuilder(
+        benchmark=BenchmarkInfoInput(name="tpcds_obt", scale_factor=1.0),
+        platform=PlatformInfoInput(name="DuckDB", platform_version="1.3.2", execution_mode="sql"),
+    )
+    builder.add_table_stats("tpcds_sales_returns_obt", 1_000_000)
+    validation = ValidationPhase(
+        duration_ms=5, row_count_validation="PASSED", schema_validation="PASSED", data_integrity_checks="PASSED"
+    )
+    builder.add_execution_metadata("requested_iterations", 1)
+    builder.add_execution_metadata("run_config", {"seed": stream.seed, "phases": ["power"]})
+    power = PowerTestPhase(
+        start_time="",
+        end_time="",
+        duration_ms=23_250,
+        query_executions=[],
+        geometric_mean_time=0.25,
+        power_at_size=0.0,
+        query_count=len(stream.row_counts),
+        success=True,
+    )
+    builder.set_execution_phases(ExecutionPhases(setup=SetupPhase(validation=validation), power_test=power))
+    builder.set_total_duration(30.0)
+    native_version = reference.provenance["generator"]["query_generation"]["native_generator_version"]
+    builder.set_query_generator_source(
+        lambda: {"backend": "native", "name": "benchbox-datagen", "version": native_version, "wrapped_queries": []}
+    )
+    for query_id in QUERY_IDS["tpcds_obt"]:
+        count = stream.row_counts[query_id]
+        row = _row(
+            query_id,
+            _evidence(
+                "exact",
+                actual=count,
+                expected=count,
+                bound=f"exactly {count}",
+                seed=stream.seed,
+                streams_index=stream.streams_index,
+            ),
+        )
+        builder.add_query_result(normalize_query_result({**row, "rows_returned": count, "test_type": "power"}))
+    result = builder.build()
+    result.data_generation_hash = reference.provenance["generator"]["data_stamp"]["data_generation_identity_hash"]
+
+    path = ResultExporter(output_dir=tmp_path).export_result(result)["json"]
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    return path, payload, result, stream
+
+
+def test_obt_stream_receipt_survives_export_and_is_required_at_admission(tmp_path) -> None:
+    path, payload, result, stream = _exported_obt_bundle(tmp_path)
+    Draft202012Validator(json.loads(DEFAULT_OUTPUT.read_text(encoding="utf-8"))).validate(payload)
+    assert not (errors := validate_bundles([path])[0].errors), errors
+
+    receipt = payload["validation"]["stream_checks"]["references"][0]
+    assert receipt["data_stamp"] == payload["benchmark"]["data_generation_hash"]
+    payload["phases"]["power_test"]["status"] = "completed"
+    republished = build_result_payload(reconstruct_benchmark_results(payload))
+    assert republished["phases"]["power_test"]["status"] == "COMPLETED"
+    assert republished["run"]["iterations"] == 1
+    assert republished["config"]["seed"] == stream.seed
+    assert republished["config"]["phases"] == ["power"]
+    path.write_text(json.dumps(republished), encoding="utf-8")
+    assert not (errors := validate_bundles([path])[0].errors), errors
+
+    def admission_errors(mutated_payload: dict) -> list[str]:
+        path.write_text(json.dumps(mutated_payload), encoding="utf-8")
+        return validate_bundles([path])[0].errors
+
+    requested = copy.deepcopy(payload)
+    requested["benchmark"]["mode"] = "combined"
+    assert any("completed phases.throughput_test" in error for error in admission_errors(requested))
+    rebuilt = build_result_payload(reconstruct_benchmark_results(requested))
+    assert any("completed phases.throughput_test" in error for error in admission_errors(rebuilt))
+    from benchbox.cli.commands.publish import _redacted_publish_source
+
+    assert _redacted_publish_source(path) == (None, None)
+    for field in ("test_type", "iter"):
+        incomplete = copy.deepcopy(payload)
+        del incomplete["queries"][0][field]
+        assert admission_errors(incomplete)
+    requested = copy.deepcopy(payload)
+    requested.setdefault("execution", {})["phases"] = ["throughput"]
+    assert any("completed phases.throughput_test" in error for error in admission_errors(requested))
+
+    for missing_part in ("14a", "14b", "23a", "23b", "24a", "24b"):
+        broken = copy.deepcopy(payload)
+        row = next(row for row in broken["queries"] if row["id"] == missing_part)
+        row["run_type"] = "warmup"
+        broken["queries"].append({**row, "id": missing_part[:-1], "run_type": "measurement"})
+        assert any(
+            f"covers 92 of 93 catalog statements (missing: {missing_part})" in error
+            for error in obt_eligibility_errors(broken)
+        )
+
+    broken = copy.deepcopy(payload)
+    broken["validation"]["stream_checks"]["references"][0]["data_stamp"] = "0" * 64
+    assert any("must match the shipped row-count reference" in error for error in admission_errors(broken))
+
+    broken["validation"]["stream_checks"]["references"].clear()
+    assert any("must match the shipped row-count reference" in error for error in admission_errors(broken))
+
+    wrong_gen = copy.deepcopy(payload)
+    wrong_gen["config"]["query_generator"]["version"] = "0.4.0"
+    assert any("config.query_generator must match" in error for error in admission_errors(wrong_gen))
+
+    wrong_totals = copy.deepcopy(payload)
+    wrong_totals["validation"]["stream_checks"]["checks"]["exact"] = 92
+    assert any("does not match bundle query rows" in error for error in admission_errors(wrong_totals))
+
+
+def test_obt_receipt_validates_after_public_anonymization(tmp_path) -> None:
+    from benchbox.core.results.anonymization import AnonymizationConfig
+
+    path, payload, result, _ = _exported_obt_bundle(tmp_path)
+    exported = ResultExporter(
+        output_dir=tmp_path / "public",
+        anonymize=True,
+        anonymization_config=AnonymizationConfig(machine_id_salt="unit-test-salt"),
+    ).export_result(result, ["json"])
+    anonymized = json.loads(exported["json"].read_text(encoding="utf-8"))
+    receipt = anonymized["validation"]["stream_checks"]["references"][0]
+    assert receipt["file"] != payload["validation"]["stream_checks"]["references"][0]["file"]
+    assert not obt_eligibility_errors(anonymized)
+
+
+def test_obt_rejects_phase_shorter_than_its_measurements(tmp_path) -> None:
+    path, payload, _, _ = _exported_obt_bundle(tmp_path)
+    payload["phases"]["power_test"]["duration_ms"] = 1
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    assert any("shorter than" in error for error in validate_bundles([path])[0].errors)
+
+
+def test_obt_publish_dry_run_applies_the_evidence_check(tmp_path) -> None:
+    from click.testing import CliRunner
+
+    from benchbox.cli.commands.publish import publish
+
+    path, payload, _, _ = _exported_obt_bundle(tmp_path)
+    del payload["validation"]["stream_checks"]
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    result = CliRunner().invoke(
+        publish, ["run", str(path), "--dry-run", "--label", "community-submission", "--target", str(tmp_path / "out")]
+    )
+    assert result.exit_code != 0
+    assert "would publish" not in result.output
+    assert "shipped row-count reference" in " ".join(result.output.split())

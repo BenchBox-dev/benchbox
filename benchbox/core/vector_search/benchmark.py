@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from contextlib import ExitStack
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional, Union
 
@@ -12,6 +13,7 @@ from benchbox.base import BaseBenchmark, GeneratorOutputDirMixin
 from benchbox.core.benchmark_mixins import DataGenerationMixin
 from benchbox.core.query_catalog_base import QuerySkippedError, TranslatableQueryMixin
 from benchbox.core.utils.tuning import extract_constraint_flags
+from benchbox.core.vector_search.ann import AnnProbe, ann_metrics, prepare_ann
 from benchbox.core.vector_search.generator import VectorSearchDataGenerator
 from benchbox.core.vector_search.metrics import validate_search_result
 from benchbox.core.vector_search.queries import VectorSearchQueryManager
@@ -24,6 +26,7 @@ from benchbox.utils.native_datagen import (
 )
 
 if TYPE_CHECKING:
+    from benchbox.core.results.models import BenchmarkResults
     from benchbox.core.tuning.interface import UnifiedTuningConfiguration
 
 DEFAULT_DIMENSIONS = 128
@@ -49,11 +52,10 @@ class VectorSearchBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, Dat
 
         self._name = "Vector Search Benchmark"
         self._version = "1.0"
-        self._description = (
-            "Benchmarks similarity search (kNN, ANN, filtered) across OLAP databases with vector/embedding support."
-        )
+        self._description = "Compares exact and filtered vector search, with optional HNSW recall@10 on DuckDB."
 
         self.dimensions = dimensions
+        self.ann_metrics: dict[str, Any] | None = None
 
         self.query_manager = VectorSearchQueryManager()
         self.data_generator = VectorSearchDataGenerator(
@@ -71,6 +73,15 @@ class VectorSearchBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, Dat
         if datagen_backend is not None:
             selection = resolve_datagen_backend("vector_search", datagen_backend, scale_factor=scale_factor)
             bind_datagen_backend(self, selection.backend, selection.backend_version)
+
+    @staticmethod
+    def get_platform_skip_queries(platform_name: str) -> list[str]:
+        return [] if platform_name.strip().lower() in {"duckdb", "ducklake"} else ["Q5"]
+
+    def create_enhanced_benchmark_result(self, *args: Any, **kwargs: Any) -> BenchmarkResults:
+        result = super().create_enhanced_benchmark_result(*args, **kwargs)
+        result.vector_search, self.ann_metrics = self.ann_metrics, None
+        return result
 
     def _get_table_schema(self) -> dict[str, dict]:
         return TABLES
@@ -129,6 +140,15 @@ class VectorSearchBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, Dat
     ) -> Any:
         sql = self.get_query(query_id, dialect=dialect, params=params, platform_version=platform_version)
 
+        if str(query_id).upper() == "Q5":
+            with prepare_ann(connection, sql, self.get_query("Q1")) as probe:
+                rows = connection.execute(probe.sql).fetchall()
+                probe.score(rows)
+                return rows
+        return self._execute_sql(connection, sql)
+
+    @staticmethod
+    def _execute_sql(connection: Any, sql: str) -> Any:
         if hasattr(connection, "execute"):
             cursor = connection.execute(sql)
             return cursor.fetchall()
@@ -159,10 +179,28 @@ class VectorSearchBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, Dat
             "queries": {},
         }
 
+        with ExitStack() as stack:
+            self._run_queries(connection, queries, iterations, dialect, platform_version, results, stack)
+        return results
+
+    def _run_queries(
+        self,
+        connection: Any,
+        queries: list[str],
+        iterations: int,
+        dialect: str | None,
+        platform_version: str | None,
+        results: dict[str, Any],
+        stack: ExitStack,
+    ) -> None:
         for query_id in queries:
             description = self.query_manager.get_description(query_id)
+            probe: AnnProbe | None = None
+            samples: list[tuple[float, float]] = []
             try:
                 sql_text = self.get_query(query_id, dialect=dialect, platform_version=platform_version)
+                if query_id.upper() == "Q5":
+                    probe = stack.enter_context(prepare_ann(connection, sql_text, self.get_query("Q1")))
             except QuerySkippedError as exc:
                 results["queries"][query_id] = {
                     "query_id": query_id,
@@ -191,14 +229,12 @@ class VectorSearchBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, Dat
             for i in range(iterations):
                 start = mono_time()
                 try:
-                    result = self.execute_query(
-                        query_id,
-                        connection,
-                        dialect=dialect,
-                        platform_version=platform_version,
-                    )
+                    result = self._execute_sql(connection, sql_text)
                     duration = elapsed_seconds(start)
-                    self.validate_query_result(query_id, result)
+                    if probe is not None:
+                        samples.append((duration, probe.score(result)))
+                    else:
+                        self.validate_query_result(query_id, result)
                     query_results["iterations"].append(
                         {
                             "iteration": i + 1,
@@ -226,9 +262,9 @@ class VectorSearchBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, Dat
                 query_results["avg_time"] = sum(times) / len(times)
                 query_results["rows_returned"] = int(sum(rows) / len(rows))
 
+            if samples:
+                results["vector_search"] = ann_metrics(samples)
             results["queries"][query_id] = query_results
-
-        return results
 
 
 from benchbox.core.hooks.benchmark_hooks import (
@@ -243,7 +279,10 @@ BenchmarkHookRegistry.register_option_specs(
         name="dimensions",
         parser=parse_int,
         default=DEFAULT_DIMENSIONS,
-        help="Embedding vector dimensions",
+        help=(
+            "Embedding vector dimensions (1 to 1048576). Scale sets the data volume, so wider vectors mean "
+            "fewer rows; row counts come from the benchbox-datagen sizing model."
+        ),
     ),
     benchmark_class=VectorSearchBenchmark,
 )

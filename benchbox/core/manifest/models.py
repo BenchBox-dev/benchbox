@@ -9,6 +9,7 @@ class FileEntry:
     path: str
     size_bytes: int
     row_count: int
+    sha256: str | None = None
 
 
 @dataclass
@@ -23,6 +24,7 @@ class ConvertedFileEntry:
     is_directory: bool = False
     conversion_options: dict[str, Any] = field(default_factory=dict)
     metadata: dict[str, Any] = field(default_factory=dict)
+    sha256: str | None = None
 
 
 @dataclass

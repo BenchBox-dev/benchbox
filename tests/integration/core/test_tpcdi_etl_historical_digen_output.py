@@ -5,6 +5,7 @@ import pytest
 from benchbox.core.tpcdi.appendix import load_appendix_sql
 from benchbox.core.tpcdi.audit import load_audit_table
 from benchbox.core.tpcdi.phases import run_historical_load, run_initialization
+from tests.fixtures.tpcdi_result import duckdb_runtime
 from tests.integration._tpcdi_staging_outputs import OUTPUTS_ENV, staging_outputs
 
 pytestmark = [
@@ -55,7 +56,7 @@ def warehouse(request):
     source_dir = OUTPUTS[request.param]
     connection = duckdb.connect()
     run_initialization(connection)
-    run_historical_load(connection, source_dir, allow_third_party_extensions=True)
+    run_historical_load(connection, source_dir, allow_third_party_extensions=True, runtime=duckdb_runtime())
     _, not_stored = load_audit_table(connection, source_dir)
     assert [row["attribute"] for row in not_stored] == VALUES_WIDER_THAN_DVALUE
     audit_rows = []

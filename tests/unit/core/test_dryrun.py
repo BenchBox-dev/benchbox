@@ -112,18 +112,16 @@ class TestEstimateRuntime:
 
     def test_basic(self):
         bm = MagicMock()
-        bm.get_all_queries.return_value = {str(i): f"SELECT {i}" for i in range(22)}
         bm.scale_factor = 1.0
 
-        result = self.executor._estimate_runtime(bm)
+        result = self.executor._estimate_runtime(bm, 22)
         assert result == pytest.approx(22 * 10 * 1.0 / 60.0)
 
     def test_small_scale(self):
         bm = MagicMock()
-        bm.get_all_queries.return_value = {"1": "SELECT 1"}
         bm.scale_factor = 0.001
 
-        result = self.executor._estimate_runtime(bm)
+        result = self.executor._estimate_runtime(bm, 1)
         assert result == pytest.approx(10 * 0.01 / 60.0)
 
 
@@ -217,13 +215,12 @@ class TestEstimateResources:
     def test_basic(self):
         bm = MagicMock()
         bm.scale_factor = 0.01
-        bm.get_all_queries.return_value = {str(i): "" for i in range(22)}
 
         sp = MagicMock()
         sp.cpu_cores_logical = 8
         sp.memory_gb = 16
 
-        result = self.executor._estimate_resources(bm, sp, "tpch")
+        result = self.executor._estimate_resources(bm, sp, "tpch", 22)
         assert result["scale_factor"] == 0.01
         assert result["estimated_data_size_mb"] > 0
         assert result["cpu_cores_available"] == 8
@@ -231,10 +228,10 @@ class TestEstimateResources:
 
     def test_with_error(self):
         bm = MagicMock()
-        bm.scale_factor = MagicMock(side_effect=AttributeError("no sf"))
+        bm.scale_factor = None
 
         sp = MagicMock()
-        result = self.executor._estimate_resources(bm, sp, "tpch")
+        result = self.executor._estimate_resources(bm, sp, "tpch", 22)
         assert "error" in result
 
 
@@ -501,12 +498,12 @@ class TestGenerateExternalSchemaSQL:
         result = self.executor._generate_external_schema_sql(bm, config)
         assert "read_parquet" in result
 
-    def test_no_schema_returns_fallback_message(self):
+    def test_no_schema_cannot_produce_external_views(self):
         bm = MagicMock(spec=[])
         config = self._make_config("iceberg")
 
         result = self.executor._generate_external_schema_sql(bm, config)
-        assert "schema not available" in result
+        assert result is None
 
     def test_list_schema_format(self):
         bm = MagicMock()
@@ -543,8 +540,9 @@ class TestDryRunPlatformConfigInjection:
             patch("benchbox.core.dryrun.get_platform_adapter") as mock_adapter,
             patch.object(executor, "_get_platform_config", return_value={"some": "config"}),
         ):
-            mock_bm.return_value = MagicMock()
-            mock_adapter.return_value = MagicMock()
+            mock_bm.return_value = MagicMock(scale_factor=0.01)
+            mock_bm.return_value.get_create_tables_sql.return_value = "CREATE TABLE t (id INT)"
+            mock_adapter.return_value._filter_queries.return_value = {"1": "SELECT 1"}
 
             executor.execute_dry_run(config, sp, db_config)
 
@@ -590,6 +588,16 @@ class TestDryRunPlatformConfigInjection:
             )
 
         assert mock_core.call_args[0][2] == "tpch"
+
+
+def test_preview_reports_adapter_failure_without_exposing_credentials():
+    with patch("benchbox.core.dryrun.get_platform_adapter", side_effect=ValueError("password=private-value")):
+        response = preview_benchmark_run("duckdb", "vector_search", 0.1, None, "sql")
+
+    assert response["status"] == "error"
+    assert "Cannot initialize duckdb" in response["error"]
+    assert "private-value" not in str(response)
+    assert "execution_plan" not in response
 
 
 def test_preview_defaults_df_alias_to_dataframe_mode():
@@ -814,6 +822,31 @@ class TestApplyTpchFamilySeed:
         result = self.executor._extract_standard_queries(benchmark, self._config(seed=None), None)
         assert result == {"1": "SELECT 'qgen -d'", "2": "SELECT 'qgen -d'"}
         assert benchmark.seen == []
+
+    @pytest.mark.parametrize("mode", ["throughput", "maintenance", "combined"])
+    def test_obt_sql_preview_rejects_unsupported_modes(self, mode):
+        config = self._config(name="tpcds_obt")
+        config.test_execution_type = mode
+        with pytest.raises(DryRunQueryExtractionError, match="request power"):
+            self.executor._extract_queries(_SeedAwareStubBenchmark(), config)
+
+    def test_obt_sql_preview_rejects_combined_with_explicit_power(self):
+        config = self._config(name="tpcds_obt")
+        config.test_execution_type = "combined"
+        config.options = {**(config.options or {}), "requested_phases": ["power"]}
+        with pytest.raises(DryRunQueryExtractionError, match="request power"):
+            self.executor._extract_queries(_SeedAwareStubBenchmark(), config)
+
+    def test_obt_preview_uses_requested_power_draw(self):
+        from benchbox.core.validation.stream_checks import current_query_generation
+
+        class Preview:
+            def get_queries(self):
+                return {"14a": f"SELECT {current_query_generation().seed}"}
+
+        result = self.executor._extract_standard_queries(Preview(), self._config(name="tpcds_obt", seed=1001))
+        assert result == {"14a": "SELECT 1001"}
+        assert current_query_generation() is None
 
     def test_seeded_non_tpch_preview_unchanged(self):
         benchmark = _SeedAwareStubBenchmark()

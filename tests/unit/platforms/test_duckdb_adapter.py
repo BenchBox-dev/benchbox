@@ -107,6 +107,52 @@ class TestDuckDBAdapter:
         assert any("CREATE VIEW lineitem AS SELECT * FROM read_parquet(" in sql for sql in executed_sql)
         assert adapter.external_format == "parquet"
 
+    @pytest.mark.parametrize("marker", ["_delta_log", "metadata", "metadata.ducklake"])
+    @pytest.mark.parametrize("root_first", [True, False])
+    def test_external_table_root_cannot_be_scanned_as_parquet_shards(self, tmp_path, marker, root_first):
+        root = tmp_path / "orders"
+        root.mkdir()
+        if marker == "metadata.ducklake":
+            (root / marker).touch()
+        else:
+            (root / marker).mkdir()
+        (root / "obsolete.parquet").touch()
+        other = tmp_path / "other.parquet"
+        other.touch()
+        benchmark = Mock(tables={"orders": [root, other] if root_first else [other, root]})
+        benchmark.get_table_loading_order.return_value = ["orders"]
+        connection = Mock()
+
+        with pytest.raises(ValueError, match="orders.*single table root"):
+            DuckDBAdapter().create_external_tables(benchmark, connection, tmp_path)
+        connection.execute.assert_not_called()
+
+    def test_external_table_rejects_ducklake_root_instead_of_reading_its_files(self, tmp_path):
+        root = tmp_path / "orders"
+        root.mkdir()
+        (root / "metadata.ducklake").touch()
+        (root / "obsolete.parquet").touch()
+        benchmark = Mock(tables={"orders": [root]})
+        benchmark.get_table_loading_order.return_value = ["orders"]
+        connection = Mock()
+
+        with pytest.raises(ValueError, match="orders.*DuckLake"):
+            DuckDBAdapter().create_external_tables(benchmark, connection, tmp_path)
+        connection.execute.assert_not_called()
+
+    def test_external_table_missing_shard_does_not_replace_existing_view(self, tmp_path):
+        import duckdb
+
+        part = tmp_path / "part.parquet"
+        benchmark = Mock(tables={"orders": [part, tmp_path / "missing.parquet"]})
+        benchmark.get_table_loading_order.return_value = ["orders"]
+        with duckdb.connect() as connection:
+            connection.execute("COPY (SELECT 1 AS id) TO ? (FORMAT PARQUET)", [str(part)])
+            connection.execute("CREATE VIEW orders AS SELECT 99 AS id")
+            with pytest.raises(FileNotFoundError, match="orders.*missing.parquet"):
+                DuckDBAdapter().create_external_tables(benchmark, connection, tmp_path)
+            assert connection.execute("SELECT * FROM orders").fetchall() == [(99,)]
+
     def test_create_external_tables_uses_delta_scan_for_delta_sources(self, tmp_path):
         with patch("benchbox.platforms.duckdb.duckdb"):
             adapter = DuckDBAdapter()
@@ -819,6 +865,26 @@ class TestDuckDBAdapter:
         adapter.configure_for_benchmark(mock_connection, "transaction_primitives")
 
         mock_connection.execute.assert_called_once_with("SET threads TO 1")
+
+    @pytest.mark.parametrize("version", ["2.0.0", "2.0.1"])
+    def test_tpchavoc_spill_warning_does_not_skip_execution(self, version, capsys):
+        from benchbox.utils.printing import silence_output
+
+        adapter = DuckDBAdapter(fetch_mode="rows")
+        connection = Mock()
+        connection.execute.return_value.fetchall.return_value = [(1,)]
+        with patch.object(adapter._duckdb_module, "__version__", version), silence_output(True):
+            first = adapter.execute_query(connection, "SELECT 1", "5_v1", benchmark_type="tpchavoc")
+            second = adapter.execute_query(connection, "SELECT 1", "5_v1", benchmark_type="tpchavoc")
+            adjacent = adapter.execute_query(connection, "SELECT 1", "5_v2", benchmark_type="tpchavoc")
+        captured = capsys.readouterr()
+        assert first["status"] == "SUCCESS"
+        assert second["status"] == "SUCCESS"
+        assert adjacent["status"] == "SUCCESS"
+        assert captured.out == ""
+        assert captured.err.count("max_temp_directory_size") == 1
+        assert "83 GiB" in captured.err
+        assert "duckdb/duckdb#30056" in captured.err
 
     @patch("benchbox.platforms.duckdb.duckdb")
     def test_execute_query_success(self, mock_duckdb):

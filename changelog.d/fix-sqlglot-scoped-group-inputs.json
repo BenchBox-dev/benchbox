@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Trino, Presto and Athena queries no longer leave a GROUP BY alias unexpanded when another table, not the queried one, has a column of that name."
+    }
+  ]
+}

@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-CURRENT_SCHEMA_VERSION = "2.12"
+CURRENT_SCHEMA_VERSION = "2.14"
 KNOWN_SCHEMA_V2_VERSIONS = (
     "2.0",
     "2.1",
@@ -20,6 +20,8 @@ KNOWN_SCHEMA_V2_VERSIONS = (
     "2.10",
     "2.11",
     "2.12",
+    "2.13",
+    "2.14",
 )
 _KNOWN_SCHEMA_V2_DESCRIPTION = (
     "schema versions " + ", ".join(KNOWN_SCHEMA_V2_VERSIONS[:-1]) + f", and {CURRENT_SCHEMA_VERSION}"
@@ -29,6 +31,34 @@ ROW_COUNT_VALIDATION_SCHEMA_VERSION = "2.2"
 LEGACY_NORMALIZED_SCHEMA_VERSION = "1.x"
 
 _NUMERIC_SCHEMA_VERSION_RE = re.compile(r"^\d+\.\d+(?:\.\d+)?$")
+
+
+def unique_result_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    fields = {}
+    for key, value in pairs:
+        if key in fields:
+            raise ValueError(f"Duplicate result field: {key}")
+        fields[key] = value
+    return fields
+
+
+def validate_vector_generation_fields(benchmark: Mapping[str, Any]) -> None:
+    if "data_generation_seed" in benchmark:
+        from benchbox.core.vector_search.generator import VECTOR_SEED
+
+        seed = benchmark["data_generation_seed"]
+        if type(seed) is not int or seed != VECTOR_SEED:
+            raise ValueError("Invalid vector_search data_generation_seed")
+    if "vector_layout" in benchmark and not isinstance(benchmark["vector_layout"], dict):
+        raise ValueError("vector_layout must be an object")
+    generation = benchmark.get("data_generation_version", 1)
+    if type(generation) is not int or generation != 1:
+        raise ValueError("Invalid vector_search data_generation_version")
+    for key in ("data_generator_backend", "data_generator_backend_version", "data_generation_hash"):
+        if key in benchmark:
+            value = benchmark[key]
+            if not isinstance(value, str) or not value or value.strip() != value:
+                raise ValueError(f"Invalid vector_search {key}")
 
 
 @dataclass(frozen=True)
@@ -206,6 +236,14 @@ def supports_tpcdi_etl_platform(version: Any) -> bool:
     return version in KNOWN_SCHEMA_V2_VERSIONS and tuple(map(int, version.split("."))) >= (2, 12)
 
 
+def supports_vector_search_metrics(version: Any) -> bool:
+    return version in KNOWN_SCHEMA_V2_VERSIONS and tuple(map(int, version.split("."))) >= (2, 13)
+
+
+def supports_tpcdi_executed_audit(version: Any) -> bool:
+    return version in KNOWN_SCHEMA_V2_VERSIONS and tuple(map(int, version.split("."))) >= (2, 14)
+
+
 def tpcdi_version_problem(benchmark: Any, version: Any) -> str | None:
     block = benchmark.get("tpcdi") if isinstance(benchmark, Mapping) else None
     if not isinstance(block, Mapping):
@@ -220,6 +258,13 @@ def tpcdi_version_problem(benchmark: Any, version: Any) -> str | None:
     etl = block.get("etl")
     if isinstance(etl, Mapping) and "platform" in etl and not supports_tpcdi_etl_platform(version):
         return "The TPC-DI ETL platform requires result schema version 2.12 or later."
+    audit = block.get("audit")
+    if supports_tpcdi_executed_audit(version):
+        receipt = audit.get("executed_sql_sha256") if isinstance(audit, Mapping) else None
+        if not isinstance(receipt, str) or re.fullmatch("[0-9a-f]{64}", receipt) is None:
+            return "The TPC-DI audit requires an executed SQL SHA-256 receipt in result schema version 2.14 or later."
+    elif isinstance(audit, Mapping) and "executed_sql_sha256" in audit:
+        return "The TPC-DI executed audit SQL receipt requires result schema version 2.14 or later."
     return None
 
 
@@ -229,7 +274,7 @@ def result_schema_version_value(data: dict[str, Any]) -> Any:
     if "result_schema_version" in data and "version" in data:
         result_version, result_problem = normalize_schema_version_value(data.get("result_schema_version"))
         legacy_version, legacy_problem = normalize_schema_version_value(data.get("version"))
-        if result_problem is None and legacy_problem is None and result_version != legacy_version:
+        if result_problem or legacy_problem or result_version != legacy_version:
             raise ValueError("result_schema_version and version must match when both are present")
     if "result_schema_version" in data:
         return data.get("result_schema_version")

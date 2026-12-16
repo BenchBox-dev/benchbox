@@ -221,3 +221,15 @@ def test_run_claim_must_correspond_to_an_actual_execution(first_run: int | None)
     verifier.check_plan_attachments(rows, {"queries": {}, "errors": claims})
     with pytest.raises(verifier.Refusal, match="do not identify an uncaptured"):
         verifier.check_plan_attachments(rows, {"queries": {}, "errors": [claims[0], dict(error, run=1, iteration=2)]})
+
+
+def test_second_run_power_rows_need_their_own_run_qualified_entries() -> None:
+    row = {"id": "Q1", "ms": 1, "status": "SUCCESS", "run_type": "measurement", "stream": 0, "test_type": "power"}
+    rows = [row, dict(row, run=2)]
+
+    def entry(marker: str) -> dict[str, Any]:
+        return {"plan": {"marker": marker}, "fingerprint": marker * 64}
+
+    with pytest.raises(verifier.Refusal, match="1 run/stream/test-type groups"):
+        verifier.check_plan_attachments(rows, {"queries": {"Q1#0:power": entry("a")}})
+    verifier.check_plan_attachments(rows, {"queries": {"Q1#0:power": entry("a"), "Q1#0:power:2": entry("b")}})

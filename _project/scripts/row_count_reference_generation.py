@@ -205,7 +205,9 @@ def data_checksum(datagen: Path) -> dict[str, Any]:
         if table in VOLATILE_TABLES:
             continue
         entries = spec if isinstance(spec, list) else [entry for group in spec["formats"].values() for entry in group]
-        files = sorted({entry["path"] for entry in entries}, key=_shard_order)
+        files = sorted((entry["path"] for entry in entries), key=_shard_order)
+        if len({(datagen / name).resolve() for name in files}) != len(files):
+            raise ValueError(f"Duplicate reference shard for {table}")
         digest = hashlib.sha256()
         for name in files:
             for chunk in _stream_bytes(datagen / name):
@@ -247,37 +249,65 @@ def generator_stamp(datagen: Path) -> dict[str, Any]:
 FetchRows = Callable[[str], list[tuple[Any, ...]]]
 
 
+def _duckdb_parquet_sql(table: str, files: list[Path]) -> str:
+    quoted_table = table.replace('"', '""')
+    quoted_files = ", ".join("'" + str(path).replace("'", "''") + "'" for path in files)
+    return f'CREATE VIEW "{quoted_table}" AS SELECT * FROM read_parquet([{quoted_files}])'
+
+
 def _open_engines(
-    root_by_engine: Mapping[str, Path], *, materialize: bool
+    root_by_engine: Mapping[str, Path], *, materialize: bool, parquet_sources: Mapping[str, list[Path]] | None = None
 ) -> tuple[dict[str, Callable[[str], Any]], Callable[[], None]]:
     import duckdb
     from datafusion import RuntimeEnvBuilder, SessionConfig, SessionContext
 
     runners: dict[str, Callable[[str], Any]] = {}
     closers: list[Callable[[], None]] = []
-    if "duckdb" in root_by_engine:
-        database = next((root_by_engine["duckdb"] / "databases").glob("*/*.duckdb"))
-        connection = duckdb.connect(
-            str(database),
-            read_only=True,
-            config={
-                "memory_limit": "3GiB",
-                "threads": 2,
-                "temp_directory": str(database.with_suffix(".spill")),
-            },
-        )
+    if "duckdb" in root_by_engine or parquet_sources:
+        if parquet_sources:
+            spill_dir = next(iter(parquet_sources.values()))[0].parent / "duckdb.spill"
+            connection = duckdb.connect(
+                ":memory:",
+                config={
+                    "memory_limit": "3GiB",
+                    "threads": 2,
+                    "temp_directory": str(spill_dir),
+                },
+            )
+            for table, files in parquet_sources.items():
+                connection.execute(_duckdb_parquet_sql(table, files))
+        else:
+            database = next((root_by_engine["duckdb"] / "databases").glob("*/*.duckdb"))
+            connection = duckdb.connect(
+                str(database),
+                read_only=True,
+                config={
+                    "memory_limit": "3GiB",
+                    "threads": 2,
+                    "temp_directory": str(database.with_suffix(".spill")),
+                },
+            )
         runners["duckdb"] = (
             (lambda sql: connection.execute(sql).fetchall())
             if materialize
             else (lambda sql: len(connection.execute(sql).fetchall()))
         )
         closers.append(connection.close)
-    if "datafusion" in root_by_engine:
-        directory = next((root_by_engine["datafusion"] / "databases").glob("*/*.datafusion"))
+    if "datafusion" in root_by_engine or parquet_sources:
+        if parquet_sources:
+            directory = next(iter(parquet_sources.values()))[0].parent
+        else:
+            directory = next((root_by_engine["datafusion"] / "databases").glob("*/*.datafusion"))
+            parquet_sources = {path.stem: [path] for path in sorted(directory.glob("*.parquet"))}
         runtime = RuntimeEnvBuilder().with_fair_spill_pool(4 * 1024**3).with_temp_file_path(directory.parent)
         context = SessionContext(SessionConfig().with_target_partitions(2), runtime)
-        for parquet_file in sorted(directory.glob("*.parquet")):
-            context.register_parquet(parquet_file.stem, str(parquet_file))
+        for table, files in parquet_sources.items():
+            if len(files) == 1:
+                context.register_parquet(table, str(files[0]))
+            else:
+                import pyarrow.dataset as ds
+
+                context.register_dataset(table, ds.dataset(files, format="parquet"))
         runners["datafusion"] = (
             (lambda sql: [tuple(row.values()) for batch in context.sql(sql).collect() for row in batch.to_pylist()])
             if materialize
@@ -291,8 +321,10 @@ def _open_engines(
     return runners, close_all
 
 
-def open_counters(root_by_engine: Mapping[str, Path]) -> tuple[dict[str, CountQuery], Callable[[], None]]:
-    return _open_engines(root_by_engine, materialize=False)
+def open_counters(
+    root_by_engine: Mapping[str, Path], *, parquet_sources: Mapping[str, list[Path]] | None = None
+) -> tuple[dict[str, CountQuery], Callable[[], None]]:
+    return _open_engines(root_by_engine, materialize=False, parquet_sources=parquet_sources)
 
 
 def open_fetchers(root_by_engine: Mapping[str, Path]) -> tuple[dict[str, FetchRows], Callable[[], None]]:

@@ -11,6 +11,10 @@ from unittest.mock import MagicMock, Mock
 
 import pytest
 
+from benchbox.core.results.builder import BenchmarkInfoInput, ResultBuilder
+from benchbox.core.results.platform_info import PlatformInfoInput
+from benchbox.core.results.query_normalizer import normalize_query_results
+from benchbox.core.results.schema import build_result_payload
 from benchbox.core.throughput import runner as throughput_runner
 from benchbox.core.throughput.result import ThroughputResult
 from benchbox.core.throughput.runner import StreamRunner
@@ -22,7 +26,7 @@ from benchbox.core.tpch import maintenance_test as tpch_maintenance, power_test 
 from benchbox.core.tpch.platform_power import execute_tpch_power_test
 from benchbox.core.tpch.throughput_test import TPCHThroughputTestConfig
 from benchbox.platforms.base import execution
-from benchbox.platforms.base.connection_wrappers import StreamConnectionCapability
+from benchbox.platforms.base.connection_wrappers import PlatformAdapterConnection, StreamConnectionCapability
 from benchbox.platforms.base.execution import TestDriversMixin
 from benchbox.platforms.dataframe import tpch_full_spec
 from benchbox.platforms.dataframe.benchmark_mixin import BenchmarkExecutionMixin
@@ -686,6 +690,48 @@ def _run_tpcds_stream_driver(monkeypatch, driver: _StreamDriver, **run_config: A
     monkeypatch.setattr(TPCDSThroughputTest, "_pregenerate_stream_queries", lambda self, config: _stream_queries())
     rows = driver._execute_tpcds_throughput_test(Mock(), Mock(), {"scale_factor": 1.0, "num_streams": 2, **run_config})
     return driver._last_throughput_test_result, rows
+
+
+@pytest.mark.parametrize("workload", ["tpcds", "tpch"])
+@pytest.mark.parametrize("phase", ["power", "throughput"])
+@pytest.mark.parametrize("failure", [{"execution_time_seconds": 0.0}, {"execution_time_seconds": None}, {}])
+def test_failed_query_duration_survives_phase_export(monkeypatch, workload, phase, failure):
+    monkeypatch.setattr(f"benchbox.core.{workload}.{phase}_test.elapsed_seconds", lambda start: 2.0)
+    driver = _StreamDriver(threading.Event())
+
+    def execute(_connection, _sql, query_id, **kwargs):
+        if str(query_id) == "1":
+            return {"status": "FAILED", "error": "rejected before dispatch", **failure}
+        if str(query_id) == "2":
+            return {"status": "FAILED", "error": "submitted error", "execution_time_seconds": 0.25}
+        return {"status": "SUCCESS", "rows_returned": 1, "execution_time_seconds": 0.125}
+
+    monkeypatch.setattr(driver, "execute_query", execute)
+    if phase == "power":
+        run_power = _tpcds_power if workload == "tpcds" else _tpch_power
+        rows = run_power(monkeypatch, PlatformAdapterConnection(Mock(), driver))
+    elif workload == "tpcds":
+        _, rows = _run_tpcds_stream_driver(monkeypatch, driver)
+    else:
+        _, rows = _run_tpch_stream_driver(driver, query_subset=["1", "2", "3"])
+
+    builder = ResultBuilder(
+        benchmark=BenchmarkInfoInput(name=workload, scale_factor=1.0),
+        platform=PlatformInfoInput(name=driver.platform_name, platform_version="1"),
+    )
+    builder.add_query_results(normalize_query_results(rows))
+    payload = build_result_payload(builder.build())
+
+    streams = 1 if phase == "power" else 2
+    rejected_ms = 0 if failure.get("execution_time_seconds") is not None else 2000
+    assert sorted((row["id"], row["ms"]) for row in payload["queries"]) == sorted(
+        [("1", rejected_ms), ("2", 250), ("3", 2000)] * streams
+    )
+    assert sorted((error["query_id"], error["message"]) for error in payload["errors"]) == sorted(
+        [("1", "rejected before dispatch"), ("2", "submitted error")] * streams
+    )
+    assert payload["summary"]["queries"] == {"total": 3 * streams, "passed": streams, "failed": 2 * streams}
+    assert payload["summary"]["timing"]["total_ms"] == 2000 * streams
 
 
 class _ClockedStreamDriver(_StreamDriver):

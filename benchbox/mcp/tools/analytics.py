@@ -283,9 +283,10 @@ def _format_plan_response(query_plan: dict, format_lower: str, normalized_id: st
     return response
 
 
-def _split_variant_key(key: str) -> tuple[str, str | None]:
-    stream_id, sep, test_type = key.partition(":")
-    return stream_id, (test_type if sep else None)
+def _split_variant_key(key: str) -> tuple[str, str | None, int | None]:
+    stream_id, sep, rest = key.partition(":")
+    test_type, run_sep, _ = rest.partition(":")
+    return stream_id, (test_type if sep else None), (2 if run_sep else None)
 
 
 def _variant_test_types(data: dict[str, Any], normalized_id: str, key_stream: str) -> set[str]:
@@ -297,7 +298,7 @@ def _variant_test_types(data: dict[str, Any], normalized_id: str, key_stream: st
 
 
 def _find_variant_execution(
-    data: dict[str, Any], normalized_id: str, key_stream: str, key_test_type: str | None
+    data: dict[str, Any], normalized_id: str, key_stream: str, key_test_type: str | None, key_run: int | None
 ) -> dict | None:
     rows = [
         q
@@ -305,6 +306,7 @@ def _find_variant_execution(
         if normalize_query_id(q.get("id", "")) == normalized_id
         and str(q.get("stream", 0)) == key_stream
         and (not key_test_type or str(q.get("test_type", "")).lower() == key_test_type.lower())
+        and (q.get("run") == 2) == (key_run == 2)
     ]
     return _prefer_measurement(rows)
 
@@ -318,17 +320,29 @@ def _select_plan_variant(
 ) -> tuple[dict[str, Any] | None, list[str]]:
     matches = []
     for key in bucket:
-        key_stream, key_test_type = _split_variant_key(key)
+        key_stream, key_test_type, key_run = _split_variant_key(key)
         if stream is not None and key_stream != stream:
             continue
         if test_type is not None:
             known = {key_test_type.lower()} if key_test_type else _variant_test_types(data, normalized_id, key_stream)
+            if key_test_type and key_run:
+                known.add(f"{key_test_type}:{key_run}".lower())
             if test_type.lower() not in known:
                 continue
         matches.append(key)
+    if len(matches) > 1 and test_type is not None and ":" not in test_type:
+        first_run = [key for key in matches if _split_variant_key(key)[2] is None]
+        if len(first_run) == 1:
+            return bucket[first_run[0]], first_run
     if len(matches) == 1:
         return bucket[matches[0]], matches
     return None, matches
+
+
+def _later_run_variants(bucket: dict[str, Any], key: str) -> list[str]:
+    prefix = f"{key}:"
+    later = [k for k in bucket if k.startswith(prefix) and k[len(prefix) :].isdigit()]
+    return sorted([key, *later]) if later else []
 
 
 def _get_query_plan_impl(
@@ -372,6 +386,7 @@ def _get_query_plan_impl(
     stream_filter = None if stream is None else str(stream)
     runtime_ms = query_exec.get("ms")
     query_plan_entry = _index_plan_entries(plans_data).get(normalized_id)
+    run_variants: list[str] = []
     if query_plan_entry is not None and "plan" not in query_plan_entry:
         bucket = query_plan_entry
         query_plan_entry, matches = _select_plan_variant(bucket, stream_filter, test_type, data, normalized_id)
@@ -379,12 +394,13 @@ def _get_query_plan_impl(
             variant_exec = _find_variant_execution(data, normalized_id, *_split_variant_key(matches[0]))
             if variant_exec is not None:
                 runtime_ms = variant_exec.get("ms")
+            run_variants = _later_run_variants(bucket, matches[0])
         if query_plan_entry is None and matches:
             return make_error(
                 ErrorCode.VALIDATION_ERROR,
                 f"Query {normalized_id} has {len(matches)} plan variants; specify stream and/or test_type",
                 details={"query_id": normalized_id, "available_variants": sorted(matches)},
-                suggestion="Pass stream and/or test_type matching one of `details.available_variants` (format 'stream' or 'stream:test_type')",
+                suggestion="Pass stream and/or test_type matching one of `details.available_variants` (format 'stream', 'stream:test_type' or, for a second run, 'stream:test_type:2')",
             )
         if query_plan_entry is None and (stream_filter is not None or test_type is not None):
             return make_not_found_error(
@@ -401,7 +417,10 @@ def _get_query_plan_impl(
             "query_info": query_info,
         }
 
-    return _format_plan_response(query_plan_entry["plan"], format_lower, normalized_id, runtime_ms)
+    response = _format_plan_response(query_plan_entry["plan"], format_lower, normalized_id, runtime_ms)
+    if run_variants and response.get("status") == "success":
+        response["available_variants"] = run_variants
+    return response
 
 
 def _compare_results_impl(
