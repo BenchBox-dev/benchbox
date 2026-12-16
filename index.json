@@ -70266,19 +70266,14 @@
       "title": "Vector Search Benchmark Support"
     },
     "vector-search-constant-size-scale-adoption": {
-      "claim": {
-        "expires_at": "2026-12-17T12:41:57Z",
-        "generation": "b7d2f4c9ae624a5fbeeb9863c7b6d4e7",
-        "renewals": 1,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a9912ec56ec51155c5663a5b"
-      },
+      "claim": null,
       "needs": [
         "native-wheel-budget-pin",
         "wheel-budget-linux-delimited-budgets",
         "native-option-explicit-errors"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "open",
       "title": "Adopt size-based Vector Search scaling and document it"
     },
     "vector-search-refuse-platforms-without-vector-functions-20261126": {
