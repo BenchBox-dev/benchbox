@@ -4,8 +4,7 @@
     "Contract tests preserve pending/success/failure/error, timeout 3, failure 1, report cleanup, head/branch/attribution verification, safe findings and model/effort handling. No passing result from exit code alone.",
     "No cloud dependency on local tracker or unrelated provider installation. Existing CLI callers and Claude tests pass."
   ],
-  "blocked_reason": "Awaiting hosted review and CI for PR #5087; do not redispatch.",
-  "context": "One feature branch feat/cloud-handoff-providers will deliver the shared wrapper, pilot-only Codex adapter and usage selector together. Implement the linked adapter and quota rubrics in this branch; their standalone acceptance checks follow the merge and must pass before any live rollout.\n\n2026-12-14: Shared feature branch feat/cloud-handoff-providers pushed at fedaca4b2d8dca1a7762e554e401bace4f0fbbdd. 86 focused tests passed, including exit-zero errors, duplicates, timeout, resume, stale heads, concurrency, reserve boundaries, incomplete and stale usage. Ruff, ty, comment policy and hooks passed. Actual make dry runs pinned Claude and Codex, auto selected Codex on live CLI quota. Default remains Claude; no live pilot publication authorized until access proof. Local preflight requested; not merged.\n\nLocal preflight refused at 43.51 GiB after static checks. Resume on feat/cloud-handoff-providers.\n\n2026-12-14: One authorized 300s uv cache prune timed out waiting on active users (124). Admission still refused at 43.90 GiB; no forced cleanup or bypass. Restore >50 GiB free before next local preflight.\n\n2026-12-16: Claude Max signed in, disk recovered, local memory pressure still elevated. Use existing pushed head; require matching SHA, verified report and PR, hosted review, CI and merge before finish.\n\n2026-12-16: Claude handoff session_01XSrqkC7FMfRh4u9VpnVpEx, source fedaca4b2d. Local closer monitors ACTION=wait. Do not redispatch or take over.\n\n2026-12-16: Claude verified Linux preflight and opened PR #5087 on fedaca4b2d, no Critical or High local findings. Review advisory findings before closure.",
+  "context": "One feature branch feat/cloud-handoff-providers will deliver the shared wrapper, pilot-only Codex adapter and usage selector together. Implement the linked adapter and quota rubrics in this branch; their standalone acceptance checks follow the merge and must pass before any live rollout.\n\n2026-12-14: Shared feature branch feat/cloud-handoff-providers pushed at fedaca4b2d8dca1a7762e554e401bace4f0fbbdd. 86 focused tests passed, including exit-zero errors, duplicates, timeout, resume, stale heads, concurrency, reserve boundaries, incomplete and stale usage. Ruff, ty, comment policy and hooks passed. Actual make dry runs pinned Claude and Codex, auto selected Codex on live CLI quota. Default remains Claude; no live pilot publication authorized until access proof. Local preflight requested; not merged.\n\nLocal preflight refused at 43.51 GiB after static checks. Resume on feat/cloud-handoff-providers.\n\n2026-12-14: One authorized 300s uv cache prune timed out waiting on active users (124). Admission still refused at 43.90 GiB; no forced cleanup or bypass. Restore >50 GiB free before next local preflight.\n\n2026-12-16: Claude Max signed in, disk recovered, local memory pressure still elevated. Use existing pushed head; require matching SHA, verified report and PR, hosted review, CI and merge before finish.\n\n2026-12-16: Claude handoff session_01XSrqkC7FMfRh4u9VpnVpEx, source fedaca4b2d. Local closer monitors ACTION=wait. Do not redispatch or take over.\n\n2026-12-16: Claude verified Linux preflight and opened PR #5087 on fedaca4b2d, no Critical or High local findings. Review advisory findings before closure.\n\nPR #5087 advisory: statusline reset epoch seconds confirmed by https://code.claude.com/docs/en/statusline. Require fresh Claude snapshot for positive eligibility, reserve known exhausted windows. Preserve redacted Codex findings through ACTION=wait.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
@@ -192,6 +191,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "3e6f492bfbade076696ac034e569d7a9",
+      "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "at": "2026-12-16T14:07:49Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3d3dd5ca83d910df30d5713ff9f3bc4a",
       "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
     }
   ]
