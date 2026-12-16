@@ -55639,6 +55639,13 @@
       "status": "open",
       "title": "Record and document that maintenance lines start only from tags that carry the baseline reproduce job"
     },
+    "release-prep-fragment-race-20261216": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Let a release-prep PR land a commit with no pending changelog fragments while develop keeps merging"
+    },
     "release-prep-tooling-leaves-lock-stale-and-overflows-changelog-20261101": {
       "claim": null,
       "needs": [],

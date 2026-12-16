@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "Decision gate: the owner chooses one approach through a choice dialog before any code change, recorded with record_decision. Options to present with tradeoffs: (a) release-prep compiles fragments as part of the merge itself (for example a merge-time compile job or a release-line cut from the prep commit); (b) pre-tag check accepts only fragments added after the prep commit and they roll into the next version; (c) keep the check and document an explicit develop merge pause owned by the release driver. No change before the decision.",
+    "Verification rubric: a test or dry-run replays the 0.6.0rc1 timeline (prep commit, then fragment PRs merging before it) and shows the chosen approach yields a taggable commit, and release-check --pre-tag still refuses a tree whose fragments were not compiled or explicitly carried forward. docs/internal/release-guide.md describes the steps in order.",
+    "Guardrails: never delete, rename or relabel fragments to pass the check; never tag a commit whose trunk push run failed or whose dist artifact expired; no bypass of release-v2 admission, UAT gate or environment approvals; changelog curation limits unchanged."
+  ],
+  "description": "Problem: release-check --pre-tag refuses any tree with pending changelog.d/*.json fragments, and the tag must sit on a develop commit with a green trunk push run. A prep or compile PR takes 2-3 hours through review and CI, and other PRs with fragments merge in that window. For 0.6.0rc1, #5067 merged as 2b2fef8cbc with 6 pending fragments and the compile PR #5074 merged as e48f14e62c with 5 more, so neither commit could be tagged and the owner had to pause merges. Expected outcome: the next release (0.6.0 final) reaches a taggable commit with at most one prep PR and no manual merge freeze, or the documented freeze is a deliberate, owner-approved step with a named owner and duration.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/pull/5067",
+    "https://github.com/BenchBox-dev/benchbox/pull/5074"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
+      "at": "2026-12-16T13:14:07Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "0abe161bc07e9c01162b77087ed5939f",
+      "session_id": "8f9dca626e1c4431b921de6d2d62b246"
+    }
+  ]
+}
