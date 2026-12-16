@@ -1,0 +1,27 @@
+{
+  "acceptance": [
+    "Core: provide discoverable executable local recipes for redundant lower bound and impossible range, width sweep 2/4/8/16/32 and Havoc Q6/Q19. Run them via heavy lock at fixed small scale; verify selected IDs, matching values, widths and saved diagnostics, fail on missing/mismatched evidence. Merge to develop.",
+    "Capture reproducible DuckDB plan and result bundle excerpts, SQLite and Polars observations with versions and settings. Verify actual CLI commands and output; redact paths, separate correctness, timing ratio, scan work, layout, plan evidence and unknown/unsupported. No speed rankings or universal equivalence claims.",
+    "Site: add navigable worked guide and link from Read Primitives and TPC-Havoc. Verify counts (56 including 10 references; 213 SQL/208 DataFrame), options, query IDs, constraints and score boundary. Include NULL semantics, engine limits, upgrade/shared-ID replay, layout, complexity and DataFrame scenarios with commands and annotated evidence linked to merged core example.",
+    "Check site lint, docs contracts, link inventory, rendered page and navigation against correct inputs. Resolve review and CI; merge into next, record both PRs and checks. Do not claim release publication."
+  ],
+  "context": "Start after workload merge. Reuse benchbox run, benchmark options, ordinary bundles and existing examples conventions; no new interface, benchmark cases, score changes, cloud, generated data in git or machine-specific paths. If the CLI contradicts the guide resolve the cause or stop on a real contract decision; never invent results. Core PR to develop first. Site docs PR to next only, not a release, deployment or hand edit of generated material or release pin. Use certified inputs. Keep release docs unchanged. Respect each repository’s CI, review and merge controls.",
+  "description": "Readers cannot reproduce paired observations or tell equivalent results from optimizer evidence. Deliver the same runnable scenarios in core examples and benchbox-site next, in that order. This cross-repository task belongs in core under site tracker policy.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5080",
+    "https://github.com/BenchBox-dev/benchbox-site/blob/next/docs/benchmarks/read-primitives.md",
+    "https://github.com/BenchBox-dev/benchbox-site/blob/next/docs/benchmarks/tpc-havoc.md",
+    "https://github.com/BenchBox-dev/benchbox-site/blob/next/docs/benchmarks/where-simplification.md",
+    "https://github.com/BenchBox-dev/benchbox-site/blob/next/docs/nav.yml"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ba9affec080f2660e1db8971",
+      "at": "2026-12-16T13:24:33Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "de279639782f47359a8766bd30614d5e",
+      "session_id": "ff48be6c79654a96a4ff441a3e4f7f01"
+    }
+  ]
+}
