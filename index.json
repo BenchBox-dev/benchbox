@@ -52842,7 +52842,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "pr-preflight writes a passed receipt when the target is killed before the test steps"
     },
     "preflight-receipt-step-accepted-exit-code-20261122": {
