@@ -60,14 +60,20 @@ def _frame_value(impl, ctx):
     return frame.collect().item() if hasattr(frame, "collect") else frame.iloc[0, 0]
 
 
+@pytest.mark.parametrize("backend", ["legacy", "native"])
 @pytest.mark.parametrize("seed,stream", [(None, 0), (42, 0), (4242, 1)])
-def test_scored_and_paired_revenue_uses_stream_parameters(havoc, seed, stream):
+def test_scored_and_paired_revenue_uses_stream_parameters(backend, seed, stream):
+    from benchbox.utils.native_datagen import bind_datagen_backend
+
+    havoc = TPCHavocBenchmark(scale_factor=0.01, paired=True)
+    version = pytest.importorskip("benchbox_datagen").__version__ if backend == "native" else None
+    bind_datagen_backend(havoc, backend, version)
     pd = pytest.importorskip("pandas")
     pl = pytest.importorskip("polars")
     from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
     from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
 
-    with seeded_parameter_overrides(seed, 0.01, stream, "legacy"):
+    with seeded_parameter_overrides(seed, 0.01, stream, backend):
         q6, q19 = get_tpch_parameters(6), get_tpch_parameters(19)
     tables = _tables(q6, q19)
     expected = {6: 100 * (q6["discount_low"] + q6["discount_high"]), 19: 540.0}
@@ -117,3 +123,5 @@ def test_explicit_bounds_override_defaults_and_remain_redundant(havoc):
             assert db.execute(havoc.translate_pair_query(probe, "duckdb")).fetchone() == (Decimal("6.00"),)
         sql = havoc.get_query("6_v1", params={"quantity_limit": 59}, dialect="duckdb")
         assert db.execute(sql).fetchone() == (None,)
+        case_sql = havoc.get_query("6_v10", params={"quantity_limit": 59}, dialect="duckdb")
+        assert db.execute(case_sql).fetchone() == (0,)

@@ -796,7 +796,11 @@ class PlatformAdapter(
                 from benchbox.core.tpchavoc.revenue import revenue_scope
 
                 scope = revenue_scope(
-                    benchmark, run_config.get("seed"), benchmark.scale_factor, run_config.get("stream_id") or 0
+                    benchmark,
+                    run_config.get("seed"),
+                    benchmark.scale_factor,
+                    run_config.get("stream_id") or 0,
+                    run_config,
                 )
             else:
                 scope = nullcontext()

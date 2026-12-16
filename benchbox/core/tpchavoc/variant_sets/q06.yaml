@@ -153,7 +153,13 @@ variants:
                      and l_shipdate < date '{end_date}'
                      and l_discount between {discount_low} and {discount_high}
                      and l_quantity < {quantity_limit}
-                then l_extendedprice * l_discount
+                then case
+                    when l_discount between {discount_low} and {discount_high} then l_extendedprice * l_discount
+                    when l_discount < {discount_low} then l_extendedprice * l_discount
+                    when l_discount > {discount_high} then l_extendedprice * l_discount
+                    else l_extendedprice * l_discount
+                end
+                else 0
             end
         ) as revenue
     from

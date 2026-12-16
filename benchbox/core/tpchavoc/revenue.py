@@ -1,14 +1,15 @@
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextlib import AbstractContextManager
 from datetime import date
 from decimal import Decimal
-from typing import Any, Iterator
+from typing import Any
 
 from benchbox.core.tpch.parameter_extractor import get_tpch_query_extracted_parameters
 from benchbox.utils.datagen_backend import resolve_bound_backend
 from benchbox.utils.query_generation import QueryGeneratorHost, resolve_native_query_generator
 
+REVENUE_QUERIES = (6, 19)
 Q19_BRANCHES = (
     ("brand1", ["SM CASE", "SM BOX", "SM PACK", "SM PKG"], "quantity1", 1, 5),
     ("brand2", ["MED BAG", "MED BOX", "MED PKG", "MED PACK"], "quantity2", 1, 10),
@@ -27,15 +28,13 @@ def seeded_revenue(benchmark: Any, query: int, seed: int, scale: float) -> dict[
     )
 
 
-@contextmanager
-def revenue_scope(benchmark: Any, seed: int | None, scale: float, stream: int) -> Iterator[None]:
-    from benchbox.core.tpch.benchmark import power_stream_seed
-    from benchbox.core.tpch.dataframe_queries import parameter_scope
+def revenue_scope(
+    benchmark: Any, seed: int | None, scale: float, stream: int, options: dict[str, Any] | None = None
+) -> AbstractContextManager[None]:
+    from benchbox.core.tpch.dataframe_queries import seeded_parameter_overrides
 
-    stream_seed = power_stream_seed(seed, stream)
-    overrides = None if stream_seed is None else {q: seeded_revenue(benchmark, q, stream_seed, scale) for q in (6, 19)}
-    with parameter_scope(overrides, scale):
-        yield
+    backend = resolve_bound_backend(benchmark, options).name or "legacy"
+    return seeded_parameter_overrides(seed, scale, stream, backend, qgen=resolve_native_query_generator(benchmark))
 
 
 def revenue_inputs() -> dict[str, dict[str, Any]]:
@@ -43,7 +42,7 @@ def revenue_inputs() -> dict[str, dict[str, Any]]:
 
     return {
         str(q): {k: v.isoformat() if isinstance(v, date) else v for k, v in get_tpch_parameters(q).items()}
-        for q in (6, 19)
+        for q in REVENUE_QUERIES
     }
 
 

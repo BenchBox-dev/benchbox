@@ -7,7 +7,7 @@
 from typing import Any, Optional
 
 from benchbox.core.tpch.queries import TPCHQueries
-from benchbox.core.tpchavoc.revenue import seeded_revenue
+from benchbox.core.tpchavoc.revenue import REVENUE_QUERIES, seeded_revenue
 from benchbox.core.tpchavoc.variants import (
     Q1_VARIANTS,
     Q2_VARIANTS,
@@ -81,7 +81,7 @@ class TPCHavocQueryManager(TPCHQueries):
             raise ValueError(f"Invalid variant ID: {variant_id}. Must be between 1 and 10.")
 
         variant_generator = self.variant_generators[query_id][variant_id]
-        base_query = "" if query_id in (6, 19) else self.get_query(query_id)
+        base_query = "" if query_id in REVENUE_QUERIES else self.get_query(query_id)
         merged = {**(self._variant_scale_params(query_id, scale_factor) or {}), **(params or {})}
         return variant_generator.generate(base_query, merged or None)
 
@@ -141,7 +141,7 @@ class TPCHavocQueryManager(TPCHQueries):
                         query_key, seed=kwargs.get("seed"), scale_factor=scale_factor
                     )
                 except Exception:
-                    if query_id in (6, 19):
+                    if query_id in REVENUE_QUERIES:
                         raise
                     continue
 
@@ -166,7 +166,7 @@ class TPCHavocQueryManager(TPCHQueries):
             except (ValueError, IndexError) as e:
                 raise ValueError(f"Invalid variant query ID format: {query_id}") from e
             params = kwargs.get("params")
-            if base_query_id in (6, 19) and seed is not None:
+            if base_query_id in REVENUE_QUERIES and seed is not None:
                 params = {**seeded_revenue(self, base_query_id, seed, scale_factor), **(params or {})}
             return self.get_query_variant(base_query_id, variant_id, params, scale_factor=scale_factor)
 

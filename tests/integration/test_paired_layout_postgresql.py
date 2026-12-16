@@ -91,7 +91,8 @@ def test_index_versus_no_index(connection, tmp_path):
     _execute(connection, "CREATE INDEX lineitem_quantity_idx ON lineitem (l_quantity)")
     indexed, after = measure()
     assert before["work"]["rows_scanned"] == 27000
-    assert 1000 <= after["work"]["rows_scanned"] <= before["work"]["rows_scanned"]
+    scan = after["scans"][0]
+    assert after["work"]["rows_scanned"] == (27000 if scan["node"] == "Seq Scan" else 1000)
     assert indexed["indexes"] == {"count": 1, "probe_columns": ["l_quantity"]}
     assert "index_on_probe_column" in indexed["scan_pruning_hints"]
     assert indexed["logical_elimination_hints"] == []

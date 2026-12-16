@@ -4,7 +4,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "TPC-Havoc Q6 and Q19 now use the same seeded inputs in SQL and DataFrames, including paired comparisons. Earlier numbered SQL variants used fixed inputs even with a seed. Re-run seeded SQL baselines before comparing results."
+      "text": "TPC-Havoc Q6 and Q19 now use the same run inputs in SQL and DataFrames, including paired comparisons. Older numbered SQL variants ignored seeds. Q6 now binds exact endpoints instead of computing them in SQL, which can change rounding even without a seed. Re-run Q6 and Q19 SQL baselines; comparisons separate older timings."
     },
     {
       "category": "added",
