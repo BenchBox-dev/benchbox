@@ -118,7 +118,7 @@ def test_truncated_companion_has_no_viewable_plans(tmp_path: Path) -> None:
 
 
 def test_sample_without_a_companion_fails_every_gate(tmp_path: Path) -> None:
-    sample = measure_sample(tmp_path / "missing")
+    sample = measure_sample(tmp_path / "missing", tmp_path / "staged")
     assert sample["companion_present"] is False
     assert not any(sample[gate] for gate in PASSING)
 
@@ -127,16 +127,21 @@ def test_sample_is_staged_then_verified(tmp_path: Path, monkeypatch: pytest.Monk
     monkeypatch.setenv("BENCHBOX_MACHINE_ID_SALT", "unit-test-salt")
     monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
     monkeypatch.delenv("SEED_STATUS_FILE", raising=False)
+    results = tmp_path / "results"
+    results.mkdir()
     for source in (FIXTURE, FIXTURE.with_suffix(".plans.json")):
-        shutil.copy(source, tmp_path / source.name)
-    sample = measure_sample(tmp_path)
+        shutil.copy(source, results / source.name)
+    sample = measure_sample(results, tmp_path / "staged")
     assert sample["serialized_entries"] == 22
     assert {gate: sample[gate] for gate in PASSING} == PASSING
+    kept = Path(sample["staged_companion"])
+    assert kept.parent == tmp_path / "staged"
+    assert kept.stat().st_size == sample["companion_bytes"]
 
 
 def test_sample_whose_primary_result_is_missing_is_not_verified(tmp_path: Path) -> None:
     shutil.copy(FIXTURE.with_suffix(".plans.json"), tmp_path / "run.plans.json")
-    sample = measure_sample(tmp_path)
+    sample = measure_sample(tmp_path, tmp_path / "staged")
     assert sample["verified"] is False
     assert sample["verification_error"].startswith("staging failed")
 

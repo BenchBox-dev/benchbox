@@ -101,6 +101,8 @@ def test_measurement_job_reports_all_samples_and_checks_every_capture_on_compani
     assert "wall-off-$sample.txt" in measure and "wall-on-$sample.txt" in measure
     assert all(f'"$MEASURE_DIR/on-{sample}/results"' in measure for sample in (1, 2, 3))
     assert "secrets." not in str(step.get("env", {}))
+    upload = next(s for s in job["steps"] if s.get("name") == "Upload measurement report")
+    assert "${{ env.MEASURE_DIR }}/on-*/staged/*.plans.json" in upload["with"]["path"]
 
 
 def test_scheduled_seed_captures_power_plans_only_on_the_measured_sf1_duckdb_cells() -> None:

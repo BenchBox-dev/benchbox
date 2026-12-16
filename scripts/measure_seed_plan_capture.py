@@ -5,7 +5,6 @@ import json
 import os
 import statistics
 import sys
-import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -72,24 +71,24 @@ def assess_pair(primary: dict[str, Any], companion: Path) -> dict[str, Any]:
     return sample
 
 
-def measure_sample(results_dir: Path) -> dict[str, Any]:
+def measure_sample(results_dir: Path, staged: Path) -> dict[str, Any]:
     sample: dict[str, Any] = dict.fromkeys(SAMPLE_GATES, False)
     companion = find_companion(results_dir)
     sample["companion_present"] = companion is not None
     if companion is None:
         return sample
     source = companion.with_name(companion.name.removesuffix(PLANS_SUFFIX) + ".json")
-    with tempfile.TemporaryDirectory() as staged:
-        try:
-            admitted = stage_seed_bundle(source, Path(staged))
-        except (StagingError, OSError, ValueError) as error:
-            sample["verification_error"] = f"staging failed: {error}"
-            return sample
-        if not admitted:
-            sample["verification_error"] = "the result is not admissible to the seed corpus"
-            return sample
-        primary = json.loads((Path(staged) / source.name).read_bytes())
-        sample.update(assess_pair(primary, Path(staged) / companion.name))
+    try:
+        admitted = stage_seed_bundle(source, staged)
+    except (StagingError, OSError, ValueError) as error:
+        sample["verification_error"] = f"staging failed: {error}"
+        return sample
+    if not admitted:
+        sample["verification_error"] = "the result is not admissible to the seed corpus"
+        return sample
+    sample["staged_companion"] = str(staged / companion.name)
+    primary = json.loads((staged / source.name).read_bytes())
+    sample.update(assess_pair(primary, staged / companion.name))
     return sample
 
 
@@ -151,7 +150,7 @@ def main(argv: list[str] | None = None) -> int:
         args.cell,
         args.wall_seconds_off,
         args.wall_seconds_on,
-        [measure_sample(results_dir) for results_dir in args.results_dir],
+        [measure_sample(results_dir, results_dir.parent / "staged") for results_dir in args.results_dir],
     )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
