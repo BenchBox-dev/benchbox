@@ -14,6 +14,7 @@ Practical code examples for common BenchBox workflows, database integrations, an
 | Run benchmark on Databricks | `getting_started/cloud/databricks_tpch_power.py` | 5 min | `DATABRICKS_TOKEN` |
 | Run specific queries only | `getting_started/intermediate/duckdb_tpch_query_subset.py` | 3 min | None |
 | Use Jupyter notebooks | `notebooks/databricks_benchmarking.ipynb` | 10 min | Databricks workspace |
+| Investigate WHERE simplification | [Paired filters](#compare-equivalent-where-filters) | Varies | DuckDB, SQLite, Polars, Bash, jq |
 | Use unified runner (advanced) | `unified_runner.py` | Varies | Platform-specific |
 
 ## By Use Case
@@ -40,6 +41,18 @@ Cloud examples require credentials but demonstrate production patterns.
 Once you're comfortable with basics, explore these workflow patterns.
 
 - **`getting_started/intermediate/duckdb_tpch_query_subset.py`** - Run specific queries instead of full suite
+
+### Compare equivalent WHERE filters
+
+From the repository root, run [the local comparison](use_cases/where_simplification.sh) with Bash and `jq` installed:
+
+```bash
+uv run --extra duckdb --extra dataframe-polars -- bash examples/use_cases/where_simplification.sh
+```
+
+The script compares a redundant bound and an impossible range on DuckDB, SQLite and Polars at scale 0.01. It also varies the number of bounds on DuckDB and compares TPC-Havoc Q6 and Q19 revenue. Each invocation creates a fresh results directory under `BENCHBOX_RESULTS_DIR` or `benchmark_runs/results` and prints its path.
+
+Look for the weaker bound in DuckDB's residual predicates and compare rows scanned for the impossible range. A match means the two forms returned the same value on these data, not that the optimizer removed a filter. An unknown plan is not a failed rewrite. The script stops if an expected comparison is missing or its values disagree.
 
 ### Advanced / Unified Runner
 
