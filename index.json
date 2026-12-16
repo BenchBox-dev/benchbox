@@ -37423,7 +37423,7 @@
         "datagen-lib-tpcdi-sf100-throughput"
       ],
       "priority": "critical",
-      "status": "blocked",
+      "status": "open",
       "title": "Verify library receipt: tpcdi-released-wheel-parity"
     },
     "datagen-lib-tpcdi-m0-oracle-corpus": {
