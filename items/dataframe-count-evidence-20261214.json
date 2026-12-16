@@ -17,6 +17,15 @@
       "session": "66f46e699aa649388322458f44fc1e1f",
       "source": "Owner choice dialog, SQLGlot delivery workstream, 2026-12-14",
       "text": "Include R4, R5 and R6 with compatible reporting and no silent rebaselines"
+    },
+    {
+      "actor": "mcp:omp-release:joe@joe-mac-mini.local:abe4fc9aace123c62e7190a5",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-16T01:29:36Z",
+      "session": "66f46e699aa649388322458f44fc1e1f",
+      "source": "Owner choice dialog, SQLGlot delivery workstream, 2026-12-15",
+      "text": "Show both counts and raw timings. Exclude unequal counts from winners and speedup summaries, retain existing JSON keys and disclose the change in release notes."
     }
   ],
   "description": "SQLComparisonResult in benchmark_suite.py and compare_dataframes export imply value equality. Preserve results_match and explicitly label row-count evidence. Do not materialize benchmark values or realign by label.\nGuardrails: Use a dedicated worktree, preserve unrelated edits and published contracts. Stop on unapproved output changes, holds or unresolved blocking reviews. No stand-ins, gate bypasses, cloud spend, waiver or silent rebaseline. Verify focused regressions and caller controls; finish only after protected merge and record evidence. Core: make worktree-create, lock-taking tests, pr-open, pr-arm, review and squash to develop. No fork reconstruction.",
@@ -154,6 +163,14 @@
       "generation": "82cdc5025a7a447e95a6c47d8cecfa7b",
       "op": "take",
       "op_id": "4b862ba909e1411686b4f4cdcf6af903",
+      "session_id": "66f46e699aa649388322458f44fc1e1f"
+    },
+    {
+      "actor": "mcp:omp-release:joe@joe-mac-mini.local:abe4fc9aace123c62e7190a5",
+      "at": "2026-12-16T01:29:36Z",
+      "client": "omp-release",
+      "op": "decide",
+      "op_id": "d13eb23a250a4d018ade440d7f3cf0dc",
       "session_id": "66f46e699aa649388322458f44fc1e1f"
     }
   ]
