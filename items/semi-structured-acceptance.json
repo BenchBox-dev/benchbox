@@ -59,6 +59,15 @@
       "session": "78cce849c691498198f60948e2b58e7e",
       "source": "Owner choice dialog after the ten-minute host admission window expired.",
       "text": "Leave other workloads alone. Allow one longer normal admission window of up to 30 minutes for local qualification. No bypass, limit changes or cloud execution."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "id": 7,
+      "kind": "decision",
+      "recorded_at": "2026-12-16T21:30:26Z",
+      "session": "78cce849c691498198f60948e2b58e7e",
+      "source": "owner, ask dialog after develop trunk failed at 97f5ce9cab",
+      "text": "Do not fix the develop OBT reference break (references stamped datagen 0.4.2 after #5021 pinned 0.4.4). Wait for develop to turn green, then merge develop into #5073 and hand off again."
     }
   ],
   "description": "Integrate and review all current paths in one feature PR. Include user-facing docs, changelog, packaged assets, controls, version floors and reproducible commands; review compatibility and release boundaries.",
@@ -129,6 +138,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "c9e76e5f33ab483a9e6b4b6ecf5f16d0",
+      "session_id": "78cce849c691498198f60948e2b58e7e"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "at": "2026-12-16T21:30:26Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "22472d17600e4bd6a2c98531133719f1",
       "session_id": "78cce849c691498198f60948e2b58e7e"
     }
   ]
