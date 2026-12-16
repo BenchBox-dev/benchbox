@@ -4,6 +4,7 @@
     "The benchbox.dev plan viewer URL for that result renders a plan for one query in run 1 and the same query in run 2; keep a screenshot reference and the URL in the closing note.",
     "No console or network error for the plans file; file served is byte-identical to the merged bundle file (sha256 recorded)."
   ],
+  "context": "Baseline before this seed: the live snapshot showed has_plans 25 and plans_published 25. Expected plans file sha256 4e8abe0e28f40f64dde27e4192dbbccfb2d9fffcab34bd1fdb8af95ba72c2bf6 (154,739 bytes), path results-data/bundles/tpch/duckdb/sf1.0/tpch_sf1_duckdb_sql_20261216_103507_9512a700.plans.json, if #5078 merges at head 848dcf66ef. Guardrail: confirm the site deploy that includes the ledger merge finished before judging; never alter the page to make a check pass.",
   "description": "After the seed and ledger merges deploy, confirm a reader can open the plans. Read-only check in a real browser. If the viewer fails on correct data, create an item in the benchbox-site tracker (BenchBox-dev/benchbox-site); do not fix the site from this item.",
   "sessions": [
     {
@@ -12,6 +13,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "f0ffa324f5274606972bf94f9d2d37a8",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-16T13:35:25Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ca1c7ca9fe1348e38f7f8507819446d8",
       "session_id": "1fe9413577f94f89a488f1453341b3cf"
     }
   ]
