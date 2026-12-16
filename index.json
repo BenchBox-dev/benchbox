@@ -55465,12 +55465,7 @@
       "title": "Add the ClickHouse vendor-defaults change to the curated 0.6.0 changelog section"
     },
     "release-060rc1-candidate-20261212": {
-      "claim": {
-        "expires_at": "2026-12-16T23:52:18Z",
-        "generation": "0302086ae51240a2a4815f97b7353380",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97"
-      },
+      "claim": null,
       "needs": [
         "release-canary-native-compression-contract-20261212",
         "release-uat-memory-budget-reconciliation-20261212",
@@ -55478,7 +55473,7 @@
         "datafusion-neutral-string-defaults-review-20261212"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "open",
       "title": "Prepare a version-matched 0.6.0rc1 candidate after corrections"
     },
     "release-060rc1-qualification-20261212": {
