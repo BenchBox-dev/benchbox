@@ -40,7 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Official-mode runs follow the TPC sequence.** They qualify first, then run power and throughput. TPC-H reports the lower of two QphH@Size runs.
 - **Rankings use recorded evidence.** Full TPC-H and TPC-DS runs rank on QphH@Size and QphDS@SF. Results Explorer separates comparison groups and labels results with fewer than three iterations.
 - **ClickBench and Read Primitives scales.** ClickBench 0.1 and 10 and Read Primitives 1 and 10 are standard. ClickBench Q43 now matches upstream pagination and returns no rows at these scales.
-- **Engine updates.** ClickHouse Server 26.8 LTS, Trino 484 and StarRocks 4.1.8 replace older versions. The bundled SQLGlot is now 30.40.0.4.
+- **Engine updates.** ClickHouse Server 26.8 LTS, Trino 484 and StarRocks 4.1.8 replace older versions. The bundled SQLGlot is now 30.40.0.5.
 - **ClickHouse concurrency.** Server and Local leave `max_threads` to the engine by default. This can affect every query. Rebuild baselines or set explicit limits with `--platform-option` for `max_threads`, `max_memory_usage` and `max_execution_time`.
 - **ClickHouse join planning.** The engine chooses how to join tables on TPC-H Q21, Data Vault Q5 and Q21 and TPC-Havoc 5_v8. `examples/tunings/clickhouse/legacy_join_settings.yaml` shows optional overrides, not an exact 0.5.x configuration.
 - **DataFusion strings.** All benchmarks use `datafusion.sql_parser.map_string_types_to_utf8view=false`. SQL string types use plain Utf8, which can change memory use and timing. Tables registered from Parquet keep their view types.
