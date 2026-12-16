@@ -37101,10 +37101,10 @@
         "datagen-bb-tpcdi-native-switch",
         "datagen-lib-tpcdi-digen-port",
         "seed-corpus-tpcdi-without-java-20261209",
-        "tpcdi-native-organization",
-        "tpcdi-subscale-test-scales-20261201"
+        "tpcdi-subscale-test-scales-20261201",
+        "native-option-explicit-errors"
       ],
-      "priority": "high",
+      "priority": "critical",
       "status": "open",
       "title": "Remove DIGen, PDGF and Java discovery from BenchBox after the TPC-DI native switch, keeping stored DIGen results valid"
     },
