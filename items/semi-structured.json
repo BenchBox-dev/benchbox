@@ -113,6 +113,15 @@
       "session": "78cce849c691498198f60948e2b58e7e",
       "source": "Owner message in the implementing session, 2026-12-15: 'We need to ensure that our VARIANT implementation(s) properly credit the upstream inspiration(s), particularly Ramona C. Truta'",
       "text": "Credit upstream inspiration in every user-facing VARIANT surface, particularly Ramona C. Truta: the README section and changelog name her study 'Measuring Parquet Variant Across DataFusion and DuckDB' and sqlbenchdag harness (Apache-2.0), and the DataFusion reader credits datafusion-variant (Apache-2.0)."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "id": 13,
+      "kind": "decision",
+      "recorded_at": "2026-12-16T13:01:15Z",
+      "session": "78cce849c691498198f60948e2b58e7e",
+      "source": "Owner answer in the implementing session's choice dialog, 2026-12-16: option_routing = grouped_spec",
+      "text": "Resolve the conflict between the benchmark option guard (each --benchmark-option must be an explicit constructor parameter) and the CI delta arity cap (new functions take at most 10 parameters) with grouped option routing: BenchmarkOptionSpec gains an optional parameter field so semi_structured's event-shape options (seed, profile, sparsity, drift, depth, vocabulary, kinds, evolution, selectivity) reach one explicit events parameter. CLI options stay unchanged; the guard still validates every option name."
     }
   ],
   "description": "Own one reviewed feature PR: compare identical logical events across JSON text, Parquet VARIANT, native documents and typed columns. Use the existing BenchBox SQL runner, lifecycle, result export and CLI/Python surfaces. Preserve existing scores and APIs. Implement members in needs order before merging; finish umbrella then members after merge. Only Bluesky deferred.",
@@ -315,6 +324,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "a0b1c14adbfd4e8c9a193c8f6db73f5d",
+      "session_id": "78cce849c691498198f60948e2b58e7e"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "at": "2026-12-16T13:01:15Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "efd8c801971846c88ec155ff0271b44e",
       "session_id": "78cce849c691498198f60948e2b58e7e"
     }
   ]
