@@ -8,6 +8,7 @@
     "#5027 is closed with a pointer to the fix PR before the dispatch.",
     "One run of gh workflow run seed-corpus.yml --ref develop -f benchmark=tpch. Record producer SHA, run id and every TPC-H cell status. The data PR adds only TPC-H bundle, manifest and plans files under results-data/bundles/tpch, plus the three indexes the workflow regenerates: publication/ledger-seed.json, results-data/compliance-classes.json, results-data/corpus-inventory.json (owner decision, 2026-12-16). The SF 1 DuckDB plans file has 44 power entries (22 per run) and is at most 2,000,000 bytes."
   ],
+  "blocked_reason": "Owner decision open: stand-in review for #5078 head 848dcf66ef, or wait for the Theseus attested-oversize retry (adopt-attested-review-recovery-20261212). Hosted review skips the head as oversize.",
   "context": "Site dependency met: benchbox-site #365 merged ce703e1541, production deploy 48996711529; selector verified in production. Before 2026-12-15 this item required an unfiltered dispatch and the attestation binding; both were changed by the recorded owner decisions.\n\n2026-12-16: #5027 closed. Dispatch run 49773881376 (develop 191d85ebc1) succeeded; data PR #5078, head 848dcf66ef16ffd5404d8abf3dfe84ff515d9674, 31 files (28 TPC-H bundle/manifest/plans files plus the three regenerated indexes). SF 1 DuckDB plans file: 44 entries, 22 keyed :power:2, 154,739 bytes, sha256 4e8abe0e28f40f64dde27e4192dbbccfb2d9fffcab34bd1fdb8af95ba72c2bf6. On that head verify (seed intake) and results-data pass. Hosted review: 'too large to review' (about 960k tokens of reading, capacity 872k). After results-data passed, seed-intake-handoff dispatched review-verdict 49784949646, which skipped: 'the last run on head 848dcf66ef was pending for oversize'. The pinned Theseus reviewer has no same-head retry for an attested oversize data PR; that fix (Theseus retry-attested-oversize-review-20261212) is unreleased. Merge waits on the owner question recorded on this item.",
   "decisions": [
     {
@@ -195,6 +196,14 @@
       "generation": "c5ee975cbe844f9abeaf2724f00c77e2",
       "op": "release",
       "op_id": "9d9132ccde914f38aa57462a5bbc8681",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-16T13:34:05Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "251aabad2bef4c90929c3cd670159ac0",
       "session_id": "1fe9413577f94f89a488f1453341b3cf"
     }
   ]
