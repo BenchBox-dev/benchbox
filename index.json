@@ -32591,6 +32591,13 @@
       "status": "open",
       "title": "Prove exact Codex handoff, update, recovery and real review revision"
     },
+    "cloud-codex-trusted-publisher-design-20261216": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Review a trusted local publisher fallback for Codex when direct pushes are denied"
+    },
     "cloud-config-error-messages-give-broken-instructions": {
       "claim": null,
       "needs": [],
