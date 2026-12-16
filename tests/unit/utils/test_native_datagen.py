@@ -33,7 +33,7 @@ TPCDS_ROWS = {"item": 18_000, "store": 12}
 
 
 def _fake_suffix(compression: object) -> str:
-    codec = compression["codec"] if isinstance(compression, dict) else compression
+    codec = str(compression["codec"]) if isinstance(compression, dict) else str(compression)
     return {"gzip": ".gz", "zstd": ".zst"}.get(codec, "")
 
 
@@ -682,11 +682,15 @@ def _tpch_parts(
     parts: int,
     calls: list[dict[str, object]] | None = None,
     **options: object,
-) -> tuple[TPCHDataGenerator, dict[str, object]]:
+) -> tuple[TPCHDataGenerator, dict[str, Path | list[Path]]]:
     _fake_library(monkeypatch, PART_ROWS, calls, SPLIT)
     generator = TPCHDataGenerator(scale_factor=0.01, output_dir=tmp_path, parallel=parts, **options)
     generator.datagen_binding = BoundDatagenBackend("native", "0.1.0")
     return generator, generator.generate()
+
+
+def _files(value: Path | list[Path]) -> list[Path]:
+    return value if isinstance(value, list) else [value]
 
 
 def _golden(rows: int) -> bytes:
@@ -699,8 +703,7 @@ def test_native_delimited_parts_concatenate_to_the_single_file_golden(
 ) -> None:
     _, tables = _tpch_parts(monkeypatch, tmp_path, parts)
 
-    lineitem = tables["lineitem"]
-    files = lineitem if isinstance(lineitem, list) else [lineitem]
+    files = _files(tables["lineitem"])
     assert [path.name for path in files] == (
         ["lineitem.tbl"] if parts == 1 else [f"lineitem.tbl.{part}" for part in range(1, parts + 1)]
     )
@@ -730,8 +733,8 @@ def test_native_parts_keep_compression_suffix_after_the_part_number(
 ) -> None:
     _, tables = _tpch_parts(monkeypatch, tmp_path, 2, compress_data=True, compression_type="zstd")
 
-    assert [path.name for path in tables["lineitem"]] == ["lineitem.tbl.1.zst", "lineitem.tbl.2.zst"]
-    assert tables["nation"].name == "nation.tbl.zst"
+    assert [path.name for path in _files(tables["lineitem"])] == ["lineitem.tbl.1.zst", "lineitem.tbl.2.zst"]
+    assert tables["nation"] == tmp_path / "nation.tbl.zst"
 
 
 def test_native_table_subset_splits_only_the_requested_tables(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -818,7 +821,7 @@ def test_a_missing_part_of_cached_native_data_forces_regeneration(
     tables = generator.generate()
 
     assert len(calls) == 2
-    assert all(path.exists() for path in tables["lineitem"])
+    assert all(path.exists() for path in _files(tables["lineitem"]))
 
 
 def test_manifest_part_entries_resolve_to_every_part_for_loaders(
