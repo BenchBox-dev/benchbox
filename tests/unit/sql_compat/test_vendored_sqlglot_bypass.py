@@ -429,10 +429,10 @@ _BYPASS_ENTRIES: dict[tuple[str, str], AllowlistEntry] = {
         1, "2d9876fb8833ebff", PARSE_ONLY, EQUIVALENCE_TPCDS
     ),
     ("benchbox/core/equivalence/cross_surface.py", KIND_IMPORT): AllowlistEntry(
-        9, "d6af488543b98c2d", PARSE_ONLY, EQUIVALENCE_CROSS_SURFACE
+        8, "f7429387514039d6", PARSE_ONLY, EQUIVALENCE_CROSS_SURFACE
     ),
     ("benchbox/core/equivalence/cross_surface.py", KIND_CALL): AllowlistEntry(
-        7, "86388b9449d919b6", PARSE_ONLY, EQUIVALENCE_CROSS_SURFACE
+        4, "33a6b3aafda38168", PARSE_ONLY, EQUIVALENCE_CROSS_SURFACE
     ),
     ("benchbox/core/joinorder/dataframe_queries.py", KIND_IMPORT): AllowlistEntry(
         2, "fbdc7af8cca0373f", PARSE_ONLY, DATAFRAME_PARSE_ONLY

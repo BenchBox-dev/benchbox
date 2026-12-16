@@ -444,6 +444,7 @@ class BenchmarkResults:
     power_stream_policy: str | None = None
     query_revisions: dict[str, str] | None = None
     flightdata_source_provenance: dict[str, Any] | None = None
+    vector_search: dict[str, Any] | None = None
     tpcdi: dict[str, Any] | None = None
     tpcdi_metrics: dict[str, float | int] | None = None
     per_query_timings: list[dict[str, Any]] | None = field(default_factory=list)

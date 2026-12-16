@@ -14,7 +14,6 @@ def write_generator_manifest(
     row_counts: dict[str, int | Sequence[int]],
     metadata: dict[str, Any] | None = None,
     *,
-    extra_metadata: dict[str, Any] | None = None,
     header_on_first_part_only: bool = False,
 ) -> None:
     if not table_paths:
@@ -27,7 +26,7 @@ def write_generator_manifest(
         compression=resolve_compression_metadata(generator),
         parallel=1,
         seed=None,
-        extra_metadata=extra_metadata,
+        extra_metadata=getattr(generator, "extra_manifest_metadata", None),
     )
 
     for table, path in table_paths.items():

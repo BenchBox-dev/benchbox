@@ -286,8 +286,8 @@ benchmark_metadata:
     description: Read operation benchmarks testing SELECT queries
     category: Primitives
     support_status: beta
-    num_queries: 157
-    query_description: 157 SQL queries (153 DuckDB-transpilable); 152 DataFrame queries, 148 gateable
+    num_queries: 213
+    query_description: 213 SQL queries and 208 DataFrame queries, including WHERE simplification probes
     supports_streams: false
     default_scale: 0.01
     scale_options:
@@ -593,11 +593,11 @@ benchmark_metadata:
     supports_dataframe: true
   vector_search:
     display_name: Vector Search
-    description: Vector similarity search benchmark (kNN, ANN, filtered)
+    description: Exact and filtered vector search, with optional indexed search on DuckDB
     category: AI/ML
     support_status: stable
     num_queries: 6
-    query_description: 6 queries (kNN cosine/L2, filtered, recall@k, ANN, multi-category)
+    query_description: Five exact cosine/L2 and filtered queries, plus DuckDB HNSW recall@10 with VSS
     supports_streams: false
     default_scale: 0.01
     scale_options:

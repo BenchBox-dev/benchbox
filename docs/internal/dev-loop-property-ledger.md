@@ -146,6 +146,7 @@ with maintainer and release-manager escalation as described in
 | `comment-policy-nightly.yml` | tooling | Nightly and on-demand whole-tree comment-policy scan of develop; the backstop for files a pull request leaves unchanged |
 | `corpus-extraction-trigger.yml` | tooling | Monthly and on-demand computation of the three corpus extraction trigger signals from the GitHub API and the develop tree, written to the job summary and a retained artifact; opens or updates one issue when a signal holds and never changes repository content |
 | `datagen-wheel-budgets.yml` | tooling | Measures the released `benchbox-datagen` wheel (installed by hash) with the library's tagged budget harness, the legacy generators for the same benchmarks, the legacy TPC-H Parquet converter and, for the `nyctaxi`, `flightdata`, `tpch_skew` preset, `vector_search` dimension and `tsbs_devops` option groups, the wheel through `measure_datagen_wheel_options.py` against the owner-approved rows, on `ubuntu-latest` x86_64 at SF 1 and SF 10 with three runs per cell; runs on manual dispatch and on pull requests that change the workflow; uploads raw results; read-only token, no secrets; evidence for the ADR performance gate, not a required check |
+| `organized-datagen-budgets.yml` | tooling | Compares the native organized-layout writer with the legacy generators and converters for one benchmark and scale on a single `ubuntu-latest` runner with three paired runs; runs on manual dispatch only; uploads raw results; read-only token, no secrets; evidence for the organized-layout performance budgets, not a required check |
 | `cross-surface-baseline-autodetect.yml` | tooling | Baseline maintenance support |
 | `docker-integration.yml` | product-safety | Container integration coverage (PostgreSQL 17 and 18, ClickHouse, Trino, Presto, SingleStore, CedarDB, Firebolt) with scheduled incident reporting (`incident:docker-integration-red`) |
 | `extension-smoke.yml` | product-safety | Extension smoke coverage |
@@ -259,6 +260,7 @@ with maintainer and release-manager escalation as described in
 | `test_dev_loop_pr_metrics.py` | pure-process |
 | `test_ci_unit_result.py` | tooling |
 | `test_ci_units.py` | tooling |
+| `test_ci_wheel_budget_verdict.py` | tooling |
 | `test_duckdb_datasketches_smoke.py` | product-safety |
 | `test_duckdb_version_matrix.py` | product-safety |
 | `test_explorer_build_contract.py` | product-safety |
@@ -365,6 +367,7 @@ with maintainer and release-manager escalation as described in
 | `ruleset_drift_check.py` | product-safety | Ruleset drift (KEEP trap) |
 | `check_dependency_bounds.py` | product-safety | Dependency bounds |
 | `ci_failures.py` | tooling | Read-only excerpt of the failing lines of failed CI jobs for a PR head or a run |
+| `ci_wheel_budget_verdict.py` | tooling | Judges released-wheel budget cells strictly: memory against the harness budget and wall time against the hosted Linux table; missing results or cells and abnormal harness exits fail |
 | `corpus_compliance_snapshot.py` | product-safety | Fails when a code change alters the compliance class or ranking exclusion of a committed result bundle |
 | `generate_corpus_rule_data.py` | product-safety | Fails when the corpus-rule projection differs from the benchmark registry and TPC specification |
 | `changelog_fragments.py` | tooling | Changelog fragment validation, rendering, required-entry decision and Unreleased guard |

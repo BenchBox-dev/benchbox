@@ -245,13 +245,31 @@ class TestVectorSearchQueryManager:
         sql = mgr.get_query("Q1", dialect="snowflake")
         assert "VECTOR_COSINE_SIMILARITY" in sql
 
-    def test_unsupported_dialect_falls_back_to_duckdb(self):
+    @pytest.mark.parametrize("dialect", ["sqlite", "mysql", "redshift", "bigquery", "datafusion", "questdb"])
+    def test_unsupported_dialects_skip_instead_of_translating(self, dialect):
         from benchbox.core.vector_search.queries import VectorSearchQueryManager
 
-        mgr = VectorSearchQueryManager()
-        sql = mgr.get_query("Q1", dialect="bigquery")
-        assert "COSINE_SIMILARITY" in sql.upper()
-        assert "array_cosine_similarity" not in sql.lower()
+        manager = VectorSearchQueryManager()
+        for query_id in ALL_QUERY_IDS:
+            with pytest.raises(QuerySkippedError, match=dialect):
+                manager.get_query(query_id, dialect=dialect)
+
+    def test_preserve_singlestore_translation(self):
+        from benchbox.core.vector_search.queries import VectorSearchQueryManager
+
+        manager = VectorSearchQueryManager()
+        assert "DOT_PRODUCT" in manager.get_query("Q1", dialect="singlestore").upper()
+        assert "EUCLIDEAN_DISTANCE" in manager.get_query("Q2", dialect="singlestore").upper()
+
+    @pytest.mark.parametrize("dialect", ["snowflake", "spark", "postgresql", "starrocks", "singlestore"])
+    def test_no_exact_scan_reported_as_ann(self, dialect, tmp_path):
+        from benchbox.core.vector_search import VectorSearchBenchmark
+
+        benchmark = VectorSearchBenchmark(output_dir=tmp_path)
+        result = benchmark.run_benchmark(object(), queries=["Q5"], dialect=dialect)
+        assert result["queries"]["Q5"]["status"] == "SKIPPED"
+        assert "HNSW" in result["queries"]["Q5"]["skip_reason"]
+        assert "vector_search" not in result
 
     def test_get_all_queries_returns_six(self):
         from benchbox.core.vector_search.queries import VectorSearchQueryManager
@@ -293,7 +311,7 @@ class TestVectorSearchQueryManager:
 
         mgr = VectorSearchQueryManager()
         queries = mgr.get_all_queries(dialect="spark")
-        assert set(queries) == set(ALL_QUERY_IDS)
+        assert set(queries) == set(ALL_QUERY_IDS) - {"Q5"}
         assert all("array_cosine_similarity" not in sql for sql in queries.values())
         assert "zip_with" in queries["Q1"]
         assert "aggregate" in queries["Q1"]
@@ -589,8 +607,15 @@ class TestVectorSearchBenchmark:
         from benchbox.core.vector_search import VectorSearchBenchmark
 
         b = VectorSearchBenchmark(scale_factor=0.01, output_dir=tmp_path)
-        sql = b.get_query("Q2", dialect="starrocks", platform_version="3.3.0-starrocks")
+        sql = b.get_query("Q2", dialect="starrocks", platform_version="3.4.0-starrocks")
         assert "l2_distance" in sql
+
+    def test_public_wrapper_forwards_starrocks_version(self, tmp_path):
+        from benchbox import VectorSearch
+
+        benchmark = VectorSearch(output_dir=tmp_path)
+        assert "Q2" not in benchmark.get_queries(dialect="starrocks", platform_version="3.3.15-starrocks")
+        assert "Q2" in benchmark.get_queries(dialect="starrocks", platform_version="3.4.0")
 
     def test_run_benchmark_marks_version_gated_skip(self, tmp_path, monkeypatch):
         from benchbox.core.vector_search import VectorSearchBenchmark

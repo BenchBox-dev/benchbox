@@ -25,7 +25,8 @@ def test_dataframe_ids_map_to_sql_ids():
     from benchbox.core.nyctaxi.benchmark import NYCTaxiBenchmark
     from benchbox.core.nyctaxi.dataframe_queries import NYCTAXI_DATAFRAME_QUERIES
     from benchbox.core.read_primitives.benchmark import ReadPrimitivesBenchmark
-    from benchbox.core.read_primitives.dataframe_queries import get_dataframe_queries
+    from benchbox.core.read_primitives.dataframe_queries import SKIP_FOR_DATAFRAME, get_dataframe_queries
+    from benchbox.core.read_primitives.simplification import PROBES
     from benchbox.core.tpcds.dataframe_queries import TPCDS_DATAFRAME_QUERIES
     from benchbox.core.tpch.dataframe_queries import TPCH_DATAFRAME_QUERIES
     from benchbox.core.tpch_skew.dataframe_queries import TPCH_SKEW_DATAFRAME_QUERIES
@@ -96,4 +97,6 @@ def test_dataframe_ids_map_to_sql_ids():
         f"read_primitives DF-only drift: {sorted(rp_df - rp_sql_duckdb - classified_df_only)}"
     )
     gateable = rp_df & rp_sql_duckdb
-    assert len(gateable) == 148, f"read_primitives gateable count drifted: {len(gateable)} != 148"
+    assert {probe.query_id for probe in PROBES} <= gateable
+    assert gateable == rp_sql_duckdb - set(SKIP_FOR_DATAFRAME)
+    assert len(gateable - {probe.query_id for probe in PROBES}) == 148

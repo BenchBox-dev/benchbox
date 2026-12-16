@@ -130,6 +130,7 @@ TPCDI_REWRITES = (
     "create_or_replace_table_to_drop_create",
     "expand_star_exclude",
     "regexp_extract_to_regexp_match",
+    "clickhouse_statement_timestamp",
 )
 
 

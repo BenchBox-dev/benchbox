@@ -268,21 +268,43 @@ keeps at most one open issue carrying that domain's `t3:<domain>` label and adds
 no other labels. The job reads each domain's result and decides as follows:
 
 1. A failed domain with an open issue comments only when the failure signature
-   differs from the signature recorded in the last bot comment. The signature is
-   the sorted names of the failed jobs for the domain, stored in the comment as a
-   hidden `t3-signature` marker. `throughput-cedardb` and `fullspec-cedardb` list
+   differs from the latest `t3-signature` marker in the issue or its comments.
+   Only markers from GitHub Actions count. The signature covers all failed
+   cells, test IDs, qualification gate failures and timed-out jobs, even when
+   only the first ten appear in the issue. Changed causes notify `joeharris76`.
+   The reporter includes failed step numbers, not raw diagnostics. If GitHub
+   cannot list jobs, it warns, reports known failures and fails the report
+   if it cannot classify a cancellation. `throughput-cedardb` and `fullspec-cedardb` list
    their image mirror job and their database job separately, so a mirror failure
    and a database failure carry different signatures.
 2. A failed domain with no open issue reopens the issue for that label that was
    closed most recently, if it was closed within the last 14 days, and comments
-   on it. Otherwise it creates a new issue.
-3. A passing domain closes its open issue with a link to the passing run.
+   on it. Otherwise it creates a new issue. Nightly T3, Docker integration,
+   trunk UAT and TPC-DS official qualification all use this window and assign
+   new and reopened incidents to `joeharris76`. Assignment failure warns but
+   does not prevent reporting.
+3. A passing domain closes its open issue with a link to the passing run
+   only when its helper jobs also passed. The throughput status requires
+   both engines to pass. A matrix needs a success for every configured leg.
+   Repeated failures refresh a bot-authored issue body without a new comment.
+   On human-authored issues, the reporter records new trunk sources and reruns
+   in a comment without mentioning the owner. Only the latest develop run with verifiable recovery
+   evidence can close issues. Retrying only the report can deliver missing
+   notifications and closes. Rerunning validation cannot close incidents. Trunk UAT
+   and TPC-DS qualification require manual closure until producer evidence
+   can be independently verified. A passing job alone cannot close either incident.
+   The reporter looks back up to 31 days for a successful shared delivery.
+   Earlier job names that no longer match a domain get a separate incident
+   for manual review. It restores missed failures before considering recovery, including
+   failures from before a validation rerun. If it cannot read that history,
+   it reports known failures but leaves issues open and fails the report.
 4. A domain whose job result is `cancelled` after starting execution (such as a
    `timeout-minutes` kill) opens or updates its issue with signature `timeout:<job>`.
    A queue-cancelled job (zero executed steps) with an open issue gets one comment
    per run, "no verdict (cancelled or timed out)", and never creates, reopens, or
-   closes an issue. A cancelled image mirror job also counts as no verdict for its domain.
-5. A skipped domain (drift on a non-Monday, or an unselected domain during single-domain
+   closes an issue. The same distinction applies to image mirrors and helper jobs.
+5. Skipping a required scheduled job fails the report. A deliberately skipped
+   domain (drift on a non-Monday, or an unselected domain during single-domain
    dispatch) changes nothing. For drift the report log records the `drift-gate`
    selection, so a deliberate skip (`run=false`) is distinguishable from a failed selection.
 

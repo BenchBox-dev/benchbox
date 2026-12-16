@@ -4,10 +4,12 @@ import contextlib
 import io
 import sys
 from collections.abc import Iterator
-from typing import Any, cast
+from contextvars import ContextVar
+from typing import Any, TextIO, cast
 
 from rich.console import Console
 
+_DIAGNOSTIC_STREAM: ContextVar[TextIO | None] = ContextVar("diagnostic_stream", default=None)
 _QUIET: bool = False
 _STD_CONSOLE: Console | None = None
 _STDERR_CONSOLE: Console | None = None
@@ -50,6 +52,7 @@ def silence_output(enabled: bool = True) -> Iterator[None]:
         return
 
     stdout_backup, stderr_backup = sys.stdout, sys.stderr
+    token = _DIAGNOSTIC_STREAM.set(_DIAGNOSTIC_STREAM.get() or stderr_backup)
     try:
         sys.stdout = io.StringIO()
         sys.stderr = io.StringIO()
@@ -57,6 +60,15 @@ def silence_output(enabled: bool = True) -> Iterator[None]:
     finally:
         sys.stdout = stdout_backup
         sys.stderr = stderr_backup
+        _DIAGNOSTIC_STREAM.reset(token)
+
+
+def diagnostic(message: str) -> None:
+    stream = _DIAGNOSTIC_STREAM.get() or sys.stderr
+    if stream is not None:
+        with contextlib.suppress(OSError, ValueError):
+            stream.write(f"{message}\n")
+            stream.flush()
 
 
 QUIET_REPLAY_MAX_CHARS = 8000

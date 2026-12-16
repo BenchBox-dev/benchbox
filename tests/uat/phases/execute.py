@@ -992,6 +992,7 @@ def _run_platform_benchmark(
             phases=config.execute.phases_arg,
             compression=config.execute.compression,
             extra_args=config.execute.extra_args,
+            release_gate_runtime_envelopes=config.compatibility.release_gate_runtime_envelopes,
             local_managed_platform=config.cleanup.docker_manage_platforms
             and docker_assets.is_docker_platform(cell.platform),
             log_dir=log_dir,
