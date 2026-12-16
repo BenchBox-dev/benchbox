@@ -9,10 +9,28 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from benchbox.platforms.clickhouse.query_rewrites import rewrite_query_for_clickhouse
+from benchbox.core.results.result_digest import compute_result_digest
+from benchbox.platforms.clickhouse.delta_lake import quote_identifier
+from benchbox.platforms.clickhouse.query_rewrites import SESSION_SETTINGS, rewrite_query_for_clickhouse
 
 TRAILING_SETTINGS = re.compile(r"\s+SETTINGS\s+[^;]*;?\s*$", re.IGNORECASE)
 ALGORITHM_LINE = re.compile(r"Algorithm:\s*(\w+)")
+SECRET_SETTING = re.compile(r"password|passwd|secret|token|credential|api_?key|access_?key|private_?key|ssh_key", re.I)
+JOIN_ORDER_SETTING = "query_plan_optimize_join_order_limit"
+PREDICATE_SETTING = "enable_optimize_predicate_expression"
+TRACKED_SETTINGS = (JOIN_ORDER_SETTING, "join_algorithm", "max_threads", "max_memory_usage", "max_execution_time")
+CAPTURE_LIMITS = {"max_memory_usage": 8 * 2**30, "max_execution_time": 300}
+CAPTURE_SESSION = {
+    **SESSION_SETTINGS,
+    **CAPTURE_LIMITS,
+    "join_use_nulls": 1,
+    "join_default_strictness": "ALL",
+    "allow_experimental_correlated_subqueries": 1,
+    "use_uncompressed_cache": 0,
+    "use_query_cache": 0,
+    "enable_reads_from_query_cache": 0,
+    "enable_writes_to_query_cache": 0,
+}
 QUERY_LOG_COLUMNS = (
     "query_id, type, exception_code, exception, memory_usage, read_rows, query_duration_ms, "
     "Settings, ProfileEvents, query"
@@ -57,11 +75,29 @@ def strip_settings(sql: str) -> str:
 
 def coerce(value: Any) -> str | int:
     text = str(value)
-    return int(text) if re.fullmatch(r"-?\d+", text) else text
+    return int(text.partition(".")[0]) if re.fullmatch(r"-?\d+(?:\.0+)?", text) else text
 
 
 def join_algorithms(plan_lines: Sequence[str]) -> list[str]:
     return sorted({match.group(1) for line in plan_lines for match in [ALGORITHM_LINE.search(line)] if match})
+
+
+def scrub_settings(settings: Mapping[str, Any]) -> dict[str, Any]:
+    return {str(name): value for name, value in settings.items() if not SECRET_SETTING.search(str(name))}
+
+
+def setting_state(client: Any, names: Sequence[str]) -> dict[str, dict[str, Any]]:
+    rows = client.execute(
+        "SELECT name, value, changed FROM system.settings WHERE name IN %(names)s", {"names": tuple(sorted(set(names)))}
+    )
+    found = {name: {"available": True, "value": value, "changed": bool(changed)} for name, value, changed in rows}
+    return {name: found.get(name, {"available": False, "value": None, "changed": False}) for name in sorted(set(names))}
+
+
+def unavailable_settings(settings: Mapping[str, Any], state: Mapping[str, Mapping[str, Any]] | None) -> list[str]:
+    if state is None:
+        return []
+    return sorted(name for name in settings if not state.get(name, {}).get("available", True))
 
 
 def log_record(row: Sequence[Any]) -> dict[str, Any]:
@@ -74,7 +110,7 @@ def log_record(row: Sequence[Any]) -> dict[str, Any]:
         "memory_usage_bytes": memory,
         "read_rows": read_rows,
         "duration_ms": duration_ms,
-        "settings": dict(settings),
+        "settings": scrub_settings(dict(settings)),
         "join_build_rows": events.get("JoinBuildTableRowCount", 0),
         "join_probe_rows": events.get("JoinProbeTableRowCount", 0),
         "query": query,
@@ -89,19 +125,67 @@ def fetch_log(client: Any, query_ids: Sequence[str]) -> dict[str, dict[str, Any]
         f"SELECT {QUERY_LOG_COLUMNS} FROM system.query_log WHERE type != 'QueryStart' AND query_id IN %(ids)s",
         {"ids": tuple(query_ids)},
     )
-    return {record["query_id"]: record for record in map(log_record, rows)}
+    records = {}
+    for record in map(log_record, rows):
+        query_id = record["query_id"]
+        if query_id in records:
+            raise ValueError(f"Ambiguous terminal query log for {query_id}")
+        records[query_id] = record
+    return records
+
+
+def _execute_in_capture_session(
+    client: Any,
+    database: str,
+    statement: str,
+    settings: Mapping[str, Any],
+    record: dict[str, Any],
+) -> list[tuple[Any, ...]]:
+    expected = {**CAPTURE_SESSION, **{name: coerce(value) for name, value in settings.items() if name != "database"}}
+    try:
+        if any(not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_]*", name) for name in expected):
+            raise ValueError("Invalid setting name in capture replay")
+        assignments = ", ".join(f"{quote_identifier(name)} = %(s{index})s" for index, name in enumerate(expected))
+        parameters = {f"s{index}": value for index, value in enumerate(expected.values())}
+        client.execute(f"USE {quote_identifier(database)}")
+        client.execute(f"SET {assignments}", parameters)
+        state = setting_state(client, tuple(expected))
+        effective = {name: coerce(setting["value"]) for name, setting in state.items() if setting["available"]}
+        if "database" in settings:
+            expected["database"] = settings["database"]
+            effective["database"] = client.execute("SELECT currentDatabase()")[0][0]
+        record["effective_settings"] = effective
+        if effective != expected:
+            mismatches = {
+                name: (value, effective.get(name)) for name, value in expected.items() if effective.get(name) != value
+            }
+            raise ValueError(f"Capture settings not applied (expected, effective): {mismatches}")
+        return client.execute(statement, query_id=record["query_id"])
+    finally:
+        client.disconnect()
+
+
+def explain_plan(client: Any, database: str, sql: str, settings: Mapping[str, Any], tag: str) -> dict[str, Any]:
+    statement = rewrite_query_for_clickhouse(strip_settings(sql))
+    query_id = f"cap-explain-{tag}-{uuid.uuid4().hex[:8]}"
+    record: dict[str, Any] = {"query_id": query_id, "plan": None, "error": None, "effective_settings": None}
+    try:
+        rows = _execute_in_capture_session(client, database, f"EXPLAIN PLAN actions = 1 {statement}", settings, record)
+        record["plan"] = "\n".join(str(row[0]) for row in rows) + "\n"
+    except Exception as exc:
+        record["error"] = f"{type(exc).__name__}: {exc}"[:2000]
+    entry = fetch_log(client, [query_id]).get(query_id)
+    record["logged_settings"] = entry["settings"] if entry else None
+    record["type"] = entry["type"] if entry else None
+    record["exception_code"] = entry["exception_code"] if entry else None
+    return record
 
 
 def explain_algorithms(client: Any, database: str, sql: str, settings: Mapping[str, Any]) -> dict[str, Any]:
-    statement = rewrite_query_for_clickhouse(
-        strip_settings(sql), {name: coerce(value) for name, value in settings.items()}
-    )
-    try:
-        rows = client.execute(f"EXPLAIN PLAN actions = 1 {statement}", settings={"database": database})
-    except Exception as exc:
-        return {"error": f"{type(exc).__name__}: {exc}"[:500], "algorithms": []}
-    lines = [str(row[0]) for row in rows]
-    return {"algorithms": join_algorithms(lines)}
+    record = explain_plan(client, database, sql, settings, "arm")
+    plan = record["plan"]
+    record["algorithms"] = join_algorithms(plan.splitlines()) if plan is not None else []
+    return record
 
 
 def failed_and_passing(payload: Mapping[str, Any], query: str) -> dict[str, list[dict[str, Any]]]:
@@ -123,14 +207,17 @@ def capture_arms(client: Any, payload: Mapping[str, Any], query: str) -> dict[st
             records.append(
                 {
                     "phase": execution["phase"],
+                    "round": execution.get("round"),
+                    "accepted": execution.get("accepted"),
                     "ok": execution["ok"],
                     "rows": execution.get("rows"),
+                    "checksum": execution.get("checksum"),
                     "error": execution.get("error"),
                     "engine_query_id": execution.get("engine_query_id"),
                     "log": entry,
                 }
             )
-        sample = next((record["log"] for record in records if record["log"]), None)
+        sample = next((r["log"] for r in records if r["accepted"] and r["ok"] and r["log"]), None)
         database = payload["arms"][arm]["database"]
         arms[arm] = {
             "database": database,
@@ -139,29 +226,48 @@ def capture_arms(client: Any, payload: Mapping[str, Any], query: str) -> dict[st
             "failed": sum(1 for record in records if not record["ok"]),
             "peak_memory_bytes": max((r["log"]["memory_usage_bytes"] for r in records if r["log"]), default=None),
             "join_algorithm_setting": sample["settings"].get("join_algorithm") if sample else None,
+            "logged_settings": sample["settings"] if sample else None,
             "plan": explain_algorithms(client, database, sample["query"], sample["settings"]) if sample else None,
         }
     return arms
 
 
 def sweep(
-    client: Any, database: str, sql: str, candidates: Mapping[str, Mapping[str, str | int]], tag: str
+    client: Any,
+    database: str,
+    sql: str,
+    candidates: Mapping[str, Mapping[str, str | int]],
+    tag: str,
+    state: Mapping[str, Mapping[str, Any]] | None = None,
+    baseline: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     results: dict[str, Any] = {}
-    base = strip_settings(sql)
+    statement = rewrite_query_for_clickhouse(strip_settings(sql))
     for name, settings in candidates.items():
         query_id = f"cap-{tag}-{name}-{uuid.uuid4().hex[:8]}"
-        statement = rewrite_query_for_clickhouse(base, dict(settings))
-        record: dict[str, Any] = {"settings": dict(settings), "query_id": query_id}
+        record: dict[str, Any] = {
+            "settings": dict(settings),
+            "query_id": query_id,
+            "skipped": None,
+            "checksum": None,
+            "effective_settings": None,
+        }
+        missing = unavailable_settings(settings, state)
+        if missing:
+            record.update(ok=None, rows=None, error=None, skipped=f"setting unavailable on this server: {missing}")
+            results[name] = record
+            continue
         try:
-            rows = client.execute(statement, query_id=query_id, settings={"database": database})
-            record.update(ok=True, rows=len(rows), error=None)
+            rows = _execute_in_capture_session(client, database, statement, {**(baseline or {}), **settings}, record)
+            record.update(ok=True, rows=len(rows), checksum=compute_result_digest(rows), error=None)
         except Exception as exc:
             record.update(ok=False, rows=None, error=f"{type(exc).__name__}: {exc}"[:2000])
         results[name] = record
-    log = fetch_log(client, [record["query_id"] for record in results.values()])
+    log = fetch_log(client, [record["query_id"] for record in results.values() if not record["skipped"]])
     for record in results.values():
         entry = log.get(record["query_id"])
+        record["logged_settings"] = entry["settings"] if entry else None
+        record["type"] = entry["type"] if entry else None
         record["peak_memory_bytes"] = entry["memory_usage_bytes"] if entry else None
         record["duration_ms"] = entry["duration_ms"] if entry else None
         record["exception_code"] = entry["exception_code"] if entry else None
@@ -169,10 +275,19 @@ def sweep(
 
 
 def render(report: Mapping[str, Any]) -> str:
+    baseline = report["arms"].get(report["baseline"], {})
+    settings = baseline.get("logged_settings") or {}
     lines = [
         f"# Capture for {report['benchmark']} Q{report['query']} on ClickHouse {report['server_version']}",
         "",
         f"Commit {report['commit']}; harness output `{report['harness_json']}`.",
+    ]
+    if PREDICATE_SETTING in settings:
+        lines += [
+            "",
+            f"The baseline logged `{PREDICATE_SETTING}={settings[PREDICATE_SETTING]}`; it is not an unforced baseline.",
+        ]
+    lines += [
         "",
         "## Harness arms",
         "",
@@ -199,24 +314,39 @@ def render(report: Mapping[str, Any]) -> str:
         peak = record["peak_memory_bytes"]
         seconds = record["duration_ms"]
         lines.append(
-            f"| {name} | {json.dumps(record['settings'])} | {'pass' if record['ok'] else 'fail'} | "
+            f"| {name} | {json.dumps(record['settings'])} | {'skipped' if record['skipped'] else 'pass' if record['ok'] else 'fail'} | "
             f"{'' if record['rows'] is None else record['rows']} | "
             f"{'' if peak is None else format(peak / 2**30, '.2f')} | "
             f"{'' if seconds is None else format(seconds / 1000, '.1f')} | "
-            f"{(record['error'] or '').replace('|', '/')[:200]} |"
+            f"{(record['skipped'] or record['error'] or '').replace('|', '/')[:200]} |"
         )
     return "\n".join(lines) + "\n"
 
 
-def explain_join_order_plans(client: Any, database: str, sql: str, limits: Sequence[int]) -> dict[int, str]:
-    plans: dict[int, str] = {}
+def explain_join_order_plans(
+    client: Any,
+    database: str,
+    sql: str,
+    limits: Sequence[int],
+    state: Mapping[str, Mapping[str, Any]] | None = None,
+    baseline: Mapping[str, Any] | None = None,
+) -> dict[int, dict[str, Any]]:
+    plans: dict[int, dict[str, Any]] = {}
     for limit in limits:
-        statement = rewrite_query_for_clickhouse(strip_settings(sql), {"query_plan_optimize_join_order_limit": limit})
-        try:
-            rows = client.execute(f"EXPLAIN PLAN actions = 1 {statement}", settings={"database": database})
-            plans[limit] = "\n".join(str(row[0]) for row in rows) + "\n"
-        except Exception as exc:
-            plans[limit] = f"{type(exc).__name__}: {exc}\n"
+        settings = {JOIN_ORDER_SETTING: limit}
+        missing = unavailable_settings(settings, state)
+        if missing:
+            plans[limit] = {
+                "query_id": None,
+                "plan": None,
+                "error": None,
+                "logged_settings": None,
+                "effective_settings": None,
+                "skipped": f"setting unavailable on this server: {missing}",
+            }
+            continue
+        replay = {**(baseline or {}), **settings}
+        plans[limit] = {**explain_plan(client, database, sql, replay, f"order{limit}"), "skipped": None}
     return plans
 
 
@@ -232,15 +362,22 @@ def build_report(
     explain_join_order: bool = False,
 ) -> dict[str, Any]:
     arms = capture_arms(client, payload, query)
+    baseline = payload["config"]["baseline"]
+    reference_arm = arms.get(baseline, {})
     sample = next(
-        (record["log"] for arm in arms.values() for record in arm["executions"] if record["log"]),
-        None,
+        (r["log"] for r in reference_arm.get("executions", ()) if r["accepted"] and r["ok"] and r["log"]), None
     )
-    reference_database = arms[payload["config"]["baseline"]]["database"]
-    results = sweep(client, reference_database, sample["query"], candidates, "q") if sample else {}
+    reference_database = reference_arm.get("database")
+    names = {*TRACKED_SETTINGS, *(name for settings in candidates.values() for name in settings)}
+    state = setting_state(client, sorted(names))
+    results = (
+        sweep(client, reference_database, sample["query"], candidates, "q", state, sample["settings"])
+        if sample and reference_database
+        else {}
+    )
     plans = (
-        explain_join_order_plans(client, reference_database, sample["query"], (10, 0))
-        if sample and explain_join_order
+        explain_join_order_plans(client, reference_database, sample["query"], (10, 0, 16), state, sample["settings"])
+        if sample and reference_database and explain_join_order
         else {}
     )
     return {
@@ -249,7 +386,11 @@ def build_report(
         "commit": commit,
         "harness_json": str(harness_json),
         "server_version": client.execute("SELECT version()")[0][0],
+        "settings": state,
+        "candidates": list(candidates),
+        "explain_join_order": explain_join_order,
         "arms": arms,
+        "baseline": baseline,
         "sweep": results,
         "join_order_plans": plans,
     }
@@ -280,6 +421,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         user=args.user,
         password=os.environ.get(args.password_env, ""),
         send_receive_timeout=600,
+        disable_reconnect=True,
     )
     names = [name.strip() for name in args.candidates.split(",")] if args.candidates else list(CANDIDATES)
     report = build_report(
@@ -294,7 +436,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     args.out.mkdir(parents=True, exist_ok=True)
     for limit, plan in report["join_order_plans"].items():
-        (args.out / f"q{args.query}-explain-plan-join-order-limit-{limit}.txt").write_text(plan, encoding="utf-8")
+        text = plan["plan"] or plan["skipped"] or f"{plan['error']}\n"
+        (args.out / f"q{args.query}-explain-plan-join-order-limit-{limit}.txt").write_text(text, encoding="utf-8")
     (args.out / "capture.json").write_text(json.dumps(report, indent=2, default=str) + "\n", encoding="utf-8")
     (args.out / "capture.md").write_text(render(report), encoding="utf-8")
     print(render(report))
