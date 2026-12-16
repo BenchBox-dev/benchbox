@@ -4,7 +4,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "SQL versus DataFrame reports now label the comparison as row count only. SQLComparisonResult and the JSON export expose comparison_basis as row_count for successful comparisons and null when no comparison was made. The legacy results_match boolean still reports whether row counts matched; it does not validate values or schemas. Failed and skipped comparisons report false."
+      "text": "SQL versus DataFrame reports show both row counts and timings. Unequal counts no longer contribute to wins, win percentages or speedup summaries. JSON retains results_match and adds comparable_queries and comparison_basis (row_count on success, null otherwise). Failed and skipped comparisons report no match. Counts do not validate values or schemas."
     }
   ]
 }

@@ -80,6 +80,8 @@ class _FakeSQLQueryResult:
         self.sql_time_ms = 10.0
         self.df_time_ms = 5.0
         self.speedup = 2.0
+        self.sql_rows = self.df_rows = 2
+        self.results_match = True
 
 
 class _FakeSQLSummary:
@@ -87,6 +89,7 @@ class _FakeSQLSummary:
     df_platform = "polars-df"
     df_faster_count = 1
     df_wins_percentage = 100.0
+    comparable_queries = 1
     sql_faster_count = 0
     average_speedup = 2.0
     query_results = [_FakeSQLQueryResult()]
@@ -222,6 +225,8 @@ def test_sql_comparison_reports_count_only_evidence(monkeypatch, tmp_path, fmt):
     def run_df(self, query_id, df_platform, data_path):
         if query_id == "Q6":
             raise RuntimeError("query failed")
+        if query_id == "Q3":
+            return 0.5, 2
         return 1.0, 0
 
     monkeypatch.setattr(SQLVsDataFrameBenchmark, "_run_sql_query", lambda *args: (2.0, 0))
@@ -234,7 +239,7 @@ def test_sql_comparison_reports_count_only_evidence(monkeypatch, tmp_path, fmt):
             "--vs-sql",
             "duckdb",
             "-q",
-            "Q1,Q6",
+            "Q1,Q3,Q6",
             "--data-dir",
             str(tmp_path),
             "--format",
@@ -246,7 +251,12 @@ def test_sql_comparison_reports_count_only_evidence(monkeypatch, tmp_path, fmt):
 
     assert result.exit_code == 0, result.output
     if fmt == "json":
-        matched, failed = json.loads((tmp_path / "sql_vs_dataframe.json").read_text(encoding="utf-8"))["query_results"]
+        summary = json.loads((tmp_path / "sql_vs_dataframe.json").read_text(encoding="utf-8"))
+        matched, mismatch, failed = summary["query_results"]
+        assert mismatch["results_match"] is False
+        assert (summary["total_queries"], summary["comparable_queries"]) == (3, 1)
+        assert (summary["df_faster_count"], summary["df_wins_percentage"]) == (1, 100.0)
+        assert summary["average_speedup"] == summary["min_speedup"] == summary["max_speedup"] == 2.0
         assert (matched["status"], matched["results_match"], matched["comparison_basis"]) == (
             "SUCCESS",
             True,
@@ -256,9 +266,11 @@ def test_sql_comparison_reports_count_only_evidence(monkeypatch, tmp_path, fmt):
     elif fmt == "markdown":
         report = (tmp_path / "sql_vs_dataframe.md").read_text(encoding="utf-8")
         assert "row count only; values and schemas are not validated" in report
+        assert "| Q3 | 2.00 | 0.50 | 0 / 2 (mismatch) | N/A | - |" in report
         assert "| Q6 | ERROR |" in report
     else:
         assert "row count only; values and schemas are not validated" in result.output
+        assert "Q3: sql=2.00ms (0 rows) df=0.50ms (2 rows) row count mismatch" in result.output
         assert "Q6: ERROR" in result.output
 
 
