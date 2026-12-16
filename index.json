@@ -53635,7 +53635,9 @@
     },
     "published-polars-df-plan-companions-fail-verifier-20261216": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "publish-verified-power-seed-20261212"
+      ],
       "priority": "medium",
       "status": "open",
       "title": "Five published Polars DataFrame plan companions fail the current plans verifier"
