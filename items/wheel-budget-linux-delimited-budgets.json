@@ -4,6 +4,7 @@
     "No legacy re-measurement, cross-job comparison or report-only mode in the verdict.",
     "#5059 merged after #5036 with required CI green and hosted review SHIP on the merged head."
   ],
+  "closing_note": "PR #5059 merged to develop as 1d6e356e05 (hosted SHIP on 2d25d0c5f). Hosted Linux delimited budgets: TPC-H/TPC-DS SF1 <= 4 s, SF10 <= 60 s, Parquet 4/40 s, memory strict; non-finite or non-positive measurements fail. It landed before #5036, which merged develop at 70f8fb24aa keeping the verdict step.",
   "context": "Guardrails: budgets change only as decided; no waivers, holds or stand-ins. Basis: runs 49545661371 and 49617115481, worst 3.12 s and 48.0 s, 1.25x headroom.",
   "description": "Owner decision 2026-12-15 (recorded on library released-plain-tpc-wall-budgets): adjust the budget to the accepted hosted Linux timings. PR #5059 (ci/wheel-budget-same-runner-rule).",
   "sessions": [
@@ -39,6 +40,15 @@
       "generation": "cf6d2eeabee74c4ba971d4f66bb8ffcc",
       "op": "take",
       "op_id": "11f4bdc7a7d04265b5e03837cd00cf85",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-16T03:54:54Z",
+      "client": "omp-coding-agent",
+      "generation": "cf6d2eeabee74c4ba971d4f66bb8ffcc",
+      "op": "finish",
+      "op_id": "6260bb565e5f4f15a9dcee2bec28b793",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
