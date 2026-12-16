@@ -107,6 +107,14 @@
       "reason": "Owner moved this off the Polars study path on 2026-12-15. Write a threat model first; if concurrent writers are in scope, prefer a dataset-directory lock plus digest verification.",
       "resolution": "open",
       "summary": "Immutable dataset generations, manifest-pinned readers and raw-digest verification (#5053 API) for concurrent-writer safety"
+    },
+    {
+      "created_at": "2026-12-16T17:22:21Z",
+      "from_item": "native-datagen-multipart-output-20261212",
+      "id": 2,
+      "reason": "Library 0.4.4 has no TPC-DS part output; TPC-H parts ship in #5098.",
+      "resolution": "open",
+      "summary": "benchbox-datagen ignores parts for TPC-DS; add library TPC-DS part output, then pass parallel parts for TPC-DS delimited output"
     }
   ],
   "description": "BenchBox calls benchbox-datagen write_tables without parts, so every table is one file (TPC-H SF10 lineitem 7.7 GB) and the recorded parallel setting is unused. The legacy generators wrote 10 parallel parts. Owner decision 2026-12-12: pass the parallel setting as parts for delimited output.",
@@ -396,6 +404,14 @@
       "generation": "9bf0b378c17a4e65b96a9103cf3d9c89",
       "op": "take",
       "op_id": "b52221b7697e4f50a0ab57959272c258",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-16T17:22:21Z",
+      "client": "omp-coding-agent",
+      "op": "defer",
+      "op_id": "857b04492676496c887fd0ea24df29ff",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
