@@ -4,7 +4,7 @@
     "Validate scoped inputs, aliases, real shadowing, derived sources, unknowns and ordinals through public API. Compare DuckDB versus Trino/Presto results or mark native evidence outstanding."
   ],
   "blocked_reason": "Await adopted wheel from benchbox-sqlglot group-alias-source-scope-20261214",
-  "context": "Fork PR #244 at 397d230881 introduces source_columns={table: iterable_of_names}, fully qualified where used. Do not enable before normal verified wheel adoption. Check hosted Trino named test not just generic success.",
+  "context": "Fork PR #244 at 397d230881 introduces source_columns={table: iterable_of_names}, fully qualified where used. Do not enable before normal verified wheel adoption. Check hosted Trino named test not just generic success.\n\nReproduced with adopted 30.40.0.4 via translation_schema_columns and translate_sql_query (DuckDB source, strict, identify=False). SELECT a+1 AS k, COUNT(*) FROM t GROUP BY k gives GROUP BY a + 1 on t(a), but GROUP BY k on both t(a),u(k) and t(a,k), for Trino, Presto and Athena. schema_utils.py flattens names before dialect_utils.py passes input_columns. Preserve date/timestamp sets; enable source_columns only after #244 reaches develop.",
   "decisions": [
     {
       "actor": "mcp:omp-release:joe@joe-mac-mini.local:abe4fc9aace123c62e7190a5",
@@ -48,6 +48,14 @@
       "client": "omp-release",
       "op": "update",
       "op_id": "eba7057d517d4061a1440e4fed70cdfd",
+      "session_id": "66f46e699aa649388322458f44fc1e1f"
+    },
+    {
+      "actor": "mcp:omp-release:joe@joe-mac-mini.local:abe4fc9aace123c62e7190a5",
+      "at": "2026-12-16T01:55:03Z",
+      "client": "omp-release",
+      "op": "update",
+      "op_id": "cc043e88bb994066a39df0df335dba7c",
       "session_id": "66f46e699aa649388322458f44fc1e1f"
     }
   ]
