@@ -470,7 +470,9 @@ def _power_only_capture(primary: dict[str, Any], queries: dict[str, Any]) -> boo
     if scope is not None and scope not in PLAN_CAPTURE_SCOPES:
         raise Refusal(f"unknown plan_capture_scope {scope!r}")
     power_only = scope == PLAN_CAPTURE_SCOPE_POWER
-    if power_only and any(key.rpartition(":")[2] in NON_POWER_PHASES for key in queries):
+    if power_only and any(
+        key.partition("#")[2].partition(":")[2].partition(":")[0] in NON_POWER_PHASES for key in queries
+    ):
         raise Refusal("companion declares power-only capture but holds entries outside the power phase")
     return power_only
 
@@ -633,7 +635,7 @@ def check_plan_attachments(rows: list[dict[str, Any]], payload: dict[str, Any], 
         group = (qid, str(stream), str(test_type or ""), row_run(row))
         if eligible:
             expected.add(group)
-        entry = _lookup_plan_entry(indexed, execution.query_id, stream, test_type)
+        entry = _lookup_plan_entry(indexed, execution.query_id, stream, test_type, row.get("run"))
         result: dict[str, Any] = {}
         if entry is not None:
             _attach_plan(result, entry, iteration=row.get("iter"), run_type=row.get("run_type"))

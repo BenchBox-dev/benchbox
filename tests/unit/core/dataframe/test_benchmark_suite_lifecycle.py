@@ -500,20 +500,16 @@ class TestSQLComparisonResult:
             df_platform="polars-df",
         )
         d = r.to_dict()
-        expected_keys = {
-            "query_id",
-            "sql_platform",
-            "df_platform",
-            "sql_time_ms",
-            "df_time_ms",
-            "speedup",
-            "sql_rows",
-            "df_rows",
-            "results_match",
-            "status",
-            "error_message",
-        }
-        assert set(d.keys()) == expected_keys
+        assert {"query_id", "sql_platform", "df_platform", "results_match", "status"} <= d.keys()
+        assert d["comparison_basis"] == "row_count"
+
+    @pytest.mark.parametrize("status", ["ERROR", "SKIPPED"])
+    def test_uncompared_result_cannot_report_a_match(self, status):
+        result = SQLComparisonResult("Q1", "duckdb", "polars-df", results_match=True, status=status)
+
+        assert result.results_match is False
+        assert result.to_dict()["results_match"] is False
+        assert result.to_dict()["comparison_basis"] is None
 
 
 class TestSQLVsDataFrameSummary:
@@ -1002,15 +998,17 @@ class TestSQLVsDataFrameBenchmarkExecution:
         assert seen == ["Q1", "Q6"]
         build_summary.assert_called_once()
 
-    def test_compare_query_success_records_row_match(self, tmp_path):
+    @pytest.mark.parametrize(("df_rows", "matches"), [(4, True), (3, False), (0, False)])
+    def test_compare_query_success_records_row_match(self, tmp_path, df_rows, matches):
         bm = self._benchmark()
         bm._run_sql_query = MagicMock(return_value=(110.0, 4))
-        bm._run_df_query = MagicMock(return_value=(90.0, 4))
+        bm._run_df_query = MagicMock(return_value=(90.0, df_rows))
 
         result = bm._compare_query("Q1", "duckdb", "polars-df", tmp_path)
 
         assert result.status == "SUCCESS"
-        assert result.results_match is True
+        assert result.results_match is matches
+        assert result.comparison_basis == "row_count"
         assert result.speedup == pytest.approx(110.0 / 90.0)
 
     def test_compare_query_error_returns_error_result(self, tmp_path):
@@ -1096,6 +1094,23 @@ class TestSQLVsDataFrameBenchmarkExecution:
         loaded_tables = [call.args[1] for call in fake_adapter.load_table.call_args_list]
         assert loaded_tables == ["lineitem", "orders"]
         query.execute.assert_called()
+
+    def test_unavailable_dataframe_count_does_not_match_empty_sql_result(self, tmp_path):
+        bm = self._benchmark()
+        bm.config.warmup_iterations = 0
+        bm.config.benchmark_iterations = 1
+        bm._run_sql_query = MagicMock(return_value=(1.0, 0))
+        query = MagicMock()
+        query.execute.return_value = object()
+        bm._query_registry = MagicMock()
+        bm._query_registry.get.return_value = query
+
+        with patch("benchbox.platforms.get_dataframe_adapter"):
+            result = bm._compare_query("Q1", "duckdb", "polars-df", tmp_path)
+
+        assert result.status == "ERROR"
+        assert result.comparison_basis is None
+        assert result.results_match is False
 
     def test_run_df_query_missing_query_raises(self, tmp_path):
         bm = self._benchmark()

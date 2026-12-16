@@ -12,12 +12,57 @@ from benchbox.core.benchmark_registry import (
     list_benchmark_ids,
     list_loader_benchmark_ids,
 )
+from benchbox.core.dryrun import DryRunExecutor
 from benchbox.core.schemas import BenchmarkConfig
 
 pytestmark = [
     pytest.mark.unit,
     pytest.mark.fast,
 ]
+
+
+@pytest.mark.parametrize("benchmark_id", sorted(list_benchmark_ids()))
+def test_dry_run_builds_registered_benchmarks_with_schema(benchmark_id, tmp_path):
+    config = BenchmarkConfig(
+        name=benchmark_id, display_name=benchmark_id, scale_factor=get_benchmark_default_scale(benchmark_id)
+    )
+    executor = DryRunExecutor(tmp_path)
+    benchmark = executor._get_benchmark_instance(config, None)
+
+    assert benchmark.scale_factor == config.scale_factor
+    assert executor._generate_schema_sql(benchmark, config).strip()
+
+
+def test_dry_run_respects_vector_dimensions_and_generator_settings(tmp_path):
+    config = BenchmarkConfig(
+        name="vector_search",
+        display_name="Vector Search",
+        scale_factor=0.1,
+        compress_data=True,
+        compression_type="zstd",
+        compression_level=3,
+        options={"benchmark_options": {"dimensions": 64}, "datagen_backend": "legacy"},
+    )
+    benchmark = DryRunExecutor(tmp_path)._get_benchmark_instance(config, None)
+
+    assert "REAL[64]" in benchmark.get_create_tables_sql()
+    assert benchmark.output_dir == tmp_path
+    assert not benchmark.data_generator.uses_native_datagen
+    assert benchmark.data_generator.compression_type == "zstd"
+    assert benchmark.data_generator.compression_level == 3
+
+
+@pytest.mark.parametrize(("options", "expected"), [({}, 17), ({"seed": 23}, 23)])
+def test_dry_run_uses_registered_seed_unless_overridden(options, expected, tmp_path):
+    config = BenchmarkConfig(
+        name="tsbs_devops",
+        display_name="TSBS DevOps",
+        scale_factor=0.01,
+        options={"seed": 17, "benchmark_options": options},
+    )
+    benchmark = DryRunExecutor(tmp_path)._get_benchmark_instance(config, None)
+
+    assert benchmark.query_manager.seed == benchmark.data_generator.seed == expected
 
 
 def test_loader_and_registry_benchmark_ids_match() -> None:

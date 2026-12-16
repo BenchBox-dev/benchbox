@@ -2506,13 +2506,27 @@ class TestSubmissionDeterministicGates:
         assert not vr.ok
         assert any("2_v1" in error for error in vr.errors)
 
+    def test_tpchavoc_refuses_partial_duckdb_submission_missing_5v1(self):
+        from benchbox.validation.bundle import TPCHAVOC_CANONICAL_VARIANTS
+
+        variants = sorted(TPCHAVOC_CANONICAL_VARIANTS - {"5_v1"})
+        data = _minimal_bundle()
+        data["benchmark"]["id"] = "tpchavoc"
+        data["platform"]["name"] = "DuckDB"
+        data["run"]["query_subset"] = variants
+        data["queries"] = [{"id": query_id, "ms": 100, "status": "SUCCESS", "rows": 100} for query_id in variants]
+        data["summary"]["queries"] = {"total": len(variants), "passed": len(variants), "failed": 0}
+        vr = ValidationResult("test")
+        _validate_bundle(data, vr)
+        assert not vr.ok
+        assert any("5_v1" in error for error in vr.errors)
+
     def test_tpchavoc_mirror_skip_snapshot_matches_runtime_policy(self):
         from benchbox.core.tpchavoc.benchmark import TPCHavocBenchmark
         from benchbox.core.tpchavoc.variant_sets import VARIANT_REGISTRY
         from benchbox.sql_compat.rules.execution_filter.clickhouse_tpchavoc import CLICKHOUSE_TPCHAVOC_SKIPS
         from benchbox.sql_compat.rules.execution_filter.cloud_tpchavoc import CLOUD_TPCHAVOC_SKIPS
         from benchbox.sql_compat.rules.execution_filter.datafusion_tpchavoc import DATAFUSION_TPCHAVOC_SKIPS
-        from benchbox.sql_compat.rules.execution_filter.duckdb_tpchavoc import DUCKDB_TPCHAVOC_SKIPS
         from benchbox.sql_compat.rules.execution_filter.lakesail_tpchavoc import LAKESAIL_TPCHAVOC_SKIPS
         from benchbox.sql_compat.rules.execution_filter.list_aggregate_tpchavoc import (
             LIST_AGGREGATE_TPCHAVOC_PLATFORM_ALIASES,
@@ -2539,7 +2553,6 @@ class TestSubmissionDeterministicGates:
             "snowflake": frozenset(CLOUD_TPCHAVOC_SKIPS["snowflake"]),
             "databricks": frozenset(CLOUD_TPCHAVOC_SKIPS["databricks"]),
             "bigquery": frozenset(CLOUD_TPCHAVOC_SKIPS["bigquery"]),
-            "duckdb": frozenset(DUCKDB_TPCHAVOC_SKIPS),
             "sqlite": frozenset(SQLITE_TPCHAVOC_SKIPS),
             "starrocks": frozenset(STARROCKS_TPCHAVOC_SKIPS) | {"1_v7"},
         } == TPCHAVOC_DOCUMENTED_SKIPS

@@ -636,6 +636,10 @@ def _parse_queries_list(s: types.SimpleNamespace) -> None:
         s.ctx.exit(1)
 
     max_queries = 100
+    if s.benchmark == "tpchavoc":
+        from benchbox.validation.bundle import TPCHAVOC_CANONICAL_VARIANTS
+
+        max_queries = len(TPCHAVOC_CANONICAL_VARIANTS)
     if len(queries_to_run) > max_queries:
         console.print(f"[red]❌ Too many queries: {len(queries_to_run)} (max {max_queries})[/red]")
         if s.logger:
@@ -1252,16 +1256,7 @@ def _run_dry_run(s: types.SimpleNamespace) -> None:
         )
         logger.debug(f"Executing dry run with output directory: {s.dry_run}")
     dry_run_executor = DryRunExecutor(output_dir=s.dry_run)
-    preview_platform = None
-    if database_config is None and s.execution_mode != "data_only":
-        preview_platform = s.platform_key
-    dry_run_result = dry_run_executor.execute_dry_run(
-        benchmark_config,
-        system_profile,
-        database_config,
-        preview_platform=preview_platform,
-        preview_platform_note=getattr(s, "dry_run_db_config_error", None),
-    )
+    dry_run_result = dry_run_executor.execute_dry_run(benchmark_config, system_profile, database_config)
 
     if logger:
         logger.debug("Dry run completed")
@@ -1322,10 +1317,7 @@ def _dry_run_build_db_config(s: types.SimpleNamespace, db_manager: DatabaseManag
     except InvalidDriverVersion:
         raise
     except RuntimeError as exc:
-        if logger:
-            logger.debug(f"Driver not installed, using minimal config for dry run: {exc}")
-        s.dry_run_db_config_error = str(exc).splitlines()[0]
-        database_config = None
+        raise click.ClickException(f"Cannot configure {s.platform_key} for dry run: {exc}") from exc
     promote_tuning_provenance(database_config, s.tuning_enabled, s.tuning_source_value, s.tuning_template_ref)
     if logger:
         logger.debug("Database configuration created for dry run")

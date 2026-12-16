@@ -121,7 +121,7 @@ def test_e2e_validator_status_reaches_cross_scale_check(tmp_path: Path, monkeypa
 
     validated_paths: list[Path] = []
 
-    def fake_validate_bundles(paths):
+    def fake_validate_bundles(paths, **_kwargs):
         result_path = paths[0]
         validated_paths.append(result_path)
         scale = float(result_path.stem.rsplit("_", 1)[-1])

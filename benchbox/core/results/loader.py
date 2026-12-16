@@ -23,6 +23,7 @@ from benchbox.core.results.models import (
     ThroughputStream,
     ThroughputTestPhase,
 )
+from benchbox.core.results.plans_companion import plan_variant_segment
 from benchbox.core.results.query_execution import (
     ROW_COUNT_VALIDATION_STREAM_FIELDS,
     query_execution_from_compact_v2,
@@ -42,6 +43,7 @@ from benchbox.core.results.schema_policy import (
     supports_row_count_validation,
     supports_stream_checks,
     supports_tpcdi_block,
+    supports_vector_search_metrics,
     tpcdi_version_problem,
     two_run_field_problem,
 )
@@ -173,6 +175,8 @@ def _validate_versioned_query_extensions(data: dict[str, Any]) -> None:
     run_problems.extend(net_estimate_problems(data))
     if run_problems:
         raise ValueError(f"run.{run_problems[0]}")
+    if "vector_search" in _mapping_or_empty(data.get("benchmark")) and not supports_vector_search_metrics(version):
+        raise ValueError("benchmark.vector_search requires schema version 2.13 or later")
     if "tpcdi" in _mapping_or_empty(data.get("benchmark")) and not supports_tpcdi_block(version):
         raise ValueError("benchmark.tpcdi requires schema version 2.10 or later")
     source_problem = tpcdi_version_problem(data.get("benchmark"), version)
@@ -211,6 +215,13 @@ def _tpcdi_fields(benchmark_section: dict[str, Any], summary_section: dict[str, 
     metrics = _mapping_or_empty(summary_section.get("tpc_metrics"))
     tpcdi_metrics = {key: metrics[key] for key in TPCDI_METRIC_KEYS if key in metrics}
     return {"tpcdi": tpcdi if isinstance(tpcdi, dict) else None, "tpcdi_metrics": tpcdi_metrics or None}
+
+
+def _benchmark_block_fields(benchmark_section: dict[str, Any], summary_section: dict[str, Any]) -> dict[str, Any]:
+    return {
+        **_tpcdi_fields(benchmark_section, summary_section),
+        "vector_search": benchmark_section.get("vector_search"),
+    }
 
 
 def _execution_receipt(
@@ -349,7 +360,7 @@ def reconstruct_benchmark_results(
             benchmark_id=benchmark_section.get("id") or benchmark_section.get("name"),
         ),
         flightdata_source_provenance=benchmark_section.get("source_provenance"),
-        **_tpcdi_fields(benchmark_section, summary_section),
+        **_benchmark_block_fields(benchmark_section, summary_section),
         manifest_hash=benchmark_section.get("manifest_hash"),
         data_archive_hash=benchmark_section.get("data_archive_hash"),
         funding=provenance_section.get("funding"),
@@ -678,7 +689,7 @@ def _reconstruct_query_results(
 
         _attach_plan(
             result,
-            _lookup_plan_entry(plan_entries, query_id, q.get("stream", 0), q.get("test_type")),
+            _lookup_plan_entry(plan_entries, query_id, q.get("stream", 0), q.get("test_type"), q.get("run")),
             iteration=q.get("iter"),
             run_type=q.get("run_type"),
         )
@@ -744,15 +755,14 @@ def _index_plan_entries(plans_data: dict[str, Any] | None) -> dict[str, Any]:
 
 
 def _lookup_plan_entry(
-    plan_entries: dict[str, Any], query_id: Any, stream_id: Any, test_type: Any = None
+    plan_entries: dict[str, Any], query_id: Any, stream_id: Any, test_type: Any = None, run: Any = None
 ) -> dict[str, Any] | None:
     if query_id is None:
         return None
     entry = plan_entries.get(normalize_query_id(query_id))
     if entry is None or "plan" in entry:
         return entry
-    qualified_stream = f"{stream_id}:{test_type or ''}"
-    qualified = entry.get(qualified_stream)
+    qualified = entry.get(plan_variant_segment(stream_id, test_type, run))
     if qualified is not None:
         return qualified
     return entry.get(str(stream_id))

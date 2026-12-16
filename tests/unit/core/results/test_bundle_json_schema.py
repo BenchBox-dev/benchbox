@@ -125,6 +125,30 @@ def test_unexpected_top_level_key_fails() -> None:
     assert not _validator().is_valid(data)
 
 
+def test_ann_evidence_requires_2_13_and_valid_recall() -> None:
+    data = _current_bundle()
+    data["benchmark"]["id"] = "vector_search"
+    data["benchmark"]["vector_search"] = {
+        "query_id": "Q5",
+        "operator": "HNSW_INDEX_SCAN",
+        "probe_id": 1,
+        "measurements": 1,
+        "recall_at_10": 0.7,
+        "queries_per_second": 500,
+        "latency_ms": {"p50": 2, "p95": 2, "p99": 2},
+    }
+    assert _validator().is_valid(data)
+    data["benchmark"]["vector_search"]["recall_at_10"] = 1.1
+    assert not _validator().is_valid(data)
+    with pytest.raises(SchemaV2ValidationError, match="invalid HNSW evidence"):
+        SchemaV2Validator().validate(data)
+    data["benchmark"]["vector_search"]["recall_at_10"] = 0.7
+    data["result_schema_version"] = data["version"] = "2.12"
+    assert not _validator().is_valid(data)
+    with pytest.raises(SchemaV2ValidationError, match="benchmark.vector_search requires schema version 2.13"):
+        SchemaV2Validator().validate(data)
+
+
 def test_tpcdi_etl_platform_requires_schema_2_12_and_other_etl_keys_stay_closed() -> None:
     data = _load(BUNDLES / "tpcdi" / "duckdb" / "sf5" / "tpcdi_sf5_duckdb_sql_20261208_155953_76f52b33.json")
     assert data["result_schema_version"] == "2.11"
