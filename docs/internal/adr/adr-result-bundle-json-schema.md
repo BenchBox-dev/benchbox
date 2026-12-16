@@ -39,6 +39,16 @@ nothing machine-readable to validate against.
    the URL is the compatibility unit. The document carries the current result schema version in a
    top-level `result_schema_version` key; `properties.result_schema_version.enum`
    lists every accepted 2.x version, so one schema validates every bundle the runtime accepts.
+   In 2.14, `benchmark.tpcdi.audit.executed_sql_sha256` records the SHA-256 of the audit
+   statements submitted to the execution hook, followed by the rendered validation and visibility
+   statements the run executes, in order, as UTF-8 with a NUL byte after each. Every registered
+   modification applied to any of these files is listed in `approved_modifications`.
+   `sql_sha256` still identifies the stored, untranslated appendix. Corpus validation compares the
+   executed receipt against the checked-in digest for the platform profile. A bundle older than
+   2.14 can still qualify without an executed receipt only when its platform has no approved audit
+   modifications (DuckDB); DataFusion and ClickHouse Local cannot.
+   Re-exporting a TPC-DI bundle preserves its recorded schema version rather than manufacturing
+   evidence the original run did not capture.
 6. Delivery: site-inputs bundle schema 6 is schema 5 plus the top-level member
    `result-bundle.schema.json`; the site publishes it at `/schemas/result-bundle-2.schema.json`.
    Verification checks the member is byte-equal to a fresh generation.

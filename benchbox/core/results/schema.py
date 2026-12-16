@@ -391,8 +391,7 @@ def build_result_payload(result: BenchmarkResults, *, sanitize_platform_secrets:
         skipped_queries,
         getattr(result, "reported_run", None),
     )
-    scan_bytes = _aggregate_scan_bytes(result)
-    if scan_bytes:
+    if scan_bytes := _aggregate_scan_bytes(result):
         summary["cost"] = scan_bytes
     run = _build_run_section(result, query_times_ms, iterations_set, streams_set)
     run_fetch_mode = _run_fetch_mode(queries_list)
@@ -413,9 +412,10 @@ def build_result_payload(result: BenchmarkResults, *, sanitize_platform_secrets:
         table_errors = _extract_table_errors(result.execution_phases)
         errors_list.extend(table_errors)
 
+    version = getattr(result, "_tpcdi_source_schema_version", None) or SCHEMA_VERSION
     payload: dict[str, Any] = {
-        "result_schema_version": SCHEMA_VERSION,
-        "version": SCHEMA_VERSION,
+        "result_schema_version": version,
+        "version": version,
         "run": order_dict(
             run,
             [

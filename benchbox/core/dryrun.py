@@ -107,8 +107,8 @@ class DryRunExecutor:
         database_config: Optional[DatabaseConfig],
     ) -> DryRunResult:
         platform_type = database_config.type if database_config else None
-        refuse_unsupported_run(benchmark_config.name, platform=platform_type)
         execution_mode = self._resolve_execution_mode(database_config)
+        refuse_unsupported_run(benchmark_config.name, platform=platform_type, mode=execution_mode)
         try:
             benchmark = self._get_benchmark_instance(benchmark_config, system_profile)
         except Exception as exc:

@@ -275,8 +275,7 @@ def reconstruct_benchmark_results(
     execution_metadata, execution_context, validation_status, tpcdi_source_facts = _execution_receipt(
         data, execution_section, config_section
     )
-    recorded_phases = _recorded_phase_status(data.get("phases", {}))
-    if recorded_phases:
+    if recorded_phases := _recorded_phase_status(data.get("phases", {})):
         execution_metadata = {**(execution_metadata or {}), "phase_status": recorded_phases}
     tuning = _extract_tuning_info(platform_section, tuning_data)
     environment_section = data.get("environment", {})
@@ -322,6 +321,7 @@ def reconstruct_benchmark_results(
         test_execution_type=benchmark_section.get("mode", "standard"),
         validation_status=validation_status,
         validation_details=_extract_validation_details(execution_section, data.get("validation")),
+        _tpcdi_source_schema_version=str(result_schema_version_value(data)) if tpcdi_source_facts is not None else None,
         execution_context=execution_context,
         execution_metadata=execution_metadata,
         execution_environment=execution_environment,

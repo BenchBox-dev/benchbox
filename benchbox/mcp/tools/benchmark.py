@@ -195,7 +195,7 @@ def register_benchmark_tools(
             response["status"] = "failed"
             return response
 
-        if (refused := _run_refusal_response(benchmark, platform, phases, iterations)) is not None:
+        if (refused := _run_refusal_response(benchmark, platform, phases, iterations, mode)) is not None:
             return refused
 
         if validate_only or dry_run:
@@ -384,10 +384,10 @@ def _query_details_refusal(benchmark: str, all_benchmarks: Mapping[str, Any]) ->
 
 
 def _run_refusal_response(
-    benchmark: str, platform: str, phases: str | list[str] | None, iterations: int | None
+    benchmark: str, platform: str, phases: str | list[str] | None, iterations: int | None, mode: str | None
 ) -> dict[str, Any] | None:
     try:
-        refuse_unsupported_run(benchmark, platform=platform, phases=phases, iterations=iterations)
+        refuse_unsupported_run(benchmark, platform=platform, phases=phases, iterations=iterations, mode=mode)
     except RunRefusedError as exc:
         metadata = get_all_benchmarks().get(benchmark.lower().replace("-", "").replace("_", ""), {})
         response = make_error(
@@ -856,7 +856,8 @@ def _run_benchmark_impl(
             if resolved_mode == "data_only"
             else [phase.strip() for phase in (request.phases or "load,power").split(",")]
         )
-        if (refused := _run_refusal_response(benchmark, platform, phases_list, request.iterations)) is not None:
+        refused = _run_refusal_response(benchmark, platform, phases_list, request.iterations, resolved_mode)
+        if refused is not None:
             return _make_failed_response(refused, execution_id)
         return _execute_mcp_run_via_core(
             request,

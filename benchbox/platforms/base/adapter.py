@@ -414,6 +414,9 @@ class PlatformAdapter(
         self.logger.debug(f"materialize_schema_only_tables not implemented for {self.__class__.__name__}")
         return {}
 
+    def tpcdi_hooks(self) -> Any:
+        return None
+
     def create_external_tables(
         self, benchmark: Any, connection: Any, data_dir: Path
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
@@ -1113,7 +1116,11 @@ class PlatformAdapter(
     def _reconcile_requested_tuning(self, config: Any) -> None:
         tuning_trust.reconcile_requested_tuning(self, config)
 
+    def _benchmark_schema_loader(self, benchmark: Any) -> Callable[[Any], dict[str, int]] | None:
+        return None
+
     def _setup_fresh_database_phases(self, benchmark, connection: Any, effective_tuning_config) -> tuple:
+        benchmark_schema_loader = self._benchmark_schema_loader(benchmark)
         data_dir = Path(benchmark.output_dir) if hasattr(benchmark, "output_dir") else Path(".")
 
         if self.table_mode == "external":
@@ -1142,22 +1149,26 @@ class PlatformAdapter(
             return schema_time, schema_creation_phase, loading_time, table_stats, data_loading_phase, False
 
         quiet_console.print("Creating database schema...")
-        schema_records_ddl = bool(self.tuning_enabled and effective_tuning_config) and not any(
-            callable(getattr(self, method_name, None))
-            for method_name in ("_record_tuned_sort_key_op", "_record_starrocks_tuning_to_ledger")
-        )
-        schema_connection = (
-            recording_connection(
-                connection,
-                getattr(self, "_applied_tuning_ledger", None),
-                PHASE_DDL,
-                statement_filter=is_schema_tuning_statement,
-                execute_verbs=self.ledger_execute_verbs,
+        benchmark_schema_stats = None
+        if benchmark_schema_loader is not None:
+            schema_start = mono_time()
+            benchmark_schema_stats = benchmark_schema_loader(connection)
+            schema_time = elapsed_seconds(schema_start)
+        else:
+            schema_records_ddl = bool(self.tuning_enabled and effective_tuning_config) and not any(
+                callable(getattr(self, method_name, None))
+                for method_name in ("_record_tuned_sort_key_op", "_record_starrocks_tuning_to_ledger")
             )
-            if schema_records_ddl
-            else connection
-        )
-        schema_time = self.create_schema(benchmark, schema_connection)
+            schema_connection = connection
+            if schema_records_ddl:
+                schema_connection = recording_connection(
+                    connection,
+                    getattr(self, "_applied_tuning_ledger", None),
+                    PHASE_DDL,
+                    statement_filter=is_schema_tuning_statement,
+                    execute_verbs=self.ledger_execute_verbs,
+                )
+            schema_time = self.create_schema(benchmark, schema_connection)
         schema_creation_phase = self._create_enhanced_schema_creation_phase(benchmark, connection, schema_time)
 
         tuning_metadata_saved = False
@@ -1186,9 +1197,16 @@ class PlatformAdapter(
             else:
                 quiet_console.print("✅ Tuning metadata saved")
 
-        if is_data_loading_skipped(benchmark):
+        if benchmark_schema_stats is not None or is_data_loading_skipped(benchmark):
             quiet_console.print("Benchmark uses schema only; skipping data loading")
-            schema_only_stats = self.materialize_schema_only_tables(benchmark, connection)
+            if benchmark_schema_stats is not None:
+                schema_only_stats = benchmark_schema_stats
+            else:
+                run_skipped_load = getattr(type(benchmark), "run_skipped_data_load", None)
+                if callable(run_skipped_load):
+                    schema_only_stats = run_skipped_load(benchmark, self, connection)
+                else:
+                    schema_only_stats = self.materialize_schema_only_tables(benchmark, connection)
             data_loading_phase = self._create_enhanced_data_loading_phase(schema_only_stats, 0.0, {})
             data_loading_phase.status = "SKIPPED"
             self._last_per_table_timings = {}

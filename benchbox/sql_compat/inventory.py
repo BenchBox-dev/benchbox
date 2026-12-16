@@ -96,9 +96,12 @@ _FILE_STEM_TO_PLATFORM_KEY: dict[str, str] = {
     "fabric_warehouse": "fabric_dw",
 }
 
-_DDL_HELPER_PLATFORM_KEYS: dict[tuple[str, str], tuple[str, ...]] = {}
+_DDL_HELPER_PLATFORM_KEYS: dict[tuple[str, str], tuple[str, ...]] = {
+    ("clickhouse_local_tpcdi.py", "_run"): ("clickhouse-local",),
+}
 _DDL_GOVERNANCE_TRANSFORMER_ALIASES: dict[tuple[str, str], tuple[str, ...]] = {
     ("clickhouse", "_resolve_tuned_ddl_clauses"): ("translate_ddl:clickhouse_layout",),
+    ("clickhouse-local", "_run"): ("apply_rewrite:lowercase_identifiers",),
 }
 
 _SESSION_SETTING_RES = [
@@ -746,13 +749,17 @@ def _ddl_status_for_function(
 
 
 def _iter_ddl_rewrite_functions(
-    tree: ast.Module,
+    tree: ast.Module, filepath: Path
 ) -> Iterator[tuple[ast.FunctionDef | ast.AsyncFunctionDef, str, str]]:
     for node in ast.walk(tree):
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
         if node.name in _DDL_OPTIMIZE_FUNC_NAMES:
             yield node, "known-function-name", "function name is registered as a DDL optimizer signature"
+        elif (filepath.name, node.name) in _DDL_HELPER_PLATFORM_KEYS and any(
+            isinstance(child, ast.Call) and _call_name(child) == "apply_rewrite" for child in ast.walk(node)
+        ):
+            yield node, "named-ddl-rewrite", "DDL helper calls a named SQLGlot fork rewrite"
         elif _looks_like_create_table_rewrite(node):
             yield (
                 node,
@@ -795,7 +802,7 @@ def collect_ddl_governance_statuses(root: Path) -> list[DdlDriftEntry]:
             )
             continue
 
-        for node, detection_kind, detail in _iter_ddl_rewrite_functions(tree):
+        for node, detection_kind, detail in _iter_ddl_rewrite_functions(tree, filepath):
             for detected_platform_key in _platform_keys_for_ddl_function(filepath, node.name):
                 exemption = _ddl_exemption_for(detected_platform_key, node.name)
                 status: DdlGovernanceStatus

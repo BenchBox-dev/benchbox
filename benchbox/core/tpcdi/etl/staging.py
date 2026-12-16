@@ -1,12 +1,17 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from benchbox.core.tpcdi import xml_client
+from benchbox.core.tpcdi.etl import apply
+from benchbox.core.tpcdi.etl.ingest_spec import FINWIRE_PATTERN, parse_ingest_spec, resolve_paths
+from benchbox.core.tpcdi.etl.render import execute_sql, execute_statements, render_sql, statement_parameters
+from benchbox.core.tpcdi.hooks import TPCDIRuntime, default_runtime
+from benchbox.core.tpcdi.platform_profile import XML_NATIVE, TPCDIPlatformProfile
 from benchbox.utils.clock import elapsed_seconds, mono_time
-from benchbox.utils.dialect_utils import placeholder_names, split_sql_statements, translate_sql_query
 from benchbox.utils.duckdb_extensions import THIRD_PARTY_EXTENSION_OPTION, install_webbed
 
 if TYPE_CHECKING:
@@ -14,11 +19,11 @@ if TYPE_CHECKING:
 
 ETL_DIR = Path(__file__).resolve().parent
 INGEST_DIR = ETL_DIR / "ingest"
-SOURCE_DIALECT = "duckdb"
-EXACT_DECIMAL_QUOTIENT_PLATFORMS = ("duckdb",)
-TRANSACTION_BEGIN = "BEGIN TRANSACTION"
-TRANSACTION_COMMIT = "COMMIT"
-TRANSACTION_ROLLBACK = "ROLLBACK"
+SOURCE_RELATION_PREFIX = "tpcdi_src_"
+REPLACE_TABLE_FUNCTION = "replace_table_function"
+REPLACE_CTE = "replace_cte"
+XML_FIELDS_CTE = "fields"
+WEBBED_LOADED_SQL = "SELECT count(*) FROM duckdb_extensions() WHERE extension_name = 'webbed' AND loaded"
 
 XML_REFUSAL_MESSAGE = (
     'TPC-DI on DuckDB reads CustomerMgmt.xml with the community extension "webbed". '
@@ -52,6 +57,13 @@ class StepResult:
     seconds: float
 
 
+@dataclass(frozen=True)
+class PreparedSql:
+    statements: list[str]
+    load: Callable[[Any], None] | None = None
+    cleanup: Callable[[Any], None] | None = None
+
+
 INGEST_STEPS: tuple[IngestStep, ...] = (
     IngestStep("dim_date", "DimDate", "date_path", "Date.txt", True),
     IngestStep("dim_time", "DimTime", "time_path", "Time.txt", True),
@@ -61,7 +73,7 @@ INGEST_STEPS: tuple[IngestStep, ...] = (
     IngestStep("trade_type", "TradeType", "trade_type_path", "TradeType.txt", True),
     IngestStep("batch_date", "BatchDate", "batch_date_path", "BatchDate.txt", True),
     IngestStep("dim_broker", "DimBroker", "hr_path", "HR.csv", True),
-    IngestStep("finwire", "FinWire", "finwire_path", "FINWIRE[0-9][0-9][0-9][0-9]Q[1-4]", True),
+    IngestStep("finwire", "FinWire", "finwire_path", FINWIRE_PATTERN, True),
     IngestStep("customer_mgmt", "CustomerMgmtRaw", "customer_mgmt_path", "CustomerMgmt.xml", False, requires_xml=True),
     IngestStep("prospect", "ProspectRaw", "prospect_path", "Prospect.csv", False),
     IngestStep("trade", "TradeRaw", "trade_path", "Trade.txt", False),
@@ -88,98 +100,156 @@ def step_parameters(source_dir: str | Path, step: IngestStep, batch_id: int) -> 
     return {step.parameter: str(batch_directory(source_dir, batch_id).resolve() / step.source)}
 
 
-def render_sql(sql: str, platform: str = SOURCE_DIALECT) -> list[str]:
-    rewrites = [("exact_decimal_quotients", {})] if platform in EXACT_DECIMAL_QUOTIENT_PLATFORMS else None
-    translated = translate_sql_query(
-        sql, platform, source_dialect=SOURCE_DIALECT, identify=False, strict=True, rewrites=rewrites
-    )
-    return split_sql_statements(translated, platform)
+def render_step(step: IngestStep | TransformStep, profile: TPCDIPlatformProfile | None = None) -> list[str]:
+    return render_sql(step.path.read_text(encoding="utf-8"), profile)
 
 
-def render_step(step: IngestStep | TransformStep, platform: str = SOURCE_DIALECT) -> list[str]:
-    return render_sql(step.path.read_text(encoding="utf-8"), platform)
-
-
-def execute_sql(
-    connection: Any, sql: str, platform: str = SOURCE_DIALECT, parameters: dict[str, Any] | None = None
-) -> Any:
-    cursor = None
-    for statement in render_sql(sql, platform):
-        cursor = connection.execute(statement, parameters) if parameters else connection.execute(statement)
-    return cursor
+def source_relation(step: IngestStep | TransformStep) -> str:
+    return SOURCE_RELATION_PREFIX + "_".join((*step.path.parent.relative_to(ETL_DIR).parts, step.name))
 
 
 def _count(connection: Any, table: str) -> int:
     return int(connection.execute(f"SELECT count(*) FROM {table}").fetchone()[0])
 
 
-def statement_parameters(statement: str, platform: str, parameters: dict[str, Any]) -> dict[str, Any]:
-    return {name: parameters[name] for name in placeholder_names(statement, platform)}
-
-
-def _execute_statements(connection: Any, statements: Sequence[str], platform: str, parameters: dict[str, Any]) -> None:
-    for statement in statements:
-        bound = statement_parameters(statement, platform, parameters)
-        if bound:
-            connection.execute(statement, bound)
-        else:
-            connection.execute(statement)
-
-
-def _execute_atomically(connection: Any, statements: Sequence[str], platform: str, parameters: dict[str, Any]) -> None:
-    begin, commit, rollback = (
-        render_sql(sql, platform)[0] for sql in (TRANSACTION_BEGIN, TRANSACTION_COMMIT, TRANSACTION_ROLLBACK)
+def _prepare_files(runtime: TPCDIRuntime, relation: str, sql: str, parameters: Mapping[str, Any]) -> PreparedSql | None:
+    spec = parse_ingest_spec(sql)
+    if spec is None:
+        return None
+    paths = resolve_paths(parameters[spec.parameter])
+    hooks = runtime.hooks
+    return PreparedSql(
+        render_sql(
+            sql, runtime.profile, before=[(REPLACE_TABLE_FUNCTION, {"function": "read_csv", "table": relation})]
+        ),
+        lambda connection: hooks.load_files(connection, relation, spec, paths),
+        lambda connection: hooks.drop_table(connection, relation),
     )
-    connection.execute(begin)
+
+
+def _prepare_xml(
+    runtime: TPCDIRuntime, relation: str, sql: str, parameters: Mapping[str, Any], parameter: str
+) -> PreparedSql:
+    hooks = runtime.hooks
+    path = parameters[parameter]
+    return PreparedSql(
+        render_sql(sql, runtime.profile, before=[(REPLACE_CTE, {"name": XML_FIELDS_CTE, "table": relation})]),
+        lambda connection: hooks.load_arrow(connection, relation, xml_client.parse(sql, path)),
+        lambda connection: hooks.drop_table(connection, relation),
+    )
+
+
+def prepare_sql(
+    runtime: TPCDIRuntime,
+    relation: str,
+    sql: str,
+    parameters: Mapping[str, Any],
+    *,
+    xml_parameter: str | None = None,
+) -> PreparedSql:
+    profile = runtime.profile
+    if xml_parameter is not None and profile.client_xml:
+        return _prepare_xml(runtime, relation, sql, parameters, xml_parameter)
+    prepared = None if profile.native_ingest else _prepare_files(runtime, relation, sql, parameters)
+    if prepared is not None:
+        return prepared
+    return PreparedSql(render_sql(sql, profile))
+
+
+def execute_with_files(
+    connection: Any,
+    runtime: TPCDIRuntime | None,
+    name: str,
+    sql: str,
+    parameters: Mapping[str, Any],
+    *,
+    fetch: bool = False,
+) -> list[Any]:
+    runtime = runtime or default_runtime()
+    prepared = prepare_sql(runtime, f"{SOURCE_RELATION_PREFIX}{name}", sql, parameters)
     try:
-        _execute_statements(connection, statements, platform, parameters)
-    except BaseException:
-        connection.execute(rollback)
-        raise
-    connection.execute(commit)
+        if prepared.load is not None:
+            prepared.load(connection)
+        cursor = None
+        for statement in prepared.statements:
+            bound = statement_parameters(statement, runtime.dialect, parameters)
+            cursor = runtime.hooks.execute(connection, statement, bound)
+        return cursor.fetchall() if fetch else []
+    finally:
+        if prepared.cleanup is not None:
+            prepared.cleanup(connection)
+
+
+def run_prepared(
+    connection: Any,
+    prepared: PreparedSql,
+    runtime: TPCDIRuntime,
+    parameters: Mapping[str, Any],
+    *,
+    sql: str,
+    atomic: bool,
+) -> float:
+    started = mono_time()
+    try:
+        if prepared.load is not None:
+            prepared.load(connection)
+        if atomic:
+            apply.run(connection, sql, prepared.statements, runtime, parameters)
+        else:
+            execute_statements(connection, prepared.statements, runtime, parameters)
+        return elapsed_seconds(started)
+    finally:
+        if prepared.cleanup is not None:
+            prepared.cleanup(connection)
+
+
+def prepare_step(
+    step: IngestStep | TransformStep, runtime: TPCDIRuntime, sql: str, parameters: Mapping[str, Any]
+) -> PreparedSql:
+    xml_parameter = step.parameter if isinstance(step, IngestStep) and step.requires_xml else None
+    return prepare_sql(runtime, source_relation(step), sql, parameters, xml_parameter=xml_parameter)
 
 
 def run_step(
     connection: Any,
     step: IngestStep | TransformStep,
-    platform: str,
-    parameters: dict[str, Any],
+    runtime: TPCDIRuntime | None,
+    parameters: Mapping[str, Any],
     *,
     table_exists: bool,
 ) -> StepResult:
+    runtime = runtime or default_runtime()
     before = _count(connection, step.table) if table_exists else 0
-    statements = render_step(step, platform)
-    started = mono_time()
-    if getattr(step, "atomic", False):
-        _execute_atomically(connection, statements, platform, parameters)
-    else:
-        _execute_statements(connection, statements, platform, parameters)
-    seconds = elapsed_seconds(started)
+    sql = step.path.read_text(encoding="utf-8")
+    prepared = prepare_step(step, runtime, sql, parameters)
+    seconds = run_prepared(
+        connection, prepared, runtime, parameters, sql=sql, atomic=bool(getattr(step, "atomic", False))
+    )
     return StepResult(step, _count(connection, step.table) - before, seconds)
 
 
 def _run_ingest_step(
-    connection: Any, source_dir: str | Path, step: IngestStep, batch_id: int, platform: str
+    connection: Any, source_dir: str | Path, step: IngestStep, batch_id: int, runtime: TPCDIRuntime
 ) -> StepResult:
     parameters = step_parameters(source_dir, step, batch_id)
-    return run_step(connection, step, platform, parameters, table_exists=step.loads_into_existing_table)
-
-
-WEBBED_LOADED_SQL = "SELECT count(*) FROM duckdb_extensions() WHERE extension_name = 'webbed' AND loaded"
+    return run_step(connection, step, runtime, parameters, table_exists=step.loads_into_existing_table)
 
 
 def prepare_xml_reader(
     connection: Any,
     *,
     allow_third_party_extensions: bool,
-    platform: str = SOURCE_DIALECT,
+    runtime: TPCDIRuntime | None = None,
     steps: Sequence[IngestStep] = INGEST_STEPS,
 ) -> None:
-    if not any(step.requires_xml for step in steps):
+    runtime = runtime or default_runtime()
+    if not any(step.requires_xml for step in steps) or runtime.profile.client_xml:
         return
     if not allow_third_party_extensions:
         raise ThirdPartyExtensionRequired(xml_refusal_message())
-    if not execute_sql(connection, WEBBED_LOADED_SQL, platform).fetchone()[0]:
+    if runtime.profile.strategies["xml"] != XML_NATIVE:
+        raise NotImplementedError(f"{runtime.profile.platform} prepares no native XML reader")
+    if not execute_sql(connection, WEBBED_LOADED_SQL, runtime).fetchone()[0]:
         install_webbed(connection)
 
 
@@ -190,9 +260,10 @@ def load_batch(
     *,
     steps: Sequence[IngestStep],
     allow_third_party_extensions: bool,
-    platform: str = SOURCE_DIALECT,
+    runtime: TPCDIRuntime | None = None,
 ) -> list[StepResult]:
+    runtime = runtime or default_runtime()
     prepare_xml_reader(
-        connection, allow_third_party_extensions=allow_third_party_extensions, platform=platform, steps=steps
+        connection, allow_third_party_extensions=allow_third_party_extensions, runtime=runtime, steps=steps
     )
-    return [_run_ingest_step(connection, source_dir, step, batch_id, platform) for step in steps]
+    return [_run_ingest_step(connection, source_dir, step, batch_id, runtime) for step in steps]

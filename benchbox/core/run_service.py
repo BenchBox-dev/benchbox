@@ -33,6 +33,7 @@ def refuse_unsupported_run(
     phases: str | Iterable[str] | None = None,
     iterations: int | None = None,
     official: bool = False,
+    mode: str | None = None,
 ) -> None:
     key = normalize_tpc_benchmark_id(benchmark_id)
     if key == "vectorsearch" and platform:
@@ -48,6 +49,8 @@ def refuse_unsupported_run(
         return
     from benchbox.core.tpcdi.run_gate import tpcdi_refusal
 
+    if mode == "dataframe":
+        raise RunRefusedError("TPC-DI supports SQL mode only.")
     message = tpcdi_refusal(platform=platform, phases=phases, iterations=iterations, official=official)
     if message is not None:
         raise RunRefusedError(message)
@@ -406,7 +409,12 @@ def execute_run(
     monitor: Any = None,
     execution_context: ExecutionContext | None = None,
 ) -> BenchmarkResults:
-    refuse_unsupported_run(config.name, platform=getattr(database_config, "type", None), phases=phases_to_run)
+    refuse_unsupported_run(
+        config.name,
+        platform=getattr(database_config, "type", None),
+        phases=phases_to_run,
+        mode=getattr(database_config, "execution_mode", None),
+    )
     run = partial(
         _execute_run,
         config=config,
