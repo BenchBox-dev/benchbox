@@ -29,13 +29,16 @@ EOF
   exit 1
 fi
 
-agents_conf=$(mktemp)
-trap 'rm -f "$agents_conf"' EXIT
-grep -Ev '^target[[:space:]]*=[[:space:]]*\.claude/skills[[:space:]]*$' skill-sync.conf > "$agents_conf"
-if ! grep -Eq '^target[[:space:]]*=[[:space:]]*\.agents/skills[[:space:]]*$' "$agents_conf"; then
+if ! grep -Eq '^[[:space:]]*target[[:space:]]*=[[:space:]]*(\./)?\.agents/skills/?[[:space:]]*$' skill-sync.conf; then
   echo "Refusing make skill-sync in the primary clone: skill-sync.conf names no .agents/skills target." >&2
   exit 1
 fi
+agents_conf=$(mktemp)
+trap 'rm -f "$agents_conf"' EXIT
+{
+  echo 'target = .agents/skills'
+  grep -Ev '^[[:space:]]*target[[:space:]]*=' skill-sync.conf
+} > "$agents_conf"
 "$skill_sync" apply -f "$agents_conf"
 copy_agent_config
 printf 'Refreshed the gitignored .agents/skills copy in the primary clone.\n'
