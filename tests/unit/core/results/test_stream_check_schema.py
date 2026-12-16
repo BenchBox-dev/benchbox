@@ -21,6 +21,7 @@ from benchbox.validation.bundle import (
     ValidationResult,
     _validate_row_count_validation,
     _validate_stream_checks_section,
+    obt_eligibility_errors,
     validate_bundles,
 )
 
@@ -288,7 +289,7 @@ def test_obt_stream_receipt_survives_export_and_is_required_at_admission(tmp_pat
         broken["queries"].append({**row, "id": missing_part[:-1], "run_type": "measurement"})
         assert any(
             f"covers 92 of 93 catalog statements (missing: {missing_part})" in error
-            for error in admission_errors(broken)
+            for error in obt_eligibility_errors(broken)
         )
 
     broken = copy.deepcopy(payload)
