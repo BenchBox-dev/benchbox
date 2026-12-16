@@ -48565,10 +48565,15 @@
       "title": "Reconcile all published layouts changed by native output defaults"
     },
     "native-option-explicit-errors": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-17T14:54:44Z",
+        "generation": "517383814d6b4cc28dcc17fdfc49397e",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203"
+      },
       "needs": [],
       "priority": "critical",
-      "status": "open",
+      "status": "active",
       "title": "Replace silent legacy fallback for unsupported native options with a clear error"
     },
     "native-organized-bounded-defaults": {
