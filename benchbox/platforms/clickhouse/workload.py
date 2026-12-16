@@ -20,9 +20,11 @@ from benchbox.utils.sql_parsing import find_matching_parenthesis
 from .merge_settle import wait_for_merges_to_settle
 from .query_rewrites import SESSION_SETTINGS, rewrite_query_for_clickhouse
 from .statement_settings import (
+    record_failed_settings,
     record_harness_settings,
     record_harness_statement_settings,
     record_user_statement_settings,
+    require_attached_settings,
     required_statement_settings,
     user_statement_settings,
 )
@@ -732,6 +734,26 @@ class ClickHouseWorkloadMixin:
     def prepare_sql_for_execution(self, sql: str) -> str:
         return rewrite_query_for_clickhouse(sql)
 
+    def _query_fetchers(self, connection: Any, statements: list[str], ledger: RequestLedger):
+        statement_ids = [self.new_statement_id() for _ in statements]
+        for stmt_id in statement_ids:
+            ledger.add_request(REQUEST_KIND_QUERY, stmt_id)
+
+        def rows() -> list[Any]:
+            result = None
+            for stmt, stmt_id in zip(statements, statement_ids):
+                options = {"query_id": stmt_id} if stmt_id else {}
+                result = connection.execute(stmt, **options)
+            return result or []
+
+        def arrow() -> Any:
+            result = None
+            for stmt in statements:
+                result = connection.execute_arrow(stmt)
+            return result
+
+        return rows, arrow if hasattr(connection, "execute_arrow") and not any(statement_ids) else None
+
     def execute_query(
         self,
         connection: Any,
@@ -742,49 +764,23 @@ class ClickHouseWorkloadMixin:
         validate_row_count: bool = True,
         stream_id: int | None = None,
     ) -> dict[str, Any]:
-        start_time = mono_time()
-
+        start_time = None
+        ledger_for_settings = getattr(self, "_applied_tuning_ledger", None)
+        user_settings = user_statement_settings(self.user_tuning_configuration(), benchmark_type, query_id)
         try:
-            ledger_for_settings = getattr(self, "_applied_tuning_ledger", None)
-            record_harness_settings(ledger_for_settings, "every query", SESSION_SETTINGS)
-            user_settings = user_statement_settings(self.user_tuning_configuration(), benchmark_type, query_id)
             harness_settings = {
                 name: value
                 for name, value in required_statement_settings(benchmark_type, query_id, self.deployment_mode).items()
                 if name not in user_settings
             }
-            record_harness_statement_settings(ledger_for_settings, benchmark_type, query_id, harness_settings)
-            record_user_statement_settings(ledger_for_settings, benchmark_type, query_id, user_settings)
             additional_settings = {**harness_settings, **user_settings}
             transformed_query = rewrite_query_for_clickhouse(query, additional_settings)
             statements = prepare_clickhouse_statements(transformed_query) or [transformed_query]
+            session_applied = require_attached_settings(statements, additional_settings, SESSION_SETTINGS)
             ledger = RequestLedger()
-            statement_ids = [self.new_statement_id() for _ in statements]
-            for stmt_id in statement_ids:
-                ledger.add_request(REQUEST_KIND_QUERY, stmt_id)
-
-            def _fetch_rows_clickhouse() -> list[Any]:
-                result = None
-                for stmt, stmt_id in zip(statements, statement_ids):
-                    options = {"query_id": stmt_id} if stmt_id else {}
-                    result = connection.execute(stmt, **options)
-                return result or []
-
-            def _fetch_arrow_clickhouse() -> Any:
-                result = None
-                for stmt in statements:
-                    result = connection.execute_arrow(stmt)
-                return result
-
+            rows, arrow = self._query_fetchers(connection, statements, ledger)
             start_time = mono_time()
-            fetched = fetch_result(
-                self.fetch_mode,
-                fetch_rows=_fetch_rows_clickhouse,
-                fetch_arrow=(
-                    _fetch_arrow_clickhouse if hasattr(connection, "execute_arrow") and not any(statement_ids) else None
-                ),
-            )
-
+            fetched = fetch_result(self.fetch_mode, fetch_rows=rows, fetch_arrow=arrow)
             execution_time = elapsed_seconds(start_time)
             actual_row_count = fetched.row_count
 
@@ -795,6 +791,8 @@ class ClickHouseWorkloadMixin:
                 )
 
                 if not validation_result.is_valid:
+                    if user_settings:
+                        record_failed_settings(ledger_for_settings, benchmark_type, query_id, user_settings, "RowCount")
                     return {
                         "query_id": query_id,
                         "status": "FAILED",
@@ -833,9 +831,13 @@ class ClickHouseWorkloadMixin:
             )
 
         except Exception as e:
-            execution_time = elapsed_seconds(start_time)
+            execution_time = elapsed_seconds(start_time) if start_time is not None else 0.0
             error_type = type(e).__name__
             error_message = str(e) or repr(e) or error_type
+            if user_settings:
+                error_message = record_failed_settings(
+                    ledger_for_settings, benchmark_type, query_id, user_settings, error_type
+                )
 
             return {
                 "query_id": query_id,
@@ -847,7 +849,13 @@ class ClickHouseWorkloadMixin:
             }
 
         self._merge_plan_capture_into_result(result_dict, connection, transformed_query, query_id)
-
+        if result_dict["status"] == "SUCCESS":
+            if session_applied:
+                record_harness_settings(ledger_for_settings, "query compatibility", SESSION_SETTINGS)
+            record_harness_statement_settings(ledger_for_settings, benchmark_type, query_id, harness_settings)
+            record_user_statement_settings(ledger_for_settings, benchmark_type, query_id, user_settings)
+        elif user_settings:
+            record_failed_settings(ledger_for_settings, benchmark_type, query_id, user_settings, "ResultValidation")
         return result_dict
 
 

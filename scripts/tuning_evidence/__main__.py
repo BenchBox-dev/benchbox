@@ -17,6 +17,7 @@ from scripts.tuning_evidence.platforms import (
     SEAMS,
     ChDBSeam,
     ClickHouseSeam,
+    ClickHouseServerSeam,
     ServerSeam,
     StarRocksSeam,
 )
@@ -59,6 +60,7 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--resamples", type=int, default=stats.DEFAULT_RESAMPLES)
     run.add_argument("--max-checksum-rows", type=int, default=DEFAULT_MAX_CHECKSUM_ROWS)
     run.add_argument("--data-dir", type=Path)
+    run.add_argument("--hash-load-inputs", action="store_true")
     run.add_argument("--work-dir", type=Path, help="where file databases go (default: OUT/databases)")
     run.add_argument("--out", type=Path, required=True)
     run.add_argument("--keep-databases", action="store_true")
@@ -140,6 +142,10 @@ def seam_from(args: argparse.Namespace, run_tag: str) -> Any:
         "max_checksum_rows": args.max_checksum_rows,
         "gather_statistics": args.statistics,
     }
+    if args.hash_load_inputs:
+        if seam_class is not ClickHouseServerSeam:
+            raise ValueError("--hash-load-inputs requires clickhouse-server")
+        kwargs["hash_load_inputs"] = True
     if issubclass(seam_class, (ClickHouseSeam, StarRocksSeam)):
         kwargs["timeout_seconds"] = args.timeout
     if issubclass(seam_class, StarRocksSeam):

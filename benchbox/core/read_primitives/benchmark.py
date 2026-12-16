@@ -21,6 +21,7 @@ from benchbox.core.contracts import run_categorized_query_benchmark
 from benchbox.core.read_primitives.generator import ReadPrimitivesDataGenerator
 from benchbox.core.read_primitives.queries import ReadPrimitivesQueryManager
 from benchbox.core.read_primitives.schema import TABLES, get_all_create_table_sql
+from benchbox.core.read_primitives.simplification import PROBES, Probe
 from benchbox.core.utils.tuning import extract_constraint_flags
 from benchbox.utils.file_format import get_delimiter_for_file, is_tpc_format
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
@@ -29,20 +30,24 @@ from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, DataGenerationMixin, BaseBenchmark):
     _source_dialect = "netezza"
     _native_source_passthrough = False
+    query_pairs = PROBES
+    pair_control = Probe("scan_control", "control", "l_quantity > 0 OR l_tax > 0", None, False)
 
     def __init__(
         self,
         scale_factor: float = 1.0,
         output_dir: Optional[Union[str, Path]] = None,
+        *,
+        paired: bool = False,
         **config: Any,
     ):
+        self.paired = paired
         config = dict(config)
         quiet = config.pop("quiet", False)
 
         super().__init__(scale_factor, quiet=quiet, **config)
 
         self._name = "Read Primitives Benchmark"
-        self._version = "1.0"
         self._description = (
             "Read Primitives benchmark - Testing fundamental database read operations using TPC-H schema"
         )
@@ -53,6 +58,7 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
         self.output_dir = output_dir
 
         self.query_manager: ReadPrimitivesQueryManager = ReadPrimitivesQueryManager()
+        self._version = f"{self.query_manager.catalog_version}.0"
         self.data_generator = ReadPrimitivesDataGenerator(scale_factor, self.output_dir, **config)
         bind_default_datagen_backend(self, "read_primitives")
 
@@ -507,3 +513,21 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
 
             return get_skip_for_pyspark()
         return []
+
+
+from benchbox.core.hooks.benchmark_hooks import BenchmarkHookRegistry, BenchmarkOptionSpec, parse_bool
+
+BenchmarkHookRegistry.register_option_specs(
+    "read_primitives",
+    BenchmarkOptionSpec(
+        name="paired",
+        parser=parse_bool,
+        default=False,
+        choices=(True, False),
+        help=(
+            "Use paired=true to compare equivalent queries after timing. Each iteration adds a "
+            "reference/challenge/challenge/reference round. Select challenges with --queries."
+        ),
+    ),
+    benchmark_class=ReadPrimitivesBenchmark,
+)

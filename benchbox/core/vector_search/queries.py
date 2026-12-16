@@ -46,12 +46,13 @@ ORDER BY similarity DESC
 LIMIT 100
 """.strip(),
     "Q5": """
-SELECT v.id,
-       array_cosine_similarity(v.embedding, q.query_vector) AS similarity
-FROM vectors v
-CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 1) q
-ORDER BY similarity DESC
-LIMIT 10
+WITH nearest AS (
+    SELECT id, array_cosine_distance(embedding, getvariable('benchbox_vector_probe')) AS distance
+    FROM temp.main.benchbox_vector_ann
+    ORDER BY distance
+    LIMIT 10
+)
+SELECT id, 1 - distance AS similarity FROM nearest ORDER BY distance
 """.strip(),
     "Q6": """
 SELECT v.id,
@@ -115,19 +116,6 @@ CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 1) q
 ORDER BY similarity DESC
 LIMIT 100
 """.strip(),
-        "Q5": """
-SELECT v.id,
-       aggregate(zip_with(v.embedding, q.query_vector, (x, y) -> x * y), 0D, (acc, z) -> acc + z)
-       / NULLIF(
-           sqrt(aggregate(v.embedding, 0D, (acc, x) -> acc + x * x))
-           * sqrt(aggregate(q.query_vector, 0D, (acc, x) -> acc + x * x)),
-           0D
-         ) AS similarity
-FROM vectors v
-CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 1) q
-ORDER BY similarity DESC
-LIMIT 10
-""".strip(),
         "Q6": """
 SELECT v.id,
        aggregate(zip_with(v.embedding, q.query_vector, (x, y) -> x * y), 0D, (acc, z) -> acc + z)
@@ -177,14 +165,6 @@ CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 1) q
 ORDER BY similarity DESC
 LIMIT 100
 """.strip(),
-        "Q5": """
-SELECT v.id,
-       cosine_similarity(v.embedding, q.query_vector) AS similarity
-FROM vectors v
-CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 1) q
-ORDER BY similarity DESC
-LIMIT 10
-""".strip(),
         "Q6": """
 SELECT v.id,
        cosine_similarity(v.embedding, q.query_vector) AS similarity
@@ -228,14 +208,6 @@ FROM vectors v
 CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 1) q
 ORDER BY similarity DESC
 LIMIT 100
-""".strip(),
-        "Q5": """
-SELECT v.id,
-       1 - cosine_distance(v.embedding, q.query_vector) AS similarity
-FROM vectors v
-CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 1) q
-ORDER BY similarity DESC
-LIMIT 10
 """.strip(),
         "Q6": """
 SELECT v.id,
@@ -281,14 +253,6 @@ CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 1) q
 ORDER BY v.embedding <=> q.query_vector ASC
 LIMIT 100
 """.strip(),
-        "Q5": """
-SELECT v.id,
-       1 - (v.embedding <=> q.query_vector) AS similarity
-FROM vectors v
-CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 1) q
-ORDER BY v.embedding <=> q.query_vector ASC
-LIMIT 10
-""".strip(),
         "Q6": """
 SELECT v.id,
        1 - (v.embedding <=> q.query_vector) AS similarity
@@ -332,14 +296,6 @@ FROM vectors v
 CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 1) q
 ORDER BY cosineDistance(v.embedding, q.query_vector) ASC
 LIMIT 100
-""".strip(),
-        "Q5": """
-SELECT v.id,
-       1 - cosineDistance(v.embedding, q.query_vector) AS similarity
-FROM vectors v
-CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 1) q
-ORDER BY cosineDistance(v.embedding, q.query_vector) ASC
-LIMIT 10
 """.strip(),
         "Q6": """
 SELECT v.id,
@@ -385,14 +341,6 @@ CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 1) q
 ORDER BY similarity DESC
 LIMIT 100
 """.strip(),
-        "Q5": """
-SELECT v.id,
-       VECTOR_COSINE_SIMILARITY(v.embedding, q.query_vector) AS similarity
-FROM vectors v
-CROSS JOIN (SELECT query_vector FROM vector_queries WHERE query_id = 1) q
-ORDER BY similarity DESC
-LIMIT 10
-""".strip(),
         "Q6": """
 SELECT v.id,
        VECTOR_COSINE_SIMILARITY(v.embedding, q.query_vector) AS similarity
@@ -417,7 +365,7 @@ class VectorSearchQueryManager:
         "Q2": "kNN L2-distance exact search (top-10)",
         "Q3": "Filtered kNN cosine - single category (top-10)",
         "Q4": "Large-k cosine search for recall@10 ground truth (top-100)",
-        "Q5": "ANN cosine search - uses HNSW index when available (top-10)",
+        "Q5": "DuckDB HNSW cosine top-10 (requires VSS and a verified index scan)",
         "Q6": "Multi-category filtered cosine search (top-20)",
     }
 
@@ -459,6 +407,8 @@ class VectorSearchQueryManager:
                         f"for platform version '{platform_version or 'unknown'}': {reason}"
                     )
 
+            if key == "Q5" and dialect_lower != "duckdb":
+                raise QuerySkippedError(f"Q5 requires verified DuckDB HNSW execution, unavailable on {dialect}")
             if legacy_sql is not None:
                 return legacy_sql
             if is_native_dialect("duckdb", dialect):

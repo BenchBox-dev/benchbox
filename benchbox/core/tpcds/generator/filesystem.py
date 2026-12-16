@@ -1,11 +1,10 @@
 from __future__ import annotations
 
-import json
 import logging
 import shutil
 from pathlib import Path
 
-from benchbox.utils.datagen_manifest import require_manifest_files
+from benchbox.utils.datagen_manifest import require_manifest_files, write_generated_manifest
 from benchbox.utils.file_format import COMPRESSION_EXTENSIONS, detect_compression, strip_compression_suffix
 from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER
 from benchbox.utils.printing import emit
@@ -304,11 +303,7 @@ class FileArtifactMixin:
         require_manifest_files(
             sum(len(entries) for entries in manifest["tables"].values()), label="TPC-DS", output_dir=output_dir
         )
-
-        out = output_dir / "_datagen_manifest.json"
-
-        with open(out, "w", encoding="utf-8") as f:
-            json.dump(manifest, f, indent=2)
+        write_generated_manifest(manifest, output_dir)
 
     def _get_sample_data_dir(self) -> Path | None:
 

@@ -20,6 +20,9 @@ from benchbox.core.results.query_workload_policy import (
     CLICKBENCH_Q43_QUERY_ID,
     CLICKBENCH_Q43_REVISION_LIMIT_OFFSET,
     CLICKBENCH_Q43_REVISION_UNPAGINATED,
+    VECTOR_SEARCH_Q5_QUERY_ID,
+    VECTOR_SEARCH_Q5_REVISION_EXACT_SCAN,
+    VECTOR_SEARCH_Q5_REVISION_HNSW,
     current_query_revisions,
     effective_query_revisions,
 )
@@ -73,6 +76,22 @@ def test_clickbench_results_carry_query_revisions_through_payload_and_loader():
     payload = build_result_payload(result)
     assert payload["benchmark"]["query_revisions"] == expected
     assert reconstruct_benchmark_results(payload).query_revisions == expected
+
+
+def test_vector_search_separates_exact_and_hnsw_q5_results():
+    result = _attach_query_revisions(
+        make_benchmark_results(benchmark_id="vector_search", benchmark_name="Vector Search")
+    )
+    expected = {VECTOR_SEARCH_Q5_QUERY_ID: VECTOR_SEARCH_Q5_REVISION_HNSW}
+    assert result.query_revisions == expected
+    payload = build_result_payload(result)
+    assert reconstruct_benchmark_results(payload).query_revisions == expected
+
+    del payload["benchmark"]["query_revisions"]
+    assert effective_query_revisions(payload) == (
+        {VECTOR_SEARCH_Q5_QUERY_ID: VECTOR_SEARCH_Q5_REVISION_EXACT_SCAN},
+        True,
+    )
 
 
 def test_non_clickbench_results_do_not_stamp_query_revisions():
@@ -158,6 +177,49 @@ def test_compare_results_separates_pre_and_post_q43_while_keeping_other_queries_
         assert CLICKBENCH_Q43_REVISION_UNPAGINATED in rendered
         assert CLICKBENCH_Q43_REVISION_LIMIT_OFFSET in rendered
         assert "Separated Queries" in rendered or "SEPARATED QUERIES" in rendered
+
+
+@pytest.mark.parametrize("status,ms", [("FAILED", 20), ("SKIPPED", None), ("SUCCESS", None)])
+def test_unusable_baseline_is_reported_without_a_false_regression(tmp_path, status, ms):
+    baseline, current = tmp_path / "baseline.json", tmp_path / "current.json"
+    for path, state, time in ((baseline, status, ms), (current, "SUCCESS", 10)):
+        bundle = make_v2_result_dict(queries=[{"id": "1", "ms": time, "rows": 1, "status": state}])
+        path.write_text(json.dumps(bundle))
+    result = ResultExporter(output_dir=tmp_path, anonymize=False).compare_results(baseline, current)
+    assert result["query_comparisons"] == []
+    assert result["performance_changes"] == {}
+    assert result["summary"]["separated_queries"] == 1
+    (excluded,) = result["incomparable_queries"]
+    assert excluded["query_id"] == "1"
+    assert excluded["baseline_status"] == status
+    assert excluded["current_time_ms"] == 10
+    assert not _check_regression(result, 0.1)
+    meta = SimpleNamespace(benchmark_name="TPC-H", platform="DuckDB", scale_factor=0.01)
+    assert excluded["reason"] in _format_text_comparison(result, meta, meta, show_all=False)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_catalog_expansion_does_not_change_shared_query_totals(tmp_path: Path, reverse: bool):
+    paths = [tmp_path / "old.json", tmp_path / "new.json"]
+    queries = [{"id": "count_star", "ms": 10, "rows": 1, "status": "SUCCESS"}]
+    for path in paths:
+        bundle = make_v2_result_dict(
+            benchmark_id="read_primitives",
+            benchmark_name="Read Primitives",
+            queries=queries,
+            total_ms=sum(q["ms"] for q in queries),
+        )
+        path.write_text(json.dumps(bundle))
+        queries.append({"id": "optimizer_simplify_singleton", "ms": 1000, "rows": 1, "status": "SUCCESS"})
+
+    if reverse:
+        paths.reverse()
+    result = ResultExporter(output_dir=tmp_path, anonymize=False).compare_results(*paths)
+    for metric in ("total_execution_time", "average_query_time"):
+        change = result["performance_changes"][metric]
+        assert change["baseline"] == change["current"] == 0.01
+    assert result["summary"]["total_queries_compared"] == 1
+    assert _check_regression(result, 0.1) is reverse
 
 
 def test_compare_results_keeps_q43_when_both_runs_share_revision(tmp_path: Path):

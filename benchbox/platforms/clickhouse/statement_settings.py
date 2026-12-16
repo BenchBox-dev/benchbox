@@ -4,8 +4,17 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from benchbox.core.tuning.applied_ledger import EXECUTED, HARNESS_DEFAULT, PHASE_SESSION, SESSION_CONFIG_MECHANISM
+from benchbox.core.exceptions import ConfigurationError
+from benchbox.core.results.timer_scope import excluded_from_query_timer
+from benchbox.core.tuning.applied_ledger import (
+    EXECUTED,
+    HARNESS_DEFAULT,
+    PHASE_SESSION,
+    SESSION_CONFIG_MECHANISM,
+    STATEMENT_FAILED,
+)
 from benchbox.core.tuning.interface import clickhouse_benchmark_key, clickhouse_query_key
+from benchbox.utils.dialect_utils import clickhouse_attached_settings
 
 
 @dataclass(frozen=True)
@@ -40,10 +49,45 @@ def user_statement_settings(
 ) -> dict[str, str | int | float]:
     if tuning_config is None:
         return {}
-    by_benchmark = tuning_config.platform_optimizations.clickhouse_query_settings.get(
-        clickhouse_benchmark_key(benchmark_type or ""), {}
-    )
-    return dict(by_benchmark.get(clickhouse_query_key(query_id), {}))
+    benchmark = clickhouse_benchmark_key(benchmark_type or "")
+    settings = tuning_config.platform_optimizations.clickhouse_query_settings.get(benchmark, {})
+    key = clickhouse_query_key(query_id)
+    if benchmark == "tpcds" and key.endswith(("a", "b")) and key[:-1].isdecimal():
+        from benchbox.core.tpcds.query_templates import MULTI_PART_QUERY_IDS
+
+        if int(key[:-1]) in MULTI_PART_QUERY_IDS:
+            return {**settings.get(key[:-1], {}), **settings.get(key, {})}
+    return dict(settings.get(key, {}))
+
+
+@excluded_from_query_timer
+def require_attached_settings(
+    statements: list[str], settings: Mapping[str, str | int | float], session: Mapping[str, str | int]
+) -> bool:
+    session_applied = True
+    for statement in statements:
+        attached = clickhouse_attached_settings(statement) or {}
+        missing = [name for name, value in settings.items() if attached.get(name) != value]
+        if missing:
+            raise ConfigurationError(f"ClickHouse could not apply query settings: {', '.join(missing)}")
+        if any(attached.get(name) != value for name, value in session.items()):
+            session_applied = False
+    return session_applied
+
+
+def record_failed_settings(
+    ledger: Any, benchmark: str | None, query_id: object, settings: Mapping[str, Any], error_type: str
+) -> str:
+    names = ", ".join(settings)
+    if ledger is not None:
+        ledger.record(
+            f"{benchmark} {query_id} SETTINGS {names}",
+            PHASE_SESSION,
+            status=STATEMENT_FAILED,
+            mechanism=SESSION_CONFIG_MECHANISM,
+            error=error_type,
+        )
+    return f"ClickHouse query failed with requested settings: {names} ({error_type})"
 
 
 def _record_settings(

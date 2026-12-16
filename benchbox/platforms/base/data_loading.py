@@ -2020,6 +2020,7 @@ class DataLoader:
         )
         self.handler_factory = handler_factory
         self.tuning_config = tuning_config
+        self._input_observer = getattr(adapter, "_load_input_observer", None)
 
     def load(self) -> tuple[dict[str, int], float]:
         start_time = mono_time()
@@ -2161,6 +2162,8 @@ class DataLoader:
                 table_name, shard_paths, self.connection, self.benchmark, self.adapter.logger
             )
             self._verify_row_count(table_name, shard_paths, row_count, data_source)
+            if self._input_observer is not None:
+                self._input_observer(table_name, shard_paths)
             return row_count
         except DataLoadingError:
             raise
@@ -2197,6 +2200,8 @@ class DataLoader:
 
             row_count = handler.load_table(table_name, file_path, self.connection, self.benchmark, self.adapter.logger)
             self._verify_row_count(table_name, [file_path], row_count, data_source)
+            if self._input_observer is not None:
+                self._input_observer(table_name, [file_path])
             return row_count
 
         except (subprocess.CalledProcessError, FileNotFoundError) as e:

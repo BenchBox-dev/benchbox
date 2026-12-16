@@ -1,16 +1,18 @@
 INSERT INTO DImessages (MessageDateAndTime, BatchID, MessageSource, MessageText, MessageType, MessageData)
-SELECT current_timestamp, $batch_id, 'DimTrade', 'Invalid trade commission', 'Alert', concat('T_ID = ', t_id, ', T_COMM = ', commission)
-FROM TradeRaw
-WHERE batchid = $batch_id
-  AND commission IS NOT NULL
-  AND commission > tradeprice * quantity;
-
-INSERT INTO DImessages (MessageDateAndTime, BatchID, MessageSource, MessageText, MessageType, MessageData)
-SELECT current_timestamp, $batch_id, 'DimTrade', 'Invalid trade fee', 'Alert', concat('T_ID = ', t_id, ', T_CHRG = ', fee)
-FROM TradeRaw
-WHERE batchid = $batch_id
-  AND fee IS NOT NULL
-  AND fee > tradeprice * quantity;
+WITH alerts AS (
+  SELECT t_id, 'Invalid trade commission' AS alert_text, ', T_COMM = ' AS label, CAST(commission AS VARCHAR) AS amount
+  FROM TradeRaw WHERE batchid = $batch_id AND commission > tradeprice * quantity
+  UNION ALL
+  SELECT t_id, 'Invalid trade fee', ', T_CHRG = ', CAST(fee AS VARCHAR)
+  FROM TradeRaw WHERE batchid = $batch_id AND fee > tradeprice * quantity
+)
+SELECT current_timestamp, $batch_id, 'DimTrade', alert_text, 'Alert',
+  concat('T_ID = ', t_id, label, amount, CASE
+    WHEN strpos(amount, '.') = 0 THEN '.00'
+    WHEN strpos(amount, '.') = length(amount) - 1 THEN '0'
+    ELSE ''
+  END)
+FROM alerts;
 
 CREATE TEMPORARY TABLE trade_changes AS
 WITH latest AS (

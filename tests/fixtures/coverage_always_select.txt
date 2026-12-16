@@ -125,6 +125,8 @@ tests/unit/scripts/test_host_lock.py
 tests/unit/scripts/test_host_lock_preflight_scope.py
 tests/unit/scripts/test_inert_paths.py
 tests/unit/scripts/test_make_timing.py
+tests/unit/scripts/test_measure_datagen_and_parquet.py
+tests/unit/scripts/test_measure_datagen_organized.py
 tests/unit/scripts/test_new_platform_scaffold.py
 tests/unit/scripts/test_pr_arm.py
 tests/unit/scripts/test_pr_landing.py
@@ -178,6 +180,7 @@ tests/unit/test_leak_detector.py
 tests/unit/test_ledger_coverage.py
 tests/unit/test_makefile_docker_data_dir_guard.py
 tests/unit/test_marker_strategy.py
+tests/unit/test_measurement_workflow_medium.py
 tests/unit/test_mocker_compose_parity_data_dir.py
 tests/unit/test_module_state_guard_servers.py
 tests/unit/test_network_guard_medium.py

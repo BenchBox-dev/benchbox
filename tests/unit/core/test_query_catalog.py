@@ -87,10 +87,12 @@ class TestGetSqlRender:
         assert with_prefix.sql == without_prefix.sql
         assert without_prefix.dialect == "snowflake"
 
-    def test_vector_search_translates_for_datafusion(self):
+    def test_vector_search_does_not_label_native_sql_as_datafusion(self):
         render = get_sql_render("vector_search", "Q1", dialect="datafusion")
         assert render is not None
-        assert render.dialect == "datafusion"
+        assert render.dialect == "default"
+        assert "array_cosine_similarity" in render.sql
+        assert get_sql_render("vector_search", "Q5", dialect="postgresql") is None
 
     def test_vector_search_supported_dialect_returns_dialect(self):
         render = get_sql_render("vector_search", "Q1", dialect="postgresql")
@@ -210,7 +212,7 @@ class TestSupportsDialectTranslation:
 
     def test_dialect_specific_support(self):
         assert supports_dialect_translation("vector_search", "postgresql") is True
-        assert supports_dialect_translation("vector_search", "datafusion") is True
+        assert supports_dialect_translation("vector_search", "datafusion") is False
         assert supports_dialect_translation("ai_primitives", "postgresql") is False
         assert supports_dialect_translation("tpch", "duckdb") is True
 

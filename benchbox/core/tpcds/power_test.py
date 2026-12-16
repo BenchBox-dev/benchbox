@@ -14,7 +14,7 @@ from typing import Any, Callable, Optional
 from benchbox.core.connection import DatabaseConnection
 from benchbox.core.plan_capture_phase import (
     propagate_query_execution_metadata,
-    propagate_row_count_validation,
+    raise_for_failed_query,
 )
 from benchbox.core.result_receipt import cursor_result_count
 from benchbox.core.results.fetch_mode import ConversionClock
@@ -272,7 +272,6 @@ class TPCDSPowerTest:
             "query_id": query_display_id,
             "position": position + 1,
             "stream_id": self.config.stream_id,
-            "execution_time_seconds": 0.0,
             "success": False,
             "error": None,
             "result_count": 0,
@@ -305,12 +304,7 @@ class TPCDSPowerTest:
 
                 if hasattr(cursor, "platform_result"):
                     result_dict = cursor.platform_result
-                    propagate_row_count_validation(result_dict, query_result)
-                    if result_dict.get("status") == "FAILED":
-                        error_msg = result_dict.get(
-                            "error", result_dict.get("row_count_validation_error", "Query validation failed")
-                        )
-                        raise RuntimeError(error_msg)
+                    raise_for_failed_query(result_dict, query_result, "Query validation failed")
                     propagate_query_execution_metadata(result_dict, query_result)
 
                 result_count = cursor_result_count(cursor)
@@ -337,9 +331,9 @@ class TPCDSPowerTest:
             execution_time = elapsed_seconds(query_start) if query_start is not None else 0.0
             if query_start is not None:
                 query_result["end_monotonic"] = query_start + execution_time
+            query_result.setdefault("execution_time_seconds", execution_time)
             query_result.update(
                 {
-                    "execution_time_seconds": execution_time,
                     "success": False,
                     "timed_out": failed_query_status() == TIMED_OUT_QUERY_STATUS,
                     "error": str(e),

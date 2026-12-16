@@ -12,7 +12,10 @@ from benchbox.core.dryrun import DryRunExecutor
 from benchbox.core.run_service import RunRefusedError, execute_run, refuse_unsupported_run
 from benchbox.core.schemas import BenchmarkConfig
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
-from benchbox.core.tpcdi.run_gate import tpcdi_refusal
+from benchbox.core.tpcdi.hooks import TPCDIHooks
+from benchbox.core.tpcdi.platform_profile import admitted_platforms
+from benchbox.core.tpcdi.run_gate import tpcdi_refusal, tpcdi_runtime
+from benchbox.core.tuning.applied_ledger import HARNESS_DEFAULT, PHASE_SESSION, AppliedTuningLedger
 from tests.unit.mcp.public_api import get_tool_functions
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
@@ -39,7 +42,11 @@ class TestGate:
     def test_duckdb_is_accepted(self, platform: str) -> None:
         assert tpcdi_refusal(platform=platform, phases="generate,load,power") is None
 
-    @pytest.mark.parametrize("platform", ["datafusion", "ducklake", "sqlite", "snowflake", "polars-df"])
+    @pytest.mark.parametrize("platform", admitted_platforms())
+    def test_every_admitted_platform_is_accepted(self, platform: str) -> None:
+        assert tpcdi_refusal(platform=platform, phases="generate,load,power") is None
+
+    @pytest.mark.parametrize("platform", ["ducklake", "sqlite", "snowflake", "polars-df"])
     def test_every_other_platform_is_refused(self, platform: str) -> None:
         assert tpcdi_refusal(platform=platform) == PLATFORM_REFUSAL
 
@@ -66,13 +73,25 @@ class TestGate:
 
     @pytest.mark.parametrize("name", ["tpch", "tpcds", None, ""])
     def test_other_benchmarks_are_never_gated(self, name) -> None:
-        arguments = {"platform": "datafusion", "phases": "throughput", "iterations": 5, "official": True}
+        arguments = {"platform": "snowflake", "phases": "throughput", "iterations": 5, "official": True}
         with pytest.raises(RunRefusedError):
             refuse_unsupported_run("tpcdi", **arguments)
         assert refuse_unsupported_run(name, **arguments) is None
 
 
 class TestCli:
+    def test_local_selector_reaches_phase_validation(self) -> None:
+        result = CliRunner().invoke(
+            cli, ["run", "--benchmark", "tpcdi", "--platform", "clickhouse:local", "--phases", "throughput"]
+        )
+        assert result.exit_code == 2
+        assert PHASES_REFUSAL in " ".join(result.output.split())
+
+    def test_dataframe_mode_is_refused_before_execution(self) -> None:
+        result = CliRunner().invoke(cli, [*TPCDI_RUN, "--mode", "dataframe"])
+        assert result.exit_code == 2
+        assert "TPC-DI supports SQL mode only." in result.output
+
     @pytest.mark.parametrize(
         ("args", "message"),
         [
@@ -91,7 +110,7 @@ class TestCli:
         assert result.exit_code == 2
         assert message in " ".join(result.output.split())
 
-    @pytest.mark.parametrize("platform", ["datafusion", "ducklake"])
+    @pytest.mark.parametrize("platform", ["snowflake", "ducklake"])
     def test_other_platforms_exit_2_with_the_platform_reason(self, platform: str) -> None:
         result = CliRunner().invoke(
             cli, ["run", "--benchmark", "tpcdi", "--platform", platform, "--scale", "3", "--phases", "generate"]
@@ -108,7 +127,7 @@ class TestCli:
     def test_dry_run_on_another_platform_exits_2(self, tmp_path) -> None:
         result = CliRunner().invoke(
             cli,
-            ["run", "--benchmark", "tpcdi", "--platform", "datafusion", "--dry-run", str(tmp_path / "preview")],
+            ["run", "--benchmark", "tpcdi", "--platform", "snowflake", "--dry-run", str(tmp_path / "preview")],
         )
 
         assert result.exit_code == 2
@@ -129,7 +148,7 @@ class TestPythonEntryPoints:
             execute_run(
                 config=_config(),
                 benchmark_instance=object(),
-                database_config=SimpleNamespace(type="datafusion"),
+                database_config=SimpleNamespace(type="snowflake"),
                 system_profile=None,
                 platform_config=None,
                 output_root=None,
@@ -156,11 +175,11 @@ class TestPythonEntryPoints:
         from benchbox.core.runner.runner import run_benchmark_lifecycle
 
         with pytest.raises(RunRefusedError):
-            run_benchmark_lifecycle(_config(), SimpleNamespace(type="datafusion"), None)
+            run_benchmark_lifecycle(_config(), SimpleNamespace(type="snowflake"), None)
 
     def test_dry_run_executor_refuses_another_platform(self, tmp_path) -> None:
         with pytest.raises(RunRefusedError):
-            DryRunExecutor(output_dir=tmp_path).execute_dry_run(_config(), None, SimpleNamespace(type="datafusion"))
+            DryRunExecutor(output_dir=tmp_path).execute_dry_run(_config(), None, SimpleNamespace(type="snowflake"))
 
     def test_core_backstop_refuses_a_non_duckdb_adapter_before_touching_the_connection(self, tmp_path) -> None:
         benchmark = TPCDIBenchmark(scale_factor=3, output_dir=tmp_path / "data")
@@ -193,8 +212,9 @@ class TestMcpSurface:
             ({"phases": "throughput"}, PHASES_REFUSAL),
             ({"phases": "warmup"}, PHASES_REFUSAL),
             ({"iterations": 2}, ITERATIONS_REFUSAL),
-            ({"platform": "datafusion"}, PLATFORM_REFUSAL),
-            ({"platform": "datafusion", "dry_run": True}, PLATFORM_REFUSAL),
+            ({"platform": "snowflake"}, PLATFORM_REFUSAL),
+            ({"platform": "snowflake", "dry_run": True}, PLATFORM_REFUSAL),
+            ({"mode": "dataframe"}, "TPC-DI supports SQL mode only."),
             ({"phases": "throughput", "validate_only": True}, PHASES_REFUSAL),
         ],
     )
@@ -206,13 +226,13 @@ class TestMcpSurface:
         assert response["status"] == "failed"
         assert message in json.dumps(response)
 
-    def test_discovery_reports_the_experimental_status_without_an_unavailable_note(self) -> None:
+    def test_discovery_reports_the_registry_status_without_an_unavailable_note(self) -> None:
         from benchbox.mcp.tools.discovery import _get_benchmark_info_impl, build_benchmark_payload
 
         payload = build_benchmark_payload("tpcdi")
         info = _get_benchmark_info_impl("tpcdi")
 
-        assert payload["support_status"] == "experimental"
+        assert payload["support_status"] == get_all_benchmarks()["tpcdi"]["support_status"]
         assert "unavailable" not in payload
         assert "unavailable" not in info
 
@@ -221,10 +241,54 @@ class TestRegistry:
     def test_status_description_and_scales(self) -> None:
         entry = get_all_benchmarks()["tpcdi"]
 
-        assert entry["support_status"] == "experimental"
+        assert entry["support_status"] == "beta"
         assert entry["description"] == REGISTRY_DESCRIPTION
         assert entry["default_scale"] == 5.0
         assert entry["scale_options"] == [0.01, 0.1, 1.0, 3.0, 5.0, 10.0, 100.0]
+
+    def test_beta_status_needs_three_admitted_platforms(self) -> None:
+        entry = get_all_benchmarks()["tpcdi"]
+
+        if entry["support_status"] == "beta":
+            assert len(admitted_platforms()) >= 3
+
+
+class _SettingHooks(TPCDIHooks):
+    platform = "duckdb"
+
+    def __init__(self, settings: dict[str, str | int]) -> None:
+        self._settings = settings
+
+    def harness_settings(self) -> dict[str, str | int]:
+        return self._settings
+
+
+class TestHarnessSettings:
+    def test_hook_settings_are_recorded_once_as_harness_entries(self) -> None:
+        ledger = AppliedTuningLedger()
+        hooks = _SettingHooks({"session_timezone": "UTC", "join_use_nulls": 1})
+        adapter = SimpleNamespace(tpcdi_hooks=lambda: hooks, _applied_tuning_ledger=ledger)
+
+        tpcdi_runtime(adapter)
+        tpcdi_runtime(adapter)
+
+        assert [(entry.statement, entry.phase, entry.status, entry.mechanism) for entry in ledger.statements] == [
+            (
+                "tpcdi session SETTINGS session_timezone = 'UTC', join_use_nulls = 1",
+                PHASE_SESSION,
+                HARNESS_DEFAULT,
+                "harness_required",
+            )
+        ]
+        assert not any(entry.is_tuning for entry in ledger.statements)
+
+    def test_hooks_without_settings_record_nothing(self) -> None:
+        ledger = AppliedTuningLedger()
+        adapter = SimpleNamespace(tpcdi_hooks=lambda: _SettingHooks({}), _applied_tuning_ledger=ledger)
+
+        tpcdi_runtime(adapter)
+
+        assert ledger.statements == []
 
 
 class TestUatEnumeration:
@@ -235,7 +299,7 @@ class TestUatEnumeration:
         config = validate_config(
             {
                 "name": "group-accounting",
-                "platforms": {"include": ["duckdb", "datafusion"]},
+                "platforms": {"include": ["duckdb", "snowflake"]},
                 "benchmarks": {"groups": ["tpc"]},
                 "scales": {"rungs": [0.01]},
             }
@@ -245,4 +309,4 @@ class TestUatEnumeration:
 
         assert {cell.platform for cell in result.cells if cell.benchmark == "tpcdi"} == {"duckdb"}
         reasons = {row.platform: row.reason for row in result.compatibility_pruned if row.benchmark == "tpcdi"}
-        assert reasons == {"datafusion": PLATFORM_REFUSAL}
+        assert reasons == {"snowflake": PLATFORM_REFUSAL}

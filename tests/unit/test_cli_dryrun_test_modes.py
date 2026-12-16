@@ -4,6 +4,7 @@
 
 from unittest.mock import Mock, patch
 
+import click
 import pytest
 
 from benchbox.cli.benchmarks import BenchmarkConfig
@@ -90,7 +91,7 @@ class TestDryRunTestModes:
         with (
             patch.object(CoreDryRunExecutor, "_get_benchmark_instance", return_value=mock_tpcds_benchmark),
             patch.object(CoreDryRunExecutor, "_get_platform_config", return_value={"type": "duckdb"}),
-            patch("benchbox.platforms.get_platform_adapter"),
+            patch("benchbox.core.dryrun.get_platform_adapter", return_value=Mock(spec=[])),
         ):
             executor = DryRunExecutor(tmp_path)
             result = executor.execute_dry_run(mock_benchmark_config, mock_system_profile, mock_database_config)
@@ -113,7 +114,7 @@ class TestDryRunTestModes:
         with (
             patch.object(CoreDryRunExecutor, "_get_benchmark_instance", return_value=mock_tpcds_benchmark),
             patch.object(CoreDryRunExecutor, "_get_platform_config", return_value={"type": "duckdb"}),
-            patch("benchbox.platforms.get_platform_adapter"),
+            patch("benchbox.core.dryrun.get_platform_adapter", return_value=Mock(spec=[])),
         ):
             executor = DryRunExecutor(tmp_path)
 
@@ -152,7 +153,7 @@ class TestDryRunTestModes:
         with (
             patch.object(CoreDryRunExecutor, "_get_benchmark_instance", return_value=mock_tpcds_benchmark),
             patch.object(CoreDryRunExecutor, "_get_platform_config", return_value={"type": "duckdb"}),
-            patch("benchbox.platforms.get_platform_adapter"),
+            patch("benchbox.core.dryrun.get_platform_adapter", return_value=Mock(spec=[])),
         ):
             executor = DryRunExecutor(tmp_path)
 
@@ -189,7 +190,7 @@ class TestDryRunTestModes:
         with (
             patch.object(CoreDryRunExecutor, "_get_benchmark_instance", return_value=mock_tpcds_benchmark),
             patch.object(CoreDryRunExecutor, "_get_platform_config", return_value={"type": "duckdb"}),
-            patch("benchbox.platforms.get_platform_adapter"),
+            patch("benchbox.core.dryrun.get_platform_adapter", return_value=Mock(spec=[])),
         ):
             executor = DryRunExecutor(tmp_path)
 
@@ -234,11 +235,12 @@ class TestDryRunTestModes:
             "3": "SELECT * FROM customer;",
         }
         mock_tpch_benchmark.get_all_queries = Mock(return_value={})
+        mock_tpch_benchmark.get_create_tables_sql.return_value = "CREATE TABLE test_table (id INT)"
 
         with (
             patch.object(CoreDryRunExecutor, "_get_benchmark_instance", return_value=mock_tpch_benchmark),
             patch.object(CoreDryRunExecutor, "_get_platform_config", return_value={"type": "duckdb"}),
-            patch("benchbox.platforms.get_platform_adapter"),
+            patch("benchbox.core.dryrun.get_platform_adapter", return_value=Mock(spec=[])),
         ):
             executor = DryRunExecutor(tmp_path)
 
@@ -270,7 +272,7 @@ class TestDryRunTestModes:
         with (
             patch.object(CoreDryRunExecutor, "_get_benchmark_instance", return_value=mock_tpcds_benchmark),
             patch.object(CoreDryRunExecutor, "_get_platform_config", return_value={"type": "duckdb"}),
-            patch("benchbox.platforms.get_platform_adapter"),
+            patch("benchbox.core.dryrun.get_platform_adapter", return_value=Mock(spec=[])),
         ):
             executor = DryRunExecutor(tmp_path)
 
@@ -320,7 +322,7 @@ class TestDryRunTestModes:
             with (
                 patch.object(CoreDryRunExecutor, "_get_benchmark_instance", return_value=mock_tpcds_benchmark),
                 patch.object(CoreDryRunExecutor, "_get_platform_config", return_value={"type": "duckdb"}),
-                patch("benchbox.platforms.get_platform_adapter"),
+                patch("benchbox.core.dryrun.get_platform_adapter", return_value=Mock(spec=[])),
             ):
                 executor = DryRunExecutor(tmp_path)
                 result = executor.execute_dry_run(mock_benchmark_config, mock_system_profile, mock_database_config)
@@ -333,70 +335,12 @@ class TestDryRunTestModes:
 
 
 class TestDataFrameMaintenanceDryRun:
-    def test_maintenance_dataframe_returns_error_message(
-        self,
-        mock_system_profile,
-        tmp_path,
-    ):
-        df_database_config = DatabaseConfig(type="polars-df", name="polars")
-
-        benchmark_config = BenchmarkConfig(
-            name="tpch",
-            display_name="TPC-H",
-            scale_factor=0.1,
-            test_execution_type="maintenance",
-        )
-
-        mock_tpch_benchmark = Mock()
-        mock_tpch_benchmark._name = "tpch"
-        mock_tpch_benchmark.scale_factor = 0.1
-        mock_tpch_benchmark.get_queries.return_value = {}
-        mock_tpch_benchmark.get_all_queries = Mock(return_value={})
-
-        with (
-            patch.object(CoreDryRunExecutor, "_get_benchmark_instance", return_value=mock_tpch_benchmark),
-            patch.object(CoreDryRunExecutor, "_get_platform_config", return_value={"type": "polars-df"}),
-            patch("benchbox.platforms.get_platform_adapter"),
-        ):
-            executor = DryRunExecutor(tmp_path)
-            result = executor.execute_dry_run(benchmark_config, mock_system_profile, df_database_config)
-
-        assert "_maintenance_not_supported" in result.queries
-        error_msg = result.queries["_maintenance_not_supported"]
-        assert "Maintenance phase is not yet implemented for DataFrame mode" in error_msg
-        assert "maintenance" in error_msg
-        assert "dataframe" in error_msg
-
-    def test_combined_dataframe_returns_error_message(
-        self,
-        mock_system_profile,
-        tmp_path,
-    ):
-        df_database_config = DatabaseConfig(type="pandas-df", name="pandas")
-
-        benchmark_config = BenchmarkConfig(
-            name="tpcds",
-            display_name="TPC-DS",
-            scale_factor=0.1,
-            test_execution_type="combined",
-        )
-
-        mock_benchmark = Mock()
-        mock_benchmark._name = "tpcds"
-        mock_benchmark.scale_factor = 0.1
-        mock_benchmark.get_queries.return_value = {}
-        mock_benchmark.get_all_queries = Mock(return_value={})
-
-        with (
-            patch.object(CoreDryRunExecutor, "_get_benchmark_instance", return_value=mock_benchmark),
-            patch.object(CoreDryRunExecutor, "_get_platform_config", return_value={"type": "pandas-df"}),
-            patch("benchbox.platforms.get_platform_adapter"),
-        ):
-            executor = DryRunExecutor(tmp_path)
-            result = executor.execute_dry_run(benchmark_config, mock_system_profile, df_database_config)
-
-        assert "_maintenance_not_supported" in result.queries
-        assert "combined" in result.queries["_maintenance_not_supported"]
+    @pytest.mark.parametrize(("name", "phase"), [("tpch", "maintenance"), ("tpcds", "combined")])
+    def test_unsupported_dataframe_maintenance_fails(self, mock_system_profile, tmp_path, name, phase):
+        database_config = DatabaseConfig(type="polars-df", name="polars")
+        config = BenchmarkConfig(name=name, display_name=name, scale_factor=0.1, test_execution_type=phase)
+        with pytest.raises(click.ClickException, match="Maintenance phase is not yet implemented"):
+            DryRunExecutor(tmp_path).execute_dry_run(config, mock_system_profile, database_config)
 
     def test_standard_dataframe_does_not_error(
         self,
@@ -412,21 +356,10 @@ class TestDataFrameMaintenanceDryRun:
             test_execution_type="standard",
         )
 
-        mock_benchmark = Mock()
-        mock_benchmark._name = "tpch"
-        mock_benchmark.scale_factor = 0.1
-        mock_benchmark.get_queries.return_value = {"Q1": "SELECT 1;"}
-        mock_benchmark.get_all_queries = Mock(return_value={})
+        result = DryRunExecutor(tmp_path).execute_dry_run(benchmark_config, mock_system_profile, df_database_config)
 
-        with (
-            patch.object(CoreDryRunExecutor, "_get_benchmark_instance", return_value=mock_benchmark),
-            patch.object(CoreDryRunExecutor, "_get_platform_config", return_value={"type": "polars-df"}),
-            patch("benchbox.platforms.get_platform_adapter"),
-        ):
-            executor = DryRunExecutor(tmp_path)
-            result = executor.execute_dry_run(benchmark_config, mock_system_profile, df_database_config)
-
-        assert "_maintenance_not_supported" not in result.queries
+        assert "Q1" in result.queries
+        assert "lineitem" in result.dataframe_schema.lower()
 
     def test_maintenance_sql_mode_works_normally(
         self,
@@ -441,7 +374,7 @@ class TestDataFrameMaintenanceDryRun:
         with (
             patch.object(CoreDryRunExecutor, "_get_benchmark_instance", return_value=mock_tpcds_benchmark),
             patch.object(CoreDryRunExecutor, "_get_platform_config", return_value={"type": "duckdb"}),
-            patch("benchbox.platforms.get_platform_adapter"),
+            patch("benchbox.core.dryrun.get_platform_adapter", return_value=Mock(spec=[])),
         ):
             executor = DryRunExecutor(tmp_path)
 
@@ -462,6 +395,7 @@ class TestDataFrameAdapterDryRun:
         benchmark.get_queries.return_value = {"1": "SELECT 1"}
         benchmark.get_all_queries = Mock(return_value={})
         benchmark.get_schema.return_value = {}
+        benchmark.get_create_tables_sql.return_value = "CREATE TABLE sample (\n id INT\n);"
         return benchmark
 
     def test_dataframe_dry_run_uses_dataframe_adapter_for_dual_registered_platform(self, mock_system_profile, tmp_path):
@@ -510,13 +444,11 @@ class TestDataFrameAdapterDryRun:
             patch("benchbox.core.dryrun.get_platform_adapter") as mock_sql_adapter,
         ):
             executor = DryRunExecutor(tmp_path)
-            result = executor.execute_dry_run(benchmark_config, mock_system_profile, database_config)
+            with pytest.raises(click.ClickException, match="Cannot initialize lakesail") as failure:
+                executor.execute_dry_run(benchmark_config, mock_system_profile, database_config)
 
         mock_sql_adapter.assert_not_called()
-        assert any(
-            "Platform adapter initialization failed" in warning and "deployment mode 'bogus'" in warning
-            for warning in result.warnings
-        )
+        assert "deployment mode 'bogus'" in str(failure.value.__cause__.__cause__)
 
     def test_sql_dry_run_uses_sql_adapter(self, mock_system_profile, tmp_path):
         database_config = DatabaseConfig(type="duckdb", name="test.db")
@@ -529,6 +461,7 @@ class TestDataFrameAdapterDryRun:
             patch("benchbox.core.dryrun.get_platform_adapter") as mock_sql_adapter,
         ):
             mock_sql_adapter.return_value.deployment_selected = None
+            mock_sql_adapter.return_value._filter_queries.return_value = {"1": "SELECT 1"}
             executor = DryRunExecutor(tmp_path)
             result = executor.execute_dry_run(benchmark_config, mock_system_profile, database_config)
 

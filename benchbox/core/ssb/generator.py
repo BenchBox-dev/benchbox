@@ -17,7 +17,11 @@ from benchbox.core.ssb.schema import TABLES
 from benchbox.utils.arrow_rows import ArrowRowWriter
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
-from benchbox.utils.datagen_manifest import require_manifest_files, resolve_compression_metadata
+from benchbox.utils.datagen_manifest import (
+    require_manifest_files,
+    resolve_compression_metadata,
+    write_generated_manifest,
+)
 from benchbox.utils.file_format import detect_compression, validate_tbl_compression_consistency
 from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
@@ -273,7 +277,6 @@ class SSBDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionM
         validate_tbl_compression_consistency(target_dir, self.get_compressor().get_file_extension())
 
     def _write_manifest(self, output_dir: Path, table_paths: dict[str, Path]) -> None:
-        import json
         from datetime import datetime
 
         manifest = {
@@ -339,9 +342,7 @@ class SSBDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionM
         require_manifest_files(
             sum(len(entries) for entries in manifest["tables"].values()), label="SSB", output_dir=output_dir
         )
-        out = output_dir / "_datagen_manifest.json"
-        with open(out, "w", encoding="utf-8") as f:
-            json.dump(manifest, f, indent=2)
+        write_generated_manifest(manifest, output_dir)
 
     def _generate_customer_data(self) -> str:
 

@@ -197,6 +197,7 @@ class DatagenBackendBinding:
 
 
 class NativeDatagenMixin(DatagenBackendBinding):
+    declared_nullability = False
     native_options_in_identity = False
 
     def native_compression(self) -> dict[str, Any] | None:
@@ -224,6 +225,7 @@ class NativeDatagenMixin(DatagenBackendBinding):
             return None
         return {
             "version": NATIVE_ORGANIZATION_VERSION,
+            **({"declared_nullability": True} if self.declared_nullability else {}),
             "tables": layout,
             "format": config.output_format,
             "compression": config.compression,

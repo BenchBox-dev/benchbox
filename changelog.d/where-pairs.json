@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "Compare equivalent WHERE filters with benchbox run --platform duckdb --benchmark read_primitives --benchmark-option paired=true. The normal result bundle records matching counts and warm paired timings separately from benchmark scores. Use --capture-plans for plans or --analyze-plans for execution evidence where supported. Timing alone does not prove simplification."
+    }
+  ]
+}

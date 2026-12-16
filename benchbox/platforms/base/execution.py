@@ -334,6 +334,11 @@ class TestDriversMixin:
             console=quiet_console,
         )
 
+    def _execute_tpcdi_power_test(self, benchmark, connection: Any, run_config: dict) -> list[dict[str, Any]]:
+        from benchbox.core.tpcdi.platform_power import execute_tpcdi_power_test
+
+        return execute_tpcdi_power_test(self, benchmark, connection, run_config, console=quiet_console)
+
     def _execute_tpcds_throughput_test(self, benchmark, connection: Any, run_config: dict) -> list[dict[str, Any]]:
         from benchbox.core.expected_results.tpcds_results import parse_validation_mode, set_config_validation_mode
         from benchbox.core.tpcds.throughput_test import TPCDSThroughputTest, TPCDSThroughputTestConfig
@@ -827,6 +832,15 @@ class TestDriversMixin:
             ]
 
     def _execute_queries_by_type(self, benchmark, connection: Any, run_config: dict) -> list[dict[str, Any]]:
+        results = self._execute_benchmark_phases(benchmark, connection, run_config)
+        if not callable(getattr(type(benchmark), "complete_power_test", None)):
+            return results
+        timing = benchmark.complete_power_test(self, connection)
+        if timing is not None:
+            self._last_power_workload_timing = timing
+        return results
+
+    def _execute_benchmark_phases(self, benchmark, connection: Any, run_config: dict) -> list[dict[str, Any]]:
         phase_eligible = (
             bool(getattr(self, "capture_plans", False))
             and getattr(self, "plan_capture_phase_eligible", False)

@@ -280,7 +280,7 @@
     "nyctaxi": "beta",
     "read_primitives": "beta",
     "ssb": "stable",
-    "tpcdi": "experimental",
+    "tpcdi": "beta",
     "tpcds": "stable",
     "tpcds_obt": "experimental",
     "tpch": "stable",
@@ -322,7 +322,27 @@
     "data_set": "DimCustomer"
   },
   "tpcdi_audit": {
-    "approved_modifications": [],
+    "approved_modifications": {
+      "clickhouse-local": [
+        "cast_message_data_to_bigint",
+        "aggregate_correlated_scalar_subqueries",
+        "decorrelate_aggregate_scalar_subqueries",
+        "alias_qualified_projections",
+        "lowercase_identifiers",
+        "statement_timestamp_microseconds"
+      ],
+      "datafusion": [
+        "flag_comparisons_to_boolean",
+        "aggregate_correlated_scalar_subqueries",
+        "decorrelate_aggregate_scalar_subqueries"
+      ],
+      "duckdb": []
+    },
+    "executed_sql_sha256_by_platform": {
+      "clickhouse-local": "84d20aec80f2429dfb4ba45926f49fbbbcfdf2bbfbc37f746cfb9a9797eb2628",
+      "datafusion": "a4f3860dfcd16d1e5b78dbd1108871b3edf5df92ded8ddf841327787a65a97ac",
+      "duckdb": "ede19e36d212273b494706a655b0462ef1dc786c6298ca4d1dc7c133fcec63f8"
+    },
     "roles_by_mode": {
       "dataframe": "duckdb-export",
       "sql": "sut"
@@ -948,12 +968,26 @@
       "fact-lookups-at-trade-creation",
       "prospect-batchid-of-last-change"
     ],
-    "sql_sha256": "7ddf0e04e38138a70a391be38cbb585b10374f837d56ba7481b30153e18f71d9",
+    "sql_sha256": "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a",
     "strategies": {
-      "apply": "update_insert_transaction",
-      "boolean": "schema_emit",
-      "ingest": "read_csv",
-      "xml": "webbed"
+      "clickhouse-local": {
+        "apply": "shadow_swap",
+        "boolean": "boolean",
+        "ingest": "chdb_csv",
+        "xml": "client_python"
+      },
+      "datafusion": {
+        "apply": "shadow_swap",
+        "boolean": "boolean",
+        "ingest": "datafusion_csv",
+        "xml": "client_python"
+      },
+      "duckdb": {
+        "apply": "update_insert_transaction",
+        "boolean": "schema_emit",
+        "ingest": "read_csv",
+        "xml": "webbed"
+      }
     }
   },
   "tpcdi_source": {

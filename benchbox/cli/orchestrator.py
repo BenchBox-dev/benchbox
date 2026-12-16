@@ -16,12 +16,7 @@ from benchbox.core.benchmark_loader import (
 )
 from benchbox.core.config import BenchmarkConfig, RunConfig
 from benchbox.core.deployment import DEPLOYMENT_SELECTOR_OPTION, configured_deployment
-from benchbox.core.hooks.platform_hooks import PlatformHookRegistry
-from benchbox.core.platform_config import (
-    DATABASE_ONLY_PLATFORM_OPTIONS,
-    get_platform_config as _core_get_platform_config,
-)
-from benchbox.core.platform_manifest import get_all_platform_aliases
+from benchbox.core.platform_config import dataframe_adapter_options, get_platform_config as _core_get_platform_config
 from benchbox.core.platform_registry import PlatformRegistry
 from benchbox.core.results.models import BenchmarkResults
 from benchbox.core.run_service import (
@@ -34,7 +29,6 @@ from benchbox.core.run_service import (
 from benchbox.core.schemas import ExecutionContext
 from benchbox.platforms import get_adapter, get_platform_adapter
 from benchbox.utils.cloud_storage import is_databricks_path
-from benchbox.utils.native_datagen import bind_datagen_backend
 from benchbox.utils.printing import quiet_console
 from benchbox.utils.scale_factor import format_scale_factor
 from benchbox.utils.verbosity import VerbositySettings
@@ -83,15 +77,6 @@ class BenchmarkOrchestrator:
     def _get_benchmark_instance(self, config: BenchmarkConfig, system_profile):
         benchmark_class = self._get_benchmark_class(config.name)
 
-        opts = getattr(config, "options", {}) or {}
-        benchmark_options = dict(opts.get("benchmark_options", {}))
-
-        from benchbox.cli.benchmark_hooks import BenchmarkHookRegistry
-
-        registered_specs = BenchmarkHookRegistry.list_option_specs(config.name)
-        if "seed" in registered_specs and "seed" not in benchmark_options and opts.get("seed") is not None:
-            benchmark_options["seed"] = opts["seed"]
-
         construction_output_dir = self._resolve_construction_output_dir(config, benchmark_class)
 
         benchmark_instance = get_benchmark_instance(
@@ -101,7 +86,6 @@ class BenchmarkOrchestrator:
             output_dir=construction_output_dir,
             verbose=self._verbosity.level,
             quiet=self._verbosity.quiet,
-            benchmark_options=benchmark_options,
             instantiate_fn=instantiate_benchmark_class,
         )
 
@@ -110,13 +94,6 @@ class BenchmarkOrchestrator:
             if source_name != config.name.lower() and self.custom_output_dir is None:
                 shared_path = self._resolve_local_datagen_path(source_name, config)
                 benchmark_instance.output_dir = shared_path
-
-        if opts.get("datagen_backend") is not None:
-            bind_datagen_backend(
-                benchmark_instance,
-                str(opts["datagen_backend"]),
-                str(opts["datagen_backend_version"]) if opts.get("datagen_backend_version") is not None else None,
-            )
 
         return benchmark_instance
 
@@ -360,26 +337,16 @@ class BenchmarkOrchestrator:
             return None
         if execution_mode == "dataframe":
             self.console.print("[cyan]Using DataFrame execution mode[/cyan]")
-            platform_key = database_config.type.lower()
-            registered_option_names = PlatformHookRegistry.list_option_specs(
-                get_all_platform_aliases().get(platform_key, platform_key)
-            )
-            options = database_config.options or {}
-            dataframe_options = {
-                key: value
-                for key, value in options.items()
-                if key in registered_option_names and key not in DATABASE_ONLY_PLATFORM_OPTIONS
-            }
             return get_adapter(
                 database_config.type,
                 mode="dataframe",
-                deployment=options.get(DEPLOYMENT_SELECTOR_OPTION),
+                deployment=database_config.options.get(DEPLOYMENT_SELECTOR_OPTION),
                 working_dir=output_root,
                 verbose=self._verbosity.verbose if self._verbosity else False,
                 very_verbose=self._verbosity.very_verbose if self._verbosity else False,
                 tuning_config=opts.get("df_tuning_config"),
                 execution_engine=getattr(database_config, "execution_engine", None) or "default",
-                **dataframe_options,
+                **dataframe_adapter_options(database_config),
             )
         adapter = get_platform_adapter(database_config.type, **(platform_cfg or {}))
         if adapter and benchmark:

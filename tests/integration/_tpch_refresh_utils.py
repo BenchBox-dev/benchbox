@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any, Protocol
 
 import pytest
@@ -14,7 +17,7 @@ from benchbox.core.tpch.refresh import (
     check_rf2_applied,
     rf2_precount,
 )
-from benchbox.core.tpch.schema import LINEITEM, ORDERS
+from benchbox.core.tpch.schema import LINEITEM, ORDERS, Table
 
 
 class TPCHConnection(Protocol):
@@ -53,21 +56,32 @@ def _make_update_set(tmp_path: Path) -> TPCHRefreshUpdateSet:
     return generate_refresh_update_sets(0.01, 1, 1, tmp_path / "dbgen")[1]
 
 
-def _load_sf001_base(connection: TPCHConnection) -> dict[str, int]:
-    import csv
-    import shutil
-    import tempfile
-
+@contextmanager
+def _sf001_base_files() -> Iterator[list[tuple[Table, Path]]]:
     from benchbox.core.tpch.generator import TPCHDataGenerator
 
-    staging = Path(tempfile.mkdtemp(prefix="tpch-base-"))
-    try:
-        TPCHDataGenerator(scale_factor=0.01, output_dir=staging, quiet=True).generate()
+    with TemporaryDirectory(prefix="tpch-base-") as staging:
+        generated = TPCHDataGenerator(
+            scale_factor=0.01, output_dir=Path(staging), parallel=1, compression_type="none", quiet=True
+        ).generate()
+        files = []
+        for table in (ORDERS, LINEITEM):
+            path = generated[table.name.lower()]
+            if isinstance(path, list):
+                (path,) = path
+            files.append((table, path))
+        yield files
+
+
+def _load_sf001_base(connection: TPCHConnection) -> dict[str, int]:
+    import csv
+
+    with _sf001_base_files() as files:
         counts = {}
-        for table, filename in ((ORDERS, "orders.tbl"), (LINEITEM, "lineitem.tbl")):
+        for table, path in files:
             columns = ", ".join(f"{column.name} {column.get_sql_type()}" for column in table.columns)
             connection.execute(f"CREATE TABLE {table.name} ({columns})")
-            with (staging / filename).open(encoding="utf-8", newline="") as handle:
+            with path.open(encoding="utf-8", newline="") as handle:
                 rows = []
                 for fields in csv.reader(handle, delimiter="|"):
                     if fields and fields[-1] == "":
@@ -84,34 +98,24 @@ def _load_sf001_base(connection: TPCHConnection) -> dict[str, int]:
             counts[table.name] = len(rows)
         connection.commit()
         return counts
-    finally:
-        shutil.rmtree(staging, ignore_errors=True)
 
 
 def _load_sf001_base_read_csv(connection: Any) -> dict[str, int]:
-    import shutil
-    import tempfile
-
-    from benchbox.core.tpch.generator import TPCHDataGenerator
-
-    staging = Path(tempfile.mkdtemp(prefix="tpch-base-"))
-    try:
-        TPCHDataGenerator(scale_factor=0.01, output_dir=staging, quiet=True).generate()
+    with _sf001_base_files() as files:
         counts = {}
-        for table, filename in ((ORDERS, "orders.tbl"), (LINEITEM, "lineitem.tbl")):
+        for table, path in files:
             columns = ", ".join(f"{column.name} {column.get_sql_type()}" for column in table.columns)
             connection.execute(f"CREATE TABLE {table.name} ({columns})")
             names = ", ".join(column.name for column in table.columns)
             typed = ", ".join(f"'{column.name}': 'VARCHAR'" for column in table.columns)
             connection.execute(
-                f"INSERT INTO {table.name} ({names}) SELECT {names} FROM read_csv('{staging / filename}', "
-                f"delim='|', header=false, auto_detect=false, null_padding=true, columns={{{typed}, '_trailing': 'VARCHAR'}})"
+                f"INSERT INTO {table.name} ({names}) SELECT {names} FROM read_csv(?, "
+                f"delim='|', header=false, auto_detect=false, null_padding=true, columns={{{typed}, '_trailing': 'VARCHAR'}})",
+                [str(path)],
             )
             counts[table.name] = connection.execute(f"SELECT COUNT(*) FROM {table.name}").fetchone()[0]
         connection.commit()
         return counts
-    finally:
-        shutil.rmtree(staging, ignore_errors=True)
 
 
 def _file_row_count(path: Path) -> int:
@@ -161,60 +165,43 @@ def _check_rf1_rf2_with_expected_counts(
 
 
 def _load_sf001_base_postgres(connection: Any) -> dict[str, int]:
-    import shutil
-    import tempfile
-
-    from benchbox.core.tpch.generator import TPCHDataGenerator
-
-    staging = Path(tempfile.mkdtemp(prefix="tpch-base-"))
-    try:
-        TPCHDataGenerator(scale_factor=0.01, output_dir=staging, quiet=True).generate()
+    with _sf001_base_files() as files:
         counts = {}
-        for table, filename in ((ORDERS, "orders.tbl"), (LINEITEM, "lineitem.tbl")):
+        for table, path in files:
             columns = ", ".join(f"{column.name} {column.get_sql_type()}" for column in table.columns)
             connection.execute(f"CREATE TABLE {table.name} ({columns})")
             names = ", ".join(column.name for column in table.columns)
             rows = 0
             with connection.cursor() as cursor:
                 with cursor.copy(f"COPY {table.name} ({names}) FROM STDIN WITH (FORMAT csv, DELIMITER '|')") as copy:
-                    with (staging / filename).open(encoding="utf-8") as handle:
+                    with path.open(encoding="utf-8") as handle:
                         for line in handle:
                             copy.write(line.rstrip("\n").removesuffix("|") + "\n")
                             rows += 1
             counts[table.name] = rows
         connection.commit()
         return counts
-    finally:
-        shutil.rmtree(staging, ignore_errors=True)
 
 
 def _load_sf001_base_singlestore(connection: Any) -> dict[str, int]:
-    import shutil
-    import tempfile
-
-    from benchbox.core.tpch.generator import TPCHDataGenerator
-
-    staging = Path(tempfile.mkdtemp(prefix="tpch-base-"))
-    try:
-        TPCHDataGenerator(scale_factor=0.01, output_dir=staging, quiet=True).generate()
+    with _sf001_base_files() as files:
         counts = {}
-        for table, filename in ((ORDERS, "orders.tbl"), (LINEITEM, "lineitem.tbl")):
+        for table, path in files:
             columns = ", ".join(f"{column.name} {column.get_sql_type()}" for column in table.columns)
             connection.execute(f"CREATE TABLE {table.name} ({columns})")
             names = ", ".join(column.name for column in table.columns)
             cursor = connection.cursor()
             try:
                 cursor.execute(
-                    f"LOAD DATA LOCAL INFILE '{staging / filename}' INTO TABLE {table.name} "
-                    f"FIELDS TERMINATED BY '|' LINES TERMINATED BY '\\n' ({names})"
+                    f"LOAD DATA LOCAL INFILE %s INTO TABLE {table.name} "
+                    f"FIELDS TERMINATED BY '|' LINES TERMINATED BY '\\n' ({names})",
+                    (str(path),),
                 )
             finally:
                 cursor.close()
             counts[table.name] = _table_count(connection, table.name)
         connection.commit()
         return counts
-    finally:
-        shutil.rmtree(staging, ignore_errors=True)
 
 
 def _column_checksums(connection: Any, table: Any) -> dict[str, str]:

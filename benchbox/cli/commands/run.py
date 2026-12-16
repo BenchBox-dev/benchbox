@@ -51,6 +51,7 @@ from benchbox.cli.platform import (
 from benchbox.cli.platform_hooks import PlatformOptionError
 from benchbox.cli.progress import BenchmarkProgress, should_show_progress
 from benchbox.cli.publication_guard import PUBLISH_LABEL_HELP, enforce_maintainer_label
+from benchbox.cli.run_pairs import report_pairs, validate_paired_request
 from benchbox.cli.run_platform_resolution import (
     BENCHMARK_ALIASES as BENCHMARK_ALIASES,
     _apply_benchmark_default_scale,
@@ -350,6 +351,7 @@ def _export_orchestrated_result(
         exported_files = exporter.export_result(result, formats)
     _print_tuning_verification_summary(result, quiet=bool(quiet))
     _print_template_evidence_warning(result, quiet=bool(quiet))
+    report_pairs(result, benchmark, quiet=quiet)
     return exported_files
 
 
@@ -464,7 +466,7 @@ def _complete_benchmark_option_value(specs: dict[str, Any], key: str, value_pref
         stem, tail = "", value_prefix
     return [
         CompletionItem(f"{stem}{choice}", help=target.help or "")
-        for choice in (str(choice) for choice in target.choices)
+        for choice in (str(value).lower() if isinstance(value, bool) else str(value) for value in target.choices)
         if choice.startswith(tail)
     ]
 
@@ -636,6 +638,10 @@ def _parse_queries_list(s: types.SimpleNamespace) -> None:
         s.ctx.exit(1)
 
     max_queries = 100
+    if s.benchmark == "tpchavoc":
+        from benchbox.validation.bundle import TPCHAVOC_CANONICAL_VARIANTS
+
+        max_queries = len(TPCHAVOC_CANONICAL_VARIANTS)
     if len(queries_to_run) > max_queries:
         console.print(f"[red]❌ Too many queries: {len(queries_to_run)} (max {max_queries})[/red]")
         if s.logger:
@@ -956,6 +962,7 @@ def _resolve_run_request(
     _parse_phases_list(s)
     _parse_queries_list(s)
     _derive_exec_type_and_banner(s)
+    validate_paired_request(s)
     if not s.dry_run:
         s.billable_acknowledgement = _enforce_billable_acknowledgement(s)
 
@@ -1252,16 +1259,7 @@ def _run_dry_run(s: types.SimpleNamespace) -> None:
         )
         logger.debug(f"Executing dry run with output directory: {s.dry_run}")
     dry_run_executor = DryRunExecutor(output_dir=s.dry_run)
-    preview_platform = None
-    if database_config is None and s.execution_mode != "data_only":
-        preview_platform = s.platform_key
-    dry_run_result = dry_run_executor.execute_dry_run(
-        benchmark_config,
-        system_profile,
-        database_config,
-        preview_platform=preview_platform,
-        preview_platform_note=getattr(s, "dry_run_db_config_error", None),
-    )
+    dry_run_result = dry_run_executor.execute_dry_run(benchmark_config, system_profile, database_config)
 
     if logger:
         logger.debug("Dry run completed")
@@ -1322,10 +1320,7 @@ def _dry_run_build_db_config(s: types.SimpleNamespace, db_manager: DatabaseManag
     except InvalidDriverVersion:
         raise
     except RuntimeError as exc:
-        if logger:
-            logger.debug(f"Driver not installed, using minimal config for dry run: {exc}")
-        s.dry_run_db_config_error = str(exc).splitlines()[0]
-        database_config = None
+        raise click.ClickException(f"Cannot configure {s.platform_key} for dry run: {exc}") from exc
     promote_tuning_provenance(database_config, s.tuning_enabled, s.tuning_source_value, s.tuning_template_ref)
     if logger:
         logger.debug("Database configuration created for dry run")
@@ -2170,7 +2165,9 @@ def run(
 
     if polars_streaming:
         raise click.UsageError(removed_polars_streaming_flag_message())
-    exit_if_run_refused(benchmark, platform=platform, phases=phases, iterations=iterations, official=official)
+    exit_if_run_refused(
+        benchmark, platform=platform, phases=phases, iterations=iterations, official=official, mode=mode
+    )
 
     if publish:
         enforce_maintainer_label(publish_label)

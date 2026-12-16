@@ -125,7 +125,7 @@ def test_only_transaction_conflicts_are_retried():
 
 def test_the_runner_runs_visibility_1_first_then_periodic_and_boundary_visibility_2():
     connection = warehouse()
-    runner = VisibilityRunner(connection.cursor(), "duckdb", interval_seconds=0.05)
+    runner = VisibilityRunner(connection.cursor(), interval_seconds=0.05)
     runner.start()
     time.sleep(0.4)
     runner.boundary()
@@ -153,7 +153,7 @@ def test_the_runner_runs_visibility_1_first_then_periodic_and_boundary_visibilit
 
 def test_the_runner_stops_without_running_a_query_after_the_stop():
     connection = warehouse()
-    runner = VisibilityRunner(connection.cursor(), "duckdb", interval_seconds=3600.0)
+    runner = VisibilityRunner(connection.cursor(), interval_seconds=3600.0)
     runner.start()
     runner.stop()
     count = len(runner.executions)
@@ -176,7 +176,7 @@ def test_a_failing_query_is_recorded_and_the_loop_continues():
             pass
 
     session = Broken()
-    runner = VisibilityRunner(session, "duckdb", interval_seconds=3600.0)
+    runner = VisibilityRunner(session, interval_seconds=3600.0)
     runner.start()
     runner.boundary()
     runner.stop()
@@ -197,7 +197,7 @@ def test_a_transaction_conflict_is_retried_once_and_recorded():
         def close(self):
             pass
 
-    runner = VisibilityRunner(Conflicting(), "duckdb", interval_seconds=3600.0)
+    runner = VisibilityRunner(Conflicting(), interval_seconds=3600.0)
     execution_record = runner.run_audit_query()
     assert execution_record.ok
     assert execution_record.retried is True
@@ -217,7 +217,7 @@ def test_the_thread_runs_in_the_callers_context():
             pass
 
     marker.set("caller")
-    runner = VisibilityRunner(Spy(), "duckdb", interval_seconds=3600.0)
+    runner = VisibilityRunner(Spy(), interval_seconds=3600.0)
     runner.start()
     runner.stop()
     assert seen and set(seen) == {"caller"}

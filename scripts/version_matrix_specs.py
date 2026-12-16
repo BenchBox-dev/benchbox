@@ -72,6 +72,7 @@ class MatrixSpec:
     evidence_validations: tuple[str, ...] = ()
     study: str | None = None
     qualification_commit_bound: bool = False
+    compare_previous_version: bool = False
 
     @property
     def key(self) -> str:
@@ -251,6 +252,7 @@ POLARS_22 = replace(
     ),
     qualification_sha256=None,
     qualification_commit_bound=True,
+    compare_previous_version=True,
 )
 
 SPECS: dict[str, MatrixSpec] = {spec.key: spec for spec in (DUCKDB, POLARS, POLARS_22)}
