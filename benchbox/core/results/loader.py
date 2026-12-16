@@ -8,7 +8,13 @@ from pathlib import Path
 from typing import Any
 
 from benchbox.core.execution_variant import resolve_variant_platform_id
-from benchbox.core.results.corpus_rule import Facts, carries_tpcdi_evidence, facts_from_result, tpcdi_execution_mode
+from benchbox.core.results.corpus_rule import (
+    Facts,
+    carries_tpcdi_evidence,
+    facts_from_result,
+    is_vector_search_section,
+    tpcdi_execution_mode,
+)
 from benchbox.core.results.execution_variant import read_execution_engine, read_platform_compute
 from benchbox.core.results.models import (
     BenchmarkResults,
@@ -46,6 +52,8 @@ from benchbox.core.results.schema_policy import (
     supports_vector_search_metrics,
     tpcdi_version_problem,
     two_run_field_problem,
+    unique_result_fields,
+    validate_vector_generation_fields,
 )
 from benchbox.core.results.status import normalize_validation_status
 from benchbox.core.results.timing_fields import bundle_timing_field_paths, net_estimate_problems, run_timing_problems
@@ -82,7 +90,7 @@ def find_latest_result(
     for filepath in result_files:
         try:
             with open(filepath, encoding="utf-8") as f:
-                data = json.load(f)
+                data = json.load(f, object_pairs_hook=unique_result_fields)
 
             if not is_loader_supported_result_schema(data):
                 continue
@@ -103,7 +111,7 @@ def find_latest_result(
 
             candidates.append((filepath, timestamp_dt))
 
-        except (json.JSONDecodeError, OSError):
+        except (ValueError, OSError):
             continue
 
     if not candidates:
@@ -121,13 +129,16 @@ def load_result_file(filepath: Path | str) -> tuple[BenchmarkResults, dict[str, 
 
     try:
         with open(filepath_obj, encoding="utf-8") as f:
-            data = json.load(f)
-    except json.JSONDecodeError as e:
+            data = json.load(f, object_pairs_hook=unique_result_fields)
+    except ValueError as e:
         raise ResultLoadError(f"Invalid JSON in result file: {e}") from e
     except OSError as e:
         raise ResultLoadError(f"Failed to read result file: {e}") from e
 
-    version_decision = LOADER_SCHEMA_POLICY.evaluate(result_schema_version_value(data))
+    try:
+        version_decision = LOADER_SCHEMA_POLICY.evaluate(result_schema_version_value(data))
+    except ValueError as exc:
+        raise ResultLoadError(str(exc)) from exc
     if not version_decision.accepted:
         raise UnsupportedSchemaError(version_decision.error_message())
 
@@ -300,10 +311,8 @@ def reconstruct_benchmark_results(
     plans_captured, plan_failures = _extract_plans_info(plans_data)
 
     queries_counts = summary_section.get("queries", {})
-    table_statistics = {
-        name: {"rows": stats.get("rows"), "load_time_ms": stats.get("load_ms")}
-        for name, stats in data.get("tables", {}).items()
-    }
+    benchmark_id, scale_factor = _recorded_benchmark(benchmark_section)
+    table_statistics = _table_statistics(data.get("tables", {}), benchmark_id)
 
     execution_phases = _reconstruct_execution_phases(data.get("phases", {}), summary_section)
     native_comparison = _reconstruct_native_comparison(data.get("comparisons", {}))
@@ -311,7 +320,7 @@ def reconstruct_benchmark_results(
     result = BenchmarkResults(
         benchmark_name=benchmark_section.get("name", "Unknown"),
         platform=platform_section.get("name", "Unknown"),
-        scale_factor=benchmark_section.get("scale_factor", 1.0),
+        scale_factor=scale_factor,
         execution_id=run_section.get("id", ""),
         timestamp=timestamp,
         duration_seconds=run_section.get("total_duration_ms", 0) / 1000.0,
@@ -366,13 +375,13 @@ def reconstruct_benchmark_results(
         cost_summary=cost_summary,
         execution_phases=execution_phases,
         native_comparison=native_comparison,
-        _benchmark_id_override=benchmark_section.get("id"),
+        _benchmark_id_override=benchmark_id,
         compliance_class=benchmark_section.get("compliance_class"),
         dataset_version=benchmark_section.get("dataset_version"),
-        **_datagen_fields(benchmark_section),
+        **_datagen_fields(benchmark_section, benchmark_id),
         query_revisions=normalize_query_revisions(
             benchmark_section.get("query_revisions"),
-            benchmark_id=benchmark_section.get("id") or benchmark_section.get("name"),
+            benchmark_id=benchmark_id or benchmark_section.get("name"),
         ),
         flightdata_source_provenance=benchmark_section.get("source_provenance"),
         **_benchmark_block_fields(benchmark_section, summary_section),
@@ -418,8 +427,54 @@ def _coerce_datagen_hash(value: object) -> str | None:
     return None
 
 
-def _datagen_fields(benchmark_section: dict[str, Any]) -> dict[str, Any]:
+def _table_statistics(tables: Any, benchmark_id: str | None) -> dict[str, Any]:
+    if tables is None:
+        return {}
+    if not isinstance(tables, dict | list):
+        raise ValueError("Unsupported tables encoding")
+    if isinstance(tables, list) and not all(isinstance(item, dict) and "name" in item for item in tables):
+        raise ValueError("Unsupported tables encoding")
+    from benchbox.core.results.integrity_validator import reported_table_rows
+
+    reported_table_rows(tables, vector_search=benchmark_id == "vector_search")
+    entries = [(item["name"], item) for item in tables] if isinstance(tables, list) else list(tables.items())
+    statistics: dict[str, Any] = {}
+    for name, info in entries:
+        if isinstance(info, dict):
+            statistics[name] = {
+                **({"rows": info["rows"]} if "rows" in info else {}),
+                "load_time_ms": info.get("load_ms"),
+            }
+        else:
+            statistics[name] = {"rows": info, "load_time_ms": None}
+    return statistics
+
+
+def _recorded_benchmark(benchmark_section: dict[str, Any]) -> tuple[str | None, float]:
+    if not is_vector_search_section(benchmark_section):
+        return benchmark_section.get("id"), benchmark_section.get("scale_factor", 1.0)
+    scale = benchmark_section.get("scale_factor")
+    if type(scale) not in (int, float) or not 0 < scale < float("inf"):
+        raise ValueError("Invalid or missing vector_search scale_factor")
+    return "vector_search", scale
+
+
+def _datagen_fields(benchmark_section: dict[str, Any], benchmark_id: str | None) -> dict[str, Any]:
+    dimensions = layout = None
+    if benchmark_id == "vector_search":
+        from benchbox.core.vector_search.generator import validate_vector_dimensions, vector_width_limit
+
+        validate_vector_generation_fields(benchmark_section)
+        backend = benchmark_section.get("data_generator_backend")
+        if "dimensions" in benchmark_section:
+            dimensions = benchmark_section["dimensions"]
+            validate_vector_dimensions(dimensions, backend)
+        else:
+            vector_width_limit(backend)
+        layout = benchmark_section.get("vector_layout")
     return {
+        "vector_dimensions": dimensions,
+        "vector_layout": layout,
         "data_generation_version": _coerce_datagen_version(benchmark_section.get("data_generation_version")),
         "data_generation_hash": _coerce_datagen_hash(benchmark_section.get("data_generation_hash")),
         "data_generation_seed": _coerce_datagen_version(benchmark_section.get("data_generation_seed")),
