@@ -24,6 +24,15 @@
       "session": "b8bd67b68c4a4b838f3d9330e38cfc13",
       "source": "Owner choice dialog, BenchBox Codex parity, 2026-12-14",
       "text": "Authorize necessary Claude and Codex probes, reviews, handoffs and genuine revisions within existing subscriptions and ordinary CI only; no purchased credits, additional metered services or benchmark spend."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-16T13:25:42Z",
+      "session": "b8bd67b68c4a4b838f3d9330e38cfc13",
+      "source": "Owner choice dialog, BenchBox Codex parity, 2026-12-16",
+      "text": "If direct access fails, authorize a separate trusted local publication design for review; do not implement or count it as direct parity."
     }
   ],
   "description": "Replace the old UI-only prerequisite. CLI 0.177.3 dispatched and fetched but a resumed thread lacked a workspace and fresh dry-run push returned 403. Verify supported native write access first. If denied, require documented injection isolation (no readable token, repo and operation restrictions, expiry and revocation, redirects cannot disclose it) before any owner-only provisioning. Stop if unsupported. No real push or PR here. Guardrails: BenchBox core only; follow docs/agent/cloud-builder.md and repository worktree, lock, identity, review and merge rules. No batch dispatch, bypasses, raw output, credential values, private endpoints, new spend, undocumented APIs or silent retries. Local closer owns tracker and merge. Block on missing authority or unverifiable evidence; record sanitized outcomes, exact heads, checks and merge for code.",
@@ -84,6 +93,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "3a1d8d7bcc393f504156d3ac9c433ed4",
+      "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "at": "2026-12-16T13:25:42Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "3480fb404d1f0f97b0e36e1dd33c33b5",
       "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
     }
   ]
