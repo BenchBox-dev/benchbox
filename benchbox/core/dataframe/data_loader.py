@@ -13,6 +13,7 @@ import shutil
 import sys
 import uuid
 from collections.abc import Callable, Iterator, Mapping
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -31,6 +32,7 @@ from benchbox.core.dataframe.tuning.write_config import (
 from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY
 from benchbox.core.results import normalize_benchmark_id
 from benchbox.utils.compression import CompressionError, CompressionManager
+from benchbox.utils.datagen_manifest import file_sha256, read_source_manifest, recorded_sha256
 from benchbox.utils.file_format import (
     TRAILING_DUMMY_COLUMN,
     detect_compression,
@@ -670,18 +672,45 @@ class DataCache:
         return removed
 
 
-def _compute_source_hash(source_dir: Path, tables: dict[str, Path | list[Path]]) -> str:
-    hash_data = []
-    for table_name in sorted(tables.keys()):
-        file_paths = tables[table_name]
-        file_list = file_paths if isinstance(file_paths, list) else [file_paths]
-        for file_path in file_list:
-            if file_path.exists():
-                stat = file_path.stat()
-                hash_data.append(f"{table_name}:{file_path.name}:{stat.st_mtime}:{stat.st_size}")
+def _recorded_digests(manifest: dict[str, Any]) -> dict[str, str]:
+    recorded: dict[str, str] = {}
+    for table in (manifest.get("tables") or {}).values():
+        groups = [table] if isinstance(table, list) else (table.get("formats") or {}).values()
+        for entries in groups:
+            for entry in entries:
+                digest = recorded_sha256(entry) if isinstance(entry, dict) else None
+                if digest is not None:
+                    recorded[str(entry.get("path"))] = digest
+    return recorded
 
-    combined = "|".join(hash_data)
-    return hashlib.md5(combined.encode()).hexdigest()[:12]
+
+def _compute_source_hash(source_dir: Path, tables: dict[str, Path | list[Path]]) -> str | None:
+    recorded = _recorded_digests(read_source_manifest(source_dir))
+    root = source_dir.resolve()
+    entries: list[tuple[str, str, Path, str]] = []
+    for table_name in sorted(tables):
+        paths = tables[table_name]
+        for file_path in paths if isinstance(paths, list) else [paths]:
+            try:
+                relative = file_path.resolve().relative_to(root).as_posix()
+            except ValueError:
+                return None
+            digest = recorded.get(relative)
+            if digest is None or not file_path.is_file():
+                return None
+            entries.append((table_name, relative, file_path, digest))
+    with ThreadPoolExecutor(max_workers=min(8, len(entries) or 1)) as pool:
+        actual = list(pool.map(file_sha256, (entry[2] for entry in entries)))
+    changed = [entry[1] for entry, digest in zip(entries, actual, strict=True) if digest != entry[3]]
+    if changed:
+        raise ValueError(f"Source files changed since generation: {changed}")
+    parts = [f"{table}:{relative}:{digest}" for table, relative, _, digest in entries]
+    return hashlib.sha256("\n".join(parts).encode()).hexdigest()[:12]
+
+
+def _prepared_file_name(table_name: str, base_name: str, source: Path) -> str:
+    identity = hashlib.sha256(f"{table_name}\0{source.resolve()}".encode()).hexdigest()[:10]
+    return f"{table_name}.{base_name}.{identity}.parquet"
 
 
 class DataFrameDataLoader:
@@ -761,10 +790,11 @@ class DataFrameDataLoader:
 
         first_entry = next(iter(source_files.values()))
         first_path = first_entry[0] if isinstance(first_entry, list) else first_entry
-        source_hash = _compute_source_hash(
+        source_digest_hash = _compute_source_hash(
             data_dir or Path(first_path).parent,
             source_files,
         )
+        source_hash = source_digest_hash or f"undigested-{uuid.uuid4().hex[:12]}"
         table_metadata_hints = self._read_manifest_dialect_hints(data_dir, list(source_files))
         dialects = self._resolve_table_dialects(benchmark, source_files, table_metadata_hints)
         dialect_key = "|".join(
@@ -780,8 +810,10 @@ class DataFrameDataLoader:
             config_str = json.dumps(effective_write_config.to_dict(), sort_keys=True)
             source_hash = hashlib.md5(f"{source_hash}:{config_str}".encode()).hexdigest()[:12]
 
-        if not self.force_regenerate and self.cache.has_cached_data(
-            benchmark_name, scale_factor, target_format, source_hash
+        if (
+            source_digest_hash
+            and not self.force_regenerate
+            and self.cache.has_cached_data(benchmark_name, scale_factor, target_format, source_hash)
         ):
             cached = self.cache.get_cached_files(benchmark_name, scale_factor, target_format)
             if cached:
@@ -1041,7 +1073,7 @@ class DataFrameDataLoader:
             else:
                 base_name = Path(stripped_name).stem
 
-            target_path = cache_path / f"{base_name}.parquet"
+            target_path = cache_path / _prepared_file_name(table_name, base_name, source_entry)
 
             status, row_count = FormatConverter.convert_csv_to_parquet(
                 source_path=source_entry,

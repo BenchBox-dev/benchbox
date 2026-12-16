@@ -482,10 +482,17 @@ def assess_cells(
 def compare_cells(spec: MatrixSpec, cells: list[dict[str, Any]]) -> list[dict[str, Any]]:
     index = {(cell["benchmark"], cell["version"], cell["setup"]): cell for cell in cells}
     comparisons = []
-    frames = (("oldest", spec.baseline_version), ("reference", spec.reference_version))
+    fixed_frames = (("oldest", spec.baseline_version), ("reference", spec.reference_version))
+    previous_versions = (
+        dict(zip(spec.versions[1:], spec.versions, strict=False)) if spec.compare_previous_version else {}
+    )
     for cell in cells:
         if not cell["qualified"]:
             continue
+        frames = fixed_frames
+        previous = previous_versions.get(cell["version"])
+        if previous is not None and previous not in {version for _, version in fixed_frames}:
+            frames = (*fixed_frames, ("previous", previous))
         for frame, frame_version in frames:
             for baseline_setup in dict.fromkeys((cell["setup"], "A")):
                 base = index.get((cell["benchmark"], frame_version, baseline_setup))

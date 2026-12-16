@@ -28,6 +28,7 @@ on:
       - .github/workflows/datagen-wheel-budgets.yml
       - _project/scripts/resolve_datagen_budget_wheel.py
       - _project/scripts/measure_datagen_and_parquet.py
+      - scripts/ci_wheel_budget_verdict.py
       - pyproject.toml
       - uv.lock
 
@@ -105,6 +106,13 @@ jobs:
             [[ ! ${seen[$b]+present} ]] || { echo "repeated benchmark: $b" >&2; exit 2; }
             seen[$b]=1
           done
+      - name: Check out the verdict script
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          path: repo
+          sparse-checkout: scripts/ci_wheel_budget_verdict.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - name: Check out the tagged library harness
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -148,7 +156,6 @@ jobs:
           PYTHONDONTWRITEBYTECODE: "1"
         run: |
           mkdir -p "$RUNNER_TEMP/scratch"
-          status=0
           for b in $BENCHMARKS; do
             rc=0
             args=("$RUNNER_TEMP/venv/bin/python" harness/tools/bench_budgets.py --benchmark "$b" --workdir "$RUNNER_TEMP/scratch"
@@ -160,26 +167,13 @@ jobs:
               jq -e '.results | type == "array" and length > 0' "out/$b.json" >/dev/null || rc=1
             fi
             printf '%s\t%s\n' "$b" "$rc" | tee -a out/status.tsv
-            [ "$rc" -eq 0 ] || status=1
           done
           echo "load_after: $(cat /proc/loadavg)" | tee -a out/host.txt
-          exit "$status"
-      - name: Summarise
-        if: always()
+      - name: Judge the budgets
         run: |
-          python3 - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
-          import json, pathlib
-          print("| Benchmark | SF | Format | Median wall s | Runs peak RSS MiB | Budget s / MiB | Met |")
-          print("|---|---|---|---|---|---|---|")
-          for path in sorted(pathlib.Path("out").glob("*.json")):
-              text = path.read_text()
-              if not text:
-                  print(f"| {path.stem} | | | no measurements; see stderr artifact | | | |")
-                  continue
-              for r in json.loads(text)["results"]:
-                  rss = ", ".join(f"{v:g}" for v in r["runs_peak_rss_mib"])
-                  print(f"| {path.stem} | {r['scale']:g} | {r['format']} | {r['median_wall_s']} | {rss} | {r['budget_wall_s']:g} / {r['budget_peak_rss_mib']:g} | {r['met']} |")
-          EOF
+          read -ra benchmarks <<< "$BENCHMARKS"
+          python3 repo/scripts/ci_wheel_budget_verdict.py --results-dir out \
+            --benchmarks "${benchmarks[@]}" --scales 1 10 --formats tbl parquet | tee -a "$GITHUB_STEP_SUMMARY" out/verdict.md
       - name: Upload raw results
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
