@@ -70373,6 +70373,16 @@
       "status": "open",
       "title": "Verify additional SQL engines for exact, filtered and indexed vector comparisons"
     },
+    "vector-search-width-and-scale-study": {
+      "claim": null,
+      "needs": [
+        "vector-search-duckdb-quickstart-examples",
+        "vector-search-constant-size-scale-adoption"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Provide controlled dimension and scale sweeps for Vector Search"
+    },
     "velox-gluten-ansi-mode-fallback-20261023": {
       "claim": null,
       "needs": [],
