@@ -70501,6 +70501,13 @@
       "status": "open",
       "title": "Stop treating benchbox-datagen 0.4.3 Vector Search results as fixed-count"
     },
+    "vector-parquet-byte-cap-layout": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Record the library's Parquet row-group byte cap in the reported vector layout and identity"
+    },
     "vector-search-ann-failure-and-comparison-coverage": {
       "claim": null,
       "needs": [
