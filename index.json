@@ -37493,7 +37493,7 @@
       "claim": null,
       "needs": [],
       "priority": "critical",
-      "status": "blocked",
+      "status": "open",
       "title": "Verify library receipt: tpcdi-sf100-throughput"
     },
     "datagen-lib-tpcds": {
