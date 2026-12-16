@@ -179,6 +179,7 @@ tests/unit/test_leak_detector.py
 tests/unit/test_ledger_coverage.py
 tests/unit/test_makefile_docker_data_dir_guard.py
 tests/unit/test_marker_strategy.py
+tests/unit/test_measurement_workflow_medium.py
 tests/unit/test_mocker_compose_parity_data_dir.py
 tests/unit/test_module_state_guard_servers.py
 tests/unit/test_network_guard_medium.py
