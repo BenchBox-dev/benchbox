@@ -72,6 +72,16 @@
       "recorded_at": "2026-12-16T13:33:48Z",
       "session": "1fe9413577f94f89a488f1453341b3cf",
       "text": "#5078 (head 848dcf66ef) passed seed intake and results-data, but the hosted review skips it as oversize, and the pinned Theseus reviewer cannot re-review an attested oversize data PR on the same head. Should the owner post or name a stand-in review for this exact head, or should the seed wait for the Theseus attested-oversize retry to ship and be pinned (adopt-attested-review-recovery-20261212)?"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "answers": 7,
+      "id": 8,
+      "kind": "decision",
+      "recorded_at": "2026-12-16T13:45:59Z",
+      "session": "1fe9413577f94f89a488f1453341b3cf",
+      "source": "Owner choice dialog in the agent session, 2026-12-16",
+      "text": "Stand-in now: the agent posts 'Stand-in review: APPROVE 848dcf66ef16ffd5404d8abf3dfe84ff515d9674' on #5078 on the owner's behalf, then arms it. Applies to this head only; any head change needs a new decision."
     }
   ],
   "description": "Publish the corrected TPC-H plans with one dispatch limited to benchmark=tpch, so the data PR is small enough to review. Guardrails: dispatch once, only after the measurement gate passed on every criterion; never edit producer output; a failed cell or intake failure is diagnosed at source, never fixed by rerolling or relabeling; only the owner may post a review stand-in, so a 'too large to review' verdict stops for the owner; arm only under the recorded merge decision. The stale-review condition is waived for this seed only. TPC-DS publication waits for the scheduled seed and is not part of this item.",
@@ -212,6 +222,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "f3db174d8fc44b17b301d2e0c8017ef0",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-16T13:45:59Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "7dc81f11942243da838213c720b4390f",
       "session_id": "1fe9413577f94f89a488f1453341b3cf"
     }
   ]
