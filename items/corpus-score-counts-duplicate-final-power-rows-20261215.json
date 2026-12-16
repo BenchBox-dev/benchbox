@@ -3,6 +3,7 @@
     "A result whose final power iteration holds a duplicate or extra query ID gets no power score; a test shows the 23-row TPC-H case and an integer-typed ID.",
     "Scores of every committed bundle are unchanged (corpus score regression test)."
   ],
+  "context": "Guardrails: no committed bundle's score may change; if one does, stop and get an owner decision here. Never edit bundles to fix scoring. Verification: the new test fails on develop before the fix and passes after; the corpus score regression test passes unchanged.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
@@ -30,6 +31,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "3800412becc4477cb99d2b8690123962",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-16T13:35:28Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f4a3fdff29254cb69e24e49dd8220781",
       "session_id": "1fe9413577f94f89a488f1453341b3cf"
     }
   ]
