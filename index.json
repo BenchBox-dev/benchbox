@@ -70304,6 +70304,16 @@
       "status": "open",
       "title": "Adopt size-based Vector Search scaling and document it"
     },
+    "vector-search-duckdb-quickstart-examples": {
+      "claim": null,
+      "needs": [
+        "dry-run-registry-and-required-previews",
+        "vector-search-verified-duckdb-ann"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Provide runnable DuckDB examples for exact, filtered and indexed Vector Search"
+    },
     "vector-search-hnsw-tradeoff-sweep": {
       "claim": null,
       "needs": [

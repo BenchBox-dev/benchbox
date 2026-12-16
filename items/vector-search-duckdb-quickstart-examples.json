@@ -1,0 +1,26 @@
+{
+  "acceptance": [
+    "Decision gate: Check CLI and Python interfaces on the target version. Keep released exact-only instructions distinct from verified-ANN builds. Identify DuckDB and optional VSS prerequisites, memory, output paths and cleanup. The quickstart must work without VSS.",
+    "From a clean local environment run a small seeded SF 0.01 example: preview SQL, generate, load, execute and locate the result. Explain why preview cannot prove index use. Compare Q1/Q2 operator cost on normalized vectors and Q1/Q4 top-10 vs top-100, including result shape and caveats.",
+    "Compare Q1 exact vs Q5 indexed on matched data and probe with preinstalled VSS. Show plan evidence, independent matched IDs, recall@10, latency, serial query rate and sample count. Explain setup exclusion and the one-probe limitation. Demonstrate missing VSS and skipped Q5 without reporting zero recall or speedup.",
+    "Walk through category-filtered retrieval for a RAG-style candidate set. Check Q3 and Q6 against eligible IDs and explain that Q6 changes probe and k, so it is not a controlled filter-only delta. Distinguish SQL retrieval from embedding relevance, permissions and answer quality.",
+    "Provide copyable commands, prerequisites, expected output structure and a worked interpretation for all three scenarios. Verify from a fresh directory with and without VSS; record actual version, seed and artifacts, link from the examples index and coordinate benchbox-site vector-search-scenario-cookbook.",
+    "Guardrails: Use public interfaces, isolated paths and bounded inputs. No hidden downloads, destructive force against user data, fixed timing assertions or implication that single-probe p99 characterizes production."
+  ],
+  "context": "Use a preflighted worktree. Keep heavy runs bounded and lock-admitted. No live cloud spending, release, gate changes or CI bypass. Record commands, versions, observed results and limitations. Require focused tests, current review, CI and merged changes; coordinate user-facing docs with benchbox-site next.",
+  "description": "Users need a small local recipe to decide what each query measures and how to interpret a real result. Add discoverable runnable examples under examples/ using existing BenchBox conventions, not only documentation snippets.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5054",
+    "https://github.com/BenchBox-dev/benchbox-site/pull/374"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a9912ec56ec51155c5663a5b",
+      "at": "2026-12-16T13:10:32Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "2a97185f761d4184aacf466dda25dedb",
+      "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
+    }
+  ]
+}
