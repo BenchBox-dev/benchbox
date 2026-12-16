@@ -4,6 +4,7 @@
     "Prove current default and explicit historical selection; distinguish absolute failures from setup errors. No weakening required checks, budgets or edited one-off workflow branches.",
     "No hand-maintained release table: version and wheel SHA come only from the pyproject pin, uv.lock and the PyPI digest; #5036 is limited to pin resolution, locked-wheel digest, provenance and output-completeness checks."
   ],
+  "closing_note": "PR #5036 merged to develop as c0727f784c (hosted SHIP on 70f8fb24aa). The wheel budget workflow resolves the project-pinned benchbox-datagen wheel from pyproject and uv.lock, verifies its SHA-256 against PyPI, installs by hash, checks the installed version, and records provenance; the hand-kept release table and the library_version input were removed. Judged under the Linux budgets from #5059.",
   "context": "PR #5036 (fix/native-wheel-budget-pin), head 8bb50f89a: SHIP on 7ee281100; changelog fragment added. 2026-12-15 plan: drop the release table in _project/scripts/resolve_datagen_budget_wheel.py, keep only output-completeness checks in measure_datagen_and_parquet.py, merge before #5059 (wheel-budget-linux-delimited-budgets). Earlier per-head notes are in PR #5036 history.",
   "decisions": [
     {
@@ -218,6 +219,15 @@
       "generation": "e7321b91f5dc489282460ff98a21d669",
       "op": "take",
       "op_id": "64be77e143394eac81b98a6f3ca694f6",
+      "session_id": "8ebbdc157a96496c837f9e968f421dee"
+    },
+    {
+      "actor": "native-wheel-measure-5036",
+      "at": "2026-12-16T08:48:17Z",
+      "client": "omp-coding-agent",
+      "generation": "e7321b91f5dc489282460ff98a21d669",
+      "op": "finish",
+      "op_id": "10265e31681c45efa532512e170924f8",
       "session_id": "8ebbdc157a96496c837f9e968f421dee"
     }
   ]
