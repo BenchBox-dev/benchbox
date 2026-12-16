@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import math
@@ -15,6 +16,62 @@ from types import ModuleType
 from typing import Any
 
 DATA_PATH = Path(__file__).with_name("corpus_rule_data.json")
+RETAINED_OBT_NO_REFERENCE_DIGESTS = frozenset(
+    {
+        "01ebc97013cce9f0afae4b2d2b7ec6889abfba5a4634e59f85ba477d7909d9f5",
+        "efc25e03e05fd863d01ea49938fbaaac3eda59e7ba98a91d3cdce39d9cf2ff2d",
+        "a960b2c762b1c41d0a18981e1bd5902c0030e3ed684c6272badc2a3498a01363",
+        "4b24b7fd71d1448c0198e3d7e9e28f05c0b90a5948888e30113a174d4e7a746f",
+        "a7bcedee34bd4bfb9745a3b28ddf8499431a035839f53176f8c660590a0af4fb",
+        "8b8ab94a8a4b34450806828aede51f8a64899318bc285ca488836d8308b80b73",
+        "64df371e9406ef847e277129a977d1c9001a6a8515d93e78d2edfa663508d27b",
+        "edcbc6734101293d84ddf6bae5eb0ca97cbf0d76d2dba3eea7f9e2903be89644",
+        "2290648c3f47bd71e35f7347b1a93cf61e344a1a17e4ab57f36929d48a0d51f3",
+        "58777e124eb8ef8fe8a75516166a6678665ee9bfecd617095ef695fe74849932",
+        "cca2d114f97a54e6a1d5c59c8aeafd9b334096f857ecd380812d02d5496d7b72",
+    }
+)
+
+
+RETAINED_LEGACY_OBT_DIGESTS = frozenset(
+    {
+        "0d576c05c00b8f0aeafcff64464c38f6fee48b269b4cff69f99b55c08a5a5d1e",
+        "1b4c236aecfbf1d4048ea6a6a652215aaa891452b75dfd1d8a1a1a5573fc3f45",
+        "245990ab6592fe7237477a28929f3532f7cbb24073bb499cb532e9797b6df989",
+        "3596a78e818b1af79e282dfdf944b3318cf0eff3ace68401fe9dbbfdd9f00ddb",
+        "7769420b13db05ce09210c3a98266dc24bd2ec84134ac724023fe764f4cae68f",
+        "7b1893b0b84eb90b84ca91949c9208571a57a5a5d24c42b69c8958ec07628418",
+        "8f740b378b932505d27c651189bfb800ed4413858e3c0fb7d47e57c99345e4e6",
+        "97cb3ba70e3ada1aa81eff6cd46d7e1f54e0bb6f5fd68661a2e5a9707e7d295b",
+        "9ee395192edf85a69b6d4e5c2351944a56076c6af59029cb469b36fce5036abe",
+        "a02a05172e0c3c49ba6c78cb52c889153883009f857dc31d5353bb89b1afc80f",
+        "a940d0de8a4cb6d11218a470065820af695f9a5e7739b00aceb0dfcb0176a3d1",
+        "b4f7d181ae45862d367ed8c069548ad8006e2379b139b6d75781decb2e7f5c70",
+        "b555d672a5b7cd66d568dc5d94ecd1452fbc7983fda41472095e231dc5182ade",
+        "c67db0b33b689ddcf6bec21b9d0ccaebeeb220cf90f42e543c15bb60252417ea",
+        "c7d909e6896ded8f9d4c932d2ecff10757bd3751290b924781f3e3290174fb61",
+        "cbae49f3727180e9f8d4599af1e6528cec28f8b3eb02a153f4a609ced6b14781",
+        "d4d215bb92fe9d2f0d6c8f1631c1affe71c7e87a75ab1b78db15356f9c601055",
+        "f4b0ca8133b832630147e7d7e89debcdf3a0179c3499f8a584c4467f7fd6ac6c",
+        "f8e264b46620da9d60daf831bc756e3267d23514526d814830ec42ff33b7d189",
+    }
+)
+
+
+def obt_archive_digest(payload: Mapping[str, Any]) -> str | None:
+    benchmark = payload.get("benchmark")
+    if not isinstance(benchmark, dict) or benchmark.get("id") != "tpcds_obt":
+        return None
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def retained_legacy_obt(payload: Mapping[str, Any]) -> bool:
+    return obt_archive_digest(payload) in RETAINED_LEGACY_OBT_DIGESTS
+
+
+def retained_obt_no_reference(payload: Mapping[str, Any]) -> bool:
+    return obt_archive_digest(payload) in RETAINED_OBT_NO_REFERENCE_DIGESTS
 
 
 def _load_sibling(name: str) -> ModuleType:
@@ -526,7 +583,11 @@ def consistent_tpcdi_mode(*declarations: Any) -> str | None:
 
 
 def _tpcdi_audit_receipt_problems(
-    data: Mapping[str, Any], audit: Mapping[str, Any], inventory: Mapping[str, Any]
+    data: Mapping[str, Any],
+    audit: Mapping[str, Any],
+    inventory: Mapping[str, Any],
+    platform: str,
+    version: Any,
 ) -> list[str]:
     problems: list[str] = []
     roles = _mapping(inventory.get("roles_by_mode"))
@@ -542,6 +603,13 @@ def _tpcdi_audit_receipt_problems(
         or any(type(_mapping(step).get("occurrences")) is not int for step in substitutions)
     ):
         problems.append("The audit substitutions do not match the shipped TPC-DI audit SQL pre-steps.")
+    if not _predates_audit_receipt(inventory, platform, version):
+        digests = _mapping(inventory.get("executed_sql_sha256_by_platform"))
+        expected_digest = next((digest for key, digest in digests.items() if _platform_key(key) == platform), None)
+        if not isinstance(expected_digest, str):
+            problems.append("The platform's executed audit SQL digest is missing from the rule data.")
+        elif audit.get("executed_sql_sha256") != expected_digest:
+            problems.append("The executed audit SQL receipt is missing or does not match the shipped TPC-DI profile.")
     return problems
 
 
@@ -580,8 +648,11 @@ def _tpcdi_audit_detail_problems(audit: Mapping[str, Any], inventory: Mapping[st
     return problems
 
 
-def _tpcdi_approved_modification_problems(audit: Mapping[str, Any], inventory: Mapping[str, Any]) -> list[str]:
-    registry = inventory.get("approved_modifications")
+def _tpcdi_approved_modification_problems(
+    audit: Mapping[str, Any], inventory: Mapping[str, Any], platform: str
+) -> list[str]:
+    profiles = _mapping(inventory.get("approved_modifications"))
+    registry = next((ids for key, ids in profiles.items() if _platform_key(key) == platform), None)
     if not isinstance(registry, list):
         return ["The approved audit modifications registry is missing from the rule data."]
     modifications = audit.get("approved_modifications")
@@ -594,6 +665,8 @@ def _tpcdi_approved_modification_problems(audit: Mapping[str, Any], inventory: M
     unknown = sorted({str(item) for item in modifications if item not in registry})
     if unknown:
         problems.append(f"The audit names modifications that are not in the approved registry: {', '.join(unknown)}.")
+    elif not repeated and modifications != registry:
+        problems.append("The audit modifications do not match the platform's approved sequence.")
     return problems
 
 
@@ -1021,22 +1094,38 @@ def _platform_key(name: Any) -> str:
     return re.sub(r"[^a-z0-9]", "", name.lower()) if isinstance(name, str) else ""
 
 
-def _tpcdi_provenance_problems(block: Mapping[str, Any], rule: Mapping[str, Any], platform: Any) -> list[str]:
+def _predates_audit_receipt(inventory: Mapping[str, Any], platform: str, version: Any) -> bool:
+    modifications = _mapping(inventory.get("approved_modifications"))
+    unmodified = any(_platform_key(key) == platform and value == [] for key, value in modifications.items())
+    return unmodified and not _SCHEMA_POLICY.supports_tpcdi_executed_audit(version)
+
+
+def _tpcdi_provenance_problems(
+    block: Mapping[str, Any], rule: Mapping[str, Any], platform: Any, version: Any
+) -> list[str]:
     problems = []
     etl = _mapping(block.get("etl"))
     profile = _mapping(rule.get("tpcdi_etl"))
+    shipped = {_platform_key(key): value for key, value in _mapping(profile.get("strategies")).items()}
     recorded, named = _platform_key(etl.get("platform")), _platform_key(platform)
     agreed = ("platform" not in etl or bool(recorded)) and not (recorded and named and recorded != named)
+    expected = _mapping(shipped.get(recorded or named)) if agreed else {}
     strategies = _mapping(etl.get("strategies"))
     departures = etl.get("departures_kept")
     digest = etl.get("sql_sha256")
+    legacy = (
+        _predates_audit_receipt(_mapping(rule.get("tpcdi_audit")), recorded or named, version)
+        and digest == "7ddf0e04e38138a70a391be38cbb585b10374f837d56ba7481b30153e18f71d9"
+    )
     if not isinstance(digest, str) or re.fullmatch("[0-9a-f]{64}", digest) is None:
         problems.append("The ETL provenance is missing or incomplete.")
     elif not (
         profile
         and agreed
-        and all(etl.get(key) == profile[key] for key in ("base", "canonical_dialect", "sql_sha256"))
-        and all(strategies.get(key) == value for key, value in profile["strategies"].items())
+        and all(etl.get(key) == profile[key] for key in ("base", "canonical_dialect"))
+        and (digest == profile["sql_sha256"] or legacy)
+        and expected
+        and all(strategies.get(key) == value for key, value in expected.items())
         and isinstance(departures, list)
         and all(isinstance(departure, str) for departure in departures)
         and sorted(departures) == sorted(profile["departures_kept"])
@@ -1069,20 +1158,21 @@ def tpcdi_evidence_problems(data: Mapping[str, Any], rule_data: Mapping[str, Any
     if not isinstance(block, Mapping):
         problems.append(TPCDI_RESULT_BLOCK_MISSING)
         return tuple(problems)
-    if not _SCHEMA_POLICY.supports_tpcdi_block(_SCHEMA_POLICY.result_schema_version_value(data)):
+    version = _SCHEMA_POLICY.result_schema_version_value(data)
+    if not _SCHEMA_POLICY.supports_tpcdi_block(version):
         problems.append("The benchmark.tpcdi block requires result schema version 2.10 or later.")
-    source_problem = _SCHEMA_POLICY.tpcdi_version_problem(benchmark, _SCHEMA_POLICY.result_schema_version_value(data))
-    if source_problem:
-        problems.append(source_problem)
+    if version_problem := _SCHEMA_POLICY.tpcdi_version_problem(benchmark, version):
+        problems.append(version_problem)
     rule = rule_data if rule_data is not None else load_data()
     platform = _mapping(data.get("platform")).get("name")
-    problems.extend(_tpcdi_provenance_problems(block, rule, platform))
+    problems.extend(_tpcdi_provenance_problems(block, rule, platform, version))
     audit = _mapping(block.get("audit"))
     inventory = _mapping(rule.get("tpcdi_audit"))
     audit_problems = [*_tpcdi_audit_problems(audit), *_tpcdi_audit_detail_problems(audit, inventory)]
     problems.extend(audit_problems)
-    problems.extend(_tpcdi_approved_modification_problems(audit, inventory))
-    problems.extend(_tpcdi_audit_receipt_problems(data, audit, inventory))
+    audit_platform = _platform_key(_mapping(block.get("etl")).get("platform") or platform)
+    problems.extend(_tpcdi_approved_modification_problems(audit, inventory, audit_platform))
+    problems.extend(_tpcdi_audit_receipt_problems(data, audit, inventory, audit_platform, version))
     problems.extend(_tpcdi_update_problems(block))
     visibility = _mapping(block.get("visibility"))
     problems.extend(_tpcdi_visibility_problems(visibility))
@@ -1592,7 +1682,8 @@ def facts_from_result(
         ),
         row_counts_checked=row_counts_checked(data),
         public_validation_refused=status == "no_reference"
-        and row_count_reference_exists(benchmark_id, benchmark.get("scale_factor")),
+        and row_count_reference_exists(benchmark_id, benchmark.get("scale_factor"))
+        and not retained_obt_no_reference(data),
         measured_iterations=len(_measured_iterations(data)) or None,
         tpcdi_problems=tpcdi_evidence_problems(data) if normalize_benchmark_id(benchmark_id) == "tpcdi" else None,
         median_of_runs=median_run_count(data),

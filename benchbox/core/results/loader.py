@@ -239,6 +239,21 @@ def _execution_receipt(
         facts = facts_from_result(data)
         if normalize_validation_status(status) == "passed" and (facts.validation_failed or facts.tpcdi_problems):
             status = "NOT_VALIDATED"
+    if data.get("benchmark", {}).get("id") == "tpcds_obt":
+        run = data.get("run", {})
+        if "iterations" in run:
+            metadata = {**(metadata or {}), "requested_iterations": run["iterations"]}
+        context = {key: config[key] for key in ("seed", "phases", "streams") if key in config}
+        requested = list(context.get("phases") or [])
+        if isinstance(execution.get("phases"), list):
+            requested.extend(execution["phases"])
+        mode = str(data["benchmark"].get("mode", "")).strip().lower()
+        if mode == "combined":
+            requested.extend(("power", "throughput"))
+        elif mode in ("standard", "power", "throughput", "maintenance"):
+            requested.append("power" if mode == "standard" else mode)
+        if requested:
+            context["phases"] = list(dict.fromkeys(requested))
     for key, kind in (("execution_engine", str), ("query_generator", dict)):
         value = config.get(key)
         if isinstance(value, kind) and value:
@@ -275,8 +290,7 @@ def reconstruct_benchmark_results(
     execution_metadata, execution_context, validation_status, tpcdi_source_facts = _execution_receipt(
         data, execution_section, config_section
     )
-    recorded_phases = _recorded_phase_status(data.get("phases", {}))
-    if recorded_phases:
+    if recorded_phases := _recorded_phase_status(data.get("phases", {})):
         execution_metadata = {**(execution_metadata or {}), "phase_status": recorded_phases}
     tuning = _extract_tuning_info(platform_section, tuning_data)
     environment_section = data.get("environment", {})
@@ -319,9 +333,10 @@ def reconstruct_benchmark_results(
         qphds_unavailable=tpc["qphds_unavailable"],
         qphds_terms=tpc["qphds_terms"],
         geometric_mean_execution_time=tpc["geometric_mean_execution_time"],
-        test_execution_type=benchmark_section.get("mode", "standard"),
+        test_execution_type=benchmark_section.get("test_type", benchmark_section.get("mode", "standard")),
         validation_status=validation_status,
         validation_details=_extract_validation_details(execution_section, data.get("validation")),
+        _tpcdi_source_schema_version=str(result_schema_version_value(data)) if tpcdi_source_facts is not None else None,
         execution_context=execution_context,
         execution_metadata=execution_metadata,
         execution_environment=execution_environment,
@@ -824,7 +839,7 @@ def _reconstruct_throughput_phase(data: dict[str, Any]) -> ThroughputTestPhase:
         streams=streams,
         total_queries_executed=0,
         throughput_at_size=None,
-        success=data.get("status") == "COMPLETED",
+        success=str(data.get("status")).upper() == "COMPLETED",
         errors=list(data.get("errors", [])),
         outstanding_work=(
             {
@@ -863,7 +878,7 @@ def _reconstruct_maintenance_phase(data: dict[str, Any]) -> MaintenanceTestPhase
         query_executions=[],
         seed=data.get("seed"),
         maintenance_method=data.get("maintenance_method"),
-        success=data.get("status") == "COMPLETED",
+        success=str(data.get("status")).upper() == "COMPLETED",
     )
 
 
@@ -885,7 +900,7 @@ def _reconstruct_power_phase(
         refresh_functions=power_data.get("refresh_functions"),
         validation=power_data.get("validation"),
         query_count=power_data.get("query_count"),
-        success=power_data.get("status") == "COMPLETED",
+        success=str(power_data.get("status")).upper() == "COMPLETED",
     )
 
 

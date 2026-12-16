@@ -391,8 +391,7 @@ def build_result_payload(result: BenchmarkResults, *, sanitize_platform_secrets:
         skipped_queries,
         getattr(result, "reported_run", None),
     )
-    scan_bytes = _aggregate_scan_bytes(result)
-    if scan_bytes:
+    if scan_bytes := _aggregate_scan_bytes(result):
         summary["cost"] = scan_bytes
     run = _build_run_section(result, query_times_ms, iterations_set, streams_set)
     run_fetch_mode = _run_fetch_mode(queries_list)
@@ -413,9 +412,10 @@ def build_result_payload(result: BenchmarkResults, *, sanitize_platform_secrets:
         table_errors = _extract_table_errors(result.execution_phases)
         errors_list.extend(table_errors)
 
+    version = getattr(result, "_tpcdi_source_schema_version", None) or SCHEMA_VERSION
     payload: dict[str, Any] = {
-        "result_schema_version": SCHEMA_VERSION,
-        "version": SCHEMA_VERSION,
+        "result_schema_version": version,
+        "version": version,
         "run": order_dict(
             run,
             [
@@ -672,7 +672,12 @@ def _build_run_section(
         "total_duration_ms": round(result.duration_seconds * 1000),
         "query_time_ms": round(sum(query_times_ms)),
     }
-    run["iterations"] = max(iterations_set) if iterations_set else 1
+    if result.benchmark_id == "tpcds_obt":
+        metadata = result.execution_metadata or {}
+        if "requested_iterations" in metadata:
+            run["iterations"] = metadata["requested_iterations"]
+    else:
+        run["iterations"] = max(iterations_set) if iterations_set else 1
     run["streams"] = len(streams_set) if streams_set else 1
     if result.query_subset:
         run["query_subset"] = result.query_subset
@@ -1200,7 +1205,7 @@ def _shorten_benchmark_name(name: str) -> str:
     return name
 
 
-_CONFIG_CTX_OR_RUN = ["seed", "phases", "query_subset"]
+_CONFIG_CTX_OR_RUN = ["seed", "phases", "query_subset", "streams"]
 _CONFIG_RUN_ONLY = [
     "execution_engine",
     "platform_options",

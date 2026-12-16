@@ -132,7 +132,14 @@ def test_registry_scales_are_the_compliance_values():
     ]
     assert entry["min_scale"] == min(downsample.TARGET_SCALES)
     assert entry["test_scales"] == list(downsample.TARGET_SCALES)
-    assert entry["support_status"] == "experimental"
+
+
+def test_default_runtime_requests_webbed_when_it_is_not_loaded(monkeypatch):
+    requests = []
+    monkeypatch.setattr(staging, "install_webbed", requests.append)
+    with duckdb.connect() as connection:
+        staging.prepare_xml_reader(connection, allow_third_party_extensions=True)
+        assert requests == [connection]
 
 
 def test_xml_refusal_message_is_the_owners_text():

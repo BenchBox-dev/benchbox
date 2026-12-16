@@ -2165,7 +2165,9 @@ def run(
 
     if polars_streaming:
         raise click.UsageError(removed_polars_streaming_flag_message())
-    exit_if_run_refused(benchmark, platform=platform, phases=phases, iterations=iterations, official=official)
+    exit_if_run_refused(
+        benchmark, platform=platform, phases=phases, iterations=iterations, official=official, mode=mode
+    )
 
     if publish:
         enforce_maintainer_label(publish_label)

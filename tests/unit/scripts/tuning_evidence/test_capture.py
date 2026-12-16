@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -37,11 +38,20 @@ class FakeClient:
         self.assignments: list[dict[str, Any]] = []
         self.executed: list[tuple[str, dict[str, Any]]] = []
         self.logged: dict[str, tuple[Any, ...]] = {}
+        self.database: str | None = None
+        self.connected = True
 
     def disconnect(self) -> None:
         self.session = self.defaults.copy()
+        self.connected = False
 
     def execute(self, statement: str, *args: Any, **kwargs: Any) -> list[Any]:
+        if not self.connected:
+            self.connected = True
+            if self.database is not None and not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_]*", self.database):
+                raise RuntimeError(f"Code: 81. Database {self.database} does not exist")
+        if statement.lower().startswith("use "):
+            self.database = statement[4:].strip()
         self.statements.append(statement)
         if statement.startswith("SET "):
             settings = {
@@ -135,8 +145,14 @@ def test_replay_uses_database_context_rather_than_setting_it() -> None:
     result = capture.sweep(client, "test_db", "SELECT 1", {"default": {}}, "t", baseline={"database": "test_db"})
     assert result["default"]["ok"] is True
     assert result["default"]["effective_settings"]["database"] == "test_db"
-    assert "USE `test_db`" in client.statements
+    assert "USE test_db" in client.statements
     assert "database" not in client.assignments[0]
+
+
+def test_capture_session_refuses_a_database_name_it_cannot_reconnect_to() -> None:
+    record: dict[str, Any] = {"query_id": "q"}
+    with pytest.raises(ValueError, match="Invalid database name"):
+        capture._execute_in_capture_session(FakeClient(), "bench`db", "SELECT 1", {}, record)
 
 
 def test_incorrect_readback_does_not_run_the_candidate_or_plan() -> None:

@@ -479,8 +479,9 @@ def test_time_columns_follow_the_platform_rule(dialect, time_type):
     assert f"TimeValue {time_type} NOT NULL" in get_create_table_sql("DimTime", dialect)
 
 
-def test_tpcdi_rules_are_registered_under_schema_emit():
+def test_tpcdi_rules_register_type_maps_and_identifier_rewrites_in_their_ddl_phases():
     importlib.import_module("benchbox.sql_compat.rules.schema_emit.tpcdi_ddl")
+    importlib.import_module("benchbox.sql_compat.rules.ddl_optimize.clickhouse_ddl_rewrites")
     from benchbox.sql_compat.context import Phase
     from benchbox.sql_compat.registry import REGISTRY
 
@@ -488,13 +489,17 @@ def test_tpcdi_rules_are_registered_under_schema_emit():
     rules = {entry.rule_id for _, entry in entries}
     assert "schema_emit.duckdb.tpcdi.flag_columns_boolean" in rules
     assert "schema_emit.databricks.tpcdi.time_as_string" in rules
-    assert {phase for phase, _ in entries} == {Phase.SCHEMA_EMIT}
-    assert all(rule_id.startswith("schema_emit.") and ".tpcdi." in rule_id for rule_id in rules)
-    for _, entry in entries:
+    assert "ddl_optimize.clickhouse-local.tpcdi.lowercase_identifiers" in rules
+    transformers = {
+        Phase.SCHEMA_EMIT: "translate_ddl:type_map",
+        Phase.DDL_OPTIMIZE: "apply_rewrite:lowercase_identifiers",
+    }
+    for phase, entry in entries:
+        assert entry.rule_id.startswith(f"{phase.value}.") and ".tpcdi." in entry.rule_id
         payload = entry.decision.payload
         if payload is not None:
             assert payload.governance_only
-            assert payload.transformer_id == "translate_ddl:type_map"
+            assert payload.transformer_id == transformers[phase]
 
 
 def test_type_maps_match_the_registered_rules():

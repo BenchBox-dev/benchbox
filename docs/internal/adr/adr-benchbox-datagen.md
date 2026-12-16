@@ -681,8 +681,8 @@ non-quiesced development host; cutover enforcement requires 3-run medians
 | Subsystem / Benchmark | SF 1 Wall Budget | SF 10 Wall Budget | SF 1 Peak RSS | SF 10 Peak RSS | Basis & Margin |
 | :--- | ---: | ---: | ---: | ---: | :--- |
 | Streaming `ParquetConverter` (all 11 benchmarks, incl. the 4 currently failing) | <= 6 s (successful baselines) / <= 10 s (repaired 4) | <= 60 s / <= 100 s | <= 512 MiB | <= 1,024 MiB | SF 1 successful baselines 1.45–5.56 s at 695–2,184 MiB RSS; streaming 122,880-row RGs bounds RAM O(1). |
-| `tpch` (`benchbox-datagen` delimited / Parquet) | macOS arm64 <= 3 s / <= 4 s; Linux x86_64 (4-CPU hosted) <= 4 s / <= 4 s | macOS arm64 <= 30 s / <= 40 s; Linux x86_64 (4-CPU hosted) <= 60 s / <= 40 s | <= 1,536 MiB | <= 2,048 MiB | Upstream `tpcgen-cli` SF 1 measured 1.34 s / 2.52 s (932 / 616 MiB on 10 CPUs); Parquet budget assumes no CSV round trip. |
-| `tpcds` (`benchbox-datagen` delimited / Parquet) | macOS arm64 <= 3 s / <= 4 s; Linux x86_64 (4-CPU hosted) <= 4 s / <= 4 s | macOS arm64 <= 30 s / <= 40 s; Linux x86_64 (4-CPU hosted) <= 60 s / <= 40 s | <= 1,024 MiB | <= 2,048 MiB | Upstream `tpcgen-cli` SF 1 measured 0.91 s / 1.05 s (156 / 586 MiB on 10 CPUs). Linux delimited budgets are 1.25x the worst accepted hosted runs (TPC-DS SF 1 3.12 s; TPC-H and TPC-DS SF 10 46.8 s and 48.0 s; runs 49545661371 and 49617115481); Parquet held at 2.9 s / 25.8 s observed. |
+| `tpch` (`benchbox-datagen` delimited / Parquet) | macOS arm64 <= 3 s / <= 4 s; Linux x86_64 (4-CPU hosted) <= 5 s / <= 5 s | macOS arm64 <= 30 s / <= 40 s; Linux x86_64 (4-CPU hosted) <= 60 s / <= 40 s | <= 1,536 MiB | <= 2,048 MiB | Upstream `tpcgen-cli` SF 1 measured 1.34 s / 2.52 s (932 / 616 MiB on 10 CPUs); Parquet budget assumes no CSV round trip. |
+| `tpcds` (`benchbox-datagen` delimited / Parquet) | macOS arm64 <= 3 s / <= 4 s; Linux x86_64 (4-CPU hosted) <= 5 s / <= 5 s | macOS arm64 <= 30 s / <= 40 s; Linux x86_64 (4-CPU hosted) <= 60 s / <= 40 s | <= 1,024 MiB | <= 2,048 MiB | Upstream `tpcgen-cli` SF 1 measured 0.91 s / 1.05 s (156 / 586 MiB on 10 CPUs). Linux delimited budgets are 1.25x the worst accepted hosted runs (TPC-DS SF 1 3.12 s; TPC-H and TPC-DS SF 10 46.8 s and 48.0 s; runs 49545661371 and 49617115481); Parquet held at 2.9 s / 25.8 s observed. |
 | `ssb`, `h2odb`, `tsbs_devops`, `clickbench`, `vector_search`, `coffeeshop` (delimited / Parquet) | <= 5 s / <= 6 s | <= 50 s / <= 60 s | <= 512 MiB | <= 1,024 MiB | Vectorized Python `h2odb` prototype measured 6.20 s / 389 MiB (SF 1); a compiled generator should beat it. |
 | `tpch_skew` (delimited / Parquet) | <= 8 s / <= 10 s | <= 80 s / <= 100 s | <= 1,536 MiB | <= 2,048 MiB | Legacy SF 1: 43.56 s / 451 MiB. Approved TPC-H memory budget (`tpch` peak RSS envelope) while retaining the <= 8 s / <= 10 s (SF 1) and <= 80 s / <= 100 s (SF 10) wall limits. |
 | `amplab`, `joinorder_synthetic` (delimited / Parquet) | <= 8 s / <= 10 s | <= 80 s / <= 100 s | <= 512 MiB | <= 1,024 MiB | Legacy SF 1: 15.84 s / 1,423 MiB and 17.48 s / 3,133 MiB; FK-graph passes need wall-time headroom while staying within streaming RAM limits. |
@@ -810,6 +810,16 @@ every supported platform:
     macOS arm64 budgets and every memory budget are unchanged, and the
     released-wheel budget check judges wall time and memory strictly against
     these values.
+  - **Owner decision (2026-12-16).** The hosted pool assigns both Intel Xeon
+    6975P and AMD EPYC 7763 runners. On EPYC, TPC-DS SF 1 takes 4.3-4.65 s
+    with both the 0.4.2 and 0.4.4 wheels (runs 48983258936 and 49757995098),
+    against 2.8-3.1 s on Intel, so the cost comes from the runner, not the
+    library. TPC-H SF 1 shows the same runner gap: 3.57 s delimited and
+    3.66 s Parquet on EPYC with 0.4.2, 3.47 s and 3.64 s with 0.4.4, against
+    2.44 s and 2.51 s on Intel (run 49617115481), which leaves under 10%
+    margin at 4 s. The owner raised the Linux SF 1 wall budget to <= 5 s for
+    TPC-H and TPC-DS, delimited and Parquet. SF 10 and memory budgets are
+    unchanged.
   - **Synthetic cutover evidence (2026-12-10).** Same-runner runs on
     GitHub-hosted `ubuntu-latest` x86_64 with 4 CPUs and the 0.4.0 wheel,
     N=3 medians, delimited output, native against the legacy generator

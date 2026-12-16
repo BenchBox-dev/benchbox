@@ -215,10 +215,11 @@ class ClickHouseLocalClient:
 
     def execute(self, query: str, params=None):
         try:
-            if query.strip().upper().startswith("INSERT") and params:
+            bound = params if isinstance(params, dict) else None
+            if params and bound is None and query.strip().upper().startswith("INSERT"):
                 return self._execute_insert(query, params)
 
-            table = self._arrow_table(self._query_arrow_stream(query))
+            table = self._arrow_table(self._query_arrow_stream(query, bound))
             columns = [column.to_pylist() for column in table.columns]
             return _ResultProxy(list(zip(*columns)) if columns else [()] * table.num_rows)
 
@@ -231,10 +232,11 @@ class ClickHouseLocalClient:
         except Exception as e:
             raise RuntimeError(f"ClickHouse local query failed: {e}") from e
 
-    def _query_arrow_stream(self, query: str):
+    def _query_arrow_stream(self, query: str, params: dict | None = None):
+        options = {"params": params} if params else {}
         if self._is_persistent:
-            return self._conn.query(query, "ArrowStream")
-        return self._conn.query(query, format="ArrowStream")
+            return self._conn.query(query, "ArrowStream", **options)
+        return self._conn.query(query, format="ArrowStream", **options)
 
     @staticmethod
     def _arrow_table(result):

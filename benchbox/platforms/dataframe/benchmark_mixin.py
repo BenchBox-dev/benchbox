@@ -252,6 +252,11 @@ def _describe_query_parameters(benchmark_config: Any) -> str | None:
     return describe_query_parameters(run_seed(benchmark_config), selected_query_numbers(benchmark_config))
 
 
+def _measurement_iterations(options: dict[str, Any]) -> int:
+    requested = options.get("power_iterations")
+    return GENERIC_POWER_DEFAULT_MEASUREMENT_ITERATIONS if requested is None else int(requested)
+
+
 def _run_config_input(benchmark_config: Any, options_map: dict[str, Any], execution_engine: Any) -> RunConfigInput:
     return RunConfigInput(
         compression_type=options_map.get("compression_type"),
@@ -265,6 +270,12 @@ def _run_config_input(benchmark_config: Any, options_map: dict[str, Any], execut
         query_parameters=_describe_query_parameters(benchmark_config),
         execution_engine=execution_engine,
     )
+
+
+def _record_run_config(builder: ResultBuilder, benchmark_config: Any, options: dict[str, Any], engine: Any) -> None:
+    builder.set_run_config(_run_config_input(benchmark_config, options, engine))
+    if normalize_benchmark_id(benchmark_config.name) == "tpcds_obt":
+        builder.add_execution_metadata("requested_iterations", _measurement_iterations(options))
 
 
 def _apply_official_load_end_seed(
@@ -564,7 +575,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
 
         options_map = getattr(benchmark_config, "options", {}) or {}
         self.normalize_plan_literals = bool(options_map.get("normalize_plan_literals", False))
-        builder.set_run_config(_run_config_input(benchmark_config, options_map, self.requested_execution_engine))
+        _record_run_config(builder, benchmark_config, options_map, self.requested_execution_engine)
 
         client_link = _client_link_block_for_dataframe(benchmark_config, options_map)
         if client_link is not None:

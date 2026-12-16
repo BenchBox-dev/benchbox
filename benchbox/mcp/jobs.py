@@ -1559,7 +1559,7 @@ def register_durable_job_tools(mcp: MCPServer, runtime: DurableJobRuntime) -> No
         except ValueError as exc:
             raise MCPError(-32602, str(exc)) from exc
         try:
-            refuse_unsupported_run(benchmark, platform=platform, phases=phases, iterations=iterations)
+            refuse_unsupported_run(benchmark, platform=platform, phases=phases, iterations=iterations, mode=mode)
         except RunRefusedError as exc:
             raise MCPError(-32602, str(exc)) from exc
         request = {

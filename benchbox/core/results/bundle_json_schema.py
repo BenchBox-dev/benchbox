@@ -40,6 +40,7 @@ from benchbox.core.results.schema_policy import (
     supports_stream_checks,
     supports_tpcdi_block,
     supports_tpcdi_etl_platform,
+    supports_tpcdi_executed_audit,
     supports_two_run_tpch,
     supports_vector_search_metrics,
 )
@@ -372,7 +373,16 @@ def _vector_search_version_gates() -> list[dict[str, Any]]:
 
 def _tpcdi_version_gates() -> list[dict[str, Any]]:
     digen_only = {"properties": {"source": {"properties": {"provider": {"const": "digen"}}}}}
+    audit_receipt = ("executed_sql_sha256",)
+
+    def audit_gate(rule: dict[str, Any]) -> dict[str, Any]:
+        return {"properties": {"benchmark": {"properties": {"tpcdi": {"properties": {"audit": rule}}}}}}
+
     return [
+        *_unsupported_gate(supports_tpcdi_executed_audit, audit_gate(_forbid_keys(audit_receipt))),
+        *_unsupported_gate(
+            lambda version: not supports_tpcdi_executed_audit(version), audit_gate({"required": list(audit_receipt)})
+        ),
         *_unsupported_gate(supports_tpcdi_block, {"properties": {"benchmark": _forbid_keys(("tpcdi",))}}),
         *_unsupported_gate(
             supports_native_tpcdi_source, {"properties": {"benchmark": {"properties": {"tpcdi": digen_only}}}}
@@ -595,35 +605,34 @@ def _array_of(schema: dict[str, Any]) -> dict[str, Any]:
 
 def _tpcdi_audit_schema() -> dict[str, Any]:
     text, strings = _NON_EMPTY_STRING, _array_of(_NON_EMPTY_STRING)
-    return _closed_record(
-        {
-            "engine": text,
-            "sql_sha256": _SHA256_HEX,
-            "substitutions": _array_of(
-                _closed_record({"token": text, "replacement": {"type": "string"}, "occurrences": _NON_NEGATIVE_INT})
-            ),
-            "approved_modifications": strings,
-            "status": {"enum": ["OK", "FAILED", "NOT_VALIDATED"]},
-            "tests_total": _NON_NEGATIVE_INT,
-            "tests_ok": _NON_NEGATIVE_INT,
-            "failed": strings,
-            "excluded": strings,
-            "dvalues_not_stored": _array_of(
-                _closed_record({"data_set": text, "batch": _NULLABLE_INT, "attribute": text, "dvalue": text})
-            ),
-            "tests": _array_of(
-                _closed_record(
-                    {
-                        "test": text,
-                        "batch": _NULLABLE_INT,
-                        "result": text,
-                        "description": {"type": "string"},
-                        "evaluable": _BOOLEAN,
-                    }
-                )
-            ),
-        }
-    )
+    fields = {
+        "engine": text,
+        "sql_sha256": _SHA256_HEX,
+        "substitutions": _array_of(
+            _closed_record({"token": text, "replacement": {"type": "string"}, "occurrences": _NON_NEGATIVE_INT})
+        ),
+        "approved_modifications": strings,
+        "status": {"enum": ["OK", "FAILED", "NOT_VALIDATED"]},
+        "tests_total": _NON_NEGATIVE_INT,
+        "tests_ok": _NON_NEGATIVE_INT,
+        "failed": strings,
+        "excluded": strings,
+        "dvalues_not_stored": _array_of(
+            _closed_record({"data_set": text, "batch": _NULLABLE_INT, "attribute": text, "dvalue": text})
+        ),
+        "tests": _array_of(
+            _closed_record(
+                {
+                    "test": text,
+                    "batch": _NULLABLE_INT,
+                    "result": text,
+                    "description": {"type": "string"},
+                    "evaluable": _BOOLEAN,
+                }
+            )
+        ),
+    }
+    return _object(tuple(fields), {**fields, "executed_sql_sha256": _SHA256_HEX}, closed=True)
 
 
 def _tpcdi_visibility_schema() -> dict[str, Any]:
