@@ -4,7 +4,11 @@
     "Only on explicit request generate deterministic 2/4/8/16/32 redundant predicates, nested logic, widening disjunctions, repeated factors and multi-pass compositions with references. Bound generation and execution, reject bad sizes. Keep separate from default totals. Include controlled nullable, constraints/index and native vs external file comparisons where supported; distinguish pruning from logical elimination.",
     "Prove live local five-engine SQL equivalence and local DataFrame progression, scaled and negative cases, grouping and evidence report. Record unsupported physical capabilities rather than awarding credit. No live cloud, shared mutations or lock bypass. Focused tests, changelog, review and merged PR before close."
   ],
-  "context": "BenchBox core only. Entry gate: predecessors merged and done. Wrong results block; missing optimizer rules are observations. Preserve existing workloads except the approved default expansion.",
+  "acceptance_met": [
+    "Q6 redundant dashboard date/quantity bounds and Q19 factored join/shipping conditions match canonical values on generated data and boundaries. Preserve prior variant selection and panel comparability.",
+    "Only on explicit request generate deterministic 2/4/8/16/32 redundant predicates, nested logic, widening disjunctions, repeated factors and multi-pass compositions with references. Bound generation and execution, reject bad sizes. Keep separate from default totals. Include controlled nullable, constraints/index and native vs external file comparisons where supported; distinguish pruning from logical elimination."
+  ],
+  "context": "BenchBox core only. Entry gate: predecessors merged and done. Wrong results block; missing optimizer rules are observations. Preserve existing workloads except the approved default expansion.\n\nLive gate: 39 passed with mandatory local engines (DuckDB, SQLite, isolated PostgreSQL, chDB, DataFusion, Polars, pandas). Widths 2/4/8/16/32 across 5 families at SF 0.01 and 0.02, 30 diagnostic cases vs 5 scored anchors per run. DataFusion recursion limit 50 rejected left-deep nesting at 16/32; balanced alternating AND/OR tree kept all terms and passed without changing engine configuration. Q6/Q19 generated SF 0.01 plus boundaries; frame joins explicit, shipping condition only repeated in frames. Read-only layout, unsupported recorded; controlled index/nullability/Parquet tests. 454 focused tests passed.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ba9affec080f2660e1db8971",
@@ -61,6 +65,14 @@
       "generation": "4b62ec3792ed4821834c8d42558b1666",
       "op": "take",
       "op_id": "b74d8a04d9f54f0cabc89d9587f5ce45",
+      "session_id": "ff48be6c79654a96a4ff441a3e4f7f01"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ba9affec080f2660e1db8971",
+      "at": "2026-12-16T12:03:32Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "1e09e185ebe74a6a802ccb9ba3574d48",
       "session_id": "ff48be6c79654a96a4ff441a3e4f7f01"
     }
   ]
