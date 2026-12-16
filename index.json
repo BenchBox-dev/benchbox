@@ -70264,10 +70264,15 @@
       "title": "Vector search translates queries to COSINE_SIMILARITY on platforms that have no such function instead of skipping them with a reason"
     },
     "vector-search-verified-duckdb-ann": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-17T07:59:42Z",
+        "generation": "950a7a8941f34ea1a1e70bf781c7231e",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a9912ec56ec51155c5663a5b"
+      },
       "needs": [],
       "priority": "high",
-      "status": "blocked",
+      "status": "active",
       "title": "Verify indexed DuckDB vector search and report recall alongside latency and throughput"
     },
     "velox-gluten-ansi-mode-fallback-20261023": {
