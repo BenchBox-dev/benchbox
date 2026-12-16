@@ -52,60 +52,10 @@ def execute_example_dry_run(
             filtered_warnings.append(warning)
         result.warnings = filtered_warnings
 
-    if not result.queries:
-        fallback_queries = _load_fallback_queries(benchmark_config)
-        if fallback_queries:
-            result.queries = fallback_queries
-            preview = result.query_preview or {}
-            preview.setdefault("query_count", len(fallback_queries))
-            preview.setdefault("queries", list(fallback_queries.keys()))
-            preview.setdefault("execution_context", "Standard sequential execution (fallback)")
-            result.query_preview = preview
-
     saved_files = executor.save_dry_run_results(result, filename_prefix)
     print_dry_run_summary(result, destination, saved_files=saved_files)
 
     return result, saved_files
-
-
-def _load_fallback_queries(benchmark_config: BenchmarkConfig) -> dict[str, str] | None:
-
-    name = benchmark_config.name.lower()
-    try:
-        from benchbox import (
-            SSB,
-            TPCDS,
-            TPCH,
-            ClickBench,
-            ReadPrimitives,
-            WritePrimitives,
-        )
-    except ImportError:
-        return None
-
-    mapping = {
-        "tpch": TPCH,
-        "tpcds": TPCDS,
-        "clickbench": ClickBench,
-        "read_primitives": ReadPrimitives,
-        "write_primitives": WritePrimitives,
-        "ssb": SSB,
-    }
-
-    benchmark_cls = mapping.get(name)
-    if benchmark_cls is None:
-        return None
-
-    try:
-        benchmark = benchmark_cls(scale_factor=benchmark_config.scale_factor)
-        queries = benchmark.get_queries()
-    except Exception:
-        return None
-
-    if not queries:
-        return None
-
-    return {str(key): value for key, value in queries.items()}
 
 
 __all__ = [

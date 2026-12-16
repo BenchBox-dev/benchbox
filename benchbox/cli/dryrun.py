@@ -12,7 +12,7 @@ from rich.syntax import Syntax
 from rich.table import Table
 from rich.text import Text
 
-from benchbox.core.dryrun import DryRunExecutor as CoreDryRunExecutor, DryRunQueryExtractionError
+from benchbox.core.dryrun import DryRunError, DryRunExecutor as CoreDryRunExecutor
 from benchbox.core.generation_estimate import DATA_GENERATION, QUERY_GENERATION, generation_estimate_messages
 from benchbox.core.run_service import resolve_lifecycle_phases
 from benchbox.core.schemas import BenchmarkConfig, DatabaseConfig, DryRunResult, SystemProfile
@@ -746,6 +746,8 @@ class DryRunDisplay:
 
     def _display_resource_estimates(self, estimates: dict[str, Any]):
         self.console.print("\n[bold]Resource Estimates[/bold]")
+        if note := estimates.get("note"):
+            self.console.print(f"[yellow]{note}[/yellow]")
 
         table = Table(show_header=True, header_style="bold blue")
         table.add_column("Resource", style="cyan")
@@ -867,19 +869,10 @@ class DryRunExecutor(CoreDryRunExecutor):
         benchmark_config: BenchmarkConfig,
         system_profile: SystemProfile,
         database_config: DatabaseConfig | None,
-        *,
-        preview_platform: str | None = None,
-        preview_platform_note: str | None = None,
     ) -> DryRunResult:
         try:
-            return super().execute_dry_run(
-                benchmark_config,
-                system_profile,
-                database_config,
-                preview_platform=preview_platform,
-                preview_platform_note=preview_platform_note,
-            )
-        except DryRunQueryExtractionError as exc:
+            return super().execute_dry_run(benchmark_config, system_profile, database_config)
+        except DryRunError as exc:
             raise click.ClickException(str(exc)) from exc
 
     def display_dry_run_results(self, result: DryRunResult):

@@ -64,7 +64,7 @@ def _constructor_kwargs(
 
     monkeypatch.setattr(PlatformRegistry.get_adapter_class(canonical), "__init__", spy)
     result = _invoke(tmp_path, platform, *options)
-    assert result.exit_code == 0, result.output
+    assert result.exit_code == 1 and "AdapterReached" in result.output, result.output
     assert len(seen) == 1, f"{platform} adapter was not constructed"
     return seen[0]
 
