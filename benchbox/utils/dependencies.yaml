@@ -418,14 +418,14 @@ dependency_groups:
     - GizmoSQL Core
   hardcharger:
     name: hardcharger
-    description: Hardcharger server (DuckDB over Chargewire) via the official ADBC driver
+    description: Hardcharger distributed SQL analytics server via its ADBC driver
     packages:
     - adbc-driver-hardcharger
     install_command: uv add benchbox --extra hardcharger
     use_cases:
-    - DuckDB behind a network endpoint
-    - Chargewire client overhead measurement
-    - Shared analytical server
+    - Distributed SQL analytics
+    - Single-node and cluster comparisons
+    - Shared analytics server
     platforms:
     - Hardcharger
   postgresql:

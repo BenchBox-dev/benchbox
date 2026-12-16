@@ -2127,7 +2127,7 @@ _PLATFORM_MANIFEST_JSON = """[
       "stream_connection_capability": "independent_connection"
     },
     "display_name": "Hardcharger",
-    "description": "DuckDB SQL over Chargewire • Hardcharger server • ADBC client",
+    "description": "Distributed SQL analytics server • Single node or cluster • Arrow over Chargewire",
     "category": "olap",
     "libraries": [
       {
@@ -2144,24 +2144,23 @@ _PLATFORM_MANIFEST_JSON = """[
     "supports": [
       "olap",
       "analytics",
-      "chargewire",
-      "duckdb-compatible"
+      "distributed",
+      "chargewire"
     ],
     "driver_package": "adbc-driver-hardcharger",
-    "notes": "Hardcharger 2.15.0 or newer with the Python ADBC driver. The operator supplies a running endpoint. Client-observed timings include Chargewire and Arrow result transfer. A cluster can choose local execution for individual queries.",
+    "notes": "GizmoData's distributed SQL analytics server. Requires Hardcharger 2.15.0 or newer and the Python ADBC driver. Connects to a running server or cluster; the hardcharger Python package can start a local server. Client-observed timings include Chargewire and Arrow result transfer. A cluster can choose local execution for individual queries.",
     "capabilities": {
       "supports_sql": true,
       "supports_dataframe": false,
       "default_mode": "sql",
       "sql_dialect": "duckdb",
-      "platform_family": "duckdb",
-      "inherits_from": "duckdb",
+      "platform_family": "hardcharger",
       "default_deployment": "self-hosted",
       "deployment_modes": {
         "self-hosted": {
           "mode": "self-hosted",
           "display_name": "Hardcharger Server",
-          "description": "Operator-managed Hardcharger server or cluster endpoint over Chargewire",
+          "description": "Hardcharger server or cluster endpoint over Chargewire",
           "requires_credentials": true,
           "requires_cloud_storage": false,
           "requires_network": true,

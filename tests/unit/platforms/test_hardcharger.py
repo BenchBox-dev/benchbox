@@ -11,7 +11,10 @@ from click.testing import CliRunner
 from benchbox.cli.main import cli
 from benchbox.core.platform_manifest import PLATFORM_MANIFEST_BY_KEY
 from benchbox.core.platform_registry import PlatformRegistry
+from benchbox.platforms.base import PlatformAdapter
+from benchbox.platforms.base.data_loading import DataLoadingError
 from benchbox.platforms.hardcharger import HardchargerAdapter
+from benchbox.utils.dialect_utils import resolve_sql_dialect
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
@@ -51,8 +54,7 @@ def test_registry_and_driver_free_dry_run(monkeypatch: pytest.MonkeyPatch, tmp_p
     assert len(plan["queries"]) == 22
 
 
-def test_chargewire_driver_and_isolated_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(name="GIZMOSQL_PASSWORD", value="unrelated")
+def test_chargewire_driver_and_redacted_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv(name="HARDCHARGER_PASSWORD", raising=False)
     monkeypatch.setenv(name="HARDCHARGER_AUTH_TOKEN", value="test-only-token")
     driver = Mock()
@@ -67,7 +69,7 @@ def test_chargewire_driver_and_isolated_credentials(monkeypatch: pytest.MonkeyPa
                 "scale_factor": 1,
             }
         )
-    conn = adapter._connect(autocommit=False)
+    conn = adapter._connect(schema="bench")
     conn.close()
     driver.connect.assert_called_once_with(
         uri="hardcharger://[::1]:443",
@@ -76,7 +78,8 @@ def test_chargewire_driver_and_isolated_credentials(monkeypatch: pytest.MonkeyPa
         access_token="test-only-token",
         tls_root_certs="ca.pem",
         tls_skip_verify=False,
-        autocommit=False,
+        catalog=None,
+        db_schema="bench",
     )
     assert adapter.schema.startswith("benchbox_")
     assert "test-only-token" not in str(adapter.get_platform_info())
@@ -106,7 +109,7 @@ def test_unsafe_connections_rejected(config: dict[str, object]) -> None:
 def test_server_floor(version: str) -> None:
     adapter = HardchargerAdapter(dry_run=True)
     with (
-        patch.object(target=adapter, attribute="_first_row", return_value=(version, "v2.0.1")),
+        patch.object(target=adapter, attribute="_rows", return_value=[(version, "v2.0.1")]),
         pytest.raises(expected_exception=ValueError, match="Hardcharger"),
     ):
         adapter._server_identity(connection=Mock())
@@ -114,16 +117,85 @@ def test_server_floor(version: str) -> None:
 
 def test_cluster_settings_are_distinct_from_execution_evidence() -> None:
     adapter = HardchargerAdapter(dry_run=True)
-    with (
-        patch.object(target=adapter, attribute="_first_row", return_value=("v2.16.1", "v2.0.1")),
-        patch.object(
-            target=adapter,
-            attribute="_all_rows",
-            return_value=[("hardcharger.cluster_enabled", "true"), ("hardcharger.distribution", "auto")],
-        ),
-    ):
+    settings = [("hardcharger.cluster_enabled", "true"), ("hardcharger.distribution", "auto"), ("threads", "8")]
+    with patch.object(target=adapter, attribute="_rows", side_effect=[[("v2.16.1", "v2.0.1")], settings]):
         identity = adapter._server_identity(connection=Mock())
     assert identity["hardcharger_version"] == "2.16.1"
     assert identity["cluster_enabled"] is True
     assert identity["distribution"] == "auto"
-    assert "edition" not in identity
+    assert identity["threads"] == "8"
+
+
+def test_hardcharger_is_its_own_platform() -> None:
+    capabilities = PlatformRegistry.get_platform_capabilities(platform_name="hardcharger")
+    assert capabilities is not None
+    assert capabilities.platform_family == "hardcharger"
+    assert capabilities.inherits_from is None
+    assert resolve_sql_dialect("hardcharger") == HardchargerAdapter(dry_run=True).get_target_dialect()
+    assert HardchargerAdapter.__bases__ == (PlatformAdapter,)
+
+
+@pytest.mark.parametrize(
+    argnames=("query_timeout", "remaining", "expected"),
+    argvalues=[(0, None, "0"), (30, 30.0, "30.000"), (0, 1.5, "1.500"), (30, 0.0, "0.001"), (0, 0.0001, "0.001")],
+)
+def test_server_side_timeout(query_timeout: int, remaining: float | None, expected: str) -> None:
+    adapter = HardchargerAdapter(dry_run=True, query_timeout=query_timeout)
+    connection = Mock()
+    with (
+        patch(target="benchbox.platforms.hardcharger.limit_to_remaining", return_value=remaining) as limit,
+        patch.object(target=adapter, attribute="execute_query_with_plan_capture", return_value={"status": "SUCCESS"}),
+    ):
+        adapter.execute_query(connection=connection, query="SELECT 1", query_id="1")
+    limit.assert_called_once_with(query_timeout or None)
+    connection.adbc_connection.set_options.assert_called_once_with(**{"hardcharger.query.timeout_seconds": expected})
+
+
+def test_session_settings() -> None:
+    adapter = HardchargerAdapter(dry_run=True, session_settings="TimeZone=UTC, hardcharger.distribution=o'ff")
+    assert adapter.session_statements == [
+        "SET SESSION TimeZone = 'UTC'",
+        "SET SESSION hardcharger.distribution = 'o''ff'",
+    ]
+    with pytest.raises(expected_exception=ValueError, match="name=value"):
+        HardchargerAdapter(dry_run=True, session_settings="threads")
+    with pytest.raises(expected_exception=DataLoadingError, match="Invalid setting"):
+        HardchargerAdapter(dry_run=True, session_settings={"x; DROP SCHEMA y": "1"})
+
+
+@pytest.mark.parametrize(
+    argnames=("loaded", "generated", "options", "reused"),
+    argvalues=[
+        ({"a": 2, "b": 3}, {"a": 2, "b": 3}, {}, True),
+        ({"a": 2, "b": 3}, {"a": 2, "b": 4}, {}, False),
+        ({"a": 2, "b": 3}, {"a": 2, "b": 4}, {"allow_unverified_reuse": True}, False),
+        ({"a": 2, "b": 3}, {}, {}, False),
+        ({"a": 2, "b": 3}, {}, {"allow_unverified_reuse": True}, True),
+        ({"a": 2}, {"a": 2, "b": 3}, {"allow_unverified_reuse": True}, False),
+        ({"a": 2, "b": 0}, {"a": 2, "b": 0}, {}, False),
+        ({"a": 2, "b": 3}, {"a": 2, "b": 3}, {"force_recreate": True}, False),
+    ],
+)
+def test_reuse_needs_matching_rows(
+    loaded: dict[str, int], generated: dict[str, int], options: dict[str, bool], reused: bool
+) -> None:
+    adapter = HardchargerAdapter(dry_run=True, **options)
+    with (
+        patch.object(target=adapter, attribute="_get_expected_tables", return_value=["A", "B"]),
+        patch.object(target=adapter, attribute="_connect"),
+        patch.object(target=adapter, attribute="_loaded_rows", return_value=loaded),
+        patch.object(target=adapter, attribute="_generated_rows", return_value=generated),
+    ):
+        assert adapter.check_benchmark_tables_exist() is reused
+
+
+def test_unmatched_tables_are_never_overwritten() -> None:
+    adapter = HardchargerAdapter(dry_run=True, schema="bench")
+    with (
+        patch.object(target=adapter, attribute="_get_expected_tables", return_value=["a"]),
+        patch.object(target=adapter, attribute="_loaded_rows", return_value={"a": 2}),
+        patch.object(target=adapter, attribute="_rows") as statements,
+        pytest.raises(expected_exception=RuntimeError, match=r"bench already has benchmark tables.*a: 2.*--force"),
+    ):
+        adapter.create_schema(benchmark=Mock(), connection=Mock())
+    statements.assert_not_called()
