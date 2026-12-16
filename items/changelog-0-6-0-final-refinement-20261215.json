@@ -4,6 +4,7 @@
     "The refined section passes curation_problems for 0.6.0 (45 bullets, 1500 words, 60 words per bullet), matches the changelog guidelines and prior-section headings, and every fact is checked against the merged code or PR.",
     "The owner approves the refined text through a choice dialog before make release-prep VERSION=0.6.0 uses it."
   ],
+  "context": "Fragments merged during rc1 prep and compiled without new bullets (review in the refinement pass): DuckDB external tables no longer read incomplete data when a source is missing or Delta/Iceberg is mixed with other paths; DataFrame prepared Parquet cache reuses tables only when source digests match; scheduled incident delivery; Polars/plan companion keys; version-matrix adjacent comparison; SQLGlot 30.40.0.5 (section updated).",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
@@ -31,6 +32,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "ce06b8803e9a9b90e711ba6f1027d5b7",
+      "session_id": "8f9dca626e1c4431b921de6d2d62b246"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
+      "at": "2026-12-16T06:17:05Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d55b58d5d46899e8bb7b86828f9a0cf6",
       "session_id": "8f9dca626e1c4431b921de6d2d62b246"
     }
   ]
