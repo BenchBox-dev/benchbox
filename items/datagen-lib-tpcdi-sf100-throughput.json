@@ -1,7 +1,6 @@
 {
   "acceptance": [
-    "Read library tpcdi-sf100-throughput at completion and record its verified checks, release or PR and implications for BenchBox. Do not close on an unverified cross-store assertion.",
-    "Record the Mac medians, wheel version and SHA-256, load before and after, and the pass or fail verdict here; on a fail, report to the owner and leave datagen-bb-tpcdi-digen-phaseout waiting (no threshold change)."
+    "Read library tpcdi-sf100-throughput at completion and record its verified checks, release or PR and implications for BenchBox. Do not close on an unverified cross-store assertion."
   ],
   "blocked_reason": "Await library evidence: tpcdi-sf100-throughput",
   "context": "Owner move_open_keep_receipts. Original decisions and evidence retained in this item history at a29cd92dd5d187aea7033727376fc21d8970243b. Confirm matching released version, evidence and any applicable BenchBox adoption before closing.",
@@ -25,7 +24,7 @@
       "text": "macOS throughput row settled: accept the existing macOS arm64 evidence (native faster than DIGen 1.1.0 at every measured scale, e.g. SF100 43.4/57.1 s and 50.4/57.6 s, peak memory within budget) together with the passing hosted Linux rows on the released 0.3.0 wheel (SF3/10/100 native 3.02/7.97/122.95 s vs DIGen 11.01/18.49/146.82 s; max RSS 176/451/4501 MiB). The quiet-host start rule is waived for this row only. No further macOS run is required before DIGen removal."
     }
   ],
-  "description": "## Next step (critical)\nThe only outstanding evidence for DIGen removal is the quiet-host macOS arm64 N=3 run (5-minute load below 3.0 at the start of every counted run) at SF3, SF10 and SF100 against DIGen 1.1.0, through make heavy-run. It is run and recorded in the library tracker item tpcdi-sf100-throughput and has priority on the heavy lock. Everything else (byte parity, Linux budgets, golden digests) stands.\n\nCore dependency receipt only. Implementation and full rubric moved to BenchBox-dev/benchbox-datagen todo-state tpcdi-sf100-throughput. No library implementation or settings work here. Use a preflighted BenchBox worktree. Merge to develop only with required CI and current hosted review; keep parity, budgets and historical evidence intact. Heavy work only under the lock; no cloud spend.",
+  "description": "## Status\nLibrary item tpcdi-sf100-throughput is done (benchbox-datagen tracker) and the macOS throughput row is settled by owner decision (2026-12-16, accept-existing); no further macOS run. Verify the library item's closing note and finish this receipt.\n\nCore dependency receipt only. Implementation and full rubric moved to BenchBox-dev/benchbox-datagen todo-state tpcdi-sf100-throughput. No library implementation or settings work here. Use a preflighted BenchBox worktree. Merge to develop only with required CI and current hosted review; keep parity, budgets and historical evidence intact. Heavy work only under the lock; no cloud spend.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox-datagen/pull/42",
     "https://github.com/BenchBox-dev/benchbox-datagen/actions/runs/47339286115"
@@ -93,6 +92,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "9623d5e21ff643d58e675f3d633f88fd",
+      "session_id": "c80b0542c84343bc9364bdae7392a791"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "at": "2026-12-16T15:11:39Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "23d6dd77415e49deb8fca9912e16d5ff",
       "session_id": "c80b0542c84343bc9364bdae7392a791"
     }
   ]
