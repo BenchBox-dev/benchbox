@@ -4,6 +4,7 @@
     "The diff is confined to the measurement script, the measurement job of seed-corpus.yml and their tests. Workflow tests show generate-seed-corpus and create-pr are unchanged.",
     "Preflight receipt for the exact tree, hosted review approves the head, PR merged. Record the merge SHA."
   ],
+  "closing_note": "Merged #5072 (191d85ebc1): the measurement stages each of the three capture-on samples like a seed cell, measures final bytes, runs check_plans, and qualifies only if all three pass and median added wall <=10%. Staged result and companion of every sample are uploaded. Seed generation and create-pr jobs unchanged. Tests cover a full 44-entry two-run fixture, 2,000,000/2,000,001 bytes, missing/wrong-run/out-of-scope/truncated companions, and a failure in any one sample. Local and hosted review SHIP.",
   "context": "Reset 2026-12-15. Earlier audit note that create-pr can open a PR after a failed staging was wrong: upload is gated on steps.stage.outputs.eligible, so a failed cell uploads nothing.",
   "decisions": [
     {
@@ -66,6 +67,15 @@
       "generation": "0dc904fac383496c813023cfb512ee61",
       "op": "take",
       "op_id": "ba590530ba134dd5b413c3dc4ca57faa",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-16T10:00:17Z",
+      "client": "omp-coding-agent",
+      "generation": "0dc904fac383496c813023cfb512ee61",
+      "op": "finish",
+      "op_id": "752a17d76bdd456583523d14bbd534ee",
       "session_id": "1fe9413577f94f89a488f1453341b3cf"
     }
   ]

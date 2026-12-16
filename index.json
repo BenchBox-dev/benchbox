@@ -59112,17 +59112,12 @@
       "title": "Single-cell seed runs stage bundles at a flat path and the flatten step swallows errors"
     },
     "seed-staged-plan-readiness-20261212": {
-      "claim": {
-        "expires_at": "2026-12-17T04:39:14Z",
-        "generation": "0dc904fac383496c813023cfb512ee61",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6"
-      },
+      "claim": null,
       "needs": [
         "seed-plan-companions-refused-by-intake-verifier-20261212"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Check every capture-on sample in the plan-capture measurement"
     },
     "seed-staging-strips-tuning-statements-20261016": {
