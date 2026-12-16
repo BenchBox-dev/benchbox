@@ -66002,7 +66002,8 @@
     "tpcdi-31-dataframe-mode-20261120": {
       "claim": null,
       "needs": [
-        "tpcdi-27-platform-lakesail-20261120"
+        "tpcdi-q-digest-history-20261216",
+        "tpcdi-q-ci-cross-engine-20261216"
       ],
       "priority": "medium",
       "status": "open",
