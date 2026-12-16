@@ -1,7 +1,8 @@
 {
   "acceptance": [
     "Validate curated section, make release-prep VERSION=0.6.0rc1 SECTION_FILE=<approved file>, make release-check VERSION=0.6.0rc1 RELEASE_PRE_TAG=1 including freshness and advisory checks. Confirm tag unused.",
-    "Merged prep PR has green Trunk push with exact SHA and dist artifact. Record candidate and compare subsequent material changes; no tagging here."
+    "Merged prep PR has green Trunk push with exact SHA and dist artifact. Record candidate and compare subsequent material changes; no tagging here.",
+    "Candidate commit tree has zero pending changelog.d fragments and make release-check VERSION=0.6.0rc1 RELEASE_PRE_TAG=1 passes on that exact SHA (checked out detached, not a branch tip). Any fragment that lands first gets compiled in a new PR; never delete, defer or relabel fragments to pass the check."
   ],
   "acceptance_met": [
     "Validate curated section, make release-prep VERSION=0.6.0rc1 SECTION_FILE=<approved file>, make release-check VERSION=0.6.0rc1 RELEASE_PRE_TAG=1 including freshness and advisory checks. Confirm tag unused."
@@ -109,6 +110,14 @@
       "generation": "0302086ae51240a2a4815f97b7353380",
       "op": "release",
       "op_id": "215005dfb9da24755fcbf738a3938932",
+      "session_id": "8f9dca626e1c4431b921de6d2d62b246"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
+      "at": "2026-12-16T13:13:12Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c625e30a24e23aab7dd9671ef0c08cb3",
       "session_id": "8f9dca626e1c4431b921de6d2d62b246"
     }
   ]
