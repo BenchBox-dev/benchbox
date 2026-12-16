@@ -19,7 +19,7 @@ from benchbox.core.tpcdi.platform_profile import profile_for
 from benchbox.platforms.clickhouse_local import ClickHouseLocalAdapter
 from benchbox.sql_compat.rules.query_adapter.clickhouse_local_tpcdi_rewrites import TPCDI_PROFILE
 
-pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcdi]
+pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcdi]
 
 
 @pytest.fixture

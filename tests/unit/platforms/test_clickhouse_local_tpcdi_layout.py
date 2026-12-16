@@ -18,7 +18,7 @@ from benchbox.sql_compat.decision import RewriteDDLPayload
 from benchbox.sql_compat.inventory import check_ddl_drift
 from benchbox.sql_compat.registry import REGISTRY
 
-pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcdi]
+pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcdi]
 
 
 @pytest.mark.parametrize("layout", ["sorting", "partitioning", "clustering", "distribution", "reference", "columnar"])

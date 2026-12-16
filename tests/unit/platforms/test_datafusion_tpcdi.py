@@ -20,7 +20,7 @@ from benchbox.core.tpcdi.schema import TPCDISchemaManager
 from benchbox.platforms.datafusion import PLAIN_STRING_TYPES_SETTING, DataFusionAdapter, DataFusionConnectionCompat
 from benchbox.sql_compat.rules.query_adapter.datafusion_tpcdi_rewrites import TPCDI_PROFILE
 
-pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcdi]
+pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcdi]
 
 
 @pytest.fixture

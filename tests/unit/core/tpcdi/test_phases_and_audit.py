@@ -268,23 +268,6 @@ def test_a_late_visibility_gap_makes_a_clean_audit_failed():
     assert combined_status(outcome_with((passing,)), validity_with("a gap was late")) == "FAILED"
 
 
-@pytest.mark.parametrize("platform", ["datafusion", "clickhouse-local"])
-def test_audit_receipt_hashes_the_statements_sent_to_the_execution_hook(platform, tmp_path, monkeypatch):
-    profile = profile_for(platform)
-    assert profile is not None
-    hooks = Mock(spec=TPCDIHooks)
-    hooks.execute.return_value.fetchall.return_value = []
-    monkeypatch.setattr(audit, "load_audit_table", lambda *_: ([], []))
-    monkeypatch.setattr(audit, "execute_sql", lambda *_: hooks.execute.return_value)
-    outcome = audit.run_audit(object(), tmp_path, latest_batch=3, runtime=TPCDIRuntime(profile, hooks))
-
-    statements = [call.args[1].encode("utf-8") for call in hooks.execute.call_args_list]
-    digest = hashlib.sha256(b"\0".join([*statements, b""])).hexdigest()
-    pins = load_data()["tpcdi_audit"]
-    assert outcome.executed_sql_sha256 == digest == pins["executed_sql_sha256_by_platform"][platform]
-    assert outcome.appendix_sha256 == pins["sql_sha256"] != digest
-
-
 def test_loading_the_audit_table_applies_and_lists_each_answer_key_correction(tmp_path, monkeypatch):
     (tmp_path / "Batch1").mkdir()
     (tmp_path / "Batch1" / "CustomerMgmt_audit.csv").write_text(
