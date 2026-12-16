@@ -4,6 +4,17 @@
     "Use the supported generator and independent evidence process at the pinned version. Stop for an owner decision if results, data hashes or supported inputs change. Never hand-edit hashes, accept stale provenance, relax checks, or substitute unverified evidence. Use normal heavy admission; no live-cloud spend.",
     "Verify the row count reference guard, stream receipts, submission validation and structural bounds generation tests; require green Windows and short-checks on the corrected merge tree. Record commands, evidence and the merged develop PR. Notify dependent WHERE delivery before closing."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ba9affec080f2660e1db8971",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-16T21:16:11Z",
+      "session": "ff48be6c79654a96a4ff441a3e4f7f01",
+      "source": "Owner choice dialog: track",
+      "text": "Track the unrelated repair separately for the OBT owner. Keep #5080 independent and resume landing on corrected develop."
+    }
+  ],
   "description": "OBT owner: develop 97f5ce9c (#5021) pins benchbox-datagen 0.4.4; the OBT references from #5057 still require 0.4.2. This fails admission on unrelated changes including #5080. See benchbox/core/expected_results/query_generation.py. Separate from public data hash re-baselining.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/actions/runs/49898779381/job/153781695743",
@@ -16,6 +27,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "93bcaa7146a14c4db6ea5fb6032847b5",
+      "session_id": "ff48be6c79654a96a4ff441a3e4f7f01"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ba9affec080f2660e1db8971",
+      "at": "2026-12-16T21:16:11Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "d1a20155756f485d830c6e7c3581882a",
       "session_id": "ff48be6c79654a96a4ff441a3e4f7f01"
     }
   ]
