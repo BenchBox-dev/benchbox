@@ -109,6 +109,10 @@ def test_duckdb_native_versus_external_parquet_without_path_leak(tmp_path, paire
         case = report["cases"][0]
         assert case["correctness"] == "match"
         assert case["warm_values"] == [240, 240]
+        for side in ("reference", "challenge"):
+            work = case[side]["plan"]["work"]["rows_scanned"]
+            assert 240 <= work <= 500
+    assert external_report["cases"][0]["challenge"]["plan"]["scans"][0]["row_groups_scanned"] is not None
     layout = external_report["settings"]["layout"]
     assert layout["storage"] == "external_parquet"
     assert set(_nullable(layout).values()) == {None}
@@ -185,12 +189,13 @@ def test_paired_results_and_plan_evidence_stay_separate_from_layout(paired_bench
         "nullable": _duck(),
         "not_null": _duck("l_quantity DOUBLE NOT NULL, l_discount DOUBLE NOT NULL, l_tax DOUBLE NOT NULL"),
     }.items():
-        report = _paired(DuckDBAdapter(capture_plans=True), paired_benchmark, connection, "duckdb")
+        report = _paired(DuckDBAdapter(capture_plans=True, analyze_plans=True), paired_benchmark, connection, "duckdb")
         layout = report["settings"]["layout"]
         case = report["cases"][0]
         assert case["correctness"] == "match"
         plan = case["challenge"]["plan"]
         assert plan["static_elimination"] == "retained"
+        assert 240 <= plan["work"]["rows_scanned"] <= 500
         assert not set(plan) & {"scan_pruning_hints", "logical_elimination_hints", "credit", "columns"}
         assert layout["credit"] == "none"
         reports[name] = (layout, case)

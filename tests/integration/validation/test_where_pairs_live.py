@@ -45,7 +45,14 @@ def _options(engine, stack):
 
 
 def _run_cli(
-    engine, scale, tmp_path, monkeypatch, *, benchmark="read_primitives", queries=f"{_POSITIVE},{_EMPTY}", options=()
+    engine,
+    scale,
+    tmp_path,
+    monkeypatch,
+    *,
+    benchmark="read_primitives",
+    queries=f"{_POSITIVE},{_EMPTY}",
+    options=(),
 ):
     monkeypatch.setenv("BENCHBOX_OUTPUT_DIR", str(tmp_path))
     monkeypatch.setenv("BENCHBOX_RESULTS_DIR", str(tmp_path / "results"))
@@ -57,7 +64,7 @@ def _run_cli(
             if os.environ.get("BENCHBOX_REQUIRE_WHERE_LIVE_ENGINES") == "1":
                 pytest.fail(str(exc))
             raise
-        if engine in {"duckdb", "postgresql"} and scale == "0.01":
+        if engine in {"duckdb", "postgresql"}:
             flags += ["--capture-plans", "--analyze-plans"]
         result = CliRunner().invoke(
             cli,
@@ -181,13 +188,22 @@ def test_local_where_pairs(engine, scale, tmp_path, monkeypatch):
     assert cases[_EMPTY]["challenge"]["samples"][0]["value"] == 0
     assert "median_ratio" in positive
     plan = positive["challenge"]["plan"]
-    if engine in {"duckdb", "postgresql"} and scale == "0.01":
+    if engine in {"duckdb", "postgresql"}:
+        assert plan["static_status"] == "complete"
+        assert plan["analyzed_status"] == "complete"
         assert plan["residual_predicates"]
         assert plan["runtime_avoidance"] == "executed"
         assert plan["work"]["rows_scanned"] > 0
         if engine == "postgresql":
             assert positive["plan_comparison"].startswith("retained: 1/1")
+            comparison = positive["residual_comparison"]
+            assert comparison["status"] == "compared"
+            assert (comparison["matched"], comparison["reference_total"]) == (1, 1)
+            assert isinstance(comparison["challenge_only"], list)
             assert plan["work"]["buffers"]["shared_hit"] > 0
             assert plan["work"]["planning_time_ms"] is not None
+        assert positive["reference"]["plan"]["work"]["rows_scanned"] > 0
+        assert positive["residual_comparison"]["status"] == "compared"
     else:
         assert plan["runtime_avoidance"] == "unknown"
+        assert "residual_comparison" not in positive

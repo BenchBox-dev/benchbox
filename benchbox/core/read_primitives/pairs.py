@@ -8,7 +8,7 @@ from typing import Any, Protocol
 
 from benchbox.core.hooks.benchmark_hooks import BenchmarkOptionSpec, parse_bool
 from benchbox.core.query_catalog_base import QuerySkippedError
-from benchbox.core.read_primitives.pair_plans import compare_plans, plan_evidence
+from benchbox.core.read_primitives.pair_plans import compare_plan_evidence, plan_evidence
 from benchbox.core.read_primitives.simplification import Probe
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.dialect_utils import same_query_structure
@@ -135,7 +135,6 @@ def _sample_pair(source: PairSource, reference: Probe, challenge: Probe, rounds:
 def run_pairs(
     source: PairSource,
     engine: str,
-    rows: int | None,
     rounds: int,
     probes: Sequence[Probe],
     *,
@@ -182,12 +181,13 @@ def run_pairs(
                 plans[query_id] = _plan(source, engine, by_id[query_id])
             case[side]["plan"] = plans[query_id]
         if "static_status" in case["challenge"]["plan"]:
-            case["plan_comparison"] = compare_plans(case["reference"]["plan"], case["challenge"]["plan"])
+            case["plan_comparison"], case["residual_comparison"] = compare_plan_evidence(
+                case["reference"]["plan"], case["challenge"]["plan"]
+            )
     return {
         "version": 1,
         "engine": engine,
         "settings": source.settings,
-        "rows": rows,
         "rounds": rounds,
         "protocol": "One warm-up per form; ABBA rounds. Warm caches, no cache flush. Optional plans after timing.",
         "scan_control": {"submitted": control_text, "samples": samples, "plan": control_plan, **_summary(samples)},

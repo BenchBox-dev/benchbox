@@ -61,11 +61,37 @@ def test_nullable_versus_not_null_and_constraints(connection):
     assert strict["credit"] == "none"
 
 
-def test_index_versus_no_index(connection):
+def test_index_versus_no_index(connection, tmp_path):
+    from benchbox.core.read_primitives.benchmark import ReadPrimitivesBenchmark
+    from benchbox.platforms.paired_sql import run_paired_diagnostics
+    from benchbox.platforms.postgresql import PostgreSQLAdapter
+
     _temp_lineitem(connection)
-    assert observe_layout("postgres", connection)["indexes"] == {"count": 0, "probe_columns": []}
+    _execute(connection, "INSERT INTO lineitem SELECT i % 27, 0.05, 0.01 FROM generate_series(1, 27000) AS i")
+    _execute(connection, "ANALYZE lineitem")
+    bench = ReadPrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path, paired=True, quiet=True)
+    adapter = PostgreSQLAdapter(capture_plans=True, analyze_plans=True)
+    challenge = "optimizer_simplify_redundant_lower"
+    queries = {
+        key: bench.translate_query_text(bench.get_query(key), "postgres")
+        for key in ("optimizer_simplify_ref_quantity", challenge)
+    }
+
+    def measure():
+        report = run_paired_diagnostics(
+            adapter, bench, connection, queries, {"iterations": 1, "query_subset": [challenge]}
+        )
+        case = report["cases"][0]
+        assert case["correctness"] == "match"
+        assert case["warm_values"] == [1000, 1000]
+        return report["settings"]["layout"], case["challenge"]["plan"]
+
+    heap, before = measure()
+    assert heap["indexes"] == {"count": 0, "probe_columns": []}
     _execute(connection, "CREATE INDEX lineitem_quantity_idx ON lineitem (l_quantity)")
-    indexed = observe_layout("postgres", connection)
+    indexed, after = measure()
+    assert before["work"]["rows_scanned"] == 27000
+    assert 1000 <= after["work"]["rows_scanned"] <= before["work"]["rows_scanned"]
     assert indexed["indexes"] == {"count": 1, "probe_columns": ["l_quantity"]}
     assert "index_on_probe_column" in indexed["scan_pruning_hints"]
     assert indexed["logical_elimination_hints"] == []

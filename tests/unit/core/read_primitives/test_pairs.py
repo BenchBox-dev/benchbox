@@ -56,7 +56,7 @@ def test_revenue_comparison_preserves_fractions_and_nulls(left, right, expected)
         def prepare(self, probe):
             return lambda: right if probe == _CASE else left, probe.sql
 
-    report = run_pairs(Revenue("normal"), "duckdb", 2, 1, [_REF, _CASE], control=_REF)
+    report = run_pairs(Revenue("normal"), "duckdb", 1, [_REF, _CASE], control=_REF)
     case = report["cases"][0]
     assert case["correctness"] == expected
     assert case["challenge"]["samples"][0]["value"] == (str(right) if isinstance(right, Decimal) else right)
@@ -67,7 +67,7 @@ def test_revenue_comparison_preserves_fractions_and_nulls(left, right, expected)
 @pytest.mark.parametrize("mode,status", [("wrong", "mismatch"), ("rewritten", "match"), ("unsupported", "unsupported")])
 def test_no_credit_for_invalid_pairs(mode, status):
     source = Source(mode)
-    report = run_pairs(source, "sqlite", 4, 1, [_REF, _CASE], control=ReadPrimitivesBenchmark.pair_control)
+    report = run_pairs(source, "sqlite", 1, [_REF, _CASE], control=ReadPrimitivesBenchmark.pair_control)
     case = report["cases"][0]
     assert case["correctness"] == status
     assert "median_ratio" not in case and "median_delta_ms" not in case
@@ -99,7 +99,7 @@ def test_warm_abba_and_post_measurement_analysis(monkeypatch):
     source = Source("match")
     durations = iter([0.001, 0.001, 0.002, 0.003, 0.009, 0.002])
     monkeypatch.setattr("benchbox.core.read_primitives.pairs.elapsed_seconds", lambda start: next(durations))
-    case = run_pairs(source, "sqlite", 4, 1, [_REF, _CASE], control=ReadPrimitivesBenchmark.pair_control)["cases"][0]
+    case = run_pairs(source, "sqlite", 1, [_REF, _CASE], control=ReadPrimitivesBenchmark.pair_control)["cases"][0]
     assert source.events == ["scan_control"] * 3 + [
         "ref",
         "case",
@@ -120,9 +120,9 @@ def test_warm_abba_and_post_measurement_analysis(monkeypatch):
 def test_missing_reference_and_invalid_selection():
     source = Source("match")
     control = ReadPrimitivesBenchmark.pair_control
-    assert run_pairs(source, "sqlite", 1, 1, [_CASE], control=control)["cases"][0]["correctness"] == "missing_reference"
+    assert run_pairs(source, "sqlite", 1, [_CASE], control=control)["cases"][0]["correctness"] == "missing_reference"
     with pytest.raises(ValueError, match="ABBA"):
-        run_pairs(source, "sqlite", 1, 21, [_REF, _CASE], control=control)
+        run_pairs(source, "sqlite", 21, [_REF, _CASE], control=control)
 
 
 def test_pair_selection_does_not_expand_to_unrelated_challenges():

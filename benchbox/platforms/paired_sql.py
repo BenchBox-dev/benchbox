@@ -297,6 +297,6 @@ def run_paired_diagnostics(
     source = _AdapterSource(adapter, connection, str(engine), owner, dialect_queries, run_config)
     try:
         source.describe(rounds, query_ids, run_config)
-        return run_pairs(source, str(engine), None, rounds, probes, control=owner.pair_control)
+        return run_pairs(source, str(engine), rounds, probes, control=owner.pair_control)
     finally:
         source.close()

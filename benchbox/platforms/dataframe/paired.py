@@ -78,7 +78,6 @@ def run_paired_diagnostics(
     return pairs_module.run_pairs(
         FramePairSource(adapter, ctx, engine, benchmark_instance),
         engine,
-        None,
         rounds,
         probes,
         control=benchmark_instance.pair_control,
