@@ -1,0 +1,3700 @@
+{
+  "benchmark": {
+    "compliance_class": "unofficial_subscale",
+    "data_generation_hash": "a3d4867993df7a580ced7a429356856daff442d282b1d36b1f5ad79e3245d703",
+    "data_generation_version": 1,
+    "data_generator_backend": "benchbox-datagen",
+    "data_generator_backend_version": "0.4.2",
+    "id": "tpch",
+    "name": "TPC-H",
+    "power_stream_policy": "fixed-stream-0",
+    "scale_factor": 0.01,
+    "test_type": "power"
+  },
+  "config": {
+    "compression": {
+      "level": 9,
+      "type": "zstd"
+    },
+    "execution_engine": "default",
+    "mode": "sql",
+    "phases": [
+      "generate",
+      "load",
+      "power"
+    ],
+    "platform_option_sources": {
+      "catalog": "cli_option",
+      "force_recreate": "applied_defaults",
+      "force_upload": "applied_defaults",
+      "host": "applied_defaults",
+      "normalize_plan_literals": "applied_defaults",
+      "port": "cli_option",
+      "show_query_plans": "applied_defaults",
+      "source_catalog": "cli_option",
+      "table_format": "applied_defaults",
+      "tuning_source": "applied_defaults"
+    },
+    "platform_options": {
+      "catalog": "memory",
+      "force_recreate": false,
+      "force_upload": false,
+      "host": "localhost",
+      "normalize_plan_literals": false,
+      "port": 18080,
+      "show_query_plans": false,
+      "source_catalog": "hive",
+      "table_format": "memory",
+      "tuning_source": "baseline"
+    },
+    "query_generator": {
+      "backend": "native",
+      "name": "benchbox-datagen",
+      "version": "0.4.2",
+      "wrapped_queries": []
+    },
+    "query_parameters": "qgen -d (TPC-H default substitution parameters)"
+  },
+  "cost": {
+    "model": "estimated",
+    "total_usd": 0.0
+  },
+  "environment": {
+    "arch": "x86_64",
+    "client_host": {
+      "arch": "x86_64",
+      "cpu_count": 4,
+      "cpu_identity_provenance": "measured",
+      "cpu_model": "AMD EPYC 7763 64-Core Processor",
+      "cpu_vendor": "AMD",
+      "execution_class": "native",
+      "execution_class_source": "inferred",
+      "memory_gb": 15.6083984375,
+      "os": "Linux 7.0.0-1024-azure",
+      "python": "3.12.16"
+    },
+    "client_link": {
+      "client_cloud": "azure",
+      "client_region": "eastus",
+      "collection_status": "available",
+      "platform_timing": {
+        "compile_ms": 3.0,
+        "platform_ms": 11.0,
+        "queue_ms": 0.0,
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 0,
+              "elapsed_ms": 17,
+              "planning_time_ms": 5,
+              "queued_time_ms": 0
+            },
+            "id": "statement_a78a6effb233",
+            "kind": "query"
+          },
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 0,
+              "elapsed_ms": 15,
+              "planning_time_ms": 3,
+              "queued_time_ms": 1
+            },
+            "id": "statement_dfb3eb87d5fa",
+            "kind": "query"
+          },
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 0,
+              "elapsed_ms": 16,
+              "planning_time_ms": 4,
+              "queued_time_ms": 1
+            },
+            "id": "statement_db6df21f3685",
+            "kind": "query"
+          },
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 0,
+              "elapsed_ms": 11,
+              "planning_time_ms": 3,
+              "queued_time_ms": 0
+            },
+            "id": "statement_4e722e3c289e",
+            "kind": "query"
+          },
+          {
+            "attempt": 1,
+            "fields": {
+              "analysis_time_ms": 0,
+              "elapsed_ms": 14,
+              "planning_time_ms": 3,
+              "queued_time_ms": 0
+            },
+            "id": "statement_9f444047e805",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "valid"
+      },
+      "probed_at": "2026-12-16T17:47:25.004776+00:00",
+      "source": "observed",
+      "statement_overhead_ms": {
+        "median": 21.409,
+        "min": 19.039,
+        "samples": 5
+      }
+    },
+    "container": {
+      "bind_mounts": [
+        {
+          "destination": "path_acc59667749c",
+          "mode": "ro",
+          "rw": false,
+          "source": "path_4852070d10e1"
+        },
+        {
+          "destination": "path_fa33bea645b1",
+          "mode": "ro",
+          "rw": false,
+          "source": "path_fa33bea645b1"
+        }
+      ],
+      "collection_status": "available",
+      "container_id": "container_29d43fb9ff6f",
+      "container_name": "container_81f39958ca09",
+      "docker_engine_version": "29.4.2",
+      "host_port_matched": true,
+      "image": "ghcr.io/benchbox-dev/trino:484@sha256:2704eb53935af5e582d63d6033e9bf99d20c325e9b0e30b1016ef59a4773979f",
+      "memory_limit": 6442450944,
+      "port_mappings": {
+        "8080/tcp": [
+          {
+            "HostIp": "[REDACTED]",
+            "HostPort": "18080"
+          },
+          {
+            "HostIp": "::",
+            "HostPort": "18080"
+          }
+        ]
+      },
+      "requested_platform": "linux",
+      "source": "observed",
+      "state": "running"
+    },
+    "cpu_count": 4,
+    "cpu_identity_provenance": "measured",
+    "cpu_model": "AMD EPYC 7763 64-Core Processor",
+    "cpu_vendor": "AMD",
+    "execution_class": "native",
+    "execution_class_source": "inferred",
+    "host_load": {
+      "end": {
+        "cpu_frequency_mhz": 3239.27025,
+        "load_average": [
+          4.73,
+          1.44,
+          0.51
+        ],
+        "memory_available_mb": 12409.78,
+        "sampled_at": "2026-12-16T17:47:25.826467",
+        "swap_percent": 0.0,
+        "swap_used_mb": 0.0
+      },
+      "start": {
+        "cpu_frequency_mhz": 3247.70075,
+        "load_average": [
+          1.64,
+          0.59,
+          0.21
+        ],
+        "memory_available_mb": 13200.14,
+        "sampled_at": "2026-12-16T17:46:49.804794",
+        "swap_percent": 0.0,
+        "swap_used_mb": 0.0
+      }
+    },
+    "memory_gb": 15.6083984375,
+    "os": "Linux 7.0.0-1024-azure",
+    "platform_runtime": {
+      "collection_status": "available",
+      "runtime_type": "docker_container",
+      "source": "observed"
+    },
+    "python": "3.12.16"
+  },
+  "execution": {
+    "capture_plans": true,
+    "compression": {
+      "level": 9,
+      "type": "zstd"
+    },
+    "config_capture": 1,
+    "driver_package": "trino",
+    "driver_runtime_strategy": "current-process",
+    "driver_version_actual": "0.340.0",
+    "driver_version_resolved": "0.340.0",
+    "entry_point": "cli",
+    "mode": "sql",
+    "phases": [
+      "generate",
+      "load",
+      "power"
+    ],
+    "timestamp": "2026-12-16T17:46:45.799432",
+    "translation": {
+      "attempt_count": 118,
+      "failed_count": 0,
+      "fallback_count": 0,
+      "outcomes": [
+        {
+          "calls": 110,
+          "count": 110,
+          "normalized_source_dialect": "netezza",
+          "normalized_target_dialect": "trino",
+          "parser_grammar": "netezza",
+          "scope": "workload_query",
+          "source_dialect": "netezza",
+          "status": "success",
+          "strict_mode": false,
+          "target_dialect": "trino",
+          "translator": "sqlglot",
+          "unique_queries": 22
+        },
+        {
+          "calls": 8,
+          "count": 8,
+          "normalized_source_dialect": "postgres",
+          "normalized_target_dialect": "trino",
+          "parser_grammar": "postgres",
+          "scope": "schema_ddl",
+          "source_dialect": "standard",
+          "status": "success",
+          "strict_mode": false,
+          "target_dialect": "trino",
+          "translator": "sqlglot",
+          "unique_queries": 8
+        }
+      ],
+      "runtime": {
+        "distribution": "benchbox-sqlglot",
+        "fork_sha": "2657c20b1fb5c20fc94ade47a2a8fd33822f225e",
+        "upstream_sha": "dae69ec17e687d62b2c811152435e2beca01769e",
+        "version": "30.40.0.7",
+        "wheel_sha256": "4aec4cb7e6c66988f33f2ac9d6dad9e29100447ea21d82280f6403c0fc388676"
+      },
+      "schema_statements_translated": 8,
+      "source_dialects": [
+        "netezza",
+        "standard"
+      ],
+      "status": "success",
+      "strict_mode": false,
+      "success_count": 118,
+      "target_dialects": [
+        "trino"
+      ],
+      "total_transpilation_calls": 118,
+      "translators": [
+        "sqlglot"
+      ],
+      "unique_queries_translated": 22
+    },
+    "tuning_mode": "notuning"
+  },
+  "export": {
+    "anonymized": true,
+    "benchbox_version": "0.6.0rc1",
+    "timestamp": "2026-12-16T17:47:25.885025",
+    "tool": "benchbox-exporter"
+  },
+  "normalized_cost": {
+    "billing_unit": "not_applicable",
+    "cost_model_source": "benchbox.core.cost.pricing",
+    "cost_model_version": "2026.09",
+    "cost_scope": "compute_only",
+    "cost_status": "not_applicable_local",
+    "cost_usd": null,
+    "deployment": {
+      "cloud_provider": null,
+      "cloud_region": null,
+      "cluster_size": null,
+      "instance_type": null,
+      "node_count": null,
+      "storage_format": null,
+      "storage_tier": null,
+      "warehouse_size": null
+    },
+    "normalized_cost_usd": "0",
+    "pricing_region": "not_applicable"
+  },
+  "phases": {
+    "data_generation": {
+      "duration_ms": 0,
+      "status": "SUCCESS"
+    },
+    "data_loading": {
+      "database_reused": false,
+      "duration_ms": 6764,
+      "status": "SUCCESS"
+    },
+    "power_test": {
+      "duration_ms": 23564,
+      "geometric_mean_time": 0.25990597371591045,
+      "power_at_size": 201.139690806226,
+      "query_count": 22,
+      "status": "COMPLETED",
+      "validation": {
+        "runs": [
+          {
+            "data_state": "base",
+            "errored_queries": [],
+            "failed_queries": [],
+            "iteration": 0,
+            "run_type": "warmup",
+            "skipped_queries": [],
+            "validated_against": "base",
+            "validated_queries": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22
+            ]
+          },
+          {
+            "data_state": "base",
+            "errored_queries": [],
+            "failed_queries": [],
+            "iteration": 1,
+            "run_type": "measurement",
+            "skipped_queries": [],
+            "validated_against": "base",
+            "validated_queries": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22
+            ]
+          },
+          {
+            "data_state": "base",
+            "errored_queries": [],
+            "failed_queries": [],
+            "iteration": 2,
+            "run_type": "measurement",
+            "skipped_queries": [],
+            "validated_against": "base",
+            "validated_queries": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22
+            ]
+          },
+          {
+            "data_state": "base",
+            "errored_queries": [],
+            "failed_queries": [],
+            "iteration": 3,
+            "run_type": "measurement",
+            "skipped_queries": [],
+            "validated_against": "base",
+            "validated_queries": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22
+            ]
+          }
+        ]
+      }
+    },
+    "schema_creation": {
+      "duration_ms": 1494,
+      "status": "SUCCESS"
+    },
+    "throughput_test": {
+      "status": "NOT_RUN"
+    },
+    "validation": {
+      "duration_ms": 439,
+      "status": "PASSED"
+    }
+  },
+  "platform": {
+    "client_version": "0.340.0",
+    "cloud": {
+      "collection_status": "unavailable",
+      "source": "unavailable"
+    },
+    "compute": {
+      "collection_status": "partial",
+      "node_count": 1,
+      "source": "requested"
+    },
+    "config": {
+      "available_catalogs": [
+        "hive",
+        "memory",
+        "system",
+        "tpch"
+      ],
+      "catalog": "memory",
+      "connection_mode": "remote",
+      "driver_package": "trino",
+      "driver_runtime_strategy": "current-process",
+      "driver_version_actual": "0.340.0",
+      "driver_version_resolved": "0.340.0",
+      "engine_version": "484",
+      "engine_version_source": "sql_query",
+      "execution_mode": "sql",
+      "host": "localhost",
+      "http_scheme": "http",
+      "node_count": 1,
+      "port": 18080,
+      "result_cache_disabled": true,
+      "schema": "schema_9201ff86babb",
+      "table_format": "memory"
+    },
+    "deployment": {
+      "collection_status": "partial",
+      "connection_mode": "remote",
+      "deployment_type": "self_hosted",
+      "endpoint_class": "localhost_port",
+      "metadata_source": "inferred"
+    },
+    "driver_actual_version": "0.340.0",
+    "driver_package": "trino",
+    "driver_resolved_version": "0.340.0",
+    "driver_runtime_strategy": "current-process",
+    "engine_version": "484",
+    "engine_version_source": "sql_query",
+    "execution_engine": {
+      "applied": null,
+      "applied_class": null,
+      "observed": "not_captured",
+      "observed_source": "none",
+      "requested": "default",
+      "resolution": "platform_default"
+    },
+    "name": "Trino",
+    "raw_config": {
+      "available_catalogs": [
+        "hive",
+        "memory",
+        "system",
+        "tpch"
+      ],
+      "catalog": "memory",
+      "host": "localhost",
+      "http_scheme": "http",
+      "node_count": 1,
+      "password": "<redacted>",
+      "port": 18080,
+      "result_cache_disabled": true,
+      "schema": "schema_9201ff86babb",
+      "source_catalog": "hive",
+      "table_format": "memory",
+      "tuning_source": "baseline",
+      "type": "trino",
+      "username": "user_e3bf52ffdaae"
+    },
+    "storage": {
+      "collection_status": "partial",
+      "source": "requested",
+      "table_format": "memory"
+    },
+    "tuning": {
+      "applied": {
+        "dropped": [],
+        "statements": [
+          {
+            "phase": "session",
+            "statement_redacted": true,
+            "status": "harness_default"
+          },
+          {
+            "phase": "session",
+            "statement_redacted": true,
+            "status": "harness_default"
+          }
+        ],
+        "status": "not_applicable"
+      },
+      "source": "auto",
+      "tuning_source": "baseline",
+      "validation_status": "not_applicable"
+    },
+    "variant": "trino",
+    "version": "484"
+  },
+  "queries": [
+    {
+      "id": "14",
+      "iter": 0,
+      "ms": 538.3178,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_faa6b2121599",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 9,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "2",
+      "iter": 0,
+      "ms": 806.3298,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_7e2618a2940b",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 784,
+      "row_count_validation": {
+        "actual": 4,
+        "bound": "exactly 4",
+        "check": "exact",
+        "expected": 4,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 4,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "9",
+      "iter": 0,
+      "ms": 775.3561,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_4d736cf6f36c",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 7593,
+      "row_count_validation": {
+        "actual": 173,
+        "bound": "exactly 173",
+        "check": "exact",
+        "expected": 173,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 173,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "20",
+      "iter": 0,
+      "ms": 476.3493,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_8c30d11db2ec",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 55,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "6",
+      "iter": 0,
+      "ms": 120.2375,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_bc40f15e2718",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 12,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "17",
+      "iter": 0,
+      "ms": 247.0784,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_561b993f82e8",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 0,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "18",
+      "iter": 0,
+      "ms": 320.3022,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_78ca80653f0c",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 114,
+      "row_count_validation": {
+        "actual": 2,
+        "bound": "exactly 2",
+        "check": "exact",
+        "expected": 2,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 2,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "8",
+      "iter": 0,
+      "ms": 561.4229,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_923aaec389b1",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 32,
+      "row_count_validation": {
+        "actual": 2,
+        "bound": "exactly 2",
+        "check": "exact",
+        "expected": 2,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 2,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "21",
+      "iter": 0,
+      "ms": 761.52,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_9ca5e2a72048",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 33,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "13",
+      "iter": 0,
+      "ms": 192.1848,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_2d9149b06078",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 528,
+      "row_count_validation": {
+        "actual": 33,
+        "bound": "exactly 33",
+        "check": "exact",
+        "expected": 33,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 33,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "3",
+      "iter": 0,
+      "ms": 293.4158,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_19e757977029",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 350,
+      "row_count_validation": {
+        "actual": 10,
+        "bound": "exactly 10",
+        "check": "exact",
+        "expected": 10,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 10,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "22",
+      "iter": 0,
+      "ms": 298.9112,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_342553990dc9",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 128,
+      "row_count_validation": {
+        "actual": 7,
+        "bound": "exactly 7",
+        "check": "exact",
+        "expected": 7,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 7,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "16",
+      "iter": 0,
+      "ms": 311.9464,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_71c9329fb58a",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 13751,
+      "row_count_validation": {
+        "actual": 296,
+        "bound": "exactly 296",
+        "check": "exact",
+        "expected": 296,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 296,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "4",
+      "iter": 0,
+      "ms": 266.0181,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_99b945db6e16",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 115,
+      "row_count_validation": {
+        "actual": 5,
+        "bound": "exactly 5",
+        "check": "exact",
+        "expected": 5,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 5,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "11",
+      "iter": 0,
+      "ms": 324.2598,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_58187e00188d",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 19,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "15",
+      "iter": 0,
+      "ms": 285.0372,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_7396a97e71a6",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 96,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "1",
+      "iter": 0,
+      "ms": 252.9281,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_2bff2938559d",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 309,
+      "row_count_validation": {
+        "actual": 4,
+        "bound": "exactly 4",
+        "check": "exact",
+        "expected": 4,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 4,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "10",
+      "iter": 0,
+      "ms": 327.0673,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_9d44c306a549",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 3655,
+      "row_count_validation": {
+        "actual": 20,
+        "bound": "exactly 20",
+        "check": "exact",
+        "expected": 20,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 20,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "19",
+      "iter": 0,
+      "ms": 281.7239,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_e8679ff0010e",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 10,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "5",
+      "iter": 0,
+      "ms": 384.5094,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_f4fc33de0931",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 181,
+      "row_count_validation": {
+        "actual": 5,
+        "bound": "exactly 5",
+        "check": "exact",
+        "expected": 5,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 5,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "7",
+      "iter": 0,
+      "ms": 397.8135,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_43243c416b43",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 276,
+      "row_count_validation": {
+        "actual": 4,
+        "bound": "exactly 4",
+        "check": "exact",
+        "expected": 4,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 4,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "12",
+      "iter": 0,
+      "ms": 233.4573,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_12911e2c47a0",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 52,
+      "row_count_validation": {
+        "actual": 2,
+        "bound": "exactly 2",
+        "check": "exact",
+        "expected": 2,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 2,
+      "run_type": "warmup",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "14",
+      "iter": 1,
+      "ms": 197.8876,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_8143ab4fb5ab",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 9,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "2",
+      "iter": 1,
+      "ms": 423.6969,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_c18b84acd27f",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 784,
+      "row_count_validation": {
+        "actual": 4,
+        "bound": "exactly 4",
+        "check": "exact",
+        "expected": 4,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 4,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "9",
+      "iter": 1,
+      "ms": 503.3186,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_7a193a8a861b",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 7593,
+      "row_count_validation": {
+        "actual": 173,
+        "bound": "exactly 173",
+        "check": "exact",
+        "expected": 173,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 173,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "20",
+      "iter": 1,
+      "ms": 299.7044,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_4641a6fbc648",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 55,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "6",
+      "iter": 1,
+      "ms": 82.34128,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_fc1d129ad8b0",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 12,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "17",
+      "iter": 1,
+      "ms": 149.1879,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_1516a311959b",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 0,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "18",
+      "iter": 1,
+      "ms": 260.5881,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_9d2b1c3a0b3d",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 114,
+      "row_count_validation": {
+        "actual": 2,
+        "bound": "exactly 2",
+        "check": "exact",
+        "expected": 2,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 2,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "8",
+      "iter": 1,
+      "ms": 429.1965,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_d7e5126935d7",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 32,
+      "row_count_validation": {
+        "actual": 2,
+        "bound": "exactly 2",
+        "check": "exact",
+        "expected": 2,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 2,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "21",
+      "iter": 1,
+      "ms": 434.8097,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_d6663cc822a0",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 33,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "13",
+      "iter": 1,
+      "ms": 194.583,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_9ebdd22a6dfc",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 528,
+      "row_count_validation": {
+        "actual": 33,
+        "bound": "exactly 33",
+        "check": "exact",
+        "expected": 33,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 33,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "3",
+      "iter": 1,
+      "ms": 207.5925,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_635af3a361cc",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 350,
+      "row_count_validation": {
+        "actual": 10,
+        "bound": "exactly 10",
+        "check": "exact",
+        "expected": 10,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 10,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "22",
+      "iter": 1,
+      "ms": 262.0779,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_2b5c3278e7b0",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 128,
+      "row_count_validation": {
+        "actual": 7,
+        "bound": "exactly 7",
+        "check": "exact",
+        "expected": 7,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 7,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "16",
+      "iter": 1,
+      "ms": 175.1499,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_42fb69acd3d6",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 13751,
+      "row_count_validation": {
+        "actual": 296,
+        "bound": "exactly 296",
+        "check": "exact",
+        "expected": 296,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 296,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "4",
+      "iter": 1,
+      "ms": 208.9331,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_a9badcb54925",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 115,
+      "row_count_validation": {
+        "actual": 5,
+        "bound": "exactly 5",
+        "check": "exact",
+        "expected": 5,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 5,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "11",
+      "iter": 1,
+      "ms": 257.9085,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_f93809ea389f",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 19,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "15",
+      "iter": 1,
+      "ms": 194.279,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_1e9ba55ed975",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 96,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "1",
+      "iter": 1,
+      "ms": 133.81,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_912501322444",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 309,
+      "row_count_validation": {
+        "actual": 4,
+        "bound": "exactly 4",
+        "check": "exact",
+        "expected": 4,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 4,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "10",
+      "iter": 1,
+      "ms": 221.973,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_389e61c8ce0e",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 3655,
+      "row_count_validation": {
+        "actual": 20,
+        "bound": "exactly 20",
+        "check": "exact",
+        "expected": 20,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 20,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "19",
+      "iter": 1,
+      "ms": 155.5639,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_b9f627438816",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 10,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "5",
+      "iter": 1,
+      "ms": 328.6699,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_92d1e9f378a3",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 181,
+      "row_count_validation": {
+        "actual": 5,
+        "bound": "exactly 5",
+        "check": "exact",
+        "expected": 5,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 5,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "7",
+      "iter": 1,
+      "ms": 243.0785,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_d7d82f02c474",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 276,
+      "row_count_validation": {
+        "actual": 4,
+        "bound": "exactly 4",
+        "check": "exact",
+        "expected": 4,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 4,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "12",
+      "iter": 1,
+      "ms": 138.4452,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_0a32e4983439",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 52,
+      "row_count_validation": {
+        "actual": 2,
+        "bound": "exactly 2",
+        "check": "exact",
+        "expected": 2,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 2,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "14",
+      "iter": 2,
+      "ms": 147.7928,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_e6ee3defec72",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 9,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "2",
+      "iter": 2,
+      "ms": 289.6815,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_abdad4e56aae",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 784,
+      "row_count_validation": {
+        "actual": 4,
+        "bound": "exactly 4",
+        "check": "exact",
+        "expected": 4,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 4,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "9",
+      "iter": 2,
+      "ms": 418.935,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_644a95941f2f",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 7593,
+      "row_count_validation": {
+        "actual": 173,
+        "bound": "exactly 173",
+        "check": "exact",
+        "expected": 173,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 173,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "20",
+      "iter": 2,
+      "ms": 210.1925,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_74db81fc30f3",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 55,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "6",
+      "iter": 2,
+      "ms": 66.28676,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_571109215182",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 12,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "17",
+      "iter": 2,
+      "ms": 138.8378,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_90d43a02f51c",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 0,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "18",
+      "iter": 2,
+      "ms": 190.9892,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_e03e946e289c",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 114,
+      "row_count_validation": {
+        "actual": 2,
+        "bound": "exactly 2",
+        "check": "exact",
+        "expected": 2,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 2,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "8",
+      "iter": 2,
+      "ms": 363.4007,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_d5cfc54ff4a6",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 32,
+      "row_count_validation": {
+        "actual": 2,
+        "bound": "exactly 2",
+        "check": "exact",
+        "expected": 2,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 2,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "21",
+      "iter": 2,
+      "ms": 408.9506,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_a249c007a612",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 33,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "13",
+      "iter": 2,
+      "ms": 115.1877,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_ac32cc9fa02a",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 528,
+      "row_count_validation": {
+        "actual": 33,
+        "bound": "exactly 33",
+        "check": "exact",
+        "expected": 33,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 33,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "3",
+      "iter": 2,
+      "ms": 187.0051,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_65791f9b0286",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 350,
+      "row_count_validation": {
+        "actual": 10,
+        "bound": "exactly 10",
+        "check": "exact",
+        "expected": 10,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 10,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "22",
+      "iter": 2,
+      "ms": 198.1663,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_7569fedb893b",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 128,
+      "row_count_validation": {
+        "actual": 7,
+        "bound": "exactly 7",
+        "check": "exact",
+        "expected": 7,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 7,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "16",
+      "iter": 2,
+      "ms": 159.5816,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_7394675ca34a",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 13751,
+      "row_count_validation": {
+        "actual": 296,
+        "bound": "exactly 296",
+        "check": "exact",
+        "expected": 296,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 296,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "4",
+      "iter": 2,
+      "ms": 191.4852,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_d6f7597f27a7",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 115,
+      "row_count_validation": {
+        "actual": 5,
+        "bound": "exactly 5",
+        "check": "exact",
+        "expected": 5,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 5,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "11",
+      "iter": 2,
+      "ms": 231.8068,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_228adf76ea0f",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 19,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "15",
+      "iter": 2,
+      "ms": 164.026,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_90c9daed274f",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 96,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "1",
+      "iter": 2,
+      "ms": 109.3134,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_cd20c99fd440",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 309,
+      "row_count_validation": {
+        "actual": 4,
+        "bound": "exactly 4",
+        "check": "exact",
+        "expected": 4,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 4,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "10",
+      "iter": 2,
+      "ms": 226.2163,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_78dadc9eca1b",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 3655,
+      "row_count_validation": {
+        "actual": 20,
+        "bound": "exactly 20",
+        "check": "exact",
+        "expected": 20,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 20,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "19",
+      "iter": 2,
+      "ms": 134.1338,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_e740e63260ec",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 10,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "5",
+      "iter": 2,
+      "ms": 267.6364,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_7f706333053b",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 181,
+      "row_count_validation": {
+        "actual": 5,
+        "bound": "exactly 5",
+        "check": "exact",
+        "expected": 5,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 5,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "7",
+      "iter": 2,
+      "ms": 225.2313,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_8946aade4612",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 276,
+      "row_count_validation": {
+        "actual": 4,
+        "bound": "exactly 4",
+        "check": "exact",
+        "expected": 4,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 4,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "12",
+      "iter": 2,
+      "ms": 121.2267,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_07dd95c7af4c",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 52,
+      "row_count_validation": {
+        "actual": 2,
+        "bound": "exactly 2",
+        "check": "exact",
+        "expected": 2,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 2,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "14",
+      "iter": 3,
+      "ms": 139.774,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_bef4e9ee6d0f",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 9,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "2",
+      "iter": 3,
+      "ms": 276.1376,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_00f2e20541d2",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 784,
+      "row_count_validation": {
+        "actual": 4,
+        "bound": "exactly 4",
+        "check": "exact",
+        "expected": 4,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 4,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "9",
+      "iter": 3,
+      "ms": 328.439,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_660fef9192f8",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 7593,
+      "row_count_validation": {
+        "actual": 173,
+        "bound": "exactly 173",
+        "check": "exact",
+        "expected": 173,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 173,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "20",
+      "iter": 3,
+      "ms": 210.6451,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_4255afc4ceb4",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 55,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "6",
+      "iter": 3,
+      "ms": 62.63921,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_0986bd1b6542",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 12,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "17",
+      "iter": 3,
+      "ms": 105.0198,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_318ca3416fc3",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 0,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "18",
+      "iter": 3,
+      "ms": 204.2607,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_94b5513d521e",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 114,
+      "row_count_validation": {
+        "actual": 2,
+        "bound": "exactly 2",
+        "check": "exact",
+        "expected": 2,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 2,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "8",
+      "iter": 3,
+      "ms": 317.309,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_541fadb2b4c4",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 32,
+      "row_count_validation": {
+        "actual": 2,
+        "bound": "exactly 2",
+        "check": "exact",
+        "expected": 2,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 2,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "21",
+      "iter": 3,
+      "ms": 331.6648,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_0aadd9730c1a",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 33,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "13",
+      "iter": 3,
+      "ms": 107.38,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_fb26b7c33dbc",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 528,
+      "row_count_validation": {
+        "actual": 33,
+        "bound": "exactly 33",
+        "check": "exact",
+        "expected": 33,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 33,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "3",
+      "iter": 3,
+      "ms": 143.4832,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_99798a6a3653",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 350,
+      "row_count_validation": {
+        "actual": 10,
+        "bound": "exactly 10",
+        "check": "exact",
+        "expected": 10,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 10,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "22",
+      "iter": 3,
+      "ms": 187.1694,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_afbcb7589836",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 128,
+      "row_count_validation": {
+        "actual": 7,
+        "bound": "exactly 7",
+        "check": "exact",
+        "expected": 7,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 7,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "16",
+      "iter": 3,
+      "ms": 131.7041,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_ff998b73f261",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 13751,
+      "row_count_validation": {
+        "actual": 296,
+        "bound": "exactly 296",
+        "check": "exact",
+        "expected": 296,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 296,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "4",
+      "iter": 3,
+      "ms": 144.9362,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_5b938c4583d1",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 115,
+      "row_count_validation": {
+        "actual": 5,
+        "bound": "exactly 5",
+        "check": "exact",
+        "expected": 5,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 5,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "11",
+      "iter": 3,
+      "ms": 169.1461,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_9fbb8043772e",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 19,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "15",
+      "iter": 3,
+      "ms": 157.6172,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_9ad02e39d621",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 96,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "1",
+      "iter": 3,
+      "ms": 131.2794,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_256dbc8d20b8",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 309,
+      "row_count_validation": {
+        "actual": 4,
+        "bound": "exactly 4",
+        "check": "exact",
+        "expected": 4,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 4,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "10",
+      "iter": 3,
+      "ms": 160.891,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_3ff206f36f5d",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 3655,
+      "row_count_validation": {
+        "actual": 20,
+        "bound": "exactly 20",
+        "check": "exact",
+        "expected": 20,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 20,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "19",
+      "iter": 3,
+      "ms": 160.0632,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_29eaf25c4000",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 10,
+      "row_count_validation": {
+        "actual": 1,
+        "bound": "exactly 1",
+        "check": "exact",
+        "expected": 1,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 1,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "5",
+      "iter": 3,
+      "ms": 426.7176,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_8a2cf9f0f8e6",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 181,
+      "row_count_validation": {
+        "actual": 5,
+        "bound": "exactly 5",
+        "check": "exact",
+        "expected": 5,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 5,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "7",
+      "iter": 3,
+      "ms": 296.7327,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_05cfcc7eef2a",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 276,
+      "row_count_validation": {
+        "actual": 4,
+        "bound": "exactly 4",
+        "check": "exact",
+        "expected": 4,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 4,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "12",
+      "iter": 3,
+      "ms": 153.6508,
+      "platform_timing": {
+        "reason": "skipped inside a measured phase: platform history is kept too briefly to look up afterwards",
+        "requests": [
+          {
+            "attempt": 1,
+            "fields": {},
+            "id": "statement_dfe1b8fbbc93",
+            "kind": "query"
+          }
+        ],
+        "source": "system.runtime.queries",
+        "status": "unavailable"
+      },
+      "request_count": 1,
+      "result_bytes": 52,
+      "row_count_validation": {
+        "actual": 2,
+        "bound": "exactly 2",
+        "check": "exact",
+        "expected": 2,
+        "seed": null,
+        "status": "PASSED",
+        "streams_index": null
+      },
+      "rows": 2,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    }
+  ],
+  "result_schema_version": "2.14",
+  "run": {
+    "id": "b6bf10be",
+    "iterations": 3,
+    "net_estimate_status": "probe_unverified",
+    "platform_timing": {
+      "coverage": 0.0,
+      "definition": "includes_fetch",
+      "source": "system.runtime.queries"
+    },
+    "query_time_ms": 14416,
+    "streams": 1,
+    "timestamp": "2026-12-16T17:47:25.848193",
+    "timing_method": 2,
+    "total_duration_ms": 35434
+  },
+  "summary": {
+    "data": {
+      "load_time_ms": 6764.1,
+      "rows_loaded": 86805
+    },
+    "queries": {
+      "failed": 0,
+      "passed": 66,
+      "total": 66
+    },
+    "timing": {
+      "avg_ms": 218.4,
+      "geometric_mean_ms": 197.5,
+      "max_ms": 503.3,
+      "min_ms": 62.6,
+      "p90_ms": 409.0,
+      "p95_ms": 426.7,
+      "p99_ms": 503.3,
+      "stdev_ms": 100.7,
+      "total_ms": 14415.5
+    },
+    "tpc_metrics": {
+      "power_at_size": 201.139690806226,
+      "qphh_unavailable": [
+        "Power results are not official compliance (below the standard scale)",
+        "Throughput results are not official compliance (below the standard scale)",
+        "Power phase must contain successful RF1 and RF2 evidence for one update set",
+        "Throughput phase did not complete",
+        "QphH requires the scale's minimum number of successful throughput streams",
+        "Throughput phase must complete one successful RF1/RF2 pair per query stream"
+      ],
+      "reason": "compliance_class=unofficial_subscale",
+      "refresh_included": false,
+      "unofficial": true
+    },
+    "validation": "passed"
+  },
+  "tables": {
+    "customer": {
+      "rows": 1500
+    },
+    "lineitem": {
+      "rows": 60175
+    },
+    "nation": {
+      "rows": 25
+    },
+    "orders": {
+      "rows": 15000
+    },
+    "part": {
+      "rows": 2000
+    },
+    "partsupp": {
+      "rows": 8000
+    },
+    "region": {
+      "rows": 5
+    },
+    "supplier": {
+      "rows": 100
+    }
+  },
+  "validation": {
+    "stream_checks": {
+      "checks": {
+        "exact": 88
+      },
+      "references": [
+        {
+          "benchmark": "tpch",
+          "data_stamp": "a3d4867993df7a580ced7a429356856daff442d282b1d36b1f5ad79e3245d703",
+          "file": "path_6818b750592d",
+          "query_generation_hash": "d607c9126851f4c0b48c2662677292ea84b3114d32912723186d4b0421b4beaf",
+          "sample_draws": 521,
+          "scale_factor": 0.01,
+          "sha256": "0aba262453572c69978b0430047b2ca377e448f635758249ae641dfaf49d8358"
+        }
+      ]
+    }
+  },
+  "version": "2.14"
+}

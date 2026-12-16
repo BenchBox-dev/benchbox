@@ -1,0 +1,12 @@
+{
+  "bundle_file": "tpch_sf001_trino_sql_20261216_174725_b6bf10be.json",
+  "bundle_hash": "2379d72041208101b04e4bb5e3203b413dbe8505637fd076cd2732ee3e4c899c",
+  "companion_hashes": {
+    "tpch_sf001_trino_sql_20261216_174725_b6bf10be.plans.json": "2771656786d1b560a7850ad532aa8866106993d8ea76d2d67a11a11c0aac3a77"
+  },
+  "funding": "unspecified",
+  "manifest_version": "1.0",
+  "producer": "ci",
+  "result_source": "internal",
+  "submitted_by": "maintainer"
+}

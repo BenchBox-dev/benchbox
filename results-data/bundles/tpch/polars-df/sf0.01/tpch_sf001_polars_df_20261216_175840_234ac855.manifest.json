@@ -1,0 +1,12 @@
+{
+  "bundle_file": "tpch_sf001_polars_df_20261216_175840_234ac855.json",
+  "bundle_hash": "ef944f20d6ed6f79060b9b820b0aee5565b9bb860c2ee72f82502e1c116d1d67",
+  "companion_hashes": {
+    "tpch_sf001_polars_df_20261216_175840_234ac855.plans.json": "96791c17c2575e77e037b8500c169417375a0867d52e38e1e50cbaaafd190a14"
+  },
+  "funding": "unspecified",
+  "manifest_version": "1.0",
+  "producer": "ci",
+  "result_source": "internal",
+  "submitted_by": "maintainer"
+}

@@ -1,0 +1,10 @@
+{
+  "bundle_file": "tpch_sf1_cedardb_sql_20261216_174513_6edc9557.json",
+  "bundle_hash": "b264d2b257cf043a11d4cb3ab476fcc86a5ee1c0bb603a5bed9573c8ae290f0e",
+  "companion_hashes": {},
+  "funding": "unspecified",
+  "manifest_version": "1.0",
+  "producer": "ci",
+  "result_source": "internal",
+  "submitted_by": "maintainer"
+}
