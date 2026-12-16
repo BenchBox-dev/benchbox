@@ -11,6 +11,7 @@
     "Audit substitutions, approved modifications and platform choices are recorded in the result.",
     "Original and modified audit agree at SF3 and SF5 on the approved reference for any substitution changing semantics. An appropriate known-bad warehouse/control also fails both versions for the intended reason; record SQL hashes, modifications and results. Unexplained disagreement stops the member."
   ],
+  "closing_note": "Merged in BenchBox #5032 as 96a00b2218 with required CI and hosted review passing. Evidence on the released SQLGlot 30.40.0.4 wheel: SF3 258/258 audits on DuckDB, DataFusion and ClickHouse Local; DuckDB SF5 pass; SF3/SF5 original vs modified audit SQL equivalent and known-bad controls caught; raw exports of all 20 tables match DuckDB. Evidence: https://github.com/BenchBox-dev/benchbox/pull/5032#issuecomment-7749521725 ; reports in ~/Developer/benchmark_runs/tpcdi-5032-released. ClickHouse Local declares only session_timezone=UTC and join_use_nulls=1, recorded as harness settings.",
   "context": "Full original instructions, decisions and history are in the pinned GitHub item linked below, under description and context. 2026-12-12 owner choice: abort-single-pr for DataFusion and ClickHouse Local only; PostgreSQL deferred. See tpcdi-platform-config-overrides-20261211 for settings, evidence and exceptions. No batch 2 before a new request.",
   "description": "## Problem\nAfter the rework only DuckDB can run TPC-DI. ClickHouse Local ran the old TPC-DI.\n\n## Qualification contract\nRead the full original spec and decision history at the pinned tracker link, tpcdi-plan-databricks-base-20261121 and tpcdi-correction-plan-20261120. Later owner choices below supersede conflicting earlier steps. Retain all provenance and review guardrails.\n\nUse the shared TPC-DI profile, golden renders, adapter ingestion, writer and independent visibility sessions. Time staging reads, XML (client Python if no reader), and ETL; exclude staging transfer only. Record ingestion, XML, history and flag strategies, translation and audit modifications. Use canonical SQL through translate_sql_query, split_sql_statements, named fork rewrites via apply_rewrite, registered schema rules and golden corpus. No per-platform SQL, text patches, modified source data, appendix edits or unapproved configuration. Keep committed rows visible during updates (4.3.5.8).\n\nRun Appendices A/B/C with minor substitutions first. List each modification, statement, reason, proof and hashes in the PR. Fixture-prove syntax equivalence; stop for owner approval if what a test checks changes. Preserve SF3/SF5 equivalence and negative controls. Compare all tables including duplicates against DuckDB on identical input. Unexplained discrepancies block admission. Keep nonqualified engines refused. Run platform-manifest-check, compat-inventory-check, preflight, review and required CI. Add changelog. No bypass, force-push, stand-in review or live cloud spend. Heavy work via make heavy-run. No publication, seed enablement or release. Beta at three independently qualified SQL engines; site deferred to tpcdi-site-release-pin-contract-20261121.\nRequire synchronous completion of changes. Only session_timezone=UTC and join_use_nulls=1 are approved as proven correctness requirements in the harness ledger. Keep per-load format handling separate. Check missing DST hour, unmatched joins, wide dates and decimal overflow. No tuning overrides.",
   "links": [
@@ -219,6 +220,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "6341b5a425ec4d028a884124727068d7",
+      "session_id": "c80b0542c84343bc9364bdae7392a791"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "at": "2026-12-16T13:41:56Z",
+      "client": "omp-coding-agent",
+      "generation": "02c89d5077dd47b9aa42a0442e4c367a",
+      "op": "finish",
+      "op_id": "c91739cc77af4d6490c2105bdc436831",
       "session_id": "c80b0542c84343bc9364bdae7392a791"
     }
   ]

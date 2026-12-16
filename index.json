@@ -65855,19 +65855,14 @@
       "title": "Evaluate structured TPC-DI ETL rule IDs after platform qualification"
     },
     "tpcdi-20-platform-clickhouse-local-20261120": {
-      "claim": {
-        "expires_at": "2026-12-17T13:41:48Z",
-        "generation": "02c89d5077dd47b9aa42a0442e4c367a",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203"
-      },
+      "claim": null,
       "needs": [
         "tpcdi-32-core-docs-and-adr-20261120",
         "sqlglot-fork-tpcdi-clickhouse-and-postgres-rewrites-20261205",
         "tpcdi-19-platform-datafusion-20261120"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "TPC-DI step 34: ClickHouse Local: ETL, visibility and full audit"
     },
     "tpcdi-21-platform-postgresql-20261120": {
