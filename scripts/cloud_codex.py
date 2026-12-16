@@ -32,11 +32,16 @@ def command(model: str, effort: str, thread: str = "") -> list[str]:
     return args
 
 
-def check_cli() -> None:
-    for args in (["exec"], ["exec", "resume"]):
-        result = subprocess.run(["codex", *args, "--help"], capture_output=True, timeout=10, check=False)
-        if result.returncode or not all(flag in result.stdout for flag in (b"--cloud", b"--json", b"--env")):
-            raise ValueError("Codex CLI lacks cloud support; install 0.175.0 or later")
+def check_cli(*, resume: bool = False) -> None:
+    args = ["codex", "exec"]
+    flags = [b"--cloud", b"--json"]
+    if resume:
+        args.append("resume")
+    elif os.environ.get("BENCHBOX_CODEX_ENV"):
+        flags.append(b"--env")
+    result = subprocess.run([*args, "--help"], capture_output=True, timeout=10, check=False)
+    if result.returncode or not all(flag in result.stdout.split() for flag in flags):
+        raise ValueError("Codex CLI lacks the requested cloud options")
 
 
 def run(args: list[str], prompt: str, cwd: Path, started: Callable[[str], None], timeout: float = 5400) -> str:
@@ -46,7 +51,13 @@ def run(args: list[str], prompt: str, cwd: Path, started: Callable[[str], None],
         assert proc.stdout is not None
         thread = answer = ""
         complete = False
-        timer = threading.Timer(timeout, proc.kill)
+        expired = threading.Event()
+
+        def expire() -> None:
+            expired.set()
+            proc.kill()
+
+        timer = threading.Timer(timeout, expire)
         timer.start()
         try:
             for raw in proc.stdout:
@@ -54,6 +65,8 @@ def run(args: list[str], prompt: str, cwd: Path, started: Callable[[str], None],
                 if not isinstance(event, dict) or not isinstance(event.get("type"), str):
                     raise ValueError("invalid event")
                 kind = event["type"]
+                if complete:
+                    raise ValueError("unexpected event after completion")
                 if kind == "thread.started":
                     session = event.get("thread_id")
                     if thread or not isinstance(session, str) or not THREAD.fullmatch(session):
@@ -64,16 +77,22 @@ def run(args: list[str], prompt: str, cwd: Path, started: Callable[[str], None],
                     raise ValueError("Codex reported a failure")
                 elif kind == "item.completed":
                     item = event.get("item")
-                    if isinstance(item, dict) and item.get("phase") == "final_answer":
-                        if not thread or answer or complete or not isinstance(item.get("text"), str):
-                            raise ValueError("unexpected answer")
-                        answer = item["text"].strip()
+                    if not isinstance(item, dict):
+                        raise ValueError("invalid completed item")
+                    if item.get("type") != "agent_message" or item.get("phase") == "commentary":
+                        continue
+                    text = item.get("text")
+                    if item.get("phase") not in (None, "final_answer") or not thread or answer:
+                        raise ValueError("unexpected answer")
+                    if not isinstance(text, str) or not text.strip():
+                        raise ValueError("empty answer")
+                    answer = text.strip()
                 elif kind == "turn.completed":
-                    if not answer or complete:
+                    if not answer:
                         raise ValueError("missing or duplicate result")
                     complete = True
             status = proc.wait()
-            if not timer.is_alive():
+            if expired.is_set():
                 raise TimeoutError("Codex stream timed out")
             if status or not complete:
                 raise ValueError("incomplete stream")

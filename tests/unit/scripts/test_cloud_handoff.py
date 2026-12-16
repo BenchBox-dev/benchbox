@@ -102,8 +102,11 @@ def test_codex_rejects_missing_or_invalid_results_even_on_exit_zero(tmp_path, ta
 def test_codex_stream_requires_a_matching_thread_and_completed_answer(tmp_path) -> None:
     events = [
         {"type": "thread.started", "thread_id": THREAD},
-        {"type": "item.completed", "item": {"phase": "commentary", "text": "working"}},
-        {"type": "item.completed", "item": {"phase": "final_answer", "text": "failure: review"}},
+        {"type": "item.completed", "item": {"type": "agent_message", "phase": "commentary", "text": "working"}},
+        {
+            "type": "item.completed",
+            "item": {"type": "agent_message", "phase": "final_answer", "text": "failure: review"},
+        },
         {"type": "turn.completed"},
     ]
     args = [sys.executable, "-c", "import sys; print(sys.argv[1])"]
@@ -111,6 +114,10 @@ def test_codex_stream_requires_a_matching_thread_and_completed_answer(tmp_path) 
     stream = "\n".join(map(json.dumps, events))
     assert handoff.cloud_codex.run(args, stream, tmp_path, seen.append) == "failure: review"
     assert seen == [THREAD]
+    unphased = stream.replace('"phase": "final_answer", ', "")
+    assert handoff.cloud_codex.run(args, unphased, tmp_path, seen.append) == "failure: review"
+    with pytest.raises(ValueError):
+        handoff.cloud_codex.run(args, stream.replace("agent_message", "tool_result"), tmp_path, seen.append)
     with pytest.raises(ValueError):
         handoff.cloud_codex.run(args, stream + "\n" + stream, tmp_path, seen.append)
     with pytest.raises(TimeoutError):
@@ -121,7 +128,7 @@ def test_codex_pilot_correlates_reports_and_resumes_without_republishing(tmp_pat
     repo, sha = _published_repo(tmp_path)
     monkeypatch.chdir(repo)
     monkeypatch.setattr(handoff, "repository_slug", lambda url: "acme/widgets")
-    monkeypatch.setattr(handoff.cloud_codex, "check_cli", lambda: None)
+    monkeypatch.setattr(handoff.cloud_codex, "check_cli", lambda **kwargs: None)
     monkeypatch.delenv("BENCHBOX_CLOUD_PILOT", raising=False)
     assert handoff.main(["start", "--provider", "codex"]) == 2
     assert handoff.read_report(sha) is None
@@ -151,10 +158,17 @@ def test_codex_pilot_correlates_reports_and_resumes_without_republishing(tmp_pat
         assert "Read only" in prompt
         started(THREAD)
         return (
-            f"{pending[0]} {sha} error: environment\nnote: token=private-value\n"
+            f"{pending[0]} {sha} failure: review\nnote: token=private-value\n"
             "c1-D1 High example.py:12 Invalid input\nunfiltered output"
         )
 
+    def unavailable(args, prompt, cwd, started):
+        started(THREAD)
+        return f"{pending[0]} {sha} error: environment"
+
+    monkeypatch.setattr(handoff.cloud_codex, "run", unavailable)
+    assert handoff.main(["resume", "--sha", sha]) == 2
+    assert handoff.read_report(sha) == pending
     monkeypatch.setattr(handoff.cloud_codex, "run", recover)
     assert handoff.main(["resume", "--sha", sha]) == 1
     assert "private-value" not in "".join(capsys.readouterr())
@@ -188,10 +202,10 @@ def test_codex_success_is_bound_to_the_attempt_and_remote_head(tmp_path, monkeyp
 def test_competing_attempt_cannot_replace_an_existing_reservation(tmp_path, monkeypatch) -> None:
     repo, sha = _published_repo(tmp_path)
     monkeypatch.chdir(repo)
-    first = handoff._reserve_report(sha, "pending: first")
-    second = handoff._reserve_report(SHA, "pending: independent")
+    first = handoff.push_report(sha, "pending: first")
+    second = handoff.push_report(SHA, "pending: independent")
     with pytest.raises(handoff.HandoffError):
-        handoff._reserve_report(sha, "pending: competing")
+        handoff.push_report(sha, "pending: competing")
     assert handoff.read_report(sha) == (first, "pending: first")
     assert handoff.read_report(SHA) == (second, "pending: independent")
 
@@ -444,12 +458,20 @@ def test_start_leaves_the_branch_tracking_its_pushed_remote_branch(tmp_path: Pat
     _git(repo, "branch", "--quiet", "--set-upstream-to=origin/develop")
     monkeypatch.chdir(repo)
     monkeypatch.setattr(handoff, "repository_slug", lambda url: "acme/widgets")
+    monkeypatch.setattr(handoff, "shutil", SimpleNamespace(which=lambda name: name))
     monkeypatch.setattr(handoff, "prepare_clone", lambda repo_slug, branch, sha, root: tmp_path)
-    monkeypatch.setattr(handoff, "create_session", lambda command, cwd: "session_01AB")
-    monkeypatch.setattr(handoff, "push_report", lambda sha, message: None)
+    sha = _git(repo, "rev-parse", "HEAD")
+
+    def fast_session(command, clone):
+        reservation, _ = handoff.read_report(sha)
+        handoff.push_report(sha, "failure: review", reservation)
+        return "session_01AB"
+
+    monkeypatch.setattr(handoff, "create_session", fast_session)
 
     assert handoff.start(dry_run=False) == 0
 
+    assert handoff.read_report(sha)[1] == "failure: review"
     assert _git(repo, "rev-parse", "--abbrev-ref", "@{u}") == "origin/fix/example"
     assert _git(repo, "status", "-sb").splitlines()[0] == "## fix/example...origin/fix/example"
 
