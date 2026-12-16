@@ -66559,7 +66559,9 @@
     },
     "tpcdi-q-modification-proof-20261216": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "tpcdi-q-reference-warehouses-20261216"
+      ],
       "priority": "high",
       "status": "open",
       "title": "Make the TPC-DI audit-modification proof catch no-op and vacuous rewrites"
