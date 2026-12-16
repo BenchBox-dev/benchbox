@@ -133,6 +133,17 @@
       "op": "take",
       "op_id": "b0ae9b1100db410eae4bebe91beff887",
       "session_id": "aa91e590b03a492a97cc2a2f537ece76"
+    },
+    {
+      "actor": "mcp:omp-release:joe@joe-mac-mini.local:abe4fc9aace123c62e7190a5",
+      "at": "2026-12-16T01:40:05Z",
+      "client": "omp-release",
+      "displaced": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f9ec9cebd57ca6175a2e43d3",
+      "generation": "207caf51bbe741b796d7fa993c7c58c4",
+      "op": "takeover",
+      "op_id": "a12e224c704e40d6a66e9d5ba6039d0e",
+      "reason": "The delegated worker exited at its 2400s deadline after pushing #5069 and cannot resume. Parent is handling protected publication.",
+      "session_id": "66f46e699aa649388322458f44fc1e1f"
     }
   ]
 }
