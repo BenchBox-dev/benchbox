@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import threading
 import time
 from collections.abc import Callable, Generator, Iterable
@@ -358,10 +359,31 @@ class DataFrameProfiler:
         self._profiles.clear()
 
 
-def capture_polars_plan(lazy_frame: Any) -> QueryPlan:
-    optimized_plan = lazy_frame.explain(optimized=True)
+_POLARS_UUID = r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
+_POLARS_PLAN_TOKEN = re.compile(
+    r""""(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|"""
+    rf"^(?P<prefix>[ \t]*(?:CACHE\[id: (?={_POLARS_UUID}\]$)|"
+    rf"SORT BY \[slice: \(-?[0-9]+, [0-9]+, dynamic_pred: (?={_POLARS_UUID}\), descending:)))"
+    rf"(?P<id>{_POLARS_UUID})",
+    re.MULTILINE,
+)
 
-    logical_plan = lazy_frame.explain(optimized=False)
+
+def _stable_polars_plan(text: str) -> str:
+    ids: dict[str, int] = {}
+
+    def replace(token: re.Match[str]) -> str:
+        identifier = token["id"]
+        if identifier is None:
+            return token[0]
+        return f"{token['prefix']}<id:{ids.setdefault(identifier, len(ids))}>"
+
+    return _POLARS_PLAN_TOKEN.sub(replace, text)
+
+
+def capture_polars_plan(lazy_frame: Any) -> QueryPlan:
+    optimized_plan = _stable_polars_plan(lazy_frame.explain(optimized=True))
+    logical_plan = _stable_polars_plan(lazy_frame.explain(optimized=False))
 
     hints = _analyze_polars_plan(optimized_plan)
 
