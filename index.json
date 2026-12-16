@@ -66587,7 +66587,16 @@
         "tpcdi-dataframe-pandas-20261121",
         "tpcdi-platform-publication-after-first-20261201",
         "tpcdi-release-canary-release-gate-20261216",
-        "tpcdi-q-container-crosscheck-20261216"
+        "tpcdi-q-container-crosscheck-20261216",
+        "tpcdi-q-digest-history-20261216",
+        "tpcdi-q-modification-proof-20261216",
+        "tpcdi-q-ci-cross-engine-20261216",
+        "tpcdi-q-fork-gap-survey-20261216",
+        "sqlglot-fork-tpcdi-batch2-rewrites-20261216",
+        "tpcdi-q-reference-warehouses-20261216",
+        "review-retry-core-pin-check-20261216",
+        "tpcdi-owner-action-require-release-canary-check-20261209",
+        "datagen-bb-tpcdi-digen-phaseout"
       ],
       "priority": "high",
       "status": "open",
