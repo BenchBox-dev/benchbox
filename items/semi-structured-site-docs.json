@@ -8,7 +8,7 @@
     "Every command and snippet on both pages was executed once against the BenchBox-dev/benchbox#5073 head (or develop after it merges); generated run data was deleted.",
     "The pull request into next is opened before BenchBox-dev/benchbox#5073 merges, and merged after a certified develop bundle lists semi_structured and docs:check passes against it."
   ],
-  "context": "Decision gate: write and open the PR while BenchBox-dev/benchbox#5073 is in CI and review; do not merge until npm run bundle:fetch returns a certified develop bundle listing semi_structured. If docs:check then reports a contract fact the pages do not cover, fix the pages; never edit docs-contracts to pass. Guardrails: unreleased documentation goes to next, never main; no performance numbers from smoke runs; the document-platform section states that SQL generation alone does not establish runtime support; no live cloud spend. Related core item: semi-structured-docs.",
+  "context": "Decision gate: write and open the PR while BenchBox-dev/benchbox#5073 is in CI and review; do not merge until npm run bundle:fetch returns a certified develop bundle listing semi_structured. If docs:check then reports a contract fact the pages do not cover, fix the pages; never edit docs-contracts to pass. Guardrails: unreleased documentation goes to next, never main; no performance numbers from smoke runs; the document-platform section states that SQL generation alone does not establish runtime support; no live cloud spend. Related core item: semi-structured-docs.\n\nSite PR BenchBox-dev/benchbox-site#384 (draft, into next) opened before #5073 merged. docs:check passes against the #5073 contract; it also records #5032 facts (TPC-DI beta, result schema 2.14). Mark ready and merge after a certified develop bundle lists semi_structured.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
@@ -94,6 +94,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "e052e223870241e18384c16271d1bdd6",
+      "session_id": "78cce849c691498198f60948e2b58e7e"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "at": "2026-12-16T16:59:51Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d3ccea758e594010aada7d7c5905c6bb",
       "session_id": "78cce849c691498198f60948e2b58e7e"
     }
   ]
