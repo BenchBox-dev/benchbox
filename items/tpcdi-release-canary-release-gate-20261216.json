@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "The gate refuses when the latest canary failed, is missing or is older than the window, and passes when a fresh canary succeeded (tests of the lookup).",
+    "Release runbook documents the gate and how to dispatch a canary.",
+    "Merged PR on develop with required CI and hosted review SHIP.",
+    "tpcdi-owner-action-require-release-canary-check-20261209 is finished with decision 7 and this PR."
+  ],
+  "description": "## Problem\nOwner decision 7 (2026-12-16) enforces the release-canary TPC-DI audit (native SF3, full audit, no Java; .github/workflows/release-canary.yml) as a release gate. The canary runs only nightly and on dispatch, so it cannot be a required PR check.\n\n## Change\n- The release workflow looks up the latest completed release-canary run for the commit being released or its develop lineage and refuses to publish unless that run succeeded and is no older than a stated window; the refusal names the run and the command to dispatch a fresh canary.\n- Document the gate in the release runbook (docs/internal).\n\n## Decision gates\n- Never run a release or publish; verify with tests or a dry run of the lookup only.\n- If the release workflow cannot read workflow runs with its token scope, stop and report the permission needed.\n\nPlan and owner decisions: tpcdi-qualification-plan-20261216.\n## Guardrails\n- CLAUDE.md applies in full (worktree, identity, heavy-run, comment policy, close-out at a merged PR). Item-specific:\n- No per-platform SQL text; no edits to the shipped TPC-DI appendix SQL or source data; translator gaps are named fork rewrites.\n- No TPC-DI-only platform settings beyond harness_settings() entries, each proven by a failing probe.\n- No result-schema change; if one is unavoidable, land it alone on develop first.\n- Engine-backed tests go in the medium tier. Heavy runs only through make heavy-run; delete datagen/ and databases/ you create.\n- No stand-in reviews, live cloud, release or publication outside the normal path. A failed gate is reported, never re-scoped.",
+  "links": [
+    "tpcdi-qualification-plan-20261216"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "at": "2026-12-16T14:31:45Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "dd42f9a2d4b14a52bae4ae0b0fa028a9",
+      "session_id": "c80b0542c84343bc9364bdae7392a791"
+    }
+  ]
+}
