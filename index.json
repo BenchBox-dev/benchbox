@@ -40570,7 +40570,8 @@
       "needs": [
         "dry-run-registry-and-required-previews",
         "vector-search-verified-duckdb-ann",
-        "vector-search-refuse-platforms-without-vector-functions-20261126"
+        "vector-search-refuse-platforms-without-vector-functions-20261126",
+        "release-060rc1-candidate-20261212"
       ],
       "priority": "high",
       "status": "open",
