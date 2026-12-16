@@ -10,7 +10,7 @@
     "Prove security-first sampling at SF 0.01/0.1/1 with unchanged audit; legacy organization request must not launch Java or silently ignore layout. Preserve supported behavior or block removal. Owner 2026-12-12 preserve_until_proven: retain only paths needed for supported historical replay until equivalent reproduction proven; no calendar delay.",
     "TPC-DI generation with any data organization option (sort, partition, cluster) fails with an explicit error naming plain generation as the alternative, under default, native and --official selection (test); the organized TPC-DI port stays with tpcdi-native-organization."
   ],
-  "context": "Agreed 2026-12-04 with the reopening and subscale work: the reopening proof reruns against retained, verified SF 3/SF 5 DIGen staging and generates nothing; subscale consumes native SF 3 output. Preserve historical provider, tool/report source hashes and reference counts; test stored DIGen admission before and after. No Java on default paths or PR CI.\n\nHistory: #4690 (native switch) and #4874 (subscale) merged; seed-corpus-tpcdi-without-java-20261209 done. Seed Corpus run 48106162273 (2026-12-08) failed 'DIGen did not produce Batch1, Batch2, Batch3, digen_report.txt' even with Java installed: the reason no DIGen CI fallback is kept.\n\n2026-12-16 (owner, recorded on tpcdi-qualification-plan-20261216): remove DIGen after the quiet-host Mac throughput run and native-option-explicit-errors (claimed), without waiting for the organized TPC-DI port. Chain: datagen-lib-tpcdi-sf100-throughput -> datagen-lib-tpcdi-digen-port.",
+  "context": "Keep: preserve historical provider, tool/report source hashes and reference counts; test stored DIGen admission before and after; no Java on default paths or PR CI. History: #4690 native switch, #4874 subscale; Seed Corpus run 48106162273 showed DIGen fails in CI even with Java, so no DIGen CI fallback is kept. Gate now: datagen-lib-tpcdi-digen-port and native-option-explicit-errors (organized TPC-DI port not required). macOS throughput row accepted from existing evidence (owner 2026-12-16).",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -168,6 +168,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "10a97d291e6b42cba63680e4ecd66454",
+      "session_id": "c80b0542c84343bc9364bdae7392a791"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "at": "2026-12-16T15:10:48Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3e6a0cb5858549db8c7b45c908e30229",
       "session_id": "c80b0542c84343bc9364bdae7392a791"
     }
   ]
