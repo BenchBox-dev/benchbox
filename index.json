@@ -66474,6 +66474,13 @@
       "status": "done",
       "title": "Deliver TPC-DI publication evidence safeguards"
     },
+    "tpcdi-q-digest-history-20261216": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Keep accepted TPC-DI SQL digests as append-only history so published results survive later SQL changes"
+    },
     "tpcdi-qualification-plan-20261216": {
       "claim": null,
       "needs": [],
