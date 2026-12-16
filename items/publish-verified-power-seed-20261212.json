@@ -5,7 +5,8 @@
     "The data PR opens as a draft; after results-data passes on its head the handoff marks it ready and dispatches review-verdict; the first review on that head reports 'metadata reviewed, data attested by results-data, not read'; seed intake and results-data pass; review-gate passes through that hosted verdict. Then make pr-arm and wait to merge. Record PR, verdict URL, head SHA and merge SHA."
   ],
   "acceptance_met": [
-    "#5027 and #5078 are closed unmerged with notes."
+    "#5027 and #5078 are closed unmerged with notes.",
+    "One run of gh workflow run seed-corpus.yml --ref develop -f benchmark=tpch, after seed-pr-draft-until-results-data-20261216 merged. Record producer SHA, run id and every TPC-H cell status. The data PR adds only TPC-H bundle, manifest and plans files under results-data/bundles/tpch plus the three regenerated indexes (publication/ledger-seed.json, results-data/compliance-classes.json, results-data/corpus-inventory.json). The SF 1 DuckDB plans file has 44 power entries (22 per run) and is at most 2,000,000 bytes."
   ],
   "context": "Site dependency met: benchbox-site #365 merged ce703e1541 (deploy 48996711529).\n2026-12-16 first cut: dispatch 49773881376 (develop 191d85ebc1) -> #5078, head 848dcf66ef, 31 files (28 TPC-H files + 3 indexes); SF 1 DuckDB plans 44 entries, 154,739 B, sha256 4e8abe0e...c2bf6. Intake and results-data passed, but review started before results-data, counted the bundles as code (~960k tokens vs 872k) and stopped as oversize; the post-CI handoff dispatch 49784949646 then skipped ('pending for oversize'). A stand-in was posted (comment 7772837511) but never used: the owner chose a re-cut and #5078 was closed unmerged with a note.\nRe-cut path: seed-pr-draft-until-results-data-20261216 must merge first, so the new data PR opens as a draft and its first review runs after results-data, metadata only.\nVerification rubric: gh pr checks and the hosted verdict URL on the new PR's exact head; merge SHA from make pr-status FOR=merged.\nDecision gates: a full-read or 'too large' verdict, a file outside the allowed set, or any failed intake stops for the owner. Any head change restarts intake and review.\nGuardrails: no stand-in, no bypass, no ruleset change, no hand-edited bundle; TPC-H only; one dispatch.\n\n2026-12-16 re-cut: dispatch run 49856346097 on develop 427596c82b (includes #5090).",
   "decisions": [
@@ -312,6 +313,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "0e8ffc6658e74d4d9f470ea86206701e",
+      "session_id": "973a795addbf4a4381f2f0bcf41c9292"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:82a9008b31e2a47899eaab5d",
+      "at": "2026-12-16T19:05:33Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "18dcb48567f54af295b69e7b6bb6666d",
       "session_id": "973a795addbf4a4381f2f0bcf41c9292"
     }
   ]
