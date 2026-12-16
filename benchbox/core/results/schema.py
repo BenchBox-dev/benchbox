@@ -672,7 +672,12 @@ def _build_run_section(
         "total_duration_ms": round(result.duration_seconds * 1000),
         "query_time_ms": round(sum(query_times_ms)),
     }
-    run["iterations"] = max(iterations_set) if iterations_set else 1
+    if result.benchmark_id == "tpcds_obt":
+        metadata = result.execution_metadata or {}
+        if "requested_iterations" in metadata:
+            run["iterations"] = metadata["requested_iterations"]
+    else:
+        run["iterations"] = max(iterations_set) if iterations_set else 1
     run["streams"] = len(streams_set) if streams_set else 1
     if result.query_subset:
         run["query_subset"] = result.query_subset
@@ -1200,7 +1205,7 @@ def _shorten_benchmark_name(name: str) -> str:
     return name
 
 
-_CONFIG_CTX_OR_RUN = ["seed", "phases", "query_subset"]
+_CONFIG_CTX_OR_RUN = ["seed", "phases", "query_subset", "streams"]
 _CONFIG_RUN_ONLY = [
     "execution_engine",
     "platform_options",

@@ -670,6 +670,10 @@ def _pre_run_data_stamp(benchmark: Any, established: bool, table_format: str | N
             return UNESTABLISHED_DATA_STAMP
         if not _manifest_identity_matches(benchmark, manifest):
             return UNESTABLISHED_DATA_STAMP
+        if manifest.get("benchmark") == "tpcds_obt":
+            from benchbox.utils.datagen_version import resolve_manifest_datagen_hash
+
+            return resolve_manifest_datagen_hash(manifest, table_format=table_format) or UNESTABLISHED_DATA_STAMP
         source_identity = manifest.get("data_generation_identity_hash") or manifest.get("base_constants_hash")
         return source_identity if isinstance(source_identity, str) else UNESTABLISHED_DATA_STAMP
     except Exception as exc:
