@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -360,27 +361,32 @@ class TestCacheManifestEdgeCases:
 
 
 class TestSourceHashShards:
+    @staticmethod
+    def _manifest(root, shards, digests=True):
+        entries = [
+            {"path": shard.name, **({"sha256": hashlib.sha256(shard.read_bytes()).hexdigest()} if digests else {})}
+            for shard in shards
+        ]
+        (root / "_datagen_manifest.json").write_text(json.dumps({"tables": {"customer": entries}}))
+
     def test_hash_with_list_paths(self, tmp_path):
         shard1 = tmp_path / "customer.tbl.1"
         shard2 = tmp_path / "customer.tbl.2"
         shard1.write_text("shard1")
         shard2.write_text("shard2")
+        self._manifest(tmp_path, [shard1, shard2])
 
-        tables = {"customer": [shard1, shard2]}
-        hash_val = _compute_source_hash(tmp_path, tables)
+        hash_val = _compute_source_hash(tmp_path, {"customer": [shard1, shard2]})
 
         assert isinstance(hash_val, str)
         assert len(hash_val) == 12
 
-    def test_hash_with_nonexistent_shard_skipped(self, tmp_path):
+    def test_hash_with_shard_missing_from_manifest_is_none(self, tmp_path):
         real_file = tmp_path / "customer.tbl.1"
         real_file.write_text("data")
+        self._manifest(tmp_path, [real_file])
 
-        tables = {"customer": [real_file, tmp_path / "missing.tbl.2"]}
-        hash_val = _compute_source_hash(tmp_path, tables)
-
-        assert isinstance(hash_val, str)
-        assert len(hash_val) == 12
+        assert _compute_source_hash(tmp_path, {"customer": [real_file, tmp_path / "missing.tbl.2"]}) is None
 
 
 class TestDataLoaderFormatDetection:

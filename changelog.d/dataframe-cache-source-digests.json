@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "DataFrame prepared Parquet tables are reused only when the source files' recorded SHA-256 digests match, each prepared file is named per source table and shard, and datasets whose manifest records no digests are regenerated instead of served from cache."
+    }
+  ]
+}
