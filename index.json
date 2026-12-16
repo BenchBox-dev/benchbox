@@ -66540,6 +66540,26 @@
       "status": "open",
       "title": "Make the TPC-DI audit-modification proof catch no-op and vacuous rewrites"
     },
+    "tpcdi-q-workstream-closeout-20261216": {
+      "claim": null,
+      "needs": [
+        "tpcdi-21-platform-postgresql-20261120",
+        "tpcdi-24-platform-cedardb-20261120",
+        "tpcdi-22-platform-doris-20261120",
+        "tpcdi-23-platform-starrocks-20261120",
+        "tpcdi-25-platform-trino-20261120",
+        "tpcdi-26-platform-presto-20261120",
+        "tpcdi-27-platform-lakesail-20261120",
+        "tpcdi-31-dataframe-mode-20261120",
+        "tpcdi-dataframe-pandas-20261121",
+        "tpcdi-platform-publication-after-first-20261201",
+        "tpcdi-release-canary-release-gate-20261216",
+        "tpcdi-q-container-crosscheck-20261216"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Close out the TPC-DI platform qualification workstream against its completion criteria"
+    },
     "tpcdi-qualification-plan-20261216": {
       "claim": null,
       "needs": [],
