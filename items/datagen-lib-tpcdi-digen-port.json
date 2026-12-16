@@ -2,6 +2,9 @@
   "acceptance": [
     "Read library tpcdi-released-wheel-parity at completion and record its verified checks, release or PR and implications for BenchBox. Do not close on an unverified cross-store assertion."
   ],
+  "acceptance_met": [
+    "Read library tpcdi-released-wheel-parity at completion and record its verified checks, release or PR and implications for BenchBox. Do not close on an unverified cross-store assertion."
+  ],
   "context": "Owner move_open_keep_receipts. Original decisions and evidence retained in this item history at a29cd92dd5d187aea7033727376fc21d8970243b. Confirm matching released version, evidence and any applicable BenchBox adoption before closing.",
   "decisions": [
     {
@@ -184,6 +187,14 @@
       "generation": "a854c41cfa47482ea708480cc54a6777",
       "op": "take",
       "op_id": "1dc725e81b82401aa6435a5cd03138ff",
+      "session_id": "c80b0542c84343bc9364bdae7392a791"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "at": "2026-12-16T15:15:29Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6700938dc96145c79ebbe6cc925b1f2f",
       "session_id": "c80b0542c84343bc9364bdae7392a791"
     }
   ]
