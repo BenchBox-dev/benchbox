@@ -37423,7 +37423,7 @@
         "datagen-lib-tpcdi-m6-complete-tree",
         "datagen-lib-tpcdi-sf100-throughput"
       ],
-      "priority": "high",
+      "priority": "critical",
       "status": "blocked",
       "title": "Verify library receipt: tpcdi-released-wheel-parity"
     },
