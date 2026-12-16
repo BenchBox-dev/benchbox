@@ -124,7 +124,7 @@ def _is_star_projection(projection: Any) -> bool:
     )
 
 
-def _order_by_result_key(sql: str) -> list[int] | None:
+def _outer_query(sql: str) -> Any:
     from benchbox._vendor import sqlglot
     from benchbox._vendor.sqlglot import exp
 
@@ -132,32 +132,43 @@ def _order_by_result_key(sql: str) -> list[int] | None:
         tree = sqlglot.parse_one(sql, read="duckdb")
     except Exception:
         return None
+    while isinstance(tree, exp.Subquery) and not any(tree.args.get(key) for key in ("order", "limit", "offset")):
+        tree = tree.this
+    return tree
+
+
+def _order_by_result_key(sql: str, output_width: int | None = None) -> list[int] | None:
+    from benchbox._vendor.sqlglot import exp
+
+    tree = _outer_query(sql)
     if tree is None:
         return None
-    select = tree.find(exp.Select)
-    if select is None:
-        return None
-    order = select.args.get("order")
-    if order is None:
+    order = tree.args.get("order")
+    if order is None or tree.find(exp.Collate) is not None:
         return None
 
-    projections = select.expressions
+    projections = tree.expressions if isinstance(tree, exp.Select) else ()
     if any(_is_star_projection(proj) for proj in projections):
         return None
 
-    alias_to_index: dict[str, int] = {}
-    expr_to_index: dict[str, int] = {}
-    for index, proj in enumerate(projections):
-        name = proj.alias_or_name
-        if name:
-            alias_to_index.setdefault(name.lower(), index)
-        inner = proj.this if isinstance(proj, exp.Alias) else proj
-        expr_to_index.setdefault(inner.sql(dialect="duckdb", normalize=True).lower(), index)
-
+    width = len(projections) if projections else output_width
+    names = [proj.alias_or_name.lower() for proj in projections]
+    lone_qualifier = _lone_source_qualifier(tree)
     resolved: list[int] = []
     for ordered in order.expressions:
         target = ordered.this
-        index = _resolve_order_term(target, projections, alias_to_index, expr_to_index)
+        if isinstance(target, exp.Literal) and target.is_int:
+            ordinal = int(target.name)
+            index = ordinal - 1 if width is not None and 1 <= ordinal <= width else None
+        elif isinstance(target, exp.Column):
+            index = _resolve_output_column(target, names, projections, lone_qualifier)
+        else:
+            matches = [
+                i
+                for i, proj in enumerate(projections)
+                if target == (proj.this if isinstance(proj, exp.Alias) else proj)
+            ]
+            index = matches[0] if len(matches) == 1 else None
         if index is None:
             return None
         resolved.append(index)
@@ -206,14 +217,34 @@ def _lone_source_qualifier(tree: Any) -> str | None:
     return alias.alias_or_name.lower() if alias is not None else None
 
 
+def _aliased_source_column(
+    name: str, projections: Sequence[Any] | None, width: int, lone_qualifier: str | None
+) -> int | None:
+    if projections is None or len(projections) != width:
+        return None
+    candidates = []
+    for index, projection in enumerate(projections):
+        source = _projection_column(projection)
+        if source is None or source.name.lower() != name:
+            continue
+        if source.table and source.table.lower() != lone_qualifier:
+            continue
+        candidates.append(index)
+    return candidates[0] if len(candidates) == 1 else None
+
+
 def _resolve_output_column(
     column: Any, names: Sequence[str], projections: Sequence[Any] | None, lone_qualifier: str | None
 ) -> int | None:
     name = column.name.lower()
     if not column.table:
         matches = [index for index, output in enumerate(names) if output == name]
-        return matches[0] if len(matches) == 1 else None
+        if matches:
+            return matches[0] if len(matches) == 1 else None
+        return _aliased_source_column(name, projections, len(names), lone_qualifier)
     if projections is None or len(projections) != len(names):
+        return None
+    if column.db or column.catalog:
         return None
     qualifier = column.table.lower()
     candidates = []
@@ -273,18 +304,20 @@ def _unverifiable(reason: str) -> _DerivedOrderPlan:
 
 
 def _derived_order_plan(sql: str, describe: Callable[[], Sequence[tuple[str, str]]]) -> _DerivedOrderPlan:
-    from benchbox._vendor import sqlglot
     from benchbox._vendor.sqlglot import exp
 
-    try:
-        tree = sqlglot.parse_one(sql, read="duckdb")
-    except Exception:
+    tree = _outer_query(sql)
+    if tree is None:
         return _unverifiable("the query does not parse")
-    order = tree.args.get("order") if isinstance(tree, exp.Select) else None
+    order = tree.args.get("order")
     if order is None:
         return _DerivedOrderPlan()
-    if any(projection.find(exp.Collate) is not None for projection in tree.expressions):
-        return _unverifiable("an output column specifies a collation the order check cannot reproduce")
+    if tree.find(exp.Collate) is not None:
+        return _unverifiable("the query specifies a collation the order check cannot reproduce")
+    if not isinstance(tree, exp.Select) and not all(
+        isinstance(term.this, exp.Literal) and term.this.is_int for term in order.expressions
+    ):
+        return _unverifiable("ORDER BY on a non-SELECT query requires output positions")
     try:
         columns = tuple(describe())
     except Exception:
@@ -292,7 +325,11 @@ def _derived_order_plan(sql: str, describe: Callable[[], Sequence[tuple[str, str
     if not columns:
         return _unverifiable("the output columns cannot be described")
     names = [name.lower() for name, _ in columns]
-    projections = tree.expressions if not any(_is_star_projection(item) for item in tree.expressions) else None
+    projections = (
+        tree.expressions
+        if isinstance(tree, exp.Select) and not any(_is_star_projection(item) for item in tree.expressions)
+        else None
+    )
     lone_qualifier = _lone_source_qualifier(tree)
 
     entries = []
@@ -429,24 +466,6 @@ def _derived_order_violation(sql: str, columns: Sequence[tuple[str, str]], rows:
     return _plan_order_violation(_derived_order_plan(sql, lambda: columns), rows)
 
 
-def _resolve_order_term(
-    target: Any,
-    projections: Sequence[Any],
-    alias_to_index: dict[str, int],
-    expr_to_index: dict[str, int],
-) -> int | None:
-    from benchbox._vendor.sqlglot import exp
-
-    if isinstance(target, exp.Literal) and target.is_int:
-        ordinal = int(target.name)
-        return ordinal - 1 if 1 <= ordinal <= len(projections) else None
-    if isinstance(target, exp.Column):
-        index = alias_to_index.get(target.name.lower())
-        if index is not None:
-            return index
-    return expr_to_index.get(target.sql(dialect="duckdb", normalize=True).lower())
-
-
 @dataclass(frozen=True)
 class ClassifiedDivergence:
     reason: str
@@ -513,8 +532,8 @@ def find_cross_surface_divergences(
         query = dataframe_query(query_id)
         sql = reference_sql(query_id)
         tie_aware = _is_truncated_top_n(sql)
-        order_by = _order_by_result_key(sql)
-        order_aware = order_by is not None
+        order_by: list[int] | None = None
+        resolved_order = False
         probe_result: bool | None = None
         derived_plan: _DerivedOrderPlan | None = None
 
@@ -547,10 +566,11 @@ def find_cross_surface_divergences(
                 impl: Any = impl,
                 backend: str = backend,
                 query_id: Any = query_id,
-                tie_aware: bool = tie_aware,
-                order_aware: bool = order_aware,
-                order_by: list[int] | None = order_by,
             ) -> None:
+                nonlocal order_by, resolved_order
+                if not resolved_order:
+                    order_by = _order_by_result_key(sql, len(reference[0]) if reference else None)
+                    resolved_order = True
                 candidate = materialize_rows(impl(contexts[backend]))
                 plan = None if order_by is not None else order_plan()
                 if order_statuses is not None:
@@ -563,7 +583,7 @@ def find_cross_surface_divergences(
                     query_id,
                     0,
                     tie_aware=tie_aware,
-                    order_aware=order_aware,
+                    order_aware=order_by is not None,
                     order_by=order_by,
                     final_key_tied_beyond_limit=final_key_tied(reference),
                 )

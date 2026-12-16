@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -997,6 +998,7 @@ class TestDataFrameDataLoader:
             benchmark.tables = {"customer": Path(tmpdir / "customer.tbl")}
 
             (tmpdir / "customer.tbl").touch()
+            _write_source_manifest(tmpdir, {"customer": [tmpdir / "customer.tbl"]})
 
             with (
                 patch.object(loader.cache, "has_cached_data", return_value=True),
@@ -1071,42 +1073,122 @@ class TestDataLoadResult:
         assert result.success is False
 
 
+def _write_source_manifest(root: Path, tables: dict[str, list[Path]], digests: bool = True) -> None:
+    from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, file_sha256
+
+    manifest = {"tables": {}}
+    for name, paths in tables.items():
+        manifest["tables"][name] = [
+            {"path": path.relative_to(root).as_posix(), **({"sha256": file_sha256(path)} if digests else {})}
+            for path in paths
+        ]
+    (root / MANIFEST_FILENAME).write_text(json.dumps(manifest), encoding="utf-8")
+
+
 class TestSourceHash:
-    def test_compute_source_hash(self):
+    def test_source_hash_verifies_bytes_against_recorded_digest(self, tmp_path):
+        source = tmp_path / "a.tbl"
+        source.write_text("data")
+        _write_source_manifest(tmp_path, {"a": [source]})
+        first = _compute_source_hash(tmp_path, {"a": [source]})
+        assert first == _compute_source_hash(tmp_path, {"a": [source]})
 
-        with tempfile.TemporaryDirectory() as tmpdir:
-            tmpdir = Path(tmpdir)
+        stat = source.stat()
+        source.write_text("DATA")
+        os.utime(source, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+        with pytest.raises(ValueError, match="changed since generation"):
+            _compute_source_hash(tmp_path, {"a": [source]})
+        _write_source_manifest(tmp_path, {"a": [source]})
+        assert _compute_source_hash(tmp_path, {"a": [source]}) != first
 
-            (tmpdir / "a.tbl").write_text("data")
-            (tmpdir / "b.tbl").write_text("more data")
+    def test_source_hash_stable_order(self, tmp_path):
+        for name in "xyz":
+            (tmp_path / f"{name}.tbl").write_text(name)
+        tables = {name: [tmp_path / f"{name}.tbl"] for name in "xyz"}
+        _write_source_manifest(tmp_path, tables)
+        reordered = {name: tables[name] for name in "zxy"}
+        assert _compute_source_hash(tmp_path, tables) == _compute_source_hash(tmp_path, reordered)
 
-            tables = {
-                "a": tmpdir / "a.tbl",
-                "b": tmpdir / "b.tbl",
-            }
+    def test_source_hash_none_without_recorded_digests(self, tmp_path):
+        source = tmp_path / "a.tbl"
+        source.write_text("data")
+        assert _compute_source_hash(tmp_path, {"a": [source]}) is None
+        _write_source_manifest(tmp_path, {"a": [source]}, digests=False)
+        assert _compute_source_hash(tmp_path, {"a": [source]}) is None
 
-            hash1 = _compute_source_hash(tmpdir, tables)
+    def test_source_hash_none_when_recorded_file_is_missing(self, tmp_path):
+        source = tmp_path / "a.tbl"
+        source.write_text("data")
+        _write_source_manifest(tmp_path, {"a": [source]})
+        source.unlink()
+        assert _compute_source_hash(tmp_path, {"a": [source]}) is None
 
-            hash2 = _compute_source_hash(tmpdir, tables)
-            assert hash1 == hash2
 
-            (tmpdir / "a.tbl").write_text("different data")
-            hash3 = _compute_source_hash(tmpdir, tables)
-            assert hash3 != hash1
+class TestPreparedCacheSourceDigests:
+    @staticmethod
+    def _benchmark(tables):
+        from types import SimpleNamespace
 
-    def test_compute_source_hash_stable_order(self):
+        return SimpleNamespace(name="tpch", tables=tables)
 
-        with tempfile.TemporaryDirectory() as tmpdir:
-            tmpdir = Path(tmpdir)
+    def test_replaced_source_with_same_size_and_mtime_regenerates(self, tmp_path):
+        import pyarrow.parquet as pq
 
-            (tmpdir / "x.tbl").write_text("x")
-            (tmpdir / "y.tbl").write_text("y")
-            (tmpdir / "z.tbl").write_text("z")
+        source = tmp_path / "region.tbl"
+        source.write_text("1|AFRICA|c|\n", encoding="utf-8")
+        tables = {"region": [source]}
+        _write_source_manifest(tmp_path, tables)
+        loader = DataFrameDataLoader(cache_dir=tmp_path / "cache")
+        first = loader.prepare_benchmark_data(self._benchmark(tables), 1.0, data_dir=tmp_path)
+        assert pq.read_table(first["region"])["r_name"].to_pylist() == ["AFRICA"]
 
-            tables1 = {"x": tmpdir / "x.tbl", "y": tmpdir / "y.tbl", "z": tmpdir / "z.tbl"}
-            tables2 = {"z": tmpdir / "z.tbl", "x": tmpdir / "x.tbl", "y": tmpdir / "y.tbl"}
+        stat = source.stat()
+        source.write_text("1|ASIA00|c|\n", encoding="utf-8")
+        os.utime(source, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+        _write_source_manifest(tmp_path, tables)
+        second = loader.prepare_benchmark_data(self._benchmark(tables), 1.0, data_dir=tmp_path)
+        assert pq.read_table(second["region"])["r_name"].to_pylist() == ["ASIA00"]
 
-            assert _compute_source_hash(tmpdir, tables1) == _compute_source_hash(tmpdir, tables2)
+    def test_unchanged_digests_reuse_cache(self, tmp_path):
+        source = tmp_path / "region.tbl"
+        source.write_text("1|AFRICA|c|\n", encoding="utf-8")
+        tables = {"region": [source]}
+        _write_source_manifest(tmp_path, tables)
+        loader = DataFrameDataLoader(cache_dir=tmp_path / "cache")
+        first = loader.prepare_benchmark_data(self._benchmark(tables), 1.0, data_dir=tmp_path)
+        with patch.object(loader, "_convert_data") as convert:
+            second = loader.prepare_benchmark_data(self._benchmark(tables), 1.0, data_dir=tmp_path)
+        convert.assert_not_called()
+        assert second == first
+
+    def test_manifest_without_digests_never_reuses_cache(self, tmp_path):
+        source = tmp_path / "region.tbl"
+        source.write_text("1|AFRICA|c|\n", encoding="utf-8")
+        tables = {"region": [source]}
+        _write_source_manifest(tmp_path, tables, digests=False)
+        loader = DataFrameDataLoader(cache_dir=tmp_path / "cache")
+        loader.prepare_benchmark_data(self._benchmark(tables), 1.0, data_dir=tmp_path)
+        with patch.object(loader, "_convert_data", wraps=loader._convert_data) as convert:
+            loader.prepare_benchmark_data(self._benchmark(tables), 1.0, data_dir=tmp_path)
+        convert.assert_called_once()
+
+    def test_same_named_shards_from_different_tables_do_not_collide(self, tmp_path):
+        import pyarrow.parquet as pq
+
+        region = tmp_path / "region" / "part.tbl"
+        nation = tmp_path / "nation" / "part.tbl"
+        region.parent.mkdir()
+        nation.parent.mkdir()
+        region.write_text("1|AFRICA|c|\n", encoding="utf-8")
+        nation.write_text("0|ALGERIA|0|c|\n", encoding="utf-8")
+        tables = {"region": [region], "nation": [nation]}
+        _write_source_manifest(tmp_path, tables)
+        loader = DataFrameDataLoader(cache_dir=tmp_path / "cache")
+        prepared = loader.prepare_benchmark_data(self._benchmark(tables), 1.0, data_dir=tmp_path)
+        region_out, nation_out = prepared["region"], prepared["nation"]
+        assert region_out != nation_out
+        assert pq.read_table(region_out)["r_name"].to_pylist() == ["AFRICA"]
+        assert pq.read_table(nation_out)["n_name"].to_pylist() == ["ALGERIA"]
 
 
 class TestGetTPCHColumnNames:
@@ -1494,6 +1576,7 @@ class TestDataFrameDataLoaderWithWriteConfig:
             benchmark.name = "tpch"
             benchmark.tables = {"customer": Path(tmpdir / "customer.tbl")}
             (tmpdir / "customer.tbl").touch()
+            _write_source_manifest(tmpdir, {"customer": [tmpdir / "customer.tbl"]})
 
             with (
                 patch.object(loader.cache, "has_cached_data", return_value=True),

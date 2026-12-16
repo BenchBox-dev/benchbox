@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from benchbox.core.vector_search.queries import QUERY_VARIANTS
+from benchbox.core.vector_search.queries import QUERY_VARIANTS, VectorSearchQueryManager
 from benchbox.sql_compat.actions import CompatAction
 from benchbox.sql_compat.context import Phase
 from benchbox.sql_compat.decision import (
@@ -11,6 +11,7 @@ from benchbox.sql_compat.decision import (
     SupportLevel,
 )
 from benchbox.sql_compat.registry import REGISTRY
+from benchbox.sql_compat.rules.benchmark_gate.vector_search_gate import VECTOR_SEARCH_BLOCKS
 
 _P = Phase.QUERY_SOURCE
 _B = "vector_search"
@@ -34,6 +35,29 @@ for _platform, _reason in _REASONS.items():
                 support_level=SupportLevel.REWRITTEN,
                 failure_mode=FailureMode.UNSUPPORTED_FEATURE,
                 payload=SelectVariantPayload(variant_key=_platform, variant_sql=_sql),
+                reason=_reason,
+            ),
+            _P,
+            _platform,
+            benchmark=_B,
+            query_id=_qid,
+        )
+
+for _platform, _reason in {
+    **VECTOR_SEARCH_BLOCKS,
+    "mysql": "BenchBox has no MySQL vector query implementation.",
+    "questdb": "The QuestDB adapter cannot run this vector workload.",
+}.items():
+    if _platform == "snowflake":
+        continue
+    for _qid in VectorSearchQueryManager.ALL_QUERY_IDS:
+        REGISTRY.register(
+            CompatibilityDecision(
+                rule_id=f"query_source.{_platform}.vector_search.{_qid.lower()}_unsupported",
+                action=CompatAction.SKIP_QUERY,
+                support_level=SupportLevel.SKIPPED_QUERY,
+                failure_mode=FailureMode.UNSUPPORTED_FEATURE,
+                payload=SkipQueryPayload(reason=_reason, query_id=_qid),
                 reason=_reason,
             ),
             _P,
@@ -70,26 +94,26 @@ for _qid in ("Q1", "Q2", "Q3", "Q4", "Q5", "Q6"):
 
 REGISTRY.register(
     CompatibilityDecision(
-        rule_id="query_source.starrocks.vector_search.q2_lt_32_skip",
+        rule_id="query_source.starrocks.vector_search.q2_lt_34_skip",
         action=CompatAction.SKIP_QUERY,
         support_level=SupportLevel.SKIPPED_QUERY,
         failure_mode=FailureMode.SYNTAX_ERROR,
         payload=SkipQueryPayload(
-            reason="l2_distance requires StarRocks ≥3.2; this build returns a parse error",
+            reason="l2_distance requires StarRocks ≥3.4",
             query_id="Q2",
         ),
-        reason="StarRocks <3.2 does not support l2_distance - skip Q2 rather than fail at runtime",
+        reason="StarRocks before 3.4 lacks l2_distance.",
     ),
     _P,
     "starrocks",
     benchmark=_B,
     query_id="Q2",
-    max_version="3.1",
+    before_version="3.4",
 )
 
 REGISTRY.register(
     CompatibilityDecision(
-        rule_id="query_source.starrocks.vector_search.q2_ge_32_variant",
+        rule_id="query_source.starrocks.vector_search.q2_ge_34_variant",
         action=CompatAction.SELECT_VARIANT,
         support_level=SupportLevel.REWRITTEN,
         failure_mode=FailureMode.UNSUPPORTED_FEATURE,
@@ -97,11 +121,11 @@ REGISTRY.register(
             variant_key="starrocks",
             variant_sql=QUERY_VARIANTS["starrocks"]["Q2"],
         ),
-        reason="StarRocks ≥3.2 supports l2_distance - use native variant instead of DuckDB array_distance",
+        reason="StarRocks 3.4 and later support l2_distance.",
     ),
     _P,
     "starrocks",
     benchmark=_B,
     query_id="Q2",
-    min_version="3.2",
+    min_version="3.4",
 )

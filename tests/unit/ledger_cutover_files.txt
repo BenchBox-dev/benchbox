@@ -44,6 +44,7 @@ tests/unit/scripts/test_check_windows_antipatterns.py
 tests/unit/scripts/test_ci_lint_environment_boundary.py
 tests/unit/scripts/test_ci_unit_result.py
 tests/unit/scripts/test_ci_units.py
+tests/unit/scripts/test_ci_wheel_budget_verdict.py
 tests/unit/scripts/test_comment_cleanup_scope.py
 tests/unit/scripts/test_comment_parity.py
 tests/unit/scripts/test_comment_policy.py

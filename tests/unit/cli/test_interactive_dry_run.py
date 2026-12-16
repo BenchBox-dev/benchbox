@@ -1306,16 +1306,12 @@ class TestPromptPlatformOptions:
     def test_duckdb_memory_limit(self, mock_confirm, mock_prompt):
 
         mock_confirm.return_value = True
-        mock_prompt.side_effect = [
-            "arrow",
-            "16GB",
-            "",
-            "",
-            "",
-            "",
-        ]
+        mock_prompt.side_effect = lambda prompt, **kwargs: {
+            "Enter memory_limit": "16GB",
+            "Enter max_temp_directory_size": "4GB",
+        }.get(prompt, kwargs.get("default", ""))
         result = prompt_platform_options("duckdb")
-        assert "memory_limit" in result
+        assert result["max_temp_directory_size"] == "4GB"
         assert result["memory_limit"] == "16GB"
 
     @patch("benchbox.cli.benchmarks.Confirm.ask")

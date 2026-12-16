@@ -901,7 +901,7 @@ class TestDryRunDataLoadModes:
         from benchbox.core.schemas import SystemProfile
 
         executor = DryRunExecutor()
-        config = BenchmarkConfig(name="test", display_name="Test", scale_factor=0.01)
+        config = BenchmarkConfig(name="tpch", display_name="TPC-H", scale_factor=0.01, test_execution_type="data_only")
         system_profile = SystemProfile(
             os_name="Linux",
             os_version="6.6",
@@ -916,13 +916,8 @@ class TestDryRunDataLoadModes:
             timestamp=datetime.now(),
         )
 
-        mock_benchmark = Mock()
-        mock_benchmark._name = "test"
-        mock_benchmark.get_query_list.return_value = ["Q1", "Q2"]
-        mock_benchmark.get_query.return_value = "SELECT 1"
-
-        with patch.object(executor, "_get_benchmark_instance", return_value=mock_benchmark):
-            result = executor.execute_dry_run(config, system_profile, None)
+        result = executor.execute_dry_run(config, system_profile, None)
+        assert not result.queries
 
         assert result.database_config["type"] == "data_only"
         assert result.platform_config == {"data_only": True}

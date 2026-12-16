@@ -8,6 +8,7 @@ import pytest
 from rich.console import Console
 
 from benchbox.core.results.exporter import ResultExporter
+from benchbox.core.results.schema_policy import CURRENT_SCHEMA_VERSION
 from benchbox.core.schemas import BenchmarkConfig
 from benchbox.platforms.dataframe.benchmark_mixin import (
     DataFramePhases,
@@ -106,8 +107,8 @@ def test_exported_sql_and_dataframe_bundles_share_cross_mode_contract(tmp_path):
     assert set(sql_payload) - set(df_payload) <= {"tables", "validation"}
     assert set(df_payload) - set(sql_payload) <= {"tables", "validation"}
     assert sql_payload["result_schema_version"] == df_payload["result_schema_version"]
-    assert sql_payload["version"] == "2.12"
-    assert df_payload["version"] == "2.12"
+    assert sql_payload["version"] == CURRENT_SCHEMA_VERSION
+    assert df_payload["version"] == CURRENT_SCHEMA_VERSION
     assert sql_payload["benchmark"] == df_payload["benchmark"]
 
     assert sql_payload["config"]["compression"] == df_payload["config"]["compression"]

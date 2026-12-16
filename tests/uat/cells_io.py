@@ -72,6 +72,8 @@ def _render_cell_row(cell: CellResult, *, source_info: SourceInfo) -> str:
         "source_commit_short_sha": source_info.commit_short_sha,
         "source_dirty": source_info.dirty,
     }
+    if cell.release_coverage is not None:
+        payload["release_coverage"] = cell.release_coverage
     failure = classify_failure(evidence_from_row(payload))
     payload["failure_kind"] = failure.kind if failure else None
     payload["failure_signature"] = failure.signature if failure else None
@@ -203,6 +205,7 @@ def read_cells_jsonl(path: Path) -> list[CellResult]:
                     result_path=(Path(payload["result_path"]) if payload.get("result_path") else None),
                     submit_terminal_state=payload.get("submit_terminal_state", "submittable"),
                     throughput_check=payload.get("throughput_check"),
+                    release_coverage=payload.get("release_coverage"),
                     load_failure_path=(
                         Path(payload["load_failure_path"]) if payload.get("load_failure_path") else None
                     ),

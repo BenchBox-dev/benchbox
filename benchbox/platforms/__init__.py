@@ -748,6 +748,7 @@ clickhouse-server|http_port|ClickHouse HTTP port used for bulk inserts (default 
 duckdb|memory_limit|DuckDB memory limit (e.g. '4GB').|{'default': '8GB'}
 duckdb|threads|Thread pool size for DuckDB (None uses auto detection).|{'parser': 'int'}
 duckdb|temp_directory|Temporary directory for DuckDB spill files.|{}
+duckdb|max_temp_directory_size|DuckDB temporary spill space limit (e.g. '4GB').|{}
 duckdb|allow_third_party_extensions|Allow SKETCH operations on DuckDB 2.x to install the datasketches extension from the third-party Query.Farm repository (https://duckdb-extensions.query.farm); without it they are skipped|{'parser': 'parse_bool', 'default': False}
 sqlite|database_name|Base filename for SQLite database files.|{'default': 'benchbox'}
 sqlite|database_path|Path to the SQLite database file (auto-generated from --benchmark/--scale when omitted)|{}

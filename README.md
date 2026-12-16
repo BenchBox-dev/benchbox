@@ -214,7 +214,7 @@ result; not comparable to TPC Benchmark Results."
   extension only when `allow_third_party_extensions` is true and never enables
   the setting for you. Without it, the run stops with a message that names the
   setting.
-- **Result.** A TPC-DI run writes result schema 2.12. The `benchmark.tpcdi` block
+- **Result.** A TPC-DI run writes result schema 2.10 or later. The `benchmark.tpcdi` block
   holds the source, timing, audit, visibility and validity evidence, and
   `summary.tpc_metrics` holds `th`, `ti1`, `ti2` and `tpc_di_rps`. The timed rows
   are `TDI_HISTORICAL`, `TDI_INCREMENTAL_1` and `TDI_INCREMENTAL_2`. The metric
@@ -346,7 +346,7 @@ BenchBox saves the file again. `benchbox run` reads Snowflake settings only from
 > **BenchBox is BETA software.** The CLI and core workflows are usable, but
 > public APIs may change before 1.0.
 
-Current release: v0.5.1.
+Current release: v0.6.0rc1.
 
 Support labels describe the stability of each public surface. The
 `benchbox.experimental` namespace has no compatibility guarantee and can change
