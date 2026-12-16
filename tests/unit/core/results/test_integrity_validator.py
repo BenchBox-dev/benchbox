@@ -1251,36 +1251,43 @@ def test_directory_scan_survives_malformed_nested_values(tmp_path, nested):
     assert "a_bad" in reports
 
 
-def _base_era_payload(width: int, vectors: int) -> dict[str, Any]:
-    from hashlib import sha256
+_BASE_ERA_IDENTITIES = {
+    ("legacy", 128): "e80f86609b28f54604180323b48ec5b16d104c82173ab5626729dbd851ecad3f",
+    ("legacy", 1536): "c1f0af59a652ee1c2a2298ebf0032f9e240e0a93ff489026a78626435cf11053",
+    ("native", 128): "1d136ef4029597c225f724d6adae9e2f0fbf66136a3408aef35313439e0270c8",
+    ("native", 1536): "ba9fa4378dd4211fc3c8a372ce7f512ac040fa72bc06c7dfd960c85e5550eb84",
+}
 
-    from benchbox.utils.datagen_version import compute_base_constants_hash
 
+def _base_era_payload(backend: str, width: int, vectors: int) -> dict[str, Any]:
     payload = build_result_payload(_make_vector_search_result())
-    identity = {
-        "base_constants_hash": compute_base_constants_hash("vector_search", "legacy"),
-        "configuration": {"options": {"dimensions": width}},
-        "data_generation_version": 1,
-    }
     benchmark = payload["benchmark"]
     benchmark.pop("dimensions", None)
     benchmark.pop("vector_layout", None)
-    benchmark["data_generation_hash"] = sha256(
-        json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()
-    ).hexdigest()
+    benchmark["data_generation_hash"] = _BASE_ERA_IDENTITIES[(backend, width)]
+    if backend == "native":
+        benchmark.update(data_generator_backend="benchbox-datagen", data_generator_backend_version="0.4.2")
     payload["tables"]["vectors"]["rows"] = vectors
     return payload
 
 
+@pytest.mark.parametrize("backend", ["legacy", "native"])
 @pytest.mark.parametrize(
     ("width", "vectors", "count_status"),
     [(1536, 1_000_000, CheckStatus.PASS), (128, 1_000_000, CheckStatus.PASS), (1536, 81_270, CheckStatus.FAIL)],
 )
-def test_earlier_width_hashed_identity_is_unverified_but_keeps_the_fixed_count(width, vectors, count_status):
-    report = ResultIntegrityValidator().validate(_base_era_payload(width, vectors))
+def test_earlier_width_hashed_identity_is_unverified_but_keeps_the_fixed_count(backend, width, vectors, count_status):
+    report = ResultIntegrityValidator().validate(_base_era_payload(backend, width, vectors))
     checks = {check.name: check.status for check in report.checks}
     assert checks["vector_dimensions"] == CheckStatus.WARN
     assert checks["sf1_row_counts"] == count_status
+
+
+def test_earlier_native_identity_with_another_version_is_not_recognised():
+    payload = _base_era_payload("native", 128, 1_000_000)
+    payload["benchmark"]["data_generator_backend_version"] = "0.4.1"
+    report = ResultIntegrityValidator().validate(payload)
+    assert next(c for c in report.checks if c.name == "vector_dimensions").status == CheckStatus.FAIL
 
 
 def test_missing_datagen_library_leaves_vector_counts_unverified_and_the_scan_continues(tmp_path, monkeypatch):
@@ -1292,3 +1299,14 @@ def test_missing_datagen_library_leaves_vector_counts_unverified_and_the_scan_co
     assert count.status == CheckStatus.WARN
     assert "benchbox-datagen" in count.message
     assert reports["b_tpch"].overall_status == CheckStatus.PASS
+
+
+@pytest.mark.parametrize(("queries", "expected"), [(100, CheckStatus.WARN), (99, CheckStatus.FAIL)])
+def test_unavailable_datagen_library_leaves_vectors_unverified_but_still_checks_other_tables(
+    monkeypatch, queries, expected
+):
+    monkeypatch.setitem(sys.modules, "benchbox_datagen", None)
+    payload = build_result_payload(_make_vector_search_result())
+    payload["tables"]["vector_queries"]["rows"] = queries
+    report = ResultIntegrityValidator().validate(payload)
+    assert next(c for c in report.checks if c.name == "sf1_row_counts").status == expected

@@ -317,17 +317,30 @@ def _matches_vector_identity(benchmark: dict[str, Any], backend: str | None) -> 
     )
 
 
-def _base_era_identity(benchmark: dict[str, Any]) -> bool:
+_BASE_ERA_LEGACY_CONSTANTS = "6c2327e588ae42b1c2143d42b84085f7ad57db46061637a9dd2aa3b05063095e"
+_BASE_ERA_NATIVE_CONSTANTS = "c4ecd248aa47e3567243363cd44328e7056144ba9ef7344ac90005436da2405c"
+
+
+def _base_era_identity(benchmark: dict[str, Any], *, native: bool) -> bool:
     from hashlib import sha256
 
-    from benchbox.utils.datagen_backend import NATIVE_MAX_VECTOR_DIMENSIONS
-    from benchbox.utils.datagen_version import DATA_GENERATION_VERSION, compute_base_constants_hash
+    from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, NATIVE_MAX_VECTOR_DIMENSIONS
 
     digest = benchmark.get("data_generation_hash")
-    if "vector_layout" in benchmark or "data_generator_backend_version" in benchmark or not isinstance(digest, str):
+    version = benchmark.get("data_generator_backend_version")
+    if "vector_layout" in benchmark or not isinstance(digest, str) or (native != (version is not None)):
         return False
-    prefix = f'{{"base_constants_hash":"{compute_base_constants_hash("vector_search", "legacy")}","configuration":'
-    suffix = f',"data_generation_version":{DATA_GENERATION_VERSION}}}'
+    if native:
+        prefix = (
+            f'{{"base_constants_hash":"{_BASE_ERA_NATIVE_CONSTANTS}","benchmark_datagen_version":2,"configuration":'
+        )
+        suffix = (
+            f',"data_generation_version":1,"generator_backend":"{NATIVE_BACKEND_NAME}",'
+            f'"generator_backend_version":{json.dumps(version)}}}'
+        )
+    else:
+        prefix = f'{{"base_constants_hash":"{_BASE_ERA_LEGACY_CONSTANTS}","configuration":'
+        suffix = ',"data_generation_version":1}'
     return any(
         sha256(f'{prefix}{{"options":{{"dimensions":{width}}}}}{suffix}'.encode()).hexdigest() == digest
         for width in range(1, NATIVE_MAX_VECTOR_DIMENSIONS + 1)
@@ -351,8 +364,11 @@ def _vector_contract(benchmark: dict[str, Any]) -> str:
         if version is None:
             raise ValueError("Invalid native generator version")
         if Version(version) < Version("0.4.4"):
-            if "dimensions" not in benchmark and _fixed_count_identity(benchmark, native=True):
-                return "fixed"
+            if "dimensions" not in benchmark:
+                if _fixed_count_identity(benchmark, native=True):
+                    return "fixed"
+                if _base_era_identity(benchmark, native=True):
+                    return "base_era"
             raise ValueError("Unverified historical native vector identity")
         if version not in VERIFIED_NATIVE_VECTOR_VERSIONS:
             raise ValueError("Unverified native vector generator version")
@@ -360,7 +376,7 @@ def _vector_contract(benchmark: dict[str, Any]) -> str:
         return "fixed"
     if _matches_vector_identity(benchmark, backend):
         return "scaled"
-    if backend == "legacy" and "dimensions" not in benchmark and _base_era_identity(benchmark):
+    if backend == "legacy" and "dimensions" not in benchmark and _base_era_identity(benchmark, native=False):
         return "base_era"
     raise ValueError("Missing or contradictory vector generation identity")
 
@@ -841,6 +857,7 @@ class ResultIntegrityValidator:
 
         mismatches = {}
         missing_tables = []
+        unverified = None
         for table_name, expected_rows in expected_counts.items():
             actual = table_rows.get(table_name.lower())
             if actual is None:
@@ -851,8 +868,8 @@ class ResultIntegrityValidator:
                     try:
                         matches = _matches_vector_count(actual, raw, scale_factor)
                     except DatagenBackendError as exc:
-                        _warn(checks, _BELIEVABILITY, "sf1_row_counts", f"Vector count unverified: {exc}")
-                        return
+                        unverified = str(exc)
+                        continue
                     if not matches:
                         mismatches[table_name] = {"dimensions": dimensions, "actual": actual}
                 elif actual != expected_rows:
@@ -882,6 +899,8 @@ class ResultIntegrityValidator:
                 f"({checked}/{len(expected_counts)} checked)",
                 {"missing": missing_tables},
             )
+        elif unverified is not None:
+            _warn(checks, _BELIEVABILITY, "sf1_row_counts", f"Vector count unverified: {unverified}")
         elif vector_search and dimensions is None and raw["benchmark"].get("data_generator_backend") is None:
             _info(
                 checks,
