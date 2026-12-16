@@ -35788,10 +35788,15 @@
       "title": "Remediate the cross-surface equivalence oracle: fix the bugs it found-and-dismissed, make it deterministic, order-aware, non-vacuous, and honest"
     },
     "cross-surface-order-binding-20261214": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-17T13:05:48Z",
+        "generation": "67b9e731b3ef4a6c983215c504307f24",
+        "renewals": 0,
+        "worker": "mcp:omp-release:joe@joe-mac-mini.local:abe4fc9aace123c62e7190a5"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Bind cross-surface sort keys to proven outer query outputs"
     },
     "cross-surface-order-check-unverified-terms": {
