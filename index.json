@@ -70606,9 +70606,9 @@
     },
     "wheel-budget-linux-delimited-budgets": {
       "claim": {
-        "expires_at": "2026-12-17T03:54:39Z",
-        "generation": "dae194e45fb84123b968c70f061cbd11",
-        "renewals": 0,
+        "expires_at": "2026-12-17T03:54:46Z",
+        "generation": "cf6d2eeabee74c4ba971d4f66bb8ffcc",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d"
       },
       "needs": [],
