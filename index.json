@@ -32329,19 +32329,14 @@
       "title": "Evaluate retiring the ClickHouse TPC-H Q21 join_algorithm=hash override on 26.8 LTS"
     },
     "clickhouse-q5-join-order-25-8-baseline-20261212": {
-      "claim": {
-        "expires_at": "2026-12-17T11:05:34Z",
-        "generation": "67f4c127d90646be9c69ca817245179f",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77"
-      },
+      "claim": null,
       "needs": [
         "clickhouse-strict-settings-integrity-20261212",
         "measurement-uat-cells-fail-on-cell-failure-20261212",
         "clickhouse-remove-speed-and-stale-overrides-20261211"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Measure Data Vault Q5 on ClickHouse 25.8 to confirm the 26.8 join-order regression"
     },
     "clickhouse-read-primitives-dialect-fixes": {

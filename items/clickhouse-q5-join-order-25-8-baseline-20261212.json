@@ -4,6 +4,7 @@
     "Record ratio and classify >=2x as regression signal, not proof of optimizer cause. Record limitations on timeout item. Commit validated evidence via reviewed core PR.",
     "Supply local draft only for #140281; no public comment or edit."
   ],
+  "closing_note": "Matched comparison verified in measurement.yml clickhouse-q5-versions run 49794950218 (develop 542023334d, clean tree): Data Vault SF1 Q5 at vendor defaults, seed 42, one warm-up and nine successful timed rounds per version, untuned sessions with max_threads unset. 25.8.33.6 (sha256:0152dd51...) median 5.95 s, join-order setting absent, plan ConcurrentHashJoin/HashJoin, timed peak 2.71 GiB, load 42.2 s; 26.8.46.6 (sha256:e49863de...) median 86.51 s, limit read back 10, SpillingHashJoin, peak 1.99 GiB, load 37.5 s. Same data manifest and result checksum, 5 rows each. 26.8 sweep: limit 0 6.0 s, 16 0.6 s. Evidence merged in https://github.com/BenchBox-dev/BenchBox/pull/5082 (6af3e3c5bb). The first dispatch (49781812728) failed in capture and was fixed by #5079.",
   "context": "2026-12-16: first dispatch of measurement.yml clickhouse-q5-versions (run 49781812728, develop 946a5f576a) failed before judging: capture sessions disconnect, and clickhouse_driver reconnects into the text after USE, which included backticks (Code 81, database does not exist). Fix d954ca8e84 on fix/clickhouse-capture-database sends USE with a validated plain identifier. After it merges, redispatch with seed 42, rounds 9.",
   "decisions": [
     {
@@ -86,6 +87,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "8b176bcc8a8d0c13cbf35f14bcd8acc8",
+      "session_id": "9c36365d9fa546f2a91bfb66030fe451"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2afb892f229d3702cec59f77",
+      "at": "2026-12-16T16:31:06Z",
+      "client": "omp-coding-agent",
+      "generation": "67f4c127d90646be9c69ca817245179f",
+      "op": "finish",
+      "op_id": "e1b6664f6ed8215527114c25bf18c90e",
       "session_id": "9c36365d9fa546f2a91bfb66030fe451"
     }
   ]
