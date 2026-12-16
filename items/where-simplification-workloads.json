@@ -8,7 +8,7 @@
     "Q6 redundant dashboard date/quantity bounds and Q19 factored join/shipping conditions match canonical values on generated data and boundaries. Preserve prior variant selection and panel comparability.",
     "Only on explicit request generate deterministic 2/4/8/16/32 redundant predicates, nested logic, widening disjunctions, repeated factors and multi-pass compositions with references. Bound generation and execution, reject bad sizes. Keep separate from default totals. Include controlled nullable, constraints/index and native vs external file comparisons where supported; distinguish pruning from logical elimination."
   ],
-  "context": "BenchBox core only. Entry gate: predecessors merged and done. Wrong results block; missing optimizer rules are observations. Preserve existing workloads except the approved default expansion.\n\nLive gate: 39 passed with mandatory local engines (DuckDB, SQLite, isolated PostgreSQL, chDB, DataFusion, Polars, pandas). Widths 2/4/8/16/32 across 5 families at SF 0.01 and 0.02, 30 diagnostic cases vs 5 scored anchors per run. DataFusion recursion limit 50 rejected left-deep nesting at 16/32; balanced alternating AND/OR tree kept all terms and passed without changing engine configuration. Q6/Q19 generated SF 0.01 plus boundaries; frame joins explicit, shipping condition only repeated in frames. Read-only layout, unsupported recorded; controlled index/nullability/Parquet tests. 454 focused tests passed.",
+  "context": "BenchBox core only. Entry gate: predecessors merged and done. Wrong results block; missing optimizer rules are observations. Preserve existing workloads except the approved default expansion.\n\nLive gate: 39 passed with mandatory local engines (DuckDB, SQLite, isolated PostgreSQL, chDB, DataFusion, Polars, pandas). Widths 2/4/8/16/32 across 5 families at SF 0.01 and 0.02, 30 diagnostic cases vs 5 scored anchors per run. DataFusion recursion limit 50 rejected left-deep nesting at 16/32; balanced alternating AND/OR tree kept all terms and passed without changing engine configuration. Q6/Q19 generated SF 0.01 plus boundaries; frame joins explicit, shipping condition only repeated in frames. Read-only layout, unsupported recorded; controlled index/nullability/Parquet tests. 454 focused tests passed.\n\nImplementation at a88f61cc4 is published in #5080; pr-arm watcher active. Owner requested starting documentation concurrently assuming this head. Reclaim after guide preparation to confirm merged head and finish.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ba9affec080f2660e1db8971",
@@ -73,6 +73,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "1e09e185ebe74a6a802ccb9ba3574d48",
+      "session_id": "ff48be6c79654a96a4ff441a3e4f7f01"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ba9affec080f2660e1db8971",
+      "at": "2026-12-16T13:45:30Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "034f51c663c44742a8b894ef136bf9e6",
       "session_id": "ff48be6c79654a96a4ff441a3e4f7f01"
     }
   ]
