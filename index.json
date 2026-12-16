@@ -51964,10 +51964,15 @@
       "title": "Polars Platform Adapter"
     },
     "polars-topk-plan-text-stabilisation-20261215": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-17T14:48:08Z",
+        "generation": "3c1c46b60c7e44ca88c635bff5fabcb8",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Confirm Polars top-k plan text is stable across runs after #5060"
     },
     "polars-tpcds-findings-wording-swap-and-watchdog-20261210": {
