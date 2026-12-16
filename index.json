@@ -70267,9 +70267,9 @@
     },
     "vector-search-constant-size-scale-adoption": {
       "claim": {
-        "expires_at": "2026-12-17T12:41:44Z",
-        "generation": "c3555ed3ab194c1db518244d6a066027",
-        "renewals": 0,
+        "expires_at": "2026-12-17T12:41:57Z",
+        "generation": "b7d2f4c9ae624a5fbeeb9863c7b6d4e7",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a9912ec56ec51155c5663a5b"
       },
       "needs": [
