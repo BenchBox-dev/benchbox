@@ -2,6 +2,9 @@
   "acceptance": [
     "The per-platform measurements, the forecast and the branch taken (continue or owner answer quoted verbatim) are recorded here."
   ],
+  "acceptance_met": [
+    "The per-platform measurements, the forecast and the branch taken (continue or owner answer quoted verbatim) are recorded here."
+  ],
   "context": "2026-12-09 tracker sync: core #4855 adopted benchbox-sqlglot 30.38.0.8, which clears the sqlglot dependency of batch 1. Still waiting on tpcdi-19, tpcdi-20 and tpcdi-21 to finish; no forecast can be computed until their take/finish timestamps and merged PR times exist. Status unchanged.\n\nOwner decision 2026-12-11 (after_forecast): \"stop-after-forecast\". This run ends once the forecast and branch are recorded here; batch 2 starts only when the owner asks for it, even if the forecast is 14 days or less. The forecast runs after tpcdi-platforms-1-closeout-20261211 completes (or its owner-approved fallback).\n\nReview 2026-12-11: under the owner fallback (member_blocked=\"abort-and-ship-qualified\") a blocked member stays open, which would leave this gate unready. In that case the leader removes only the blocked member from needs (recording why here), measures the qualified platforms, and lists the blocked one with its reason in the forecast.\n\n2026-12-12: owner chose defer and abort-single-pr. Remove only tpcdi-21 from forecast prerequisites: SF3 PostgreSQL audit exceeded one hour without indexes. Exclude it from the qualified sample, list it separately as blocked, and stop after recording the forecast regardless of the threshold.\n\n2026-12-16 forecast (measured tracker and GitHub timestamps). Qualified sample: DataFusion first take 2026-12-10T11:36:04Z, prepare 2026-12-11T18:47:06Z; ClickHouse Local first take 2026-12-12T04:55:51Z, prepare 2026-12-12T05:32:33Z; both shipped in #5032 (opened 2026-12-12T13:41:02Z, merged 2026-12-16T13:37:27Z as 96a00b2218); finishes 2026-12-16T13:41Z. Elapsed first take to merge: DataFusion 6.08 d, ClickHouse Local 4.36 d; mean 5.22 d per qualified platform. Batch wall clock 6.08 d for 2 platforms = 3.04 d per platform with two in parallel. Forecast for the 8 remaining (tpcdi-22..27, tpcdi-31, pandas): 41.8 d serial; 24.3 d at the batch-1 parallel rate. Both exceed 14 d. Sensitivity: DataFusion tracker updates began 2026-12-04T12:52Z (pre-take work); counting from then gives 12.0 d for DataFusion and a higher forecast. Excluded: PostgreSQL (tpcdi-21) blocked, SF3 audit exceeded 1 h without indexes, deferred by owner 2026-12-12. Branch: forecast > 14 d, owner asked through the blocking dialog.",
   "decisions": [
     {
@@ -87,6 +90,14 @@
       "generation": "5582ef494807460591133d75548a85b2",
       "op": "take",
       "op_id": "3eeedb433822461f8803596d3c2349e6",
+      "session_id": "c80b0542c84343bc9364bdae7392a791"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "at": "2026-12-16T13:47:42Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "a659e0caf2304d1fa6d73742f5d99fbd",
       "session_id": "c80b0542c84343bc9364bdae7392a791"
     }
   ]
