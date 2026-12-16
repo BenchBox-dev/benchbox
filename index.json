@@ -59178,6 +59178,13 @@
       "status": "done",
       "title": "Make a TPC-H seed dispatch pass plan intake with the smallest fix"
     },
+    "seed-pr-draft-until-results-data-20261216": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Open seed data PRs as drafts and mark them ready after results-data passes"
+    },
     "seed-review-rerun-on-results-data-success-20261210": {
       "claim": null,
       "needs": [],

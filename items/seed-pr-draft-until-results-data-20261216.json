@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "seed-corpus.yml opens the data PR with --draft; tests/unit/workflows tests assert it",
+    "seed_review_handoff.py marks a draft chore/seed-corpus-* PR ready, then dispatches, only when should_request_review is true; unit tests cover draft+success (ready then dispatch, in that order), draft+failed results-data (neither), non-seed draft (neither), non-draft (dispatch only, as today), mixed or modified files (neither)",
+    "seed-intake-handoff.yml grants pull-requests: write and nothing else new; the workflow contract test is updated",
+    "Targeted tests pass: tests/unit/scripts/test_seed_review_handoff.py, the seed-corpus and seed-intake-handoff workflow tests, actionlint on the two workflows",
+    "The PR merges through review-gate (hosted SHIP on the exact head) and make pr-arm"
+  ],
+  "context": "Owner decisions, choice dialog 2026-12-16: the 2026-12-12 'immutable enforcement' rule on joeharris76/theseus retry-attested-oversize-review-20261212 covers only same-head retry recovery, not metadata-only seed review; land this scheduling fix instead of Theseus #174; arm with make pr-arm once review-gate passes. Live proof is the re-cut of the TPC-H SF 1 power seed under publish-verified-power-seed-20261212.\nDecision gate: if review finds that marking ready must be authorised by something stronger than the branch prefix, stop for the owner (marking ready grants no trust; an early manual ready only restores today's behaviour). Any change to review-verdict.yml, review-gate, .github/review.yml or the ruleset is out of scope and stops for the owner.\nVerification rubric: unit tests above, actionlint, then the hosted verdict URL and merge SHA recorded in the closing note.\nGuardrails: never bypass a check, gate or ruleset; never push to develop; never git add -A; commit as Joe Harris <joeharris76@gmail.com>, no agent trailers; durable artifacts carry no session or item labels; no stand-in reviews.",
+  "description": "Problem: review-verdict starts on pull_request_target 'opened', before CI's results-data job exists. Theseus 0.3.6 then counts the CI-produced bundle JSON as code. Small seeds get a full, costly review (#5017); large ones go pending-oversize, and the same-head stop then refuses the post-CI handoff dispatch (#5078, run 49784949646). The metadata-only path (validated_additions results-seed-bundles, Theseus #166) works when results-data passed first (#5013).\nChange (BenchBox only, no Theseus release, no gate-machinery change): (1) .github/workflows/seed-corpus.yml: add --draft to gh pr create. (2) scripts/seed_review_handoff.py: when should_request_review(...) is true, the PR is a draft and its head ref starts with 'chore/seed-corpus-', mark it ready (gh pr ready <n> --repo <repo>) before the existing review-verdict dispatch; any other draft is left alone and gets no dispatch. (3) .github/workflows/seed-intake-handoff.yml: the job's pull-requests permission goes from read to write. Theseus skips drafts in cli._pull_guard before it reads files, sizes the PR or writes state (v0.3.6 cli.py:456, 800-803), and the sweep skips drafts (cli.py:2571). ready_for_review caused by GITHUB_TOKEN starts no workflow runs, so CI does not rerun and no early review starts.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:82a9008b31e2a47899eaab5d",
+      "at": "2026-12-16T14:05:24Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "9782c73b1cf648c698c444fb07696ca2",
+      "session_id": "973a795addbf4a4381f2f0bcf41c9292"
+    }
+  ]
+}
