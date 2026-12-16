@@ -12,6 +12,35 @@ pytestmark = [
 ]
 
 
+@pytest.mark.parametrize("selector", ["bq", "gbq", "sqlite3", "rs", "fusion", "questdb", "snowflake"])
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_vector_search_refused_before_setup(selector, dry_run, tmp_path):
+    from click.testing import CliRunner
+
+    from benchbox.cli.app import cli
+    from benchbox.core.run_service import RunRefusedError, refuse_unsupported_run
+
+    args = ["run", "--benchmark", "vector_search", "--platform", selector, "--scale", "0.1"]
+    if dry_run:
+        args.extend(["--dry-run", str(tmp_path)])
+    result = CliRunner().invoke(cli, args)
+    assert result.exit_code != 0
+    assert "vector_search is unavailable" in result.output
+    with pytest.raises(RunRefusedError, match="vector_search"):
+        refuse_unsupported_run("Vector Search", platform=selector)
+    refuse_unsupported_run("tpch", platform=selector)
+
+
+@pytest.mark.parametrize("method", ["run_benchmark", "open_loaded_database"])
+def test_adapter_rejects_vector_search_before_connection(method, tmp_path):
+    from benchbox import VectorSearch
+    from benchbox.core.run_service import RunRefusedError
+    from benchbox.platforms.sqlite import SQLiteAdapter
+
+    with pytest.raises(RunRefusedError, match="sqlite"):
+        getattr(SQLiteAdapter(), method)(VectorSearch(output_dir=tmp_path))
+
+
 class TestBenchmarkCompatibility:
     def setup_method(self):
 

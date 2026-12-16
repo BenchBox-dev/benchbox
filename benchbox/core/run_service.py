@@ -34,7 +34,17 @@ def refuse_unsupported_run(
     iterations: int | None = None,
     official: bool = False,
 ) -> None:
-    if normalize_tpc_benchmark_id(benchmark_id) != "tpcdi":
+    key = normalize_tpc_benchmark_id(benchmark_id)
+    if key == "vectorsearch" and platform:
+        from benchbox.core.platform_manifest import get_all_platform_aliases
+        from benchbox.core.platform_registry import PlatformRegistry
+
+        selector = platform.strip().lower().partition(":")[0]
+        canonical = get_all_platform_aliases().get(selector, selector)
+        reason = PlatformRegistry.get_benchmark_block_reason(canonical, "vector_search")
+        if reason:
+            raise RunRefusedError(f"vector_search is unavailable on {canonical}: {reason}")
+    if key != "tpcdi":
         return
     from benchbox.core.tpcdi.run_gate import tpcdi_refusal
 

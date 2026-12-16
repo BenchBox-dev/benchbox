@@ -21,6 +21,7 @@ from benchbox.core.results.models import (
     TableCreationStats,
 )
 from benchbox.core.results.plans_companion import plans_companion_text
+from benchbox.core.results.schema_policy import CURRENT_SCHEMA_VERSION
 from benchbox.validation.bundle import ValidationResult, _validate_bundle
 
 pytestmark = [
@@ -222,8 +223,8 @@ def test_exporter_serializes_execution_phases(tmp_path):
 
     import benchbox
 
-    assert payload["result_schema_version"] == "2.12"
-    assert payload["version"] == "2.12"
+    assert payload["result_schema_version"] == CURRENT_SCHEMA_VERSION
+    assert payload["version"] == CURRENT_SCHEMA_VERSION
     assert payload["export"]["benchbox_version"] == benchbox.__version__
     assert payload["run"]["id"] == "test-run"
     assert payload["benchmark"]["id"] == "tpch"

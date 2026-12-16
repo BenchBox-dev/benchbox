@@ -14,7 +14,7 @@ from benchbox.core.results.models import (
     SetupPhase,
 )
 from benchbox.core.results.schema import SchemaV2Validator, build_result_payload
-from benchbox.core.results.schema_policy import PUBLIC_SUBMISSION_SCHEMA_POLICY
+from benchbox.core.results.schema_policy import CURRENT_SCHEMA_VERSION, PUBLIC_SUBMISSION_SCHEMA_POLICY
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -84,7 +84,7 @@ def test_platform_specific_extensions_keep_current_schema_v2_locations() -> None
 
     SchemaV2Validator().validate(payload)
     assert PUBLIC_SUBMISSION_SCHEMA_POLICY.evaluate(payload["result_schema_version"]).accepted
-    assert payload["version"] == "2.12"
+    assert payload["version"] == CURRENT_SCHEMA_VERSION
 
     assert "migration" not in payload
     assert payload["phases"]["migration"] == {

@@ -321,9 +321,17 @@ so it does not change measured times. The staging script anonymizes the
 loads it. A plan that fails to capture is recorded in the companion and does not fail
 the cell.
 
-The official SF 1 cells do not capture plans. A multi-stream run keeps one plan per
-query per stream, so their companions would be several megabytes for TPC-H and tens
-of megabytes for TPC-DS, beyond what the Explorer's plan viewer loads.
+The official SF 1 DuckDB cells (`plan_capture: power` in the workflow matrix) capture
+plans for the power test only, with `--no-analyze-plans --plan-config scope:power`.
+A plan for every throughput stream would make their companions several megabytes for
+TPC-H and tens of megabytes for TPC-DS, beyond what the Explorer's plan viewer loads.
+The other official SF 1 cells do not capture plans.
+
+These power plans are estimated `EXPLAIN` plans taken after the timed work, not
+observed execution plans. For TPC-H the refresh functions have already run by then, so
+a plan describes the query against the refreshed tables. An official TPC-H run
+executes the power test twice; the second run's plans are keyed `Q<n>#0:power:2` so
+that each of the 44 power executions has its own entry.
 
 ## Storage Layout
 
