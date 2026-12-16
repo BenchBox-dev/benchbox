@@ -1,11 +1,12 @@
 {
   "acceptance": [
-    "examples/getting_started/local/duckdb_semi_structured.py runs the 10,000-event DuckDB smoke run and prints the validated query count; examples/INDEX.md and examples/MAPPING.md list it.",
-    "README walkthroughs: a layout comparison ending in build_comparison_report with guidance on reading the ratios; a DuckDB versus Spark and DataFusion comparison naming the matched settings and result fields; troubleshooting for DuckDB 1.5 versus 2.x, the Spark JDK, the Rust reader build and the DataFusion mixed-layout error.",
-    "benchbox-site PR adds docs/benchmarks/semi-structured.md and docs/reference/python-api/benchmarks/semi-structured.md, crediting Ramona C. Truta's study, sqlbenchdag and datafusion-variant, and stating the experimental status and the recorded gaps.",
-    "Every documented command and snippet is executed once against the merged code before publication; run data is deleted afterwards."
+    "examples/getting_started/local/duckdb_semi_structured.py follows the duckdb_tsbs_devops.py pattern (including --dry-run): 10,000 events at scale 0.01, envelope layout, external table mode, and prints the validated query count.",
+    "examples/getting_started/local/duckdb_semi_structured_layouts.py runs the envelope and unshredded layouts on the same events with matched settings, passes both results to build_comparison_report and prints the matched ratios; it supports --dry-run.",
+    "examples/INDEX.md and examples/MAPPING.md list both scripts; the README semi_structured section links to https://benchbox.dev/docs/benchmarks/semi-structured.html.",
+    "Both scripts and both dry runs were executed once under make heavy-run, existing example tests pass, a changelog.d fragment is added, and generated run data is deleted.",
+    "The pull request is merged."
   ],
-  "context": "Guardrails: no live cloud spend; the document-platform section must keep saying SQL generation alone does not establish runtime support; no explanatory comments in the example script.",
+  "context": "Decision gate: start only after BenchBox-dev/benchbox#5073 is merged. Guardrails: no explanatory comments or docstrings in the scripts; queries reach DuckDB only through the benchmark and runner; no speed claims in printed output or docs; the README keeps the credit to Ramona C. Truta.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
@@ -35,7 +36,7 @@
       "text": "Examples: two DuckDB scripts in the existing example pattern, a smoke run and an envelope-versus-unshredded layout comparison ending in build_comparison_report; Spark and DataFusion stay documented steps, not scripts."
     }
   ],
-  "description": "The README section describes the semi_structured benchmark, but it has no runnable example, no entries in examples/INDEX.md or MAPPING.md, no step-by-step walkthroughs and no benchbox-site benchmark or Python API page, which comparable benchmarks (nyctaxi, tsbs_devops) have.",
+  "description": "The README section describes the semi_structured benchmark, but no runnable example exists and examples/INDEX.md and MAPPING.md do not list it. Usage walkthroughs and the Python API page belong to the benchbox-site tracker item semi-structured-benchmark-docs-20261215.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
@@ -67,6 +68,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "baadd84029e74aaf80a6ff52a810739a",
+      "session_id": "78cce849c691498198f60948e2b58e7e"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "at": "2026-12-16T14:32:19Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "2320a23017bb49b887778fbf3f6a69ba",
       "session_id": "78cce849c691498198f60948e2b58e7e"
     }
   ]

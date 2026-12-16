@@ -59302,7 +59302,7 @@
       ],
       "priority": "medium",
       "status": "open",
-      "title": "Document semi_structured usage: example script, walkthroughs and site pages"
+      "title": "Add semi_structured example scripts and link the README to the site page"
     },
     "semi-structured-engines": {
       "claim": null,
