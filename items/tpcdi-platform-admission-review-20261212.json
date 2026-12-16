@@ -13,7 +13,7 @@
     "D7–9: goldens cover every rendered branch, actual source replacement and shadow targets. Register DDL under DDL_OPTIMIZE and pass compatibility inventory. Fix registry counts and UAT coverage using eligibility evidence."
   ],
   "blocked_reason": "Local qualification passed. SQLGlot #241 still lacks hosted review due to provider quota; release and actual artifact verification required before publishing #5032 fixes.",
-  "context": "Branch feat/tpcdi-platforms-1 (/Users/joe/Developer/worktrees/BenchBox.wt-tpcdi-platforms-1) is #5032, now pushed. Delivered SQLGlot 30.40.0.4 (#241 merged 0a064e4c02d5; adoption #5052 merged ab91057668, plus registry-test fix b370b28627).\n\nEvidence on the delivered wheel: SF3 258/258 on DuckDB, DataFusion and ClickHouse Local; DuckDB SF5 passed; SF3/SF5 equivalence and controls held; 0 export differences over 20 tables. Reports: ~/Developer/benchmark_runs/tpcdi-5032-released. pr-preflight passed on 256c25aefe (21963 mac / 21439 linux). Evidence comment: https://github.com/BenchBox-dev/benchbox/pull/5032#issuecomment-7749521725 . All 8 threads answered and resolved; hosted SHIP on 256c25aefe and a92a0a7113.\n\nLater commits: 3a250c5873 chDB importorskip for Windows; develop merges 8378a0b766 and 291945e2ad; a92a0a7113 upstream credits (README, COPYRIGHT with pin; site credits in benchbox-site#375, merged 135a8a7d); 6c9cf5ade5 moved engine-backed TPC-DI tests to the medium tier after the fast-duration gate counted +190 s against a 5 s budget. A cancelled Windows dbgen-framing job on a92a0a7113 was rerun with make pr-rerun. No platform config change; PostgreSQL deferred. Next: CI and SHIP on 6c9cf5ade5, arm, merge, then close members, config item and forecast.",
+  "context": "Branch feat/tpcdi-platforms-1 (/Users/joe/Developer/worktrees/BenchBox.wt-tpcdi-platforms-1) is #5032, now pushed. Delivered SQLGlot 30.40.0.4 (#241 merged 0a064e4c02d5; adoption #5052 merged ab91057668, plus registry-test fix b370b28627).\n\nEvidence on the delivered wheel: SF3 258/258 on DuckDB, DataFusion and ClickHouse Local; DuckDB SF5 passed; SF3/SF5 equivalence and controls held; 0 export differences over 20 tables. Reports: ~/Developer/benchmark_runs/tpcdi-5032-released. pr-preflight passed on 256c25aefe (21963 mac / 21439 linux). Evidence comment: https://github.com/BenchBox-dev/benchbox/pull/5032#issuecomment-7749521725 . All 8 threads answered and resolved; hosted SHIP on 256c25aefe and a92a0a7113.\n\nLater commits: 3a250c5873 chDB importorskip for Windows; develop merges 8378a0b766 and 291945e2ad; a92a0a7113 upstream credits (README, COPYRIGHT with pin; site credits in benchbox-site#375, merged 135a8a7d); 6c9cf5ade5 moved engine-backed TPC-DI tests to the medium tier after the fast-duration gate counted +190 s against a 5 s budget. A cancelled Windows dbgen-framing job on a92a0a7113 was rerun with make pr-rerun. No platform config change; PostgreSQL deferred. Next: CI and SHIP on 6c9cf5ade5, arm, merge, then close members, config item and forecast.\n\nDec 16: merged develop again (552edeea0d). Develop #5054 took result schema 2.13 for vector-search metrics, so the TPC-DI executed-audit receipt moved to 2.14 (schema_policy, JSON schema, ADR, README, changelog; boundary test checks 2.13 refuses). Develop #5068 adopted SQLGlot 30.40.0.5 (JSON/document access only); TPC-DI SQL byte-identical (receipt digests and golden corpus pass). 4970 tests pass.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
@@ -264,6 +264,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "abde1b275b524c4bbfa389dfe0161c75",
+      "session_id": "c80b0542c84343bc9364bdae7392a791"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "at": "2026-12-16T08:26:58Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "55c6e1a44d2743fb8f4238afdd2e1604",
       "session_id": "c80b0542c84343bc9364bdae7392a791"
     }
   ]
