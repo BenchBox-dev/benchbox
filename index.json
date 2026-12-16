@@ -37417,13 +37417,18 @@
       "title": "Generate vector_search in benchbox-datagen with a versioned deterministic RNG"
     },
     "datagen-lib-tpcdi-digen-port": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-17T15:15:24Z",
+        "generation": "a854c41cfa47482ea708480cc54a6777",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203"
+      },
       "needs": [
         "datagen-lib-tpcdi-m6-complete-tree",
         "datagen-lib-tpcdi-sf100-throughput"
       ],
       "priority": "critical",
-      "status": "open",
+      "status": "active",
       "title": "Verify library receipt: tpcdi-released-wheel-parity"
     },
     "datagen-lib-tpcdi-m0-oracle-corpus": {
