@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -32,6 +33,10 @@ TPCH_ROWS = {"nation": 25, "region": 5}
 TPCDS_ROWS = {"item": 18_000, "store": 12}
 
 
+def _fake_rows(start: int, stop: int) -> bytes:
+    return "".join(f"{index}|row\n" for index in range(start, stop)).encode()
+
+
 def _fake_suffix(compression: object) -> str:
     codec = str(compression["codec"]) if isinstance(compression, dict) else str(compression)
     return {"gzip": ".gz", "zstd": ".zst"}.get(codec, "")
@@ -59,9 +64,7 @@ def _fake_library(
                 bounds = [count * index // parts for index in range(parts + 1)]
                 for part in range(parts):
                     path = Path(output_dir) / f"{table}.{format}.{part + 1}{_fake_suffix(compression)}"
-                    path.write_text(
-                        "".join(f"{index}|row\n" for index in range(bounds[part], bounds[part + 1])), encoding="utf-8"
-                    )
+                    path.write_bytes(_fake_rows(bounds[part], bounds[part + 1]))
                     stats.append(
                         SimpleNamespace(
                             table=table, path=str(path), rows=bounds[part + 1] - bounds[part], bytes=path.stat().st_size
@@ -76,7 +79,7 @@ def _fake_library(
                 )
                 pq.write_table(pa.table({"key": list(range(count))}, schema=schema), path)
             else:
-                path.write_text("".join(f"{index}|row\n" for index in range(count)), encoding="utf-8")
+                path.write_bytes(_fake_rows(0, count))
             stats.append(SimpleNamespace(table=table, path=str(path), rows=count, bytes=path.stat().st_size))
         return stats
 
@@ -694,7 +697,7 @@ def _files(value: Path | list[Path]) -> list[Path]:
 
 
 def _golden(rows: int) -> bytes:
-    return "".join(f"{index}|row\n" for index in range(rows)).encode()
+    return _fake_rows(0, rows)
 
 
 @pytest.mark.parametrize("parts", [1, 3])
@@ -707,7 +710,8 @@ def test_native_delimited_parts_concatenate_to_the_single_file_golden(
     assert [path.name for path in files] == (
         ["lineitem.tbl"] if parts == 1 else [f"lineitem.tbl.{part}" for part in range(1, parts + 1)]
     )
-    assert b"".join(path.read_bytes() for path in files) == _golden(PART_ROWS["lineitem"])
+    joined = b"".join(path.read_bytes() for path in files)
+    assert hashlib.sha256(joined).digest() == hashlib.sha256(_golden(PART_ROWS["lineitem"])).digest()
     assert tables["nation"] == tmp_path / "nation.tbl"
 
 
@@ -794,7 +798,7 @@ def test_missing_or_duplicate_library_parts_are_refused(
         stats = []
         for shard in shards:
             path = Path(output_dir) / f"lineitem.tbl.{shard}"
-            path.write_text("1|row\n", encoding="utf-8")
+            path.write_bytes(_fake_rows(1, 2))
             stats.append(SimpleNamespace(table="lineitem", path=str(path), rows=1, bytes=6))
         return stats
 
