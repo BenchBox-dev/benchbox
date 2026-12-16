@@ -58014,6 +58014,13 @@
       "status": "done",
       "title": "Verify remediation across affected instances and downstream consumers"
     },
+    "review-retry-core-pin-check-20261216": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Check that BenchBox's theseus pin retries quota-failed reviews, and bump it if not"
+    },
     "review-soundness-merge-ceremony": {
       "claim": null,
       "needs": [],

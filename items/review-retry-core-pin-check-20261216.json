@@ -1,0 +1,24 @@
+{
+  "acceptance": [
+    "The theseus item review-sweep-retries-quota-failures-20261216 is done and names the release (checked by id in the theseus tracker).",
+    "Core's pin is at or after that release, recorded here with the commit; if a bump was needed, a merged PR on develop with required CI and hosted review SHIP.",
+    "A quota-failed review on a core PR is re-requested by the next scheduled sweep, observed on a live run or recorded replay, with no stand-in verdict."
+  ],
+  "context": "Mirror item: the fix lives in the theseus tracker. Core keeps this item so the TPC-DI closeout can check Phase A by id, as it does for datagen-lib-* items.",
+  "description": "## Problem\nCore PRs wait on the same provider-quota review failures as the fork (benchbox-sqlglot PR 241 waited about 66 h). Core's review-verdict.yml calls joeharris76/theseus review.yml at a701278 (theseus 0.3.6). Whether that pin includes the quota retry is unknown until the theseus item names the release that retries. The TPC-DI platform work opens many PRs and each stalls on a quota failure without it.\n\n## Change\n- Read the release named by theseus review-sweep-retries-quota-failures-20261216. If core's pin is at or after it, record that and finish. Otherwise bump the pin in .github/workflows/review-verdict.yml and any other workflow that pins the same reusable workflow.\n\n## Decision gates\n- Until the theseus item records the release, stop; do not guess a pin.\n- If the bump changes the review verdict contract or fails a required check, stop and report.\n- No stand-in or self-review verdicts; changing providers or the gateway is an owner decision.\n\n## Guardrails\nCLAUDE.md applies (worktree under ~/Developer/worktrees, human commit identity, no agent attribution trailers, heavy-run lock for heavy work). A failed gate is reported, never waived or re-scoped. Report only results observed on the exact head or released artifact named in the evidence.",
+  "links": [
+    "tpcdi-qualification-plan-20261216",
+    "review-sweep-retries-quota-failures-20261216 (theseus tracker)",
+    "review-retry-quota-failures-20261216 (benchbox-sqlglot tracker)"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "at": "2026-12-16T15:00:17Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "26c380f557ed4ab3b49fb4d3d4cc35fa",
+      "session_id": "c80b0542c84343bc9364bdae7392a791"
+    }
+  ]
+}
