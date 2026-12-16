@@ -37,7 +37,7 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
         ("lowercase_identifiers", {"patterns": [r"^.*$"]}),
         ("type_placeholders", {"types": PLACEHOLDER_TYPES, "default": "VARCHAR"}),
     ),
-    visibility_rewrites=(("clickhouse_statement_timestamp", {}),),
+    visibility_modifications=("statement_timestamp_microseconds",),
     appendix_modifications=(
         "cast_message_data_to_bigint",
         "aggregate_correlated_scalar_subqueries",

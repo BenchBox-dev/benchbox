@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -19,6 +20,10 @@ APPENDIX_FILES = {
 }
 
 SOURCE_DIALECT = "postgres"
+
+VISIBILITY_FILES = ("visibility_1", "visibility_2")
+
+RECEIPT_SUPPORT_FILES = ("validation", *VISIBILITY_FILES)
 
 DUMMY_TABLE_PLACEHOLDER = "FROM DUMMY TABLE"
 
@@ -69,20 +74,20 @@ def load_appendix_sql(
     profile = profile or profile_for(platform)
     target = resolve_sql_dialect(profile.dialect if profile else platform)
     modifications = profile.appendix_modifications if profile else ()
+    if profile and name in VISIBILITY_FILES:
+        modifications = (*modifications, *profile.visibility_modifications)
     raw = path.read_bytes()
 
     text, count = _DUMMY_TABLE_PATTERN.subn("", raw.decode("utf-8"))
     pre_steps = (PreStep(DUMMY_TABLE_PLACEHOLDER, "", count),) if count else ()
 
     rewrites = modification_rewrites(modifications)
-    if profile and name in ("visibility_1", "visibility_2"):
-        rewrites.extend(profile.visibility_rewrites)
     sql = translate_sql_query(
         text,
         target,
         source_dialect=SOURCE_DIALECT,
         identify=False,
-        strict=True,
+        strict="raise_unsupported",
         rewrites=rewrites or None,
     )
 
@@ -100,3 +105,16 @@ def load_appendix_sql(
 
 def load_all_appendix_sql(platform: str = "duckdb") -> dict[str, AppendixSql]:
     return {name: load_appendix_sql(name, platform) for name in APPENDIX_FILES}
+
+
+def receipt_sha256(audit_statements: Iterable[str], profile: TPCDIPlatformProfile) -> str:
+    supporting = (
+        statement
+        for name in RECEIPT_SUPPORT_FILES
+        for statement in load_appendix_sql(name, profile=profile).statements()
+    )
+    digest = hashlib.sha256()
+    for statement in (*audit_statements, *supporting):
+        digest.update(statement.encode("utf-8"))
+        digest.update(b"\0")
+    return digest.hexdigest()

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -8,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from benchbox.core.results.tpcdi_audit import UNAUDITED_VALIDATION_STATUS
-from benchbox.core.tpcdi.appendix import APPENDIX_FILES, appendix_path, load_appendix_sql
+from benchbox.core.tpcdi.appendix import APPENDIX_FILES, appendix_path, load_appendix_sql, receipt_sha256
 from benchbox.core.tpcdi.etl.render import execute_sql
 from benchbox.core.tpcdi.etl.staging import execute_with_files
 from benchbox.core.tpcdi.hooks import TPCDIRuntime, default_runtime
@@ -269,11 +268,10 @@ def run_audit(
     corrections, not_stored = load_audit_table(connection, staging_dir, runtime)
     appendix = load_appendix_sql("audit", profile=runtime.profile)
     rows: Sequence[tuple] = []
-    digest = hashlib.sha256()
+    executed: list[str] = []
     for statement in appendix.statements():
         rows = runtime.hooks.execute(connection, statement).fetchall()
-        digest.update(statement.encode("utf-8"))
-        digest.update(b"\0")
+        executed.append(statement)
     specs = audit_test_specs()
     later = {
         (data_set, attribute)
@@ -301,6 +299,6 @@ def run_audit(
             for step in appendix.pre_steps
         ),
         latest_batch=latest_batch,
-        executed_sql_sha256=digest.hexdigest(),
-        modifications=appendix.modifications,
+        executed_sql_sha256=receipt_sha256(executed, runtime.profile),
+        modifications=runtime.profile.approved_modifications,
     )

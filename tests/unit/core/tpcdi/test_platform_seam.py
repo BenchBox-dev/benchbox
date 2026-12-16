@@ -166,8 +166,25 @@ def test_audit_modifications_are_a_registry_and_duckdb_uses_none():
     )
     assert "type_union_null_batch_column" in AUDIT_MODIFICATIONS
     for platform in admitted_platforms():
-        assert set(profile_for(platform).appendix_modifications) <= AUDIT_MODIFICATIONS.keys()
+        assert set(profile_for(platform).approved_modifications) <= AUDIT_MODIFICATIONS.keys()
     assert load_appendix_sql("audit", "duckdb").modifications == ()
+
+
+def test_visibility_modifications_apply_only_to_visibility_sql_and_are_recorded():
+    profile = profile_for("clickhouse-local")
+    assert profile is not None and profile.visibility_modifications
+    for name in ("visibility_1", "visibility_2"):
+        assert load_appendix_sql(name, profile=profile).modifications == profile.approved_modifications
+    for name in ("audit", "validation"):
+        assert load_appendix_sql(name, profile=profile).modifications == profile.appendix_modifications
+    assert profile.approved_modifications[-len(profile.visibility_modifications) :] == profile.visibility_modifications
+
+
+def test_a_profile_naming_an_unregistered_visibility_modification_is_refused():
+    unknown = replace(default_profile(), visibility_modifications=("not_registered",))
+
+    with pytest.raises(ValueError, match="not_registered"):
+        load_appendix_sql("visibility_1", profile=unknown)
 
 
 def test_a_profile_naming_an_unregistered_audit_modification_is_refused():

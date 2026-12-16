@@ -72,6 +72,14 @@ AUDIT_MODIFICATIONS: Mapping[str, AuditModification] = {
             arguments=lambda: {"patterns": [LOWERCASE_ALL_IDENTIFIERS]},
         ),
         AuditModification(
+            id="statement_timestamp_microseconds",
+            rewrite="clickhouse_statement_timestamp",
+            description="Evaluate CURRENT_TIMESTAMP once per statement with microsecond precision where the "
+            "platform's default timestamp has whole-second precision, so visibility rows within one second keep "
+            "their order",
+            arguments=dict,
+        ),
+        AuditModification(
             id="alias_qualified_projections",
             rewrite="alias_qualified_projections",
             description="Name every qualified column a nested SELECT projects after the column, where the platform "

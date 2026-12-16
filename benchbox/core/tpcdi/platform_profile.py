@@ -30,7 +30,7 @@ class TPCDIPlatformProfile:
     strategies: Mapping[str, str]
     etl_rewrites: tuple[tuple[str, dict[str, Any]], ...] = ()
     appendix_modifications: tuple[str, ...] = ()
-    visibility_rewrites: tuple[tuple[str, dict[str, Any]], ...] = ()
+    visibility_modifications: tuple[str, ...] = ()
     ddl_options: Mapping[str, Any] = field(default_factory=dict)
     type_map: Mapping[str, str] = field(default_factory=dict)
     flag_type_map: Mapping[str, str] = field(default_factory=dict)
@@ -52,6 +52,10 @@ class TPCDIPlatformProfile:
     @property
     def shadow_swap(self) -> bool:
         return self.strategies["apply"] == APPLY_SHADOW_SWAP
+
+    @property
+    def approved_modifications(self) -> tuple[str, ...]:
+        return tuple(dict.fromkeys((*self.appendix_modifications, *self.visibility_modifications)))
 
     def strategy_labels(self) -> dict[str, str]:
         return {key: self.strategies[key] for key in STRATEGY_KEYS}

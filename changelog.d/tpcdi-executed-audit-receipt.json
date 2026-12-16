@@ -4,7 +4,7 @@
     {
       "category": "changed",
       "breaking": false,
-      "text": "Result schema 2.14 records the SHA-256 of the executed TPC-DI audit statements alongside the stored appendix digest. DataFusion and ClickHouse local results need the matching platform receipt to qualify for the corpus; older DuckDB results remain eligible without one."
+      "text": "Result schema 2.14 records the SHA-256 of the executed TPC-DI audit, validation and visibility statements alongside the stored appendix digest, and lists every audit modification applied to them, including ClickHouse Local's microsecond statement timestamps in the visibility queries. The appendix SQL now stops with an error instead of silently dropping a construct the target platform cannot express. DataFusion and ClickHouse local results need the matching platform receipt to qualify for the corpus; older DuckDB results remain eligible without one."
     }
   ]
 }

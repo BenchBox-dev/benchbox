@@ -126,7 +126,7 @@ def test_audit_requires_the_platforms_own_rewrites_in_order() -> None:
     assert profile is not None
     payload = _payload(name="DataFusion", platform="datafusion", strategies=profile.strategy_labels())
     audit = payload["benchmark"]["tpcdi"]["audit"]
-    audit["approved_modifications"] = list(profile.appendix_modifications)
+    audit["approved_modifications"] = list(profile.approved_modifications)
     audit["executed_sql_sha256"] = load_data()["tpcdi_audit"]["executed_sql_sha256_by_platform"]["datafusion"]
     assert not tpcdi_evidence_problems(payload)
     audit["approved_modifications"].reverse()
@@ -142,7 +142,7 @@ def test_platform_audit_receipt_must_match_its_pinned_statements(platform: str, 
     payload = _payload(name=name, platform=platform, strategies=profile.strategy_labels())
     audit = payload["benchmark"]["tpcdi"]["audit"]
     pins = load_data()["tpcdi_audit"]["executed_sql_sha256_by_platform"]
-    audit["approved_modifications"] = list(profile.appendix_modifications)
+    audit["approved_modifications"] = list(profile.approved_modifications)
     audit["executed_sql_sha256"] = pins[platform]
     assert not tpcdi_evidence_problems(payload)
 

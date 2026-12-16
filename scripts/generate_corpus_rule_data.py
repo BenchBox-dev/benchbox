@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import sys
 from dataclasses import asdict
@@ -20,7 +19,7 @@ from benchbox.core.expected_results.row_count_references import REFERENCE_BENCHM
 from benchbox.core.results.tpcdi_audit import TPCDI_AUDIT_ROLE_EXPORT, TPCDI_AUDIT_ROLE_SUT
 from benchbox.core.schemas import MIN_THROUGHPUT_STREAMS
 from benchbox.core.tpc_spec import min_streams_for_scale
-from benchbox.core.tpcdi.appendix import load_appendix_sql
+from benchbox.core.tpcdi.appendix import load_appendix_sql, receipt_sha256
 from benchbox.core.tpcdi.audit import audit_inventory
 from benchbox.core.tpcdi.platform_profile import admitted_platforms, profile_for, tpcdi_profiles
 from benchbox.core.tpcdi.reference_counts import DOWNSAMPLE_REFERENCES, NATIVE_SOURCE_DATA_SHA256, REFERENCE_SOURCES
@@ -98,14 +97,12 @@ def build_data() -> dict[str, Any]:
         },
         "tpcdi_audit": {
             "approved_modifications": {
-                key: list(profile.appendix_modifications)
+                key: list(profile.approved_modifications)
                 for key, profile in tpcdi_profiles().items()
                 if profile.admitted
             },
             "executed_sql_sha256_by_platform": {
-                platform: hashlib.sha256(
-                    b"".join(sql.encode("utf-8") + b"\0" for sql in load_appendix_sql("audit", platform).statements())
-                ).hexdigest()
+                platform: receipt_sha256(load_appendix_sql("audit", platform).statements(), profile_for(platform))
                 for platform in admitted_platforms()
             },
             "roles_by_mode": {"sql": TPCDI_AUDIT_ROLE_SUT, "dataframe": TPCDI_AUDIT_ROLE_EXPORT},
