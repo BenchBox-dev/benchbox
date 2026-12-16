@@ -7,6 +7,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -82,8 +83,12 @@ def test_quota_uses_the_tightest_live_window_and_no_extra_credits(tmp_path, monk
     assert usage.claude_remaining() is None
     windows = {k: {"used_percentage": v, "resets_at": 9999999999} for k, v in (("five_hour", 5), ("seven_day", 67))}
     path.write_text(json.dumps(windows), encoding="utf-8")
+    observed = path.stat().st_mtime
+    monkeypatch.setattr(usage, "time", SimpleNamespace(time=lambda: observed))
     assert usage.claude_remaining() == 33
-    os.utime(path, (1, 1))
+    observed += usage.MAX_AGE
+    assert usage.claude_remaining() == 33
+    observed += 1
     assert usage.claude_remaining() is None
 
 
