@@ -596,7 +596,7 @@ def _tpcdi_approved_modification_problems(
     sequences = _accepted_for(inventory.get("accepted_modification_sequences"), platform)
     if not sequences or not all(isinstance(sequence, list) for sequence in sequences):
         return ["The approved audit modifications registry is missing from the rule data."]
-    registry = {item for sequence in sequences for item in sequence}
+    registry = [item for sequence in sequences for item in sequence]
     modifications = audit.get("approved_modifications")
     if not isinstance(modifications, list):
         return ["The audit approved modifications are missing or not a list."]

@@ -135,6 +135,15 @@ def test_earlier_accepted_values_keep_validating_and_unaccepted_ones_fail() -> N
     assert tpcdi_evidence_problems(payload, rule) == ()
 
 
+@pytest.mark.parametrize("entry", [["flag_comparisons_to_boolean"], {"id": "flag_comparisons_to_boolean"}])
+def test_a_malformed_modification_entry_is_refused_not_raised(entry: Any) -> None:
+    profile = profile_for("datafusion")
+    assert profile is not None
+    payload = _payload(name="DataFusion", platform="datafusion", strategies=profile.strategy_labels())
+    payload["benchmark"]["tpcdi"]["audit"]["approved_modifications"] = [entry]
+    assert any("approved registry" in problem for problem in tpcdi_evidence_problems(payload))
+
+
 def test_a_result_is_checked_against_the_strategies_of_its_own_platform() -> None:
     own = profile_for("datafusion").strategy_labels()
     assert not _provenance_refused(_payload(name="DataFusion", platform="datafusion", strategies=own))
