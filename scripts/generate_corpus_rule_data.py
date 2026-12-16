@@ -37,16 +37,32 @@ TPC_BENCHMARKS = ("tpch", "tpcds")
 TPC_DERIVED_BENCHMARKS = {"datavault": "tpch", "tpch_skew": "tpch", "tpchavoc": "tpch", "tpcds_obt": "tpcds"}
 
 
-PER_PLATFORM_ETL_KEYS = ("platform", "strategies")
+PER_PLATFORM_ETL_KEYS = ("platform", "strategies", "sql_sha256")
 
 
-def _shipped_etl_evidence() -> dict[str, object]:
+def _accepted(history: Any, platform: str, current: Any) -> list[Any]:
+    earlier = history.get(platform) if isinstance(history, dict) else None
+    accepted = list(earlier) if isinstance(earlier, list) else []
+    return accepted if current in accepted else [*accepted, current]
+
+
+def _previous(path: Path) -> dict[str, Any]:
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+def _shipped_etl_evidence(history: Any) -> dict[str, object]:
     platforms = sorted(admitted_platforms())
     evidence = {platform: _etl_evidence(profile_for(platform)) for platform in platforms}
     shared = {key: value for key, value in evidence[platforms[0]].items() if key not in PER_PLATFORM_ETL_KEYS}
     for platform, row in evidence.items():
         assert {key: value for key, value in row.items() if key not in PER_PLATFORM_ETL_KEYS} == shared, platform
-    return {**shared, "strategies": {platform: row["strategies"] for platform, row in evidence.items()}}
+    return {
+        **shared,
+        "accepted_sql_sha256": {
+            platform: _accepted(history, platform, row["sql_sha256"]) for platform, row in evidence.items()
+        },
+        "strategies": {platform: row["strategies"] for platform, row in evidence.items()},
+    }
 
 
 def _scale_key(scale: float) -> str:
@@ -62,7 +78,9 @@ def row_count_reference_scales() -> dict[str, list[float]]:
     }
 
 
-def build_data() -> dict[str, Any]:
+def build_data(previous_path: Path = DATA_PATH) -> dict[str, Any]:
+    previous = _previous(previous_path)
+    previous_audit = previous.get("tpcdi_audit", {})
     scales: dict[str, dict[str, Any]] = {}
     for benchmark_id in sorted(list_benchmark_ids()):
         rule = get_scale_factor_rule(benchmark_id)
@@ -96,13 +114,24 @@ def build_data() -> dict[str, Any]:
             "clauses": {str(batch): clauses for batch, clauses in CLAUSES.items()},
         },
         "tpcdi_audit": {
+            "accepted_modification_sequences": {
+                key: _accepted(
+                    previous_audit.get("accepted_modification_sequences"), key, list(profile.approved_modifications)
+                )
+                for key, profile in tpcdi_profiles().items()
+                if profile.admitted
+            },
             "approved_modifications": {
                 key: list(profile.approved_modifications)
                 for key, profile in tpcdi_profiles().items()
                 if profile.admitted
             },
             "executed_sql_sha256_by_platform": {
-                platform: receipt_sha256(load_appendix_sql("audit", platform).statements(), profile_for(platform))
+                platform: _accepted(
+                    previous_audit.get("executed_sql_sha256_by_platform"),
+                    platform,
+                    receipt_sha256(load_appendix_sql("audit", platform).statements(), profile_for(platform)),
+                )
                 for platform in admitted_platforms()
             },
             "roles_by_mode": {"sql": TPCDI_AUDIT_ROLE_SUT, "dataframe": TPCDI_AUDIT_ROLE_EXPORT},
@@ -110,7 +139,7 @@ def build_data() -> dict[str, Any]:
             "substitutions": [asdict(step) for step in audit_appendix.pre_steps],
             "tests": audit_inventory(),
         },
-        "tpcdi_etl": _shipped_etl_evidence(),
+        "tpcdi_etl": _shipped_etl_evidence(previous.get("tpcdi_etl", {}).get("accepted_sql_sha256")),
         "tpcdi_source": {
             "providers": [DIGEN_PROVIDER, NATIVE_PROVIDER, NATIVE_DOWNSAMPLED_PROVIDER],
             "downsample": {
@@ -148,9 +177,9 @@ def render(data: dict[str, Any]) -> str:
 
 
 def drift(path: Path = DATA_PATH) -> str | None:
-    expected = render(build_data())
     if not path.exists():
         return f"{path} does not exist. Run: {REGENERATE_COMMAND}"
+    expected = render(build_data(path))
     if path.read_text(encoding="utf-8") != expected:
         return f"{path} differs from the scale registry, tpc_spec.py or TPC-DI provenance inputs. Run: {REGENERATE_COMMAND}"
     return None

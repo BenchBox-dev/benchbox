@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import dataclasses
+import json
 import shutil
 from pathlib import Path
 
@@ -35,6 +36,22 @@ def test_a_changed_data_file_fails_with_the_regenerate_command(tmp_path) -> None
 
     assert problem is not None
     assert script.REGENERATE_COMMAND in problem
+
+
+def test_regeneration_appends_a_changed_render_and_keeps_every_earlier_entry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    committed = json.loads(script.DATA_PATH.read_text(encoding="utf-8"))
+    receipts = committed["tpcdi_audit"]["executed_sql_sha256_by_platform"]
+    receipts["datafusion"].insert(0, "0" * 64)
+    previous = tmp_path / "corpus_rule_data.json"
+    previous.write_text(script.render(committed), encoding="utf-8")
+    monkeypatch.setattr(script, "receipt_sha256", lambda statements, profile: "f" * 64)
+
+    regenerated = script.build_data(previous)["tpcdi_audit"]["executed_sql_sha256_by_platform"]
+
+    assert regenerated["datafusion"] == [*receipts["datafusion"], "f" * 64]
+    assert regenerated["duckdb"] == [*receipts["duckdb"], "f" * 64]
 
 
 def test_a_missing_data_file_fails(tmp_path) -> None:
