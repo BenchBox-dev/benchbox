@@ -814,8 +814,12 @@ every supported platform:
     6975P and AMD EPYC 7763 runners. On EPYC, TPC-DS SF 1 takes 4.3-4.65 s
     with both the 0.4.2 and 0.4.4 wheels (runs 48983258936 and 49757995098),
     against 2.8-3.1 s on Intel, so the cost comes from the runner, not the
-    library. The owner raised the Linux SF 1 wall budget to <= 5 s for TPC-H
-    and TPC-DS, delimited and Parquet. SF 10 and memory budgets are unchanged.
+    library. TPC-H SF 1 shows the same runner gap: 3.57 s delimited and
+    3.66 s Parquet on EPYC with 0.4.2, 3.47 s and 3.64 s with 0.4.4, against
+    2.44 s and 2.51 s on Intel (run 49617115481), which leaves under 10%
+    margin at 4 s. The owner raised the Linux SF 1 wall budget to <= 5 s for
+    TPC-H and TPC-DS, delimited and Parquet. SF 10 and memory budgets are
+    unchanged.
   - **Synthetic cutover evidence (2026-12-10).** Same-runner runs on
     GitHub-hosted `ubuntu-latest` x86_64 with 4 CPUs and the 0.4.0 wheel,
     N=3 medians, delimited output, native against the legacy generator
