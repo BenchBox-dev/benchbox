@@ -32815,15 +32815,10 @@
       "title": "Cloud-handoff prompt does not name TITLE/PR_BODY_FILE, so the written PR body is silently ignored"
     },
     "cloud-handoff-provider-contract-20261214": {
-      "claim": {
-        "expires_at": "2026-12-17T14:07:53Z",
-        "generation": "d4f7481eb200498ba86ba86357f985ec",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "open",
       "title": "Separate cloud launch from shared branch, evidence and wait handling"
     },
     "cloud-handoff-usage-routing-20261214": {
