@@ -7,6 +7,7 @@
     "Modification proof passes (no-op check, SF0.01 broken-warehouse matrix, DuckDB SF3/SF5 equivalence), README support line and changelog fragment updated; merged PR on develop with required CI and hosted review SHIP.",
     "Platform results published through the normal path and its seed cells re-enabled; spend stays within the recorded budget."
   ],
+  "blocked_reason": "Needs the owner's approval of live-cloud spend and a budget; out of scope of the qualification plan (tpcdi-qualification-plan-20261216) and ordered after Databricks.",
   "context": "History: tpcdi-correction-plan-20261120, tpcdi-plan-databricks-base-20261121 and the pre-2026-12-16 text of this item (state-branch revision 8e846cb102eff3422b3705f363a56c6fea31d79b); superseded where they conflict. Binding: this description and tpcdi-qualification-plan-20261216. Blocked on the owner's cloud-spend approval.",
   "description": "## Problem\nOnly DuckDB, DataFusion and ClickHouse Local are supported for TPC-DI (#5032). This item admits Snowflake under the qualification contract in tpcdi-qualification-plan-20261216 (definition of supported there). It needs live-cloud spend, which that plan keeps out of scope until the owner approves a budget; it stays blocked until then.\n\n## Owner decisions retained (2026-11-20 and 2026-11-21)\n- Platforms that cannot run the audit as written: each audit modification needs the owner's approval; syntax-only changes proven equivalent on a fixture are approved in advance; \"Anything that changes what a test checks stops.\"\n- No XML reader or extension: parse client-side in Python inside the timed phase and record it in the result; third-party engine extensions are allowed for XML.\n- Platform-specific optimisations are optional tuning, off by default; the base SQL is the same on every platform.\n- Databricks is the first cloud platform, after the owner's cost approval; this item follows Databricks.\n\n## Change\nFollow the contract in the plan: the profile (four strategies, named fork rewrites through apply_rewrite, registered audit modifications) and hooks (ingest, clone/swap, export, independent visibility session); SQL only through translate_sql_query; no per-platform SQL file. Iterate at SF0.01 against the DuckDB export, then hosted review, then SF3 once on the reviewed head through make heavy-run, compared with the retained DuckDB SF3 reference export (tpcdi-q-reference-warehouses-20261216); modification proof; README support line, changelog fragment; publish per decision 6. All live runs stay inside the approved budget.\n\n## Decision gates\n- No live cloud run until the owner's budget approval for Snowflake is recorded on this item; then only within it. A larger budget needs the owner.\n- Stuck (decision 8): existing approved mechanisms, then up to three documented fix attempts, then block with evidence; stop and ask only for cloud spend or a new TPC-DI-only setting.\n- Unexplained differences from DuckDB block admission.\n\n## Guardrails\n- CLAUDE.md applies in full (worktree, identity, heavy-run, comment policy, close-out at a merged PR). Item-specific:\n- No per-platform SQL text; no edits to the shipped TPC-DI appendix SQL or source data; translator gaps are named fork rewrites.\n- No TPC-DI-only platform settings beyond harness_settings() entries, each proven by a failing probe.\n- No result-schema change; if one is unavoidable, land it alone on develop first.\n- Engine-backed tests go in the medium tier. Heavy runs only through make heavy-run; delete datagen/ and databases/ you create.\n- No stand-in reviews, live cloud, release or publication outside the normal path. A failed gate is reported, never re-scoped.",
   "sessions": [
@@ -72,6 +73,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "de77532713174fb2ba6c2db86f5ec764",
+      "session_id": "c80b0542c84343bc9364bdae7392a791"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "at": "2026-12-16T15:09:49Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "557736463793423cb0002526a2ff9530",
       "session_id": "c80b0542c84343bc9364bdae7392a791"
     }
   ]
