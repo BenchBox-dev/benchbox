@@ -41,6 +41,15 @@
       "session": "b8bd67b68c4a4b838f3d9330e38cfc13",
       "source": "Owner choice dialog, BenchBox Codex parity, 2026-12-14",
       "text": "Use eligible low-risk BenchBox documentation or test changes within this programme for both the committed handoff and a separate cloud-built PR; allow genuine revisions and normal merge close-out."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "id": 5,
+      "kind": "decision",
+      "recorded_at": "2026-12-16T13:25:45Z",
+      "session": "b8bd67b68c4a4b838f3d9330e38cfc13",
+      "source": "Owner choice dialog, BenchBox Codex parity, 2026-12-16",
+      "text": "If direct access fails, authorize a separate trusted local publication design for review; do not implement or count it as direct parity."
     }
   ],
   "description": "Deliver the real Codex builder pilot after access and gateway proof. Replaces UI-only launch and December pause; prior investigation in todo-state revision 67f459265d77aede03a6ecc790482da302393c3b. CLI selection, native-first access, scoped credential isolation and full history are prerequisites, not PR evidence. No local implementation worktree. Use a real low-risk test or documentation improvement from the parity programme. Guardrails: BenchBox core only; follow docs/agent/cloud-builder.md and repository worktree, lock, identity, review and merge rules. No batch dispatch, bypasses, raw output, credential values, private endpoints, new spend, undocumented APIs or silent retries. Local closer owns tracker and merge. Block on missing authority or unverifiable evidence; record sanitized outcomes, exact heads, checks and merge for code.",
@@ -111,6 +120,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "9b45c16b27584298a478cfad833b6d98",
+      "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "at": "2026-12-16T13:25:45Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "5e340aca52e72f4ddbee71f7ae4d9cb3",
       "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
     }
   ]
