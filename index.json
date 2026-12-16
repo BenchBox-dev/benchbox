@@ -70649,6 +70649,13 @@
       "status": "open",
       "title": "Provide controlled dimension and scale sweeps for Vector Search"
     },
+    "vector-search-workload-revision-044": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Separate Vector Search results with different count contracts in ranking"
+    },
     "velox-gluten-ansi-mode-fallback-20261023": {
       "claim": null,
       "needs": [],

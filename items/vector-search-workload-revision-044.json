@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "Vector Search results with a different count contract never share a ranking key (test); width-128 results stay comparable.",
+    "No generator-only cohorts for benchmarks with verified identical output."
+  ],
+  "description": "Adversarial review F7: Explorer ranking keys (pipeline.py:382-391,637-644) ignore data identity, so Vector Search results from 0.4.2/0.4.3/0.4.4 with different per-width counts can share a ranking key. Use the existing workload revision mechanism (query_workload_policy.py:15-31,133-149) to give the 0.4.4 count contract its own revision for non-128 widths; leave verified-identical TPC outputs comparable across releases.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-16T21:46:00Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "4cb727c945b14a9aaccb1f668df8fe27",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    }
+  ]
+}
