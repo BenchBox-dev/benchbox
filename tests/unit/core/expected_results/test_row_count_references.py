@@ -133,9 +133,20 @@ def test_obt_counts_are_bound_to_their_own_layout_and_parameters() -> None:
                 failed = validator.validate_query_result("tpcds_obt", query_id, count + 1, scale_factor=scale)
                 assert passed.is_valid and passed.check == "exact" and passed.expected_row_count == count
                 assert not failed.is_valid
+            integrity = reference.integrity
+            invariant_id, invariant_count = next(iter(integrity.invariant_counts.items()))
+            never_empty_id = next(iter(integrity.never_empty))
             with query_generation_context(QueryGeneration(seed=7)):
-                unshipped = validator.validate_query_result("tpcds_obt", query_id, count, scale_factor=scale)
-                assert unshipped.check not in REFERENCE_CHECK_KINDS
+                matching = validator.validate_query_result(
+                    "tpcds_obt", invariant_id, invariant_count, scale_factor=scale
+                )
+                assert matching.is_valid and matching.check not in REFERENCE_CHECK_KINDS
+                wrong = validator.validate_query_result(
+                    "tpcds_obt", invariant_id, invariant_count + 1, scale_factor=scale
+                )
+                assert not wrong.is_valid and wrong.check == "invariant"
+                empty = validator.validate_query_result("tpcds_obt", never_empty_id, 0, scale_factor=scale)
+                assert not empty.is_valid
     with (
         run_data_stamp_context("0" * 64),
         run_query_backend_context(BoundDatagenBackend("native", native_version)),

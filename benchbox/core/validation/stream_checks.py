@@ -565,33 +565,67 @@ def _decide_against_reference(
     refreshed_skip: Callable[[], ValidationResult] | None = None,
     data_independent_only: bool = False,
 ) -> ValidationResult | None:
-    entry = _exact_entry(reference, generation, refreshed_skip is not None, data_independent_only)
-    if entry is None and benchmark == "tpcds_obt":
+    result = _check_against_reference(
+        benchmark, statement, actual, scale, generation, reference, bound, refreshed_skip, data_independent_only
+    )
+    if (
+        benchmark == "tpcds_obt"
+        and result is not None
+        and result.is_valid
+        and _exact_entry(reference, generation, refreshed_skip is not None, data_independent_only) is None
+    ):
         return _unshipped_draw_skip(statement, actual, generation, bound)
-    if entry is not None:
-        expected = entry.row_counts[statement]
-        if actual != expected:
-            return _empty_rollup_skip(statement, benchmark, actual, expected, generation, bound) or _failure(
-                statement,
-                benchmark,
-                actual,
-                generation,
-                CHECK_EXACT,
-                f"exactly {expected}",
-                f"reference stream {entry.query_parameters}",
-                reference,
-                expected,
-            )
-        return _result(
+    return result
+
+
+def _decide_exact(
+    benchmark: str,
+    statement: str,
+    actual: int,
+    generation: QueryGeneration,
+    reference: RowCountReference,
+    bound: StructuralBound,
+    entry: StreamReference,
+) -> ValidationResult:
+    expected = entry.row_counts[statement]
+    if actual != expected:
+        return _empty_rollup_skip(statement, benchmark, actual, expected, generation, bound) or _failure(
             statement,
+            benchmark,
             actual,
             generation,
-            valid=True,
-            check=CHECK_EXACT,
-            bound=f"exactly {expected}",
-            expected=expected,
-            reference=reference,
+            CHECK_EXACT,
+            f"exactly {expected}",
+            f"reference stream {entry.query_parameters}",
+            reference,
+            expected,
         )
+    return _result(
+        statement,
+        actual,
+        generation,
+        valid=True,
+        check=CHECK_EXACT,
+        bound=f"exactly {expected}",
+        expected=expected,
+        reference=reference,
+    )
+
+
+def _check_against_reference(
+    benchmark: str,
+    statement: str,
+    actual: int,
+    scale: float,
+    generation: QueryGeneration,
+    reference: RowCountReference,
+    bound: StructuralBound,
+    refreshed_skip: Callable[[], ValidationResult] | None = None,
+    data_independent_only: bool = False,
+) -> ValidationResult | None:
+    entry = _exact_entry(reference, generation, refreshed_skip is not None, data_independent_only)
+    if entry is not None:
+        return _decide_exact(benchmark, statement, actual, generation, reference, bound, entry)
     integrity = reference.integrity
     if (
         refreshed_skip is None
