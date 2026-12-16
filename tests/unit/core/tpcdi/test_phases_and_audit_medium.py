@@ -1,15 +1,34 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from unittest.mock import Mock
 
 import pytest
 
+from benchbox.core.results.bundle_json_schema import build_result_bundle_schema
 from benchbox.core.results.corpus_rule import load_data
-from benchbox.core.tpcdi import audit
+from benchbox.core.results.loader import ResultLoadError, load_result_file
+from benchbox.core.results.schema import SchemaV2ValidationError, SchemaV2Validator, build_result_payload
+from benchbox.core.results.schema_policy import CURRENT_SCHEMA_VERSION
+from benchbox.core.results.tpcdi_audit import legacy_tpcdi_note
+from benchbox.core.tpcdi import audit, benchmark as benchmark_module, phases
 from benchbox.core.tpcdi.appendix import load_appendix_sql
+from benchbox.core.tpcdi.audit import AuditResult
 from benchbox.core.tpcdi.hooks import TPCDIHooks, TPCDIRuntime
+from benchbox.core.tpcdi.platform_power import timed_row
 from benchbox.core.tpcdi.platform_profile import profile_for
+from benchbox.core.tpcdi.reference_counts import REFERENCE_SOURCES
+from benchbox.core.tpcdi.schema import TPCDISchemaManager
+from benchbox.validation.bundle import find_public_path_leaks, validate_bundles
+from tests.unit.core.tpcdi.test_phases_and_audit import (
+    StubRunner,
+    measured_benchmark,
+    measured_records,
+    outcome_with,
+    record,
+    validity_with,
+)
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcdi]
 
@@ -35,3 +54,90 @@ def test_audit_receipt_hashes_the_statements_sent_to_the_execution_hook(platform
     assert outcome.executed_sql_sha256 == digest.hexdigest() == pins["executed_sql_sha256_by_platform"][platform]
     assert outcome.appendix_sha256 == pins["sql_sha256"] != digest.hexdigest()
     assert outcome.modifications == profile.approved_modifications
+
+
+def test_datafusion_power_results_include_measured_counts(measured_benchmark, monkeypatch, tmp_path):
+    datafusion = pytest.importorskip("datafusion")
+    from benchbox.platforms.datafusion import DataFusionAdapter, DataFusionConnectionCompat
+
+    connection = DataFusionConnectionCompat(datafusion.SessionContext())
+    adapter = DataFusionAdapter(working_dir=tmp_path / "datafusion")
+    benchmark = measured_benchmark
+    benchmark.run_skipped_data_load(adapter, connection)
+    TPCDISchemaManager().create_schema(connection, "datafusion")
+    connection.execute("INSERT INTO StatusType VALUES ('A', 'active'), ('I', 'inactive')")
+    monkeypatch.setattr(benchmark_module, "run_audit", lambda *args, **kwargs: outcome_with(()))
+    benchmark.record_measured_phases(record(phases.INITIALIZATION_PHASE, 0, 1), measured_records(), StubRunner())
+    benchmark.complete_power_test(adapter, connection)
+    result = benchmark.create_enhanced_benchmark_result("DataFusion", [], test_execution_type="power")
+    assert build_result_payload(result)["tables"]["StatusType"]["rows"] == 2
+    with pytest.raises(Exception, match="(?i)missing_table"):
+        adapter.get_table_row_count(connection, "missing_table")
+
+
+def test_tpcdi_evidence_and_metric_round_trip(measured_benchmark, tmp_path):
+    import jsonschema
+
+    benchmark = measured_benchmark
+    initialization = record(phases.INITIALIZATION_PHASE, 0, 1)
+    measured = measured_records()
+    outcome = outcome_with((AuditResult("DimTrade row count", 1, "OK", "", True),))
+    benchmark.record_power_phases(initialization, measured, outcome, validity_with(), staging_unchanged=True)
+    row_ids = ("TDI_HISTORICAL", "TDI_INCREMENTAL_1", "TDI_INCREMENTAL_2")
+    rows = [
+        timed_row(name, previous, current, index, {})
+        for index, (name, previous, current) in enumerate(zip(row_ids, (initialization, *measured), measured), start=1)
+    ]
+    payload = build_result_payload(
+        benchmark.create_enhanced_benchmark_result("DuckDB", rows, test_execution_type="power")
+    )
+    assert payload["result_schema_version"] == CURRENT_SCHEMA_VERSION
+    assert [row["id"] for row in payload["queries"]] == list(row_ids)
+    block = payload["benchmark"]["tpcdi"]
+    assert set(block) == {
+        "label",
+        "source",
+        "row_counts",
+        "timing",
+        "answer_key",
+        "etl",
+        "audit",
+        "visibility",
+        "validity",
+    }
+    assert block["label"] == (
+        "Derived from TPC-DI. Not an audited TPC result; not comparable to TPC Benchmark Results."
+    )
+    assert block["source"]["provider"] == "digen"
+    assert block["source"]["report_sha256"] == REFERENCE_SOURCES["digen"][3]["report_sha256"]
+    assert block["etl"]["base"] == "databricks-tpc-di@8e0f944"
+    assert not find_public_path_leaks(block)
+    assert payload["benchmark"]["data_generation_hash"] == "a" * 64
+    assert block["audit"]["tests"] == [
+        {"test": "DimTrade row count", "batch": 1, "result": "OK", "description": "", "evaluable": True}
+    ]
+    assert block["audit"]["dvalues_not_stored"] == []
+    assert block["audit"]["executed_sql_sha256"] == outcome.executed_sql_sha256
+    assert payload["summary"]["tpc_metrics"]["tpc_di_rps"] == 2501
+    schema = build_result_bundle_schema()
+    jsonschema.validate(payload, schema)
+
+    path = tmp_path / "result.json"
+    payload["summary"]["validation"] = "passed"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    result, _ = load_result_file(path)
+    assert result.tpcdi == block
+    assert result.tpcdi_metrics == payload["summary"]["tpc_metrics"]
+    assert result.validation_status == "NOT_VALIDATED"
+    assert legacy_tpcdi_note(result) is None
+
+    payload["version"] = payload["result_schema_version"] = "2.9"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    message = "benchmark.tpcdi requires schema version 2.10 or later"
+    with pytest.raises(SchemaV2ValidationError, match=message):
+        SchemaV2Validator().validate(payload)
+    with pytest.raises(ResultLoadError, match=message):
+        load_result_file(path)
+    assert any(message in error for error in validate_bundles([path])[0].errors)
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(payload, schema)

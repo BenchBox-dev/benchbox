@@ -175,8 +175,7 @@ def test_visibility_modifications_apply_only_to_visibility_sql_and_are_recorded(
     assert profile is not None and profile.visibility_modifications
     for name in ("visibility_1", "visibility_2"):
         assert load_appendix_sql(name, profile=profile).modifications == profile.approved_modifications
-    for name in ("audit", "validation"):
-        assert load_appendix_sql(name, profile=profile).modifications == profile.appendix_modifications
+    assert load_appendix_sql("validation", profile=profile).modifications == profile.appendix_modifications
     assert profile.approved_modifications[-len(profile.visibility_modifications) :] == profile.visibility_modifications
 
 
