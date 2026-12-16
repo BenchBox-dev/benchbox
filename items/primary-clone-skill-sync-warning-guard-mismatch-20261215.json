@@ -5,6 +5,12 @@
     "A primary-clone run that would change the tracked .claude/skills mirror is still refused, and a test covers it.",
     "Tests cover the warning text and the guard behavior; make skill-sync-check still passes where .agents/skills is absent."
   ],
+  "acceptance_met": [
+    "The owner has chosen an option, and the decision is recorded on this item.",
+    "Running the command that the stale-skills warning prints, in a primary clone with a stale .agents/skills copy, exits 0 and refreshes that copy, and leaves git status unchanged.",
+    "A primary-clone run that would change the tracked .claude/skills mirror is still refused, and a test covers it.",
+    "Tests cover the warning text and the guard behavior; make skill-sync-check still passes where .agents/skills is absent."
+  ],
   "context": "Observed 2026-12-11 on primary clone HEAD 1446fd9a47: `make skill-sync` failed in agent-write-preflight with \"Refusing BenchBox write preflight in the primary clone\". skill-sync.conf at that HEAD pinned the same catalog revisions as origin/develop (3332f092, d4f0afb0); the .agents/skills receipt still carried 25e1e476 and 3b684e08.",
   "decisions": [
     {
@@ -46,6 +52,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "2b34d6eb054928735fa8ce528e3a8971",
+      "session_id": "bc47e8c4297b4cb889cd15fb4ff60932"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:aff1837636b3224bd52b3950",
+      "at": "2026-12-16T20:00:53Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c4ffc464d4493849a758d968a9262f93",
       "session_id": "bc47e8c4297b4cb889cd15fb4ff60932"
     }
   ]
