@@ -77,6 +77,15 @@
       "session": "1fe9413577f94f89a488f1453341b3cf",
       "source": "Owner choice dialog in the agent session, 2026-12-16",
       "text": "Stand-in now: the agent posts 'Stand-in review: APPROVE 848dcf66ef16ffd5404d8abf3dfe84ff515d9674' on #5078 on the owner's behalf, then arms it. Applies to this head only; any head change needs a new decision."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:82a9008b31e2a47899eaab5d",
+      "id": 9,
+      "kind": "decision",
+      "recorded_at": "2026-12-16T14:06:34Z",
+      "session": "973a795addbf4a4381f2f0bcf41c9292",
+      "source": "Owner choice dialog, 2026-12-16",
+      "text": "Re-cut supersedes decision 8: #5078 closed unmerged. After seed-pr-draft-until-results-data-20261216 lands, one TPC-H-only dispatch; its PR needs a hosted metadata-only verdict. No stand-in."
     }
   ],
   "description": "Publish the corrected TPC-H plans with one dispatch limited to benchmark=tpch, so the data PR is small enough to review. Guardrails: dispatch once, only after the measurement gate passed on every criterion; never edit producer output; a failed cell or intake failure is diagnosed at source, never fixed by rerolling or relabeling; only the owner may post a review stand-in, so a 'too large to review' verdict stops for the owner; arm only under the recorded merge decision. The stale-review condition is waived for this seed only. TPC-DS publication waits for the scheduled seed and is not part of this item.",
@@ -267,6 +276,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "0f118d9de785448e87ce370d6fcc8235",
+      "session_id": "973a795addbf4a4381f2f0bcf41c9292"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:82a9008b31e2a47899eaab5d",
+      "at": "2026-12-16T14:06:34Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "7e0a0a51f07e46f0a4df9d4b1d36a6fa",
       "session_id": "973a795addbf4a4381f2f0bcf41c9292"
     }
   ]
