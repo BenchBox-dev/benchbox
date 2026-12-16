@@ -4,7 +4,7 @@
     "Run bounded local qualification through repository lock. Record tested engine versions, unqualified surfaces and resource limits. No full research sweep, cloud execution, releases or website changes.",
     "Review all member rubrics, preflight, merge and record evidence per item. Do not close on partial implementation or silently retire a gate."
   ],
-  "context": "BenchBox core; ordinary single-session feature branch, not a registered batch. Implement in dependency order under semi-structured. Before closing, require merged develop PR, focused evidence and no unresolved review or owner gates. No release, cloud spend or site changes.",
+  "context": "BenchBox core; ordinary single-session feature branch, not a registered batch. Implement in dependency order under semi-structured. Before closing, require merged develop PR, focused evidence and no unresolved review or owner gates. No release, cloud spend or site changes.\n\nSF1 size contract: semi_structured is a measurable benchmark in scripts/measure_sf1_sizes.py, so tests/unit/generators/sf1_size_baseline.json must carry its SF1 size; otherwise the site docs:check sf1-sizes check cannot pass.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
@@ -121,6 +121,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "ff6a6b57996e473bbd18ca7b22f1c0f5",
+      "session_id": "78cce849c691498198f60948e2b58e7e"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "at": "2026-12-16T14:34:51Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c9e76e5f33ab483a9e6b4b6ecf5f16d0",
       "session_id": "78cce849c691498198f60948e2b58e7e"
     }
   ]
