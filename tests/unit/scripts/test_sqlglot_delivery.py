@@ -1612,6 +1612,40 @@ def test_a_branch_that_exists_without_a_pull_request_and_is_not_our_adoption_is_
     assert not world.api.mutations
 
 
+@pytest.mark.parametrize(
+    ("path", "message"),
+    [
+        (delivery.BASELINE, "baseline differs"),
+        (delivery.LICENSE_NOTICE, "notice differs"),
+        (delivery.fragment_for(NEW), "changelog differs"),
+        (delivery.PIN, "pin differs"),
+    ],
+)
+def test_metadata_tampering_is_rejected_even_with_a_matching_artifact_digest(
+    world: World, path: str, message: str
+) -> None:
+    world.deliver(NEW, 2)
+    prepared = world.prepare()
+    changed = world.clone / path
+    if path == delivery.LICENSE_NOTICE:
+        changed.write_bytes(b"wrong license")
+    else:
+        data = json.loads(changed.read_bytes())
+        if path == delivery.BASELINE:
+            data["cases"].append({"expected": "altered"})
+        elif path == delivery.PIN:
+            data["namespace"] = "unverified"
+        else:
+            data["entries"][0]["text"] = "unverified change"
+        changed.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    amend_bundle(world, prepared, changed)
+    with pytest.raises(DeliveryError, match=message):
+        world.publish()
+    with pytest.raises(DeliveryError, match=message):
+        world.publish(binding=delivery.prepared_digest(world.tmp / "prepared"))
+    assert not world.api.mutations and world.remote_branches() == ["develop"]
+
+
 def test_a_replaced_wheel_with_the_original_pin_is_refused(world: World) -> None:
     world.deliver(NEW, 2)
     prepared = world.prepare()

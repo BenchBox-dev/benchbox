@@ -829,6 +829,16 @@ def record_corpus(root: Path, archive: str) -> None:
     require(result.returncode == 0, f"recording the golden corpus failed: {result.stderr.strip()[-500:]}")
 
 
+def adoption_fragment(previous: str, expected: Mapping[str, str]) -> str:
+    entry = {
+        "category": "changed",
+        "breaking": False,
+        "text": f"The bundled SQLGlot runtime moves from {previous} to {expected['version']} (fork commit "
+        f"`{expected['forkSha'][:12]}`), a verified delivery of the benchbox-sqlglot fork.",
+    }
+    return json.dumps({"schema": 1, "entries": [entry]}, indent=2) + "\n"
+
+
 def prepare(
     root: Path,
     plan_dir: Path,
@@ -864,15 +874,9 @@ def prepare(
         )
     except (OSError, ValueError, KeyError, zipfile.BadZipFile) as error:
         raise DeliveryError(f"adoption refused: {error}") from error
-    entry = {
-        "category": "changed",
-        "breaking": False,
-        "text": f"The bundled SQLGlot runtime moves from {pinned['version']} to {expected['version']} (fork commit "
-        f"`{expected['forkSha'][:12]}`), a verified delivery of the benchbox-sqlglot fork.",
-    }
     fragment = root / fragment_for(expected["version"])
     fragment.parent.mkdir(exist_ok=True)
-    fragment.write_text(json.dumps({"schema": 1, "entries": [entry]}, indent=2) + "\n", encoding="utf-8")
+    fragment.write_text(adoption_fragment(pinned["version"], expected), encoding="utf-8")
     corpus: list[CorpusChange] = []
     if recorder is not None:
         corpus_before = read_corpus(root)
@@ -923,6 +927,40 @@ def prepare(
     return prepared
 
 
+def check_adoption_metadata(
+    clone: Path, base: str, tip: str, expected: Mapping[str, str], pin: Mapping[str, Any], wheel: bytes
+) -> None:
+    from scripts.adopt_sqlglot_wheel import update_baseline
+    from scripts.sync_sqlglot_runtime import PREFIX, inspect_wheel
+
+    with tempfile.TemporaryDirectory() as scratch:
+        root = Path(scratch)
+        archive = root / "runtime.zip"
+        archive.write_bytes(wheel)
+        manifest = inspect_wheel(archive, expected["wheel"])
+        require(pin == manifest, "the adoption pin differs from the wheel manifest")
+        baseline = root / BASELINE
+        baseline.parent.mkdir()
+        baseline.write_text(git(clone, "show", f"{base}:{BASELINE}", strip=False), encoding="utf-8")
+        update_baseline(root, manifest)
+        require(
+            git(clone, "show", f"{tip}:{BASELINE}", strip=False) == baseline.read_text(encoding="utf-8"),
+            "the adoption baseline differs beyond the verified identity",
+        )
+        with zipfile.ZipFile(archive) as bundle:
+            notice = subprocess.run(["git", "show", f"{tip}:{LICENSE_NOTICE}"], cwd=clone, capture_output=True)
+            require(
+                notice.returncode == 0 and notice.stdout == bundle.read(PREFIX + "LICENSE"),
+                "the adoption notice differs from the wheel license",
+            )
+    previous = json.loads(git(clone, "show", f"{base}:{PIN}"))["version"]
+    require(
+        git(clone, "show", f"{tip}:{fragment_for(expected['version'])}", strip=False)
+        == adoption_fragment(previous, expected),
+        "the adoption changelog differs from the verified delivery",
+    )
+
+
 def commit_problem(
     clone: Path, tip: str, plan: Mapping[str, Any], config: Config, remote: str, base: str
 ) -> str | None:
@@ -962,7 +1000,8 @@ def commit_problem(
         wheel = subprocess.run(["git", "show", f"{tip}:{archive}"], cwd=clone, capture_output=True, check=False)
         if wheel.returncode or hashlib.sha256(wheel.stdout).hexdigest() != expected["sha256"]:
             return "the bundled wheel differs from the verified delivery"
-    except (DeliveryError, ValueError) as error:
+        check_adoption_metadata(clone, base, tip, expected, pin, wheel.stdout)
+    except (DeliveryError, ValueError, KeyError, zipfile.BadZipFile) as error:
         return str(error)
     return None
 
