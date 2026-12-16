@@ -5,7 +5,7 @@
     "After access succeeds, bootstrap with gateway disabled: exit 0, history=full and nonshallow verified. Document environment allowlist, setup and reproducible selection without manual browser steps. Never treat success of CLI alone as proof."
   ],
   "blocked_reason": "Native Git push denied HTTP 403. Owner/provider must enable supported repository write access or establish network-secret isolation and redirect guarantees before provisioning. No readable token or Create PR substitute.",
-  "context": "2026-12-14 CLI 0.177.3: default cloud verified origin, fetched develop 0.37s and feature ref 0.85s, clean detached checkout 4c1a3535f717c0330febbe31558218dbc0f70c16 verified 0.89s, UID 1000, gh 2.46.0, uv 0.13.9, nonshallow. gh viewerPermission ADMIN does not imply Git write access: dry-run push HTTP 403 in 0.03s. No publication or bootstrap attempted after denial. https://learn.chatgpt.com/docs/environments/cloud-environments documents HTTPS placeholder substitution by domain, not method/path limits or redirect protection. No credentials provisioned. Need supported Git write authorization or evidence for scoped safe injection before proceeding.",
+  "context": "2026-12-14 CLI 0.177.3: default cloud verified origin, fetched develop 0.37s and feature ref 0.85s, clean detached checkout 4c1a3535f717c0330febbe31558218dbc0f70c16 verified 0.89s, UID 1000, gh 2.46.0, uv 0.13.9, nonshallow. gh viewerPermission ADMIN does not imply Git write access: dry-run push HTTP 403 in 0.03s. No publication or bootstrap attempted after denial. https://learn.chatgpt.com/docs/environments/cloud-environments documents HTTPS placeholder substitution by domain, not method/path limits or redirect protection. No credentials provisioned. Need supported Git write authorization or evidence for scoped safe injection before proceeding.\n\n2026-12-16: New Codex Cloud native dry-run probe matched origin and exact fedaca4b2d8dca1a7762e554e401bace4f0fbbdd. Git push --dry-run exited 128, HTTP 403. No publication attempted. See cloud-codex-trusted-publisher-design-20261216 for separate design only.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
@@ -101,6 +101,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "3480fb404d1f0f97b0e36e1dd33c33b5",
+      "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "at": "2026-12-16T13:28:42Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "28e615cf8d3ab1ba1c62601a765e4220",
       "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
     }
   ]
