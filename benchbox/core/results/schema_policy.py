@@ -33,6 +33,34 @@ LEGACY_NORMALIZED_SCHEMA_VERSION = "1.x"
 _NUMERIC_SCHEMA_VERSION_RE = re.compile(r"^\d+\.\d+(?:\.\d+)?$")
 
 
+def unique_result_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    fields = {}
+    for key, value in pairs:
+        if key in fields:
+            raise ValueError(f"Duplicate result field: {key}")
+        fields[key] = value
+    return fields
+
+
+def validate_vector_generation_fields(benchmark: Mapping[str, Any]) -> None:
+    if "data_generation_seed" in benchmark:
+        from benchbox.core.vector_search.generator import VECTOR_SEED
+
+        seed = benchmark["data_generation_seed"]
+        if type(seed) is not int or seed != VECTOR_SEED:
+            raise ValueError("Invalid vector_search data_generation_seed")
+    if "vector_layout" in benchmark and not isinstance(benchmark["vector_layout"], dict):
+        raise ValueError("vector_layout must be an object")
+    generation = benchmark.get("data_generation_version", 1)
+    if type(generation) is not int or generation != 1:
+        raise ValueError("Invalid vector_search data_generation_version")
+    for key in ("data_generator_backend", "data_generator_backend_version", "data_generation_hash"):
+        if key in benchmark:
+            value = benchmark[key]
+            if not isinstance(value, str) or not value or value.strip() != value:
+                raise ValueError(f"Invalid vector_search {key}")
+
+
 @dataclass(frozen=True)
 class SchemaVersionDecision:
     policy_name: str
@@ -246,7 +274,7 @@ def result_schema_version_value(data: dict[str, Any]) -> Any:
     if "result_schema_version" in data and "version" in data:
         result_version, result_problem = normalize_schema_version_value(data.get("result_schema_version"))
         legacy_version, legacy_problem = normalize_schema_version_value(data.get("version"))
-        if result_problem is None and legacy_problem is None and result_version != legacy_version:
+        if result_problem or legacy_problem or result_version != legacy_version:
             raise ValueError("result_schema_version and version must match when both are present")
     if "result_schema_version" in data:
         return data.get("result_schema_version")

@@ -823,6 +823,31 @@ class TestApplyTpchFamilySeed:
         assert result == {"1": "SELECT 'qgen -d'", "2": "SELECT 'qgen -d'"}
         assert benchmark.seen == []
 
+    @pytest.mark.parametrize("mode", ["throughput", "maintenance", "combined"])
+    def test_obt_sql_preview_rejects_unsupported_modes(self, mode):
+        config = self._config(name="tpcds_obt")
+        config.test_execution_type = mode
+        with pytest.raises(DryRunQueryExtractionError, match="request power"):
+            self.executor._extract_queries(_SeedAwareStubBenchmark(), config)
+
+    def test_obt_sql_preview_rejects_combined_with_explicit_power(self):
+        config = self._config(name="tpcds_obt")
+        config.test_execution_type = "combined"
+        config.options = {**(config.options or {}), "requested_phases": ["power"]}
+        with pytest.raises(DryRunQueryExtractionError, match="request power"):
+            self.executor._extract_queries(_SeedAwareStubBenchmark(), config)
+
+    def test_obt_preview_uses_requested_power_draw(self):
+        from benchbox.core.validation.stream_checks import current_query_generation
+
+        class Preview:
+            def get_queries(self):
+                return {"14a": f"SELECT {current_query_generation().seed}"}
+
+        result = self.executor._extract_standard_queries(Preview(), self._config(name="tpcds_obt", seed=1001))
+        assert result == {"14a": "SELECT 1001"}
+        assert current_query_generation() is None
+
     def test_seeded_non_tpch_preview_unchanged(self):
         benchmark = _SeedAwareStubBenchmark()
         result = self.executor._extract_standard_queries(benchmark, self._config(name="tpcds"), None)
