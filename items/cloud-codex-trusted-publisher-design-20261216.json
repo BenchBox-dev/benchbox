@@ -9,6 +9,7 @@
     "Cover interrupted transfer, concurrency, replay, stale or wrong head, outage, real PR updates, secrets and rollback. Define tests and remaining manual steps.",
     "Deliver recommendation to owner for review, record disposition of design delivery only. No approval inferred and no direct publication task closed."
   ],
+  "closing_note": "Design delivered for review only. No publication authority or implementation approval inferred; direct parity tasks remain open.",
   "context": "2026-12-16: Design delivered to owner in session. Direct dry-run denied HTTP 403 on verified fedaca4b2d. Prefer direct when supported; otherwise optional trusted local publisher, not parity. Existing committed branches: findings only. Builder returns bounded text diff on authenticated thread with single-use ID, repo, scope, base and expected head. Reject unsafe paths, symlinks, binaries, submodules, workflows and credentials; review before isolated credential-free tests. Fresh linked worktree, not remote-closeout exception (requires pushed head); trusted review, independent exact-tree preflight, normal pr-open and hosted CI/review/arm. Verify revisions against existing PR and head. Test valid change/revision, duplicate, concurrent, wrong head, unsafe, interrupted, outage. Reconcile remote before retry; discard invalid submissions; disable route to roll back. Requires local capacity and review; no code or activation authorized.",
   "decisions": [
     {
@@ -54,6 +55,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "0b85c720e3c5355f0e2b313ba7bdc2e0",
+      "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "at": "2026-12-16T13:31:19Z",
+      "client": "omp-coding-agent",
+      "generation": "4741d39a96a646a386e23a525a5cab72",
+      "op": "finish",
+      "op_id": "5b5ceac44b2ce55efb2aeb6d73d622d4",
       "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
     }
   ]
