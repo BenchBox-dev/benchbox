@@ -145,9 +145,11 @@ def _execute_in_capture_session(
     try:
         if any(not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_]*", name) for name in expected):
             raise ValueError("Invalid setting name in capture replay")
+        if not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_]*", database):
+            raise ValueError("Invalid database name in capture replay")
         assignments = ", ".join(f"{quote_identifier(name)} = %(s{index})s" for index, name in enumerate(expected))
         parameters = {f"s{index}": value for index, value in enumerate(expected.values())}
-        client.execute(f"USE {quote_identifier(database)}")
+        client.execute(f"USE {database}")
         client.execute(f"SET {assignments}", parameters)
         state = setting_state(client, tuple(expected))
         effective = {name: coerce(setting["value"]) for name, setting in state.items() if setting["available"]}
