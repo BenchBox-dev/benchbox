@@ -26,11 +26,17 @@ a matching `<benchmark>_notuning.yaml`):
   `clickhouse-cloud` and the `chdb` alias. TPC-H, SSB and TPC-DS set a MergeTree sort
   key per fact table; TPC-H also partitions `LINEITEM` and `ORDERS` by month.
   All constraints are disabled, because the sort key is ClickHouse's primary
-  index. `legacy_join_settings.yaml` is not a layout template and is passed by path; it sets
-  `platform_optimizations.clickhouse_query_settings` (benchmark, then query id, then ClickHouse
-  settings) to restore the earlier per-query join settings: Data Vault Q5 (`grace_hash` with 8
+  index. `legacy_join_settings.yaml` is a source example passed by path (not a layout template and
+  not an exact `v0.5.1` replay); it sets `platform_optimizations.clickhouse_query_settings`
+  (benchmark, then query id, then ClickHouse settings) for Data Vault Q5 (`grace_hash` with 8
   buckets and `query_plan_optimize_join_order_limit: 0`) and Q21 (`grace_hash`), TPC-H Q21 (`hash`)
-  and TPC-Havoc 5_v8 (`grace_hash`). Session settings go under `clickhouse_settings`; both maps apply
+  and TPC-Havoc `5_v8` (`grace_hash`). In `v0.5.1`, BenchBox scoped `grace_hash` to
+  `clickhouse-local` on TPC-Havoc `5_v7` and `5_v8`, `hash` to `clickhouse-server` on TPC-H Q21,
+  and `grace_hash` (without `query_plan_optimize_join_order_limit`) to `clickhouse-server` on Data
+  Vault Q5 and Q21; `#4987` added `query_plan_optimize_join_order_limit: 0` to Data Vault Q5 after
+  `5_v7` was removed, and `#5001` removed all harness join overrides across every ClickHouse
+  deployment. Loading `legacy_join_settings.yaml` applies its per-query map to whichever ClickHouse
+  deployment runs it. Session settings go under `clickhouse_settings`; both maps apply
   only to tuned runs and are recorded as executed tuning. The maps accept only a known list of
   performance settings (`CLICKHOUSE_PERFORMANCE_SETTINGS` in `benchbox/core/tuning/interface.py`),
   so a tuning file cannot change query results, the cache controls or the run budget
