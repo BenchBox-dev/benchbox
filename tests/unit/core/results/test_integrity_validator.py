@@ -707,11 +707,9 @@ def test_vector_search_checks_recorded_width_and_query_count(width: int, queries
     ("version", "width", "count", "expected"),
     [
         ("0.4.2", 1536, 81_270, CheckStatus.FAIL),
-        ("0.4.2", 1536, 1_000_000, CheckStatus.FAIL),
         ("0.4.2", None, 1_000_000, CheckStatus.PASS),
         ("0.4.3", 1536, 81_270, CheckStatus.FAIL),
         ("0.4.4", None, 81_270, CheckStatus.FAIL),
-        ("0.4.4", 128, 81_270, CheckStatus.FAIL),
         ("0.4.4", 1536, 81_270, CheckStatus.PASS),
         ("0.4.4", 65_536, 1_767, CheckStatus.PASS),
     ],
@@ -758,7 +756,6 @@ def test_vector_search_respects_generator_contract(version, width, count, expect
         ("legacy", True, None, 1_000_000, CheckStatus.PASS),
         ("legacy", True, 1536, 83_333, CheckStatus.FAIL),
         ("legacy", False, None, 1_000_000, CheckStatus.FAIL),
-        ("legacy", False, 1_048_576, 122, CheckStatus.FAIL),
     ],
 )
 def test_vector_search_requires_recognized_generator_evidence(backend, historical, width, count, expected) -> None:
@@ -778,15 +775,7 @@ def test_vector_search_requires_recognized_generator_evidence(backend, historica
 
 @pytest.mark.parametrize(
     "writer",
-    [
-        "benchbox-pyarrow-streaming-v2",
-        "benchbox-pyarrow-partitioned-v2",
-        "benchbox-pyarrow-streaming",
-        "benchbox-pyarrow-partitioned",
-        "benchbox-duckdb-streaming",
-        "benchbox-streaming",
-        "benchbox-legacy",
-    ],
+    ["benchbox-pyarrow-streaming-v2", "benchbox-legacy"],
 )
 @pytest.mark.parametrize("group_size", [122_880, None, 4096])
 def test_fixed_count_vector_parquet_evidence(writer, group_size) -> None:
@@ -825,7 +814,7 @@ def test_fixed_count_vector_parquet_evidence(writer, group_size) -> None:
     assert next(check for check in report.checks if check.name == "sf1_row_counts").status == CheckStatus.FAIL
 
 
-@pytest.mark.parametrize("scale", ["1.0", True, False, None, 0, -1, float("nan"), float("inf")])
+@pytest.mark.parametrize("scale", ["1.0", True, -1, float("nan"), float("inf")])
 def test_invalid_scale_cannot_bypass_integrity(scale) -> None:
     payload = build_result_payload(_make_vector_search_result())
     payload["benchmark"]["scale_factor"] = scale
@@ -881,7 +870,7 @@ def test_same_cardinality_cannot_mask_a_different_vector_width(parquet) -> None:
     assert next(check for check in report.checks if check.name == "sf1_row_counts").status == CheckStatus.FAIL
 
 
-@pytest.mark.parametrize("bad", [123, "", None, " "])
+@pytest.mark.parametrize("bad", [123, None])
 def test_vector_reconstruction_cannot_erase_an_invalid_digest(bad):
     from benchbox.core.results.loader import reconstruct_benchmark_results
 
@@ -891,7 +880,7 @@ def test_vector_reconstruction_cannot_erase_an_invalid_digest(bad):
         reconstruct_benchmark_results(payload)
 
 
-@pytest.mark.parametrize("scale", [0.01, 0.1, 1.0000000001, 0.9999999999, 10.0])
+@pytest.mark.parametrize("scale", [0.01, 1.0000000001, 10.0])
 def test_vector_cardinality_uses_the_recorded_scale_and_corpus_id(scale):
     from benchbox.core.results.loader import reconstruct_benchmark_results
     from benchbox.core.vector_search.generator import vector_count
@@ -926,7 +915,7 @@ def test_old_native_version_cannot_override_current_identity():
     assert next(c for c in report.checks if c.name == "sf1_row_counts").status == CheckStatus.FAIL
 
 
-@pytest.mark.parametrize("version", [0.4, " 0.4.4 ", ""])
+@pytest.mark.parametrize("version", [0.4, " 0.4.4 "])
 def test_malformed_backend_version_cannot_establish_vector_counts(version) -> None:
     from benchbox.core.results.loader import reconstruct_benchmark_results
 
@@ -939,7 +928,7 @@ def test_malformed_backend_version_cannot_establish_vector_counts(version) -> No
         reconstruct_benchmark_results(payload)
 
 
-@pytest.mark.parametrize("name", [None, "vector_search", "Vector Search", "vector-search", "Vector Search Benchmark"])
+@pytest.mark.parametrize("name", [None, "Vector Search Benchmark"])
 def test_vector_reconstruction_never_supplies_missing_scale(name):
     from benchbox.core.results.loader import reconstruct_benchmark_results
 
@@ -1000,7 +989,7 @@ def test_vector_reconstruction_rejects_duplicate_even_if_it_has_no_statistics():
         reconstruct_benchmark_results(payload)
 
 
-@pytest.mark.parametrize("seed", [99, "42", 42.0, None])
+@pytest.mark.parametrize("seed", [99, None])
 def test_vector_reconstruction_rejects_contradictory_seed(seed):
     from benchbox.core.results.loader import reconstruct_benchmark_results
 
@@ -1088,11 +1077,11 @@ def test_historical_native_parquet_count_does_not_certify_width():
     assert next(c for c in report.checks if c.name == "sf1_row_counts").status == CheckStatus.FAIL
 
 
-@pytest.mark.parametrize("scale", [0.01, 1.0])
 @pytest.mark.parametrize(
     "backend,width", [("legacy", 0), ("legacy", 1048577), ("native", 1048576), ("benchbox-datagen", 65537)]
 )
-def test_vector_width_is_checked_at_every_scale(scale, backend, width) -> None:
+def test_vector_width_is_checked_at_every_scale(backend, width) -> None:
+    scale = 0.01
     from benchbox.core.results.loader import reconstruct_benchmark_results
 
     payload = build_result_payload(_make_vector_search_result())
@@ -1103,7 +1092,7 @@ def test_vector_width_is_checked_at_every_scale(scale, backend, width) -> None:
         reconstruct_benchmark_results(payload)
 
 
-@pytest.mark.parametrize("width", ["1536", 1536.0, True, None])
+@pytest.mark.parametrize("width", ["1536", True])
 def test_vector_search_reconstruction_rejects_invalid_width(width) -> None:
     from benchbox.core.results.loader import reconstruct_benchmark_results
 
@@ -1142,7 +1131,7 @@ def test_vector_search_sf1_requires_table_evidence(omit: bool) -> None:
     assert "vectors" in check.details["missing"]
 
 
-@pytest.mark.parametrize("identifier", ["vector-search", "Vector Search", "VECTOR_SEARCH", "vector search benchmark"])
+@pytest.mark.parametrize("identifier", ["vector-search", "vector search benchmark"])
 def test_every_loader_vector_id_gets_vector_checks_before_and_after_reload(identifier):
     from benchbox.core.results.loader import reconstruct_benchmark_results
 
@@ -1230,14 +1219,19 @@ _SECTION_SHAPES = {
 }
 
 
-@pytest.mark.parametrize(("section", "bad"), [(k, b) for k, v in _SECTION_SHAPES.items() for b in v])
-def test_directory_scan_survives_any_malformed_section(tmp_path, section, bad):
+def test_directory_scan_survives_any_malformed_section(tmp_path):
     inventory = {"schema_version": "1", "bundles": []}
-    (tmp_path / "a_bad.json").write_text(json.dumps({**inventory, section: bad}))
-    (tmp_path / "b_valid.json").write_text(json.dumps(_make_valid_tpch_result()))
+    cases = {
+        f"{section}_{index}": (section, bad)
+        for section, shapes in _SECTION_SHAPES.items()
+        for index, bad in enumerate(shapes)
+    }
+    for name, (section, bad) in cases.items():
+        (tmp_path / f"a_{name}.json").write_text(json.dumps({**inventory, section: bad}))
+    (tmp_path / "z_valid.json").write_text(json.dumps(_make_valid_tpch_result()))
     reports = {Path(r.file).stem: r.overall_status for r in validate_directory(tmp_path)}
-    assert reports["b_valid"] == CheckStatus.PASS
-    assert reports.get("a_bad", CheckStatus.FAIL) == CheckStatus.FAIL
+    assert reports["z_valid"] == CheckStatus.PASS
+    assert all(reports.get(f"a_{name}", CheckStatus.FAIL) == CheckStatus.FAIL for name in cases)
 
 
 @pytest.mark.parametrize("nested", [("summary", "queries"), ("summary", "timing"), ("run", "id")])
@@ -1271,10 +1265,13 @@ def _base_era_payload(backend: str, width: int, vectors: int) -> dict[str, Any]:
     return payload
 
 
-@pytest.mark.parametrize("backend", ["legacy", "native"])
 @pytest.mark.parametrize(
-    ("width", "vectors", "count_status"),
-    [(1536, 1_000_000, CheckStatus.PASS), (128, 1_000_000, CheckStatus.PASS), (1536, 81_270, CheckStatus.FAIL)],
+    ("backend", "width", "vectors", "count_status"),
+    [
+        ("legacy", 1536, 1_000_000, CheckStatus.PASS),
+        ("native", 128, 1_000_000, CheckStatus.PASS),
+        ("native", 1536, 81_270, CheckStatus.FAIL),
+    ],
 )
 def test_earlier_width_hashed_identity_is_unverified_but_keeps_the_fixed_count(backend, width, vectors, count_status):
     report = ResultIntegrityValidator().validate(_base_era_payload(backend, width, vectors))

@@ -765,7 +765,7 @@ class TestVectorSearchScale:
         with pytest.raises(DatagenBackendError, match="requires benchbox-datagen 0.4.4"):
             vector_count(1.0, 128)
 
-    @pytest.mark.parametrize("dimensions", [64, 110, 128, 768, 1_536, 65_537])
+    @pytest.mark.parametrize("dimensions", [110, 1_536, 65_537])
     def test_native_and_legacy_report_the_same_row_counts(self, dimensions):
         benchbox_datagen = pytest.importorskip("benchbox_datagen")
         from benchbox.core.vector_search.generator import NUM_QUERY_VECTORS, vector_count

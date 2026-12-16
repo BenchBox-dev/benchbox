@@ -8,6 +8,7 @@ import json
 import math
 from dataclasses import dataclass, field
 from enum import Enum
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -321,16 +322,16 @@ _BASE_ERA_LEGACY_CONSTANTS = "6c2327e588ae42b1c2143d42b84085f7ad57db46061637a9dd
 _BASE_ERA_NATIVE_CONSTANTS = "c4ecd248aa47e3567243363cd44328e7056144ba9ef7344ac90005436da2405c"
 
 
-def _base_era_identity(benchmark: dict[str, Any], *, native: bool) -> bool:
+@cache
+def _base_era_digests(version: str | None) -> frozenset[str]:
     from hashlib import sha256
 
     from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, NATIVE_MAX_VECTOR_DIMENSIONS
 
-    digest = benchmark.get("data_generation_hash")
-    version = benchmark.get("data_generator_backend_version")
-    if "vector_layout" in benchmark or not isinstance(digest, str) or (native != (version is not None)):
-        return False
-    if native:
+    if version is None:
+        prefix = f'{{"base_constants_hash":"{_BASE_ERA_LEGACY_CONSTANTS}","configuration":'
+        suffix = ',"data_generation_version":1}'
+    else:
         prefix = (
             f'{{"base_constants_hash":"{_BASE_ERA_NATIVE_CONSTANTS}","benchmark_datagen_version":2,"configuration":'
         )
@@ -338,13 +339,18 @@ def _base_era_identity(benchmark: dict[str, Any], *, native: bool) -> bool:
             f',"data_generation_version":1,"generator_backend":"{NATIVE_BACKEND_NAME}",'
             f'"generator_backend_version":{json.dumps(version)}}}'
         )
-    else:
-        prefix = f'{{"base_constants_hash":"{_BASE_ERA_LEGACY_CONSTANTS}","configuration":'
-        suffix = ',"data_generation_version":1}'
-    return any(
-        sha256(f'{prefix}{{"options":{{"dimensions":{width}}}}}{suffix}'.encode()).hexdigest() == digest
+    return frozenset(
+        sha256(f'{prefix}{{"options":{{"dimensions":{width}}}}}{suffix}'.encode()).hexdigest()
         for width in range(1, NATIVE_MAX_VECTOR_DIMENSIONS + 1)
     )
+
+
+def _base_era_identity(benchmark: dict[str, Any], *, native: bool) -> bool:
+    digest = benchmark.get("data_generation_hash")
+    version = benchmark.get("data_generator_backend_version")
+    if "vector_layout" in benchmark or not isinstance(digest, str) or (native != (version is not None)):
+        return False
+    return digest in _base_era_digests(version)
 
 
 VERIFIED_NATIVE_VECTOR_VERSIONS = frozenset({"0.4.4"})
