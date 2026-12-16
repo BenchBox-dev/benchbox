@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import signal
 from pathlib import Path
 from typing import Any
 
@@ -156,7 +157,9 @@ def test_external_reader_matches_oracle_and_preserves_parquet(tmp_path: Path, en
     timings: dict[str, float] = {}
     with pytest.raises(ValueError, match="Read 100 events; expected 101"):
         read_external(engine, files, query_ids[:1], 1, expected_rows=101)
+    interrupt_handler = signal.getsignal(signal.SIGINT)
     actual = read_external(engine, files, query_ids, 1, expected_rows=100, timings=timings)
+    assert signal.getsignal(signal.SIGINT) is interrupt_handler
     assert set(actual) == set(query_ids)
     assert all(validate(key, actual[key], receipt["answers"][key]) for key in query_ids)
     assert [hashlib.sha256(path.read_bytes()).hexdigest() for path in files] == receipt["sha256"]

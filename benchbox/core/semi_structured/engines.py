@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import signal
 from collections.abc import Callable, Iterator, MutableMapping
 from contextlib import contextmanager
 from importlib import import_module
@@ -74,6 +75,7 @@ def _spark_reader(paths: list[Path], threads: int) -> Iterator[Callable[[str], l
     from benchbox.platforms.spark import _ensure_compatible_java
 
     environment = os.environ.copy()
+    interrupt_handler = signal.getsignal(signal.SIGINT)
     context = None
     session = None
     try:
@@ -103,6 +105,8 @@ def _spark_reader(paths: list[Path], threads: int) -> Iterator[Callable[[str], l
             session.stop()
         elif context is not None:
             context.stop()
+        if signal.getsignal(signal.SIGINT) is not interrupt_handler:
+            signal.signal(signal.SIGINT, interrupt_handler)
         for key in set(os.environ) | set(environment):
             if key not in environment:
                 del os.environ[key]
