@@ -424,9 +424,7 @@ class World:
             self.api,
             self.config,
             self.tmp / "prepared",
-            self.clone,
-            repo=CONSUMER,
-            login=APP,
+            delivery.PublicationTarget(self.clone, CONSUMER, APP),
             **options,
         )
 
@@ -1680,9 +1678,7 @@ def test_publishing_is_restricted_to_the_consumer_repository(world: World) -> No
             world.api,
             world.config,
             world.tmp / "prepared",
-            world.clone,
-            repo="attacker/BenchBox",
-            login=APP,
+            delivery.PublicationTarget(world.clone, "attacker/BenchBox", APP),
             binding="",
             expected_plan="",
             environ=ENABLED,

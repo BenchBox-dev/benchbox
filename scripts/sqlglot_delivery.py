@@ -1186,24 +1186,30 @@ def verify_prepared(
     return binding
 
 
+@dataclass(frozen=True)
+class PublicationTarget:
+    clone: Path
+    repo: str
+    login: str
+    remote: str = "origin"
+
+
 def publish(
     api: Api,
     config: Config,
     prepared: Path,
-    clone: Path,
+    target: PublicationTarget,
     *,
-    repo: str,
-    login: str,
     expected_plan: str,
     binding: str,
     token: str = "",
     retry: bool = False,
     dry_run: bool = False,
-    remote: str = "origin",
     environ: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     if not enabled(environ):
         return {"outcome": "disabled", "actions": []}
+    clone, repo, login, remote = target.clone, target.repo, target.login, target.remote
     require(bool(login), "the automation login is empty; pass the App's bot login")
     require(same_repository(repo, config.consumer), f"publishing is restricted to {config.consumer}")
     require(prepared_digest(prepared) == binding, "the independently verified adoption differs")
@@ -1261,23 +1267,21 @@ def publish(
             actions.append({"do": "close-pull-request", "number": item.number, "head": item.pull["head"]["sha"]})
     result["actions"] = actions
     if not dry_run:
-        apply_actions(api, config, repo, login, clone, remote, auth, pull_request, version, digest, result)
+        apply_actions(api, config, target, auth, pull_request, version, digest, result)
     return result
 
 
 def apply_actions(
     api: Api,
     config: Config,
-    repo: str,
-    login: str,
-    clone: Path,
-    remote: str,
+    target: PublicationTarget,
     auth: Mapping[str, str],
     pull_request: Mapping[str, Any],
     version: str,
     digest: str,
     result: dict[str, Any],
 ) -> None:
+    clone, repo, remote = target.clone, target.repo, target.remote
     for action in result["actions"]:
         if action["do"] == "push":
             git(clone, "push", remote, f"{PREPARED_REF}:refs/heads/{action['branch']}", env=auth)
@@ -1308,7 +1312,7 @@ def apply_actions(
                 f"Superseded by #{result['pullRequest']}, which proposes benchbox-sqlglot {version}. "
                 "The replacement still passes every merge gate before it lands."
             )
-            if not close_superseded(api, config, repo, login, action, message):
+            if not close_superseded(api, config, repo, target.login, action, message):
                 action["skipped"] = True
 
 
@@ -1568,9 +1572,7 @@ def main(argv: Sequence[str] | None = None, api: Api | None = None, runner: Runn
                 client,
                 config,
                 args.prepared,
-                args.clone,
-                repo=args.repo,
-                login=args.automation_login,
+                PublicationTarget(args.clone, args.repo, args.automation_login),
                 token=token,
                 retry=args.retry,
                 expected_plan=args.plan_digest,
