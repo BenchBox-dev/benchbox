@@ -4,7 +4,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "Power@Size is no longer reported when the final power iteration repeats a query, includes a query outside the benchmark's set, or lists the same query under both integer and string IDs."
+      "text": "Power@Size is no longer reported when the final power iteration repeats a query, includes a query outside the benchmark's set, or lists the same query under both integer and string IDs. Median power scores now merge runs that end on different stream numbers into one row per query, which moves five published TPC-H identity medians slightly (DataFusion 54.0.0 and DuckDB 1.5.5 at SF 0.01 and 0.1, DuckDB 1.5.5 at SF 1)."
     }
   ]
 }

@@ -411,8 +411,9 @@ def _median_data(runs: list[Mapping[str, Any]]) -> dict[str, Any]:
     for run in runs:
         for query in _final_iteration_queries(run):
             test_type = str(query.get("test_type") or "power").lower()
-            key = (test_type, corpus_rule.row_run(query), str(query.get("stream")))
-            peers[(*key, str(query.get("id", query.get("query_id"))))].append(query)
+            stream = str(query.get("stream")) if test_type == "throughput" else ""
+            query_id = corpus_score.normalize_query_id(str(query.get("id", query.get("query_id")))) or ""
+            peers[(test_type, corpus_rule.row_run(query), stream, query_id)].append(query)
     queries = []
     for members in peers.values():
         query = dict(members[0])

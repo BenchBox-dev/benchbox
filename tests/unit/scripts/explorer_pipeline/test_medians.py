@@ -40,3 +40,16 @@ def test_the_median_does_not_depend_on_the_order_of_the_runs() -> None:
 
     assert corpus_score.power_at_size(median_result(runs)) == pytest.approx(BASE_SCORE / 2.0)
     assert corpus_score.power_at_size(median_result(runs[::-1])) == pytest.approx(BASE_SCORE / 2.0)
+
+
+def test_runs_ending_on_different_streams_merge_into_one_row_per_query() -> None:
+    runs = [_run(1, 1.0), _run(3, 2.0), _run(2, 3.0)]
+    for run in runs:
+        final = max(query["iter"] for query in run["queries"])
+        for query in run["queries"]:
+            query["stream"] = final
+
+    merged = median_result(runs)
+
+    assert len(merged["queries"]) == len({query["id"] for query in runs[0]["queries"]})
+    assert corpus_score.power_at_size(merged) == pytest.approx(BASE_SCORE / 2.0)

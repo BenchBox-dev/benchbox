@@ -99,7 +99,10 @@ def _median_queries(runs: Sequence[Mapping[str, Any]]) -> list[Any]:
         peers: dict[tuple[str, str], list[Mapping[str, Any]]] = defaultdict(list)
         for final in finals:
             for query in final.get(group, ()):
-                peers[(str(query.get("stream")), str(query.get("id", query.get("query_id"))))].append(query)
+                stream = str(query.get("stream")) if group[0] == "throughput" else ""
+                peers[
+                    (stream, corpus_score.normalize_query_id(str(query.get("id", query.get("query_id")))) or "")
+                ].append(query)
         target = max(_iteration(query, 0) for members in peers.values() for query in members)
         for members in peers.values():
             query = copy.deepcopy(dict(members[0]))
