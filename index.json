@@ -67031,10 +67031,10 @@
     },
     "tpcds-obt-row-count-reference-20261210": {
       "claim": {
-        "expires_at": "2026-12-15T23:17:16Z",
-        "generation": "9328c720690c456f9ad4457299518306",
+        "expires_at": "2026-12-17T20:26:50Z",
+        "generation": "89d23482918c4b9294839a0e67fc193d",
         "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d"
+        "worker": "native-query-inventory-5023"
       },
       "needs": [],
       "priority": "medium",
