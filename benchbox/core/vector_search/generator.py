@@ -15,7 +15,7 @@ from benchbox.core.native_organization import NativeOrganizationMixin
 from benchbox.core.vector_search.schema import TABLES as SCHEMA_TABLES
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
-from benchbox.utils.datagen_backend import NATIVE_MAX_VECTOR_DIMENSIONS, DatagenBackendError
+from benchbox.utils.datagen_backend import require_native_benchmark_options
 from benchbox.utils.datagen_version import compute_datagen_identity_hash
 from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
@@ -111,11 +111,7 @@ class VectorSearchDataGenerator(
         )
 
     def require_native_compatible_options(self) -> None:
-        if self.dimensions > NATIVE_MAX_VECTOR_DIMENSIONS:
-            raise DatagenBackendError(
-                f"--datagen-backend native supports at most {NATIVE_MAX_VECTOR_DIMENSIONS} vector dimensions "
-                f"(got {self.dimensions}); use fewer dimensions or pass --datagen-backend legacy."
-            )
+        require_native_benchmark_options("vector_search", {"dimensions": self.dimensions})
 
     def _generate_native(self, output_dir: Path, tables: list[str] | None) -> dict[str, Path]:
         return generate_native_benchmark_tables(

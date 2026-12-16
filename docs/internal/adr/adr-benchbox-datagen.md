@@ -415,11 +415,14 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      default is the same on the CLI, the MCP tools and unbound `TPCH` and
      `TPCDS` objects, all through `get_default_datagen_backend`. It is decided
      from the platform (`NATIVE_WHEEL_PLATFORMS`, and glibc 2.28 or newer on
-     Linux glibc hosts), the benchmark's scale floor and the data options, never from a failed import or generation. The default
+     Linux glibc hosts) and the benchmark's scale floor, never from a failed import or generation. The default
      is `legacy` only when one of these holds: the platform has no wheel; the
-     host is Linux with glibc older than 2.28; the run is TPC-DS below scale
-     factor 0.01; the run is TPC-DI and asks for data organization (sorting,
-     partitioning, clustering); or the run asks for compression. Every other
+     host is Linux with glibc older than 2.28; or the run is TPC-DS below scale
+     factor 0.01. A request for an option the library cannot honour (TPC-DI
+     with data organization, or Vector Search above 65,536 dimensions) fails
+     with an error naming the option and the alternative, unless
+     `--datagen-backend legacy` is explicit; it never switches backends
+     silently. Every other
      native benchmark applies data organization itself: it writes the library's
      delimited tables, then re-reads each organized table with the declared
      column types and nulls (the manifest's recorded delimiter, header and null
@@ -437,11 +440,10 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      generators through the process variable
      `BENCHBOX_DATA_ORGANIZATION_CONFIG_JSON`. The default backend lookup
      (`native_datagen.data_organization_in_effect`) treats that variable as a
-     data-organization request; it resolves `legacy` only for TPC-DI. The
-     run command therefore sets it only for the duration of the run and
-     restores the previous value afterwards, on success and failure alike.
-     Any new writer must do the same, or later default runs in the same
-     process silently fall back to `legacy`.
+     data-organization request. The run command therefore sets it only for
+     the duration of the run and restores the previous value afterwards, on
+     success and failure alike. Any new writer must do the same, or later
+     runs in the same process see an organization request they did not make.
    - **SF 10 parity (2026-12-02):** the SHA-256 of every delimited table
      (8 TPC-H tables, 24 TPC-DS tables, `dbgen_version` excluded) from the
      native backend equals the bundled `dbgen` and `dsdgen` output at SF 10, so

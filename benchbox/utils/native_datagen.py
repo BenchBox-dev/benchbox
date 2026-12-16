@@ -510,11 +510,7 @@ def data_organization_in_effect(benchmark: Any) -> bool:
 
 
 def bind_default_datagen_backend(benchmark: Any, benchmark_key: str) -> None:
-    backend = get_default_datagen_backend(
-        benchmark_key,
-        scale_factor=getattr(benchmark, "scale_factor", None),
-        data_organization=data_organization_in_effect(benchmark),
-    )
+    backend = get_default_datagen_backend(benchmark_key, scale_factor=getattr(benchmark, "scale_factor", None))
     if backend != "native":
         return
     _apply_binding(

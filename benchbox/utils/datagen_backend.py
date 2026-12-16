@@ -106,8 +106,18 @@ _NATIVE_ORGANIZATION_UNSUPPORTED_BENCHMARKS = frozenset({"tpcdi"})
 def require_native_organization_support(benchmark: str) -> None:
     if benchmark in _NATIVE_ORGANIZATION_UNSUPPORTED_BENCHMARKS:
         raise DatagenBackendError(
-            f"--datagen-backend native does not support data organization for {benchmark}; "
-            "remove the organization options or use --datagen-backend legacy."
+            f"benchbox-datagen does not support data organization for {benchmark} (sorting, partitioning, "
+            f"clustering); remove the organization options to generate plain {benchmark} data, or pass "
+            "--datagen-backend legacy."
+        )
+
+
+def require_native_benchmark_options(benchmark: str, options: Mapping[str, Any] | None) -> None:
+    dimensions = (options or {}).get("dimensions")
+    if benchmark == "vector_search" and isinstance(dimensions, int) and dimensions > NATIVE_MAX_VECTOR_DIMENSIONS:
+        raise DatagenBackendError(
+            f"benchbox-datagen supports at most {NATIVE_MAX_VECTOR_DIMENSIONS} vector dimensions "
+            f"(got {dimensions}); use fewer dimensions or pass --datagen-backend legacy."
         )
 
 
@@ -160,13 +170,6 @@ NATIVE_BACKEND_SPECS: Mapping[str, NativeBackendSpec] = MappingProxyType(
 )
 
 
-def native_benchmark_options_supported(benchmark: str | None, options: Mapping[str, Any] | None) -> bool:
-    if benchmark != "vector_search":
-        return True
-    dimensions = (options or {}).get("dimensions")
-    return not isinstance(dimensions, int) or dimensions <= NATIVE_MAX_VECTOR_DIMENSIONS
-
-
 def normalize_datagen_backend(value: str) -> DatagenBackend:
     normalized = str(value).strip().lower()
     if normalized == "auto":
@@ -186,8 +189,6 @@ def get_default_datagen_backend(
     benchmark: str | None,
     *,
     scale_factor: float | None = None,
-    data_organization: bool = False,
-    native_options_supported: bool = True,
     platform_system: str | None = None,
     platform_machine: str | None = None,
     platform_libc: tuple[str, str] | None = None,
@@ -198,11 +199,7 @@ def get_default_datagen_backend(
     if DEFAULT_DATAGEN_BACKENDS.get(key, "legacy") != "native":
         return "legacy"
     spec = NATIVE_BACKEND_SPECS.get(key)
-    if (
-        spec is None
-        or not native_options_supported
-        or (data_organization and key in _NATIVE_ORGANIZATION_UNSUPPORTED_BENCHMARKS)
-    ):
+    if spec is None:
         return "legacy"
     below = NATIVE_DEFAULT_BELOW_SCALE_FACTOR.get(key)
     if below is not None and (scale_factor is None or float(scale_factor) >= below):
@@ -438,18 +435,17 @@ def resolve_datagen_backend(
     version_resolver: Callable[[str], str | None] | None = None,
 ) -> DatagenBackendSelection:
     benchmark_key = str(benchmark).strip().lower() if benchmark else ""
+    explicit = None if requested is None else normalize_datagen_backend(requested)
+    if explicit != "legacy":
+        if data_organization:
+            require_native_organization_support(benchmark_key)
+        require_native_benchmark_options(benchmark_key, benchmark_options)
 
-    backend = (
-        get_default_datagen_backend(
-            benchmark_key,
-            scale_factor=scale_factor,
-            data_organization=data_organization,
-            native_options_supported=native_benchmark_options_supported(benchmark_key, benchmark_options),
-            platform_system=platform_system,
-            platform_machine=platform_machine,
-        )
-        if requested is None
-        else normalize_datagen_backend(requested)
+    backend = explicit or get_default_datagen_backend(
+        benchmark_key,
+        scale_factor=scale_factor,
+        platform_system=platform_system,
+        platform_machine=platform_machine,
     )
     source: Literal["default", "explicit"] = "default" if requested is None else "explicit"
 
@@ -483,8 +479,6 @@ def resolve_datagen_backend(
         raise DatagenBackendError(
             "--datagen-backend native requires a benchmark name. Specify --benchmark or use --datagen-backend legacy."
         )
-    if data_organization:
-        require_native_organization_support(benchmark_key)
 
     spec, version = _validate_native_request(
         benchmark_key,

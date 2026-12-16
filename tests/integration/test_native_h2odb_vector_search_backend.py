@@ -11,6 +11,7 @@ import pytest
 from click.testing import CliRunner
 
 from benchbox import H2ODB, VectorSearch
+from benchbox.cli.exit_codes import ExitCode
 from benchbox.cli.main import cli
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
 from benchbox.core.runner.runner import LifecyclePhases, run_benchmark_lifecycle
@@ -244,10 +245,8 @@ def test_api_does_not_reuse_incompatible_backend_data(tmp_path: Path) -> None:
 def test_vector_search_dimensions_beyond_the_native_limit_stay_on_legacy(tmp_path: Path) -> None:
     wide = VectorSearch(scale_factor=0.00001, output_dir=tmp_path / "default", dimensions=65_537)
     wide.generate_data()
-    manifest = json.loads((tmp_path / "default" / MANIFEST_FILENAME).read_text(encoding="utf-8"))
+    manifest = json.loads((tmp_path / "legacy" / MANIFEST_FILENAME).read_text(encoding="utf-8"))
     assert manifest.get("generator_backend", "legacy") == "legacy"
-    with pytest.raises(DatagenBackendError, match="at most 65536 vector dimensions.*--datagen-backend legacy"):
-        VectorSearch(scale_factor=0.00001, output_dir=tmp_path / "native", dimensions=65_537, datagen_backend="native")
 
 
 @pytest.mark.parametrize("backend", [None, "native"])
@@ -310,14 +309,11 @@ def test_cli_default_and_legacy_use_separate_caches(tmp_path: Path, monkeypatch:
         assert backends == {NATIVE_BACKEND_NAME, "legacy"}
 
 
-def test_cli_default_keeps_vector_search_beyond_the_native_dimension_limit_on_legacy(
+def test_cli_default_refuses_vector_search_beyond_the_native_dimension_limit_by_name(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    for dimensions, expected in ((65_536, "native"), (65_537, "legacy")):
-        selection = resolve_datagen_backend(
-            "vector_search", scale_factor=0.01, benchmark_options={"dimensions": dimensions}
-        )
-        assert selection.backend == expected
+    widest = resolve_datagen_backend("vector_search", scale_factor=0.01, benchmark_options={"dimensions": 65_536})
+    assert widest.backend == "native"
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
     monkeypatch.chdir(tmp_path)
@@ -337,5 +333,9 @@ def test_cli_default_keeps_vector_search_beyond_the_native_dimension_limit_on_le
 
     monkeypatch.setattr(run_module, "resolve_datagen_backend", recording_resolve)
     default = runner.invoke(cli, args, catch_exceptions=False)
-    assert default.exit_code == 0, default.output
+    assert default.exit_code == ExitCode.USAGE, default.output
+    assert "at most 65536 vector dimensions" in default.output
+    assert resolved == []
+    legacy = runner.invoke(cli, [*args, "--datagen-backend", "legacy"], catch_exceptions=False)
+    assert legacy.exit_code == 0, legacy.output
     assert resolved == ["legacy"]

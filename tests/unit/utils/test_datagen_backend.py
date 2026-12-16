@@ -124,7 +124,6 @@ def test_default_backend_stays_legacy_for_tpcds_below_the_floor() -> None:
 def test_core_tpc_backend_stays_native_with_data_organization() -> None:
     kwargs = {"platform_system": "Linux", "platform_machine": "x86_64"}
     for benchmark in ("tpch", "tpcds"):
-        assert get_default_datagen_backend(benchmark, data_organization=True, **kwargs) == "native"
         selection = resolve_datagen_backend(
             benchmark,
             requested=None,
@@ -136,9 +135,32 @@ def test_core_tpc_backend_stays_native_with_data_organization() -> None:
         assert (selection.backend, selection.source) == ("native", "default")
 
 
-def test_tpcdi_stays_legacy_with_data_organization() -> None:
-    kwargs = {"platform_system": "Linux", "platform_machine": "x86_64"}
-    assert get_default_datagen_backend("tpcdi", data_organization=True, **kwargs) == "legacy"
+@pytest.mark.parametrize("requested", [None, "native"])
+def test_organized_tpcdi_fails_by_name_unless_legacy_is_explicit(requested: str | None) -> None:
+    kwargs = {"platform_system": "Linux", "platform_machine": "x86_64", "extra_checker": lambda _: True}
+    with pytest.raises(DatagenBackendError, match=r"does not support data organization for tpcdi .*remove the"):
+        resolve_datagen_backend("tpcdi", requested=requested, scale_factor=3, data_organization=True, **kwargs)
+    explicit = resolve_datagen_backend("tpcdi", requested="legacy", scale_factor=3, data_organization=True, **kwargs)
+    assert (explicit.backend, explicit.source) == ("legacy", "explicit")
+    plain = resolve_datagen_backend("tpcdi", requested=requested, scale_factor=3, **kwargs)
+    assert plain.backend == "native"
+
+
+@pytest.mark.parametrize("requested", [None, "native"])
+def test_vector_widths_beyond_the_native_limit_fail_by_name_unless_legacy_is_explicit(requested: str | None) -> None:
+    kwargs = {"platform_system": "Linux", "platform_machine": "x86_64", "extra_checker": lambda _: True}
+    widest = resolve_datagen_backend(
+        "vector_search", requested=requested, scale_factor=0.01, benchmark_options={"dimensions": 65_536}, **kwargs
+    )
+    assert widest.backend == "native"
+    with pytest.raises(DatagenBackendError, match=r"at most 65536 vector dimensions \(got 65537\)"):
+        resolve_datagen_backend(
+            "vector_search", requested=requested, scale_factor=0.01, benchmark_options={"dimensions": 65_537}, **kwargs
+        )
+    explicit = resolve_datagen_backend(
+        "vector_search", requested="legacy", scale_factor=0.01, benchmark_options={"dimensions": 65_537}, **kwargs
+    )
+    assert explicit.backend == "legacy"
 
 
 def test_official_follows_the_same_default_and_accepts_either_explicit_backend() -> None:
