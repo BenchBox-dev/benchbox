@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "0.4.3 results are WARN/unverified, never PASS under the fixed-count rule (test).",
+    "Fixed-count reconstruction only for releases that used it (test with an unknown version).",
+    "No change to 0.4.4 handling."
+  ],
+  "description": "Adversarial review F4: 0.4.3 divided the vector count by width (SF1 width 1536 = 83,333) but integrity_validator.py lists 0.4.3 in _BASE_ERA_NATIVE_VERSIONS and applies the fixed 1,000,000 rule; _fixed_count_identity also accepts any parseable historical version. Restrict historical reconstruction to known contracts: fixed count only for released versions that used it (0.1.0-0.4.2); 0.4.3 reported unverified.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-16T21:45:46Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "eb42a7a28143496eb6969175e55fef03",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    }
+  ]
+}
