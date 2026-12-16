@@ -117,18 +117,22 @@ def _execute(
     sql: dict[str, str],
     rounds: int,
     timings: MutableMapping[str, list[float]] | None,
+    on_rows: Callable[[str, int, list[tuple]], None] | None,
 ) -> dict[str, list[tuple]]:
-    rows = query(count)[0][0]
-    if rows != expected_rows:
-        raise ValueError(f"Read {rows} events; expected {expected_rows}")
+    count_rows = query(count)[0][0]
+    if count_rows != expected_rows:
+        raise ValueError(f"Read {count_rows} events; expected {expected_rows}")
     results = {}
-    for _ in range(rounds):
+    for round_index in range(rounds):
         for query_id, statement in sql.items():
             start = mono_time()
-            results[query_id] = query(statement)
+            rows = query(statement)
             seconds = elapsed_seconds(start)
             if timings is not None:
                 timings.setdefault(query_id, []).append(seconds)
+            if on_rows is not None:
+                on_rows(query_id, round_index, rows)
+            results[query_id] = rows
     return results
 
 
@@ -141,6 +145,7 @@ def read_external(
     expected_rows: int,
     rounds: int = 1,
     timings: MutableMapping[str, list[float]] | None = None,
+    on_rows: Callable[[str, int, list[tuple]], None] | None = None,
 ) -> dict[str, list[tuple]]:
     if engine not in {"datafusion", "spark"}:
         raise ValueError(f"Unsupported external engine: {engine}")
@@ -166,6 +171,6 @@ def read_external(
     count = translate_variant_query(engine, "SELECT count(*) FROM events", len(paths))
     if engine == "datafusion":
         session = _load_datafusion().Session([path.as_uri() for path in paths], threads)
-        return _execute(session.query, count, expected_rows, sql, rounds, timings)
+        return _execute(session.query, count, expected_rows, sql, rounds, timings, on_rows)
     with _spark_reader(paths, threads) as query:
-        return _execute(query, count, expected_rows, sql, rounds, timings)
+        return _execute(query, count, expected_rows, sql, rounds, timings, on_rows)

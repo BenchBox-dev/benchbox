@@ -83,6 +83,26 @@ def test_switching_layouts_reuses_verified_files_unless_forced(tmp_path: Path) -
     assert [path.stat().st_mtime_ns for path in files] != stamps
 
 
+def test_external_reader_refuses_a_wrong_answer_before_the_final_round(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pytest.importorskip("duckdb", minversion="2.0.0")
+    from benchbox.core.semi_structured import engines
+
+    workload = SemiStructured(output_dir=tmp_path, layout="envelope")
+    workload.generate_data()
+    requested: list[int] = []
+
+    def wrong_first_round(engine, files, query_ids, threads, *, rounds: int, on_rows, **_: object) -> None:
+        requested.append(rounds)
+        on_rows(query_ids[0], 0, [])
+
+    monkeypatch.setattr(engines, "read_external", wrong_first_round)
+    with pytest.raises(ValueError, match="differs from the independent event oracle"):
+        workload.read_external("spark")
+    assert requested == [4]
+
+
 def test_reuse_and_value_validation_fail_closed(tmp_path: Path) -> None:
     pytest.importorskip("duckdb", minversion="2.0.0")
     benchmark = SemiStructured(output_dir=tmp_path, layout="mixed")

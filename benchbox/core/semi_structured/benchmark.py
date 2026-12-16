@@ -233,7 +233,17 @@ class SemiStructuredBenchmark(BaseBenchmark):
         if not query_ids:
             raise ValueError(f"{engine} cannot run any query on this layout: {next(iter(gaps.values()))}")
         timings: dict[str, list[float]] = {}
-        rows = read_external(
+        evidence: dict[tuple[int, str], dict[str, Any]] = {}
+        digests = result_digest_enabled()
+
+        def record(query_id: str, round_index: int, rows: list[tuple]) -> None:
+            self.validate_query_result(query_id, rows)
+            entry: dict[str, Any] = {"rows_returned": len(rows), "result_bytes": rows_result_bytes(rows)}
+            if digests:
+                entry["result_digest"] = compute_result_digest(rows)
+            evidence[round_index, query_id] = entry
+
+        read_external(
             engine,
             files,
             query_ids,
@@ -241,17 +251,9 @@ class SemiStructuredBenchmark(BaseBenchmark):
             expected_rows=self.spec.rows,
             rounds=warmup_iterations + iterations,
             timings=timings,
+            on_rows=record,
         )
         version = engine_version(engine)
-        evidence = {}
-        for query_id in query_ids:
-            self.validate_query_result(query_id, rows[query_id])
-            evidence[query_id] = {
-                "rows_returned": len(rows[query_id]),
-                "result_bytes": rows_result_bytes(rows[query_id]),
-            }
-            if result_digest_enabled():
-                evidence[query_id]["result_digest"] = compute_result_digest(rows[query_id])
         results = []
         for index in range(warmup_iterations + iterations):
             iteration = max(index - warmup_iterations + 1, 0)
@@ -266,7 +268,7 @@ class SemiStructuredBenchmark(BaseBenchmark):
                     "test_type": "power",
                     "run_type": "measurement" if iteration else "warmup",
                     "request_count": 1,
-                    **evidence[query_id],
+                    **evidence[index, query_id],
                 }
                 for query_id in query_ids
             )
