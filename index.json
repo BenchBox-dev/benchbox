@@ -67030,15 +67030,10 @@
       "title": "Rerun the six published TPC-DS OBT SF1 results with correct queries and restore their rankings"
     },
     "tpcds-obt-row-count-reference-20261210": {
-      "claim": {
-        "expires_at": "2026-12-17T20:26:50Z",
-        "generation": "89d23482918c4b9294839a0e67fc193d",
-        "renewals": 0,
-        "worker": "native-query-inventory-5023"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Add an OBT row-count reference so native tpcds_obt results validate as passed instead of no_reference"
     },
     "tpcds-obt-sf001-peak-rss-explanation-20261209": {
