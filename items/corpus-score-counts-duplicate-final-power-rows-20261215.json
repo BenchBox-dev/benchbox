@@ -1,9 +1,11 @@
 {
   "acceptance": [
-    "A result whose final power iteration holds a duplicate or extra query ID gets no power score; a test shows the 23-row TPC-H case and an integer-typed ID.",
-    "Scores of every committed bundle are unchanged (corpus score regression test)."
+    "A result whose final power iteration holds a duplicate or extra query ID gets no power score; tests show the 23-row TPC-H case and an integer-typed ID, failing on develop and passing after.",
+    "Per-bundle scores of every committed bundle are unchanged.",
+    "_median_queries merges peers per query ID, not per (stream, ID); a test with runs ending on different streams yields 22 rows for TPC-H and a power score.",
+    "The compliance snapshot is regenerated with the repository's command; the PR lists every changed published median before and after; the reviewed PR merges."
   ],
-  "context": "Guardrails: no committed bundle's score may change; if one does, stop and get an owner decision here. Never edit bundles to fix scoring. Verification: the new test fails on develop before the fix and passes after; the corpus score regression test passes unchanged.",
+  "context": "Guardrails: no committed bundle's score may change; if one does, stop and get an owner decision here. Never edit bundles to fix scoring. Verification: the new test fails on develop before the fix and passes after; the corpus score regression test passes unchanged.\n\n2026-12-16 finding: _median_queries keys peers by (stream, id); runs ending on different streams produce a 44-row TPC-H median result, which develop scored over all 44 durations. Six published identity medians (TPC-H SF 0.01 and 0.1, e.g. DataFusion 54.0.0, DuckDB 1.5.5) are affected. Work branch fix/corpus-score-duplicate-power-rows.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
@@ -56,6 +58,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "a945e33e8dcd413a84c92b6abfc35c05",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-16T15:11:24Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "0bc25651084a4cf9836e7d2be1dfadef",
       "session_id": "1fe9413577f94f89a488f1453341b3cf"
     }
   ]
