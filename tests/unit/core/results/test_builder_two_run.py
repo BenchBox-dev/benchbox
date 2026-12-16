@@ -10,6 +10,7 @@ from benchbox.core.results.models import ThroughputStream, ThroughputTestPhase
 from benchbox.core.results.platform_info import PlatformInfoInput
 from benchbox.core.results.query_normalizer import QueryResultInput
 from benchbox.core.results.schema import SchemaV2Validator, build_result_payload
+from benchbox.core.results.schema_policy import CURRENT_SCHEMA_VERSION
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -155,7 +156,7 @@ def test_the_payload_records_both_runs_and_the_reported_run_and_round_trips() ->
     payload = build_result_payload(result)
 
     SchemaV2Validator().validate(payload)
-    assert payload["version"] == "2.13"
+    assert payload["version"] == CURRENT_SCHEMA_VERSION
     assert "power_test_2" in payload["phases"]
     assert "throughput_test_2" in payload["phases"]
     assert payload["summary"]["tpc_metrics"]["reported_run"] == 2

@@ -203,16 +203,22 @@ def _print_text_summary(results, summary) -> None:
 
 def _print_sql_vs_df_summary(summary) -> None:
     console.print("\n[bold]SQL vs DataFrame RESULTS[/bold]")
+    console.print("Results are compared by row count only; values and schemas are not validated.")
     console.print(f"SQL Platform: {summary.sql_platform} | DataFrame Platform: {summary.df_platform}")
     console.print(
         f"DataFrame faster: [green]{summary.df_faster_count}[/green] queries ({summary.df_wins_percentage:.1f}%)"
     )
     console.print(f"SQL faster: [yellow]{summary.sql_faster_count}[/yellow] queries")
-    console.print(f"Average speedup: [bold]{summary.average_speedup:.2f}x[/bold]")
+    if summary.comparable_queries:
+        console.print(f"Average speedup: [bold]{summary.average_speedup:.2f}x[/bold]")
+    else:
+        console.print("No comparable queries.")
     for result in summary.query_results:
         if result.status == "SUCCESS":
+            comparison = f"speedup={result.speedup:.2f}x" if result.results_match else "row count mismatch (excluded)"
             console.print(
-                f"{result.query_id}: sql={result.sql_time_ms:.2f}ms df={result.df_time_ms:.2f}ms speedup={result.speedup:.2f}x"
+                f"{result.query_id}: sql={result.sql_time_ms:.2f}ms ({result.sql_rows} rows) "
+                f"df={result.df_time_ms:.2f}ms ({result.df_rows} rows) {comparison}"
             )
         else:
-            console.print(f"{result.query_id}: [red]ERROR[/red]")
+            console.print(f"{result.query_id}: [red]{result.status}[/red]")

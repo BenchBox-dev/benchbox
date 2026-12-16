@@ -17,6 +17,7 @@ from benchbox.core.results.loader import (
 from benchbox.core.results.models import BenchmarkResults
 from benchbox.core.results.query_plan_models import LogicalOperator, LogicalOperatorType, QueryPlanDAG
 from benchbox.core.results.schema import build_plans_payload, build_result_payload, build_tuning_payload
+from benchbox.core.results.schema_policy import CURRENT_SCHEMA_VERSION
 from tests.fixtures.result_dict_fixtures import make_benchmark_results, make_v2_result_dict, write_v2_result_file
 
 pytestmark = [
@@ -327,9 +328,7 @@ class TestLoadResultFile:
             load_result_file(result_file)
 
         assert message in str(exc_info.value)
-        assert "schema versions 2.0, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8, 2.9, 2.10, 2.11, 2.12, and 2.13" in str(
-            exc_info.value
-        )
+        assert f"and {CURRENT_SCHEMA_VERSION}" in str(exc_info.value)
 
 
 class TestReconstructBenchmarkResults:

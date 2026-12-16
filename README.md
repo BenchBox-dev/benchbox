@@ -222,7 +222,7 @@ result; not comparable to TPC Benchmark Results."
   with the `webbed` community extension. You must explicitly allow third-party
   extensions as shown above. DataFusion and ClickHouse Local use BenchBox's XML
   reader instead.
-- **Result.** A TPC-DI run writes result schema 2.13. The `benchmark.tpcdi` block
+- **Result.** A TPC-DI run writes result schema 2.14 or later. The `benchmark.tpcdi` block
   records the source, timing, audit, visibility and validity evidence, including
   separate hashes for the original audit SQL and the statements the engine ran.
   `summary.tpc_metrics` holds `th`, `ti1`, `ti2` and `tpc_di_rps`. The timed rows

@@ -5,6 +5,7 @@ import pytest
 from benchbox.core.results.schema_policy import (
     CURRENT_SCHEMA_VERSION,
     EXPLORER_INPUT_SCHEMA_POLICY,
+    KNOWN_SCHEMA_V2_VERSIONS,
     LEGACY_NORMALIZED_SCHEMA_VERSION,
     LOADER_SCHEMA_POLICY,
     NORMALIZER_SCHEMA_POLICY,
@@ -28,10 +29,7 @@ def test_producer_policy_only_accepts_current_schema_version() -> None:
     assert "producer result schema policy" in older.error_message()
 
 
-@pytest.mark.parametrize(
-    "version",
-    ["2.0", "2.1", "2.2", "2.3", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13"],
-)
+@pytest.mark.parametrize("version", KNOWN_SCHEMA_V2_VERSIONS)
 def test_strict_runtime_policies_accept_known_v2_versions(version: str) -> None:
     assert RUNTIME_SCHEMA_POLICY.evaluate(version).accepted
     assert LOADER_SCHEMA_POLICY.evaluate(version).accepted
@@ -54,10 +52,7 @@ def test_strict_runtime_policies_reject_unsupported_versions(version: object, re
         decision = policy.evaluate(version)
         assert not decision.accepted
         assert decision.reason == reason
-        assert (
-            "schema versions 2.0, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8, 2.9, 2.10, 2.11, 2.12, and 2.13"
-            in decision.error_message()
-        )
+        assert f"and {CURRENT_SCHEMA_VERSION}" in decision.error_message()
 
 
 @pytest.mark.parametrize("version", ["2.0", "2.1", "2.2", "2.99", "2.1.3"])

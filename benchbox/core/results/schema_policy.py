@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-CURRENT_SCHEMA_VERSION = "2.13"
+CURRENT_SCHEMA_VERSION = "2.14"
 KNOWN_SCHEMA_V2_VERSIONS = (
     "2.0",
     "2.1",
@@ -21,6 +21,7 @@ KNOWN_SCHEMA_V2_VERSIONS = (
     "2.11",
     "2.12",
     "2.13",
+    "2.14",
 )
 _KNOWN_SCHEMA_V2_DESCRIPTION = (
     "schema versions " + ", ".join(KNOWN_SCHEMA_V2_VERSIONS[:-1]) + f", and {CURRENT_SCHEMA_VERSION}"
@@ -207,8 +208,12 @@ def supports_tpcdi_etl_platform(version: Any) -> bool:
     return version in KNOWN_SCHEMA_V2_VERSIONS and tuple(map(int, version.split("."))) >= (2, 12)
 
 
-def supports_tpcdi_executed_audit(version: Any) -> bool:
+def supports_vector_search_metrics(version: Any) -> bool:
     return version in KNOWN_SCHEMA_V2_VERSIONS and tuple(map(int, version.split("."))) >= (2, 13)
+
+
+def supports_tpcdi_executed_audit(version: Any) -> bool:
+    return version in KNOWN_SCHEMA_V2_VERSIONS and tuple(map(int, version.split("."))) >= (2, 14)
 
 
 def tpcdi_version_problem(benchmark: Any, version: Any) -> str | None:
@@ -229,9 +234,9 @@ def tpcdi_version_problem(benchmark: Any, version: Any) -> str | None:
     if supports_tpcdi_executed_audit(version):
         receipt = audit.get("executed_sql_sha256") if isinstance(audit, Mapping) else None
         if not isinstance(receipt, str) or re.fullmatch("[0-9a-f]{64}", receipt) is None:
-            return "The TPC-DI audit requires an executed SQL SHA-256 receipt in result schema version 2.13 or later."
+            return "The TPC-DI audit requires an executed SQL SHA-256 receipt in result schema version 2.14 or later."
     elif isinstance(audit, Mapping) and "executed_sql_sha256" in audit:
-        return "The TPC-DI executed audit SQL receipt requires result schema version 2.13 or later."
+        return "The TPC-DI executed audit SQL receipt requires result schema version 2.14 or later."
     return None
 
 

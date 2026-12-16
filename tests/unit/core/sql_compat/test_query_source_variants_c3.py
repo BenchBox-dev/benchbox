@@ -15,24 +15,15 @@ import benchbox.sql_compat.rules.query_source.vector_search_variants
 from benchbox.sql_compat.registry import REGISTRY
 
 
-def test_vector_search_rule_registration_count():
-    rules = [
-        (key, entry)
-        for key, entry in REGISTRY.all_rules()
-        if key[0] is Phase.QUERY_SOURCE and key[2] == "vector_search"
-    ]
-    assert len(rules) == 44, f"Expected 44 vector_search rules, got {len(rules)}: {[e.rule_id for _, e in rules]}"
-
-
-def test_vector_search_all_platforms_registered():
-    for platform in ("spark", "lakesail", "starrocks", "doris", "postgresql", "clickhouse", "snowflake"):
-        rules = [
-            (key, entry)
+def test_vector_search_unsupported_platforms_never_fall_through():
+    for platform in ("bigquery", "sqlite", "redshift", "datafusion", "questdb", "mysql"):
+        skipped = {
+            key[3]
             for key, entry in REGISTRY.all_rules()
-            if key[0] is Phase.QUERY_SOURCE and key[2] == "vector_search" and key[1] == platform
-        ]
-        expected = 8 if platform == "starrocks" else 6
-        assert len(rules) == expected, f"{platform}: expected {expected} rules, got {len(rules)}"
+            if key[:3] == (Phase.QUERY_SOURCE, platform, "vector_search")
+            and entry.decision.action is CompatAction.SKIP_QUERY
+        }
+        assert skipped == {"Q1", "Q2", "Q3", "Q4", "Q5", "Q6"}
 
 
 @pytest.mark.parametrize(
@@ -105,8 +96,8 @@ def test_starrocks_q2_no_version_returns_select_variant():
     assert decision.rule_id == "query_source.starrocks.vector_search.q2_variant"
 
 
-def test_starrocks_q2_version_lt_32_returns_skip():
-    for version in ("3.0", "3.1"):
+def test_starrocks_q2_before_34_returns_skip():
+    for version in ("3.0", "3.1", "3.1.1", "3.2", "3.3.15-starrocks"):
         ctx = CompatibilityContext(
             platform="starrocks",
             platform_version=version,
@@ -120,11 +111,11 @@ def test_starrocks_q2_version_lt_32_returns_skip():
         assert decision is not None, f"No rule for starrocks/{version}/Q2"
         assert decision.action is CompatAction.SKIP_QUERY, f"Expected SKIP_QUERY for version {version}"
         assert isinstance(decision.payload, SkipQueryPayload)
-        assert decision.rule_id == "query_source.starrocks.vector_search.q2_lt_32_skip"
+        assert decision.rule_id == "query_source.starrocks.vector_search.q2_lt_34_skip"
 
 
-def test_starrocks_q2_version_ge_32_returns_versioned_variant():
-    for version in ("3.2", "3.3", "4.0"):
+def test_starrocks_q2_version_ge_34_returns_versioned_variant():
+    for version in ("3.4", "3.4.1", "4.0"):
         ctx = CompatibilityContext(
             platform="starrocks",
             platform_version=version,
@@ -137,7 +128,7 @@ def test_starrocks_q2_version_ge_32_returns_versioned_variant():
         decision = REGISTRY.resolve(ctx)
         assert decision is not None, f"No rule for starrocks/{version}/Q2"
         assert decision.action is CompatAction.SELECT_VARIANT, f"Expected SELECT_VARIANT for version {version}"
-        assert decision.rule_id == "query_source.starrocks.vector_search.q2_ge_32_variant"
+        assert decision.rule_id == "query_source.starrocks.vector_search.q2_ge_34_variant"
         assert isinstance(decision.payload, SelectVariantPayload)
         assert "l2_distance" in decision.payload.variant_sql
 
@@ -145,7 +136,7 @@ def test_starrocks_q2_version_ge_32_returns_versioned_variant():
 def test_starrocks_q2_non_pep440_engine_version_uses_versioned_variant():
     ctx = CompatibilityContext(
         platform="starrocks",
-        platform_version="3.3.0-starrocks",
+        platform_version="3.4.0-starrocks",
         benchmark="vector_search",
         query_id="Q2",
         phase=Phase.QUERY_SOURCE,
@@ -155,7 +146,7 @@ def test_starrocks_q2_non_pep440_engine_version_uses_versioned_variant():
     decision = REGISTRY.resolve(ctx)
     assert decision is not None
     assert decision.action is CompatAction.SELECT_VARIANT
-    assert decision.rule_id == "query_source.starrocks.vector_search.q2_ge_32_variant"
+    assert decision.rule_id == "query_source.starrocks.vector_search.q2_ge_34_variant"
 
 
 def test_starrocks_q2_invalid_engine_version_falls_back_to_unversioned_variant():

@@ -13,6 +13,7 @@ from benchbox.core.exceptions import RunTimeoutError
 from benchbox.core.publishing.admission import publish_admission
 from benchbox.core.results.loader import reconstruct_benchmark_results
 from benchbox.core.results.schema import SchemaV2ValidationError, SchemaV2Validator, build_result_payload
+from benchbox.core.results.schema_policy import CURRENT_SCHEMA_VERSION
 from benchbox.core.results.status import (
     bundle_non_clean_reason,
     result_cli_failure_reason,
@@ -212,7 +213,7 @@ def test_an_error_before_the_limit_is_still_an_error(monkeypatch) -> None:
 def test_the_exported_bundle_carries_the_status_and_the_timeout_block(timed_out_result, tmp_path) -> None:
     bundle = _export(timed_out_result, tmp_path)
 
-    assert bundle["version"] == "2.13"
+    assert bundle["version"] == CURRENT_SCHEMA_VERSION
     assert bundle["summary"]["validation"] == "timed_out"
     assert bundle["execution"]["timeout"] == {"timeout_seconds": 5, "phase": "execute", "query_id": "Q5"}
     SchemaV2Validator().validate(bundle)
