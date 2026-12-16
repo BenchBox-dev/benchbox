@@ -534,6 +534,8 @@ jobs:
 
       - name: Measure capture overhead and companion size
         shell: bash
+        env:
+          BENCHBOX_MACHINE_ID_SALT: plan-capture-measurement-never-published
         run: |
           wall_off=()
           wall_on=()
@@ -541,11 +543,11 @@ jobs:
             wall_off+=("$(cat "$MEASURE_DIR/wall-off-$sample.txt")")
             wall_on+=("$(cat "$MEASURE_DIR/wall-on-$sample.txt")")
           done
-          uv run -- python scripts/measure_seed_plan_capture.py \
+          uv run -- python -m scripts.measure_seed_plan_capture \
             --cell "$MEASURE_CELL" \
             --wall-seconds-off "${wall_off[@]}" \
             --wall-seconds-on "${wall_on[@]}" \
-            --results-dir "$MEASURE_DIR/on-3/results" \
+            --results-dir "$MEASURE_DIR/on-1/results" "$MEASURE_DIR/on-2/results" "$MEASURE_DIR/on-3/results" \
             --output "$MEASURE_DIR/report.json"
 
       - name: Upload measurement report
@@ -556,6 +558,6 @@ jobs:
           path: |
             ${{ env.MEASURE_DIR }}/report.json
             ${{ env.MEASURE_DIR }}/wall-*.txt
-            ${{ env.MEASURE_DIR }}/on-3/results/*.plans.json
+            ${{ env.MEASURE_DIR }}/on-*/staged/*.json
           if-no-files-found: warn
           retention-days: 14
