@@ -34994,7 +34994,7 @@
       "claim": null,
       "needs": [
         "tpcdi-controls-empty-query-and-all-zero-validator-20261121",
-        "tpcdi-27-platform-lakesail-20261120"
+        "tpcdi-q-workstream-closeout-20261216"
       ],
       "priority": "low",
       "status": "open",
