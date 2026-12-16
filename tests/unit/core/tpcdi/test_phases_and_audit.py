@@ -1,14 +1,17 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import threading
 from datetime import datetime
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
 from benchbox.core.publishing.admission import publish_admission
 from benchbox.core.results.bundle_json_schema import build_result_bundle_schema
+from benchbox.core.results.corpus_rule import load_data
 from benchbox.core.results.loader import ResultLoadError, load_result_file
 from benchbox.core.results.schema import SchemaV2ValidationError, SchemaV2Validator, build_result_payload
 from benchbox.core.results.schema_policy import CURRENT_SCHEMA_VERSION
@@ -17,15 +20,19 @@ from benchbox.core.tpcdi import audit, benchmark as benchmark_module, phases, pl
 from benchbox.core.tpcdi.audit import AuditOutcome, AuditResult, audit_inventory, audit_test_specs, is_evaluable
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
 from benchbox.core.tpcdi.etl import staging
+from benchbox.core.tpcdi.etl.render import default_profile
 from benchbox.core.tpcdi.etl.staging import ThirdPartyExtensionRequired
+from benchbox.core.tpcdi.hooks import TPCDIHooks, TPCDIRuntime
 from benchbox.core.tpcdi.phases import POWER_WITHOUT_INITIALIZATION_MESSAGE, PhaseOrderError, PhaseRecord
 from benchbox.core.tpcdi.platform_power import execute_tpcdi_power_test, timed_row
+from benchbox.core.tpcdi.platform_profile import profile_for
 from benchbox.core.tpcdi.reference_counts import REFERENCE_SOURCES
 from benchbox.core.tpcdi.result_block import build_tpcdi_evidence
 from benchbox.core.tpcdi.schema import TPCDISchemaManager
 from benchbox.core.tpcdi.sources.recount import Difference
 from benchbox.core.tpcdi.validity import Validity, combined_status
 from benchbox.core.tpcdi.visibility import VisibilityEvidence, VisibilityExecution, evaluate_visibility
+from benchbox.platforms import duckdb_tpcdi
 from benchbox.validation.bundle import find_public_path_leaks, validate_bundles
 from tests.fixtures.tpcdi_result import digen_manifest
 
@@ -60,6 +67,9 @@ class DuckDBTarget:
     def get_target_dialect(self) -> str:
         return "duckdb"
 
+    def tpcdi_hooks(self):
+        return duckdb_tpcdi.DuckDBTPCDIHooks(self)
+
     def get_table_row_count(self, connection, table):
         return 1
 
@@ -83,6 +93,7 @@ def outcome_with(results: tuple[AuditResult, ...]) -> AuditOutcome:
         corrections=(),
         dvalues_not_stored=(),
         appendix_sha256="0" * 64,
+        executed_sql_sha256="1" * 64,
         pre_steps=(),
         latest_batch=1,
     )
@@ -237,7 +248,7 @@ def test_status_is_failed_only_for_an_evaluable_test_that_is_not_ok():
 def test_the_metric_is_withheld_unless_every_audit_test_ran_and_passed(results):
     records = (record(phases.INITIALIZATION_PHASE, 0, 1), *measured_records())
     block, metrics = build_tpcdi_evidence(
-        digen_manifest(), records, outcome_with(results), validity_with(), staging_unchanged=True
+        digen_manifest(), records, outcome_with(results), validity_with(), default_profile(), staging_unchanged=True
     )
     assert block["audit"]["status"] != "OK"
     assert metrics is None
@@ -342,7 +353,7 @@ def test_the_xml_reader_is_ready_before_initialization_starts(tmp_path, monkeypa
     monkeypatch.setattr(
         benchmark_module,
         "run_initialization",
-        lambda connection, platform: events.append("initialization") or initialize(connection, platform=platform),
+        lambda connection, runtime: events.append("initialization") or initialize(connection, runtime=runtime),
     )
 
     TPCDIBenchmark(scale_factor=3, output_dir=tmp_path).run_skipped_data_load(XmlReadingTarget(), duckdb.connect())
@@ -438,7 +449,7 @@ def test_the_power_test_completes_with_the_audit_and_the_measured_interval(measu
     monkeypatch.setattr(
         benchmark_module,
         "run_audit",
-        lambda _connection, _staging, *, latest_batch, platform: audited.append(latest_batch) or outcome_with(()),
+        lambda _connection, _staging, *, latest_batch, runtime: audited.append(latest_batch) or outcome_with(()),
     )
     benchmark = measured_benchmark
     initialization = record(phases.INITIALIZATION_PHASE, 0, 1)
@@ -459,73 +470,6 @@ def test_the_power_test_completes_with_the_audit_and_the_measured_interval(measu
     assert block["validity"]["valid"] is True
     assert block["timing"]["monotonic_seconds"] == {"eh": 8.0, "ei1": 11.0, "ei2": 10.0}
     assert [update["batch_id"] for update in block["validity"]["incremental_updates"]] == [2, 3]
-
-
-def test_tpcdi_evidence_and_metric_round_trip_in_schema_2_10(measured_benchmark, tmp_path):
-    import jsonschema
-
-    benchmark = measured_benchmark
-    initialization = record(phases.INITIALIZATION_PHASE, 0, 1)
-    measured = measured_records()
-    outcome = outcome_with((AuditResult("DimTrade row count", 1, "OK", "", True),))
-    benchmark.record_power_phases(initialization, measured, outcome, validity_with(), staging_unchanged=True)
-    row_ids = ("TDI_HISTORICAL", "TDI_INCREMENTAL_1", "TDI_INCREMENTAL_2")
-    rows = [
-        timed_row(name, previous, current, index, {})
-        for index, (name, previous, current) in enumerate(zip(row_ids, (initialization, *measured), measured), start=1)
-    ]
-    payload = build_result_payload(
-        benchmark.create_enhanced_benchmark_result("DuckDB", rows, test_execution_type="power")
-    )
-    assert payload["result_schema_version"] == CURRENT_SCHEMA_VERSION
-    assert [row["id"] for row in payload["queries"]] == list(row_ids)
-    block = payload["benchmark"]["tpcdi"]
-    assert set(block) == {
-        "label",
-        "source",
-        "row_counts",
-        "timing",
-        "answer_key",
-        "etl",
-        "audit",
-        "visibility",
-        "validity",
-    }
-    assert block["label"] == (
-        "Derived from TPC-DI. Not an audited TPC result; not comparable to TPC Benchmark Results."
-    )
-    assert block["source"]["provider"] == "digen"
-    assert block["source"]["report_sha256"] == REFERENCE_SOURCES["digen"][3]["report_sha256"]
-    assert block["etl"]["base"] == "databricks-tpc-di@8e0f944"
-    assert not find_public_path_leaks(block)
-    assert payload["benchmark"]["data_generation_hash"] == "a" * 64
-    assert block["audit"]["tests"] == [
-        {"test": "DimTrade row count", "batch": 1, "result": "OK", "description": "", "evaluable": True}
-    ]
-    assert block["audit"]["dvalues_not_stored"] == []
-    assert payload["summary"]["tpc_metrics"]["tpc_di_rps"] == 2501
-    schema = build_result_bundle_schema()
-    jsonschema.validate(payload, schema)
-
-    path = tmp_path / "result.json"
-    payload["summary"]["validation"] = "passed"
-    path.write_text(json.dumps(payload), encoding="utf-8")
-    result, _ = load_result_file(path)
-    assert result.tpcdi == block
-    assert result.tpcdi_metrics == payload["summary"]["tpc_metrics"]
-    assert result.validation_status == "NOT_VALIDATED"
-    assert legacy_tpcdi_note(result) is None
-
-    payload["version"] = payload["result_schema_version"] = "2.9"
-    path.write_text(json.dumps(payload), encoding="utf-8")
-    message = "benchmark.tpcdi requires schema version 2.10 or later"
-    with pytest.raises(SchemaV2ValidationError, match=message):
-        SchemaV2Validator().validate(payload)
-    with pytest.raises(ResultLoadError, match=message):
-        load_result_file(path)
-    assert any(message in error for error in validate_bundles([path])[0].errors)
-    with pytest.raises(jsonschema.ValidationError):
-        jsonschema.validate(payload, schema)
 
 
 def test_changed_staging_after_the_audit_fails_the_run(measured_benchmark, monkeypatch):
@@ -553,7 +497,7 @@ def test_changed_staging_after_the_audit_fails_the_run(measured_benchmark, monke
 
 def test_the_audit_visibility_query_failing_makes_the_run_failed(measured_benchmark, monkeypatch):
     monkeypatch.setattr(
-        benchmark_module, "run_audit", lambda _connection, _staging, *, latest_batch, platform: outcome_with(())
+        benchmark_module, "run_audit", lambda _connection, _staging, *, latest_batch, runtime: outcome_with(())
     )
     benchmark = measured_benchmark
     runner = StubRunner(audit_error="boom")

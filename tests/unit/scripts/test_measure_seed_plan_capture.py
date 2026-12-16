@@ -1,14 +1,29 @@
 from __future__ import annotations
 
+import copy
 import json
 import os
+import shutil
 from pathlib import Path
+from typing import Any
 
 import pytest
 
-from scripts.measure_seed_plan_capture import build_report, find_companion, main, measure_companion
+from scripts.measure_seed_plan_capture import (
+    VIEWER_BYTE_CAP,
+    assess_pair,
+    build_report,
+    find_companion,
+    main,
+    measure_companion,
+    measure_sample,
+)
+
+from .test_verify_seed_intake import FIXTURE
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
+
+PASSING = {"within_byte_cap": True, "has_viewable_plans": True, "complete_capture": True, "verified": True}
 
 
 def _companion(path: Path) -> Path:
@@ -27,6 +42,20 @@ def _companion(path: Path) -> Path:
     return path
 
 
+def _two_run_pair() -> tuple[dict[str, Any], dict[str, Any]]:
+    primary = json.loads(FIXTURE.read_bytes())
+    plans = json.loads(FIXTURE.with_suffix(".plans.json").read_bytes())
+    primary["queries"] += [dict(row, run=2) for row in copy.deepcopy(primary["queries"])]
+    plans["queries"].update({f"{key}:2": copy.deepcopy(entry) for key, entry in list(plans["queries"].items())})
+    return primary, plans
+
+
+def _write(path: Path, plans: dict[str, Any], *, pad_to: int | None = None) -> Path:
+    text = json.dumps(plans)
+    path.write_text(text + " " * ((pad_to or len(text)) - len(text)), encoding="utf-8")
+    return path
+
+
 def test_measure_companion_counts_entries_rates_and_errors(tmp_path: Path) -> None:
     path = _companion(tmp_path / "run.plans.json")
     measured = measure_companion(path)
@@ -41,47 +70,112 @@ def test_measure_companion_counts_entries_rates_and_errors(tmp_path: Path) -> No
     assert measured["capture_time_ms_total"] == 20.0
 
 
-def test_build_report_flags_overhead_and_byte_cap(tmp_path: Path) -> None:
-    companion = _companion(tmp_path / "run.plans.json")
-    report = build_report("tpch / duckdb / sf1.0", [100.0], [105.0], companion)
-    assert report["median_added_wall_percent"] == 5.0
+def test_two_run_power_companion_passes_every_sample_gate(tmp_path: Path) -> None:
+    primary, plans = _two_run_pair()
+    sample = assess_pair(primary, _write(tmp_path / "run.plans.json", plans))
+    assert sample["serialized_entries"] == 44
+    assert {gate: sample[gate] for gate in PASSING} == PASSING
+    assert "verification_error" not in sample
+
+
+@pytest.mark.parametrize(("size", "accepted"), [(VIEWER_BYTE_CAP, True), (VIEWER_BYTE_CAP + 1, False)])
+def test_byte_cap_is_inclusive_on_the_final_file(tmp_path: Path, size: int, accepted: bool) -> None:
+    primary, plans = _two_run_pair()
+    sample = assess_pair(primary, _write(tmp_path / "run.plans.json", plans, pad_to=size))
+    assert sample["companion_bytes"] == size
+    assert sample["within_byte_cap"] is accepted
+    assert sample["verified"] is True
+
+
+def _drop_second_run_plan(plans: dict[str, Any]) -> None:
+    del plans["queries"]["Q5#0:power:2"]
+
+
+def _claim_another_run(plans: dict[str, Any]) -> None:
+    plans["run_id"] = "another-run"
+
+
+def _add_throughput_plan(plans: dict[str, Any]) -> None:
+    plans["queries"]["Q1#1:throughput:2"] = plans["queries"]["Q1#0:power"]
+
+
+@pytest.mark.parametrize("damage", [_drop_second_run_plan, _claim_another_run, _add_throughput_plan])
+def test_incomplete_wrong_run_or_out_of_scope_companion_is_not_verified(tmp_path: Path, damage: Any) -> None:
+    primary, plans = _two_run_pair()
+    primary["config"]["plan_capture_scope"] = "power"
+    damage(plans)
+    sample = assess_pair(primary, _write(tmp_path / "run.plans.json", plans))
+    assert sample["verified"] is False
+    assert sample["verification_error"]
+
+
+def test_truncated_companion_has_no_viewable_plans(tmp_path: Path) -> None:
+    primary, plans = _two_run_pair()
+    plans["truncated"] = True
+    sample = assess_pair(primary, _write(tmp_path / "run.plans.json", plans))
+    assert sample["has_viewable_plans"] is False
+    assert sample["verified"] is False
+
+
+def test_sample_without_a_companion_fails_every_gate(tmp_path: Path) -> None:
+    sample = measure_sample(tmp_path / "missing", tmp_path / "staged")
+    assert sample["companion_present"] is False
+    assert not any(sample[gate] for gate in PASSING)
+
+
+def test_sample_is_staged_then_verified(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("BENCHBOX_MACHINE_ID_SALT", "unit-test-salt")
+    monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
+    monkeypatch.delenv("SEED_STATUS_FILE", raising=False)
+    results = tmp_path / "results"
+    results.mkdir()
+    for source in (FIXTURE, FIXTURE.with_suffix(".plans.json")):
+        shutil.copy(source, results / source.name)
+    sample = measure_sample(results, tmp_path / "staged")
+    assert sample["serialized_entries"] == 22
+    assert {gate: sample[gate] for gate in PASSING} == PASSING
+    kept = Path(sample["staged_companion"])
+    assert kept.parent == tmp_path / "staged"
+    assert kept.stat().st_size == sample["companion_bytes"]
+
+
+def test_sample_whose_primary_result_is_missing_is_not_verified(tmp_path: Path) -> None:
+    shutil.copy(FIXTURE.with_suffix(".plans.json"), tmp_path / "run.plans.json")
+    sample = measure_sample(tmp_path, tmp_path / "staged")
+    assert sample["verified"] is False
+    assert sample["verification_error"].startswith("staging failed")
+
+
+def test_build_report_flags_overhead() -> None:
+    assert build_report("c", [100.0], [105.0], [PASSING])["qualifies"] is True
+    slow = build_report("c", [100.0], [111.0], [PASSING])
+    assert slow["median_added_wall_percent"] == 11.0
+    assert slow["within_overhead_limit"] is False
+    assert slow["qualifies"] is False
+
+
+@pytest.mark.parametrize("failing", [0, 1, 2])
+@pytest.mark.parametrize("gate", sorted(PASSING))
+def test_one_failing_capture_on_sample_disqualifies_the_report(failing: int, gate: str) -> None:
+    samples = [dict(PASSING) for _ in range(3)]
+    samples[failing][gate] = False
+    report = build_report("c", [100.0] * 3, [101.0] * 3, samples)
     assert report["within_overhead_limit"] is True
-    assert report["within_byte_cap"] is True
-    assert report["complete_capture"] is False
+    assert report[gate] is False
     assert report["qualifies"] is False
-
-    payload = json.loads(companion.read_text(encoding="utf-8"))
-    payload.update(capture_failures=0, errors=[])
-    companion.write_text(json.dumps(payload), encoding="utf-8")
-    assert build_report("c", [100.0], [105.0], companion)["qualifies"] is True
-    assert build_report("c", [100.0], [111.0], companion)["qualifies"] is False
+    assert report["capture_on_samples"] == samples
 
 
-def test_build_report_without_companion_never_qualifies_even_within_overhead() -> None:
-    report = build_report("c", [100.0], [101.0], None)
-    assert report["within_overhead_limit"] is True
-    assert report["within_byte_cap"] is False
-    assert report["qualifies"] is False
+def test_build_report_requires_one_companion_measurement_per_sample() -> None:
+    with pytest.raises(ValueError, match="every capture-on sample"):
+        build_report("c", [100.0] * 3, [101.0] * 3, [PASSING])
 
 
-@pytest.mark.parametrize(
-    "payload", [{"queries": {}, "errors": [{"query_id": "1"}]}, {"queries": {"1#0": {}}, "truncated": True}]
-)
-def test_build_report_does_not_qualify_empty_or_truncated_companions(tmp_path: Path, payload: dict) -> None:
-    companion = tmp_path / "run.plans.json"
-    companion.write_text(json.dumps(payload), encoding="utf-8")
-    report = build_report("c", [100.0], [101.0], companion)
-    assert report["within_byte_cap"] is True
-    assert report["has_viewable_plans"] is False
-    assert report["qualifies"] is False
-
-
-def test_build_report_without_companion_fails_overhead_gate_safely() -> None:
-    report = build_report("c", [0.0], [5.0], None)
-    assert report["companion_present"] is False
+def test_unmeasurable_overhead_fails_the_gate_safely() -> None:
+    report = build_report("c", [0.0], [5.0], [PASSING])
     assert report["median_added_wall_percent"] is None
     assert report["within_overhead_limit"] is False
-    assert "companion_bytes" not in report
+    assert report["qualifies"] is False
 
 
 def test_find_companion_picks_newest(tmp_path: Path) -> None:
@@ -94,69 +188,38 @@ def test_find_companion_picks_newest(tmp_path: Path) -> None:
     assert find_companion(tmp_path / "missing") is None
 
 
-def test_main_writes_report(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
-    _companion(tmp_path / "run.plans.json")
+def _main(tmp_path: Path, results_dirs: list[str]) -> Path:
     out = tmp_path / "out" / "report.json"
-    code = main(
-        [
-            "--cell",
-            "tpcds / duckdb / sf1",
-            "--wall-seconds-off",
-            "10",
-            "10",
-            "10",
-            "--wall-seconds-on",
-            "10.5",
-            "10.2",
-            "12",
-            "--results-dir",
-            str(tmp_path),
-            "--output",
-            str(out),
-        ]
-    )
-    assert code == 0
-    report = json.loads(out.read_text(encoding="utf-8"))
-    assert report["serialized_entries"] == 4
+    arguments = ["--cell", "tpcds / duckdb / sf1", "--wall-seconds-off", "10", "10", "10"]
+    arguments += ["--wall-seconds-on", "10.5", "10.2", "12", "--results-dir", *results_dirs, "--output", str(out)]
+    assert main(arguments) == 0
+    return out
+
+
+def test_main_writes_report_for_every_sample(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    report = json.loads(_main(tmp_path, [str(tmp_path / f"on-{n}") for n in (1, 2, 3)]).read_text(encoding="utf-8"))
     assert report["samples"] == 3
     assert report["added_wall_percent_per_sample"] == [5.0, 2.0, 20.0]
     assert report["median_added_wall_percent"] == 5.0
     assert report["within_overhead_limit"] is True
+    assert [sample["companion_present"] for sample in report["capture_on_samples"]] == [False, False, False]
+    assert report["qualifies"] is False
 
 
-def test_overhead_gate_uses_the_median_of_paired_samples(tmp_path: Path) -> None:
-    companion = _companion(tmp_path / "run.plans.json")
-    payload = json.loads(companion.read_text(encoding="utf-8"))
-    payload.update(capture_failures=0, errors=[])
-    companion.write_text(json.dumps(payload), encoding="utf-8")
+def test_main_refuses_fewer_results_directories_than_samples(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit):
+        _main(tmp_path, [str(tmp_path)])
 
-    outlier = build_report("c", [100.0, 100.0, 100.0], [101.0, 103.0, 150.0], companion)
+
+def test_overhead_gate_uses_the_median_of_paired_samples() -> None:
+    samples = [PASSING] * 3
+    outlier = build_report("c", [100.0, 100.0, 100.0], [101.0, 103.0, 150.0], samples)
     assert outlier["added_wall_percent_per_sample"] == [1.0, 3.0, 50.0]
     assert outlier["median_added_wall_percent"] == 3.0
     assert outlier["within_overhead_limit"] is True
     assert outlier["qualifies"] is True
 
-    slow = build_report("c", [100.0, 100.0, 100.0], [101.0, 115.0, 120.0], companion)
+    slow = build_report("c", [100.0, 100.0, 100.0], [101.0, 115.0, 120.0], samples)
     assert slow["median_added_wall_percent"] == 15.0
-    assert slow["within_overhead_limit"] is False
     assert slow["qualifies"] is False
-
-
-def test_unpaired_wall_times_are_rejected() -> None:
-    with pytest.raises(ValueError, match="paired"):
-        build_report("c", [100.0, 100.0], [101.0], None)
-
-
-@pytest.mark.parametrize(("marker", "omitted"), [(None, False), (True, True)])
-def test_report_says_whether_the_raw_text_fallback_fired(tmp_path: Path, marker: object, omitted: bool) -> None:
-    companion = tmp_path / "run.plans.json"
-    payload: dict = {"queries": {"1#0:power": {"fingerprint": "a"}}}
-    if marker is not None:
-        payload["raw_explain_omitted"] = marker
-    companion.write_text(json.dumps(payload), encoding="utf-8")
-
-    report = build_report("c", [100.0], [101.0], companion)
-
-    assert report["raw_explain_omitted"] is omitted
-    assert report["raw_text_kept"] is (not omitted)

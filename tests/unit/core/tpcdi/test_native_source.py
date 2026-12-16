@@ -8,6 +8,7 @@ import pytest
 
 from benchbox.core.tpcdi import phases
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
+from benchbox.core.tpcdi.platform_profile import profile_for
 from benchbox.core.tpcdi.sources import digen
 from benchbox.utils.datagen_backend import get_default_datagen_backend
 from benchbox.utils.datagen_manifest import load_manifest
@@ -282,6 +283,7 @@ def test_the_result_names_the_provider_the_library_version_and_the_manifest_dige
     benchmark = TPCDIBenchmark(scale_factor=3, output_dir=tmp_path / "bench")
     generated = benchmark.generate_digen_source_data()
     benchmark._staging_manifest = load_manifest(generated.manifest_path)
+    benchmark._profile = profile_for("duckdb")
     benchmark.record_power_phases(
         record(phases.INITIALIZATION_PHASE, 0, 1),
         measured_records(),
@@ -324,6 +326,7 @@ def test_the_result_of_explicit_legacy_staging_keeps_the_java_and_pdgf_provenanc
     bind_datagen_backend(benchmark, "legacy", None)
     generated = benchmark.generate_digen_source_data()
     benchmark._staging_manifest = load_manifest(generated.manifest_path)
+    benchmark._profile = profile_for("duckdb")
     benchmark.record_power_phases(
         record(phases.INITIALIZATION_PHASE, 0, 1),
         measured_records(),

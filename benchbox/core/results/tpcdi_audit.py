@@ -55,7 +55,7 @@ def tpcdi_bundle_view(state: Mapping[str, Any]) -> dict[str, Any]:
     platform_mode = platform.get("execution_mode") if isinstance(platform, Mapping) else None
     context_mode = context.get("mode") if isinstance(context, Mapping) else None
     return {
-        "result_schema_version": CURRENT_SCHEMA_VERSION,
+        "result_schema_version": state.get("_tpcdi_source_schema_version") or CURRENT_SCHEMA_VERSION,
         "benchmark": benchmark,
         "execution": {"mode": context_mode},
         "platform": {"name": state.get("platform"), "config": {"execution_mode": platform_mode}},

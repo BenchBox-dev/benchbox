@@ -391,8 +391,7 @@ def build_result_payload(result: BenchmarkResults, *, sanitize_platform_secrets:
         skipped_queries,
         getattr(result, "reported_run", None),
     )
-    scan_bytes = _aggregate_scan_bytes(result)
-    if scan_bytes:
+    if scan_bytes := _aggregate_scan_bytes(result):
         summary["cost"] = scan_bytes
     run = _build_run_section(result, query_times_ms, iterations_set, streams_set)
     run_fetch_mode = _run_fetch_mode(queries_list)
@@ -413,9 +412,10 @@ def build_result_payload(result: BenchmarkResults, *, sanitize_platform_secrets:
         table_errors = _extract_table_errors(result.execution_phases)
         errors_list.extend(table_errors)
 
+    version = getattr(result, "_tpcdi_source_schema_version", None) or SCHEMA_VERSION
     payload: dict[str, Any] = {
-        "result_schema_version": SCHEMA_VERSION,
-        "version": SCHEMA_VERSION,
+        "result_schema_version": version,
+        "version": version,
         "run": order_dict(
             run,
             [
@@ -976,6 +976,7 @@ def _add_execution_section(payload: dict[str, Any], result: BenchmarkResults, dr
 
     payload.setdefault("execution", {})["config_capture"] = CONFIG_CAPTURE_VERSION
     _record_derived_seed(payload["execution"], result)
+    _inject_paired_diagnostics_metadata(payload["execution"], result)
     details = getattr(result, "validation_details", None)
     details = details if isinstance(details, Mapping) else {}
     timeout = details.get("timeout")
@@ -1188,6 +1189,14 @@ def _inject_variant_comparability_metadata(exec_block: dict[str, Any], result: B
     comparability = result.execution_metadata.get("variant_comparability")
     if isinstance(comparability, Mapping):
         exec_block["variant_comparability"] = dict(comparability)
+
+
+def _inject_paired_diagnostics_metadata(exec_block: dict[str, Any], result: BenchmarkResults) -> None:
+    if not isinstance(result.execution_metadata, Mapping):
+        return
+    diagnostics = result.execution_metadata.get("paired_diagnostics")
+    if isinstance(diagnostics, Mapping) and diagnostics:
+        exec_block["paired_diagnostics"] = dict(diagnostics)
 
 
 def _shorten_benchmark_name(name: str) -> str:

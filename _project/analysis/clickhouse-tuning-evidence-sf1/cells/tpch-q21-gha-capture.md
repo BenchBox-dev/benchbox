@@ -11,7 +11,7 @@ Commit 3847e49e8ce16ee30b0b2da43a17fc788708ba22; harness output `/home/runner/wo
 | S | 10 | 0 | 3.40 | hash |  |  |
 | N | 10 | 0 | 3.40 | hash |  |  |
 
-## Setting sweep on the notuning arm
+## Setting sweep (fresh client against notuning database)
 
 | Candidate | Settings | Result | Rows | Peak memory (GiB) | Seconds | Error |
 |---|---|---|---|---|---|---|

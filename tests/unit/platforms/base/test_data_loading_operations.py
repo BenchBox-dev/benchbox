@@ -84,6 +84,7 @@ class TestDeltaTableDirDispatch:
         loader.benchmark = MagicMock()
         loader.adapter = MagicMock()
         loader.adapter.logger = MagicMock()
+        loader._input_observer = None
         return loader
 
     def test_delta_dir_reaches_handler_whole(self, tmp_path):

@@ -19,6 +19,7 @@ from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
 from benchbox.core.tpcdi.sources.digen import NATIVE_PROVIDER, StagingTamperedError
 from benchbox.platforms.duckdb import DuckDBAdapter
 from benchbox.validation.bundle import validate_bundles
+from tests.fixtures.tpcdi_result import duckdb_runtime
 from tests.integration._tpcdi_staging_outputs import staging_outputs
 
 pytestmark = [
@@ -57,11 +58,14 @@ def staging_for(tmp_path_factory) -> Callable[[int], Path]:
     return staging
 
 
+def duckdb_adapter(database: Path) -> DuckDBAdapter:
+    return DuckDBAdapter(database_path=str(database), allow_third_party_extensions=True)
+
+
 def run_power(scale: int, staging: Path, database: Path) -> Any:
     benchmark = TPCDIBenchmark(scale_factor=scale, output_dir=database.parent / "tpcdi-output")
     benchmark.digen_staging_dir = staging
-    adapter = DuckDBAdapter(database_path=str(database), allow_third_party_extensions=True)
-    return adapter.run_benchmark(benchmark, benchmark_name="tpcdi", test_execution_type="power")
+    return duckdb_adapter(database).run_benchmark(benchmark, benchmark_name="tpcdi", test_execution_type="power")
 
 
 def failed_tests(result: Any) -> set[str]:
@@ -196,7 +200,7 @@ def test_the_audit_changes_no_warehouse_table(scale, staging_for):
     staging = staging_for(scale)
     connection = duckdb.connect()
     phases.run_initialization(connection)
-    phases.run_historical_load(connection, staging, allow_third_party_extensions=True)
+    phases.run_historical_load(connection, staging, allow_third_party_extensions=True, runtime=duckdb_runtime())
     phases.run_incremental_update(connection, staging, 2)
     phases.run_incremental_update(connection, staging, 3)
     before = table_counts(connection)

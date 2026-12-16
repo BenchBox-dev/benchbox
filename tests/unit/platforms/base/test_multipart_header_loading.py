@@ -78,14 +78,18 @@ def test_resolver_records_header_only_on_part_one(tmp_path: Path, parts: int) ->
 
 @pytest.mark.parametrize("parts", [1, 2, 4])
 def test_sqlite_loads_exact_rows_without_header_as_data(tmp_path: Path, parts: int) -> None:
-    write_native_parts(tmp_path, parts)
+    paths = write_native_parts(tmp_path, parts)
+    (tmp_path / "unrelated.csv").write_text("unrelated", encoding="utf-8")
     adapter = SQLiteAdapter(database_path=":memory:")
+    observed: dict[str, list[Path]] = {}
+    adapter._load_input_observer = lambda table, paths: observed.setdefault(table, []).extend(paths)
     connection = adapter.create_connection()
     connection.execute(_DDL)
 
     stats, _, _ = adapter.load_data(_benchmark(tmp_path), connection, tmp_path)
 
     assert stats == {"items": TOTAL_ROWS}
+    assert observed == {"items": paths}
     ids = sorted(int(row[0]) for row in connection.execute("SELECT id FROM items").fetchall())
     assert ids == list(range(1, TOTAL_ROWS + 1))
     assert connection.execute("SELECT COUNT(*) FROM items WHERE name = 'name'").fetchone() == (0,)

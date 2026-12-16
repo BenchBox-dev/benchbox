@@ -8,6 +8,7 @@ import pytest
 
 from benchbox.core.tpcdi.audit import AuditOutcome, run_audit
 from benchbox.core.tpcdi.phases import run_historical_load, run_incremental_update, run_initialization
+from tests.fixtures.tpcdi_result import duckdb_runtime
 from tests.integration._tpcdi_staging_outputs import OUTPUTS_ENV, staging_outputs
 
 pytestmark = [
@@ -105,7 +106,7 @@ def warehouse(request):
     staging = OUTPUTS[request.param]
     connection = duckdb.connect()
     run_initialization(connection)
-    run_historical_load(connection, staging, allow_third_party_extensions=True)
+    run_historical_load(connection, staging, allow_third_party_extensions=True, runtime=duckdb_runtime())
     after_historical = snapshot(connection)
     run_incremental_update(connection, staging, 2)
     after_update_1 = snapshot(connection)
@@ -230,7 +231,7 @@ def test_an_update_reads_only_its_own_batch_directory(scale, tmp_path):
             (staging / entry.name).symlink_to(entry, target_is_directory=entry.is_dir())
     connection = duckdb.connect()
     run_initialization(connection)
-    run_historical_load(connection, staging, allow_third_party_extensions=True)
+    run_historical_load(connection, staging, allow_third_party_extensions=True, runtime=duckdb_runtime())
     run_incremental_update(connection, staging, 2)
     assert connection.execute("SELECT count(DISTINCT batchid) FROM CustomerRaw").fetchone() == (1,)
     assert connection.execute("SELECT max(batchid) FROM ProspectRaw").fetchone() == (2,)

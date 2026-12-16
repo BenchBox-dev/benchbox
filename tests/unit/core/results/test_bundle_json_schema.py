@@ -169,6 +169,32 @@ def test_tpcdi_etl_platform_requires_schema_2_12_and_other_etl_keys_stay_closed(
     assert not _validator().is_valid(data)
 
 
+def test_tpcdi_executed_audit_receipt_is_versioned() -> None:
+    data = _load(BUNDLES / "tpcdi" / "duckdb" / "sf5" / "tpcdi_sf5_duckdb_sql_20261208_155953_76f52b33.json")
+    audit = data["benchmark"]["tpcdi"]["audit"]
+    audit["executed_sql_sha256"] = "a" * 64
+    assert not _validator().is_valid(data)
+    with pytest.raises(SchemaV2ValidationError, match="executed audit SQL receipt requires result schema version 2.14"):
+        SchemaV2Validator().validate(data)
+
+    data["result_schema_version"] = data["version"] = "2.13"
+    assert not _validator().is_valid(data)
+    with pytest.raises(SchemaV2ValidationError, match="executed audit SQL receipt requires result schema version 2.14"):
+        SchemaV2Validator().validate(data)
+
+    data["result_schema_version"] = data["version"] = "2.14"
+    assert _validator().is_valid(data)
+    SchemaV2Validator().validate(data)
+    audit["executed_sql_sha256"] = "not a digest"
+    assert not _validator().is_valid(data)
+    with pytest.raises(SchemaV2ValidationError, match="requires an executed SQL SHA-256 receipt"):
+        SchemaV2Validator().validate(data)
+    del audit["executed_sql_sha256"]
+    assert not _validator().is_valid(data)
+    with pytest.raises(SchemaV2ValidationError, match="requires an executed SQL SHA-256 receipt"):
+        SchemaV2Validator().validate(data)
+
+
 def test_host_load_block_validates_and_is_structured_from_builder_fields() -> None:
     validator = _validator()
     snapshot = {
