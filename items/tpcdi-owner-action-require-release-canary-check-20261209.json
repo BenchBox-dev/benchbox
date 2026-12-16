@@ -1,8 +1,11 @@
 {
   "acceptance": [
-    "The owner answer (verbatim) and the resulting required-check state, read live from branch protection, are recorded here; if declined, the reason is recorded and the audit item notes it."
+    "The owner answer is recorded here as decision 2 (decision 7 of 2026-12-16, release gate instead of required check) and the gate item names the implementing PR; no required-check change is made."
   ],
-  "context": "2026-12-09: created by tracker sync; blocked until the audit item's CI evidence exists. Not an agent action.\n\n2026-12-09 owner decision (canary_required): \"require-after-ci-proof\" - Yes, after the PR merges and CI has shown once that broken staging fails the job (the owner changes the required-check setting).\n\n2026-12-09 owner decision (broken_staging_proof): \"negative-controls\" - Accept the passing negative-control tests as the proof; close the item and unblock the required-check action. Evidence: release canary run 48413172200 on develop 45496a6acc, success, 16/16 audit tests run with no skip.",
+  "acceptance_met": [
+    "The owner answer is recorded here as decision 2 (decision 7 of 2026-12-16, release gate instead of required check) and the gate item names the implementing PR; no required-check change is made."
+  ],
+  "context": "2026-12-09: created by tracker sync; blocked until the audit item's CI evidence exists. Not an agent action.\n\n2026-12-09 owner decision (canary_required): \"require-after-ci-proof\" - Yes, after the PR merges and CI has shown once that broken staging fails the job (the owner changes the required-check setting).\n\n2026-12-09 owner decision (broken_staging_proof): \"negative-controls\" - Accept the passing negative-control tests as the proof; close the item and unblock the required-check action. Evidence: release canary run 48413172200 on develop 45496a6acc, success, 16/16 audit tests run with no skip.\n\n2026-12-16: answered by decision 7; superseded the 2026-12-09 require-after-ci-proof plan. Finish pending a free claim slot (take only to finish).",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
@@ -23,7 +26,7 @@
       "text": "Release-canary TPC-DI audit is enforced as a release gate, not as a required PR check; the earlier require-after-ci-proof plan is superseded (decision 7 of 9)."
     }
   ],
-  "description": "## Problem\nThe release canary now generates native SF3 data and runs the full TPC-DI audit check without Java (see tpcdi-dedicated-audit-check-automatic-20261204). Making that canary job a required status check is a repository setting and is owner-only; no agent changes it.\n\n## Owner decision needed\nWhether the release canary job running the TPC-DI audit check is added to the required checks, once it has run green in CI and the broken-staging demonstration on that item is recorded. The owner answers through the blocking question dialog; the answer is recorded here and on the audit item.\n\n## Guardrails\n- Owner decisions on tpcdi-correction-plan-20261120 apply verbatim, newest last. No TPC-DI scale floor anywhere; never ask about it.\n- BenchBox work only in a linked worktree after make agent-write-preflight; absolute worktree paths with every file tool; edit tool only.\n- No comments or docstrings in code (make comment-policy-check). Commit messages, PR text and code carry no item ids or process words. Human identity; no attribution trailers.\n- Heavy work only through make heavy-run after make heavy-status; never wrap make pr-preflight; never override the lock, watchdog or memory budgets; no live cloud runs; no publication or release.\n- Never stand-in reviews, close/reopen a PR, force-push, --no-verify, lift no-auto-merge, run own CI loops (make pr-arm WAIT=120) or make pr-rerun for a failed test.\n- A failed gate is reported, never re-scoped by the agent. Report only results observed on the named head or artifact.",
+  "description": "## Status\nANSWERED 2026-12-16 (owner decision 7 on tpcdi-qualification-plan-20261216): the release-canary TPC-DI audit is enforced as a release gate, not as a required PR check, because the canary runs only nightly and on dispatch. The gate is delivered by tpcdi-release-canary-release-gate-20261216. No owner action on repository settings remains. Close with finish and this closing note: \"Answered by decision 7 (2026-12-16): release gate instead of required PR check; implemented by tpcdi-release-canary-release-gate-20261216\". The tracker server could not claim it during the sync because its worker already held another live claim, so the finish waits for a free claim slot; take it only to finish.\n\n## Original problem\nThe release canary now generates native SF3 data and runs the full TPC-DI audit check without Java (see tpcdi-dedicated-audit-check-automatic-20261204). Making that canary job a required status check is a repository setting and is owner-only; no agent changes it.\n\n## Guardrails\n- Do not change repository settings or branch protection; the earlier required-check plan is superseded.\n- A failed gate is reported, never re-scoped.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:72196cb0b7063be1b51a7566",
@@ -79,6 +82,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "ee059f38c767462f9e1b657568861e17",
+      "session_id": "c80b0542c84343bc9364bdae7392a791"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "at": "2026-12-16T15:00:56Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f3120ac289834f2eaf304f3b1aa30c0b",
       "session_id": "c80b0542c84343bc9364bdae7392a791"
     }
   ]
