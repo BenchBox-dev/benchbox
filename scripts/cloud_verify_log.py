@@ -6,7 +6,10 @@ import subprocess
 import sys
 from urllib.parse import urlsplit
 
-SENSITIVE = re.compile(r"TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|AUTH|KEY|GATEWAY_URL", re.I)
+SENSITIVE = re.compile(
+    r"(?:^|_)(?:TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIALS?|AUTH|AUTHKEY|APIKEY|KEY|GATEWAY_URL)(?:_\d+)?$",
+    re.I,
+)
 CREDENTIAL = re.compile(
     rb"\b(?:bearer|basic)\s+\S+|\b(?:gh[pousr]_|github_pat_|tskey-|sk-)[\w-]+"
     rb"|\b(?:https?|socks5)://\S+|\b[\w.-]+\.ts\.net\b"
@@ -25,7 +28,7 @@ def main() -> int:
     secrets = []
     for value in sorted(values, key=len, reverse=True):
         literal = re.escape(os.fsencode(value))
-        if len(value) <= 4:
+        if len(value) < 8:
             literal = rb"(?<!\w)" + literal + rb"(?!\w)"
         secrets.append(literal)
     pattern = re.compile(b"|".join(secrets)) if secrets else None
