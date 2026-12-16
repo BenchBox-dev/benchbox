@@ -681,8 +681,13 @@ class SQLComparisonResult:
     error_message: str | None = None
 
     def __post_init__(self):
+        self.results_match = self.status == "SUCCESS" and self.sql_rows == self.df_rows
         if self.sql_time_ms > 0 and self.df_time_ms > 0:
             self.speedup = self.sql_time_ms / self.df_time_ms
+
+    @property
+    def comparison_basis(self) -> str | None:
+        return "row_count" if self.status == "SUCCESS" else None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -694,7 +699,8 @@ class SQLComparisonResult:
             "speedup": self.speedup,
             "sql_rows": self.sql_rows,
             "df_rows": self.df_rows,
-            "results_match": self.results_match,
+            "results_match": self.comparison_basis is not None and self.results_match,
+            "comparison_basis": self.comparison_basis,
             "status": self.status,
             "error_message": self.error_message,
         }
@@ -713,10 +719,15 @@ class SQLVsDataFrameSummary:
     query_results: list[SQLComparisonResult] = field(default_factory=list)
 
     @property
+    def comparable_queries(self) -> int:
+        if not self.query_results:
+            return self.total_queries
+        return sum(r.results_match and r.speedup > 0 for r in self.query_results)
+
+    @property
     def df_wins_percentage(self) -> float:
-        if self.total_queries == 0:
-            return 0.0
-        return (self.df_faster_count / self.total_queries) * 100
+        count = self.comparable_queries
+        return (self.df_faster_count / count) * 100 if count else 0.0
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -725,6 +736,7 @@ class SQLVsDataFrameSummary:
             "total_queries": self.total_queries,
             "df_faster_count": self.df_faster_count,
             "sql_faster_count": self.sql_faster_count,
+            "comparable_queries": self.comparable_queries,
             "df_wins_percentage": self.df_wins_percentage,
             "average_speedup": self.average_speedup,
             "max_speedup": self.max_speedup,
@@ -773,8 +785,6 @@ class SQLVsDataFrameBenchmark:
 
             df_time, df_rows = self._run_df_query(query_id, df_platform, data_path)
 
-            results_match = sql_rows == df_rows
-
             return SQLComparisonResult(
                 query_id=query_id,
                 sql_platform=sql_platform,
@@ -783,7 +793,6 @@ class SQLVsDataFrameBenchmark:
                 df_time_ms=df_time,
                 sql_rows=sql_rows,
                 df_rows=df_rows,
-                results_match=results_match,
                 status="SUCCESS",
             )
 
@@ -920,10 +929,7 @@ class SQLVsDataFrameBenchmark:
             elapsed_ms = (time.perf_counter() - start) * 1000
             times.append(elapsed_ms)
             if i == 0:
-                try:
-                    row_count = len(result)
-                except Exception:
-                    row_count = 0
+                row_count = len(result)
             del result
 
         return statistics.mean(times), row_count
@@ -934,7 +940,7 @@ class SQLVsDataFrameBenchmark:
         df_platform: str,
         results: list[SQLComparisonResult],
     ) -> SQLVsDataFrameSummary:
-        successful = [r for r in results if r.status == "SUCCESS" and r.speedup > 0]
+        successful = [r for r in results if r.results_match and r.speedup > 0]
 
         if not successful:
             return SQLVsDataFrameSummary(
@@ -979,31 +985,42 @@ class SQLVsDataFrameBenchmark:
         lines.append("")
         lines.append(f"- **DataFrame wins:** {summary.df_faster_count} queries ({summary.df_wins_percentage:.1f}%)")
         lines.append(f"- **SQL wins:** {summary.sql_faster_count} queries")
-        lines.append(f"- **Average speedup:** {summary.average_speedup:.2f}x")
-        lines.append(f"- **Max speedup (DF fastest):** {summary.max_speedup:.2f}x")
-        lines.append(f"- **Min speedup (SQL fastest):** {summary.min_speedup:.2f}x")
+        if summary.comparable_queries:
+            lines.append(f"- **Average speedup:** {summary.average_speedup:.2f}x")
+            lines.append(f"- **Max speedup:** {summary.max_speedup:.2f}x")
+            lines.append(f"- **Min speedup:** {summary.min_speedup:.2f}x")
         lines.append("")
 
         lines.append("## Query-by-Query Results")
         lines.append("")
-        lines.append("| Query | SQL (ms) | DataFrame (ms) | Speedup | Winner |")
-        lines.append("|-------|----------|----------------|---------|--------|")
+        lines.append("Results are compared by row count only; values and schemas are not validated.")
+        lines.append("")
+        lines.append("| Query | SQL (ms) | DataFrame (ms) | Rows (SQL / DF) | Speedup | Winner |")
+        lines.append("|-------|----------|----------------|-----------------|---------|--------|")
 
         for result in summary.query_results:
             if result.status == "SUCCESS":
-                winner = "DataFrame" if result.speedup > 1.0 else "SQL"
-                lines.append(
-                    f"| {result.query_id} | {result.sql_time_ms:.2f} | "
-                    f"{result.df_time_ms:.2f} | {result.speedup:.2f}x | {winner} |"
+                row = (
+                    f"| {result.query_id} | {result.sql_time_ms:.2f} | {result.df_time_ms:.2f} | "
+                    f"{result.sql_rows} / {result.df_rows}"
                 )
+                if not result.results_match:
+                    lines.append(f"{row} (mismatch) | N/A | - |")
+                    continue
+                winner = "DataFrame" if result.speedup > 1.0 else "SQL" if result.speedup < 1.0 else "Tie"
+                lines.append(f"{row} | {result.speedup:.2f}x | {winner} |")
             else:
-                lines.append(f"| {result.query_id} | ERROR | ERROR | N/A | - |")
+                lines.append(f"| {result.query_id} | {result.status} | {result.status} | - | N/A | - |")
 
         lines.append("")
 
         lines.append("## Interpretation")
         lines.append("")
-        if summary.average_speedup > 1.0:
+        if not summary.comparable_queries:
+            lines.append("No comparable queries.")
+        elif summary.average_speedup == 1.0:
+            lines.append("Average speedup is 1.00x.")
+        elif summary.average_speedup > 1.0:
             lines.append(
                 f"DataFrame execution is **{summary.average_speedup:.1f}x faster** on average than SQL "
                 f"for this workload."
