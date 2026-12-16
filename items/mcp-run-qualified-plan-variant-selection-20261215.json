@@ -3,6 +3,7 @@
     "Against a two-run TPC-H companion, the tool returns the named run's plan, and with no run named the response lists both runs; a legacy single-run file behaves as before.",
     "Tests added and passing; reviewed PR merged; merge SHA recorded here."
   ],
+  "closing_note": "#5092 merged (ac3bd35916738d75d75735ffc70e30ad58c60081). The MCP plan tool adds available_variants (e.g. ['0:power','0:power:2']) when a later run also has a plan for the selected variant, while still returning run 1; naming run 2 returns the :power:2 plan and its runtime; legacy single-run files are unchanged. With neither stream nor test_type given, a two-run companion keeps the existing ambiguity error, which already lists both runs. tests/unit/mcp/test_analytics_tools.py 20 passed (3 new); pr-preflight passed.",
   "context": "Decision gate: if reporting both runs would change the response for an existing caller or test beyond adding a field, stop and ask the owner which shape to use.",
   "decisions": [
     {
@@ -56,6 +57,15 @@
       "generation": "8fe7b0268286457cb0331f97c61d0389",
       "op": "take",
       "op_id": "e3a53bbf4f644791886928b97a5f3415",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-16T17:15:32Z",
+      "client": "omp-coding-agent",
+      "generation": "8fe7b0268286457cb0331f97c61d0389",
+      "op": "finish",
+      "op_id": "d59f6d672b2a40118b9e3a20e7962247",
       "session_id": "1fe9413577f94f89a488f1453341b3cf"
     }
   ]

@@ -47255,17 +47255,12 @@
       "title": "Decide whether MCP run_benchmark should return the integrity-validator verdict"
     },
     "mcp-run-qualified-plan-variant-selection-20261215": {
-      "claim": {
-        "expires_at": "2026-12-17T17:15:28Z",
-        "generation": "8fe7b0268286457cb0331f97c61d0389",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6"
-      },
+      "claim": null,
       "needs": [
         "seed-plan-companions-refused-by-intake-verifier-20261212"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Select run-qualified plan variants in the MCP plan tools"
     },
     "mcp-run-request-dataclass-refactor-20261202": {
