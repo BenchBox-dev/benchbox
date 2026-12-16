@@ -177,6 +177,15 @@
       "op": "take",
       "op_id": "0e54a5a95d7dc32679b6c5526cc25ce4",
       "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a9912ec56ec51155c5663a5b",
+      "at": "2026-12-16T08:00:01Z",
+      "client": "omp-coding-agent",
+      "generation": "ac8e69e8195a4158b173116b4c4aef84",
+      "op": "take",
+      "op_id": "26d491c63fdfa4d6abaa3b2658a1ebaf",
+      "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
     }
   ]
 }

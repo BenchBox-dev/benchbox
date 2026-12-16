@@ -70265,9 +70265,9 @@
     },
     "vector-search-verified-duckdb-ann": {
       "claim": {
-        "expires_at": "2026-12-17T07:59:42Z",
-        "generation": "950a7a8941f34ea1a1e70bf781c7231e",
-        "renewals": 0,
+        "expires_at": "2026-12-17T08:00:01Z",
+        "generation": "ac8e69e8195a4158b173116b4c4aef84",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a9912ec56ec51155c5663a5b"
       },
       "needs": [],
