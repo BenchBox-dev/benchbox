@@ -97,21 +97,28 @@ def _median_queries(runs: Sequence[Mapping[str, Any]]) -> list[Any]:
     merged: list[Any] = []
     for group in dict.fromkeys(group for final in finals for group in final):
         peers: dict[tuple[str, str], list[Mapping[str, Any]]] = defaultdict(list)
+        repeated: set[tuple[str, str]] = set()
         for final in finals:
+            seen: set[tuple[str, str]] = set()
             for query in final.get(group, ()):
                 stream = str(query.get("stream")) if group[0] == "throughput" else ""
-                peers[
-                    (stream, corpus_score.normalize_query_id(str(query.get("id", query.get("query_id")))) or "")
-                ].append(query)
+                key = (stream, corpus_score.normalize_query_id(str(query.get("id", query.get("query_id")))) or "")
+                if key in seen:
+                    repeated.add(key)
+                seen.add(key)
+                peers[key].append(query)
         target = max(_iteration(query, 0) for members in peers.values() for query in members)
-        for members in peers.values():
-            query = copy.deepcopy(dict(members[0]))
-            for key in _TIMING_KEYS:
-                values = [member[key] for member in members if _numeric(member.get(key))]
-                if values:
-                    query[key] = statistics.median(values)
-            query["iteration" if "iteration" in query and "iter" not in query else "iter"] = target
-            merged.append(query)
+        for key, members in peers.items():
+            rows = [copy.deepcopy(dict(member)) for member in members] if key in repeated else [members[0]]
+            for row in rows:
+                query = copy.deepcopy(dict(row))
+                if key not in repeated:
+                    for field in _TIMING_KEYS:
+                        values = [member[field] for member in members if _numeric(member.get(field))]
+                        if values:
+                            query[field] = statistics.median(values)
+                query["iteration" if "iteration" in query and "iter" not in query else "iter"] = target
+                merged.append(query)
     return merged
 
 

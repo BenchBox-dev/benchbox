@@ -362,6 +362,14 @@ def _today_medians(summaries: list[tuple[CohortKey, Any]], loaded: list[_Loaded]
 TIMING_FIELDS = ("ms", "execution_time_ms", "duration_ms")
 
 
+def _final_iteration(query: Mapping[str, Any]) -> int:
+    value = query.get("iter", query.get("iteration", 0))
+    try:
+        return 0 if isinstance(value, bool) else int(value)
+    except (TypeError, ValueError):
+        return 0
+
+
 def _final_iteration_queries(data: Mapping[str, Any]) -> list[Mapping[str, Any]]:
     legacy = corpus_rule.legacy_query_timing_defaults(data)
     default_iteration = 1 if legacy else 0
@@ -408,14 +416,26 @@ def _median_nodes(nodes: list[Any]) -> Any:
 def _median_data(runs: list[Mapping[str, Any]]) -> dict[str, Any]:
     merged = _median_nodes([{key: value for key, value in run.items() if key != "queries"} for run in runs])
     peers: dict[tuple[str, int, str, str], list[Mapping[str, Any]]] = defaultdict(list)
+    repeated: set[tuple[str, int, str, str]] = set()
     for run in runs:
+        seen: set[tuple[str, int, str, str]] = set()
         for query in _final_iteration_queries(run):
             test_type = str(query.get("test_type") or "power").lower()
             stream = str(query.get("stream")) if test_type == "throughput" else ""
             query_id = corpus_score.normalize_query_id(str(query.get("id", query.get("query_id")))) or ""
-            peers[(test_type, corpus_rule.row_run(query), stream, query_id)].append(query)
+            key = (test_type, corpus_rule.row_run(query), stream, query_id)
+            if key in seen:
+                repeated.add(key)
+            seen.add(key)
+            peers[key].append(query)
     queries = []
-    for members in peers.values():
+    iterations = {
+        key: max(_final_iteration(member) for member in members) for key, members in peers.items() if key in repeated
+    }
+    for key, members in peers.items():
+        if key in repeated:
+            queries.extend({**member, "iter": iterations[key]} for member in members)
+            continue
         query = dict(members[0])
         for field in TIMING_FIELDS:
             values = [member[field] for member in members if _is_number(member.get(field))]

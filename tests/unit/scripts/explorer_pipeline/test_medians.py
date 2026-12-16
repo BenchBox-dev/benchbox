@@ -53,3 +53,10 @@ def test_runs_ending_on_different_streams_merge_into_one_row_per_query() -> None
 
     assert len(merged["queries"]) == len({query["id"] for query in runs[0]["queries"]})
     assert corpus_score.power_at_size(merged) == pytest.approx(BASE_SCORE / 2.0)
+
+
+def test_a_run_repeating_a_query_keeps_the_repeat_so_no_power_score_is_produced() -> None:
+    runs = [_run(1, 1.0), _run(3, 2.0), _run(1, 3.0)]
+    runs[0]["queries"].append(copy.deepcopy(runs[0]["queries"][0]))
+
+    assert corpus_score.power_at_size(median_result(runs)) is None
