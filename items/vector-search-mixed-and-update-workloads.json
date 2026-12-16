@@ -1,0 +1,25 @@
+{
+  "acceptance": [
+    "Decision gate: Define engine capabilities, transaction visibility, synchronization checkpoints, eligible updates, freshness target and rollback policy. Only run on an isolated disposable copy. Require approval before changes to durability or deletion scope. Unsupported mutations must be named, not simulated as successful.",
+    "Run a read-only control, write-only maintenance case and deterministic mixed ratios including inserts, vector replacements, metadata changes and deletes. Record requested and actual mix, client counts, commit boundaries and index maintenance or rebuild cost.",
+    "At synchronized snapshots verify visible IDs, filters, deleted rows, rollback and recall against an independent exact view of committed data. Include stale-index, failed-write, cancellation and conflict cases. Report visibility lag separately from latency and distinguish engine isolation from retrieval error.",
+    "Export per-operation throughput, latency, failures, freshness and recall with workload identity. Verify repeatability from the same initial snapshot, no cross-run contamination and cleanup after interruption. Document supported combinations.",
+    "Guardrails: No writes to source datasets, shared databases or published evidence. No masking rebuilds, failed operations or visibility gaps, and no pooling mixed results with read-only QPS."
+  ],
+  "context": "Use a preflighted worktree. Keep heavy runs bounded and lock-admitted. No live cloud spending, release, gate changes or CI bypass. Record commands, versions, observed results and limitations. Require focused tests, current review, CI and merged changes; coordinate user-facing docs with benchbox-site next.",
+  "description": "Static retrieval does not establish freshness or performance under writes. Add a separate bounded workload for index maintenance and read/write contention, distinct from the read-only benchmark.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5054",
+    "https://github.com/BenchBox-dev/benchbox-site/pull/374"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a9912ec56ec51155c5663a5b",
+      "at": "2026-12-16T13:09:39Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "edcafde29d404b1ea786f1f21fe5167d",
+      "session_id": "7bd148c6f63d470f8d0acf5e4a90a69a"
+    }
+  ]
+}

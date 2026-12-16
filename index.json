@@ -70313,6 +70313,15 @@
       "status": "open",
       "title": "Measure HNSW recall–latency trade-offs and index resource costs"
     },
+    "vector-search-mixed-and-update-workloads": {
+      "claim": null,
+      "needs": [
+        "vector-search-concurrent-read-throughput"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Benchmark mixed vector reads, inserts, updates and deletes with correctness checks"
+    },
     "vector-search-multi-probe-evidence": {
       "claim": null,
       "needs": [
