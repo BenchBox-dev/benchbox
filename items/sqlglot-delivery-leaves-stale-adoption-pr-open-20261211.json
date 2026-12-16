@@ -6,7 +6,7 @@
     "Manual open before publish or merged after prepare prevents duplicate writes; same version conflicting hashes stop; unrelated PR and legitimate retry work. Recheck after push.",
     "Record #5025 disposition and proof of identical runtime payload and baseline; preserve unique content."
   ],
-  "context": "Also handle #5024/#5025: manual and App PRs overlapped before merge. Recheck the full diff, close #5025 only if redundant and unprotected. Recheck live destination pin and open same-repo manual adoption pin content before publication, not title. Never modify a manual PR. Retain ownership and hold protections on every mutation.\n\nClosed #5025 as superseded by #5024 after checking live develop f3ce2dc2 against App head 9556c566: identical wheel, manifest, baseline, more informative merged changelog. No labels, queue entry or auto-merge and DIRTY. Keep regression coverage for this overlap.\n\nOwner approved implementation after isolation commit 00addaa3d7 on same delivery-safety branch with a single protected PR. This replaces the between-PR merge dependency only. Both changes must pass preflight, review and merge before closing either item.\n\nCombined local branch fix/sqlglot-publication-boundary tip 8aebbf131a includes isolation and reconciliation. Both focused files: 227 passed through ordinary pytest locking; Ruff lint and formatting and comment policy passed, live dry run returned an empty action list. Preflight controls publication.",
+  "context": "Also handle #5024/#5025: manual and App PRs overlapped before merge. Recheck the full diff, close #5025 only if redundant and unprotected. Recheck live destination pin and open same-repo manual adoption pin content before publication, not title. Never modify a manual PR. Retain ownership and hold protections on every mutation.\n\nClosed #5025 as superseded by #5024 after checking live develop f3ce2dc2 against App head 9556c566: identical wheel, manifest, baseline, more informative merged changelog. No labels, queue entry or auto-merge and DIRTY. Keep regression coverage for this overlap.\n\nOwner approved implementation after isolation commit 00addaa3d7 on same delivery-safety branch with a single protected PR. This replaces the between-PR merge dependency only. Both changes must pass preflight, review and merge before closing either item.\n\nCombined local branch fix/sqlglot-publication-boundary tip 8aebbf131a includes isolation and reconciliation. Both focused files: 227 passed through ordinary pytest locking; Ruff lint and formatting and comment policy passed, live dry run returned an empty action list. Preflight controls publication.\n\nRestored rollback-specific protection in d9013ffd91. Explicitly suppressed pairs close even if armed or green; held, moved and non-owned PRs stay open. Ordinary stale proposals retain all protections. 238 tests and Ruff passed; protected publication pending.",
   "decisions": [
     {
       "actor": "mcp:omp-release:joe@joe-mac-mini.local:abe4fc9aace123c62e7190a5",
@@ -101,6 +101,14 @@
       "generation": "f9a686b87ffd4f2fad454737ec0c0645",
       "op": "renew",
       "op_id": "339ed5dc184044f69fa7d57eaa81a77d",
+      "session_id": "66f46e699aa649388322458f44fc1e1f"
+    },
+    {
+      "actor": "mcp:omp-release:joe@joe-mac-mini.local:abe4fc9aace123c62e7190a5",
+      "at": "2026-12-16T01:00:32Z",
+      "client": "omp-release",
+      "op": "update",
+      "op_id": "edfe72fda2f643e8ba1df75daaf05fc7",
       "session_id": "66f46e699aa649388322458f44fc1e1f"
     }
   ]
