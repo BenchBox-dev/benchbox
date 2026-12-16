@@ -1280,11 +1280,23 @@ def test_earlier_width_hashed_identity_is_unverified_but_keeps_the_fixed_count(b
     assert checks["sf1_row_counts"] == count_status
 
 
-def test_earlier_native_identity_with_another_version_is_not_recognised():
+@pytest.mark.parametrize("version", ["0.4.1", "0.0.1"])
+def test_earlier_native_identity_with_another_version_is_not_recognised(version):
     payload = _base_era_payload("native", 128, 1_000_000)
-    payload["benchmark"]["data_generator_backend_version"] = "0.4.1"
+    payload["benchmark"]["data_generator_backend_version"] = version
     report = ResultIntegrityValidator().validate(payload)
     assert next(c for c in report.checks if c.name == "vector_dimensions").status == CheckStatus.FAIL
+
+
+def test_unreleased_native_versions_build_no_digest_sets():
+    from benchbox.core.results import integrity_validator
+
+    integrity_validator._base_era_digests.cache_clear()
+    for version in ("0.0.1", "0.0.2", "0.1.dev7"):
+        payload = _base_era_payload("native", 128, 1_000_000)
+        payload["benchmark"]["data_generator_backend_version"] = version
+        ResultIntegrityValidator().validate(payload)
+    assert integrity_validator._base_era_digests.cache_info().currsize == 0
 
 
 def test_missing_datagen_library_leaves_vector_counts_unverified_and_the_scan_continues(tmp_path, monkeypatch):

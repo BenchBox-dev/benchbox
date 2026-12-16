@@ -8,7 +8,7 @@ import json
 import math
 from dataclasses import dataclass, field
 from enum import Enum
-from functools import cache
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -320,9 +320,10 @@ def _matches_vector_identity(benchmark: dict[str, Any], backend: str | None) -> 
 
 _BASE_ERA_LEGACY_CONSTANTS = "6c2327e588ae42b1c2143d42b84085f7ad57db46061637a9dd2aa3b05063095e"
 _BASE_ERA_NATIVE_CONSTANTS = "c4ecd248aa47e3567243363cd44328e7056144ba9ef7344ac90005436da2405c"
+_BASE_ERA_NATIVE_VERSIONS = frozenset({"0.1.0", "0.2.0", "0.3.0", "0.4.0", "0.4.1", "0.4.2", "0.4.3"})
 
 
-@cache
+@lru_cache(maxsize=2)
 def _base_era_digests(version: str | None) -> frozenset[str]:
     from hashlib import sha256
 
@@ -349,6 +350,8 @@ def _base_era_identity(benchmark: dict[str, Any], *, native: bool) -> bool:
     digest = benchmark.get("data_generation_hash")
     version = benchmark.get("data_generator_backend_version")
     if "vector_layout" in benchmark or not isinstance(digest, str) or (native != (version is not None)):
+        return False
+    if native and version not in _BASE_ERA_NATIVE_VERSIONS:
         return False
     return digest in _base_era_digests(version)
 
