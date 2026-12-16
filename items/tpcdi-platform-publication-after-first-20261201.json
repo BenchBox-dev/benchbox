@@ -4,7 +4,7 @@
     "Their TPC-DI seed-workflow cells are enabled and a scheduled or dispatched seed run produces a validating bundle for each.",
     "No other platform's TPC-DI cell changes."
   ],
-  "context": "Separate authorization boundary; evidence checks never grant release or first-publication approval. Bind review and any authorized result to exact final artifact hash and site rendering; do not publish or restore seeds in the correction batches.\n\n2026-12-05: first publication is pre-approved (decision 7); this item runs after the local platform and DataFrame items are done or dropped (sequence step 7), enforced by needs.\n\nPublication closeout waits for every in-scope platform disposition, not just a subset. Publish only platforms that passed the full audit and have a verified artifact; the first approved publication remains a prerequisite.\n\nSeed verification: test executable configuration per audit-qualified platform (runner capacity, provisioning, staged source, explicit webbed opt-in if required, run arguments and normal admission). Reuse the seed workflow; no live seed dispatch, cloud credentials or Java provisioning. Stop a cell lacking authorized provisioning rather than enabling a broken row. Keep accepted artifact identity and disposition for every in-scope platform.",
+  "context": "History: tpcdi-correction-plan-20261120 and earlier revisions of this item. Superseded text is not binding; the description, the plan item tpcdi-qualification-plan-20261216 and its recorded owner decisions govern. Seed verification: use the repository's runner capacity and provisioning; no live seed dispatch needing cloud credentials; stop a cell that lacks provisioning and record why.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
@@ -75,6 +75,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "9bdf4d977b434cf3afae6e88a4e283af",
+      "session_id": "c80b0542c84343bc9364bdae7392a791"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "at": "2026-12-16T14:50:39Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "7f31bbc8ca5a4c83a0b7766471c5969f",
       "session_id": "c80b0542c84343bc9364bdae7392a791"
     }
   ]

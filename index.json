@@ -66463,9 +66463,7 @@
         "tpcdi-first-publication-20261121",
         "tpcdi-19-platform-datafusion-20261120",
         "tpcdi-20-platform-clickhouse-local-20261120",
-        "tpcdi-q-digest-history-20261216",
-        "tpcdi-q-modification-proof-20261216",
-        "tpcdi-q-ci-cross-engine-20261216"
+        "tpcdi-q-digest-history-20261216"
       ],
       "priority": "medium",
       "status": "open",
