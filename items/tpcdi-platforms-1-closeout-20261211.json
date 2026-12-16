@@ -9,6 +9,7 @@
     "19 and 20 finished with audit, comparison, controls and merge evidence. PostgreSQL remains unadmitted and open with timeout evidence.",
     "Clean up member worktrees after merge, integration last; preserve deferred work and obtain permission before destructive removal."
   ],
+  "closing_note": "One combined DataFusion + ClickHouse Local PR, BenchBox #5032, merged to develop as 96a00b22188f95771c219b3a076a55c147fba050 with required CI and hosted review. Beta threshold: three audited engines (DuckDB, DataFusion, ClickHouse Local) each pass 258/258 SF3 audits on the released SQLGlot 30.40.0.4 wheel. Members 19 and 20 finished. PostgreSQL (tpcdi-21) stays open and unadmitted with its timeout evidence. Cleanup per owner decision cleanup=merged: clean ClickHouse Local member worktree, then integration worktree removed; PostgreSQL checkout and all branches kept.",
   "context": "Lessons carried from member 19 (2026-12-11): a fix the frozen scope cannot hold (generated schema files, tests outside scope) goes to develop as its own small PR, then into the batch as a develop merge recorded with make batch-advance REASON=develop-merge; advance_batch_head must run from the primary clone directory and may report \"acknowledgement exceeded the byte cap\" while succeeding (verify with show_batch). A develop merge must have the recorded head as its first parent; record any leader commits first with REASON=fix.\n\n2026-12-11: DataFusion (member 19) landed: accepted head 725fa72ac8 merged into integration as 7ea676a673; prepared (receipt recorded; member review outcome clear, \"SHIP WITH FIXES with no Critical or High findings\"). Members 20 (ClickHouse Local) and 21 (PostgreSQL) dispatched in parallel from 7ea676a673 in worktrees BenchBox.wt-tpcdi-platforms-1--tpcdi-20-platform-clickhouse-local-20261120 and ...--tpcdi-21-platform-postgresql-20261120. Before landing, member 19 needed: develop PRs #4966 (schema 2.12, etl.platform), #4981 (in-memory view carries platform name), #4990 (Explorer ranking tests isolate provenance), and a per-branch split of its golden appendix entry so reviewers can see every hunk.\n\n2026-12-12 choice dialog: pg_path=defer, fallback=abort-single-pr supersede separate fallback PRs. Registered batch aborted. Use one ordinary develop PR on feat/tpcdi-platforms-1 for 19 and 20 only. No re-registration, no prepared finish. Keep 21 open, no indexes; evidence on tpcdi-platform-config-overrides-20261211. Verify beta at three audited engines, site deferred. Respect worktree deletion approval and preserve deferred work.\n\nOwner choice dialog 2026-12-12 cleanup=merged: remove only clean DataFusion and ClickHouse Local worktrees then integration after merge; keep PostgreSQL checkout and all branches, evidence and any dirty checkout.",
   "decisions": [
     {
@@ -94,6 +95,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "9db21cea97274522a4e83dae95e712db",
+      "session_id": "c80b0542c84343bc9364bdae7392a791"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "at": "2026-12-16T13:42:38Z",
+      "client": "omp-coding-agent",
+      "generation": "1747f3eef4c84d1c8d1fd25617113c8c",
+      "op": "finish",
+      "op_id": "490b5b3a368a43b0a0ea6137767c601b",
       "session_id": "c80b0542c84343bc9364bdae7392a791"
     }
   ]
