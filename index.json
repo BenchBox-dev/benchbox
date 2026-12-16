@@ -70257,15 +70257,10 @@
       "title": "Adopt size-based Vector Search scaling and document it"
     },
     "vector-search-refuse-platforms-without-vector-functions-20261126": {
-      "claim": {
-        "expires_at": "2026-12-17T08:00:13Z",
-        "generation": "a7866d2fbc16410c94c6ce83f33785b6",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a9912ec56ec51155c5663a5b"
-      },
+      "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Vector search translates queries to COSINE_SIMILARITY on platforms that have no such function instead of skipping them with a reason"
     },
     "vector-search-verified-duckdb-ann": {
