@@ -6,7 +6,7 @@
   "acceptance_met": [
     "Validate curated section, make release-prep VERSION=0.6.0rc1 SECTION_FILE=<approved file>, make release-check VERSION=0.6.0rc1 RELEASE_PRE_TAG=1 including freshness and advisory checks. Confirm tag unused."
   ],
-  "context": "Draft /Users/joe/.omp/agent/sessions/-Developer-BenchBox/2026-11-22T21-06-46-196Z_01a20515-3734-7023-a7f5-af658df1238b/local/benchbox-0.6.0-section.md SHA256 ac8b48da795e942817a89659edd19d5b5b8e34a441b35401f20830d50246339f, curation_problems=[] for rc1, 958 words. Reconcile pending merges and verify live pins before prep. No tag or prep yet.\n\nClickHouse revision for release owner (does not overwrite the approved working copy): /Users/joe/.omp/agent/sessions/-Developer-tractable/2026-12-11T15-59-46-165Z_01a265d4-f9f5-74ae-9782-b1dcd83f8500/local/benchbox-0.6.0-section-clickhouse.md SHA-256 aa64c525f518c4e89b7d8de6dbd8f9da8cba8a1c240e2a30fba208da874efcdc. Source section SHA ac8b48da795e942817a89659edd19d5b5b8e34a441b35401f20830d50246339f. Clarifies successful settings, per-deployment join history including Local 5_v7, and source example not replay. 930 words; curated_section_from_file and curation_problems passed for 0.6.0rc1 against current schema 2.12 and SQLGlot 30.40.0.3. Not admitted: wait for #5043, recheck candidate pins, unrelated pending DuckDB 5_v1 scope and any newer owner changes before prep.\n\nRelease prep PR #5067 at d2251bc5cb: make release-prep VERSION=0.6.0rc1 with the owner-updated section (40 bullets, 952 words; curation clean), release-check RELEASE_PRE_TAG=1 OK, tag v0.6.0rc1 unused, cloud preflight passed, local review SHIP. Follow-up changelog-0-6-0-final-refinement-20261215 filed per owner.",
+  "context": "Draft /Users/joe/.omp/agent/sessions/-Developer-BenchBox/2026-11-22T21-06-46-196Z_01a20515-3734-7023-a7f5-af658df1238b/local/benchbox-0.6.0-section.md SHA256 ac8b48da795e942817a89659edd19d5b5b8e34a441b35401f20830d50246339f, curation_problems=[] for rc1, 958 words. Reconcile pending merges and verify live pins before prep. No tag or prep yet.\n\nClickHouse revision for release owner (does not overwrite the approved working copy): /Users/joe/.omp/agent/sessions/-Developer-tractable/2026-12-11T15-59-46-165Z_01a265d4-f9f5-74ae-9782-b1dcd83f8500/local/benchbox-0.6.0-section-clickhouse.md SHA-256 aa64c525f518c4e89b7d8de6dbd8f9da8cba8a1c240e2a30fba208da874efcdc. Source section SHA ac8b48da795e942817a89659edd19d5b5b8e34a441b35401f20830d50246339f. Clarifies successful settings, per-deployment join history including Local 5_v7, and source example not replay. 930 words; curated_section_from_file and curation_problems passed for 0.6.0rc1 against current schema 2.12 and SQLGlot 30.40.0.3. Not admitted: wait for #5043, recheck candidate pins, unrelated pending DuckDB 5_v1 scope and any newer owner changes before prep.\n\nRelease prep PR #5067 at d2251bc5cb: make release-prep VERSION=0.6.0rc1 with the owner-updated section (40 bullets, 952 words; curation clean), release-check RELEASE_PRE_TAG=1 OK, tag v0.6.0rc1 unused, cloud preflight passed, local review SHIP. Follow-up changelog-0-6-0-final-refinement-20261215 filed per owner.\n\n#5067 merged as 2b2fef8cbc but six fragments landed first, so its tree fails the pre-tag pending-fragment check. Compile follow-up on chore/release-0.6.0rc1-compile (eb1c288214), release-check RELEASE_PRE_TAG=1 OK. The candidate is the merge commit of that PR.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
@@ -75,6 +75,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "fe8310777c9fe416aac14941a065cb1d",
+      "session_id": "8f9dca626e1c4431b921de6d2d62b246"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
+      "at": "2026-12-16T06:17:10Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "a4da8cde2fdadbb19d52a5118072dcb7",
       "session_id": "8f9dca626e1c4431b921de6d2d62b246"
     }
   ]
