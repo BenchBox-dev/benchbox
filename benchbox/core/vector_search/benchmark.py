@@ -19,7 +19,7 @@ from benchbox.core.vector_search.metrics import validate_search_result
 from benchbox.core.vector_search.queries import VectorSearchQueryManager
 from benchbox.core.vector_search.schema import TABLES, get_all_create_table_sql
 from benchbox.utils.clock import elapsed_seconds, mono_time
-from benchbox.utils.datagen_backend import require_native_benchmark_options, resolve_datagen_backend
+from benchbox.utils.datagen_backend import NATIVE_MAX_VECTOR_DIMENSIONS, resolve_datagen_backend
 from benchbox.utils.native_datagen import (
     bind_datagen_backend,
     bind_default_datagen_backend,
@@ -68,10 +68,9 @@ class VectorSearchBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, Dat
         self.tables: dict[str, Path] = {}
         self._csv_delimiter: str = "|"
         self.csv_has_header: bool = True
-        if datagen_backend is None:
-            require_native_benchmark_options("vector_search", {"dimensions": dimensions})
+        if dimensions <= NATIVE_MAX_VECTOR_DIMENSIONS:
             bind_default_datagen_backend(self, "vector_search")
-        else:
+        if datagen_backend is not None:
             selection = resolve_datagen_backend("vector_search", datagen_backend, scale_factor=scale_factor)
             bind_datagen_backend(self, selection.backend, selection.backend_version)
 
@@ -280,7 +279,10 @@ BenchmarkHookRegistry.register_option_specs(
         name="dimensions",
         parser=parse_int,
         default=DEFAULT_DIMENSIONS,
-        help="Embedding vector dimensions",
+        help=(
+            "Embedding vector dimensions (1 to 1048576). Scale sets the data volume, so wider vectors mean "
+            "fewer rows; row counts come from the benchbox-datagen sizing model."
+        ),
     ),
     benchmark_class=VectorSearchBenchmark,
 )

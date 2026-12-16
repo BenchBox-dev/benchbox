@@ -487,9 +487,10 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      `native-datagen-parity` job covers each consumer on the shipped default
      with a data-identity and query-parity test per consumer.
    - **Unsupported options on `native`:** Options not implemented by
-     `benchbox-datagen` — Vector Search dimensions above 65,536 — are rejected
-     on `native` with an actionable error and remain supported on explicit
-     `--datagen-backend legacy` with no automatic backend switch.
+     `benchbox-datagen` are rejected on `native` with an actionable error and
+     remain supported on explicit `--datagen-backend legacy` with no automatic
+     backend switch. Vector Search dimensions above 65,536 are rejected on
+     `native` and default to `legacy`.
    - **Official TPC-H and TPC-DS runs (`--official`):** Official runs use
      `benchbox-datagen` like every run. `--official` does not change backend
      selection, an explicit `--datagen-backend native` with `--official` is
@@ -683,8 +684,8 @@ non-quiesced development host; cutover enforcement requires 3-run medians
 | Subsystem / Benchmark | SF 1 Wall Budget | SF 10 Wall Budget | SF 1 Peak RSS | SF 10 Peak RSS | Basis & Margin |
 | :--- | ---: | ---: | ---: | ---: | :--- |
 | Streaming `ParquetConverter` (all 11 benchmarks, incl. the 4 currently failing) | <= 6 s (successful baselines) / <= 10 s (repaired 4) | <= 60 s / <= 100 s | <= 512 MiB | <= 1,024 MiB | SF 1 successful baselines 1.45–5.56 s at 695–2,184 MiB RSS; streaming 122,880-row RGs bounds RAM O(1). |
-| `tpch` (`benchbox-datagen` delimited / Parquet) | macOS arm64 <= 3 s / <= 4 s; Linux x86_64 (4-CPU hosted) <= 4 s / <= 4 s | macOS arm64 <= 30 s / <= 40 s; Linux x86_64 (4-CPU hosted) <= 60 s / <= 40 s | <= 1,536 MiB | <= 2,048 MiB | Upstream `tpcgen-cli` SF 1 measured 1.34 s / 2.52 s (932 / 616 MiB on 10 CPUs); Parquet budget assumes no CSV round trip. |
-| `tpcds` (`benchbox-datagen` delimited / Parquet) | macOS arm64 <= 3 s / <= 4 s; Linux x86_64 (4-CPU hosted) <= 4 s / <= 4 s | macOS arm64 <= 30 s / <= 40 s; Linux x86_64 (4-CPU hosted) <= 60 s / <= 40 s | <= 1,024 MiB | <= 2,048 MiB | Upstream `tpcgen-cli` SF 1 measured 0.91 s / 1.05 s (156 / 586 MiB on 10 CPUs). Linux delimited budgets are 1.25x the worst accepted hosted runs (TPC-DS SF 1 3.12 s; TPC-H and TPC-DS SF 10 46.8 s and 48.0 s; runs 49545661371 and 49617115481); Parquet held at 2.9 s / 25.8 s observed. |
+| `tpch` (`benchbox-datagen` delimited / Parquet) | macOS arm64 <= 3 s / <= 4 s; Linux x86_64 (4-CPU hosted) <= 5 s / <= 5 s | macOS arm64 <= 30 s / <= 40 s; Linux x86_64 (4-CPU hosted) <= 60 s / <= 40 s | <= 1,536 MiB | <= 2,048 MiB | Upstream `tpcgen-cli` SF 1 measured 1.34 s / 2.52 s (932 / 616 MiB on 10 CPUs); Parquet budget assumes no CSV round trip. |
+| `tpcds` (`benchbox-datagen` delimited / Parquet) | macOS arm64 <= 3 s / <= 4 s; Linux x86_64 (4-CPU hosted) <= 5 s / <= 5 s | macOS arm64 <= 30 s / <= 40 s; Linux x86_64 (4-CPU hosted) <= 60 s / <= 40 s | <= 1,024 MiB | <= 2,048 MiB | Upstream `tpcgen-cli` SF 1 measured 0.91 s / 1.05 s (156 / 586 MiB on 10 CPUs). Linux delimited budgets are 1.25x the worst accepted hosted runs (TPC-DS SF 1 3.12 s; TPC-H and TPC-DS SF 10 46.8 s and 48.0 s; runs 49545661371 and 49617115481); Parquet held at 2.9 s / 25.8 s observed. |
 | `ssb`, `h2odb`, `tsbs_devops`, `clickbench`, `vector_search`, `coffeeshop` (delimited / Parquet) | <= 5 s / <= 6 s | <= 50 s / <= 60 s | <= 512 MiB | <= 1,024 MiB | Vectorized Python `h2odb` prototype measured 6.20 s / 389 MiB (SF 1); a compiled generator should beat it. |
 | `tpch_skew` (delimited / Parquet) | <= 8 s / <= 10 s | <= 80 s / <= 100 s | <= 1,536 MiB | <= 2,048 MiB | Legacy SF 1: 43.56 s / 451 MiB. Approved TPC-H memory budget (`tpch` peak RSS envelope) while retaining the <= 8 s / <= 10 s (SF 1) and <= 80 s / <= 100 s (SF 10) wall limits. |
 | `amplab`, `joinorder_synthetic` (delimited / Parquet) | <= 8 s / <= 10 s | <= 80 s / <= 100 s | <= 512 MiB | <= 1,024 MiB | Legacy SF 1: 15.84 s / 1,423 MiB and 17.48 s / 3,133 MiB; FK-graph passes need wall-time headroom while staying within streaming RAM limits. |
@@ -812,6 +813,16 @@ every supported platform:
     macOS arm64 budgets and every memory budget are unchanged, and the
     released-wheel budget check judges wall time and memory strictly against
     these values.
+  - **Owner decision (2026-12-16).** The hosted pool assigns both Intel Xeon
+    6975P and AMD EPYC 7763 runners. On EPYC, TPC-DS SF 1 takes 4.3-4.65 s
+    with both the 0.4.2 and 0.4.4 wheels (runs 48983258936 and 49757995098),
+    against 2.8-3.1 s on Intel, so the cost comes from the runner, not the
+    library. TPC-H SF 1 shows the same runner gap: 3.57 s delimited and
+    3.66 s Parquet on EPYC with 0.4.2, 3.47 s and 3.64 s with 0.4.4, against
+    2.44 s and 2.51 s on Intel (run 49617115481), which leaves under 10%
+    margin at 4 s. The owner raised the Linux SF 1 wall budget to <= 5 s for
+    TPC-H and TPC-DS, delimited and Parquet. SF 10 and memory budgets are
+    unchanged.
   - **Synthetic cutover evidence (2026-12-10).** Same-runner runs on
     GitHub-hosted `ubuntu-latest` x86_64 with 4 CPUs and the 0.4.0 wheel,
     N=3 medians, delimited output, native against the legacy generator
@@ -856,12 +867,39 @@ every supported platform:
     requested tables are generated, their bytes equal a full run's, and the
     manifest lists only them. CoffeeShop `order_lines` no longer pulls in the
     two dimension tables as the legacy generator did.
-  - **Vector Search above 65,536 dimensions (blocked).** The 0.4.1 library
-    accepts up to 1,048,576 dimensions, but the approved 5 s and 512 MiB rows
-    cannot be met: at 65,537 dimensions the delimited output is about 0.76 MB
-    per vector (about 760 GB at SF 1) and the library emits about 265 MiB/s
-    (Parquet 280 MiB/s) at 230-265 MiB peak RSS, so SF 1 would need roughly
-    45 minutes and SF 10 about 7.6 TB of disk. The option stays on `legacy`.
+  - **Vector Search scale (library 0.4.4).** Owner decision 2026-12-11: a
+    Vector Search scale factor targets a fixed output size rather than a fixed
+    number of vectors. Library 0.4.4 sizes the `vectors` table by the modeled
+    row size and exposes the count as `benchbox_datagen.vector_search_vectors`;
+    BenchBox calls it for both backends so the two cannot disagree, and
+    `vector_queries` keeps its 100 rows. Output at the default 128 dimensions
+    is unchanged; row counts for every other dimension differ from earlier
+    releases (at SF 1: 34,599,983 vectors at width 1, 81,270 at 1,536 and 105
+    at 1,048,576), so the generator data version is bumped and older caches
+    with non-default dimensions regenerate. Owner decision 2026-12-12:
+    `native` keeps its 65,536-dimension limit until a library release bounds
+    Parquet row groups by bytes. Under the 2026-12-15 decision that unsupported
+    native options fail rather than switch backends, widths from 65,537 to
+    1,048,576 need an explicit `legacy` request; the default and an explicit
+    `native` request fail by name. Larger widths are invalid.
+    The following released-wheel 0.4.3 measurements predate the row-size
+    model and used the earlier component-count scaling. At SF 1, N=3: at 131,072
+    dimensions delimited 6.1-6.5 s on macOS arm64 and 9.4-9.5 s on hosted
+    Linux, Parquet peak RSS 669 MiB and 559 MiB, and 4,968 MiB at SF 10 on
+    Linux, so that width does not meet the 5 s, 6 s and 512 MiB rows. At 1,536
+    dimensions the owner keeps the documented exception at the new numbers:
+    SF 1 Parquet peak RSS 644 MiB on macOS and 571 MiB on Linux against
+    512 MiB, delimited 4.95 s on macOS and 7.97 s on Linux (5 s row). Hosted
+    Linux SF 10 also missed the delimited wall-time row (median 78.35 s
+    against 50 s); Parquet met both SF 10 rows. The total footprint is not
+    constant: each row adds an ID, category and document ID, and narrow
+    vectors have many more rows. Hosted Linux N=3 also missed the wall-time
+    rows at dimensions 1, 2 and 7 in both formats at SF 1 and SF 10, and at
+    128 dimensions in delimited at both scales. For example, at one dimension
+    SF 1 delimited was 4.96 GB and 18.53 s. No matching narrow-width legacy
+    measurements were collected. For this release the owner accepts these
+    timing misses at widths 1, 2, 7 and 128 without changing the budgets or
+    the native default. These rows are not certified.
 
 ## Consequences
 

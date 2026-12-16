@@ -516,7 +516,12 @@ class TPCDSOBTBenchmark(BaseBenchmark):
         return query_text
 
     def get_queries(self, dialect: str | None = None) -> dict[str, str]:
-        queries = self.query_manager.get_statement_queries(scale_factor=self.scale_factor)
+        from benchbox.core.validation.stream_checks import current_query_generation
+
+        generation = current_query_generation()
+        queries = self.query_manager.get_statement_queries(
+            scale_factor=self.scale_factor, seed=generation.seed if generation else None
+        )
         if dialect:
             queries = {
                 qid: self.translate_query_text(sql, dialect, query_id=self._base_query_id(qid))

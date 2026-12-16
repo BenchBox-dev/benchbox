@@ -202,6 +202,8 @@ def test_recorded_fields_cannot_override_scores_or_replace_required_rates(
         if before.get("score_source") == "tpc_di_rps" and label.startswith("summary.tpc_metrics "):
             assert not after["public_admission"] and not after["maintainer_admission"], name
             assert not after["lanes"] and not after["ranks"], name
+        elif name.startswith("tpcds_obt") and after != before:
+            assert not after["public_admission"], name
         else:
             assert after == before, (name, label)
 

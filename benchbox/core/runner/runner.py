@@ -635,6 +635,12 @@ def _attach_datagen_version(
             manifest,
             table_format=effective_table_format,
         )
+        if getattr(result, "benchmark_id", None) == "vector_search":
+            result.vector_dimensions = manifest["data_generation_configuration"]["options"]["dimensions"]
+            fields = ["data_organization"]
+            if result.data_generation_hash == manifest.get("parquet_data_generation_identity_hash"):
+                fields.extend(("parquet_writer", "parquet_row_group_size", "parquet_table_layouts"))
+            result.vector_layout = {key: manifest[key] for key in fields if key in manifest} or None
         result.data_generator_backend = str(manifest.get("generator_backend") or "legacy")
         generator_version = manifest.get("generator_backend_version")
         result.data_generator_backend_version = str(generator_version) if generator_version is not None else None
@@ -670,6 +676,10 @@ def _pre_run_data_stamp(benchmark: Any, established: bool, table_format: str | N
             return UNESTABLISHED_DATA_STAMP
         if not _manifest_identity_matches(benchmark, manifest):
             return UNESTABLISHED_DATA_STAMP
+        if manifest.get("benchmark") == "tpcds_obt":
+            from benchbox.utils.datagen_version import resolve_manifest_datagen_hash
+
+            return resolve_manifest_datagen_hash(manifest, table_format=table_format) or UNESTABLISHED_DATA_STAMP
         source_identity = manifest.get("data_generation_identity_hash") or manifest.get("base_constants_hash")
         return source_identity if isinstance(source_identity, str) else UNESTABLISHED_DATA_STAMP
     except Exception as exc:

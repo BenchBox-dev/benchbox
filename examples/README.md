@@ -9,6 +9,7 @@ Practical code examples for common BenchBox workflows, database integrations, an
 | Run my first benchmark (local) | `getting_started/local/duckdb_tpch_power.py` | 2 min | None |
 | Run TPC-DS on DuckDB | `getting_started/local/duckdb_tpcds_power.py` | 3 min | None |
 | Try real-world taxi data | `getting_started/local/duckdb_nyctaxi.py` | 2 min | None |
+| Compare exact, filtered and indexed retrieval | [Vector Search experiments](use_cases/vector_search.md) | Varies | DuckDB; VSS for Q5 |
 | Test time-series workloads | `getting_started/local/duckdb_tsbs_devops.py` | 2 min | None |
 | Preview queries without execution | `getting_started/cloud/bigquery_tpch_dry_run.py` | 1 min | None |
 | Run benchmark on Databricks | `getting_started/cloud/databricks_tpch_power.py` | 5 min | `DATABRICKS_TOKEN` |

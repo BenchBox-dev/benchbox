@@ -81,24 +81,25 @@ def tpcds_known_query_ids() -> frozenset[str]:
     return frozenset(known)
 
 
-def get_tpcds_expected_results(scale_factor: float = 1.0) -> BenchmarkExpectedResults | None:
-    if not has_reference("tpcds", scale_factor):
+def _expected_results(benchmark: str, scale_factor: float) -> BenchmarkExpectedResults | None:
+    label = "TPC-DS" if benchmark == "tpcds" else "TPC-DS One Big Table"
+    if not has_reference(benchmark, scale_factor):
         logger.info(
-            f"TPC-DS expected results are only available for the reference scale factors "
-            f"{', '.join(f'{sf:g}' for sf in reference_scales('tpcds'))}. "
+            f"{label} expected results are only available for the reference scale factors "
+            f"{', '.join(f'{sf:g}' for sf in reference_scales(benchmark))}. "
             f"Validation will be skipped for SF={scale_factor}."
         )
         return None
 
-    reference = load_row_count_reference("tpcds", scale_factor)
+    reference = load_row_count_reference(benchmark, scale_factor)
     query_results = expected_query_results(reference, 0)
     return BenchmarkExpectedResults(
-        benchmark_name="tpcds",
+        benchmark_name=benchmark,
         scale_factor=scale_factor,
         query_results=query_results,
-        known_query_ids=tpcds_known_query_ids(),
+        known_query_ids=tpcds_known_query_ids() if benchmark == "tpcds" else frozenset(QUERY_IDS[benchmark]),
         metadata={
-            "source": f"BenchBox TPC-DS row-count reference, {reference.label}",
+            "source": f"BenchBox {label} row-count reference, {reference.label}",
             "reference_kind": reference.kind,
             "total_queries": len(query_results),
             "reference_rngseed": reference.streams[0].seed,
@@ -107,6 +108,15 @@ def get_tpcds_expected_results(scale_factor: float = 1.0) -> BenchmarkExpectedRe
     )
 
 
+def get_tpcds_expected_results(scale_factor: float = 1.0) -> BenchmarkExpectedResults | None:
+    return _expected_results("tpcds", scale_factor)
+
+
+def _obt_expected_results(scale_factor: float) -> BenchmarkExpectedResults | None:
+    return _expected_results("tpcds_obt", scale_factor)
+
+
 from benchbox.core.expected_results.registry import register_benchmark_provider
 
 register_benchmark_provider("tpcds", get_tpcds_expected_results)
+register_benchmark_provider("tpcds_obt", _obt_expected_results)
