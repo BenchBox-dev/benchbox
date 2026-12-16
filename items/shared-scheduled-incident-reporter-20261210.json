@@ -5,6 +5,7 @@
     "The shared reporter consistently enforces: schedule-only (or develop dispatch for nightly-v2) gating, 14-day reopen window for recently closed issues, job-ID / \"<id> / \" execution-timeout matching (covering mirror-questdb, mirror-postgres17, throughput-signal, and all single/matrix jobs), ::warning:: logged when the GitHub jobs API lookup fails, and --assignee joeharris76 on newly created/reopened incident issues per owner decision D4.",
     "make comment-policy-check, make duplicate-check-delta (+0), workflow unit tests, make pr-preflight, hosted benchbox-review (soundness path), and required CI pass."
   ],
+  "closing_note": "Merged in PR #5056 (38fcacd7b1). Shared reporter serves all four scheduled workflows. Producer-evidence hardening remains on fix/shared-scheduled-incident-reporter (65b63379b1).",
   "context": "Archive: todo-state 7dc507122319160841247edfb8e242ca3a291986. Producer changes preserved on fix/shared-scheduled-incident-reporter at 65b63379b1 per D4. Cloud preflight passed on 6d4356423c and opened https://github.com/BenchBox-dev/benchbox/pull/5056. Pushed ee707657eb2efc66cd20eae0ba51b816f391e75d for BTS archive cache / prepare observed on run 49546711296; 485 passed, 2 GNU tar skips, lint passed. Waiting on hosted review and CI.",
   "decisions": [
     {
@@ -200,6 +201,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "2f66cc0aca7e4267a9550eb528cfed3a",
+      "session_id": "ed50b64a0d624e3ba3fd9fc9f68cc646"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:6e1f7e5e2aa7177c5260f402",
+      "at": "2026-12-16T02:48:55Z",
+      "client": "omp-coding-agent",
+      "generation": "c8c7a8b527a74bfcb594be46c7046dfe",
+      "op": "finish",
+      "op_id": "7aebf329990d45f69d921d47083d282d",
       "session_id": "ed50b64a0d624e3ba3fd9fc9f68cc646"
     }
   ]
