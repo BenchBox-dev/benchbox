@@ -65877,7 +65877,8 @@
     "tpcdi-19-platform-datafusion-20261120-deferral-1": {
       "claim": null,
       "needs": [
-        "tpcdi-19-platform-datafusion-20261120"
+        "tpcdi-19-platform-datafusion-20261120",
+        "tpcdi-q-workstream-closeout-20261216"
       ],
       "priority": "medium",
       "status": "open",

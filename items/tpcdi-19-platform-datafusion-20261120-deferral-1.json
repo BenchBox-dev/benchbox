@@ -3,7 +3,7 @@
     "Document the consumer gap or demonstrate existing fields satisfy it. Stop without a schema change if they do.",
     "If needed, version the result schema, round-trip applied rule IDs through export and reload, reject malformed IDs, and prove old bundles still load."
   ],
-  "description": "Check whether a consumer needs structured ETL rule IDs beyond execution.translation, strategies and recorded modifications. Do not change the schema without a concrete consumer and compatibility review. Never infer rules from the platform name.",
+  "description": "Check whether a consumer needs structured ETL rule IDs beyond execution.translation, strategies and recorded modifications. Do not change the schema without a concrete consumer and compatibility review. Never infer rules from the platform name.\n\n## Decision gates\n- Starts only after tpcdi-q-workstream-closeout-20261216 is done, so the rule-ID question is judged against every supported engine, not DataFusion alone.\n- No result-schema change without a named consumer that existing fields cannot serve; a schema change lands alone on develop first. If no consumer exists, finish with that finding.\n\n## Guardrails\nCLAUDE.md applies. Report only what is observed on the exact head or artifact named. A failed gate is reported, never re-scoped.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
@@ -19,6 +19,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "fdae5799b15d4d39a581b0aceefac5f9",
+      "session_id": "c80b0542c84343bc9364bdae7392a791"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "at": "2026-12-16T15:04:39Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "de619f9d9c04430fb88715c91207ffd0",
       "session_id": "c80b0542c84343bc9364bdae7392a791"
     }
   ]
