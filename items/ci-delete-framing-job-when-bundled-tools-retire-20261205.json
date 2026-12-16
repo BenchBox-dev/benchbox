@@ -1,10 +1,10 @@
 {
   "acceptance": [
     "Retirement prerequisite is done; bundled dbgen no longer ships or has shipped callers.",
-    "Remove the framing test and its PR, nightly and Intel macOS workflow consumers, path flags, waiver and obsolete tests/pins together. Scoped checks pass and the reviewed PR merges.",
+    "Remove the framing test and its nightly and Intel macOS workflow consumers, remaining path flags and obsolete tests/pins together (the PR-CI job is removed by ci-remove-pr-framing-job-20261216). Scoped checks pass and the reviewed PR merges.",
     "Keep native installed-wheel smoke coverage and independent template, asset and trunk/release checks. Compare the affected workflows before and after removal; if any non-framing responsibility would disappear, preserve that step and verify it still runs."
   ],
-  "context": "When the framing job is deleted, also remove the --warn-unacquired argument and the FRAMING_BINARIES_CHANGED env in the core aggregate step, and the framing-binaries-changed output and flag in the ci-paths path-flags step of .github/workflows/ci.yml.\n\n2026-12-15: owner decision removes the PR-CI framing job now; the nightly framing step and Intel macOS workflow stay until the bundled generators retire.",
+  "context": "When the framing job is deleted, also remove the --warn-unacquired argument and the FRAMING_BINARIES_CHANGED env in the core aggregate step, and the framing-binaries-changed output and flag in the ci-paths path-flags step of .github/workflows/ci.yml.\n\n2026-12-15: owner decision removes the PR-CI framing job now; the nightly framing step and Intel macOS workflow stay until the bundled generators retire.\n\n2026-12-16: the PR-CI removal moved to ci-remove-pr-framing-job-20261216. This item keeps the nightly step, the Intel macOS workflow and the framing test, gated again on datagen-p3-legacy-retirement-decision as ADR decision 7 requires.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
@@ -68,6 +68,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "dd4b5ea98c85f4d2a5f18ab39eb48d06",
+      "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ea32f8ae782fe3d28e6f03a6",
+      "at": "2026-12-16T13:35:12Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "fd65ff858485427d9f684e4572055b14",
       "session_id": "1fe9413577f94f89a488f1453341b3cf"
     }
   ]
