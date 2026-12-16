@@ -37,7 +37,7 @@ nothing machine-readable to validate against.
    `removed_legacy` in the Explorer build contract. This decision does not reverse that removal.
 5. The `$id` is `https://benchbox.dev/schemas/result-bundle-2.schema.json`. The major version in
    the URL is the compatibility unit. The document carries the current result schema version in a
-   top-level `result_schema_version` key (currently 2.12); `properties.result_schema_version.enum`
+   top-level `result_schema_version` key; `properties.result_schema_version.enum`
    lists every accepted 2.x version, so one schema validates every bundle the runtime accepts.
 6. Delivery: site-inputs bundle schema 6 is schema 5 plus the top-level member
    `result-bundle.schema.json`; the site publishes it at `/schemas/result-bundle-2.schema.json`.
@@ -48,7 +48,7 @@ nothing machine-readable to validate against.
 The schema encodes required keys at the top level and in `run`, `benchmark`, `platform` and
 `summary`; the closed top-level key set; version gating (row-count validation from 2.2, round-trip
 timing fields in `run`, `queries` and `environment.client_link` from 2.4, required `timing_method`,
-`net_estimate_status` and per-query `request_count`/`result_bytes` rules from 2.4; `execution.config_capture` and the `provenance` plan tier, preview features, vendor permission, vendor notice and self-run fields from 2.5; `execution.timeout` from 2.6; the top-level `validation` object and the `row_count_validation` fields `check`, `bound`, `seed` and `streams_index` from 2.7; `validation.qualification` from 2.8; `phases.power_test_2`, the `queries[].run` marker and `summary.tpc_metrics.reported_run` from 2.9; `benchmark.tpcdi` from 2.10); equality of
+`net_estimate_status` and per-query `request_count`/`result_bytes` rules from 2.4; `execution.config_capture` and the `provenance` plan tier, preview features, vendor permission, vendor notice and self-run fields from 2.5; `execution.timeout` from 2.6; the top-level `validation` object and the `row_count_validation` fields `check`, `bound`, `seed` and `streams_index` from 2.7; `validation.qualification` from 2.8; `phases.power_test_2`, the `queries[].run` marker and `summary.tpc_metrics.reported_run` from 2.9; `benchmark.tpcdi` from 2.10; `benchmark.vector_search` from 2.13); equality of
 `version` and `result_schema_version` when both are present; the `row_count_validation` field set,
 statuses and message length; `platform_timing` including the `valid` (requires `platform_ms`) and
 `suspect`/`unavailable` (require a `reason`) rules; `run.platform_timing` required when any query
