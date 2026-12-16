@@ -558,6 +558,6 @@ jobs:
           path: |
             ${{ env.MEASURE_DIR }}/report.json
             ${{ env.MEASURE_DIR }}/wall-*.txt
-            ${{ env.MEASURE_DIR }}/on-*/staged/*.plans.json
+            ${{ env.MEASURE_DIR }}/on-*/staged/*.json
           if-no-files-found: warn
           retention-days: 14
