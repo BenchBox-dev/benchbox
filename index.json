@@ -66481,6 +66481,15 @@
       "status": "open",
       "title": "Run DataFusion and ClickHouse Local TPC-DI at SF0.01 in CI and compare their warehouses with DuckDB"
     },
+    "tpcdi-q-container-crosscheck-20261216": {
+      "claim": null,
+      "needs": [
+        "tpcdi-q-ci-cross-engine-20261216"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Require a fresh local SF0.01 cross-check receipt when an admitted container engine's TPC-DI SQL or image changes"
+    },
     "tpcdi-q-digest-history-20261216": {
       "claim": null,
       "needs": [],
