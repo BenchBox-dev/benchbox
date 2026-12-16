@@ -2949,9 +2949,7 @@ def _validate_obt_workloads(data: dict[str, Any], vr: ValidationResult) -> None:
         vr.error("TPC-DS OBT requires scored query rows")
         return
 
-    if _is_dataframe_obt(data):
-        return
-    reference = _obt_exact_reference(data)
+    reference = None if _is_dataframe_obt(data) else _obt_exact_reference(data)
     if reference is None:
         summary = data.get("summary")
         if isinstance(summary, dict) and _normalize_status(summary.get("validation")) == PUBLIC_CLEAN_VALIDATION_STATUS:

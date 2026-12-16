@@ -689,6 +689,23 @@ class TestOBTExactSubmission:
         bundle_module._validate_obt_workloads(data, vr)
         assert vr.errors == []
 
+    def test_dataframe_mode_cannot_self_certify_a_pass(self):
+        data = _obt_exact_bundle(("power", 1, 0, None))
+        data["config"]["mode"] = "dataframe"
+        assert any("shipped row-count reference" in error for error in bundle_module.obt_eligibility_errors(data))
+        vr = ValidationResult("obt")
+        _validate_bundle(data, vr)
+        assert any("shipped row-count reference" in error for error in vr.errors)
+
+    def test_dataframe_row_passes_cannot_back_a_no_reference_bundle(self):
+        data = _obt_exact_bundle(("power", 1, 0, None))
+        data["config"]["mode"] = "dataframe"
+        data["summary"]["validation"] = "no_reference"
+        assert bundle_module.obt_eligibility_errors(data) == []
+        vr = ValidationResult("obt")
+        _validate_bundle(data, vr)
+        assert any("contradicts the recorded row-count evidence" in error for error in vr.errors)
+
     def test_unverifiable_pass_claim_is_invalid(self):
         data = _obt_exact_bundle(("power", 1, 0, None))
         data["benchmark"]["scale_factor"] = 10
