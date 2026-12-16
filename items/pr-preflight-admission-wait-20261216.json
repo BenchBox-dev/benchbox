@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Decision gate: confirm with the owner whether pr-preflight should honour HEAVY_ADMIT_WAIT (same 1-60 minute bound) or use a fixed default, and whether the wait applies to every host_lock step inside pr-preflight or only pytest. Record the choice.",
+    "Verification rubric: a test drives a refused-then-admitted admission sample through the pr-preflight pytest step and shows it waits and proceeds; a never-admitted sample still exits 76 after the bound; the receipt records the wait. docs/agent/heavy-work.md documents the variable for pr-preflight.",
+    "Guardrails: admission thresholds (memory pressure, memorystatus floor, free disk floor, load) are unchanged; the wait never sleeps while holding the host lock; no BENCHBOX_HEAVY_ADMIT=force or skip-lock path is added or documented."
+  ],
+  "description": "Problem: make heavy-run accepts HEAVY_ADMIT_WAIT (heavy-run-admission-wait-20261111), but the pytest step inside make pr-preflight calls benchbox.utils.host_lock run --admit with no admission wait. On 2026-12-14 and 2026-12-15 the DuckDB release branch failed pr-preflight at least five times with exit 76 (memory pressure level 2 for a few seconds, or disk below the 50 GiB floor) after the lint and type steps had already passed, and a wrapper that admitted first did not help because conditions changed before the pytest step. Each failure cost the whole pre-pytest phase and pushed the work to cloud handoff. Expected outcome: pr-preflight can wait for admission at its pytest step on the same terms as heavy-run.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
+      "at": "2026-12-16T13:14:11Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "7a2f8206179818a0248c58e23a52f6c8",
+      "session_id": "8f9dca626e1c4431b921de6d2d62b246"
+    }
+  ]
+}

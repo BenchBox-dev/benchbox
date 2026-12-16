@@ -52510,6 +52510,13 @@
       "status": "done",
       "title": "Back-port nightly's anti-skip guard to pr.yml's non-blocking postgres-integration sample"
     },
+    "pr-preflight-admission-wait-20261216": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Let make pr-preflight wait for heavy-work admission instead of failing at once with exit 76"
+    },
     "pr-preflight-does-not-list-selected-tests-20261113": {
       "claim": null,
       "needs": [
