@@ -6,6 +6,17 @@
     "Tests cover the warning text and the guard behavior; make skill-sync-check still passes where .agents/skills is absent."
   ],
   "context": "Observed 2026-12-11 on primary clone HEAD 1446fd9a47: `make skill-sync` failed in agent-write-preflight with \"Refusing BenchBox write preflight in the primary clone\". skill-sync.conf at that HEAD pinned the same catalog revisions as origin/develop (3332f092, d4f0afb0); the .agents/skills receipt still carried 25e1e476 and 3b684e08.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:aff1837636b3224bd52b3950",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-16T13:14:39Z",
+      "session": "bc47e8c4297b4cb889cd15fb4ff60932",
+      "source": "owner choice dialog, 2026-12-16",
+      "text": "Option 2 (primary mode): in the primary clone without the override, make skill-sync runs skill-sync-check, refuses if the tracked mirror would change, and otherwise applies a temporary config listing only the .agents/skills target, so the tracked mirror cannot be written. The warning text stays. Worktree behavior is unchanged."
+    }
+  ],
   "description": "## Problem\n`scripts/check_primary_clone_clean.sh` (`report_stale_agent_skills`) tells the owner: \"Owner: run 'make skill-sync' in /Users/joe/Developer/BenchBox.\" On 2026-12-11 the owner ran exactly that in the primary clone and it failed with exit 2: `make skill-sync` (make/quality.mk) runs `agent-write-preflight` first, and `scripts/agent_write_preflight.sh` refuses any primary-clone run unless `BENCHBOX_ALLOW_MAIN_CLONE_WRITE=1` is set. The instruction the warning gives cannot succeed, so the gitignored `.agents/skills` copy that Codex, Gemini and Antigravity read stays stale. A `tools/skill-sync preview` in the primary clone at that time listed 17 changes, all under the ignored `.agents/skills`, and none under the tracked `.claude/skills`.\n\n## Change\nMake the owner path work as written. Options:\n1. Change the warning to print the command that works: `BENCHBOX_ALLOW_MAIN_CLONE_WRITE=1 make skill-sync`.\n2. Let `make skill-sync` run in the primary clone without the override only when it would write nothing but the ignored `.agents/skills` copy (and `skill-sync.config.yaml` inside it), and keep refusing when the tracked `.claude/skills` mirror would change.\n3. Add a separate owner target, for example `make primary-skill-refresh`, that refreshes only `.agents/skills`, and point the warning at it.\nRecommendation: option 2 or 3, because the refresh writes only gitignored files, and option 1 keeps an override that agents are told never to set.\n\n## Decision gates\n- Choose the option through the choice dialog before implementing. Any primary-clone exemption to the write guard is an owner decision.\n\n## Guardrails\n- Agents still make no writes in the primary clone; this item changes code in a worktree only.\n- Never hand-edit a generated skills mirror.\n- The tracked `.claude/skills` mirror must stay protected: a primary-clone run that would change it is still refused.\n- The staleness report stays report-only and silent when `.agents/skills` is absent.",
   "links": [
     "primary-clone-agent-skills-stale-20261208",
@@ -27,6 +38,14 @@
       "generation": "13141f58cf34497f850f2b73733d33b8",
       "op": "take",
       "op_id": "7f24e43333eac4732af5eb15424f6f3b",
+      "session_id": "bc47e8c4297b4cb889cd15fb4ff60932"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:aff1837636b3224bd52b3950",
+      "at": "2026-12-16T13:14:39Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "2b34d6eb054928735fa8ce528e3a8971",
       "session_id": "bc47e8c4297b4cb889cd15fb4ff60932"
     }
   ]
