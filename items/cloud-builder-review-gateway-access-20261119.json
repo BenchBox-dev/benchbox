@@ -7,6 +7,7 @@
     "Negative check: every other host and port is refused from a cloud-builder node.",
     "Guardrail: the key is ephemeral, tagged and pre-approved; no agent reads, prints or stores the auth key; tailnet policy and key creation are owner console actions only."
   ],
+  "blocked_reason": "Owner has not yet confirmed effective review-ci grants, deny tests and key readiness. No credentialed pilot probes before that evidence.",
   "context": "2026-12-05: BenchBox docs now describe the cloud key as tagged tag:review-ci rather than a new tag:review-cloud, so the original plan to mint tag:review-cloud is superseded pending the owner's tag choice. Theseus's `theseus infra` supports one CI tag per environment (docs/infra.md); managing a second tag would be a Theseus feature request and is not part of this item unless the owner chooses a separate tag and asks for it. Live proof: oracle-gateway-cloud-builder-smoke-20261031 depends on this item.\n\nAuthorize cloud review access with the existing review-ci tag or require a dedicated tag?\n\n2026-12-14: Recorded owner decision supersedes manual launch or unresolved choice language. All remaining proof and safety gates stand.\n\nVerify the existing Claude grant first. Codex verification separately requires cloud-codex-access-probe-20261214 before using credentials. Never infer policy from successful connection. Use policy tests, not network scans.",
   "decisions": [
     {
@@ -92,6 +93,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "c1aeb0a01a4e233771aedea0441ae2ba",
+      "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
+      "at": "2026-12-16T13:25:38Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "132bf7a15d21c6233936967a1589c82a",
       "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
     }
   ]

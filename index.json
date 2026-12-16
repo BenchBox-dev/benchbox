@@ -32559,7 +32559,7 @@
         "cloud-verify-raw-logs-unredacted-20261208"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Confirm and restore cloud-builder access to the review gateway (tag choice and auth key)"
     },
     "cloud-bundle-metadata-gaps": {
