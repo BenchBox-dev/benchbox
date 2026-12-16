@@ -9,6 +9,17 @@
     "The pull request into next is opened before BenchBox-dev/benchbox#5073 merges, and merged after a certified develop bundle lists semi_structured and docs:check passes against it."
   ],
   "context": "Decision gate: write and open the PR while BenchBox-dev/benchbox#5073 is in CI and review; do not merge until npm run bundle:fetch returns a certified develop bundle listing semi_structured. If docs:check then reports a contract fact the pages do not cover, fix the pages; never edit docs-contracts to pass. Guardrails: unreleased documentation goes to next, never main; no performance numbers from smoke runs; the document-platform section states that SQL generation alone does not establish runtime support; no live cloud spend. Related core item: semi-structured-docs.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-16T15:12:05Z",
+      "session": "78cce849c691498198f60948e2b58e7e",
+      "source": "owner, ask dialog on the semi_structured documentation follow-up",
+      "text": "Walkthroughs (layout comparison, cross-engine comparison, troubleshooting) live on the site benchmark page; the core README section stays as it is and links to that page."
+    }
+  ],
   "description": "PR BenchBox-dev/benchbox#5073 adds the experimental semi_structured benchmark (Parquet VARIANT, JSON and nested layouts; SS01-SS21; Spark 4 and DataFusion readers; document-platform SQL). The site has no benchmark page or Python API page for it. Its usage walkthroughs live here; the core README keeps its section and links to this page. The pages live in BenchBox-dev/benchbox-site; this item is tracked in core because the change spans both repositories.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox-site/blob/next/docs/benchmarks/semi-structured.md",
@@ -24,6 +35,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "8813740e99004d508ff3d36e4f84e8bd",
+      "session_id": "78cce849c691498198f60948e2b58e7e"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "at": "2026-12-16T15:12:05Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "5b6dd43cb8b94bd5aeaa915a8117fce4",
       "session_id": "78cce849c691498198f60948e2b58e7e"
     }
   ]
