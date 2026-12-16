@@ -217,13 +217,31 @@ def _lone_source_qualifier(tree: Any) -> str | None:
     return alias.alias_or_name.lower() if alias is not None else None
 
 
+def _aliased_source_column(
+    name: str, projections: Sequence[Any] | None, width: int, lone_qualifier: str | None
+) -> int | None:
+    if projections is None or len(projections) != width:
+        return None
+    candidates = []
+    for index, projection in enumerate(projections):
+        source = _projection_column(projection)
+        if source is None or source.name.lower() != name:
+            continue
+        if source.table and source.table.lower() != lone_qualifier:
+            continue
+        candidates.append(index)
+    return candidates[0] if len(candidates) == 1 else None
+
+
 def _resolve_output_column(
     column: Any, names: Sequence[str], projections: Sequence[Any] | None, lone_qualifier: str | None
 ) -> int | None:
     name = column.name.lower()
     if not column.table:
         matches = [index for index, output in enumerate(names) if output == name]
-        return matches[0] if len(matches) == 1 else None
+        if matches:
+            return matches[0] if len(matches) == 1 else None
+        return _aliased_source_column(name, projections, len(names), lone_qualifier)
     if projections is None or len(projections) != len(names):
         return None
     if column.db or column.catalog:

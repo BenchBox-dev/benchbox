@@ -1898,6 +1898,19 @@ def test_qualified_sort_column_that_is_not_an_output_stays_unverifiable():
     assert _plan_kind("SELECT * FROM t ORDER BY t.a", columns) == ORDER_UNVERIFIABLE
 
 
+def test_unqualified_sort_column_binds_to_the_output_that_aliases_it():
+    from benchbox.core.equivalence.cross_surface import _order_by_result_key as resolve
+
+    columns = [("rf", "INTEGER"), ("n", "INTEGER")]
+    sql = "SELECT a AS rf, n FROM t ORDER BY a"
+    assert _plan_kind(sql, columns) == ORDER_VERIFIED
+    assert _derived_order_violation(sql, columns, [(1, 0), (2, 0)]) is None
+    assert _derived_order_violation(sql, columns, [(2, 0), (1, 0)]) is not None
+    assert resolve(sql) == [0]
+    assert resolve("SELECT a AS x, a AS y FROM t ORDER BY a") is None
+    assert resolve("SELECT t.a AS x FROM t JOIN u ON t.k = u.k ORDER BY a") is None
+
+
 def test_qualified_sort_column_needs_the_lone_source_to_match():
     columns = [("b", "INTEGER")]
     assert _plan_kind("SELECT b FROM t ORDER BY t.b", columns) == ORDER_VERIFIED
