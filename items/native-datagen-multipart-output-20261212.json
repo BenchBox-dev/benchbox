@@ -456,6 +456,17 @@
       "op": "decide",
       "op_id": "add4d140ac9b47a8b638cd3c5277eb81",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a399ac0013da4f701480421",
+      "at": "2026-12-17T13:19:29Z",
+      "client": "omp-coding-agent",
+      "displaced": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "generation": "0d8b9c9d5ce04bcabd033586a0a631c0",
+      "op": "takeover",
+      "op_id": "8b7d1bdf630f43ed831570d993fde0db",
+      "reason": "Same agent's earlier MCP server process, ended by a session restart; it cannot resume. Its work merged as #5098.",
+      "session_id": "6ecae476c97c4f2cb334d5715363afe6"
     }
   ]
 }
