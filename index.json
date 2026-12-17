@@ -70677,15 +70677,10 @@
       "title": "Measure HNSW recall–latency trade-offs and index resource costs"
     },
     "vector-search-linux-wheel-budgets": {
-      "claim": {
-        "expires_at": "2026-12-18T19:55:17Z",
-        "generation": "2da85945841845fa8a2b47ffb5d03d0c",
-        "renewals": 2,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a399ac0013da4f701480421"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Judge hosted Linux Vector Search option runs against Linux wall budgets (#5104)"
     },
     "vector-search-mixed-and-update-workloads": {
