@@ -7,6 +7,7 @@
     "Measured added CI time is recorded here.",
     "Merged PR on develop with required CI and hosted review SHIP."
   ],
+  "closing_note": "Merged as PR #5097 (efeaba4724). CI runs the TPC-DI SF0.01 pipeline on DataFusion and ClickHouse Local at their qualified engine versions and compares each warehouse export with DuckDB's; the path filter covers the shared ClickHouse package.",
   "description": "## Problem\nCI runs TPC-DI end to end only on DuckDB (.github/workflows/ci.yml, the SF0.01 wheel step). Nothing re-verifies DataFusion or ClickHouse Local after admission, and their dependency ranges are open (datafusion>=54.0.0, chdb>=4.5.0), so an engine update or shared-SQL change can break them silently.\n\n## Change\n- The DuckDB SF0.01 wheel step currently installs only duckdb and writes no warehouse export, so the comparison would have nothing to compare. Enable the warehouse export (BENCHBOX_TPCDI_WAREHOUSE_EXPORT) on that step and install the datafusion and chdb extras in the wheel venv.\n- After the DuckDB SF0.01 step, run benchbox run --benchmark tpcdi --scale 0.01 --phases generate,load,power on datafusion and clickhouse-local with the warehouse export enabled, then scripts/tpcdi/compare_warehouses.py against the DuckDB export. Same path filter as the DuckDB step plus the engine adapters and their TPC-DI profiles.\n- Record each admitted engine's qualified version (the version its SF3 evidence used) in its TPC-DI profile, and have the result record both qualified and installed versions. No range narrowing; that is repository dependency policy.\n- Pip-installable engines admitted later join the same step.\n\n## Decision gates\n- If the step adds more than 10 minutes to the CI critical path, stop and report measured time with options.\n- If either engine's SF0.01 export differs from DuckDB's, that is a defect: stop and record it on tpcdi-platform-publication-after-first-20261201.\n\nPlan and owner decisions: tpcdi-qualification-plan-20261216.\n## Guardrails\n- CLAUDE.md applies in full (worktree, identity, heavy-run, comment policy, close-out at a merged PR). Item-specific:\n- No per-platform SQL text; no edits to the shipped TPC-DI appendix SQL or source data; translator gaps are named fork rewrites.\n- No TPC-DI-only platform settings beyond harness_settings() entries, each proven by a failing probe.\n- No result-schema change; if one is unavoidable, land it alone on develop first.\n- Engine-backed tests go in the medium tier. Heavy runs only through make heavy-run; delete datagen/ and databases/ you create.\n- No stand-in reviews, live cloud, release or publication outside the normal path. A failed gate is reported, never re-scoped.",
   "links": [
     "tpcdi-qualification-plan-20261216"
@@ -35,6 +36,15 @@
       "generation": "4f3ca1e4e1ab4e27b9b3525b92524391",
       "op": "take",
       "op_id": "c80eef4770fc44d8aebf6afdaacee5e5",
+      "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48",
+      "at": "2026-12-17T20:41:45Z",
+      "client": "omp-coding-agent",
+      "generation": "4f3ca1e4e1ab4e27b9b3525b92524391",
+      "op": "finish",
+      "op_id": "d86e96ac572849c49d8d74e5a005cdc5",
       "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
     }
   ]

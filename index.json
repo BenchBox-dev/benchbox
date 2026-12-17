@@ -66658,15 +66658,10 @@
       "title": "Deliver TPC-DI publication evidence safeguards"
     },
     "tpcdi-q-ci-cross-engine-20261216": {
-      "claim": {
-        "expires_at": "2026-12-18T20:41:41Z",
-        "generation": "4f3ca1e4e1ab4e27b9b3525b92524391",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Run DataFusion and ClickHouse Local TPC-DI at SF0.01 in CI and compare their warehouses with DuckDB"
     },
     "tpcdi-q-container-crosscheck-20261216": {
