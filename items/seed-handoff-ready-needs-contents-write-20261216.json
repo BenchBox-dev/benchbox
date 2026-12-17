@@ -5,6 +5,12 @@
     "The PR merges through review-gate (hosted SHIP on the exact head) and make pr-arm",
     "After merge, rerunning #5100's CI run makes the handoff mark #5100 ready and dispatch review-verdict (handoff run log shows both)"
   ],
+  "acceptance_met": [
+    "The handoff job grants actions: write, contents: write, pull-requests: write and nothing else; the test asserts it",
+    "Targeted tests and actionlint pass; make pr-preflight passes",
+    "The PR merges through review-gate (hosted SHIP on the exact head) and make pr-arm",
+    "After merge, rerunning #5100's CI run makes the handoff mark #5100 ready and dispatch review-verdict (handoff run log shows both)"
+  ],
   "context": "Owner decisions, choice dialog 2026-12-16: grant contents: write to the existing job (not a split job); recover #5100 by rerunning its CI run on the same head, no re-dispatch.\nDecision gate: any further privilege, a secret or PAT in the handoff, or a change to review-verdict.yml/review-gate/.github/review.yml stops for the owner. Never mark #5100 ready with a user token: that starts CI and the PR-open review together and recreates the oversize race.\nGuardrails: no bypass, no push to develop, explicit staging, commit as Joe Harris <joeharris76@gmail.com>, no agent trailers.\n\n2026-12-17: taken over from a stopped session (pid 3438). After develop went green (#5109), the stale-base refresh reran CI on 6546b6a4d3 (success); make pr-rerun cleared the hidden core failures; armed at head 6546b6a4d3. A further CI run 50091102248 is queued; waiting on merge. Next: rerun #5100's CI so the handoff marks it ready (acceptance 4).",
   "description": "The handoff's gh pr ready failed on #5100 (run 49888109341): 'Resource not accessible by integration (markPullRequestReadyForReview)'. GitHub requires contents: write as well as pull-requests: write for the workflow token to mark a PR ready (cli/cli#8910). Change: seed-intake-handoff.yml job permissions contents: read -> write; update the permissions assertion in tests/unit/scripts/test_seed_review_handoff.py.",
   "sessions": [
@@ -60,6 +66,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "7142925f0cae44ab8a2aea17a561664f",
+      "session_id": "8a0cd2cf84364c14b111e67db644f9dc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a85d84cff9885fc841bd2acd",
+      "at": "2026-12-17T19:16:13Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "a7e3b96308cb4645bbdd95f2e168c5ba",
       "session_id": "8a0cd2cf84364c14b111e67db644f9dc"
     }
   ]
