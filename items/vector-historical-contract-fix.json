@@ -5,6 +5,7 @@
     "No change to 0.4.4 handling.",
     "A 0.4.5+ result whose Vector Search case digests equal 0.4.4's is handled as 0.4.4 (test once 0.4.5 exists; until then the rule is written against the released-manifest map)."
   ],
+  "closing_note": "Merged #5114 at 2f74ca9a32c9d76f9e02aa97256b981a8e747d00. Valid historical 0.4.3 identities warn, other tables remain checked, unknown version-only evidence fails, 0.4.4 unchanged. 165 tests passed, four fixture skips. Decision 10 reserves digest-backed later results for datagen-output-contract-adoption; no later version-only acceptance.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -66,6 +67,15 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "1fbac1ffb917d227b8340c686e52e7e9",
+      "session_id": "12e687bc503f44b1a15699b4d974534c"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f0c5c2291ad54bec9c0c8c86",
+      "at": "2026-12-17T16:58:21Z",
+      "client": "omp-coding-agent",
+      "generation": "0afadbbc1eb440d59010662e935603d1",
+      "op": "finish",
+      "op_id": "043ed55ef015e3aaa874178fecabe230",
       "session_id": "12e687bc503f44b1a15699b4d974534c"
     }
   ]
