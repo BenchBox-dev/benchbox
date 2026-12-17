@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "The psutil requirement carries an environment marker that excludes emscripten, and the package imports with psutil absent.",
+    "With psutil absent, host-metric fields in the result bundle are null or marked unavailable, never invented values.",
+    "Native behaviour is unchanged: existing host-metric tests pass with psutil present; a new test covers import and a DuckDB SF 0.01 run with psutil absent.",
+    "Guardrail: one access point for host metrics; no per-call-site try/except scattered through modules."
+  ],
+  "description": "psutil has no Pyodide/emscripten wheel, so `micropip install benchbox` fails as declared, and nine modules import it at module level (e.g. benchbox/utils/process_tree.py, which the package __init__ chain reaches). At 0.5.1 it had about 120 call sites in 26 files; a DuckDB run used about 25 functions (cpu_count, virtual_memory, swap_memory, disk_usage, getloadavg, cpu_freq, cpu_percent, disk/net io counters, boot_time, Process.* memory, cpu, threads, fds, files, ctx switches). With a stand-in returning fixed values the run completed, but those fake values were written into the result bundle.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:85633ddf470c460c7808f869",
+      "at": "2026-12-17T21:17:42Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "5939edac15a542cbb9d85cd9bcbcca93",
+      "session_id": "666cd5231a9e4d9cabab8c394c2efbc1"
+    }
+  ]
+}

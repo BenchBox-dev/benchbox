@@ -30181,6 +30181,13 @@
       "status": "done",
       "title": "Break benchbox root-package import cycle pulled in by utils/version.py and utils/datagen_manifest.py"
     },
+    "browser-demo-optional-psutil": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Make psutil optional so BenchBox installs and imports where it has no wheel (Pyodide)"
+    },
     "browser-demo-rebaseline-on-current-develop": {
       "claim": null,
       "needs": [],
