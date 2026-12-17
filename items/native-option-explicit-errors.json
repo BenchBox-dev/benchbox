@@ -41,6 +41,15 @@
       "session": "6ecae476c97c4f2cb334d5715363afe6",
       "source": "owner, choice dialog 2026-12-17",
       "text": "If this PR (#5094) makes no progress for 48 hours, the datagen agent takes it over and lands it. (owner, choice dialog 2026-12-17: pr5094=takeover48)"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48",
+      "id": 5,
+      "kind": "decision",
+      "recorded_at": "2026-12-17T13:59:55Z",
+      "session": "1d52067032c44ee5b0bc8cedef9844d7",
+      "source": "Owner, choice dialog 2026-12-17 (standing decisions)",
+      "text": "Legacy must be removed for Vector Search, in this PR: drop the legacy Vector Search generator; widths above 65,536 fail by name with no legacy option until native lifts its cap (native-vector-byte-cap-adoption), then they run natively. Supersedes the explicit-legacy opt-in."
     }
   ],
   "description": "Owner decision explicit_error_then_port (2026-12-15, on datagen-bb-legacy-only-options-native). benchbox/utils/datagen_backend.py selects legacy silently for options native cannot do (TPC-DI with data organization; Vector Search above 65,536 dimensions until the next library release). Make each such request fail with a message naming the option and the supported alternative, including under --official.",
@@ -134,6 +143,14 @@
       "op": "decide",
       "op_id": "5b99e63353d64727a9d746151607fad9",
       "session_id": "6ecae476c97c4f2cb334d5715363afe6"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48",
+      "at": "2026-12-17T13:59:55Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "284bbf6e1d054da385853717b7846ce2",
+      "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
     }
   ]
 }
