@@ -16,7 +16,9 @@ from benchbox.utils.datagen_backend import (
     NATIVE_MAX_VECTOR_DIMENSIONS,
     DatagenBackendError,
     manifest_backend_name,
+    reject_legacy_backend_request,
     require_native_benchmark_options,
+    resolve_bound_backend,
 )
 from benchbox.utils.datagen_version import compute_datagen_identity_hash
 from benchbox.utils.native_datagen import (
@@ -119,6 +121,8 @@ class VectorSearchDataGenerator(
         bind_default_datagen_backend(self, "vector_search")
 
     def generate_data(self, tables: list[str] | None = None) -> dict[str, str]:
+        bound = resolve_bound_backend(self)
+        reject_legacy_backend_request("vector_search", bound.name if not bound.is_native else None)
         self.require_native_compatible_options()
         table_paths = self._handle_cloud_or_local_generation(
             self.output_dir,
