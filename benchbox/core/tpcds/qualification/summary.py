@@ -7,7 +7,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from benchbox.core.dataframe.capabilities import estimate_memory_required
+from benchbox.core.dataframe.capabilities import OFFICIAL_QUALIFICATION, estimate_memory_required
 from benchbox.core.tpcds.qualification.classification import REQUIRED_NONEMPTY
 from benchbox.core.tpcds.qualification.library import STATEMENTS
 
@@ -52,7 +52,7 @@ def _not_qualified_failure(
         return "not_qualified without a recorded memory cap"
     if not isinstance(measurement, dict) or not measurement.get("run_id") or not isinstance(required, int):
         return "not_qualified without a measured requirement"
-    expected = estimate_memory_required("tpcds", 1.0, engine).measured
+    expected = estimate_memory_required("tpcds", 1.0, engine, workload=OFFICIAL_QUALIFICATION).measured
     if expected is None or (expected.peak_bytes, expected.run_id, expected.date) != (
         required,
         measurement.get("run_id"),

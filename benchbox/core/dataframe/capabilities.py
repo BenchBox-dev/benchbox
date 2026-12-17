@@ -204,8 +204,12 @@ class MeasuredPeak:
         return self.peak_bytes / 1024**3
 
 
-MEASURED_PEAKS: dict[tuple[str, str, float], MeasuredPeak] = {
-    ("tpcds", "pandas", 1.0): MeasuredPeak(peak_bytes=9_684_066_304, run_id="49206511442", date="2026-12-14"),
+OFFICIAL_QUALIFICATION = "official-qualification"
+
+MEASURED_PEAKS: dict[tuple[str, str, str, float], MeasuredPeak] = {
+    (OFFICIAL_QUALIFICATION, "tpcds", "pandas", 1.0): MeasuredPeak(
+        peak_bytes=9_684_066_304, run_id="49206511442", date="2026-12-14"
+    ),
 }
 
 
@@ -226,6 +230,8 @@ def estimate_memory_required(
     scale_factor: float,
     platform: str,
     queries: Iterable[object] | None = None,
+    *,
+    workload: str | None = None,
 ) -> MemoryEstimate:
     caps = get_platform_capabilities(platform)
     platform_key = platform.lower().removesuffix("-df")
@@ -250,7 +256,11 @@ def estimate_memory_required(
 
     raw_data_gb = scale_factor
     modeled_gb = raw_data_gb * caps.memory_overhead_factor
-    peak = MEASURED_PEAKS.get((benchmark, platform_key, float(scale_factor))) if queries is None else None
+    peak = (
+        MEASURED_PEAKS.get((workload, benchmark, platform_key, float(scale_factor)))
+        if workload is not None and queries is None
+        else None
+    )
     if peak is not None and peak.peak_gb > modeled_gb:
         return MemoryEstimate(
             raw_data_gb=raw_data_gb,

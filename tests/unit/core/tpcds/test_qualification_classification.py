@@ -612,9 +612,11 @@ def test_summary_passes_and_reports_the_floor_when_pandas_is_not_qualified(tmp_p
 
 
 def test_summary_fails_when_no_engine_qualified(tmp_path, monkeypatch):
-    peak = capabilities.MEASURED_PEAKS[("tpcds", "pandas", 1.0)]
+    peak = capabilities.MEASURED_PEAKS[(capabilities.OFFICIAL_QUALIFICATION, "tpcds", "pandas", 1.0)]
     for engine in ("polars", "datafusion"):
-        monkeypatch.setitem(capabilities.MEASURED_PEAKS, ("tpcds", engine, 1.0), peak)
+        monkeypatch.setitem(
+            capabilities.MEASURED_PEAKS, (capabilities.OFFICIAL_QUALIFICATION, "tpcds", engine, 1.0), peak
+        )
     report = _write_not_qualified_run(tmp_path, polars=False, datafusion=False)
     assert all(entry["engine_failure"] is None for entry in report["engines"].values())
     assert report["gate"] == "fail"

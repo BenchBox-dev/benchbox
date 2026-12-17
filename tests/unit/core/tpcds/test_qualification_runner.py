@@ -675,7 +675,9 @@ def test_runner_spawns_pandas_when_the_cap_exceeds_the_measured_floor(tmp_path, 
     from benchbox.core.dataframe import capabilities
 
     lower = capabilities.MeasuredPeak(peak_bytes=8 * 1024**3, run_id="r", date="d")
-    monkeypatch.setitem(capabilities.MEASURED_PEAKS, ("tpcds", "pandas", 1.0), lower)
+    monkeypatch.setitem(
+        capabilities.MEASURED_PEAKS, (capabilities.OFFICIAL_QUALIFICATION, "tpcds", "pandas", 1.0), lower
+    )
     code, spawned, results = _run_main(tmp_path, monkeypatch, 9)
     assert code == 0
     assert spawned == ["polars", "pandas", "datafusion"]

@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from benchbox._vendor import sqlglot
-from benchbox.core.dataframe.capabilities import estimate_memory_required
+from benchbox.core.dataframe.capabilities import OFFICIAL_QUALIFICATION, estimate_memory_required
 from benchbox.core.qualification.execution import cursor_executor
 from benchbox.core.tpcds.qualification.classification import gate
 from benchbox.core.tpcds.qualification.library import (
@@ -36,7 +36,7 @@ _ENGINES = {
 
 
 def measured_floor(engine: str, max_rss_bytes: int) -> dict[str, Any] | None:
-    measured = estimate_memory_required("tpcds", 1.0, engine).measured
+    measured = estimate_memory_required("tpcds", 1.0, engine, workload=OFFICIAL_QUALIFICATION).measured
     if measured is None or measured.peak_bytes <= max_rss_bytes:
         return None
     return {
