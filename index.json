@@ -37912,7 +37912,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "dropped",
       "title": "Remove hard-coded current datagen version literals from tests"
     },
     "datagen-workspace-cleanup": {
