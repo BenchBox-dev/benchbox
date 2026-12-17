@@ -571,15 +571,13 @@ def test_resident_memory_limit_terminates_worker_and_records_failure(tmp_path):
     assert event["rss_bytes"] > 1
 
 
-def test_compare_rows_checks_order_for_a_case_sort_key():
+def test_compare_rows_does_not_judge_a_case_sort_key():
     sql = "SELECT total, category, level, rnk FROM t ORDER BY level DESC, CASE WHEN level = 0 THEN category END, rnk"
     columns = [("total", "DOUBLE"), ("category", "VARCHAR"), ("level", "INTEGER"), ("rnk", "BIGINT")]
     reference = [(90.0, None, 2, 1), (60.0, "Music", 1, 1), (30.0, "Books", 1, 2)]
     misordered = [reference[0], reference[2], reference[1]]
     assert library.compare_rows(reference, reference, "86", sql, columns)["status"] == "match"
-    result = library.compare_rows(reference, misordered, "86", sql, columns)
-    assert result["status"] == "mismatch"
-    assert "breaks the ORDER BY" in result["detail"]
+    assert library.compare_rows(reference, misordered, "86", sql, columns)["status"] == "match"
     assert library.compare_rows(reference, misordered, "86", sql)["status"] == "match"
 
 

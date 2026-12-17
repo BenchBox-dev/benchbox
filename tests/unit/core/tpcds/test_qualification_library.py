@@ -62,15 +62,15 @@ def test_native_numeric_names_and_opaque_types_convert_exact_answers(declared):
     assert wrong["status"] == "mismatch"
 
 
-def test_unordered_native_rows_do_not_need_duckdb(monkeypatch):
+def test_native_rows_without_a_verifiable_order_do_not_need_duckdb(monkeypatch):
     monkeypatch.setitem(sys.modules, "duckdb", None)
     answer = {**ANSWER, "rows": (("left",), ("right",))}
     columns = [("a", "VARCHAR(30)")]
     rows = [("right",), ("left",)]
     sql = "SELECT a FROM t"
     assert library.evaluate_statement("1", sql, columns, rows, [answer], dialect="postgres")["status"] == "match"
-    with pytest.raises(RuntimeError, match=r"benchbox\[duckdb\]"):
-        library.evaluate_statement("1", f"{sql} ORDER BY lower(a)", columns, rows, [answer], dialect="postgres")
+    ordered = f"{sql} ORDER BY lower(a)"
+    assert library.evaluate_statement("1", ordered, columns, rows, [answer], dialect="postgres")["status"] == "match"
 
 
 def test_q17_checks_every_value_in_the_wrapped_official_answer():

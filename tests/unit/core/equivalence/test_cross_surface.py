@@ -1745,20 +1745,17 @@ def test_h2odb_q9_residue_requires_p90_to_be_the_only_mismatched_column():
     assert _h2odb_q9_decimal_residue(zero_first) is False
 
 
-_HIERARCHY_SQL = (
-    "SELECT total, category, level, rnk FROM t "
-    "ORDER BY level DESC, CASE WHEN level = 0 THEN category END, rnk LIMIT 100"
-)
+_HIERARCHY_SQL = "SELECT total, category, level, rnk FROM t ORDER BY level DESC, category, rnk LIMIT 100"
 _HIERARCHY_COLUMNS = [("total", "DECIMAL(17,2)"), ("category", "VARCHAR"), ("level", "INTEGER"), ("rnk", "BIGINT")]
 
 
 def test_derived_order_accepts_rows_in_case_key_order():
-    rows = [(90.0, None, 2, 1), (60.0, "Music", 1, 1), (30.0, "Books", 1, 2), (20.0, "Books", 0, 1), (5.0, None, 0, 1)]
+    rows = [(90.0, None, 2, 1), (30.0, "Books", 1, 2), (60.0, "Music", 1, 1), (20.0, "Books", 0, 1), (5.0, None, 0, 1)]
     assert _derived_order_violation(_HIERARCHY_SQL, _HIERARCHY_COLUMNS, rows) is None
 
 
 def test_derived_order_rejects_subtotals_sorted_by_category():
-    rows = [(90.0, None, 2, 1), (30.0, "Books", 1, 2), (60.0, "Music", 1, 1), (20.0, "Books", 0, 1)]
+    rows = [(90.0, None, 2, 1), (60.0, "Music", 1, 1), (30.0, "Books", 1, 2), (20.0, "Books", 0, 1)]
     violation = _derived_order_violation(_HIERARCHY_SQL, _HIERARCHY_COLUMNS, rows)
     assert violation is not None
     assert violation.startswith("returned row 1 breaks the ORDER BY")
@@ -1766,7 +1763,7 @@ def test_derived_order_rejects_subtotals_sorted_by_category():
 
 def test_derived_order_resolves_an_output_column_named_like_an_internal_placeholder():
     columns = [("__c1", "INTEGER"), ("b", "INTEGER")]
-    sql = "SELECT __c1, b FROM t ORDER BY __c1 + 0"
+    sql = "SELECT __c1, b FROM t ORDER BY __c1"
 
     assert _derived_order_violation(sql, columns, [(1, 2), (2, 1)]) is None
     assert _derived_order_violation(sql, columns, [(2, 1), (1, 2)]) is not None
@@ -1776,14 +1773,15 @@ def test_derived_order_never_substitutes_a_projected_null_into_an_is_null_test()
     columns = [("n", "INTEGER"), ("a", "INTEGER")]
     sql = "SELECT NULL AS n, a FROM t ORDER BY CASE WHEN a IS NULL THEN 1 ELSE 0 END"
 
+    assert _plan_kind(sql, columns) == ORDER_UNVERIFIABLE
     assert _derived_order_violation(sql, columns, [(None, 1), (None, None)]) is None
-    assert _derived_order_violation(sql, columns, [(None, None), (None, 1)]) is not None
+    assert _derived_order_violation(sql, columns, [(None, None), (None, 1)]) is None
 
 
 def test_derived_order_ignores_a_sql_comment_that_mimics_the_internal_marker():
     columns = [("__c1", "INTEGER"), ("b", "INTEGER")]
     forged = "/" + "* sqlglot.meta output_position *" + "/"
-    sql = f"SELECT __c1, b FROM (VALUES (1, 2), (2, 1)) AS t(__c1, b) ORDER BY __c1 {forged} + 0"
+    sql = f"SELECT __c1, b FROM (VALUES (1, 2), (2, 1)) AS t(__c1, b) ORDER BY __c1 {forged}"
 
     assert _derived_order_violation(sql, columns, [(1, 2), (2, 1)]) is None
     assert _derived_order_violation(sql, columns, [(2, 1), (1, 2)]) is not None
@@ -1849,18 +1847,14 @@ def test_derived_order_never_evaluates_an_unverifiable_term_over_returned_rows(s
     assert _derived_order_violation(sql, columns, rows[::-1]) is None
 
 
-def test_a_limit_boundary_tie_is_not_forgiven_on_a_column_outside_the_order_key():
+def _boundary_divergences(sql, candidate):
     duckdb = pytest.importorskip("duckdb")
-    sql = (
-        "SELECT k, a + 1 AS p, b FROM (VALUES (0, 0, 0), (1, 1, 0), (1, 2, 0), (1, 3, 0)) t(k, a, b) "
-        "ORDER BY (a + 1) - b LIMIT 3"
-    )
     with duckdb.connect() as connection:
         reference = connection.execute(sql).fetchall()
-        candidate = [(0, 1, 0), (1, 2, 0), (1, 999, 0)]
         _, reference_sql, dataframe_query, contexts = _make_inputs(
             reference, {"expression": candidate, "pandas": reference}, sql=sql
         )
+        statuses = {}
         divergences = find_cross_surface_divergences(
             connection,
             query_ids=["Q1"],
@@ -1868,40 +1862,112 @@ def test_a_limit_boundary_tie_is_not_forgiven_on_a_column_outside_the_order_key(
             dataframe_query=dataframe_query,
             contexts=contexts,
             validator=ResultValidator(),
+            order_statuses=statuses,
         )
+    return reference, divergences, statuses
+
+
+_TIE_ROWS = "(VALUES (0, 0), (1, 1), (2, 1), (3, 1)) t(k, a)"
+_TIED_SQL = f"SELECT k, a + 1 AS p, a + 1 AS q FROM {_TIE_ROWS} ORDER BY a + 1 LIMIT 2"
+
+
+def test_a_limit_boundary_tie_on_the_derived_key_is_still_forgiven():
+    reference, _, _ = _boundary_divergences(_TIED_SQL, [])
+    other = next(row for row in [(1, 2, 2), (2, 2, 2), (3, 2, 2)] if row != reference[-1])
+
+    _, divergences, statuses = _boundary_divergences(_TIED_SQL, [reference[0], other])
+
+    assert statuses[("Q1", "expression")].kind == ORDER_VERIFIED
+    assert divergences == []
+
+
+def test_a_difference_off_the_boundary_key_is_not_forgiven():
+    reference, _, _ = _boundary_divergences(_TIED_SQL, [])
+
+    _, divergences, _ = _boundary_divergences(_TIED_SQL, [(0, 1, 999), reference[-1]])
 
     assert [(item.query_id, item.cell) for item in divergences] == [("Q1", "expression")]
 
 
-def test_a_limit_boundary_tie_on_the_derived_key_is_still_forgiven():
-    duckdb = pytest.importorskip("duckdb")
+def test_a_limit_that_does_not_truncate_forgives_nothing():
+    sql = "SELECT a + 1 AS k, a + 1 AS m, b FROM (VALUES (0, 10), (1, 20)) t(a, b) ORDER BY a + 1 LIMIT 100"
+
+    _, divergences, statuses = _boundary_divergences(sql, [(1, 1, 10), (2, 2, 999)])
+
+    assert statuses[("Q1", "expression")].kind == ORDER_VERIFIED
+    assert [(item.query_id, item.cell) for item in divergences] == [("Q1", "expression")]
+
+
+def test_a_boundary_swap_compares_the_other_rows_with_the_validator_tolerance():
     sql = (
-        "SELECT k, a + 1 AS p, b FROM (VALUES (0, 0, 0), (1, 1, 0), (2, 1, 0), (3, 1, 0)) t(k, a, b) "
-        "ORDER BY (a + 1) - b LIMIT 2"
+        "SELECT k + 0 AS a, k + 0 AS b, v FROM (VALUES (0, 0.3::DOUBLE), (1, 1.0::DOUBLE), (1, 2.0::DOUBLE)) t(k, v) "
+        "ORDER BY k + 0 LIMIT 2"
     )
-    with duckdb.connect() as connection:
-        reference = connection.execute(sql).fetchall()
-        tied = [row for row in connection.execute(sql.replace("LIMIT 2", "")).fetchall() if row[1] == 2]
-        other = next(row for row in tied if row != reference[-1])
-        candidate = [reference[0], other]
-        _, reference_sql, dataframe_query, contexts = _make_inputs(
-            reference, {"expression": candidate, "pandas": reference}, sql=sql
-        )
-        divergences = find_cross_surface_divergences(
-            connection,
-            query_ids=["Q1"],
-            reference_sql=reference_sql,
-            dataframe_query=dataframe_query,
-            contexts=contexts,
-            validator=ResultValidator(),
-        )
+
+    _, divergences, _ = _boundary_divergences(sql, [(0, 0, 0.1 + 0.2), (1, 1, 2.0)])
 
     assert divergences == []
 
 
+def test_a_computed_limit_key_is_unverifiable_and_keeps_the_boundary_heuristic():
+    sql = (
+        "SELECT k, a + 1 AS p, b FROM (VALUES (0, 0, 0), (1, 1, 0), (1, 2, 0), (1, 3, 0)) t(k, a, b) "
+        "ORDER BY (a + 1) - b LIMIT 3"
+    )
+
+    _, _, statuses = _boundary_divergences(sql, [(0, 1, 0), (1, 2, 0), (1, 999, 0)])
+
+    assert statuses[("Q1", "expression")].kind == ORDER_UNVERIFIABLE
+
+
+def test_a_verified_ordinal_key_rejects_a_changed_value_off_the_boundary_key():
+    sql = "SELECT a + 1 AS p, a + 1 AS q, b FROM (VALUES (0, 0), (1, 1), (2, 1), (3, 1)) t(a, b) ORDER BY 1 LIMIT 3"
+    reference, _, _ = _boundary_divergences(sql, [])
+
+    _, divergences, statuses = _boundary_divergences(sql, [(1, 1, 0), (2, 2, 999), reference[-1]])
+
+    assert statuses[("Q1", "expression")].kind == ORDER_VERIFIED
+    assert [(item.query_id, item.cell) for item in divergences] == [("Q1", "expression")]
+
+
+@pytest.mark.parametrize(
+    ("sql", "columns"),
+    [
+        ("SELECT -a AS a, b FROM (VALUES (1, 10), (2, 20)) t(a, b) ORDER BY a + 0", ["a", "b"]),
+        (
+            "SELECT a, nextval('s') AS n FROM (VALUES (1), (2), (3)) t(a) ORDER BY nextval('s') % 2, a",
+            ["a", "n"],
+        ),
+        ("SELECT a, nextval('s') AS n FROM (VALUES (1), (2), (3)) t(a) ORDER BY nextval('s')", ["a", "n"]),
+        ("SELECT a, random() AS r FROM (VALUES (1), (2)) t(a) ORDER BY random()", ["a", "r"]),
+        (
+            "SELECT a FROM (VALUES (1), (2)) t(a) ORDER BY CASE WHEN current_setting('default_order') = 'DESC' "
+            "THEN a ELSE -a END ASC",
+            ["a"],
+        ),
+        ("SELECT a || '' AS p FROM words ORDER BY (a || '') || ''", ["p"]),
+        ("SELECT a, l FROM (VALUES (1, [1, 2]), (2, [0, 0])) t(a, l) ORDER BY unnest(l)", ["a", "l"]),
+        (
+            "SELECT a, unnest(l) AS u FROM (VALUES (1, [1, 2]), (2, [0, 0])) t(a, l) ORDER BY unnest(l)",
+            ["a", "u"],
+        ),
+        ("SELECT a, b FROM t ORDER BY (a + 1) - b", ["a", "b"]),
+        ("SELECT a, b FROM t ORDER BY a + 0", ["a", "b"]),
+    ],
+)
+def test_derived_order_never_evaluates_a_term_that_is_not_a_plain_output_column(sql, columns):
+    declared = [(name, "INTEGER") for name in columns]
+    width = len(columns)
+    rows = [tuple(1 for _ in range(width)), tuple(2 for _ in range(width))]
+
+    assert _plan_kind(sql, declared) == ORDER_UNVERIFIABLE
+    assert _derived_order_violation(sql, declared, rows) is None
+    assert _derived_order_violation(sql, declared, rows[::-1]) is None
+
+
 _INLINED_ROLLUP_ORDER_SQL = (
     "SELECT SUM(a) / SUM(b) AS margin, c, d, GROUPING(c) + GROUPING(d) AS level FROM t GROUP BY ROLLUP (c, d) "
-    "ORDER BY GROUPING(c) + GROUPING(d) DESC, CASE WHEN GROUPING(c) + GROUPING(d) = 0 THEN c END"
+    "ORDER BY GROUPING(c) + GROUPING(d) DESC, c"
 )
 _INLINED_ROLLUP_COLUMNS = [("margin", "DOUBLE"), ("c", "VARCHAR"), ("d", "VARCHAR"), ("level", "BIGINT")]
 
@@ -1925,10 +1991,10 @@ def test_derived_order_rejects_a_wrong_order_on_inlined_projection_expressions()
 
 
 def test_derived_order_allows_any_order_within_ties():
-    sql = "SELECT a, b FROM t ORDER BY a - b"
-    columns = [("a", "DOUBLE"), ("b", "DOUBLE")]
-    assert _derived_order_violation(sql, columns, [(3.0, 2.0), (2.0, 1.0), (5.0, 1.0)]) is None
-    assert _derived_order_violation(sql, columns, [(5.0, 1.0), (3.0, 2.0)]) is not None
+    sql = "SELECT a - b AS d, a FROM t ORDER BY a - b"
+    columns = [("d", "DOUBLE"), ("a", "DOUBLE")]
+    assert _derived_order_violation(sql, columns, [(1.0, 3.0), (1.0, 2.0), (4.0, 5.0)]) is None
+    assert _derived_order_violation(sql, columns, [(4.0, 5.0), (1.0, 3.0)]) is not None
 
 
 def test_derived_order_treats_float_sort_keys_within_relative_tolerance_as_tied():
@@ -1973,10 +2039,9 @@ def test_derived_order_float_tie_tolerance_never_ties_infinities_or_nan_with_fin
     assert _derived_order_violation(ascending, columns, [(-5.0,), (-inf,)]) is not None
     assert _derived_order_violation(ascending, columns, [(-inf,), (-5.0,)]) is None
     assert _derived_order_violation(ascending, columns, [(inf,), (inf,)]) is None
-    difference = "SELECT a, b FROM t ORDER BY a - b"
-    pair_columns = [("a", "DOUBLE"), ("b", "DOUBLE")]
-    assert _derived_order_violation(difference, pair_columns, [(inf, inf), (5.0, 1.0)]) is not None
-    assert _derived_order_violation(difference, pair_columns, [(5.0, 1.0), (inf, inf)]) is None
+    nan = float("nan")
+    assert _derived_order_violation(ascending, columns, [(nan,), (4.0,)]) is not None
+    assert _derived_order_violation(ascending, columns, [(4.0,), (nan,)]) is None
 
 
 def test_derived_order_is_not_checked_when_a_key_is_not_in_the_result():
@@ -1988,11 +2053,13 @@ def test_derived_order_is_not_checked_when_a_key_is_not_in_the_result():
     assert _plan_kind(qualified, [("a", "INTEGER")]) == ORDER_UNVERIFIABLE
 
 
-def test_derived_order_fails_closed_when_the_sort_keys_cannot_be_evaluated():
+def test_derived_order_never_judges_an_arithmetic_term():
     sql = "SELECT a FROM t ORDER BY a / 2"
-    violation = _derived_order_violation(sql, [("a", "VARCHAR")], [("x",), ("y",)])
-    assert violation is not None
-    assert "could not evaluate the sort keys" in violation
+    columns = [("a", "INTEGER")]
+
+    assert _plan_kind(sql, columns) == ORDER_UNVERIFIABLE
+    assert _derived_order_violation(sql, columns, [(1,), (2,)]) is None
+    assert _derived_order_violation(sql, columns, [(2,), (1,)]) is None
 
 
 def test_report_lists_vacuity_without_failing_for_an_unclassified_draw(capsys):
@@ -2103,23 +2170,35 @@ def test_duplicate_output_names_are_checked_by_position_and_refused_by_name():
 
 
 def test_decimal_sort_keys_keep_exact_precision():
-    columns = [("amount", "DECIMAL(38,2)")]
+    columns = [("amount", "DECIMAL(15,2)")]
     sql = "SELECT amount FROM t ORDER BY amount"
-    low, high = Decimal("123456789012345678.01"), Decimal("123456789012345678.02")
-    assert float(low) == float(high)
+    low, high = Decimal("1234567890123.01"), Decimal("1234567890123.02")
     assert _derived_order_violation(sql, columns, [(low,), (high,)]) is None
     assert _derived_order_violation(sql, columns, [(high,), (low,)]) is not None
-    expression = "SELECT amount FROM t ORDER BY amount + 0"
-    assert _derived_order_violation(expression, columns, [(high,), (low,)]) is not None
+
+
+def test_a_decimal_key_wider_than_a_float_is_unverifiable_and_never_misjudged():
+    columns = [("amount", "DECIMAL(38,2)")]
+    sql = "SELECT amount FROM t ORDER BY amount"
+    low, high = 123456789012345678.01, 123456789012345678.02
+
+    assert low == high
+    assert _plan_kind(sql, columns) == ORDER_UNVERIFIABLE
+    assert _derived_order_violation(sql, columns, [(low,), (high,)]) is None
+    assert _derived_order_violation(sql, columns, [(high,), (low,)]) is None
 
 
 def test_a_mis_ordered_derived_key_fails_the_gate_cell():
-    sql = "SELECT a, b FROM t ORDER BY a - b"
-    reference = [(5, 1), (3, 2)]
+    sql = "SELECT a - b AS d, a - b AS e, b FROM t ORDER BY a - b"
+    reference = [(4, 4, 1), (5, 5, 2)]
     connection = _FakeConnection(
         {
             sql: reference,
-            f"DESCRIBE {sql}": [("a", "INTEGER", "YES", None, None, None), ("b", "BIGINT", "YES", None, None, None)],
+            f"DESCRIBE {sql}": [
+                ("d", "INTEGER", "YES", None, None, None),
+                ("e", "INTEGER", "YES", None, None, None),
+                ("b", "BIGINT", "YES", None, None, None),
+            ],
         }
     )
     statuses = {}
@@ -2136,9 +2215,9 @@ def test_a_mis_ordered_derived_key_fails_the_gate_cell():
             order_statuses=statuses,
         )
 
-    assert divergences_for([(3, 2), (5, 1)]) == []
+    assert divergences_for([(4, 4, 1), (5, 5, 2)]) == []
     assert statuses[("Q1", "expression")].kind == ORDER_VERIFIED
-    failing = divergences_for([(5, 1), (3, 2)])
+    failing = divergences_for([(5, 5, 2), (4, 4, 1)])
     assert [d.key for d in failing] == ["Q1_expression"]
     assert "breaks the ORDER BY" in failing[0].detail
 

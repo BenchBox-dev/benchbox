@@ -444,7 +444,9 @@ def compare_rows(
             if not (
                 _is_truncated_top_n(sql)
                 and derived_verified
-                and _derived_boundary_tie_forgiven(plan, normalized_expected, normalized_actual, validator)
+                and _derived_boundary_tie_forgiven(
+                    plan, sql, normalized_expected, normalized_actual, validator, int(re.sub(r"\D", "", query))
+                )
             ):
                 raise
         if plan is not None and plan.terms:
