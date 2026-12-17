@@ -54,7 +54,7 @@ DISPLAY_NAMES = {
 MATRIX_LEGS = {
     "matrix": {
         f"t3:matrix | {system}-latest py{version}"
-        for system in ("ubuntu", "macos", "windows")
+        for system in ("ubuntu", "windows")
         for version in ("3.11", "3.12", "3.13", "3.14")
     },
     "cross-engine": {

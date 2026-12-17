@@ -187,8 +187,7 @@ with maintainer and release-manager escalation as described in
 | `validate-submission-comment.yml` | product-safety | Submission validation comment |
 | `windows-fast.yml` | product-safety | Dispatch-only Windows fast unit suite, the same command as the nightly `t3:windows` domain, preceded by the installed-wheel bundled SQLGlot runtime smoke |
 | `tpcds-official-qualification.yml` | product-safety | Weekly SF 1 TPC-DS qualification; fails on DataFrame-to-SQL divergence or an unclassified printed-answer difference |
-| `tpcds-platform-identity.yml` | product-safety | Bundled TPC-DS generators agree across platforms (data checksums and dsqgen parameters) |
-| `tpch-dbgen-intel-macos.yml` | product-safety | Bundled darwin-x86_64 TPC-H dbgen is executed on an Intel macOS runner and emits the canonical supplier and customer rows |
+| `tpcds-platform-identity.yml` | product-safety | Bundled TPC-DS generators agree across the hosted Linux and Windows platforms (data checksums and dsqgen parameters) |
 | `tpcds-obt-evidence.yml` | product-safety | Runs the literal two-way EXCEPT ALL oracle of the library OBT against the reference BenchBox build at SF 0.01 and 1 (SF 10 rests on the library's own check, an owner-approved substitution) when the OBT model, schema or version table changes |
 
 ### `tests/unit/workflows/`
