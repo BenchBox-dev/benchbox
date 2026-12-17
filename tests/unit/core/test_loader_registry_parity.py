@@ -41,13 +41,13 @@ def test_dry_run_respects_vector_dimensions_and_generator_settings(tmp_path):
         compress_data=True,
         compression_type="zstd",
         compression_level=3,
-        options={"benchmark_options": {"dimensions": 64}, "datagen_backend": "legacy"},
+        options={"benchmark_options": {"dimensions": 64}},
     )
     benchmark = DryRunExecutor(tmp_path)._get_benchmark_instance(config, None)
 
     assert "REAL[64]" in benchmark.get_create_tables_sql()
     assert benchmark.output_dir == tmp_path
-    assert not benchmark.data_generator.uses_native_datagen
+    assert benchmark.data_generator.uses_native_datagen
     assert benchmark.data_generator.compression_type == "zstd"
     assert benchmark.data_generator.compression_level == 3
 
