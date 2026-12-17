@@ -35,6 +35,15 @@
       "op_id": "6e9798587cf8405e9db0b94699594c65",
       "reason": "Holder session (omp agent pid 3438) is no longer running: the agent registry reports no live instance and pid 3438 is gone. Taking over to finish #5103 now that develop is green.",
       "session_id": "8a0cd2cf84364c14b111e67db644f9dc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a85d84cff9885fc841bd2acd",
+      "at": "2026-12-17T14:38:54Z",
+      "client": "omp-coding-agent",
+      "generation": "5633155c19c148d4ac49f451ed05c881",
+      "op": "release",
+      "op_id": "cfa10b37ff0941cca8d92511cc6ec31b",
+      "session_id": "8a0cd2cf84364c14b111e67db644f9dc"
     }
   ]
 }
