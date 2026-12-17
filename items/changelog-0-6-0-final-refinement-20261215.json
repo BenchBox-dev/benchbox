@@ -16,6 +16,15 @@
       "session": "8f9dca626e1c4431b921de6d2d62b246",
       "source": "Owner choice dialog Dec 15, rc1 changelog section",
       "text": "Use the updated section with the post-approval items for rc1, and refine the changelog further after rc1 before the real release."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f29cffaf351e6f7e39f57e87",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-17T14:51:26Z",
+      "session": "a9aa5bf6ff4c468cbc37fdb93868c55a",
+      "source": "Owner choice dialog 2026-12-17, DIGen scope and #5094 wording",
+      "text": "Final 0.6.0 notes: DIGen and the legacy TPC-DI backend are removed in 0.6.0, last shipped in 0.6.0rc1; legacy NumPy Vector Search generator last shipped in 0.5.1. DIGen removal gates the 0.6.0 final tag."
     }
   ],
   "description": "The 0.6.0rc1 section uses the 12 December approved text plus owner-approved updates: ClickHouse unapplied settings stop the run, WHERE simplification on by default in Read Primitives, data file digests, DuckDB spill warning, DuckDB external tables and DataFrame cache fixes, SQLGlot 30.40.0.5. Working copy: benchbox-0.6.0rc1-section.md in the release session's local folder; source of truth is CHANGELOG.md [0.6.0rc1] on develop. Owner asked for a refinement pass after rc1 and before v0.6.0. Known open points: WHERE simplification sits under Added although its fragment is a Changed entry with comparison impact; fragments compiled during rc1 prep without new bullets are listed in this item's context; fragments still pending on develop (vector search verification, cross-surface ordering, SQL vs DataFrame counts, dry-run registry, datagen wheel CI note) and anything merged after rc1 need review. make release-prep VERSION=0.6.0 will need SECTION_FILE.",
@@ -66,6 +75,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "10be082aed4016570a2e3840396939fd",
+      "session_id": "a9aa5bf6ff4c468cbc37fdb93868c55a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f29cffaf351e6f7e39f57e87",
+      "at": "2026-12-17T14:51:26Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "0263a26ab5168fe9d3c2e1b14eb0f56a",
       "session_id": "a9aa5bf6ff4c468cbc37fdb93868c55a"
     }
   ]
