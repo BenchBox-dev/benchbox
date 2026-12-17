@@ -65,6 +65,15 @@
       "session": "a9aa5bf6ff4c468cbc37fdb93868c55a",
       "source": "Owner choice dialog 2026-12-17, SQLGlot 30.40.0.8 and TPC-DI canary gate",
       "text": "#5112 (benchbox-sqlglot 30.40.0.8) may land whenever it passes, including into rc1; no hold. #5095 (TPC-DI release canary gate) is not an rc1 blocker; it may land before the freeze and should be in place for the final."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f29cffaf351e6f7e39f57e87",
+      "id": 7,
+      "kind": "decision",
+      "recorded_at": "2026-12-17T20:40:31Z",
+      "session": "a9aa5bf6ff4c468cbc37fdb93868c55a",
+      "source": "owner, choice dialog 2026-12-17 (rc1=cut_now_044)",
+      "text": "Supersedes the 17 Dec rc1 scope: cut 0.6.0rc1 now from develop on benchbox-datagen 0.4.4. datagen-output-contract-adoption, 0.4.5 and DIGen removal go to the 0.6.0 final; rc1 does not exercise the new datagen contract. The merge pause starts when the rc1 prep PR opens."
     }
   ],
   "description": "After core corrections, before streak completion. Use approved section and reconcile all fragments, schema, SQLGlot and datagen pins, offline fallback, compression, DuckDB timing, DataFusion, ClickHouse exceptions, coverage and standard vs downsampled TPC-DI scales. Factual changes only. Owner-controlled develop merge freeze, starting only after datagen-output-contract-adoption. Preserve release history and no bypasses.",
@@ -237,6 +246,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "42e994b2d8fa4ca891f5aa2b33dcf98b",
+      "session_id": "a9aa5bf6ff4c468cbc37fdb93868c55a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f29cffaf351e6f7e39f57e87",
+      "at": "2026-12-17T20:40:31Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "b482041f6fc57acfedcf48711f21dac8",
       "session_id": "a9aa5bf6ff4c468cbc37fdb93868c55a"
     }
   ]
