@@ -5,6 +5,7 @@
     "The corrected section passes curation_problems for 0.6.0rc1 and the owner approves it through a choice dialog before make release-prep uses it.",
     "A test or release-check rule fails when the schema version in the notes differs from CURRENT_SCHEMA_VERSION, or this item records why an existing check already covers it."
   ],
+  "closing_note": "Owner approved the rc1 section (decision recorded). Compiled in the rc1 prep PR at 98a7f7bf78; release-check OK for 0.6.0rc1.",
   "context": "Found 2026-12-16 by the TPC-DI tracker sync comparing CHANGELOG.md and schema_policy.py on origin/develop 96a00b2218. Schema 2.13 and 2.14 sources: git log of schema_policy.py (#5054, #5032).\n\n2026-12-17: release-prep takes a hand-curated SECTION_FILE kept outside the repo (scripts/generate_changelog_entry.py curation_problems). Drafts: release-060rc1-section.md (schema 2.14; TPC-DI on DuckDB, DataFusion/ClickHouse Local admitted; datagen 0.4.5; Vector Search legacy removed, last in 0.5.1; DIGen still present) and release-060-section.md (adds DIGen removal, last in 0.6.0rc1), both passing curation_problems. Owner decisions relayed by the release manager: #5094 in rc1, DIGen removal before final. Schema-version release check added in draft PR #5113. Awaiting release-manager review, then owner approval via choice dialog.\n\nRelease session review 2026-12-17: drafts /Users/joe/.cache/tpcdi-leader/release-060rc1-section.md and release-060-section.md checked against origin/develop (schema 2.14; 2.13 benchmark.vector_search #5054; 2.14 executed_sql_sha256 #5032; TPC-DI engines; Vector Search 0.5.1). Open: SQLGlot bullet still says 30.40.0.5 (develop 30.40.0.7; #5112 30.40.0.8 allowed), datagen 0.4.5 valid only after adoption. Release session folds the draft into the candidate section with all pending fragments and asks the owner to approve the whole section in one dialog, then records the approval here.",
   "decisions": [
     {
@@ -82,6 +83,15 @@
       "generation": "ae1f1b51edfe46efbede8da4b962188c",
       "op": "take",
       "op_id": "89495fbc5b0a5d87b3377b2bfcb2227c",
+      "session_id": "a9aa5bf6ff4c468cbc37fdb93868c55a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f29cffaf351e6f7e39f57e87",
+      "at": "2026-12-17T20:48:45Z",
+      "client": "omp-coding-agent",
+      "generation": "ae1f1b51edfe46efbede8da4b962188c",
+      "op": "finish",
+      "op_id": "d398825412e57449592341586e4a6951",
       "session_id": "a9aa5bf6ff4c468cbc37fdb93868c55a"
     }
   ]
