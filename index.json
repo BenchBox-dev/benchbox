@@ -67071,15 +67071,10 @@
       "title": "Fix the 17 TPC-DS OBT statements that return no rows because of query conversion errors"
     },
     "tpcds-obt-native-query-evidence-044": {
-      "claim": {
-        "expires_at": "2026-12-17T21:46:14Z",
-        "generation": "f5234499e54642ef96048df1030146ff",
-        "renewals": 0,
-        "worker": "native-query-inventory-5023"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Refresh TPC-DS OBT query evidence for the pinned 0.4.4 generator"
     },
     "tpcds-obt-published-hash-rebaseline": {

@@ -6,6 +6,7 @@
     "Before arming, the owner's 'Fix-forward authorized: <head SHA> for trunk run 49896694351' comment exists on the current fix PR head; SF1 evidence names its source (hosted run id, re-dispatch, or local heavy-run log).",
     "PR limit: a develop-repair PR, exempt from the 3-PR limit (owner 2026-12-17)."
   ],
+  "closing_note": "Merged in #5109 (97e3268): TPC-DS OBT references at SF 0.01, 0.1 and 1 and structural bounds regenerated for benchbox-datagen 0.4.4. Row counts and data checksums unchanged; only stamps and the query generation hash changed. SF 0.01/0.1 from hosted run 49912255005; SF 1 regenerated locally under heavy-run because the hosted job exceeds the 6-hour limit. Fix-forward authorized by the owner on head 881549d for trunk run 49896694351.",
   "context": " 2026-12-16: repair in progress on fix/obt-references-datagen-044. Structural bounds regenerated on 0.4.4 (only the tpcds_obt query identity changed). Hosted regeneration run 49912255005 (SF 0.01, 0.1, 1) plus local SF 0.01/0.1 under heavy-run.",
   "decisions": [
     {
@@ -98,6 +99,15 @@
       "op": "decide",
       "op_id": "66434478c48242d2847788de38127e9e",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "native-query-inventory-5023",
+      "at": "2026-12-17T13:04:07Z",
+      "client": "omp-coding-agent",
+      "generation": "f5234499e54642ef96048df1030146ff",
+      "op": "finish",
+      "op_id": "5f491499557f4e33908c19c3d0943982",
+      "session_id": "4418113f18af4adda3b45c5ff14f0022"
     }
   ]
 }
