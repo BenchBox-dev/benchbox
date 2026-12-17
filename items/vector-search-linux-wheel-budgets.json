@@ -13,6 +13,15 @@
       "session": "cd40a78bf71940c1b904f4261ede50a0",
       "source": "owner, choice dialog 2026-12-17 (pr_cap=exempt_fixes)",
       "text": "PR limit: no more than 3 of the agent's own PRs in flight; a PR repairing a red develop does not count."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-17T03:52:54Z",
+      "session": "cd40a78bf71940c1b904f4261ede50a0",
+      "source": "owner, chat 2026-12-17 (proceed with the revert plan)",
+      "text": "Depends on the 0.4.4 re-land after the #5021 revert; arm only after it merges."
     }
   ],
   "description": "Owner decision 2026-12-16 (choice dialog, linux_table_1_25x): hosted Linux Vector Search wall budgets about 1.25x the worst accepted run (BenchBox run 49896986180, 0.4.4): SF1 10 s delimited / 8 s Parquet, SF10 95 s / 80 s; memory and macOS budgets unchanged. PR #5104 (ci/vector-search-linux-budgets) implements it in _project/scripts/measure_datagen_wheel_options.py with tests and an ADR entry.",
@@ -31,6 +40,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "0bd76a7f2ff645f3b2120e7eb72de76a",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-17T03:52:54Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "f0dce8bb0e424df2892ba1b94407593f",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
