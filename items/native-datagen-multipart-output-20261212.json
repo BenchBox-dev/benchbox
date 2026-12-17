@@ -1,6 +1,6 @@
 {
   "acceptance": [
-    "Native delimited output is split into the configured number of parts per large table and the manifest lists every part",
+    "Native TPC-H delimited output is split into the configured number of parts per large table and the manifest lists every part (TPC-DS parts tracked in library tpcds-part-output).",
     "Native parity CI still proves content identity with the legacy generators (concatenated parts) at every verified scale",
     "Cache identity and stale-data detection handle the change without silently reusing single-file data",
     "Loaders on every platform read multi-part native data; tests cover it",
@@ -430,6 +430,14 @@
       "client": "omp-coding-agent",
       "op": "dismiss",
       "op_id": "fc4de01cae1940529c12e0d5d31e51f8",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-17T03:19:56Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "448608e205c842cbb3a49170003fa099",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
