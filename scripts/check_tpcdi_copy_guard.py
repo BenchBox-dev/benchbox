@@ -56,10 +56,11 @@ def gitlink_entries(root: Path) -> list[str]:
 
 
 def load_forbidden(path: Path) -> tuple[set[str], int]:
-    hash_list = json.loads(path.read_text(encoding="utf-8"))
-    entries = [entry for group in FORBIDDEN_GROUPS for entry in hash_list["forbidden_by_content"].get(group, [])]
-    if not entries:
-        raise ValueError("the forbidden hash list is empty")
+    groups = json.loads(path.read_text(encoding="utf-8"))["forbidden_by_content"]
+    missing = [group for group in FORBIDDEN_GROUPS if not groups.get(group)]
+    if missing:
+        raise ValueError(f"the forbidden hash list has no entries for {', '.join(missing)}")
+    entries = [entry for group in FORBIDDEN_GROUPS for entry in groups[group]]
     return {entry["sha256"] for entry in entries}, max(entry["bytes"] for entry in entries)
 
 

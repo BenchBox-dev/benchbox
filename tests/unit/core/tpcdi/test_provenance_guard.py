@@ -34,15 +34,14 @@ def digest(content: bytes) -> str:
     return hashlib.sha256(content).hexdigest()
 
 
-def make_tree(root: Path, hashes: list[dict], official: list[str]) -> None:
+UNMATCHED = [{"sha256": "0" * 64, "bytes": 1}]
+
+
+def make_tree(root: Path, hashes: list[dict], official: list[str], omit: str | None = None) -> None:
     subprocess.run(["git", "init", "-q", str(root)], check=True)
-    write(
-        root,
-        guard.HASH_LIST,
-        json.dumps(
-            {"forbidden_by_content": {"generator_and_tools": hashes, "audit_snapshots": [], "digen_output": []}}
-        ).encode(),
-    )
+    groups = {group: UNMATCHED for group in guard.FORBIDDEN_GROUPS if group != omit}
+    groups["generator_and_tools"] = hashes
+    write(root, guard.HASH_LIST, json.dumps({"forbidden_by_content": groups}).encode())
     write(
         root,
         guard.APPROVED_HASHES,
@@ -94,6 +93,13 @@ def test_official_tools_archive_files_are_flagged_outside_the_tpc_directories(me
 def test_empty_hash_list_is_refused(tmp_path):
     make_tree(tmp_path, [], [])
     assert run_script(tmp_path).returncode == 2
+
+
+def test_a_missing_forbidden_hash_group_is_refused_by_name(tmp_path):
+    make_tree(tmp_path, UNMATCHED, [], omit="official_tools_archive")
+    result = run_script(tmp_path)
+    assert result.returncode == 2
+    assert "official_tools_archive" in result.stdout + result.stderr
 
 
 def test_script_fails_on_a_recorded_hash(tmp_path):
@@ -260,12 +266,9 @@ def test_head_forbidden_list_cannot_drop_an_entry_the_trusted_list_has(tmp_path)
     assert run_script(tmp_path).returncode == 0
     trusted = tmp_path.parent / (tmp_path.name + "-trusted-hashes.json")
     entries = [{"sha256": digest(content), "bytes": len(content)}]
-    trusted.write_text(
-        json.dumps(
-            {"forbidden_by_content": {"generator_and_tools": entries, "audit_snapshots": [], "digen_output": []}}
-        ),
-        encoding="utf-8",
-    )
+    groups = dict.fromkeys(guard.FORBIDDEN_GROUPS, UNMATCHED)
+    groups["generator_and_tools"] = entries
+    trusted.write_text(json.dumps({"forbidden_by_content": groups}), encoding="utf-8")
     result = run_script(tmp_path, "--hash-list", str(trusted))
     assert result.returncode == 1
     assert "benchbox/core/tpcdi/copied.txt" in result.stderr
