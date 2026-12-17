@@ -30253,7 +30253,7 @@
         "browser-demo-refuse-thread-only-features"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Build a browser wheel without native binaries and add a Pyodide CI check"
     },
     "browser-gate-aggregate-dead-script-20261017": {
