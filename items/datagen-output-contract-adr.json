@@ -15,6 +15,15 @@
       "session": "cd40a78bf71940c1b904f4261ede50a0",
       "source": "owner, choice dialog 2026-12-17",
       "text": "Design: contract_and_range; contract id from golden digests; range >=0.4.5,<0.5."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-17T03:17:25Z",
+      "session": "cd40a78bf71940c1b904f4261ede50a0",
+      "source": "owner, choice dialog 2026-12-17",
+      "text": "Contracts are additive case manifests (adding a golden keeps existing cases valid); 0.x patch releases never change a case digest; output changes ship as minor releases."
     }
   ],
   "description": "Owner decisions 2026-12-17: contract_and_range, contract id = golden hash, range >=0.4.5,<0.5, rc1 freeze after this lands. Record in docs/internal/adr/adr-benchbox-datagen.md: the problem (package version used as the output-compatibility test; 11 version-naming files plus stamped references per bump; develop red on 2026-12-16), the decision, what stays version-keyed (provenance in manifests and bundles, defective-binary checks, historical replays), and rejected options (bump-only script, exact pin with contracts, stamping from the installed library). Run the adversarial review on the ADR text before implementation.",
@@ -41,6 +50,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "b00f5417473d4316b2daa361e94eef09",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-17T03:17:25Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "a8c1fc8de5854829a14f04931c3abc5a",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
