@@ -55936,6 +55936,17 @@
       "status": "open",
       "title": "Release v0.6.0: gates, release-prep and the v0.6.0rc1 tag (notes; not a work item)"
     },
+    "release-v0-6-0-final-20261217": {
+      "claim": null,
+      "needs": [
+        "release-v0-6-0-20261124",
+        "datagen-bb-tpcdi-digen-phaseout",
+        "changelog-0-6-0-final-refinement-20261215"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Prepare the BenchBox 0.6.0 final release and hand the owner the tag and PyPI approval"
+    },
     "release-v2-probe-runs-head-script-with-merge-ref-permissions-20261119": {
       "claim": null,
       "needs": [],

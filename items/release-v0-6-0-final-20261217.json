@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "Decision gate: before preparing, confirm every need is done and that the owner has approved the refined changelog text through a choice dialog. If DIGen removal has not merged, stop and ask the owner; do not prepare a final without it or change LAST_RELEASE_WITH_DIGEN on your own.",
+    "make release-prep VERSION=0.6.0 SECTION_FILE=<owner-approved file> and make release-check VERSION=0.6.0 RELEASE_PRE_TAG=1 pass; the merged prep commit has zero pending changelog.d fragments, a green trunk push run with a dist artifact, the same datagen pin as rc1 or a newer owner-approved one, and v0.6.0 is unused.",
+    "Verification rubric: qualifying UAT covers the final candidate per the release streak decision on release-060rc1-qualification-20261212; the newest ancestor release canary is green and under 48 hours old; dry-run-vector-search-candidate-verification passes on the installed artifact. Record run links and SHAs.",
+    "The owner receives the exact git tag and push commands and the release-v2 run to approve; after publication, verify the PyPI sha256 against the admitted SHA256SUMS, run gh attestation verify with the release-v2 signer workflow, do a --no-deps install, and confirm the GitHub release.",
+    "Guardrails: the agent never pushes v0.6.0, never approves the pypi environment, never retags or force-pushes a tag, never bypasses release-v2 admission, UAT gate or environment approvals, and never edits or deletes fragments to pass release-check."
+  ],
+  "description": "Follows the 0.6.0rc1 TestPyPI release (release-v0-6-0-20261124, which covers rc1 only). The owner decided on 2026-12-17 that DIGen removal (datagen-bb-tpcdi-digen-phaseout) is excluded from rc1 but gates the 0.6.0 final tag, with LAST_RELEASE_WITH_DIGEN = \"0.6.0rc1\". The final also needs the refined changelog (changelog-0-6-0-final-refinement-20261215). The agent prepares; the owner pushes v0.6.0 and approves the pypi environment. The site re-pin comes after production publication.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f29cffaf351e6f7e39f57e87",
+      "at": "2026-12-17T14:52:22Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "66bc3ec010e9756582a320c4c106ab4f",
+      "session_id": "a9aa5bf6ff4c468cbc37fdb93868c55a"
+    }
+  ]
+}
