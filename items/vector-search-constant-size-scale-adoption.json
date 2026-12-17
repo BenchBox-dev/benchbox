@@ -8,11 +8,9 @@
     "Merged PRs with required CI green and hosted review SHIP."
   ],
   "acceptance_met": [
-    "benchbox-datagen 0.4.4 pinned; lock hashes equal PyPI; Vector Search counts come from the library count function (no duplicated formula); TPC-DI verification recorded for 0.4.4.",
-    "Old Vector Search caches with non-default dimensions regenerate (test).",
-    "#5021 diff limited to sizing, cache identity and provenance; the fast-tier duration gate passes with the committed baseline unchanged."
+    "BenchBox help text, ADR and changelog fragment updated; benchbox-site PR merged updating vector-search.md and sf1-calibrated-sizes.md."
   ],
-  "context": "Owner decisions are in the decisions list (bytes_constant 2026-12-11, lib_rowgroup_bytes_then_measure 2026-12-12, narrow-width timing acceptance 2026-12-15, vector_size_equal_per_width 2026-12-15).\nState 2026-12-15: PR #5021 head e543df53f has SHIP but is blocked by the fast-tier duration gate (summed ratio 1.46) and its budget check measured wheel 0.1.0 because #5036 is unmerged. Pin 0.4.3 disagrees with BenchBox counts at width 110, SF 110/8192 (15,624 vs 15,625); fixed in datagen #69 (merged 4cdb0a8d), unreleased.\nHistory: about 65 review findings fixed across e32af734..c1e035ff5a, mostly result loader and integrity validator hardening (historical identities, aliases, malformed inventories). Further generic loader or validator work belongs in result-ingestion-hardening-followup, not this PR.\nMeasurements: 0.4.3 hosted artifact 16599505792 (run 48926156631) SF1 sizes: width 1 tbl 4.96 GB / Parquet 1.56 GB; 2: 3.49/1.56; 7: 1.86/0.82; 128: 1.34/0.53; 1536: 1.38/0.51. Released TBL SF10 TPC-H 39.8 s, TPC-DS SF10 43.5–46.9 s: within the Linux budgets of #5059.\nNext: pin the next library release (row-size scaling, #63, #65, #69), shrink #5021 to sizing, cache identity and provenance, fix the fast-tier slowdown without moving the baseline, then lift the 65,536 cap after focused released-wheel checks at affected widths.\n\n Waits on library release-0-4-4 for the pin.\n\n2026-12-16: 0.4.4 is on PyPI; verify artifacts, not a release wait. #5021 remains open. Recheck D68/D70/D71 on its latest head: retain genuine fixed-era compatibility with independent frozen evidence, and validate vector_queries even when vector sizing is unavailable. Reconcile #5054 width identity and Q5 revision. Site #359 merged to next but its component formula is stale: coordinate vector-search-scale-docs for the modeled counts and actual interim backend behavior. Final width docs are separate. native-option-explicit-errors remains a prerequisite.",
+  "context": "Owner decisions are in the decisions list (bytes_constant 2026-12-11, lib_rowgroup_bytes_then_measure 2026-12-12, narrow-width timing acceptance 2026-12-15, vector_size_equal_per_width 2026-12-15).\nState 2026-12-15: PR #5021 head e543df53f has SHIP but is blocked by the fast-tier duration gate (summed ratio 1.46) and its budget check measured wheel 0.1.0 because #5036 is unmerged. Pin 0.4.3 disagrees with BenchBox counts at width 110, SF 110/8192 (15,624 vs 15,625); fixed in datagen #69 (merged 4cdb0a8d), unreleased.\nHistory: about 65 review findings fixed across e32af734..c1e035ff5a, mostly result loader and integrity validator hardening (historical identities, aliases, malformed inventories). Further generic loader or validator work belongs in result-ingestion-hardening-followup, not this PR.\nMeasurements: 0.4.3 hosted artifact 16599505792 (run 48926156631) SF1 sizes: width 1 tbl 4.96 GB / Parquet 1.56 GB; 2: 3.49/1.56; 7: 1.86/0.82; 128: 1.34/0.53; 1536: 1.38/0.51. Released TBL SF10 TPC-H 39.8 s, TPC-DS SF10 43.5–46.9 s: within the Linux budgets of #5059.\nNext: pin the next library release (row-size scaling, #63, #65, #69), shrink #5021 to sizing, cache identity and provenance, fix the fast-tier slowdown without moving the baseline, then lift the 65,536 cap after focused released-wheel checks at affected widths.\n\n Waits on library release-0-4-4 for the pin.\n\n2026-12-16: 0.4.4 is on PyPI; verify artifacts, not a release wait. #5021 remains open. Recheck D68/D70/D71 on its latest head: retain genuine fixed-era compatibility with independent frozen evidence, and validate vector_queries even when vector sizing is unavailable. Reconcile #5054 width identity and Q5 revision. Site #359 merged to next but its component formula is stale: coordinate vector-search-scale-docs for the modeled counts and actual interim backend behavior. Final width docs are separate. native-option-explicit-errors remains a prerequisite.\n\nCore #5021 merged as 97f5ce9cab; site #380 merged to next as cb134b1bb7, completing the documentation requirement. At 3a9a708747 the explicit native width 65537 errors, legacy accepts; dependency native-option-explicit-errors (#5094) remains separate. Reconcile remaining acceptance evidence before closing.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -279,6 +277,14 @@
       "op": "update",
       "op_id": "ec8ae7a282744b8fae65e2ac6294fb17",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f0c5c2291ad54bec9c0c8c86",
+      "at": "2026-12-17T14:39:02Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e53291a2684c8a7e84f6c276b8d01829",
+      "session_id": "12e687bc503f44b1a15699b4d974534c"
     }
   ]
 }
