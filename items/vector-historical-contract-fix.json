@@ -14,6 +14,15 @@
       "session": "cd40a78bf71940c1b904f4261ede50a0",
       "source": "owner, choice dialog 2026-12-17 (pr_cap=exempt_fixes)",
       "text": "PR limit: no more than 3 of the agent's own PRs in flight; a PR repairing a red develop does not count."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f0c5c2291ad54bec9c0c8c86",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-17T14:46:27Z",
+      "session": "12e687bc503f44b1a15699b4d974534c",
+      "source": "Owner scope selection in this session, 2026-12-17",
+      "text": "Implement and land the historical count fix before the Parquet byte-cap layout fix; exclude the ranking change."
     }
   ],
   "description": "Adversarial review F4: 0.4.3 divided the vector count by width (SF1 width 1536 = 83,333) but integrity_validator.py lists 0.4.3 in _BASE_ERA_NATIVE_VERSIONS and applies the fixed 1,000,000 rule; _fixed_count_identity also accepts any parseable historical version. Restrict historical reconstruction to known contracts: fixed count only for released versions that used it (0.1.0-0.4.2); 0.4.3 reported unverified.",
@@ -49,6 +58,14 @@
       "generation": "0afadbbc1eb440d59010662e935603d1",
       "op": "take",
       "op_id": "8a854f02f26d4723963e34efd6bde131",
+      "session_id": "12e687bc503f44b1a15699b4d974534c"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f0c5c2291ad54bec9c0c8c86",
+      "at": "2026-12-17T14:46:27Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "1fbac1ffb917d227b8340c686e52e7e9",
       "session_id": "12e687bc503f44b1a15699b4d974534c"
     }
   ]
