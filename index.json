@@ -30211,6 +30211,16 @@
       "status": "open",
       "title": "Refuse thread-dependent run features cleanly when threads are unavailable (Pyodide)"
     },
+    "browser-demo-site-page": {
+      "claim": null,
+      "needs": [
+        "browser-demo-wheel-and-pyodide-ci",
+        "browser-demo-browser-execution-class"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "benchbox-site: build the \"Run TPC-H in your browser\" page on Pyodide"
+    },
     "browser-demo-tpch-tools-wasi-backend": {
       "claim": null,
       "needs": [
