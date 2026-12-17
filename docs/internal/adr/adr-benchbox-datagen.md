@@ -384,8 +384,9 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      batches through the Arrow C Data Interface.
    - Zero dependency on BenchBox Python code, `PlatformAdapter`,
      `benchbox-sqlglot`, query translation, or runner orchestration. BenchBox
-     CI runs schema checks against the library floor and, on a schedule,
-     the newest in-range release (decision 10); the library
+     CI runs schema checks against the locked release, a dedicated job
+     against the floor, and a scheduled job against the newest in-range
+     release (decision 10); the library
      repository does not depend on BenchBox.
    - `benchbox/utils/datagen_manifest.py` (`DataGenerationManifest`) remains
      the sole writer of `_datagen_manifest.json` and records
@@ -743,7 +744,9 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      - **Cutover precondition.** The floor is the first library release that
        meets the guard, append-only and publish-gate conditions. The range pin
        and the registry field ship in one BenchBox release, so no 0.4.5 or
-       later bundle is ever version-only.
+       later bundle is ever version-only. 0.4.5 must meet these conditions; if
+       it does not, the cutover waits for a release that does and the floor
+       moves to it.
      - **Release-gated coverage.** A scale or format counts as verified only
        when the library has release-gated cases for it, checked against real
        output before publishing. The publish job runs the TPC-DI goldens at
@@ -762,7 +765,8 @@ non-quiesced development host; cutover enforcement requires 3-run medians
        least one case, and that every entry of the current generation exists in
        the installed manifest with the same digest. A CI job installs
        `benchbox-datagen==<floor>` and runs this test, so the floor itself is
-       checked.
+       checked. The floor job also runs the parity and structure gates and
+       records evidence for the floor release.
      - Stamps and published bundles record the registry entries they relied on
        in a new field (case name and digest). A cache or checked-in reference
        whose entries differ from the current generation is stale. A published
@@ -772,10 +776,18 @@ non-quiesced development host; cutover enforcement requires 3-run medians
        wheel or a newer wheel judges a bundle the same way.
      - Without release-gated cases, identity and parity evidence are keyed by
        benchmark, scale and library release. The scheduled newest-in-range job
-       adds the new release to that evidence when it passes. If it fails, that
-       release is excluded with `!=0.4.N` in a BenchBox patch release and is
-       never added to the evidence. No existing coverage is dropped by this
+       adds the new release to that evidence when it passes. A failure is
+       reported to the library as a patch-rule breach. BenchBox either caps the
+       range below 0.4.N (`<0.4.N`) until a fixed release, or adopts the
+       changed output deliberately, as for a minor release. `!=` is only for a
+       one-off defective release. No existing coverage is dropped by this
        decision.
+     - Uncovered-scale identity is keyed on an evidence class that the first
+       passing job assigns once and never recomputes. A stamp or bundle records
+       whether its release had evidence at production time, and its identity is
+       never recomputed with later evidence. A BenchBox release uses only the
+       evidence it ships with; a newer in-range release runs uncovered scales
+       unverified, with a named reason.
    - **Scope.** Each version-keyed site in `benchbox`, `scripts`,
      `_project/scripts` and `.github` is classified below.
 
@@ -818,6 +830,9 @@ non-quiesced development host; cutover enforcement requires 3-run medians
        installed library. The released manifests are a cross-check only and
        never grant a verdict. The frozen tables are never extended; new
        releases are covered by registry digests.
+     - The frozen tables cover 0.1.0 through 0.4.4 only. Evidence for later
+       releases at uncovered scales is a separate, release-keyed table that
+       only the scheduled job and the floor job extend.
      - Version-keyed references that cannot be validated by contract are
        regenerated at cutover: the SSB references stamped 0.1.0
        (`ssb_native_row_counts_sf{0.01,0.1,1,10}.json`), the TPC-DS OBT
@@ -839,13 +854,14 @@ non-quiesced development host; cutover enforcement requires 3-run medians
        cache is stale and is regenerated (or the user is asked to pass
        `--force`), as a version mismatch is today. It is not an error.
      - The library is absent: runs raise the backend-unavailable error from
-       decision 4. Validation of stamps and bundles uses the frozen record and
+       decision 4. Validation of stamps and bundles uses the frozen tables and
        the registry and needs no wheel.
      - The contract API is missing (a release without
        `output_contract_manifest`): treated as an unknown contract, with the
        same explicit error.
-     - An unknown contract, or a stamp whose version has no entry in the frozen
-       record, is rejected and never treated as current.
+     - An unknown contract is rejected. A version-only stamp or bundle gets its
+       frozen table's verdict; a cache whose version is not in that table is
+       stale.
      - Offline runs are unaffected: the contracts ship inside the wheel.
    - **Rejected options.**
      - *A bump-only script that edits every version-naming file.* It removes
