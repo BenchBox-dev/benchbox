@@ -2,7 +2,9 @@
   "acceptance": [
     "On current develop compare the pinned generator and reference stamp inputs, including structural bounds and SF0.01, 0.1 and 1. Check if a concurrent validated repair already landed. Reuse it if green. Do not mix this repair with WHERE coverage or published corpus work.",
     "Use the supported generator and independent evidence process at the pinned version. Stop for an owner decision if results, data hashes or supported inputs change. Never hand-edit hashes, accept stale provenance, relax checks, or substitute unverified evidence. Use normal heavy admission; no live-cloud spend.",
-    "Verify the row count reference guard, stream receipts, submission validation and structural bounds generation tests; require green Windows and short-checks on the corrected merge tree. Record commands, evidence and the merged develop PR. Notify dependent WHERE delivery before closing."
+    "Verify the row count reference guard, stream receipts, submission validation and structural bounds generation tests; require green Windows and short-checks on the corrected merge tree. Record commands, evidence and the merged develop PR. Notify dependent WHERE delivery before closing.",
+    "Before arming, the owner's 'Fix-forward authorized: <head SHA> for trunk run 49896694351' comment exists on the current fix PR head; SF1 evidence names its source (hosted run id, re-dispatch, or local heavy-run log).",
+    "PR limit: a develop-repair PR, exempt from the 3-PR limit (owner 2026-12-17)."
   ],
   "context": " 2026-12-16: repair in progress on fix/obt-references-datagen-044. Structural bounds regenerated on 0.4.4 (only the tpcds_obt query identity changed). Hosted regeneration run 49912255005 (SF 0.01, 0.1, 1) plus local SF 0.01/0.1 under heavy-run.",
   "decisions": [
@@ -70,6 +72,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "c2666f59f8df435c9d0342e640c5b726",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-17T03:20:28Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "fe1834cd6859474fb2016960a99bd7ae",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
