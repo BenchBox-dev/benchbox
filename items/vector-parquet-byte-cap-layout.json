@@ -12,6 +12,15 @@
       "session": "cd40a78bf71940c1b904f4261ede50a0",
       "source": "owner, choice dialog 2026-12-17 (pr_cap=exempt_fixes)",
       "text": "PR limit: no more than 3 of the agent's own PRs in flight; a PR repairing a red develop does not count."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f0c5c2291ad54bec9c0c8c86",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-17T14:46:31Z",
+      "session": "12e687bc503f44b1a15699b4d974534c",
+      "source": "Owner scope selection in this session, 2026-12-17",
+      "text": "Implement and land the historical count fix before the Parquet byte-cap layout fix; exclude the ranking change."
     }
   ],
   "description": "Adversarial review F5: 0.4.4 caps float-vector row groups at about 128 MiB and writes benchbox.parquet_row_group_bytes, but core/runner/conversion.py:284-317,491-538 reports only the 122,880-row target, so the layout identity relies on the release number to tell the layouts apart. Carry the existing byte-cap metadata into the table layout and identity; keep the nominal target separately.",
@@ -31,6 +40,14 @@
       "op": "decide",
       "op_id": "a01634ade5104f31b0b5a3288d7b0a3d",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f0c5c2291ad54bec9c0c8c86",
+      "at": "2026-12-17T14:46:31Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "cb02e0cc21af4707c6b1a3cf8aaa0a7f",
+      "session_id": "12e687bc503f44b1a15699b4d974534c"
     }
   ]
 }
