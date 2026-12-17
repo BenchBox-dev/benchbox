@@ -467,6 +467,15 @@
       "op_id": "8b7d1bdf630f43ed831570d993fde0db",
       "reason": "Same agent's earlier MCP server process, ended by a session restart; it cannot resume. Its work merged as #5098.",
       "session_id": "6ecae476c97c4f2cb334d5715363afe6"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a399ac0013da4f701480421",
+      "at": "2026-12-17T13:19:56Z",
+      "client": "omp-coding-agent",
+      "generation": "250fe2ad0eb84528b6c1e2ff5228b827",
+      "op": "take",
+      "op_id": "7d45bf9eb1954c5181bb93f3d8e2ae45",
+      "session_id": "6ecae476c97c4f2cb334d5715363afe6"
     }
   ]
 }
