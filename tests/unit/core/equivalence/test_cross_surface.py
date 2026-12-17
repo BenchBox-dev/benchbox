@@ -1746,16 +1746,16 @@ def test_h2odb_q9_residue_requires_p90_to_be_the_only_mismatched_column():
 
 
 _HIERARCHY_SQL = "SELECT total, category, level, rnk FROM t ORDER BY level DESC, category, rnk LIMIT 100"
-_HIERARCHY_COLUMNS = [("total", "DECIMAL(17,2)"), ("category", "VARCHAR"), ("level", "INTEGER"), ("rnk", "BIGINT")]
+_HIERARCHY_COLUMNS = [("total", "DECIMAL(17,2)"), ("category", "INTEGER"), ("level", "INTEGER"), ("rnk", "BIGINT")]
 
 
 def test_derived_order_accepts_rows_in_case_key_order():
-    rows = [(90.0, None, 2, 1), (30.0, "Books", 1, 2), (60.0, "Music", 1, 1), (20.0, "Books", 0, 1), (5.0, None, 0, 1)]
+    rows = [(90.0, None, 2, 1), (30.0, 1, 1, 2), (60.0, 2, 1, 1), (20.0, 1, 0, 1), (5.0, None, 0, 1)]
     assert _derived_order_violation(_HIERARCHY_SQL, _HIERARCHY_COLUMNS, rows) is None
 
 
 def test_derived_order_rejects_subtotals_sorted_by_category():
-    rows = [(90.0, None, 2, 1), (60.0, "Music", 1, 1), (30.0, "Books", 1, 2), (20.0, "Books", 0, 1)]
+    rows = [(90.0, None, 2, 1), (60.0, 2, 1, 1), (30.0, 1, 1, 2), (20.0, 1, 0, 1)]
     violation = _derived_order_violation(_HIERARCHY_SQL, _HIERARCHY_COLUMNS, rows)
     assert violation is not None
     assert violation.startswith("returned row 1 breaks the ORDER BY")
@@ -1881,6 +1881,59 @@ def test_a_limit_boundary_tie_on_the_derived_key_is_still_forgiven():
     assert divergences == []
 
 
+def test_a_candidate_row_is_not_forgiven_when_no_row_was_cut_off_by_the_limit():
+    sql = "SELECT k, a + 1 AS p, a + 1 AS q FROM (VALUES (0, 0), (1, 1)) t(k, a) ORDER BY a + 1 LIMIT 2"
+
+    _, divergences, statuses = _boundary_divergences(sql, [(0, 1, 1), (999, 2, 2)])
+
+    assert statuses[("Q1", "expression")].kind == ORDER_VERIFIED
+    assert [(item.query_id, item.cell) for item in divergences] == [("Q1", "expression")]
+
+
+def _gate_over(connection, sql, candidate):
+    reference = connection.execute(sql).fetchall()
+    _, reference_sql, dataframe_query, contexts = _make_inputs(
+        reference, {"expression": candidate(reference), "pandas": reference}, sql=sql
+    )
+    statuses = {}
+    divergences = find_cross_surface_divergences(
+        connection,
+        query_ids=["Q1"],
+        reference_sql=reference_sql,
+        dataframe_query=dataframe_query,
+        contexts=contexts,
+        validator=ResultValidator(),
+        order_statuses=statuses,
+    )
+    return reference, divergences, statuses[("Q1", "expression")].kind
+
+
+def test_a_derived_text_key_is_unverifiable_because_collation_is_inherited():
+    duckdb = pytest.importorskip("duckdb")
+    sql = "SELECT a || '' AS p, a || '' AS q FROM t ORDER BY a || ''"
+    with duckdb.connect() as connection:
+        connection.execute("CREATE TABLE t(a VARCHAR COLLATE NOCASE)")
+        connection.execute("INSERT INTO t VALUES ('a'), ('B')")
+        for candidate in (lambda rows: rows, lambda rows: rows[::-1]):
+            reference, divergences, kind = _gate_over(connection, sql, candidate)
+            assert reference == [("a", "a"), ("B", "B")]
+            assert kind == ORDER_UNVERIFIABLE
+            assert divergences == []
+
+
+def test_a_payload_decimal_is_not_reinserted_by_the_order_check():
+    duckdb = pytest.importorskip("duckdb")
+    sql = (
+        "SELECT a + 1 AS p, a + 1 AS q, 9999999999999999.99::DECIMAL(18,2) AS d "
+        "FROM (VALUES (1), (2)) t(a) ORDER BY a + 1"
+    )
+    with duckdb.connect() as connection:
+        _, divergences, kind = _gate_over(connection, sql, lambda rows: rows)
+
+    assert kind == ORDER_VERIFIED
+    assert divergences == []
+
+
 def test_a_difference_off_the_boundary_key_is_not_forgiven():
     reference, _, _ = _boundary_divergences(_TIED_SQL, [])
 
@@ -1969,12 +2022,12 @@ _INLINED_ROLLUP_ORDER_SQL = (
     "SELECT SUM(a) / SUM(b) AS margin, c, d, GROUPING(c) + GROUPING(d) AS level FROM t GROUP BY ROLLUP (c, d) "
     "ORDER BY GROUPING(c) + GROUPING(d) DESC, c"
 )
-_INLINED_ROLLUP_COLUMNS = [("margin", "DOUBLE"), ("c", "VARCHAR"), ("d", "VARCHAR"), ("level", "BIGINT")]
+_INLINED_ROLLUP_COLUMNS = [("margin", "DOUBLE"), ("c", "INTEGER"), ("d", "INTEGER"), ("level", "BIGINT")]
 
 
 def test_derived_order_reads_inlined_projection_expressions_as_output_columns():
     plan = _derived_order_plan(_INLINED_ROLLUP_ORDER_SQL, lambda: _INLINED_ROLLUP_COLUMNS)
-    rows = [(1.0, None, None, 2), (1.0, "a", None, 1), (1.0, "a", "x", 0), (1.0, "b", "y", 0)]
+    rows = [(1.0, None, None, 2), (1.0, 1, None, 1), (1.0, 1, 1, 0), (1.0, 2, 2, 0)]
 
     assert plan.status.kind == "verified"
     assert _plan_order_violation(plan, rows) is None
@@ -1982,7 +2035,7 @@ def test_derived_order_reads_inlined_projection_expressions_as_output_columns():
 
 def test_derived_order_rejects_a_wrong_order_on_inlined_projection_expressions():
     plan = _derived_order_plan(_INLINED_ROLLUP_ORDER_SQL, lambda: _INLINED_ROLLUP_COLUMNS)
-    rows = [(1.0, None, None, 2), (1.0, "a", None, 1), (1.0, "a", "x", 0), (1.0, "b", "y", 0)]
+    rows = [(1.0, None, None, 2), (1.0, 1, None, 1), (1.0, 1, 1, 0), (1.0, 2, 2, 0)]
 
     for wrong in ([rows[0], rows[1], rows[3], rows[2]], rows[::-1], [rows[1], rows[0], rows[2], rows[3]]):
         violation = _plan_order_violation(plan, wrong)

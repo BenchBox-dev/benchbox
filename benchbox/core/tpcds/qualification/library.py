@@ -414,7 +414,6 @@ def compare_rows(
     columns: list[tuple[str, str]] | None = None,
 ) -> dict[str, Any]:
     from benchbox.core.equivalence.cross_surface import (
-        _derived_boundary_tie_forgiven,
         _derived_order_plan,
         _is_truncated_top_n,
         _order_by_result_key,
@@ -430,25 +429,15 @@ def compare_rows(
     try:
         normalized_expected = [tuple(_normalize_value(value) for value in row) for row in expected]
         normalized_actual = [tuple(_normalize_value(value) for value in row) for row in actual]
-        try:
-            validator.validate_results_exact(
-                normalized_expected,
-                normalized_actual,
-                int(re.sub(r"\D", "", query)),
-                0,
-                order_aware=bool(order_by),
-                order_by=order_by,
-                tie_aware=_is_truncated_top_n(sql) and not derived_verified,
-            )
-        except ValidationError:
-            if not (
-                _is_truncated_top_n(sql)
-                and derived_verified
-                and _derived_boundary_tie_forgiven(
-                    plan, sql, normalized_expected, normalized_actual, validator, int(re.sub(r"\D", "", query))
-                )
-            ):
-                raise
+        validator.validate_results_exact(
+            normalized_expected,
+            normalized_actual,
+            int(re.sub(r"\D", "", query)),
+            0,
+            order_aware=bool(order_by),
+            order_by=order_by,
+            tie_aware=_is_truncated_top_n(sql) and not derived_verified,
+        )
         if plan is not None and plan.terms:
             try:
                 violation = _plan_order_violation(plan, actual)

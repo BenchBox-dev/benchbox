@@ -375,6 +375,8 @@ def _derived_order_plan(sql: str, describe: Callable[[], Sequence[tuple[str, str
                 return _unverifiable(rewritten)
             target = rewritten
         position = target.meta[_OUTPUT_POSITION_META].position
+        if _is_text_type(columns[position][1]):
+            return _unverifiable("an ORDER BY key is text, whose inherited collation the check cannot reproduce")
         if _is_float_lossy_decimal(columns[position][1]):
             return _unverifiable(
                 "an ORDER BY key is a DECIMAL wider than a float represents, and the compared rows are floats"
@@ -430,14 +432,13 @@ def _load_candidate_table(connection: Any, plan: _DerivedOrderPlan, rows: list[t
     def cell(value: Any) -> Any:
         return None if isinstance(value, float) and value != value else value
 
-    definitions = ", ".join(
-        f"__c{index} {_key_column_type(declared)}" for index, (_, declared) in enumerate(plan.columns)
-    )
+    keys = sorted(set(plan.positions))
+    definitions = ", ".join(f"__c{index} {_key_column_type(plan.columns[index][1])}" for index in keys)
     connection.execute(f"CREATE TABLE candidate (__pos BIGINT, {definitions})")
-    placeholders = ", ".join("?" for _ in range(len(plan.columns) + 1))
+    placeholders = ", ".join("?" for _ in range(len(keys) + 1))
     connection.executemany(
         f"INSERT INTO candidate VALUES ({placeholders})",
-        [(position, *(cell(value) for value in row)) for position, row in enumerate(rows)],
+        [(position, *(cell(row[index]) for index in keys)) for position, row in enumerate(rows)],
     )
 
 
@@ -446,24 +447,23 @@ def _plan_key_select(plan: _DerivedOrderPlan) -> str:
     return f"SELECT __pos, {keys} FROM candidate"
 
 
-def _trailing_limit(sql: str) -> int | None:
-    match = _TRAILING_LIMIT_RE.search(_strip_trailing_comment(sql))
-    return None if match is None else int(match.group(2))
+def _order_key_columns(plan: _DerivedOrderPlan | None, order_by: Sequence[int] | None) -> Sequence[int] | None:
+    return plan.positions if plan is not None and plan.status.kind == ORDER_VERIFIED else order_by
 
 
 def _derived_boundary_tie_forgiven(
-    plan: _DerivedOrderPlan,
-    sql: str,
+    plan: _DerivedOrderPlan | None,
     reference: list[tuple[Any, ...]],
     candidate: list[tuple[Any, ...]],
     validator: Any,
     query_id: Any,
+    tied_beyond_limit: bool,
 ) -> bool:
     from benchbox.core.tpchavoc.validation import ValidationError
 
-    if plan.status.kind != ORDER_VERIFIED or not reference or len(reference) != len(candidate):
+    if not tied_beyond_limit or plan is None or plan.status.kind != ORDER_VERIFIED:
         return False
-    if _trailing_limit(sql) != len(reference):
+    if len(reference) != len(candidate):
         return False
     boundary = tuple(reference[-1][position] for position in plan.positions)
 
@@ -632,15 +632,11 @@ def find_cross_surface_divergences(
                 )
             return derived_plan
 
-        def final_key_tied(reference: list[tuple[Any, ...]]) -> bool:
+        def final_key_tied(reference: list[tuple[Any, ...]], key_columns: Sequence[int] | None) -> bool:
             nonlocal probe_result
-            if probe_result is None:
-                probe_result = bool(
-                    tie_aware
-                    and order_by is not None
-                    and _final_key_tied_beyond_limit(connection, sql, order_by, reference)
-                )
-            return probe_result
+            if probe_result is None and tie_aware and key_columns is not None:
+                probe_result = _final_key_tied_beyond_limit(connection, sql, key_columns, reference)
+            return bool(probe_result)
 
         for backend in backends:
             impl = query.get_impl_for_family(_BACKEND_FAMILIES.get(backend, backend))
@@ -665,6 +661,7 @@ def find_cross_surface_divergences(
                         plan.status if plan is not None else OrderStatus(ORDER_VERIFIED)
                     )
                 derived_verified = plan is not None and plan.status.kind == ORDER_VERIFIED
+                tied = final_key_tied(reference, _order_key_columns(plan, order_by))
                 try:
                     validator.validate_results_exact(
                         reference,
@@ -674,14 +671,10 @@ def find_cross_surface_divergences(
                         tie_aware=tie_aware and not derived_verified,
                         order_aware=order_by is not None,
                         order_by=order_by,
-                        final_key_tied_beyond_limit=final_key_tied(reference),
+                        final_key_tied_beyond_limit=tied,
                     )
                 except ValidationError:
-                    if not (
-                        tie_aware
-                        and derived_verified
-                        and _derived_boundary_tie_forgiven(plan, sql, reference, candidate, validator, query_id)
-                    ):
+                    if not _derived_boundary_tie_forgiven(plan, reference, candidate, validator, query_id, tied):
                         raise
                 violation = _plan_order_violation(plan, candidate) if plan is not None else None
                 if violation is not None:
