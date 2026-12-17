@@ -32,6 +32,14 @@
       "session": "666cd5231a9e4d9cabab8c394c2efbc1",
       "source": "Owner, chat session, 2026-12-17",
       "text": "Record the browser demo as a deferred plan for future work; do not schedule it now."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:85633ddf470c460c7808f869",
+      "id": 4,
+      "kind": "question",
+      "recorded_at": "2026-12-17T21:18:50Z",
+      "session": "666cd5231a9e4d9cabab8c394c2efbc1",
+      "text": "Approve the Pyodide plan as recorded in the child items (core changes first, then the site page), or revise its scope?"
     }
   ],
   "description": "Goal: a benchbox.dev page, \"Run TPC-H in your browser\", where a visitor runs the real BenchBox CLI and package with no install: the real data generator, query generator, runner, validation and result bundle, in Pyodide in a web worker, on Pyodide's own duckdb wheel. Not a replay, and not DuckDB's built-in TPC-H generator or queries.\n\nEvidence (evaluation of 2026-11-23 on develop at BenchBox 0.5.1, Pyodide 314.0.8 / Python 3.14.2): the unmodified wheel ran `benchbox run --platform duckdb --benchmark tpch --scale 0.01` to validation passed (88/88 row-count checks) in headless Chromium 153, Firefox 155 and WebKit 26.6 under the Explorer's exact CSP, without cross-origin isolation. Cold start to finished TPC-H run 20-31 s; SSB 14-20 s; download 56.8 MB in 55 requests (wheel drops from 10.7 to 4.8 MB without native binaries); WASM heap 362 MB (SSB) / 521 MB (TPC-H). TPC-H tables were byte-identical to a native run and per-query row counts matched native in every browser. 17 of 24 benchmarks completed on DuckDB at their smallest scale under Node. This needed three harness shims, each now a child item: a psutil stand-in, a subprocess.run replacement for dbgen/qgen, and WASI builds of dbgen/qgen.\n\nRejected designs (do not reopen without new evidence): (1) a TypeScript replay of core-exported SQL on the Explorer's DuckDB-WASM - not BenchBox; (2) generating data with DuckDB's tpch extension - fake BenchBox with unknown behaviour; (3) driving the site's DuckDB-WASM 1.32.0 from Pyodide - needs a fake duckdb module, below the duckdb>=1.5 floor (engine v1.4.3), and cannot read BenchBox .zst data.\n\nNon-goals for the first release: TPC-DS and TPC-DS OBT (dsdgen/dsqgen sources are git-ignored, untested), Join Order IMDb (large download), SQLite (calls the zstd CLI), Polars DataFrame (Pyodide polars 1.33.1 < required 1.35.2), throughput phase, --timeout, networked or cloud platforms, result submission, phones (memory untested).",
@@ -70,6 +78,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "efacee0bb6964bf09366e88ac63fd3ae",
+      "session_id": "666cd5231a9e4d9cabab8c394c2efbc1"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:85633ddf470c460c7808f869",
+      "at": "2026-12-17T21:18:50Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "9b35fb4c52c747d9a9e6e1b4a04c21a0",
       "session_id": "666cd5231a9e4d9cabab8c394c2efbc1"
     }
   ]
