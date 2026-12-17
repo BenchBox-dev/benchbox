@@ -11,7 +11,7 @@ from benchbox.core.semi_structured.events import EventSpec, events
 from benchbox.core.semi_structured.layouts import RECEIPT_NAME, generate, verify
 
 duckdb = pytest.importorskip("duckdb", minversion="2.0.0")
-pytestmark = [pytest.mark.unit, pytest.mark.fast]
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 
 @pytest.mark.parametrize(

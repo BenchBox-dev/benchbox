@@ -16,7 +16,7 @@ from benchbox.core.semi_structured.documents import (
     run_document_suite,
 )
 
-pytestmark = [pytest.mark.unit, pytest.mark.fast]
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 
 @pytest.mark.parametrize(

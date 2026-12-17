@@ -5,7 +5,7 @@ import pytest
 from benchbox.core.semi_structured.events import EventSpec
 from benchbox.core.semi_structured.writes import run_writes
 
-pytestmark = [pytest.mark.unit, pytest.mark.fast]
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 
 @pytest.mark.parametrize("rows", [1, 3])

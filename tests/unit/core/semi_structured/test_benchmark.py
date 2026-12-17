@@ -15,7 +15,7 @@ from benchbox.core.schemas import BenchmarkConfig
 from benchbox.core.semi_structured.events import EventSpec, events
 from benchbox.core.semi_structured.layouts import copy_options
 
-pytestmark = [pytest.mark.unit, pytest.mark.fast]
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 
 def test_public_options_resolve_to_distinct_profile_and_layout(tmp_path: Path) -> None:
