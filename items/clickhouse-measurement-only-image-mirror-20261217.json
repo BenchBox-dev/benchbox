@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "Owner choice (a) or (b) recorded with record_decision and its source.",
+    "ghcr.io/benchbox-dev/clickhouse serves 26.10.30.10 by digest, and docker buildx imagetools inspect shows the linux/amd64 manifest sha256:9e6fc470006fa244217172494883c58312995c0918fc9059f67022d2549531a1.",
+    "Production ClickHouse pin unchanged at the merge or mirror commit (compose file and CLICKHOUSE_IMAGE diff empty).",
+    "For (b): the mirror change merged through make pr-preflight, pr-open and pr-arm, and one dispatch mirrored only the measurement pin."
+  ],
+  "description": "## Problem\nmeasurement.yml pulls every Q5 version from ghcr.io/benchbox-dev/clickhouse by digest (CLICKHOUSE_Q5_PINS). The 25.8.33.6 and 26.8.46.6 pins exist there only because each was once the production compose pin: mirror-ci-images.yml (workflow_call, reached through docker-integration.yml dispatch with services=clickhouse) copies the image named in docker/clickhouse/docker-compose.yml. ClickHouse 26.10.30.10 (index sha256:0423b6d76626fe2868e8bfbeda848131464d65507978264fbed2bebca3649005, amd64 sha256:9e6fc470006fa244217172494883c58312995c0918fc9059f67022d2549531a1) is needed only for measurement (clickhouse-upstream-140281-followup-20261212), and the production pin must not change. No path mirrors it today.\n\n## Decision gate (owner)\nRecord the choice with record_decision before any change:\n(a) a package writer mirrors the digest once by hand and records the resulting GHCR digest here; or\n(b) a PR adds a measurement-only entry to mirror-ci-images.yml using the existing pinned_source pattern (as for Postgres 17 and QuestDB), with a dispatch path that mirrors without running the integration suite.\n\n## Guardrails\nNo change to docker/clickhouse/docker-compose.yml or the production CLICKHOUSE_IMAGE. Mirror by immutable digest only, never by tag alone. The mirrored digest must match the recorded upstream digest. No new secrets or token scopes without owner approval. Commit as Joe Harris with explicit paths and no agent attribution.",
+  "links": [
+    "https://github.com/ClickHouse/ClickHouse/releases/tag/v26.10.30.10-stable"
+  ],
+  "sessions": [
+    {
+      "actor": "chcore-20261217",
+      "at": "2026-12-17T13:28:43Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "6494919831bf19b24889101f72a245a2",
+      "session_id": "7ce1ded28bd34bc788cea9928761f5d0"
+    }
+  ]
+}
