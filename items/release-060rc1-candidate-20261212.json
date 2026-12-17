@@ -2,7 +2,9 @@
   "acceptance": [
     "Validate curated section, make release-prep VERSION=0.6.0rc1 SECTION_FILE=<approved file>, make release-check VERSION=0.6.0rc1 RELEASE_PRE_TAG=1 including freshness and advisory checks. Confirm tag unused.",
     "Merged prep PR has green Trunk push with exact SHA and dist artifact. Record candidate and compare subsequent material changes; no tagging here.",
-    "Candidate commit tree has zero pending changelog.d fragments and make release-check VERSION=0.6.0rc1 RELEASE_PRE_TAG=1 passes on that exact SHA (checked out detached, not a branch tip). Any fragment that lands first gets compiled in a new PR; never delete, defer or relabel fragments to pass the check."
+    "Candidate commit tree has zero pending changelog.d fragments and make release-check VERSION=0.6.0rc1 RELEASE_PRE_TAG=1 passes on that exact SHA (checked out detached, not a branch tip). Any fragment that lands first gets compiled in a new PR; never delete, defer or relabel fragments to pass the check.",
+    "At the candidate SHA, pyproject has benchbox-datagen>=0.4.5,<0.5 and uv.lock resolves 0.4.5.",
+    "rc1 includes the PRs in flight on 2026-12-17 once they pass (#5094, #5098, #5104, the develop OBT fix, the contract ADR and adoption); later PRs wait for 0.6.0 final."
   ],
   "acceptance_met": [
     "Validate curated section, make release-prep VERSION=0.6.0rc1 SECTION_FILE=<approved file>, make release-check VERSION=0.6.0rc1 RELEASE_PRE_TAG=1 including freshness and advisory checks. Confirm tag unused."
@@ -38,7 +40,7 @@
       "text": "Develop merge freeze for rc1 starts only after the datagen output-contract work (contracts plus range pin) has landed, so rc1 ships with the range pin."
     }
   ],
-  "description": "After core corrections, before streak completion. Use approved section and reconcile all fragments, schema, SQLGlot and datagen pins, offline fallback, compression, DuckDB timing, DataFusion, ClickHouse exceptions, coverage and standard vs downsampled TPC-DI scales. Factual changes only. No general freeze. Preserve release history and no bypasses.",
+  "description": "After core corrections, before streak completion. Use approved section and reconcile all fragments, schema, SQLGlot and datagen pins, offline fallback, compression, DuckDB timing, DataFusion, ClickHouse exceptions, coverage and standard vs downsampled TPC-DI scales. Factual changes only. Owner-controlled develop merge freeze, starting only after datagen-output-contract-adoption. Preserve release history and no bypasses.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
@@ -168,6 +170,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "37ffac84dd934c3a84100b0b7a7b3787",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-17T03:20:21Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "0ed9355986fe44b58ac8e0e712d00100",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
