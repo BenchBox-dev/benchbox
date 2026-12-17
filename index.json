@@ -30181,6 +30181,15 @@
       "status": "done",
       "title": "Break benchbox root-package import cycle pulled in by utils/version.py and utils/datagen_manifest.py"
     },
+    "browser-demo-browser-execution-class": {
+      "claim": null,
+      "needs": [
+        "browser-demo-optional-psutil"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Mark browser (Pyodide) runs in the result bundle and refuse their submission"
+    },
     "browser-demo-optional-psutil": {
       "claim": null,
       "needs": [],
