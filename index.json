@@ -59213,10 +59213,10 @@
     },
     "seed-handoff-ready-needs-contents-write-20261216": {
       "claim": {
-        "expires_at": "2026-12-17T20:41:07Z",
-        "generation": "05e314ca0a9040ae8f6c06a898537481",
+        "expires_at": "2026-12-18T13:24:41Z",
+        "generation": "5633155c19c148d4ac49f451ed05c881",
         "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:82a9008b31e2a47899eaab5d"
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a85d84cff9885fc841bd2acd"
       },
       "needs": [],
       "priority": "high",
