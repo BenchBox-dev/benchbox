@@ -4,7 +4,7 @@
     "Run bounded local qualification through repository lock. Record tested engine versions, unqualified surfaces and resource limits. No full research sweep, cloud execution, releases or website changes.",
     "Review all member rubrics, preflight, merge and record evidence per item. Do not close on partial implementation or silently retire a gate."
   ],
-  "context": "BenchBox core; ordinary single-session feature branch, not a registered batch. Implement in dependency order under semi-structured. Before closing, require merged develop PR, focused evidence and no unresolved review or owner gates. No release, cloud spend or site changes.\n\nSF1 size contract: semi_structured is a measurable benchmark in scripts/measure_sf1_sizes.py, so tests/unit/generators/sf1_size_baseline.json must carry its SF1 size; otherwise the site docs:check sf1-sizes check cannot pass.\n\nBlocked externally: develop trunk failed at 97f5ce9cab (#5021 pinned benchbox-datagen 0.4.4; #5057 OBT row-count references are stamped 0.4.2). #5073 at a76f3b9176 fails only those 10 inherited OBT tests in preflight. Resume when develop is green.",
+  "context": "BenchBox core; ordinary single-session feature branch, not a registered batch. Implement in dependency order under semi-structured. Before closing, require merged develop PR, focused evidence and no unresolved review or owner gates. No release, cloud spend or site changes.\n\nSF1 size contract: semi_structured is a measurable benchmark in scripts/measure_sf1_sizes.py, so tests/unit/generators/sf1_size_baseline.json must carry its SF1 size; otherwise the site docs:check sf1-sizes check cannot pass.\n\nBlocked externally: develop trunk failed at 97f5ce9cab (#5021 pinned benchbox-datagen 0.4.4; #5057 OBT row-count references are stamped 0.4.2). #5073 at a76f3b9176 fails only those 10 inherited OBT tests in preflight. Resume when develop is green.\n\nHosted review on 7e57be3d08: SHIP, D3 (reload dropped benchmark.semi_structured) fixed and its thread resolved; no open threads. Merge still waits on develop turning green (OBT references vs benchbox-datagen 0.4.4).",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
@@ -154,6 +154,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "234a6f88a1bb479d825f80fb1234faf9",
+      "session_id": "78cce849c691498198f60948e2b58e7e"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f639ad0decb7f850c64f2bd7",
+      "at": "2026-12-17T04:17:06Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "cede6580aaca410f8639f3bb3e975725",
       "session_id": "78cce849c691498198f60948e2b58e7e"
     }
   ]
