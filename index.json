@@ -37582,6 +37582,16 @@
       "status": "done",
       "title": "Bootstrap the benchbox-datagen tracker so library follow-ups can be filed"
     },
+    "datagen-output-contract-adoption": {
+      "claim": null,
+      "needs": [
+        "datagen-output-contract-adr",
+        "tpcds-obt-native-query-evidence-044"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Key references, identities, caches and verified lists on datagen output contracts; pin >=0.4.5,<0.5"
+    },
     "datagen-output-contract-adr": {
       "claim": null,
       "needs": [],
