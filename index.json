@@ -30197,6 +30197,21 @@
       "status": "open",
       "title": "Make psutil optional so BenchBox installs and imports where it has no wheel (Pyodide)"
     },
+    "browser-demo-real-benchbox-in-pyodide": {
+      "claim": null,
+      "needs": [
+        "browser-demo-rebaseline-on-current-develop",
+        "browser-demo-optional-psutil",
+        "browser-demo-tpch-tools-wasi-backend",
+        "browser-demo-refuse-thread-only-features",
+        "browser-demo-browser-execution-class",
+        "browser-demo-wheel-and-pyodide-ci",
+        "browser-demo-site-page"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Run TPC-H in your browser: real BenchBox in Pyodide on benchbox.dev (deferred plan)"
+    },
     "browser-demo-rebaseline-on-current-develop": {
       "claim": null,
       "needs": [],
