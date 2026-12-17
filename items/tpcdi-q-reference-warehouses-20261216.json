@@ -8,6 +8,17 @@
     "datagen/ and databases/ created by the runs are deleted; only the three retained directories remain."
   ],
   "context": "Created 2026-12-16 from the tracker sync: the plan names retained DuckDB SF3/SF5 exports and warehouses (platform acceptance, modification proof) but no item produced them.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-17T14:00:09Z",
+      "session": "1d52067032c44ee5b0bc8cedef9844d7",
+      "source": "Owner, choice dialog 2026-12-17 (standing decisions)",
+      "text": "Host memory refusals: keep retrying admission and continue non-heavy work meanwhile; no hosted-runner substitute, forced admission, larger host or cloud."
+    }
+  ],
   "description": "## Problem\nThe qualification plan compares every engine's SF0.01 and SF3 warehouse export, and its modification proof compares SF3/SF5 outcomes, against retained DuckDB reference warehouses. No item produces them, and RUN-DATA-001 makes a session delete the datagen/ and databases/ directories it created, so nothing keeps them. Without a fixed reference, each platform PR would regenerate DuckDB's warehouse at a different commit and a digest difference could not be told from a real engine difference.\n\n## Change\nRun the full CLI TPC-DI pipeline on DuckDB at SF0.01, SF3 and SF5 with the warehouse export enabled (BENCHBOX_TPCDI_WAREHOUSE_EXPORT; benchbox/core/tpcdi/export.py writes the per-table Parquet files and manifest.json with rows and SHA-256), through make heavy-run, on one reviewed develop commit. Retain each under ~/Developer/benchmark_runs/tpcdi-reference/sf<scale>/ (outside the session cleanup roots) with a provenance file beside the export: BenchBox commit, benchbox-datagen version, ETL sql_sha256, executed-audit receipt digest, audit result (258/258), DuckDB version, SHA-256 of manifest.json, run date and host. Add a Reference warehouses section to docs/internal/plans/tpcdi-platform-qualification.md giving the path, the provenance fields, the regeneration command and the rule that these directories are exempt from per-session cleanup. Digest values stay in the provenance files, never in the doc.\n\n## Decision gates\n- A run whose audit is not 258/258 passed, or whose DuckDB result is not PASSED, is not retained; report it and stop.\n- If free disk after the three runs is below 20 GiB, or the host refuses heavy admission for memory, stop and report; never use force admission, a larger host or cloud.\n- DIGen removal has priority on the heavy lock and review; run this item's heavy steps only while heavy-status shows no higher-priority heavy run pending and the host is otherwise idle.\n- Edit the plan document only after tpcdi-q-digest-history-20261216 has merged it to develop; the warehouse runs do not wait for that merge.\n- Deleting or overwriting a retained reference directory needs the owner; regenerate to a new dated directory instead.\n\n## Guardrails\n- CLAUDE.md applies in full (worktree, identity, heavy-run, comment policy, close-out at a merged PR). Item-specific:\n- No per-platform SQL text; no edits to the shipped TPC-DI appendix SQL or source data; translator gaps are named fork rewrites.\n- No TPC-DI-only platform settings beyond harness_settings() entries, each proven by a failing probe.\n- No result-schema change; if one is unavoidable, land it alone on develop first.\n- Engine-backed tests go in the medium tier. Heavy runs only through make heavy-run; delete datagen/ and databases/ you create.\n- No stand-in reviews, live cloud, release or publication outside the normal path. A failed gate is reported, never re-scoped.",
   "links": [
     "tpcdi-qualification-plan-20261216"
@@ -28,6 +39,14 @@
       "op": "update",
       "op_id": "e9f76aa3197c4e548358fb6962419aa4",
       "session_id": "c80b0542c84343bc9364bdae7392a791"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48",
+      "at": "2026-12-17T14:00:09Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "120420d651c940ebaa3328740a13e1f2",
+      "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
     }
   ]
 }
