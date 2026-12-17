@@ -1,0 +1,4 @@
+{
+  "schema": 1,
+  "internal": "TPC-DI platform profiles now record the engine version their SF3 evidence was qualified on, and a cross-engine comparison helper checks DataFusion and ClickHouse Local warehouse exports against DuckDB."
+}

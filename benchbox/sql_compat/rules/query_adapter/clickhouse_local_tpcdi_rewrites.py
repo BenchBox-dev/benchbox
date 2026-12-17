@@ -14,6 +14,8 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
     platform="clickhouse-local",
     dialect="clickhouse",
     admitted=True,
+    engine_package="chdb",
+    qualified_version="4.5.0",
     strategies={
         "ingest": "chdb_csv",
         "xml": XML_CLIENT,
