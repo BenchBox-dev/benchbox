@@ -4,6 +4,17 @@
     "No generator-only cohorts for benchmarks with verified identical output.",
     "The revision is keyed on the Vector Search count/output contract cases, not the release string; a 0.4.5+ result with equal case digests shares the 0.4.4 revision (test)."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-17T03:20:52Z",
+      "session": "cd40a78bf71940c1b904f4261ede50a0",
+      "source": "owner, choice dialog 2026-12-17 (pr_cap=exempt_fixes)",
+      "text": "PR limit: no more than 3 of the agent's own PRs in flight; a PR repairing a red develop does not count."
+    }
+  ],
   "description": "Adversarial review F7: Explorer ranking keys (pipeline.py:382-391,637-644) ignore data identity, so Vector Search results from 0.4.2/0.4.3/0.4.4 with different per-width counts can share a ranking key. Use the existing workload revision mechanism (query_workload_policy.py:15-31,133-149) to give the 0.4.4 count contract its own revision for non-128 widths; leave verified-identical TPC outputs comparable across releases.",
   "sessions": [
     {
@@ -20,6 +31,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "5dc37d9ca86942f69e17538a29453a1f",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-17T03:20:52Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "dd207f2da2674bfd9a05d3126579ca47",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
