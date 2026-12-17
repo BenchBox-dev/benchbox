@@ -4,6 +4,7 @@
     "Verification rubric: a test or dry-run replays the 0.6.0rc1 timeline (prep commit, then fragment PRs merging before it) and shows the chosen approach yields a taggable commit, and release-check --pre-tag still refuses a tree whose fragments were not compiled or explicitly carried forward. docs/internal/release-guide.md describes the steps in order.",
     "Guardrails: never delete, rename or relabel fragments to pass the check; never tag a commit whose trunk push run failed or whose dist artifact expired; no bypass of release-v2 admission, UAT gate or environment approvals; changelog curation limits unchanged."
   ],
+  "closing_note": "Owner chose approach (c) (decision 1, choice dialog 2026-12-17): keep release-check --pre-tag refusing pending changelog.d fragments and make the develop merge pause an explicit release step. Merged in BenchBox #5115 (merge 8031d1d171, 2026-12-17 19:06Z) after a hosted SHIP (run 50106806475; D1, the command block ran release-prep before the pause, fixed in 510e11cd0c) and green full CI. docs/internal/release-guide.md: the flow now announces the pause before release-prep and lifts it once the prep commit's trunk push run is green; section 'The release merge pause' says only the prep PR and red-develop fixes merge meanwhile, holds on other PRs are applied by the owner or an owner-approved mechanism (never by the driver alone), and a failed prep trunk run extends the pause. The pre-tag refusal is unchanged and covered by test_pre_tag_check_fails_while_any_fragment_is_pending. Checks: make docs-validate; make pr-preflight 353 passed. Verification rubric: with the pause, no fragment can merge between prep compile and the prep commit, so the prep commit carries none and is taggable; the existing tests show the check still refuses an uncompiled tree. Merge-time compile (option a) was not chosen; reconsider after 0.6.0 if pauses prove costly.",
   "context": "2026-12-17: owner chose (c) (decision 1). PR #5115 (docs/release-merge-pause, 2ccb823b7c) documents the pause in docs/internal/release-guide.md: step 1 of The flow plus a 'The release merge pause' section (driver announces before release-prep and ends once the prep commit's trunk push run is green; only the prep PR and red-develop fixes merge; holds on other PRs only by the owner or an owner-approved mechanism, per the V060 release driver's note on merge authority). Checks: make docs-validate, make pr-preflight (353 passed). Pre-tag refusal is unchanged and covered by test_pre_tag_check_fails_while_any_fragment_is_pending. Next: hosted SHIP, make pr-arm, merge.",
   "decisions": [
     {
@@ -53,6 +54,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "3c4d5e6f708192a3b4c5d6e7f8011223",
+      "session_id": "32e8f301fcd941fb96fed07cead38ef2"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b279c82631ea2627fd52c353",
+      "at": "2026-12-17T19:06:57Z",
+      "client": "omp-coding-agent",
+      "generation": "5b97ffbcad7d465cb3413bcf0d3158aa",
+      "op": "finish",
+      "op_id": "5e6f708192a3b4c5d6e7f80112233445",
       "session_id": "32e8f301fcd941fb96fed07cead38ef2"
     }
   ]
