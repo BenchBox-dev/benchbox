@@ -27,6 +27,15 @@
       "session": "a9aa5bf6ff4c468cbc37fdb93868c55a",
       "source": "owner, choice dialog 2026-12-17 (intel=install_rosetta)",
       "text": "Install Rosetta on the maintainer Mac and check the darwin-x86_64 bundled binaries locally before binary releases; no hosted Intel macOS workflow."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f29cffaf351e6f7e39f57e87",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-17T22:53:55Z",
+      "session": "a9aa5bf6ff4c468cbc37fdb93868c55a",
+      "source": "owner, choice dialog 2026-12-17 (fix=adjudicate_withdraw)",
+      "text": "Owner withdraws local-review findings D1-D4 on the hosted-macOS removal (darwin framing, TPC-DS darwin identity, macOS release install cells, ledger classification) as accepted by the 2026-12-17 decision; the ledger row becomes HIGH-RISK, blocked: hosted macOS removed (owner decision)."
     }
   ],
   "description": "Owner: hosted GitHub macOS jobs should not run. Remove every macOS job except benchbox-datagen wheels.yml (builds the published macOS wheels). benchbox: ci.yml tpch-binary-framing macos leg (+ core aggregator warn_unacquired), nightly-v2 matrix, release-v2 install matrix, tpcds-platform-identity macOS legs + Linux-vs-macOS compare, tpch-dbgen-intel-macos.yml. benchbox-datagen: ci.yml two matrices, tpcdi-oracle.yml macOS runner. macOS evidence moves to local runs on the owner's Mac.",
@@ -77,6 +86,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "b3a916d201f3aac97262169b4186eaac",
+      "session_id": "a9aa5bf6ff4c468cbc37fdb93868c55a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f29cffaf351e6f7e39f57e87",
+      "at": "2026-12-17T22:53:56Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "289978de208a19e1130920978d24385e",
       "session_id": "a9aa5bf6ff4c468cbc37fdb93868c55a"
     }
   ]
