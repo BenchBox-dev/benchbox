@@ -42,6 +42,15 @@
       "session": "cd40a78bf71940c1b904f4261ede50a0",
       "source": "owner, choice dialog 2026-12-17 (pr_cap=exempt_fixes)",
       "text": "PR limit: no more than 3 of the agent's own PRs in flight; a PR repairing a red develop does not count."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a399ac0013da4f701480421",
+      "id": 5,
+      "kind": "decision",
+      "recorded_at": "2026-12-17T13:55:09Z",
+      "session": "6ecae476c97c4f2cb334d5715363afe6",
+      "source": "owner, choice dialog 2026-12-17",
+      "text": "The agent approves this ADR once an adversarial review finds no Critical or High issues; the owner sees the summary afterwards. (owner, choice dialog 2026-12-17: adr=agent)"
     }
   ],
   "description": "Owner decisions 2026-12-17: contract_and_range, contract id = golden hash, range >=0.4.5,<0.5, rc1 freeze after this lands. Record in docs/internal/adr/adr-benchbox-datagen.md: the problem (package version used as the output-compatibility test; 11 version-naming files plus stamped references per bump; develop red on 2026-12-16), the decision, what stays version-keyed (provenance in manifests and bundles, defective-binary checks, historical replays), and rejected options (bump-only script, exact pin with contracts, stamping from the installed library). Run the adversarial review on the ADR text before implementation.",
@@ -93,6 +102,14 @@
       "op": "decide",
       "op_id": "b3187309320b4c2aaf224fe2658dc4fb",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a399ac0013da4f701480421",
+      "at": "2026-12-17T13:55:09Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "154339d3467a40d09c6a5760c2e11a46",
+      "session_id": "6ecae476c97c4f2cb334d5715363afe6"
     }
   ]
 }
