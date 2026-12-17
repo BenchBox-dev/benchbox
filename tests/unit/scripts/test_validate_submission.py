@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 import benchbox.validation.bundle as bundle_module
+from benchbox.core.validation.stream_checks import reference_for, stream_checks_record
 from benchbox.validation.bundle import (
     KNOWN_DEFECT_IDS,
     KNOWN_DEFECT_REASON_MAX_LEN,
@@ -359,6 +360,418 @@ def _minimal_bundle() -> dict:
             for i in range(1, 23)
         ],
     }
+
+
+def _load_validate_corpus():
+    import importlib.util
+    import sys
+
+    path = Path(__file__).resolve().parents[3] / "results-data" / "validate_corpus.py"
+    spec = importlib.util.spec_from_file_location("validate_corpus_submission_test", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _obt_exact_bundle(*workloads: tuple[str, int, int, int | None]) -> dict:
+    reference = reference_for("tpcds_obt", 1.0)
+    assert reference is not None
+    native_version = reference.provenance["generator"]["query_generation"]["native_generator_version"]
+    data = _minimal_bundle()
+    data["version"] = "2.7"
+    data["benchmark"].update(id="tpcds_obt", data_generation_hash=reference.data_stamp)
+    data["config"] = {
+        "query_generator": {
+            "backend": "native",
+            "name": "benchbox-datagen",
+            "version": native_version,
+            "wrapped_queries": [],
+        }
+    }
+    power_seeds = [seed for phase, _, _, seed in workloads if phase == "power" and seed is not None]
+    if power_seeds:
+        data["config"]["seed"] = power_seeds[0]
+    data["run"].update(
+        timing_method=1, net_estimate_status="timing_method", iterations=max(row[1] for row in workloads)
+    )
+    data["tables"] = {"tpcds_sales_returns_obt": {"rows": 8_000_000}}
+    queries = []
+    for phase, iteration, stream, seed in workloads:
+        draw = reference.exact_stream(seed, None)
+        assert draw is not None
+        for index, (statement, count) in enumerate(draw.row_counts.items()):
+            row = _passed_row_count(count)
+            row["row_count_validation"].update(check="exact", bound=f"exactly {count}", seed=seed, streams_index=None)
+            queries.append(
+                {
+                    **row,
+                    "id": statement,
+                    "ms": 100 + index,
+                    "status": "SUCCESS",
+                    "run_type": "measurement",
+                    "test_type": phase,
+                    "iter": iteration,
+                    "stream": stream,
+                }
+            )
+    data["queries"] = queries
+    data["validation"] = {"stream_checks": stream_checks_record("tpcds_obt", 1.0, queries)}
+    data["phases"]["power_test"]["duration_ms"] = 20_000
+    data["summary"]["queries"].update(total=len(queries), passed=len(queries))
+    streams = {stream for phase, _, stream, _ in workloads if phase == "throughput"}
+    if streams:
+        data["config"]["streams"] = len(streams)
+        data["phases"]["throughput_test"] = {
+            "status": "COMPLETED",
+            "duration_ms": 25_000,
+            "stream_results": [{"stream_id": stream, "success": True} for stream in sorted(streams)],
+        }
+    return data
+
+
+class TestOBTExactSubmission:
+    def test_stale_generator_cannot_certify_a_matching_receipt(self, monkeypatch):
+        from benchbox.core.tpcds import c_tools
+
+        data = _obt_exact_bundle(("power", 1, 0, None))
+        monkeypatch.setattr(c_tools, "SUBSCALE_TEMPLATE_OVERRIDES", {})
+        assert any("current query generation" in error for error in bundle_module.obt_eligibility_errors(data))
+
+    @pytest.mark.parametrize("phase", ["power_test", "throughput_test"])
+    def test_missing_phase_duration_cannot_certify_completed_work(self, phase):
+        data = _obt_exact_bundle(("power", 1, 0, None), ("throughput", 1, 1, 1001))
+        del data["phases"][phase]["duration_ms"]
+        assert any(f"{phase}.duration_ms" in error for error in bundle_module.obt_eligibility_errors(data))
+
+    def test_phase_shorter_than_its_longest_stream_is_rejected(self):
+        data = _obt_exact_bundle(("power", 1, 0, None), ("throughput", 1, 1, 1001))
+        data["phases"]["throughput_test"]["duration_ms"] = 1
+        assert any("shorter than" in error for error in bundle_module.obt_eligibility_errors(data))
+
+    def test_warmup_row_error_invalidates_publication_and_ranking(self):
+        data = _obt_exact_bundle(("power", 1, 0, None))
+        row = data["queries"][0]
+        evidence = {**row["row_count_validation"], "status": "ERROR"}
+        data["queries"].append({**row, "run_type": "warmup", "row_count_validation": evidence})
+        for retained in (False, True):
+            errors = bundle_module.obt_eligibility_errors(data, allow_retained=retained)
+            assert any("contradicts the recorded row-count evidence" in error for error in errors)
+
+    def test_requested_phases_and_stream_count_must_match_evidence(self):
+        from benchbox.validation.bundle import obt_eligibility_errors
+
+        data = _obt_exact_bundle(("power", 1, 0, 1001), ("throughput", 1, 1, 1001), ("throughput", 1, 2, 1002))
+        data["phases"]["power_test"]["status"] = "completed"
+        data["phases"]["throughput_test"]["status"] = "completed"
+        assert not obt_eligibility_errors(data)
+        del data["config"]["streams"]
+        assert any("config.streams" in error for error in obt_eligibility_errors(data))
+        data["phases"]["validation"]["status"] = "FAILED"
+        assert any("contradicts phases.validation" in error for error in obt_eligibility_errors(data))
+        data["config"].update(phases=["maintenance"], streams=3)
+        data["run"]["streams"] = 2
+        errors = obt_eligibility_errors(data)
+        assert any("requested maintenance" in error for error in errors)
+        assert any("declares 3 streams but records 2" in error for error in errors)
+
+    def test_obt_counts_and_scoring_filters_are_strict(self):
+        from benchbox.validation.bundle import obt_eligibility_errors
+
+        data = _obt_exact_bundle(("power", 1, 0, None))
+        row = next(query for query in data["queries"] if query["rows"] == 1)
+        row["run_type"] = "MEASUREMENT"
+        assert any("run_type" in error for error in obt_eligibility_errors(data))
+        row["run_type"] = "measurement"
+        row["rows"] = True
+        row["row_count_validation"].update(expected=True, actual=True)
+        assert any("must return 1 rows" in error for error in obt_eligibility_errors(data))
+
+    @pytest.mark.parametrize(
+        "workloads",
+        [
+            (("power", 1, 0, None),),
+            (("power", 1, 1, None), ("power", 2, 2, None)),
+            (("power", 1, 0, None), ("throughput", 1, 1, 1001), ("throughput", 1, 2, 1002)),
+        ],
+    )
+    def test_complete_workloads_pass(self, workloads):
+        vr = ValidationResult("obt")
+        _validate_bundle(_obt_exact_bundle(*workloads), vr)
+        assert vr.ok, vr.errors
+
+    @pytest.mark.parametrize("allow_partial_validation", [False, True])
+    def test_matching_reported_counts_do_not_override_exact_draw(self, allow_partial_validation):
+        data = _obt_exact_bundle(("power", 1, 1, 1001))
+        row = data["queries"][1]
+        count = row["rows"] + 1
+        row["rows"] = count
+        row["row_count_validation"].update(actual=count, expected=count, bound=f"exactly {count}")
+        vr = ValidationResult("obt")
+        _validate_bundle(data, vr, allow_partial_validation=allow_partial_validation)
+        assert any("must return" in error and "for draw (1001, None)" in error for error in vr.errors)
+
+    @pytest.mark.parametrize("allow_partial_validation", [False, True])
+    def test_matching_reported_layouts_do_not_override_reference(self, allow_partial_validation):
+        data = _obt_exact_bundle(("power", 1, 1, None))
+        forged = "a" * 64
+        data["benchmark"]["data_generation_hash"] = forged
+        data["validation"]["stream_checks"]["references"][0]["data_stamp"] = forged
+        vr = ValidationResult("obt")
+        _validate_bundle(data, vr, allow_partial_validation=allow_partial_validation)
+        assert any("must match the shipped row-count reference" in error for error in vr.errors)
+
+    def test_unshipped_draw_is_not_exact_evidence(self):
+        data = _obt_exact_bundle(("power", 1, 1, None))
+        for row in data["queries"]:
+            row["row_count_validation"]["streams_index"] = 1
+        vr = ValidationResult("obt")
+        _validate_bundle(data, vr)
+        assert any("unknown TPC-DS OBT reference draw" in error for error in vr.errors)
+
+    @pytest.mark.parametrize(
+        ("mutation", "error_fragment"),
+        [("missing", "covers 92 of 93"), ("duplicate", "duplicates TPC-DS OBT"), ("extra", "unexpected TPC-DS OBT")],
+    )
+    def test_workloads_reject_missing_duplicate_and_extra_statements(self, mutation, error_fragment):
+        data = _obt_exact_bundle(("power", 1, 1, None), ("power", 2, 2, None))
+        queries = data["queries"]
+        if mutation == "missing":
+            queries.pop()
+        else:
+            row = queries[-1].copy()
+            if mutation == "extra":
+                row["id"] = "8"
+            queries.append(row)
+        vr = ValidationResult("obt")
+        _validate_bundle(data, vr)
+        assert any(error_fragment in error for error in vr.errors), vr.errors
+
+    def test_retained_no_reference_requires_an_exact_archive_in_partial_mode(self):
+        corpus = Path(__file__).resolve().parents[3] / "results-data" / "bundles"
+        retained = []
+        for path in corpus.glob("tpcds_obt_*.json"):
+            if not bundle_module.is_primary_bundle_file(path):
+                continue
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if bundle_module._corpus_rule.retained_obt_no_reference(data):
+                retained.append(data)
+        assert len(retained) == 11
+        for data in retained:
+            trusted = ValidationResult("archive")
+            _validate_bundle(data, trusted, allow_partial_validation=True)
+            assert trusted.ok, trusted.errors
+            strict = ValidationResult("archive")
+            _validate_bundle(data, strict)
+            assert not strict.ok
+        data = retained[0]
+        data["run"]["id"] += "-modified"
+        trusted = ValidationResult("modified archive")
+        _validate_bundle(data, trusted, allow_partial_validation=True)
+        assert not trusted.ok
+
+    @pytest.mark.parametrize(
+        "mutator",
+        [
+            lambda d: d.pop("config"),
+            lambda d: d["config"].pop("query_generator"),
+            lambda d: d["config"]["query_generator"].update(version="0.4.0"),
+            lambda d: d["config"].update(seed=1001),
+        ],
+    )
+    def test_rejects_missing_or_mismatched_query_generator_and_draw_seed(self, mutator):
+        data = _obt_exact_bundle(("power", 1, 0, None))
+        mutator(data)
+        vr = ValidationResult("obt")
+        _validate_bundle(data, vr)
+        assert not vr.ok
+
+    @pytest.mark.parametrize("stream,seed", [(1, 1002), (2, 1001)])
+    def test_rejects_substitution_of_another_streams_complete_draw(self, stream, seed):
+        data = _obt_exact_bundle(("power", 1, 0, None), ("throughput", 1, 1, 1001), ("throughput", 1, 2, 1002))
+        other = _obt_exact_bundle(("throughput", 1, stream, seed))
+        data["queries"] = [q for q in data["queries"] if q["stream"] != stream] + other["queries"]
+        errors = bundle_module.obt_eligibility_errors(data)
+        assert any("does not match executed workload" in error for error in errors)
+
+    def test_rejects_undeclared_complete_stream(self):
+        data = _obt_exact_bundle(("power", 1, 0, None), ("throughput", 1, 1, 1001), ("throughput", 1, 2, 1002))
+        data["phases"]["throughput_test"]["stream_results"].pop()
+        assert any("Undeclared" in error for error in bundle_module.obt_eligibility_errors(data))
+
+    @pytest.mark.parametrize("block", [None, {"status": "FAILED"}, {"status": "NOT_RUN"}])
+    @pytest.mark.parametrize("declaration", ["combined", "phases"])
+    def test_requested_throughput_requires_a_completed_block(self, block, declaration):
+        data = _obt_exact_bundle(("power", 1, 0, None))
+        if declaration == "combined":
+            data["benchmark"]["test_type"] = "combined"
+        else:
+            data["config"]["phases"] = ["power", "throughput"]
+        if block:
+            data["phases"]["throughput_test"] = block
+        assert any("phases.throughput_test" in error for error in bundle_module.obt_eligibility_errors(data))
+
+    @pytest.mark.parametrize("count", [None, 3])
+    def test_prefix_does_not_prove_complete_iterations(self, count):
+        data = _obt_exact_bundle(("power", 1, 1, None), ("power", 2, 2, None))
+        if count is None:
+            data["run"].pop("iterations")
+        else:
+            data["run"]["iterations"] = count
+        assert any("iterations" in error for error in bundle_module.obt_eligibility_errors(data))
+
+    @pytest.mark.parametrize("check", [[], {}])
+    def test_malformed_check_is_an_eligibility_error(self, check):
+        data = _obt_exact_bundle(("power", 1, 0, None))
+        data["queries"][0]["row_count_validation"]["check"] = check
+        assert any("requires exact" in error for error in bundle_module.obt_eligibility_errors(data))
+
+    def test_aliases_cannot_split_statement_timings(self):
+        data = _obt_exact_bundle(("power", 1, 1, None), ("power", 2, 2, None))
+        next(row for row in data["queries"] if row["id"] == "14a")["id"] = "Q14a"
+        assert any("unexpected TPC-DS OBT" in error for error in bundle_module.obt_eligibility_errors(data))
+
+    @pytest.mark.parametrize("field", ["errors", "outstanding_work"])
+    def test_completed_streams_cannot_hide_throughput_failures(self, field):
+        data = _obt_exact_bundle(("power", 1, 0, None), ("throughput", 1, 1, 1001))
+        data["phases"]["throughput_test"][field] = ["failed"]
+        assert any("outstanding work" in error for error in bundle_module.obt_eligibility_errors(data))
+
+    def test_rejects_whole_missing_power_iteration(self):
+        data = _obt_exact_bundle(("power", 1, 1, None), ("power", 3, 3, None))
+        data["run"]["iterations"] = 3
+        assert any("Incomplete" in error for error in bundle_module.obt_eligibility_errors(data))
+
+    def test_obt_rejects_unlabelled_iterations_and_completed_maintenance(self):
+        data = _obt_exact_bundle(("power", 1, 1, None), ("power", 2, 2, None))
+        del data["queries"][0]["run_type"]
+        data["phases"]["maintenance_test"] = {"status": "COMPLETED"}
+        errors = bundle_module.obt_eligibility_errors(data)
+        assert any("run_type" in error for error in errors)
+        assert any("maintenance_test" in error for error in errors)
+
+    def test_second_throughput_round_uses_cumulative_ids(self):
+        data = _obt_exact_bundle(("power", 1, 0, None), ("throughput", 1, 1, 1001), ("throughput", 1, 2, 1002))
+        data["version"] = "2.9"
+        for row in data["queries"]:
+            if row["stream"] == 2:
+                row["run"] = 2
+        first = data["phases"]["throughput_test"]
+        data["config"]["streams"] = 1
+        first["num_streams"] = 1
+        data["phases"]["throughput_test_2"] = {**first, "stream_results": [first["stream_results"].pop()]}
+        assert not bundle_module.obt_eligibility_errors(data)
+        vr = ValidationResult("obt")
+        _validate_bundle(data, vr)
+        assert vr.ok, vr.errors
+
+    def test_eligibility_requires_query_rows_and_a_shipped_reference(self):
+        data = _obt_exact_bundle(("power", 1, 0, None))
+        del data["queries"]
+        assert any("scored query rows" in error for error in bundle_module.obt_eligibility_errors(data))
+
+    @pytest.mark.parametrize("variant", ["unshipped_scale", "other_stamp", "other_generation", "dataframe"])
+    def test_bundles_without_exact_evidence_stay_unranked_not_invalid(self, variant):
+        data = _obt_exact_bundle(("power", 1, 0, None))
+        data["summary"]["validation"] = "no_reference"
+        if variant == "unshipped_scale":
+            data["benchmark"]["scale_factor"] = 10
+        elif variant == "other_stamp":
+            data["benchmark"]["data_generation_hash"] = "a" * 64
+        elif variant == "other_generation":
+            data["validation"]["stream_checks"]["references"][0]["query_generation_hash"] = "b" * 64
+        else:
+            data["config"]["mode"] = "dataframe"
+            data["queries"][0]["id"] = "not_an_obt_statement"
+        assert bundle_module.obt_eligibility_errors(data) == []
+        vr = ValidationResult("obt")
+        bundle_module._validate_obt_workloads(data, vr)
+        assert vr.errors == []
+
+    def test_dataframe_mode_cannot_self_certify_a_pass(self):
+        data = _obt_exact_bundle(("power", 1, 0, None))
+        data["config"]["mode"] = "dataframe"
+        assert any("shipped row-count reference" in error for error in bundle_module.obt_eligibility_errors(data))
+        vr = ValidationResult("obt")
+        _validate_bundle(data, vr)
+        assert any("shipped row-count reference" in error for error in vr.errors)
+
+    def test_dataframe_row_passes_cannot_back_a_no_reference_bundle(self):
+        data = _obt_exact_bundle(("power", 1, 0, None))
+        data["config"]["mode"] = "dataframe"
+        data["summary"]["validation"] = "no_reference"
+        assert bundle_module.obt_eligibility_errors(data) == []
+        vr = ValidationResult("obt")
+        _validate_bundle(data, vr)
+        assert any("contradicts the recorded row-count evidence" in error for error in vr.errors)
+
+    def test_unshipped_seed_stays_no_reference_and_cannot_claim_a_pass(self):
+        data = _obt_exact_bundle(("power", 1, 0, None))
+        data["config"]["seed"] = 7
+        assert any("shipped row-count reference" in error for error in bundle_module.obt_eligibility_errors(data))
+        data["summary"]["validation"] = "no_reference"
+        assert bundle_module.obt_eligibility_errors(data) == []
+
+    def test_no_reference_bundle_still_checks_second_round_streams(self):
+        data = _obt_exact_bundle(("power", 1, 0, None), ("throughput", 1, 1, 1001))
+        data["summary"]["validation"] = "no_reference"
+        data["benchmark"]["scale_factor"] = 10
+        first = data["phases"]["throughput_test"]
+        data["phases"]["throughput_test_2"] = {**first, "stream_results": first["stream_results"] * 2}
+        data["phases"]["maintenance_test_2"] = {"status": "NOT_RUN"}
+        vr = ValidationResult("obt")
+        bundle_module._validate_second_round_phases(data, vr)
+        assert any("throughput_test_2 ran 2 streams" in error for error in vr.errors)
+
+    def test_unverifiable_pass_claim_is_invalid(self):
+        data = _obt_exact_bundle(("power", 1, 0, None))
+        data["benchmark"]["scale_factor"] = 10
+        assert any("shipped row-count reference" in error for error in bundle_module.obt_eligibility_errors(data))
+
+    def test_rejects_declared_throughput_stream_with_no_rows(self):
+        data = _obt_exact_bundle(("power", 1, 0, None), ("throughput", 1, 1, 1001))
+        data["phases"]["throughput_test"]["stream_results"].append({"stream_id": 2, "success": True})
+        vr = ValidationResult("obt")
+        _validate_bundle(data, vr)
+        assert any("('throughput', 1, 1, 2) covers 0 of 93" in error for error in vr.errors), vr.errors
+
+    @pytest.mark.parametrize("bad_ms", [0, -1.5, float("nan"), float("inf")])
+    def test_rejects_nonpositive_or_nonfinite_duration_without_skipping_checks(self, bad_ms):
+        data = _obt_exact_bundle(("power", 1, 0, None))
+        row = data["queries"][0]
+        row["ms"] = bad_ms
+        row["row_count_validation"]["actual"] = row["rows"] + 1
+        duplicate = dict(row)
+        data["queries"].append(duplicate)
+        data["validation"]["stream_checks"]["checks"]["exact"] += 1
+        vr = ValidationResult("obt")
+        _validate_bundle(data, vr)
+        assert any("nonpositive or nonfinite duration" in error for error in vr.errors), vr.errors
+        assert any("duplicates TPC-DS OBT statement" in error for error in vr.errors), vr.errors
+        assert any("must return" in error for error in vr.errors), vr.errors
+
+    def test_rejects_mismatched_stream_check_totals(self):
+        data = _obt_exact_bundle(("power", 1, 0, None))
+        data["validation"]["stream_checks"]["checks"]["exact"] = 92
+        vr = ValidationResult("obt")
+        _validate_bundle(data, vr)
+        assert any("does not match bundle query rows" in error for error in vr.errors), vr.errors
+
+    def test_claimed_pass_without_receipt_is_rejected_by_the_publisher(self, tmp_path):
+        from benchbox.core.publishing.bundle_publisher import BundlePublisher
+        from benchbox.core.publishing.store import PublicationStore
+
+        data = _obt_exact_bundle(("power", 1, 0, None))
+        data.pop("validation")
+        data["summary"]["validation"] = "passed"
+        bundle_path = tmp_path / "tpcds_obt_fake.json"
+        bundle_path.write_text(json.dumps(data), encoding="utf-8")
+
+        dest = tmp_path / "published"
+        pub = BundlePublisher(dest, store=PublicationStore(tmp_path / "store.json")).publish(bundle_path)
+        assert not pub.success
+        assert not dest.exists()
 
 
 def _normalized_cost_block(cost: str | None = "1.25", status: str = "normalized") -> dict:
@@ -2470,7 +2883,8 @@ class TestSubmissionDeterministicGates:
         assert not vr.ok
         assert any("12_v4" in error for error in vr.errors)
 
-    def test_tpchavoc_success_without_timing_does_not_cover_variant(self):
+    @pytest.mark.parametrize("invalid", [{"ms": None}, {"test_type": "maintenance"}])
+    def test_tpchavoc_requires_a_timed_scored_variant(self, invalid):
         from benchbox.validation.bundle import TPCHAVOC_CANONICAL_VARIANTS
 
         data = _minimal_bundle()
@@ -2479,7 +2893,7 @@ class TestSubmissionDeterministicGates:
             {"id": query_id, "ms": 100, "status": "SUCCESS", "rows": 100}
             for query_id in sorted(TPCHAVOC_CANONICAL_VARIANTS)
         ]
-        data["queries"][0]["ms"] = None
+        data["queries"][0].update(invalid)
         data["summary"]["queries"] = {"total": 220, "passed": 220, "failed": 0}
         vr = ValidationResult("test")
         _validate_bundle(data, vr)

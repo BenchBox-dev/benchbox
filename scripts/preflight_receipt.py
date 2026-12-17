@@ -322,11 +322,13 @@ def write_receipt(args: argparse.Namespace) -> int:
             "started_at": begin["started_at"],
             "recorded_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "exit_status": args.exit_status,
-            "status": overall(steps) if args.exit_status == 0 else "failed",
+            "status": "failed",
             "allowlist_sha256": allowlist_digest(allowlist),
             "steps": steps,
             "known_failures": [entry for step in steps for entry in step.get("known_failures", [])],
         }
+        if args.exit_status == 0 and overall(steps) == "passed" and not missing_required_steps(receipt):
+            receipt["status"] = "passed"
         payload = json.dumps(receipt, indent=2, sort_keys=True) + "\n"
         directory = receipt_dir(args.receipt_dir)
         directory.mkdir(parents=True, exist_ok=True)
@@ -360,6 +362,27 @@ def _expected_changed_path_steps(receipt: dict[str, object]) -> list[str]:
         raise ReceiptError("the preflight receipt records no merge base or head; rerun `make pr-preflight`")
     paths = _git("diff", "--name-only", "--no-renames", merge_base, head).splitlines()
     return [*module.guards(paths), *module.lint_steps(Path(_git("rev-parse", "--show-toplevel")), paths)]
+
+
+def required_steps(receipt: dict[str, object], *, label: str = "preflight receipt") -> list[str]:
+    selection = receipt.get("selection")
+    if not isinstance(selection, dict) or not all(isinstance(selection.get(key), int) for key in SELECTION_KEYS):
+        raise ReceiptError(f"{label} records no step selection; rerun `make pr-preflight`")
+    required: list[str] = []
+    if selection["python_files"] > 0:
+        required += ["ruff-check", "ruff-format"]
+    if selection["test_files"] > 0:
+        required.append("pytest")
+    if selection["linux_files"] > 0:
+        required.append("linux-pytest")
+    required += _expected_changed_path_steps(receipt)
+    return required
+
+
+def missing_required_steps(receipt: dict[str, object], *, label: str = "preflight receipt") -> list[str]:
+    steps = receipt.get("steps")
+    recorded = {step.get("name") for step in steps if isinstance(step, dict)} if isinstance(steps, list) else set()
+    return [name for name in required_steps(receipt, label=label) if name not in recorded]
 
 
 def verify_receipt(directory: Path, tree: str, allowlist: dict[tuple[str, str], dict[str, str]]) -> dict[str, object]:
@@ -399,28 +422,21 @@ def verify_receipt(directory: Path, tree: str, allowlist: dict[tuple[str, str], 
         if step.get("outcome") not in ACCEPTED_OUTCOMES
         or (step.get("outcome") == "known-failure" and not _still_allowed(step, allowlist))
     ]
-    if bad or receipt.get("exit_status") != 0 or receipt.get("status") != "passed":
+    if bad or receipt.get("exit_status") != 0:
         named = ", ".join(bad) if bad else "preflight exit status " + str(receipt.get("exit_status"))
         raise ReceiptError(
             f"the preflight receipt for tree {tree} shows a failed step ({named}); fix it and rerun `make pr-preflight`"
         )
-    selection = receipt.get("selection")
-    if not isinstance(selection, dict) or not all(isinstance(selection.get(key), int) for key in SELECTION_KEYS):
-        raise ReceiptError(f"preflight receipt {path} records no step selection; rerun `make pr-preflight`")
-    required: list[str] = []
-    if selection["python_files"] > 0:
-        required += ["ruff-check", "ruff-format"]
-    if selection["test_files"] > 0:
-        required.append("pytest")
-    if selection["linux_files"] > 0:
-        required.append("linux-pytest")
-    required += _expected_changed_path_steps(receipt)
-    recorded = {step.get("name") for step in steps}
-    missing = [name for name in required if name not in recorded]
+    missing = missing_required_steps(receipt, label=f"preflight receipt {path}")
     if missing:
         raise ReceiptError(
             f"the preflight receipt for tree {tree} lacks required step(s) {', '.join(missing)}; "
             "rerun `make pr-preflight`"
+        )
+    if receipt.get("status") != "passed":
+        raise ReceiptError(
+            f"the preflight receipt for tree {tree} shows a failed step "
+            f"(preflight exit status {receipt.get('exit_status')}); fix it and rerun `make pr-preflight`"
         )
     return receipt
 

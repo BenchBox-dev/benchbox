@@ -31,6 +31,44 @@ class TestGenericPowerTest:
 
         return MagicMock()
 
+    @pytest.mark.parametrize("dispatch", ["power", "standard", "fallback"])
+    def test_obt_power_executes_and_validates_the_same_seeded_sql(self, mock_adapter, mock_connection, dispatch):
+        from benchbox.core.tpcds_obt.benchmark import TPCDSOBTBenchmark
+        from benchbox.core.validation.stream_checks import current_query_generation
+
+        benchmark = TPCDSOBTBenchmark(scale_factor=1.0)
+        expected = benchmark.get_query("1", seed=1001, dialect="duckdb")
+        assert expected != benchmark.get_query("1", dialect="duckdb")
+
+        def measure(benchmark, connection, config, queries=None):
+            assert current_query_generation().seed == 1001
+            if queries is None:
+                queries = mock_adapter._get_dialect_queries(
+                    benchmark, benchmark_slug="tpcds_obt", connection=connection
+                )
+            return [{"query_id": "1", "status": "SUCCESS", "sql": queries["1"]}]
+
+        mock_adapter._execute_all_queries.side_effect = measure
+        config = {"benchmark_name": "tpcds_obt", "seed": 1001, "iterations": 1, "warm_up_iterations": 0}
+        if dispatch == "fallback":
+            rows = mock_adapter._execute_power_fallback(benchmark, mock_connection, config)
+        else:
+            config["test_execution_type"] = dispatch
+            rows = mock_adapter._dispatch_queries_by_type(benchmark, mock_connection, config)
+        assert rows[0]["sql"] == expected
+        assert current_query_generation() is None
+
+    @pytest.mark.parametrize("phase", ["throughput", "maintenance"])
+    def test_obt_refuses_unsupported_phase_before_power(self, mock_adapter, mock_benchmark, mock_connection, phase):
+        config = {
+            "benchmark_name": "tpcds_obt",
+            "test_execution_type": "power",
+            "options": {"requested_phases": [phase]},
+        }
+        with pytest.raises(ValueError, match="request power"):
+            mock_adapter._dispatch_queries_by_type(mock_benchmark, mock_connection, config)
+        mock_adapter._execute_all_queries.assert_not_called()
+
     def test_warmup_results_discarded(self, mock_adapter, mock_benchmark, mock_connection):
 
         run_config = {
