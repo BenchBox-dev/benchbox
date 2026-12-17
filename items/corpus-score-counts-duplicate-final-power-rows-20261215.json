@@ -5,6 +5,12 @@
     "_median_queries merges peers per query ID, not per (stream, ID); a test with runs ending on different streams yields 22 rows for TPC-H and a power score.",
     "The compliance snapshot is regenerated with the repository's command; the PR lists every changed published median before and after; the reviewed PR merges."
   ],
+  "acceptance_met": [
+    "A result whose final power iteration holds a duplicate or extra query ID gets no power score; tests show the 23-row TPC-H case and an integer-typed ID, failing on develop and passing after.",
+    "Per-bundle scores of every committed bundle are unchanged.",
+    "_median_queries merges peers per query ID, not per (stream, ID); a test with runs ending on different streams yields 22 rows for TPC-H and a power score.",
+    "The compliance snapshot is regenerated with the repository's command; the PR lists every changed published median before and after; the reviewed PR merges."
+  ],
   "context": "Guardrails: no committed bundle's score may change; if one does, stop and get an owner decision here. Never edit bundles to fix scoring. Verification: the new test fails on develop before the fix and passes after; the corpus score regression test passes unchanged.\n\n2026-12-16 finding: _median_queries keys peers by (stream, id); runs ending on different streams produce a 44-row TPC-H median result, which develop scored over all 44 durations. Six published identity medians (TPC-H SF 0.01 and 0.1, e.g. DataFusion 54.0.0, DuckDB 1.5.5) are affected. Work branch fix/corpus-score-duplicate-power-rows.\n\n2026-12-16 ~24:00Z: #5096 (head 96d4190462) clean, hosted review SHIP, pr-preflight passed. Not armed: develop red since trunk run 49896694351 (#5021 left the TPC-DS OBT references stale); owner chose to leave the fix to #5021's owner. Next: when trunk is green, make pr-arm PR=5096 WAIT=120 then pr-status FOR=merged. Five published medians change (listed in the PR). #4968 touches compliance-classes.json too: whichever merges second regenerates it.",
   "decisions": [
     {
@@ -75,6 +81,14 @@
       "op": "update",
       "op_id": "d2b3d87fb1ac4f4ba7c2815226b13ea6",
       "session_id": "1fe9413577f94f89a488f1453341b3cf"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a85d84cff9885fc841bd2acd",
+      "at": "2026-12-17T14:38:36Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4429f5f841324977ab50ddb4de4f93fa",
+      "session_id": "8a0cd2cf84364c14b111e67db644f9dc"
     }
   ]
 }
