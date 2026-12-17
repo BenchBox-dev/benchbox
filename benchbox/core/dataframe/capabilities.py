@@ -193,6 +193,22 @@ def list_platform_capabilities() -> dict[str, PlatformCapabilities]:
     return PLATFORM_CAPABILITIES.copy()
 
 
+@dataclass(frozen=True)
+class MeasuredPeak:
+    peak_bytes: int
+    run_id: str
+    date: str
+
+    @property
+    def peak_gb(self) -> float:
+        return self.peak_bytes / 1024**3
+
+
+MEASURED_PEAKS: dict[tuple[str, str, float], MeasuredPeak] = {
+    ("tpcds", "pandas", 1.0): MeasuredPeak(peak_bytes=9_684_066_304, run_id="49206511442", date="2026-12-14"),
+}
+
+
 @dataclass
 class MemoryEstimate:
     raw_data_gb: float
@@ -202,6 +218,7 @@ class MemoryEstimate:
     benchmark: str
     scope: Literal["full", "subset"] = "full"
     tables: tuple[str, ...] = ()
+    measured: MeasuredPeak | None = None
 
 
 def estimate_memory_required(
@@ -232,9 +249,20 @@ def estimate_memory_required(
         )
 
     raw_data_gb = scale_factor
+    modeled_gb = raw_data_gb * caps.memory_overhead_factor
+    peak = MEASURED_PEAKS.get((benchmark, platform_key, float(scale_factor))) if queries is None else None
+    if peak is not None and peak.peak_gb > modeled_gb:
+        return MemoryEstimate(
+            raw_data_gb=raw_data_gb,
+            estimated_memory_gb=peak.peak_gb,
+            platform=caps.platform_name,
+            scale_factor=scale_factor,
+            benchmark=benchmark,
+            measured=peak,
+        )
     return MemoryEstimate(
         raw_data_gb=raw_data_gb,
-        estimated_memory_gb=raw_data_gb * caps.memory_overhead_factor,
+        estimated_memory_gb=modeled_gb,
         platform=caps.platform_name,
         scale_factor=scale_factor,
         benchmark=benchmark,

@@ -7,6 +7,7 @@ from decimal import Decimal
 import duckdb
 import pytest
 
+from benchbox.core.dataframe import capabilities
 from benchbox.core.equivalence.cross_surface import _TPCDS_LEGITIMATELY_EMPTY
 from benchbox.core.tpcds.qualification import classification, library, runner, summary
 from benchbox.core.tpcds.qualification.classification import (
@@ -553,3 +554,84 @@ def test_worker_fails_a_required_statement_with_an_empty_result(tmp_path, monkey
     required = tmp_path / "required.jsonl"
     assert runner.worker(job, "polars", required, data_dir) == 1
     assert _last_result(required)["gate"]["failures"] == ["empty_at_sf1"]
+
+
+CAP = 9 * 1024**3
+FLOOR = {
+    "required_bytes": 9_684_066_304,
+    "cap_bytes": CAP,
+    "measurement": {"run_id": "49206511442", "date": "2026-12-14"},
+}
+
+
+def _write_not_qualified_run(tmp_path, *, pandas=None, polars=True, datafusion=True, cap=CAP, pandas_rows=0):
+    def rows(count):
+        return [
+            json.dumps({"event": "query_result", "query": query, **_record()}) for query in library.STATEMENTS[:count]
+        ]
+
+    full = len(library.STATEMENTS)
+    for engine, count in (
+        ("polars", full if polars else 0),
+        ("datafusion", full if datafusion else 0),
+        ("pandas", pandas_rows),
+    ):
+        (tmp_path / f"{engine}.jsonl").write_text("".join(line + "\n" for line in rows(count)), encoding="utf-8")
+    match = {"event": "engine_result", "status": "match", "completed": full}
+    summary_records = [
+        {"event": "limits", "max_rss_bytes": cap},
+        {**match, "engine": "polars"}
+        if polars
+        else {"event": "engine_result", "engine": "polars", **FLOOR, "status": "not_qualified", "completed": 0},
+        {
+            "event": "engine_result",
+            "engine": "pandas",
+            "status": "not_qualified",
+            "completed": 0,
+            **(FLOOR if pandas is None else pandas),
+        },
+        {**match, "engine": "datafusion"}
+        if datafusion
+        else {"event": "engine_result", "engine": "datafusion", **FLOOR, "status": "not_qualified", "completed": 0},
+    ]
+    (tmp_path / "summary.jsonl").write_text("\n".join(json.dumps(r) for r in summary_records) + "\n", encoding="utf-8")
+    return summary.build_report(
+        summary.load_results(tmp_path),
+        summary.load_engine_results(tmp_path),
+        max_rss_bytes=summary.load_max_rss_bytes(tmp_path),
+    )
+
+
+def test_summary_passes_and_reports_the_floor_when_pandas_is_not_qualified(tmp_path):
+    report = _write_not_qualified_run(tmp_path)
+    assert report["gate"] == "pass"
+    assert report["engines"]["pandas"]["not_qualified"] == FLOOR
+    text = summary.render(report)
+    assert "### Not qualified on this runner" in text
+    assert "pandas: needs at least 9.02 GiB" in text and "49206511442" in text
+
+
+def test_summary_fails_when_no_engine_qualified(tmp_path, monkeypatch):
+    peak = capabilities.MEASURED_PEAKS[("tpcds", "pandas", 1.0)]
+    for engine in ("polars", "datafusion"):
+        monkeypatch.setitem(capabilities.MEASURED_PEAKS, ("tpcds", engine, 1.0), peak)
+    report = _write_not_qualified_run(tmp_path, polars=False, datafusion=False)
+    assert all(entry["engine_failure"] is None for entry in report["engines"].values())
+    assert report["gate"] == "fail"
+
+
+@pytest.mark.parametrize(
+    "pandas, cap, rows",
+    [
+        ({"required_bytes": 9_684_066_304}, CAP, 0),
+        ({"required_bytes": CAP, "measurement": FLOOR["measurement"]}, CAP, 0),
+        (None, 10 * 1024**3, 0),
+        (None, CAP, 3),
+        ({**FLOOR, "required_bytes": 10 * 1024**3}, CAP, 0),
+        ({**FLOOR, "measurement": {"run_id": "1", "date": "2026-12-14"}}, CAP, 0),
+    ],
+)
+def test_summary_fails_for_an_unsupported_not_qualified_record(tmp_path, pandas, cap, rows):
+    report = _write_not_qualified_run(tmp_path, pandas=pandas, cap=cap, pandas_rows=rows)
+    assert report["gate"] == "fail"
+    assert report["engines"]["pandas"]["engine_failure"]
