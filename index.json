@@ -30209,7 +30209,7 @@
         "browser-demo-site-page"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Run TPC-H in your browser: real BenchBox in Pyodide on benchbox.dev (deferred plan)"
     },
     "browser-demo-rebaseline-on-current-develop": {

@@ -4,6 +4,7 @@
     "On a fresh profile in current Chrome, Firefox and Safari, the published page runs TPC-H SF 0.01 on DuckDB through the real BenchBox CLI to validation passed, and per-query row counts equal a native run of the same BenchBox version.",
     "The page labels runs as browser runs, not comparable to published results, and a browser result cannot be submitted to the corpus."
   ],
+  "blocked_reason": "Deferred by the owner on 2026-12-17: recorded as a plan for future work, not scheduled. Unblock when the owner schedules the browser demo.",
   "context": "Evaluation prototype (/tmp/bbpy) is gone; the scripts were throwaway. The site spike worktree ~/Developer/benchbox-site.wt-tpch-browser-spike (branch spike/tpch-in-browser, untracked spike/ dir) tested the rejected DuckDB-WASM replay design and can be deleted.",
   "decisions": [
     {
@@ -86,6 +87,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "9b35fb4c52c747d9a9e6e1b4a04c21a0",
+      "session_id": "666cd5231a9e4d9cabab8c394c2efbc1"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:85633ddf470c460c7808f869",
+      "at": "2026-12-17T21:18:55Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3837b1c6f5574e1f8c0dff7492505260",
       "session_id": "666cd5231a9e4d9cabab8c394c2efbc1"
     }
   ]
