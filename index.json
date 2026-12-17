@@ -71062,17 +71062,12 @@
       "title": "Add default WHERE simplification probes to SQL and DataFrame Read Primitives"
     },
     "where-simplification-workloads": {
-      "claim": {
-        "expires_at": "2026-12-17T19:13:06Z",
-        "generation": "79e48ad689e647dea07c6b264f4f4c57",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ba9affec080f2660e1db8971"
-      },
+      "claim": null,
       "needs": [
         "where-simplification-pairs"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "open",
       "title": "Exercise realistic Havoc filters and bounded WHERE complexity sweeps"
     },
     "wikipedia-pageviews-benchmark": {
