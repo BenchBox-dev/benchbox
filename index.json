@@ -35249,10 +35249,15 @@
       "title": "Cut the corpus rule's fast-tier test time without weakening what the tests prove"
     },
     "corpus-score-counts-duplicate-final-power-rows-20261215": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-18T14:38:58Z",
+        "generation": "4be49743d5b04b898a298b05415a5ce3",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a85d84cff9885fc841bd2acd"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Reject duplicate final power rows in corpus scoring"
     },
     "corpus-score-dedup-power-refresh-call-20261202": {
