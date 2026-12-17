@@ -513,17 +513,17 @@
         "data_generation_version": 1,
         "base_constants_hash": "6c2327e588ae42b1c2143d42b84085f7ad57db46061637a9dd2aa3b05063095e",
         "generator_backend": "benchbox-datagen",
-        "generator_backend_version": "0.4.2",
+        "generator_backend_version": "0.4.4",
         "data_generation_identity_hash": "4b78e7f3e070cd2c3b359305a54f8932a9c2df2f6798b0cde84df3fa73b21c20"
       },
       "query_generation": {
         "query_generation_version": 1,
-        "native_generator_version": "0.4.2",
+        "native_generator_version": "0.4.4",
         "catalog_sha256": "14b9daedaac283bc8af7aaff632673f00f359a1f1e7ed70c6705b58b455601a3",
         "distributions_sha256": "19c11f3bc9745b342346ae3f5982f9fac33f8dcf0dd88f71db86f737489a2e5a",
         "templates_sha256": "d115633b2ecaa94b69f990c719d020266bbb13b4b5d45ec8a63e5fff00331393",
         "overrides_sha256": "7ffb660fe11e205a188ba6dfbc407b69cb891174422522b4ed247a9e7d40a979",
-        "query_generation_hash": "4cffef9ed409e73dfac63e9a1783e430616cfc1ba551b429b58a41d26193ca6f"
+        "query_generation_hash": "f35f1667299bbf991dd1928c707e9ef465b737bdc6c8503d1b19a38059a793ce"
       }
     },
     "data_checksum": {
@@ -537,7 +537,7 @@
       "duckdb": "2.0.1",
       "datafusion": "55.0.0"
     },
-    "generated_on": "2026-12-12",
+    "generated_on": "2026-12-17",
     "agreement": {
       "result": "identical",
       "engines": [
@@ -1185,21 +1185,21 @@
         "data_generation_version": 1,
         "base_constants_hash": "6c2327e588ae42b1c2143d42b84085f7ad57db46061637a9dd2aa3b05063095e",
         "generator_backend": "benchbox-datagen",
-        "generator_backend_version": "0.4.2",
+        "generator_backend_version": "0.4.4",
         "data_generation_identity_hash": "4b78e7f3e070cd2c3b359305a54f8932a9c2df2f6798b0cde84df3fa73b21c20"
       },
       "query_generation": {
         "query_generation_version": 1,
-        "native_generator_version": "0.4.2",
+        "native_generator_version": "0.4.4",
         "catalog_sha256": "14b9daedaac283bc8af7aaff632673f00f359a1f1e7ed70c6705b58b455601a3",
         "distributions_sha256": "19c11f3bc9745b342346ae3f5982f9fac33f8dcf0dd88f71db86f737489a2e5a",
         "templates_sha256": "d115633b2ecaa94b69f990c719d020266bbb13b4b5d45ec8a63e5fff00331393",
         "overrides_sha256": "7ffb660fe11e205a188ba6dfbc407b69cb891174422522b4ed247a9e7d40a979",
-        "query_generation_hash": "4cffef9ed409e73dfac63e9a1783e430616cfc1ba551b429b58a41d26193ca6f"
+        "query_generation_hash": "f35f1667299bbf991dd1928c707e9ef465b737bdc6c8503d1b19a38059a793ce"
       },
       "data_checksum": "1382bf386833033081a78fe90a01f82ae725b39f1789621f12c02590a0586a93",
-      "benchbox_version": "0.5.1",
-      "generated_on": "2026-12-12",
+      "benchbox_version": "0.6.0rc1",
+      "generated_on": "2026-12-17",
       "regenerate": "make row-count-references-regen BENCHMARK=tpcds_obt SCALE=<scale factor> WORK_DIR=<durable directory>"
     },
     "invariant_counts": {
