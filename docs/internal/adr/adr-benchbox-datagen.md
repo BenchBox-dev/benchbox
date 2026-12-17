@@ -419,10 +419,12 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      is `legacy` only when one of these holds: the platform has no wheel; the
      host is Linux with glibc older than 2.28; or the run is TPC-DS below scale
      factor 0.01. A request for an option the library cannot honour (TPC-DI
-     with data organization, or Vector Search above 65,536 dimensions) fails
-     with an error naming the option and the alternative, unless
-     `--datagen-backend legacy` is explicit; it never switches backends
-     silently. Every other
+     with data organization) fails with an error naming the option and the
+     alternative, unless `--datagen-backend legacy` is explicit; it never
+     switches backends silently. Vector Search is native-only and has no legacy
+     option: BenchBox 0.6.0rc1 was the last release with the NumPy generator,
+     and widths above 65,536 dimensions fail by name until the library lifts
+     its cap. Every other
      native benchmark applies data organization itself: it writes the library's
      delimited tables, then re-reads each organized table with the declared
      column types and nulls (the manifest's recorded delimiter, header and null
@@ -489,8 +491,9 @@ non-quiesced development host; cutover enforcement requires 3-run medians
    - **Unsupported options on `native`:** Options not implemented by
      `benchbox-datagen` are rejected on `native` with an actionable error and
      remain supported on explicit `--datagen-backend legacy` with no automatic
-     backend switch. Vector Search dimensions above 65,536 are rejected on
-     `native` and default to `legacy`.
+     backend switch, except Vector Search. Vector Search is native-only (the
+     NumPy generator was removed after BenchBox 0.6.0rc1), so dimensions above
+     65,536 fail by name on every request until the library lifts its cap.
    - **Official TPC-H and TPC-DS runs (`--official`):** Official runs use
      `benchbox-datagen` like every run. `--official` does not change backend
      selection, an explicit `--datagen-backend native` with `--official` is
@@ -871,7 +874,7 @@ every supported platform:
     Vector Search scale factor targets a fixed output size rather than a fixed
     number of vectors. Library 0.4.4 sizes the `vectors` table by the modeled
     row size and exposes the count as `benchbox_datagen.vector_search_vectors`;
-    BenchBox calls it for both backends so the two cannot disagree, and
+    BenchBox called it for both backends so the two could not disagree, and
     `vector_queries` keeps its 100 rows. Output at the default 128 dimensions
     is unchanged; row counts for every other dimension differ from earlier
     releases (at SF 1: 34,599,983 vectors at width 1, 81,270 at 1,536 and 105
@@ -880,8 +883,11 @@ every supported platform:
     `native` keeps its 65,536-dimension limit until a library release bounds
     Parquet row groups by bytes. Under the 2026-12-15 decision that unsupported
     native options fail rather than switch backends, widths from 65,537 to
-    1,048,576 need an explicit `legacy` request; the default and an explicit
-    `native` request fail by name. Larger widths are invalid.
+    1,048,576 failed by name on the default and an explicit `native` request
+    and needed an explicit `legacy` request. The legacy NumPy generator was
+    then removed after BenchBox 0.6.0rc1, so those widths fail on every
+    request, and an explicit `legacy` request fails naming benchbox-datagen,
+    until the library lifts its cap. Larger widths are invalid.
     The following released-wheel 0.4.3 measurements predate the row-size
     model and used the earlier component-count scaling. At SF 1, N=3: at 131,072
     dimensions delimited 6.1-6.5 s on macOS arm64 and 9.4-9.5 s on hosted

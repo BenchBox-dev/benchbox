@@ -1151,15 +1151,21 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             more = "..." if len(empties) > 5 else ""
             raise RuntimeError(f"File format consistency violation: Found empty compressed files: {names}{more}")
 
+    def native_parts(self) -> int:
+        return 1 if self._data_organization_config is not None else self.parallel
+
     def _generate_native(self, target_dir: Path) -> dict[str, Path | list[Path]]:
         self.log_operation_start(
             "TPC-H data generation (benchbox-datagen)",
             details=f"scale_factor={self.scale_factor}",
         )
         (target_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
-        generation = write_native_tables("tpch", self.scale_factor, target_dir, compression=self.native_compression())
+        parts = self.native_parts()
+        generation = write_native_tables(
+            "tpch", self.scale_factor, target_dir, compression=self.native_compression(), parts=parts
+        )
         formats, layout_metadata = self._native_layout_metadata("tpch", self.scale_factor, generation)
-        paths: dict[str, Path | list[Path]] = {table: file.path for table, file in generation.files.items()}
+        paths: dict[str, Path | list[Path]] = {table: file.part_paths for table, file in generation.files.items()}
         if layout_metadata:
             with self._native_organization_dir(target_dir, formats[0]) as organization_dir:
                 paths = self._apply_data_organization(organization_dir, paths)
@@ -1170,7 +1176,11 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             compression=resolve_compression_metadata(self),
             parallel=self.parallel,
             seed=getattr(self, "seed", None),
-            extra_metadata={"row_counts_source": _MEASURED_ROW_COUNTS_SOURCE, **layout_metadata},
+            extra_metadata={
+                "row_counts_source": _MEASURED_ROW_COUNTS_SOURCE,
+                **({"native_parts": parts} if parts > 1 else {}),
+                **layout_metadata,
+            },
             formats=formats,
             generator_backend=NATIVE_BACKEND_NAME,
             generator_backend_version=generation.version,
@@ -1179,8 +1189,9 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
         )
         for table, table_file in generation.files.items():
             path = paths[table]
-            assert isinstance(path, Path)
-            self._add_native_manifest_entry(manifest, table, table_file, path, formats[0])
+            self._add_native_manifest_entry(
+                manifest, table, table_file, path[0] if isinstance(path, list) else path, formats[0]
+            )
         require_manifest_files(manifest.file_counts()[1], label="TPC-H", output_dir=target_dir)
         manifest.write()
         self.log_operation_complete("TPC-H data generation (benchbox-datagen)")

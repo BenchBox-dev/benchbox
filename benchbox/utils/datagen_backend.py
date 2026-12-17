@@ -64,17 +64,23 @@ TPCH_DERIVED_BENCHMARKS: tuple[str, ...] = (
 
 TPCDS_DERIVED_BENCHMARKS: tuple[str, ...] = ("tpcds_obt",)
 
-NATIVE_ONLY_BENCHMARKS: frozenset[str] = frozenset({"tpcds_obt", "tpcdi"})
+NATIVE_ONLY_BENCHMARKS: frozenset[str] = frozenset({"tpcds_obt", "tpcdi", "vector_search"})
 
 LAST_RELEASE_WITH_SOURCE_BUILD = "0.5.1"
 LAST_RELEASE_WITH_DIGEN = "0.6.0rc1"
+LAST_RELEASE_WITH_LEGACY_VECTOR_SEARCH = "0.6.0rc1"
 
 _NATIVE_ONLY_REMOVALS: Mapping[str, str] = MappingProxyType(
     {
         "tpcds_obt": f"the dsdgen and DuckDB build was removed after BenchBox {LAST_RELEASE_WITH_SOURCE_BUILD}",
         "tpcdi": f"the DIGen generator was removed after BenchBox {LAST_RELEASE_WITH_DIGEN}",
+        "vector_search": (
+            f"the NumPy vector generator was removed after BenchBox {LAST_RELEASE_WITH_LEGACY_VECTOR_SEARCH}"
+        ),
     }
 )
+
+_GENERATION_ORDER_ONLY_BENCHMARKS = frozenset({"tpcds_obt"})
 
 NATIVE_SYNTHETIC_BENCHMARKS: tuple[str, ...] = (
     "coffeeshop",
@@ -128,7 +134,7 @@ def require_native_benchmark_options(benchmark: str, options: Mapping[str, Any] 
     if benchmark == "vector_search" and isinstance(dimensions, int) and dimensions > NATIVE_MAX_VECTOR_DIMENSIONS:
         raise DatagenBackendError(
             f"benchbox-datagen supports at most {NATIVE_MAX_VECTOR_DIMENSIONS} vector dimensions "
-            f"(got {dimensions}); use fewer dimensions or pass --datagen-backend legacy."
+            f"(got {dimensions}); wider vectors are unavailable until benchbox-datagen supports them."
         )
 
 
@@ -263,6 +269,7 @@ def require_native_only_backend(
     reject_legacy_backend_request(key, requested)
     if data_organization:
         require_native_organization_support(key)
+    if data_organization and key in _GENERATION_ORDER_ONLY_BENCHMARKS:
         raise DatagenBackendError(
             f"Benchmark '{key}' does not support data organization (sorting, partitioning, clustering): "
             "benchbox-datagen writes the table in generation order. Remove the data organization settings."
@@ -540,6 +547,7 @@ def resolve_backend_output_dir(
 
 __all__ = [
     "DEFAULT_DATAGEN_BACKENDS",
+    "LAST_RELEASE_WITH_LEGACY_VECTOR_SEARCH",
     "LAST_RELEASE_WITH_SOURCE_BUILD",
     "NATIVE_BACKEND_NAME",
     "NATIVE_BACKEND_SPECS",
@@ -562,6 +570,7 @@ __all__ = [
     "resolve_bound_backend",
     "resolve_datagen_backend",
     "resolve_effective_backend",
+    "reject_legacy_backend_request",
     "require_native_only_backend",
     "resolve_installed_package_version",
 ]

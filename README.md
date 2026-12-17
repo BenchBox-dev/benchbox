@@ -209,7 +209,7 @@ result; not comparable to TPC Benchmark Results."
 
   For DataFusion or ClickHouse Local, replace `--platform duckdb` with
   `--platform datafusion` or `--platform clickhouse-local` and omit the
-  `--platform-option` flag. The legacy backend does not generate test scales.
+  `--platform-option` flag.
 
   TPC-DI runs once per invocation. `--iterations` above 1, warm-up runs, other
   phases and `--official` are refused.
