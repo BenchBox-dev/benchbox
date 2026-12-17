@@ -5,6 +5,7 @@
     "Native behaviour is unchanged: existing host-metric tests pass with psutil present; a new test covers import and a DuckDB SF 0.01 run with psutil absent.",
     "Guardrail: one access point for host metrics; no per-call-site try/except scattered through modules."
   ],
+  "blocked_reason": "Deferred by the owner on 2026-12-17: recorded as a plan for future work, not scheduled. Unblock when the owner schedules the browser demo.",
   "description": "psutil has no Pyodide/emscripten wheel, so `micropip install benchbox` fails as declared, and nine modules import it at module level (e.g. benchbox/utils/process_tree.py, which the package __init__ chain reaches). At 0.5.1 it had about 120 call sites in 26 files; a DuckDB run used about 25 functions (cpu_count, virtual_memory, swap_memory, disk_usage, getloadavg, cpu_freq, cpu_percent, disk/net io counters, boot_time, Process.* memory, cpu, threads, fds, files, ctx switches). With a stand-in returning fixed values the run completed, but those fake values were written into the result bundle.",
   "sessions": [
     {
@@ -13,6 +14,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "5939edac15a542cbb9d85cd9bcbcca93",
+      "session_id": "666cd5231a9e4d9cabab8c394c2efbc1"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:85633ddf470c460c7808f869",
+      "at": "2026-12-17T21:19:04Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "11628748a05446768ffefc434c270150",
       "session_id": "666cd5231a9e4d9cabab8c394c2efbc1"
     }
   ]
