@@ -223,7 +223,7 @@ class SchemaV2Validator:
     SUMMARY_REQUIRED = ("queries", "timing")
 
     def validate(self, payload: dict[str, Any]) -> None:
-        version = result_schema_version_value(payload)
+        version = _validated_result_version(payload)
         missing_top = [key for key in self.REQUIRED_KEYS if key not in payload and key != "result_schema_version"]
         if version is None and "result_schema_version" in self.REQUIRED_KEYS:
             missing_top.insert(0, "result_schema_version")
@@ -266,6 +266,13 @@ class SchemaV2Validator:
         unexpected = set(payload.keys()) - set(self.REQUIRED_KEYS) - set(self.OPTIONAL_KEYS)
         if unexpected:
             raise SchemaV2ValidationError(f"schema v2.0 payload contains unexpected keys: {sorted(unexpected)}")
+
+
+def _validated_result_version(payload: dict[str, Any]) -> Any:
+    try:
+        return result_schema_version_value(payload)
+    except ValueError as exc:
+        raise SchemaV2ValidationError(str(exc)) from exc
 
 
 def _second_run_payloads(execution_phases: Any) -> dict[str, Any]:
@@ -697,6 +704,10 @@ def _build_benchmark_section(result: BenchmarkResults, compliance_class: str | N
     }
     if compliance_class is not None:
         section["compliance_class"] = compliance_class
+    if getattr(result, "vector_dimensions", None) is not None:
+        section["dimensions"] = result.vector_dimensions
+    if getattr(result, "vector_layout", None) is not None:
+        section["vector_layout"] = result.vector_layout
     if getattr(result, "data_generation_version", None) is not None:
         section["data_generation_version"] = result.data_generation_version
     if getattr(result, "data_generation_hash", None) is not None:

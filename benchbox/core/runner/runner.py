@@ -635,6 +635,12 @@ def _attach_datagen_version(
             manifest,
             table_format=effective_table_format,
         )
+        if getattr(result, "benchmark_id", None) == "vector_search":
+            result.vector_dimensions = manifest["data_generation_configuration"]["options"]["dimensions"]
+            fields = ["data_organization"]
+            if result.data_generation_hash == manifest.get("parquet_data_generation_identity_hash"):
+                fields.extend(("parquet_writer", "parquet_row_group_size", "parquet_table_layouts"))
+            result.vector_layout = {key: manifest[key] for key in fields if key in manifest} or None
         result.data_generator_backend = str(manifest.get("generator_backend") or "legacy")
         generator_version = manifest.get("generator_backend_version")
         result.data_generator_backend_version = str(generator_version) if generator_version is not None else None

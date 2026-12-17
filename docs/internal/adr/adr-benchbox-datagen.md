@@ -485,9 +485,10 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      `native-datagen-parity` job covers each consumer on the shipped default
      with a data-identity and query-parity test per consumer.
    - **Unsupported options on `native`:** Options not implemented by
-     `benchbox-datagen` — Vector Search dimensions above 65,536 — are rejected
-     on `native` with an actionable error and remain supported on explicit
-     `--datagen-backend legacy` with no automatic backend switch.
+     `benchbox-datagen` are rejected on `native` with an actionable error and
+     remain supported on explicit `--datagen-backend legacy` with no automatic
+     backend switch. Vector Search dimensions above 65,536 are rejected on
+     `native` and default to `legacy`.
    - **Official TPC-H and TPC-DS runs (`--official`):** Official runs use
      `benchbox-datagen` like every run. `--official` does not change backend
      selection, an explicit `--datagen-backend native` with `--official` is
@@ -864,12 +865,37 @@ every supported platform:
     requested tables are generated, their bytes equal a full run's, and the
     manifest lists only them. CoffeeShop `order_lines` no longer pulls in the
     two dimension tables as the legacy generator did.
-  - **Vector Search above 65,536 dimensions (blocked).** The 0.4.1 library
-    accepts up to 1,048,576 dimensions, but the approved 5 s and 512 MiB rows
-    cannot be met: at 65,537 dimensions the delimited output is about 0.76 MB
-    per vector (about 760 GB at SF 1) and the library emits about 265 MiB/s
-    (Parquet 280 MiB/s) at 230-265 MiB peak RSS, so SF 1 would need roughly
-    45 minutes and SF 10 about 7.6 TB of disk. The option stays on `legacy`.
+  - **Vector Search scale (library 0.4.4).** Owner decision 2026-12-11: a
+    Vector Search scale factor targets a fixed output size rather than a fixed
+    number of vectors. Library 0.4.4 sizes the `vectors` table by the modeled
+    row size and exposes the count as `benchbox_datagen.vector_search_vectors`;
+    BenchBox calls it for both backends so the two cannot disagree, and
+    `vector_queries` keeps its 100 rows. Output at the default 128 dimensions
+    is unchanged; row counts for every other dimension differ from earlier
+    releases (at SF 1: 34,599,983 vectors at width 1, 81,270 at 1,536 and 105
+    at 1,048,576), so the generator data version is bumped and older caches
+    with non-default dimensions regenerate. Owner decision 2026-12-12:
+    `native` keeps its 65,536-dimension limit until a library release bounds
+    Parquet row groups by bytes. Widths from 65,537 to 1,048,576 default to
+    `legacy`; an explicit `native` request fails. Larger widths are invalid.
+    The following released-wheel 0.4.3 measurements predate the row-size
+    model and used the earlier component-count scaling. At SF 1, N=3: at 131,072
+    dimensions delimited 6.1-6.5 s on macOS arm64 and 9.4-9.5 s on hosted
+    Linux, Parquet peak RSS 669 MiB and 559 MiB, and 4,968 MiB at SF 10 on
+    Linux, so that width does not meet the 5 s, 6 s and 512 MiB rows. At 1,536
+    dimensions the owner keeps the documented exception at the new numbers:
+    SF 1 Parquet peak RSS 644 MiB on macOS and 571 MiB on Linux against
+    512 MiB, delimited 4.95 s on macOS and 7.97 s on Linux (5 s row). Hosted
+    Linux SF 10 also missed the delimited wall-time row (median 78.35 s
+    against 50 s); Parquet met both SF 10 rows. The total footprint is not
+    constant: each row adds an ID, category and document ID, and narrow
+    vectors have many more rows. Hosted Linux N=3 also missed the wall-time
+    rows at dimensions 1, 2 and 7 in both formats at SF 1 and SF 10, and at
+    128 dimensions in delimited at both scales. For example, at one dimension
+    SF 1 delimited was 4.96 GB and 18.53 s. No matching narrow-width legacy
+    measurements were collected. For this release the owner accepts these
+    timing misses at widths 1, 2, 7 and 128 without changing the budgets or
+    the native default. These rows are not certified.
 
 ## Consequences
 
