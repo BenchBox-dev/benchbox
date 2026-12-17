@@ -70678,9 +70678,9 @@
     },
     "vector-search-linux-wheel-budgets": {
       "claim": {
-        "expires_at": "2026-12-18T19:55:02Z",
-        "generation": "c64c296b91c6470c959ec111f9dadec1",
-        "renewals": 0,
+        "expires_at": "2026-12-18T19:55:09Z",
+        "generation": "f0adcced05624f3997b847a2213acd40",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a399ac0013da4f701480421"
       },
       "needs": [],
