@@ -5,6 +5,7 @@ from typing import Any
 
 import pytest
 
+from benchbox.core.results.loader import reconstruct_benchmark_results
 from benchbox.core.results.models import BenchmarkResults
 from benchbox.core.results.schema import build_result_payload
 from benchbox.core.semi_structured.report import build_comparison_report, fixed_mix_seconds
@@ -61,6 +62,17 @@ def _export(scale: float = 1.0, **metadata: Any) -> dict[str, Any]:
         **metadata,
     }
     return payload
+
+
+def test_evidence_survives_reload_and_re_export() -> None:
+    exported = _export()
+
+    re_exported = build_result_payload(reconstruct_benchmark_results(exported))
+
+    evidence = dict(re_exported["benchmark"]["semi_structured"])
+    assert evidence.pop("fixed_mix_seconds") == fixed_mix_seconds(exported)
+    assert evidence == exported["benchmark"]["semi_structured"]
+    assert build_comparison_report(re_exported, re_exported)["changed_axis"] == "repeat"
 
 
 def test_fixed_mix_uses_each_query_median_and_excludes_warmup_and_setup() -> None:
