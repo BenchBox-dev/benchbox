@@ -38,6 +38,15 @@
       "session": "cd40a78bf71940c1b904f4261ede50a0",
       "source": "owner, choice dialog 2026-12-17",
       "text": "Develop merge freeze for rc1 starts only after the datagen output-contract work (contracts plus range pin) has landed, so rc1 ships with the range pin."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "id": 4,
+      "kind": "decision",
+      "recorded_at": "2026-12-17T03:20:24Z",
+      "session": "cd40a78bf71940c1b904f4261ede50a0",
+      "source": "owner, choice dialog 2026-12-17",
+      "text": "rc1 includes all PRs in flight on 2026-12-17 once they pass (#5094, #5098, #5104, the develop OBT fix, the contract ADR and adoption); later PRs wait for 0.6.0 final."
     }
   ],
   "description": "After core corrections, before streak completion. Use approved section and reconcile all fragments, schema, SQLGlot and datagen pins, offline fallback, compression, DuckDB timing, DataFusion, ClickHouse exceptions, coverage and standard vs downsampled TPC-DI scales. Factual changes only. Owner-controlled develop merge freeze, starting only after datagen-output-contract-adoption. Preserve release history and no bypasses.",
@@ -178,6 +187,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "0ed9355986fe44b58ac8e0e712d00100",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-17T03:20:24Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "e6ebfc7973cb403884118cbb634ec771",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
