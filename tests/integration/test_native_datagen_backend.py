@@ -328,6 +328,26 @@ def test_tpch_native_delimited_output_is_thread_invariant_and_matches_dbgen(
 
 
 @pytest.mark.tpch
+@pytest.mark.parametrize("parts", [2, 3])
+def test_tpch_native_parts_concatenate_to_the_legacy_files(tpch_pair: ParityPair, tmp_path: Path, parts: int) -> None:
+    expected = {
+        table: _sha256(tpch_pair.legacy_dir / entries[0]["path"])
+        for table, entries in _manifest_files(_manifest(tpch_pair.legacy_dir)).items()
+    }
+    generation = write_native_tables("tpch", tpch_pair.scale, tmp_path, parts=parts)
+    actual = {}
+    for table, file in generation.files.items():
+        digest = hashlib.sha256()
+        for part in file.parts:
+            digest.update(part.path.read_bytes())
+        actual[table] = digest.hexdigest()
+    assert actual == expected
+    assert {table: file.rows for table, file in generation.files.items()} == _row_counts(
+        _manifest(tpch_pair.legacy_dir)
+    )
+
+
+@pytest.mark.tpch
 def test_tpch_native_parquet_values_match_legacy_converter_both_directions(
     tpch_pair: ParityPair, tmp_path: Path
 ) -> None:
