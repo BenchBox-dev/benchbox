@@ -6,6 +6,7 @@
     "Loaders on every platform read multi-part native data; tests cover it",
     "Check ordered concatenation against single-file golden at 1 and multiple parts, compression, subsets, tiny tables, stale caches, missing or duplicate parts and loaders. No stat overwritten by table name. Use a preflighted BenchBox worktree. Merge to develop only with required CI and current hosted review; keep parity, budgets and historical evidence intact. Heavy work only under the lock; no cloud spend."
   ],
+  "closing_note": "Merged in #5098 (3a9a708): native TPC-H delimited output splits large tables into the configured number of parts and the manifest lists every part, with the Windows path fix. TPC-DS parts remain with the benchbox-datagen library item tpcds-part-output, which gates dsdgen removal.",
   "context": "History: #5022 and #5044 closed after 3 review refusals each (superseded; branches kept). Groundwork merged: #5049 refresh loaders use generated files (36851d6061), #5053 manifest file digests (917b9c3660), #5061 DuckDB external tables reject missing shards (5acb38c7). Owner 2026-12-15: one small PR passing parts and listing every part; generations, pinned readers and digest consumers deferred. 2026-12-16: PR #5098 (fix/native-delimited-parts, ad3f074773) splits native TPC-H delimited output into parallel parts (name.tbl.N, nation/region whole), lists every part, regenerates on part-count mismatch. TPC-DS not split: library 0.4.4 ignores parts for TPC-DS (deferral recorded). SSB, synthetic and tpch_skew have no parallel setting.",
   "decisions": [
     {
@@ -485,6 +486,15 @@
       "client": "omp-coding-agent",
       "op": "promote",
       "op_id": "9de055ab247742d7a890eb4024046b89",
+      "session_id": "6ecae476c97c4f2cb334d5715363afe6"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a399ac0013da4f701480421",
+      "at": "2026-12-17T13:21:43Z",
+      "client": "omp-coding-agent",
+      "generation": "250fe2ad0eb84528b6c1e2ff5228b827",
+      "op": "finish",
+      "op_id": "f562023e83c0495c8ddc6136eb58edd7",
       "session_id": "6ecae476c97c4f2cb334d5715363afe6"
     }
   ]
