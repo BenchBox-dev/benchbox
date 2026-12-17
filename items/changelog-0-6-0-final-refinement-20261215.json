@@ -6,7 +6,7 @@
     "Guardrails: never edit or delete changelog.d fragments to change what the section says; no claims without a merged PR behind them; internal CI and UAT changes stay out of user-facing bullets.",
     "TPC-DI wording matches the state at the final head: if datagen-bb-tpcdi-digen-phaseout has merged, DIGen and the legacy TPC-DI backend are described as removed with the last release that shipped them, and the schema version equals CURRENT_SCHEMA_VERSION (see release-060rc1-notes-tpcdi-schema-20261216)."
   ],
-  "context": "Fragments merged during rc1 prep and compiled without new bullets (review in the refinement pass): DuckDB external tables no longer read incomplete data when a source is missing or Delta/Iceberg is mixed with other paths; DataFrame prepared Parquet cache reuses tables only when source digests match; scheduled incident delivery; Polars/plan companion keys; version-matrix adjacent comparison; SQLGlot 30.40.0.5 (section updated).\n\n2026-12-16: DIGen removal may land before 0.6.0 final (owner decision recorded on tpcdi-qualification-plan-20261216), which changes the 'legacy backend' and 'last release with DIGen' wording; schema in rc1 notes is stale (2.12 vs 2.14), tracked in release-060rc1-notes-tpcdi-schema-20261216.",
+  "context": "Fragments merged during rc1 prep and compiled without new bullets (review in the refinement pass): DuckDB external tables no longer read incomplete data when a source is missing or Delta/Iceberg is mixed with other paths; DataFrame prepared Parquet cache reuses tables only when source digests match; scheduled incident delivery; Polars/plan companion keys; version-matrix adjacent comparison; SQLGlot 30.40.0.5 (section updated).\n\n2026-12-16: DIGen removal may land before 0.6.0 final (owner decision recorded on tpcdi-qualification-plan-20261216), which changes the 'legacy backend' and 'last release with DIGen' wording; schema in rc1 notes is stale (2.12 vs 2.14), tracked in release-060rc1-notes-tpcdi-schema-20261216.\n\nFrom the seed workstream (2026-12-17), check against the section: #5060 second-run power plans use run-qualified keys Q<n>#0:power:2 in *.plans.json and Polars plan text is stable; #5092 MCP get_query_plan adds available_variants when a later run has a plan; #5096 power score refused when a final power query ID repeats or is unknown, identity medians merge per query ID (corrected five published TPC-H medians: DataFusion 54.0.0 SF0.01/0.1, DuckDB 1.5.5 SF0.01/0.1/1; ranks unchanged).",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:feb1a382e161c1d545b0cf97",
@@ -59,6 +59,14 @@
       "op": "update",
       "op_id": "020be1a716e64ca393321869b98b1cc9",
       "session_id": "c80b0542c84343bc9364bdae7392a791"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f29cffaf351e6f7e39f57e87",
+      "at": "2026-12-17T14:49:15Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "10be082aed4016570a2e3840396939fd",
+      "session_id": "a9aa5bf6ff4c468cbc37fdb93868c55a"
     }
   ]
 }
