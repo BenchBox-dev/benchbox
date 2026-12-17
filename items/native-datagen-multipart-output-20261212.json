@@ -97,6 +97,15 @@
       "session": "dffc10ebf7f64d98a713cd0bd9ab2b64",
       "source": "owner, blocking question 2026-12-15",
       "text": "Off the Polars study path. Deliver as one small PR from develop that passes the configured part count to write_native_tables and lists every part in the manifest. Immutable generations, pinned readers and digest consumers are deferred."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "id": 11,
+      "kind": "decision",
+      "recorded_at": "2026-12-17T03:21:03Z",
+      "session": "cd40a78bf71940c1b904f4261ede50a0",
+      "source": "owner, choice dialog 2026-12-17 (pr_cap=exempt_fixes)",
+      "text": "PR limit: no more than 3 of the agent's own PRs in flight; a PR repairing a red develop does not count."
     }
   ],
   "deferrals": [
@@ -438,6 +447,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "448608e205c842cbb3a49170003fa099",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-17T03:21:03Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "add4d140ac9b47a8b638cd3c5277eb81",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
