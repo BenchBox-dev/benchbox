@@ -1817,6 +1817,88 @@ def test_derived_order_keeps_a_fully_projected_aggregate_verifiable():
     assert _derived_order_violation(sql, columns, [(2, 5), (1, 1)]) is not None
 
 
+@pytest.mark.parametrize(
+    ("sql", "columns"),
+    [
+        (
+            "SELECT a, l FROM (VALUES (1, [1, 2]), (2, [0, 0])) t(a, l) ORDER BY list_sum([x + 1 for x in l]) + 0",
+            [("a", "INTEGER"), ("l", "INTEGER[]")],
+        ),
+        (
+            "SELECT a, l FROM (VALUES (1, [1, 2]), (2, [0, 0])) t(a, l) "
+            "ORDER BY list_sum(list_transform(l, x -> x + 1))",
+            [("a", "INTEGER"), ("l", "INTEGER[]")],
+        ),
+        (
+            "SELECT a AS b, b AS a FROM (VALUES (1, 2), (2, 1)) t(a, b) ORDER BY a + 0",
+            [("b", "INTEGER"), ("a", "INTEGER")],
+        ),
+        (
+            "SELECT g FROM (VALUES (1, 5), (2, 1)) t(g, a) GROUP BY g ORDER BY SUM(a) FILTER (WHERE a > 1)",
+            [("g", "INTEGER")],
+        ),
+    ],
+)
+def test_derived_order_never_evaluates_an_unverifiable_term_over_returned_rows(sql, columns):
+    plan = _derived_order_plan(sql, lambda: columns)
+    width = len(columns)
+    rows = [tuple(1 for _ in range(width)), tuple(2 for _ in range(width))]
+
+    assert plan.status.kind == ORDER_UNVERIFIABLE
+    assert _derived_order_violation(sql, columns, rows) is None
+    assert _derived_order_violation(sql, columns, rows[::-1]) is None
+
+
+def test_a_limit_boundary_tie_is_not_forgiven_on_a_column_outside_the_order_key():
+    duckdb = pytest.importorskip("duckdb")
+    sql = (
+        "SELECT k, a + 1 AS p, b FROM (VALUES (0, 0, 0), (1, 1, 0), (1, 2, 0), (1, 3, 0)) t(k, a, b) "
+        "ORDER BY (a + 1) - b LIMIT 3"
+    )
+    with duckdb.connect() as connection:
+        reference = connection.execute(sql).fetchall()
+        candidate = [(0, 1, 0), (1, 2, 0), (1, 999, 0)]
+        _, reference_sql, dataframe_query, contexts = _make_inputs(
+            reference, {"expression": candidate, "pandas": reference}, sql=sql
+        )
+        divergences = find_cross_surface_divergences(
+            connection,
+            query_ids=["Q1"],
+            reference_sql=reference_sql,
+            dataframe_query=dataframe_query,
+            contexts=contexts,
+            validator=ResultValidator(),
+        )
+
+    assert [(item.query_id, item.cell) for item in divergences] == [("Q1", "expression")]
+
+
+def test_a_limit_boundary_tie_on_the_derived_key_is_still_forgiven():
+    duckdb = pytest.importorskip("duckdb")
+    sql = (
+        "SELECT k, a + 1 AS p, b FROM (VALUES (0, 0, 0), (1, 1, 0), (2, 1, 0), (3, 1, 0)) t(k, a, b) "
+        "ORDER BY (a + 1) - b LIMIT 2"
+    )
+    with duckdb.connect() as connection:
+        reference = connection.execute(sql).fetchall()
+        tied = [row for row in connection.execute(sql.replace("LIMIT 2", "")).fetchall() if row[1] == 2]
+        other = next(row for row in tied if row != reference[-1])
+        candidate = [reference[0], other]
+        _, reference_sql, dataframe_query, contexts = _make_inputs(
+            reference, {"expression": candidate, "pandas": reference}, sql=sql
+        )
+        divergences = find_cross_surface_divergences(
+            connection,
+            query_ids=["Q1"],
+            reference_sql=reference_sql,
+            dataframe_query=dataframe_query,
+            contexts=contexts,
+            validator=ResultValidator(),
+        )
+
+    assert divergences == []
+
+
 _INLINED_ROLLUP_ORDER_SQL = (
     "SELECT SUM(a) / SUM(b) AS margin, c, d, GROUPING(c) + GROUPING(d) AS level FROM t GROUP BY ROLLUP (c, d) "
     "ORDER BY GROUPING(c) + GROUPING(d) DESC, CASE WHEN GROUPING(c) + GROUPING(d) = 0 THEN c END"

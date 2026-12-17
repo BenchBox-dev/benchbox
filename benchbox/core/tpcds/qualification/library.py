@@ -414,6 +414,7 @@ def compare_rows(
     columns: list[tuple[str, str]] | None = None,
 ) -> dict[str, Any]:
     from benchbox.core.equivalence.cross_surface import (
+        _derived_boundary_tie_forgiven,
         _derived_order_plan,
         _is_truncated_top_n,
         _order_by_result_key,
@@ -423,25 +424,36 @@ def compare_rows(
     from benchbox.core.tpchavoc.validation import ResultValidator, ValidationError
 
     order_by = _order_by_result_key(sql)
+    plan = _derived_order_plan(sql, lambda: columns) if order_by is None and columns and len(actual) > 1 else None
+    derived_verified = plan is not None and plan.status.kind == "verified"
+    validator = ResultValidator(strip_strings=True)
     try:
-        ResultValidator(strip_strings=True).validate_results_exact(
-            [tuple(_normalize_value(value) for value in row) for row in expected],
-            [tuple(_normalize_value(value) for value in row) for row in actual],
-            int(re.sub(r"\D", "", query)),
-            0,
-            order_aware=bool(order_by),
-            order_by=order_by,
-            tie_aware=_is_truncated_top_n(sql),
-        )
-        if order_by is None and columns and len(actual) > 1:
-            plan = _derived_order_plan(sql, lambda: columns)
-            if plan.terms:
-                try:
-                    violation = _plan_order_violation(plan, actual)
-                except ImportError as exc:
-                    raise RuntimeError("Computed ORDER BY qualification needs the benchbox[duckdb] extra") from exc
-                if violation is not None:
-                    raise ValidationError(f"Q{query}: {violation}")
+        normalized_expected = [tuple(_normalize_value(value) for value in row) for row in expected]
+        normalized_actual = [tuple(_normalize_value(value) for value in row) for row in actual]
+        try:
+            validator.validate_results_exact(
+                normalized_expected,
+                normalized_actual,
+                int(re.sub(r"\D", "", query)),
+                0,
+                order_aware=bool(order_by),
+                order_by=order_by,
+                tie_aware=_is_truncated_top_n(sql) and not derived_verified,
+            )
+        except ValidationError:
+            if not (
+                _is_truncated_top_n(sql)
+                and derived_verified
+                and _derived_boundary_tie_forgiven(plan, normalized_expected, normalized_actual, validator)
+            ):
+                raise
+        if plan is not None and plan.terms:
+            try:
+                violation = _plan_order_violation(plan, actual)
+            except ImportError as exc:
+                raise RuntimeError("Computed ORDER BY qualification needs the benchbox[duckdb] extra") from exc
+            if violation is not None:
+                raise ValidationError(f"Q{query}: {violation}")
         return {"status": "match", "rows": len(actual), "order_by": order_by}
     except ValidationError as exc:
         return {

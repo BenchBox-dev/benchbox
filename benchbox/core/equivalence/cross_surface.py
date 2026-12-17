@@ -240,7 +240,13 @@ def _resolve_output_column(
     if not column.table:
         matches = [index for index, output in enumerate(names) if output == name]
         if matches:
-            return matches[0] if len(matches) == 1 else None
+            sources = {
+                index
+                for index, projection in enumerate(projections or ())
+                if (source := _projection_column(projection)) is not None and source.name.lower() == name
+            }
+            interpretations = {*matches, *sources}
+            return matches[0] if len(matches) == 1 and len(interpretations) == 1 else None
         return _aliased_source_column(name, projections, len(names), lone_qualifier)
     if projections is None or len(projections) != len(names):
         return None
@@ -294,8 +300,8 @@ def _rewrite_order_term(
             if not isinstance(inner, (exp.Column, exp.Literal, exp.Null, exp.Boolean, exp.Var, exp.Star, exp.DataType)):
                 replacements.setdefault(inner, _output_position_column(exp, index))
         target = target.transform(lambda node: replacements[node].copy() if node in replacements else node)
-    if target.find(exp.AggFunc, exp.Window):
-        return "an ORDER BY term aggregates or windows over rows the check cannot reproduce"
+    if target.find(exp.AggFunc, exp.Window, exp.Filter, exp.Lambda, exp.Comprehension):
+        return "an ORDER BY term aggregates, windows, filters or binds names over rows the check cannot reproduce"
     if not target.find(exp.Column):
         return "an ORDER BY term has no column reference"
     for column in list(target.find_all(exp.Column)):
@@ -399,29 +405,75 @@ def _float_tie_snap(values: Sequence[Any]) -> dict[float, float]:
     return snap
 
 
-def _plan_order_violation(plan: _DerivedOrderPlan, rows: list[tuple[Any, ...]]) -> str | None:
-    import duckdb
-
-    columns = plan.columns
-    if plan.status.kind != ORDER_VERIFIED or len(rows) < 2:
-        return None
-
+def _load_candidate_table(connection: Any, plan: _DerivedOrderPlan, rows: list[tuple[Any, ...]]) -> None:
     def cell(value: Any) -> Any:
         return None if isinstance(value, float) and value != value else value
 
+    definitions = ", ".join(
+        f"__c{index} {_key_column_type(declared)}" for index, (_, declared) in enumerate(plan.columns)
+    )
+    connection.execute(f"CREATE TABLE candidate (__pos BIGINT, {definitions})")
+    placeholders = ", ".join("?" for _ in range(len(plan.columns) + 1))
+    connection.executemany(
+        f"INSERT INTO candidate VALUES ({placeholders})",
+        [(position, *(cell(value) for value in row)) for position, row in enumerate(rows)],
+    )
+
+
+def _plan_key_select(plan: _DerivedOrderPlan) -> str:
+    keys = ", ".join(f"{expression} AS __k{index}" for index, (expression, _) in enumerate(plan.terms))
+    return f"SELECT __pos, {keys} FROM candidate"
+
+
+def _plan_row_keys(plan: _DerivedOrderPlan, rows: list[tuple[Any, ...]]) -> list[tuple[Any, ...]] | None:
+    import duckdb
+
     connection = duckdb.connect()
     try:
-        definitions = ", ".join(
-            f"__c{index} {_key_column_type(declared)}" for index, (_, declared) in enumerate(columns)
-        )
-        connection.execute(f"CREATE TABLE candidate (__pos BIGINT, {definitions})")
-        placeholders = ", ".join("?" for _ in range(len(columns) + 1))
-        connection.executemany(
-            f"INSERT INTO candidate VALUES ({placeholders})",
-            [(position, *(cell(value) for value in row)) for position, row in enumerate(rows)],
-        )
-        keys = ", ".join(f"{expression} AS __k{index}" for index, (expression, _) in enumerate(plan.terms))
-        keyed = f"SELECT __pos, {keys} FROM candidate"
+        _load_candidate_table(connection, plan, rows)
+        keyed = connection.execute(f"{_plan_key_select(plan)} ORDER BY __pos").fetchall()
+    except duckdb.Error:
+        return None
+    finally:
+        connection.close()
+    return [tuple(row[1:]) for row in keyed]
+
+
+def _derived_boundary_tie_forgiven(
+    plan: _DerivedOrderPlan,
+    reference: list[tuple[Any, ...]],
+    candidate: list[tuple[Any, ...]],
+    validator: Any,
+) -> bool:
+    from collections import Counter
+
+    if plan.status.kind != ORDER_VERIFIED or not reference or len(reference) != len(candidate):
+        return False
+    try:
+        only_reference = list((Counter(reference) - Counter(candidate)).elements())
+        only_candidate = list((Counter(candidate) - Counter(reference)).elements())
+    except TypeError:
+        return False
+    if not only_reference or not only_candidate:
+        return False
+    reference_keys = _plan_row_keys(plan, reference)
+    swapped_keys = _plan_row_keys(plan, only_reference + only_candidate)
+    if reference_keys is None or swapped_keys is None:
+        return False
+    boundary = reference_keys[-1]
+    return all(validator._order_keys_equal(key, boundary) for key in swapped_keys)
+
+
+def _plan_order_violation(plan: _DerivedOrderPlan, rows: list[tuple[Any, ...]]) -> str | None:
+    import duckdb
+
+    if plan.status.kind != ORDER_VERIFIED or len(rows) < 2:
+        return None
+
+    connection = duckdb.connect()
+    try:
+        _load_candidate_table(connection, plan, rows)
+        keyed = _plan_key_select(plan)
         key_types = [str(described[1]) for described in connection.execute(f"DESCRIBE {keyed}").fetchall()]
         key_rows = connection.execute(f"{keyed} ORDER BY __pos").fetchall()
         snaps = [
@@ -590,16 +642,25 @@ def find_cross_surface_divergences(
                     order_statuses[(query_id, backend)] = (
                         plan.status if plan is not None else OrderStatus(ORDER_VERIFIED)
                     )
-                validator.validate_results_exact(
-                    reference,
-                    candidate,
-                    query_id,
-                    0,
-                    tie_aware=tie_aware,
-                    order_aware=order_by is not None,
-                    order_by=order_by,
-                    final_key_tied_beyond_limit=final_key_tied(reference),
-                )
+                derived_verified = plan is not None and plan.status.kind == ORDER_VERIFIED
+                try:
+                    validator.validate_results_exact(
+                        reference,
+                        candidate,
+                        query_id,
+                        0,
+                        tie_aware=tie_aware and not derived_verified,
+                        order_aware=order_by is not None,
+                        order_by=order_by,
+                        final_key_tied_beyond_limit=final_key_tied(reference),
+                    )
+                except ValidationError:
+                    if not (
+                        tie_aware
+                        and derived_verified
+                        and _derived_boundary_tie_forgiven(plan, reference, candidate, validator)
+                    ):
+                        raise
                 violation = _plan_order_violation(plan, candidate) if plan is not None else None
                 if violation is not None:
                     raise ValidationError(f"Q{query_id}: {violation}")
