@@ -75,7 +75,7 @@ class CedarDBAdapter(PostgreSQLAdapter):
     def prepare_sql_for_execution(self, sql: str) -> str:
         from benchbox.utils.dialect_utils import apply_rewrites_or_original
 
-        if "/" not in sql:
+        if "/" not in sql or self._workload_has_postgres_semantics():
             return sql
         return apply_rewrites_or_original(
             sql,
@@ -83,6 +83,12 @@ class CedarDBAdapter(PostgreSQLAdapter):
             [("decimal_division_to_double", {})],
             lambda error: self.log_very_verbose(f"Division rewrite skipped (unparseable CedarDB SQL): {error}"),
         )
+
+    def _workload_has_postgres_semantics(self) -> bool:
+        from benchbox.core.query_catalog_base import is_native_dialect
+
+        source_dialect = getattr(getattr(self, "benchmark", None), "_source_dialect", None)
+        return isinstance(source_dialect, str) and is_native_dialect(source_dialect, POSTGRES_DIALECT)
 
     def execute_query(
         self,

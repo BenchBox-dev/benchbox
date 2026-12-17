@@ -434,3 +434,27 @@ class TestCedarDBMaintenance:
         assert adapter.enforced_primary_key_tables(connection, ["store_sales", "item"]) == ["store_sales"]
         connection.rollback.assert_called_once()
         assert "information_schema.table_constraints" in connection.execute.call_args_list[1].args[0]
+
+
+class TestCedarDBDecimalDivisionScope:
+    def test_a_postgres_sourced_workload_keeps_integer_division(self, cedardb_stubs):
+        from benchbox.core.joinorder.benchmark import JoinOrderBenchmark
+
+        adapter = CedarDBAdapter()
+        adapter.benchmark = JoinOrderBenchmark.__new__(JoinOrderBenchmark)
+        sql = "SELECT 2020 / 3 > 673"
+
+        assert adapter.prepare_sql_for_execution(sql) == sql
+
+    def test_a_workload_with_another_reference_dialect_still_divides_in_double_precision(self, cedardb_stubs):
+        adapter = CedarDBAdapter()
+        adapter.benchmark = Mock(_source_dialect="duckdb")
+
+        assert "DOUBLE PRECISION" in adapter.prepare_sql_for_execution("SELECT a / b FROM t")
+
+    def test_a_strict_translation_failure_is_not_swallowed(self, cedardb_stubs):
+        from benchbox._vendor.sqlglot.errors import SqlglotError
+        from benchbox.utils.dialect_utils import sql_translation_context
+
+        with sql_translation_context(strict=True), pytest.raises(SqlglotError):
+            CedarDBAdapter().prepare_sql_for_execution("SELECT / FROM (((")

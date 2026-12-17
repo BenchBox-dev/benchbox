@@ -261,7 +261,21 @@ def _resolve_output_column(
     return candidates[0] if len(candidates) == 1 else None
 
 
-_OUTPUT_COLUMN_PLACEHOLDER = re.compile(r"__c\d+")
+_OUTPUT_POSITION_META = "output_position"
+
+
+def _output_position_column(position: int) -> Any:
+    from benchbox._vendor.sqlglot import exp
+
+    column = exp.column(f"__c{position}")
+    column.meta[_OUTPUT_POSITION_META] = position
+    return column
+
+
+def _is_substitutable_projection(inner: Any) -> bool:
+    from benchbox._vendor.sqlglot import exp
+
+    return not isinstance(inner, (exp.Column, exp.Literal, exp.Null, exp.Boolean, exp.Var, exp.Star, exp.DataType))
 
 
 def _rewrite_order_term(
@@ -273,25 +287,25 @@ def _rewrite_order_term(
         ordinal = int(target.name)
         if not 1 <= ordinal <= len(names):
             return f"ORDER BY position {ordinal} is out of range"
-        return exp.column(f"__c{ordinal - 1}")
+        return _output_position_column(ordinal - 1)
     if target.find(exp.Subquery, exp.Select):
         return "an ORDER BY term contains a subquery"
     if projections is not None and len(projections) == len(names):
         replacements = {}
         for index, projection in enumerate(projections):
             inner = projection.this if isinstance(projection, exp.Alias) else projection
-            if not isinstance(inner, exp.Column):
-                replacements.setdefault(inner, exp.column(f"__c{index}"))
+            if _is_substitutable_projection(inner):
+                replacements.setdefault(inner, _output_position_column(index))
         target = target.transform(lambda node: replacements[node].copy() if node in replacements else node)
     if not target.find(exp.Column):
         return "an ORDER BY term has no column reference"
     for column in list(target.find_all(exp.Column)):
-        if _OUTPUT_COLUMN_PLACEHOLDER.fullmatch(column.name):
+        if _OUTPUT_POSITION_META in column.meta:
             continue
         position = _resolve_output_column(column, names, projections, lone_qualifier)
         if position is None:
             return f"ORDER BY column {column.sql(dialect='duckdb')} is not a unique output column"
-        replacement = exp.column(f"__c{position}")
+        replacement = _output_position_column(position)
         if column is target:
             target = replacement
         else:
@@ -340,7 +354,7 @@ def _derived_order_plan(sql: str, describe: Callable[[], Sequence[tuple[str, str
                 return _unverifiable("ORDER BY ALL with an output column named all")
             if any(_is_text_type(declared) for _, declared in columns):
                 return _unverifiable("ORDER BY ALL over a text column cannot reproduce the output collation")
-            entries.extend((exp.column(f"__c{index}"), ordered, True) for index in range(len(names)))
+            entries.extend((_output_position_column(index), ordered, True) for index in range(len(names)))
         else:
             entries.append((target.copy(), ordered, False))
 

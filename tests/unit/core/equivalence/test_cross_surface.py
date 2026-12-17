@@ -1764,6 +1764,22 @@ def test_derived_order_rejects_subtotals_sorted_by_category():
     assert violation.startswith("returned row 1 breaks the ORDER BY")
 
 
+def test_derived_order_resolves_an_output_column_named_like_an_internal_placeholder():
+    columns = [("__c1", "INTEGER"), ("b", "INTEGER")]
+    sql = "SELECT __c1, b FROM t ORDER BY __c1 + 0"
+
+    assert _derived_order_violation(sql, columns, [(1, 2), (2, 1)]) is None
+    assert _derived_order_violation(sql, columns, [(2, 1), (1, 2)]) is not None
+
+
+def test_derived_order_never_substitutes_a_projected_null_into_an_is_null_test():
+    columns = [("n", "INTEGER"), ("a", "INTEGER")]
+    sql = "SELECT NULL AS n, a FROM t ORDER BY CASE WHEN a IS NULL THEN 1 ELSE 0 END"
+
+    assert _derived_order_violation(sql, columns, [(None, 1), (None, None)]) is None
+    assert _derived_order_violation(sql, columns, [(None, None), (None, 1)]) is not None
+
+
 _INLINED_ROLLUP_ORDER_SQL = (
     "SELECT SUM(a) / SUM(b) AS margin, c, d, GROUPING(c) + GROUPING(d) AS level FROM t GROUP BY ROLLUP (c, d) "
     "ORDER BY GROUPING(c) + GROUPING(d) DESC, CASE WHEN GROUPING(c) + GROUPING(d) = 0 THEN c END"
