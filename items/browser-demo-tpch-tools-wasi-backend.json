@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "The prototype mismatch in bm_utils.c is fixed in the tracked source and native binary checksums are unchanged or regenerated with a recorded reason.",
+    "WASI builds of dbgen and qgen are produced reproducibly by the existing compile path (or benchbox-datagen, per the re-baseline decision) and shipped as a separate tool set.",
+    "The run_child/stream_child seam selects a WASI backend when processes are unsupported; no TPC call site special-cases the platform.",
+    "A test asserts SF 0.01 dbgen output and all 22 qgen queries (default and a fixed seed) equal the native tool output.",
+    "Decision gate: the owner confirms serving dbgen.wasm/qgen.wasm from benchbox.dev fits the TPC EULA terms BenchBox already follows; record it on this item."
+  ],
+  "description": "Pyodide cannot start processes. In the evaluation, dbgen and qgen compiled to wasm32-wasip1 with wasi-sdk 34 from the repository's own _sources/tpc-h/dbgen (makefile.suite, MACHINE=LINUX DATABASE=ORACLE WORKLOAD=TPCH, WASI emulated signal/process-clocks/getpid, an empty sys/wait.h). Two source issues: bm_utils.c:121 declares `long *permute_dist(...)` while permute.c defines `void permute_dist(...)`, which traps in WASM with a signature mismatch (native builds tolerate it); and driver.c includes sys/wait.h. With the prototype fixed, SF 0.01 output was byte-identical to the shipped native binaries for all 8 tables, and qgen output matched for all 22 queries with default and seeded (-r 42) parameters. Each module is about 0.4 MB (dbgen.wasm 0.16 MB gzipped). A run needed 114 tool calls.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:85633ddf470c460c7808f869",
+      "at": "2026-12-17T21:17:45Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "8b130196c6e94de489838a4569d96f31",
+      "session_id": "666cd5231a9e4d9cabab8c394c2efbc1"
+    }
+  ]
+}

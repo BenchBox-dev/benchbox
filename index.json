@@ -30195,6 +30195,15 @@
       "status": "open",
       "title": "Re-baseline the Pyodide evaluation on current develop and benchbox-datagen before building the browser demo"
     },
+    "browser-demo-tpch-tools-wasi-backend": {
+      "claim": null,
+      "needs": [
+        "browser-demo-rebaseline-on-current-develop"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Run TPC-H dbgen and qgen as WebAssembly (WASI) modules where processes are unavailable"
+    },
     "browser-gate-aggregate-dead-script-20261017": {
       "claim": null,
       "needs": [],
