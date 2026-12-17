@@ -70569,10 +70569,15 @@
       "title": "Pin (or fix) the three verified separator/dtype collisions in calculate_checksum's raw str-join digest"
     },
     "vector-historical-contract-fix": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-18T14:46:04Z",
+        "generation": "0afadbbc1eb440d59010662e935603d1",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f0c5c2291ad54bec9c0c8c86"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Stop treating benchbox-datagen 0.4.3 Vector Search results as fixed-count"
     },
     "vector-parquet-byte-cap-layout": {
