@@ -14,6 +14,15 @@
       "session": "c80b0542c84343bc9364bdae7392a791",
       "source": "Owner, choice dialog 2026-12-16, decision 6 of 9, answer \"per-platform-after-a1\"",
       "text": "Publish each platform as it qualifies once the append-only digest history (A1) has landed, starting with DataFusion and ClickHouse Local, and re-enable its seed cells (consistent with decision 34)."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-17T14:58:10Z",
+      "session": "1d52067032c44ee5b0bc8cedef9844d7",
+      "source": "Owner, choice dialog 2026-12-17 (#5112 ordering)",
+      "text": "#5112 (benchbox-sqlglot 30.40.0.8 adoption) may land as is, before #5093 and #5097. Accepted consequence: it changes the ClickHouse Local TPC-DI ETL render (fact_market_history), so ClickHouse Local SF3 qualification evidence may need re-qualifying before its publication."
     }
   ],
   "description": "## Problem\nDataFusion and ClickHouse Local are supported (#5032, 96a00b2218) but unpublished. Owner decision 6 (2026-12-16) restores decision 34's per-platform timing: each platform publishes and regains its seed cells once it qualifies, after the append-only digest history lands. This item publishes DataFusion and ClickHouse Local. Each later platform item publishes itself.\n\n## Change\n- Produce SF3 bundles for DataFusion and ClickHouse Local from develop through the standard seed/publication path (no hand-made bundles), run them through the normal publication review, and re-enable their TPC-DI seed-workflow cells.\n- Subscale results (0.01, 0.1, 1) follow the same rules as TPC-H/TPC-DS subscale results.\n\n## Decision gates\n- Blocked while tpcdi-q-modification-proof-20261216 or tpcdi-q-ci-cross-engine-20261216 has recorded an unresolved defect for either engine.\n- Each publication uses the repository's normal publication review; nothing is released.\n\nPlan and owner decisions: tpcdi-qualification-plan-20261216.\n## Guardrails\n- CLAUDE.md applies in full (worktree, identity, heavy-run, comment policy, close-out at a merged PR). Item-specific:\n- No per-platform SQL text; no edits to the shipped TPC-DI appendix SQL or source data; translator gaps are named fork rewrites.\n- No TPC-DI-only platform settings beyond harness_settings() entries, each proven by a failing probe.\n- No result-schema change; if one is unavoidable, land it alone on develop first.\n- Engine-backed tests go in the medium tier. Heavy runs only through make heavy-run; delete datagen/ and databases/ you create.\n- No stand-in reviews, live cloud, release or publication outside the normal path. A failed gate is reported, never re-scoped.",
@@ -84,6 +93,14 @@
       "op": "update",
       "op_id": "7f31bbc8ca5a4c83a0b7766471c5969f",
       "session_id": "c80b0542c84343bc9364bdae7392a791"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48",
+      "at": "2026-12-17T14:58:10Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "563f98a5ef54452593d0e7a1313ab1cc",
+      "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
     }
   ]
 }
