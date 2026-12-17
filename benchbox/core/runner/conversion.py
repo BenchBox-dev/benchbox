@@ -286,6 +286,16 @@ class FormatConversionOrchestrator:
         results: dict[str, ConversionResult] = {}
         for table_name, table_file in generation.files.items():
             parquet_metadata = pq.read_metadata(table_file.path)
+            group_layout = {}
+            if manifest.benchmark == "vector_search":
+                cap = (parquet_metadata.metadata or {}).get(b"benchbox.parquet_row_group_bytes")
+                if cap is not None:
+                    group_layout = {
+                        "row_group_bytes": int(cap),
+                        "row_group_rows": [
+                            parquet_metadata.row_group(i).num_rows for i in range(parquet_metadata.num_row_groups)
+                        ],
+                    }
             if options.validate_row_count:
                 expected_rows = options.expected_row_count
                 if expected_rows is None:
@@ -306,6 +316,7 @@ class FormatConversionOrchestrator:
                     "compression": options.compression,
                     "partitioned": False,
                     "parquet_writer": read_parquet_writer(table_file.path),
+                    **group_layout,
                 },
                 converted_at=datetime.now(timezone.utc).isoformat(),
                 conversion_options={
@@ -457,6 +468,11 @@ class FormatConversionOrchestrator:
                         "row_group_size": result.conversion_options.get("row_group_size"),
                         "row_groups": result.metadata.get("row_groups"),
                         "compression": result.conversion_options.get("compression"),
+                        **{
+                            key: result.metadata[key]
+                            for key in ("row_group_bytes", "row_group_rows")
+                            if key in result.metadata
+                        },
                     }
                     if target_format.lower() == "parquet" and "parquet_writer" in result.metadata
                     else {},
@@ -530,6 +546,19 @@ class FormatConversionOrchestrator:
             parquet_writer = "+".join(sorted({entry["writer"] for entry in table_layouts.values()}))
             sizes = {entry["row_group_size"] for entry in table_layouts.values()}
             row_group_size = next(iter(sizes)) if len(sizes) == 1 else None
+        elif manifest.benchmark == "vector_search":
+            table_layouts = {
+                table: {
+                    "row_group_size": result.conversion_options["row_group_size"],
+                    "row_group_bytes": result.metadata["row_group_bytes"],
+                    "row_group_rows": result.metadata["row_group_rows"],
+                }
+                for table, result in results.items()
+                if "row_group_bytes" in result.metadata
+            }
+            if not table_layouts:
+                manifest.extra_fields.pop("parquet_table_layouts", None)
+        if table_layouts:
             manifest.extra_fields["parquet_table_layouts"] = table_layouts
         manifest.extra_fields["parquet_writer"] = parquet_writer
         if row_group_size is not None:
@@ -564,11 +593,11 @@ class FormatConversionOrchestrator:
         elif native_seed is not None:
             configuration = {"seed": native_seed}
         native_options = manifest.extra_fields.get("native_options")
-        if layout:
+        if layout or table_layouts:
             configuration = {
                 **(configuration or {}),
                 **({"options": native_options} if native_options else {}),
-                "data_organization": layout,
+                **({"data_organization": layout} if layout else {}),
                 "parquet_table_layouts": table_layouts,
             }
         backend = manifest.extra_fields.get("generator_backend")
