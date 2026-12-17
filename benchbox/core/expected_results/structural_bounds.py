@@ -10,7 +10,7 @@ from benchbox.core.expected_results.row_count_references import QUERY_IDS, REFER
 from benchbox.utils.dialect_utils import outer_select_output_bound
 
 STRUCTURAL_BOUNDS_PATH = REFERENCE_DIR / "structural_bounds.json"
-STRUCTURAL_BENCHMARKS = ("tpch", "tpcds")
+STRUCTURAL_BENCHMARKS = ("tpch", "tpcds", "tpcds_obt")
 
 
 @dataclass(frozen=True)
@@ -62,6 +62,8 @@ def validate_structural_table(payload: Any) -> None:
         ids = set(QUERY_IDS[benchmark])
         if not isinstance(entry, dict) or set(entry) != {"limit", "one_row"}:
             raise ValueError(f"structural_bounds.json {benchmark} must hold limit and one_row")
+        if not entry["limit"] and not entry["one_row"]:
+            raise ValueError(f"structural_bounds.json {benchmark} must record at least one bound")
         if not set(entry["limit"]) <= ids or not set(entry["one_row"]) <= ids:
             raise ValueError(f"structural_bounds.json {benchmark} names an unknown query id")
         if any(type(value) is not int or value < 1 for value in entry["limit"].values()):

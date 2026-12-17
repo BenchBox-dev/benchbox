@@ -207,6 +207,8 @@ def _run_report(
             if args[-1] == ".head_sha":
                 return "a" * 40
             if args[-1].endswith("/logs"):
+                if "\x1b" in log and "--allow-escape-sequences" not in args:
+                    raise subprocess.CalledProcessError(1, args)
                 return log
             return json.dumps([{"jobs": []}, {"jobs": run_jobs or []}])
         if assignment_error and ("--assignee" in args or "--add-assignee" in args):
@@ -757,6 +759,21 @@ def test_failure_signature_changes_with_cause_not_log_path(workflow, key, name, 
     assert report("cedardb/tpcds@1", "/tmp/day2", _body(first)) == []
     changed = report("cedardb/tpch@1", "/tmp/day3", _body(first))[0]
     assert "FAILED CELL cedardb/tpch" in _body(changed)
+
+
+def test_colorized_failure_log_names_the_failing_test():
+    _, calls = _run_report(
+        {"integration-smoke": "failure"},
+        label="t3:integration-smoke",
+        run_jobs=[{"name": "t3:integration-smoke | windows-latest py3.12", "id": 4, "conclusion": "failure"}],
+        log=(
+            "2026-12-16T09:41:13.0152554Z \x1b[31mFAILED\x1b[0m tests/integration/test_cli_e2e.py::"
+            "test_cli_dry_run_generates_expected_artifacts[clickhouse-local] - AssertionError: Tuning disabled\n"
+        ),
+    )
+    body = _body(_mutations(calls)[0])
+    assert "FAILED tests/integration/test_cli_e2e.py::test_cli_dry_run_generates_expected_artifacts" in body
+    assert "log unavailable" not in body
 
 
 @pytest.mark.parametrize("workflow,key,name,label", CASES)

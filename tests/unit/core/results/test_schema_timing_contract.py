@@ -391,6 +391,15 @@ def test_build_result_payload_rejects_conflicting_duration_aliases() -> None:
         build_result_payload(result)
 
 
+def test_obt_run_preserves_requested_iterations_when_the_last_measurement_is_missing() -> None:
+    result = _result_with_queries(
+        [{"query_id": "1", "iteration": 1, "status": "SUCCESS", "execution_time_seconds": 1.0, "rows_returned": 1}]
+    )
+    result.benchmark_id = "tpcds_obt"
+    result.execution_metadata = {"requested_iterations": 3}
+    assert build_result_payload(result)["run"]["iterations"] == 3
+
+
 def test_build_result_payload_preserves_positive_sub_ms_measurements() -> None:
     result = _result_with_queries(
         [

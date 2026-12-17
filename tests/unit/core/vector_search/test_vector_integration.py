@@ -27,23 +27,17 @@ pytestmark = [
 def vector_db(tmp_path_factory):
     import duckdb
 
-    from benchbox.core.vector_search import generator as gmod
     from benchbox.core.vector_search.generator import VectorSearchDataGenerator
 
     tmp = tmp_path_factory.mktemp("vector_int")
 
     gen = VectorSearchDataGenerator(
-        scale_factor=1.0,
+        scale_factor=(_SMALL_CORPUS + 0.5) / 1_000_000,
         output_dir=tmp,
         dimensions=_DIM,
         compression_enabled=False,
     )
-    orig_base = gmod.BASE_VECTORS
-    gmod.BASE_VECTORS = _SMALL_CORPUS
-    try:
-        paths = gen.generate_data()
-    finally:
-        gmod.BASE_VECTORS = orig_base
+    paths = gen.generate_data()
 
     extension_dir = os.environ.get("DUCKDB_EXTENSION_DIRECTORY")
     config = {"extension_directory": extension_dir} if extension_dir else {}
@@ -66,7 +60,7 @@ def vector_db(tmp_path_factory):
 
     yield {
         "conn": conn,
-        "num_vectors": _SMALL_CORPUS,
+        "num_vectors": gen._expected_rows()["vectors"],
         "dim": _DIM,
     }
 

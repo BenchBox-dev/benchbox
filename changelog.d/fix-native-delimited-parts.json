@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "The native TPC-H generator now splits each large delimited table into the configured parallel count of parts (lineitem.tbl.1, lineitem.tbl.2, and so on) instead of one file, and the manifest lists every part. Nation and region stay whole. The concatenated parts are byte-identical to the single file. Data generated with a different part count is regenerated rather than reused."
+    }
+  ]
+}
