@@ -30223,7 +30223,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Refuse thread-dependent run features cleanly when threads are unavailable (Pyodide)"
     },
     "browser-demo-site-page": {

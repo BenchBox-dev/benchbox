@@ -4,6 +4,7 @@
     "The client-link probe records collection_status unavailable without a warning.",
     "Native behaviour unchanged; tests cover the refusal paths with threading made unavailable."
   ],
+  "blocked_reason": "Deferred by the owner on 2026-12-17: recorded as a plan for future work, not scheduled. Unblock when the owner schedules the browser demo.",
   "description": "Pyodide cannot start threads. In the evaluation: `--timeout` crashed with an unhandled RuntimeError(\"can't start new thread\") from the run-deadline watcher (benchbox/utils/run_deadline.py); the throughput phase failed; the client-link probe (platforms/base/link_probe.py) logged a warning on every run. Other thread sites (monitoring samplers, resource limits, parallel generation) were not on the DuckDB power path.",
   "sessions": [
     {
@@ -12,6 +13,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "470b09f73c3a4f0da493ce9499fab3fc",
+      "session_id": "666cd5231a9e4d9cabab8c394c2efbc1"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:85633ddf470c460c7808f869",
+      "at": "2026-12-17T21:19:12Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "1ebc249a601148198287107c46fafc36",
       "session_id": "666cd5231a9e4d9cabab8c394c2efbc1"
     }
   ]
