@@ -25,21 +25,22 @@ make release-prep VERSION=X.Y.Z
 make release-check VERSION=X.Y.Z RELEASE_PRE_TAG=1
 ```
 
-1. `release-prep` bumps the version markers, refreshes `uv.lock`, and compiles
+1. Pause merges to `develop` before running `release-prep` (see "The release
+   merge pause" below).
+2. `release-prep` bumps the version markers, refreshes `uv.lock`, and compiles
    the `changelog.d` fragments into the dated `## [X.Y.Z]` section. Curate the
    section, commit the result as one pull request against `develop`, and merge
    it like any other pull request. See "Preparing and checking a release on
    develop".
-2. Wait for the `trunk.yml` push run of the merged commit to finish green. Every
-   push to `develop` gets its own run, and a later push never cancels or
-   replaces it, so merging can continue while it runs. The publisher uses that
-   run's `dist-artifact` and never rebuilds, so a commit whose run failed cannot
-   be released.
-3. Tag the merged `develop` commit with an annotated, PEP 440 tag and push it:
+3. Wait for the `trunk.yml` push run of the merged commit to finish green, then
+   lift the pause. Every push to `develop` gets its own run, and a later push
+   never cancels or replaces it. The publisher uses that run's `dist-artifact`
+   and never rebuilds, so a commit whose run failed cannot be released.
+4. Tag the merged `develop` commit with an annotated, PEP 440 tag and push it:
    `git tag -a vX.Y.Z <sha> -m "BenchBox X.Y.Z"` then
    `git push origin vX.Y.Z`. Use `VERSION=0.5.0rc1` and tag `v0.5.0rc1` for a
    TestPyPI rehearsal, then `VERSION=0.5.0` and tag `v0.5.0` for PyPI.
-4. Follow the `release-v2.yml` run. It admits the trunk artifacts, runs the
+5. Follow the `release-v2.yml` run. It admits the trunk artifacts, runs the
    install matrix, checks the continuous UAT evidence and the fresh release
    canary (the full UAT runs only as the fallback when no qualifying evidence
    exists), waits for the `pypi` or `test-pypi` environment
@@ -50,6 +51,28 @@ make release-check VERSION=X.Y.Z RELEASE_PRE_TAG=1
 
 Choose an unused version and resolve any existing `vX.Y.Z` tag before starting.
 Never retag or force-push a published tag.
+
+### The release merge pause
+
+A tag needs a commit with no pending `changelog.d` fragments (see
+`RELEASE_PRE_TAG=1` under "Preparing and checking a release on develop"). A
+preparation pull request takes two to three hours to pass review and CI. A pull
+request with a fragment that merges into `develop` in that window lands in the
+preparation commit's tree uncompiled, so that commit cannot be tagged and
+preparation starts again.
+
+So every release, release candidate or final, has a merge pause on `develop`:
+
+- The release driver announces it to the working sessions and the owner before
+  running `release-prep`, naming the version and the preparation branch.
+- It lasts until the preparation pull request has merged and its `trunk.yml`
+  push run is green, about three hours. The driver announces the end.
+- During it, only the preparation pull request and fixes for a red `develop`
+  merge. The driver does not label, hold or close other pull requests on its
+  own. A `no-auto-merge` hold or any other enforcement is applied by the owner,
+  or through a mechanism the owner approved.
+- If the trunk run of the preparation commit fails, the pause continues
+  through the fix and the next preparation run.
 
 ### The site-inputs bundle of a release
 
