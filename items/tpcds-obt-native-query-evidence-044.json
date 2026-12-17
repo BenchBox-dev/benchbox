@@ -25,6 +25,15 @@
       "session": "cd40a78bf71940c1b904f4261ede50a0",
       "source": "owner, choice dialog 2026-12-17",
       "text": "If the hosted SF 1 OBT regeneration times out, re-dispatch SF 1 only on a hosted runner; if that also times out, run it locally under heavy-run. Fix forward (no revert of #5021); owner posts the Fix-forward authorized comment on the fix PR head."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-17T03:52:50Z",
+      "session": "cd40a78bf71940c1b904f4261ede50a0",
+      "source": "owner, chat 2026-12-17 (proceed with the revert plan)",
+      "text": "Revert #5021 (0.4.4 pin and Vector Search sizing) to turn develop green sooner, replacing the fix-forward plan. Re-land the pin, sizing and regenerated OBT references (including SF1, generated locally because the hosted job exceeds 6 hours) in one follow-up PR."
     }
   ],
   "description": "OBT owner: develop 97f5ce9c (#5021) pins benchbox-datagen 0.4.4; the OBT references from #5057 still require 0.4.2. This fails admission on unrelated changes including #5080. See benchbox/core/expected_results/query_generation.py. Separate from public data hash re-baselining.",
@@ -80,6 +89,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "fe1834cd6859474fb2016960a99bd7ae",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-17T03:52:50Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "66434478c48242d2847788de38127e9e",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
