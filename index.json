@@ -59303,6 +59303,13 @@
       "status": "done",
       "title": "Open seed data PRs as drafts and mark them ready after results-data passes"
     },
+    "seed-pr-goes-stale-when-develop-changes-indexes-20261217": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Open seed data PRs go stale when develop changes the regenerated indexes"
+    },
     "seed-review-rerun-on-results-data-success-20261210": {
       "claim": null,
       "needs": [],
