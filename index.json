@@ -66254,7 +66254,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "blocked",
+      "status": "dropped",
       "title": "TPC-DI correction plan: owner decisions and step sequence (notes; not a work item)"
     },
     "tpcdi-customermgmt-xpath-sf100-fix-20261209": {

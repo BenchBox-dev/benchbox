@@ -4,6 +4,7 @@
   ],
   "context": "See description.",
   "description": "Superseded history. The full description and context are preserved in the todo-state branch history at tracker revision b7ca7444f4f94457b6ddaca4b8fccbb0abf5e8d6; the live plan is tpcdi-qualification-plan-20261216.",
+  "drop_reason": "Superseded history, dropped by owner decision 2026-12-17; the live plan is tpcdi-qualification-plan-20261216. Full text is in todo-state history at revision b7ca7444f4f9.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a2d9b179a7e76625f10f9840",
@@ -627,6 +628,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "2ebef920215c4bafa2882e2226a20296",
+      "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48",
+      "at": "2026-12-17T14:01:43Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "a3cd4f507bc8488ebec4bbd7fc8ff22e",
       "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
     }
   ]
