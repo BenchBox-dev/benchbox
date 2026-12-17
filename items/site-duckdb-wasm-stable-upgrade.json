@@ -3,6 +3,7 @@
     "Decision gate: a stable 2.x release is published on npm and npm's latest tag points to it.",
     "The site upgrades in one change, attaches results.duckdb, passes the existing Chromium/Firefox/WebKit gates and performance budgets, and re-tests HTTP range reads for enable-duckdb-wasm-http-range-reads-for-registered-urls."
   ],
+  "blocked_reason": "Waiting on upstream: no stable DuckDB-WASM 2.x on npm (duckdb/duckdb-wasm#2318).",
   "description": "Site work (BenchBox-dev/benchbox-site). All three site packages pin @duckdb/duckdb-wasm 1.32.0 (engine v1.4.3), the last stable npm release; since then only 1.33.1-devN builds exist (latest tag 1.33.1-dev57.0 = DuckDB 1.5.4; next = DuckDB 2.0.x builds), and the GitHub v1.33.0 release was never published to npm (duckdb/duckdb-wasm#2318, opened 2026-11-22, open with no replies on 2026-12-17). The 2.0 builds rename bundles mvp/eh/coi to base/threads, so explorer/src/lib/duckdbBundles.ts, website/src/lib/results-embed/duckdbBundles.ts, website/src/lib/results-db.ts and the coi fallback in explorer/src/db.ts change. Open 2.0 issues seen: #2306 (remote reads fail), #2305 (threads). The Explorer works on 1.32.0 and its snapshot uses storage_compatibility_version v0.10.0, so this is not urgent. Not needed for the browser demo, which runs Pyodide's duckdb.",
   "links": [
     "https://github.com/duckdb/duckdb-wasm/issues/2318"
@@ -14,6 +15,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "8789b47597f6416f8f95bc3a9434cc29",
+      "session_id": "666cd5231a9e4d9cabab8c394c2efbc1"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:85633ddf470c460c7808f869",
+      "at": "2026-12-17T21:19:30Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e95962fccbb24cef957b5d6ef18dfe17",
       "session_id": "666cd5231a9e4d9cabab8c394c2efbc1"
     }
   ]

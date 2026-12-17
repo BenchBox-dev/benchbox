@@ -60245,7 +60245,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "benchbox-site: move the Explorer off DuckDB-WASM 1.32.0 once a stable 2.x is on npm"
     },
     "site-embed-combined-metric-parity": {
