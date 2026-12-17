@@ -1,6 +1,6 @@
 LIVE_PLATFORMS := databricks snowflake bigquery redshift athena firebolt firebolt-core starburst motherduck \
-	pg-duckdb pg-mooncake cedardb gizmosql
-LIVE_SERIAL_PLATFORMS := firebolt-core cedardb gizmosql
+	pg-duckdb pg-mooncake cedardb gizmosql hardcharger
+LIVE_SERIAL_PLATFORMS := firebolt-core cedardb gizmosql hardcharger
 
 .PHONY: test-live
 test-live:

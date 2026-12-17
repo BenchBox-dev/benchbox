@@ -37,6 +37,22 @@ wheels = [
 ]
 
 [[package]]
+name = "adbc-driver-hardcharger"
+version = "2.7.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "adbc-driver-manager" },
+    { name = "pyarrow" },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/2f/49/f650b726f775d2e7c1783afd1f8a8b0d02193a0a8c72e54529d021eb0bc7/adbc_driver_hardcharger-2.7.2-py3-none-macosx_13_0_arm64.whl", hash = "sha256:24585fa451a951e863c81d337a3912119ca0cb2da0660b7db8650406dbb889b3", size = 10219280, upload-time = "2026-11-20T17:59:01.351Z" },
+    { url = "https://files.pythonhosted.org/packages/7e/75/63879add9f871783e57b187155c876db2235cc3f0810439503a591e7af70/adbc_driver_hardcharger-2.7.2-py3-none-macosx_13_0_x86_64.whl", hash = "sha256:dde87006be4fc4a36f07b90023a679b1e54239023c4fd5d4fdc57ffa18f950aa", size = 11569380, upload-time = "2026-11-20T17:59:03.787Z" },
+    { url = "https://files.pythonhosted.org/packages/14/6d/e1a9dc19ac1fa5b6f731652f68f05aafcbb14566c3417a77751bbb5c51d2/adbc_driver_hardcharger-2.7.2-py3-none-manylinux1_x86_64.manylinux_2_5_x86_64.whl", hash = "sha256:da1e95355df24eba5474b7eed708f1ccc8b53a3711cb02931a087064f22dc0e3", size = 12631291, upload-time = "2026-11-20T17:59:06.384Z" },
+    { url = "https://files.pythonhosted.org/packages/b8/7c/e3aeda298df35d8a78fe1b13d3e7ea14be931bd0d10f086972455b1b93e7/adbc_driver_hardcharger-2.7.2-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:6c97067043440a640a34aac91c32374e990efef568bdad2d92cc1c5d496e24e3", size = 11200783, upload-time = "2026-11-20T17:59:09.495Z" },
+    { url = "https://files.pythonhosted.org/packages/3f/17/f358fac0bf70a63bbc4abdca07e1fc383c41d49ccbffd87884c209057d41/adbc_driver_hardcharger-2.7.2-py3-none-win_amd64.whl", hash = "sha256:2bc795d77a7d06268267377c999de4c6f4e723034b016703eabfddc697d7cf63", size = 11756747, upload-time = "2026-11-20T17:59:12.117Z" },
+]
+
+[[package]]
 name = "adbc-driver-manager"
 version = "1.12.0"
 source = { registry = "https://pypi.org/simple" }
@@ -422,6 +438,7 @@ ai-primitives = [
 ]
 all = [
     { name = "adbc-driver-gizmosql" },
+    { name = "adbc-driver-hardcharger" },
     { name = "azure-identity" },
     { name = "azure-storage-file-datalake" },
     { name = "boto3" },
@@ -588,8 +605,10 @@ datafusion = [
 ]
 dev = [
     { name = "adbc-driver-gizmosql" },
+    { name = "adbc-driver-hardcharger" },
     { name = "duckdb" },
     { name = "gizmosql" },
+    { name = "hardcharger" },
     { name = "pyspark" },
     { name = "pytest" },
     { name = "pytest-benchmark" },
@@ -621,6 +640,9 @@ firebolt = [
 ]
 gizmosql = [
     { name = "adbc-driver-gizmosql" },
+]
+hardcharger = [
+    { name = "adbc-driver-hardcharger" },
 ]
 influxdb = [
     { name = "influxdb3-python" },
@@ -697,6 +719,7 @@ velox = [
 [package.dev-dependencies]
 dev = [
     { name = "adbc-driver-gizmosql" },
+    { name = "adbc-driver-hardcharger" },
     { name = "bashlex" },
     { name = "chdb", marker = "sys_platform != 'win32'" },
     { name = "clickhouse-connect" },
@@ -711,6 +734,7 @@ dev = [
     { name = "duckdb" },
     { name = "firebolt-sdk" },
     { name = "gizmosql" },
+    { name = "hardcharger" },
     { name = "import-linter" },
     { name = "influxdb3-python" },
     { name = "lxml" },
@@ -744,6 +768,9 @@ requires-dist = [
     { name = "adbc-driver-gizmosql", marker = "extra == 'all'", specifier = ">=2.0.13,<3" },
     { name = "adbc-driver-gizmosql", marker = "extra == 'dev'", specifier = ">=2.0.13,<3" },
     { name = "adbc-driver-gizmosql", marker = "extra == 'gizmosql'", specifier = ">=2.0.13,<3" },
+    { name = "adbc-driver-hardcharger", marker = "extra == 'all'", specifier = ">=2.7.2,<3" },
+    { name = "adbc-driver-hardcharger", marker = "extra == 'dev'", specifier = ">=2.7.2,<3" },
+    { name = "adbc-driver-hardcharger", marker = "extra == 'hardcharger'", specifier = ">=2.7.2,<3" },
     { name = "azure-identity", marker = "extra == 'all'", specifier = ">=1.15.0" },
     { name = "azure-identity", marker = "extra == 'cloud-spark'", specifier = ">=1.15.0" },
     { name = "azure-identity", marker = "extra == 'cloud-spark-azure'", specifier = ">=1.15.0" },
@@ -834,6 +861,7 @@ requires-dist = [
     { name = "grpcio", marker = "extra == 'cloud-spark-gcp'", specifier = ">=1.84.1" },
     { name = "grpcio", marker = "extra == 'lakesail'", specifier = ">=1.84.1" },
     { name = "grpcio", marker = "extra == 'velox'", specifier = ">=1.84.1" },
+    { name = "hardcharger", marker = "extra == 'dev'", specifier = ">=2.15.0" },
     { name = "influxdb3-python", marker = "extra == 'all'", specifier = ">=0.10.0" },
     { name = "influxdb3-python", marker = "extra == 'influxdb'", specifier = ">=0.10.0" },
     { name = "keyring", specifier = ">=25.0.0" },
@@ -922,11 +950,12 @@ requires-dist = [
     { name = "vortex-data", marker = "extra == 'table-formats'", specifier = ">=0.29.0" },
     { name = "zstandard", specifier = ">=0.20.0" },
 ]
-provides-extras = ["dev", "viz", "explorer", "all", "cloud", "cloudstorage", "duckdb", "ducklake", "clickhouse", "clickhouse-server", "clickhouse-cloud", "databricks", "bigquery", "redshift", "snowflake", "trino", "presto", "postgresql", "questdb", "synapse", "fabric", "athena", "datafusion", "firebolt", "databend", "doris", "influxdb", "starrocks", "singlestore", "gizmosql", "clickhouse-local", "table-formats", "ai-primitives", "pandas", "dataframe-pandas", "dask", "dataframe-dask", "cudf", "dataframe-cudf", "polars", "dataframe-polars", "pyspark", "lakesail", "velox", "dataframe-pyspark", "dataframe-datafusion", "dataframe-pandas-family", "dataframe-expression-family", "dataframe-all", "quick-start", "cloud-spark-aws", "cloud-spark-gcp", "cloud-spark-azure", "cloud-spark-snowflake", "cloud-spark-databricks", "cloud-spark", "mcp", "spark"]
+provides-extras = ["dev", "viz", "explorer", "all", "cloud", "cloudstorage", "duckdb", "ducklake", "clickhouse", "clickhouse-server", "clickhouse-cloud", "databricks", "bigquery", "redshift", "snowflake", "trino", "presto", "postgresql", "questdb", "synapse", "fabric", "athena", "datafusion", "firebolt", "databend", "doris", "influxdb", "starrocks", "singlestore", "gizmosql", "hardcharger", "clickhouse-local", "table-formats", "ai-primitives", "pandas", "dataframe-pandas", "dask", "dataframe-dask", "cudf", "dataframe-cudf", "polars", "dataframe-polars", "pyspark", "lakesail", "velox", "dataframe-pyspark", "dataframe-datafusion", "dataframe-pandas-family", "dataframe-expression-family", "dataframe-all", "quick-start", "cloud-spark-aws", "cloud-spark-gcp", "cloud-spark-azure", "cloud-spark-snowflake", "cloud-spark-databricks", "cloud-spark", "mcp", "spark"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "adbc-driver-gizmosql", specifier = ">=2.0.13,<3" },
+    { name = "adbc-driver-hardcharger", specifier = ">=2.7.2,<3" },
     { name = "bashlex", specifier = "==0.18" },
     { name = "chdb", marker = "sys_platform != 'win32'", specifier = ">=4.5.0" },
     { name = "clickhouse-connect", specifier = ">=0.10.0" },
@@ -941,6 +970,7 @@ dev = [
     { name = "duckdb", specifier = ">=1.5.0,<3.0.0" },
     { name = "firebolt-sdk", specifier = ">=1.18.0" },
     { name = "gizmosql", specifier = "==1.39.0" },
+    { name = "hardcharger", specifier = ">=2.15.0" },
     { name = "import-linter", specifier = ">=2.13" },
     { name = "influxdb3-python", specifier = ">=0.10.0" },
     { name = "lxml", specifier = ">=6.0.0" },
@@ -2507,6 +2537,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/e7/85/7c366e69d84c17bb778fe41419e1fbcce3033d5b7ce29bbffff0a98b859f/h2-4.4.1.tar.gz", hash = "sha256:4e866ffb1a869ae14dd9b5e6beb5c24a13da0495ad72b65925ded182521c1516", size = 2157281, upload-time = "2026-08-03T11:45:09.509Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/7e/22/e85faf23bd72a92d1921e37d674ca56eb298a3c8be31fdecef0ff2b3aaac/h2-4.4.1-py3-none-any.whl", hash = "sha256:0e25f1462b23c9cb82d9eb02e28bc706dac2a68cb457c6a0d74d63c8a2a5d0e6", size = 62636, upload-time = "2026-08-03T11:44:59.164Z" },
+]
+
+[[package]]
+name = "hardcharger"
+version = "2.15.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/bc/41/9122b0013c8e5db3a73a790e7ad8dbaf3f468ad93c6591bb190798a550d1/hardcharger-2.15.1.tar.gz", hash = "sha256:ecfa19bb3d413dcb438ae700c091e3e8fe825e48571c4738dc804868965e5906", size = 53866, upload-time = "2026-12-15T21:24:20.817Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/15/54/fcb4e72b90a369a3c8b92934ead3829b1011c8d310983ad711b62e11ca8b/hardcharger-2.15.1-py3-none-any.whl", hash = "sha256:991e590974018673ed3c9941e2c7b10aa3e4e5a95c6774ed8110b4c7df8a53d8", size = 25364, upload-time = "2026-12-15T21:24:19.438Z" },
 ]
 
 [[package]]

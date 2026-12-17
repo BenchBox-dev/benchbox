@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "Run TPC-H and TPC-DS on Hardcharger, GizmoData's distributed SQL analytics server (2.15.0 or newer), with Arrow ingestion and result fetching."
+    }
+  ]
+}
