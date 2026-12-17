@@ -30187,7 +30187,7 @@
         "browser-demo-optional-psutil"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Mark browser (Pyodide) runs in the result bundle and refuse their submission"
     },
     "browser-demo-optional-psutil": {

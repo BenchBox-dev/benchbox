@@ -3,6 +3,7 @@
     "Runs under emscripten record a distinct execution class (e.g. browser-wasm) with its source, and the run summary says the timings are not comparable.",
     "Submission and corpus ingestion refuse browser-class results with a clear reason; existing result schema rules for adding a field are followed."
   ],
+  "blocked_reason": "Deferred by the owner on 2026-12-17: recorded as a plan for future work, not scheduled. Unblock when the owner schedules the browser demo.",
   "description": "A Pyodide run wrote execution_class \"native\", os \"Emscripten 5.0.3\", cpu_count 1, memory 2 GB (from the psutil stand-in) and client_link unavailable. Browser runs are single-threaded WASM with 0.1-1 ms timers and must never be mistaken for, or compared with, native results.",
   "sessions": [
     {
@@ -11,6 +12,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "0b610ef30cca42d293881229e856b60b",
+      "session_id": "666cd5231a9e4d9cabab8c394c2efbc1"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:85633ddf470c460c7808f869",
+      "at": "2026-12-17T21:19:16Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3ef250dd42bb44f3ac6967cb6ad0528d",
       "session_id": "666cd5231a9e4d9cabab8c394c2efbc1"
     }
   ]
