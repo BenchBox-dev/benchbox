@@ -4,6 +4,7 @@
     "Release runbook documents the gate and how to dispatch a canary.",
     "Merged PR on develop with required CI and hosted review SHIP."
   ],
+  "closing_note": "Merged as PR #5095 (d0c69d00d5). The existing 48-hour release-canary gate now names and links every canary run it refuses (red, stale, non-ancestor, no-verdict, unreadable start time) and gives the dispatch command.",
   "context": "2026-12-16: tpcdi-owner-action-require-release-canary-check-20261209 is answered by decision 7 and finished separately; this PR no longer gates its closure.",
   "description": "## Problem\nOwner decision 7 (2026-12-16) enforces the release-canary TPC-DI audit (native SF3, full audit, no Java; .github/workflows/release-canary.yml) as a release gate. The canary runs only nightly and on dispatch, so it cannot be a required PR check.\n\n## Change\n- The release workflow looks up the latest completed release-canary run for the commit being released or its develop lineage and refuses to publish unless that run succeeded and is no older than a stated window; the refusal names the run and the command to dispatch a fresh canary.\n- Document the gate in the release runbook (docs/internal).\n\n## Decision gates\n- Never run a release or publish; verify with tests or a dry run of the lookup only.\n- If the release workflow cannot read workflow runs with its token scope, stop and report the permission needed.\n\nPlan and owner decisions: tpcdi-qualification-plan-20261216.\n## Guardrails\n- CLAUDE.md applies in full (worktree, identity, heavy-run, comment policy, close-out at a merged PR). Item-specific:\n- No per-platform SQL text; no edits to the shipped TPC-DI appendix SQL or source data; translator gaps are named fork rewrites.\n- No TPC-DI-only platform settings beyond harness_settings() entries, each proven by a failing probe.\n- No result-schema change; if one is unavoidable, land it alone on develop first.\n- Engine-backed tests go in the medium tier. Heavy runs only through make heavy-run; delete datagen/ and databases/ you create.\n- No stand-in reviews, live cloud, release or publication outside the normal path. A failed gate is reported, never re-scoped.",
   "links": [
@@ -33,6 +34,15 @@
       "generation": "2f6e9dd04b2d43da9b2b5bbd0edb0a8d",
       "op": "take",
       "op_id": "a2cf5d99f1884fb39bd424d4fef1d0d9",
+      "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48",
+      "at": "2026-12-17T20:41:37Z",
+      "client": "omp-coding-agent",
+      "generation": "2f6e9dd04b2d43da9b2b5bbd0edb0a8d",
+      "op": "finish",
+      "op_id": "51f72c42c00b423c930fbd064b89eaf8",
       "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
     }
   ]
