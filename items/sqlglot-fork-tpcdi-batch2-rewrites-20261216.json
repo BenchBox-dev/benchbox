@@ -26,6 +26,15 @@
       "session": "32e8f301fcd941fb96fed07cead38ef2",
       "source": "owner, choice dialog 2026-12-17 (sqlglot_rc1=keep_0407)",
       "text": "0.6.0rc1 and 0.6.0 keep benchbox-sqlglot 30.40.0.7. The automated adoption of 30.40.0.8 (BenchBox #5112) is closed unmerged; this item's core adoption (rewrite names listed, ClickHouse Local TPC-DI golden corpus re-recorded, INTERVAL '1' YEAR render proved) lands after 0.6.0. Any later fork release also carries these rewrites, so it needs the same manual adoption."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f29cffaf351e6f7e39f57e87",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-17T21:56:42Z",
+      "session": "a9aa5bf6ff4c468cbc37fdb93868c55a",
+      "source": "owner, choice dialog 2026-12-17 (sqlglot_final=waiver)",
+      "text": "0.6.0 final ships benchbox-sqlglot 30.40.0.7 (same as rc1) under an owner-approved waiver for exactly upstream v30.41.0 in scripts/sqlglot_refresh_waiver.json (31 days at most). v30.41.0 adoption and the TPC-DI batch-2 rewrites come after 0.6.0. 41055 drafts the waiver PR for owner review; it merges after the rc1 pause lifts."
     }
   ],
   "description": "## Problem\nThe remaining engines need fork rewrites. One consolidated fork release keeps fork latency off each platform's critical path.\n\n## Change\n- Includes sqlglot-fork-distinct-driver-guard-scoped-20261212 (the distinct_driver_to_derived_table guard refuses every TPC-DI audit driver branch) unless the survey shows decorrelation makes it unnecessary; record that disposition here and finish or drop that item with the release.\n- One benchbox-sqlglot PR (split only if review size demands) with named rewrites for every gap from tpcdi-q-fork-gap-survey-20261216, each with fork tests; hosted review; fork release through the fork's release process.\n- Core adoption PR: bump the pin, register the new rewrite names where tests enumerate them, regenerate golden corpus areas, and confirm DuckDB, DataFusion and ClickHouse Local renders are byte-identical or prove each change with the modification proof and cross-engine CI.\n\n## Decision gates\n- A render change for an admitted engine needs passing SF0.01 cross-engine CI and, for audit SQL, the modification proof; otherwise stop.\n- If the survey records no fork gap, drop this item with that reason and remove it from the platform items' needs.\n- The fork PR may start once the survey is done; only the core adoption needs the digest history, modification proof and cross-engine CI.\n- Later-found gaps go to a follow-up fork release, not into platform PRs as text replacement.\n\nPlan and owner decisions: tpcdi-qualification-plan-20261216.\n## Guardrails\n- CLAUDE.md applies in full (worktree, identity, heavy-run, comment policy, close-out at a merged PR). Item-specific:\n- No per-platform SQL text; no edits to the shipped TPC-DI appendix SQL or source data; translator gaps are named fork rewrites.\n- No TPC-DI-only platform settings beyond harness_settings() entries, each proven by a failing probe.\n- No result-schema change; if one is unavoidable, land it alone on develop first.\n- Engine-backed tests go in the medium tier. Heavy runs only through make heavy-run; delete datagen/ and databases/ you create.\n- No stand-in reviews, live cloud, release or publication outside the normal path. A failed gate is reported, never re-scoped.",
@@ -96,6 +105,14 @@
       "op": "decide",
       "op_id": "4d5e6f708192a3b4c5d6e7f801122334",
       "session_id": "32e8f301fcd941fb96fed07cead38ef2"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f29cffaf351e6f7e39f57e87",
+      "at": "2026-12-17T21:56:43Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "3baded2d0d084a651b4c2a30b5bc1cb2",
+      "session_id": "a9aa5bf6ff4c468cbc37fdb93868c55a"
     }
   ]
 }
