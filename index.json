@@ -55608,10 +55608,15 @@
       "title": "Prepare a version-matched 0.6.0rc1 candidate after corrections"
     },
     "release-060rc1-notes-tpcdi-schema-20261216": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-18T20:48:41Z",
+        "generation": "ae1f1b51edfe46efbede8da4b962188c",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f29cffaf351e6f7e39f57e87"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Correct the 0.6.0rc1 release notes: result schema version and TPC-DI wording must match the candidate"
     },
     "release-060rc1-qualification-20261212": {
