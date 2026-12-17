@@ -18,6 +18,15 @@
       "session": "cd40a78bf71940c1b904f4261ede50a0",
       "source": "owner, choice dialog 2026-12-17 (pr_cap=exempt_fixes)",
       "text": "PR limit stays at 3 of the agent own PRs in flight; a PR that repairs a red develop does not count toward it."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-17T03:17:41Z",
+      "session": "cd40a78bf71940c1b904f4261ede50a0",
+      "source": "owner, choice dialog 2026-12-17",
+      "text": "Design: contract_and_range; contract id from golden digests; range >=0.4.5,<0.5; contracts are additive case manifests; patch releases never change case digests."
     }
   ],
   "description": "Implements the ADR once library 0.4.5 (output_contract) is on PyPI (library tracker release-0-4-5). Replace package-version equality with contract equality in: query_generation.py OBT query identity, stream_checks.py and validation/bundle.py OBT applicability, row_count_references.py stale checks, datagen_version.py identity hashes and verified-scale lists, cache staleness (same-backend reuse across releases with equal contracts), corpus_rule.py verified query versions, integrity_validator.py current-version sets. Keep the producing package version recorded as provenance everywhere. Remove hard-coded current-version literals from tests; one test checks the installed library satisfies the pin. Supersedes obt-query-compat-identity, datagen-same-backend-cache-equivalence and datagen-version-literal-cleanup.",
@@ -52,6 +61,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "2a5d3da16eb24c2ca1f6fc698d3bc6b2",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-17T03:17:41Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "9dc66bdb4cdc466da66775abb9765dc3",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
