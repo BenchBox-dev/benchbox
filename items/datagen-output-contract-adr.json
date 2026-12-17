@@ -2,7 +2,9 @@
   "acceptance": [
     "ADR section merged on develop with the decision, scope (which checks move to contracts, which keep the version), migration of existing references and bundles (old stamps still validate through a recorded version-to-contract map for released versions), and the explicit-error rule for unknown contracts.",
     "Adversarial review findings on the ADR accepted or rebutted in the PR; Critical/Required ones resolved.",
-    "Gate: any change to the decisions above goes back to the owner through the choice dialog."
+    "Gate: any change to the decisions above goes back to the owner through the choice dialog.",
+    "ADR states: contracts are additive case manifests; 0.x patch releases never change or remove a case digest; output changes ship as minor releases adopted deliberately; the pin is >=0.4.5,<0.5.",
+    "Before merge, the library PR #77 design matches the ADR or is amended first (library output-contract-api merge gate)."
   ],
   "description": "Owner decisions 2026-12-17: contract_and_range, contract id = golden hash, range >=0.4.5,<0.5, rc1 freeze after this lands. Record in docs/internal/adr/adr-benchbox-datagen.md: the problem (package version used as the output-compatibility test; 11 version-naming files plus stamped references per bump; develop red on 2026-12-16), the decision, what stays version-keyed (provenance in manifests and bundles, defective-binary checks, historical replays), and rejected options (bump-only script, exact pin with contracts, stamping from the installed library). Run the adversarial review on the ADR text before implementation.",
   "sessions": [
@@ -12,6 +14,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "dbb1db3330ef406c9fdb3811b45d663d",
+      "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
+      "at": "2026-12-17T03:17:17Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "8d79f15ede6645bf9eb4bde320f6ff42",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
     }
   ]
