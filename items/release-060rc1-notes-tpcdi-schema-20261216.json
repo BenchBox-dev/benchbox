@@ -5,7 +5,7 @@
     "The corrected section passes curation_problems for 0.6.0rc1 and the owner approves it through a choice dialog before make release-prep uses it.",
     "A test or release-check rule fails when the schema version in the notes differs from CURRENT_SCHEMA_VERSION, or this item records why an existing check already covers it."
   ],
-  "context": "Found 2026-12-16 by the TPC-DI tracker sync comparing CHANGELOG.md and schema_policy.py on origin/develop 96a00b2218. Schema 2.13 and 2.14 sources: git log of schema_policy.py (#5054, #5032).",
+  "context": "Found 2026-12-16 by the TPC-DI tracker sync comparing CHANGELOG.md and schema_policy.py on origin/develop 96a00b2218. Schema 2.13 and 2.14 sources: git log of schema_policy.py (#5054, #5032).\n\n2026-12-17: release-prep takes a hand-curated SECTION_FILE kept outside the repo (scripts/generate_changelog_entry.py curation_problems). Drafts: release-060rc1-section.md (schema 2.14; TPC-DI on DuckDB, DataFusion/ClickHouse Local admitted; datagen 0.4.5; Vector Search legacy removed, last in 0.5.1; DIGen still present) and release-060-section.md (adds DIGen removal, last in 0.6.0rc1), both passing curation_problems. Owner decisions relayed by the release manager: #5094 in rc1, DIGen removal before final. Schema-version release check added in draft PR #5113. Awaiting release-manager review, then owner approval via choice dialog.",
   "description": "## Problem\nThe [0.6.0rc1] section of CHANGELOG.md on origin/develop (96a00b2218) says in Before you upgrade: \"Result bundles use schema 2.12. Update readers to handle the optional platform field in TPC-DI ETL evidence.\" CURRENT_SCHEMA_VERSION in benchbox/core/results/schema_policy.py on that head is 2.14: 2.13 came with #5054 (verified vector-search measurement) and 2.14 with #5032 (the TPC-DI audit requires an executed-SQL receipt). A reader following the notes would be told the wrong version and miss two field changes. The TPC-DI bullets also still describe 'TPC-DI on DuckDB (experimental)' while #5032 admitted DataFusion and ClickHouse Local, and they describe legacy DIGen generation as available; datagen-bb-tpcdi-digen-phaseout may remove it before 0.6.0 final.\n\n## Change\nPrepare corrected wording for the curated section used by the rc1 candidate (and carried to the final): the schema version and every reader-visible field change from 2.12 to the candidate's version, the TPC-DI engine and data-source statements, and the DIGen state, each verified against merged code at the candidate head. CHANGELOG.md is never edited directly: the correction goes into the approved section file used by release-prep, or into changelog.d fragments, as the release process requires.\n\n## Decision gates\n- The owner paused landing of the rc1 candidate; this item lands nothing on develop and does not lift the pause. Corrected text is shown to the owner for approval through a choice dialog before release-prep uses it.\n- State only what is merged. Do not call an engine supported or qualified before it meets the definition in tpcdi-qualification-plan-20261216; DataFusion and ClickHouse Local are described as admitted until then.\n- If datagen-bb-tpcdi-digen-phaseout has merged at the candidate head, the notes say DIGen and the legacy TPC-DI backend are removed and name the last release that shipped them; otherwise they say legacy remains.\n\n## Guardrails\nCLAUDE.md applies. Never edit, delete or relabel changelog.d fragments to change what the section says; curation limits (words per bullet) hold; a failed gate is reported, never re-scoped.",
   "links": [
     "release-060rc1-candidate-20261212",
@@ -29,6 +29,14 @@
       "generation": "d9f676e329224fb5b5564b92e85e1772",
       "op": "take",
       "op_id": "95a280471b394c218445254c68a6179f",
+      "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48",
+      "at": "2026-12-17T14:54:14Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b9abfdc276464066815f7688595593c9",
       "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
     }
   ]
