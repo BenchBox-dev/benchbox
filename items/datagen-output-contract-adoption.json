@@ -36,6 +36,15 @@
       "session": "cd40a78bf71940c1b904f4261ede50a0",
       "source": "agent sequencing under owner request 2026-12-17 to sequence the plan; not an owner decision",
       "text": "Order: vector-historical-contract-fix and vector-parquet-byte-cap-layout land before this item, since both edit the same identity code."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f29cffaf351e6f7e39f57e87",
+      "id": 4,
+      "kind": "decision",
+      "recorded_at": "2026-12-17T20:40:39Z",
+      "session": "a9aa5bf6ff4c468cbc37fdb93868c55a",
+      "source": "owner, choice dialog 2026-12-17 (rc1=cut_now_044)",
+      "text": "Supersedes the 17 Dec rc1 scope: cut 0.6.0rc1 now from develop on benchbox-datagen 0.4.4. datagen-output-contract-adoption, 0.4.5 and DIGen removal go to the 0.6.0 final; rc1 does not exercise the new datagen contract. The merge pause starts when the rc1 prep PR opens."
     }
   ],
   "description": "Implements the ADR once library 0.4.5 (output_contract) is on PyPI (library tracker release-0-4-5). Replace package-version equality with contract equality in: query_generation.py OBT query identity, stream_checks.py and validation/bundle.py OBT applicability, row_count_references.py stale checks, datagen_version.py identity hashes and verified-scale lists, cache staleness (same-backend reuse across releases with equal contracts), corpus_rule.py verified query versions, integrity_validator.py current-version sets. Keep the producing package version recorded as provenance everywhere. Remove hard-coded current-version literals from tests; one test checks the installed library satisfies the pin. Supersedes obt-query-compat-identity, datagen-same-backend-cache-equivalence and datagen-version-literal-cleanup.",
@@ -87,6 +96,14 @@
       "op": "decide",
       "op_id": "7aa59618c84c49baa059f29f6f31b699",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f29cffaf351e6f7e39f57e87",
+      "at": "2026-12-17T20:40:39Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "26ee70ca8533d3dca662e7cddd949dbf",
+      "session_id": "a9aa5bf6ff4c468cbc37fdb93868c55a"
     }
   ]
 }
