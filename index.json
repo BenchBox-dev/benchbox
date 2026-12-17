@@ -51022,6 +51022,15 @@
       "status": "done",
       "title": "pandas-df write_primitives SF1 intermittently segfaults in trunk UAT"
     },
+    "pandas-qualification-lower-memory-path-20261217": {
+      "claim": null,
+      "needs": [
+        "pandas-sf1-qualification-memory-20261126"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Lower peak memory of pandas TPC-DS SF 1 qualification below the runner budget"
+    },
     "pandas-sf1-qualification-memory-20261126": {
       "claim": null,
       "needs": [

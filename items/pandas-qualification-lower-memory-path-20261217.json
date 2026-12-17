@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "A lower-memory path produces receipts identical to the full path on a DataFrame platform that fits the budget (test).",
+    "A natural scheduled run records pandas peak RSS below the cap and pandas qualifies, or the measured shortfall is recorded.",
+    "The measured floor is lowered only from recorded evidence."
+  ],
+  "context": "Created from owner decision pandas=refuse_then_reduce (2026-12-17).",
+  "description": "## Problem\nPandas TPC-DS SF 1 qualification peaks at 9.02 GiB (Q19, run 49206511442) on the 16 GB ubuntu-latest runner, above the 9 GiB cap. After the measured floor lands, pandas is reported as not qualified there.\n## Change\nReduce peak memory on the qualification path, for example by loading only the tables each statement needs and releasing frames between statements, without changing results.\n## Guardrails\nNever raise BENCHBOX_HEAVY_MEMORY_BUDGET_GIB or --max-rss-gib; no pandas-named branches; no skipped or xfailed statements.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:6e1f7e5e2aa7177c5260f402",
+      "at": "2026-12-17T01:55:35Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "a62fbf99c33e4ee68f99857f897960e5",
+      "session_id": "ed50b64a0d624e3ba3fd9fc9f68cc646"
+    }
+  ]
+}
