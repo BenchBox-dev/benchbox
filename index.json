@@ -30195,6 +30195,13 @@
       "status": "open",
       "title": "Re-baseline the Pyodide evaluation on current develop and benchbox-datagen before building the browser demo"
     },
+    "browser-demo-refuse-thread-only-features": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Refuse thread-dependent run features cleanly when threads are unavailable (Pyodide)"
+    },
     "browser-demo-tpch-tools-wasi-backend": {
       "claim": null,
       "needs": [
