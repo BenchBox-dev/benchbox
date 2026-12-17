@@ -25,7 +25,8 @@ compare() {
      end) as $expected |
     (if $platform == "duckdb" and $benchmark == "read_primitives" then [2,4,8,16,32] else [] end) as $widths |
     if ([.cases[] | select(.width == null) | .query_id] | sort) != ($expected | sort)
-       or ([.cases[].width | select(. != null)] | sort) != $widths
+       or ([.cases[] | select(.width != null) | [.width, .query_id]] | sort)
+          != ($widths | map([., "optimizer_complexity_redundant_bounds_w\(.)"]))
        or any(.cases[]; .correctness != "match")
     then error("Unexpected or unmatched cases: \([.cases[] | {query_id, width, correctness}])")
     elif ($widths | length) > 0 and any(.cases[];
