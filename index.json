@@ -55765,10 +55765,15 @@
       "title": "Record and document that maintenance lines start only from tags that carry the baseline reproduce job"
     },
     "release-prep-fragment-race-20261216": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-18T15:00:16Z",
+        "generation": "5b97ffbcad7d465cb3413bcf0d3158aa",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:b279c82631ea2627fd52c353"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Let a release-prep PR land a commit with no pending changelog fragments while develop keeps merging"
     },
     "release-prep-tooling-leaves-lock-stale-and-overflows-changelog-20261101": {
