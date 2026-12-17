@@ -23,6 +23,15 @@
       "session": "c80b0542c84343bc9364bdae7392a791",
       "source": "Owner, choice dialog 2026-12-16 (DIGen removal), answers \"remove-now-organized-error\" and \"first\"",
       "text": "Remove legacy DIGen as early as possible: after the quiet-host macOS throughput run (library tpcdi-sf100-throughput) and native-option-explicit-errors, retire DIGen without waiting for the organized TPC-DI port. Organized TPC-DI (sort/partition/cluster) fails with an explicit error naming plain generation as the alternative and is ported later as ordinary work. Supersedes explicit_error_then_port (2026-12-15) for retirement order only. Priority: DIGen removal gets the heavy-work lock and review ahead of TPC-DI platform preparation; preparation runs alongside where it does not compete."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-17T00:01:41Z",
+      "session": "c80b0542c84343bc9364bdae7392a791",
+      "source": "Owner, choice dialog 2026-12-16 (red develop after #5021)",
+      "text": "Develop is red at #5021 (stale TPC-DS OBT references after the datagen 0.4.4 pin): wait for the owning session's fix; no revert or fix-forward from this workstream. Arm once develop is green."
     }
   ],
   "description": "Owner decision explicit_error_then_port (2026-12-15, on datagen-bb-legacy-only-options-native). benchbox/utils/datagen_backend.py selects legacy silently for options native cannot do (TPC-DI with data organization; Vector Search above 65,536 dimensions until the next library release). Make each such request fail with a message naming the option and the supported alternative, including under --official.",
@@ -99,6 +108,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "7f9ba79819164bfabbf1644c978f13e9",
+      "session_id": "c80b0542c84343bc9364bdae7392a791"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
+      "at": "2026-12-17T00:01:41Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "7789bdb7e9bf4eb8ad5ff7c81f94f92a",
       "session_id": "c80b0542c84343bc9364bdae7392a791"
     }
   ]
