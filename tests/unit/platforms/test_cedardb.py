@@ -446,6 +446,15 @@ class TestCedarDBDecimalDivisionScope:
 
         assert adapter.prepare_sql_for_execution(sql) == sql
 
+    def test_the_public_joinorder_wrapper_keeps_integer_division(self, cedardb_stubs):
+        from benchbox.joinorder import JoinOrder
+
+        adapter = CedarDBAdapter()
+        adapter.benchmark = JoinOrder()
+        sql = "SELECT 2020 / 3 > 673"
+
+        assert adapter.prepare_sql_for_execution(sql) == sql
+
     def test_a_workload_with_another_reference_dialect_still_divides_in_double_precision(self, cedardb_stubs):
         adapter = CedarDBAdapter()
         adapter.benchmark = Mock(_source_dialect="duckdb")

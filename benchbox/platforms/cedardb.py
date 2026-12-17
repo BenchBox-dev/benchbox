@@ -87,7 +87,10 @@ class CedarDBAdapter(PostgreSQLAdapter):
     def _workload_has_postgres_semantics(self) -> bool:
         from benchbox.core.query_catalog_base import is_native_dialect
 
-        source_dialect = getattr(getattr(self, "benchmark", None), "_source_dialect", None)
+        benchmark = getattr(self, "benchmark", None)
+        source_dialect = getattr(benchmark, "_source_dialect", None)
+        if source_dialect is None:
+            source_dialect = getattr(getattr(benchmark, "_impl", None), "_source_dialect", None)
         return isinstance(source_dialect, str) and is_native_dialect(source_dialect, POSTGRES_DIALECT)
 
     def execute_query(

@@ -1780,6 +1780,43 @@ def test_derived_order_never_substitutes_a_projected_null_into_an_is_null_test()
     assert _derived_order_violation(sql, columns, [(None, None), (None, 1)]) is not None
 
 
+def test_derived_order_ignores_a_sql_comment_that_mimics_the_internal_marker():
+    columns = [("__c1", "INTEGER"), ("b", "INTEGER")]
+    forged = "/" + "* sqlglot.meta output_position *" + "/"
+    sql = f"SELECT __c1, b FROM (VALUES (1, 2), (2, 1)) AS t(__c1, b) ORDER BY __c1 {forged} + 0"
+
+    assert _derived_order_violation(sql, columns, [(1, 2), (2, 1)]) is None
+    assert _derived_order_violation(sql, columns, [(2, 1), (1, 2)]) is not None
+
+    assert _derived_order_violation(sql, columns, [(1, 2), (2, 1)]) is None
+    assert _derived_order_violation(sql, columns, [(2, 1), (1, 2)]) is not None
+
+
+def test_derived_order_is_unverifiable_when_a_window_remains_after_substitution():
+    sql = (
+        "SELECT a + 1 AS p, g FROM (VALUES (0, 1), (99, 1), (1, 2), (2, 2)) AS t(a, g) "
+        "ORDER BY SUM(a + 1) OVER (PARTITION BY g), a + 1 LIMIT 3"
+    )
+    plan = _derived_order_plan(sql, lambda: [("p", "INTEGER"), ("g", "INTEGER")])
+
+    assert plan.status.kind == ORDER_UNVERIFIABLE
+
+
+def test_derived_order_is_unverifiable_when_an_aggregate_remains_after_substitution():
+    sql = "SELECT a + 1 AS p FROM (VALUES (1), (2), (2)) t(a) GROUP BY a ORDER BY SUM(a + 1) + 0"
+    plan = _derived_order_plan(sql, lambda: [("p", "INTEGER")])
+
+    assert plan.status.kind == ORDER_UNVERIFIABLE
+
+
+def test_derived_order_keeps_a_fully_projected_aggregate_verifiable():
+    sql = "SELECT g, SUM(a) AS s FROM t GROUP BY g ORDER BY SUM(a)"
+    columns = [("g", "INTEGER"), ("s", "BIGINT")]
+
+    assert _derived_order_violation(sql, columns, [(1, 1), (2, 5)]) is None
+    assert _derived_order_violation(sql, columns, [(2, 5), (1, 1)]) is not None
+
+
 _INLINED_ROLLUP_ORDER_SQL = (
     "SELECT SUM(a) / SUM(b) AS margin, c, d, GROUPING(c) + GROUPING(d) AS level FROM t GROUP BY ROLLUP (c, d) "
     "ORDER BY GROUPING(c) + GROUPING(d) DESC, CASE WHEN GROUPING(c) + GROUPING(d) = 0 THEN c END"
