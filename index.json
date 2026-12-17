@@ -41340,6 +41340,13 @@
       "status": "done",
       "title": "Make equivalence-comparator value-widening (NaN==NULL, whitespace strip) opt-in instead of unconditional"
     },
+    "equivalence-edge-case-discovery-non-blocking-20261217": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Recreate verifier edge-case discovery as a scheduled, non-blocking differential search"
+    },
     "equivalence-waiver-expiry-policy": {
       "claim": null,
       "needs": [],
