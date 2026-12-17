@@ -37582,6 +37582,13 @@
       "status": "done",
       "title": "Bootstrap the benchbox-datagen tracker so library follow-ups can be filed"
     },
+    "datagen-output-contract-adr": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "ADR: key datagen compatibility on library output contracts, pin a minor range"
+    },
     "datagen-p0-baseline-measurements": {
       "claim": null,
       "needs": [],
