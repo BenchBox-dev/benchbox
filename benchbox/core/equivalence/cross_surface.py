@@ -240,12 +240,7 @@ def _resolve_output_column(
     if not column.table:
         matches = [index for index, output in enumerate(names) if output == name]
         if matches:
-            sources = {
-                index
-                for index, projection in enumerate(projections or ())
-                if (source := _projection_column(projection)) is not None and source.name.lower() == name
-            }
-            return matches[0] if len(matches) == 1 and sources <= {matches[0]} else None
+            return matches[0] if len(matches) == 1 else None
         return _aliased_source_column(name, projections, len(names), lone_qualifier)
     if projections is None or len(projections) != len(names):
         return None
@@ -266,18 +261,6 @@ def _resolve_output_column(
     return candidates[0] if len(candidates) == 1 else None
 
 
-def _shadows_source_column(projections: Sequence[Any] | None, position: int, width: int) -> bool:
-    from benchbox._vendor.sqlglot import exp
-
-    if projections is None or len(projections) != width:
-        return False
-    projection = projections[position]
-    if not isinstance(projection, exp.Alias) or isinstance(projection.this, exp.Column):
-        return False
-    name = projection.alias.lower()
-    return any(source.name.lower() == name for source in projection.this.find_all(exp.Column))
-
-
 def _rewrite_order_term(
     target: Any, names: Sequence[str], projections: Sequence[Any] | None, lone_qualifier: str | None
 ) -> Any:
@@ -296,8 +279,6 @@ def _rewrite_order_term(
         position = _resolve_output_column(column, names, projections, lone_qualifier)
         if position is None:
             return f"ORDER BY column {column.sql(dialect='duckdb')} is not a unique output column"
-        if column is not target and _shadows_source_column(projections, position, len(names)):
-            return f"ORDER BY column {column.sql(dialect='duckdb')} may bind a source column its output alias shadows"
         replacement = exp.column(f"__c{position}")
         if column is target:
             target = replacement

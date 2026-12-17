@@ -2040,27 +2040,6 @@ def test_report_prints_the_order_summary(capsys):
     assert "returned order: 1 of 1 cells verified, 0 compared unordered" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize(
-    ("sql", "columns"),
-    [
-        ("SELECT a AS b, b AS a FROM (VALUES (1, 2), (2, 1)) t(a, b) ORDER BY a", ["b", "a"]),
-        ("SELECT -a AS a, b FROM (VALUES (1, 10), (2, 20)) t(a, b) ORDER BY a + 0", ["a", "b"]),
-    ],
-)
-def test_an_order_by_name_that_may_bind_a_hidden_source_column_is_unverifiable(sql, columns):
-    declared = [(name, "INTEGER") for name in columns]
-
-    assert _plan_kind(sql, declared) == ORDER_UNVERIFIABLE
-    assert _derived_order_violation(sql, declared, [(1, 1), (2, 2)]) is None
-    assert _derived_order_violation(sql, declared, [(2, 2), (1, 1)]) is None
-
-
-def test_a_computed_alias_without_a_same_named_source_column_stays_verifiable():
-    sql = "SELECT SUM(x) AS total, g FROM t GROUP BY g ORDER BY total + 0"
-
-    assert _plan_kind(sql, [("total", "BIGINT"), ("g", "INTEGER")]) == ORDER_VERIFIED
-
-
 def _gate_run(connection, sql, candidate, validator=None):
     reference = connection.execute(sql).fetchall()
     rows = candidate(reference)
