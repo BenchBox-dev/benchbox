@@ -32,6 +32,15 @@
       "session": "c80b0542c84343bc9364bdae7392a791",
       "source": "Owner, choice dialog 2026-12-16 (red develop after #5021)",
       "text": "Develop is red at #5021 (stale TPC-DS OBT references after the datagen 0.4.4 pin): wait for the owning session's fix; no revert or fix-forward from this workstream. Arm once develop is green."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a399ac0013da4f701480421",
+      "id": 4,
+      "kind": "decision",
+      "recorded_at": "2026-12-17T13:55:22Z",
+      "session": "6ecae476c97c4f2cb334d5715363afe6",
+      "source": "owner, choice dialog 2026-12-17",
+      "text": "If this PR (#5094) makes no progress for 48 hours, the datagen agent takes it over and lands it. (owner, choice dialog 2026-12-17: pr5094=takeover48)"
     }
   ],
   "description": "Owner decision explicit_error_then_port (2026-12-15, on datagen-bb-legacy-only-options-native). benchbox/utils/datagen_backend.py selects legacy silently for options native cannot do (TPC-DI with data organization; Vector Search above 65,536 dimensions until the next library release). Make each such request fail with a message naming the option and the supported alternative, including under --official.",
@@ -117,6 +126,14 @@
       "op": "decide",
       "op_id": "7789bdb7e9bf4eb8ad5ff7c81f94f92a",
       "session_id": "c80b0542c84343bc9364bdae7392a791"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0a399ac0013da4f701480421",
+      "at": "2026-12-17T13:55:22Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "5b99e63353d64727a9d746151607fad9",
+      "session_id": "6ecae476c97c4f2cb334d5715363afe6"
     }
   ]
 }
