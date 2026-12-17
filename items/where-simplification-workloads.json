@@ -34,6 +34,15 @@
       "session": "ff48be6c79654a96a4ff441a3e4f7f01",
       "source": "Owner choice dialogs on #5080 hold, binding, reach=both and release=release5080",
       "text": "Keep #5080 held until corrected. Harmonize both scored and paired SQL and DataFrame Q6/Q19. Preserve unseeded defaults and identify historical seeded SQL differences. Release #5080 only after corrections, focused checks, live parity and review pass; then normal CI and merge."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ba9affec080f2660e1db8971",
+      "id": 4,
+      "kind": "decision",
+      "recorded_at": "2026-12-17T01:53:02Z",
+      "session": "ff48be6c79654a96a4ff441a3e4f7f01",
+      "source": "Owner choice dialog: accept",
+      "text": "Accept exactly five new recorded legacy/fork differences: BigQuery Havoc 6_v7; Databricks, DataFusion, Snowflake Havoc 6_v2; spark_raw 6_v2. Bind explicit dates and discount bounds, preserve the frozen legacy data."
     }
   ],
   "description": "Harmonize scored and paired Havoc Q6/Q19 inputs across SQL and DataFrames. Prove optimizer evidence and bounded complexity without changing unrelated workloads. Correct held PR #5080.",
@@ -154,6 +163,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "7a035f53994a42be866e568f7181d5be",
+      "session_id": "ff48be6c79654a96a4ff441a3e4f7f01"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ba9affec080f2660e1db8971",
+      "at": "2026-12-17T01:53:02Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "fabf380613334f25a25d0f443e78ad96",
       "session_id": "ff48be6c79654a96a4ff441a3e4f7f01"
     }
   ]
