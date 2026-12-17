@@ -3,8 +3,8 @@
     "Validate curated section, make release-prep VERSION=0.6.0rc1 SECTION_FILE=<approved file>, make release-check VERSION=0.6.0rc1 RELEASE_PRE_TAG=1 including freshness and advisory checks. Confirm tag unused.",
     "Merged prep PR has green Trunk push with exact SHA and dist artifact. Record candidate and compare subsequent material changes; no tagging here.",
     "Candidate commit tree has zero pending changelog.d fragments and make release-check VERSION=0.6.0rc1 RELEASE_PRE_TAG=1 passes on that exact SHA (checked out detached, not a branch tip). Any fragment that lands first gets compiled in a new PR; never delete, defer or relabel fragments to pass the check.",
-    "At the candidate SHA, pyproject has benchbox-datagen>=0.4.5,<0.5 and uv.lock resolves 0.4.5.",
-    "rc1 includes the PRs in flight on 2026-12-17 once they pass (#5094, #5098, #5104, the develop OBT fix, the contract ADR and adoption); later PRs wait for 0.6.0 final."
+    "At the candidate SHA, pyproject pins benchbox-datagen==0.4.4 and uv.lock resolves 0.4.4 (owner decision 2026-12-17, rc1=cut_now_044).",
+    "rc1 is develop as of the pause announcement (~21:00 UTC 2026-12-17) plus the hosted-macOS removal and the prep PR; adoption, datagen 0.4.5 and DIGen removal go to the final."
   ],
   "acceptance_met": [
     "Validate curated section, make release-prep VERSION=0.6.0rc1 SECTION_FILE=<approved file>, make release-check VERSION=0.6.0rc1 RELEASE_PRE_TAG=1 including freshness and advisory checks. Confirm tag unused."
@@ -262,6 +262,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "a123715547bfc5e9465f003393a7562b",
+      "session_id": "a9aa5bf6ff4c468cbc37fdb93868c55a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:f29cffaf351e6f7e39f57e87",
+      "at": "2026-12-17T20:47:21Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "7154aa23eae494929bb539fd692082ed",
       "session_id": "a9aa5bf6ff4c468cbc37fdb93868c55a"
     }
   ]
