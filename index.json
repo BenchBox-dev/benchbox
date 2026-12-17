@@ -60226,6 +60226,13 @@
       "status": "done",
       "title": "Owner review: benchbox-site PR #163, DuckDB 1.x and 2.x database file formats note"
     },
+    "site-duckdb-wasm-stable-upgrade": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "benchbox-site: move the Explorer off DuckDB-WASM 1.32.0 once a stable 2.x is on npm"
+    },
     "site-embed-combined-metric-parity": {
       "claim": null,
       "needs": [],
