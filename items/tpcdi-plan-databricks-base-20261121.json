@@ -4,6 +4,7 @@
   ],
   "context": "Planner document of 2026-11-21. Decisions and the step sequence are on tpcdi-correction-plan-20261120.\n\n2026-11-22 AMENDMENT (owner-approved: \"amend the plan and the remaining items ... so each one uses the standard path named in the audit\"). This note supersedes any conflicting wording in this item's Change, gates and rubric. Standard paths: query/audit/ETL SQL reaches a platform only through `translate_sql_query` (benchbox/utils/dialect_utils.py); a construct the translator lacks is a named fork rewrite called through `apply_rewrite`, never a text replacement or a per-platform alternative statement; statements are split with `split_sql_statements`; what the translator did is recorded in the standard `execution.translation` block; new SQL text gets a golden-corpus area. Benchmark-scoped column-type/emission choices are `Phase.SCHEMA_EMIT` rules plus `translate_ddl(type_map=...)`; adapter CREATE TABLE rewrites are `DDL_OPTIMIZE`. Reuse existing helpers before writing new ones (AGENTS.md). Audit reference: the leader's divergence audit (2026-11-22). Specific to this item: §4.2 appendix.py, §4.5 audit bullet, §3 rows 9 and 13, N08, E3, K6: appendix SQL is translated by translate_sql_query from a declared source dialect; minor modifications are those of Clause 3.4.11.1.1 (a)-(o) (the file-header table is only an example); decision 42 fixture proof per platform. §4.3 line 262: no per-platform alternative statements; named fork rewrites via apply_rewrite. §4.4 and line 32: ingestion/XML seams are not sql_compat rules (loading belongs to adapter data loading; boolean storage to SCHEMA_EMIT). §4.6: metrics (tpc_di_rps, th, ti1, ti2) in summary.tpc_metrics; source identity in existing benchmark-section fields (source_provenance, data_generation_hash, manifest_hash); translation in execution.translation; only TPC-DI-specific audit/answer-key/label data stays in the TPC-DI block. One audit-result location shared with the quarantine NOT_VALIDATED rule (core/results/tpcdi_audit.py keys validation_details['tpcdi_audit']).\n\n2026-12-01 owner decision (umbrella): there is no TPC-DI scale floor in validation, publish admission or ranking. Every sentence in this text that says the validator, admission or publication refuses a scale below 3 (or below a 'floor') is superseded. Test scales 0.01/0.1/1 carry the TPC-H/TPC-DS subscale designation (tpcdi-subscale-test-scales-20261201). DIGen generation keeps DIGen's own range.",
   "description": "Superseded history. The full description and context are preserved in the todo-state branch history at tracker revision e028881b5a6ef4fc4124905ac5f5e47bd7e26b08; the live plan is tpcdi-qualification-plan-20261216.",
+  "drop_reason": "Superseded history, dropped by owner decision 2026-12-17; the live plan is tpcdi-qualification-plan-20261216. Full text is in todo-state history at revision e028881b5a6ef4fc4124905ac5f5e47bd7e26b08.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:a2d9b179a7e76625f10f9840",
@@ -43,6 +44,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "315f2401d64f4a70956abb441e16aff0",
+      "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48",
+      "at": "2026-12-17T14:01:30Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "21a03599dd424d72b22ebf8069d43a0d",
       "session_id": "1d52067032c44ee5b0bc8cedef9844d7"
     }
   ]
